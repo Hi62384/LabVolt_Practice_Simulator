@@ -1584,10 +1584,8 @@ func _manual_dialogue_reply(room: String,actor: String,message: String,nonce: St
  if nonce!=manual_conversation_nonce or request_id!=manual_latest_request or not _selected_conversation_current(false):return
  if conversation_room!=room or str(conversation.get_meta("selected_character_id",""))!=actor:return
  if conversation_student.is_empty() and Roster.has(actor):conversation_name.text=str(Roster.entry(actor).name)
- var streaming:=message.begins_with("Reply (verifying…)")
- var was_streaming: bool=conversation_text.text.begins_with("Reply (verifying…)")
  conversation_text.text=SpeechMath.display(message)
- if conversation.visible:conversation_scroll.set_deferred("scroll_vertical",100000 if streaming or was_streaming else 0)
+ if conversation.visible:conversation_scroll.set_deferred("scroll_vertical",0)
 
 func _transcribe_context(peer: int,wav: PackedByteArray,context: Dictionary,guard: Callable) -> Dictionary:
  if not guard.is_valid() or not bool(guard.call()):return {"ok":false,"cancelled":true}

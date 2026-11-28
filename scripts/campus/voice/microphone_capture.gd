@@ -94,7 +94,17 @@ func _ensure_bus(name: String) -> int:
   owned_buses.append(name)
  return index
 
+func _sync_pause_boundary() -> void:
+ var paused:=get_tree().paused
+ if paused==was_paused:return
+ was_paused=paused
+ # Reset before any new consumer can arm a PTT turn on the resumed frame.
+ activity.Reset()
+ pending.clear()
+ if capture!=null:capture.clear_buffer()
+
 func _sync_device() -> void:
+ _sync_pause_boundary()
  var muted: bool = bool(preferences.get("microphone_muted",false)) or preferences.get("microphone_mode","push_to_talk") == "muted"
  var input_enabled: bool = bool(ProjectSettings.get_setting("audio/driver/enable_input",false))
  if consumers.is_empty() or (get_tree().paused and not _has_meter_consumer()) or muted or device_missing or not input_enabled:
@@ -180,13 +190,7 @@ func begin_explicit_turn() -> void:
 
 func _process(delta: float) -> void:
  var paused:=get_tree().paused
- if paused!=was_paused:
-  was_paused=paused
-  # Never carry partially accumulated VAD input across the pause boundary.
-  activity.Reset()
-  pending.clear()
-  if capture!=null:capture.clear_buffer()
-  _sync_device()
+ if paused!=was_paused:_sync_device()
  if paused and not _has_meter_consumer():return
  device_refresh += delta
  if device_refresh >= 1.0:

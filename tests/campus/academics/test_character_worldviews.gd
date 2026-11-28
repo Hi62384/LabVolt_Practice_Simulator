@@ -34,6 +34,12 @@ func _run() -> void:
 		assert(not Behavior.personality_instructions(person).contains("300 characters"),id)
 	assert(worldviews.size()==Roster.PEOPLE.size())
 	var chad:=Profiles.teacher("chad")
+	var old_dossier:=Store.get_dossier("chad").duplicate(true)
+	for belief in old_dossier.personality.beliefs:
+		if belief.get("id","")=="education":belief.position="Outdated cautious career guidance."
+	var updated:=Dossier.project(chad,old_dossier)
+	assert(updated.beliefs.any(func(b):return b.get("id","")=="education" and "Hustlers University" in str(b.get("position",""))),"Older faculty dossiers cannot override current authored education worldview")
+	assert(old_dossier.personality.beliefs.any(func(b):return b.get("position","")=="Outdated cautious career guidance."),"Authored projection does not rewrite persistent dossier history")
 	var bird:=Profiles.teacher("ms_bird_heart")
 	var brian:=Profiles.teacher("brian")
 	var stone:=Profiles.teacher("mr_stone")

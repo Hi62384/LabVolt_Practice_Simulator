@@ -365,6 +365,7 @@ func generate(client: Node, prepared: Dictionary) -> Dictionary:
 		return result
 	result.technical_status="Character response unavailable. "+str(result.fallback_reason).replace("_"," ")
 	if result.fallback_reason=="knowledge_or_speech_validation_failed":result.technical_status="Character response unavailable: "+str(result.get("validation_detail","The spoken answer could not be validated."))
+	elif result.fallback_reason=="output_moderation_rejected":result.technical_status="The generated NPC reply could not be delivered. Try continuing the conversation."
 	return result
 
 func record(result: Dictionary, delivered := true) -> bool:

@@ -2,6 +2,16 @@ extends SceneTree
 const Speech=preload("res://scripts/campus/academics/teacher_speech_player.gd")
 const Mixer=preload("res://scripts/campus/voice/audio_voice_mixer.gd")
 func _initialize() -> void:
+	# A presentation without a playing audio source is never a world subtitle.
+	var speech:=Speech.new()
+	var anchor:=Node3D.new()
+	root.add_child(anchor)
+	var camera:=Camera3D.new()
+	root.add_child(camera)
+	speech.subtitles.fixture={"item":{"anchor":anchor,"serial":1}}
+	assert(speech._subtitle_score("fixture",camera)==-INF,"Text-only playback is inaudible even next to the NPC")
+	speech.subtitles.clear()
+	speech.free();anchor.free();camera.free()
 	assert(Mixer.distance_db(40.,4.,18.,0.)==-INF)
 	assert(Mixer.distance_db(2.,4.,18.,0.)>Mixer.distance_db(12.,4.,18.,0.))
 	assert(Mixer.distance_db(12.,8.,40.,0.)>Mixer.distance_db(12.,4.,18.,0.))

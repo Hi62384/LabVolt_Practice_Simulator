@@ -4,6 +4,7 @@ extends SceneTree
 const Legacy = preload("res://tests/campus/academics/dossier/legacy_population_fixture.gd")
 const Dossier = preload("res://scripts/campus/academics/character_dossier.gd")
 const Profiles = preload("res://scripts/campus/academics/class_character_profile.gd")
+const Face = preload("res://scripts/campus/academics/character_face.gd")
 var failures: Array[String] = []
 
 func _initialize() -> void:
@@ -48,6 +49,26 @@ func run() -> void:
 		var teacher_root: Node3D = game.school_world.teacher if room == "ac_lab" else game.school_world.dc_instructor
 		var instructor: Node3D = teacher_root.get_node_or_null("InstructorModel")
 		check(is_instance_valid(instructor) and instructor.is_inside_tree(), "freeplay instructor exists: " + room)
+		if not is_instance_valid(instructor):continue
+		var id:=str(instructor.get_meta("faculty_id",""))
+		var line:="Synthetic lab mouth regression."
+		var wav:=AudioStreamWAV.new()
+		wav.format=AudioStreamWAV.FORMAT_16_BITS;wav.mix_rate=24000
+		var samples:=PackedByteArray();samples.resize(48000)
+		for sample in range(24000):samples.encode_s16(sample*2,int(sin(float(sample)*TAU*220./24000.)*9000.))
+		wav.data=samples
+		game.host_openai.enabled=false
+		game.client_preferences.values.teacher_speech=true
+		game.client_preferences.values.teacher_subtitles=true
+		var speech: Node=faculty.speech_player
+		speech.cache_stream(faculty.speech_cache_key(id,line),wav)
+		faculty._show_reaction(room,id,line,instructor.global_position,1,1)
+		var state: Dictionary=speech.active.get(room,{})
+		check(not state.is_empty() and state.get("item",{}).get("anchor")==instructor,"Open lab speech uses the actual instructor model: "+room)
+		var mouth: Node3D=state.get("mouth")
+		check(is_instance_valid(mouth) and mouth.get_parent()==Face.head_for(instructor),"Open lab audio drives the visible instructor mouth: "+room)
+		speech.cancel(room)
+	game.client_preferences.values.teacher_speech=false
 
 	Legacy.seed(students.population, 24)
 	# A real lab start must select persisted students and render them in the scene.
