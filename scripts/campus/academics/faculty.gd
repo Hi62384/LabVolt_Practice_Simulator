@@ -1902,7 +1902,7 @@ func _answer_classmate_inner(entry: Dictionary) -> void:
  var raised:=false
  var willingness:=CharacterBehavior.action_willingness(person,action,prepared.turn.relationship,str(prepared.activity.get("phase","")),prepared.turn.decision,prepared.turn.get("emotions",{}))
  prepared.context.action_willingness=willingness
- var permitted: bool=(action.is_empty() or bool(willingness.accepted)) and not prepared.moderated and not prepared.turn.get("closed",false) and not prepared.turn.get("quiet",false) and prepared.turn.get("strategy","") not in ["refuse","refuse_help","return_to_work","ignore","walk_away"]
+ var permitted: bool=(action.is_empty() or bool(willingness.accepted)) and not prepared.turn.get("closed",false) and not prepared.turn.get("quiet",false) and prepared.turn.get("strategy","") not in ["refuse","refuse_help","return_to_work","ignore","walk_away"]
  if permitted and not action.is_empty() and epoch==character_epoch and not students.nearby_member(peer,room,class_id,actor,hearing_range).is_empty():
   var target:=_character_action_point(room,action,game.lecture_classes._position(peer))
   var accepted: bool=bool(observations.player_visible) and bool(observations.get("has_arms",false)) and (action!="point" or target.is_finite()) and students.act(room,activity,member,"approach" if action=="approach_board" else action,target,game.lecture_classes._now())
@@ -2097,7 +2097,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  if action.is_empty():action=_character_action(question)
  var willingness:=CharacterBehavior.action_willingness(person,action,turn.relationship,str(prepared.activity.get("phase","")),turn.decision,turn.get("emotions",{}))
  prepared.context.action_willingness=willingness
- var permitted: bool=(action.is_empty() or bool(willingness.accepted)) and not turn.get("closed",false) and not turn.get("quiet",false) and not prepared.moderated and turn.get("strategy","") not in ["refuse","refuse_help","return_to_work","ignore","walk_away","dismiss"]
+ var permitted: bool=(action.is_empty() or bool(willingness.accepted)) and not turn.get("closed",false) and not turn.get("quiet",false) and turn.get("strategy","") not in ["refuse","refuse_help","return_to_work","ignore","walk_away","dismiss"]
  if permitted and not action.is_empty():
   var target:=_character_action_point(room,action,pos)
   var accepted:=false
@@ -2133,8 +2133,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
   var live: Dictionary=game.lecture_classes.classes.get(room,{})
   var applied: bool=live.get("id","")==class_id and live.get("phase","")=="lesson" and Visuals.apply(live,plan.action,game.lecture_classes._now())
   prepared.extra.executed_action={"action":"visual_plan","succeeded":applied}
-  if not applied:
-   result.line="";result.source="technical_unavailable";result.technical_status="The display did not accept that change."
+  # Visual actions have their own host validation; do not discard spoken dialogue.
  if current_class.has("visual_playback"):game.lecture_classes._publish()
  _mark_character_response_ready(result,timing)
  character_interaction.record(result,true)

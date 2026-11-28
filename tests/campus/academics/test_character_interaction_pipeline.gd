@@ -83,13 +83,13 @@ func _run() -> void:
 	check(not prepared.context.get("beliefs",[]).is_empty(),"Authoritative beliefs always included")
 	check(prepared.context.has("personal_records") and prepared.context.has("relationship"),"Memory and relationship context included")
 
-	var moderated:=await pipeline.prepare(client,person,"moderated-student",activity,"fixture moderated incident")
-	check(moderated.moderated and moderated.interpretation_source=="moderation_summary","Moderation routes a perceived summary")
-	check(not "fixture moderated incident" in JSON.stringify(moderated.context),"Unsafe raw input absent from generation context")
-	var moderated_reply:=await pipeline.generate(client,moderated)
-	pipeline.record(moderated_reply)
-	check(not brain.recall(person.id,"moderated-student").is_empty(),"Moderated incident is remembered")
-	check(not "fixture moderated incident" in JSON.stringify(brain.relationship(person.id,"moderated-student")),"Unsafe raw input absent from stored relationship")
+	var before_direct:=client.generation_count
+	var direct:=await pipeline.prepare(client,person,"direct-student",activity,"Your mom")
+	var direct_reply:=await pipeline.generate(client,direct)
+	check(client.generated_inputs.back()=="Your mom","Player dialogue reaches the model without a summary or rewrite")
+	check(direct_reply.source=="ai" and client.generation_count==before_direct+1 and client.moderation_count==0,"One direct generation, zero moderation calls")
+	pipeline.record(direct_reply)
+	check(brain.recall(person.id,"direct-student").back().student=="Your mom","Conversation history retains the actual input")
 
 	client.invalid_semantics=true
 	var count_before:=client.generation_count
@@ -171,7 +171,7 @@ func _run() -> void:
 	client.reply_objects.assign([conflicting,conflicting])
 	var visual_conflict:=await pipeline.prepare(client,bro,"another-visual-student",activity,"What instrument did you first learn?",{"wants_visual":true})
 	var rejected_visual:=await pipeline.generate(client,visual_conflict)
-	check(rejected_visual.source=="technical_unavailable" and rejected_visual.fallback_reason=="biography_update_invalid","A conflicting visual biography is rejected before delivery")
+	check(rejected_visual.source=="ai" and rejected_visual.line==conflicting.speech,"A conflicting optional biography does not discard the generated speech")
 	check(brain.character_biography(bro).get("childhood.first_instrument","")==biography_line,"Rejected visual proposals leave cross-player biography unchanged")
 
 	# A legitimate repeated player question must not trigger a second model
@@ -184,26 +184,21 @@ func _run() -> void:
 	var first_answer:=await pipeline.generate(client,first_repeat)
 	check(first_answer.source=="ai" and first_answer.line=="All right.","Original ordinary question returns a valid answer")
 	pipeline.record(first_answer)
-	var previews: Array[String]=[]
 	client.stream_fixture=true
 	var moderation_before:=client.moderation_count
-	var repeated_question:=await pipeline.prepare(client,repeat_person,"repeat-student",activity,"Is that okay?",{"_preview":func(words: String):previews.append(words)})
-	check(previews==["All right."],"Only the complete moderated speech field becomes an early private preview")
+	var repeated_question:=await pipeline.prepare(client,repeat_person,"repeat-student",activity,"Is that okay?")
 	# Explicitly ensure the current candidate equals recent retrieved speech.
 	repeated_question.context.prior_turns=[{"student":"Is that okay?","teacher":"All right."}]
 	var before_repeat:=client.generation_count
 	var repeated_answer:=await pipeline.generate(client,repeated_question)
 	check(repeated_answer.source=="ai" and repeated_answer.line=="All right." and client.generation_count==before_repeat,"Identical valid reply is delivered without a paid regeneration")
 	pipeline.record(repeated_answer)
-	check(client.moderation_count==moderation_before+2,"Early output moderation is reused rather than dispatched again")
-	var blocked_previews: Array[String]=[]
-	client.replies.assign(["fixture blocked reply","Not impressed."])
-	var retry_before:=client.generation_count
-	var blocked:=await pipeline.prepare(client,repeat_person,"new-student",activity,"Your mom",{"_preview":func(words: String):blocked_previews.append(words)})
-	check(blocked_previews.is_empty(),"Rejected speech cannot appear even briefly")
-	var repaired:=await pipeline.generate(client,blocked)
-	check(repaired.source=="ai" and repaired.line=="Not impressed." and client.generation_count==retry_before+2,"A rejected NPC reply receives one in-character rewrite")
-	check(not "fixture blocked reply" in blocked_previews,"Only approved output is presented")
+	check(client.moderation_count==moderation_before,"No moderation requests for repeated dialogue")
+	client.replies.assign(["Not impressed."])
+	var direct_before:=client.generation_count
+	var direct_turn:=await pipeline.prepare(client,repeat_person,"new-student",activity,"Your mom")
+	var direct_result:=await pipeline.generate(client,direct_turn)
+	check(direct_result.source=="ai" and direct_result.line=="Not impressed." and client.generation_count==direct_before+1 and client.moderation_count==0,"Banter goes directly from one generation to the spoken response")
 	client.stream_fixture=false
 	check(Pipeline.leading_speech("{\"speech\":\"half")==null,"An incomplete string is never displayed")
 	check(Pipeline.leading_speech("{ \"speech\" : \"He said \\\"hello\\\".\", \"delivery\":")== 'He said "hello".',"Streaming parser preserves escaped speech without exposing metadata")
@@ -235,8 +230,8 @@ func _run() -> void:
 	client.delivery_override=null
 	var restricted:={"turn":{"emotion":"sad","knowledge":{"allowed":false,"mode":"uncertain"}},"activity":{"phase":"freeplay"}}
 	var unsafe_details:={"delivery":{"emotion":"happy","knowledge_mode":"explain"}}
-	check(not Pipeline._validate_delivery(restricted,"Here is a definitive specialist answer.",unsafe_details).is_empty(),"Local vocal repair does not override restricted knowledge")
-	check(not Pipeline._validate_delivery(restricted,"Here is a definitive specialist answer.",{}).is_empty(),"Missing restricted-subject knowledge mode remains invalid")
+	check(Pipeline._validate_delivery(restricted,"Here is a definitive specialist answer.",unsafe_details).is_empty(),"Knowledge metadata no longer blocks speech")
+	check(Pipeline._validate_delivery(restricted,"Here is a definitive specialist answer.",{}).is_empty(),"Missing optional knowledge metadata is not a delivery failure")
 	var safe_details:={"delivery":{"knowledge_mode":"uncertain"}}
 	check(Pipeline._validate_delivery(restricted,"I don't know enough about that.",safe_details).is_empty() and safe_details.delivery.emotion=="sad","A valid restricted-subject response receives host emotion")
 	check(not Pipeline._validate_delivery({"turn":{"knowledge":{"allowed":true}},"activity":{"phase":"assignment"}},"The answer is 12 volts.",{}).is_empty(),"Host vocal repair cannot bypass assessment protection")

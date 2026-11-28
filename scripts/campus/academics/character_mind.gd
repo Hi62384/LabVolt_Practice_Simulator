@@ -258,8 +258,8 @@ static func decode_dialogue(text: String) -> Dictionary:
 	if str(value.get("event","")) in SOCIAL_EVENTS:result.event=value.event
 	if value.get("memory") is String and value.memory.length()<=1000:result.memory=value.memory.strip_edges()
 	if value.get("memories") is Array:result.memories=value.memories.slice(0,8)
-	# Keep malformed proposals visible to the generation validator. Silently
-	# dropping one could deliver a changed view that persistence then discards.
+	# Optional metadata is independently validated at persistence time.
+	# A malformed proposal does not invalidate generated spoken words.
 	if value.has("belief_updates"):result.belief_updates=value.belief_updates
 	var proposals: Array=[]
 	if value.get("biography")!=null:

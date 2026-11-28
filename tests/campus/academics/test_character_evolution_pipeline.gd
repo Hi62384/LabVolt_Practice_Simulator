@@ -76,18 +76,18 @@ func _run() -> void:
 	var conflict:={"speech":"My best bench press is 225 pounds.","biography":{"topic":"training.bench_press_record","detail":"My best bench press is 225 pounds."}}
 	var count:=provider.generated
 	var rejected:=await _exchange(bro,"conflict-listener","What is your bench record?",[conflict,conflict])
-	check(rejected.source=="technical_unavailable" and rejected.fallback_reason=="biography_update_invalid" and provider.generated-count==2,"a conflicting bench record is rejected before delivery with bounded retry")
-	check(not conflict.speech in provider.moderated and rejected.line!=conflict.speech,"contradictory biography never reaches output moderation or delivered speech")
+	check(rejected.source=="ai" and rejected.line==conflict.speech and provider.generated-count==1,"conflicting fictional speech is delivered directly without a retry")
+	check(provider.moderated.is_empty(),"no conversation moderation requests")
 	pipeline.record(rejected)
 	check(brain.character_biography(bro).bench_press_pr==bench and "315" in bench,"recovery retains the established personal record")
 	var malformed:={"speech":"I grew up beside a quarry.","biography":"not an object"}
 	var malformed_result:=await _exchange(bro,"malformed-listener","Where did you grow up?",[malformed,malformed])
-	check(malformed_result.source=="technical_unavailable" and malformed_result.fallback_reason=="biography_update_invalid","malformed biography cannot disappear from pre-delivery validation")
+	check(malformed_result.source=="ai" and malformed_result.line==malformed.speech,"malformed optional biography does not suppress speech")
 	pipeline.record(malformed_result)
-	check(not malformed.speech in provider.moderated and not "quarry" in JSON.stringify(brain.character_biography(bro)),"malformed biography is neither delivered nor canonized")
+	check(provider.moderated.is_empty() and not "quarry" in JSON.stringify(brain.character_biography(bro)),"malformed biography is not canonized")
 	var unspoken:={"speech":"I prefer to talk about training.","biography":{"topic":"childhood.quarry","detail":"I grew up beside a quarry."}}
 	var unspoken_result:=await _exchange(bro,"unspoken-listener","What was your childhood like?",[unspoken,unspoken])
-	check(unspoken_result.source=="technical_unavailable" and unspoken_result.fallback_reason=="biography_update_invalid","a biography proposal absent from actual speech is rejected before delivery")
+	check(unspoken_result.source=="ai" and unspoken_result.line==unspoken.speech,"unspoken biography does not block valid dialogue")
 	pipeline.record(unspoken_result)
 	check(not brain.character_biography(bro).has("childhood.quarry"),"undelivered proposed details do not become biography")
 
@@ -138,7 +138,7 @@ func _run() -> void:
 		var test: Dictionary=bad_cases[index]
 		var bad:={"speech":other_position,"belief_updates":test.updates}
 		var result:=await _exchange(nye,"invalid-%d"%index,test.question,[bad,bad],"disagreement")
-		check(result.source=="technical_unavailable" and result.fallback_reason=="belief_update_invalid" and result.line!=other_position,"%s cannot deliver an unpersistable changed opinion"%test.label)
+		check(result.source=="ai" and result.line==other_position,"%s does not block the spoken opinion"%test.label)
 		pipeline.record(result)
 		check(brain.belief_revisions==unchanged,"%s leaves the accepted opinion and evidence history unchanged"%test.label)
 

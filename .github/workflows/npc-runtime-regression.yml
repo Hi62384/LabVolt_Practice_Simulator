@@ -59,7 +59,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/npc-logs" | Out-Null
-          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/npc-logs/targeted" --cases test_microphone_capture_lifecycle test_subtitle_audibility test_character_relationship_decisions test_character_interaction_pipeline test_character_request_timing
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/npc-logs/targeted" --cases test_microphone_capture_lifecycle test_subtitle_audibility test_character_relationship_decisions test_character_interaction_pipeline test_character_request_accounting test_character_dossier_pipeline test_character_evolution_pipeline test_character_request_timing
           if ($LASTEXITCODE) { throw 'Targeted regression failure' }
       - name: Native local provider WebSocket and HTTP tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

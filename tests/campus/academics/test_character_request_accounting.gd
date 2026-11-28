@@ -42,7 +42,7 @@ func run()->void:
 	var response:=await pipeline.generate(client,prepared)
 	var duration:=Time.get_ticks_usec()-started
 	assert(response.source=="ai" and response.line=="Afternoon. I was just checking something.")
-	assert(client.calls.count("moderation")==2,"Both input and output moderation remain required")
+	assert(client.calls==["dialogue"],"One generation request and no moderation or review requests")
 	assert(client.calls.count("dialogue")==1,"A valid ordinary reply needs one dialogue generation")
 	var result:={"source":"deterministic provider instrumentation; no live AI or network","calls":client.calls,"semantic_model_calls":client.calls.count("interpretation")+client.calls.count("dialogue"),"moderation_calls":client.calls.count("moderation"),"context_utf8_bytes":client.context_bytes,"context_measurement":"bytes, not tokens","local_pipeline_usec":duration,"actual_input_tokens":null,"actual_output_tokens":null,"remote_response_latency_ms":null}
 	print("CHARACTER_REQUEST_ACCOUNTING "+JSON.stringify(result))

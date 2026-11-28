@@ -59,12 +59,12 @@ func run() -> void:
 	var result:=await interaction.generate(client,prepared)
 	check(result.source=="ai","a valid combined response is delivered")
 	check(client.model_calls==1 and client.interpretations==0,"routine turn uses one model generation and no sequential semantic request")
-	check(client.moderation_calls==2,"input and actual spoken output moderation remain")
+	check(client.moderation_calls==0,"NPC conversation makes no separate moderation calls")
 	check(not JSON.stringify(client.contexts).contains("PRIVATE_KEY_DO_NOT_DISCLOSE"),"private gameplay fields do not enter model context")
 	check(interaction.record(result),"delivered response records once")
 	check(interaction.record(result) and brain.recall(person.id,"player-one").size()==1,"retried recording is idempotent")
 	check(interaction.diagnostics[-1].usage.input==1234 and interaction.diagnostics[-1].usage.output==177,"telemetry retains provider-reported fixture counts exactly")
-	check(interaction.diagnostics[-1].request_count==3,"request count includes moderation without inventing token measurements")
+	check(interaction.diagnostics[-1].request_count==1,"request count includes only the actual generation")
 	var quiet:=utterance("")
 	quiet.behavior={"mode":"disengage","intention":"Continue working without speaking."}
 	quiet.nonverbal=["turn_away"]
@@ -90,29 +90,24 @@ func run() -> void:
 	check(JSON.stringify(new_player.personal_records).contains("287"),"another player's paraphrase retrieves the same character's fact")
 	check(new_player.prior_turns.is_empty(),"other player's private transcript is not exposed")
 	var calls_before:=client.model_calls
-	client.responses=[utterance("My bench press record is 325 pounds.","biography"),utterance("My bench press record is still 287 pounds.","biography")]
+	client.responses=[utterance("My bench press record is 325 pounds.","biography")]
 	prepared=await interaction.prepare(client,person,"player-two",activity,"What did you get on bench?")
 	result=await interaction.generate(client,prepared)
-	check(result.source=="ai" and "325" not in str(result.line) and "287" in str(result.line),"spoken contradiction is repaired even with no proposed memory change")
-	check(client.model_calls==calls_before+2,"contradiction repair is bounded to one additional generation")
+	check(result.source=="ai" and "325" in result.line,"Fictional inconsistency does not block speech")
+	check(client.model_calls==calls_before+1 and client.interpretations==0,"No consistency review or regeneration")
 	interaction.record(result)
-	check(not JSON.stringify(brain.character_biography(person)).contains("325"),"rejected speech never becomes saved history")
+	check(not JSON.stringify(brain.character_biography(person)).contains("325"),"Unproposed facts cannot overwrite the stored record")
 	var denial:="I have never lifted weights."
-	client.responses=[utterance(denial,"biography",[{"topic":"training.experience","detail":denial,"value":"never lifted","kind":"historical"}]),utterance("Bench press, 287 pounds.","biography")]
-	client.reviews=[{"consistent":false,"reason":"The spoken denial contradicts the supplied training history."}]
-	var reviews_before:=client.interpretations
+	client.responses=[utterance(denial,"biography")]
 	prepared=await interaction.prepare(client,person,"player-one",activity,"Have you trained before?")
 	result=await interaction.generate(client,prepared)
-	check(result.source=="ai" and result.line!=denial and client.interpretations==reviews_before+1,"a contradictory denial with a new valid-looking record receives deeper review and repair")
-	check(Interaction._dossier_conflict_possible("My bench record is 400 pounds.",[{"text":"His bench record is 315 pounds. He also enjoys cycling."}],[{"topic":"bench.record"}]),"quantities already established in generated life prose are checked before a new ledger proposal")
-	check(not Interaction._dossier_conflict_possible("My squat record is 400 pounds.",[{"text":"His bench record is 315 pounds."}],[{"topic":"squat.record"}]),"unrelated narrative quantities do not require an extra validation request")
+	check(result.source=="ai" and result.line==denial and client.interpretations==0,"No biography-review API call")
 	var invented:="You got 72 on the test."
-	client.responses=[utterance(invented,"academic"),utterance(invented,"academic")]
-	client.reviews=[{"consistent":false,"reason":"There is no verified test result."},{"consistent":false,"reason":"There is no verified test result."}]
+	client.responses=[utterance(invented,"academic")]
 	prepared=await interaction.prepare(client,person,"grade-player",activity,"How did my test go?")
 	result=await interaction.generate(client,prepared)
-	check(result.source=="technical_unavailable" and result.line.is_empty(),"unsupported spoken academic outcome is rejected even without a memory or grade update")
-	check(Interaction._needs_gameplay_review("You called me useless in yesterday's lab.") and Interaction._needs_gameplay_review("You mocked me last class."),"generic past-event scope covers paraphrased accusations without exact question checks")
+	check(result.source=="ai" and result.line==invented,"Spoken claims do not establish actual gameplay state")
+	check(client.moderation_calls==0 and client.interpretations==0,"No additional conversation verification requests")
 	var late_fact:="I learned the glockenspiel at college."
 	var delivery_guard:={"valid":true}
 	client.responses=[utterance(late_fact,"biography",[{"topic":"music.training","detail":late_fact,"value":"glockenspiel","kind":"historical"}])]
