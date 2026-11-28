@@ -27,7 +27,7 @@ class FixtureClient extends Node:
 	func ready_for_class() -> bool:return enabled
 	func moderate(text: String) -> Dictionary:
 		moderation_count+=1
-		return {"ok":true,"flagged":text=="fixture moderated incident","categories":{"harassment":text=="fixture moderated incident"}}
+		return {"ok":true,"flagged":text in ["fixture moderated incident","fixture blocked reply"],"categories":{"harassment":text in ["fixture moderated incident","fixture blocked reply"]}}
 	func interpret_character(_instructions: String,context: Dictionary,_question: String) -> Dictionary:
 		interpreted_contexts.append(context.duplicate(true))
 		if after_interpret.is_valid():after_interpret.call()
@@ -196,6 +196,14 @@ func _run() -> void:
 	check(repeated_answer.source=="ai" and repeated_answer.line=="All right." and client.generation_count==before_repeat,"Identical valid reply is delivered without a paid regeneration")
 	pipeline.record(repeated_answer)
 	check(client.moderation_count==moderation_before+2,"Early output moderation is reused rather than dispatched again")
+	var blocked_previews: Array[String]=[]
+	client.replies.assign(["fixture blocked reply","Not impressed."])
+	var retry_before:=client.generation_count
+	var blocked:=await pipeline.prepare(client,repeat_person,"new-student",activity,"Your mom",{"_preview":func(words: String):blocked_previews.append(words)})
+	check(blocked_previews.is_empty(),"Rejected speech cannot appear even briefly")
+	var repaired:=await pipeline.generate(client,blocked)
+	check(repaired.source=="ai" and repaired.line=="Not impressed." and client.generation_count==retry_before+2,"A rejected NPC reply receives one in-character rewrite")
+	check(not "fixture blocked reply" in blocked_previews,"Only approved output is presented")
 	client.stream_fixture=false
 	check(Pipeline.leading_speech("{\"speech\":\"half")==null,"An incomplete string is never displayed")
 	check(Pipeline.leading_speech("{ \"speech\" : \"He said \\\"hello\\\".\", \"delivery\":")== 'He said "hello".',"Streaming parser preserves escaped speech without exposing metadata")

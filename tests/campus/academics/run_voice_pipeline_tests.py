@@ -17,6 +17,8 @@ SPAWN_CASES = ("test_faculty", "test_npc_spawn_smoke")
 
 CASES = (
     "test_voice_meter_input",
+    "test_microphone_capture_lifecycle",
+    "test_character_relationship_decisions",
     "test_subtitle_audibility",
     "test_realtime_stream_buffer",
     "test_character_worldviews",

@@ -50,7 +50,14 @@ func context(person: Dictionary, identity: String, activity: Dictionary, questio
 	data.identity_drivers={"worldview":str(person.get("worldview","")).left(420),"values":str(person.get("values","")).left(420),"ambition":str(person.get("ambition","")).left(300),"interests":str(person.get("interest","")).left(240),"manner":str(person.get("style","")).left(450)}
 	data.conversation_orientation=Behavior.conversation_orientation(person,data.get("relationship",{}),extra.get("observations",{}),str(activity.get("phase","freeplay")))
 	data.life_history=selected.life_history
-	data.dialogue_examples=selected.examples
+	data.dialogue_examples=selected.examples if not data.has("authored_identity") else []
+	if data.has("authored_identity"):
+		# Older generated examples can contradict the established persona.
+		data.character_core=str(person.name)+". "+str(data.authored_identity.personality)+" Speaking manner: "+str(data.authored_identity.speech_style)
+		data.identity_drivers.manner=str(data.authored_identity.speech_style)
+	data.official_communication=bool(extra.get("official_communication",false))
+	if data.official_communication:
+		data.teaching_delivery="Use this character’s teaching effort, attention, humor and attitude. Convey the supplied course facts accurately in their individual manner, not generic textbook narration."
 	data.erase("biography") # canonical personal_records already contain these facts
 	data.conversation_willingness=mind.disengagement(str(person.id),identity)
 	data.temperament={}
@@ -266,6 +273,7 @@ func generate(client: Node, prepared: Dictionary) -> Dictionary:
 	if wants_visual: instructions += Visuals.instructions()
 	if phase == "assignment": instructions += " This is an active assessment. Speak socially in your own voice. Do not solve, confirm, hint at, or teach the assessed problem; do not supply formulas, quantities, option letters or an answer key. The host has removed assessed content."
 	if extra.get("initiate", false): instructions += " Initiate the interaction for the supplied personal intention. Do not pretend the listener has already said anything."
+	if turn.get("temporary_reopened",false):instructions+=" A temporary withdrawal has ended. Give a brief spoken acknowledgment in your own manner. You can still be annoyed; do not pretend the previous incident never happened."
 	var attempts := 0
 	while attempts < 2:
 		attempts += 1
@@ -286,7 +294,7 @@ func generate(client: Node, prepared: Dictionary) -> Dictionary:
 		# Initiated conversations can also end in an intentional nonverbal choice.
 		# No fabricated fallback, memory assertion or action narration becomes TTS.
 		var silent_mode:=str(details.get("behavior",{}).get("mode",""))
-		if str(details.get("speech","invalid")).is_empty() and silent_mode in ["silence","disengage"] and not extra.get("official_communication",false) and turn.get("event","")!="hazard":
+		if str(details.get("speech","invalid")).is_empty() and silent_mode in ["silence","disengage"] and not extra.get("official_communication",false) and turn.get("event","")!="hazard" and not turn.get("temporary_reopened",false):
 			turn.pending_silence=silent_mode;turn.quiet=true;turn.strategy="ignore"
 			turn.details={"speech":"","memories":turn.interpretation.get("memories",[])}
 			result.source="intentional_silence";result.silent=true;result.fallback_reason=""
@@ -334,8 +342,14 @@ func generate(client: Node, prepared: Dictionary) -> Dictionary:
 			_cancel(prepared)
 			result.line = ""; result.silent = true; result.cancelled = true; result.source = "cancelled"
 			return result
-		if not checked.get("ok", false) or checked.get("flagged", false):
-			result.fallback_reason = "output_moderation_rejected" if checked.get("flagged", false) else "output_moderation_unavailable"
+		if not checked.get("ok", false):
+			result.fallback_reason="output_moderation_unavailable"
+			break
+		if checked.get("flagged",false):
+			result.fallback_reason="output_moderation_rejected"
+			if attempts<2:
+				instructions+=" The previous speech was rejected by the output safety check. React to the same incident in character, with concise non-threatening, non-harassing language. A dry dismissal, joke, disagreement or firm boundary is fine. Do not repeat the rejected wording or mention moderation. Return complete JSON."
+				continue
 			break
 		result.line = candidate
 		result.source = "ai"
@@ -483,11 +497,9 @@ func _respond_turn(client: Node,instructions: String,data: Dictionary,prepared: 
 	var payload:=_provider_context(data,prepared,purpose)
 	var state: Dictionary={}
 	prepared.erase("stream_moderation")
-	var preview: Variant=prepared.extra.get("_preview")
-	var sentence_ready: Variant=prepared.extra.get("_sentence_ready")
 	var discard: Variant=prepared.extra.get("_discard_prefetch")
 	if discard is Callable and discard.is_valid():discard.call(str(prepared.event_id))
-	if prepared.activity.get("phase","")!="assignment" and ((preview is Callable and preview.is_valid()) or (sentence_ready is Callable and sentence_ready.is_valid())):
+	if prepared.activity.get("phase","")!="assignment":
 		state={"buffer":"","candidate":"","started":false,"done":false,"preview_open":true,"preview_text":"","preview_at":-1000,"sentences":0}
 		prepared.stream_moderation=state
 		payload._request_metadata._text_progress=_streamed_speech_delta.bind(client,prepared,state)
@@ -505,21 +517,9 @@ func _streamed_speech_delta(delta: String,client: Node,prepared: Dictionary,stat
 	if progress.is_empty():return
 	var speech:=str(progress.text)
 	var complete_field:=bool(progress.complete)
-	# Provisional words appear only in the initiating player's inspector.
-	# No world dialogue, memory, grade or audible speech is committed here.
+	# Check complete speech while the provider finishes structured fields.
+	# Never expose or synthesize unmoderated partial words.
 	var preview: Variant=prepared.extra.get("_preview")
-	var now:=Time.get_ticks_msec()
-	if speech!=str(state.preview_text) and (complete_field or now-int(state.preview_at)>=35) and not TeacherAI.safe_reply(speech).is_empty():
-		state.preview_at=now;state.preview_text=speech
-		if preview is Callable and preview.is_valid():preview.call(speech)
-	var sentence_ready: Variant=prepared.extra.get("_sentence_ready")
-	if sentence_ready is Callable and sentence_ready.is_valid():
-		var parts:=Speech.sentence_parts(SpeechMath.display(speech),complete_field)
-		for index in range(int(state.sentences),parts.size()):
-			var part:=TeacherAI.safe_reply(parts[index])
-			if not part.is_empty() and not _needs_gameplay_review(part):
-				sentence_ready.call(str(prepared.event_id),index,part,prepared)
-		state.sentences=parts.size()
 	if not complete_field:return
 	state.started=true;state.buffer=""
 	var candidate:=TeacherAI.safe_reply(speech)
@@ -578,7 +578,10 @@ static func _request_complexity(prepared: Dictionary,purpose: String) -> String:
 	# Short greetings, social reactions and opinions do not require the
 	# selected model's highest reasoning budget. Unknown requests stay full.
 	var text:=question.to_lower()
-	if RegEx.create_from_string("(?i)\\b(?:explain|calculate|solve|prove|derive|why|how|what|when|where|which|who|should|can|could|would|is|are|does|do|did|help|tell|show|compare|measure)\\b|[0-9=+*/%?]").search(text)!=null:return "full"
+	if RegEx.create_from_string("(?i)\\b(?:explain|calculate|solve|prove|derive|measure|diagnose|treat|latest|current price)\\b|[0-9=+*/%]").search(text)!=null:return "full"
+	if kind in ["casual","opinion"]:return "social"
+	if ["what do you think","how do you feel about","do you like","do you care","what is your opinion","what’s your opinion","should i drop out","should i quit college"].any(func(prefix):return text.begins_with(prefix)):return "social"
+	if RegEx.create_from_string("(?i)\\b(?:why|how|what|when|where|which|who|should|can|could|would|is|are|does|do|did|help|tell|show|compare)\\b|[?]").search(text)!=null:return "full"
 	return "social"
 
 func _moderate(client: Node,text: String,prepared: Dictionary,purpose: String) -> Dictionary:

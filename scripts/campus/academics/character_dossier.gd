@@ -2,6 +2,8 @@ extends RefCounted
 ## Persistent authored/generated identity. Actual gameplay remains in CharacterMemory.
 ## All construction, validation and retrieval is local and independent of transport.
 const Traits = preload("res://scripts/campus/academics/character_traits.gd")
+const Personas = preload("res://scripts/campus/academics/character_personas.gd")
+const Worldview = preload("res://scripts/campus/academics/character_worldview.gd")
 const VocalDesign = preload("res://scripts/campus/academics/character_voice_design.gd")
 const VERSION := 1
 const MAX_BYTES := 262144
@@ -97,6 +99,18 @@ static func project(profile: Dictionary, dossier: Dictionary, include_dossier :=
 	result.ambition = "; ".join(personality.get("motivations", []))
 	result.values = "; ".join(personality.get("values", []))
 	result.habits = "; ".join(personality.get("habits", []))
+	# Update authored portrayal without rewriting generated history or the
+	# independently persisted evidence-backed belief revisions.
+	var authored_id:=str(result.get("id",""))
+	if result.get("role","")=="teacher" and Personas.DESIGN.has(authored_id):
+		result.personality_description=str(Personas.DESIGN[authored_id])
+		result.speaking_description=str(Personas.SPEECH.get(authored_id,result.speaking_description))
+		result.style=result.speaking_description
+		result.worldview=result.personality_description
+		if authored_id=="chad":
+			for belief in result.beliefs:
+				if belief.get("id","")=="education":belief.position=Worldview.FACULTY.chad[1]
+				elif belief.get("id","")=="friendship":belief.position=Worldview.FACULTY.chad[4]
 	result.education = str(knowledge.get("education", ""))
 	result.knowledge_domains = knowledge.get("domains", {}).duplicate(true)
 	result.voice = dossier.get("voice", {}).duplicate(true)

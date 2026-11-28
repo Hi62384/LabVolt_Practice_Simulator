@@ -17,7 +17,7 @@ const VoiceSession=preload("res://scripts/campus/ai/openai_voice_session.gd")
 const TranscriptionSession=preload("res://scripts/campus/ai/openai_transcription_session.gd")
 const TextStream=preload("res://scripts/campus/ai/openai_text_stream.gd")
 const VoiceDelivery=preload("res://scripts/campus/academics/character_voice_delivery.gd")
-const LANE_LIMITS:={"text":2,"background":1,"speech":3,"transcription":2,"management":1,"image":1}
+const LANE_LIMITS:={"text":2,"moderation":3,"background":1,"speech":3,"transcription":2,"management":1,"image":1}
 const MAX_WAITERS:=32
 
 var enabled := false
@@ -810,7 +810,7 @@ func _call(method: HTTPClient.Method,path: String,payload: Dictionary,needs_enab
 	var background:=bool(draft.get("_character_background",false))
 	var connection_signature:=_connection_signature()
 	var background_epoch:=_background_epoch
-	var lane:="background" if background else "speech" if speech else "management" if method==HTTPClient.METHOD_GET or path=="/audio/voices" else "image" if path=="/images/generations" else "text"
+	var lane:="background" if background else "speech" if speech else "moderation" if path=="/moderations" else "management" if method==HTTPClient.METHOD_GET or path=="/audio/voices" else "image" if path=="/images/generations" else "text"
 	var id:=str(draft.get("request_id",Crypto.new().generate_random_bytes(12).hex_encode()))
 	draft=draft.duplicate()
 	draft.request_id=id
@@ -865,7 +865,7 @@ func _call(method: HTTPClient.Method,path: String,payload: Dictionary,needs_enab
 	else:
 		_finish_request_diagnostics(draft,response)
 		_record_control_request("voice_creation" if path=="/audio/voices" else "model_catalog" if path=="/models" else "connection_check",request_model,response,draft,Time.get_ticks_msec()-started)
-	if (lane=="text" and needs_enabled or background) and connection_signature==_connection_signature() and (not background or background_epoch==_background_epoch) and raw.ok and int(raw.code) in [401,403,404]:
+	if (lane in ["text","moderation"] and needs_enabled or background) and connection_signature==_connection_signature() and (not background or background_epoch==_background_epoch) and raw.ok and int(raw.code) in [401,403,404]:
 		_verified_signature=""
 		verification_error=str(response.get("error","Connection verification is required."))
 	_cancelled_requests.erase(id)
