@@ -10,5 +10,7 @@ func _initialize() -> void:
 	assert(Speech.choose_subtitle({"teacher":-12.,"student":-21.},"student")=="teacher")
 	assert(Speech.choose_subtitle({"teacher":-70.,"student":-23.},"teacher")=="student")
 	assert(Speech.choose_subtitle({"teacher":-70.,"student":-80.},"teacher")=="")
+	assert(Speech.choose_subtitle({"teacher":-43.},"teacher")=="","A previously loud speaker must disappear below the audible threshold")
+	assert(Speech.choose_subtitle({"teacher":-41.},"")=="teacher")
 	print("SUBTITLE_AUDIBILITY PASS")
 	quit(0)

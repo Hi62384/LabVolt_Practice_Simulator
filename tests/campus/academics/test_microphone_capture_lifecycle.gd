@@ -48,6 +48,17 @@ func run() -> void:
  mic.drain_pending()
  mic.subscribe("manual_test",false)
  assert(not mic.is_active())
+ # Settings closes the final consumer; the next PTT press must reopen the
+ # actual microphone rather than retain the stopped test playback stream.
+ var prior_epoch:=int(mic.capture_epoch)
+ mic.configure({"microphone_device":"Default","microphone_mode":"push_to_talk","microphone_muted":false})
+ mic.subscribe("human_voice",true)
+ assert(mic.player.stream is AudioStreamMicrophone and int(mic.capture_epoch)>prior_epoch,"Gameplay PTT recreates the device-backed stream after the settings test")
+ mic.subscribe("npc_conversation",true)
+ mic.subscribe("human_voice",false)
+ assert(mic.consumers.has("npc_conversation"),"Human PTT release cannot remove the NPC recording consumer")
+ mic.subscribe("npc_conversation",false)
+ assert(not mic.is_active())
  # One brief onset must emit a final discard; otherwise an NPC stays paused.
  var vad=Activity.new();var packet:=PackedByteArray();packet.resize(640)
  var onset:=false

@@ -2832,12 +2832,10 @@ func _show_reaction(room: String,id: String,text: String,point: Vector3,serial: 
  if not Roster.has(id):return
  text=CharacterSpeech.complete(SpeechMath.display(text))
  if text.is_empty():return
- var root: Node3D
- if room=="ac_lab":root=game.school_world.teacher
- elif room=="dc_lab":root=game.school_world.dc_instructor
- else:root=lecture_models.get(room)
+ # Anchor both the sound and facial animation to the actual instructor,
+ # not the lab container (which may have a stale or different Head child).
+ var root:=_model_for_room(room,id)
  if not is_instance_valid(root):return
- if not is_instance_valid(_model_for_room(room,id)):return
  _set_attention(room,id,point)
  if multiplayer.is_server():
   var emotion_state:=character_mind.context(Characters.teacher(id),Time.get_ticks_msec())

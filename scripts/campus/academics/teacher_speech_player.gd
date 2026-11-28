@@ -37,7 +37,7 @@ var speech_enabled:=true
 var subtitles_enabled:=true
 var subtitle_layout_clock:=0.
 var subtitle_winner:=""
-const SUBTITLE_MIN_DB:=-55.
+const SUBTITLE_MIN_DB:=-42.
 const SUBTITLE_SWITCH_DB:=3.
 
 func configure(speech: bool,captions: bool) -> void:
@@ -612,18 +612,18 @@ func _stop(channel: String) -> void:
 func _show_subtitle(channel: String,item: Dictionary,started: int,duration: int) -> void:
 	if not is_instance_valid(subtitle_layer):return
 	_clear_subtitle(channel)
-	var pages:=Speech.pages(str(item.text))
+	var pages:=Speech.pages(str(item.text),150)
 	var label:=Label.new();label.text=str(item.teacher)+": "+str(pages[0] if not pages.is_empty() else item.text)
 	label.add_theme_color_override("font_color",Color("f3faf5"))
 	label.add_theme_color_override("font_shadow_color",Color("071923"))
 	label.add_theme_constant_override("shadow_outline_size",4)
-	label.add_theme_font_size_override("font_size",20)
+	label.add_theme_font_size_override("font_size",17)
 	label.add_theme_constant_override("line_spacing",4)
 	var background:=StyleBoxFlat.new()
 	background.bg_color=Color(.025,.05,.065,.88)
 	background.set_corner_radius_all(8)
 	background.content_margin_left=18.;background.content_margin_right=18.
-	background.content_margin_top=12.;background.content_margin_bottom=12.
+	background.content_margin_top=7.;background.content_margin_bottom=7.
 	label.add_theme_stylebox_override("normal",background)
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -653,9 +653,9 @@ func _caption_current(channel: String) -> void:
 func _layout_subtitles() -> void:
 	if not is_inside_tree():return
 	var viewport:=get_viewport().get_visible_rect().size
-	var width:=minf(880.,maxf(160.,viewport.x-40.))
+	var width:=minf(720.,maxf(160.,viewport.x-40.))
 	var left:=(viewport.x-width)*.5
-	var regions: Array[Vector2]=[Vector2(16.,viewport.y-24.)]
+	var regions: Array[Vector2]=[Vector2(maxf(16.,viewport.y*.59),viewport.y-24.)]
 	# Measure live HUD rectangles in viewport coordinates, including CanvasLayer
 	# transforms and user scale. No assumptions about hotbar height or position.
 	for value in get_tree().get_nodes_in_group("subtitle_obstacle"):
@@ -674,18 +674,15 @@ func _layout_subtitles() -> void:
 		regions=clear
 	var camera:=get_viewport().get_camera_3d()
 	var scores: Dictionary={}
-	var fallbacks: Dictionary={}
 	for channel in subtitles:
 		var label: Label=subtitles[channel].label
 		label.hide()
 		if is_instance_valid(camera):
 			var score:=_subtitle_score(channel,camera)
 			if active.has(channel):scores[channel]=score
-			else:fallbacks[channel]=score
 	for value in get_tree().get_nodes_in_group("world_subtitles_suppressed"):
 		if value is Control and value.is_visible_in_tree():return
 	subtitle_winner=choose_subtitle(scores,subtitle_winner)
-	if subtitle_winner.is_empty():subtitle_winner=choose_subtitle(fallbacks,"")
 	if subtitle_winner.is_empty() or not subtitles.has(subtitle_winner):return
 	for channel in [subtitle_winner]:
 		var label: Label=subtitles[channel].label
@@ -728,13 +725,13 @@ func _subtitle_score(channel: String,camera: Camera3D) -> float:
 		var peak: float=state.live_buffer.level() if state.has("live_buffer") else _pcm_level(player.stream,player.get_playback_position())
 		var envelope:=maxf(peak,float(state.get("caption_envelope",0.))*.58)
 		state.caption_envelope=envelope
+		# Check current distance and wall occlusion instead of retaining a loud
+		# caption from the last occlusion update when the listener leaves a room.
+		Mixer.update_occlusion(player,anchor,camera,float(state.base_db))
 		return Mixer.perceived_db(player,camera,envelope)
-	# Nearby text-only fallback when synthesis is disabled or unavailable.
-	# Never compete with audible speech or travel through walls.
-	if bool(item.get("expect_audio",false)) or (speech_enabled and item.stream!=null):return -INF
-	var distance:=anchor.global_position.distance_to(camera.global_position)
-	if distance>6. or Mixer.is_occluded(anchor.global_position+Vector3.UP*1.4,anchor,camera):return -INF
-	return SUBTITLE_MIN_DB+.1
+	# World captions represent sound the listener can actually hear. Keep
+	# written replies in the interaction UI, never as a floating text fallback.
+	return -INF
 
 func _clear_subtitle(channel: String) -> void:
 	if not subtitles.has(channel):return

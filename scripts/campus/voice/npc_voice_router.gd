@@ -17,6 +17,7 @@ var accepted_tokens: Dictionary={}
 var cooldown_until:=0
 var refresh:=0.0
 var capture_enabled:=false
+var armed_capture_epoch:=-1
 var interrupt_key_held:=false
 var hearing_label: Label3D
 var hearing_anchor: WeakRef
@@ -55,19 +56,26 @@ func _process(delta: float) -> void:
  if not is_instance_valid(microphone) or not is_instance_valid(game):return
  var capture_requested:=_permitted()
  if capture_requested!=capture_enabled:
-  if capture_enabled and not capture_requested and _submission_permitted() and game.client_preferences.values.get("microphone_mode","")=="push_to_talk":microphone.finish_turn()
+  if capture_enabled and not capture_requested and _submission_permitted() and game.client_preferences.values.get("microphone_mode","")=="push_to_talk" and armed_capture_epoch==int(microphone.capture_epoch):microphone.finish_turn()
   capture_enabled=capture_requested
+  armed_capture_epoch=-1
+  if capture_enabled:microphone.configure(game.client_preferences.values)
   microphone.subscribe("npc_conversation",capture_enabled)
-  if capture_enabled and turn.is_empty():
-   if game.client_preferences.values.get("microphone_mode","")=="push_to_talk":microphone.begin_explicit_turn()
-   else:microphone.reset_turn()
  if not turn.is_empty() and int(turn.get("capture_epoch",microphone.capture_epoch))!=int(microphone.capture_epoch):
   cancel_current()
   diagnostic.reason="The microphone device changed. Please repeat the question."
  if capture_enabled and not microphone.is_active():
   if not current.is_empty() or not turn.is_empty():cancel_current()
-  diagnostic.state="microphone_unavailable";diagnostic.reason=str(microphone.diagnostic.get("reason","Microphone capture stopped."))
+  armed_capture_epoch=-1
+  diagnostic.state="microphone_starting" if microphone.is_starting() else "microphone_unavailable";diagnostic.reason=str(microphone.diagnostic.get("reason","Microphone capture stopped."))
   return
+ # A PTT press may have preceded the OS opening its input stream. Arm the
+ # explicit recording once per actual capture epoch, including a recovered device.
+ if capture_enabled and armed_capture_epoch!=int(microphone.capture_epoch):
+  armed_capture_epoch=int(microphone.capture_epoch)
+  if turn.is_empty():
+   if game.client_preferences.values.get("microphone_mode","")=="push_to_talk":microphone.begin_explicit_turn()
+   else:microphone.reset_turn()
  var interrupt_pressed: bool=game.player.down("voice")
  if capture_requested and interrupt_pressed and not interrupt_key_held and turn.is_empty() and game.client_preferences.values.get("microphone_mode","")!="push_to_talk":
   # Speaker protection may already be ignoring an echo-triggered VAD turn.
@@ -375,7 +383,7 @@ func clear_session() -> void:
  if is_instance_valid(microphone):
   microphone.subscribe("npc_conversation",false)
   microphone.reset_turn()
- capture_enabled=false;interrupt_key_held=false
+ capture_enabled=false;interrupt_key_held=false;armed_capture_epoch=-1
 
 func _exit_tree() -> void:
  clear_session()

@@ -27,6 +27,10 @@ var owned_buses: Array[String] = []
 var draining := false
 var capture_epoch := 0
 var was_paused := false
+var next_start_at := 0
+var capture_attempts := 0
+const RESTART_DELAY_MS := 400
+const NO_FRAMES_RESTART_MS := 2500
 
 func _ready() -> void:
  # The singleplayer pause menu still needs the local meter and AudioStreamPlayer.
@@ -47,14 +51,16 @@ static func shared(owner: Node) -> Node:
  return service
 
 func configure(values: Dictionary) -> void:
+ var previous_device := str(preferences.get("microphone_device",""))
  preferences = values.duplicate()
  var desired := str(preferences.get("microphone_device", "Default")).strip_edges()
  if desired.is_empty():desired = "Default"
  preferences.microphone_device = desired
  # Default is the platform's alias, not necessarily an enumerated device name.
  device_missing = not _device_available(desired)
- if not device_missing and AudioServer.input_device != desired:
+ if not device_missing and AudioServer.input_device != desired and (desired != "Default" or previous_device != desired):
   _stop_device(false)
+  next_start_at=0
   AudioServer.input_device = desired
  _sync_device()
 
@@ -63,13 +69,21 @@ func _device_available(device: String) -> bool:
 
 func subscribe(consumer: String, enabled: bool) -> void:
  if consumer.is_empty():return
+ var was_empty:=consumers.is_empty()
  if enabled: consumers[consumer] = true
  else: consumers.erase(consumer)
+ if enabled and was_empty:next_start_at=0;capture_attempts=0
  diagnostic.consumers = consumers.keys()
  _sync_device()
 
 func is_active() -> bool:
- return is_instance_valid(player) and player.playing
+ return is_instance_valid(player) and player.playing and not player.stream_paused
+
+func is_starting() -> bool:
+ return not consumers.is_empty() and diagnostic.get("stage","") in ["starting","retrying"]
+
+func can_capture() -> bool:
+ return not consumers.is_empty() and not (get_tree().paused and not _has_meter_consumer()) and not bool(preferences.get("microphone_muted",false)) and preferences.get("microphone_mode","push_to_talk")!="muted" and not device_missing and bool(ProjectSettings.get_setting("audio/driver/enable_input",false))
 
 func _ensure_bus(name: String) -> int:
  var index := AudioServer.get_bus_index(name)
@@ -90,6 +104,9 @@ func _sync_device() -> void:
   state_changed.emit()
   return
  if is_active(): return
+ if Time.get_ticks_msec()<next_start_at:return
+ next_start_at=Time.get_ticks_msec()+RESTART_DELAY_MS
+ capture_attempts+=1
  # Capture stays at unity gain and enabled. A separate downstream muted bus
  # prevents local monitoring without suppressing input before the capture effect.
  var sink := _ensure_bus(SINK)
@@ -112,15 +129,22 @@ func _sync_device() -> void:
  if capture == null:
   capture=AudioEffectCapture.new();capture.buffer_length=1.0
   AudioServer.add_bus_effect(bus,capture)
+ # AudioStreamMicrophone is a device-backed stream. Do not reuse its old
+ # playback after the settings meter or the previous PTT press stopped it.
  if not is_instance_valid(player):
-  player=AudioStreamPlayer.new();player.name="SharedInputDevice";player.stream=AudioStreamMicrophone.new();add_child(player)
+  player=AudioStreamPlayer.new();player.name="SharedInputDevice";player.process_mode=Node.PROCESS_MODE_ALWAYS;add_child(player)
+ else:player.stop()
+ player.stream=AudioStreamMicrophone.new()
+ player.stream_paused=false
  player.bus=BUS;player.volume_db=0.0
  capture.clear_buffer();pending.clear();processor.Reset();activity.Reset();capture_epoch+=1
  started_at=Time.get_ticks_msec();last_frame_at=0
  diagnostic.merge({"frames_received":0,"pcm_bytes":0,"discarded_frames":0,"speech":false,"rms":0.0,"peak":0.0,"stage":"starting","reason":"Starting microphone capture…","input_device":AudioServer.input_device,"requested_input_device":str(preferences.get("microphone_device","Default")),"audio_driver":AudioServer.get_driver_name(),"capture_epoch":capture_epoch,"initialization_ms":0,"first_frame_ms":-1},true)
  player.play()
  diagnostic.active=is_active()
- if not diagnostic.active:diagnostic.stage="failed";diagnostic.reason="The microphone stream could not start. Check the input device and Windows microphone permissions."
+ if not diagnostic.active:
+  diagnostic.stage="retrying" if capture_attempts<3 else "failed"
+  diagnostic.reason="Opening the selected microphone again…" if capture_attempts<3 else "The microphone stream could not start. Check the selected device and Windows microphone permissions."
  state_changed.emit()
 
 func _stop_device(flush: bool) -> void:
@@ -171,13 +195,20 @@ func _process(delta: float) -> void:
   if missing != device_missing:
    device_missing=missing;_sync_device()
   elif not consumers.is_empty() and not is_active():_sync_device()
- if not is_active() or capture == null:return
+ if not is_active() or capture == null:
+  if can_capture() and Time.get_ticks_msec()>=next_start_at:_sync_device()
+  return
  _drain_capture()
  var now:=Time.get_ticks_msec()
  diagnostic.input_device=AudioServer.input_device
  if now-maxi(started_at,last_frame_at)>2000:
   diagnostic.stage="no_frames"
   diagnostic.reason="The microphone stream started but no audio frames arrived. Check Windows microphone permission, input device, and the Mono game build."
+  # A device can report playing while failing to deliver its first frame.
+  # Recover the settings-to-gameplay handoff without losing working captures.
+  if last_frame_at==0 and now-started_at>=NO_FRAMES_RESTART_MS and capture_attempts<3:
+   _stop_device(false);diagnostic.stage="retrying";diagnostic.reason="Reopening microphone: no input frames received."
+   next_start_at=now+RESTART_DELAY_MS
  elif diagnostic.get("frames_received",0)>0 and diagnostic.get("peak",0.0)<.00001:
   diagnostic.reason="Audio frames are arriving, but the input is silent. Check the microphone's hardware mute and input level."
 
@@ -196,6 +227,7 @@ func _drain_capture() -> void:
   if frames.is_empty():break
   last_frame_at=Time.get_ticks_msec()
   if int(diagnostic.get("first_frame_ms",-1))<0:
+   capture_attempts=0
    diagnostic.first_frame_ms=last_frame_at
    diagnostic.initialization_ms=last_frame_at-started_at
   diagnostic.frames_received=int(diagnostic.frames_received)+frames.size()

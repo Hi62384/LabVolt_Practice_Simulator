@@ -55,8 +55,9 @@ func _process(delta: float) -> void:
  var active: bool=permitted and not bool(prefs.get("microphone_muted",false)) and mode!="muted" and (mode=="voice_activation" or (mode=="push_to_talk" and game.player.down("voice")))
  if active!=talking:
   if talking and not active and permitted and mode=="push_to_talk" and not bool(prefs.get("microphone_muted",false)):
-   microphone.finish_turn()
+   if not microphone.consumers.has("npc_conversation"):microphone.drain_pending()
   talking=active
+  if active:microphone.configure(prefs)
   microphone.subscribe("human_voice",active)
   capture=microphone.capture;mic=microphone.player
  badge.get_parent().visible=talking
@@ -96,7 +97,9 @@ func _update_mic_meter(delta: float,prefs: Dictionary) -> void:
  mic_meter_level=move_toward(mic_meter_level,level,delta*(12. if level>mic_meter_level else 4.)) if talking else 0.
  mic_meter.value=mic_meter_level
  if talking:
-  if not microphone.is_active():badge.text="MIC · UNAVAILABLE"
+  badge.tooltip_text=str(microphone.diagnostic.get("reason",""))
+  if microphone.is_starting() or (microphone.is_active() and int(microphone.diagnostic.get("first_frame_ms",-1))<0 and microphone.diagnostic.get("stage","")!="no_frames"):badge.text="MIC · CONNECTING"
+  elif not microphone.is_active():badge.text="MIC · UNAVAILABLE"
   elif not fresh or level<=0.:badge.text="MIC · NO SIGNAL"
   elif not bool(prefs.get("teacher_automatic_conversation",false)):badge.text="MIC · NPC OFF"
   else:badge.text="MIC"

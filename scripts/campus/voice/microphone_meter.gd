@@ -60,7 +60,7 @@ func _start() -> bool:
  if not microphone.packet_ready.is_connected(_packet):microphone.packet_ready.connect(_packet)
  microphone.subscribe("meter_"+str(get_instance_id()),true)
  player=microphone.player;capture=microphone.capture
- running=microphone.is_active()
+ running=microphone.is_active() or microphone.is_starting()
  if not running:
   var reason:=str(microphone.diagnostic.reason)
   _stop();note.text=reason;return false
@@ -72,7 +72,9 @@ func _process(_delta: float) -> void:
  var data: Dictionary=microphone.diagnostic
  meter.value=float(data.get("rms",0.0))
  speech_seen=speech_seen or bool(data.get("speech",false))
- if not microphone.is_active():_stop();note.text=str(data.get("reason","Microphone stopped."));return
+ if not microphone.is_active():
+  if microphone.is_starting():note.text=str(data.get("reason","Opening microphone…"));return
+  _stop();note.text=str(data.get("reason","Microphone stopped."));return
  if not cloud_kind.is_empty() and sample_epoch!=int(microphone.capture_epoch):
   _stop();stages.text="The input device changed during recording. Record a new sample; no audio was sent.";return
  if cloud_kind.is_empty():
