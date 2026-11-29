@@ -45,7 +45,14 @@ jobs:
         run: |
           dotnet build CollegeSimulator.sln --configuration Debug
           if ($LASTEXITCODE) { throw 'C# build failed' }
+          # Parse core scripts *before* the expensive clean asset import.
+          # Godot's normal import error can obscure a nested faculty script
+          # error behind a generic game.gd preload failure.
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/npc-logs" | Out-Null
+          foreach ($path in @('scripts/campus/academics/faculty.gd', 'scripts/campus/academics/character_interaction.gd', 'scripts/campus/academics/class_start/room_classes.gd', 'scripts/campus/academics/teacher_speech_player.gd')) {
+            & $env:GODOT --headless --path . --check-only --script $path 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/npc-logs/parse-$([IO.Path]::GetFileNameWithoutExtension($path)).log"
+            if ($LASTEXITCODE) { throw "Godot syntax check failed: $path" }
+          }
           & $env:GODOT --headless --path . --import --log-file "$env:RUNNER_TEMP/npc-logs/import.log"
           if ($LASTEXITCODE) { throw 'Godot import failed' }
           if (Select-String -Path "$env:RUNNER_TEMP/npc-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Godot import logged a script compilation failure' }
