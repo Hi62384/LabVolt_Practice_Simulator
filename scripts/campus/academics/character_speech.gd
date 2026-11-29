@@ -1,7 +1,9 @@
 extends RefCounted
 ## Preserve whole sentences; subtitle pages never remove spoken content.
-const MAX_TEXT := 1600
-const MAX_SEGMENTS := 6
+const MAX_TEXT := 16000 # matches the bounded provider text response
+const MAX_PART_TEXT := 1600 # one provider speech render
+const MAX_SEGMENTS := 16
+const MAX_SENTENCE_PARTS := 6
 
 static func complete(text: String, limit := MAX_TEXT) -> String:
 	var clean := text.strip_edges().replace("\r", " ").replace("\n", " ")
@@ -25,7 +27,7 @@ static func sentence_parts(text: String, complete_field: bool=true) -> Array[Str
 	var clean:=text.replace("\r"," ").replace("\n"," ")
 	var start:=0
 	var i:=0
-	while i<clean.length() and parts.size()<MAX_SEGMENTS-1:
+	while i<clean.length() and parts.size()<MAX_SENTENCE_PARTS-1:
 		if clean[i] not in ".!?":
 			i+=1;continue
 		var end:=i+1
@@ -48,6 +50,24 @@ static func sentence_parts(text: String, complete_field: bool=true) -> Array[Str
 		var remainder:=clean.substr(start).strip_edges()
 		if not remainder.is_empty():parts.append(remainder)
 	return parts
+
+# Preserve the complete authoritative line; only provider renders are split.
+# Prefer a nearby sentence boundary, then whitespace, then a hard character
+# boundary for unusually long unbroken tokens. Each part is independently valid.
+static func bounded_parts(text: String) -> Array[String]:
+	var result: Array[String]=[]
+	var remaining:=text.strip_edges().replace("\r"," ").replace("\n"," ")
+	while remaining.length()>MAX_PART_TEXT:
+		var minimum:=MAX_PART_TEXT-400
+		var cut:=-1
+		for i in range(minimum,MAX_PART_TEXT):
+			if remaining[i] in ".!?" and remaining[i+1] in " \t":cut=i+1
+		if cut<minimum:cut=maxi(remaining.rfind(" ",MAX_PART_TEXT-1),remaining.rfind("\t",MAX_PART_TEXT-1))
+		if cut<minimum:cut=MAX_PART_TEXT
+		result.append(remaining.left(cut).strip_edges())
+		remaining=remaining.substr(cut).strip_edges()
+	if not remaining.is_empty():result.append(remaining)
+	return result
 
 static func pages(text: String, target := 260) -> Array[String]:
 	var output: Array[String] = []

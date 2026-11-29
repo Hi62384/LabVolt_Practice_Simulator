@@ -3229,7 +3229,7 @@ func _new_speech_route(channel: String,serial: int,room: String,actor: String,pe
  return route
 
 func _speech_route_current(channel: String,serial: int,route: Dictionary) -> bool:
- if route.is_empty() or int(route.get("epoch",-1))!=character_epoch or Time.get_ticks_msec()-int(route.get("created",0))>150000:return false
+ if route.is_empty() or int(route.get("epoch",-1))!=character_epoch or Time.get_ticks_msec()-int(route.get("last_progress",route.get("created",0)))>150000 or Time.get_ticks_msec()-int(route.get("created",0))>600000:return false
  var reference: WeakRef=route.get("anchor")
  var anchor: Node3D=reference.get_ref() if reference!=null else null
  if not is_instance_valid(anchor) or anchor.is_queued_for_deletion():return false
@@ -3315,6 +3315,10 @@ func _speech_completed(channel: String,serial: int,key: String,stream: AudioStre
   for peer in recipients:
    if game.session.online and game.session.peer_connected_now(int(peer)):_voice_cancel.rpc_id(int(peer),channel,serial)
   return
+ if status=="segments_ok" and route.get("segmented",false):
+  route.generation_complete=true
+  if int(route.get("sending",0))==0:speech_routes.erase(token)
+  return
  if status!="ok" or stream==null:
   _report_reply_stage(channel,serial,"tts_failed",status)
   if route.get("live_local",false):speech_player.finish_live_pcm(channel,serial,false)
@@ -3365,6 +3369,7 @@ func _speech_segment_completed(channel: String,serial: int,key: String,stream: A
  if not SpeechPlayer.valid_stream(stream):
   _speech_completed(channel,serial,key,null,"invalid audio");return
  route.segmented=true
+ route.last_progress=Time.get_ticks_msec()
  segments[index]=true
  _character_audio_ready(channel,serial)
  speech_player.deliver_segment(channel,serial,stream,index,total,text)
@@ -3432,6 +3437,7 @@ func _voice_chunk(channel: String,serial: int,total: int,offset: int,rate: int,s
    if not speech_player.deliver_segment(channel,serial,received.stream,index,total_parts,str(received.segment_text)):
     _voice_fallback(channel,serial);return
    parts[index]=true
+   waiting.at=Time.get_ticks_msec()
    if parts.size()==total_parts:pending_voice.erase(_voice_key(channel,serial))
   else:
    pending_voice.erase(_voice_key(channel,serial))

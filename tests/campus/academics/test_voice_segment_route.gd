@@ -25,11 +25,12 @@ func run() -> void:
 	var actor:=Node3D.new();game.add_child(actor)
 	game.lecture_classes.classroom_students.models[NetworkCase.CLASS_ID+":"+NetworkCase.ACTOR]=actor
 	NetworkCase.StudentsScript.known_profiles[NetworkCase.ACTOR]=NetworkCase.People.legacy_student(14)
-	var text:="Start with the voltage across the resistor and keep the exact value of 12.5 volts while we work through the next calculation. "+"The current follows Ohm's law; use the same units throughout the calculation and explain the physical meaning. ".repeat(4)
+	var text:=("The current follows Ohm's law; use the same units throughout the calculation and explain the physical meaning. ".repeat(24)).strip_edges()
 	faculty._notify_classmate(1,NetworkCase.ROOM,NetworkCase.CLASS_ID,NetworkCase.ACTOR,text,true)
 	while faculty.speech_player.cached.is_empty():await process_frame
 	var channel: String=NetworkCase.CHANNEL
-	assert(game.host_openai.starts==2 and segments.size()==2,"Faculty enables exactly two renders for a long completed response.")
+	assert(game.host_openai.starts==2 and segments.size()==2,"Faculty automatically splits an oversized completed response into bounded renders.")
+	assert(" ".join([segments[0].text,segments[1].text])==text,"No spoken content is discarded.")
 	assert(faculty.speech_player.active.has(channel) and faculty.speech_routes.is_empty())
 	assert(faculty.speech_player.active[channel].item.segment_index==0 and faculty.speech_player.active[channel].item.segments.size()==2)
 	assert(faculty.speech_player.cached.values()[0].data.size()==segments[0].stream.data.size()+segments[1].stream.data.size())

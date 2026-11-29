@@ -47,6 +47,7 @@ CASES = (
     "test_ambient_manual_conversation",
     "test_unattended_lecture_lifecycle",
     "test_voice_route_lifecycle",
+    "test_voice_segment_route",
     "test_npc_voice_context",
     "test_manual_conversation_lifecycle",
 )

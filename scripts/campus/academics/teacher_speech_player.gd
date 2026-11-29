@@ -18,6 +18,7 @@ const MAX_SEGMENTS:=Speech.MAX_SEGMENTS
 const MAX_CACHED:=32
 const MAX_CACHE_BYTES:=64_000_000
 const MAX_WAV_BYTES:=16_000_000
+const MAX_UTTERANCE_SEGMENT_BYTES:=64_000_000
 const WAIT_MS:=120000
 const GAIN_META:="teacher_speech_gain"
 var last_serial: Dictionary={}
@@ -401,7 +402,7 @@ func _start_live(channel: String,item: Dictionary) -> void:
 	utterance_started.emit(channel,int(item.serial))
 
 func deliver_segment(channel: String,serial: int,stream: AudioStreamWAV,index: int,total: int,text: String) -> bool:
-	if not valid_stream(stream) or not has_pending(channel,serial) or total<2 or total>MAX_SEGMENTS or index<0 or index>=total or text.is_empty() or text.length()>MAX_TEXT:return false
+	if not valid_stream(stream) or not has_pending(channel,serial) or total<2 or total>MAX_SEGMENTS or index<0 or index>=total or text.is_empty() or text.length()>Speech.MAX_PART_TEXT:return false
 	var item: Dictionary=awaiting[channel].items[serial]
 	if not is_instance_valid(item.anchor) or bool(item.get("segments_closed",false)):return false
 	if not speech_enabled and not bool(item.options.get("authoritative_audio",false)):return false
@@ -411,7 +412,8 @@ func deliver_segment(channel: String,serial: int,stream: AudioStreamWAV,index: i
 	if item.segments.has(index):
 		var prior: Dictionary=item.segments[index]
 		return prior.text==text and prior.stream.data==stream.data and prior.stream.mix_rate==stream.mix_rate and prior.stream.stereo==stream.stereo
-	if int(item.segment_bytes)+stream.data.size()>MAX_WAV_BYTES:return false
+	if int(item.segment_bytes)+stream.data.size()>MAX_UTTERANCE_SEGMENT_BYTES:return false
+	item.accepted=Time.get_ticks_msec()
 	item.segments[index]={"stream":stream,"text":text};item.segment_bytes=int(item.segment_bytes)+stream.data.size()
 	if index==int(item.segment_index):
 		item.stream=stream;item.text=text;item.expect_audio=false
