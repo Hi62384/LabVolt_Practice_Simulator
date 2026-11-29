@@ -6,7 +6,8 @@ func run() -> void:
 	var game:=load("res://scenes/Main.tscn").instantiate()
 	root.add_child(game)
 	for i in 4:await process_frame
-	game.front.singleplayer_page();game.front._start_play(true)
+	game.front.entered()
+\tgame.player.set_physics_process(false)
 	for i in 3:await process_frame
 	var faculty: Node=game.faculty
 	var lunch: Node3D=faculty.lunch

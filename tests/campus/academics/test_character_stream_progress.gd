@@ -30,6 +30,6 @@ func run() -> void:
 	var prepared:=await pipeline.prepare(client,Profiles.teacher("mr_phillips"),"fixture-listener",{"phase":"freeplay"},"Hello",{"_text_progress":func(spoken: String):updates.append(spoken)})
 	var result:=await pipeline.generate(client,prepared)
 	assert(client.calls==1 and result.source=="ai" and result.line=="Hi there, student! 😀")
-	assert(updates.size()>=2 and str(updates[0])=="Hi " and str(updates.back())=="Hi there, ")
+	assert(updates.size()>=3 and str(updates[0])=="Hi " and str(updates.back())=="Hi there, student! 😀")
 	print("CHARACTER_STREAM_PROGRESS PASS (partial JSON, surrogate pairs, metadata isolation, one request)")
 	quit(0)

@@ -391,7 +391,7 @@ static func speech_progress(raw: String) -> Dictionary:
 	if not tail.begins_with("{"):return {"text":tail,"complete":false,"plain":true}
 	var field:=_speech_field_start(tail)
 	if field<0:return {}
-	tail=tail.substr(field+1).strip_edges(true,false)
+	tail=tail.substr(field).strip_edges(true,false)
 	if not tail.begins_with("\"speech\""):return {}
 	tail=tail.substr(8).strip_edges(true,false)
 	if not tail.begins_with(":"):return {}

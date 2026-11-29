@@ -308,8 +308,9 @@ func update_unattended() -> void:
 		if human_present(room):
 			if bool(status.paused):
 				var elapsed:=maxf(0.,now-float(status.absence_started))
-				_resume_unattended(room,entry,elapsed,now)
 				status.paused=false;status.absence_started=-1.
+				unattended[room]=status
+				_resume_unattended(room,entry,elapsed,now)
 		elif not bool(status.paused):
 			status.paused=true;status.absence_started=now
 			_suspend_unattended(room,entry,now)
