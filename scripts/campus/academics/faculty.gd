@@ -154,7 +154,22 @@ func build(owner: Node) -> void:
  natural_voice=preload("res://scripts/campus/voice/npc_voice_router.gd").new();natural_voice.name="NaturalVoice";add_child(natural_voice);natural_voice.build(game,self)
  lunch=_make_model("ms_lunch");lunch.name="MsLunch";add_child(lunch)
  lunch.position=lunch_patrol.position
+ lunch.set_meta("faculty_id","ms_lunch")
  _tag_name(lunch,"Ms Lunch")
+ # Ambient people use the same raycast interaction layer as teachers and
+ # students, without pretending to belong to any classroom session.
+ var ambient_target:=StaticBody3D.new()
+ ambient_target.name="AmbientInteraction"
+ ambient_target.collision_layer=4;ambient_target.collision_mask=0
+ ambient_target.set_meta("role","ambient_npc")
+ ambient_target.set_meta("actor_id","ms_lunch")
+ ambient_target.set_meta("label","Ms Lunch")
+ lunch.add_child(ambient_target)
+ var ambient_hit:=CollisionShape3D.new()
+ var ambient_shape:=CapsuleShape3D.new()
+ ambient_shape.radius=.34;ambient_shape.height=1.7
+ ambient_hit.shape=ambient_shape;ambient_hit.position.y=.85
+ ambient_target.add_child(ambient_hit)
  if multiplayer.is_server():
   _rotate("ac_lab");_rotate("dc_lab")
  game.session.roster_changed.connect(_publish)
@@ -636,11 +651,18 @@ func _relevant_character_generation() -> Array:
 
 func _update_food_patrol(delta: float) -> void:
  if multiplayer.is_server():
+  var engaged:=false
+  for peer in manual_conversations:
+   var session: Dictionary=manual_conversations[peer]
+   if str(session.get("actor",""))=="ms_lunch" and _ambient_target_current(int(peer),str(session.get("room",""))):
+    engaged=true
+    break
+  if not engaged and ai_busy.values().has("ambient"):engaged=true
   var start: Vector3=lunch_patrol.position+Vector3.UP*.8
   var end: Vector3=start+Vector3(0,0,lunch_patrol.direction*.7)
   var query:=PhysicsRayQueryParameters3D.create(start,end,1)
   var blocked:=not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
-  lunch_walking=lunch_patrol.advance(minf(delta,.1),blocked)
+  lunch_walking=false if engaged else lunch_patrol.advance(minf(delta,.1),blocked)
   lunch.position=lunch_patrol.position
   lunch_publish+=delta
   if game.session.online and lunch_publish>=.5:
@@ -1152,14 +1174,16 @@ func _prune_dialogue() -> void:
   if not game.session.roster.has(int(peer)):last_dialogue.erase(peer)
  for peer in classmate_voice_serials.keys():
   if not game.session.roster.has(int(peer)):classmate_voice_serials.erase(peer)
-func open_conversation(room: String, student := "", class_id := "") -> void:
+func open_conversation(room: String, student := "", class_id := "", ambient_actor := "") -> void:
+ var ambient:=ambient_actor=="ms_lunch"
  var activity:=_ai_activity(room)
- var id:=str(activity.get("teacher",""))
+ var id: String="ms_lunch" if ambient else str(activity.get("teacher",""))
  var member: Dictionary=game.lecture_classes.classroom_students.visible_member(room,class_id,student) if not student.is_empty() else {}
+ if ambient and not _ambient_target_current(multiplayer.get_unique_id(),room):return
  if (student.is_empty() and not Roster.has(id)) or (not student.is_empty() and member.is_empty()):return
  _cancel_recording()
  # Reopening the same hidden conversation must not invalidate its reply.
- var next_class:=class_id if not student.is_empty() else str(activity.get("id",""))
+ var next_class:="" if ambient else class_id if not student.is_empty() else str(activity.get("id",""))
  var next_actor:=id if student.is_empty() else student
  if manual_detached and not manual_conversation_nonce.is_empty() and conversation_room==room and conversation_class==next_class and conversation_student==student and str(conversation.get_meta("selected_character_id",""))==next_actor and _selected_conversation_current(false):
   manual_detached=false
@@ -1170,7 +1194,7 @@ func open_conversation(room: String, student := "", class_id := "") -> void:
  _close_manual_session()
  conversation_room=room
  conversation_student=student
- conversation_class=class_id if not student.is_empty() else str(activity.get("id",""))
+ conversation_class="" if ambient else class_id if not student.is_empty() else str(activity.get("id",""))
  conversation.set_meta("selected_character_id",id if student.is_empty() else student)
  conversation.set_meta("inspection_nonce",Crypto.new().generate_random_bytes(12).hex_encode())
  conversation.set_meta("inspection_serial",0)
@@ -1207,7 +1231,16 @@ func close_conversation(cancel_submitted: bool=false) -> bool:
  if game.front.in_game:game.capture()
  return true
 func interact(target: Node) -> bool:
- if not is_instance_valid(target) or target.get_meta("role","") not in ["faculty_teacher","classroom_student"]:return false
+ if not is_instance_valid(target):return false
+ var role:=str(target.get_meta("role",""))
+ if role=="ambient_npc":
+  if str(target.get_meta("actor_id",""))!="ms_lunch" or not target.is_ancestor_of(lunch):return false
+  var ambient_room:=str(game.campus.registry.locate(lunch.global_position))
+  if not _ambient_target_current(multiplayer.get_unique_id(),ambient_room):return false
+  open_conversation(ambient_room,"","","ms_lunch")
+  _publish_attention(ambient_room,"ms_lunch",game.player.global_position)
+  return true
+ if role not in ["faculty_teacher","classroom_student"]:return false
  var room:=str(target.get_meta("room",""))
  var student:=str(target.get_meta("student_id",""))
  var class_id:=str(target.get_meta("class_id",""))
@@ -1233,7 +1266,7 @@ func _character_inspection_snapshot() -> Dictionary:
 @rpc("any_peer","call_remote","reliable")
 func _request_character_inspection(room: String,student: String,class_id: String,selected: String,nonce: String,serial: int,known_revision: String) -> void:
  if not multiplayer.is_server() or not is_instance_valid(game):return
- if room not in ["ac_lab","dc_lab"]+LECTURE_ROOMS or student.length()>64 or class_id.length()>160 or selected.length()>96 or known_revision.length()>64:return
+ if (room not in ["ac_lab","dc_lab"]+LECTURE_ROOMS and selected!="ms_lunch") or student.length()>64 or class_id.length()>160 or selected.length()>96 or known_revision.length()>64:return
  var peer:=multiplayer.get_remote_sender_id()
  if not character_inspection_exchange.allow_request(peer,Time.get_ticks_msec(),game.session.roster,serial,nonce):return
  var snapshot:=preload("res://scripts/campus/ui/character_inspector_snapshot.gd").for_peer(self,peer,room,student,class_id,selected)
@@ -1299,6 +1332,7 @@ func _selected_conversation_current(require_visible: bool=true) -> bool:
  if conversation_room.is_empty() or not is_instance_valid(conversation) or (require_visible and not conversation.visible):return false
  var selected:=str(conversation.get_meta("selected_character_id",""))
  var activity:=_ai_activity(conversation_room)
+ if selected=="ms_lunch":return conversation_student.is_empty() and conversation_class.is_empty() and _ambient_target_current(multiplayer.get_unique_id(),conversation_room)
  if conversation_student.is_empty():return not selected.is_empty() and Roster.has(selected) and str(activity.get("teacher",""))==selected and str(activity.get("id",""))==conversation_class
  if selected!=conversation_student or str(activity.get("id",""))!=conversation_class:return false
  return not game.lecture_classes.classroom_students.visible_member(conversation_room,conversation_class,conversation_student).is_empty()
@@ -1491,7 +1525,15 @@ func _end_manual_conversation(nonce: String) -> void:
 func _manual_question(nonce: String,turn: int,request_id: String,content: Variant) -> void:
  if multiplayer.is_server():_manual_question_request(multiplayer.get_remote_sender_id(),nonce,turn,request_id,content)
 
+func _ambient_target_current(peer: int,room: String,max_range: float=4.5) -> bool:
+ if not is_instance_valid(game) or not is_instance_valid(lunch) or not lunch.visible:return false
+ if not game.session.roster.has(peer) or str(game.school.identities.get(peer,"")).is_empty():return false
+ var position: Vector3=game.lecture_classes._position(peer)
+ if not position.is_finite() or game.campus.registry.locate(position)!=room or game.campus.registry.locate(lunch.global_position)!=room:return false
+ return position.distance_to(lunch.global_position)<=max_range and _voice_visible(peer,lunch)
+
 func _manual_target_current(peer: int,room: String,class_id: String,student: String,actor: String) -> bool:
+ if actor=="ms_lunch":return student.is_empty() and class_id.is_empty() and _ambient_target_current(peer,room)
  if room not in ["ac_lab","dc_lab"]+LECTURE_ROOMS or not _valid_selected_target(actor,class_id):return false
  if not game.session.roster.has(peer) or str(game.school.identities.get(peer,"")).is_empty() or not game.lecture_classes._inside(peer,room):return false
  var activity:=_ai_activity(room)
@@ -1527,6 +1569,7 @@ func _manual_question_request(peer: int,nonce: String,turn: int,request_id: Stri
  session.last_turn=turn
  var context:={"mode":"manual","token":nonce,"request_id":request_id,"turn":turn,"identity":session.identity,"room":session.room,"class_id":session.class_id,"student":session.student,"actor":session.actor}
  if not str(session.student).is_empty():_classmate_question(peer,session.room,session.class_id,session.student,content,context)
+ elif str(session.actor)=="ms_lunch":_answer_ambient_turn(peer,{"id":"ms_lunch","name":"Ms Lunch","room":str(session.room),"class_id":"","student":""},content,context)
  else:_queue_question(peer,session.room,content,session.actor,session.class_id,context)
  return true
 
@@ -2639,6 +2682,7 @@ func _observe_class_overlap(peer: int,room: String,activity: Dictionary,point: V
   return
  state.first_peer=peer;state.first_at=now;class_overlap[room]=state
 func _model_for_room(room: String,id: String) -> Node3D:
+ if id=="ms_lunch":return lunch if is_instance_valid(lunch) and game.campus.registry.locate(lunch.global_position)==room else null
  if room in ["ac_lab","dc_lab"]:
   var root: Node3D=game.school_world.teacher if room=="ac_lab" else game.school_world.dc_instructor
   var lab_model:=root.get_node_or_null("InstructorModel") as Node3D
@@ -3271,6 +3315,10 @@ func accept_voice_turn(peer: int,target: Dictionary,wav: PackedByteArray,context
  else:_queue_question(peer,str(target.room),wav,str(target.id),str(target.class_id),context)
 
 func _answer_ambient_voice(peer: int,target: Dictionary,wav: PackedByteArray,context: Dictionary) -> void:
+ _answer_ambient_turn(peer,target,wav,context)
+
+func _answer_ambient_turn(peer: int,target: Dictionary,content: Variant,context: Dictionary) -> void:
+ if not multiplayer.is_server() or not _ambient_target_current(peer,str(target.get("room","")),7.0 if context.get("mode")!="manual" else 4.5):return
  var epoch:=character_epoch
  var actor:=str(target.id)
  var deadline:=Time.get_ticks_msec()+120000
@@ -3279,21 +3327,37 @@ func _answer_ambient_voice(peer: int,target: Dictionary,wav: PackedByteArray,con
   await get_tree().create_timer(.05).timeout
  if epoch!=character_epoch or not _voice_context_valid(peer,context):return
  ai_busy[peer]="ambient";question_channels[peer]=actor
- var transcript: Dictionary=await game.host_openai.transcribe_wav(wav)
- if not transcript.get("ok",false) or not _voice_context_valid(peer,context) or epoch!=character_epoch:
-  if not transcript.get("ok",false):_report_voice_stage(peer,context,"transcription_failed",str(transcript.get("error","Speech was not recognized.")))
-  if _release_question(peer,epoch):resume_voice_target(target)
+ var guard:=func():return epoch==character_epoch and _voice_context_valid(peer,context) and _ambient_target_current(peer,str(target.room),7.0 if context.get("mode")!="manual" else 4.5)
+ var question: String=str(content) if content is String else ""
+ if content is PackedByteArray:
+  _report_voice_stage(peer,context,"audio_submitted")
+  var transcript: Dictionary=await _transcribe_context(peer,content,context,guard)
+  if not transcript.get("ok",false):
+   if guard.call():
+    _report_voice_stage(peer,context,"transcription_failed",str(transcript.get("error","Speech was not recognized.")))
+    _context_question_status(peer,str(target.room),actor,str(transcript.get("error","Speech was not recognized.")),context)
+   _release_question(peer,epoch)
+   return
+  question=str(transcript.get("text","")).strip_edges()
+  _report_voice_stage(peer,context,"transcription_received",question)
+ if not guard.call() or question.is_empty():
+  _release_question(peer,epoch)
   return
- _report_voice_stage(peer,context,"transcription_received",str(transcript.get("text","")))
  var person:=Characters.teacher(actor)
  var activity:={"id":"","phase":"freeplay","teacher":actor,"room":str(target.room)}
  var identity:=str(game.school.identities.get(peer,""))
- var response:=await generate_character_exchange(person,identity,activity,str(transcript.get("text","")),{"observations":_character_observations(peer,_voice_model(target),activity),"_valid":func():return epoch==character_epoch and _voice_context_valid(peer,context)})
- if not _release_question(peer,epoch):return
- if not response.is_empty() and not response.get("cancelled",false) and _voice_context_valid(peer,context):
+ var extra:={"observations":_character_observations(peer,_voice_model(target),activity),"_valid":guard}
+ if context.get("mode")=="manual":extra._text_progress=func(spoken: String):_context_stream_status(peer,str(target.room),actor,spoken,context)
+ _publish_attention(str(target.room),actor,game.lecture_classes._position(peer))
+ var response:=await generate_character_exchange(person,identity,activity,question,extra)
+ var valid:=not response.is_empty() and not response.get("cancelled",false) and guard.call()
+ if _release_question(peer,epoch) and valid:
   _report_voice_stage(peer,context,"intentional_silence" if response.get("silent",false) else ("response_failed" if response.get("source","")=="technical_unavailable" else "response_generated"),str(response.get("technical_status","")))
-  _present_ambient_speech(target,str(response.get("line","")),str(response.get("emotion","steady")),response.get("turn",{}).get("emotions",{}))
- resume_voice_target(target)
+  var answer:=str(response.get("line","")) if response.get("source","")!="technical_unavailable" else str(response.get("technical_status","Character response unavailable."))
+  _context_question_status(peer,str(target.room),actor,answer,context)
+  if not bool(response.get("silent",false)) and response.get("source","")=="ai":
+   _present_ambient_speech(target,answer,str(response.get("emotion","steady")),response.get("turn",{}).get("emotions",{}),peer,context)
+ if context.get("mode")!="manual":resume_voice_target(target)
 
 func invite_student_voice(peer: int,room: String,class_id: String,actor: String) -> void:
  if peer==multiplayer.get_unique_id():_student_voice_invitation(room,class_id,actor)
@@ -3354,13 +3418,14 @@ func _near_voice_recipients(room: String,position: Vector3,max_range: float) -> 
   if point.is_finite() and point.distance_to(position)<=max_range:recipients.append(peer)
  return recipients
 
-func _present_ambient_speech(target: Dictionary,line: String,mood: String,affect: Dictionary) -> void:
+func _present_ambient_speech(target: Dictionary,line: String,mood: String,affect: Dictionary,peer: int=0,context: Dictionary={}) -> void:
  line=CharacterSpeech.complete(SpeechMath.display(line))
  if line.is_empty():return
  if not is_instance_valid(_voice_model(target)):return
  var channel:=_voice_channel(target)
  var serial:=_next_speech(channel)
  var model:=_voice_model(target)
+ if peer>0:_track_manual_speech(peer,context,channel,serial)
  var peers:=_near_voice_recipients(str(target.room),model.global_position,12.0)
  var local_nearby: bool=game.player.global_position.distance_to(model.global_position)<=12.0 and game.campus.registry.locate(game.player.global_position)==str(target.room)
  var local_audible: bool=local_nearby and bool(game.client_preferences.values.teacher_speech)

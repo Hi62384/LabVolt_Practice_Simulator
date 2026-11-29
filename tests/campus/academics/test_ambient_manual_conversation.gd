@@ -1,0 +1,28 @@
+extends SceneTree
+## Real Main model, raycast collider and multiplayer host manual authorization.
+## No live OpenAI/STT/TTS or second physical peer is used.
+func _initialize() -> void:run.call_deferred()
+func run() -> void:
+	var game:=load("res://scenes/Main.tscn").instantiate()
+	root.add_child(game)
+	for i in 4:await process_frame
+	game.front.singleplayer_page();game.front._start_play(true)
+	for i in 3:await process_frame
+	var faculty: Node=game.faculty
+	var lunch: Node3D=faculty.lunch
+	assert(is_instance_valid(lunch) and lunch.get_meta("faculty_id","")=="ms_lunch")
+	var collider:=lunch.get_node_or_null("AmbientInteraction") as StaticBody3D
+	assert(collider!=null and collider.collision_layer==4 and collider.get_meta("role","")=="ambient_npc")
+	var room:=str(game.campus.registry.locate(lunch.global_position))
+	game.player.global_position=lunch.global_position+Vector3(.6,0,.5)
+	assert(faculty._ambient_target_current(1,room),"Actual host must validate a nearby cafeteria player")
+	assert(faculty.interact(collider) and faculty.conversation.visible)
+	assert(faculty.conversation_room==room and str(faculty.conversation.get_meta("selected_character_id",""))=="ms_lunch")
+	assert(faculty._manual_target_current(1,room,"","","ms_lunch"))
+	assert(faculty.manual_conversations.has(1))
+	game.player.global_position=lunch.global_position+Vector3(30,0,0)
+	assert(not faculty._manual_target_current(1,room,"","","ms_lunch"),"Leaving range immediately revokes the session")
+	assert(not faculty._manual_question_request(1,faculty.manual_conversation_nonce,1,faculty.manual_conversation_nonce+":1","Hello from outside"))
+	print("AMBIENT_MANUAL_CONVERSATION PASS (real model/collider/inspector and host range guard)")
+	game.queue_free();await process_frame
+	quit(0)
