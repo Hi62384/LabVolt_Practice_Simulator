@@ -70,6 +70,7 @@ var manual_conversations: Dictionary={}
 var manual_retired_nonces: Dictionary={}
 var manual_speech: Dictionary={}
 var manual_requests: Dictionary={}
+var sent_manual_turns: Dictionary={}
 var natural_speech: Dictionary={}
 # Correlate voice stages with the exact requested utterance, not nearby background speech.
 var voice_reply_contexts: Dictionary={}
@@ -258,7 +259,7 @@ func _clear_speech() -> void:
  _stop_voice_conversation()
  manual_conversation_nonce="";manual_turn_serial=0;manual_latest_request="";manual_detached=false
  manual_stream_sent.clear()
- manual_conversations.clear();manual_requests.clear();manual_retired_nonces.clear();manual_speech.clear();manual_local_speech.clear();natural_speech.clear()
+ manual_conversations.clear();manual_requests.clear();sent_manual_turns.clear();manual_retired_nonces.clear();manual_speech.clear();manual_local_speech.clear();natural_speech.clear()
  voice_reply_contexts.clear();local_voice_replies.clear();manual_voice_stage.clear()
  ai_stage.clear()
  character_epoch+=1
@@ -1322,7 +1323,7 @@ func close_conversation(_cancel_submitted: bool=false) -> bool:
   return false
  _cancel_recording()
  # Closing the inspector returns control to the player, not a cancellation
- # of a sent message. Explicit Goodbye still ends the conversation.
+ # of a sent message. Goodbye ends only the interaction.
  if manual_latest_request.is_empty():
   _close_manual_session()
   conversation_room="";conversation_student="";conversation_class=""
@@ -1616,6 +1617,8 @@ func _send_manual_question(content: Variant) -> void:
  _reset_manual_reveal()
  manual_turn_serial+=1
  manual_latest_request=manual_conversation_nonce+":"+str(manual_turn_serial)
+ sent_manual_turns[manual_latest_request]=Time.get_ticks_msec()+300000
+ while sent_manual_turns.size()>128:sent_manual_turns.erase(sent_manual_turns.keys()[0])
  if multiplayer.is_server():_submit_manual_request(multiplayer.get_unique_id(),manual_conversation_nonce,manual_turn_serial,manual_latest_request,content)
  elif game.session.online:_manual_question.rpc_id(1,manual_conversation_nonce,manual_turn_serial,manual_latest_request,content)
 
@@ -1800,7 +1803,7 @@ func _track_manual_speech(peer: int,context: Dictionary,channel: String,serial: 
 
 @rpc("authority","call_remote","reliable")
 func _manual_speech_started(nonce: String,turn: int,channel: String,serial: int) -> void:
- if nonce!=manual_conversation_nonce or turn<1 or turn>manual_turn_serial or not _selected_conversation_current(false):
+ if int(sent_manual_turns.get(nonce+":"+str(turn),0))<=Time.get_ticks_msec():
   _voice_cancel(channel,serial);return
  manual_local_speech[_voice_key(channel,serial)]={"token":nonce,"channel":channel,"serial":serial}
  while manual_local_speech.size()>128:manual_local_speech.erase(manual_local_speech.keys()[0])
@@ -3076,6 +3079,7 @@ func _character_audio_finished(channel: String,serial: int,delivered: bool) -> v
  var key:=_voice_key(channel,serial)
  var tracked: Dictionary=local_voice_replies.get(key,{})
  if delivered and tracked.get("started",false):_local_reply_stage(channel,serial,"playback_completed")
+ if delivered and multiplayer.is_server():_report_reply_stage(channel,serial,"playback_completed")
  local_voice_replies.erase(key)
  voice_reply_contexts.erase(key)
 

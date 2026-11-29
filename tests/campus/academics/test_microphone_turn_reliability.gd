@@ -10,6 +10,7 @@ class SessionFixture extends RefCounted:
 class GameFixture extends Node:
  var session:=SessionFixture.new()
 class FacultyFixture extends Node:
+ var voice_hint:=Label.new()
  var accepted: Array=[]
  var resumed:=0
  var target:={"id":"mr_bro","room":"ac_lab","class_id":"fixture","student":""}
@@ -63,7 +64,15 @@ func run() -> void:
  assert(processor.TakeResampledPcm().is_empty(),"Worker output is consumed once")
  var game:=GameFixture.new();root.add_child(game)
  var faculty:=FacultyFixture.new();root.add_child(faculty)
+ faculty.add_child(faculty.voice_hint)
  var router:=Router.new();root.add_child(router);router.set_process(false);router.game=game;router.faculty=faculty
+ router._error("Test warning")
+ var expiry:=router.hint_until
+ router._error("Test warning")
+ assert(router.hint_until==expiry and faculty.voice_hint.visible)
+ router.hint_until=Time.get_ticks_msec()-1
+ router._process(0.)
+ assert(not faculty.voice_hint.visible)
  assert(router._begin_host(1,"turn_a",faculty.target))
  router._deliver(1,"turn_a",PackedByteArray([1,2]))
  router._deliver(1,"turn_a",PackedByteArray([1,2]))
@@ -71,6 +80,7 @@ func run() -> void:
  router.last_requests[1]=-1000
  assert(not router._begin_host(1,"turn_a",faculty.target),"Replayed begin cannot reset input_finished")
  assert(router._begin_host(1,"turn_b",faculty.target))
+ assert(router.is_current(1,"turn_a"),"Starting a later recording preserves an accepted request")
  router._deliver(1,"turn_a",PackedByteArray([1,2]))
  router._deliver(1,"turn_b",PackedByteArray([1,2]))
  assert(faculty.accepted.size()==2 and faculty.accepted.back()[1]=="turn_b")

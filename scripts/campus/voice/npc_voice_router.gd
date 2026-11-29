@@ -175,7 +175,7 @@ func _speech_started(turn_id: int) -> void:
  current=selected.duplicate();local_token+=1
  latest_token="%d:%d:%d"%[multiplayer.get_unique_id(),Time.get_ticks_msec(),local_token]
  var token:=latest_token
- turn={"id":turn_id,"token":token,"target":current.duplicate(),"audio":PackedByteArray(),"index":0,"started":Time.get_ticks_msec(),"speech_ms":0,"interrupted":false,"capture_epoch":microphone.capture_epoch}
+ turn={"id":turn_id,"token":token,"target":current.duplicate(),"started":Time.get_ticks_msec(),"speech_ms":0,"interrupted":false,"capture_epoch":microphone.capture_epoch}
  if multiplayer.is_server():
   if not _begin_host(multiplayer.get_unique_id(),token,current):
    turn.clear();diagnostic.state="ready";diagnostic.reason="The NPC could not accept this recording. Please try again.";return
@@ -227,23 +227,23 @@ static func usable_input(activity: Dictionary) -> bool:
 func _speech_segment(pcm: PackedByteArray, final: bool, turn_id: int, index: int) -> void:
  if turn.is_empty() or int(turn.id)!=turn_id:return
  if not _submission_permitted():cancel_current();return
- if index!=int(turn.index):_error("A microphone segment was lost. Please repeat your question.");cancel_current();return
- turn.index=index+1
- if turn.audio.size()+pcm.size()>MAX_AUDIO_BYTES:
-  _error("That question reached the 30-second limit.");cancel_current();return
- turn.audio.append_array(pcm);diagnostic.segments=index+1
- if not final:return
- var completed:=turn.duplicate(true);turn.clear()
- if completed.audio.size()<4800:
+ if not final or index!=0 or pcm.size()>MAX_AUDIO_BYTES:
+  cancel_current()
+  _error("Invalid microphone segment. Please repeat your question.")
+  return
+ diagnostic.segments=1
+ var completed:=turn
+ turn={}
+ if pcm.size()<4800:
   _finish_without_submission(str(completed.token),"The recorded utterance was too short. Please try again.");return
- var signal_stats: Dictionary=microphone.processor.InspectPcm16(completed.audio)
+ var signal_stats: Dictionary=microphone.processor.InspectPcm16(pcm)
  if not signal_stats.get("has_signal",false):
   _finish_without_submission(str(completed.token),"The recording contains no usable microphone signal. Check input level and hardware mute.");return
  if not faculty.voice_target_valid(multiplayer.get_unique_id(),completed.target):cancel_current();return
- var wav:=TeacherAI.wav_16k(completed.audio)
- diagnostic.state="transcribing";diagnostic.recorded_bytes=completed.audio.size();diagnostic.recording_completed_ms=Time.get_ticks_msec()
+ var wav:=TeacherAI.wav_16k(pcm)
+ diagnostic.state="transcribing";diagnostic.recorded_bytes=pcm.size();diagnostic.recording_completed_ms=Time.get_ticks_msec()
  diagnostic.capture_duration_ms=int(diagnostic.recording_completed_ms)-int(completed.started)
- diagnostic.pcm_duration_ms=float(completed.audio.size())/32.
+ diagnostic.pcm_duration_ms=float(pcm.size())/32.
  show_hearing(completed.target,"Transcribing…",30000)
  if multiplayer.is_server():_deliver(multiplayer.get_unique_id(),str(completed.token),wav)
  elif game.session.online:_send_recording(str(completed.token),wav)
@@ -307,7 +307,8 @@ func is_current(peer: int,token: String) -> bool:
 func _begin(token: String,target: Dictionary) -> void:
  if multiplayer.is_server():_begin_host(multiplayer.get_remote_sender_id(),token,target)
 func _begin_host(peer: int,token: String,target: Dictionary) -> bool:
- if submitted.values().filter(func(item):return item.peer==peer and not item.has("retire_at")).size()>=4:
+ var owned:=submitted.values().filter(func(item):return item.peer==peer)
+ if owned.size()>=16 or owned.filter(func(item):return stage_rank(str(item.get("stage","")))<4).size()>=4:
   _reject_begin(peer,token,"Too many NPC replies are pending.")
   return false
  if not game.session.roster.has(peer) or token.is_empty() or token.length()>100 or target.size()>16:return false

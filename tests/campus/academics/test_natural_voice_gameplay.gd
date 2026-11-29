@@ -140,6 +140,9 @@ func run() -> void:
 	await create_timer(.30).timeout
 	var remembered: int=game.faculty.brain.recall(TEACHER,identity).size()
 	inject_utterance(25,0)
+	if game.faculty.natural_voice.turn.is_empty():
+		var router: Node=game.faculty.natural_voice
+		print("FRESH_VOICE_DIAGNOSTIC ",router.diagnostic," permitted=",router._permitted()," capture=",router.capture_enabled," active=",router.microphone.is_active()," listener=",router.listener)
 	check(not game.faculty.natural_voice.turn.is_empty(),"A fresh sustained microphone turn is active before a text-input interruption")
 	game.player.chat_typing=true
 	game.faculty.natural_voice._process(.25)
