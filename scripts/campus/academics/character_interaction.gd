@@ -391,93 +391,10 @@ static func _biography_proposals(details: Dictionary) -> Array:
 # Decode only the leading speech field. A partial escape or UTF-16
 # surrogate pair stays buffered until complete. Never show JSON metadata.
 static func speech_progress(raw: String) -> Dictionary:
-	var tail:=raw.strip_edges(true,false)
-	if tail.is_empty() or tail in ["`","``"]:return {}
-	# Never preview a structured-response fence or its metadata.
-	if tail.begins_with("```"):
-		var header_end:=tail.find("\n")
-		if header_end<0:return {}
-		tail=tail.substr(header_end+1).strip_edges(true,false)
-		if tail.is_empty() or not tail.begins_with("{"):return {}
-	# Plain provider text is also an accepted response; it has no JSON
-	# metadata that can accidentally become on-screen speech.
-	if not tail.begins_with("{"):return {"text":tail,"complete":false,"plain":true}
-	var field:=_speech_field_start(tail)
-	if field<0:return {}
-	tail=tail.substr(field).strip_edges(true,false)
-	if not tail.begins_with("\"speech\""):return {}
-	tail=tail.substr(8).strip_edges(true,false)
-	if not tail.begins_with(":"):return {}
-	tail=tail.substr(1).strip_edges(true,false)
-	if not tail.begins_with("\""):return {}
-	var cursor:=1
-	var safe_end:=1
-	var complete_field:=false
-	while cursor<tail.length():
-		var ch:=tail[cursor]
-		if ch=="\"":
-			safe_end=cursor+1;complete_field=true;break
-		if ch=="\\":
-			if cursor+1>=tail.length():break
-			var escape:=tail[cursor+1]
-			if escape=="u":
-				if cursor+6>tail.length():break
-				var digits:=tail.substr(cursor+2,4)
-				if not digits.is_valid_hex_number(false):return {}
-				var code:=digits.hex_to_int()
-				if code>=0xd800 and code<=0xdbff:
-					if cursor+12>tail.length():break
-					if tail.substr(cursor+6,2)!="\\u":return {}
-					var low:=tail.substr(cursor+8,4)
-					if not low.is_valid_hex_number(false) or low.hex_to_int()<0xdc00 or low.hex_to_int()>0xdfff:return {}
-					cursor+=12
-				elif code>=0xdc00 and code<=0xdfff:return {}
-				else:cursor+=6
-			elif escape in ["\"","\\","/","b","f","n","r","t"]:cursor+=2
-			else:return {}
-		else:
-			if tail.unicode_at(cursor)<32:return {}
-			cursor+=1
-		safe_end=cursor
-	var encoded:=tail.substr(0,safe_end)
-	if not complete_field:encoded+="\""
-	var parser:=JSON.new()
-	if parser.parse(encoded)!=OK or not parser.data is String:return {}
-	return {"text":parser.data,"complete":complete_field}
-
-static func _speech_field_start(raw: String) -> int:
-	# Find a speech key only at the outer object level. Other JSON strings,
-	# including interpretation, delivery and nested metadata, never display.
-	var depth:=0
-	var quoted:=false
-	var escaped:=false
-	var start:=-1
-	for index in raw.length():
-		var ch:=raw[index]
-		if quoted:
-			if escaped:escaped=false;continue
-			if ch=="\\":escaped=true;continue
-			if ch=="\"":
-				quoted=false
-				if depth!=1 or start<0:continue
-				var candidate:=raw.substr(start,index-start+1)
-				if candidate!="\"speech\"":continue
-				var next:=index+1
-				while next<raw.length() and raw[next] in [" ","\t","\r","\n"]:next+=1
-				if next>=raw.length() or raw[next]!=":":continue
-				next+=1
-				while next<raw.length() and raw[next] in [" ","\t","\r","\n"]:next+=1
-				if next<raw.length() and raw[next]=="\"":return start
-			continue
-		if ch=="\"":
-			quoted=true;start=index
-		elif ch in ["{","["]:depth+=1
-		elif ch in ["}","]"]:depth=maxi(0,depth-1)
-	return -1
+	return Speech.speech_progress(raw)
 
 static func leading_speech(raw: String) -> Variant:
-	var progress:=speech_progress(raw)
-	return progress.get("text") if progress.get("complete",false) else null
+	return Speech.leading_speech(raw)
 
 func _respond_turn(client: Node,instructions: String,data: Dictionary,prepared: Dictionary,question: String,visual: bool,purpose: String) -> Dictionary:
 	var payload:=_provider_context(data,prepared,purpose)
@@ -485,7 +402,15 @@ func _respond_turn(client: Node,instructions: String,data: Dictionary,prepared: 
 	# moderation, consistency, or speculative regeneration request.
 	var discard: Variant=prepared.extra.get("_discard_prefetch")
 	if discard is Callable and discard.is_valid():discard.call(str(prepared.event_id))
-	return await client.respond_character(instructions,payload,question,visual)
+	var response: Dictionary=await client.respond_character(instructions,payload,question,visual)
+	if not response.get("ok",false) and response.get("code","")=="output_token_limit" and _current(prepared):
+		var recovered: Variant=Speech.leading_speech(str(response.get("partial_text","")))
+		if recovered is String and not recovered.strip_edges().is_empty():
+			# Transport accounting still records the original token-limit error.
+			# Only the completed speech field survives, not its trailing metadata.
+			response.text=JSON.stringify({"speech":recovered})
+			response.ok=true;response.recovered_dialogue=true
+	return response
 
 func _provider_context(data: Dictionary,prepared: Dictionary={},purpose: String="character_turn") -> Dictionary:
 	var safe := data.duplicate(true)

@@ -257,6 +257,8 @@ func _run() -> void:
 	check(Speech.complete(long_line)==long_line and long_line.length()>350,"Long complete response is preserved beyond old limit")
 	check(" ".join(Speech.pages(long_line))==long_line,"Subtitle pages preserve every sentence")
 	check(Speech.complete("Short complete sentence. "+"word ".repeat(400)).ends_with("."),"Oversize recovery stops at a complete sentence")
+	var unpunctuated:=Speech.complete("word ".repeat(400))
+	check(not unpunctuated.is_empty() and unpunctuated.length()<=Speech.MAX_TEXT and unpunctuated.ends_with("word"),"Unpunctuated long dialogue retains complete words instead of vanishing")
 	check(not Pipeline.decode_interpretation('{"event":"insult","severity":"lots"}',"hello").size(),"Malformed semantic strengths are rejected")
 	check(not pipeline.diagnostics.is_empty() and pipeline.diagnostics.back().has("memory_recorded"),"Optional trace exposes actual memory result")
 	client.queue_free()

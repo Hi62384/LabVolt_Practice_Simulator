@@ -950,7 +950,9 @@ func _decode_body(path: String, parsed: Dictionary) -> Dictionary:
 	if path=="/chat/completions":
 		var choices: Variant=parsed.get("choices",[])
 		if not choices is Array or choices.is_empty() or not choices[0] is Dictionary:return {"ok":false,"error":"OpenAI returned no text."}
-		if choices[0].get("finish_reason","")=="length":return {"ok":false,"error":"The response reached the output token limit."}
+		if choices[0].get("finish_reason","")=="length":
+			var partial: Variant=choices[0].get("message",{})
+			return {"ok":false,"error":"The response reached the output token limit.","code":"output_token_limit","partial_text":str(partial.get("content","")).left(16000) if partial is Dictionary else ""}
 		var message: Variant=choices[0].get("message",{})
 		if not message is Dictionary:return {"ok":false,"error":"OpenAI returned an unreadable completion."}
 		if message.get("audio") is Dictionary:
@@ -964,16 +966,16 @@ func _decode_body(path: String, parsed: Dictionary) -> Dictionary:
 			if clip.data.count(0)==clip.data.size():return {"ok":false,"error":"The audio completion returned silent audio.","code":"silent_audio","retryable":false}
 			return {"ok":true,"stream":clip,"transcript":str(audio.get("transcript",""))}
 		return _text_result(str(message.get("content","")))
-	if parsed.get("status","")!="completed":
-		var incomplete: Variant=parsed.get("incomplete_details")
-		if incomplete is Dictionary and incomplete.get("reason","")=="max_output_tokens":
-			return {"ok":false,"error":"The response reached the output token limit. Raise the limit or lower thinking effort."}
-		return {"ok":false,"error":"OpenAI did not complete the response."}
 	var parts: Array[String]=[]
 	for item in parsed.get("output",[]):
 		if not item is Dictionary or item.get("type","")!="message":continue
 		for content in item.get("content",[]):
 			if content is Dictionary and content.get("type","")=="output_text":parts.append(str(content.get("text","")))
+	if parsed.get("status","")!="completed":
+		var incomplete: Variant=parsed.get("incomplete_details")
+		if incomplete is Dictionary and incomplete.get("reason","")=="max_output_tokens":
+			return {"ok":false,"error":"The response reached the output token limit. Raise the limit or lower thinking effort.","code":"output_token_limit","partial_text":"\n".join(parts).left(16000)}
+		return {"ok":false,"error":"OpenAI did not complete the response.","code":"incomplete_response"}
 	return _text_result("\n".join(parts))
 
 func _text_result(value: String) -> Dictionary:
