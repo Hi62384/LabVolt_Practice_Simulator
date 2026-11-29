@@ -433,7 +433,7 @@ func _toggle_hand(peer: int,room: String,class_id: String) -> void:
 	_publish()
 
 func _hand_turn(room: String,activity: Dictionary,now: float) -> void:
-	if activity.phase!="lesson" or activity.get("npc_voice_question",false):return
+	if activity.phase!="lesson" or lecture_paused(room) or activity.get("npc_voice_question",false):return
 	var hands: Array=activity.get("hands",[])
 	if now<float(activity.get("next_hand",0.)):return
 	activity.erase("hand_identity")
@@ -458,7 +458,7 @@ func _hand_turn(room: String,activity: Dictionary,now: float) -> void:
 		activity.npc_voice_question=true
 		var opening: Dictionary=await game.faculty.generate_character_exchange(member.profile,str(activity.teacher),activity,"",{
 			"initiate":true,"defer_record":true,"teaching_step":stage,"intention":"You raised your hand during this released lesson. Ask the question you actually care about, consistent with your knowledge, motivation and speaking style. You may instead decide to stay quiet. Do not invent an earlier classroom event."})
-		if str(classes.get(room,{}).get("id",""))!=phase_id or classes.get(room,{}).get("phase","")!="lesson" or opening.get("cancelled",false):
+		if str(classes.get(room,{}).get("id",""))!=phase_id or classes.get(room,{}).get("phase","")!="lesson" or lecture_paused(room) or opening.get("cancelled",false):
 			activity.npc_voice_question=false
 			return
 		var question:=str(opening.get("line",""))
@@ -473,10 +473,10 @@ func _hand_turn(room: String,activity: Dictionary,now: float) -> void:
 		if game.faculty.has_method("present_student_speech"):
 			game.faculty.present_student_speech(room,phase_id,str(member.profile.id),question,str(member.get("mood","steady")),{},1)
 		var answer: String=await game.faculty.classroom_character_exchange(activity,member,stage,question)
-		while is_inside_tree() and str(classes.get(room,{}).get("id",""))==phase_id and classes.get(room,{}).get("phase","")=="lesson" and game.faculty.has_method("student_speech_pending") and game.faculty.student_speech_pending(str(member.profile.id)):
+		while is_inside_tree() and str(classes.get(room,{}).get("id",""))==phase_id and classes.get(room,{}).get("phase","")=="lesson" and not lecture_paused(room) and game.faculty.has_method("student_speech_pending") and game.faculty.student_speech_pending(str(member.profile.id)):
 			await get_tree().create_timer(.1).timeout
 		activity.npc_voice_question=false
-		var current: bool=str(classes.get(room,{}).get("id",""))==phase_id and classes.get(room,{}).get("phase","")=="lesson"
+		var current: bool=str(classes.get(room,{}).get("id",""))==phase_id and classes.get(room,{}).get("phase","")=="lesson" and not lecture_paused(room)
 		if current and not answer.is_empty():game.faculty.present_class_reaction(room,activity.teacher,answer,2)
 		if game.faculty.has_method("resume_voice_channel"):game.faculty.resume_voice_channel(room,room)
 		if not current or answer.is_empty():return
