@@ -68,6 +68,10 @@ var manual_mic_signal:=false
 var manual_conversations: Dictionary={}
 var manual_retired_nonces: Dictionary={}
 var manual_speech: Dictionary={}
+# Correlate voice stages with the exact requested utterance, not nearby background speech.
+var voice_reply_contexts: Dictionary={}
+var local_voice_replies: Dictionary={}
+var manual_voice_stage: Dictionary={}
 var manual_local_speech: Dictionary={}
 var voice_room:=""
 var voice_class:=""
@@ -141,6 +145,7 @@ func build(owner: Node) -> void:
  _build_conversation_ui()
  speech_player=SpeechPlayer.new();speech_player.name="TeacherSpeechPlayer";add_child(speech_player)
  speech_player.playback_started.connect(_character_audio_started)
+ speech_player.utterance_finished.connect(_character_audio_finished)
  speech_synth=SpeechSynth.new();speech_synth.name="TeacherSpeechSynth";add_child(speech_synth)
  speech_synth.completed.connect(_speech_completed)
  speech_synth.pcm_ready.connect(_speech_pcm_ready)
@@ -236,6 +241,7 @@ func _clear_speech() -> void:
  manual_conversation_nonce="";manual_turn_serial=0;manual_latest_request="";manual_detached=false
  manual_stream_sent.clear()
  manual_conversations.clear();manual_retired_nonces.clear();manual_speech.clear();manual_local_speech.clear()
+ voice_reply_contexts.clear();local_voice_replies.clear();manual_voice_stage.clear()
  ai_stage.clear()
  character_epoch+=1
  _save_memory()
@@ -664,8 +670,11 @@ func _update_food_patrol(delta: float) -> void:
     break
   if not engaged and is_instance_valid(natural_voice):
    for turn in natural_voice.remote_turns.values():
-    if str(turn.get("target",{}).get("id",""))=="ms_lunch":engaged=true;break
+    if not bool(turn.get("input_finished",false)) and str(turn.get("target",{}).get("id",""))=="ms_lunch":engaged=true;break
   if not engaged and ai_busy.values().has("ambient"):engaged=true
+  if not engaged:
+   for route in speech_routes.values():
+    if str(route.get("actor",""))=="ms_lunch":engaged=true;break
   if not engaged and is_instance_valid(speech_player) and (speech_player.active.has("npc:ms_lunch") or speech_player.presentations.has("npc:ms_lunch")):engaged=true
   var start: Vector3=lunch_patrol.position+Vector3.UP*.8
   var end: Vector3=start+Vector3(0,0,lunch_patrol.direction*.7)
@@ -1636,7 +1645,7 @@ func _manual_question_request(peer: int,nonce: String,turn: int,request_id: Stri
  # cannot permit replay of the same microphone request. A new UI turn can retry.
  session.last_turn=turn
  session.last_activity_ms=Time.get_ticks_msec()
- var context:={"mode":"manual","token":nonce,"request_id":request_id,"turn":turn,"identity":session.identity,"room":session.room,"class_id":session.class_id,"student":session.student,"actor":session.actor}
+ var context:={"mode":"manual","token":nonce,"request_id":request_id,"turn":turn,"identity":session.identity,"room":session.room,"class_id":session.class_id,"student":session.student,"actor":session.actor,"input_kind":"microphone" if content is PackedByteArray else "typed"}
  if not str(session.student).is_empty():_classmate_question(peer,session.room,session.class_id,session.student,content,context)
  elif str(session.actor)=="ms_lunch":_answer_ambient_turn(peer,{"id":"ms_lunch","name":"Ms Lunch","room":str(session.room),"class_id":"","student":""},content,context)
  else:_queue_question(peer,session.room,content,session.actor,session.class_id,context)
@@ -1676,6 +1685,15 @@ func _end_manual_session(peer: int,nonce: String) -> void:
   manual_speech.erase(key)
 
 func _track_manual_speech(peer: int,context: Dictionary,channel: String,serial: int,private_reply: bool=false) -> void:
+ if not context.is_empty() and _voice_context_valid(peer,context) and (context.get("mode")!="manual" or context.get("input_kind","microphone")=="microphone"):
+  var voice_key:=_voice_key(channel,serial)
+  voice_reply_contexts[voice_key]={"peer":peer,"context":context.duplicate(true)}
+  while voice_reply_contexts.size()>128:voice_reply_contexts.erase(voice_reply_contexts.keys()[0])
+  var token:=str(context.get("token",""))
+  var request_id:=str(context.get("request_id",""))
+  var manual: bool=context.get("mode")=="manual"
+  if peer==multiplayer.get_unique_id():_bind_voice_reply(token,request_id,channel,serial,manual)
+  elif game.session.online and game.session.peer_connected_now(peer):_bind_voice_reply.rpc_id(peer,token,request_id,channel,serial,manual)
  if context.get("mode")!="manual" or not _manual_context_current(peer,context):return
  var recipients: Array=([peer] if peer!=multiplayer.get_unique_id() else []) if private_reply else _voice_recipients(str(context.room))
  var key:=_voice_key(channel,serial)
@@ -1729,6 +1747,7 @@ func _manual_dialogue_reply(room: String,actor: String,message: String,nonce: St
 
 func _transcribe_context(peer: int,wav: PackedByteArray,context: Dictionary,guard: Callable) -> Dictionary:
  if not guard.is_valid() or not bool(guard.call()):return {"ok":false,"cancelled":true}
+ _report_voice_stage(peer,context,"recording_submitted")
  var client: Node=game.host_openai
  var metadata:={"_valid":guard,"subsystem":"npc_microphone"}
  if not context.is_empty():
@@ -2034,6 +2053,7 @@ func _answer_classmate_inner(entry: Dictionary) -> void:
  var captured_activity:=activity.duplicate(true)
  extra._valid=func():return _character_context_current(epoch,captured_activity) and str(game.school.identities.get(peer,""))==identity and not students.nearby_member(peer,room,class_id,actor,hearing_range).is_empty() and _voice_context_valid(peer,voice_context)
  _enable_sentence_prefetch(extra,peer,room)
+ _report_voice_stage(peer,voice_context,"response_generating")
  var prepared:=await character_interaction.prepare(client,person,identity,activity,question,extra)
  var still_present: bool=not prepared.get("cancelled",false) and bool(extra._valid.call())
  if not still_present:
@@ -2229,6 +2249,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  extra._valid=func():return _character_context_current(epoch,captured_activity) and game.lecture_classes._inside(peer,room) and str(game.school.identities.get(peer,""))==identity and _voice_context_valid(peer,voice_context)
  _enable_sentence_prefetch(extra,peer,room)
  var client: Node=game.host_openai
+ _report_voice_stage(peer,voice_context,"response_generating")
  var prepared:=await character_interaction.prepare(client,person,identity,activity,question,extra)
  var current_class:=_ai_activity(room)
  var valid: bool=not prepared.get("cancelled",false) and bool(extra._valid.call())
@@ -2786,7 +2807,7 @@ func _publish_attention(room: String,id: String,point: Vector3) -> void:
 
 func present_class_reaction(room: String,id: String,text: String,priority: int=1,event_id: String="",timing: Dictionary={},peer: int=0,voice_context: Dictionary={}) -> void:
  if not multiplayer.is_server() or text.is_empty() or text.length()>CharacterSpeech.MAX_TEXT or priority<1 or priority>3:return
- var activity: Dictionary=game.lecture_classes.classes.get(room,{})
+ var activity: Dictionary=_ai_activity(room)
  if str(activity.get("teacher",""))!=id or activity.get("phase","")!="lesson":return
  var point:=_teacher_position(room)
  if not point.is_finite():return
@@ -2856,10 +2877,38 @@ func _track_character_audio(room: String,serial: int,event_id: String,timing: Di
  if not speech_turn_timings.has(key) and speech_turn_timings.size()>=128:speech_turn_timings.erase(speech_turn_timings.keys()[0])
  speech_turn_timings[key]={"event_id":event_id,"host_received_ms":int(timing.host_received_ms),"stream_safe":bool(timing.get("stream_safe",false))}
 
+@rpc("authority","call_remote","reliable")
+func _bind_voice_reply(token: String,request_id: String,channel: String,serial: int,manual: bool) -> void:
+ if manual:
+  if token!=manual_conversation_nonce or request_id!=manual_latest_request or not _selected_conversation_current(false):return
+ elif not is_instance_valid(natural_voice) or not natural_voice.is_current(multiplayer.get_unique_id(),token):return
+ local_voice_replies[_voice_key(channel,serial)]={"token":token,"request_id":request_id,"manual":manual,"started":false}
+ while local_voice_replies.size()>128:local_voice_replies.erase(local_voice_replies.keys()[0])
+
+func _report_reply_stage(channel: String,serial: int,stage: String,message: String="") -> void:
+ var tracked: Dictionary=voice_reply_contexts.get(_voice_key(channel,serial),{})
+ if not tracked.is_empty():_report_voice_stage(int(tracked.peer),tracked.context,stage,message)
+
+func _local_reply_stage(channel: String,serial: int,stage: String) -> void:
+ var tracked: Dictionary=local_voice_replies.get(_voice_key(channel,serial),{})
+ if tracked.is_empty():return
+ if stage=="playback_started":tracked.started=true
+ if tracked.manual:_manual_hearing_status(str(tracked.token),str(tracked.request_id),stage,"")
+ elif is_instance_valid(natural_voice):natural_voice._receive_stage(str(tracked.token),stage,"")
+
+func _character_audio_finished(channel: String,serial: int,delivered: bool) -> void:
+ var key:=_voice_key(channel,serial)
+ var tracked: Dictionary=local_voice_replies.get(key,{})
+ if delivered and tracked.get("started",false):_local_reply_stage(channel,serial,"playback_completed")
+ local_voice_replies.erase(key)
+ voice_reply_contexts.erase(key)
+
 func _character_audio_ready(room: String,serial: int) -> void:
+ _report_reply_stage(room,serial,"tts_ready")
  _note_character_audio(room,serial,"audio_ready",Time.get_ticks_msec())
 
 func _character_audio_started(room: String,serial: int,at_ms: int) -> void:
+ _local_reply_stage(room,serial,"playback_started")
  _note_character_audio(room,serial,"playback_started",at_ms)
 
 func _note_character_audio(room: String,serial: int,phase: String,at_ms: int) -> void:
@@ -3036,6 +3085,7 @@ func _request_reaction_audio(channel: String,serial: int,id: String,text: String
  if not route.is_empty():route.live_delivery={"projection":delivery.get("projection","normal"),"intensity":delivery.get("intensity",.5)}
  speech_synth.discard_prefetch(owner)
  var result: String=speech_synth.request(channel,serial,id,text,key,priority,delivery)
+ if result in ["queued","duplicate"]:_report_reply_stage(channel,serial,"tts_generating")
  if result not in ["queued","duplicate","cached"]:
   speech_synth.discard_prefetch(owner)
   _speech_completed(channel,serial,key,null,result)
@@ -3136,6 +3186,7 @@ func _speech_completed(channel: String,serial: int,key: String,stream: AudioStre
    if game.session.online and game.session.peer_connected_now(int(peer)):_voice_cancel.rpc_id(int(peer),channel,serial)
   return
  if status!="ok" or stream==null:
+  _report_reply_stage(channel,serial,"tts_failed",status)
   if route.get("live_local",false):speech_player.finish_live_pcm(channel,serial,false)
   for peer in route.get("live_peers",[]):
    if _speech_route_recipient(int(peer),route):_voice_live_end.rpc_id(int(peer),channel,serial,false)
@@ -3148,6 +3199,7 @@ func _speech_completed(channel: String,serial: int,key: String,stream: AudioStre
    if _speech_route_recipient(int(peer),route):_voice_fallback.rpc_id(int(peer),channel,serial)
   return
  if not speech_player.cache_stream(key,stream):
+  _report_reply_stage(channel,serial,"tts_failed","Invalid audio stream")
   speech_routes.erase(token);speech_player.fail_stream(channel,serial,"invalid audio")
   for peer in recipients:
    if _speech_route_recipient(int(peer),route):_voice_fallback.rpc_id(int(peer),channel,serial)
@@ -3261,7 +3313,7 @@ func _manual_debug_target() -> Dictionary:
 
 func _report_voice_stage(peer: int,context: Dictionary,stage: String,message: String="") -> void:
  if context.get("mode")=="manual":
-  if stage not in ["transcription_received","transcription_failed"] or not _manual_context_current(peer,context):return
+  if context.get("input_kind","microphone")!="microphone" or not _manual_context_current(peer,context):return
   if peer==multiplayer.get_unique_id():_manual_hearing_status(str(context.token),str(context.request_id),stage,message.left(500))
   elif game.session.online and game.session.peer_connected_now(peer):_manual_hearing_status.rpc_id(peer,str(context.token),str(context.request_id),stage,message.left(500))
   return
@@ -3270,8 +3322,12 @@ func _report_voice_stage(peer: int,context: Dictionary,stage: String,message: St
 @rpc("authority","call_remote","reliable")
 func _manual_hearing_status(nonce: String,request_id: String,stage: String,message: String) -> void:
  if nonce!=manual_conversation_nonce or request_id!=manual_latest_request or not _selected_conversation_current(false) or not is_instance_valid(natural_voice):return
- if stage=="transcription_received":natural_voice.show_hearing(_manual_debug_target(),"Heard: "+message.left(500),10000,true)
- elif stage=="transcription_failed":natural_voice.show_hearing(_manual_debug_target(),"Speech not recognized: "+message.left(120),6000,true)
+ if manual_voice_stage.get("request_id","")!=request_id:manual_voice_stage={"request_id":request_id,"rank":0,"transcript":""}
+ var rank: int=natural_voice.stage_rank(stage)
+ if rank<=0 or rank<int(manual_voice_stage.rank):return
+ manual_voice_stage.rank=rank
+ if stage=="transcription_received":manual_voice_stage.transcript=message
+ natural_voice.show_stage(_manual_debug_target(),stage,message,str(manual_voice_stage.transcript),true)
 
 func _voice_context_valid(peer: int,context: Dictionary) -> bool:
  if context.get("mode")=="manual":return _manual_context_current(peer,context)
@@ -3404,7 +3460,6 @@ func _answer_ambient_turn(peer: int,target: Dictionary,content: Variant,context:
  var guard:=func():return epoch==character_epoch and _voice_context_valid(peer,context) and _ambient_target_current(peer,str(target.room),7.0 if context.get("mode")!="manual" else 4.5)
  var question: String=str(content) if content is String else ""
  if content is PackedByteArray:
-  _report_voice_stage(peer,context,"audio_submitted")
   var transcript: Dictionary=await _transcribe_context(peer,content,context,guard)
   if not transcript.get("ok",false):
    if guard.call():
@@ -3423,6 +3478,7 @@ func _answer_ambient_turn(peer: int,target: Dictionary,content: Variant,context:
  var extra:={"observations":_character_observations(peer,_voice_model(target),activity),"_valid":guard}
  if context.get("mode")=="manual":extra._text_progress=func(spoken: String):_context_stream_status(peer,str(target.room),actor,spoken,context)
  _publish_attention(str(target.room),actor,game.lecture_classes._position(peer))
+ _report_voice_stage(peer,context,"response_generating")
  var response:=await generate_character_exchange(person,identity,activity,question,extra)
  var valid: bool=not response.is_empty() and not bool(response.get("cancelled",false)) and bool(guard.call())
  if _release_question(peer,epoch) and valid:

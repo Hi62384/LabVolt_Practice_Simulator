@@ -275,10 +275,10 @@ func commit_delivery(person: Dictionary,listener: String,turn: Dictionary,spoken
 		current.disengagement="";current.quiet=false;current.erase("since")
 		current.strategy="acknowledge_cautiously";current.willing_to_resume=true
 		current.reopened_until=int(Time.get_unix_time_from_system())+REOPEN_GRACE_SEC
-	elif str(turn.get("pending_silence","")) in ["silence","disengage"] and not turn.get("temporary_reopened",false) and str(turn.get("event","")) in ["insult","hostile_criticism","provocation","manipulation"]:
+	elif str(turn.get("pending_silence","")) in ["silence","disengage"] and not turn.get("temporary_reopened",false):
 		current.quiet=true;current.strategy="ignore"
-		if turn.pending_silence=="disengage" and current.get("disengagement","")!="permanent":
-			current.disengagement="withdraw"
+		if turn.pending_silence=="disengage" and str(turn.get("event","")) in ["insult","hostile_criticism","provocation","manipulation"] and current.get("disengagement","")!="permanent":
+			current.disengagement="withdraw";current.willing_to_resume=false
 			if int(current.get("since",0))<=0:current.since=int(Time.get_unix_time_from_system())
 	current.decision_committed=true
 

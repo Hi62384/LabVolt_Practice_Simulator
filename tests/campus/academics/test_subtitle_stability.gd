@@ -24,5 +24,6 @@ func _initialize() -> void:
 	# Muting / stopping or leaving max audible range is immediate, not timed.
 	assert(player._stable_subtitle({"student":-24.,"teacher":-INF},2400)=="student")
 	assert(player._stable_subtitle({"student":-INF},2450).is_empty())
+	player.free()
 	print("SUBTITLE_STABILITY PASS (on/off/switch hysteresis and immediate hard cutoff; deterministic timing)")
 	quit(0)

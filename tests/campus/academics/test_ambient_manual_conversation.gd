@@ -8,7 +8,7 @@ func run() -> void:
 	root.add_child(game)
 	for i in 4:await process_frame
 	game.front.entered()
-\tgame.player.set_physics_process(false)
+	game.player.set_physics_process(false)
 	for i in 3:await process_frame
 	var faculty: Node=game.faculty
 	var lunch: Node3D=faculty.lunch

@@ -129,6 +129,10 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 	elif extra.get("initiate", false) and question.is_empty():
 		interpretation = {"event": "chat", "tone": "neutral", "severity": 0.0, "meaning": "The character chooses to initiate an interaction.", "domain": "conversation", "difficulty": 0.0, "assessment_request": "social", "requested_action": "", "memories": []}
 		prepared.interpretation_source = "host_initiation"
+	elif boundary.get("disengagement","")=="permanent" and reconsideration.is_empty() and activity.get("phase","")=="freeplay" and not extra.get("official_communication",false) and str(interpretation.get("event",""))!="hazard":
+		# A grounded boundary can save a provider call only during its live cooldown.
+		# refresh_withdrawal above always gets the first chance to reopen the turn.
+		prepared.interpretation_source="host_relationship_boundary"
 	elif online:
 		if activity.get("phase","")=="assignment":
 			# Assessed work keeps its separate classification boundary. Only the
