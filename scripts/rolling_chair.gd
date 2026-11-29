@@ -55,6 +55,7 @@ func build(game: Node3D) -> void:
 	floor_stop_on_slope=false
 	collision_layer=1
 	collision_mask=1
+	add_to_group("speech_transparent")
 	var collision := CollisionShape3D.new()
 	var shape := CylinderShape3D.new()
 	shape.radius=.36

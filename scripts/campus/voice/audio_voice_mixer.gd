@@ -69,21 +69,42 @@ static func configure_spatial(player: AudioStreamPlayer3D,delivery: Dictionary={
 		"shout":player.unit_size=8.;player.max_distance=40.
 		_:player.unit_size=4.;player.max_distance=18.
 
+# Physical collision remains unchanged. Speech passes through ordinary seating,
+# tables and people, but structural geometry and closed doors still obstruct it.
+static func speech_transparent(collider: Object) -> bool:
+	var node:=collider as Node
+	while is_instance_valid(node):
+		if node.is_in_group("speech_transparent") or str(node.get_meta("role","")) in ["chair","table","desk"]:return true
+		if node is CharacterBody3D:return true
+		node=node.get_parent()
+	return false
+
+static func speech_obstructed(space: PhysicsDirectSpaceState3D,source: Vector3,listener: Vector3,excluded: Array[RID]=[]) -> bool:
+	if space==null or source.distance_squared_to(listener)<.25:return false
+	var query:=PhysicsRayQueryParameters3D.create(source,listener,1)
+	var ignored: Array[RID]=excluded.duplicate()
+	# Skip each transparent collider, not the whole ray: a wall behind a desk
+	# still blocks the conversation. Bound pathological dense furniture queries.
+	for _attempt in 20:
+		query.exclude=ignored
+		var hit:=space.intersect_ray(query)
+		if hit.is_empty():return false
+		if not speech_transparent(hit.get("collider")):return true
+		var rid: RID=hit.rid
+		if rid in ignored:return true
+		ignored.append(rid)
+	return true
+
 static func is_occluded(source: Vector3,anchor: Node3D,listener: Camera3D) -> bool:
 	if not is_instance_valid(anchor) or not is_instance_valid(listener) or not anchor.is_inside_tree():return true
-	if source.distance_squared_to(listener.global_position)<.25:return false
-	var space:=anchor.get_world_3d().direct_space_state
-	if space==null:return false
-	var query:=PhysicsRayQueryParameters3D.create(source,listener.global_position,1)
 	var excluded: Array[RID]=[]
 	for origin in [anchor,listener]:
 		var node: Node=origin
 		while node!=null:
 			if node is CollisionObject3D:excluded.append(node.get_rid())
 			node=node.get_parent()
-	for collider in anchor.find_children("*","CollisionObject3D",true,false):excluded.append(collider.get_rid())
-	query.exclude=excluded
-	return not space.intersect_ray(query).is_empty()
+	# Character bodies are skipped by the common acoustic classifier.
+	return speech_obstructed(anchor.get_world_3d().direct_space_state,source,listener.global_position,excluded)
 
 static func update_occlusion(player: AudioStreamPlayer3D,anchor: Node3D,listener: Camera3D,base_db: float) -> void:
 	if not is_instance_valid(player) or not is_instance_valid(anchor) or not is_instance_valid(listener):return
@@ -115,6 +136,7 @@ static func bus_gain_db(bus_name: String) -> float:
 
 static func perceived_db(player: AudioStreamPlayer3D,listener: Camera3D,level: float) -> float:
 	if not is_instance_valid(player) or not is_instance_valid(listener) or not player.playing or player.stream_paused:return -INF
-	if level<=.00001:return -INF
 	var distance:=player.global_position.distance_to(listener.global_position)
-	return linear_to_db(level)+player.volume_db+distance_db(distance,player.unit_size,player.max_distance,player.max_db)+bus_gain_db(player.bus)
+	# Zero waveform energy is a quiet finite sample, not an invalid source.
+	# Range and muted bus cutoffs still return -INF immediately.
+	return linear_to_db(maxf(level,.000001))+player.volume_db+distance_db(distance,player.unit_size,player.max_distance,player.max_db)+bus_gain_db(player.bus)

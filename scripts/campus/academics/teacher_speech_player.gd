@@ -791,9 +791,8 @@ func _subtitle_score(channel: String,camera: Camera3D) -> float:
 		var previous:=float(state.get("caption_envelope",0.))
 		var envelope:=lerpf(previous,peak,.58 if peak>previous else .22)
 		state.caption_envelope=envelope
-		# Check current distance and wall occlusion instead of retaining a loud
-		# caption from the last occlusion update when the listener leaves a room.
-		Mixer.update_occlusion(player,anchor,camera,float(state.base_db))
+		# Use the exact attenuation already applied to playback. Its bounded
+		# 200 ms acoustic refresh avoids a second raycast for every subtitle.
 		return Mixer.perceived_db(player,camera,envelope)
 	# World captions represent sound the listener can actually hear. Keep
 	# written replies in the interaction UI, never as a floating text fallback.

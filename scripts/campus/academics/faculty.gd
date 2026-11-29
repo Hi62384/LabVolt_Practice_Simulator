@@ -10,6 +10,7 @@ const Visuals=preload("res://scripts/campus/academics/classroom_visuals.gd")
 const SpeechMath=preload("res://scripts/campus/academics/speech_math.gd")
 const VoicePolicy=preload("res://scripts/campus/academics/teacher_voice_policy.gd")
 const SpeechPlayer=preload("res://scripts/campus/academics/teacher_speech_player.gd")
+const VoiceMixer=preload("res://scripts/campus/voice/audio_voice_mixer.gd")
 const SpeechSynth=preload("res://scripts/campus/academics/teacher_speech_synth.gd")
 const LECTURE_ROOMS := ["elm253_lecture","ety155_lecture","lecture_north_west","lecture_north_east","lecture_north_annex"]
 const LectureDirector=preload("res://scripts/campus/academics/lecture_director.gd")
@@ -3345,13 +3346,11 @@ func _voice_visible(peer: int,model: Node3D) -> bool:
  if not is_instance_valid(model):return false
  var point: Vector3=game.lecture_classes._position(peer)
  if not point.is_finite():return false
- var query:=PhysicsRayQueryParameters3D.create(_voice_ear(peer),_voice_head(model),1)
  var excluded: Array[RID]=[]
  if is_instance_valid(game.player):excluded.append(game.player.get_rid())
  if model is CollisionObject3D:excluded.append(model.get_rid())
  for collider in model.find_children("*","CollisionObject3D",true,false):excluded.append(collider.get_rid())
- query.exclude=excluded
- return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+ return not VoiceMixer.speech_obstructed(get_world_3d().direct_space_state,_voice_ear(peer),_voice_head(model),excluded)
 
 func _voice_head(model: Node3D) -> Vector3:
  var head:=CharacterFace.head_for(model)
