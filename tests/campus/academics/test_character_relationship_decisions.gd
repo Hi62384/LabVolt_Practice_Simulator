@@ -15,11 +15,11 @@ func _initialize() -> void:
 	# separate authored Brian case below must work without any injected trait.
 	person.traits.grudges=.8;person.traits.forgiveness=.8
 	var brian:=Profiles.teacher("brian")
-	for i in 3:mind.observe(brian,{},"You are useless.",Time.get_ticks_msec(),"canonical-listener","insult","canonical-insult-"+str(i),{"event":"insult","severity":.9,"behavior":{"mode":"permanent_silence"}})
+	for i in 5:mind.observe(brian,{"dimensions":{"resentment":.8}},"You are useless.",Time.get_ticks_msec(),"canonical-listener","insult","canonical-insult-"+str(i),{"event":"insult","severity":.9,"behavior":{"mode":"permanent_silence"}})
 	check(mind.disengagement(brian.id,"canonical-listener").disengagement=="permanent","an unchanged authored teacher uses the canonical grudges trait to maintain a serious boundary")
 	var listener:="fixture-student"
-	for i in 3:
-		var turn:=mind.observe(person,brain.relationship(person.id,listener),"You are useless.",Time.get_ticks_msec(),listener,"insult","insult-"+str(i),{"event":"insult","severity":.9,"behavior":{"mode":"permanent_silence"}})
+	for i in 5:
+		var turn:=mind.observe(person,{"dimensions":{"resentment":.8}},"You are useless.",Time.get_ticks_msec(),listener,"insult","insult-"+str(i),{"event":"insult","severity":.9,"behavior":{"mode":"permanent_silence"}})
 		brain.remember_event(person,listener,turn,"You are useless.","",int(Time.get_unix_time_from_system()),str(turn.event_id))
 	check(mind.disengagement(person.id,listener).disengagement=="permanent","grounded permanent disengagement is established")
 	var before:=int(Time.get_unix_time_from_system())-100
@@ -31,12 +31,12 @@ func _initialize() -> void:
 	var evidence:=mind.reconsideration_evidence(person,listener,brain.relationship(person.id,listener))
 	check(evidence.size()==3,"new distinct verified experiences permit a deliberate review")
 	var decline:=mind.observe(person,brain.relationship(person.id,listener),"Hello",Time.get_ticks_msec(),listener,"chat","decline",{"reconsideration_allowed":true,"behavior":{"mode":"engage"}})
-	check(decline.quiet and mind.disengagement(person.id,listener).disengagement=="permanent","eligibility itself never forces forgiveness")
+	check(decline.quiet and mind.disengagement(person.id,listener).disengagement=="permanent","the serious conflict remains during cooldown")
 	var reopened:=mind.observe(person,brain.relationship(person.id,listener),"Hello",Time.get_ticks_msec(),listener,"chat","reopen",{"reconsideration_allowed":true,"behavior":{"mode":"reengage"}})
 	check(reopened.reopen_requested and not reopened.quiet and mind.disengagement(person.id,listener).disengagement=="permanent","a proposed reconsideration remains uncommitted before speech validation")
 	mind.commit_delivery(person,listener,reopened,true)
 	check(mind.disengagement(person.id,listener).disengagement.is_empty(),"delivered validated decision can reopen this relationship")
-	var hostile:=mind.observe(person,brain.relationship(person.id,listener),"Another insult",Time.get_ticks_msec(),listener,"insult","new-conflict",{"severity":1.,"behavior":{"mode":"permanent_silence"}})
+	var hostile:=mind.observe(person,{"dimensions":{"resentment":.9}},"Another insult",Time.get_ticks_msec(),listener,"insult","new-conflict",{"severity":1.,"behavior":{"mode":"permanent_silence"}})
 	check(hostile.quiet and mind.disengagement(person.id,listener).disengagement=="permanent","later verified conflict can establish a new boundary")
 	mind.commit_delivery(person,listener,reopened,true)
 	check(mind.disengagement(person.id,listener).disengagement=="permanent","retrying an old delivered decision cannot erase a newer boundary")

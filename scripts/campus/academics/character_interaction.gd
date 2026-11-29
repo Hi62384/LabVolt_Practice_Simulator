@@ -100,6 +100,9 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 	sequence += 1
 	var event_id := "%s:%d" % [session_id, sequence]
 	var prepared := {"person": person, "identity": identity, "activity": activity.duplicate(true), "question": question, "safe_question": question, "event_id": event_id, "extra": extra.duplicate(true), "source": "technical_unavailable", "fallback_reason": "", "interpretation_source": "local", "started": Time.get_ticks_msec(), "host_profile": brain.host_profile(),"measurements":[],"request_attempts":0,"request_count":0}
+	# Recover expired/constructively reopened boundaries BEFORE generating the
+	# single provider response; never prompt it with a stale "ignore" state.
+	mind.refresh_withdrawal(person,identity,question)
 	var initial_context := context(person, identity, activity, question, extra)
 	prepared.context=initial_context
 	prepared.initial_domain=Knowledge.domain_of(question.to_lower())
@@ -111,13 +114,6 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 	var boundary: Dictionary = mind.disengagement(str(person.id),identity)
 	var reconsideration: Array=mind.reconsideration_evidence(person,identity,brain.relationship(str(person.id),identity))
 	if not reconsideration.is_empty():initial_context.reconsideration_evidence=reconsideration
-	if boundary.get("disengagement","")=="permanent" and reconsideration.is_empty() and not extra.get("official_communication",false):
-		interpretation.meaning="The speaker attempted optional conversation with a person who has permanently disengaged."
-		interpretation.phase=str(activity.get("phase",""))
-		var relation: Dictionary=brain.relationship_at(str(person.id),identity,int(Time.get_unix_time_from_system()))
-		prepared.turn=mind.observe(person,relation,question,Time.get_ticks_msec(),identity,str(interpretation.event),event_id,interpretation)
-		prepared.turn.relationship=relation
-		return _complete_preparation(prepared,false)
 	if extra.get("existing_turn") is Dictionary and not str(extra.get("existing_event_id","")).is_empty():
 		prepared.turn=extra.existing_turn.duplicate(true)
 		prepared.event_id=str(extra.existing_event_id)
@@ -202,6 +198,7 @@ func _complete_preparation(prepared: Dictionary,online: bool) -> Dictionary:
 	prepared.context.decision = turn.decision
 	prepared.context.knowledge_restrictions = knowledge
 	prepared.context.emotional_state = mind.context(person, Time.get_ticks_msec())
+	prepared.context.conversation_willingness=mind.disengagement(str(person.id),identity)
 	if str(activity.get("phase", "")) == "assignment":
 		# Assessment dialogue never receives the current test or copied problem. The
 		# interpreted social intention remains, so nervous/friendly/hostile responses differ.
@@ -270,7 +267,7 @@ func generate(client: Node, prepared: Dictionary) -> Dictionary:
 		return result
 	var details:=Mind.decode_dialogue(str(response.get("text","")))
 	var silent_mode:=str(details.get("behavior",{}).get("mode",""))
-	if str(details.get("speech","invalid")).is_empty() and silent_mode in ["silence","disengage"] and not extra.get("official_communication",false) and turn.get("event","")!="hazard":
+	if str(details.get("speech","invalid")).is_empty() and silent_mode in ["silence","disengage"] and not turn.get("temporary_reopened",false) and not extra.get("official_communication",false) and turn.get("event","")!="hazard":
 		turn.pending_silence=silent_mode;turn.quiet=true;turn.strategy="ignore"
 		turn.details={"speech":"","memories":turn.interpretation.get("memories",[])}
 		result.source="intentional_silence";result.silent=true;result.fallback_reason=""
