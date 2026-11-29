@@ -123,7 +123,7 @@ func observe(person: Dictionary,relationship: Dictionary,question: String,now: i
 	var recovery:=float(state.get("anger",0.))<.25 and float(state.get("irritation",0.))<.3
 	# Temporary withdrawal is recoverable without erasing resentment.
 	var calm_attempts:=0 if hostile else int(previous.get("calm_attempts",0))+1
-	var temporary_reopened:=int(previous.get("reopened_until",0))>=int(Time.get_unix_time_from_system())
+	var temporary_reopened:=not hostile and int(previous.get("reopened_until",0))>=int(Time.get_unix_time_from_system())
 	if old_mode in ["await_apology","avoid","withdraw","return_to_work"] and not important:
 		var reengage:=false
 		if sincere_apology and not hostile:reengage=true
@@ -174,6 +174,9 @@ func observe(person: Dictionary,relationship: Dictionary,question: String,now: i
 		if event=="hazard":reaction.strategy="intervene";reaction.goal="protect_safety"
 	var already_silent:=bool(previous.get("quiet",false)) and str(previous.get("strategy",""))==str(reaction.get("strategy",""))
 	if already_silent and bool(reaction.get("closed",false)):reaction.quiet=true
+	# Actual words in the joint response are not invalidated by optional
+	# behavior metadata. A spoken refusal may retain its social boundary.
+	if semantics.get("spoken_reply",false):reaction.quiet=false
 	reaction.repetition=repeated
 	reaction.turns=int(previous.get("turns",0))+1
 	var line:=_fallback(person,event,reaction,question)
@@ -190,10 +193,17 @@ func observe(person: Dictionary,relationship: Dictionary,question: String,now: i
 	result.turns=int(previous.get("turns",0))+1
 	result.reopen_requested=reconsider
 	result.temporary_reopened=temporary_reopened
-	var next_mode: String=str(result.get("disengagement",""))
+	# Reconsideration commits only after delivery. Compulsory communication
+	# does not erase an unrelated long-term social boundary.
+	var preserve_boundary:=not old_mode.is_empty() and (reconsider or compulsory)
+	var next_mode: String=old_mode if preserve_boundary else str(result.get("disengagement",""))
 	var now_unix:=int(Time.get_unix_time_from_system())
-	var since:=int(previous.get("since",now_unix)) if next_mode==old_mode else now_unix
-	disengagements[pair]={"strategy":result.get("strategy","respond"),"disengagement":next_mode,"quiet":result.quiet,"hostile_count":repeated,"calm_attempts":calm_attempts if not next_mode.is_empty() else 0,"turns":result.turns,"event":event,"event_id":event_id,"decision_committed":false,"since":since if not next_mode.is_empty() else 0,"reason":str(semantics.get("meaning",question)).left(240) if not next_mode.is_empty() else str(previous.get("reason","")),"severity":strength if not next_mode.is_empty() else float(previous.get("severity",0.)),"emotional_intensity":float(state.get("anger",0.)),"reopened_until":int(previous.get("reopened_until",0)),"subsequent_interactions":int(previous.get("subsequent_interactions",0))+1,"willing_to_resume":next_mode.is_empty()}
+	var retaining:=not next_mode.is_empty() and next_mode==old_mode
+	var since:=int(previous.get("since",now_unix)) if retaining else now_unix
+	var grace:=int(previous.get("reopened_until",0))
+	if temporary_reopened and not old_mode.is_empty() and next_mode.is_empty():grace=now_unix+REOPEN_GRACE_SEC
+	if hostile:grace=0
+	disengagements[pair]={"strategy":previous.get("strategy","ignore") if preserve_boundary else result.get("strategy","respond"),"disengagement":next_mode,"quiet":bool(previous.get("quiet",true)) if preserve_boundary else result.quiet,"hostile_count":repeated,"calm_attempts":calm_attempts if not next_mode.is_empty() else 0,"turns":result.turns,"event":event,"event_id":event_id,"decision_committed":false,"since":since if not next_mode.is_empty() else 0,"reason":str(previous.get("reason",semantics.get("meaning",question))) if retaining or next_mode.is_empty() else str(semantics.get("meaning",question)).left(240),"severity":float(previous.get("severity",strength)) if retaining or next_mode.is_empty() else strength,"emotional_intensity":float(state.get("anger",0.)),"reopened_until":grace,"subsequent_interactions":int(previous.get("subsequent_interactions",0))+1,"willing_to_resume":next_mode.is_empty()}
 	if not event_id.is_empty():
 		if _event_cache.size()>=MAX_CACHED_EVENTS:_event_cache.erase(_event_cache.keys()[0])
 		_event_cache[receipt]=result.duplicate(true)
@@ -263,7 +273,8 @@ func commit_delivery(person: Dictionary,listener: String,turn: Dictionary,spoken
 	if current.is_empty() or str(current.get("event_id",""))!=str(turn.get("event_id","")) or current.get("decision_committed",false):return
 	if spoken and (turn.get("reopen_requested",false) or turn.get("temporary_reopened",false)):
 		current.disengagement="";current.quiet=false;current.erase("since")
-		current.strategy="acknowledge_cautiously"
+		current.strategy="acknowledge_cautiously";current.willing_to_resume=true
+		current.reopened_until=int(Time.get_unix_time_from_system())+REOPEN_GRACE_SEC
 	elif str(turn.get("pending_silence","")) in ["silence","disengage"] and not turn.get("temporary_reopened",false) and str(turn.get("event","")) in ["insult","hostile_criticism","provocation","manipulation"]:
 		current.quiet=true;current.strategy="ignore"
 		if turn.pending_silence=="disengage" and current.get("disengagement","")!="permanent":

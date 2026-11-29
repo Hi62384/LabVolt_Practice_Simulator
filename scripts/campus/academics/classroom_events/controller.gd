@@ -330,6 +330,15 @@ func resume_room(room: String,class_id: String,elapsed: float) -> void:
   var entry: Dictionary=reservation.get(class_id,{})
   if entry.has("until"):entry.until=float(entry.until)+elapsed
 
+func forget_room(room: String,class_id: String,now: float) -> void:
+ if not multiplayer.is_server():return
+ begin_assessment(room,class_id,now)
+ for records in [attempted,disruption_cooldown,interruption_until,offtopic_until,surprise_shown,wrap_shown,requested_demonstrations,pending_board_challenges]:
+  records.erase(class_id)
+ for cooldown in [board_challenge_cooldown,demonstration_cooldown]:
+  for key in cooldown.keys():
+   if str(key).begins_with(class_id+":"):cooldown.erase(key)
+
 func begin_assessment(room: String,class_id: String,now: float) -> void:
  if not enabled or not multiplayer.is_server() or not is_instance_valid(service):return
  if is_instance_valid(game.get("smartphones")):game.smartphones.release_class_handoffs(room,class_id)

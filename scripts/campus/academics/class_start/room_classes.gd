@@ -294,8 +294,8 @@ func update_unattended() -> void:
 	var active: Dictionary={}
 	for room in classes:
 		var activity: Dictionary=classes[room]
-		if activity.get("phase","")=="lesson":active[room]={"id":str(activity.id),"formal":false,"activity":activity}
-	if school.mode=="Class" and school.phase=="lesson":
+		if activity.get("phase","")=="lesson" and activity.get("kind","lecture")=="lecture":active[room]={"id":str(activity.id),"formal":false,"activity":activity}
+	if school.mode=="Class" and school.phase=="lesson" and school.activity.get("kind","lecture")=="lecture":
 		var room:=str(school.activity.get("room",{}).get("id",""))
 		if not room.is_empty() and not active.has(room):
 			active[room]={"id":str(school.assessment_id),"formal":true,"activity":school.activity}
@@ -323,17 +323,22 @@ func update_unattended() -> void:
 func _suspend_unattended(room: String,entry: Dictionary,now: float) -> void:
 	var activity: Dictionary=entry.activity
 	activity.unattended_at=now
+	activity._lecture_generation=int(activity.get("_lecture_generation",0))+1
 	if not entry.formal:
 		# Optional classroom events retain their state; they do not tick or
 		# decide results while nobody is inside.
 		Visuals.advance(activity,now,true)
 	if is_instance_valid(game.faculty):game.faculty.suspend_unattended_lecture(room,str(entry.id))
+	_publish()
 
 func _resume_unattended(room: String,entry: Dictionary,elapsed: float,now: float) -> void:
 	var activity: Dictionary=entry.activity
 	activity.erase("unattended_at")
 	if not entry.formal:
-		if not activity.has("voice_pause_remaining"):activity.deadline=float(activity.deadline)+elapsed
+		if activity.has("voice_pause_remaining"):activity.deadline=now+float(activity.voice_pause_remaining)
+		else:activity.deadline=float(activity.deadline)+elapsed
+		for key in ["next_hand","social_next","last_social_at","player_greeting_next"]:
+			if activity.has(key):activity[key]=float(activity[key])+elapsed
 		activity.lesson_tick=now
 		Visuals.advance(activity,now,true)
 		for member in activity.get("classmates",{}).values():
@@ -346,7 +351,7 @@ func _resume_unattended(room: String,entry: Dictionary,elapsed: float,now: float
 func _terminate_unattended(room: String,entry: Dictionary) -> void:
 	if is_instance_valid(game.faculty):game.faculty.terminate_unattended_lecture(room,str(entry.id))
 	if is_instance_valid(classroom_events) and is_instance_valid(classroom_events.service):
-		classroom_events.service.cancel_for_assessment(room,str(entry.id),_now())
+		classroom_events.forget_room(room,str(entry.id),_now())
 	if entry.formal:
 		if school.has_method("end_unattended_lecture"):school.end_unattended_lecture(str(entry.id))
 	else:
@@ -456,6 +461,7 @@ func _hand_turn(room: String,activity: Dictionary,now: float) -> void:
 		activity.npc_question_topic=topic
 		activity.next_hand=now+45.
 		var phase_id:=str(activity.id)
+		var generation:=int(activity.get("_lecture_generation",0))
 		activity.npc_voice_question=true
 		var opening: Dictionary=await game.faculty.generate_character_exchange(member.profile,str(activity.teacher),activity,"",{
 			"initiate":true,"defer_record":true,"teaching_step":stage,"intention":"You raised your hand during this released lesson. Ask the question you actually care about, consistent with your knowledge, motivation and speaking style. You may instead decide to stay quiet. Do not invent an earlier classroom event."})
@@ -474,10 +480,10 @@ func _hand_turn(room: String,activity: Dictionary,now: float) -> void:
 		if game.faculty.has_method("present_student_speech"):
 			game.faculty.present_student_speech(room,phase_id,str(member.profile.id),question,str(member.get("mood","steady")),{},1)
 		var answer: String=await game.faculty.classroom_character_exchange(activity,member,stage,question)
-		while is_inside_tree() and str(classes.get(room,{}).get("id",""))==phase_id and classes.get(room,{}).get("phase","")=="lesson" and not lecture_paused(room) and game.faculty.has_method("student_speech_pending") and game.faculty.student_speech_pending(str(member.profile.id)):
+		while is_inside_tree() and str(classes.get(room,{}).get("id",""))==phase_id and int(activity.get("_lecture_generation",0))==generation and classes.get(room,{}).get("phase","")=="lesson" and not lecture_paused(room) and game.faculty.has_method("student_speech_pending") and game.faculty.student_speech_pending(str(member.profile.id)):
 			await get_tree().create_timer(.1).timeout
 		activity.npc_voice_question=false
-		var current: bool=str(classes.get(room,{}).get("id",""))==phase_id and classes.get(room,{}).get("phase","")=="lesson" and not lecture_paused(room)
+		var current: bool=str(classes.get(room,{}).get("id",""))==phase_id and int(activity.get("_lecture_generation",0))==generation and classes.get(room,{}).get("phase","")=="lesson" and not lecture_paused(room)
 		if current and not answer.is_empty():game.faculty.present_class_reaction(room,activity.teacher,answer,2)
 		if game.faculty.has_method("resume_voice_channel"):game.faculty.resume_voice_channel(room,room)
 		if not current or answer.is_empty():return
@@ -718,7 +724,7 @@ func _publish() -> void:
 			if in_room and activity.phase=="lesson":
 				if not stages.has(room):stages[room]=_stage(activity)
 				stage=stages[room]
-			public[room]={"id":activity.id,"number":activity.room.number,"course":activity.course,"teacher":activity.get("teacher",""),"week":activity.week,"title":activity.title,"phase":activity.phase,"seconds":maxf(0.0,float(activity.deadline)-float(activity.get("unattended_at",_now()))),"signed":not student.is_empty(),"done":student.get("done",false),"stage":stage,"ai_status":activity.get("ai_status",""),"ai_teaching":activity.get("ai_teaching",false)}
+			public[room]={"id":activity.id,"number":activity.room.number,"course":activity.course,"teacher":activity.get("teacher",""),"week":activity.week,"title":activity.title,"phase":activity.phase,"seconds":maxf(0.0,float(activity.deadline)-float(activity.get("unattended_at",_now()))),"signed":not student.is_empty(),"done":student.get("done",false),"stage":stage,"ai_status":activity.get("ai_status",""),"ai_teaching":activity.get("ai_teaching",false),"unattended":lecture_paused(room)}
 			if in_room:public[room].classmates=classroom_students.snapshot(activity,_now())
 			if in_room and activity.phase=="lesson":
 				if activity.has("visual_playback"):
@@ -823,7 +829,7 @@ func _update_views() -> void:
 		var info: Dictionary=public_classes.get(room,{})
 		var sign: Dictionary=signs[room]
 		var phase := str(info.get("phase",""))
-		var remaining := float(info.get("seconds",0))-elapsed
+		var remaining := float(info.get("seconds",0))-(0.0 if info.get("unattended",false) else elapsed)
 		var signing := phase=="arrival" or (phase=="lesson" and remaining>0)
 		sign.body.visible=signing
 		sign.body.collision_layer=4 if signing else 0
@@ -865,9 +871,9 @@ func _update_views() -> void:
 			panel.add_child(label)
 			announcements.add_child(panel)
 			cards[room]=panel
-		var seconds := maxi(0,ceili(float(info.seconds)-elapsed))
+		var seconds := maxi(0,ceili(remaining))
 		var title := "Class starting" if info.phase=="arrival" else "Assessment" if info.phase=="assignment" else "Lesson"
-		if info.phase=="lesson":title=str(info.get("stage",{}).get("teaching_step",{}).get("title",title))
+		if info.phase=="lesson":title="Lesson paused" if info.get("unattended",false) else str(info.get("stage",{}).get("teaching_step",{}).get("title",title))
 		var text := "%s · %s\n%s · Week %d   %d:%02d" % [title,info.number,info.course,info.week,seconds/60,seconds%60]
 		if not str(info.get("ai_status","")).is_empty():text+="\n"+str(info.ai_status)
 		if teaching and info.signed:text+="\n[%s] %s"%[OS.get_keycode_string(game.player.keys.raise_hand),"Lower hand" if multiplayer.get_unique_id() in info.get("raised_peers",[]) else "Raise hand"]

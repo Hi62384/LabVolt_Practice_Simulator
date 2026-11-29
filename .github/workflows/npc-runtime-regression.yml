@@ -49,12 +49,17 @@ jobs:
           # Godot's normal import error can obscure a nested faculty script
           # error behind a generic game.gd preload failure.
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/npc-logs" | Out-Null
-          foreach ($path in @('scripts/campus/academics/faculty.gd', 'scripts/campus/academics/character_interaction.gd', 'scripts/campus/academics/character_mind.gd', 'scripts/campus/academics/class_start/room_classes.gd', 'scripts/campus/academics/classroom_events/controller.gd', 'scripts/campus/academics/classroom_events/service.gd', 'scripts/campus/academics/teacher_speech_player.gd', 'scripts/campus/ui/character_inspector_snapshot.gd', 'scripts/campus/voice/microphone_capture.gd', 'scripts/campus/voice/voice_chat.gd', 'scripts/school_session.gd', 'scripts/game.gd')) {
+          foreach ($path in @('scripts/campus/academics/faculty.gd', 'scripts/campus/academics/character_interaction.gd', 'scripts/campus/academics/character_mind.gd', 'scripts/campus/academics/class_start/room_classes.gd', 'scripts/campus/academics/classroom_events/controller.gd', 'scripts/campus/academics/classroom_events/service.gd', 'scripts/campus/academics/teacher_speech_player.gd', 'scripts/campus/ui/character_inspector_snapshot.gd', 'scripts/campus/voice/microphone_capture.gd')) {
             & $env:GODOT --headless --path . --check-only --script $path 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/npc-logs/parse-$([IO.Path]::GetFileNameWithoutExtension($path)).log"
             if ($LASTEXITCODE) { throw "Godot syntax check failed: $path" }
           }
           & $env:GODOT --headless --path . --import --log-file "$env:RUNNER_TEMP/npc-logs/import.log"
           if ($LASTEXITCODE) { throw 'Godot import failed' }
+          # These scripts preload imported assets; check them after import.
+          foreach ($path in @('scripts/campus/voice/voice_chat.gd', 'scripts/school_session.gd', 'scripts/game.gd')) {
+            & $env:GODOT --headless --path . --check-only --script $path 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/npc-logs/parse-$([IO.Path]::GetFileNameWithoutExtension($path)).log"
+            if ($LASTEXITCODE) { throw "Godot syntax check failed: $path" }
+          }
           if (Select-String -Path "$env:RUNNER_TEMP/npc-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Godot import logged a script compilation failure' }
       - name: Campus startup and NPC presence smoke tests
         id: spawn

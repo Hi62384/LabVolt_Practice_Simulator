@@ -29,7 +29,7 @@ func run() -> void:
 	classes.update_unattended()
 	assert(not classes.lecture_paused(room) and classes.human_present(room))
 	var original_deadline:=float(activity.deadline)
-	var original_archive:=school.archive.duplicate(true)
+	var original_archive: Dictionary=school.archive.duplicate(true)
 	# Immediate no-attendee suspension freezes clock and classroom events.
 	game.player.global_position=Vector3(9000,9000,9000)
 	classes.update_unattended()
@@ -56,7 +56,7 @@ func run() -> void:
 	classes.classes.erase(room)
 	classes.unattended.erase(room)
 	# The host's formal Course path has separate pending-gradebook semantics.
-	var selected:=school.start_activity({"mode":"Course","course_id":"ETY155","kind":"lecture","week":1,"difficulty":0,"lecture_room":room,"teaching_seconds":300.})
+	var selected: Dictionary=school.start_activity({"mode":"Course","course_id":"ETY155","kind":"lecture","week":1,"difficulty":0,"lecture_room":room,"teaching_seconds":300.})
 	assert(selected.get("ok",false),"Formal class must start through the real SchoolSession API: "+str(selected.get("error","")))
 	assert(school.phase=="travel","Do not count travel/arrival as unattended teaching")
 	classes.update_unattended()

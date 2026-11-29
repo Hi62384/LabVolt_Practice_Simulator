@@ -4,7 +4,7 @@ extends SceneTree
 const Inspector=preload("res://scripts/campus/ui/character_inspector_snapshot.gd")
 func _initialize() -> void:run.call_deferred()
 func run() -> void:
-	var game:=load("res://scenes/Main.tscn").instantiate()
+	var game: Node=load("res://scenes/Main.tscn").instantiate()
 	root.add_child(game)
 	for i in 4:await process_frame
 	game.front.entered()

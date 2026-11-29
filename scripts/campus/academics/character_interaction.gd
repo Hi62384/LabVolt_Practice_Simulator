@@ -145,6 +145,8 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 			var wants_visual: bool = bool(extra.get("wants_visual",false)) and activity.get("phase","")=="lesson"
 			var rules := Mind.instructions(person,str(initial_context.emotional_state.emotion),str(activity.get("phase",""))) + Mind.dialogue_rules() + JOINT_RULES
 			if wants_visual:rules += Visuals.instructions()
+			if boundary.get("disengagement","")=="" and int(boundary.get("reopened_until",0))>=int(Time.get_unix_time_from_system()):
+				rules+=" The host has ended a previous conversational withdrawal. Acknowledge ordinary or constructive new messages aloud in your own manner; you may still be angry or refuse help. Do not repeat an expired silence decision."
 			var response: Dictionary = await _respond_turn(client,rules,initial_context,prepared,question,wants_visual,"character_turn")
 			_measure(prepared,response,"character_turn")
 			if not _current(prepared): return _cancel(prepared)
@@ -160,6 +162,7 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 					interpretation=decoded;prepared.interpretation_source="ai"
 				prepared.draft_response=response
 				if draft.get("behavior") is Dictionary:interpretation.behavior=draft.behavior
+				interpretation.spoken_reply=not str(draft.get("speech","")).strip_edges().is_empty()
 	else:
 		prepared.fallback_reason = "service_unavailable"
 	# Check after every await and before any emotional or relationship mutation.
@@ -385,7 +388,13 @@ static func _biography_proposals(details: Dictionary) -> Array:
 # surrogate pair stays buffered until complete. Never show JSON metadata.
 static func speech_progress(raw: String) -> Dictionary:
 	var tail:=raw.strip_edges(true,false)
-	if tail.is_empty():return {}
+	if tail.is_empty() or tail in ["`","``"]:return {}
+	# Never preview a structured-response fence or its metadata.
+	if tail.begins_with("```"):
+		var header_end:=tail.find("\n")
+		if header_end<0:return {}
+		tail=tail.substr(header_end+1).strip_edges(true,false)
+		if tail.is_empty() or not tail.begins_with("{"):return {}
 	# Plain provider text is also an accepted response; it has no JSON
 	# metadata that can accidentally become on-screen speech.
 	if not tail.begins_with("{"):return {"text":tail,"complete":false,"plain":true}
@@ -485,7 +494,9 @@ func _request_metadata(prepared: Dictionary,purpose: String) -> Dictionary:
 	var origin:=str(extra.get("request_origin","teaching" if extra.get("official_communication",false) else "background" if extra.get("initiate",false) else "player"))
 	var request: Dictionary={"subsystem":"npc_conversation","request_purpose":purpose,"origin":origin,"correlation_id":str(prepared.get("event_id","")),"request_type":"feature","complexity":_request_complexity(prepared,purpose),"_valid":func():return _current(prepared)}
 	var callback: Variant=extra.get("_text_progress")
-	if purpose=="character_turn" and callback is Callable and callback.is_valid():
+	# The existing academic assessment output check must run before any
+	# assessed answer reaches the UI; ordinary conversations remain streamed.
+	if purpose=="character_turn" and prepared.get("activity",{}).get("phase","")!="assignment" and callback is Callable and callback.is_valid():
 		var stream_state: Dictionary={"raw":"","last":""}
 		request._text_progress=func(delta: String):
 			if not _current(prepared):return

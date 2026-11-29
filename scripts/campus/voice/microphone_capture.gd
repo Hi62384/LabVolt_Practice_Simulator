@@ -88,8 +88,15 @@ func _device_available(device: String) -> bool:
 func subscribe(consumer: String, enabled: bool) -> void:
  if consumer.is_empty():return
  var was_empty:=consumers.is_empty()
+ var was_recording:=_has_recording_consumer()
  if enabled: consumers[consumer] = true
  else: consumers.erase(consumer)
+ # Discard idle samples at the authorization boundary. A second consumer
+ # joining an active turn does not reset the existing recording.
+ if was_recording!=_has_recording_consumer():
+  if capture!=null:capture.clear_buffer()
+  pending.clear();processor.Reset();activity.Reset()
+  diagnostic.rms=0.;diagnostic.peak=0.;diagnostic.speech=false
  if enabled and was_empty:next_start_at=0;capture_attempts=0
  diagnostic.consumers = consumers.keys()
  _sync_device()
@@ -203,8 +210,8 @@ func reset_turn() -> void:
 func begin_explicit_turn() -> void:
  # A deliberate PTT press defines an utterance, even when quiet speech does
  # not cross the automatic VAD threshold. Release ends it, not a quiet pause.
- _drain_capture()
  _emit_activity(activity.BeginExplicitTurn())
+ _drain_capture()
 
 func _process(delta: float) -> void:
  var paused:=get_tree().paused
@@ -230,7 +237,7 @@ func _process(delta: float) -> void:
   diagnostic.reason="The microphone stream started but no audio frames arrived. Check Windows microphone permission, input device, and the Mono game build."
   # A device can report playing while failing to deliver its first frame.
   # Recover the settings-to-gameplay handoff without losing working captures.
-  if last_frame_at==0 and now-started_at>=NO_FRAMES_RESTART_MS and capture_attempts<3:
+  if now-maxi(started_at,last_frame_at)>=NO_FRAMES_RESTART_MS and capture_attempts<3:
    _stop_device(false);diagnostic.stage="retrying";diagnostic.reason="Reopening microphone: no input frames received."
    next_start_at=now+RESTART_DELAY_MS
  elif diagnostic.get("frames_received",0)>0 and diagnostic.get("peak",0.0)<.00001:

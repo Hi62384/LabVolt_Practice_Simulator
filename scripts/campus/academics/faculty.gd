@@ -62,7 +62,6 @@ var conversation_class:=""
 var manual_conversation_nonce:=""
 var manual_turn_serial:=0
 var manual_latest_request:=""
-var manual_last_user_text:=""
 var manual_stream_sent: Dictionary={}
 var manual_detached:=false
 var manual_mic_signal:=false
@@ -235,6 +234,7 @@ func _clear_speech() -> void:
  _cancel_recording()
  _stop_voice_conversation()
  manual_conversation_nonce="";manual_turn_serial=0;manual_latest_request="";manual_detached=false
+ manual_stream_sent.clear()
  manual_conversations.clear();manual_retired_nonces.clear();manual_speech.clear();manual_local_speech.clear()
  ai_stage.clear()
  character_epoch+=1
@@ -446,7 +446,7 @@ func _formal_activity(room: String) -> Dictionary:
   if eligible.is_empty():return {}
   instructor=str(eligible[0])
  return {"id":school.assessment_id,"teacher":instructor,"phase":school.phase,"course":course,"ai_teaching":school.activity.get("ai_teaching",false),
-  "week":school.activity.get("week",0),"title":school.project.get("title",course),
+  "week":school.activity.get("week",0),"title":school.project.get("title",course),"_lecture_generation":int(school.activity.get("_lecture_generation",0)),
   "deadline":game.lecture_classes._now()+maxf(0.,float(school.remaining)),"teaching_seconds":float(school.activity.get("teaching_seconds",school.teaching_seconds))}
 func _sync_lab_teachers() -> void:
  for room in ["ac_lab","dc_lab"]:
@@ -657,10 +657,16 @@ func _update_food_patrol(delta: float) -> void:
   var engaged:=false
   for peer in manual_conversations:
    var session: Dictionary=manual_conversations[peer]
-   if str(session.get("actor",""))=="ms_lunch" and _ambient_target_current(int(peer),str(session.get("room",""))):
+   if str(session.get("actor",""))!="ms_lunch":continue
+   var local_panel: bool=int(peer)==multiplayer.get_unique_id() and is_instance_valid(conversation) and conversation.visible and str(session.token)==manual_conversation_nonce
+   if (local_panel or Time.get_ticks_msec()-int(session.get("last_activity_ms",0))<15000) and _ambient_target_current(int(peer),str(session.get("room",""))):
     engaged=true
     break
+  if not engaged and is_instance_valid(natural_voice):
+   for turn in natural_voice.remote_turns.values():
+    if str(turn.get("target",{}).get("id",""))=="ms_lunch":engaged=true;break
   if not engaged and ai_busy.values().has("ambient"):engaged=true
+  if not engaged and is_instance_valid(speech_player) and (speech_player.active.has("npc:ms_lunch") or speech_player.presentations.has("npc:ms_lunch")):engaged=true
   var start: Vector3=lunch_patrol.position+Vector3.UP*.8
   var end: Vector3=start+Vector3(0,0,lunch_patrol.direction*.7)
   var query:=PhysicsRayQueryParameters3D.create(start,end,1)
@@ -946,8 +952,11 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  var intention:="Teach the current point in your own teaching style. Official content must come from the supplied board; do not invent measurements, grade changes, or a different curriculum. "+focus
  if float(person.traits.teaching_effort)<.3:intention+=" Give the essential point accurately, then let the class work independently."
  elif float(person.traits.demonstrations)>.85:intention+=" Ask for a concrete prediction if this step supports it."
+ var generation:=int(activity.get("_lecture_generation",0))
  var result:=await generate_character_exchange(person,"classroom:"+str(activity.get("course","")),activity,"",{"initiate":true,"official_communication":true,"defer_record":true,"intention":intention,"teaching_step":board,"_valid":func():return str(ai_stage.get(room,""))==key and not game.lecture_classes.lecture_paused(room)})
  var latest:=_ai_activity(room)
+ # An older cancelled generation must not release a new wait for this step.
+ if int(latest.get("_lecture_generation",0))!=generation:return
  if str(latest.get("id",""))!=class_id or latest.get("phase","")!="lesson" or str(ai_stage.get(room,""))!=key or game.lecture_classes.lecture_paused(room):
   _release_lesson_wait(room,state,key,true)
   return
@@ -1298,7 +1307,7 @@ func interact(target: Node) -> bool:
   var ambient_room:=str(game.campus.registry.locate(lunch.global_position))
   if not _ambient_target_current(multiplayer.get_unique_id(),ambient_room):return false
   open_conversation(ambient_room,"","","ms_lunch")
-  _publish_attention(ambient_room,"ms_lunch",game.player.global_position)
+  _set_attention(ambient_room,"ms_lunch",game.player.global_position)
   return true
  if role not in ["faculty_teacher","classroom_student"]:return false
  var room:=str(target.get_meta("room",""))
@@ -1554,7 +1563,7 @@ func _open_manual_session() -> void:
 
 func _close_manual_session() -> void:
  var nonce:=manual_conversation_nonce
- manual_conversation_nonce="";manual_turn_serial=0;manual_latest_request="";manual_last_user_text="";manual_stream_sent.clear();manual_detached=false
+ manual_conversation_nonce="";manual_turn_serial=0;manual_latest_request="";manual_detached=false
  if nonce.is_empty():return
  for key in manual_local_speech.keys():
   var entry: Dictionary=manual_local_speech[key]
@@ -1566,8 +1575,6 @@ func _close_manual_session() -> void:
 
 func _send_manual_question(content: Variant) -> void:
  if manual_conversation_nonce.is_empty() or not _selected_conversation_current():return
- manual_last_user_text=str(content) if content is String else "(voice question)"
- manual_stream_sent.clear()
  manual_turn_serial+=1
  manual_latest_request=manual_conversation_nonce+":"+str(manual_turn_serial)
  if multiplayer.is_server():_manual_question_request(multiplayer.get_unique_id(),manual_conversation_nonce,manual_turn_serial,manual_latest_request,content)
@@ -1611,7 +1618,8 @@ func _begin_manual_session(peer: int,room: String,class_id: String,student: Stri
   return str(previous.get("identity",""))==identity and previous.room==room and previous.class_id==class_id and previous.student==student and previous.actor==actor
  if nonce in manual_retired_nonces.get(peer,[]):return false
  if not previous.is_empty():_end_manual_session(peer,str(previous.token))
- manual_conversations[peer]={"token":nonce,"identity":identity,"room":room,"class_id":class_id,"student":student,"actor":actor,"last_turn":0}
+ manual_conversations[peer]={"token":nonce,"identity":identity,"room":room,"class_id":class_id,"student":student,"actor":actor,"last_turn":0,"last_activity_ms":Time.get_ticks_msec()}
+ if actor=="ms_lunch":_publish_attention(room,actor,game.lecture_classes._position(peer))
  return true
 
 func _manual_question_request(peer: int,nonce: String,turn: int,request_id: String,content: Variant) -> bool:
@@ -1627,6 +1635,7 @@ func _manual_question_request(peer: int,nonce: String,turn: int,request_id: Stri
  # Mark receipt before dispatch: even synchronous completion or a full queue
  # cannot permit replay of the same microphone request. A new UI turn can retry.
  session.last_turn=turn
+ session.last_activity_ms=Time.get_ticks_msec()
  var context:={"mode":"manual","token":nonce,"request_id":request_id,"turn":turn,"identity":session.identity,"room":session.room,"class_id":session.class_id,"student":session.student,"actor":session.actor}
  if not str(session.student).is_empty():_classmate_question(peer,session.room,session.class_id,session.student,content,context)
  elif str(session.actor)=="ms_lunch":_answer_ambient_turn(peer,{"id":"ms_lunch","name":"Ms Lunch","room":str(session.room),"class_id":"","student":""},content,context)
@@ -1648,6 +1657,8 @@ func _end_manual_session(peer: int,nonce: String) -> void:
  var session: Dictionary=manual_conversations.get(peer,{})
  if session.is_empty() or str(session.token)!=nonce:return
  manual_conversations.erase(peer)
+ for key in manual_stream_sent.keys():
+  if str(key).begins_with(nonce+":"):manual_stream_sent.erase(key)
  var retired: Array=manual_retired_nonces.get_or_add(peer,[])
  retired.append(nonce)
  while retired.size()>32:retired.pop_front()
@@ -1689,15 +1700,17 @@ func _context_stream_status(peer: int,room: String,actor: String,spoken: String,
  # Coalesce subword bursts but do not manufacture typing delays.
  if now-int(previous.get("at",-10000))<40 and spoken.length()-str(previous.get("text","")).length()<20:return
  manual_stream_sent[key]={"text":spoken,"at":now}
+ while manual_stream_sent.size()>128:manual_stream_sent.erase(manual_stream_sent.keys()[0])
  if peer==multiplayer.get_unique_id():_manual_dialogue_stream(room,actor,spoken,str(context.token),key)
  elif game.session.online and game.session.peer_connected_now(peer):_manual_dialogue_stream.rpc_id(peer,room,actor,spoken,str(context.token),key)
 
-@rpc("authority","call_remote","unreliable_ordered")
+# Prefixes and the terminal reply share reliable ordering.
+@rpc("authority","call_remote","reliable")
 func _manual_dialogue_stream(room: String,actor: String,spoken: String,nonce: String,request_id: String) -> void:
  if nonce!=manual_conversation_nonce or request_id!=manual_latest_request or not _selected_conversation_current(false):return
  if conversation_room!=room or str(conversation.get_meta("selected_character_id",""))!=actor:return
  if spoken.is_empty():return
- conversation_text.text="You: "+manual_last_user_text+"\n\n"+SpeechMath.display(spoken)
+ conversation_text.text=SpeechMath.display(spoken)
  if conversation.visible:conversation_scroll.set_deferred("scroll_vertical",100000)
 
 func _context_question_status(peer: int,room: String,actor: String,message: String,context: Dictionary={}) -> void:
@@ -1833,7 +1846,7 @@ func _character_context_current(epoch: int,activity: Dictionary) -> bool:
  for room in ["ac_lab","dc_lab"]+LECTURE_ROOMS:
   var current_activity:=_ai_activity(room)
   if str(current_activity.get("id",""))==class_id:
-   return not game.lecture_classes.lecture_paused(room) and current_activity.get("phase","")==activity.get("phase","") and str(current_activity.get("teacher",""))==str(activity.get("teacher",""))
+   return not game.lecture_classes.lecture_paused(room) and int(current_activity.get("_lecture_generation",0))==int(activity.get("_lecture_generation",0)) and current_activity.get("phase","")==activity.get("phase","") and str(current_activity.get("teacher",""))==str(activity.get("teacher",""))
  return false
 
 func _announce_character(room: String,id: String,activity: Dictionary,identity: String,intention: String,_fallback: String,priority: int=2,extensions: Dictionary={}) -> void:

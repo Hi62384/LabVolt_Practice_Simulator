@@ -22,6 +22,8 @@ func run() -> void:
 	assert(Pipeline.speech_progress('{"speech":"Hi \\uD83D\\uDE00"}').text=="Hi 😀")
 	assert(Pipeline.speech_progress('{"interpretation":{"speech":"private"},"speech":"Public"}').text=="Public")
 	assert(Pipeline.speech_progress('Plain spoken response').text=="Plain spoken response")
+	assert(Pipeline.speech_progress('```json').is_empty())
+	assert(Pipeline.speech_progress('```json\n{"interpretation":{"speech":"private"},"speech":"Public"}').text=="Public")
 	var mind:=Mind.new()
 	var brain:=Brain.new();brain.bind_mind(mind)
 	var pipeline:=Pipeline.new();pipeline.bind(mind,brain)
@@ -31,5 +33,16 @@ func run() -> void:
 	var result:=await pipeline.generate(client,prepared)
 	assert(client.calls==1 and result.source=="ai" and result.line=="Hi there, student! 😀")
 	assert(updates.size()>=3 and str(updates[0])=="Hi " and str(updates.back())=="Hi there, student! 😀")
+	var protected:=prepared.duplicate(true)
+	protected.activity.phase="assignment"
+	assert(not pipeline._request_metadata(protected,"character_turn").has("_text_progress"),"Assessed answers must not appear in unvalidated partial output")
+	var stale:={"valid":true}
+	var guarded:=prepared.duplicate(true)
+	guarded.extra._valid=func():return stale.valid
+	var guarded_update: Callable=pipeline._request_metadata(guarded,"character_turn").get("_text_progress")
+	var count_before:=updates.size()
+	stale.valid=false
+	guarded_update.call('{"speech":"Late text"}')
+	assert(updates.size()==count_before,"Cancelled context cannot stream stale text")
 	print("CHARACTER_STREAM_PROGRESS PASS (partial JSON, surrogate pairs, metadata isolation, one request)")
 	quit(0)

@@ -16,6 +16,8 @@ func _initialize() -> void:
 	assert(mind.disengagement(teacher.id,listener).disengagement.is_empty())
 	var following:=mind.observe(teacher,{},"What is your opinion on this?",Time.get_ticks_msec(),listener,"chat","neutral-followup",{"behavior":{"mode":"disengage"}})
 	assert(not following.quiet and not following.closed)
+	var spoken:=mind.observe(teacher,{},"Hi again",Time.get_ticks_msec(),listener,"chat","spoken",{"behavior":{"mode":"disengage"},"spoken_reply":true})
+	assert(not spoken.quiet)
 	# Previously saved withdrawal records lacked incident chronology.
 	var legacy: Dictionary=mind.export_state()
 	legacy.disengagements[teacher.id+":"+listener]={"disengagement":"withdraw","quiet":true,"strategy":"ignore","event_id":"old"}
