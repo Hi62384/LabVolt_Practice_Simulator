@@ -12,8 +12,8 @@ func _initialize() -> void:
 	for tick in [450,550,650,750]:
 		assert(player._stable_subtitle({"near":-44. if tick%200==50 else -47.},tick)=="near")
 	assert(player._stable_subtitle({"near":-48.},900)=="near")
-	assert(player._stable_subtitle({"near":-48.},1300)=="near")
-	assert(player._stable_subtitle({"near":-48.},1400).is_empty())
+	assert(player._stable_subtitle({"near":-48.},1200)=="near")
+	assert(player._stable_subtitle({"near":-48.},1300).is_empty())
 	# Loud challengers must remain audible and stronger before switching.
 	assert(player._stable_subtitle({"student":-24.},1500).is_empty())
 	assert(player._stable_subtitle({"student":-24.},1750)=="student")
