@@ -209,7 +209,9 @@ func begin_explicit_turn() -> void:
 func _process(delta: float) -> void:
  var paused:=get_tree().paused
  if paused!=was_paused:_sync_device()
- if paused and not _has_meter_consumer():return
+ # Hardware recovery and idle-frame disposal continue even when the game is
+ # paused. The consumer gate below allows the explicit settings meter but
+ # discards every other paused stream without packet delivery.
  device_refresh += delta
  if device_refresh >= 1.0:
   device_refresh=0.0
