@@ -58,11 +58,22 @@ func _pin_settings_handoff() -> void:
  diagnostic.consumers=consumers.keys()
 
 static func shared(owner: Node) -> Node:
- var service := owner.get_tree().root.get_node_or_null("MicrophoneCapture")
+ # The project autoload is inserted before Main enters the tree. Creating a
+ # root child from Main._ready() is invalid during normal engine startup:
+ # root is propagating readiness and rejects add_child. The old code returned
+ # that detached node, so later settings could create a different working mic.
+ var root := owner.get_tree().root
+ var service := root.get_node_or_null("MicrophoneCapture")
  if service == null:
+  # Custom SceneTree --script harnesses do not always load project autoloads.
+  # They call this after root initialization, unlike the real game.
   service = load("res://scripts/campus/voice/microphone_capture.gd").new()
   service.name = "MicrophoneCapture"
-  owner.get_tree().root.add_child(service)
+  root.add_child(service)
+  if not service.is_inside_tree():
+   service.free()
+   push_error("MicrophoneCapture autoload missing during startup; refusing detached capture service.")
+   return null
  return service
 
 func configure(values: Dictionary) -> void:
