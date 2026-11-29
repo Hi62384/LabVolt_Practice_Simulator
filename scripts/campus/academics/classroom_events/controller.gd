@@ -129,10 +129,12 @@ func step(now: float) -> void:
  if not enabled or not is_instance_valid(game) or not is_finite(now):return
  if multiplayer.is_server():
   # Drop departed students before any timed call chooses its next participant.
-  for room in service.rooms.keys():service.sync_roster(room,now)
+  for room in service.rooms.keys():
+   if not game.lecture_classes.lecture_paused(room):service.sync_roster(room,now)
   service.tick(now)
   for room in game.lecture_classes.classes:
    var activity: Dictionary=game.lecture_classes.classes[room]
+   if game.lecture_classes.lecture_paused(room):continue
    if activity.get("phase","")!="lesson":
     var inactive_id:=str(activity.get("id",""))
     requested_demonstrations.erase(inactive_id)
@@ -310,6 +312,23 @@ func disable() -> void:
  if is_instance_valid(service):service.rooms.clear();service.lifecycle.clear();service.request_budget.clear()
  if is_instance_valid(presentation):presentation.apply({})
  if is_instance_valid(projector):projector.clear()
+
+func resume_room(room: String,class_id: String,elapsed: float) -> void:
+	if not multiplayer.is_server() or elapsed<=0.:return
+	if service.rooms.has(room) and str(service.rooms[room].get("class_id",""))==class_id:
+		var state: Dictionary=service.rooms[room]
+		for key in ["open_at","closed_at","notice_until","notice_cooldown"]:
+			if state.has(key) and float(state[key])>0.:state[key]=float(state[key])+elapsed
+		if is_instance_valid(state.get("round")):state.round.deadline+=elapsed
+	var schedule: Dictionary=attempted.get(class_id,{})
+	if not schedule.is_empty():
+		for key in ["next","last_step"]:
+			if schedule.has(key):schedule[key]=float(schedule[key])+elapsed
+	for timeouts in [interruption_until,offtopic_until,disruption_cooldown]:
+		if timeouts.has(class_id):timeouts[class_id]=float(timeouts[class_id])+elapsed
+	for reservation in [pending_board_challenges,requested_demonstrations]:
+		var entry: Dictionary=reservation.get(class_id,{})
+		if entry.has("until"):entry.until=float(entry.until)+elapsed
 
 func begin_assessment(room: String,class_id: String,now: float) -> void:
  if not enabled or not multiplayer.is_server() or not is_instance_valid(service):return
