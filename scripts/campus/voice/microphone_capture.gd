@@ -20,6 +20,7 @@ var pending := PackedByteArray()
 var preferences: Dictionary = {}
 var diagnostic: Dictionary = {"active": false, "rms": 0.0, "speech": false, "noise_floor": 0.0, "frames_received": 0, "pcm_bytes": 0, "discarded_frames": 0, "stage": "off", "echo_cancellation": "unavailable", "reason": "Microphone is off."}
 var device_refresh := 0.0
+var last_device_list:=PackedStringArray()
 var device_missing := false
 var started_at := 0
 var last_frame_at := 0
@@ -37,6 +38,7 @@ func _ready() -> void:
  # The singleplayer pause menu still needs the local meter and AudioStreamPlayer.
  process_mode = Node.PROCESS_MODE_ALWAYS
  was_paused = get_tree().paused
+ last_device_list=AudioServer.get_input_device_list()
 
 func _has_meter_consumer() -> bool:
  for consumer in consumers:
@@ -263,10 +265,17 @@ func _process(delta: float) -> void:
  device_refresh += delta
  if device_refresh >= 1.0:
   device_refresh=0.0
-  var missing:=not _device_available(str(preferences.get("microphone_device","Default")))
-  if missing != device_missing:
+  var devices:=AudioServer.get_input_device_list()
+  var changed:=devices!=last_device_list
+  last_device_list=devices
+  var desired:=str(preferences.get("microphone_device","Default"))
+  var missing:=not _device_available(desired)
+  if missing!=device_missing or (changed and not has_recent_frames()):
    device_missing=missing
-   if not missing:capture_attempts=0;next_start_at=0
+   if not missing:
+    capture_attempts=0;next_start_at=0
+    if is_active() and not has_recent_frames():_stop_device(false)
+    if desired!="Default" and AudioServer.input_device!=desired:AudioServer.input_device=desired
    _sync_device()
   elif not consumers.is_empty() and not is_active():_sync_device()
  if not is_active() or capture == null:
@@ -295,8 +304,8 @@ func _drain_capture() -> void:
   if available>0:
    capture.clear_buffer()
    last_frame_at=Time.get_ticks_msec()
+   capture_attempts=0
    if int(diagnostic.get("first_frame_ms",-1))<0:
-    capture_attempts=0
     diagnostic.first_frame_ms=last_frame_at
     diagnostic.initialization_ms=last_frame_at-started_at
    diagnostic.frames_received=int(diagnostic.get("frames_received",0))+available
@@ -316,8 +325,8 @@ func _drain_capture() -> void:
   var frames:=capture.get_buffer(count)
   if frames.is_empty():break
   last_frame_at=Time.get_ticks_msec()
+  capture_attempts=0
   if int(diagnostic.get("first_frame_ms",-1))<0:
-   capture_attempts=0
    diagnostic.first_frame_ms=last_frame_at
    diagnostic.initialization_ms=last_frame_at-started_at
   diagnostic.frames_received=int(diagnostic.frames_received)+frames.size()

@@ -59,8 +59,8 @@ func invalidate_stale_contexts() -> void:
 
 func _process(delta: float) -> void:
  _step_hearing()
+ if not is_instance_valid(microphone) or not is_instance_valid(game) or not is_instance_valid(faculty):return
  invalidate_stale_contexts()
- if not is_instance_valid(microphone) or not is_instance_valid(game):return
  var capture_requested:=_permitted()
  if capture_requested!=capture_enabled:
   if capture_enabled and not capture_requested and _submission_permitted() and game.client_preferences.values.get("microphone_mode","")=="push_to_talk" and armed_capture_epoch==int(microphone.capture_epoch):microphone.finish_turn()
@@ -106,7 +106,7 @@ func _process(delta: float) -> void:
    var state: Dictionary=remote_turns[peer]
    var expired:=now-int(state.get("last_stage_ms",state.started))>(300000 if state.get("input_finished",false) else 185000)
    if expired:report_stage(int(peer),{"token":str(state.token)},"response_failed","This voice turn timed out without further progress. Please try again.")
-   if expired or not game.session.roster.has(peer) or not faculty.voice_target_valid(peer,state.target):_cancel_host(int(peer),str(state.token))
+   if expired or not game.session.roster.has(peer) or not faculty.voice_target_valid(peer,state.target):_cancel_host(int(peer),str(state.token),"The voice turn timed out." if expired else "The NPC is no longer within conversation range.")
   for peer in accepted_tokens.keys():
    if not game.session.roster.has(peer):accepted_tokens.erase(peer);continue
    var seen: Dictionary=accepted_tokens[peer]
@@ -269,7 +269,7 @@ func _reject_begin(peer: int,token: String,message: String) -> void:
 
 @rpc("authority","call_remote","reliable",10)
 func _begin_rejected(token: String,message: String) -> void:
- if not is_current(multiplayer.get_unique_id(),token):return
+ if str(remote_turns.get(multiplayer.get_unique_id(),{}).get("token",""))!=token:return
  cancel_current()
  _error(message.left(500))
 

@@ -56,7 +56,9 @@ func _process(delta: float) -> void:
  # Device lifetime is independent of the held key. Idle PCM is discarded;
  # only live recording/test consumers authorize packet delivery.
  var ready: bool=game.front.in_game and not bool(prefs.get("microphone_muted",false)) and mode!="muted"
- if ready!=microphone.consumers.has("device_ready"):microphone.subscribe("device_ready",ready)
+ if ready!=microphone.consumers.has("device_ready"):
+  if ready:microphone.configure(prefs)
+  microphone.subscribe("device_ready",ready)
  if ready and microphone.consumers.has("settings_handoff"):
   # Claim the verified settings stream before releasing its transitional
   # lease. Never close/reopen the physical device between these two screens.

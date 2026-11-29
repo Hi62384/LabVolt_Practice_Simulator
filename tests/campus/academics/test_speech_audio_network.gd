@@ -21,6 +21,7 @@ class StudentWorld extends Node:
 class Classes extends Node:
 	var classroom_students:=StudentWorld.new()
 	func _inside(_peer: int,_room: String) -> bool:return true
+	func lecture_paused(_room: String) -> bool:return false
 	func _position(_peer: int) -> Vector3:return Vector3.ZERO
 class Preferences extends RefCounted:
 	var values:={"teacher_speech":true,"teacher_subtitles":true}

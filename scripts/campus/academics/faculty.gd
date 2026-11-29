@@ -1421,6 +1421,7 @@ func _selected_conversation_current(require_visible: bool=true) -> bool:
  if conversation_room.is_empty() or not is_instance_valid(conversation) or (require_visible and not conversation.visible):return false
  var selected:=str(conversation.get_meta("selected_character_id",""))
  var activity:=_ai_activity(conversation_room)
+ if selected!="ms_lunch" and game.lecture_classes.lecture_paused(conversation_room):return false
  if selected=="ms_lunch":return conversation_student.is_empty() and conversation_class.is_empty() and _ambient_target_current(multiplayer.get_unique_id(),conversation_room)
  if conversation_student.is_empty():return not selected.is_empty() and Roster.has(selected) and str(activity.get("teacher",""))==selected and str(activity.get("id",""))==conversation_class
  if selected!=conversation_student or str(activity.get("id",""))!=conversation_class:return false
@@ -1677,7 +1678,7 @@ func _manual_session_cancelled(nonce: String) -> void:
 func _prune_conversation_contexts() -> void:
  for peer in manual_conversations.keys():
   var session: Dictionary=manual_conversations[peer]
-  if not voice_context_stamp_current(int(peer),session.get("stamp",{})):_retire_manual_session(int(peer),str(session.token))
+  if not _manual_session_current(int(peer),session):_retire_manual_session(int(peer),str(session.token))
  for peer in question_owners.keys():
   var entry: Dictionary=question_owners[peer]
   if not voice_context_stamp_current(int(peer),entry.stamp) or not _voice_context_valid(int(peer),entry.context):
@@ -1898,10 +1899,10 @@ func _transcribe_question(peer: int,room: String,id: String,class_id: String,wav
   if _release_question(peer,epoch,owner):resume_voice_channel(room,room)
   return
  if not result.get("ok",false):
-  _release_question(peer,epoch,owner)
+  var released:=_release_question(peer,epoch,owner)
   _report_voice_stage(peer,voice_context,"transcription_failed",str(result.get("error","Speech was not recognized.")))
   _context_question_status(peer,room,id,str(result.get("error","Speech was not recognized.")),voice_context)
-  resume_voice_channel(room,room)
+  if released:resume_voice_channel(room,room)
   return
  var text:=str(result.get("text",""))
  _report_voice_stage(peer,voice_context,"transcription_received",text)
@@ -3580,7 +3581,11 @@ func _answer_ambient_turn(peer: int,target: Dictionary,content: Variant,context:
  var actor:=str(target.id)
  var deadline:=Time.get_ticks_msec()+120000
  while ai_busy.has(peer) or ai_busy.size()>=3 or actor in question_channels.values():
-  if epoch!=character_epoch or not _voice_context_valid(peer,context) or Time.get_ticks_msec()>deadline:return
+  if epoch!=character_epoch or not _voice_context_valid(peer,context):return
+  if Time.get_ticks_msec()>deadline:
+   _report_voice_stage(peer,context,"response_failed","The NPC conversation queue timed out.")
+   _context_question_status(peer,str(target.room),actor,"The NPC conversation queue timed out. Please try again.",context)
+   return
   await get_tree().create_timer(.05).timeout
  if epoch!=character_epoch or not _voice_context_valid(peer,context):return
  var owner:=_reserve_question(peer,str(target.room),"ambient",actor,voice_context_stamp(peer,str(target.room),true),context)
@@ -3597,6 +3602,9 @@ func _answer_ambient_turn(peer: int,target: Dictionary,content: Variant,context:
   question=str(transcript.get("text","")).strip_edges()
   _report_voice_stage(peer,context,"transcription_received",question)
  if not guard.call() or question.is_empty():
+  if guard.call():
+   _report_voice_stage(peer,context,"transcription_failed","No speech was recognized.")
+   _context_question_status(peer,str(target.room),actor,"No speech was recognized.",context)
   _release_question(peer,epoch,owner)
   return
  var person:=Characters.teacher(actor)
