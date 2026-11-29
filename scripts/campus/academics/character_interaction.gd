@@ -236,6 +236,11 @@ func generate(client: Node, prepared: Dictionary) -> Dictionary:
 	if extra.get("listen_only",false):
 		result.line="";result.silent=true;result.source="listening"
 		return result
+	# A provider failure is not a character choosing to ignore the player.
+	if not prepared.online and not str(prepared.fallback_reason).is_empty() and prepared.interpretation_source!="host_relationship_boundary":
+		result.silent=false
+		result.technical_status="Character response unavailable. "+str(result.fallback_reason).replace("_"," ")
+		return result
 	if result.silent:
 		result.line = ""
 		result.source = "intentional_silence"
@@ -282,6 +287,16 @@ func generate(client: Node, prepared: Dictionary) -> Dictionary:
 		turn.pose=result.nonverbal[0] if not result.nonverbal.is_empty() else "turn_away"
 		return result
 	var candidate:=Speech.complete(str(details.get("speech","")))
+	# Reopened or compulsory dialogue overrides an invalid silence proposal.
+	# Retry only if no usable speech exists; valid dialogue still costs one turn.
+	if candidate.is_empty() and silent_mode in ["silence","disengage","permanent_silence"] and (turn.get("temporary_reopened",false) or extra.get("official_communication",false) or turn.get("event","")=="hazard"):
+		response=await _respond_turn(client,instructions+" The previous response contained no audible speech. Give one brief nonempty spoken acknowledgment in your own character voice.",prepared.context,prepared,str(prepared.safe_question),wants_visual,"character_turn")
+		_measure(prepared,response,"character_turn")
+		if not _current(prepared):return _cancel_result(result,prepared)
+		if not response.get("ok",false):
+			result.fallback_reason=str(response.get("error","generation_failed"));result.technical_status="Character response unavailable. "+str(result.fallback_reason).replace("_"," ");return result
+		details=Mind.decode_dialogue(str(response.get("text","")))
+		candidate=Speech.complete(str(details.get("speech","")))
 	if candidate.is_empty():
 		result.fallback_reason="empty_or_invalid_dialogue"
 		result.technical_status="The model returned no usable dialogue."

@@ -87,6 +87,9 @@ var question_channels: Dictionary={}
 var question_owners: Dictionary={}
 var question_sequence:=0
 var manual_record_epoch:=-1
+var manual_reveal_request:=""
+var manual_reveal_final:=false
+var manual_reveal_budget:=0.0
 var voice_invitations: Dictionary={}
 var voice_room_contexts: Dictionary={}
 var voice_channel_rooms: Dictionary={}
@@ -567,6 +570,7 @@ func _process(delta: float) -> void:
  if not is_instance_valid(game):return
  _record_step()
  _voice_conversation_step()
+ _step_manual_reveal(delta)
  voice_transfer.prune()
  for token in pending_voice.keys():
   var waiting: Dictionary=pending_voice[token]
@@ -772,7 +776,6 @@ func _cancel_room_speech(room: String) -> void:
  for channel in channels:
   if is_instance_valid(speech_synth):speech_synth.cancel(channel)
   if is_instance_valid(speech_player):speech_player.cancel(channel)
-  if is_instance_valid(speech_synth):speech_synth.cancel(channel)
   for token in pending_voice.keys():
    if str(token).begins_with(channel+"|"):pending_voice.erase(token)
   for token in speech_routes.keys():
@@ -1586,6 +1589,7 @@ func _open_manual_session() -> void:
  elif game.session.online:_begin_manual_conversation.rpc_id(1,conversation_room,conversation_class,conversation_student,actor,manual_conversation_nonce)
 
 func _close_manual_session() -> void:
+ _reset_manual_reveal()
  var nonce:=manual_conversation_nonce
  manual_conversation_nonce="";manual_turn_serial=0;manual_latest_request="";manual_detached=false
  if nonce.is_empty():return
@@ -1601,6 +1605,7 @@ func _send_manual_question(content: Variant) -> void:
  if not _selected_conversation_current():
   conversation_text.text="This NPC is no longer available. Select them again.";return
  if manual_conversation_nonce.is_empty():_open_manual_session()
+ _reset_manual_reveal()
  manual_turn_serial+=1
  manual_latest_request=manual_conversation_nonce+":"+str(manual_turn_serial)
  if multiplayer.is_server():_submit_manual_request(multiplayer.get_unique_id(),manual_conversation_nonce,manual_turn_serial,manual_latest_request,content)
@@ -1677,6 +1682,12 @@ func _prune_conversation_contexts() -> void:
   var entry: Dictionary=question_owners[peer]
   if not voice_context_stamp_current(int(peer),entry.stamp) or not _voice_context_valid(int(peer),entry.context):
    if _release_question(int(peer),int(entry.epoch),int(entry.owner)) and is_instance_valid(speech_player):resume_voice_channel(str(entry.channel),str(entry.room))
+ # Permanently remove a queued turn even when another peer keeps its class
+ # running and the original player returns before the provider becomes free.
+ for index in range(questions.size()-1,-1,-1):
+  var entry: Dictionary=questions[index]
+  if not voice_context_stamp_current(int(entry.peer),entry.get("stamp",{})):questions.remove_at(index)
+
 
 func _manual_target_current(peer: int,room: String,class_id: String,student: String,actor: String) -> bool:
  if actor=="ms_lunch":return student.is_empty() and class_id.is_empty() and _ambient_target_current(peer,room)
@@ -1798,21 +1809,58 @@ func _manual_dialogue_stream(room: String,actor: String,spoken: String,nonce: St
  if nonce!=manual_conversation_nonce or request_id!=manual_latest_request or not _selected_conversation_current(false):return
  if conversation_room!=room or str(conversation.get_meta("selected_character_id",""))!=actor:return
  if spoken.is_empty():return
- conversation_text.text=SpeechMath.display(spoken)
+ _apply_manual_text(SpeechMath.display(spoken),request_id,false)
  if conversation.visible:conversation_scroll.set_deferred("scroll_vertical",100000)
 
-func _context_question_status(peer: int,room: String,actor: String,message: String,context: Dictionary={}) -> void:
+func _reset_manual_reveal() -> void:
+ manual_reveal_request="";manual_reveal_budget=0.;manual_reveal_final=false
+ if is_instance_valid(conversation_text):conversation_text.visible_characters=-1
+
+func _apply_manual_text(spoken: String,request_id: String,final: bool) -> void:
+ var visible_count:=0
+ if manual_reveal_request==request_id:
+  var prior:=conversation_text.text.left(conversation_text.visible_characters if conversation_text.visible_characters>=0 else conversation_text.text.length())
+  if spoken.begins_with(prior):visible_count=prior.length()
+ else:manual_reveal_budget=0.
+ manual_reveal_request=request_id;manual_reveal_final=final
+ conversation_text.text=spoken
+ if visible_count==0:
+  var first_space:=spoken.find(" ")
+  visible_count=first_space if first_space>=0 else spoken.length()
+ conversation_text.visible_characters=-1 if visible_count>=spoken.length() else visible_count
+
+func _step_manual_reveal(delta: float) -> void:
+ if manual_reveal_request.is_empty():return
+ if manual_reveal_request!=manual_latest_request or not is_instance_valid(conversation_text):_reset_manual_reveal();return
+ if conversation_text.visible_characters<0:return
+ var spoken:=conversation_text.text
+ var remaining:=spoken.length()-conversation_text.visible_characters
+ if remaining<=0:conversation_text.visible_characters=-1;return
+ # Catch up quickly on large provider deltas; ordinary short chunks reveal
+ # whole words without another API call or delaying audio synthesis.
+ manual_reveal_budget+=delta*maxf(38.,float(remaining)*(14. if manual_reveal_final else 9.))
+ var end:=mini(spoken.length(),conversation_text.visible_characters+int(manual_reveal_budget))
+ if end<=conversation_text.visible_characters:return
+ if end<spoken.length():
+  end=spoken.rfind(" ",end)
+  if end<=conversation_text.visible_characters:return
+ manual_reveal_budget=maxf(0.,manual_reveal_budget-float(end-conversation_text.visible_characters))
+ conversation_text.visible_characters=-1 if end>=spoken.length() else end
+ if conversation.visible:conversation_scroll.set_deferred("scroll_vertical",100000)
+
+func _context_question_status(peer: int,room: String,actor: String,message: String,context: Dictionary={},dialogue: bool=false) -> void:
  if context.get("mode")!="manual":_question_status(peer,room,actor,message);return
  if not _manual_context_current(peer,context):return
- if peer==multiplayer.get_unique_id():_manual_dialogue_reply(room,actor,message,str(context.token),str(context.request_id))
- elif game.session.online and game.session.peer_connected_now(peer):_manual_dialogue_reply.rpc_id(peer,room,actor,message,str(context.token),str(context.request_id))
+ if peer==multiplayer.get_unique_id():_manual_dialogue_reply(room,actor,message,str(context.token),str(context.request_id),dialogue)
+ elif game.session.online and game.session.peer_connected_now(peer):_manual_dialogue_reply.rpc_id(peer,room,actor,message,str(context.token),str(context.request_id),dialogue)
 
 @rpc("authority","call_remote","reliable")
-func _manual_dialogue_reply(room: String,actor: String,message: String,nonce: String,request_id: String) -> void:
+func _manual_dialogue_reply(room: String,actor: String,message: String,nonce: String,request_id: String,dialogue: bool=false) -> void:
  if nonce!=manual_conversation_nonce or request_id!=manual_latest_request or not _selected_conversation_current(false):return
  if conversation_room!=room or str(conversation.get_meta("selected_character_id",""))!=actor:return
  if conversation_student.is_empty() and Roster.has(actor):conversation_name.text=str(Roster.entry(actor).name)
- conversation_text.text=SpeechMath.display(message)
+ if dialogue and not message.is_empty():_apply_manual_text(SpeechMath.display(message),request_id,true)
+ else:_reset_manual_reveal();conversation_text.text=SpeechMath.display(message)
  if conversation.visible:conversation_scroll.set_deferred("scroll_vertical",0)
 
 func _transcribe_context(peer: int,wav: PackedByteArray,context: Dictionary,guard: Callable) -> Dictionary:
@@ -2197,7 +2245,9 @@ func _classmate_reply(room: String,class_id: String,actor: String,line: String,s
  var profile:=Classmates.profile_for(actor)
  if not is_instance_valid(model) or profile.is_empty():return
  if not tracking_only and (not manual or str(voice_context.get("request_id",""))==manual_latest_request) and (conversation.visible or (manual and manual_detached)) and conversation_room==room and conversation_class==class_id and conversation_student==actor:
-  conversation_text.text=SpeechMath.display(line);conversation_scroll.set_deferred("scroll_vertical",0)
+  if manual and speak:_apply_manual_text(SpeechMath.display(line),str(voice_context.get("request_id","")),true)
+  else:_reset_manual_reveal();conversation_text.text=SpeechMath.display(line)
+  conversation_scroll.set_deferred("scroll_vertical",0)
  elif not tracking_only and voice_room==room and voice_class==class_id and voice_student==actor and not speak:
   voice_hint.text=line;voice_hint.show()
  if not speak:return
@@ -2393,7 +2443,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
   return
  var reply:=str(result.line)
  _report_voice_stage(peer,voice_context,"response_generated")
- _context_question_status(peer,room,id,reply,voice_context)
+ _context_question_status(peer,room,id,reply,voice_context,true)
  if not reply.is_empty():
   _publish_attention(room,id,pos)
   if current_class.get("phase","")=="lesson":present_class_reaction(room,id,reply,3,str(result.event_id),timing,peer,voice_context)
@@ -3562,7 +3612,7 @@ func _answer_ambient_turn(peer: int,target: Dictionary,content: Variant,context:
  if released and valid:
   _report_voice_stage(peer,context,"intentional_silence" if response.get("silent",false) else ("response_failed" if response.get("source","")=="technical_unavailable" else "response_generated"),str(response.get("technical_status","")))
   var answer:=str(response.get("line","")) if response.get("source","")!="technical_unavailable" else str(response.get("technical_status","Character response unavailable."))
-  _context_question_status(peer,str(target.room),actor,answer,context)
+  _context_question_status(peer,str(target.room),actor,answer,context,response.get("source","")=="ai")
   if not bool(response.get("silent",false)) and response.get("source","")=="ai":
    _present_ambient_speech(target,answer,str(response.get("emotion","steady")),response.get("turn",{}).get("emotions",{}),peer,context)
  if released and context.get("mode")!="manual":resume_voice_target(target)

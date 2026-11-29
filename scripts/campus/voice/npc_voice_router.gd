@@ -55,7 +55,7 @@ func invalidate_stale_contexts() -> void:
  if not multiplayer.is_server():return
  for peer in remote_turns.keys():
   var state: Dictionary=remote_turns[peer]
-  if state.has("stamp") and not faculty.voice_context_stamp_current(int(peer),state.stamp):_cancel_host(int(peer),str(state.token))
+  if state.has("stamp") and not faculty.voice_context_stamp_current(int(peer),state.stamp):_cancel_host(int(peer),str(state.token),"The conversation ended because the classroom or player context changed.")
 
 func _process(delta: float) -> void:
  _step_hearing()
@@ -315,10 +315,26 @@ func addressed_speech_active(peer: int) -> bool:
 @rpc("any_peer","call_remote","reliable",10)
 func _cancel(token: String) -> void:
  if multiplayer.is_server():_cancel_host(multiplayer.get_remote_sender_id(),token)
-func _cancel_host(peer: int,token: String) -> void:
+func _cancel_host(peer: int,token: String,reason: String="") -> void:
  if not remote_turns.has(peer) or (not token.is_empty() and remote_turns[peer].token!=token):return
- faculty.resume_voice_target(remote_turns[peer].target)
+ var state: Dictionary=remote_turns[peer]
+ faculty.resume_voice_target(state.target)
+ if not reason.is_empty():
+  if peer==multiplayer.get_unique_id():_context_cancelled(str(state.token),reason)
+  elif game.session.online and game.session.peer_connected_now(peer):_context_cancelled.rpc_id(peer,str(state.token),reason)
  remote_turns.erase(peer);transfers.erase(peer)
+
+@rpc("authority","call_remote","reliable",10)
+func _context_cancelled(token: String,reason: String) -> void:
+ # Cancellation no longer passes is_current; only the exact token may clear
+ # the local capture and UI. Do not send another cancellation to the host.
+ if str(remote_turns.get(multiplayer.get_unique_id(),{}).get("token",""))!=token:return
+ turn.clear();current.clear();remote_turns.erase(multiplayer.get_unique_id())
+ if is_instance_valid(microphone):microphone.reset_turn()
+ if not hearing_manual:clear_hearing()
+ faculty.voice_room="";faculty.voice_class="";faculty.voice_student=""
+ diagnostic.state="cancelled";diagnostic.target="";diagnostic.reason=reason
+ _error(reason)
 
 func report_stage(peer: int,context: Dictionary,stage: String,message: String="") -> void:
  if not multiplayer.is_server():return

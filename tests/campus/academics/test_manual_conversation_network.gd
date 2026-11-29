@@ -12,12 +12,14 @@ class Session extends Node:
 	var roster: Dictionary={}
 	func peer_connected_now(peer: int) -> bool:return peer in multiplayer.get_peers()
 class School extends Node:
+	var local_identity:="network-host"
 	var identities: Dictionary={}
 	func formal_active() -> bool:return false
 class Classes extends Node:
 	var classes:={ROOM:{"id":CLASS_ID,"phase":"lesson","teacher":ACTOR}}
 	var public_classes:=classes.duplicate(true)
 	func _inside(_peer: int,room: String) -> bool:return room==ROOM
+	func lecture_paused(_room: String) -> bool:return false
 class Provider extends Node:
 	var busy:=false
 class Game extends Node:
