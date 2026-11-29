@@ -300,7 +300,8 @@ class Handler(BaseHTTPRequestHandler):
                 answer = "That part is yours to work out."
             if "HTTP_FIXTURE_LONG_SPEECH" in request:
                 answer = ("This complete sentence belongs to a long fixture explanation. " * 20).strip()
-            if "Return JSON with speech," in instructions or "Return JSON: {speech," in instructions:
+            if ("Return JSON with speech," in instructions or "Return JSON: {speech," in instructions
+                    or "Return compact JSON with speech as the first key" in instructions):
                 joint = "generate the same character's response in ONE JSON object" in instructions
                 if not joint and "decision" not in character_input["context"]:
                     return self._reply(400, {"error": {"message": "missing authoritative character decision"}})

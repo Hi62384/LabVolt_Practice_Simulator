@@ -27,6 +27,8 @@ def main() -> int:
 
     class Handler(module.Handler):
         transcriptions=0
+        dialogue_requests=0
+        speech_requests=0
         prior_nickname_seen=False
         def do_POST(self):
             if self.path=="/v1/audio/transcriptions":
@@ -38,9 +40,12 @@ def main() -> int:
                 if index>=len(manifest["fixtures"]):
                     return self._reply(429,{"error":{"message":"Unexpected duplicate transcription"}})
                 return self._reply(200,{"text":manifest["fixtures"][index]["text"]})
+            if self.path=="/v1/audio/speech":
+                type(self).speech_requests+=1
             return super().do_POST()
         @classmethod
         def _character_details(cls,body,character_input,speech):
+            cls.dialogue_requests+=1
             request=character_input["player_dialogue"].lower()
             if "please remember" in request:speech="Copper Comet. I will remember that project nickname."
             elif "what is my project nickname" in request:
@@ -59,6 +64,8 @@ def main() -> int:
         report=json.loads((args.output/"result.json").read_text())
         checks={"status":report.get("status")=="fixture_pipeline_pass",
                 "one_transcription_per_turn":Handler.transcriptions==3,
+                "one_dialogue_request_per_turn":Handler.dialogue_requests==3,
+                "one_synthesis_request_per_turn":Handler.speech_requests==3,
                 "prior_nickname_in_actual_context":Handler.prior_nickname_seen,
                 "resources_released":report.get("resources_released",False),
                 "no_live_provider":report.get("provider_requests") is False}

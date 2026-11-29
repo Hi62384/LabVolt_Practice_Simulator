@@ -3404,7 +3404,7 @@ func _send_voice_clip_to(peer: int,channel: String,serial: int,stream: AudioStre
 func _voice_send_finished(channel: String,serial: int,route: Dictionary) -> void:
  if route.is_empty():return
  route.sending=maxi(0,int(route.get("sending",1))-1)
- if int(route.sending)==0 and (not route.get("segmented",false) or route.get("generation_complete",false)) and int(speech_routes.get(_voice_key(channel,serial),{}).get("epoch",-1))==int(route.get("epoch",-2)):
+ if int(route.sending)==0 and (not route.get("segmented",false) or route.get("generation_complete",false)) and is_same(speech_routes.get(_voice_key(channel,serial),{}),route):
   if route.has("final_failure"):
    for peer in route.get("peers",[]):
     if _speech_route_recipient(int(peer),route):_voice_fallback.rpc_id(int(peer),channel,serial)
@@ -3594,6 +3594,12 @@ func _answer_ambient_turn(peer: int,target: Dictionary,content: Variant,context:
    return
   await get_tree().create_timer(.05).timeout
  if epoch!=character_epoch or not _voice_context_valid(peer,context):return
+ if not _sync_character_profile():
+  _report_voice_stage(peer,context,"response_failed","The character memory profile is not ready. Please repeat the question.")
+  _context_question_status(peer,str(target.room),actor,"The character memory profile is not ready. Please repeat the question.",context)
+  return
+ epoch=character_epoch
+ if not _voice_context_valid(peer,context):return
  var owner:=_reserve_question(peer,str(target.room),"ambient",actor,voice_context_stamp(peer,str(target.room),true),context)
  var guard:=func():return _question_owned(peer,epoch,owner) and _voice_context_valid(peer,context) and _ambient_target_current(peer,str(target.room),7.0 if context.get("mode")!="manual" else 4.5)
  var question: String=str(content) if content is String else ""

@@ -36,11 +36,16 @@ func build(owner: Node, owner_faculty: Node) -> void:
  microphone.packet_ready.connect(_packet)
  game.session.leaving.connect(clear_session)
 
+# Isolate only OS input sampling so a headless recorded-speech fixture can
+# exercise the same permissions, targeting, capture and host submission.
+func _input_window_focused() -> bool:return get_window().has_focus()
+func _ptt_pressed() -> bool:return game.player.down("voice")
+
 func _submission_permitted() -> bool:
  if not is_instance_valid(game) or get_tree().paused:return false
  var prefs: Dictionary=game.client_preferences.values
  if not prefs.get("teacher_automatic_conversation",false) or prefs.get("microphone_muted",false) or prefs.get("microphone_mode","push_to_talk")=="muted":return false
- if not game.front.in_game or game.front.screen.visible or not game.player.enabled or game.player.chat_typing or not get_window().has_focus():return false
+ if not game.front.in_game or game.front.screen.visible or not game.player.enabled or game.player.chat_typing or not _input_window_focused():return false
  var focus:=get_viewport().gui_get_focus_owner()
  if focus is LineEdit or focus is TextEdit:return false
  if is_instance_valid(game.get("smartphones")) and game.smartphones.comm.local_call.get("state","")=="active":return false
@@ -49,7 +54,7 @@ func _submission_permitted() -> bool:
 func _permitted() -> bool:
  if not _submission_permitted():return false
  var mode:=str(game.client_preferences.values.get("microphone_mode","push_to_talk"))
- return mode=="voice_activation" or (mode=="push_to_talk" and game.player.down("voice"))
+ return mode=="voice_activation" or (mode=="push_to_talk" and _ptt_pressed())
 
 func invalidate_stale_contexts() -> void:
  if not multiplayer.is_server():return
@@ -83,7 +88,7 @@ func _process(delta: float) -> void:
   if turn.is_empty():
    if game.client_preferences.values.get("microphone_mode","")=="push_to_talk":microphone.begin_explicit_turn()
    else:microphone.reset_turn()
- var interrupt_pressed: bool=game.player.down("voice")
+ var interrupt_pressed: bool=_ptt_pressed()
  if capture_requested and interrupt_pressed and not interrupt_key_held and turn.is_empty() and game.client_preferences.values.get("microphone_mode","")!="push_to_talk":
   # Speaker protection may already be ignoring an echo-triggered VAD turn.
   # An explicit key press starts a fresh local onset, so interruption can work
@@ -143,7 +148,7 @@ func _speech_started(turn_id: int) -> void:
  if not _permitted() or faculty.recording or Time.get_ticks_msec()<cooldown_until:return
  if not turn.is_empty():return
  var prefs: Dictionary=game.client_preferences.values
- if prefs.get("microphone_mode","")=="voice_activation" and prefs.get("microphone_echo_mode","speaker_protection")=="speaker_protection" and faculty.any_voice_playing() and not game.player.down("voice"):
+ if prefs.get("microphone_mode","")=="voice_activation" and prefs.get("microphone_echo_mode","speaker_protection")=="speaker_protection" and faculty.any_voice_playing() and not _ptt_pressed():
   diagnostic.reason="Speaker protection: hold push-to-talk or use headphones to interrupt."
   return
  var selected:=_choose()

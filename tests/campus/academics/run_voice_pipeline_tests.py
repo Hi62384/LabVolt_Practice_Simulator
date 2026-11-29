@@ -48,6 +48,7 @@ CASES = (
     "test_unattended_lecture_lifecycle",
     "test_voice_route_lifecycle",
     "test_voice_segment_route",
+    "test_voice_segment_benchmark",
     "test_npc_voice_context",
     "test_manual_conversation_lifecycle",
 )
@@ -65,7 +66,8 @@ def main() -> int:
     results = []
     for case in args.cases:
         with tempfile.TemporaryDirectory(prefix=case + "-", dir=logs) as profile:
-            env = dict(os.environ, XDG_DATA_HOME=profile, APPDATA=profile)
+            env = dict(os.environ, XDG_DATA_HOME=profile, APPDATA=profile, LOCALAPPDATA=profile)
+            env.pop("OPENAI_API_KEY", None)
             command = [args.godot, "--headless", "--path", str(root)]
             if case == "test_microphone_cold_boot":
                 # A startup scene, not a custom SceneTree with deferred add_child.
@@ -92,6 +94,10 @@ def main() -> int:
                             "elapsed_seconds": round(time.monotonic() - began, 3),
                             "warnings": [line for line in output.splitlines() if line.startswith("WARNING:")]})
             print(("FAIL " if failed else "PASS ") + case, flush=True)
+            if case == "test_voice_segment_benchmark":
+                for line in output.splitlines():
+                    if line.startswith("VOICE_SEGMENT_BENCHMARK_DATA "):
+                        print(line, flush=True)
             if failed:
                 # Make actionable errors visible immediately in CI, not only in
                 # a ZIP uploaded after the entire suite finishes.

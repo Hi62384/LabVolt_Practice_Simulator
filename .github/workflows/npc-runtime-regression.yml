@@ -85,6 +85,24 @@ jobs:
         run: |
           python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/npc-logs/full"
           if ($LASTEXITCODE) { throw 'Voice pipeline regression failure' }
+      - name: Manual conversation ENet regression
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          python tests/campus/academics/run_manual_conversation_network.py --godot "$env:GODOT" --output "$env:RUNNER_TEMP/npc-logs/manual-network"
+          if ($LASTEXITCODE) { throw 'Manual conversation multiplayer regression' }
+      - name: Speech audio ENet regression
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          python tests/campus/academics/run_speech_audio_network.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/npc-logs/audio-network"
+          if ($LASTEXITCODE) { throw 'Speech audio multiplayer regression' }
+      - name: Recorded speech through production capture and NPC conversation
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          python tests/campus/academics/run_recorded_voice_pipeline.py --godot "$env:GODOT" --output "$env:RUNNER_TEMP/npc-logs/recorded-voice"
+          if ($LASTEXITCODE) { throw 'Recorded voice pipeline regression' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

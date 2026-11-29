@@ -32,18 +32,19 @@ func _initialize() -> void:call_deferred("run")
 func run() -> void:
 	create_timer(15.).timeout.connect(func():push_error("segment benchmark timeout");quit(1))
 	var text:="Start with the voltage across the resistor and keep the exact value of 12.5 volts while we work through the next calculation. "+"The current follows Ohm's law; use the same units throughout the calculation and explain the physical meaning. ".repeat(4)
-	for mode in ["baseline_full_render_and_close","verified_first_part_prefetch"]:
+	for mode in ["baseline_full_render_and_close","verified_single_render"]:
 		for iteration in 5:
 			var sample:=await measure(mode,iteration,text)
 			report.samples.append(sample)
 	var summary: Dictionary={}
-	for mode in ["baseline_full_render_and_close","verified_first_part_prefetch"]:
+	for mode in ["baseline_full_render_and_close","verified_single_render"]:
 		var samples: Array=report.samples.filter(func(item):return item.mode==mode)
 		var latencies: Array=samples.map(func(item):return item.first_playback_ms);latencies.sort()
 		summary[mode]={"samples":samples.size(),"median_first_playback_ms":latencies[2],"p95_first_playback_ms":latencies[-1],"first_sample_playback_ms":samples[0].first_playback_ms,"requests_per_turn":samples[0].requests}
 	report.summary=summary
 	print("VOICE_SEGMENT_BENCHMARK_DATA ",JSON.stringify(report))
-	assert(summary.verified_first_part_prefetch.median_first_playback_ms<summary.baseline_full_render_and_close.median_first_playback_ms)
+	assert(summary.verified_single_render.median_first_playback_ms<summary.baseline_full_render_and_close.median_first_playback_ms)
+	assert(summary.verified_single_render.requests_per_turn==1 and summary.baseline_full_render_and_close.requests_per_turn==1)
 	print("VOICE_SEGMENT_BENCHMARK PASS (controlled waits only; no real-provider speed claim)")
 	await create_timer(.12).timeout
 	quit()
@@ -62,10 +63,10 @@ func measure(mode: String,index: int,text: String) -> Dictionary:
 		assert(status=="ok");player.deliver_segment(channel,serial,stream,part,total,words))
 	synth.completed.connect(func(channel,serial,_key,stream,status):
 		assert(status=="ok")
-		if mode=="baseline_full_render_and_close":player.deliver_stream(channel,serial,stream)
+		player.deliver_stream(channel,serial,stream)
 		sample.complete_ms=(Time.get_ticks_usec()-started)/1000.)
 	assert(player.accept("bench","Teacher",1,text,2,anchor,null,1.,{"expect_audio":true}))
-	assert(synth.request("bench",1,"teacher",text,"bench",2,{"voice":"ash","segmented":mode!="baseline_full_render_and_close"})=="queued")
+	assert(synth.request("bench",1,"teacher",text,"bench",2,{"voice":"ash"})=="queued")
 	while sample.complete_ms<0.:await process_frame
 	assert(sample.first_playback_ms>=0.)
 	sample.requests=provider.requests
