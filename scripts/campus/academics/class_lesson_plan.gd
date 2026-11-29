@@ -7,7 +7,7 @@ const TEACHER_ACTIVITIES:={
 	"chad":{"lens":"commercial uses and product decisions","mode":"group","chance":.43},
 	"dr_volts":{"lens":"an observable scientific prediction","mode":"demonstration","chance":.55},
 	"stanley":{"lens":"the history of equipment and methods","mode":"break","chance":.26},
-	"brian":{"lens":"common calculation mistakes and how to catch them","mode":"mistake","chance":.49},
+	"brian":{"lens":"common calculation mistakes and how to catch them","mode":"quiz","chance":.49},
 	"mr_stone":{"lens":"professional verification and engineering practice","mode":"quiz","chance":.48},
 	"ms_bird_heart":{"lens":"collaborative reasoning and peer explanation","mode":"group","chance":.52}
 }
@@ -25,6 +25,10 @@ const ACTION_PROMPTS:={
 	"work_example":"Walk through an example from the board. If the board supplies no numbers, explain the method symbolically.",
 	"write_board":"Speak through the notation or statement as it is written and explain what each part means.",
 	"draw_board":"Explain what the traced part represents and how it relates to the current fact.",
+	"comparison":"Compare this fact with a related concept already present in the course material. Explain what they share and give one concrete way to tell them apart.",
+	"misconception":"State one plausible misconception about this fact, correct it explicitly, and give students a quick way to catch the error.",
+	"personal_story":"Connect this fact to a brief experience supported by your character dossier or supplied memories. If neither contains a relevant experience, explain the fact using a clearly hypothetical situation instead.",
+	"static_slide":"Refer to the focused slide. Explain how its equation or illustration supports the highlighted fact.",
 	"check":"Ask one short understanding question and explain the reasoning without answering it for the class.",
 	"teacher_example":"Use an example from your teaching specialty and state how it applies to this fact."
 }
@@ -171,6 +175,8 @@ static func current_stage(activity: Dictionary, presentation: Dictionary) -> Dic
 	board["teaching_step"]=step(board,0.,0.)
 	var note: Dictionary=activity.get("lecture_board_note",{})
 	if int(note.get("segment",-1))==int(board.get("index",0)):board["board_note"]=note
+	var slide: Dictionary=activity.get("lecture_focus_slide",{})
+	if int(slide.get("segment",-1))==int(board.get("index",0)):board["focus_slide"]=slide.text
 	return board
 
 # Called by the host after the segment's narration and interruptions have finished.
@@ -193,9 +199,16 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 	if board.get("class_objective","")=="check":
 		return {"type":"check","fact":board.get("text",""),"offset":0,"count":1,"trace":PackedVector2Array(),"teaching_lens":""}
 	if board.get("class_objective","")=="introduction":actions.erase("work_example")
+	if board.get("class_objective","") in ["concept","example","review"]:
+		actions.comparison=.45+demonstrations*.3
+		actions.misconception=.4+float(character.get("traits",{}).get("teaching_effort",.5))*.45
+		if not str(character.get("id","")).is_empty():actions.personal_story=.25+creativity*.5
+		if not str(board.get("formulas","")).is_empty() or not board.get("diagram",{}).is_empty() or not board.get("problem",{}).is_empty():
+			actions.static_slide=.3+demonstrations*.8
 	if character.get("activities",{}).has("board"):
 		actions.write_board=.35+float(character.activities.board)*1.2
 	var trace:=diagram_trace(board)
+	var extra_traces:=additional_graph_traces(board)
 	if not trace.is_empty():actions.draw_board=.35+demonstrations
 	if covered>0:actions["check"]=.65 if mood!="frustrated" else .3
 	var specialty:=teacher_activity(str(character.get("id","")))
@@ -213,7 +226,7 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 			action=option
 			break
 	return {"type":action,"fact":facts[covered] if covered<facts.size() else board.get("text",board.get("caption","")),
-		"offset":covered,"count":maxi(1,facts.size()),"trace":trace if action=="draw_board" else PackedVector2Array(),
+		"offset":covered,"count":maxi(1,facts.size()),"trace":trace if action=="draw_board" else PackedVector2Array(),"extra_traces":extra_traces if action=="draw_board" else [],
 		"teaching_lens":board.get("teaching_lens",specialty.get("lens","") if action=="teacher_example" else "")}
 
 static func teacher_activity(teacher: String) -> Dictionary:
@@ -223,9 +236,12 @@ static func diagram_trace(board: Dictionary) -> PackedVector2Array:
 	var problem: Dictionary=board.get("problem",{})
 	var diagram: Variant=board.get("diagram",problem.get("diagram",{}))
 	if not diagram is Dictionary:return PackedVector2Array()
-	if diagram.get("kind",diagram.get("type",""))=="netlist":
+	var kind:=str(diagram.get("kind",diagram.get("type","")))
+	if kind=="netlist":
 		return resistor_trace(diagram)
-	if diagram.get("kind","")!="triangle":return PackedVector2Array()
+	if kind=="graph":
+		return graph_trace(diagram)
+	if kind!="triangle":return PackedVector2Array()
 	var vertices: Variant=diagram.get("vertices",[])
 	if not vertices is Array or vertices.size()!=3:return PackedVector2Array()
 	var points:=PackedVector2Array()
@@ -241,6 +257,63 @@ static func diagram_trace(board: Dictionary) -> PackedVector2Array:
 	for i in points.size():points[i]=(points[i]-bounds.get_center())*scale_value
 	points.append(points[0])
 	return points
+
+static func graph_trace(diagram: Dictionary) -> PackedVector2Array:
+	var points:=PackedVector2Array()
+	var domain: Variant=diagram.get("domain",[-10.,10.])
+	var bounds: Variant=diagram.get("range",[-5.,5.])
+	if not domain is Array or domain.size()!=2 or not bounds is Array or bounds.size()!=2:return points
+	for value in domain+bounds:
+		if not (value is float or value is int) or not is_finite(float(value)):return points
+	var low:=Vector2(float(domain[0]),float(bounds[0]))
+	var span:=Vector2(float(domain[1]),float(bounds[1]))-low
+	if not span.is_finite() or span.x<=0. or span.y<=0.:return points
+	var curve: Variant=diagram.get("function",{})
+	var curves: Variant=diagram.get("curves",[])
+	if curve is Dictionary and curve.is_empty() and curves is Array and not curves.is_empty():curve=curves[0]
+	if not curve is Dictionary or curve.is_empty():return points
+	var model:=preload("res://scripts/math_ui/plot_model.gd")
+	var samples: Variant=curve.get("points",[])
+	var sampled: bool=curve.get("kind","")=="samples"
+	if sampled and not samples is Array:return points
+	if not sampled:
+		for field in ["offset","amplitude","period","phase","base","rate","a","b","c","slope"]:
+			var value: Variant=curve.get(field,0.)
+			if not (value is float or value is int) or not is_finite(float(value)):return points
+	var count:=mini(128,samples.size()) if sampled else 65
+	for i in count:
+		var position: Vector2
+		if sampled:
+			var sample: Variant=samples[i]
+			if not sample is Dictionary or not (sample.get("x") is float or sample.get("x") is int) or not (sample.get("y") is float or sample.get("y") is int):break
+			position=Vector2(float(sample.x),float(sample.y))
+		else:
+			var x:=low.x+span.x*float(i)/float(count-1)
+			position=Vector2(x,model.evaluate(curve,x))
+		var uv:=(position-low)/span
+		if not uv.is_finite() or uv.x<0. or uv.x>1. or uv.y<0. or uv.y>1.:
+			if points.size()>=2:break
+			points.clear()
+			continue
+		points.append((uv-Vector2(.5,.5))*Vector2(300.,-132.))
+	return points if points.size()>=2 else PackedVector2Array()
+
+static func additional_graph_traces(board: Dictionary) -> Array[PackedVector2Array]:
+	var result: Array[PackedVector2Array]=[]
+	var problem: Dictionary=board.get("problem",{})
+	var diagram: Variant=board.get("diagram",problem.get("diagram",{}))
+	if not diagram is Dictionary or diagram.get("kind",diagram.get("type",""))!="graph":return result
+	var curves: Variant=diagram.get("curves",[])
+	if not curves is Array:return result
+	var first: Variant=diagram.get("function",{})
+	var start:=0 if first is Dictionary and not first.is_empty() else 1
+	for curve in curves.slice(start,start+3):
+		if not curve is Dictionary:continue
+		var descriptor: Dictionary=diagram.duplicate()
+		descriptor.function=curve
+		var trace:=graph_trace(descriptor)
+		if not trace.is_empty():result.append(trace)
+	return result
 
 static func resistor_trace(diagram: Dictionary) -> PackedVector2Array:
 	var parts: Variant=diagram.get("parts",[])

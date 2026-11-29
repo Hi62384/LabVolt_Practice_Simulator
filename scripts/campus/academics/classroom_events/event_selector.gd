@@ -77,7 +77,7 @@ static func rank(activity: Dictionary,personality: Dictionary,student_count: int
   weights.quiz*=lerpf(.65,1.6,float(person.activities.quiz))
  var choices: Array[String]=[]
  for mode in MODES:
-  if mode=="quiz" and recent.is_empty():continue
+  if mode=="quiz" and recent.is_empty() and teacher not in ["brian","mr_stone"]:continue
   if mode=="demonstration" and not dc_demonstration and not ac_demonstration and not math_function:continue
   if mode in ["mistake","mystery","pass"] and not electrical:continue
   if mode in ["group","duel","race","quiz"] and student_count<2:continue

@@ -96,7 +96,10 @@ func start(room: String,now: float,recent_indices: Array=[],mode: String="practi
  if mode not in ["practice","quiz","board","group","demonstration","mistake","teacher","mystery","duel","pass","race","physical","laps"]:return false
  var activity: Dictionary=activity_in_room(room)
  var time_left:=float(activity.get("deadline",0))-now
- var required:=ROUND_SECONDS+RESULTS_SECONDS+WRAP_RESERVE_SECONDS if not existing_series.is_empty() else ROUND_SECONDS+RESERVED_SECONDS
+ var rapid_fire: bool=mode=="quiz" and activity.get("teacher","")=="brian"
+ var pop_quiz: bool=mode=="quiz" and activity.get("teacher","")=="mr_stone"
+ var round_seconds:=15. if rapid_fire else ROUND_SECONDS
+ var required:=round_seconds+RESULTS_SECONDS+WRAP_RESERVE_SECONDS if not existing_series.is_empty() else round_seconds+RESERVED_SECONDS
  if mode=="laps":required=165.
  if activity.get("phase","")!="lesson" or time_left<required:return false
  if mode=="physical" and (activity.get("kind","")!="lab" or activity.get("course","")!="ELM253" or room!="ac_lab"):return false
@@ -128,8 +131,8 @@ func start(room: String,now: float,recent_indices: Array=[],mode: String="practi
  var focus:=clampf(float(personality.get("focus",.5)),0.0,1.0)
  # A busy room gives the teacher a little more time; focused, capable teachers solve sooner.
  var teacher_seconds:=clampf(25.0-10.0*competency-7.0*focus+minf(3.0,maxi(0,members.size()-1)*.5),8.0,24.0)
- var introduction_seconds := 3.0 if staged else 0.0
- var round_end := now + introduction_seconds + (teacher_seconds if mode == "teacher" else ROUND_SECONDS)
+ var introduction_seconds := 3.0 if staged and not pop_quiz else 0.0
+ var round_end := now + introduction_seconds + (teacher_seconds if mode == "teacher" else round_seconds)
  var prepared: bool
  if mode=="laps":
   var room_bounds: Dictionary=game.campus.registry.get_room(room)
@@ -139,6 +142,7 @@ func start(room: String,now: float,recent_indices: Array=[],mode: String="practi
  else:
   prepared=practice.prepare_live(true,id,lab,bench,round_end,members) if mode=="physical" else practice.prepare(true,id,str(activity.course),int(activity.week),int(activity.difficulty),int(game.school.random.randi()),round_end,members,recent_indices)
  if not prepared:lifecycle.cancel(id);lifecycle.states.erase(id);return false
+ if rapid_fire:practice.started_at=now+introduction_seconds
  if mode=="demonstration" and activity.get("teacher","")=="dr_volts":
   practice.public_question.prompt="Prediction challenge · Submit your prediction before the reveal. The first correct prediction wins.\n\n"+str(practice.public_question.get("prompt",""))
  if practice.get_script()==Round and not stage_focus.is_empty():practice.focus_question(stage_focus,recent_indices)
@@ -158,8 +162,8 @@ func start(room: String,now: float,recent_indices: Array=[],mode: String="practi
      shared.add_member(classmate)
      break
  lifecycle.advance(id,"preparing");lifecycle.advance(id,"announcing")
- if not staged:lifecycle.advance(id,"active")
- var target:=clampi(floori((time_left-10.0)/(ROUND_SECONDS+RESULTS_SECONDS)),1,QUIZ_ROUNDS) if mode=="quiz" else 1
+ if introduction_seconds==0.:lifecycle.advance(id,"active")
+ var target:=clampi(floori((time_left-10.0)/(round_seconds+RESULTS_SECONDS)),1,QUIZ_ROUNDS) if mode=="quiz" else 1
  var series: Dictionary=existing_series if not existing_series.is_empty() else {"completed":0,"target":target,"scores":{},"streaks":{},"teams":{},"labels":{},"recent":[]}
  if mode=="quiz" and not series.get("generated_question_used",false):
   var teaching: Dictionary=activity.get("teaching",{})
@@ -403,6 +407,8 @@ func view(peer: int,room: String,now: float) -> Dictionary:
    if state.round.submissions[member].get("correct",false):beat.append(member)
   snapshot.teacher_result={"students_beat_teacher":beat.size(),"teacher_seconds":float(state.teacher_seconds)}
  if state.round.mode=="quiz":
+  snapshot.rapid_fire=activity.get("teacher","")=="brian"
+  snapshot.pop_quiz=activity.get("teacher","")=="mr_stone"
   var series: Dictionary=state.series
   snapshot.round_number=int(series.completed)+1 if not state.round.closed else int(series.completed)
   snapshot.rounds_total=int(series.get("target",1))

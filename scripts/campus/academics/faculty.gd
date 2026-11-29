@@ -639,6 +639,12 @@ func _process(delta: float) -> void:
   model.rotation.y=lerp_angle(model.rotation.y,target,minf(1.0,delta*5.0))
   if Time.get_ticks_msec()>=int(state.get("until",0)) and absf(angle_difference(model.rotation.y,target))<.01:
    model.rotation.y=target;attention.erase(room)
+ if not multiplayer.is_server():
+  for room in lecture_models:
+   if reaction_pose.has(room):continue
+   var board:=_lecture_stroke_board(room)
+   if is_instance_valid(board) and not board.stroke_gesture().is_empty():
+    _character_gesture(room,lecture_models[room],"steady",false)
  for room in reaction_pose.keys():
   var pose: Dictionary=reaction_pose[room]
   var model: Node3D=pose.get("model") as Node3D
@@ -663,10 +669,29 @@ func _process(delta: float) -> void:
    # every long response off after one fixed three-second animation.
    var elapsed:=float(now-int(pose.get("started",now)))*.001
    active=active or fmod(elapsed,4.5)<1.3+float(person.get("traits",{}).get("expressiveness",.5))*1.4
-  CharacterMotion.express(model,emotion,delta,str(pose.get("gesture","")) if active else "",float(Time.get_ticks_msec()-int(pose.get("started",Time.get_ticks_msec())))*.001,pose.get("point",Vector3.INF),affect,person.get("traits",{}))
+  var gesture:=str(pose.get("gesture","")) if active else ""
+  var point: Vector3=pose.get("point",Vector3.INF)
+  var tracked_stroke:=false
+  if gesture in ["write_board","erase_board"] or (not multiplayer.is_server() and lecture_models.has(room)):
+   var board:=_lecture_stroke_board(room)
+   if is_instance_valid(board):
+    var synchronized_gesture: String=board.stroke_gesture()
+    if not synchronized_gesture.is_empty():
+     var tip: Vector3=board.stroke_target()
+     if tip.is_finite():
+      gesture=synchronized_gesture
+      point=tip
+      tracked_stroke=true
+      active=true
+  CharacterMotion.express(model,emotion,delta,gesture,float(now-int(pose.get("started",now)))*.001,point,affect,person.get("traits",{}),Vector3.INF,tracked_stroke)
   # Gestures finish, but expression/posture continue reflecting actual mood.
   if not active and emotion=="steady" and Time.get_ticks_msec()>=int(pose.get("mood_until",0)):_clear_reaction_pose(room)
  _update_food_patrol(delta)
+
+func _lecture_stroke_board(room: String) -> Node:
+ if game.school.activity.get("room",{}).get("id","")==room and is_instance_valid(game.school_world) and is_instance_valid(game.school_world.teaching_board) and game.school_world.teaching_board.active:
+  return game.school_world.teaching_board
+ return game.lecture_classes.signs.get(room,{}).get("board")
 
 func _relevant_character_generation() -> Array:
  var ids: Array=[]
@@ -1122,6 +1147,15 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
    return
   if not lesson_question_active(room):break
   await get_tree().create_timer(.15).timeout
+ if action.get("type","")=="static_slide":
+  var fact: Variant=action.get("fact","")
+  var focus_text:=str(fact.get("text","") if fact is Dictionary else fact).strip_edges().left(230)
+  state.lecture_focus_slide={"segment":int(board.get("index",0)),"text":focus_text}
+  if formal:game.school.broadcast()
+  else:game.lecture_classes._publish()
+ elif state.erase("lecture_focus_slide"):
+  if formal:game.school.broadcast()
+  else:game.lecture_classes._publish()
  _finish_lesson_cue(room,activity,state,key,board,formal,line,writing_point)
  if not action.is_empty():plan.complete_action(state,int(board.get("index",0)),action)
  character_interaction.record(result,not unavailable)
@@ -1137,17 +1171,17 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
  var room_data: Dictionary=game.campus.registry.get_room(room)
  var center: Vector3=game.campus.registry.vector(room_data.get("center",Vector3.ZERO))
  var direction_to_room:=1. if center.z>point.z else -1.
- var goal:=Vector3(point.x,model.global_position.y,point.z+direction_to_room*1.05)
- if model.global_position.distance_to(goal)>.38:
+ # Face the board with the writing shoulder centered on the drawing area.
+ var goal:=Vector3(point.x+direction_to_room*.255,model.global_position.y,point.z+direction_to_room*.48)
+ if model.global_position.distance_to(goal)>.12:
   var deadline:=Time.get_ticks_msec()+8000
   if not _request_classroom_route(room,id,"board:"+key,goal,0.,0,deadline+3500):return Vector3.INF
-  while model.global_position.distance_to(goal)>.38:
+  while model.global_position.distance_to(goal)>.12:
    await get_tree().create_timer(.15).timeout
    if not is_instance_valid(model) or Time.get_ticks_msec()>=deadline or str(ai_stage.get(room,""))!=key or game.lecture_classes.lecture_paused(room) or lesson_question_active(room):return Vector3.INF
- var direction:=point-model.global_position
- model.rotation.y=atan2(direction.x,direction.z)
+ model.rotation.y=PI if direction_to_room>0. else 0.
  var writing_seconds:=clampf(float(note.length())*.028,1.,2.9) if trace.is_empty() else 2.8
- state.lecture_board_note={"id":key,"segment":segment,"text":note,"trace":trace,"duration":writing_seconds,
+ state.lecture_board_note={"id":key,"segment":segment,"text":note,"trace":trace,"extra_traces":action.get("extra_traces",[]),"duration":writing_seconds,
   "finish_at":Time.get_unix_time_from_system()+writing_seconds}
  state.lecture_board_point=point
  var route: Dictionary=classroom_routes.get(room,{})
@@ -1207,6 +1241,9 @@ func _request_classroom_route(room: String,id: String,key: String,goal: Vector3,
  var floor_target:=Vector3(goal.x,model.global_position.y,goal.z)
  var path: Array[Vector3]=ClassroomRoute.plan(game,room,model.global_position,floor_target,stand_off)
  if path.is_empty() or (key.begins_with("conversation:") and path.back().distance_to(floor_target)>stand_off+.75):return false
+ if key.begins_with("board:"):
+  if not game.campus.registry.room_contains(room,floor_target) or not ClassroomRoute.clear_step(game,path.back(),floor_target):return false
+  path.append(floor_target)
  classroom_route_seen[room]=key
  classroom_routes[room]={"key":key,"class_id":str(activity.get("id","")),"teacher":id,"path":path,"index":0,"phase":"out","peer":peer,"until":until}
  return true

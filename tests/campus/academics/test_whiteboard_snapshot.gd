@@ -1,5 +1,8 @@
 extends SceneTree
 const School=preload("res://scripts/school_session.gd")
+const TeachingBoard=preload("res://scripts/campus/academics/teaching_board.gd")
+const Motion=preload("res://scripts/campus/academics/character_motion.gd")
+const Toon=preload("res://scripts/toon_character.gd")
 
 func _initialize() -> void:call_deferred("run")
 
@@ -21,5 +24,59 @@ func run() -> void:
 	root.add_child(client)
 	client._snapshot(late_join)
 	assert(client.papers[7].revision==2 and client.papers[7].board_lines.size()==2 and client.papers[7].board_notes[1].text=="I = 6 mA")
+	if not await verify_note_reveal():
+		push_error("The lecture board did not reveal and erase its trace correctly.")
+		quit(1)
+		return
 	print("WHITEBOARD_SNAPSHOT PASS")
 	client.queue_free();host.queue_free();quit(0)
+
+func verify_note_reveal() -> bool:
+	var board:=TeachingBoard.new()
+	root.add_child(board)
+	board.set_room_active(true)
+	var path:=PackedVector2Array([Vector2.ZERO,Vector2(60.,0.),Vector2(60.,60.)])
+	var note:={"id":"voltage-trace","trace":path,"duration":20.,"finish_at":Time.get_unix_time_from_system()+15.}
+	board.show_board_note(note)
+	var drawn:=board.drawn_note.points
+	if drawn.size()!=2 or not is_equal_approx(drawn[1].y,0.) or absf(drawn[1].x-30.)>1.:
+		board.queue_free()
+		return false
+	board.position=Vector3(2.,3.,4.)
+	board.rotation.y=PI
+	var target:=board.stroke_target()
+	var expected:=Vector3(2.-drawn[1].x*5.55/1600.,3.-215.*2.43/700.,4.)
+	if not target.is_equal_approx(expected) or not verify_board_tool(target):
+		board.queue_free()
+		return false
+	note.id="voltage-trace-erase"
+	note.erasing=true
+	note.duration=.18
+	note.finish_at=Time.get_unix_time_from_system()+.18
+	board.show_board_note(note)
+	if board.drawn_note.points.size()<2 or board.stroke_gesture()!="erase_board":
+		board.queue_free()
+		return false
+	await create_timer(.28).timeout
+	var cleared:=board.drawn_note.points.is_empty() and not board.stroke_target().is_finite() and board.stroke_gesture().is_empty()
+	board.queue_free()
+	return cleared
+
+func verify_board_tool(target: Vector3) -> bool:
+	var teacher:=Toon.build({})
+	root.add_child(teacher)
+	var arm:=teacher.get_node("Body/ArmR") as Node3D
+	Motion.express(teacher,"steady",4.,"write_board",0.,target,{}, {},Vector3.INF,true)
+	var marker:=arm.get_node_or_null("ClassroomMarker") as MeshInstance3D
+	var aimed:=marker!=null and marker.visible and (-arm.global_basis.y.normalized()).dot(arm.global_position.direction_to(target))>.999
+	var contact:=arm.global_position+Vector3(.08,.12,.54)
+	Motion.express(teacher,"steady",4.,"write_board",0.,contact,{}, {},Vector3.INF,true)
+	var marker_tip:=marker.to_global(Vector3.DOWN*(marker.mesh as BoxMesh).size.y*.5)
+	var touched:=marker_tip.distance_to(contact)<.005
+	Motion.express(teacher,"steady",4.,"erase_board",0.,target,{}, {},Vector3.INF,true)
+	var eraser:=arm.get_node_or_null("ClassroomEraser") as MeshInstance3D
+	var switched:=eraser!=null and eraser.visible
+	Motion.express(teacher,"steady",4.)
+	var hidden:=eraser!=null and not eraser.visible
+	teacher.queue_free()
+	return aimed and touched and switched and hidden

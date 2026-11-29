@@ -4,6 +4,7 @@ extends RefCounted
 ## expressions own the eye parent and head, and the mouth compositor owns audio.
 ## Unsupported imported rigs degrade to declared parts, without geometry guesses.
 const Face=preload("res://scripts/campus/academics/character_face.gd")
+const ArmBend=preload("res://scripts/campus/facilities/arm_bend.gd")
 const POSES:=["raise_hand","point","wave","nod","phone","write","write_board","erase_board","sleep","whisper","argue","think","celebrate","shrug","turn_away","defensive","shake_head","confused","awkward_stare","laugh"]
 const APPEARANCE:={
 	"angry":[.18,.63,.97],"irritated":[.13,.74,.97],"frustrated":[.15,.7,.96],
@@ -16,7 +17,7 @@ const APPEARANCE:={
 static func pitch(mood: String) -> float:
 	return float(APPEARANCE.get(mood,[0.,1.,1.])[2])
 
-static func express(model: Node3D,mood: String,delta: float,pose := "",elapsed := .0,point := Vector3.INF,affect: Dictionary={},traits: Dictionary={},attention_point := Vector3.INF) -> void:
+static func express(model: Node3D,mood: String,delta: float,pose := "",elapsed := .0,point := Vector3.INF,affect: Dictionary={},traits: Dictionary={},attention_point := Vector3.INF,tracked_stroke := false) -> void:
 	if not is_instance_valid(model):return
 	var rig:=_rig(model)
 	var appearance: Array=APPEARANCE.get(mood,[0.,1.,1.])
@@ -119,6 +120,7 @@ static func express(model: Node3D,mood: String,delta: float,pose := "",elapsed :
 		if not arm.has_meta("classroom_arm_rest"):arm.set_meta("classroom_arm_rest",Vector3(0.,0.,arm.rotation.z))
 		var rest: Vector3=arm.get_meta("classroom_arm_rest")
 		var goal:=rest
+		if side>0:_show_board_tool(arm,pose)
 		var engaged:=not pose.is_empty() or mood not in ["steady","patient"] or not affect.is_empty()
 		if not engaged and not arm.has_meta("character_arm_engaged"):continue
 		var beat:=sin(elapsed*TAU*1.25)*.09*amplitude
@@ -132,8 +134,9 @@ static func express(model: Node3D,mood: String,delta: float,pose := "",elapsed :
 					var toward:=model.global_basis.orthonormalized().inverse()*(point-arm.global_position) if point.is_finite() and model.is_inside_tree() else Vector3.FORWARD
 					var pitch_angle:=atan2(toward.y,Vector2(toward.x,toward.z).length())
 					goal+=Vector3(-PI*.5-pitch_angle,0.,clampf(-atan2(toward.x,toward.z),-.75,.75))
-					if pose=="write_board":goal+=Vector3(sin(elapsed*10.)*.05,0.,sin(elapsed*5.)*.14)
-					if pose=="erase_board":goal+=Vector3(sin(elapsed*7.)*.10,0.,sin(elapsed*3.)*.38)
+					if not tracked_stroke:
+						if pose=="write_board":goal+=Vector3(sin(elapsed*10.)*.05,0.,sin(elapsed*5.)*.14)
+						if pose=="erase_board":goal+=Vector3(sin(elapsed*7.)*.10,0.,sin(elapsed*3.)*.38)
 			"phone":goal+=Vector3(-1.05 if side>0 else -.85,side*.08,-side*.75)
 			"write":goal+=Vector3(-.78+(beat*.22 if side>0 else 0.),side*.05,side*.18)
 			"sleep":goal+=Vector3(-.75,side*.32,side*.35)
@@ -150,11 +153,59 @@ static func express(model: Node3D,mood: String,delta: float,pose := "",elapsed :
 			"laugh":goal+=Vector3(-.55+beat,side*.1,side*.23)
 			_:
 				goal+=Vector3(-anger*.13+anxiety*beat*.5,0.,side*(anger*.12+joy*.045))
-		arm.rotation=arm.rotation.lerp(goal,blend)
+		if side>0 and tracked_stroke and point.is_finite():
+			var target: Vector3=arm.get_parent_node_3d().to_local(point)-arm.position
+			if not target.is_zero_approx():
+				arm.quaternion=arm.quaternion.slerp(Quaternion(Vector3.DOWN,target.normalized()),blend)
+				_fit_board_tool_reach(arm,target.length(),blend)
+		else:arm.rotation=arm.rotation.lerp(goal,blend)
 		if engaged:arm.set_meta("character_arm_engaged",true)
 		elif arm.rotation.distance_squared_to(rest)<.0001:
 			arm.rotation=rest
 			arm.remove_meta("character_arm_engaged")
+
+static func _fit_board_tool_reach(arm: Node3D,distance: float,blend: float) -> void:
+	if not arm.has_meta("classroom_board_tool"):return
+	var tool: MeshInstance3D=arm.get_meta("classroom_board_tool")
+	var shape:=tool.mesh as BoxMesh
+	# Adjust the held tool's grip along its length. The arm and hand keep
+	# their authored size, including when the board point is out of reach.
+	var hand_y: float=tool.get_meta("grip_height")
+	var center_y:=clampf(-distance+shape.size.y*.5,hand_y-shape.size.y*.48,hand_y+shape.size.y*.20)
+	tool.position.y=lerpf(tool.position.y,center_y,blend)
+
+static func _show_board_tool(arm: Node3D,pose: String) -> void:
+	var tool_name: String
+	var size: Vector3
+	var color: Color
+	match pose:
+		"write_board":
+			tool_name="ClassroomMarker";size=Vector3(.022,.15,.022);color=Color("eef5f8")
+		"erase_board":
+			tool_name="ClassroomEraser";size=Vector3(.095,.06,.055);color=Color("466478")
+	var tool: MeshInstance3D=arm.get_meta("classroom_board_tool") as MeshInstance3D if arm.has_meta("classroom_board_tool") else null
+	if tool_name.is_empty():
+		if tool!=null:tool.hide()
+		return
+	if tool!=null and tool.name==tool_name:
+		tool.show()
+		return
+	var hand:=ArmBend.hand_for(arm)
+	if hand==null:return
+	if tool==null:
+		tool=MeshInstance3D.new()
+		arm.add_child(tool)
+		arm.set_meta("classroom_board_tool",tool)
+	tool.name=tool_name
+	var shape:=BoxMesh.new()
+	shape.size=size
+	var finish:=StandardMaterial3D.new()
+	finish.albedo_color=color
+	shape.material=finish
+	tool.mesh=shape
+	tool.set_meta("grip_height",hand.position.y)
+	tool.position=Vector3(0.,hand.position.y-size.y*.35,0.)
+	tool.show()
 
 static func _pose_link(node: Node3D,entry: Dictionary,a: Vector3,b: Vector3,blend: float) -> void:
 	var axis:=(b-a).normalized()

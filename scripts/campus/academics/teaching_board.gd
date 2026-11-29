@@ -9,6 +9,8 @@ const Netlist = preload("res://scripts/campus/courses/course_diagram.gd")
 const MotionCanvas=preload("res://scripts/procedural_animation/canvas.gd")
 const W := 1600
 const H := 700
+const BOARD_SIZE := Vector2(5.55,2.43)
+const TRACE_ORIGIN := Vector2(800,565)
 var viewport: SubViewport
 var surface: MeshInstance3D
 var column: VBoxContainer
@@ -22,7 +24,10 @@ var lesson_words: VBoxContainer
 var written_note: Label
 var drawn_note: Line2D
 var trace_points:=PackedVector2Array()
+var extra_traces: Array[PackedVector2Array]=[]
+var extra_lines: Array[Line2D]=[]
 var note_key := ""
+var note_erasing := false
 var note_tween: Tween
 signal diagram_action_requested(action: String, data: Dictionary)
 
@@ -52,14 +57,14 @@ func _ready() -> void:
 	written_note.add_theme_constant_override("outline_size",12)
 	viewport.add_child(written_note)
 	drawn_note=Line2D.new()
-	drawn_note.position=Vector2(800,565)
+	drawn_note.position=TRACE_ORIGIN
 	drawn_note.width=5.
 	drawn_note.default_color=Color("ffe1a8")
 	drawn_note.antialiased=true
 	viewport.add_child(drawn_note)
 	surface = MeshInstance3D.new()
 	var quad := QuadMesh.new()
-	quad.size = Vector2(5.55,2.43)
+	quad.size = BOARD_SIZE
 	surface.mesh = quad
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -78,6 +83,8 @@ func set_room_active(value: bool) -> void:
 		if is_instance_valid(note_tween):note_tween.kill()
 		written_note.text=""
 		drawn_note.clear_points()
+		for line in extra_lines:line.clear_points()
+		extra_traces.clear()
 		trace_points.clear()
 		if is_instance_valid(animation_canvas):animation_canvas.hide()
 
@@ -110,6 +117,7 @@ func show_board_note(note: Dictionary) -> void:
 	var key:=str(note.get("id",""))
 	if key==note_key:return
 	note_key=key
+	note_erasing=bool(note.get("erasing",false))
 	if is_instance_valid(note_tween):note_tween.kill()
 	var remaining:=clampf(float(note.get("finish_at",0.))-Time.get_unix_time_from_system(),0.,float(note.get("duration",0.)))
 	if key.is_empty():
@@ -119,6 +127,14 @@ func show_board_note(note: Dictionary) -> void:
 		return
 	written_note.text=str(note.get("text",""))
 	trace_points=note.get("trace",PackedVector2Array())
+	extra_traces.clear()
+	for path in note.get("extra_traces",[]):
+		if path is PackedVector2Array and path.size()>=2:extra_traces.append(path)
+	while extra_lines.size()<extra_traces.size():
+		var line:=drawn_note.duplicate() as Line2D
+		line.clear_points()
+		viewport.add_child(line)
+		extra_lines.append(line)
 	if note.get("erasing",false):
 		var left:=remaining/maxf(float(note.duration),.01)
 		_set_note_ratio(left)
@@ -133,16 +149,45 @@ func show_board_note(note: Dictionary) -> void:
 	note_tween=create_tween()
 	note_tween.tween_method(_set_note_ratio,written_note.visible_ratio,1.,remaining)
 
+static func trace_endpoint(points: PackedVector2Array,ratio: float) -> Vector2:
+	if points.size()<2:return Vector2.ZERO
+	var index:=clampf(ratio,0.,1.)*float(points.size()-1)
+	var previous:=floori(index)
+	return points[previous].lerp(points[mini(previous+1,points.size()-1)],index-previous)
+
+static func trace_local_position(offset: Vector2) -> Vector3:
+	var uv:=(TRACE_ORIGIN+offset)/Vector2(W,H)-Vector2(.5,.5)
+	return Vector3(uv.x*BOARD_SIZE.x,-uv.y*BOARD_SIZE.y,0.)
+
+func stroke_target() -> Vector3:
+	if not active:return Vector3.INF
+	for index in range(extra_traces.size()-1,-1,-1):
+		var line:=extra_lines[index]
+		if line.get_point_count()>0:return to_global(trace_local_position(line.get_point_position(line.get_point_count()-1)))
+	if drawn_note.get_point_count()==0:return Vector3.INF
+	return to_global(trace_local_position(drawn_note.get_point_position(drawn_note.get_point_count()-1)))
+
+func stroke_gesture() -> String:
+	if not active or note_key.is_empty() or trace_points.is_empty() or not is_instance_valid(note_tween) or not note_tween.is_running():return ""
+	return "erase_board" if note_erasing else "write_board"
+
 func _set_note_ratio(ratio: float) -> void:
 	written_note.visible_ratio=ratio
-	if trace_points.size()>=2 and ratio>0.:
-		var position_on_trace:=ratio*float(trace_points.size()-1)
-		var completed:=floori(position_on_trace)
-		drawn_note.points=trace_points.slice(0,completed+1)
-		if completed<trace_points.size()-1:
-			drawn_note.add_point(trace_points[completed].lerp(trace_points[completed+1],position_on_trace-completed))
-	else:drawn_note.clear_points()
+	var progress:=ratio*float(extra_traces.size()+1)
+	_reveal_path(drawn_note,trace_points,minf(progress,1.))
+	for index in extra_lines.size():
+		if index>=extra_traces.size():extra_lines[index].clear_points()
+		else:_reveal_path(extra_lines[index],extra_traces[index],clampf(progress-float(index+1),0.,1.))
 	if active:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func _reveal_path(line: Line2D,points: PackedVector2Array,ratio: float) -> void:
+	if points.size()>=2 and ratio>0.:
+		var position_on_trace:=ratio*float(points.size()-1)
+		var completed:=floori(position_on_trace)
+		line.points=points.slice(0,completed+1)
+		if completed<points.size()-1:
+			line.add_point(trace_endpoint(points,ratio))
+	else:line.clear_points()
 
 func _lesson(stage: Dictionary) -> void:
 	_label("%d / %d  ·  %s"%[int(stage.get("index",0))+1,maxi(1,int(stage.get("count",1))),_limited(str(stage.get("title","Lesson")),100)],46 if event_mode else 54,column,Color("ffd198"))
@@ -166,7 +211,12 @@ func _lesson(stage: Dictionary) -> void:
 	words.add_theme_constant_override("separation",15)
 	row.add_child(words)
 	var summary := str(stage.get("text",stage.get("caption",""))).strip_edges()
-	if event_mode:
+	var focus:=str(stage.get("focus_slide","")).strip_edges()
+	if not focus.is_empty() and not event_mode:
+		_label(_limited(focus,230),48,words)
+		var formula:=str(stage.get("formulas","")).strip_edges()
+		if not formula.is_empty():_label(_limited(formula,140),43,words,Color("ffd198"))
+	elif event_mode:
 		_label(_limited(summary,1300),50,words)
 		for field in ["formulas","worked"]:
 			if not str(stage.get(field,"")).is_empty(): _label(_limited(str(stage[field]),430),29,words,Color("e9d49e"))

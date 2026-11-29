@@ -97,6 +97,8 @@ func room_assessment() -> void:
 	verify_room_laps(game,room_lecture,room_lesson)
 	verify_room_pitch(game,room_lecture,room_lesson)
 	verify_room_prediction(game,room_lecture,room_lesson)
+	verify_room_rapid_fire(game,room_lecture,room_lesson)
+	verify_room_pop_quiz(game,room_lecture,room_lesson)
 	verify_room_break(game,room_lecture,room_lesson)
 	classes.classes.erase(room_lecture)
 	print("AI_ROOM_CURRICULUM PASS")
@@ -231,4 +233,37 @@ func verify_room_prediction(game: Node,room: String,lesson: Dictionary) -> void:
 	service._cancel_room(room,event,now)
 	lesson.teacher=original_teacher
 	print("LECTURE_PREDICTION PASS")
+
+func verify_room_rapid_fire(game: Node,room: String,lesson: Dictionary) -> void:
+	var classes: Node=game.lecture_classes
+	var service: Node=classes.classroom_events.service
+	var original_teacher: String=lesson.teacher
+	var original_course: String=lesson.course
+	lesson.teacher="brian"
+	lesson.course="DGS266"
+	var now: float=classes._now()
+	assert(service.start(room,now,[],"quiz"))
+	var view: Dictionary=service.view(1,room,now)
+	assert(view.rapid_fire and is_equal_approx(float(view.seconds_left),15.))
+	var event: Dictionary=service.rooms[room]
+	assert(is_equal_approx(float(event.round.deadline)-float(event.round.started_at),15.))
+	service._cancel_room(room,event,now)
+	lesson.teacher=original_teacher
+	lesson.course=original_course
+	print("LECTURE_RAPID_FIRE PASS")
+
+func verify_room_pop_quiz(game: Node,room: String,lesson: Dictionary) -> void:
+	var classes: Node=game.lecture_classes
+	var service: Node=classes.classroom_events.service
+	var original_teacher: String=lesson.teacher
+	lesson.teacher="mr_stone"
+	var now: float=classes._now()
+	assert(service.start(room,now,[],"quiz",{},true))
+	var view: Dictionary=service.view(1,room,now)
+	assert(view.pop_quiz and view.stage=="active")
+	assert(view.can_submit and is_equal_approx(float(view.seconds_left),30.))
+	assert(not view.has("reveal") and not view.question.has("answer"))
+	service._cancel_room(room,service.rooms[room],now)
+	lesson.teacher=original_teacher
+	print("LECTURE_POP_QUIZ PASS")
 	await process_frame

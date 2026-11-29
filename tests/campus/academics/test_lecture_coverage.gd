@@ -32,18 +32,20 @@ func run() -> void:
 	quit()
 
 func verify_action_variety() -> bool:
-	var board:={"class_objective":"concept","index":0,"steps":["Definition","Units"]}
+	var board:={"class_objective":"concept","index":0,"steps":["Definition","Units"],"formulas":"I = V / R"}
 	var teacher:={"id":"dr_volts","activities":{"board":.8},"traits":{"creativity":.85,"demonstrations":.8}}
 	var actions: Dictionary={}
-	for i in 160:
+	for i in 400:
 		var action:=Plan.next_action(board,{},teacher,"steady")
 		if action.fact!="Definition" or action.offset!=0:return false
 		actions[action.type]=true
-	return actions.has("teacher_example") and actions.has("write_board") and actions.size()>=4
+	return ["teacher_example","write_board","comparison","misconception","personal_story","static_slide"].all(func(kind: String):return actions.has(kind))
 
 func verify(activity: Dictionary,presentation: Dictionary) -> bool:
 	if not Plan.coverage_driven(activity,presentation) or Plan.advance_coverage(activity,presentation):return false
 	var first:=Plan.current_stage(activity,presentation)
+	activity.lecture_focus_slide={"segment":0,"text":"Current = charge per unit time"}
+	if Plan.current_stage(activity,presentation).get("focus_slide","")!="Current = charge per unit time":return false
 	var action:=Plan.next_action(first,activity,{},"steady")
 	if action.fact!="Definition":return false
 	Plan.complete_action(activity,0,action)
@@ -53,7 +55,7 @@ func verify(activity: Dictionary,presentation: Dictionary) -> bool:
 	Plan.complete_action(activity,0,action)
 	if Plan.advance_coverage(activity,presentation):return false
 	var second:=Plan.current_stage(activity,presentation)
-	if second.index!=1 or second.board_history.size()!=1:return false
+	if second.index!=1 or second.board_history.size()!=1 or second.has("focus_slide"):return false
 	action=Plan.next_action(second,activity,{},"steady")
 	if action.fact!="Potential difference" or Plan.advance_coverage(activity,presentation):return false
 	Plan.complete_action(activity,1,action)
@@ -123,5 +125,11 @@ func verify_board_note() -> bool:
 	var trace_erased:=board.drawn_note.points.is_empty()
 	var resistor:=Plan.diagram_trace({"diagram":{"kind":"netlist","parts":[{"kind":"V"},{"kind":"R","id":"R1"}]}})
 	var circuit:=Plan.diagram_trace({"diagram":{"kind":"netlist","parts":[{"kind":"V","a":"p","b":"g"},{"kind":"R","a":"g","b":"p"}]}})
+	var waveform:=Plan.diagram_trace({"diagram":{"kind":"graph","domain":[0,4],"range":[-1,1],"function":{"kind":"sin","period":4}}})
+	var graph_ok:=waveform.size()==65 and waveform[16].is_equal_approx(Vector2(-75.,-66.)) and waveform[48].is_equal_approx(Vector2(75.,66.))
+	var second:=Plan.additional_graph_traces({"diagram":{"kind":"graph","domain":[0,4],"range":[-1,1],
+		"function":{"kind":"sin","period":4},"curves":[{"kind":"cos","period":4}]}})
+	board.show_board_note({"id":"two-curves","trace":waveform,"extra_traces":second,"duration":1.,"finish_at":0.})
+	var separate:=second.size()==1 and board.drawn_note.points==waveform and board.extra_lines.size()==1 and board.extra_lines[0].points==second[0]
 	board.free()
-	return started_hidden and completed and wiped and erased and traced and trace_erased and resistor.size()==12 and resistor[0].y==0. and resistor[-1].y==0. and circuit.size()>resistor.size() and circuit[0]==circuit[-1]
+	return started_hidden and completed and wiped and erased and traced and trace_erased and graph_ok and separate and resistor.size()==12 and resistor[0].y==0. and resistor[-1].y==0. and circuit.size()>resistor.size() and circuit[0]==circuit[-1]

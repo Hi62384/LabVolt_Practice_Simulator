@@ -5,6 +5,7 @@ const RoomClasses=preload("res://scripts/campus/academics/class_start/room_class
 const Plan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 const Events=preload("res://scripts/campus/academics/classroom_events/controller.gd")
 const EventService=preload("res://scripts/campus/academics/classroom_events/service.gd")
+const TeachingBoard=preload("res://scripts/campus/academics/teaching_board.gd")
 const ROOM="ety155_lecture"
 
 class SessionFixture extends Node:
@@ -32,6 +33,7 @@ class GameFixture extends Node:
 	var classes:=RoomClasses.new()
 	var lecture_classes: Node=classes
 	var faculty:=FacultyFixture.new()
+	var classroom_events:=EventService.new()
 	func _ready() -> void:
 		school.name="School"
 		school.game=self
@@ -44,6 +46,9 @@ class GameFixture extends Node:
 		add_child(faculty)
 		add_child(school)
 		add_child(classes)
+		classroom_events.name="ClassroomEvents"
+		classroom_events.configure(self)
+		add_child(classroom_events)
 		classes.add_child(classes.classroom_students)
 		school.set_process(false)
 		classes.set_process(false)
@@ -85,16 +90,27 @@ func run() -> void:
 	var activity:={"id":"room-class","course":"ETY155","course_id":"ETY155","kind":"lecture","title":"Circuit quantities",
 		"phase":"lesson","week":1,"difficulty":0,"room":{"number":"M201","id":ROOM},"students":{"guest":{"peer":peer}},
 		"teaching":presentation,"deadline":host.classes._now()+420.,"ai_teaching":true}
+	var stroke:={"id":"current-trace","segment":0,"trace":PackedVector2Array([Vector2.ZERO,Vector2(70.,0.),Vector2(70.,35.)]),
+		"extra_traces":[PackedVector2Array([Vector2(0.,-40.),Vector2(70.,-40.)])],
+		"duration":40.,"finish_at":Time.get_unix_time_from_system()+30.}
+	activity.lecture_board_note=stroke
+	activity.lecture_focus_slide={"segment":0,"text":"Current is charge flowing per second."}
 	host.classes.classes[ROOM]=activity
 	host.classes._publish()
 	if not await until(func():return guest.classes.public_classes.get(ROOM,{}).get("stage",{}).get("title","")=="Current"):
 		fail("The room-started lesson did not release the initial stage.")
+		return
+	if not verify_joined_stroke(guest,guest.classes.public_classes[ROOM].stage,stroke):
+		fail("The guest could not reconstruct the in-progress room-started board stroke.")
 		return
 	activity.lecture_completed_segment=0
 	Plan.advance_coverage(activity,presentation)
 	host.classes._publish()
 	if not await until(func():return guest.classes.public_classes[ROOM].get("stage",{}).get("title","")=="Voltage"):
 		fail("The next room-started stage did not reach the client.")
+		return
+	if guest.classes.public_classes[ROOM].stage.has("board_note") or guest.classes.public_classes[ROOM].stage.has("focus_slide"):
+		fail("Board material leaked into the next room-started segment.")
 		return
 	host.classes.classes.clear()
 	host.classes._publish()
@@ -112,6 +128,9 @@ func run() -> void:
 	if guest.school.presentation.stages.size()!=1:
 		fail("The formal snapshot exposed future stages.")
 		return
+	if not verify_joined_stroke(guest,guest.school.teaching_stage(),stroke):
+		fail("The guest could not reconstruct the in-progress formal board stroke.")
+		return
 	Plan.advance_coverage(host.school.activity,presentation)
 	host.school.broadcast()
 	if not await until(func():return guest.school.teaching_stage().get("title","")=="Voltage"):
@@ -128,9 +147,80 @@ func run() -> void:
 	if not verify_break(host,activity):
 		fail("Stanley’s break did not pause and resume the lecture exactly once.")
 		return
+	if not await verify_quizzes(host,guest,activity):
+		return
 	if "benchmark" in OS.get_cmdline_user_args():benchmark_formal_snapshots(host.school)
 	print("LECTURE_STAGE_NETWORK PASS")
 	quit()
+
+func verify_joined_stroke(guest: GameFixture,stage: Dictionary,host_stroke: Dictionary) -> bool:
+	if stage.get("focus_slide","")!="Current is charge flowing per second.":return false
+	var note: Dictionary=stage.get("board_note",{})
+	if note.is_empty() or note.id!=host_stroke.id or note.trace!=host_stroke.trace or note.get("extra_traces",[])!=host_stroke.extra_traces:return false
+	var board:=TeachingBoard.new()
+	guest.add_child(board)
+	board.set_room_active(true)
+	board.show_board_note(note)
+	var endpoint:=board.stroke_target()
+	var count:=board.drawn_note.get_point_count()
+	var gesture:=board.stroke_gesture()
+	var second_hidden:=board.extra_lines.size()==1 and board.extra_lines[0].get_point_count()==0
+	board.queue_free()
+	var midpoint:=TeachingBoard.trace_local_position(host_stroke.trace[1])
+	return second_hidden and gesture=="write_board" and endpoint.is_finite() and count>=2 and endpoint.distance_to(midpoint)<.06
+
+func verify_quizzes(host: GameFixture, guest: GameFixture, prior_activity: Dictionary) -> bool:
+	var service: Node=host.classroom_events
+	var snapshots: Dictionary={}
+	var statuses: Dictionary={}
+	var receive_view:=func(room: String,view: Dictionary):snapshots[room]=view
+	var receive_status:=func(_class_id: String,event_id: String,_op: String,status: String):statuses[event_id]=status
+	guest.classroom_events.view_received.connect(receive_view)
+	guest.classroom_events.action_status_received.connect(receive_status)
+	for teacher: String in ["brian","mr_stone"]:
+		var activity:=prior_activity.duplicate(true)
+		activity.id="quiz-"+teacher
+		activity.teacher=teacher
+		activity.course="DGS266" if teacher=="brian" else "ETY155"
+		var now:=Time.get_ticks_msec()/1000.0
+		activity.deadline=now+420.
+		host.classes.classes[ROOM]=activity
+		if not service.start(ROOM,now,[],"quiz",{},teacher=="mr_stone"):
+			fail("Could not start "+teacher+"'s quiz.")
+			return false
+		var state: Dictionary=service.rooms[ROOM]
+		var event_id: String=state.round.event_id
+		service.publish(ROOM,now)
+		if not await until(func():return snapshots.get(ROOM,{}).get("event_id","")==event_id):
+			fail("Guest did not receive "+teacher+"'s quiz.")
+			return false
+		var view: Dictionary=snapshots[ROOM]
+		var expected_seconds:=15. if teacher=="brian" else 30.
+		var mode_flag:="rapid_fire" if teacher=="brian" else "pop_quiz"
+		if not view.get(mode_flag,false) or not view.can_submit or not is_equal_approx(float(view.seconds_left),expected_seconds) or view.has("reveal") or view.question.has("answer"):
+			fail("Guest quiz opening snapshot was incorrect for "+teacher+".")
+			return false
+		var answer: Variant=state.round.private_assignment.questions[state.round.question_index].answer
+		guest.classroom_events.request.rpc_id(1,ROOM,activity.id,event_id,"submit",answer)
+		if not await until(func():return statuses.has(event_id)):
+			fail("Guest did not receive a submission acknowledgement.")
+			return false
+		if statuses[event_id]!="accepted" or not state.round.submissions.get("guest",{}).get("correct",false):
+			fail("Host did not score the guest's answer as correct.")
+			return false
+		service.tick(float(state.round.deadline))
+		if not await until(func():return snapshots.get(ROOM,{}).has("reveal")):
+			fail("Guest did not receive the quiz reveal.")
+			return false
+		if int(snapshots[ROOM].personal_points)<=0:
+			fail("Guest did not receive their points.")
+			return false
+		service._cancel_room(ROOM,state,float(state.round.deadline))
+	guest.classroom_events.view_received.disconnect(receive_view)
+	guest.classroom_events.action_status_received.disconnect(receive_status)
+	host.classes.classes.clear()
+	print("LECTURE_QUIZ_NETWORK PASS")
+	return true
 
 func benchmark_formal_snapshots(school: Node) -> void:
 	var assignment: Dictionary=school.course_bridge.generate("ETY155",1,"lecture",2,1214)

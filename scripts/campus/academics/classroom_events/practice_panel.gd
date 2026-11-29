@@ -91,6 +91,8 @@ func build(question: Dictionary,course: String="") -> bool:
 func update_state(state: Dictionary) -> void:
  if is_instance_valid(title_label):title_label.text="Timed class quiz" if state.get("mode","")=="quiz" else "Practice question"
  if is_instance_valid(title_label) and state.get("mode","")=="quiz":title_label.text="Class quiz · Round %d of %d"%[int(state.get("round_number",1)),int(state.get("rounds_total",1))]
+ if is_instance_valid(title_label) and state.get("rapid_fire",false):title_label.text=title_label.text.replace("Class quiz","Rapid-fire quiz")
+ if is_instance_valid(title_label) and state.get("pop_quiz",false):title_label.text=title_label.text.replace("Class quiz","Pop quiz")
  if is_instance_valid(title_label) and state.get("mode","") in ["board","group"]:title_label.text="Shared board" if state.mode=="board" else "Group exercise"
  if is_instance_valid(title_label) and state.get("mode","")=="demonstration":title_label.text="Predict the result"
  if is_instance_valid(title_label) and state.get("mode","")=="mistake":title_label.text="Find the mistake"
