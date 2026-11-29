@@ -3411,7 +3411,7 @@ func _answer_ambient_turn(peer: int,target: Dictionary,content: Variant,context:
  if context.get("mode")=="manual":extra._text_progress=func(spoken: String):_context_stream_status(peer,str(target.room),actor,spoken,context)
  _publish_attention(str(target.room),actor,game.lecture_classes._position(peer))
  var response:=await generate_character_exchange(person,identity,activity,question,extra)
- var valid:=not response.is_empty() and not response.get("cancelled",false) and guard.call()
+ var valid: bool=not response.is_empty() and not bool(response.get("cancelled",false)) and bool(guard.call())
  if _release_question(peer,epoch) and valid:
   _report_voice_stage(peer,context,"intentional_silence" if response.get("silent",false) else ("response_failed" if response.get("source","")=="technical_unavailable" else "response_generated"),str(response.get("technical_status","")))
   var answer:=str(response.get("line","")) if response.get("source","")!="technical_unavailable" else str(response.get("technical_status","Character response unavailable."))
