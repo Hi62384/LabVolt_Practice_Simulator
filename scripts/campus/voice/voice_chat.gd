@@ -52,6 +52,10 @@ func _process(delta: float) -> void:
  var prefs: Dictionary=game.client_preferences.values if game.get("client_preferences")!=null else {}
  var mode:=str(prefs.get("microphone_mode","push_to_talk"))
  var permitted: bool=game.front.in_game and get_window().has_focus() and (game.player.enabled or on_call) and not game.player.chat_typing and not (focus is LineEdit or focus is TextEdit) and not game.front.screen.visible and (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or on_call)
+ # Device lifetime is independent of the held key. Idle PCM is discarded;
+ # only live recording/test consumers authorize packet delivery.
+ var ready: bool=game.front.in_game and not bool(prefs.get("microphone_muted",false)) and mode!="muted"
+ if ready!=microphone.consumers.has("device_ready"):microphone.subscribe("device_ready",ready)
  var active: bool=permitted and not bool(prefs.get("microphone_muted",false)) and mode!="muted" and (mode=="voice_activation" or (mode=="push_to_talk" and game.player.down("voice")))
  if active!=talking:
   if talking and not active and permitted and mode=="push_to_talk" and not bool(prefs.get("microphone_muted",false)):
@@ -240,7 +244,9 @@ func _stop() -> void:
  var peer:=multiplayer.multiplayer_peer
  if peer!=null and peer.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED and multiplayer.is_server():
   teacher_sound.forget(multiplayer.get_unique_id())
- if is_instance_valid(microphone):microphone.subscribe("human_voice",false)
+ if is_instance_valid(microphone):
+  microphone.subscribe("human_voice",false)
+  microphone.subscribe("device_ready",false)
  if is_instance_valid(badge):badge.get_parent().hide()
 func _clear_call_players() -> void:
  for player in call_players.values():

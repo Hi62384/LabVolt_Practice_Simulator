@@ -42,6 +42,14 @@ func _has_meter_consumer() -> bool:
   if str(consumer).begins_with("meter_"):return true
  return false
 
+func _has_recording_consumer() -> bool:
+ # A ready device is not consent to read, store or transmit a player's words.
+ for consumer in consumers:
+  if consumer=="device_ready":continue
+  if get_tree().paused and not str(consumer).begins_with("meter_"):continue
+  return true
+ return false
+
 static func shared(owner: Node) -> Node:
  var service := owner.get_tree().root.get_node_or_null("MicrophoneCapture")
  if service == null:
@@ -83,7 +91,7 @@ func is_starting() -> bool:
  return not consumers.is_empty() and diagnostic.get("stage","") in ["starting","retrying"]
 
 func can_capture() -> bool:
- return not consumers.is_empty() and not (get_tree().paused and not _has_meter_consumer()) and not bool(preferences.get("microphone_muted",false)) and preferences.get("microphone_mode","push_to_talk")!="muted" and not device_missing and bool(ProjectSettings.get_setting("audio/driver/enable_input",false))
+ return not consumers.is_empty() and not bool(preferences.get("microphone_muted",false)) and preferences.get("microphone_mode","push_to_talk")!="muted" and not device_missing and bool(ProjectSettings.get_setting("audio/driver/enable_input",false))
 
 func _ensure_bus(name: String) -> int:
  var index := AudioServer.get_bus_index(name)
@@ -107,7 +115,7 @@ func _sync_device() -> void:
  _sync_pause_boundary()
  var muted: bool = bool(preferences.get("microphone_muted",false)) or preferences.get("microphone_mode","push_to_talk") == "muted"
  var input_enabled: bool = bool(ProjectSettings.get_setting("audio/driver/enable_input",false))
- if consumers.is_empty() or (get_tree().paused and not _has_meter_consumer()) or muted or device_missing or not input_enabled:
+ if consumers.is_empty() or muted or device_missing or not input_enabled:
   _stop_device(false)
   diagnostic.stage = "unavailable" if device_missing or not input_enabled else "off"
   diagnostic.reason = "Godot microphone input is disabled. Enable audio input and restart the game." if not input_enabled else ("Selected microphone is unavailable. Choose an available input device." if device_missing else ("Microphone is muted." if muted else "Microphone is off."))
@@ -218,6 +226,24 @@ func _process(delta: float) -> void:
 
 func _drain_capture() -> void:
  if draining or not is_active() or capture == null:return
+ if not _has_recording_consumer():
+  # Keep the OS stream warm for instant push-to-talk without retaining idle
+  # conversations. Observe only whether device frames actually arrive.
+  var available:=capture.get_frames_available()
+  if available>0:
+   capture.clear_buffer()
+   last_frame_at=Time.get_ticks_msec()
+   if int(diagnostic.get("first_frame_ms",-1))<0:
+    capture_attempts=0
+    diagnostic.first_frame_ms=last_frame_at
+    diagnostic.initialization_ms=last_frame_at-started_at
+   diagnostic.frames_received=int(diagnostic.get("frames_received",0))+available
+   diagnostic.last_frame_ms=last_frame_at
+   diagnostic.stage="ready"
+   diagnostic.reason="Microphone frames received. Awaiting an authorized recording."
+  pending.clear()
+  activity.Reset()
+  return
  draining=true
  var rate:=AudioServer.get_mix_rate()
  # Work in 20 ms blocks so VAD is not one average for a long render frame.

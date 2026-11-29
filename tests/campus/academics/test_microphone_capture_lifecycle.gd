@@ -46,18 +46,20 @@ func run() -> void:
  mic.configure(preferences)
  assert(mic.player==device and int(mic.diagnostic.frames_received)==before,"Sensitivity changes must not restart a valid recording")
  mic.drain_pending()
- mic.subscribe("manual_test",false)
- assert(not mic.is_active())
- # Settings closes the final consumer; the next PTT press must reopen the
- # actual microphone rather than retain the stopped test playback stream.
+ # A gameplay ready lease preserves the settings microphone device across PTT.
+ mic.subscribe("device_ready",true)
  var prior_epoch:=int(mic.capture_epoch)
+ mic.subscribe("manual_test",false)
+ assert(mic.player==device and mic.is_active())
  mic.configure({"microphone_device":"Default","microphone_mode":"push_to_talk","microphone_muted":false})
  mic.subscribe("human_voice",true)
- assert(mic.player.stream is AudioStreamMicrophone and int(mic.capture_epoch)>prior_epoch,"Gameplay PTT recreates the device-backed stream after the settings test")
+ assert(mic.player==device and int(mic.capture_epoch)==prior_epoch,"Settings-to-gameplay PTT must reuse the active device")
  mic.subscribe("npc_conversation",true)
  mic.subscribe("human_voice",false)
  assert(mic.consumers.has("npc_conversation"),"Human PTT release cannot remove the NPC recording consumer")
  mic.subscribe("npc_conversation",false)
+ assert(mic.is_active(),"Idle ready lease must keep the device initialized")
+ mic.subscribe("device_ready",false)
  assert(not mic.is_active())
  # One brief onset must emit a final discard; otherwise an NPC stays paused.
  var vad=Activity.new();var packet:=PackedByteArray();packet.resize(640)
