@@ -1681,24 +1681,24 @@ func _manual_speech_started(nonce: String,turn: int,channel: String,serial: int)
  while manual_local_speech.size()>128:manual_local_speech.erase(manual_local_speech.keys()[0])
 
 func _context_stream_status(peer: int,room: String,actor: String,spoken: String,context: Dictionary) -> void:
-	if context.get("mode")!="manual" or spoken.is_empty() or not _manual_context_current(peer,context):return
-	var key:=str(context.get("request_id",""))
-	var previous: Dictionary=manual_stream_sent.get(key,{})
-	var now:=Time.get_ticks_msec()
-	if str(previous.get("text",""))==spoken:return
-	# Coalesce subword bursts but do not manufacture typing delays.
-	if now-int(previous.get("at",-10000))<40 and spoken.length()-str(previous.get("text","")).length()<20:return
-	manual_stream_sent[key]={"text":spoken,"at":now}
-	if peer==multiplayer.get_unique_id():_manual_dialogue_stream(room,actor,spoken,str(context.token),key)
-	elif game.session.online and game.session.peer_connected_now(peer):_manual_dialogue_stream.rpc_id(peer,room,actor,spoken,str(context.token),key)
+ if context.get("mode")!="manual" or spoken.is_empty() or not _manual_context_current(peer,context):return
+ var key:=str(context.get("request_id",""))
+ var previous: Dictionary=manual_stream_sent.get(key,{})
+ var now:=Time.get_ticks_msec()
+ if str(previous.get("text",""))==spoken:return
+ # Coalesce subword bursts but do not manufacture typing delays.
+ if now-int(previous.get("at",-10000))<40 and spoken.length()-str(previous.get("text","")).length()<20:return
+ manual_stream_sent[key]={"text":spoken,"at":now}
+ if peer==multiplayer.get_unique_id():_manual_dialogue_stream(room,actor,spoken,str(context.token),key)
+ elif game.session.online and game.session.peer_connected_now(peer):_manual_dialogue_stream.rpc_id(peer,room,actor,spoken,str(context.token),key)
 
 @rpc("authority","call_remote","unreliable_ordered")
 func _manual_dialogue_stream(room: String,actor: String,spoken: String,nonce: String,request_id: String) -> void:
-	if nonce!=manual_conversation_nonce or request_id!=manual_latest_request or not _selected_conversation_current(false):return
-	if conversation_room!=room or str(conversation.get_meta("selected_character_id",""))!=actor:return
-	if spoken.is_empty():return
-	conversation_text.text="You: "+manual_last_user_text+"\n\n"+SpeechMath.display(spoken)
-	if conversation.visible:conversation_scroll.set_deferred("scroll_vertical",100000)
+ if nonce!=manual_conversation_nonce or request_id!=manual_latest_request or not _selected_conversation_current(false):return
+ if conversation_room!=room or str(conversation.get_meta("selected_character_id",""))!=actor:return
+ if spoken.is_empty():return
+ conversation_text.text="You: "+manual_last_user_text+"\n\n"+SpeechMath.display(spoken)
+ if conversation.visible:conversation_scroll.set_deferred("scroll_vertical",100000)
 
 func _context_question_status(peer: int,room: String,actor: String,message: String,context: Dictionary={}) -> void:
  if context.get("mode")!="manual":_question_status(peer,room,actor,message);return

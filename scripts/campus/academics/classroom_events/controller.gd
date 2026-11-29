@@ -314,21 +314,21 @@ func disable() -> void:
  if is_instance_valid(projector):projector.clear()
 
 func resume_room(room: String,class_id: String,elapsed: float) -> void:
-	if not multiplayer.is_server() or elapsed<=0.:return
-	if service.rooms.has(room) and str(service.rooms[room].get("class_id",""))==class_id:
-		var state: Dictionary=service.rooms[room]
-		for key in ["open_at","closed_at","notice_until","notice_cooldown"]:
-			if state.has(key) and float(state[key])>0.:state[key]=float(state[key])+elapsed
-		if is_instance_valid(state.get("round")):state.round.deadline+=elapsed
-	var schedule: Dictionary=attempted.get(class_id,{})
-	if not schedule.is_empty():
-		for key in ["next","last_step"]:
-			if schedule.has(key):schedule[key]=float(schedule[key])+elapsed
-	for timeouts in [interruption_until,offtopic_until,disruption_cooldown]:
-		if timeouts.has(class_id):timeouts[class_id]=float(timeouts[class_id])+elapsed
-	for reservation in [pending_board_challenges,requested_demonstrations]:
-		var entry: Dictionary=reservation.get(class_id,{})
-		if entry.has("until"):entry.until=float(entry.until)+elapsed
+ if not multiplayer.is_server() or elapsed<=0.:return
+ if service.rooms.has(room) and str(service.rooms[room].get("class_id",""))==class_id:
+  var state: Dictionary=service.rooms[room]
+  for key in ["open_at","closed_at","notice_until","notice_cooldown"]:
+   if state.has(key) and float(state[key])>0.:state[key]=float(state[key])+elapsed
+  if is_instance_valid(state.get("round")):state.round.deadline+=elapsed
+ var schedule: Dictionary=attempted.get(class_id,{})
+ if not schedule.is_empty():
+  for key in ["next","last_step"]:
+   if schedule.has(key):schedule[key]=float(schedule[key])+elapsed
+ for timeouts in [interruption_until,offtopic_until,disruption_cooldown]:
+  if timeouts.has(class_id):timeouts[class_id]=float(timeouts[class_id])+elapsed
+ for reservation in [pending_board_challenges,requested_demonstrations]:
+  var entry: Dictionary=reservation.get(class_id,{})
+  if entry.has("until"):entry.until=float(entry.until)+elapsed
 
 func begin_assessment(room: String,class_id: String,now: float) -> void:
  if not enabled or not multiplayer.is_server() or not is_instance_valid(service):return
