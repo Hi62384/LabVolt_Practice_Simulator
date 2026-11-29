@@ -18,6 +18,9 @@ class Probe extends Faculty:
  var reports:=0
  var valid_target:=true
  var student_question:=false
+ var stamp_valid:=true
+ func voice_context_stamp_current(_peer: int,_stamp: Dictionary) -> bool:return stamp_valid
+ func _near_instructor(_peer: int,_room: String) -> bool:return false
  func voice_target_valid(_peer: int,_target: Dictionary) -> bool:return valid_target
  func _ai_activity(_room: String) -> Dictionary:return {"npc_voice_question":student_question}
  func report_event(_peer: int,_room: String,_kind: String,_position: Vector3,_strength: float,_context: Dictionary={}) -> bool:
@@ -76,6 +79,17 @@ func run() -> void:
  faculty._sync_voice_room_context("ac_lab",{"id":"same-class","teacher":"mr_bro","phase":"assignment"})
  assert(not faculty.speech_player.has_utterance("classmate:one",1),"A class phase change cancels already playing student dialogue.")
  assert(faculty.speech_player.has_utterance("classmate:two",1),"Another classroom's valid audio remains intact.")
+ assert(faculty._office_question_in_range(1,"ac_lab",{"token":"question"}),"An admitted natural turn uses its own range guard")
+ assert(not faculty._office_question_in_range(1,"ac_lab",{"mode":"manual"}),"Manual inspector retains its own range guard")
+ faculty.valid_target=true
+ natural.remote_turns[1].stamp={"room":"ac_lab"}
+ assert(faculty.speech_player.accept("direct","One",2,"A direct spoken reply.",3,actor,wav))
+ faculty._track_manual_speech(1,{"token":"question"},"direct",2)
+ assert(faculty.natural_speech.has("direct|2"))
+ faculty.stamp_valid=false
+ faculty._prune_conversation_contexts()
+ assert(faculty.speech_player.was_cancelled("direct",2) and not faculty.natural_speech.has("direct|2"),"Leaving the original context cancels the exact natural reply")
+ assert(faculty.speech_player.has_utterance("classmate:two",1),"Unrelated room audio stays valid")
  game.queue_free();await process_frame
  print("NPC_VOICE_CONTEXT PASS (addressed speech, stale turns, session reservations, student lecture gate, class phase cancellation)")
  quit()

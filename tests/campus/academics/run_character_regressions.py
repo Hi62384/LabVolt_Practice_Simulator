@@ -46,36 +46,52 @@ DEFAULT_TESTS = [
 def run_one(command: list[str], env: dict[str, str], timeout: float) -> dict:
     started = time.monotonic()
     process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, text=True, bufsize=1)
+                               stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", bufsize=1)
     lines: queue.Queue[str | None] = queue.Queue()
 
     def read_output() -> None:
         assert process.stdout is not None
-        for line in process.stdout:
-            lines.put(line)
-        lines.put(None)
+        try:
+            for line in process.stdout:
+                lines.put(line)
+        except OSError as exc:
+            lines.put(f"SCRIPT ERROR: Output reader failed: {exc}\n")
+        finally:
+            lines.put(None)
 
     reader = threading.Thread(target=read_output, daemon=True)
     reader.start()
     output: list[str] = []
     stopped_for = ""
+    stopped_at = 0.0
     while True:
         if time.monotonic() - started > timeout and not stopped_for:
             stopped_for = "timeout"
+            stopped_at = time.monotonic()
             process.terminate()
+        if stopped_for and process.poll() is None and time.monotonic() - stopped_at > 2:
+            process.kill()
         try:
             line = lines.get(timeout=0.2)
         except queue.Empty:
-            if stopped_for and process.poll() is None:
-                process.kill()
+            if process.poll() is not None and not reader.is_alive():
+                break
+            if stopped_for and time.monotonic() - stopped_at > 5:
+                break
             continue
         if line is None:
             break
         output.append(line)
         if "SCRIPT ERROR:" in line and not stopped_for:
             stopped_for = "script_error"
+            stopped_at = time.monotonic()
             process.terminate()
-    code = process.wait(timeout=5)
+    try:
+        code = process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        stopped_for = stopped_for or "output_closed_before_exit"
+        process.kill()
+        code = process.wait(timeout=5)
     reader.join(timeout=1)
     text = "".join(output)
     markers = [line for line in text.splitlines()

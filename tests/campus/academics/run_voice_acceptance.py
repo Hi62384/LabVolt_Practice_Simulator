@@ -65,15 +65,20 @@ def main() -> int:
     else:cmd += ["--rendering-method", "gl_compatibility"]
     cmd += ["--path", str(repo), "--script", "res://tests/campus/academics/verify_voice_acceptance.gd"]
     started = time.monotonic()
-    executed = run_one(cmd, env, 1100)
+    executed = run_one(cmd, env, 150 if args.fixture_port is not None else 1100)
     log, code = executed["output"], executed["exit_code"]
     (output / "engine.log").write_text(log, encoding="utf-8")
     reports = list(profile.rglob("voice-acceptance.json"))
     evidence = json.loads(reports[-1].read_text(encoding="utf-8")) if reports else {"status":"no_report"}
-    evidence.update(exit_code=code, elapsed_seconds=round(time.monotonic()-started, 3))
+    evidence.update(exit_code=code, elapsed_seconds=round(time.monotonic()-started, 3),
+                    stopped_for=executed["stopped_for"])
+    if executed["stopped_for"]:
+        evidence["status"]=executed["stopped_for"];code=1
     if "SCRIPT ERROR:" in log or "Parse Error:" in log:
         evidence["status"]="script_error";code=1
     (output / "result.json").write_text(json.dumps(evidence, indent=2)+"\n", encoding="utf-8")
+    if code != 0:
+        print("\n".join(log.splitlines()[-60:]))
     print(json.dumps(evidence, indent=2))
     print("Evidence:", output)
     return code
