@@ -37,8 +37,15 @@ var speech_enabled:=true
 var subtitles_enabled:=true
 var subtitle_layout_clock:=0.
 var subtitle_winner:=""
+var subtitle_tracks: Dictionary={}
+var subtitle_challenger:=""
+var subtitle_challenger_since:=0
 const SUBTITLE_MIN_DB:=-42.
+const SUBTITLE_OFF_DB:=-46.
 const SUBTITLE_SWITCH_DB:=3.
+const SUBTITLE_ON_MS:=250
+const SUBTITLE_OFF_MS:=500
+const SUBTITLE_SWITCH_MS:=300
 
 func configure(speech: bool,captions: bool) -> void:
 	var disabling:=speech_enabled and not speech
@@ -674,30 +681,86 @@ func _layout_subtitles() -> void:
 		regions=clear
 	var camera:=get_viewport().get_camera_3d()
 	var scores: Dictionary={}
-	for channel in subtitles:
-		var label: Label=subtitles[channel].label
-		label.hide()
-		if is_instance_valid(camera):
-			var score:=_subtitle_score(channel,camera)
-			if active.has(channel):scores[channel]=score
+	if is_instance_valid(camera):
+		for channel in subtitles:
+			if active.has(channel):scores[channel]=_subtitle_score(channel,camera)
+	var chosen:=_stable_subtitle(scores,Time.get_ticks_msec())
+	var suppressed:=false
 	for value in get_tree().get_nodes_in_group("world_subtitles_suppressed"):
-		if value is Control and value.is_visible_in_tree():return
-	subtitle_winner=choose_subtitle(scores,subtitle_winner)
-	if subtitle_winner.is_empty() or not subtitles.has(subtitle_winner):return
-	for channel in [subtitle_winner]:
-		var label: Label=subtitles[channel].label
+		if value is Control and value.is_visible_in_tree():
+			suppressed=true
+			break
+	var shown:=""
+	if not suppressed and not chosen.is_empty() and subtitles.has(chosen):
+		var label: Label=subtitles[chosen].label
 		label.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		label.size=Vector2(width,0.)
 		var height:=maxf(52.,label.get_minimum_size().y)
 		label.size.y=height
-		label.visible=false
 		# Prefer the lowest unobstructed region and never overlap controls.
 		for slot in range(regions.size()-1,-1,-1):
 			var region: Vector2=regions[slot]
 			if region.y-region.x<height:continue
 			label.position=Vector2(left,region.y-height)
-			label.visible=true
+			shown=chosen
 			break
+	# A redundant hide/show every 100 ms made captions flash even when the
+	# loudest speaker had not changed. Only commit actual visibility changes.
+	for channel in subtitles:
+		var label: Label=subtitles[channel].label
+		var visible: bool=str(channel)==shown
+		if label.visible!=visible:label.visible=visible
+
+func _stable_subtitle(scores: Dictionary,now: int) -> String:
+	# Missing/muted/stopped/occluded-out-of-range audio is a hard cutoff.
+	# A *finite* but quiet sample receives a 500 ms release window.
+	for channel in subtitle_tracks.keys():
+		if not scores.has(channel) or not is_finite(float(scores[channel])):
+			subtitle_tracks.erase(channel)
+	for channel in scores:
+		var level:=float(scores[channel])
+		if not is_finite(level):continue
+		var track: Dictionary=subtitle_tracks.get(channel,{"on":-1,"off":-1})
+		if level>=SUBTITLE_MIN_DB:
+			if int(track.on)<0:track.on=now
+			track.off=-1
+		elif level<SUBTITLE_OFF_DB:
+			track.on=-1
+			if int(track.off)<0:track.off=now
+		else:
+			track.on=-1
+			track.off=-1
+		subtitle_tracks[channel]=track
+	if not subtitle_winner.is_empty():
+		if not scores.has(subtitle_winner) or not subtitle_tracks.has(subtitle_winner):
+			subtitle_winner=""
+		else:
+			var current: Dictionary=subtitle_tracks[subtitle_winner]
+			if int(current.off)>=0 and now-int(current.off)>=SUBTITLE_OFF_MS:subtitle_winner=""
+	if subtitle_winner.is_empty():
+		var best:=SUBTITLE_MIN_DB
+		for channel in scores:
+			var score:=float(scores[channel])
+			var track: Dictionary=subtitle_tracks.get(channel,{})
+			if is_finite(score) and score>=best and int(track.get("on",-1))>=0 and now-int(track.on)>=SUBTITLE_ON_MS:
+				best=score;subtitle_winner=str(channel)
+		subtitle_challenger="";subtitle_challenger_since=0
+		return subtitle_winner
+	var challenger:=""
+	var best_level:=float(scores.get(subtitle_winner,-INF))+SUBTITLE_SWITCH_DB
+	for channel in scores:
+		if channel==subtitle_winner:continue
+		var score:=float(scores[channel])
+		var track: Dictionary=subtitle_tracks.get(channel,{})
+		if is_finite(score) and score>=SUBTITLE_MIN_DB and score>best_level and int(track.get("on",-1))>=0 and now-int(track.on)>=SUBTITLE_ON_MS:
+			challenger=str(channel);best_level=score
+	if challenger.is_empty():
+		subtitle_challenger="";subtitle_challenger_since=0
+	elif challenger!=subtitle_challenger:
+		subtitle_challenger=challenger;subtitle_challenger_since=now
+	elif now-subtitle_challenger_since>=SUBTITLE_SWITCH_MS:
+		subtitle_winner=challenger;subtitle_challenger="";subtitle_challenger_since=0
+	return subtitle_winner
 
 # A louder challenger needs a modest advantage to avoid flicker; an
 # inaudible incumbent is never retained. Selection never alters page clocks.
@@ -723,7 +786,10 @@ func _subtitle_score(channel: String,camera: Camera3D) -> float:
 		if not is_instance_valid(player) or not player.playing or player.stream_paused:return -INF
 		# Track the actual waveform, with a short release through natural gaps.
 		var peak: float=state.live_buffer.level() if state.has("live_buffer") else _pcm_level(player.stream,player.get_playback_position())
-		var envelope:=maxf(peak,float(state.get("caption_envelope",0.))*.58)
+		# Rolling 100 ms loudness with a slower release through gaps between
+		# syllables; thresholds and speaker switching use the smoothed signal.
+		var previous:=float(state.get("caption_envelope",0.))
+		var envelope:=lerpf(previous,peak,.58 if peak>previous else .22)
 		state.caption_envelope=envelope
 		# Check current distance and wall occlusion instead of retaining a loud
 		# caption from the last occlusion update when the listener leaves a room.
@@ -738,5 +804,7 @@ func _clear_subtitle(channel: String) -> void:
 	var label: Label=subtitles[channel].label
 	if is_instance_valid(label):label.hide();label.queue_free()
 	subtitles.erase(channel)
+	subtitle_tracks.erase(channel)
 	if subtitle_winner==channel:subtitle_winner=""
+	if subtitle_challenger==channel:subtitle_challenger="";subtitle_challenger_since=0
 	_layout_subtitles()
