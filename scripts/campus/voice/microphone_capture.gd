@@ -29,6 +29,7 @@ var capture_epoch := 0
 var was_paused := false
 var next_start_at := 0
 var capture_attempts := 0
+const MAX_CAPTURE_ATTEMPTS := 3
 const RESTART_DELAY_MS := 400
 const NO_FRAMES_RESTART_MS := 2500
 
@@ -78,6 +79,7 @@ static func shared(owner: Node) -> Node:
 
 func configure(values: Dictionary) -> void:
  var previous_device := str(preferences.get("microphone_device",""))
+ var previously_muted:=bool(preferences.get("microphone_muted",false)) or preferences.get("microphone_mode","push_to_talk")=="muted"
  preferences = values.duplicate()
  if bool(preferences.get("microphone_muted",false)) or str(preferences.get("microphone_mode","push_to_talk"))=="muted":
   # An explicit mute also revokes any pending settings-to-gameplay lease.
@@ -85,6 +87,9 @@ func configure(values: Dictionary) -> void:
  var desired := str(preferences.get("microphone_device", "Default")).strip_edges()
  if desired.is_empty():desired = "Default"
  preferences.microphone_device = desired
+ var muted:=bool(preferences.get("microphone_muted",false)) or preferences.get("microphone_mode","push_to_talk")=="muted"
+ if previous_device!=desired or (previously_muted and not muted):
+  capture_attempts=0;next_start_at=0
  # Default is the platform's alias, not necessarily an enumerated device name.
  device_missing = not _device_available(desired)
  if not device_missing and AudioServer.input_device != desired and (desired != "Default" or previous_device != desired):
@@ -114,6 +119,17 @@ func subscribe(consumer: String, enabled: bool) -> void:
 
 func is_active() -> bool:
  return is_instance_valid(player) and player.playing and not player.stream_paused
+
+func has_recent_frames() -> bool:
+ return is_active() and last_frame_at>0 and Time.get_ticks_msec()-last_frame_at<2000
+
+func retry_capture() -> void:
+ # An explicit retry must never interrupt healthy capture or another consumer.
+ if not can_capture() or has_recent_frames():return
+ if is_active() and diagnostic.get("stage","")!="no_frames":return
+ capture_attempts=0;next_start_at=0
+ _stop_device(false)
+ _sync_device()
 
 func is_starting() -> bool:
  return not consumers.is_empty() and diagnostic.get("stage","") in ["starting","retrying"]
@@ -145,15 +161,15 @@ func _sync_device() -> void:
  var muted: bool = bool(preferences.get("microphone_muted",false)) or preferences.get("microphone_mode","push_to_talk") == "muted"
  var input_enabled: bool = bool(ProjectSettings.get_setting("audio/driver/enable_input",false))
  if consumers.is_empty() or muted or device_missing or not input_enabled:
-  _stop_device(false)
+  if is_active() or diagnostic.active:_stop_device(false)
   diagnostic.stage = "unavailable" if device_missing or not input_enabled else "off"
   diagnostic.reason = "Godot microphone input is disabled. Enable audio input and restart the game." if not input_enabled else ("Selected microphone is unavailable. Choose an available input device." if device_missing else ("Microphone is muted." if muted else "Microphone is off."))
   state_changed.emit()
   return
  if is_active(): return
- if Time.get_ticks_msec()<next_start_at:return
- next_start_at=Time.get_ticks_msec()+RESTART_DELAY_MS
+ if capture_attempts>=MAX_CAPTURE_ATTEMPTS or Time.get_ticks_msec()<next_start_at:return
  capture_attempts+=1
+ next_start_at=Time.get_ticks_msec()+RESTART_DELAY_MS*(1 << (capture_attempts-1))
  # Capture stays at unity gain and enabled. A separate downstream muted bus
  # prevents local monitoring without suppressing input before the capture effect.
  var sink := _ensure_bus(SINK)
@@ -190,8 +206,8 @@ func _sync_device() -> void:
  player.play()
  diagnostic.active=is_active()
  if not diagnostic.active:
-  diagnostic.stage="retrying" if capture_attempts<3 else "failed"
-  diagnostic.reason="Opening the selected microphone again…" if capture_attempts<3 else "The microphone stream could not start. Check the selected device and Windows microphone permissions."
+  diagnostic.stage="retrying" if capture_attempts<MAX_CAPTURE_ATTEMPTS else "failed"
+  diagnostic.reason="Opening the selected microphone again…" if capture_attempts<MAX_CAPTURE_ATTEMPTS else "The microphone stream could not start. Check the selected device and Windows microphone permissions."
  state_changed.emit()
 
 func _stop_device(flush: bool) -> void:
@@ -236,7 +252,9 @@ func _process(delta: float) -> void:
   device_refresh=0.0
   var missing:=not _device_available(str(preferences.get("microphone_device","Default")))
   if missing != device_missing:
-   device_missing=missing;_sync_device()
+   device_missing=missing
+   if not missing:capture_attempts=0;next_start_at=0
+   _sync_device()
   elif not consumers.is_empty() and not is_active():_sync_device()
  if not is_active() or capture == null:
   if can_capture() and Time.get_ticks_msec()>=next_start_at:_sync_device()
@@ -249,10 +267,10 @@ func _process(delta: float) -> void:
   diagnostic.reason="The microphone stream started but no audio frames arrived. Check Windows microphone permission, input device, and the Mono game build."
   # A device can report playing while failing to deliver its first frame.
   # Recover the settings-to-gameplay handoff without losing working captures.
-  if now-maxi(started_at,last_frame_at)>=NO_FRAMES_RESTART_MS and capture_attempts<3:
+  if now-maxi(started_at,last_frame_at)>=NO_FRAMES_RESTART_MS and capture_attempts<MAX_CAPTURE_ATTEMPTS:
    _stop_device(false);diagnostic.stage="retrying";diagnostic.reason="Reopening microphone: no input frames received."
-   next_start_at=now+RESTART_DELAY_MS
- elif diagnostic.get("frames_received",0)>0 and diagnostic.get("peak",0.0)<.00001:
+   next_start_at=now+RESTART_DELAY_MS*(1 << maxi(0,capture_attempts-1))
+ elif _has_recording_consumer() and diagnostic.get("frames_received",0)>0 and diagnostic.get("peak",0.0)<.00001:
   diagnostic.reason="Audio frames are arriving, but the input is silent. Check the microphone's hardware mute and input level."
 
 func _drain_capture() -> void:
@@ -272,8 +290,6 @@ func _drain_capture() -> void:
    diagnostic.last_frame_ms=last_frame_at
    diagnostic.stage="ready"
    diagnostic.reason="Microphone frames received. Awaiting an authorized recording."
-  pending.clear()
-  activity.Reset()
   return
  draining=true
  var rate:=AudioServer.get_mix_rate()

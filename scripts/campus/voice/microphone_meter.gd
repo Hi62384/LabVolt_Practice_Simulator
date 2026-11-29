@@ -59,6 +59,7 @@ func _start() -> bool:
  _stop_preview()
  if not microphone.packet_ready.is_connected(_packet):microphone.packet_ready.connect(_packet)
  microphone.subscribe("meter_"+str(get_instance_id()),true)
+ if microphone.diagnostic.get("stage","") in ["failed","no_frames"]:microphone.retry_capture()
  player=microphone.player;capture=microphone.capture
  running=microphone.is_active() or microphone.is_starting()
  if not running:

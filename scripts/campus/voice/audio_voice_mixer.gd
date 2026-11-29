@@ -74,7 +74,7 @@ static func configure_spatial(player: AudioStreamPlayer3D,delivery: Dictionary={
 static func speech_transparent(collider: Object) -> bool:
 	var node:=collider as Node
 	while is_instance_valid(node):
-		if node.is_in_group("speech_transparent") or str(node.get_meta("role","")) in ["chair","table","desk"]:return true
+		if node.is_in_group("speech_transparent") or str(node.get_meta("role","")) in ["chair","table","desk","faculty_teacher","classroom_student","ambient_npc"]:return true
 		if node is CharacterBody3D:return true
 		node=node.get_parent()
 	return false
@@ -103,6 +103,7 @@ static func is_occluded(source: Vector3,anchor: Node3D,listener: Camera3D) -> bo
 		while node!=null:
 			if node is CollisionObject3D:excluded.append(node.get_rid())
 			node=node.get_parent()
+	for collider in anchor.find_children("*","CollisionObject3D",true,false):excluded.append(collider.get_rid())
 	# Character bodies are skipped by the common acoustic classifier.
 	return speech_obstructed(anchor.get_world_3d().direct_space_state,source,listener.global_position,excluded)
 
