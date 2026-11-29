@@ -15,6 +15,10 @@ func run() -> void:
 		{"title":"Current","class_objective":"concept","duration_seconds":30.,"steps":["Definition","Units"]},
 		{"title":"Voltage","class_objective":"concept","duration_seconds":30.,"text":"Potential difference"}]}
 	var course_sections:=Plan.build({"stages":[{"title":"Opening"},{"title":"Theory","text":"Define current.\nState the units."},{"title":"Review"}]}, {}, 0)
+	if not verify_action_variety():
+		push_error("Teaching actions did not vary while preserving the current fact.")
+		quit(1)
+		return
 	var checks: Array=course_sections.stages.filter(func(stage: Dictionary):return stage.get("class_objective","")=="check")
 	if checks.is_empty() or checks[0].has("steps") or Plan.next_action(checks[0],{},{},"steady").type!="check":
 		push_error("Understanding checks must use their own prompt.")
@@ -26,6 +30,16 @@ func run() -> void:
 		return
 	print("LECTURE_COVERAGE PASS")
 	quit()
+
+func verify_action_variety() -> bool:
+	var board:={"class_objective":"concept","index":0,"steps":["Definition","Units"]}
+	var teacher:={"id":"dr_volts","activities":{"board":.8},"traits":{"creativity":.85,"demonstrations":.8}}
+	var actions: Dictionary={}
+	for i in 160:
+		var action:=Plan.next_action(board,{},teacher,"steady")
+		if action.fact!="Definition" or action.offset!=0:return false
+		actions[action.type]=true
+	return actions.has("teacher_example") and actions.has("write_board") and actions.size()>=4
 
 func verify(activity: Dictionary,presentation: Dictionary) -> bool:
 	if not Plan.coverage_driven(activity,presentation) or Plan.advance_coverage(activity,presentation):return false

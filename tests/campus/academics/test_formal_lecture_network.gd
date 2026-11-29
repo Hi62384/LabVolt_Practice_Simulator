@@ -113,6 +113,7 @@ func assessment_for(peer: int) -> Dictionary:
 func run_room_host(peer: int,desk: Vector3) -> bool:
 	var classes: Node=game.lecture_classes
 	var school: Node=game.school
+	if not await until(func():return classes._inside(peer,ROOM) and classes._position(peer).distance_to(desk)<.7,"client arrives at the room sign-in desk"):return false
 	game.player.global_position=desk
 	classes._send("start",ROOM,{"kind":"lecture","course_id":"ETY155","week":1,"difficulty":0})
 	if not classes.classes.has(ROOM):
@@ -121,10 +122,13 @@ func run_room_host(peer: int,desk: Vector3) -> bool:
 	var activity: Dictionary=classes.classes[ROOM]
 	var identity: String=school.identities[peer]
 	if not await until(func():return activity.students.has(identity),"client signs room attendance"):return false
+	print("ROOM_LECTURE_ATTENDANCE_ACCEPTED")
 	activity.deadline=classes._now()
 	if not await until(func():return int(activity.get("lecture_segment",0))>=1,"room lecture advances"):return false
+	print("ROOM_LECTURE_FIRST_SEGMENT_COMPLETE")
 	deadline=Time.get_ticks_msec()+600000
 	if not await until(func():return activity.phase=="assignment","room assessment starts"):return false
+	print("ROOM_LECTURE_ASSESSMENT_STARTED")
 	var student: Dictionary=activity.students[identity]
 	if activity.get("lecture_curriculum","")!="generated" or int(student.paper)<=0 or absf(float(activity.deadline)-classes._now()-1200.)>5.:
 		fail("Room lecture did not use its generated curriculum and deliver a twenty-minute assessment.")
@@ -133,7 +137,10 @@ func run_room_host(peer: int,desk: Vector3) -> bool:
 	if not await until(func():return str(paper.answers.get("0",""))=="1","room client answer accepted"):return false
 	school._mark(paper,false)
 	classes.paper_submitted(paper)
-	return not paper.mark.is_empty()
+	if paper.mark.is_empty():
+		fail("Room assessment did not produce a grade.")
+		return false
+	return true
 
 func run_room_client(desk: Vector3) -> bool:
 	var classes: Node=game.lecture_classes
@@ -143,7 +150,16 @@ func run_room_client(desk: Vector3) -> bool:
 		game.session.send_pose({"position":desk})
 		return classes.public_classes.get(ROOM,{}).get("phase","")=="arrival"
 	,"room class announced"):return false
-	classes._send("sign",ROOM,{})
+	var sign_deadline:=Time.get_ticks_msec()+15000
+	while Time.get_ticks_msec()<sign_deadline and not classes.public_classes.get(ROOM,{}).get("signed",false):
+		game.player.global_position=desk
+		game.session.send_pose({"position":desk})
+		await create_timer(.4).timeout
+		classes._send("sign",ROOM,{})
+		await create_timer(.6).timeout
+	if not classes.public_classes.get(ROOM,{}).get("signed",false):
+		fail("Host did not confirm room attendance.")
+		return false
 	if not await until(func():return int(classes.public_classes.get(ROOM,{}).get("stage",{}).get("index",-1))>=1,"client receives room lecture segment"):return false
 	deadline=Time.get_ticks_msec()+600000
 	var class_id: String=classes.public_classes[ROOM].id
@@ -206,6 +222,13 @@ func until(check: Callable,label: String) -> bool:
 
 func fail(label: String) -> void:
 	var school: Node=game.school
+	if "room" in OS.get_cmdline_user_args():
+		var room: Dictionary=game.lecture_classes.public_classes.get(ROOM,{})
+		var room_stage: Dictionary=room.get("stage",{})
+		push_error("ROOM_LECTURE_NETWORK: %s (phase %s, segment %d/%d, status %s)"%[
+			label,str(room.get("phase","not started")),int(room_stage.get("index",-1))+1,int(room_stage.get("count",0)),str(room.get("ai_status",""))])
+		quit(1)
+		return
 	var stage: Dictionary=school.teaching_stage()
 	push_error("FORMAL_LECTURE_NETWORK: %s (phase %s, segment %d/%d, status %s)"%[
 		label,school.phase,int(stage.get("index",-1))+1,int(stage.get("count",0)),

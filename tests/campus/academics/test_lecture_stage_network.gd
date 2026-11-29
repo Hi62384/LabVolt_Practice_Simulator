@@ -128,8 +128,31 @@ func run() -> void:
 	if not verify_break(host,activity):
 		fail("Stanley’s break did not pause and resume the lecture exactly once.")
 		return
+	if "benchmark" in OS.get_cmdline_user_args():benchmark_formal_snapshots(host.school)
 	print("LECTURE_STAGE_NETWORK PASS")
 	quit()
+
+func benchmark_formal_snapshots(school: Node) -> void:
+	var assignment: Dictionary=school.course_bridge.generate("ETY155",1,"lecture",2,1214)
+	school.project=assignment
+	school.presentation=Plan.build(school.course_bridge.lesson_for_assignment(assignment,420.),{},1214)
+	school.activity.erase("assessment_status")
+	for coverage_driven in [false,true]:
+		school.activity.ai_teaching=coverage_driven
+		var samples: Array[int]=[]
+		var total_bytes:=0
+		for sample in 21:
+			var start:=Time.get_ticks_usec()
+			var bytes:=0
+			for repeat in 32:
+				for recipient in [2,3,4,5]:
+					bytes+=var_to_bytes(school._public_state(recipient)).size()
+			if sample>0:
+				samples.append(Time.get_ticks_usec()-start)
+				total_bytes+=bytes
+		samples.sort()
+		print("LECTURE_SNAPSHOT_BENCHMARK coverage=%s median_us=%.2f bytes_per_peer=%.1f"%[
+			str(coverage_driven),float(samples[10])/128.,float(total_bytes)/(128.*samples.size())])
 
 func verify_break(host: GameFixture, prior_activity: Dictionary) -> bool:
 	var events:=Events.new()

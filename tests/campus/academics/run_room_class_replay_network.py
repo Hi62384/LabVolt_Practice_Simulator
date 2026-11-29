@@ -87,6 +87,8 @@ def main():
                         return 1
             deadline = time.monotonic() + (720 if formal and not assessment_only else 150)
             while time.monotonic() < deadline and any(p.poll() is None for _, p in processes):
+                if any(p.poll() not in (None, 0) for _, p in processes):
+                    break
                 time.sleep(.2)
             ok = True
             for role, proc in processes:
