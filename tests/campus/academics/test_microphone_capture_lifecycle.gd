@@ -46,18 +46,34 @@ func run() -> void:
  mic.configure(preferences)
  assert(mic.player==device and int(mic.diagnostic.frames_received)==before,"Sensitivity changes must not restart a valid recording")
  mic.drain_pending()
- mic.subscribe("manual_test",false)
- assert(not mic.is_active())
- # Settings closes the final consumer; the next PTT press must reopen the
- # actual microphone rather than retain the stopped test playback stream.
+ # Settings actually received PCM while its meter was subscribed. Ending all
+ # settings/recording consumers must leave the capture stream initialized,
+ # without requiring gameplay to subscribe before the test closes.
+ assert(mic.consumers.has("settings_handoff"),"Real settings frames must arm the device handoff")
  var prior_epoch:=int(mic.capture_epoch)
+ mic.subscribe("manual_test",false)
+ assert(mic.player==device and mic.is_active() and int(mic.capture_epoch)==prior_epoch)
+ assert(not mic._has_recording_consumer(),"The handoff may not authorize PCM packets")
+ var count_before:=packets
+ var idle_frames:=PackedVector2Array();idle_frames.resize(1920)
+ for i in idle_frames.size():
+  idle_frames[i]=Vector2(.06,.06)
+ generator.push_buffer(idle_frames)
+ await create_timer(.05).timeout
+ assert(mic.pending.is_empty() and packets==count_before,"Idle device must discard PCM without transmitting it")
+ # Gameplay claims the ready lease before releasing the settings handoff.
+ mic.subscribe("device_ready",true)
+ mic.subscribe("settings_handoff",false)
+ assert(mic.player==device and mic.is_active() and int(mic.capture_epoch)==prior_epoch)
  mic.configure({"microphone_device":"Default","microphone_mode":"push_to_talk","microphone_muted":false})
  mic.subscribe("human_voice",true)
- assert(mic.player.stream is AudioStreamMicrophone and int(mic.capture_epoch)>prior_epoch,"Gameplay PTT recreates the device-backed stream after the settings test")
+ assert(mic.player==device and int(mic.capture_epoch)==prior_epoch,"Settings-to-gameplay PTT must reuse the active device")
  mic.subscribe("npc_conversation",true)
  mic.subscribe("human_voice",false)
  assert(mic.consumers.has("npc_conversation"),"Human PTT release cannot remove the NPC recording consumer")
  mic.subscribe("npc_conversation",false)
+ assert(mic.is_active(),"Idle ready lease must keep the device initialized")
+ mic.subscribe("device_ready",false)
  assert(not mic.is_active())
  # One brief onset must emit a final discard; otherwise an NPC stays paused.
  var vad=Activity.new();var packet:=PackedByteArray();packet.resize(640)

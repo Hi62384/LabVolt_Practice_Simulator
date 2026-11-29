@@ -52,6 +52,14 @@ func _process(delta: float) -> void:
  var prefs: Dictionary=game.client_preferences.values if game.get("client_preferences")!=null else {}
  var mode:=str(prefs.get("microphone_mode","push_to_talk"))
  var permitted: bool=game.front.in_game and get_window().has_focus() and (game.player.enabled or on_call) and not game.player.chat_typing and not (focus is LineEdit or focus is TextEdit) and not game.front.screen.visible and (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or on_call)
+ # Device lifetime is independent of the held key. Idle PCM is discarded;
+ # only live recording/test consumers authorize packet delivery.
+ var ready: bool=game.front.in_game and not bool(prefs.get("microphone_muted",false)) and mode!="muted"
+ if ready!=microphone.consumers.has("device_ready"):microphone.subscribe("device_ready",ready)
+ if ready and microphone.consumers.has("settings_handoff"):
+  # Claim the verified settings stream before releasing its transitional
+  # lease. Never close/reopen the physical device between these two screens.
+  microphone.subscribe("settings_handoff",false)
  var active: bool=permitted and not bool(prefs.get("microphone_muted",false)) and mode!="muted" and (mode=="voice_activation" or (mode=="push_to_talk" and game.player.down("voice")))
  if active!=talking:
   if talking and not active and permitted and mode=="push_to_talk" and not bool(prefs.get("microphone_muted",false)):
@@ -99,8 +107,11 @@ func _update_mic_meter(delta: float,prefs: Dictionary) -> void:
  if talking:
   badge.tooltip_text=str(microphone.diagnostic.get("reason",""))
   if microphone.is_starting() or (microphone.is_active() and int(microphone.diagnostic.get("first_frame_ms",-1))<0 and microphone.diagnostic.get("stage","")!="no_frames"):badge.text="MIC · CONNECTING"
-  elif not microphone.is_active():badge.text="MIC · UNAVAILABLE"
-  elif not fresh or level<=0.:badge.text="MIC · NO SIGNAL"
+  elif not microphone.is_active():
+   var stage:=str(microphone.diagnostic.get("stage",""))
+   badge.text="MIC · INPUT DISABLED" if not bool(ProjectSettings.get_setting("audio/driver/enable_input",false)) else "MIC · DEVICE MISSING" if microphone.device_missing else "MIC · RECONNECTING" if stage=="retrying" else "MIC · CAPTURE FAILED"
+  elif microphone.diagnostic.get("stage","")=="no_frames":badge.text="MIC · NO INPUT FRAMES"
+  elif not fresh or level<=0.:badge.text="MIC · SILENT INPUT"
   elif not bool(prefs.get("teacher_automatic_conversation",false)):badge.text="MIC · NPC OFF"
   else:badge.text="MIC"
 
@@ -240,7 +251,10 @@ func _stop() -> void:
  var peer:=multiplayer.multiplayer_peer
  if peer!=null and peer.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED and multiplayer.is_server():
   teacher_sound.forget(multiplayer.get_unique_id())
- if is_instance_valid(microphone):microphone.subscribe("human_voice",false)
+ if is_instance_valid(microphone):
+  microphone.subscribe("human_voice",false)
+  microphone.subscribe("device_ready",false)
+  microphone.subscribe("settings_handoff",false)
  if is_instance_valid(badge):badge.get_parent().hide()
 func _clear_call_players() -> void:
  for player in call_players.values():

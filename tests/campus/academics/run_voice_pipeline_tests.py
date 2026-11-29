@@ -40,6 +40,11 @@ CASES = (
     "test_voice_audio_dsp",
     "test_student_voice_turns",
     "test_voice_lecture_deadline",
+    "test_subtitle_stability",
+    "test_withdrawal_recovery",
+    "test_character_stream_progress",
+    "test_ambient_manual_conversation",
+    "test_unattended_lecture_lifecycle",
     "test_voice_route_lifecycle",
 )
 

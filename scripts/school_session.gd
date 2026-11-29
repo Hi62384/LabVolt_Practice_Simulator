@@ -1309,7 +1309,10 @@ func _process(delta: float) -> void:
 			broadcast()
 			checkpoint()
 	if not game.front.in_game:return
-	if not is_instance_valid(game.faculty) or game.faculty.formal_lesson_ready():advance(delta)
+	if is_instance_valid(game.get("lecture_classes")):game.lecture_classes.update_unattended()
+	var class_room:=str(activity.get("room",{}).get("id",""))
+	if not (mode=="Class" and phase=="lesson" and is_instance_valid(game.get("lecture_classes")) and game.lecture_classes.lecture_paused(class_room)):
+		if not is_instance_valid(game.faculty) or game.faculty.formal_lesson_ready():advance(delta)
 	if phase=="lesson" and str(activity.get("course_id","")).begins_with("MTH"):
 		var stage_key: String=assessment_id+":"+str(teaching_stage().get("index",0))
 		if stage_key!=released_teaching_stage:released_teaching_stage=stage_key;broadcast()
@@ -1426,6 +1429,23 @@ func configure_campus(registry: Object=null,provider: Object=null,equipment: Obj
 	room_bridge=preload("res://scripts/campus/academics/room_bridge.gd").new(registry)
 	course_bridge=preload("res://scripts/campus/academics/course_bridge.gd").new(provider)
 	if equipment!=null:equipment_adapter=equipment
+
+func end_unattended_lecture(expected_id: String) -> void:
+	if not multiplayer.is_server() or mode!="Class" or phase!="lesson" or assessment_id!=expected_id:return
+	# Use the established host-exit settlement policy (host absence is a
+	# recorded unsuccessful attendance, guest pending work is withdrawn).
+	# This never assigns a passing grade or marks an unissued paper complete.
+	if PendingAssessment.end_host_session(archive,_persist_archive,assessment_id)!=OK:
+		push_warning("Unattended class records will be reconciled when the host next starts.")
+	else:_deliver_host_departure_grade()
+	class_start.cancel()
+	phase="complete"
+	remaining=0.
+	assessment_deadline=0.
+	formal_assessment_plan.clear()
+	activity_completed.emit()
+	broadcast()
+	checkpoint()
 
 func formal_active() -> bool:
 	return mode=="Class" and phase in ["travel","lesson","assignment"]

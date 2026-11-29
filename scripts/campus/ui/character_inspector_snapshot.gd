@@ -41,7 +41,11 @@ static func for_peer(faculty: Node, peer: int, room: String, student: String, cl
 	if not can_inspect_private(faculty):
 		return {}
 	var game: Node = faculty.game
-	if not game.session.roster.has(peer) or not game.lecture_classes._inside(peer, room):
+	if not game.session.roster.has(peer):
+		return {}
+	if selected=="ms_lunch":
+		if not student.is_empty() or not class_id.is_empty() or not faculty._ambient_target_current(peer,room):return {}
+	elif not game.lecture_classes._inside(peer,room):
 		return {}
 	# The network request contains no player identity. Resolve it exclusively
 	# from the authenticated session, including on every dynamic refresh.
@@ -50,12 +54,13 @@ static func for_peer(faculty: Node, peer: int, room: String, student: String, cl
 		return {}
 	var activity: Dictionary = faculty._ai_activity(room)
 	if student.is_empty():
-		if str(activity.get("teacher", "")) != selected or (not class_id.is_empty() and str(activity.get("id", "")) != class_id):
-			return {}
-		var origin: Vector3 = faculty._teacher_position(room)
-		var position: Vector3 = game.lecture_classes._position(peer)
-		if not origin.is_finite() or not position.is_finite() or origin.distance_to(position) > 3.8:
-			return {}
+		if selected!="ms_lunch":
+			if str(activity.get("teacher", "")) != selected or (not class_id.is_empty() and str(activity.get("id", "")) != class_id):
+				return {}
+			var origin: Vector3 = faculty._teacher_position(room)
+			var position: Vector3 = game.lecture_classes._position(peer)
+			if not origin.is_finite() or not position.is_finite() or origin.distance_to(position) > 3.8:
+				return {}
 	else:
 		if selected != student or game.lecture_classes.classroom_students.nearby_member(peer, room, class_id, student).is_empty():
 			return {}
@@ -68,7 +73,7 @@ static func _capture_selected(faculty: Node, room: String, student: String, clas
 	var person: Dictionary = {}
 	var private_access := can_inspect_private(faculty)
 	if student.is_empty():
-		var teacher_id := str(activity.get("teacher", ""))
+		var teacher_id := "ms_lunch" if selected=="ms_lunch" and class_id.is_empty() and (not viewer_identity.is_empty() or faculty._ambient_target_current(game.multiplayer.get_unique_id(),room)) else str(activity.get("teacher", ""))
 		if not Roster.has(teacher_id) or (not selected.is_empty() and selected != teacher_id) or (not class_id.is_empty() and str(activity.get("id", "")) != class_id):
 			return {}
 		if private_access:

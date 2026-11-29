@@ -9,6 +9,10 @@ const SOCIAL_EVENTS:=["greeting","insult","apology","compliment","joke","critici
 # Kept as migration aliases. New biographical facts use specific, extensible keys.
 const BIO_TOPICS:=["childhood","early_job","career","training","favorite_activity","personal_record","personal_story"]
 const MAX_CACHED_EVENTS:=1024
+# A relationship can stay strained, but temporary silence always expires.
+const MAX_TEMP_WITHDRAW_SEC:=240
+const MAX_LONG_WITHDRAW_SEC:=600
+const REOPEN_GRACE_SEC:=60
 var moods: Dictionary={}
 var disengagements: Dictionary={}
 # Compatibility for old reset hooks only; no timer or universal boundary exists.
@@ -70,7 +74,7 @@ func observe(person: Dictionary,relationship: Dictionary,question: String,now: i
 	var strength:=clampf(float(semantics.get("strength",semantics.get("severity",1.))),0.,1.)
 	semantics.strength=strength
 	if not semantics.has("summary"):semantics.summary=str(semantics.get("meaning",question))
-	var previous: Dictionary=disengagements.get(pair,{})
+	var previous: Dictionary=refresh_withdrawal(person,listener,question)
 	var hostile:=event in ["insult","hostile_criticism","provocation","inappropriate","manipulation","sarcastic_compliment"] or (event=="sarcasm" and str(semantics.get("tone",""))=="hostile")
 	var repeated:=int(previous.get("hostile_count",0))+(1 if hostile else 0)
 	var signal_name:=""
@@ -119,7 +123,7 @@ func observe(person: Dictionary,relationship: Dictionary,question: String,now: i
 	var recovery:=float(state.get("anger",0.))<.25 and float(state.get("irritation",0.))<.3
 	# Temporary withdrawal is recoverable without erasing resentment.
 	var calm_attempts:=0 if hostile else int(previous.get("calm_attempts",0))+1
-	var temporary_reopened:=false
+	var temporary_reopened:=not hostile and int(previous.get("reopened_until",0))>=int(Time.get_unix_time_from_system())
 	if old_mode in ["await_apology","avoid","withdraw","return_to_work"] and not important:
 		var reengage:=false
 		if sincere_apology and not hostile:reengage=true
@@ -134,9 +138,9 @@ func observe(person: Dictionary,relationship: Dictionary,question: String,now: i
 			temporary_reopened=true
 			reaction.strategy="acknowledge_cautiously" if sincere_apology else "respond_naturally"
 			reaction.reason="The character resumes conversation without erasing the incident or requiring forgiveness."
-	# Permanent disengagement belongs to this relationship. A topic change,
-	# apology, elapsed time or restart does not clear it. Official communication
-	# is an exception for this turn, never an erasure of the social decision.
+	# Long conflict can still create a distinct relationship boundary, but
+	# it is never a permanent conversational deadlock. The timer and subsequent
+	# nonhostile contact allow an acknowledgment without forgiving the incident.
 	var compulsory := bool(semantics.get("official_communication",false)) or event=="hazard"
 	var proposed: Dictionary = semantics.get("behavior",{})
 	var mode := str(proposed.get("mode",""))
@@ -151,19 +155,28 @@ func observe(person: Dictionary,relationship: Dictionary,question: String,now: i
 		reaction.reason="A persistent relationship decision to stop optional conversation remains in force."
 	elif mode=="permanent_silence" and not compulsory:
 		var social: Dictionary = relationship.get("dimensions",{})
-		var grounded := hostile and (repeated>=3 or float(social.get("resentment",0.0))>=.65)
+		var grounded := hostile and repeated>=5 and float(social.get("resentment",0.0))>=.55
 		if grounded and float(traits.get("grudges",.5))>=.55:
 			reaction.disengagement="permanent";reaction.closed=true;reaction.quiet=true
 			reaction.strategy="ignore";reaction.pose="turn_away"
 			reaction.reason=str(proposed.get("intention","End optional conversation after persistent conflict.")).left(300)
 	elif mode in ["silence","disengage"] and not compulsory and not temporary_reopened:
+		# Intentional silence is allowed this turn; neutral chatbot metadata
+		# must not create a persistent withdrawal from an ordinary question.
 		reaction.quiet=true;reaction.strategy="ignore";reaction.pose="turn_away"
-		if mode=="disengage":reaction.disengagement="withdraw";reaction.closed=true
+		if mode=="disengage" and hostile:
+			reaction.disengagement="withdraw";reaction.closed=true
+	if temporary_reopened and not hostile and not compulsory:
+		reaction.closed=false;reaction.quiet=false;reaction.disengagement=""
+		reaction.strategy="acknowledge_cautiously"
 	if important and old_mode!="permanent" or compulsory:
 		reaction.closed=false;reaction.quiet=false;reaction.disengagement=""
 		if event=="hazard":reaction.strategy="intervene";reaction.goal="protect_safety"
 	var already_silent:=bool(previous.get("quiet",false)) and str(previous.get("strategy",""))==str(reaction.get("strategy",""))
 	if already_silent and bool(reaction.get("closed",false)):reaction.quiet=true
+	# Actual words in the joint response are not invalidated by optional
+	# behavior metadata. A spoken refusal may retain its social boundary.
+	if semantics.get("spoken_reply",false):reaction.quiet=false
 	reaction.repetition=repeated
 	reaction.turns=int(previous.get("turns",0))+1
 	var line:=_fallback(person,event,reaction,question)
@@ -180,9 +193,17 @@ func observe(person: Dictionary,relationship: Dictionary,question: String,now: i
 	result.turns=int(previous.get("turns",0))+1
 	result.reopen_requested=reconsider
 	result.temporary_reopened=temporary_reopened
-	disengagements[pair]={"strategy":result.get("strategy","respond"),"disengagement":"permanent" if old_mode=="permanent" else result.get("disengagement",""),"quiet":result.quiet,"hostile_count":repeated,"calm_attempts":calm_attempts if not str(previous.get("disengagement","")).is_empty() and not str(result.get("disengagement","")).is_empty() else 0,"turns":result.turns,"event":event,"event_id":event_id,"decision_committed":false}
-	if old_mode=="permanent":disengagements[pair].since=int(previous.get("since",0))
-	elif result.get("disengagement","")=="permanent":disengagements[pair].since=int(Time.get_unix_time_from_system())
+	# Reconsideration commits only after delivery. Compulsory communication
+	# does not erase an unrelated long-term social boundary.
+	var preserve_boundary:=not old_mode.is_empty() and (reconsider or compulsory)
+	var next_mode: String=old_mode if preserve_boundary else str(result.get("disengagement",""))
+	var now_unix:=int(Time.get_unix_time_from_system())
+	var retaining:=not next_mode.is_empty() and next_mode==old_mode
+	var since:=int(previous.get("since",now_unix)) if retaining else now_unix
+	var grace:=int(previous.get("reopened_until",0))
+	if temporary_reopened and not old_mode.is_empty() and next_mode.is_empty():grace=now_unix+REOPEN_GRACE_SEC
+	if hostile:grace=0
+	disengagements[pair]={"strategy":previous.get("strategy","ignore") if preserve_boundary else result.get("strategy","respond"),"disengagement":next_mode,"quiet":bool(previous.get("quiet",true)) if preserve_boundary else result.quiet,"hostile_count":repeated,"calm_attempts":calm_attempts if not next_mode.is_empty() else 0,"turns":result.turns,"event":event,"event_id":event_id,"decision_committed":false,"since":since if not next_mode.is_empty() else 0,"reason":str(previous.get("reason",semantics.get("meaning",question))) if retaining or next_mode.is_empty() else str(semantics.get("meaning",question)).left(240),"severity":float(previous.get("severity",strength)) if retaining or next_mode.is_empty() else strength,"emotional_intensity":float(state.get("anger",0.)),"reopened_until":grace,"subsequent_interactions":int(previous.get("subsequent_interactions",0))+1,"willing_to_resume":next_mode.is_empty()}
 	if not event_id.is_empty():
 		if _event_cache.size()>=MAX_CACHED_EVENTS:_event_cache.erase(_event_cache.keys()[0])
 		_event_cache[receipt]=result.duplicate(true)
@@ -191,6 +212,41 @@ func observe(person: Dictionary,relationship: Dictionary,question: String,now: i
 
 static func _fallback(_person: Dictionary,_event: String,_reaction: Dictionary,_question: String="") -> String:
 	return ""
+
+func refresh_withdrawal(person: Dictionary,listener: String,question: String,now_unix: int=-1) -> Dictionary:
+	var pair:=str(person.id)+":"+listener
+	var previous: Dictionary=disengagements.get(pair,{})
+	if previous.is_empty():return {}
+	var mode:=str(previous.get("disengagement",""))
+	if mode.is_empty():return previous.duplicate(true)
+	var now:=int(Time.get_unix_time_from_system()) if now_unix<0 else now_unix
+	var since:=int(previous.get("since",0))
+	# Old saves did not timestamp temporary withdrawal; treat it as expired,
+	# rather than silently preserving a model-created refusal forever.
+	var age:=MAX_LONG_WITHDRAW_SEC+1 if since<=0 else maxi(0,now-since)
+	var manner:=intent(question)
+	var apology:=manner=="apology"
+	var neutral:=manner in ["chat","greeting","compliment","help","help_request","study","collaboration"]
+	var forgiveness:=float(person.get("traits",{}).get("forgiveness",.4))
+	var attempts:=int(previous.get("calm_attempts",0))
+	var limit:=clampi(roundi(90.+float(person.get("traits",{}).get("grudges",.5))*120.-forgiveness*70.),60,MAX_TEMP_WITHDRAW_SEC)
+	var reopen:=false
+	if mode=="permanent":
+		# Distinct serious conflicts can warrant a longer cooling-off period,
+		# never indefinite silence or an academic-activity requirement.
+		reopen=age>=MAX_LONG_WITHDRAW_SEC or (apology and attempts>=2 and age>=60)
+	else:
+		reopen=age>=limit or apology or (neutral and attempts>=2)
+	if reopen:
+		previous.disengagement=""
+		previous.quiet=false
+		previous.strategy="acknowledge_cautiously"
+		previous.reopened_until=now+REOPEN_GRACE_SEC
+		previous.recovered_reason="cooldown_elapsed" if age>=limit else "constructive_contact"
+		previous.willing_to_resume=true
+		previous.calm_attempts=0
+		disengagements[pair]=previous
+	return previous.duplicate(true)
 
 func disengagement(person_id: String, listener: String) -> Dictionary:
 	return disengagements.get(person_id+":"+listener,{}).duplicate(true)
@@ -215,12 +271,15 @@ func commit_delivery(person: Dictionary,listener: String,turn: Dictionary,spoken
 	var pair:=str(person.id)+":"+listener
 	var current: Dictionary=disengagements.get(pair,{})
 	if current.is_empty() or str(current.get("event_id",""))!=str(turn.get("event_id","")) or current.get("decision_committed",false):return
-	if spoken and turn.get("reopen_requested",false):
+	if spoken and (turn.get("reopen_requested",false) or turn.get("temporary_reopened",false)):
 		current.disengagement="";current.quiet=false;current.erase("since")
-		current.strategy="reconsider_relationship"
-	elif str(turn.get("pending_silence","")) in ["silence","disengage"]:
+		current.strategy="acknowledge_cautiously";current.willing_to_resume=true
+		current.reopened_until=int(Time.get_unix_time_from_system())+REOPEN_GRACE_SEC
+	elif str(turn.get("pending_silence","")) in ["silence","disengage"] and not turn.get("temporary_reopened",false):
 		current.quiet=true;current.strategy="ignore"
-		if turn.pending_silence=="disengage" and current.get("disengagement","")!="permanent":current.disengagement="withdraw"
+		if turn.pending_silence=="disengage" and str(turn.get("event","")) in ["insult","hostile_criticism","provocation","manipulation"] and current.get("disengagement","")!="permanent":
+			current.disengagement="withdraw";current.willing_to_resume=false
+			if int(current.get("since",0))<=0:current.since=int(Time.get_unix_time_from_system())
 	current.decision_committed=true
 
 static func intent(question: String) -> String:
@@ -317,5 +376,11 @@ func import_state(snapshot: Dictionary,now: int=-1) -> bool:
 	for pair in snapshot.disengagements:
 		var value: Variant=snapshot.disengagements[pair]
 		if not pair is String or pair.length()>128 or not value is Dictionary:return false
-		disengagements[pair]=value.duplicate(true)
+		var migrated: Dictionary=value.duplicate(true)
+		if not str(migrated.get("disengagement","")).is_empty() and int(migrated.get("since",0))<=0:
+			# No legitimate incident chronology survived in older records.
+			# Preserve the memory but expire the conversation lock immediately.
+			migrated.since=unix-MAX_LONG_WITHDRAW_SEC-1
+			migrated.legacy_repaired=true
+		disengagements[pair]=migrated
 	return true

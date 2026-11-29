@@ -100,6 +100,9 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 	sequence += 1
 	var event_id := "%s:%d" % [session_id, sequence]
 	var prepared := {"person": person, "identity": identity, "activity": activity.duplicate(true), "question": question, "safe_question": question, "event_id": event_id, "extra": extra.duplicate(true), "source": "technical_unavailable", "fallback_reason": "", "interpretation_source": "local", "started": Time.get_ticks_msec(), "host_profile": brain.host_profile(),"measurements":[],"request_attempts":0,"request_count":0}
+	# Recover expired/constructively reopened boundaries BEFORE generating the
+	# single provider response; never prompt it with a stale "ignore" state.
+	mind.refresh_withdrawal(person,identity,question)
 	var initial_context := context(person, identity, activity, question, extra)
 	prepared.context=initial_context
 	prepared.initial_domain=Knowledge.domain_of(question.to_lower())
@@ -111,13 +114,6 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 	var boundary: Dictionary = mind.disengagement(str(person.id),identity)
 	var reconsideration: Array=mind.reconsideration_evidence(person,identity,brain.relationship(str(person.id),identity))
 	if not reconsideration.is_empty():initial_context.reconsideration_evidence=reconsideration
-	if boundary.get("disengagement","")=="permanent" and reconsideration.is_empty() and not extra.get("official_communication",false):
-		interpretation.meaning="The speaker attempted optional conversation with a person who has permanently disengaged."
-		interpretation.phase=str(activity.get("phase",""))
-		var relation: Dictionary=brain.relationship_at(str(person.id),identity,int(Time.get_unix_time_from_system()))
-		prepared.turn=mind.observe(person,relation,question,Time.get_ticks_msec(),identity,str(interpretation.event),event_id,interpretation)
-		prepared.turn.relationship=relation
-		return _complete_preparation(prepared,false)
 	if extra.get("existing_turn") is Dictionary and not str(extra.get("existing_event_id","")).is_empty():
 		prepared.turn=extra.existing_turn.duplicate(true)
 		prepared.event_id=str(extra.existing_event_id)
@@ -133,6 +129,10 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 	elif extra.get("initiate", false) and question.is_empty():
 		interpretation = {"event": "chat", "tone": "neutral", "severity": 0.0, "meaning": "The character chooses to initiate an interaction.", "domain": "conversation", "difficulty": 0.0, "assessment_request": "social", "requested_action": "", "memories": []}
 		prepared.interpretation_source = "host_initiation"
+	elif boundary.get("disengagement","")=="permanent" and reconsideration.is_empty() and activity.get("phase","")=="freeplay" and not extra.get("official_communication",false) and str(interpretation.get("event",""))!="hazard":
+		# A grounded boundary can save a provider call only during its live cooldown.
+		# refresh_withdrawal above always gets the first chance to reopen the turn.
+		prepared.interpretation_source="host_relationship_boundary"
 	elif online:
 		if activity.get("phase","")=="assignment":
 			# Assessed work keeps its separate classification boundary. Only the
@@ -149,6 +149,8 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 			var wants_visual: bool = bool(extra.get("wants_visual",false)) and activity.get("phase","")=="lesson"
 			var rules := Mind.instructions(person,str(initial_context.emotional_state.emotion),str(activity.get("phase",""))) + Mind.dialogue_rules() + JOINT_RULES
 			if wants_visual:rules += Visuals.instructions()
+			if boundary.get("disengagement","")=="" and int(boundary.get("reopened_until",0))>=int(Time.get_unix_time_from_system()):
+				rules+=" The host has ended a previous conversational withdrawal. Acknowledge ordinary or constructive new messages aloud in your own manner; you may still be angry or refuse help. Do not repeat an expired silence decision."
 			var response: Dictionary = await _respond_turn(client,rules,initial_context,prepared,question,wants_visual,"character_turn")
 			_measure(prepared,response,"character_turn")
 			if not _current(prepared): return _cancel(prepared)
@@ -164,6 +166,7 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 					interpretation=decoded;prepared.interpretation_source="ai"
 				prepared.draft_response=response
 				if draft.get("behavior") is Dictionary:interpretation.behavior=draft.behavior
+				interpretation.spoken_reply=not str(draft.get("speech","")).strip_edges().is_empty()
 	else:
 		prepared.fallback_reason = "service_unavailable"
 	# Check after every await and before any emotional or relationship mutation.
@@ -202,6 +205,7 @@ func _complete_preparation(prepared: Dictionary,online: bool) -> Dictionary:
 	prepared.context.decision = turn.decision
 	prepared.context.knowledge_restrictions = knowledge
 	prepared.context.emotional_state = mind.context(person, Time.get_ticks_msec())
+	prepared.context.conversation_willingness=mind.disengagement(str(person.id),identity)
 	if str(activity.get("phase", "")) == "assignment":
 		# Assessment dialogue never receives the current test or copied problem. The
 		# interpreted social intention remains, so nervous/friendly/hostile responses differ.
@@ -270,7 +274,7 @@ func generate(client: Node, prepared: Dictionary) -> Dictionary:
 		return result
 	var details:=Mind.decode_dialogue(str(response.get("text","")))
 	var silent_mode:=str(details.get("behavior",{}).get("mode",""))
-	if str(details.get("speech","invalid")).is_empty() and silent_mode in ["silence","disengage"] and not extra.get("official_communication",false) and turn.get("event","")!="hazard":
+	if str(details.get("speech","invalid")).is_empty() and silent_mode in ["silence","disengage"] and not turn.get("temporary_reopened",false) and not extra.get("official_communication",false) and turn.get("event","")!="hazard":
 		turn.pending_silence=silent_mode;turn.quiet=true;turn.strategy="ignore"
 		turn.details={"speech":"","memories":turn.interpretation.get("memories",[])}
 		result.source="intentional_silence";result.silent=true;result.fallback_reason=""
@@ -388,8 +392,19 @@ static func _biography_proposals(details: Dictionary) -> Array:
 # surrogate pair stays buffered until complete. Never show JSON metadata.
 static func speech_progress(raw: String) -> Dictionary:
 	var tail:=raw.strip_edges(true,false)
-	if not tail.begins_with("{"):return {}
-	tail=tail.substr(1).strip_edges(true,false)
+	if tail.is_empty() or tail in ["`","``"]:return {}
+	# Never preview a structured-response fence or its metadata.
+	if tail.begins_with("```"):
+		var header_end:=tail.find("\n")
+		if header_end<0:return {}
+		tail=tail.substr(header_end+1).strip_edges(true,false)
+		if tail.is_empty() or not tail.begins_with("{"):return {}
+	# Plain provider text is also an accepted response; it has no JSON
+	# metadata that can accidentally become on-screen speech.
+	if not tail.begins_with("{"):return {"text":tail,"complete":false,"plain":true}
+	var field:=_speech_field_start(tail)
+	if field<0:return {}
+	tail=tail.substr(field).strip_edges(true,false)
 	if not tail.begins_with("\"speech\""):return {}
 	tail=tail.substr(8).strip_edges(true,false)
 	if not tail.begins_with(":"):return {}
@@ -430,6 +445,36 @@ static func speech_progress(raw: String) -> Dictionary:
 	if parser.parse(encoded)!=OK or not parser.data is String:return {}
 	return {"text":parser.data,"complete":complete_field}
 
+static func _speech_field_start(raw: String) -> int:
+	# Find a speech key only at the outer object level. Other JSON strings,
+	# including interpretation, delivery and nested metadata, never display.
+	var depth:=0
+	var quoted:=false
+	var escaped:=false
+	var start:=-1
+	for index in raw.length():
+		var ch:=raw[index]
+		if quoted:
+			if escaped:escaped=false;continue
+			if ch=="\\":escaped=true;continue
+			if ch=="\"":
+				quoted=false
+				if depth!=1 or start<0:continue
+				var candidate:=raw.substr(start,index-start+1)
+				if candidate!="\"speech\"":continue
+				var next:=index+1
+				while next<raw.length() and raw[next] in [" ","\t","\r","\n"]:next+=1
+				if next>=raw.length() or raw[next]!=":":continue
+				next+=1
+				while next<raw.length() and raw[next] in [" ","\t","\r","\n"]:next+=1
+				if next<raw.length() and raw[next]=="\"":return start
+			continue
+		if ch=="\"":
+			quoted=true;start=index
+		elif ch in ["{","["]:depth+=1
+		elif ch in ["}","]"]:depth=maxi(0,depth-1)
+	return -1
+
 static func leading_speech(raw: String) -> Variant:
 	var progress:=speech_progress(raw)
 	return progress.get("text") if progress.get("complete",false) else null
@@ -451,7 +496,27 @@ func _provider_context(data: Dictionary,prepared: Dictionary={},purpose: String=
 func _request_metadata(prepared: Dictionary,purpose: String) -> Dictionary:
 	var extra: Dictionary=prepared.get("extra",{})
 	var origin:=str(extra.get("request_origin","teaching" if extra.get("official_communication",false) else "background" if extra.get("initiate",false) else "player"))
-	return {"subsystem":"npc_conversation","request_purpose":purpose,"origin":origin,"correlation_id":str(prepared.get("event_id","")),"request_type":"feature","complexity":_request_complexity(prepared,purpose),"_valid":func():return _current(prepared)}
+	var request: Dictionary={"subsystem":"npc_conversation","request_purpose":purpose,"origin":origin,"correlation_id":str(prepared.get("event_id","")),"request_type":"feature","complexity":_request_complexity(prepared,purpose),"_valid":func():return _current(prepared)}
+	var callback: Variant=extra.get("_text_progress")
+	# The existing academic assessment output check must run before any
+	# assessed answer reaches the UI; ordinary conversations remain streamed.
+	if purpose=="character_turn" and prepared.get("activity",{}).get("phase","")!="assignment" and callback is Callable and callback.is_valid():
+		var stream_state: Dictionary={"raw":"","last":""}
+		request._text_progress=func(delta: String):
+			if not _current(prepared):return
+			stream_state.raw=str(stream_state.raw)+delta
+			var progress:=speech_progress(str(stream_state.raw))
+			if progress.is_empty():return
+			var spoken:=str(progress.get("text",""))
+			# A partial UTF-8 or word fragment is not yet audible text. Finish
+			# the word when whitespace arrives or at the completed JSON field.
+			if not progress.get("complete",false):
+				var boundary:=maxi(spoken.rfind(" "),maxi(spoken.rfind("\n"),spoken.rfind("\t")))
+				spoken=spoken.substr(0,boundary+1) if boundary>=0 else ""
+			if spoken!=str(stream_state.last) and not spoken.is_empty():
+				stream_state.last=spoken
+				callback.call(spoken)
+	return request
 
 static func _request_complexity(prepared: Dictionary,purpose: String) -> String:
 	# Never use the conversational fast path for assessed or specialist work,

@@ -65,6 +65,7 @@ func run() -> void:
 	check(interaction.record(result) and brain.recall(person.id,"player-one").size()==1,"retried recording is idempotent")
 	check(interaction.diagnostics[-1].usage.input==1234 and interaction.diagnostics[-1].usage.output==177,"telemetry retains provider-reported fixture counts exactly")
 	check(interaction.diagnostics[-1].request_count==1,"request count includes only the actual generation")
+	var quiet_calls:=client.model_calls
 	var quiet:=utterance("")
 	quiet.behavior={"mode":"disengage","intention":"Continue working without speaking."}
 	quiet.nonverbal=["turn_away"]
@@ -73,7 +74,8 @@ func run() -> void:
 	result=await interaction.generate(client,prepared)
 	check(result.source=="intentional_silence" and result.silent and result.line.is_empty() and result.nonverbal==["turn_away"],"an initiated turn can choose a separate nonverbal action without fabricated speech")
 	interaction.record(result)
-	check(mind.disengagement(person.id,"quiet-player").disengagement=="withdraw","a generated silent decision commits without a second emotional appraisal")
+	var quiet_state:=mind.disengagement(person.id,"quiet-player")
+	check(quiet_state.quiet and quiet_state.disengagement.is_empty() and quiet_state.decision_committed and int(quiet_state.turns)==1 and client.model_calls==quiet_calls+1,"neutral intentional silence is recorded once without creating a persistent withdrawal or making extra provider calls")
 	var pending:=mind.observe(person,brain.relationship(person.id,"delayed-player"),"Hello",Time.get_ticks_msec(),"delayed-player","chat","delayed-perception")
 	brain.remember_event(person,"delayed-player",pending,"Hello","",int(Time.get_unix_time_from_system()),"delayed-perception")
 	check(brain.complete_event(person,"delayed-player","delayed-perception",""),"a heard event may complete with intentional silence")
@@ -132,9 +134,10 @@ func run() -> void:
 	check(stored["food.favorite"].history.size()==1 and stored["food.favorite"].history[0].value=="noodles","old preferences remain in chronological history")
 	check(Knowledge.assess(person,activity,"What's your training history?",{"question_kind":"biography","domain":"fitness"}).allowed,"own biography is independent of specialist knowledge gates")
 	var hostile:=Profiles.teacher("brian")
-	for index in 3:
+	for index in 5:
 		var interpreted:={"event":"insult","tone":"hostile","severity":.9,"behavior":{"mode":"permanent_silence","intention":"End this repeatedly hostile relationship"}}
-		mind.observe(hostile,{},"You are useless.",Time.get_ticks_msec(),"hostile-player","insult","hostility-"+str(index),interpreted)
+		mind.observe(hostile,{"dimensions":{"resentment":.8}},"You are useless.",Time.get_ticks_msec(),"hostile-player","insult","hostility-"+str(index),interpreted)
+		if index<4:check(mind.disengagement(hostile.id,"hostile-player").disengagement!="permanent","serious boundary requires substantial repeated hostility")
 	check(mind.disengagement(hostile.id,"hostile-player").disengagement=="permanent","a grounded permanent silent-treatment decision is represented")
 	brain.memory_dirty=true
 	check(brain.save_memory()==OK,"dossier-era memory including persistent disengagement saves")
@@ -147,7 +150,17 @@ func run() -> void:
 	prepared=await later.prepare(client,hostile,"hostile-player",activity,"I'm sorry. Let's discuss something different.")
 	result=await later.generate(client,prepared)
 	check(result.source=="intentional_silence" and str(result.line).is_empty(),"apology/topic change does not automatically clear permanent disengagement")
-	check(client.model_calls==calls_before,"persistent silence needs no provider request")
+	check(client.model_calls==calls_before,"active serious cooldown needs no provider request")
+	# Reopening a saved serious boundary must need neither new grades nor a reset.
+	restored.disengagements[hostile.id+":hostile-player"].since=int(Time.get_unix_time_from_system())-Mind.MAX_LONG_WITHDRAW_SEC-1
+	var resumed:=utterance("We can talk. I am still annoyed.")
+	resumed.behavior={"mode":"disengage","intention":"Still upset"}
+	client.responses=[resumed]
+	prepared=await later.prepare(client,hostile,"hostile-player",activity,"Hello again.")
+	result=await later.generate(client,prepared)
+	check(result.source=="ai" and result.line==resumed.speech and client.model_calls==calls_before+1,"expired saved serious boundary permits ordinary conversation with exactly one provider call")
+	later.record(result)
+	check(restored.disengagement(hostile.id,"hostile-player").disengagement.is_empty(),"stale disengagement metadata cannot recreate an expired boundary")
 	client.available=false
 	prepared=await later.prepare(client,person,"new-player",activity,"What's up?")
 	result=await later.generate(client,prepared)
