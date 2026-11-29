@@ -10,6 +10,7 @@ const Store = preload("res://scripts/inventory_authority/store.gd")
 const PcbPreview = preload("res://scripts/campus/lost_found/pcb_preview.gd")
 const ClaimAuthority = preload("res://scripts/campus/lost_found/claim_authority.gd")
 var local_store = Store.new()
+var unsaved_ground := {}
 var store_identity := ""
 var session_loaded := false
 var import_retrying := false
@@ -41,7 +42,7 @@ func build(owner_game: Node) -> void:
 	game=owner_game
 	usb_handoffs=preload("res://scripts/campus/computers/usb_handoff.gd").new()
 	usb_handoffs.name="UsbHandoffs";add_child(usb_handoffs);usb_handoffs.build(self)
-	game.session.restarted.connect(func():drops.clear();claim_pending.clear();claimed_tokens.clear();pending_commits.clear();imported_peers.clear();import_waiting.clear();pending_import.clear();host_pending_import.clear();import_cursor=0;queued_entries.clear();checking_imports.clear();session_loaded=false;import_retrying=false;import_retry_epoch+=1;forget_retrying.clear();_publish())
+	game.session.restarted.connect(func():drops.clear();claim_pending.clear();claimed_tokens.clear();pending_commits.clear();imported_peers.clear();import_waiting.clear();pending_import.clear();host_pending_import.clear();import_cursor=0;queued_entries.clear();checking_imports.clear();unsaved_ground.clear();session_loaded=false;import_retrying=false;import_retry_epoch+=1;forget_retrying.clear();_publish())
 	game.session.roster_changed.connect(_roster_changed)
 	game.session.leaving.connect(_leaving)
 	game.electronics_trade.authority.profile_ready.connect(_profile_ready)
@@ -59,8 +60,8 @@ func _discard(peer: int,source: Dictionary,point: Vector3,allow_held_kit := fals
 	if not game.session.roster.has(peer) or var_to_bytes(source).size()>1024 or not source.get("item") is Dictionary:return
 	var item: Dictionary = source.item
 	var cable: bool = item.get("kind") in ["wire","dc_wire"]
-	if not cable and not can_track_personal(peer):return
-	if drops.size()>=96:_notice(peer,"Too many discarded items are on the ground.");return
+	if drops.values().filter(func(drop):return int(drop.expires)!=0).size()>=96:
+		_notice(peer,"Too many discarded items are on the ground.");return
 	var floor_point: Variant = _drop_position(peer,point)
 	if floor_point==null:_notice(peer,"Face a clear spot on the floor to discard the item.");return
 	var dorm = game.dorm_interactions
@@ -144,6 +145,7 @@ func _discard_usb(peer: int,identity: String,profile: Dictionary,source: Diction
 		return
 	dorm.carry_items.erase(key)
 	drive.location="lost"
+	drive.discarded=true
 	dorm.revision+=1
 	var saved: Dictionary=game.dorm_interactions._commit_world_inventory(peer,identity,next)
 	if not saved.ok:
@@ -302,6 +304,7 @@ func _deliver_drop(peer: int,slots: int,drop: Dictionary,claim_token := "",claim
 		if identity!=usb.owner or item.get("location","")!="lost" or int(item.get("capacity_mb",0))!=int(usb.capacity_mb):_notice(peer,"USB ownership could not be verified.");return false
 		if d.get("carry_items",[]).size()+d.get("carried_components",[]).size()>=6:_notice(peer,"Free a hotbar slot first.");return false
 		d.carry_items=d.get("carry_items",[])+["usb:"+str(usb.id)];item.location="hotbar";d.revision+=1
+		item.erase("discarded")
 		var saved: Dictionary=game.dorm_interactions._commit_world_inventory(peer,identity,profile,null,claim_token,claim_holder)
 		if not saved.ok:_notice(peer,str(saved.error));return false
 	elif parcel.has("paper"):
@@ -600,6 +603,8 @@ func pickup_hint(id: int, key: String) -> String:
 	if int(drop.expires)>0:
 		var seconds := maxi(0,ceili((int(drop.expires)-Time.get_ticks_msec()-clock_offset)/1000.0))
 		hint+="\nGround pickup expires in %d:%02d" % [floori(seconds/60.0),seconds%60]
+	elif int(drop.expires)<0:
+		hint+="\nWaiting for space in Lost & Found"
 	return hint
 
 func _pickup_pending(id: int, drop: Dictionary) -> bool:
@@ -635,13 +640,22 @@ func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()+clock_offset
 	var changed := false
 	if multiplayer.is_server():
+		var owner_counts := {}
 		for id in drops.keys():
 			var drop: Dictionary=drops[id]
-			if int(drop.expires)<=0 or now<int(drop.expires) or _pickup_pending(id,drop):continue
+			var expires:=int(drop.expires)
+			if expires==0 or now<expires or _pickup_pending(id,drop):continue
 			var owner := int(drop.owner)
 			var token := str(drop.token)
 			if not token.is_empty() and not _is_cable_parcel(drop.parcel) and game.session.roster.has(owner):
+				if not owner_counts.has(owner):owner_counts[owner]=_personal_count(owner)
+				if owner_counts[owner]>=PERSONAL_LIMIT or queued_entries.size()>=96:
+					if expires>0:
+						drop.expires=-1
+						changed=true
+					continue
 				queued_entries["%d:%s" % [owner,token]]={"owner":owner,"token":token,"entry":{"label":drop.label,"parcel":drop.parcel}}
+				owner_counts[owner]+=1
 			drops.erase(id)
 			changed=true
 	if changed:
@@ -656,7 +670,7 @@ func _process(_delta: float) -> void:
 		if not views.has(id):views[id]=_make_view(id,drop)
 		var root: StaticBody3D=views[id]
 		var seconds := maxi(0,ceili((int(drop.expires)-now)/1000.0))
-		var permanent := int(drop.expires)==0
+		var permanent := int(drop.expires)<=0
 		root.visible=permanent or seconds>0
 		root.collision_layer=4 if root.visible else 0
 		var ring := root.get_node_or_null("DiscardRing") as MeshInstance3D
@@ -823,19 +837,12 @@ func track_ground(peer: int,parcel: Dictionary,label: String) -> String:
 	else:cache_ground.rpc_id(peer,token,parcel,label)
 	return token
 
-func can_track_personal(peer: int) -> bool:
-	if _personal_count(peer)<PERSONAL_LIMIT:return true
-	_notice(peer,"Lost & Found is full (%d items). Pick up one of your items before discarding another." % PERSONAL_LIMIT)
-	return false
-
 func _personal_count(peer: int) -> int:
 	var count:=checking_imports.values().count(peer)
 	for drop in drops.values():
-		if int(drop.get("owner",0))==peer and not str(drop.get("token","")).is_empty():count+=1
+		if int(drop.get("owner",0))==peer and int(drop.get("expires",0))==0:count+=1
 	for record in queued_entries.values():
 		if int(record.owner)==peer:count+=1
-	for paper in game.school.papers.values():
-		if int(paper.get("owner",0))==peer and not str(paper.get("lost_token","")).is_empty():count+=1
 	return count
 
 static func _is_cable_parcel(parcel: Dictionary) -> bool:
@@ -846,9 +853,20 @@ static func _is_cable_parcel(parcel: Dictionary) -> bool:
 func cache_ground(token: String,parcel: Dictionary,label: String) -> void:
 	if not _valid_entry(token,{"parcel":parcel,"label":label}):return
 	var entries := _local_entries()
-	if entries.size()>=96:return
-	entries[token]={"parcel":parcel.duplicate(true),"label":label.left(80),"ground":true}
-	_save_entries(entries)
+	unsaved_ground[token]={"parcel":parcel.duplicate(true),"label":label.left(80),"ground":true}
+	_save_available_ground(entries)
+
+func _save_available_ground(entries: Dictionary, leaving := false, changed := false) -> bool:
+	var saved: Array[String]=[]
+	for token in unsaved_ground:
+		if not entries.has(token) and entries.size()>=PERSONAL_LIMIT:continue
+		var entry: Dictionary=unsaved_ground[token].duplicate(true)
+		entry.ground=not leaving
+		entries[token]=entry
+		saved.append(token)
+	if (changed or not saved.is_empty()) and not _save_entries(entries):return false
+	for token in saved:unsaved_ground.erase(token)
+	return true
 
 func forget_ground(peer: int,token: String) -> void:
 	if token.is_empty() or peer<=0:return
@@ -860,10 +878,11 @@ func forget_local(token: String) -> void:
 	if not _forget_entry(token) and not forget_retrying.has(token):_retry_forget(token)
 
 func _forget_entry(token: String) -> bool:
+	unsaved_ground.erase(token)
 	if not _open_store():return false
 	var entries := _local_entries()
-	if not entries.erase(token):return true
-	return _save_entries(entries)
+	var changed:=entries.erase(token)
+	return _save_available_ground(entries,false,changed)
 
 func _retry_forget(token: String) -> void:
 	forget_retrying[token]=true
@@ -880,12 +899,13 @@ func _leaving() -> void:
 	pending_import.clear();host_pending_import.clear();import_clock=0.0;import_cursor=0
 	for token in forget_retrying.keys():_forget_entry(str(token))
 	forget_retrying.clear()
-	if not session_loaded and store_identity.is_empty():return
+	if not session_loaded and store_identity.is_empty() and unsaved_ground.is_empty():return
 	var entries := _local_entries()
 	var changed := false
 	for entry in entries.values():
 		if entry is Dictionary and entry.get("ground",false):entry.ground=false;changed=true
-	if changed:_save_entries(entries)
+	_save_available_ground(entries,true,changed)
+	unsaved_ground.clear()
 	session_loaded=false
 
 func _profile_ready(peer: int) -> void:
@@ -966,7 +986,7 @@ func _reconcile_local_usb_entries(entries: Dictionary) -> Dictionary:
 	for id in drives:
 		var item: Dictionary=drives[id]
 		if item.get("location","")!="lost":continue
-		if not entries.has(id) and entries.size()>=96:continue
+		if not entries.has(id) and (item.get("discarded",false) or entries.size()>=PERSONAL_LIMIT):continue
 		var archive=preload("res://scripts/campus/computers/usb_archive.gd")
 		if archive.load(owner,str(id),int(item.capacity_mb)).has("error"):continue
 		entries[id]={"parcel":{"usb":{"id":str(id),"owner":owner,"name":str(item.name),"capacity_mb":int(item.capacity_mb)}},"label":str(item.name).left(80),"ground":false}
@@ -1045,7 +1065,6 @@ func _ack_import(peer: int,token: String,result: String) -> void:
 
 func _fill_tables() -> void:
 	for key in queued_entries.keys():
-		if drops.size()>=96:break
 		var record: Dictionary=queued_entries[key]
 		if not game.session.roster.has(int(record.owner)):
 			queued_entries.erase(key)

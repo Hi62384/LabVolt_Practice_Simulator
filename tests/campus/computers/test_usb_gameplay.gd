@@ -171,9 +171,17 @@ func run() -> void:
 	if not placement.is_placed(1,"usb:"+id):push_error("USB did not place on the floor");quit(1);return
 	placement._pickup(1,placement.key_for(1,"usb:"+id))
 	if placement.is_placed(1,"usb:"+id):push_error("USB did not return to the hotbar");quit(1);return
+	var full: Dictionary={}
+	for index in lost.PERSONAL_LIMIT:
+		full[Crypto.new().generate_random_bytes(16).hex_encode()]={"label":"Worksheet","parcel":{"paper":{"lesson":true}},"ground":false}
+	assert(lost._save_entries(full))
 	lost.discard({"location":"hotbar","item":{"kind":"usb","id":id}})
 	if profile.data.dorm.usb_drives[id].location!="lost" or not lost.drops.values().any(func(drop):return drop.get("parcel",{}).get("usb",{}).get("id","")==id):
 		push_error("USB Discard did not produce a recoverable drop");quit(1);return
+	assert(lost.unsaved_ground.has(id) and not lost._local_entries().has(id))
+	lost._leaving()
+	# A later vacancy must not resurrect an overflow discard from the USB profile.
+	assert(not lost._reconcile_local_usb_entries({}).has(id))
 	await create_timer(.2).timeout
 	print("USB_GAMEPLAY PASS")
 	game.queue_free();await process_frame;quit()

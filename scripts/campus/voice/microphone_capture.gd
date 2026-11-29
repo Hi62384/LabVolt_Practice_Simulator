@@ -129,6 +129,7 @@ func _sync_pause_boundary() -> void:
  if capture!=null:capture.clear_buffer()
 
 func _sync_device() -> void:
+ if not is_inside_tree():return
  _sync_pause_boundary()
  var muted: bool = bool(preferences.get("microphone_muted",false)) or preferences.get("microphone_mode","push_to_talk") == "muted"
  var input_enabled: bool = bool(ProjectSettings.get_setting("audio/driver/enable_input",false))

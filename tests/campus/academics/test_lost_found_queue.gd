@@ -15,7 +15,7 @@ func run() -> void:
 	assert(world._save_entries(entries))
 	assert(world._import_local(1))
 	assert(world.queued_entries.size()==world.PERSONAL_LIMIT and world.drops.size()==96)
-	assert(not world.can_track_personal(1) and world._personal_count(3)==0)
+	assert(world._personal_count(1)==world.PERSONAL_LIMIT and world._personal_count(3)==0)
 	assert(world.host_pending_import.size()==1 and world._local_entries().size()==world.PERSONAL_LIMIT+1)
 	world.next_id=97
 	world.drops.erase(1);world._fill_tables()
@@ -27,6 +27,12 @@ func run() -> void:
 	world.drops.erase(97)
 	world._process(2.1)
 	assert(world.host_pending_import.is_empty() and world._personal_count(1)==world.PERSONAL_LIMIT)
+	var overflow_id: int=world.next_id
+	world.next_id+=1
+	world.drops[overflow_id]={"position":Vector3.ZERO,"expires":1,"label":"Worksheet","owner":1,"parcel":parcel,"token":"a".repeat(32)}
+	world._process(0)
+	assert(world.drops[overflow_id].expires==-1 and world.views[overflow_id].visible)
+	assert(world._personal_count(1)==world.PERSONAL_LIMIT)
 	game.session.roster.erase(1)
 	world._roster_changed()
 	assert(world.queued_entries.is_empty())

@@ -7,6 +7,7 @@ func _initialize() -> void:
 	source.data.dollars=1000;source.buy_usb(8)
 	var id: String=source.data.dorm.usb_drives.keys()[0]
 	source.data.dorm.carry_items.erase("usb:"+id);source.data.dorm.usb_drives[id].location="handoff"
+	source.data.dorm.usb_drives[id].discarded=true
 	source.data.usb_handoff_pending={id:"c".repeat(32)}
 	var stale_source: Dictionary=source.data.duplicate(true)
 	stale_source.dorm.usb_drives[id].location="handoff"
@@ -19,6 +20,7 @@ func _initialize() -> void:
 	var result: Dictionary=ledger.commit_usb_handoff(2,3,id,"c".repeat(32))
 	ok=ok and result.get("ok",false)
 	ok=ok and not ledger.account(2).profile.dorm.usb_drives.has(id) and ledger.account(3).profile.dorm.usb_drives[id].location=="hotbar"
+	ok=ok and not ledger.account(3).profile.dorm.usb_drives[id].has("discarded")
 	ledger.unbind(2);ledger.unbind(3)
 	var source_return: Dictionary=ledger.bind(2,source_owner,source_secret,stale_source)
 	var target_return: Dictionary=ledger.bind(3,target_owner,target_secret,stale_target)

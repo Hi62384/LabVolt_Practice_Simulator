@@ -38,6 +38,26 @@ func run():
  game.discarded_items._pickup(1,drop_id,6)
  assert(not game.discarded_items._local_entries().has(token))
  assert(int(profile.data.dorm.supply_counts.get("flashlight",0))==1)
+ var full: Dictionary={}
+ for index in game.discarded_items.PERSONAL_LIMIT:
+  full[Crypto.new().generate_random_bytes(16).hex_encode()]={"label":"Worksheet","parcel":{"paper":{"lesson":true}},"ground":false}
+ assert(game.discarded_items._save_entries(full))
+ game.player.global_position=Vector3(13,.05,-9)
+ var overflow_id: int=game.school._give(1,lesson,true,false,true)
+ game.school.papers[overflow_id].supply_id="flashlight"
+ game.school.apply(1,{"op":"drop","id":overflow_id,"position":point})
+ var overflow: Dictionary=game.school.papers[overflow_id]
+ assert(not overflow.held and overflow.has("lost_token"))
+ var overflow_token: String=overflow.lost_token
+ assert(not game.discarded_items._local_entries().has(overflow_token))
+ game.school.apply(1,{"op":"pickup","id":overflow_id})
+ assert(overflow.held and not game.discarded_items.unsaved_ground.has(overflow_token))
+ game.discarded_items.discard({"location":"hotbar","item":{"kind":"supply","id":"flashlight"}})
+ var discard: Dictionary=game.discarded_items.drops.values().back()
+ assert(discard.label=="Flashlight" and game.discarded_items.unsaved_ground.has(discard.token))
+ game.discarded_items._leaving()
+ assert(game.discarded_items._local_entries()==full and game.discarded_items.unsaved_ground.is_empty())
+ await create_timer(.2).timeout
  print("PASS real ground flashlight, pickup, leave, rejoin and recovery")
  quit()
 

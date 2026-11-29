@@ -15,7 +15,8 @@ static func valid(dorm: Dictionary) -> bool:
 		if not id is String or id.length()!=32 or not id.is_valid_hex_number() or id!=id.to_lower():return false
 		var item: Variant=drives[id]
 		if not item is Dictionary or not item.get("name") is String or not Archive.valid_name(item.name):return false
-		if item.size()!=3+int(item.has("configuration")):return false
+		if item.size()!=3+int(item.has("configuration"))+int(item.has("discarded")):return false
+		if item.has("discarded") and (not item.discarded is bool or not item.discarded or item.get("location","") not in ["lost","handoff"]):return false
 		var capacity: Variant=item.get("capacity_mb")
 		if not (capacity is int or capacity is float) or not is_finite(float(capacity)) or float(capacity)!=floor(float(capacity)) or not PRICES.has(int(capacity)) or item.get("location","") not in LOCATIONS:return false
 		if item.has("configuration") and not Config.valid_usb_pending({"capacity_mb":capacity,"configuration":item.configuration}):return false

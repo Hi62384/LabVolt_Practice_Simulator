@@ -217,6 +217,7 @@ func commit_usb_handoff(source_peer: int,target_peer: int,id: String,token: Stri
 	if item.get("location","")!="handoff" or source.profile.get("usb_handoff_pending",{}).get(id,"")!=token or target_dorm.get("usb_drives",{}).has(id):return failure("USB ownership changed")
 	if target_dorm.get("carry_items",[]).size()+target_dorm.get("carried_components",[]).size()>=6:return failure("Recipient needs a free hotbar slot")
 	var delivered: Dictionary=item.duplicate(true);delivered.location="hotbar"
+	delivered.erase("discarded")
 	source_dorm.usb_drives.erase(id);source.profile.get("usb_handoff_pending",{}).erase(id);source_dorm.revision+=1
 	if not target_dorm.has("usb_drives"):target_dorm.usb_drives={}
 	target_dorm.usb_drives[id]=delivered;target_dorm.carry_items=target_dorm.get("carry_items",[])+["usb:"+id];target_dorm.revision+=1

@@ -808,7 +808,6 @@ func apply(peer: int,a: Dictionary) -> void:
 					if not other.held and other.id!=id and other.position.distance_to(pos)<.30:
 						_notice(peer,"Choose a clear spot to put the item down.")
 						return
-				if not lost_parcel.is_empty() and not game.discarded_items.can_track_personal(peer):return
 				if not supply.is_empty():
 					var placed: Dictionary=game.dorm_interactions.move_world_backpack(peer,supply.trim_prefix("bag:"),false,pos) if supply.begins_with("bag:") else game.dorm_interactions.move_world_supply(peer,supply,false)
 					if not placed.ok:_notice(peer,str(placed.error));return
