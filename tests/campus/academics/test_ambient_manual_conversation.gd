@@ -1,6 +1,7 @@
 extends SceneTree
 ## Real Main model, raycast collider and multiplayer host manual authorization.
 ## No live OpenAI/STT/TTS or second physical peer is used.
+const Inspector=preload("res://scripts/campus/ui/character_inspector_snapshot.gd")
 func _initialize() -> void:run.call_deferred()
 func run() -> void:
 	var game:=load("res://scenes/Main.tscn").instantiate()
@@ -15,12 +16,18 @@ func run() -> void:
 	var collider:=lunch.get_node_or_null("AmbientInteraction") as StaticBody3D
 	assert(collider!=null and collider.collision_layer==4 and collider.get_meta("role","")=="ambient_npc")
 	var room:=str(game.campus.registry.locate(lunch.global_position))
+	game.session.roster[1]={"name":"Test player"}
+	game.school.identities[1]=game.school.local_identity
 	game.player.global_position=lunch.global_position+Vector3(.6,0,.5)
 	assert(faculty._ambient_target_current(1,room),"Actual host must validate a nearby cafeteria player")
 	assert(faculty.interact(collider) and faculty.conversation.visible)
 	assert(faculty.conversation_room==room and str(faculty.conversation.get_meta("selected_character_id",""))=="ms_lunch")
 	assert(faculty._manual_target_current(1,room,"","","ms_lunch"))
 	assert(faculty.manual_conversations.has(1))
+	assert(Inspector._capture_selected(faculty,room,"","","ms_lunch").get("selected_id","")=="ms_lunch")
+	if Inspector.can_inspect_private(faculty):
+		var remote: Dictionary=Inspector.for_peer(faculty,1,room,"","","ms_lunch")
+		assert(remote.get("selected_id","")=="ms_lunch","Ambient inspectors must not fall into classroom student validation")
 	game.player.global_position=lunch.global_position+Vector3(30,0,0)
 	assert(not faculty._manual_target_current(1,room,"","","ms_lunch"),"Leaving range immediately revokes the session")
 	assert(not faculty._manual_question_request(1,faculty.manual_conversation_nonce,1,faculty.manual_conversation_nonce+":1","Hello from outside"))

@@ -732,10 +732,22 @@ func _stop_unattended_audio(room: String) -> void:
  _cancel_room_speech(room)
 
 func _cancel_room_speech(room: String) -> void:
+ # Cancel the underlying provider work as well as local playback. Merely
+ # hiding or stopping a label leaves cloud TTS billing and network traffic
+ # running after the last student has left.
  var channels: Array[String]=[room]
  for channel in voice_channel_rooms:
   if str(voice_channel_rooms[channel])==room and channel not in channels:channels.append(str(channel))
+ for token in speech_routes.keys():
+  var route: Dictionary=speech_routes[token]
+  if str(route.get("room",""))!=room:continue
+  var channel:=str(token).get_slice("|",0)
+  if channel not in channels:channels.append(channel)
+  speech_routes.erase(token)
+ for token in pending_voice.keys():
+  if str(pending_voice[token].get("room",""))==room:pending_voice.erase(token)
  for channel in channels:
+  if is_instance_valid(speech_synth):speech_synth.cancel(channel)
   if is_instance_valid(speech_player):speech_player.cancel(channel)
   if is_instance_valid(speech_synth):speech_synth.cancel(channel)
   for token in pending_voice.keys():

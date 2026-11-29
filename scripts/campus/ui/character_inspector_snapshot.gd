@@ -53,13 +53,14 @@ static func for_peer(faculty: Node, peer: int, room: String, student: String, cl
 	if identity.is_empty():
 		return {}
 	var activity: Dictionary = faculty._ai_activity(room)
-	if student.is_empty() and selected!="ms_lunch":
-		if str(activity.get("teacher", "")) != selected or (not class_id.is_empty() and str(activity.get("id", "")) != class_id):
-			return {}
-		var origin: Vector3 = faculty._teacher_position(room)
-		var position: Vector3 = game.lecture_classes._position(peer)
-		if not origin.is_finite() or not position.is_finite() or origin.distance_to(position) > 3.8:
-			return {}
+	if student.is_empty():
+		if selected!="ms_lunch":
+			if str(activity.get("teacher", "")) != selected or (not class_id.is_empty() and str(activity.get("id", "")) != class_id):
+				return {}
+			var origin: Vector3 = faculty._teacher_position(room)
+			var position: Vector3 = game.lecture_classes._position(peer)
+			if not origin.is_finite() or not position.is_finite() or origin.distance_to(position) > 3.8:
+				return {}
 	else:
 		if selected != student or game.lecture_classes.classroom_students.nearby_member(peer, room, class_id, student).is_empty():
 			return {}
