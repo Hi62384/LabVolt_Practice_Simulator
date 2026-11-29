@@ -28,6 +28,8 @@ func run() -> void:
 	classes._publish()
 	classes.update_unattended()
 	assert(not classes.lecture_paused(room) and classes.human_present(room))
+	var stamp: Dictionary=game.faculty.voice_context_stamp(1,room)
+	assert(game.faculty.voice_context_stamp_current(1,stamp))
 	var original_deadline:=float(activity.deadline)
 	var original_archive: Dictionary=school.archive.duplicate(true)
 	# Immediate no-attendee suspension freezes clock and classroom events.
@@ -44,6 +46,8 @@ func run() -> void:
 	classes.update_unattended()
 	assert(not classes.lecture_paused(room))
 	assert(str(classes.classes[room].id)==class_id)
+	assert(not game.faculty.voice_context_stamp_current(1,stamp),"A resumed lecture must never revive a pre-suspension turn")
+	assert(game.faculty.voice_context_stamp_current(1,game.faculty.voice_context_stamp(1,room)))
 	assert(absf(float(activity.deadline)-original_deadline-60.)<1.)
 	assert(school.archive==original_archive,"Suspending and resuming cannot change grades")
 	# New consecutive absence starts its own clock; idle classes terminate.

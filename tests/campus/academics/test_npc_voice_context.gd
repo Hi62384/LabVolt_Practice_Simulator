@@ -56,6 +56,11 @@ func run() -> void:
  faculty.character_epoch+=1
  assert(not faculty._release_question(1,old_epoch) and faculty.ai_busy.has(1) and faculty.question_channels.has(1),"An old callback cannot erase a new session's reservation.")
  assert(faculty._release_question(1,faculty.character_epoch) and faculty.ai_busy.is_empty() and faculty.question_channels.is_empty())
+ var first:=faculty._reserve_question(1,"ac_lab","ac_lab","mr_bro",{},{} )
+ assert(faculty._release_question(1,faculty.character_epoch,first))
+ var newer:=faculty._reserve_question(1,"ac_lab","ac_lab","mr_bro",{},{} )
+ assert(not faculty._release_question(1,faculty.character_epoch,first) and faculty.ai_busy.has(1),"Old completion cannot release a newer same-epoch turn")
+ assert(faculty._release_question(1,faculty.character_epoch,newer))
  faculty.student_question=true
  assert(faculty.lesson_question_active("ac_lab"),"Invited student speech holds the lecture even without a paused teacher clip.")
  faculty.student_question=false

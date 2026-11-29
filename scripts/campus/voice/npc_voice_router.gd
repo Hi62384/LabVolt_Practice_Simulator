@@ -51,8 +51,15 @@ func _permitted() -> bool:
  var mode:=str(game.client_preferences.values.get("microphone_mode","push_to_talk"))
  return mode=="voice_activation" or (mode=="push_to_talk" and game.player.down("voice"))
 
+func invalidate_stale_contexts() -> void:
+ if not multiplayer.is_server():return
+ for peer in remote_turns.keys():
+  var state: Dictionary=remote_turns[peer]
+  if state.has("stamp") and not faculty.voice_context_stamp_current(int(peer),state.stamp):_cancel_host(int(peer),str(state.token))
+
 func _process(delta: float) -> void:
  _step_hearing()
+ invalidate_stale_contexts()
  if not is_instance_valid(microphone) or not is_instance_valid(game):return
  var capture_requested:=_permitted()
  if capture_requested!=capture_enabled:
@@ -232,7 +239,7 @@ func cancel_current(reset_segment: bool=true) -> void:
 
 func is_current(peer: int,token: String) -> bool:
  var state: Dictionary=remote_turns.get(peer,{})
- return not state.is_empty() and str(state.token)==token and faculty.voice_target_valid(peer,state.target)
+ return not state.is_empty() and str(state.token)==token and (not state.has("stamp") or faculty.voice_context_stamp_current(peer,state.stamp)) and faculty.voice_target_valid(peer,state.target)
 
 @rpc("any_peer","call_remote","reliable",10)
 func _begin(token: String,target: Dictionary) -> void:
@@ -253,7 +260,7 @@ func _begin_host(peer: int,token: String,target: Dictionary) -> bool:
  last_requests[peer]=now
  seen[token]=now
  while seen.size()>256:seen.erase(seen.keys()[0])
- remote_turns[peer]={"token":token,"target":canonical,"started":now,"last_stage_ms":now,"input_finished":false}
+ remote_turns[peer]={"token":token,"target":canonical,"started":now,"last_stage_ms":now,"input_finished":false,"stamp":faculty.voice_context_stamp(peer,str(canonical.room),str(canonical.id)=="ms_lunch")}
  faculty.attend_voice_target(peer,canonical)
  return true
 
