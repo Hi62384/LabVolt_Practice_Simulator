@@ -32,6 +32,7 @@ func run() -> void:
 	assert(classes._begin_assignment(room,activity))
 	assert(student.paper == 0 and not student.done and activity.phase == "assignment")
 	var deadline: float = activity.deadline
+	assert(absf(deadline - classes._now() - 1800.0) < 1.0)
 	student.project.erase("practice_scope")
 	student.retry_at = 0.0
 	classes._check_students()
@@ -79,6 +80,7 @@ func _check_background_transition(game: Node) -> void:
 	guard._process(.1)
 	classes._advance()
 	assert(activity.phase == "assignment")
+	assert(absf(float(activity.deadline) - classes._now() - 1200.0) < 1.0)
 	var student: Dictionary = activity.students[identity]
 	assert(student.paper > 0)
 	var paper: Dictionary = school.papers[student.paper]

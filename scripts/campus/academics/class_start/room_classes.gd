@@ -13,6 +13,7 @@ const Tokens = preload("res://scripts/ui/design_system/tokens.gd")
 const ArrivalSeconds := 120.0
 const LessonSeconds := 420.0
 const AssignmentSeconds := 1800.0
+const LectureAssignmentSeconds := 1200.0
 ## Classroom activities include host-measured physical lab rounds.
 const CLASSROOM_EVENTS_ENABLED := true
 
@@ -566,7 +567,7 @@ func _begin_assignment(room: String, activity: Dictionary) -> bool:
 	if is_instance_valid(classroom_events) and classroom_events.enabled:classroom_events.begin_assessment(room,str(activity.id),_now())
 	activity.ai_waiting=false
 	activity.phase="assignment"
-	activity.deadline=_now()+AssignmentSeconds
+	activity.deadline=_now()+(LectureAssignmentSeconds if activity.kind=="lecture" and activity.get("extra",{}).is_empty() else AssignmentSeconds)
 	classroom_students.begin_assessment(activity,_now())
 	for identity in activity.students:
 		var student: Dictionary=activity.students[identity]

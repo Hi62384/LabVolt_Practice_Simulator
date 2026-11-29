@@ -1502,7 +1502,8 @@ func start_activity(config: Dictionary) -> Dictionary:
 	var room: Dictionary=room_bridge.room(course,"lab" if selected=="Open Lab" else kind,lecture_room)
 	if room.is_empty():return {"ok":false,"error":"The campus room registry is required for this activity."}
 	var lesson_time := float(config.get("teaching_seconds",420))
-	var test_time := float(config.get("assessment_seconds",1800))
+	var ordinary_lecture := selected=="Course" and kind=="lecture" and extra.is_empty()
+	var test_time := float(config.get("assessment_seconds",1200 if ordinary_lecture else 1800))
 	if not is_finite(lesson_time) or not is_finite(test_time):return {"ok":false,"error":"Invalid class duration."}
 	var assignment: Dictionary=course_bridge.generate(course,week,kind,level,random.randi())
 	if assignment.is_empty() or assignment.has("error"):return {"ok":false,"error":str(assignment.get("error","Course content is unavailable."))}

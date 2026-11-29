@@ -782,6 +782,13 @@ func activity_menu(expected_epoch: int) -> void:
 	for value in ["Beginner","Easy","Normal","Hard","Expert"]:level.add_item(value)
 	level.select(2);column.add_child(level)
 	var deadline := SpinBox.new();deadline.min_value=1;deadline.max_value=120;deadline.value=30;deadline.suffix=" assessment minutes";column.add_child(deadline)
+	var previous_default := [30.0]
+	var refresh_deadline := func():
+		var next_default := 20.0 if mode_select.selected==2 and kind_select.selected==0 else 30.0
+		if is_equal_approx(deadline.value,previous_default[0]):deadline.value=next_default
+		previous_default[0]=next_default
+	mode_select.item_selected.connect(func(_i):refresh_deadline.call())
+	kind_select.item_selected.connect(func(_i):refresh_deadline.call())
 	var result_label := _label(column,"")
 	_button(column,"Start activity",func():
 		if not school.can_choose_next_activity() or int(school.get("activity_epoch"))!=expected_epoch:
