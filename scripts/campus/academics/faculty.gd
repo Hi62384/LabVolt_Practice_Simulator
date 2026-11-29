@@ -3494,7 +3494,7 @@ func _present_ambient_speech(target: Dictionary,line: String,mood: String,affect
  var delivery:=Characters.speech(Characters.teacher(str(target.id)),game.host_openai.tts_model,3,mood,affect)
  var provider:=_uses_class_voice() and bool(delivery.get("ok",false)) and (local_audible or not peers.is_empty())
  if local_nearby:_ambient_speech(target,line,mood,affect,serial,provider)
- for peer in peers:_ambient_speech.rpc_id(peer,target,line,mood,affect,serial,provider)
+ for recipient in peers:_ambient_speech.rpc_id(recipient,target,line,mood,affect,serial,provider)
  if provider:
   speech_routes[_voice_key(channel,serial)]=_new_speech_route(channel,serial,str(target.room),str(target.id),peers,model,str(target.get("class_id","")),0,12.0)
   _request_reaction_audio(channel,serial,str(target.id),line,_provider_speech_key(str(target.id),line,delivery),3,delivery)

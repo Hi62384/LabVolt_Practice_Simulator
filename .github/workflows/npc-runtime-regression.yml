@@ -49,7 +49,7 @@ jobs:
           # Godot's normal import error can obscure a nested faculty script
           # error behind a generic game.gd preload failure.
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/npc-logs" | Out-Null
-          foreach ($path in @('scripts/campus/academics/faculty.gd', 'scripts/campus/academics/character_interaction.gd', 'scripts/campus/academics/class_start/room_classes.gd', 'scripts/campus/academics/teacher_speech_player.gd')) {
+          foreach ($path in @('scripts/campus/academics/faculty.gd', 'scripts/campus/academics/character_interaction.gd', 'scripts/campus/academics/character_mind.gd', 'scripts/campus/academics/class_start/room_classes.gd', 'scripts/campus/academics/classroom_events/controller.gd', 'scripts/campus/academics/classroom_events/service.gd', 'scripts/campus/academics/teacher_speech_player.gd', 'scripts/campus/ui/character_inspector_snapshot.gd', 'scripts/campus/voice/microphone_capture.gd', 'scripts/campus/voice/voice_chat.gd', 'scripts/school_session.gd', 'scripts/game.gd')) {
             & $env:GODOT --headless --path . --check-only --script $path 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/npc-logs/parse-$([IO.Path]::GetFileNameWithoutExtension($path)).log"
             if ($LASTEXITCODE) { throw "Godot syntax check failed: $path" }
           }
