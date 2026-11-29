@@ -18,6 +18,7 @@ SPAWN_CASES = ("test_faculty", "test_npc_spawn_smoke")
 CASES = (
     "test_voice_meter_input",
     "test_microphone_capture_lifecycle",
+    "test_microphone_cold_boot",
     "test_character_relationship_decisions",
     "test_subtitle_audibility",
     "test_realtime_stream_buffer",
@@ -62,7 +63,13 @@ def main() -> int:
     for case in args.cases:
         with tempfile.TemporaryDirectory(prefix=case + "-", dir=logs) as profile:
             env = dict(os.environ, XDG_DATA_HOME=profile, APPDATA=profile)
-            command = [args.godot, "--headless", "--path", str(root), "--script", f"res://tests/campus/academics/{case}.gd"]
+            command = [args.godot, "--headless", "--path", str(root)]
+            if case == "test_microphone_cold_boot":
+                # A startup scene, not a custom SceneTree with deferred add_child.
+                # This exercises Godot's real root readiness propagation.
+                command += [f"res://tests/campus/academics/{case}.tscn"]
+            else:
+                command += ["--script", f"res://tests/campus/academics/{case}.gd"]
             began = time.monotonic()
             try:
                 run = subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

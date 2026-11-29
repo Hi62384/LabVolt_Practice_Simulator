@@ -17,6 +17,10 @@ config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/LabVolt Cooperative Lab"
 config/features=PackedStringArray("4.5", "C#", "Mobile")
 
+[autoload]
+
+MicrophoneCapture="*res://scripts/campus/voice/microphone_capture.gd"
+
 [audio]
 
 driver/enable_input=true
