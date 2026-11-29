@@ -72,7 +72,7 @@ static func _capture_selected(faculty: Node, room: String, student: String, clas
 	var person: Dictionary = {}
 	var private_access := can_inspect_private(faculty)
 	if student.is_empty():
-		var teacher_id := "ms_lunch" if selected=="ms_lunch" and class_id.is_empty() and faculty._ambient_target_current(game.multiplayer.get_unique_id(),room) else str(activity.get("teacher", ""))
+		var teacher_id := "ms_lunch" if selected=="ms_lunch" and class_id.is_empty() and (not viewer_identity.is_empty() or faculty._ambient_target_current(game.multiplayer.get_unique_id(),room)) else str(activity.get("teacher", ""))
 		if not Roster.has(teacher_id) or (not selected.is_empty() and selected != teacher_id) or (not class_id.is_empty() and str(activity.get("id", "")) != class_id):
 			return {}
 		if private_access:

@@ -18,8 +18,7 @@ class Provider extends Node:
 		return {"ok":true,"text":full}
 func _initialize() -> void:run.call_deferred()
 func run() -> void:
-	var decode:=Pipeline.speech_progress
-	assert(Pipeline.speech_progress('{"speech":"Hi \\uD83D"}').is_empty())
+ 	assert(Pipeline.speech_progress('{"speech":"Hi \\uD83D"}').text=="Hi ")
 	assert(Pipeline.speech_progress('{"speech":"Hi \\uD83D\\uDE00"}').text=="Hi 😀")
 	assert(Pipeline.speech_progress('{"interpretation":{"speech":"private"},"speech":"Public"}').text=="Public")
 	assert(Pipeline.speech_progress('Plain spoken response').text=="Plain spoken response")

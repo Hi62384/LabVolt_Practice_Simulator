@@ -1234,7 +1234,7 @@ func interact(target: Node) -> bool:
  if not is_instance_valid(target):return false
  var role:=str(target.get_meta("role",""))
  if role=="ambient_npc":
-  if str(target.get_meta("actor_id",""))!="ms_lunch" or not target.is_ancestor_of(lunch):return false
+  if str(target.get_meta("actor_id",""))!="ms_lunch" or not lunch.is_ancestor_of(target):return false
   var ambient_room:=str(game.campus.registry.locate(lunch.global_position))
   if not _ambient_target_current(multiplayer.get_unique_id(),ambient_room):return false
   open_conversation(ambient_room,"","","ms_lunch")
