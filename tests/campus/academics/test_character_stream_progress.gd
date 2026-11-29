@@ -7,9 +7,13 @@ const Brain=preload("res://scripts/campus/academics/teacher_brain.gd")
 const Profiles=preload("res://scripts/campus/academics/class_character_profile.gd")
 class Provider extends Node:
 	var calls:=0
+	var thinking: Dictionary
 	func ready_for_class() -> bool:return true
 	func respond_character(_instructions: String,context: Dictionary,_dialogue: String,_visual:=false) -> Dictionary:
 		calls+=1
+		assert(thinking.active)
+		await get_tree().process_frame
+		assert(thinking.active)
 		var progress: Callable=context.get("_request_metadata",{}).get("_text_progress",Callable())
 		assert(progress.is_valid())
 		assert(context.get("_request_metadata",{}).get("_dialogue_schema",false))
@@ -35,8 +39,14 @@ func run() -> void:
 	var brain:=Brain.new();brain.bind_mind(mind)
 	var pipeline:=Pipeline.new();pipeline.bind(mind,brain)
 	var client:=Provider.new();root.add_child(client)
+	var thinking:={"active":false}
+	client.thinking=thinking
+	var begin_thinking:=func() -> Callable:
+		thinking.active=true
+		return func():thinking.active=false
 	var updates: Array[String]=[]
-	var prepared:=await pipeline.prepare(client,Profiles.teacher("mr_phillips"),"fixture-listener",{"phase":"freeplay"},"Hello",{"_text_progress":func(spoken: String):updates.append(spoken)})
+	var prepared:=await pipeline.prepare(client,Profiles.teacher("mr_phillips"),"fixture-listener",{"phase":"freeplay"},"Hello",{"_text_progress":func(spoken: String):updates.append(spoken),"_begin_thinking":begin_thinking})
+	assert(not thinking.active)
 	var result:=await pipeline.generate(client,prepared)
 	assert(client.calls==1 and result.source=="ai" and result.line=="Hi there, student! 😀")
 	assert(updates.size()>=3 and str(updates[0])=="Hi " and str(updates.back())=="Hi there, student! 😀")

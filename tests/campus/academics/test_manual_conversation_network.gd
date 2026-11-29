@@ -30,6 +30,12 @@ class Game extends Node:
 	func _init() -> void:
 		add_child(session);add_child(school);add_child(lecture_classes);add_child(host_openai)
 class QueuedFaculty extends Faculty:
+	var accepted_audio: Array[String]=[]
+	func _voice_model(_target: Dictionary) -> Node3D:return self
+	func voice_target_valid(_peer: int,target: Dictionary) -> bool:return target.get("id","")==ACTOR
+	func voice_candidates(_peer: int) -> Array:return [{"id":ACTOR,"room":ROOM,"class_id":CLASS_ID,"student":""}]
+	func attend_voice_target(_peer: int,_target: Dictionary) -> void:pass
+	func accept_voice_turn(_peer: int,_target: Dictionary,_wav: PackedByteArray,context: Dictionary) -> void:accepted_audio.append(context.token)
 	func _next_question() -> void:pass
 class Bus extends Node:
 	var stage:=0
@@ -60,6 +66,8 @@ func run() -> void:
 	bus=Bus.new();bus.name="Verification";root.add_child(bus)
 	game=Game.new();game.name="Game";root.add_child(game)
 	faculty=QueuedFaculty.new();faculty.name="Faculty";game.add_child(faculty);faculty.game=game;faculty.set_process(false)
+	var router:=preload("res://scripts/campus/voice/npc_voice_router.gd").new()
+	router.name="NaturalVoice";faculty.add_child(router);router.game=game;router.faculty=faculty;router.set_process(false)
 	faculty.conversation=PanelContainer.new();faculty.add_child(faculty.conversation)
 	faculty.conversation_text=Label.new();faculty.conversation.add_child(faculty.conversation_text)
 	faculty.conversation_name=Label.new();faculty.conversation.add_child(faculty.conversation_name)
@@ -84,18 +92,23 @@ func run() -> void:
 		assert(faculty._begin_manual_session(1,ROOM,CLASS_ID,"",ACTOR,host_nonce))
 		assert(faculty._manual_question_request(1,host_nonce,1,host_nonce+":1","Host pending turn."))
 		bus.announce.rpc_id(client,1)
-		if not await until(func():return faculty.manual_conversations.has(client) and faculty.manual_conversations[client].token!=FIRST_NONCE and faculty.questions.size()==2,"close then reopen ordering"):return
-		assert(not faculty._voice_context_valid(client,former),"Former context is invalid even when the selected NPC is unchanged")
-		var fresh: Dictionary=faculty.questions.filter(func(entry):return int(entry.peer)==client)[0].voice_context
+		if not await until(func():return faculty.manual_conversations.has(client) and faculty.manual_conversations[client].token!=FIRST_NONCE and faculty.questions.size()==3,"close then reopen ordering"):return
+		assert(faculty._voice_context_valid(client,former),"Closing the interface must preserve its submitted turn")
+		var fresh: Dictionary=faculty.questions.filter(func(entry):return int(entry.peer)==client).back().voice_context
 		assert(faculty._voice_context_valid(client,fresh) and faculty.questions.filter(func(entry):return int(entry.peer)==1).size()==1,"Guest reopen preserves the host's independent queued turn")
 		faculty._manual_dialogue_reply.rpc_id(client,ROOM,ACTOR,"Stale remote reply",FIRST_NONCE,FIRST_NONCE+":1")
 		faculty._manual_dialogue_reply.rpc_id(client,ROOM,ACTOR,"Current remote reply",fresh.token,fresh.request_id)
-		faculty._manual_speech_started.rpc_id(client,FIRST_NONCE,1,"late-wire-envelope",18)
+		faculty._manual_speech_started.rpc_id(client,FIRST_NONCE,98,"late-wire-envelope",18)
 		bus.announce.rpc_id(client,2)
 		if not await until(func():return bus.acknowledged==2 and not faculty.manual_conversations.has(client),"remote cancel"):return
-		assert(faculty.questions.size()==1 and int(faculty.questions[0].peer)==1,"A client close removes only its own queued request across ENet")
+		assert(faculty.questions.size()==3,"A client close must preserve both accepted turns and the host turn across ENet")
 		bus.announce.rpc_id(client,3)
 		if not await until(func():return bus.acknowledged==3,"client completion"):return
+		if not await until(func():return faculty.accepted_audio.size()==1,"natural upload over ENet"):return
+		assert(router.is_current(client,"natural-test"))
+		assert(not router.remote_turns.has(client))
+		bus.announce.rpc_id(client,4)
+		if not await until(func():return bus.acknowledged==4,"natural upload receipt"):return
 		print("MANUAL_CONVERSATION_HOST PASS real ENet typed/WAV dedup, ordered close/reopen, peer isolation")
 	else:
 		if not await until(func():return bus.stage==10,"host roster and identity admission"):return
@@ -117,6 +130,13 @@ func run() -> void:
 		faculty._close_manual_session();bus.acknowledge.rpc_id(1,2)
 		if not await until(func():return bus.stage==3,"server cancellation receipt"):return
 		bus.acknowledge.rpc_id(1,3)
+		var natural_target:={"id":ACTOR,"room":ROOM,"class_id":CLASS_ID,"student":""}
+		router._begin.rpc_id(1,"natural-test",natural_target)
+		router._upload_begin.rpc_id(1,"natural-test",wav.size())
+		router._upload_chunk.rpc_id(1,"natural-test",0,wav)
+		router._upload_chunk.rpc_id(1,"natural-test",0,wav)
+		if not await until(func():return bus.stage==4,"deduplicated natural upload"):return
+		bus.acknowledge.rpc_id(1,4)
 		for frame in 10:await process_frame
 		print("MANUAL_CONVERSATION_CLIENT PASS real ENet stale UI and speech envelope rejection")
 	network.close();game.queue_free();bus.queue_free();await process_frame;quit(0)

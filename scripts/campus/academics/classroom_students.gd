@@ -43,10 +43,17 @@ static func profile_for(id: String) -> Dictionary:
 func nearby_member(peer: int,room: String,class_id: String,id: String,max_range: float=3.8) -> Dictionary:
 	var activity: Dictionary=game.lecture_classes.classes.get(room,{})
 	if activity.get("id","")!=class_id or not game.lecture_classes._inside(peer,room):return {}
-	var member: Dictionary=activity.get("classmates",{}).get(id,{})
-	if member.is_empty() or member.get("removed_from_class",false) or member.get("leaving_class",false) or float(member.arrival)>game.lecture_classes._now():return {}
+	var member:=active_member(room,class_id,id)
+	if member.is_empty():return {}
 	var point: Vector3=game.lecture_classes._position(peer)
 	if not point.is_finite() or not is_finite(max_range) or point.distance_to(member.position)>clampf(max_range,0.0,7.0):return {}
+	return member
+
+func active_member(room: String,class_id: String,id: String) -> Dictionary:
+	var activity: Dictionary=game.lecture_classes.classes.get(room,{})
+	if activity.get("id","")!=class_id:return {}
+	var member: Dictionary=activity.get("classmates",{}).get(id,{})
+	if member.is_empty() or member.get("removed_from_class",false) or member.get("leaving_class",false) or float(member.arrival)>game.lecture_classes._now():return {}
 	return member
 
 func visible_member(room: String,class_id: String,id: String) -> Dictionary:

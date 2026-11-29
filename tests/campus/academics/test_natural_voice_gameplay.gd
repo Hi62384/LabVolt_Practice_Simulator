@@ -78,11 +78,21 @@ func run() -> void:
 	game.client_preferences.set_option("teacher_automatic_conversation",true)
 	game.voice_chat.talking=true
 	check(not game.faculty.conversation.visible,"No text interaction panel is open")
+	var near_position: Vector3=game.player.global_position
+	game.player.global_position=Vector3(13,0,35)
+	inject_utterance(23,0)
+	check(game.faculty.natural_voice.turn.is_empty(),"Speech outside NPC range starts no recording")
+	await create_timer(.18).timeout
+	game.player.global_position=near_position
+	await physics_frame
 	inject_utterance()
 	check(game.faculty.natural_voice.current.get("id","")==TEACHER,"Speech onset naturally selects the approached NPC without E or an internal conversation-start call")
+	check(game.faculty.natural_voice.diagnostic.recorded_bytes<30000,"Speech outside NPC range is excluded from the submitted audio")
+	game.front.pause_menu()
 	if not await wait_for(func():return game.faculty.brain.recall(TEACHER,identity).size()>=1,10.,"Recognized speech reaches the actual character memory pipeline"):
 		print("NATURAL_VOICE_DIAGNOSTIC ",game.faculty.natural_voice.diagnostic)
 	else:
+		game.capture()
 		var first: Dictionary=game.faculty.brain.recall(TEACHER,identity)[0]
 		check(first.student=="What does the board show?","Transcription travels through the production HTTP envelope into memory")
 		check(first.teacher=="The board shows a current path.","Validated character reply is stored as the delivered conversation")
@@ -94,10 +104,16 @@ func run() -> void:
 		check(game.faculty.natural_voice.current.get("id","")==TEACHER,"Follow-up retains the ongoing character identity")
 		# A previous target may differ when a new onset chooses Mr Bro. Canceling
 		# the old target must not reset the VAD that owns this brand-new utterance.
+		# Synthetic packets arrive in one frame. Give the host's minimum interval
+		# between recordings time to pass before starting the next utterance.
+		await create_timer(.30).timeout
 		game.faculty.natural_voice.current={"id":"bill_nye","room":ROOM,"class_id":"previous_target","student":""}
 		inject_utterance()
 		await wait_for(func():return game.faculty.brain.recall(TEACHER,identity).size()>=3,10.,"Switching target at speech onset preserves the complete new utterance")
-		await wait_for(func():return game.faculty.natural_voice.diagnostic.state=="response_generated",5.,"Voice diagnostics reach the generated response stage")
+		await wait_for(func():
+			var stage: String=game.faculty.natural_voice.diagnostic.state
+			return stage in ["response_generated","tts_generating","tts_ready","playback_started","playback_completed"],5.,"Voice diagnostics reach the generated response stage")
+		await create_timer(.30).timeout
 		# PTT release flushes through the NPC consumer even while human voice-chat
 		# processing is disabled. No silence timeout or UI is required.
 		game.client_preferences.set_option("microphone_mode","push_to_talk")
@@ -121,8 +137,12 @@ func run() -> void:
 		await wait_for(func():return game.faculty.brain.recall(TEACHER,identity).size()>=5,10.,"Manual completed recording enters the same character memory pipeline")
 		game.faculty.close_conversation()
 		game.client_preferences.set_option("microphone_mode","voice_activation")
+	await create_timer(.30).timeout
 	var remembered: int=game.faculty.brain.recall(TEACHER,identity).size()
 	inject_utterance(25,0)
+	if game.faculty.natural_voice.turn.is_empty():
+		var router: Node=game.faculty.natural_voice
+		print("FRESH_VOICE_DIAGNOSTIC ",router.diagnostic," permitted=",router._permitted()," capture=",router.capture_enabled," active=",router.microphone.is_active()," listener=",router.listener)
 	check(not game.faculty.natural_voice.turn.is_empty(),"A fresh sustained microphone turn is active before a text-input interruption")
 	game.player.chat_typing=true
 	game.faculty.natural_voice._process(.25)

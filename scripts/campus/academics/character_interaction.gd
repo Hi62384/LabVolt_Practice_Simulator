@@ -137,7 +137,9 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 		if activity.get("phase","")=="assignment":
 			# Assessed work keeps its separate classification boundary. Only the
 			# bounded intention reaches speech generation; copied problems never do.
+			var done:=_begin_thinking(prepared)
 			var response: Dictionary=await client.interpret_character(INTERPRETATION_RULES+" Include question_kind: personal_experience, biography, opinion, casual, factual, academic or current_information.",_provider_context(initial_context,prepared,"assessment_interpretation"),question)
+			if done.is_valid():done.call()
 			_measure(prepared,response,"assessment_interpretation")
 			if not _current(prepared):return _cancel(prepared)
 			var decoded:=decode_interpretation(str(response.get("text","")),question) if response.get("ok",false) else {}
@@ -417,7 +419,9 @@ func _respond_turn(client: Node,instructions: String,data: Dictionary,prepared: 
 	# moderation, consistency, or speculative regeneration request.
 	var discard: Variant=prepared.extra.get("_discard_prefetch")
 	if discard is Callable and discard.is_valid():discard.call(str(prepared.event_id))
+	var done:=_begin_thinking(prepared)
 	var response: Dictionary=await client.respond_character(instructions,payload,question,visual)
+	if done.is_valid():done.call()
 	if not response.get("ok",false) and response.get("code","")=="output_token_limit" and _current(prepared):
 		var recovered: Variant=Speech.leading_speech(str(response.get("partial_text","")))
 		if recovered is String and not recovered.strip_edges().is_empty():
@@ -426,6 +430,10 @@ func _respond_turn(client: Node,instructions: String,data: Dictionary,prepared: 
 			response.text=JSON.stringify({"speech":recovered})
 			response.ok=true;response.recovered_dialogue=true
 	return response
+
+static func _begin_thinking(prepared: Dictionary) -> Callable:
+	var begin: Variant=prepared.extra.get("_begin_thinking")
+	return begin.call() if begin is Callable and begin.is_valid() else Callable()
 
 func _provider_context(data: Dictionary,prepared: Dictionary={},purpose: String="character_turn") -> Dictionary:
 	var safe := data.duplicate(true)

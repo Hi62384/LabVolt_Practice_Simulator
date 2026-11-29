@@ -25,6 +25,32 @@ func run() -> void:
 	assert(faculty._manual_target_current(1,room,"","","ms_lunch"))
 	assert(faculty.manual_conversations.has(1))
 	assert(Inspector._capture_selected(faculty,room,"","","ms_lunch").get("selected_id","")=="ms_lunch")
+	var voice: Node=faculty.natural_voice
+	var icons: Node3D=voice.activity_icons
+	var target: Dictionary=faculty._manual_debug_target()
+	voice.show_listening(target,true)
+	await process_frame
+	await process_frame
+	assert(icons.badges.has(lunch) and icons.badges[lunch].get_meta("activity")=="listening")
+	assert(icons.badges[lunch].texture.get_image().get_pixel(32,32).a>0.9)
+	var thinking: Callable=icons.begin(target,"thinking")
+	voice.clear_hearing()
+	await process_frame
+	await process_frame
+	assert(icons.badges.has(lunch) and icons.badges[lunch].hframes==3)
+	assert(icons.badges[lunch].texture.get_size()==Vector2(192,64))
+	game.client_preferences.set_option("npc_activity_icons",false)
+	await process_frame
+	await process_frame
+	assert(icons.badges.is_empty() and not icons.states.is_empty())
+	game.client_preferences.set_option("npc_activity_icons",true)
+	await process_frame
+	await process_frame
+	assert(icons.badges.has(lunch))
+	thinking.call()
+	await process_frame
+	await process_frame
+	assert(icons.badges.is_empty() and icons.states.is_empty())
 	if Inspector.can_inspect_private(faculty):
 		var remote: Dictionary=Inspector.for_peer(faculty,1,room,"","","ms_lunch")
 		assert(remote.get("selected_id","")=="ms_lunch","Ambient inspectors must not fall into classroom student validation")

@@ -19,7 +19,7 @@ class Probe extends Faculty:
  var valid_target:=true
  var student_question:=false
  var stamp_valid:=true
- func voice_context_stamp_current(_peer: int,_stamp: Dictionary) -> bool:return stamp_valid
+ func voice_context_stamp_current(_peer: int,_stamp: Dictionary,_submitted := false) -> bool:return stamp_valid
  func _near_instructor(_peer: int,_room: String) -> bool:return false
  func voice_target_valid(_peer: int,_target: Dictionary) -> bool:return valid_target
  func _ai_activity(_room: String) -> Dictionary:return {"npc_voice_question":student_question}
@@ -52,7 +52,7 @@ func run() -> void:
  assert(not natural.addressed_speech_active(1))
  for index in 8:voice._observe_teacher_sound(1,packet)
  assert(faculty.reports==2,"A finished question does not suppress future classroom sound observation.")
- natural.remote_turns[1].input_finished=false;faculty.valid_target=false
+ natural.remote_turns[1]={"token":"question","target":{"id":"mr_bro"},"started":Time.get_ticks_msec(),"input_finished":false};faculty.valid_target=false
  assert(not natural.addressed_speech_active(1),"Leaving valid hearing context stops addressed-turn exemption.")
  faculty.ai_busy[1]="ac_lab";faculty.question_channels[1]="mr_bro"
  var old_epoch:=faculty.character_epoch
