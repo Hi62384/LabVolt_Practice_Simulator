@@ -16,10 +16,12 @@ public partial class TeacherVoiceActivity : RefCounted
     private int onset, silence, spokenSamples, segment;
     private long turnId;
     private bool speaking, explicitTurn;
+    private bool natural, awaitingSilence;
+    public void ConfigureNatural() { natural = true; Reset(); }
     public void Reset()
     {
         preRoll.Clear(); turn.Clear(); processor.Reset();
-        onset = silence = spokenSamples = segment = 0; speaking = explicitTurn = false;
+        onset = silence = spokenSamples = segment = 0; speaking = explicitTurn = awaitingSilence = false;
     }
     public Godot.Collections.Dictionary BeginExplicitTurn()
     {
@@ -38,6 +40,12 @@ public partial class TeacherVoiceActivity : RefCounted
         var result = new Godot.Collections.Dictionary();
         if (pcm.Length == 0 || pcm.Length % 2 != 0 || pcm.Length > Rate * 2) return result;
         int count = pcm.Length / 2;
+        if (awaitingSilence)
+        {
+            silence = voiceDetected ? 0 : silence + count;
+            if (silence >= Rate * 3 / 2) { awaitingSilence = false; silence = 0; }
+            return result;
+        }
         onset = voiceDetected ? onset + count : 0;
         if (!speaking && onset >= Rate * 6 / 100)
         {
@@ -47,16 +55,22 @@ public partial class TeacherVoiceActivity : RefCounted
         for (int i = 0; i < count; i++)
         {
             short sample = (short)(pcm[i * 2] | pcm[i * 2 + 1] << 8);
-            if (speaking) turn.Add(sample);
+            if (speaking) { if (!natural || turn.Count < SegmentSamples) turn.Add(sample); }
             else { if (preRoll.Count >= PreRoll) preRoll.Dequeue(); preRoll.Enqueue(sample); }
         }
         if (speaking)
         {
             if (voiceDetected) { spokenSamples += count; silence = 0; }
             else silence += count;
-            if (!explicitTurn && silence >= SilenceSamples) return Finish(result);
+            if (!explicitTurn && silence >= (natural ? Rate * 3 / 2 : SilenceSamples)) return Finish(result);
             if (turn.Count >= SegmentSamples)
             {
+                if (natural)
+                {
+                    Finish(result);
+                    awaitingSilence = true;
+                    return result;
+                }
                 result["audio"] = Bytes(turn.Count); result["continued"] = true;
                 result["segment"] = segment++; result["turn_id"] = turnId; turn.Clear();
             }
@@ -67,6 +81,7 @@ public partial class TeacherVoiceActivity : RefCounted
     {
         return speaking ? Finish(new Godot.Collections.Dictionary()) : new Godot.Collections.Dictionary();
     }
+    public bool WaitingForSilence() => awaitingSilence;
     private Godot.Collections.Dictionary Finish(Godot.Collections.Dictionary result)
     {
         int count = explicitTurn ? turn.Count : Math.Max(0, turn.Count - Math.Max(0, silence - Rate / 8));

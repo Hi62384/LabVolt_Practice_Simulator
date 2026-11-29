@@ -321,7 +321,7 @@ func _reset() -> void:
 			graphics.preset("Medium")
 		"Audio":
 			keys = Prefs.BUS_NAMES.keys()
-			keys.append_array(["teacher_mic_sensitivity","teacher_mic_detection","teacher_speech","teacher_subtitles","teacher_automatic_conversation","microphone_mode","microphone_muted","microphone_device","output_device","microphone_noise_gate","microphone_echo_mode","npc_interruptions","voice_diagnostics"])
+			keys.append_array(["teacher_mic_sensitivity","teacher_mic_detection","teacher_speech","teacher_subtitles","npc_activity_icons","teacher_automatic_conversation","microphone_mode","microphone_muted","microphone_device","output_device","microphone_noise_gate","microphone_echo_mode","npc_interruptions","voice_diagnostics"])
 		"Controls":
 			game.player.sensitivity = .00225
 			game.player.invert_vertical = false
@@ -541,11 +541,12 @@ func _audio_controls() -> void:
 	var echo_note:=_label(body,"The game does not provide acoustic echo cancellation. With speakers, open-microphone NPC recognition pauses during speech; hold your voice key to interrupt. Headphones allow continuous listening.",14);echo_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_label(body,"Character conversations",18)
 	_toggle("Allow NPCs to understand my microphone",prefs.values.teacher_automatic_conversation,_preference.bind("teacher_automatic_conversation"))
-	var privacy:=_label(body,"When enabled, approach and face an NPC, then speak. Relevant speech goes to the host's configured AI service. Private phone calls are excluded. NPC voices are AI-generated.",14);privacy.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var privacy:=_label(body,"Push-to-talk and Voice activation control microphone input for proximity chat. With NPC recognition enabled, speech an eligible NPC can hear goes to the host's AI service. NPC questions submit after a pause, when you release the voice key, or after 30 seconds. The Mic button in an NPC conversation submits a separate manual recording. Private phone calls are excluded. NPC voices are AI-generated.",14);privacy.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_toggle("Let teachers react to audible disruption",prefs.values.teacher_mic_detection,_preference.bind("teacher_mic_detection"))
 	_toggle("Play NPC voice responses",prefs.values.teacher_speech,_preference.bind("teacher_speech"))
 	_toggle("Allow natural interruptions",prefs.values.npc_interruptions,_preference.bind("npc_interruptions"))
 	_toggle("Show playback-synchronized subtitles",prefs.values.teacher_subtitles,_preference.bind("teacher_subtitles"))
+	_toggle("Show NPC listening and thinking icons",prefs.values.npc_activity_icons,_preference.bind("npc_activity_icons"))
 	_label(body,"Test your audio",18)
 	var mic_test:=preload("res://scripts/campus/voice/microphone_meter.gd").new();body.add_child(mic_test);mic_test.build(func():return prefs.values.teacher_mic_sensitivity,game)
 	_button(body,"Open voice diagnostics","settings",func():

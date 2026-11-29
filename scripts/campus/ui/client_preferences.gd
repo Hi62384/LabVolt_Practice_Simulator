@@ -14,7 +14,7 @@ const DEFAULTS := {
 	"teacher_mic_sensitivity": 1.0,
 	"teacher_mic_detection": true,
 	"teacher_automatic_conversation": false,
-	"teacher_speech": true, "teacher_subtitles": true,
+	"teacher_speech": true, "teacher_subtitles": true, "npc_activity_icons": true,
 	"prompts": true, "notifications": true, "room_names": true, "hud": true, "assists": true,
 	"relay_pose_rate": 10, "relay_skip_idle": true,
 	"ui_scale": 1.0, "high_contrast": false, "analyzer_shapes": false, "reduced_motion": false,
@@ -89,6 +89,9 @@ func apply(key: String) -> void:
 			if is_instance_valid(game.faculty) and is_instance_valid(game.faculty.speech_player):
 				game.faculty.speech_player.configure(values.teacher_speech,values.teacher_subtitles)
 				if not values.teacher_speech and is_instance_valid(game.faculty.speech_synth):game.faculty.speech_synth.clear_session()
+		"npc_activity_icons":
+			if is_instance_valid(game.faculty) and is_instance_valid(game.faculty.natural_voice):
+				game.faculty.natural_voice.activity_icons.visible=values.npc_activity_icons
 		"vsync":
 			if DisplayServer.get_name() != "headless":
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if values.vsync else DisplayServer.VSYNC_DISABLED)

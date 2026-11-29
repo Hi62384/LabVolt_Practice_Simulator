@@ -13,6 +13,8 @@ class FacultyFixture extends Node:
  var accepted: Array=[]
  var resumed:=0
  var target:={"id":"mr_bro","room":"ac_lab","class_id":"fixture","student":""}
+ func voice_context_stamp(_peer: int,_room: String,_ambient: bool) -> Dictionary:return {}
+ func voice_context_stamp_current(_peer: int,_stamp: Dictionary,_submitted := false) -> bool:return true
  func voice_target_valid(_peer: int,value: Dictionary) -> bool:return value.get("id","")==target.id
  func voice_candidates(_peer: int) -> Array:return [target]
  func attend_voice_target(_peer: int,_target: Dictionary) -> void:pass
@@ -30,7 +32,7 @@ func run() -> void:
  assert(onset.onset)
  for index in 25:assert(not activity.PushPcm(pcm,false).has("audio"))
  var silence:=PackedByteArray();silence.resize(640)
- for index in 120:assert(not activity.PushPcm(silence,false).has("audio"),"Holding PTT must survive a pause longer than automatic VAD's silence timeout")
+ for index in 120:assert(not activity.PushPcm(silence,false).has("audio"),"Legacy explicit capture remains available to other consumers")
  for index in 25:assert(not activity.PushPcm(pcm,false).has("audio"))
  var completed: Dictionary=activity.Flush()
  assert(completed.has("audio") and not completed.get("discarded",false) and completed.audio.size()==170*640 and completed.turn_id==onset.turn_id)
@@ -40,6 +42,19 @@ func run() -> void:
  activity.BeginExplicitTurn()
  activity.PushPcm(pcm,false);activity.Reset()
  assert(activity.Flush().is_empty(),"Cancellation clears the explicit recording")
+ var natural=Activity.new()
+ natural.ConfigureNatural()
+ for index in 25:natural.PushPcm(pcm,true)
+ for index in 74:assert(not natural.PushPcm(silence,false).has("audio"))
+ assert(natural.PushPcm(silence,false).has("audio") and natural.Flush().is_empty())
+ var limit_result: Dictionary={}
+ for index in 1500:
+  limit_result=natural.PushPcm(pcm,true)
+ assert(limit_result.audio.size()==960000 and not limit_result.continued)
+ for index in 1500:assert(not natural.PushPcm(pcm,true).has("audio"))
+ for index in 75:natural.PushPcm(silence,false)
+ for index in 25:natural.PushPcm(pcm,true)
+ assert(natural.Flush().has("audio"))
  var processor=Processor.new()
  processor.BeginResample16kTo24k(completed.audio)
  while not processor.IsResampleReady():await process_frame

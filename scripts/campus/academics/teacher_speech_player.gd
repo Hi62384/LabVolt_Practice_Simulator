@@ -314,6 +314,7 @@ func _start(channel: String,item: Dictionary) -> void:
 	var gain:=float(stream.get_meta(GAIN_META,1.))
 	if not is_finite(gain):gain=1.
 	player.volume_db=linear_to_db(clampf(gain,.0001,2.))
+	player.process_mode=Node.PROCESS_MODE_ALWAYS
 	anchor.add_child(player)
 	var head:=anchor.find_child("Head",true,false) as Node3D
 	if is_instance_valid(head):player.global_position=head.global_position
@@ -387,6 +388,7 @@ func _start_live(channel: String,item: Dictionary) -> void:
 	var player:=AudioStreamPlayer3D.new()
 	player.name="NpcStreamingSpeech";player.stream=buffer.create_stream();player.bus=Mixer.NPC_BUS
 	Mixer.configure_spatial(player,item.options.get("delivery",{}))
+	player.process_mode=Node.PROCESS_MODE_ALWAYS
 	anchor.add_child(player)
 	var head:=anchor.find_child("Head",true,false) as Node3D
 	if is_instance_valid(head):player.global_position=head.global_position
