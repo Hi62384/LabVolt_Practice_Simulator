@@ -12,12 +12,14 @@ class Session extends Node:
 	var roster: Dictionary={}
 	func peer_connected_now(peer: int) -> bool:return peer in multiplayer.get_peers()
 class School extends Node:
+	var local_identity:="network-host"
 	var identities: Dictionary={}
 	func formal_active() -> bool:return false
 class Classes extends Node:
 	var classes:={ROOM:{"id":CLASS_ID,"phase":"lesson","teacher":ACTOR}}
 	var public_classes:=classes.duplicate(true)
 	func _inside(_peer: int,room: String) -> bool:return room==ROOM
+	func lecture_paused(_room: String) -> bool:return false
 class Provider extends Node:
 	var busy:=false
 class Game extends Node:
@@ -47,7 +49,7 @@ func until(check: Callable,label: String) -> bool:
 	while Time.get_ticks_msec()<deadline:
 		if bool(check.call()):return true
 		await create_timer(.01).timeout
-	push_error("Manual conversation network timeout: "+label);quit(1);return false
+	push_error("Manual conversation network timeout: "+label+"; stage="+str(bus.stage)+"; queued="+str(faculty.questions.size())+"; admitted="+str(faculty.manual_conversations.size()));quit(1);return false
 
 func run() -> void:
 	var args:=OS.get_cmdline_user_args()
@@ -69,9 +71,13 @@ func run() -> void:
 	if host:print("MANUAL_CONVERSATION_HOST_READY")
 	if not await until(func():return not root.multiplayer.get_peers().is_empty(),"connection"):return
 	var client:=int(root.multiplayer.get_peers()[0]) if host else root.multiplayer.get_unique_id()
+	# Transport connection is not the same as host application admission.
+	# Deliberately delay the host registration to exercise the old startup race.
+	if host:await create_timer(.25).timeout
 	game.session.roster={1:{},client:{}};game.school.identities={1:"network_host",client:"network_guest"}
 	if host:
-		if not await until(func():return faculty.questions.size()==1,"first remote turn"):return
+		bus.announce.rpc_id(client,10)
+		if not await until(func():return faculty.questions.size()==1,"first remote turn after host admission"):return
 		assert(faculty.questions.size()==1 and int(faculty.manual_conversations[client].last_turn)==1,"Repeated reliable WAV uploads enter the host queue once")
 		var former: Dictionary=faculty.questions[0].voice_context.duplicate(true)
 		var host_nonce:="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -92,6 +98,7 @@ func run() -> void:
 		if not await until(func():return bus.acknowledged==3,"client completion"):return
 		print("MANUAL_CONVERSATION_HOST PASS real ENet typed/WAV dedup, ordered close/reopen, peer isolation")
 	else:
+		if not await until(func():return bus.stage==10,"host roster and identity admission"):return
 		faculty.manual_conversation_nonce=FIRST_NONCE;faculty.manual_turn_serial=1;faculty.manual_latest_request=FIRST_NONCE+":1"
 		faculty._begin_manual_conversation.rpc_id(1,ROOM,CLASS_ID,"",ACTOR,FIRST_NONCE)
 		var pcm:=PackedByteArray();pcm.resize(6400)

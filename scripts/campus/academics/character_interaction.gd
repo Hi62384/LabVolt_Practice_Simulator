@@ -236,6 +236,11 @@ func generate(client: Node, prepared: Dictionary) -> Dictionary:
 	if extra.get("listen_only",false):
 		result.line="";result.silent=true;result.source="listening"
 		return result
+	# A provider failure is not a character choosing to ignore the player.
+	if not prepared.online and not str(prepared.fallback_reason).is_empty() and prepared.interpretation_source!="host_relationship_boundary":
+		result.silent=false
+		result.technical_status="Character response unavailable. "+str(result.fallback_reason).replace("_"," ")
+		return result
 	if result.silent:
 		result.line = ""
 		result.source = "intentional_silence"
@@ -282,6 +287,16 @@ func generate(client: Node, prepared: Dictionary) -> Dictionary:
 		turn.pose=result.nonverbal[0] if not result.nonverbal.is_empty() else "turn_away"
 		return result
 	var candidate:=Speech.complete(str(details.get("speech","")))
+	# Reopened or compulsory dialogue overrides an invalid silence proposal.
+	# Retry only if no usable speech exists; valid dialogue still costs one turn.
+	if candidate.is_empty() and silent_mode in ["silence","disengage","permanent_silence"] and (turn.get("temporary_reopened",false) or extra.get("official_communication",false) or turn.get("event","")=="hazard"):
+		response=await _respond_turn(client,instructions+" The previous response contained no audible speech. Give one brief nonempty spoken acknowledgment in your own character voice.",prepared.context,prepared,str(prepared.safe_question),wants_visual,"character_turn")
+		_measure(prepared,response,"character_turn")
+		if not _current(prepared):return _cancel_result(result,prepared)
+		if not response.get("ok",false):
+			result.fallback_reason=str(response.get("error","generation_failed"));result.technical_status="Character response unavailable. "+str(result.fallback_reason).replace("_"," ");return result
+		details=Mind.decode_dialogue(str(response.get("text","")))
+		candidate=Speech.complete(str(details.get("speech","")))
 	if candidate.is_empty():
 		result.fallback_reason="empty_or_invalid_dialogue"
 		result.technical_status="The model returned no usable dialogue."
@@ -391,93 +406,10 @@ static func _biography_proposals(details: Dictionary) -> Array:
 # Decode only the leading speech field. A partial escape or UTF-16
 # surrogate pair stays buffered until complete. Never show JSON metadata.
 static func speech_progress(raw: String) -> Dictionary:
-	var tail:=raw.strip_edges(true,false)
-	if tail.is_empty() or tail in ["`","``"]:return {}
-	# Never preview a structured-response fence or its metadata.
-	if tail.begins_with("```"):
-		var header_end:=tail.find("\n")
-		if header_end<0:return {}
-		tail=tail.substr(header_end+1).strip_edges(true,false)
-		if tail.is_empty() or not tail.begins_with("{"):return {}
-	# Plain provider text is also an accepted response; it has no JSON
-	# metadata that can accidentally become on-screen speech.
-	if not tail.begins_with("{"):return {"text":tail,"complete":false,"plain":true}
-	var field:=_speech_field_start(tail)
-	if field<0:return {}
-	tail=tail.substr(field).strip_edges(true,false)
-	if not tail.begins_with("\"speech\""):return {}
-	tail=tail.substr(8).strip_edges(true,false)
-	if not tail.begins_with(":"):return {}
-	tail=tail.substr(1).strip_edges(true,false)
-	if not tail.begins_with("\""):return {}
-	var cursor:=1
-	var safe_end:=1
-	var complete_field:=false
-	while cursor<tail.length():
-		var ch:=tail[cursor]
-		if ch=="\"":
-			safe_end=cursor+1;complete_field=true;break
-		if ch=="\\":
-			if cursor+1>=tail.length():break
-			var escape:=tail[cursor+1]
-			if escape=="u":
-				if cursor+6>tail.length():break
-				var digits:=tail.substr(cursor+2,4)
-				if not digits.is_valid_hex_number(false):return {}
-				var code:=digits.hex_to_int()
-				if code>=0xd800 and code<=0xdbff:
-					if cursor+12>tail.length():break
-					if tail.substr(cursor+6,2)!="\\u":return {}
-					var low:=tail.substr(cursor+8,4)
-					if not low.is_valid_hex_number(false) or low.hex_to_int()<0xdc00 or low.hex_to_int()>0xdfff:return {}
-					cursor+=12
-				elif code>=0xdc00 and code<=0xdfff:return {}
-				else:cursor+=6
-			elif escape in ["\"","\\","/","b","f","n","r","t"]:cursor+=2
-			else:return {}
-		else:
-			if tail.unicode_at(cursor)<32:return {}
-			cursor+=1
-		safe_end=cursor
-	var encoded:=tail.substr(0,safe_end)
-	if not complete_field:encoded+="\""
-	var parser:=JSON.new()
-	if parser.parse(encoded)!=OK or not parser.data is String:return {}
-	return {"text":parser.data,"complete":complete_field}
-
-static func _speech_field_start(raw: String) -> int:
-	# Find a speech key only at the outer object level. Other JSON strings,
-	# including interpretation, delivery and nested metadata, never display.
-	var depth:=0
-	var quoted:=false
-	var escaped:=false
-	var start:=-1
-	for index in raw.length():
-		var ch:=raw[index]
-		if quoted:
-			if escaped:escaped=false;continue
-			if ch=="\\":escaped=true;continue
-			if ch=="\"":
-				quoted=false
-				if depth!=1 or start<0:continue
-				var candidate:=raw.substr(start,index-start+1)
-				if candidate!="\"speech\"":continue
-				var next:=index+1
-				while next<raw.length() and raw[next] in [" ","\t","\r","\n"]:next+=1
-				if next>=raw.length() or raw[next]!=":":continue
-				next+=1
-				while next<raw.length() and raw[next] in [" ","\t","\r","\n"]:next+=1
-				if next<raw.length() and raw[next]=="\"":return start
-			continue
-		if ch=="\"":
-			quoted=true;start=index
-		elif ch in ["{","["]:depth+=1
-		elif ch in ["}","]"]:depth=maxi(0,depth-1)
-	return -1
+	return Speech.speech_progress(raw)
 
 static func leading_speech(raw: String) -> Variant:
-	var progress:=speech_progress(raw)
-	return progress.get("text") if progress.get("complete",false) else null
+	return Speech.leading_speech(raw)
 
 func _respond_turn(client: Node,instructions: String,data: Dictionary,prepared: Dictionary,question: String,visual: bool,purpose: String) -> Dictionary:
 	var payload:=_provider_context(data,prepared,purpose)
@@ -485,7 +417,15 @@ func _respond_turn(client: Node,instructions: String,data: Dictionary,prepared: 
 	# moderation, consistency, or speculative regeneration request.
 	var discard: Variant=prepared.extra.get("_discard_prefetch")
 	if discard is Callable and discard.is_valid():discard.call(str(prepared.event_id))
-	return await client.respond_character(instructions,payload,question,visual)
+	var response: Dictionary=await client.respond_character(instructions,payload,question,visual)
+	if not response.get("ok",false) and response.get("code","")=="output_token_limit" and _current(prepared):
+		var recovered: Variant=Speech.leading_speech(str(response.get("partial_text","")))
+		if recovered is String and not recovered.strip_edges().is_empty():
+			# Transport accounting still records the original token-limit error.
+			# Only the completed speech field survives, not its trailing metadata.
+			response.text=JSON.stringify({"speech":recovered})
+			response.ok=true;response.recovered_dialogue=true
+	return response
 
 func _provider_context(data: Dictionary,prepared: Dictionary={},purpose: String="character_turn") -> Dictionary:
 	var safe := data.duplicate(true)
@@ -497,6 +437,7 @@ func _request_metadata(prepared: Dictionary,purpose: String) -> Dictionary:
 	var extra: Dictionary=prepared.get("extra",{})
 	var origin:=str(extra.get("request_origin","teaching" if extra.get("official_communication",false) else "background" if extra.get("initiate",false) else "player"))
 	var request: Dictionary={"subsystem":"npc_conversation","request_purpose":purpose,"origin":origin,"correlation_id":str(prepared.get("event_id","")),"request_type":"feature","complexity":_request_complexity(prepared,purpose),"_valid":func():return _current(prepared)}
+	if purpose=="character_turn":request._dialogue_schema=true
 	var callback: Variant=extra.get("_text_progress")
 	# The existing academic assessment output check must run before any
 	# assessed answer reaches the UI; ordinary conversations remain streamed.
@@ -541,7 +482,11 @@ static func _request_complexity(prepared: Dictionary,purpose: String) -> String:
 	return "social"
 
 func _measure(prepared: Dictionary,response: Dictionary,purpose: String) -> void:
-	prepared.request_attempts=int(prepared.get("request_attempts",0))+1
+	prepared.request_attempts=int(prepared.get("request_attempts",0))+1+int(response.get("prior_attempts",0))
+	for prior in response.get("prior_measurements",[]):
+		if prior is Dictionary:
+			prepared.get_or_add("measurements",[]).append({"purpose":purpose,"measurement":prior.duplicate(true)})
+			prepared.request_count=int(prepared.get("request_count",0))+1
 	if response.get("measurement") is Dictionary:
 		prepared.get_or_add("measurements",[]).append({"purpose":purpose,"measurement":response.measurement.duplicate(true)})
 		prepared.request_count=int(prepared.get("request_count",0))+1

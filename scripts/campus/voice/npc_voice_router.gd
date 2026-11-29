@@ -36,11 +36,16 @@ func build(owner: Node, owner_faculty: Node) -> void:
  microphone.packet_ready.connect(_packet)
  game.session.leaving.connect(clear_session)
 
+# Isolate only OS input sampling so a headless recorded-speech fixture can
+# exercise the same permissions, targeting, capture and host submission.
+func _input_window_focused() -> bool:return get_window().has_focus()
+func _ptt_pressed() -> bool:return game.player.down("voice")
+
 func _submission_permitted() -> bool:
  if not is_instance_valid(game) or get_tree().paused:return false
  var prefs: Dictionary=game.client_preferences.values
  if not prefs.get("teacher_automatic_conversation",false) or prefs.get("microphone_muted",false) or prefs.get("microphone_mode","push_to_talk")=="muted":return false
- if not game.front.in_game or game.front.screen.visible or not game.player.enabled or game.player.chat_typing or not get_window().has_focus():return false
+ if not game.front.in_game or game.front.screen.visible or not game.player.enabled or game.player.chat_typing or not _input_window_focused():return false
  var focus:=get_viewport().gui_get_focus_owner()
  if focus is LineEdit or focus is TextEdit:return false
  if is_instance_valid(game.get("smartphones")) and game.smartphones.comm.local_call.get("state","")=="active":return false
@@ -49,11 +54,18 @@ func _submission_permitted() -> bool:
 func _permitted() -> bool:
  if not _submission_permitted():return false
  var mode:=str(game.client_preferences.values.get("microphone_mode","push_to_talk"))
- return mode=="voice_activation" or (mode=="push_to_talk" and game.player.down("voice"))
+ return mode=="voice_activation" or (mode=="push_to_talk" and _ptt_pressed())
+
+func invalidate_stale_contexts() -> void:
+ if not multiplayer.is_server():return
+ for peer in remote_turns.keys():
+  var state: Dictionary=remote_turns[peer]
+  if state.has("stamp") and not faculty.voice_context_stamp_current(int(peer),state.stamp):_cancel_host(int(peer),str(state.token),"The conversation ended because the classroom or player context changed.")
 
 func _process(delta: float) -> void:
  _step_hearing()
- if not is_instance_valid(microphone) or not is_instance_valid(game):return
+ if not is_instance_valid(microphone) or not is_instance_valid(game) or not is_instance_valid(faculty):return
+ invalidate_stale_contexts()
  var capture_requested:=_permitted()
  if capture_requested!=capture_enabled:
   if capture_enabled and not capture_requested and _submission_permitted() and game.client_preferences.values.get("microphone_mode","")=="push_to_talk" and armed_capture_epoch==int(microphone.capture_epoch):microphone.finish_turn()
@@ -76,7 +88,7 @@ func _process(delta: float) -> void:
   if turn.is_empty():
    if game.client_preferences.values.get("microphone_mode","")=="push_to_talk":microphone.begin_explicit_turn()
    else:microphone.reset_turn()
- var interrupt_pressed: bool=game.player.down("voice")
+ var interrupt_pressed: bool=_ptt_pressed()
  if capture_requested and interrupt_pressed and not interrupt_key_held and turn.is_empty() and game.client_preferences.values.get("microphone_mode","")!="push_to_talk":
   # Speaker protection may already be ignoring an echo-triggered VAD turn.
   # An explicit key press starts a fresh local onset, so interruption can work
@@ -99,7 +111,7 @@ func _process(delta: float) -> void:
    var state: Dictionary=remote_turns[peer]
    var expired:=now-int(state.get("last_stage_ms",state.started))>(300000 if state.get("input_finished",false) else 185000)
    if expired:report_stage(int(peer),{"token":str(state.token)},"response_failed","This voice turn timed out without further progress. Please try again.")
-   if expired or not game.session.roster.has(peer) or not faculty.voice_target_valid(peer,state.target):_cancel_host(int(peer),str(state.token))
+   if expired or not game.session.roster.has(peer) or not faculty.voice_target_valid(peer,state.target):_cancel_host(int(peer),str(state.token),"The voice turn timed out." if expired else "The NPC is no longer within conversation range.")
   for peer in accepted_tokens.keys():
    if not game.session.roster.has(peer):accepted_tokens.erase(peer);continue
    var seen: Dictionary=accepted_tokens[peer]
@@ -136,7 +148,7 @@ func _speech_started(turn_id: int) -> void:
  if not _permitted() or faculty.recording or Time.get_ticks_msec()<cooldown_until:return
  if not turn.is_empty():return
  var prefs: Dictionary=game.client_preferences.values
- if prefs.get("microphone_mode","")=="voice_activation" and prefs.get("microphone_echo_mode","speaker_protection")=="speaker_protection" and faculty.any_voice_playing() and not game.player.down("voice"):
+ if prefs.get("microphone_mode","")=="voice_activation" and prefs.get("microphone_echo_mode","speaker_protection")=="speaker_protection" and faculty.any_voice_playing() and not _ptt_pressed():
   diagnostic.reason="Speaker protection: hold push-to-talk or use headphones to interrupt."
   return
  var selected:=_choose()
@@ -232,7 +244,7 @@ func cancel_current(reset_segment: bool=true) -> void:
 
 func is_current(peer: int,token: String) -> bool:
  var state: Dictionary=remote_turns.get(peer,{})
- return not state.is_empty() and str(state.token)==token and faculty.voice_target_valid(peer,state.target)
+ return not state.is_empty() and str(state.token)==token and (not state.has("stamp") or faculty.voice_context_stamp_current(peer,state.stamp)) and faculty.voice_target_valid(peer,state.target)
 
 @rpc("any_peer","call_remote","reliable",10)
 func _begin(token: String,target: Dictionary) -> void:
@@ -253,7 +265,7 @@ func _begin_host(peer: int,token: String,target: Dictionary) -> bool:
  last_requests[peer]=now
  seen[token]=now
  while seen.size()>256:seen.erase(seen.keys()[0])
- remote_turns[peer]={"token":token,"target":canonical,"started":now,"last_stage_ms":now,"input_finished":false}
+ remote_turns[peer]={"token":token,"target":canonical,"started":now,"last_stage_ms":now,"input_finished":false,"stamp":faculty.voice_context_stamp(peer,str(canonical.room),str(canonical.id)=="ms_lunch")}
  faculty.attend_voice_target(peer,canonical)
  return true
 
@@ -262,7 +274,7 @@ func _reject_begin(peer: int,token: String,message: String) -> void:
 
 @rpc("authority","call_remote","reliable",10)
 func _begin_rejected(token: String,message: String) -> void:
- if not is_current(multiplayer.get_unique_id(),token):return
+ if str(remote_turns.get(multiplayer.get_unique_id(),{}).get("token",""))!=token:return
  cancel_current()
  _error(message.left(500))
 
@@ -308,10 +320,26 @@ func addressed_speech_active(peer: int) -> bool:
 @rpc("any_peer","call_remote","reliable",10)
 func _cancel(token: String) -> void:
  if multiplayer.is_server():_cancel_host(multiplayer.get_remote_sender_id(),token)
-func _cancel_host(peer: int,token: String) -> void:
+func _cancel_host(peer: int,token: String,reason: String="") -> void:
  if not remote_turns.has(peer) or (not token.is_empty() and remote_turns[peer].token!=token):return
- faculty.resume_voice_target(remote_turns[peer].target)
+ var state: Dictionary=remote_turns[peer]
+ faculty.resume_voice_target(state.target)
+ if not reason.is_empty():
+  if peer==multiplayer.get_unique_id():_context_cancelled(str(state.token),reason)
+  elif game.session.online and game.session.peer_connected_now(peer):_context_cancelled.rpc_id(peer,str(state.token),reason)
  remote_turns.erase(peer);transfers.erase(peer)
+
+@rpc("authority","call_remote","reliable",10)
+func _context_cancelled(token: String,reason: String) -> void:
+ # Cancellation no longer passes is_current; only the exact token may clear
+ # the local capture and UI. Do not send another cancellation to the host.
+ if str(remote_turns.get(multiplayer.get_unique_id(),{}).get("token",""))!=token:return
+ turn.clear();current.clear();remote_turns.erase(multiplayer.get_unique_id())
+ if is_instance_valid(microphone):microphone.reset_turn()
+ if not hearing_manual:clear_hearing()
+ faculty.voice_room="";faculty.voice_class="";faculty.voice_student=""
+ diagnostic.state="cancelled";diagnostic.target="";diagnostic.reason=reason
+ _error(reason)
 
 func report_stage(peer: int,context: Dictionary,stage: String,message: String="") -> void:
  if not multiplayer.is_server():return

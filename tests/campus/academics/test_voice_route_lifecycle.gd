@@ -27,6 +27,10 @@ func run() -> void:
 	faculty.speech_routes["private|1"]=current
 	remote.sending=1;faculty._voice_send_finished("private",1,remote)
 	assert(faculty.speech_routes.has("private|1"),"An old send coroutine cannot erase a new session's same-numbered route.")
+	var replacement: Dictionary=faculty._new_speech_route("private",1,"room","teacher",[],actor,NetworkCase.CLASS_ID)
+	faculty.speech_routes["private|1"]=replacement
+	current.sending=1;faculty._voice_send_finished("private",1,current)
+	assert(is_same(faculty.speech_routes["private|1"],replacement),"Even within one epoch only the owning transfer can remove its route.")
 	var one:={"provider":"openai","model":"gpt-4o-mini-tts","voice":"onyx","profile_version":1,"instructions":"Calm.","request_id":"one"}
 	var two:=one.duplicate(true);two.request_id="two"
 	assert(faculty._provider_speech_key("teacher","Hello.",one)==faculty._provider_speech_key("teacher","Hello.",two))

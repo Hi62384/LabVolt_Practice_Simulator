@@ -170,6 +170,11 @@ static func endpoint(id: String) -> String:
 	if MODELS.has(base) or base=="chat-latest":return "/responses"
 	return ""
 
+# Explicitly documented structured-output capabilities for current NPC text
+# models. Unknown/legacy/fine-tuned models keep the compatible prompt path.
+static func supports_dialogue_schema(id: String) -> bool:
+	return verified_family(id) in ["gpt-6-luna","gpt-6.1-terra","gpt-5.6-sol","gpt-5.4-mini"]
+
 static func supports(id: String,purpose: String) -> bool:
 	if not valid_id(id):return false
 	var base:=verified_family(id)

@@ -18,6 +18,7 @@ SPAWN_CASES = ("test_faculty", "test_npc_spawn_smoke")
 CASES = (
     "test_voice_meter_input",
     "test_microphone_capture_lifecycle",
+    "test_microphone_cold_boot",
     "test_character_relationship_decisions",
     "test_subtitle_audibility",
     "test_realtime_stream_buffer",
@@ -46,6 +47,10 @@ CASES = (
     "test_ambient_manual_conversation",
     "test_unattended_lecture_lifecycle",
     "test_voice_route_lifecycle",
+    "test_voice_segment_route",
+    "test_voice_segment_benchmark",
+    "test_npc_voice_context",
+    "test_manual_conversation_lifecycle",
 )
 
 
@@ -61,8 +66,15 @@ def main() -> int:
     results = []
     for case in args.cases:
         with tempfile.TemporaryDirectory(prefix=case + "-", dir=logs) as profile:
-            env = dict(os.environ, XDG_DATA_HOME=profile, APPDATA=profile)
-            command = [args.godot, "--headless", "--path", str(root), "--script", f"res://tests/campus/academics/{case}.gd"]
+            env = dict(os.environ, XDG_DATA_HOME=profile, APPDATA=profile, LOCALAPPDATA=profile)
+            env.pop("OPENAI_API_KEY", None)
+            command = [args.godot, "--headless", "--path", str(root)]
+            if case == "test_microphone_cold_boot":
+                # A startup scene, not a custom SceneTree with deferred add_child.
+                # This exercises Godot's real root readiness propagation.
+                command += [f"res://tests/campus/academics/{case}.tscn"]
+            else:
+                command += ["--script", f"res://tests/campus/academics/{case}.gd"]
             began = time.monotonic()
             try:
                 run = subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -82,6 +94,10 @@ def main() -> int:
                             "elapsed_seconds": round(time.monotonic() - began, 3),
                             "warnings": [line for line in output.splitlines() if line.startswith("WARNING:")]})
             print(("FAIL " if failed else "PASS ") + case, flush=True)
+            if case == "test_voice_segment_benchmark":
+                for line in output.splitlines():
+                    if line.startswith("VOICE_SEGMENT_BENCHMARK_DATA "):
+                        print(line, flush=True)
             if failed:
                 # Make actionable errors visible immediately in CI, not only in
                 # a ZIP uploaded after the entire suite finishes.

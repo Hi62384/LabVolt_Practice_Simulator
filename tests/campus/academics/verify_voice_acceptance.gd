@@ -25,6 +25,13 @@ var stt_only:=false
 var finished:=false
 var fixture_provider:=false
 
+class FixtureRouter extends "res://scripts/campus/voice/npc_voice_router.gd":
+ var pressed:=false
+ func _input_window_focused() -> bool:return true
+ func _ptt_pressed() -> bool:return pressed
+
+var fixture_router: FixtureRouter
+
 func _initialize() -> void:run.call_deferred()
 func _process(_delta: float) -> bool:
  if is_instance_valid(game):
@@ -66,7 +73,7 @@ func finish(status: String,code: int,limitation: String="") -> void:
  report.status=status
  if not limitation.is_empty():report.limitations.append(limitation)
  if is_instance_valid(mic):
-  collecting=false;mic.subscribe("acceptance_capture",false)
+  collecting=false;mic.subscribe("acceptance_capture",false);mic.subscribe("device_ready",false)
   report.resources_released=not mic.is_active()
  if is_instance_valid(game):
   game.client_preferences.set_option("microphone_muted",true)
@@ -111,6 +118,15 @@ func run() -> void:
  game.front.singleplayer_page();game.front._start_play(true)
  for index in 3:await process_frame
  game.player.set_physics_process(false);game.voice_chat.set_process(false)
+ if fixture_provider and source=="fixtures" and DisplayServer.get_name()=="headless" and not capture_only and not stt_only:
+  game.faculty.natural_voice.queue_free()
+  await process_frame
+  fixture_router=FixtureRouter.new();fixture_router.name="NaturalVoice"
+  game.faculty.add_child(fixture_router);game.faculty.natural_voice=fixture_router
+  fixture_router.build(game,game.faculty)
+  # Keep automatic dossier generation out of the isolated measured turns.
+  game.faculty.character_generation.cancel();game.faculty.character_generation_clock=-1000000.
+  report.input_boundary="simulated push-to-talk key level and window focus; actual native capture effect"
  var wanted:=OS.get_environment("LABVOLT_ACCEPTANCE_TEACHER")
  if not wanted.is_empty():teacher=wanted
  if teacher=="dr_volts":room="dc_lab"
@@ -134,6 +150,8 @@ func run() -> void:
  for key in ["effects","ambience","human_voice","phone_calls","interface"]:prefs.set_option(key,0.)
  prefs.set_option("microphone_muted",false)
  mic=game.faculty.shared_microphone;mic.packet_ready.connect(_packet)
+ mic.configure(prefs.values)
+ mic.subscribe("device_ready",true)
  if not capture_only:
   var client: Node=game.host_openai
   var text_model:=OS.get_environment("LABVOLT_ACCEPTANCE_TEXT_MODEL")
@@ -167,7 +185,9 @@ func run() -> void:
   await create_timer(1.).timeout
   if capture_only or stt_only:mic.subscribe("acceptance_capture",true)
   else:
-   var press:=InputEventKey.new();press.keycode=game.player.keys.voice;press.physical_keycode=game.player.keys.voice;press.pressed=true;Input.parse_input_event(press)
+   if is_instance_valid(fixture_router):fixture_router.pressed=true
+   else:
+    var press:=InputEventKey.new();press.keycode=game.player.keys.voice;press.physical_keycode=game.player.keys.voice;press.pressed=true;Input.parse_input_event(press)
    await process_frame
    game.faculty.natural_voice._process(.25)
   if not mic.is_active():finish("unavailable",2,str(mic.diagnostic.reason));return
@@ -190,10 +210,13 @@ func run() -> void:
   record.capture_completed_ms=Time.get_ticks_msec()
   if capture_only or stt_only:mic.subscribe("acceptance_capture",false)
   else:
-   var release:=InputEventKey.new();release.keycode=game.player.keys.voice;release.physical_keycode=game.player.keys.voice;release.pressed=false;Input.parse_input_event(release)
+   if is_instance_valid(fixture_router):fixture_router.pressed=false
+   else:
+    var release:=InputEventKey.new();release.keycode=game.player.keys.voice;release.physical_keycode=game.player.keys.voice;release.pressed=false;Input.parse_input_event(release)
    await process_frame
    game.faculty.natural_voice._process(.25)
-  mic.player.stream=original_stream
+  if source=="fixtures":
+   mic.player.stop();mic.player.stream=original_stream;mic.player.play()
   if not record.capture.get("has_signal",false):
    report.turns.append(record);finish("unavailable",2,"No usable microphone waveform was captured. Check selected device, audio driver, permission and input level.");return
   if source=="microphone":report.physical_microphone=true
@@ -209,7 +232,7 @@ func run() -> void:
    if not record.stt_ok or not record.transcript_matches:finish("failed",1,"The real transcription did not match the known test phrase. Review the input and provider configuration.");return
    continue
   message("Waiting for %s to respond through the production NPC queue…"%teacher)
-  if not await wait_for(func():return game.faculty.brain.recall(teacher,identity).size()>before and playback.size()>playback_before,180.):
+  if not await wait_for(func():return game.faculty.brain.recall(teacher,identity).size()>before and playback.size()>playback_before,30. if fixture_provider else 180.):
    record.router=game.faculty.natural_voice.diagnostic.duplicate();report.turns.append(record);finish("failed",1,"The actual NPC response did not reach both persistent memory and audio playback within 180 seconds.");return
   var exchange: Dictionary=game.faculty.brain.recall(teacher,identity).back()
   var transcript:=str(exchange.get("student",""));var response:=str(exchange.get("teacher",""))
@@ -217,7 +240,7 @@ func run() -> void:
   record.response_sha256=response.sha256_text();record.response_characters=response.length()
   record.playback=playback.back();record.finish_to_audio_ms=int(record.playback.started_ms)-int(record.capture_completed_ms)
   var end_key:=room+":"+str(record.playback.serial)
-  if not await wait_for(func():return endings.has(end_key),150.):report.turns.append(record);finish("failed",1,"The NPC playback did not finish or release its utterance.");return
+  if not await wait_for(func():return endings.has(end_key),30. if fixture_provider else 150.):report.turns.append(record);finish("failed",1,"The NPC playback did not finish or release its utterance.");return
   record.playback_end=endings[end_key]
   if index==1:record.memory_followup_matches="copper comet" in _words(response)
   report.turns.append(record)

@@ -31,6 +31,7 @@ class SessionState extends Node:
 class ClassroomState extends Node:
 	var classes := {ROOM:{"id":"timing_class","teacher":"mr_bro","phase":"freeplay"}}
 	func _inside(_peer: int, room: String) -> bool:return room==ROOM
+	func lecture_paused(_room: String) -> bool:return false
 
 class GameState extends Node:
 	var school := SchoolState.new()
@@ -46,7 +47,7 @@ class TimingFaculty extends "res://scripts/campus/academics/faculty.gd":
 	func _question_status(_peer: int,_room: String,_teacher: String,_message: String) -> void:pass
 	func _answer_question(peer: int,_room: String,_id: String,_class_id: String,question: String,_pos: Vector3,_voice_context: Dictionary={},timing: Dictionary={}) -> void:
 		captured.append({"question":question,"timing":timing.duplicate(true)})
-		_release_question(peer,character_epoch)
+		_release_question(peer,character_epoch,int(timing.get("owner",0)))
 
 func _initialize() -> void:run.call_deferred()
 

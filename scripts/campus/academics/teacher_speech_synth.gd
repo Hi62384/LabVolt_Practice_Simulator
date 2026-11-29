@@ -82,7 +82,7 @@ func _cache_part(text: String,delivery: Dictionary,stream: AudioStreamWAV) -> vo
 		part_cache_bytes-=part_cache[oldest].data.size();part_cache.erase(oldest)
 
 func prefetch_sentence(owner: String,index: int,text: String,delivery: Dictionary,guard: Callable) -> void:
-	if not is_inside_tree() or not is_instance_valid(provider) or legacy_enabled or owner.is_empty() or index<0 or index>=Speech.MAX_SEGMENTS or text.is_empty() or text.length()>Speech.MAX_TEXT:return
+	if not is_inside_tree() or not is_instance_valid(provider) or legacy_enabled or owner.is_empty() or index<0 or index>=Speech.MAX_SEGMENTS or text.is_empty() or text.length()>Speech.MAX_PART_TEXT:return
 	if not bool(delivery.get("ok",false)) or not guard.is_valid() or not bool(guard.call()):return
 	var signature:=part_signature(text,delivery)
 	if part_cache.has(signature):return
@@ -214,7 +214,10 @@ func request(room: String,serial: int,id: String,text: String,key: String,priori
 	details.correlation_id=request_id;details.retry_count=0
 	var job:={"room":room,"serial":serial,"id":id,"text":text,"key":key,"priority":clampi(priority,0,14),"delivery":details,"request_id":request_id,
 		"created":now,"ready_at":now,"attempts":0,"epoch":session_epoch}
-	if bool(delivery.get("sentence_mode",false)):
+	if text.length()>Speech.MAX_PART_TEXT:
+		job.parts=Speech.bounded_parts(text)
+		job.delivery.erase("sentence_mode");job.delivery.erase("prefetch_turn");job.delivery.early_stream=false
+	elif bool(delivery.get("sentence_mode",false)):
 		job.parts=Speech.sentence_parts(text,true)
 		_claim_prefetch(job)
 	elif bool(delivery.get("segmented",false)):
@@ -229,7 +232,7 @@ func _pump_cloud() -> void:
 	var now:=Time.get_ticks_msec()
 	for request_id in cloud_active.keys():
 		var running: Dictionary=cloud_active[request_id]
-		if now-int(running.created)<CLOUD_TIMEOUT_MS:continue
+		if now-int(running.get("last_progress",running.created))<CLOUD_TIMEOUT_MS and now-int(running.created)<600000:continue
 		cloud_active.erase(request_id)
 		_cancel_provider_job(running)
 		last_error="Speech generation timed out. The written response is preserved."
@@ -345,7 +348,9 @@ func _run_segmented(job: Dictionary) -> void:
 	cloud_active.erase(job.request_id)
 	if job.part_failures.is_empty() and job.part_streams.size()==job.parts.size():
 		var combined:=_combine_parts(job)
-		_complete_cloud(job,combined,"ok" if combined!=null else "invalid audio")
+		# All individual parts have already been delivered. A very long reply
+		# need not fit into one cacheable WAV to count as successful playback.
+		_complete_cloud(job,combined,"ok" if combined!=null else "segments_ok")
 	else:
 		last_error="Part of the voice response was unavailable. The written response is preserved."
 		_complete_cloud(job,null,"unavailable")
@@ -396,6 +401,7 @@ func _part_audio_ready(result: Dictionary,job: Dictionary,index: int) -> void:
 	if job.delivery.get("sentence_mode",false):_cache_part(str(job.parts[index]),_part_details(job,index),result.stream)
 	var stream:=Mixer.normalise(result.stream,job.delivery)
 	job.part_streams[index]=stream
+	job.last_progress=Time.get_ticks_msec()
 	if index==0:last_synthesis_ms=Time.get_ticks_msec()-int(job.created)
 	for listener: Dictionary in cloud_keys.get(job.key,[]):segment_completed.emit(str(listener.room),int(listener.serial),str(job.key),stream,"ok",index,job.parts.size(),str(job.parts[index]))
 	# Start the next part while this verified part plays and the previous

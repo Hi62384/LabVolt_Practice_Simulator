@@ -200,6 +200,16 @@ async def resource(request):
         wav=struct.pack("<4sI4s4sIHHIIHH4sI",b"RIFF",36+len(PCM),b"WAVE",b"fmt ",16,1,1,24000,48000,2,16,b"data",len(PCM))+PCM
         return web.json_response({"choices":[{"finish_reason":"stop","message":{"audio":{"data":base64.b64encode(wav).decode(),"transcript":spoken}}}],"usage":USAGE})
     if request.path=="/v1/responses":
+        data=await request.json()
+        if "SCHEMA_FIXTURE" in str(data.get("input","")):
+            fmt=data.get("text",{}).get("format")
+            if fmt:
+                assert fmt["type"]=="json_schema" and fmt["name"]=="campus_dialogue_v1"
+                assert fmt["schema"]["required"]==["speech"] and fmt["schema"]["properties"]["speech"]["type"]=="string"
+                if "SCHEMA_FIXTURE_REJECT" in str(data["input"]):
+                    return web.json_response({"error":{"param":"text.format","code":"unsupported_parameter"}},status=400)
+                return web.json_response({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":json.dumps({"speech":"Schema accepted."})}]}]})
+            return web.json_response({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Compatible plain reply."}]}]})
         await asyncio.sleep(.2)
         return web.json_response({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"fixture answer"}]}]})
     return web.json_response({"data":[{"id":x} for x in ["gpt-realtime-2.1-mini","gpt-live-1.1","gpt-transcribe","gpt-5.4-mini"]]})

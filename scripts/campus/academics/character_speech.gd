@@ -1,7 +1,9 @@
 extends RefCounted
 ## Preserve whole sentences; subtitle pages never remove spoken content.
-const MAX_TEXT := 1600
-const MAX_SEGMENTS := 6
+const MAX_TEXT := 16000 # matches the bounded provider text response
+const MAX_PART_TEXT := 1600 # one provider speech render
+const MAX_SEGMENTS := 16
+const MAX_SENTENCE_PARTS := 6
 
 static func complete(text: String, limit := MAX_TEXT) -> String:
 	var clean := text.strip_edges().replace("\r", " ").replace("\n", " ")
@@ -10,7 +12,11 @@ static func complete(text: String, limit := MAX_TEXT) -> String:
 	for index in range(mini(limit, clean.length())):
 		if clean[index] in ".!?" and (index + 1 == clean.length() or clean[index + 1] in " \n\t\"”'"):
 			end = index + 1
-	return clean.substr(0, end).strip_edges() if end > 0 else ""
+	if end > 0:return clean.substr(0,end).strip_edges()
+	# Unpunctuated replies still contain valid spoken words. Keep a bounded
+	# prefix rather than silently discarding the entire conversation.
+	var boundary:=maxi(clean.rfind(" ",limit-1),clean.rfind("\t",limit-1))
+	return clean.left(boundary if boundary>limit/2 else limit).strip_edges()
 
 # A streaming boundary must have lookahead: a period at the end of the
 # current delta could still become a decimal, abbreviation or ellipsis.
@@ -21,7 +27,7 @@ static func sentence_parts(text: String, complete_field: bool=true) -> Array[Str
 	var clean:=text.replace("\r"," ").replace("\n"," ")
 	var start:=0
 	var i:=0
-	while i<clean.length() and parts.size()<MAX_SEGMENTS-1:
+	while i<clean.length() and parts.size()<MAX_SENTENCE_PARTS-1:
 		if clean[i] not in ".!?":
 			i+=1;continue
 		var end:=i+1
@@ -45,6 +51,24 @@ static func sentence_parts(text: String, complete_field: bool=true) -> Array[Str
 		if not remainder.is_empty():parts.append(remainder)
 	return parts
 
+# Preserve the complete authoritative line; only provider renders are split.
+# Prefer a nearby sentence boundary, then whitespace, then a hard character
+# boundary for unusually long unbroken tokens. Each part is independently valid.
+static func bounded_parts(text: String) -> Array[String]:
+	var result: Array[String]=[]
+	var remaining:=text.strip_edges().replace("\r"," ").replace("\n"," ")
+	while remaining.length()>MAX_PART_TEXT:
+		var minimum:=MAX_PART_TEXT-400
+		var cut:=-1
+		for i in range(minimum,MAX_PART_TEXT):
+			if remaining[i] in ".!?" and remaining[i+1] in " \t":cut=i+1
+		if cut<minimum:cut=maxi(remaining.rfind(" ",MAX_PART_TEXT-1),remaining.rfind("\t",MAX_PART_TEXT-1))
+		if cut<minimum:cut=MAX_PART_TEXT
+		result.append(remaining.left(cut).strip_edges())
+		remaining=remaining.substr(cut).strip_edges()
+	if not remaining.is_empty():result.append(remaining)
+	return result
+
 static func pages(text: String, target := 260) -> Array[String]:
 	var output: Array[String] = []
 	var remaining := text.strip_edges()
@@ -59,3 +83,96 @@ static func pages(text: String, target := 260) -> Array[String]:
 		remaining = remaining.substr(cut).strip_edges()
 	if not remaining.is_empty(): output.append(remaining)
 	return output
+
+static func speech_progress(raw: String) -> Dictionary:
+	var tail:=raw.strip_edges(true,false)
+	if tail.is_empty() or tail in ["`","``"]:return {}
+	# Never preview a structured-response fence or its metadata.
+	if tail.begins_with("```"):
+		var header_end:=tail.find("\n")
+		if header_end<0:return {}
+		tail=tail.substr(header_end+1).strip_edges(true,false)
+		if tail.is_empty() or not tail.begins_with("{"):return {}
+	# Plain provider text is also an accepted response; it has no JSON
+	# metadata that can accidentally become on-screen speech.
+	if tail.begins_with("["):return {}
+	if not tail.begins_with("{"):return {"text":tail,"complete":false,"plain":true}
+	var field:=_speech_field_start(tail)
+	if field<0:return {}
+	tail=tail.substr(field).strip_edges(true,false)
+	if not tail.begins_with("\"speech\""):return {}
+	tail=tail.substr(8).strip_edges(true,false)
+	if not tail.begins_with(":"):return {}
+	tail=tail.substr(1).strip_edges(true,false)
+	if not tail.begins_with("\""):return {}
+	var cursor:=1
+	var safe_end:=1
+	var complete_field:=false
+	while cursor<tail.length():
+		var ch:=tail[cursor]
+		if ch=="\"":
+			safe_end=cursor+1;complete_field=true;break
+		if ch=="\\":
+			if cursor+1>=tail.length():break
+			var escape:=tail[cursor+1]
+			if escape=="u":
+				if cursor+6>tail.length():break
+				var digits:=tail.substr(cursor+2,4)
+				if not digits.is_valid_hex_number(false):return {}
+				var code:=digits.hex_to_int()
+				if code>=0xd800 and code<=0xdbff:
+					if cursor+12>tail.length():break
+					if tail.substr(cursor+6,2)!="\\u":return {}
+					var low:=tail.substr(cursor+8,4)
+					if not low.is_valid_hex_number(false) or low.hex_to_int()<0xdc00 or low.hex_to_int()>0xdfff:return {}
+					cursor+=12
+				elif code>=0xdc00 and code<=0xdfff:return {}
+				else:cursor+=6
+			elif escape in ["\"","\\","/","b","f","n","r","t"]:cursor+=2
+			else:return {}
+		else:
+			if tail.unicode_at(cursor)<32:return {}
+			cursor+=1
+		safe_end=cursor
+	var encoded:=tail.substr(0,safe_end)
+	if not complete_field:encoded+="\""
+	var parser:=JSON.new()
+	if parser.parse(encoded)!=OK or not parser.data is String:return {}
+	return {"text":parser.data,"complete":complete_field}
+
+static func _speech_field_start(raw: String) -> int:
+	# Find a speech key only at the outer object level. Other JSON strings,
+	# including interpretation, delivery and nested metadata, never display.
+	var depth:=0
+	var quoted:=false
+	var escaped:=false
+	var start:=-1
+	for index in raw.length():
+		var ch:=raw[index]
+		if quoted:
+			if escaped:escaped=false;continue
+			if ch=="\\":escaped=true;continue
+			if ch=="\"":
+				quoted=false
+				if depth!=1 or start<0:continue
+				var candidate:=raw.substr(start,index-start+1)
+				if candidate!="\"speech\"":continue
+				var previous:=start-1
+				while previous>=0 and raw[previous] in [" ","\t","\r","\n"]:previous-=1
+				if previous<0 or raw[previous] not in ["{",","]:continue
+				var next:=index+1
+				while next<raw.length() and raw[next] in [" ","\t","\r","\n"]:next+=1
+				if next>=raw.length() or raw[next]!=":":continue
+				next+=1
+				while next<raw.length() and raw[next] in [" ","\t","\r","\n"]:next+=1
+				if next<raw.length() and raw[next]=="\"":return start
+			continue
+		if ch=="\"":
+			quoted=true;start=index
+		elif ch in ["{","["]:depth+=1
+		elif ch in ["}","]"]:depth=maxi(0,depth-1)
+	return -1
+
+static func leading_speech(raw: String) -> Variant:
+	var progress:=speech_progress(raw)
+	return progress.get("text") if progress.get("complete",false) else null

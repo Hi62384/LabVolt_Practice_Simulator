@@ -75,6 +75,17 @@ func run() -> void:
  assert(mic.is_active(),"Idle ready lease must keep the device initialized")
  mic.subscribe("device_ready",false)
  assert(not mic.is_active())
+ # Exhausted recovery stays bounded even when gameplay asks every frame.
+ mic.subscribe("device_ready",true)
+ mic._stop_device(false)
+ mic.capture_attempts=Capture.MAX_CAPTURE_ATTEMPTS
+ mic.next_start_at=0
+ var stopped_epoch:=int(mic.capture_epoch)
+ for attempt in 20:mic._sync_device()
+ assert(int(mic.capture_epoch)==stopped_epoch and not mic.is_active(),"Automatic recovery must not loop indefinitely")
+ mic.retry_capture()
+ assert(int(mic.capture_epoch)==stopped_epoch+1 and int(mic.capture_attempts)==1,"Explicit retry starts a fresh bounded attempt")
+ mic.subscribe("device_ready",false)
  # One brief onset must emit a final discard; otherwise an NPC stays paused.
  var vad=Activity.new();var packet:=PackedByteArray();packet.resize(640)
  var onset:=false

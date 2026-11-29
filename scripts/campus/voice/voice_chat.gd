@@ -4,6 +4,7 @@ extends Node3D
 const SAMPLE_RATE:=16000
 const PACKET_SECONDS:=0.02
 const MAX_RANGE:=24.0
+const Mixer=preload("res://scripts/campus/voice/audio_voice_mixer.gd")
 var game: Node
 var capture: AudioEffectCapture
 var mic: AudioStreamPlayer
@@ -55,7 +56,9 @@ func _process(delta: float) -> void:
  # Device lifetime is independent of the held key. Idle PCM is discarded;
  # only live recording/test consumers authorize packet delivery.
  var ready: bool=game.front.in_game and not bool(prefs.get("microphone_muted",false)) and mode!="muted"
- if ready!=microphone.consumers.has("device_ready"):microphone.subscribe("device_ready",ready)
+ if ready!=microphone.consumers.has("device_ready"):
+  if ready:microphone.configure(prefs)
+  microphone.subscribe("device_ready",ready)
  if ready and microphone.consumers.has("settings_handoff"):
   # Claim the verified settings stream before releasing its transitional
   # lease. Never close/reopen the physical device between these two screens.
@@ -67,6 +70,7 @@ func _process(delta: float) -> void:
   talking=active
   if active:microphone.configure(prefs)
   microphone.subscribe("human_voice",active)
+  if active and mode=="push_to_talk" and microphone.diagnostic.get("stage","") in ["failed","no_frames"]:microphone.retry_capture()
   capture=microphone.capture;mic=microphone.player
  badge.get_parent().visible=talking
  _update_mic_meter(delta,prefs)
@@ -238,10 +242,14 @@ func _position_speaker(peer: int,speaker: AudioStreamPlayer3D) -> void:
  if not point.is_finite():
   speaker.volume_db=-63.0
   return
- speaker.global_position=point+Vector3.UP*1.6
- var distance:=point.distance_to(game.player.global_position)
+ var pose: Dictionary=game.session.poses.get(peer,{})
+ speaker.global_position=point+Vector3.UP*(1.16 if bool(pose.get("seated",false)) else 1.6)
+ var camera:=get_viewport().get_camera_3d()
+ var listener: Vector3=camera.global_position if is_instance_valid(camera) else game.player.global_position+Vector3.UP*1.5
+ var distance:=speaker.global_position.distance_to(listener)
  var level:=minf(1.0,5.0/maxf(5.0,distance))*(1.0-smoothstep(MAX_RANGE*.7,MAX_RANGE,distance))
  speaker.volume_db=linear_to_db(maxf(.001,level))-3.0
+ if is_instance_valid(camera):Mixer.update_occlusion(speaker,speaker,camera,speaker.volume_db)
 
 func _stop() -> void:
  talking=false

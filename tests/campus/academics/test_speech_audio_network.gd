@@ -10,7 +10,8 @@ const ACTOR:="campus_student_14"
 const ROOM:="ac_lab"
 const CLASS_ID:="voice-network-class"
 const CHANNEL:="classmate:"+ACTOR
-const LONG_REPLY:="Start with the voltage across the resistor and keep the exact value of 12.5 volts while we work through the next calculation. The current follows Ohm's law; use the same units throughout the calculation and explain the physical meaning. Check the polarity before connecting a meter and be certain that its selected range can measure the expected value. Each step should preserve the same circuit assumptions so the numerical answer corresponds to what you would observe on the bench."
+const LONG_SENTENCE:="Start with the voltage across the resistor and keep the exact value of 12.5 volts while we work through the next calculation. The current follows Ohm's law; use the same units throughout the calculation and explain the physical meaning. Check the polarity before connecting a meter and be certain that its selected range can measure the expected value. Each step should preserve the same circuit assumptions so the numerical answer corresponds to what you would observe on the bench."
+const LONG_REPLY:=LONG_SENTENCE+" "+LONG_SENTENCE+" "+LONG_SENTENCE+" "+LONG_SENTENCE
 class Session extends Node:
 	var online:=true
 	var roster: Dictionary={}
@@ -21,6 +22,7 @@ class StudentWorld extends Node:
 class Classes extends Node:
 	var classroom_students:=StudentWorld.new()
 	func _inside(_peer: int,_room: String) -> bool:return true
+	func lecture_paused(_room: String) -> bool:return false
 	func _position(_peer: int) -> Vector3:return Vector3.ZERO
 class Preferences extends RefCounted:
 	var values:={"teacher_speech":true,"teacher_subtitles":true}
@@ -166,7 +168,7 @@ func run() -> void:
 		assert(partial.segment_index==0 and partial.segments.size()==1 and partial.segments_closed)
 		assert(Transfer.digest(partial.stream.data)==bus.checksum and faculty.pending_voice.is_empty(),"The entire first part must arrive before failure clears the transfer.")
 		faculty.speech_player._finished(CHANNEL,4)
-		assert(not faculty.speech_player.active.has(CHANNEL) and faculty.speech_player.subtitles[CHANNEL].item.text==Synth.speech_parts(LONG_REPLY+" The next turn preserves its first part if the remainder fails.")[1])
+		assert(not faculty.speech_player.active.has(CHANNEL) and faculty.speech_player.subtitles[CHANNEL].item.text==Synth.Speech.bounded_parts(LONG_REPLY+" The next turn preserves its first part if the remainder fails.")[1])
 		bus.acknowledge.rpc_id(1,6)
 		await create_timer(.15).timeout
 		print("SPEECH_AUDIO_CLIENT PASS (segmented private voice, identical PCM, interruption, cancellation, session guard, deferred failure)")

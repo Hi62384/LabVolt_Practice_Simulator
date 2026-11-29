@@ -38,6 +38,14 @@ func _run() -> void:
 	check(Session.transcript_matches("Voltage is 12.5 volts.","voltage is 12.5 volts!"),"presentation punctuation is ignored")
 	check(not Session.transcript_matches("Voltage is 12.5 volts.","Voltage is 125 volts."),"decimal value mismatch rejected")
 	check(not Session.transcript_matches("The current is -2 A.","The current is 2 A."),"numeric sign mismatch rejected")
+	var schema_draft: Dictionary={"_dialogue_schema":true,"request_type":"feature"}
+	var before_schema: int=client.session_requests
+	var schema_reply: Dictionary=await client._request_text("SCHEMA_FIXTURE","gpt-5.4-mini",128,"",true,schema_draft)
+	check(schema_reply.get("ok",false) and "Schema accepted." in str(schema_reply.get("text","")) and client.session_requests==before_schema+1,"Known model uses one schema-guided request")
+	var fallback: Dictionary=await client._request_text("SCHEMA_FIXTURE_REJECT","gpt-5.4-mini",128,"",true,schema_draft)
+	check(fallback.get("ok",false) and fallback.get("schema_fallback",false) and fallback.get("prior_attempts",0)==1 and client.session_requests==before_schema+3,"Only explicit pre-generation format rejection retries without schema")
+	var compatible: Dictionary=await client._request_text("SCHEMA_FIXTURE","gpt-5.4-mini",128,"",true,schema_draft)
+	check(compatible.get("text","")=="Compatible plain reply." and client.session_requests==before_schema+4,"Later requests reuse learned compatibility with no redundant call")
 	var candidate: Dictionary=await client.create_prompt_voice("Original adult fixture","A clearly articulated original adult voice.","This is the representative audition sentence.")
 	check(candidate.get("id")=="voice_fixture","prompt creation uses documented resource contract")
 	var response: Dictionary=await client.speak("Voltage is 12.5 volts.",{},"ash",{"request_id":"verified"})

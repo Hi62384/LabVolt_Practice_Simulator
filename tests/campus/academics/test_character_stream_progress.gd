@@ -12,6 +12,7 @@ class Provider extends Node:
 		calls+=1
 		var progress: Callable=context.get("_request_metadata",{}).get("_text_progress",Callable())
 		assert(progress.is_valid())
+		assert(context.get("_request_metadata",{}).get("_dialogue_schema",false))
 		for chunk in ['{"interpretation":{"event":"chat"},"speech":"Hi ', 'there, ', 'student! \\uD83D', '\\uDE00"}']:
 			progress.call(chunk)
 		var full:='{"interpretation":{"event":"chat"},"speech":"Hi there, student! \\uD83D\\uDE00"}'
@@ -23,6 +24,12 @@ func run() -> void:
 	assert(Pipeline.speech_progress('{"interpretation":{"speech":"private"},"speech":"Public"}').text=="Public")
 	assert(Pipeline.speech_progress('Plain spoken response').text=="Plain spoken response")
 	assert(Pipeline.speech_progress('```json').is_empty())
+	assert(Pipeline.speech_progress('["metadata"]').is_empty())
+	assert(Mind.decode_dialogue('{"speech":"Finished words.","delivery":').speech=="Finished words.")
+	assert(Mind.decode_dialogue('{"speech":"Finished words.","delivery":BROKEN}').speech=="Finished words.")
+	assert(Mind.decode_dialogue('{"speech":"unfinished').is_empty())
+	assert(Mind.decode_dialogue('{"metadata":{"speech":"not dialogue"},').is_empty())
+	assert(Mind.decode_dialogue('["metadata"]').is_empty())
 	assert(Pipeline.speech_progress('```json\n{"interpretation":{"speech":"private"},"speech":"Public"}').text=="Public")
 	var mind:=Mind.new()
 	var brain:=Brain.new();brain.bind_mind(mind)

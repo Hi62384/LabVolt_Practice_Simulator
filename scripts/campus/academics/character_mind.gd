@@ -5,6 +5,7 @@ const Knowledge=preload("res://scripts/campus/academics/character_knowledge.gd")
 const Affect=preload("res://scripts/campus/academics/character_affect.gd")
 const Behavior=preload("res://scripts/campus/academics/character_behavior.gd")
 const Memory=preload("res://scripts/campus/academics/character_memory.gd")
+const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 const SOCIAL_EVENTS:=["greeting","insult","apology","compliment","joke","criticism","hostile_criticism","disagreement","initiative","banter","sarcasm","teasing","sarcastic_compliment","manipulation","challenge","provocation","help","help_request","excitement","disappointment","chat","conversation","disruption","hazard","inappropriate","anger","success","setback","study","collaboration","competition","reliability"]
 # Kept as migration aliases. New biographical facts use specific, extensible keys.
 const BIO_TOPICS:=["childhood","early_job","career","training","favorite_activity","personal_record","personal_story"]
@@ -304,9 +305,14 @@ static func dialogue_rules() -> String:
 static func decode_dialogue(text: String) -> Dictionary:
 	var clean:=text.strip_edges()
 	if clean.begins_with("```") and clean.ends_with("```") and clean.contains("\n"):clean=clean.substr(clean.find("\n")+1).trim_suffix("```").strip_edges()
-	if not clean.begins_with("{"):return {"speech":clean}
+	if clean.begins_with("["):return {}
+	if not clean.begins_with("{") and not clean.begins_with("```"):return {"speech":clean}
 	var parser:=JSON.new()
-	if parser.parse(clean)!=OK:return {}
+	if parser.parse(clean)!=OK:
+		# Recover only a closed, top-level JSON speech string. No malformed
+		# metadata can mutate character state or become audible dialogue.
+		var recovered: Variant=Speech.leading_speech(clean)
+		return {"speech":recovered} if recovered is String and not recovered.strip_edges().is_empty() else {}
 	var value: Variant=parser.data
 	if not value is Dictionary or not value.get("speech") is String:return {}
 	var result:={"speech":value.speech}
