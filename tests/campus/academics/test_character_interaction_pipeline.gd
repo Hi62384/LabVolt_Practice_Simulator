@@ -19,6 +19,7 @@ class FixtureClient extends Node:
 	var generated_inputs: Array[String]=[]
 	var interpreted_contexts: Array[Dictionary]=[]
 	var invalid_semantics:=false
+	var raw_reply_override: String=""
 	var generation_count:=0
 	var moderation_count:=0
 	var after_interpret: Callable
@@ -37,7 +38,8 @@ class FixtureClient extends Node:
 		generated_instructions.append(instructions)
 		generation_count+=1
 		if after_interpret.is_valid():after_interpret.call()
-		if invalid_semantics:return {"ok":true,"text":"bad json"}
+		if invalid_semantics:return {"ok":true,"text":"{\"speech\":\"unfinished"}
+		if not raw_reply_override.is_empty():return {"ok":true,"text":raw_reply_override}
 		var reply: Dictionary=reply_objects.pop_front() if not reply_objects.is_empty() else {"speech":replies.pop_front() if not replies.is_empty() else "Make an argument, then. I can wait.","biography":null}
 		reply.interpretation=interpretation.duplicate(true)
 		var emotion:=str(context.get("emotional_state",{}).get("emotion","steady"))
@@ -95,9 +97,23 @@ func _run() -> void:
 	var count_before:=client.generation_count
 	var invalid:=await pipeline.prepare(client,person,"invalid-student",activity,"You actually believe that nonsense?")
 	var invalid_result:=await pipeline.generate(client,invalid)
-	check(invalid_result.source=="technical_unavailable" and invalid_result.line.is_empty() and client.generation_count==count_before+1,"Invalid semantics does not generate premature confident speech")
-	check(not str(invalid_result.fallback_reason).is_empty(),"Fallback reason is diagnosable")
+	check(invalid_result.source=="technical_unavailable" and invalid_result.line.is_empty() and client.generation_count==count_before+1,"Truncated JSON cannot be spoken as a completed response or cause paid regeneration")
+	check(invalid_result.fallback_reason=="invalid_dialogue_format","Malformed response format remains diagnosable")
 	client.invalid_semantics=false
+	# Plain text is a valid provider response. Interpretation is optional
+	# metadata, not a reason to reject or regenerate usable spoken words.
+	client.raw_reply_override="Not my problem."
+	count_before=client.generation_count
+	var plain_turn:=await pipeline.prepare(client,person,"plain-student",activity,"What do you think?")
+	var plain_result:=await pipeline.generate(client,plain_turn)
+	check(plain_result.source=="ai" and plain_result.line=="Not my problem." and client.generation_count==count_before+1 and client.moderation_count==0,"Plain-text fallback speaks directly")
+	check(plain_turn.interpretation_source=="local" and plain_result.fallback_reason.is_empty(),"Missing interpretation uses local appraisal without a speech error")
+	client.raw_reply_override=JSON.stringify({"speech":"I have my own opinion.","interpretation":{"event":"not_an_event","severity":"invalid"}})
+	count_before=client.generation_count
+	var metadata_turn:=await pipeline.prepare(client,person,"metadata-student",activity,"What is your opinion?")
+	var metadata_result:=await pipeline.generate(client,metadata_turn)
+	check(metadata_result.source=="ai" and metadata_result.line=="I have my own opinion." and metadata_turn.interpretation_source=="local" and client.generation_count==count_before+1,"Malformed optional semantics cannot block valid spoken words")
+	client.raw_reply_override=""
 
 	var private_test:={"phase":"assignment","course":"ELM253","title":"Private test","questions":[{"prompt":"SECRET_PROMPT","answer":"SECRET_KEY"}],"grades":{"someone":91}}
 	client.interpretation={"event":"help","tone":"neutral","severity":0.,"meaning":"Asks to solve an active task.","domain":"electrical","difficulty":.5,"assessment_request":"solution","requested_action":"","memories":[]}
@@ -172,7 +188,8 @@ func _run() -> void:
 	var visual_conflict:=await pipeline.prepare(client,bro,"another-visual-student",activity,"What instrument did you first learn?",{"wants_visual":true})
 	var rejected_visual:=await pipeline.generate(client,visual_conflict)
 	check(rejected_visual.source=="ai" and rejected_visual.line==conflicting.speech,"A conflicting optional biography does not discard the generated speech")
-	check(brain.character_biography(bro).get("childhood.first_instrument","")==biography_line,"Rejected visual proposals leave cross-player biography unchanged")
+	check(pipeline.record(rejected_visual),"Conflicting speech can still be recorded as conversation")
+	check(brain.character_biography(bro).get("childhood.first_instrument","")==biography_line,"Rejected biography metadata leaves the established cross-player biography unchanged")
 
 	# A legitimate repeated player question must not trigger a second model
 	# generation or an unavailable response merely because speech is identical.
