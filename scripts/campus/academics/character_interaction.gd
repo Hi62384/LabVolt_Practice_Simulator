@@ -385,8 +385,13 @@ static func _biography_proposals(details: Dictionary) -> Array:
 # surrogate pair stays buffered until complete. Never show JSON metadata.
 static func speech_progress(raw: String) -> Dictionary:
 	var tail:=raw.strip_edges(true,false)
-	if not tail.begins_with("{"):return {}
-	tail=tail.substr(1).strip_edges(true,false)
+	if tail.is_empty():return {}
+	# Plain provider text is also an accepted response; it has no JSON
+	# metadata that can accidentally become on-screen speech.
+	if not tail.begins_with("{"):return {"text":tail,"complete":false,"plain":true}
+	var field:=_speech_field_start(tail)
+	if field<0:return {}
+	tail=tail.substr(field+1).strip_edges(true,false)
 	if not tail.begins_with("\"speech\""):return {}
 	tail=tail.substr(8).strip_edges(true,false)
 	if not tail.begins_with(":"):return {}
@@ -427,6 +432,36 @@ static func speech_progress(raw: String) -> Dictionary:
 	if parser.parse(encoded)!=OK or not parser.data is String:return {}
 	return {"text":parser.data,"complete":complete_field}
 
+static func _speech_field_start(raw: String) -> int:
+	# Find a speech key only at the outer object level. Other JSON strings,
+	# including interpretation, delivery and nested metadata, never display.
+	var depth:=0
+	var quoted:=false
+	var escaped:=false
+	var start:=-1
+	for index in raw.length():
+		var ch:=raw[index]
+		if quoted:
+			if escaped:escaped=false;continue
+			if ch=="\\":escaped=true;continue
+			if ch=="\"":
+				quoted=false
+				if depth!=1 or start<0:continue
+				var candidate:=raw.substr(start,index-start+1)
+				if candidate!="\"speech\"":continue
+				var next:=index+1
+				while next<raw.length() and raw[next] in [" ","\t","\r","\n"]:next+=1
+				if next>=raw.length() or raw[next]!=":":continue
+				next+=1
+				while next<raw.length() and raw[next] in [" ","\t","\r","\n"]:next+=1
+				if next<raw.length() and raw[next]=="\"":return start
+			continue
+		if ch=="\"":
+			quoted=true;start=index
+		elif ch in ["{","["]:depth+=1
+		elif ch in ["}","]"]:depth=maxi(0,depth-1)
+	return -1
+
 static func leading_speech(raw: String) -> Variant:
 	var progress:=speech_progress(raw)
 	return progress.get("text") if progress.get("complete",false) else null
@@ -448,7 +483,25 @@ func _provider_context(data: Dictionary,prepared: Dictionary={},purpose: String=
 func _request_metadata(prepared: Dictionary,purpose: String) -> Dictionary:
 	var extra: Dictionary=prepared.get("extra",{})
 	var origin:=str(extra.get("request_origin","teaching" if extra.get("official_communication",false) else "background" if extra.get("initiate",false) else "player"))
-	return {"subsystem":"npc_conversation","request_purpose":purpose,"origin":origin,"correlation_id":str(prepared.get("event_id","")),"request_type":"feature","complexity":_request_complexity(prepared,purpose),"_valid":func():return _current(prepared)}
+	var request: Dictionary={"subsystem":"npc_conversation","request_purpose":purpose,"origin":origin,"correlation_id":str(prepared.get("event_id","")),"request_type":"feature","complexity":_request_complexity(prepared,purpose),"_valid":func():return _current(prepared)}
+	var callback: Variant=extra.get("_text_progress")
+	if purpose=="character_turn" and callback is Callable and callback.is_valid():
+		var stream_state: Dictionary={"raw":"","last":""}
+		request._text_progress=func(delta: String):
+			if not _current(prepared):return
+			stream_state.raw=str(stream_state.raw)+delta
+			var progress:=speech_progress(str(stream_state.raw))
+			if progress.is_empty():return
+			var spoken:=str(progress.get("text",""))
+			# A partial UTF-8 or word fragment is not yet audible text. Finish
+			# the word when whitespace arrives or at the completed JSON field.
+			if not progress.get("complete",false):
+				var boundary:=maxi(spoken.rfind(" "),maxi(spoken.rfind("\n"),spoken.rfind("\t")))
+				spoken=spoken.substr(0,boundary+1) if boundary>=0 else ""
+			if spoken!=str(stream_state.last) and not spoken.is_empty():
+				stream_state.last=spoken
+				callback.call(spoken)
+	return request
 
 static func _request_complexity(prepared: Dictionary,purpose: String) -> String:
 	# Never use the conversational fast path for assessed or specialist work,

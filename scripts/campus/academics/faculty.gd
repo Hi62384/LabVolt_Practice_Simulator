@@ -62,6 +62,8 @@ var conversation_class:=""
 var manual_conversation_nonce:=""
 var manual_turn_serial:=0
 var manual_latest_request:=""
+var manual_last_user_text:=""
+var manual_stream_sent: Dictionary={}
 var manual_detached:=false
 var manual_mic_signal:=false
 var manual_conversations: Dictionary={}
@@ -1458,7 +1460,7 @@ func _open_manual_session() -> void:
 
 func _close_manual_session() -> void:
  var nonce:=manual_conversation_nonce
- manual_conversation_nonce="";manual_turn_serial=0;manual_latest_request="";manual_detached=false
+ manual_conversation_nonce="";manual_turn_serial=0;manual_latest_request="";manual_last_user_text="";manual_stream_sent.clear();manual_detached=false
  if nonce.is_empty():return
  for key in manual_local_speech.keys():
   var entry: Dictionary=manual_local_speech[key]
@@ -1470,6 +1472,8 @@ func _close_manual_session() -> void:
 
 func _send_manual_question(content: Variant) -> void:
  if manual_conversation_nonce.is_empty() or not _selected_conversation_current():return
+ manual_last_user_text=str(content) if content is String else "(voice question)"
+ manual_stream_sent.clear()
  manual_turn_serial+=1
  manual_latest_request=manual_conversation_nonce+":"+str(manual_turn_serial)
  if multiplayer.is_server():_manual_question_request(multiplayer.get_unique_id(),manual_conversation_nonce,manual_turn_serial,manual_latest_request,content)
@@ -1572,6 +1576,26 @@ func _manual_speech_started(nonce: String,turn: int,channel: String,serial: int)
   _voice_cancel(channel,serial);return
  manual_local_speech[_voice_key(channel,serial)]={"token":nonce,"channel":channel,"serial":serial}
  while manual_local_speech.size()>128:manual_local_speech.erase(manual_local_speech.keys()[0])
+
+func _context_stream_status(peer: int,room: String,actor: String,spoken: String,context: Dictionary) -> void:
+	if context.get("mode")!="manual" or spoken.is_empty() or not _manual_context_current(peer,context):return
+	var key:=str(context.get("request_id",""))
+	var previous: Dictionary=manual_stream_sent.get(key,{})
+	var now:=Time.get_ticks_msec()
+	if str(previous.get("text",""))==spoken:return
+	# Coalesce subword bursts but do not manufacture typing delays.
+	if now-int(previous.get("at",-10000))<40 and spoken.length()-str(previous.get("text","")).length()<20:return
+	manual_stream_sent[key]={"text":spoken,"at":now}
+	if peer==multiplayer.get_unique_id():_manual_dialogue_stream(room,actor,spoken,str(context.token),key)
+	elif game.session.online and game.session.peer_connected_now(peer):_manual_dialogue_stream.rpc_id(peer,room,actor,spoken,str(context.token),key)
+
+@rpc("authority","call_remote","unreliable_ordered")
+func _manual_dialogue_stream(room: String,actor: String,spoken: String,nonce: String,request_id: String) -> void:
+	if nonce!=manual_conversation_nonce or request_id!=manual_latest_request or not _selected_conversation_current(false):return
+	if conversation_room!=room or str(conversation.get_meta("selected_character_id",""))!=actor:return
+	if spoken.is_empty():return
+	conversation_text.text="You: "+manual_last_user_text+"\n\n"+SpeechMath.display(spoken)
+	if conversation.visible:conversation_scroll.set_deferred("scroll_vertical",100000)
 
 func _context_question_status(peer: int,room: String,actor: String,message: String,context: Dictionary={}) -> void:
  if context.get("mode")!="manual":_question_status(peer,room,actor,message);return
@@ -1889,6 +1913,7 @@ func _answer_classmate_inner(entry: Dictionary) -> void:
  var stage: Dictionary=game.lecture_classes._stage(activity) if activity.phase=="lesson" else {}
  var extra:={"observations":observations,"available_actions":CharacterInteraction.ACTIONS}
  extra._timing=timing
+ if voice_context.get("mode")=="manual":extra._text_progress=func(spoken: String):_context_stream_status(peer,room,actor,spoken,voice_context)
  var captured_activity:=activity.duplicate(true)
  extra._valid=func():return _character_context_current(epoch,captured_activity) and str(game.school.identities.get(peer,""))==identity and not students.nearby_member(peer,room,class_id,actor,hearing_range).is_empty() and _voice_context_valid(peer,voice_context)
  _enable_sentence_prefetch(extra,peer,room)
@@ -2082,6 +2107,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  var wants_visual:=can_show and Visuals.requested(question,not visual.is_empty())
  var extra:={"observations":observations,"teaching_step":stage,"station_readings":lab_evidence,"current_display":visual,"wants_visual":wants_visual,"available_actions":CharacterInteraction.ACTIONS}
  extra._timing=timing.duplicate(true)
+ if voice_context.get("mode")=="manual":extra._text_progress=func(spoken: String):_context_stream_status(peer,room,id,spoken,voice_context)
  var captured_activity:=activity.duplicate(true)
  extra._valid=func():return _character_context_current(epoch,captured_activity) and game.lecture_classes._inside(peer,room) and str(game.school.identities.get(peer,""))==identity and _voice_context_valid(peer,voice_context)
  _enable_sentence_prefetch(extra,peer,room)
