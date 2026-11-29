@@ -688,6 +688,46 @@ func _sync_voice_room_context(room: String,activity: Dictionary) -> void:
  if not previous.is_empty():_cancel_room_speech(room)
  voice_room_contexts[room]=context
 
+func suspend_unattended_lecture(room: String,class_id: String) -> void:
+ if not multiplayer.is_server() or not is_instance_valid(game):return
+ var activity: Dictionary=_ai_activity(room)
+ if str(activity.get("id",""))!=class_id:return
+ var state: Dictionary=game.school.activity if game.school.mode=="Class" and game.school.phase=="lesson" and str(game.school.activity.get("room",{}).get("id",""))==room else activity
+ if state.get("ai_waiting",false):
+  var key:=str(state.get("ai_wait_key",""))
+  _release_lesson_wait(room,state,key,true)
+  ai_stage.erase(room)
+ _cancel_room_speech(room)
+ classroom_routes.erase(room);classroom_group_visits.erase(room);attention.erase(room)
+ for peer in game.session.roster:
+  if int(peer)!=multiplayer.get_unique_id() and game.session.peer_connected_now(int(peer)):_stop_unattended_audio.rpc_id(int(peer),room)
+
+func resume_unattended_lecture(room: String,class_id: String,seconds: float) -> void:
+ if not multiplayer.is_server() or str(_ai_activity(room).get("id",""))!=class_id:return
+ var route: Dictionary=classroom_routes.get(room,{})
+ for key in ["until","group_hold_until"]:
+  if route.has(key):route[key]=int(route[key])+roundi(seconds*1000.)
+
+func terminate_unattended_lecture(room: String,class_id: String) -> void:
+ if not multiplayer.is_server():return
+ _cancel_room_speech(room)
+ ai_stage.erase(room);lecture_cues.erase(room)
+ classroom_routes.erase(room);classroom_group_visits.erase(room);classroom_route_seen.erase(room)
+ class_overlap.erase(room);attention.erase(room)
+ lesson_feedback.erase(class_id)
+ for i in range(questions.size()-1,-1,-1):
+  if str(questions[i].get("room",""))==room and str(questions[i].get("class",""))==class_id:questions.remove_at(i)
+ for peer in manual_conversations.keys():
+  var session: Dictionary=manual_conversations[peer]
+  if str(session.get("room",""))==room and str(session.get("class_id",""))==class_id:_end_manual_session(int(peer),str(session.token))
+ for peer in game.session.roster:
+  if int(peer)!=multiplayer.get_unique_id() and game.session.peer_connected_now(int(peer)):_stop_unattended_audio.rpc_id(int(peer),room)
+
+@rpc("authority","call_remote","reliable")
+func _stop_unattended_audio(room: String) -> void:
+ if room not in LECTURE_ROOMS+["ac_lab","dc_lab"]:return
+ _cancel_room_speech(room)
+
 func _cancel_room_speech(room: String) -> void:
  var channels: Array[String]=[room]
  for channel in voice_channel_rooms:
@@ -773,6 +813,7 @@ func _direct_lectures() -> void:
   if not game.lecture_classes.classes.has(room): lecture_cues.erase(room)
  for room in game.lecture_classes.classes:
   var activity: Dictionary = game.lecture_classes.classes[room]
+  if game.lecture_classes.lecture_paused(room):continue
   var phase := str(activity.get("phase",""))
   var teacher := str(activity.get("teacher",""))
   if not Roster.has(teacher): continue
@@ -817,6 +858,7 @@ func _direct_lectures() -> void:
    _request_classroom_route(room, teacher, "lecture:"+key, goal, 0.0, 0, Time.get_ticks_msec()+24000)
 
 func _maybe_ai_lesson(room: String) -> void:
+ if game.lecture_classes.lecture_paused(room):return
  var activity: Dictionary=game.lecture_classes.classes.get(room,{})
  if activity.get("phase","")!="lesson" or not activity.get("ai_teaching",false):return
  var board: Dictionary=game.lecture_classes._stage(activity)
@@ -838,6 +880,7 @@ func formal_lesson_ready() -> bool:
  var state: Dictionary=school.activity
  if school.phase!="lesson" or not state.get("ai_teaching",false):return true
  var room:=str(state.get("room",{}).get("id",""))
+ if game.lecture_classes.lecture_paused(room):return false
  var now:=Time.get_ticks_msec()
  var previous:=int(state.get("question_pause_sample",now))
  state.question_pause_sample=now
@@ -850,6 +893,7 @@ func formal_lesson_ready() -> bool:
  return not state.get("ai_waiting",false)
 
 func _queue_ai_lesson(room: String,activity: Dictionary,state: Dictionary,board: Dictionary,formal: bool) -> void:
+ if game.lecture_classes.lecture_paused(room):return
  var step: Dictionary=board.get("teaching_step",{})
  var feedback: Dictionary=lesson_feedback.get(str(activity.get("id","")),{})
  var signals: Array=feedback.get("understanding",{}).values()
@@ -887,9 +931,9 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  var intention:="Teach the current point in your own teaching style. Official content must come from the supplied board; do not invent measurements, grade changes, or a different curriculum. "+focus
  if float(person.traits.teaching_effort)<.3:intention+=" Give the essential point accurately, then let the class work independently."
  elif float(person.traits.demonstrations)>.85:intention+=" Ask for a concrete prediction if this step supports it."
- var result:=await generate_character_exchange(person,"classroom:"+str(activity.get("course","")),activity,"",{"initiate":true,"official_communication":true,"defer_record":true,"intention":intention,"teaching_step":board,"_valid":func():return str(ai_stage.get(room,""))==key})
+ var result:=await generate_character_exchange(person,"classroom:"+str(activity.get("course","")),activity,"",{"initiate":true,"official_communication":true,"defer_record":true,"intention":intention,"teaching_step":board,"_valid":func():return str(ai_stage.get(room,""))==key and not game.lecture_classes.lecture_paused(room)})
  var latest:=_ai_activity(room)
- if str(latest.get("id",""))!=class_id or latest.get("phase","")!="lesson" or str(ai_stage.get(room,""))!=key:
+ if str(latest.get("id",""))!=class_id or latest.get("phase","")!="lesson" or str(ai_stage.get(room,""))!=key or game.lecture_classes.lecture_paused(room):
   _release_lesson_wait(room,state,key,true)
   return
  if result.is_empty() or result.get("cancelled",false):
@@ -930,6 +974,7 @@ func _finish_lesson_cue(room: String,activity: Dictionary,state: Dictionary,key:
     _suggest_visual(room,str(activity.id),id,board)
 
 func _suggest_visual(room: String,class_id: String,id: String,board: Dictionary) -> void:
+ if game.lecture_classes.lecture_paused(room):return
  var activity:=_ai_activity(room)
  if str(activity.get("id",""))!=class_id or activity.get("phase","")!="lesson":return
  var person:=Characters.teacher(id)
@@ -1017,7 +1062,7 @@ func _step_classroom_routes(delta: float) -> void:
     if int(recipient)!=multiplayer.get_unique_id() and game.session.peer_connected_now(int(recipient)):_classroom_teacher_motion.rpc_id(int(recipient),room,str(published.get_meta("faculty_id","")),published.global_position,published.rotation.y,int(classroom_motion_seq[room]))
  for room in lecture_models.keys():
   var model: Node3D=lecture_models[room]
-  if not is_instance_valid(model):continue
+  if not is_instance_valid(model) or game.lecture_classes.lecture_paused(room):continue
   var activity:=_ai_activity(room)
   var state: Dictionary=events.service.rooms.get(room,{}) if events_enabled and is_instance_valid(events.service) else {}
   var round: Variant=state.get("round")
@@ -1773,10 +1818,11 @@ func _character_context_current(epoch: int,activity: Dictionary) -> bool:
  for room in ["ac_lab","dc_lab"]+LECTURE_ROOMS:
   var current_activity:=_ai_activity(room)
   if str(current_activity.get("id",""))==class_id:
-   return current_activity.get("phase","")==activity.get("phase","") and str(current_activity.get("teacher",""))==str(activity.get("teacher",""))
+   return not game.lecture_classes.lecture_paused(room) and current_activity.get("phase","")==activity.get("phase","") and str(current_activity.get("teacher",""))==str(activity.get("teacher",""))
  return false
 
 func _announce_character(room: String,id: String,activity: Dictionary,identity: String,intention: String,_fallback: String,priority: int=2,extensions: Dictionary={}) -> void:
+ if game.lecture_classes.lecture_paused(room):return
  if not bool(extensions.get("official_communication",false)) and _voice_recipients(room).is_empty() and not game.lecture_classes._inside(multiplayer.get_unique_id(),room):return
  var extra:=extensions.duplicate(true)
  extra.initiate=true;extra.intention=intention;extra.defer_record=true
