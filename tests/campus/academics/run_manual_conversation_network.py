@@ -41,7 +41,7 @@ def main() -> int:
             if role == "host":
                 deadline = time.monotonic() + 12
                 while time.monotonic() < deadline:
-                    text = (output / "host.log").read_text()
+                    text = (output / "host.log").read_text(encoding="utf-8", errors="replace")
                     if "MANUAL_CONVERSATION_HOST_READY" in text:
                         break
                     if processes[role].poll() is not None or "SCRIPT ERROR" in text:
@@ -59,10 +59,12 @@ def main() -> int:
             "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.",
         } if sys.platform.startswith("linux") else set()
         for role, process in processes.items():
-            text = (output / (role + ".log")).read_text()
+            text = (output / (role + ".log")).read_text(encoding="utf-8", errors="replace")
             errors = [line for line in text.splitlines() if line.startswith(("SCRIPT ERROR:", "ERROR:"))
                       and line not in expected_cef]
             passed = process.returncode == 0 and "MANUAL_CONVERSATION_" + role.upper() + " PASS" in text and not errors
+            if not passed:
+                print(f"{role} log tail:\n" + "\n".join(text.splitlines()[-40:]), flush=True)
             cases.append({"role": role, "passed": passed, "exit_code": process.returncode, "unexpected_errors": errors})
         report = {"transport": "real localhost ENet, two isolated processes", "live_api": False,
                   "hardware_verified": False, "cases": cases}
