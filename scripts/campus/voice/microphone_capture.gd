@@ -79,7 +79,7 @@ static func shared(owner: Node) -> Node:
 
 func configure(values: Dictionary) -> void:
  var previous_device := str(preferences.get("microphone_device",""))
- var previously_muted:=bool(preferences.get("microphone_muted",false)) or preferences.get("microphone_mode","push_to_talk")=="muted"
+ var previously_muted: bool=bool(preferences.get("microphone_muted",false)) or preferences.get("microphone_mode","push_to_talk")=="muted"
  preferences = values.duplicate()
  if bool(preferences.get("microphone_muted",false)) or str(preferences.get("microphone_mode","push_to_talk"))=="muted":
   # An explicit mute also revokes any pending settings-to-gameplay lease.
@@ -87,7 +87,7 @@ func configure(values: Dictionary) -> void:
  var desired := str(preferences.get("microphone_device", "Default")).strip_edges()
  if desired.is_empty():desired = "Default"
  preferences.microphone_device = desired
- var muted:=bool(preferences.get("microphone_muted",false)) or preferences.get("microphone_mode","push_to_talk")=="muted"
+ var muted: bool=bool(preferences.get("microphone_muted",false)) or preferences.get("microphone_mode","push_to_talk")=="muted"
  if previous_device!=desired or (previously_muted and not muted):
   capture_attempts=0;next_start_at=0
  # Default is the platform's alias, not necessarily an enumerated device name.
@@ -119,6 +119,19 @@ func subscribe(consumer: String, enabled: bool) -> void:
 
 func is_active() -> bool:
  return is_instance_valid(player) and player.playing and not player.stream_paused
+
+# Transport status alone is never evidence of real input. This state can
+# be queried by gameplay and settings without creating a recording consumer.
+func capture_state() -> String:
+ if not bool(ProjectSettings.get_setting("audio/driver/enable_input",false)):return "disabled"
+ if bool(preferences.get("microphone_muted",false)) or preferences.get("microphone_mode","push_to_talk")=="muted":return "muted"
+ if device_missing:return "device_disconnected"
+ if consumers.is_empty():return "off"
+ if diagnostic.get("stage","")=="retrying":return "recovering"
+ if diagnostic.get("stage","") in ["failed","no_frames"]:return "capture_failed"
+ if not is_active():return "initializing"
+ if not has_recent_frames():return "awaiting_frames"
+ return "recording" if _has_recording_consumer() else "ready"
 
 func has_recent_frames() -> bool:
  return is_active() and last_frame_at>0 and Time.get_ticks_msec()-last_frame_at<2000

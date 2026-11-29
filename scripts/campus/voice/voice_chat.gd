@@ -68,6 +68,7 @@ func _process(delta: float) -> void:
   talking=active
   if active:microphone.configure(prefs)
   microphone.subscribe("human_voice",active)
+  if active and mode=="push_to_talk" and microphone.diagnostic.get("stage","") in ["failed","no_frames"]:microphone.retry_capture()
   capture=microphone.capture;mic=microphone.player
  badge.get_parent().visible=talking
  _update_mic_meter(delta,prefs)
