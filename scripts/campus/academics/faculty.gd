@@ -572,7 +572,10 @@ func _process(delta: float) -> void:
    character_generation_clock=0.0
    if game.front.in_game and ai_busy.is_empty() and questions.is_empty() and character_jobs==0 and _sync_character_profile():
     var preferred:=_relevant_character_generation()
-    character_generation.tick(preferred,true,not preferred.is_empty() and not game.lecture_classes.classes.is_empty())
+    var occupied_class:=false
+    for room in game.lecture_classes.classes:
+     if not game.lecture_classes.lecture_paused(room):occupied_class=true;break
+    character_generation.tick(preferred,true,not preferred.is_empty() and occupied_class)
   if not lab_handoffs.is_empty():_finish_lab_handoffs(Time.get_ticks_msec())
   memory_clock+=delta
   if memory_clock>=10.0:memory_clock=0;_save_memory()

@@ -130,11 +130,11 @@ func step(now: float) -> void:
  if multiplayer.is_server():
   # Drop departed students before any timed call chooses its next participant.
   for room in service.rooms.keys():
-   if not game.lecture_classes.lecture_paused(room):service.sync_roster(room,now)
+   if not game.lecture_classes.has_method("lecture_paused") or not game.lecture_classes.lecture_paused(room):service.sync_roster(room,now)
   service.tick(now)
   for room in game.lecture_classes.classes:
    var activity: Dictionary=game.lecture_classes.classes[room]
-   if game.lecture_classes.lecture_paused(room):continue
+   if game.lecture_classes.has_method("lecture_paused") and game.lecture_classes.lecture_paused(room):continue
    if activity.get("phase","")!="lesson":
     var inactive_id:=str(activity.get("id",""))
     requested_demonstrations.erase(inactive_id)

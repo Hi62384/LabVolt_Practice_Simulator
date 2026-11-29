@@ -460,7 +460,7 @@ func tick(now: float) -> void:
  for peer in request_budget.keys():
   if not game.session.roster.has(peer):request_budget.erase(peer)
  for room in rooms.keys():
-  if game.lecture_classes.lecture_paused(room):continue
+  if game.lecture_classes.has_method("lecture_paused") and game.lecture_classes.lecture_paused(room):continue
   sync_roster(room,now)
   var state: Dictionary=rooms[room];var activity: Dictionary=game.lecture_classes.classes.get(room,{})
   if activity.get("phase","")!="lesson" or str(activity.get("id",""))!=state.class_id or str(activity.get("teacher",""))!=str(state.get("teacher","")) or now>=float(activity.get("deadline",0)):

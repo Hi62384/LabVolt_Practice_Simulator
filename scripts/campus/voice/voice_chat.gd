@@ -103,8 +103,11 @@ func _update_mic_meter(delta: float,prefs: Dictionary) -> void:
  if talking:
   badge.tooltip_text=str(microphone.diagnostic.get("reason",""))
   if microphone.is_starting() or (microphone.is_active() and int(microphone.diagnostic.get("first_frame_ms",-1))<0 and microphone.diagnostic.get("stage","")!="no_frames"):badge.text="MIC · CONNECTING"
-  elif not microphone.is_active():badge.text="MIC · UNAVAILABLE"
-  elif not fresh or level<=0.:badge.text="MIC · NO SIGNAL"
+  elif not microphone.is_active():
+   var stage:=str(microphone.diagnostic.get("stage",""))
+   badge.text="MIC · INPUT DISABLED" if not bool(ProjectSettings.get_setting("audio/driver/enable_input",false)) else "MIC · DEVICE MISSING" if microphone.device_missing else "MIC · RECONNECTING" if stage=="retrying" else "MIC · CAPTURE FAILED"
+  elif microphone.diagnostic.get("stage","")=="no_frames":badge.text="MIC · NO INPUT FRAMES"
+  elif not fresh or level<=0.:badge.text="MIC · SILENT INPUT"
   elif not bool(prefs.get("teacher_automatic_conversation",false)):badge.text="MIC · NPC OFF"
   else:badge.text="MIC"
 
