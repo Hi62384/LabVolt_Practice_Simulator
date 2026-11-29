@@ -179,6 +179,8 @@ func update_state(state: Dictionary) -> void:
    if not teams.is_empty():status_label.text+="  Teams A %d · B %d."%[int(teams.get("A",0)),int(teams.get("B",0))]
   if state.get("mode","")=="duel":status_label.text+="  Winner: %s."%str(state.get("duel",{}).get("winner",""))
   if state.get("mode","")=="race":status_label.text+="  Winner: %s."%str(state.get("race",{}).get("winner",""))
+  if state.get("prediction_challenge",false):
+   status_label.text+="  First correct prediction: %s."%str(state.get("race",{}).get("winner","No correct answer"))
   if state.get("mode","")=="physical":
    var measurement: Dictionary=state.get("reveal",{})
    if measurement.has("after_v"):status_label.text+="  Station %d, voltmeter %d: %.2f V → %.2f V RMS."%[int(state.get("station",0)),int(measurement.channel),float(measurement.before_v),float(measurement.after_v)]

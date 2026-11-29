@@ -66,7 +66,8 @@ func refresh() -> void:
 	_refresh_floor_leads()
 	if old_phase!=school.phase and game.front.in_game and school.mode=="Class":game.sfx.play("bell")
 	old_phase=school.phase
-	timer_label.text="%s  %02d:%02d"%[school.phase.capitalize(),int(school.remaining)/60,int(school.remaining)%60]
+	var class_progress: String=school.class_progress_label()
+	timer_label.text=class_progress
 	if not str(school.activity.get("ai_status","")).is_empty():
 		timer_label.text+="\n"+str(school.activity.ai_status)
 	for id in visuals.keys():
@@ -82,7 +83,7 @@ func refresh() -> void:
 			visual.revision=paper.revision
 	var value: String = "PLAY\n\nOpen the lab guide for practice sheets and equipment tutorials."
 	if school.mode=="Class":
-		value="CLASS • %s • %02d:%02d\n%s\n\n"%[school.phase.to_upper(),int(school.remaining)/60,int(school.remaining)%60,school.project.get("title","")]
+		value="CLASS • %s\n%s\n\n"%[class_progress,school.project.get("title","")]
 		if school.phase=="lesson":
 			var stage: Dictionary=school.teaching_stage()
 			value+="%d / %d · %s\n%s"%[int(stage.get("index",0))+1,int(stage.get("count",1)),str(stage.get("title","")),str(stage.get("text",stage.get("caption","")))]
@@ -108,8 +109,7 @@ func refresh() -> void:
 		teaching_board.position=whiteboard.position
 		teaching_board.rotation=whiteboard.rotation
 		var stage: Dictionary=school.teaching_stage() if school.phase=="lesson" else {"text":value}
-		var status: String="%s  %02d:%02d"%[school.phase.to_upper(),int(school.remaining)/60,int(school.remaining)%60]
-		teaching_board.show_content(str(school.activity.get("course_id","")),school.phase,str(school.project.get("title","")),stage,status)
+		teaching_board.show_content(str(school.activity.get("course_id","")),school.phase,str(school.project.get("title","")),stage,class_progress)
 	if value!=board_text:
 		board_text=value
 		whiteboard.text=value

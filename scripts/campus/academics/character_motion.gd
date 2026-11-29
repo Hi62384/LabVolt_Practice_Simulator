@@ -4,7 +4,7 @@ extends RefCounted
 ## expressions own the eye parent and head, and the mouth compositor owns audio.
 ## Unsupported imported rigs degrade to declared parts, without geometry guesses.
 const Face=preload("res://scripts/campus/academics/character_face.gd")
-const POSES:=["raise_hand","point","wave","nod","phone","write","sleep","whisper","argue","think","celebrate","shrug","turn_away","defensive","shake_head","confused","awkward_stare","laugh"]
+const POSES:=["raise_hand","point","wave","nod","phone","write","write_board","erase_board","sleep","whisper","argue","think","celebrate","shrug","turn_away","defensive","shake_head","confused","awkward_stare","laugh"]
 const APPEARANCE:={
 	"angry":[.18,.63,.97],"irritated":[.13,.74,.97],"frustrated":[.15,.7,.96],
 	"stressed":[.13,.95,1.03],"anxious":[.14,1.18,1.04],"embarrassed":[.24,.8,.96],
@@ -127,11 +127,13 @@ static func express(model: Node3D,mood: String,delta: float,pose := "",elapsed :
 				if side>0:goal+=Vector3(-.45,0.,2.4)
 			"wave":
 				if side>0:goal+=Vector3(-.7,0.,2.05+sin(elapsed*TAU*2.5)*.3)
-			"point":
+			"point","write_board","erase_board":
 				if side>0:
 					var toward:=model.global_basis.orthonormalized().inverse()*(point-arm.global_position) if point.is_finite() and model.is_inside_tree() else Vector3.FORWARD
 					var pitch_angle:=atan2(toward.y,Vector2(toward.x,toward.z).length())
 					goal+=Vector3(-PI*.5-pitch_angle,0.,clampf(-atan2(toward.x,toward.z),-.75,.75))
+					if pose=="write_board":goal+=Vector3(sin(elapsed*10.)*.05,0.,sin(elapsed*5.)*.14)
+					if pose=="erase_board":goal+=Vector3(sin(elapsed*7.)*.10,0.,sin(elapsed*3.)*.38)
 			"phone":goal+=Vector3(-1.05 if side>0 else -.85,side*.08,-side*.75)
 			"write":goal+=Vector3(-.78+(beat*.22 if side>0 else 0.),side*.05,side*.18)
 			"sleep":goal+=Vector3(-.75,side*.32,side*.35)

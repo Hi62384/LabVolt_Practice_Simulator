@@ -80,15 +80,22 @@ func run() -> void:
 		departed.phase="lesson";departed.deadline=classes._now()+180.0;classes._publish()
 		if not await until(func():return departed.students.has(identity),"departure class attendance"):return
 		if not classes._begin_assignment(ROOM,departed):push_error("Departure assignment failed");quit(1);return
+		var saved_paper: int=departed.students[identity].paper
+		var saved_deadline: float=departed.deadline
+		var paper: Dictionary=school.papers[saved_paper]
+		paper.answers["0"]=paper.project.questions[0].answer
 		classes._publish()
 		if not await until(func():return not game.session.roster.has(peer),"assessment disconnect"):return
-		if not await until(func():return departed.students[identity].done,"departed assessment settled"):return
 		var lost: Array=school.archive.get(identity,{}).values().filter(func(record):return record.get("gradebook_assessment_id","")=="lecture:2" and record.has("score"))
-		if lost.size()!=1 or float(lost[0].score)!=0.0:push_error("Departure did not create one zero-score result");quit(1);return
+		if not lost.is_empty() or departed.students[identity].done:push_error("Disconnect prematurely graded the paper");quit(1);return
 		if not await until(func():return game.session.roster.size()==2 and school.identities.values().has(identity),"departed student rejoined"):return
-		await create_timer(.8).timeout
+		peer=int(school.identities.find_key(identity))
+		if not await until(func():return int(school.papers.get(saved_paper,{}).get("owner",0))==peer,"assignment ownership restored"):return
+		if float(departed.deadline)!=saved_deadline or paper.answers.get("0")!=paper.project.questions[0].answer:push_error("Rejoin changed the deadline or saved answer");quit(1);return
+		school._mark(paper,false)
+		classes.paper_submitted(paper)
 		var after_rejoin: Array=school.archive.get(identity,{}).values().filter(func(record):return record.get("gradebook_assessment_id","")=="lecture:2" and record.has("score"))
-		if after_rejoin.size()!=1 or after_rejoin[0]!=lost[0]:push_error("Rejoin changed departure grade");quit(1);return
+		if after_rejoin.size()!=1:push_error("Restored paper did not generate one official grade");quit(1);return
 		print("ROOM_REPLAY_HOST PASS")
 		await create_timer(3).timeout
 	else:
@@ -135,7 +142,11 @@ func run() -> void:
 		game.session.leave()
 		await create_timer(2.0).timeout
 		if game.session.join_game("127.0.0.1","Student",26369)!=OK:push_error("Departure rejoin failed");quit(1);return
-		if not await until(func():return school.gradebook.values().any(func(record):return record.get("gradebook_assessment_id","")=="lecture:2" and float(record.get("score",-1))==0.0),"departure grade restored"):return
+		if not await until(func():
+			game.player.global_position=desk
+			game.session.send_pose({"position":desk})
+			return school.gradebook.values().any(func(record):return record.get("gradebook_assessment_id","")=="lecture:2")
+		,"restored assessment grade"):return
 		var second_credits: Array=school.gradebook.values().filter(func(record):return record.get("gradebook_assessment_id","")=="lecture:2")
 		if second_credits.size()!=1:push_error("Departure produced duplicate credit");quit(1);return
 		print("ROOM_REPLAY_CLIENT PASS")

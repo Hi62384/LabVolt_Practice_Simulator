@@ -124,6 +124,9 @@ static func grade(assignment: Dictionary,answers: Dictionary) -> Dictionary:
 		var q: Dictionary=assignment.questions[i];var raw := str(answers.get(str(i),"")).strip_edges()
 		var check := {"correct":false,"reason":"Select an answer."}
 		if not q.get("options",[]).is_empty():check.correct=raw.is_valid_int() and int(raw)==int(q.answer)
+		elif q.get("answer_type","")=="course_term":
+			check.correct=raw.nocasecmp_to(str(q.answer))==0
+			check.reason="" if check.correct else "Enter the missing course term."
 		else:check=Quantity.check(q,raw)
 		if check.correct:earned+=1
 		feedback.append({"correct":check.correct,"reason":check.reason,"expected":q.options[int(q.answer)] if not q.get("options",[]).is_empty() else ("%s %s"%[str(q.answer).trim_suffix(".0"),q.unit]).strip_edges(),"explanation":q.explanation})

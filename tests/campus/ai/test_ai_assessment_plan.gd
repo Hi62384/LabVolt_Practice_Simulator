@@ -65,8 +65,10 @@ func room_assessment() -> void:
 	assert(not classes._begin_assignment(room,activity))
 	assert(activity.phase=="lesson" and activity.students[identity].paper==0)
 	var timeout:=Time.get_ticks_msec()+6000
-	while activity.assessment_plan_state.pending and Time.get_ticks_msec()<timeout:await process_frame
-	assert(classes._begin_assignment(room,activity))
+	while activity.phase=="lesson" and Time.get_ticks_msec()<timeout:
+		if classes._begin_assignment(room,activity):break
+		await process_frame
+	assert(activity.phase=="assignment")
 	var paper: Dictionary=game.school.papers[activity.students[identity].paper]
 	assert(paper.project.assessment_focus==Plan.FOCUS.evidence and paper.project.get("seed","")!=original.get("seed",""))
 	assert(paper.project.practical.get("type","")==original.practical.get("type",""))
@@ -77,6 +79,27 @@ func room_assessment() -> void:
 	assert(game.school.course_bridge.grade(paper.project,answers).score==100)
 	classes.classes.erase(room)
 	print("AI_ROOM_ASSESSMENT PASS")
+
+	var room_lecture:="ety155_lecture"
+	game.player.global_position=classes.signs[room_lecture].desk
+	classes._apply(1,"start",room_lecture,{"kind":"lecture","course_id":"ETY155","week":1,"difficulty":0})
+	assert(classes.classes.has(room_lecture))
+	var room_lesson: Dictionary=classes.classes[room_lecture]
+	room_lesson.phase="lesson"
+	room_lesson.deadline=classes._now()+classes.LessonSeconds
+	timeout=Time.get_ticks_msec()+12000
+	while not room_lesson.has("lecture_curriculum") and Time.get_ticks_msec()<timeout:
+		game.faculty._curriculum_ready(room_lecture,room_lesson,room_lesson.teaching,false)
+		await process_frame
+	assert(room_lesson.get("lecture_curriculum","")=="generated")
+	assert(room_lesson.teaching.stages[0].has("segment_id"))
+	assert(classes._sign(1,room_lecture)=="")
+	verify_room_laps(game,room_lecture,room_lesson)
+	verify_room_pitch(game,room_lecture,room_lesson)
+	verify_room_prediction(game,room_lecture,room_lesson)
+	verify_room_break(game,room_lecture,room_lesson)
+	classes.classes.erase(room_lecture)
+	print("AI_ROOM_CURRICULUM PASS")
 
 	var school: Node=game.school
 	var started: Dictionary=school.request_activity({"mode":"Course","kind":"lecture","course_id":"MTH147","week":1,"difficulty":0})
@@ -98,14 +121,20 @@ func room_assessment() -> void:
 		await process_frame
 	assert(origin.distance_to(lecturer.global_position)>=.25,"Course instructor did not move during the AI lesson")
 	assert(game.campus.registry.room_contains(lecture_room,lecturer.global_position))
+	assert(school.activity.get("lecture_curriculum","")=="generated")
+	assert(school.presentation.stages[0].has("segment_id"))
 	print("AI_FORMAL_LECTURER_MOVEMENT PASS")
 	school.remaining=0.0
+	var final_segment: int=school.presentation.stages.size()-1
+	school.activity.lecture_segment=final_segment
+	school.activity.lecture_completed_segment=final_segment
 	var old_project: Dictionary=school._individual_project(identity)
 	school.advance(0.0)
-	assert(school.phase=="lesson" and school.formal_assessment_plan.pending)
+	assert(school.phase=="lesson")
 	timeout=Time.get_ticks_msec()+6000
-	while school.formal_assessment_plan.pending and Time.get_ticks_msec()<timeout:await process_frame
-	school.advance(0.0)
+	while school.phase=="lesson" and Time.get_ticks_msec()<timeout:
+		school.advance(0.0)
+		await process_frame
 	assert(school.phase=="assignment")
 	var assigned: Dictionary=school._individual_project(identity)
 	assert(assigned.assessment_focus==Plan.FOCUS.evidence and assigned.assessment_id==old_project.assessment_id)
@@ -113,4 +142,93 @@ func room_assessment() -> void:
 	assert(school.course_bridge.grade(assigned,{})["score"]==0.0)
 	print("AI_FORMAL_ASSESSMENT PASS")
 	game.queue_free()
+	await process_frame
+
+func verify_room_break(game: Node,room: String,lesson: Dictionary) -> void:
+	var classes: Node=game.lecture_classes
+	var events: Node=classes.classroom_events
+	var original_id: String=lesson.id
+	var original_teacher: String=lesson.teacher
+	lesson.teacher="stanley"
+	lesson.lecture_segment=0
+	var selection:=RandomNumberGenerator.new()
+	for suffix in 100:
+		lesson.id="break-display-%d"%suffix
+		selection.seed=hash([lesson.id,0,lesson.teacher])
+		if selection.randf()<.26:break
+	var now: float=classes._now()
+	assert(events.teaching_boundary(room,lesson,now))
+	classes._publish()
+	assert(classes.public_classes[room].ai_status=="Short lecture break")
+	assert(events.teaching_boundary(room,lesson,now+19.9))
+	assert(not events.teaching_boundary(room,lesson,now+20.))
+	events.attempted.erase(lesson.id)
+	lesson.id=original_id
+	lesson.teacher=original_teacher
+	classes._publish()
+	assert(classes.public_classes[room].ai_status!="Short lecture break")
+	print("LECTURE_BREAK_DISPLAY PASS")
+
+func verify_room_laps(game: Node,room: String,lesson: Dictionary) -> void:
+	var classes: Node=game.lecture_classes
+	var service: Node=classes.classroom_events.service
+	var now: float=classes._now()
+	assert(service.start(room,now,[],"laps"))
+	var view: Dictionary=service.view(1,room,now)
+	assert(view.mode=="laps" and view.next_checkpoint=="northwest")
+	var target: Vector3=view.checkpoint_point
+	var previous: Vector3=game.player.global_position
+	game.player.global_position=Vector3(target.x,previous.y,target.z)
+	service.tick(now+.1)
+	view=service.view(1,room,now+.1)
+	assert(view.next_checkpoint=="northeast" and view.laps==0)
+	assert(service.perform(1,room,lesson.id,view.event_id,"decline",null,now+.2)=="accepted")
+	service.tick(now+.3)
+	view=service.view(1,room,now+.3)
+	assert(view.closed and not view.has("checkpoint_point"))
+	service.tick(now+11.)
+	assert(not service.rooms.has(room))
+	game.player.global_position=previous
+	print("LECTURE_LAP_ROOM PASS")
+
+func verify_room_pitch(game: Node,room: String,lesson: Dictionary) -> void:
+	var classes: Node=game.lecture_classes
+	var service: Node=classes.classroom_events.service
+	var original_teacher: String=lesson.teacher
+	var original_course: String=lesson.course
+	lesson.course="MTH147"
+	var now: float=classes._now()
+	for example in [["chad","Product pitch"],["ms_bird_heart","Peer tutoring"]]:
+		lesson.teacher=example[0]
+		assert(service.start(room,now,[],"group"))
+		var view: Dictionary=service.view(1,room,now)
+		assert(view.question.prompt.begins_with(example[1]))
+		assert(view.question.prompt.contains("\n\n") and not view.question.has("answer"))
+		if example[0]=="ms_bird_heart":
+			var shared: RefCounted=service.rooms[room].shared
+			assert(shared.add_member("test-teammate"))
+			assert(shared.contribute("test-teammate","I am checking the units.")=="accepted")
+			assert(service.perform(1,room,lesson.id,view.event_id,"explain","Write the quantity in its base units first.",now+.1)=="accepted")
+		service._cancel_room(room,service.rooms[room],now)
+	lesson.teacher=original_teacher
+	lesson.course=original_course
+	print("LECTURE_TEACHER_GROUP_ACTIVITIES PASS")
+
+func verify_room_prediction(game: Node,room: String,lesson: Dictionary) -> void:
+	var classes: Node=game.lecture_classes
+	var service: Node=classes.classroom_events.service
+	var original_teacher: String=lesson.teacher
+	lesson.teacher="dr_volts"
+	var now: float=classes._now()
+	assert(service.start(room,now,[],"demonstration"))
+	var view: Dictionary=service.view(1,room,now)
+	assert(view.prediction_challenge and not view.has("reveal") and not view.has("race"))
+	var event: Dictionary=service.rooms[room]
+	assert(service.perform(1,room,lesson.id,view.event_id,"submit",str(event.round.correct_option),now+.1)=="accepted")
+	service.tick(float(event.round.deadline))
+	view=service.view(1,room,float(event.round.deadline))
+	assert(view.race.won and view.has("reveal"))
+	service._cancel_room(room,event,now)
+	lesson.teacher=original_teacher
+	print("LECTURE_PREDICTION PASS")
 	await process_frame

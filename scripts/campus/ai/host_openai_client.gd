@@ -253,6 +253,11 @@ func respond(prompt: String,timeout := 180.0) -> Dictionary:
 		verification_error=""
 	return response
 
+func respond_class_plan(prompt: String,timeout: float) -> Dictionary:
+	if prompt.strip_edges().is_empty() or prompt.length()>32000:
+		return {"ok":false,"error":"Class plan context is too large."}
+	return await _request_text(prompt,model,clampi(max_output_tokens,800,1600),reasoning_effort,true,{},timeout)
+
 func plan_visual(prompt: String) -> Dictionary:
 	if prompt.strip_edges().is_empty() or prompt.length()>MAX_INPUT_CHARS:
 		return {"ok":false,"error":"Visual plan context is too large."}

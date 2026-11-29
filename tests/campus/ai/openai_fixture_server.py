@@ -320,8 +320,16 @@ class Handler(BaseHTTPRequestHandler):
                                          "usage": {"input_tokens": 10, "output_tokens": 20,
                                                    "output_tokens_details": {"reasoning_tokens": 8}},
                                          "output": [{"type": "message", "content": [{"type": "output_text", "text": "B"}]}]})
-            if isinstance(request_input, str) and request_input.startswith("Prepare a new classroom assessment plan"):
+            if isinstance(request_input, str) and request_input.startswith("Prepare an assessment based on the supplied class"):
                 plan = {"focus": "evidence", "scenarios": [37, 526, 1044]}
+                return self._reply(200, {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(plan)}]}]})
+            if isinstance(request_input, str) and request_input.startswith("Plan the learning segments for this lecture."):
+                context = json.loads(request_input.split("Illustrated lesson data: ", 1)[1])
+                rows = []
+                for stage in context["trusted_stages"]:
+                    facts = max(1, len(stage["ordered_facts"]))
+                    rows.append([1, facts] if facts > 1 and stage["role"] == "concept" else [facts])
+                plan = {"segment_ends": rows}
                 return self._reply(200, {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(plan)}]}]})
             if request_input == "Reply with the single word Ready.":
                 if body.get("model") not in {"gpt-5.4-mini", "gpt-4.1"}:

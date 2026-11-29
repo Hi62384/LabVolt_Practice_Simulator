@@ -391,9 +391,6 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(game):return
 	if multiplayer.is_server():update_unattended()
 	if multiplayer.is_server() and (not classes.is_empty() or not lab_practice.work.is_empty()):
-		# Assessment generation starts when the lesson deadline is reached.
-		# Extending this deadline while ai_waiting was true prevented the
-		# generator from ever being called and softlocked every AI-taught class.
 		check_clock+=delta
 		publish_clock+=delta
 		if check_clock>=.2:
@@ -497,6 +494,22 @@ func _advance() -> void:
 	for room in classes.keys():
 		var activity: Dictionary=classes[room]
 		if lecture_paused(room):continue
+		var teaching: Dictionary=activity.get("teaching",{})
+		var coverage_lesson: bool=activity.phase=="lesson" and LessonPlan.coverage_driven(activity,teaching)
+		if coverage_lesson:
+			activity.deadline=now+lesson_duration(activity)
+			if now<float(activity.get("enrollment_retry_at",0.)):continue
+			if not game.faculty.lecture_segment_idle(room,activity):continue
+			var previous_segment:=int(activity.get("lecture_segment",0))
+			if int(activity.get("lecture_completed_segment",-1))==previous_segment and is_instance_valid(classroom_events):
+				if classroom_events.teaching_boundary(room,activity,now):continue
+			if LessonPlan.advance_coverage(activity,teaching):
+				if _begin_assignment(room,activity):
+					changed=true
+					assessment_intros.append(room)
+			elif int(activity.get("lecture_segment",0))!=previous_segment:
+				changed=true
+			continue
 		if activity.phase=="lesson":
 			var previous:=float(activity.get("lesson_tick",now))
 			var elapsed:=maxf(0.,now-previous)
@@ -582,7 +595,7 @@ func _prepare_ai_assessments(room: String, activity: Dictionary) -> bool:
 	var state: Dictionary=activity.get_or_add("assessment_plan_state",{})
 	var reference: Dictionary=activity.students.values()[0].project
 	var plan:=AssessmentPlan.plan(game.host_openai,state,reference,_stage(activity),
-		func():return is_same(classes.get(room),activity) and activity.phase=="lesson")
+		func():return is_same(classes.get(room),activity) and activity.phase=="lesson",activity.teaching)
 	activity.ai_status=state.get("status","")
 	if plan.is_empty():return false
 	var prepared := {}
@@ -591,6 +604,10 @@ func _prepare_ai_assessments(room: String, activity: Dictionary) -> bool:
 		var generated: Dictionary=school.compile_ai_assessment(activity.students[identity].project,plan,identity)
 		prepared[identity]=generated if not generated.is_empty() else activity.students[identity].project
 	for identity in prepared:activity.students[identity].project=prepared[identity]
+	var npc_project: Dictionary=activity.get("classmate_assessment",{})
+	if not npc_project.is_empty() and not npc_project.has("assessment_focus"):
+		var generated: Dictionary=school.compile_ai_assessment(npc_project,plan,"classmates")
+		if not generated.is_empty():activity.classmate_assessment=generated
 	return true
 
 func _issue_assessment(room: String,activity: Dictionary,student: Dictionary) -> bool:
@@ -693,6 +710,8 @@ func _reset() -> void:
 		picker=null
 
 func _stage(activity: Dictionary) -> Dictionary:
+	if LessonPlan.coverage_driven(activity,activity.teaching):
+		return LessonPlan.current_stage(activity,activity.teaching)
 	var duration:=lesson_duration(activity)
 	var effective_now:=float(activity.get("unattended_at",_now()))
 	var elapsed := maxf(0.,duration-maxf(0.0,float(activity.deadline)-effective_now))
@@ -726,6 +745,8 @@ func _publish() -> void:
 				if not stages.has(room):stages[room]=_stage(activity)
 				stage=stages[room]
 			public[room]={"id":activity.id,"number":activity.room.number,"course":activity.course,"teacher":activity.get("teacher",""),"week":activity.week,"title":activity.title,"phase":activity.phase,"seconds":maxf(0.0,float(activity.deadline)-float(activity.get("unattended_at",_now()))),"signed":not student.is_empty(),"done":student.get("done",false),"stage":stage,"ai_status":activity.get("ai_status",""),"ai_teaching":activity.get("ai_teaching",false),"unattended":lecture_paused(room)}
+			if activity.phase=="lesson" and is_instance_valid(classroom_events) and classroom_events.teaching_break_remaining(str(activity.id),_now())>0.:
+				public[room].ai_status="Short lecture break"
 			if in_room:public[room].classmates=classroom_students.snapshot(activity,_now())
 			if in_room and activity.phase=="lesson":
 				if activity.has("visual_playback"):
@@ -856,6 +877,7 @@ func _update_views() -> void:
 				board.show_content(info.course,"lesson",info.title,info.stage,location+str(info.number))
 			sign.erase("visual_received")
 		if teaching:
+			board.show_board_note(info.stage.get("board_note",{}))
 			var key:="%s:%d:%s"%[info.id,int(animation.get("revision",0)),str(animation.get("playing",false))]
 			var visual_stamp:=[received_at,key]
 			if sign.get("visual_received",[])!=visual_stamp:
@@ -876,6 +898,9 @@ func _update_views() -> void:
 		var title := "Class starting" if info.phase=="arrival" else "Assessment" if info.phase=="assignment" else "Lesson"
 		if info.phase=="lesson":title="Lesson paused" if info.get("unattended",false) else str(info.get("stage",{}).get("teaching_step",{}).get("title",title))
 		var text := "%s · %s\n%s · Week %d   %d:%02d" % [title,info.number,info.course,info.week,seconds/60,seconds%60]
+		var stage: Dictionary=info.get("stage",{})
+		if info.phase=="lesson" and info.get("ai_teaching",false) and str(stage.get("class_objective",""))!="":
+			text="%s · %s\n%s · Week %d   Segment %d / %d" %[title,info.number,info.course,info.week,int(stage.get("index",0))+1,int(stage.get("count",1))]
 		if not str(info.get("ai_status","")).is_empty():text+="\n"+str(info.ai_status)
 		if teaching and info.signed:text+="\n[%s] %s"%[OS.get_keycode_string(game.player.keys.raise_hand),"Lower hand" if multiplayer.get_unique_id() in info.get("raised_peers",[]) else "Raise hand"]
 		var label: Label=cards[room].get_child(0)

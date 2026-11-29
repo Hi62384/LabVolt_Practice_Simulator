@@ -3,9 +3,13 @@ extends RefCounted
 const MODES:=["practice","quiz","board","group","demonstration","mistake","teacher","mystery","duel","pass","race"]
 const Characters=preload("res://scripts/campus/academics/class_character_profile.gd")
 const Faculty=preload("res://scripts/campus/academics/faculty_roster.gd")
+const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 
 static func stage_focus(activity: Dictionary,now: float) -> String:
  var teaching: Dictionary=activity.get("teaching",{})
+ if LessonPlan.coverage_driven(activity,teaching):
+  var stage:=LessonPlan.current_stage(activity,teaching)
+  return (str(stage.get("title",""))+" "+str(stage.get("caption",stage.get("text","")))).left(500)
  var elapsed:=maxf(0.0,float(teaching.get("duration_seconds",420.0))-(float(activity.get("deadline",0.0))-now))
  for stage in teaching.get("stages",[]):
   if not stage is Dictionary:continue
@@ -18,6 +22,7 @@ static func lesson_focus(activity: Dictionary,now: float) -> String:
  var teaching: Dictionary=activity.get("teaching",{})
  var text:=str(teaching.get("title",""))
  for objective in teaching.get("objectives",[]):text+=" "+str(objective)
+ if LessonPlan.coverage_driven(activity,teaching):return (text+" "+stage_focus(activity,now)).to_lower().left(1200)
  var elapsed:=maxf(0.0,float(teaching.get("duration_seconds",420.0))-(float(activity.get("deadline",0.0))-now))
  for stage in teaching.get("stages",[]):
   if not stage is Dictionary:continue

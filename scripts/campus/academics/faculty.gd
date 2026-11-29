@@ -16,6 +16,8 @@ const LECTURE_ROOMS := ["elm253_lecture","ety155_lecture","lecture_north_west","
 const LectureDirector=preload("res://scripts/campus/academics/lecture_director.gd")
 const ClassroomRoute=preload("res://scripts/campus/academics/classroom_teacher_route.gd")
 const AdaptiveLesson=preload("res://scripts/campus/academics/adaptive_lesson.gd")
+const ClassLessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+var curriculum_requests: Dictionary={}
 const InventionRubric=preload("res://scripts/campus/academics/invention_rubric.gd")
 const ROTATE_SECONDS:=1200.0
 var game: Node
@@ -878,6 +880,9 @@ func _direct_lectures() -> void:
    cue = {"key":"arrival", "text":""}
   elif phase == "lesson":
    if lesson_question_active(room):continue
+   if ClassLessonPlan.coverage_driven(activity,activity.teaching) and current_event.is_empty():
+    _maybe_ai_lesson(room)
+    continue
    if activity.get("ai_teaching",false) and current_event.is_empty():
     _maybe_ai_lesson(room)
     var board: Dictionary=game.lecture_classes._stage(activity)
@@ -914,6 +919,8 @@ func _maybe_ai_lesson(room: String) -> void:
  if game.lecture_classes.lecture_paused(room):return
  var activity: Dictionary=game.lecture_classes.classes.get(room,{})
  if activity.get("phase","")!="lesson" or not activity.get("ai_teaching",false):return
+ if not _curriculum_ready(room,activity,activity.teaching,false):return
+ if activity.get("kind","")=="lecture" and not activity.get("ai_waiting",false) and not lecture_segment_idle(room,activity):return
  var board: Dictionary=game.lecture_classes._stage(activity)
  _queue_ai_lesson(room,activity,activity,board,false)
 
@@ -928,12 +935,44 @@ func _character_lecture_cue(activity: Dictionary,board: Dictionary,now: float,id
  if float(person.traits.teaching_effort)<.35:cue.erase("anchor")
  return cue
 
+func lecture_segment_idle(room: String,state: Dictionary) -> bool:
+ if state.get("ai_waiting",false) or state.get("npc_voice_question",false) or lesson_question_active(room):return false
+ if Time.get_unix_time_from_system()<float(state.get("lecture_board_note",{}).get("finish_at",0.)):return false
+ var panel: Node=game.lecture_classes.classroom_events
+ if is_instance_valid(panel) and is_instance_valid(panel.service) and panel.service.rooms.has(room):return false
+ if is_instance_valid(speech_player) and (speech_player.active.has(room) or speech_player.presentations.has(room) or speech_player.queued.has(room) or speech_player.awaiting.has(room) or speech_player.has_suspended(room)):return false
+ var note: Dictionary=state.get("lecture_board_note",{})
+ if not note.is_empty() and not note.get("erasing",false) and int(note.segment)==int(state.get("lecture_completed_segment",-1)):
+  var point: Vector3=state.get("lecture_board_point",Vector3.INF)
+  var model: Node3D=lecture_models.get(room)
+  if point.is_finite() and is_instance_valid(model) and model.global_position.distance_to(point)<2.1:
+   note.id=str(note.id)+":erase"
+   note.erasing=true
+   note.duration=1.25
+   note.finish_at=Time.get_unix_time_from_system()+float(note.duration)
+   var id:=str(model.get_meta("faculty_id",""))
+   _erase_board_pose(room,id,point)
+   for peer in _voice_recipients(room):_erase_board_pose.rpc_id(peer,room,id,point)
+   if is_same(state,game.school.activity):game.school.broadcast()
+   else:game.lecture_classes._publish()
+   return false
+ return true
+
+@rpc("authority","call_remote","reliable")
+func _erase_board_pose(room: String,id: String,point: Vector3) -> void:
+ var model:=_model_for_room(room,id)
+ if not is_instance_valid(model):return
+ _set_attention(room,id,point)
+ _character_gesture(room,model,"steady",false,"erase_board",point)
+ reaction_pose[room].until=Time.get_ticks_msec()+1250
+
 func formal_lesson_ready() -> bool:
  var school: Node=game.school
  var state: Dictionary=school.activity
  if school.phase!="lesson" or not state.get("ai_teaching",false):return true
  var room:=str(state.get("room",{}).get("id",""))
  if game.lecture_classes.lecture_paused(room):return false
+ if not _curriculum_ready(room,state,school.presentation,true):return false
  var now:=Time.get_ticks_msec()
  var previous:=int(state.get("question_pause_sample",now))
  state.question_pause_sample=now
@@ -942,17 +981,74 @@ func formal_lesson_ready() -> bool:
   return false
  var activity:=_formal_activity(room)
  var board: Dictionary=school.teaching_stage()
- _queue_ai_lesson(room,activity,state,board,true)
+ if state.get("kind","")!="lecture" or lecture_segment_idle(room,state) or state.get("ai_waiting",false):
+  _queue_ai_lesson(room,activity,state,board,true)
+ if ClassLessonPlan.coverage_driven(state,school.presentation):
+  if not lecture_segment_idle(room,state):return false
+  var events: Node=game.lecture_classes.classroom_events
+  if is_instance_valid(events) and int(state.get("lecture_completed_segment",-1))==int(board.get("index",0)):
+   var formal_event: Dictionary=school.classroom_event_activity(room)
+   if not formal_event.is_empty():
+    var now_in_class: float=game.lecture_classes._now()
+    var holding: bool=events.teaching_boundary(room,formal_event,now_in_class)
+    var on_break: bool=events.teaching_break_remaining(str(formal_event.id),now_in_class)>0.
+    if on_break!=bool(state.get("lecture_break",false)):
+     state.lecture_break=on_break
+     school.broadcast()
+    if holding:return false
+  return true
  return not state.get("ai_waiting",false)
+
+func _curriculum_ready(room: String,state: Dictionary,presentation: Dictionary,formal: bool) -> bool:
+ if not ClassLessonPlan.coverage_driven(state,presentation) or state.has("lecture_curriculum"):return true
+ if state.has("lecture_action_segment"):
+  state.lecture_curriculum="course"
+  return true
+ var class_id:=str(game.school.assessment_id if formal else state.get("id",""))
+ var request_key:="%s:%s"%[room,class_id]
+ var client: Node=game.host_openai
+ if not is_instance_valid(client) or not client.ready_for_class():
+  state.lecture_curriculum="course"
+  return true
+ var now:=Time.get_ticks_msec()
+ var request: Dictionary=curriculum_requests.get_or_add(request_key,{"started":now,"sent":false})
+ if request.sent:return false
+ if client.busy:
+  if now-int(request.started)<7500:return false
+  curriculum_requests.erase(request_key)
+  state.lecture_curriculum="course"
+  state.erase("ai_status")
+  return true
+ request.sent=true
+ state.ai_status="Preparing the lecture…"
+ _generate_curriculum(room,state,presentation,formal,request_key)
+ return false
+
+func _generate_curriculum(room: String,state: Dictionary,presentation: Dictionary,formal: bool,request_key: String) -> void:
+ var teacher:=str(state.get("teacher",""))
+ var preferences: Dictionary=Dialogue.personalities().get(teacher,{})
+ var result: Dictionary=await game.host_openai.respond_class_plan(ClassLessonPlan.curriculum_prompt(state,presentation,preferences),16.0)
+ curriculum_requests.erase(request_key)
+ var current: Dictionary=game.school.activity if formal else game.lecture_classes.classes.get(room,{})
+ var phase: String=game.school.phase if formal else str(current.get("phase",""))
+ if not is_same(current,state) or phase!="lesson":return
+ var applied: bool=result.get("ok",false) and ClassLessonPlan.apply_curriculum(presentation,str(result.get("text","")),teacher)
+ state.lecture_curriculum="generated" if applied else "course"
+ state.erase("ai_status")
+ if formal:game.school.broadcast()
+ else:game.lecture_classes._publish()
 
 func _queue_ai_lesson(room: String,activity: Dictionary,state: Dictionary,board: Dictionary,formal: bool) -> void:
  if game.lecture_classes.lecture_paused(room):return
+ if int(state.get("lecture_completed_segment",-1))==int(board.get("index",0)):return
  var step: Dictionary=board.get("teaching_step",{})
  var feedback: Dictionary=lesson_feedback.get(str(activity.get("id","")),{})
  var signals: Array=feedback.get("understanding",{}).values()
  board["ready_students"]=signals.count("ready")
  board["clarification_requests"]=signals.count("clarify")
  var key:=str(activity.get("id",""))+":"+str(step.get("index",board.get("index",0)))
+ if state.get("kind","")=="lecture" and int(state.get("lecture_action_segment",-1))==int(board.get("index",0)):
+  key+=":"+str(state.get("lecture_covered_facts",0))
  if step.get("key","")=="check" and feedback.get("revisit",false):key+=":clarify"
  if str(ai_stage.get(room,""))==key:return
  state.ai_waiting=true
@@ -981,6 +1077,15 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  var focus:=str(step.get("prompt","Explain the current board in one concrete example."))
  if step.get("key","")=="check" and int(board.get("clarification_requests",0))>0:
   focus="Explain the same idea another way without introducing a new concept. Ask students to confirm when ready."
+ var plan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+ var action: Dictionary={}
+ if state.get("kind","")=="lecture":
+  var mood:=str(character_mind.context(person,Time.get_ticks_msec()).get("emotion","steady"))
+  action=plan.next_action(board,state,person,mood)
+  board["current_action"]=action
+  focus+=" Teach the single trusted fact for this action. "+str(plan.ACTION_PROMPTS.get(action.type,""))
+  if not str(action.get("teaching_lens","")).is_empty():
+   focus+=" Illustrate the same fact using this teaching lens: %s. Use a hypothetical application when course material supplies no example."%str(action.teaching_lens)
  var intention:="Teach the current point in your own teaching style. Official content must come from the supplied board; do not invent measurements, grade changes, or a different curriculum. "+focus
  if float(person.traits.teaching_effort)<.3:intention+=" Give the essential point accurately, then let the class work independently."
  elif float(person.traits.demonstrations)>.85:intention+=" Ask for a concrete prediction if this step supports it."
@@ -995,31 +1100,78 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  if result.is_empty() or result.get("cancelled",false):
   _release_lesson_wait(room,state,key,true)
   return
- if result.get("silent",false):
+ var line:=str(result.get("line",""))
+ var unavailable: bool=result.get("source","")=="technical_unavailable" or result.get("silent",false)
+ if unavailable and not action.is_empty():
+  var fact: Variant=action.fact
+  line=str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
+  if line.is_empty():line=str(board.get("text",board.get("title","")))
+ if unavailable and action.is_empty():
   _release_lesson_wait(room,state,key)
+  if not result.get("silent",false):
+   state.ai_status=str(result.get("technical_status","AI teaching is unavailable; the course material remains on the board."))
   character_interaction.record(result,false)
   return
- if result.get("source","")=="technical_unavailable":
-  _release_lesson_wait(room,state,key)
-  state.ai_status=str(result.get("technical_status","AI teaching is unavailable; the course material remains on the board."))
-  character_interaction.record(result,false)
-  return
- _finish_lesson_cue(room,activity,state,key,board,formal,str(result.line))
- character_interaction.record(result,true)
+ var writing_point:=Vector3.INF
+ if not lesson_question_active(room) and str(action.get("type","")) in ["write_board","draw_board"]:
+  writing_point=await _write_lesson_note(room,id,key,state,int(board.get("index",0)),action,formal)
+ while true:
+  var current:=_ai_activity(room)
+  if str(current.get("id",""))!=class_id or current.get("phase","")!="lesson" or int(current.get("_lecture_generation",0))!=generation or str(ai_stage.get(room,""))!=key or game.lecture_classes.lecture_paused(room):
+   _release_lesson_wait(room,state,key,true)
+   return
+  if not lesson_question_active(room):break
+  await get_tree().create_timer(.15).timeout
+ _finish_lesson_cue(room,activity,state,key,board,formal,line,writing_point)
+ if not action.is_empty():plan.complete_action(state,int(board.get("index",0)),action)
+ character_interaction.record(result,not unavailable)
 
-func _finish_lesson_cue(room: String,activity: Dictionary,state: Dictionary,key: String,board: Dictionary,formal: bool,text_value: String) -> void:
+func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,segment: int,action: Dictionary,formal: bool) -> Vector3:
+ var model: Node3D=lecture_models.get(room)
+ var board: Node3D=game.school_world.whiteboard if formal and is_instance_valid(game.school_world) else game.lecture_classes.signs.get(room,{}).get("board")
+ var fact: Variant=action.fact
+ var trace: PackedVector2Array=action.trace
+ var note:=str(fact.get("text","") if fact is Dictionary else fact).strip_edges().replace("\n"," ").left(120) if trace.is_empty() else ""
+ if not is_instance_valid(model) or not is_instance_valid(board) or (note.is_empty() and trace.is_empty()):return Vector3.INF
+ var point:=board.global_position+Vector3(0.,-.73,0.)
+ var room_data: Dictionary=game.campus.registry.get_room(room)
+ var center: Vector3=game.campus.registry.vector(room_data.get("center",Vector3.ZERO))
+ var direction_to_room:=1. if center.z>point.z else -1.
+ var goal:=Vector3(point.x,model.global_position.y,point.z+direction_to_room*1.05)
+ if model.global_position.distance_to(goal)>.38:
+  var deadline:=Time.get_ticks_msec()+8000
+  if not _request_classroom_route(room,id,"board:"+key,goal,0.,0,deadline+3500):return Vector3.INF
+  while model.global_position.distance_to(goal)>.38:
+   await get_tree().create_timer(.15).timeout
+   if not is_instance_valid(model) or Time.get_ticks_msec()>=deadline or str(ai_stage.get(room,""))!=key or game.lecture_classes.lecture_paused(room) or lesson_question_active(room):return Vector3.INF
+ var direction:=point-model.global_position
+ model.rotation.y=atan2(direction.x,direction.z)
+ var writing_seconds:=clampf(float(note.length())*.028,1.,2.9) if trace.is_empty() else 2.8
+ state.lecture_board_note={"id":key,"segment":segment,"text":note,"trace":trace,"duration":writing_seconds,
+  "finish_at":Time.get_unix_time_from_system()+writing_seconds}
+ state.lecture_board_point=point
+ var route: Dictionary=classroom_routes.get(room,{})
+ if str(route.get("key",""))=="board:"+key:route.until=0
+ if formal:game.school.broadcast()
+ else:game.lecture_classes._publish()
+ return point
+
+func _finish_lesson_cue(room: String,activity: Dictionary,state: Dictionary,key: String,board: Dictionary,formal: bool,text_value: String,writing_point: Vector3) -> void:
  var id:=str(activity.get("teacher",""))
  if text_value.is_empty():
   _release_lesson_wait(room,state,key)
   return
  _release_lesson_wait(room,state,key)
+ var model: Node3D=lecture_models.get(room)
+ if writing_point.is_finite() and is_instance_valid(model):
+  _character_gesture(room,model,"steady",false,"write_board",writing_point)
  if formal:
   var position:=_teacher_position(room)
   var serial:=_next_speech(room)
   _show_reaction(room,id,text_value,position,serial,2)
   _broadcast_reaction(room,id,text_value,position,serial,2)
  else:present_class_reaction(room,id,text_value,2)
- if room in classroom_homes:
+ if room in classroom_homes and not writing_point.is_finite() and not str(classroom_routes.get(room,{}).get("key","")).begins_with("board:"):
   var teacher_board: Node3D=game.lecture_classes.signs[room].board
   _request_classroom_route(room,id,"ai:"+key,teacher_board.global_position+Vector3(1.1,0,1.7),0.0)
  if not formal and activity.get("ai_teaching",false) and not state.get("visual_attempted",false) and int(board.get("index",0))>=1:
@@ -1140,6 +1292,11 @@ func _step_classroom_routes(delta: float) -> void:
   route=classroom_routes.get(room,{})
   if route.is_empty():continue
   if str(route.phase)=="hold":
+   if str(route.key).begins_with("board:") and event_key.is_empty():
+    var lecture_state: Dictionary=game.school.activity if str(game.school.assessment_id)==str(activity.get("id","")) else game.lecture_classes.classes.get(room,{})
+    var note: Dictionary=lecture_state.get("lecture_board_note",{})
+    if not note.is_empty() and int(note.segment)==int(lecture_state.get("lecture_segment",0)):
+     if not note.get("erasing",false) or Time.get_unix_time_from_system()<float(note.finish_at):continue
    if str(route.key).begins_with("lecture:") and not attention.has(room):
     var classroom_center: Vector3 = game.campus.registry.vector(game.campus.registry.get_room(room).center)
     var toward_students := classroom_center - model.global_position
@@ -3138,12 +3295,12 @@ func _uses_class_voice() -> bool:
 
 func present_class_call(room: String,id: String,peer: int) -> void:
  if not multiplayer.is_server() or not game.session.roster.has(peer):return
- var activity: Dictionary=game.lecture_classes.classes.get(room,{})
+ var events: Node=game.lecture_classes.classroom_events
+ if not is_instance_valid(events) or not events.enabled or not is_instance_valid(events.service):return
+ var activity: Dictionary=events.service.activity_in_room(room)
  if activity.get("phase","")!="lesson" or str(activity.get("teacher",""))!=id:return
  var identity:=str(game.school.identities.get(peer,""))
  if identity.is_empty() or not activity.get("students",{}).has(identity) or int(activity.students[identity].get("peer",0))!=peer or bool(activity.students[identity].get("done",false)):return
- var events: Node=game.lecture_classes.classroom_events
- if not is_instance_valid(events) or not events.enabled or not is_instance_valid(events.service):return
  var state: Dictionary=events.service.rooms.get(room,{})
  if state.is_empty() or str(state.get("class_id",""))!=str(activity.get("id","")) or state.hands.selected!=identity or state.round.closed or not state.round.present.has(identity) or not game.lecture_classes._inside(peer,room):return
  var point: Vector3=game.player.global_position if peer==multiplayer.get_unique_id() else game.session.poses.get(peer,{}).get("position",Vector3.INF)

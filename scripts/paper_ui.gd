@@ -147,9 +147,10 @@ func teacher() -> void:
 	if school.mode=="Class":
 		var assigned: Dictionary=school.activity if school.activity is Dictionary else {}
 		_label(column,"%s · Week %d · %s"%[str(assigned.get("course_id","Assigned course")),int(assigned.get("week",0)),str(assigned.get("kind","Class")).capitalize()])
-		_label(column,"%s · %02d:%02d"%[school.phase.capitalize(),maxi(0,int(school.remaining))/60,maxi(0,int(school.remaining))%60])
+		_label(column,school.class_progress_label())
 		if school.phase=="travel":_label(column,"Find your assigned room. Teaching begins when the countdown ends.")
-		elif school.phase=="lesson":_label(column,str(school.activity.get("assessment_status",school.teaching_stage().get("title","Teaching in progress"))))
+		elif school.phase=="lesson" and str(school.activity.get("assessment_status","")).is_empty():
+			_label(column,str(school.teaching_stage().get("title","Teaching in progress")))
 		elif school.phase=="assignment":_label(column,"Complete your assigned work before the deadline.")
 		if school.phase=="assignment" and school.held(multiplayer.get_unique_id())==0:_button(column,"Replace missing Class sheet",func():school.request({"op":"replacement"});close())
 		if preload("res://scripts/campus/academics/open_lab/tutorials/formal_guide_policy.gd").allowed(school.mode,assigned):_button(column,"Equipment guide",func():school.request({"op":"guide"});close())

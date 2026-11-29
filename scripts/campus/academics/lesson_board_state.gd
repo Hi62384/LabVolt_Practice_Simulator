@@ -13,6 +13,12 @@ static func at(teaching: Dictionary,title: String,elapsed: float,duration: float
 		var stage: Dictionary=stages[i]
 		remaining-=maxf(.01,float(stage.get("duration_seconds",stage.get("duration",duration/stages.size()))))
 		if remaining<0.0 or i==stages.size()-1:index=i;break
+	return at_index(teaching, index)
+
+static func at_index(teaching: Dictionary, index: int) -> Dictionary:
+	var stages: Array=teaching.get("stages",[])
+	if stages.is_empty():return {}
+	index=clampi(index,0,stages.size()-1)
 	var current: Dictionary=stages[index].duplicate(true)
 	current.index=index;current.count=stages.size()
 	var history: Array[Dictionary]=[]

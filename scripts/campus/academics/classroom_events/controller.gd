@@ -244,6 +244,9 @@ func step(now: float) -> void:
    for room in service.rooms:service.publish(room,now)
   var live_ids:={}
   for activity in game.lecture_classes.classes.values():live_ids[str(activity.get("id",""))]=true
+  if game.school.has_method("classroom_event_activity"):
+   var formal: Dictionary=game.school.classroom_event_activity(str(game.school.activity.get("room",{}).get("id","")))
+   if not formal.is_empty():live_ids[str(formal.id)]=true
   for id in attempted.keys():
    if not live_ids.has(id):attempted.erase(id)
   for id in disruption_cooldown.keys():
@@ -265,9 +268,58 @@ func step(now: float) -> void:
   for key in board_challenge_cooldown.keys():
    if not live_ids.has(str(key).get_slice(":",0)):board_challenge_cooldown.erase(key)
 
+func teaching_boundary(room: String,activity: Dictionary,now: float) -> bool:
+ if not enabled or not multiplayer.is_server():return false
+ if service.rooms.has(room):return true
+ var schedule: Dictionary=attempted.get_or_add(str(activity.id),{"count":0,"recent":[],"recent_modes":[]})
+ if float(schedule.get("break_until",0.))>now:return true
+ if int(schedule.count)>=MAX_ACTIVITIES:return false
+ var stage: Dictionary=game.lecture_classes._stage(activity)
+ var index:=int(stage.get("index",0))
+ if index>=int(stage.get("count",1))-1 or int(schedule.get("last_boundary",-1))==index:return false
+ schedule.last_boundary=index
+ var count:=_present_count(room,activity)
+ if count==0:return false
+ var teacher:=str(activity.get("teacher",""))
+ var profile: Dictionary=Dialogue.personalities().get(teacher,{})
+ var specialty:=preload("res://scripts/campus/academics/class_lesson_plan.gd").teacher_activity(teacher)
+ var rng:=RandomNumberGenerator.new()
+ rng.seed=hash([activity.id,index,teacher])
+ if rng.randf()>=float(specialty.get("chance",.32)):return false
+ var recent: Array=schedule.recent_modes
+ var preferred:=str(specialty.get("mode",""))
+ if preferred=="break" and not schedule.has("break_until"):
+  schedule.break_until=now+20.
+  schedule.count=int(schedule.count)+1
+  game.faculty.present_class_intention(room,teacher,"Announce a brief optional twenty-second class break. Say when teaching resumes.")
+  return true
+ var modes:=Selector.rank(activity,profile,count,recent,rng.randi(),now,is_instance_valid(projector.board))
+ if preferred=="laps" and preferred not in recent:
+  modes.push_front(preferred)
+ if preferred in modes and preferred not in recent and rng.randf()<.65:
+  modes.erase(preferred)
+  modes.push_front(preferred)
+ for mode in modes.slice(0,3):
+  if not service.start(room,now,schedule.recent,mode,{},true,str(stage.get("title",""))):continue
+  schedule.count=int(schedule.count)+1
+  recent.append(mode)
+  if recent.size()>2:recent.pop_front()
+  var question: int=service.rooms[room].round.question_index
+  if question>=0:
+   schedule.recent.append(question)
+   if schedule.recent.size()>2:schedule.recent.pop_front()
+  return true
+ return false
+
+func teaching_break_remaining(class_id: String,now: float) -> float:
+ return maxf(0.,float(attempted.get(class_id,{}).get("break_until",0.))-now)
+
 func _step_adaptive_activity(room: String,activity: Dictionary,schedule: Dictionary,now: float) -> void:
  if activity.get("ai_waiting",false) or service.rooms.has(room) or _present_count(room,activity)==0:return
  var board: Dictionary=game.lecture_classes._stage(activity)
+ var plan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+ if plan.coverage_driven(activity,activity.get("teaching",{})):
+  return
  var phase:=str(board.get("teaching_step",{}).get("key",""))
  if phase not in ["example","practice"] or schedule.has(phase) or now<float(schedule.get("adaptive_retry_at",0.0)):return
  var modes: Array[String]=["practice"]
@@ -407,7 +459,7 @@ func _unhandled_input(event: InputEvent) -> void:
  if not enabled or not event is InputEventKey or not event.pressed or event.echo or event.keycode!=KEY_F7:return
  if not is_instance_valid(game) or not game.front.in_game or not game.player.enabled:return
  if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or game.front.screen.visible or game.ui.menu.visible or game.ui.sheet.visible:return
- if presentation.reopen():get_viewport().set_input_as_handled()
+ if presentation.decline_laps() or presentation.reopen():get_viewport().set_input_as_handled()
 
 func _open_input() -> void:
  if not is_instance_valid(game) or not game.front.in_game or not game.player.enabled:return

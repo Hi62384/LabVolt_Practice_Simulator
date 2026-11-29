@@ -51,6 +51,21 @@ func prepare(host: bool,id: String,course: String,week: int,difficulty: int,seed
  private_assignment=generated;public_question=public_questions[question_index].duplicate(true);present=participants.duplicate()
  event_id=id;deadline=ends_at;started_at=ends_at-30.0;return true
 
+func use_quiz_question(question: Dictionary, seed_value: int) -> bool:
+ if private_assignment.is_empty() or closed or str(private_assignment.get("course_id","")).begins_with("MTH"):return false
+ var options: Array=question.get("options",[])
+ if options.size()!=4 or int(question.get("answer",-1))!=0:return false
+ var draft:=question.duplicate(true)
+ var rotations:=posmod(seed_value,options.size())
+ for i in rotations:draft.options.push_back(draft.options.pop_front())
+ draft.answer=posmod(-rotations,options.size())
+ question_index=private_assignment.questions.size()
+ private_assignment.questions.append(draft)
+ public_question=draft.duplicate(true)
+ public_question.erase("answer")
+ public_question.erase("explanation")
+ return true
+
 func focus_question(stage: String,recent_indices: Array=[]) -> void:
  if private_assignment.is_empty() or closed or stage.is_empty():return
  var focus_words:=_concept_words(stage)
@@ -161,7 +176,7 @@ func simulate_quiz_answer(identity: String,proficiency: float,now: float) -> Str
 
 func decline(host: bool,identity: String,id: String,now: float) -> String:
  if not host or closed or not is_finite(now) or now>=deadline:return "closed"
- if mode!="practice":return "unsupported"
+ if mode not in ["practice","laps"]:return "unsupported"
  if id!=event_id or not present.has(identity):return "not_participating"
  if submissions.has(identity):return "already_submitted"
  if declined.has(identity):return "already_declined"

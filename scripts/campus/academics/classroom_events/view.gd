@@ -23,6 +23,9 @@ var active_class: String=""
 var dismissed_key: String=""
 var reopen_hint: Label
 var announcement: Label
+var lap_marker: Label
+var lap_checkpoint:=Vector3.INF
+var lap_decline_target: Array[String]=[]
 
 func _ensure_hint() -> void:
  if is_instance_valid(reopen_hint):return
@@ -47,10 +50,33 @@ func apply(view: Dictionary) -> void:
  _ensure_hint()
  _ensure_announcement()
  var id:=str(view.get("event_id",""));var class_id:=str(view.get("class_id",""))
+ lap_checkpoint=Vector3.INF
+ lap_decline_target.clear()
+ if is_instance_valid(lap_marker):lap_marker.hide()
  if view.is_empty() or id.is_empty() or class_id.is_empty():
   _clear();dismissed_key="";return
  if view.get("stage","")=="announcing":
   _clear();announcement.text="Class activity starting · %d s"%ceili(float(view.get("seconds_left",0.0)));announcement.show();return
+ if view.get("mode","")=="laps":
+  _clear()
+  var target:=str(view.get("next_checkpoint",""))
+  var laps:=int(view.get("laps",0))
+  var total:=int(view.get("lap_target",10))
+  announcement.text="Optional classroom laps · %d/%d · %d s"%[laps,total,ceili(float(view.get("seconds_left",0.)))]
+  if not target.is_empty() and not view.get("closed",false):
+   announcement.text+="\nNext checkpoint · "+target.capitalize()+"   •   F7 to sit out"
+   lap_decline_target.assign([class_id,id])
+   lap_checkpoint=view.get("checkpoint_point",Vector3.INF)
+   if not is_instance_valid(lap_marker):
+    lap_marker=Label.new()
+    lap_marker.text="◆ Checkpoint"
+    lap_marker.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    lap_marker.add_theme_color_override("font_color",Color("9cefd6"))
+    lap_marker.add_theme_color_override("font_outline_color",Color("102831"))
+    lap_marker.add_theme_constant_override("outline_size",5)
+    add_child(lap_marker)
+  announcement.show()
+  return
  announcement.hide()
  var key:=class_id+":"+id
  if key==dismissed_key:
@@ -82,6 +108,19 @@ func apply(view: Dictionary) -> void:
   )
   opened.emit()
  if is_instance_valid(panel):panel.update_state(view);_fit_panel.call_deferred()
+
+func decline_laps() -> bool:
+ if lap_decline_target.size()!=2:return false
+ action_requested.emit(lap_decline_target[0],lap_decline_target[1],"decline",null)
+ return true
+
+func _process(_delta: float) -> void:
+ if not lap_checkpoint.is_finite() or not is_instance_valid(lap_marker):return
+ var camera:=get_viewport().get_camera_3d()
+ if not is_instance_valid(camera):return
+ var point:=lap_checkpoint+Vector3.UP
+ lap_marker.visible=not camera.is_position_behind(point)
+ if lap_marker.visible:lap_marker.position=camera.unproject_position(point)-lap_marker.size*.5
 
 func action_status(class_id: String,event_id: String,op: String,status: String) -> void:
  if class_id==active_class and event_id==active_id and is_instance_valid(panel):panel.action_status(op,status)

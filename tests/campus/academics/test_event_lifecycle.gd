@@ -1,5 +1,6 @@
 extends SceneTree
 const Lifecycle=preload("res://scripts/campus/academics/classroom_events/event_lifecycle.gd")
+const LapRound=preload("res://scripts/campus/academics/classroom_events/lap_round.gd")
 func _initialize() -> void:
  var events:=Lifecycle.new()
  assert(events.begin("a","room",["projector"]))
@@ -13,4 +14,13 @@ func _initialize() -> void:
  assert(events.cancel("c") and not events.cancel("c"))
  assert(events.begin("d","room",["projector"]))
  events.clear();assert(events.reservations.is_empty() and events.states.is_empty())
+ var laps:=LapRound.new()
+ assert(laps.prepare_laps("laps",150.,["student","observer"],Vector3.ZERO,Vector3(12,4,12)))
+ assert(laps.decline(true,"observer","laps",0.)=="accepted")
+ laps.observe_position("observer",laps.checkpoints[0],1.)
+ assert(not laps.snapshot("observer",1.).has("next_checkpoint") and not laps.checkpoints_passed.has("observer"))
+ laps.observe_position("student",laps.checkpoints[2],1.)
+ assert(laps.snapshot("student",1.).next_checkpoint=="northwest")
+ for index in 41:laps.observe_position("student",laps.checkpoints[index%4],float(index))
+ assert(laps.snapshot("student",41.).laps==10 and laps.submissions.has("student"))
  print("EVENT_LIFECYCLE PASS");quit(0)

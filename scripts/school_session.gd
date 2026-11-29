@@ -1242,8 +1242,11 @@ func _prepare_formal_ai_assessments() -> bool:
 	if formal_assessment_plan.get("id","")!=assessment_id:formal_assessment_plan={"id":assessment_id}
 	var expected_id:=assessment_id
 	var plan:=AssessmentPlan.plan(game.host_openai,formal_assessment_plan,project,teaching_stage(),
-		func():return assessment_id==expected_id and phase=="lesson")
-	activity.assessment_status=formal_assessment_plan.get("status","")
+		func():return assessment_id==expected_id and phase=="lesson",presentation)
+	var status: String=formal_assessment_plan.get("status","")
+	if str(activity.get("assessment_status",""))!=status:
+		activity.assessment_status=status
+		if plan.is_empty():broadcast()
 	if plan.is_empty():return false
 	var generated:=compile_ai_assessment(project,plan,expected_id)
 	var prepared := {}
@@ -1258,6 +1261,15 @@ func _prepare_formal_ai_assessments() -> bool:
 
 func advance(delta: float) -> void:
 	if mode!="Class" or suspended or phase in ["travel","complete"]:return
+	const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+	if phase=="lesson" and LessonPlan.coverage_driven(activity,presentation):
+		var previous_segment:=int(activity.get("lecture_segment",0))
+		if not LessonPlan.advance_coverage(activity,presentation):
+			if int(activity.get("lecture_segment",0))!=previous_segment:
+				broadcast()
+				checkpoint()
+			return
+		remaining=0.
 	remaining=maxf(0,remaining-maxf(0,delta))
 	if phase=="assignment":remaining=_assessment_remaining()
 	if phase=="assignment" and not class_students.is_empty() and class_students.values().all(func(student):return student.done):remaining=0
@@ -1333,7 +1345,9 @@ func _motion(pos: Vector3,yaw: float,time_left: float) -> void:
 	remaining=time_left
 	updated.emit()
 func _public_presentation() -> Dictionary:
-	if not str(activity.get("course_id","")).begins_with("MTH"):return presentation.duplicate(true)
+	const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+	if not str(activity.get("course_id","")).begins_with("MTH") and not LessonPlan.coverage_driven(activity,presentation):
+		return presentation.duplicate(true)
 	# Never transmit future worked solutions or the host's private practice key.
 	var safe := {"title":presentation.get("title",""),"course_id":activity.get("course_id",""),"duration_seconds":teaching_seconds,"current_only":true,"stages":[]}
 	if phase=="lesson":safe.stages=[teaching_stage().duplicate(true)]
@@ -1445,6 +1459,20 @@ func end_unattended_lecture(expected_id: String) -> void:
 	activity_completed.emit()
 	broadcast()
 	checkpoint()
+
+func classroom_event_activity(room: String) -> Dictionary:
+	const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+	if phase!="lesson" or not formal_active() or str(activity.get("room",{}).get("id",""))!=room or not LessonPlan.coverage_driven(activity,presentation):return {}
+	var participants: Dictionary={}
+	for peer in identities:
+		var identity: String=identities[peer]
+		var student: Dictionary=class_students.get(identity,{})
+		if not student.is_empty() and not student.get("done",false):
+			participants[identity]={"peer":peer,"done":false}
+	return {"id":assessment_id,"phase":phase,"course":activity.course_id,"teacher":activity.get("teacher",""),
+		"kind":activity.kind,"week":activity.week,"difficulty":activity.difficulty,"students":participants,
+		"deadline":game.lecture_classes._now()+600.,"ai_teaching":true,"teaching":presentation,
+		"lecture_segment":activity.get("lecture_segment",0),"lecture_board_note":activity.get("lecture_board_note",{})}
 
 func formal_active() -> bool:
 	return mode=="Class" and phase in ["travel","lesson","assignment"]
@@ -1632,8 +1660,22 @@ func begin_lesson() -> bool:
 	# Legacy callers cannot start scheduled teaching early.
 	return false
 
+func class_progress_label() -> String:
+	if phase=="lesson" and activity.get("ai_teaching",false) and activity.get("kind","")=="lecture":
+		if activity.get("lecture_break",false):return "Short lecture break"
+		var preparing:=str(activity.get("assessment_status",""))
+		if not preparing.is_empty():return preparing
+		var stage:=teaching_stage()
+		if stage.is_empty():return "Preparing the lecture…"
+		return "Lesson · Segment %d / %d"%[int(stage.get("index",0))+1,int(stage.get("count",1))]
+	var seconds:=maxi(0,ceili(remaining))
+	return "%s · %02d:%02d"%[phase.capitalize(),seconds/60,seconds%60]
+
 func teaching_stage() -> Dictionary:
 	if presentation.get("current_only",false):return presentation.get("stages",[{}])[0] if not presentation.get("stages",[]).is_empty() else {}
+	const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+	if LessonPlan.coverage_driven(activity,presentation):
+		return LessonPlan.current_stage(activity,presentation)
 	var stages: Array=presentation.get("stages",[])
 	if stages.is_empty():
 		stages=[{"title":"Theory","text":project.get("theory",""),"duration":teaching_seconds/3},{"title":"Worked quantities","text":project.get("data",""),"duration":teaching_seconds/3},{"title":"Procedure","text":project.get("procedure",""),"duration":teaching_seconds/3}]
