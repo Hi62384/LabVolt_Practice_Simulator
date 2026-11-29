@@ -51,6 +51,7 @@ var _environment_key_disconnected := false
 var _model_cache_key := ""
 var _model_cache: Array[String] = []
 var _test_base := ""
+var _dialogue_schema_unsupported: Dictionary={}
 var _verified_signature := ""
 var verification_error := ""
 var _lane_active: Dictionary={}
@@ -555,6 +556,14 @@ func generate_image(prompt: String, draft: Dictionary={}) -> Dictionary:
 	var payload:={"model":choice,"prompt":prompt,"size":str(options.get("size","1024x1024")),"output_format":"png","quality":str(options.get("quality","low")),"n":1}
 	return await _call(HTTPClient.METHOD_POST,"/images/generations",payload,draft.is_empty(),draft)
 
+static func dialogue_format() -> Dictionary:
+	# Non-strict schema mode deliberately preserves optional evolving biography,
+	# interpretation and visual metadata. Local validation remains authoritative.
+	# The speech field is first and required; other fields remain independent.
+	return {"type":"json_schema","name":"campus_dialogue_v1","strict":false,"schema":{
+		"type":"object","properties":{"speech":{"type":"string"},"interpretation":{"type":"object"},"delivery":{"type":"object"},"behavior":{"type":"object"},"nonverbal":{"type":"array","items":{"type":"string"}},"biography_facts":{"type":"array","items":{"type":"object"}},"belief_updates":{"type":"array","items":{"type":"object"}}},
+		"required":["speech"],"additionalProperties":true}}
+
 func _request_text(input: Variant, choice: String, output: int, effort: String, needs_enabled: bool, draft := {}, timeout := 180.0,trusted_instructions := "") -> Dictionary:
 	var path:=Models.endpoint(choice)
 	if path.is_empty() or Models.lifecycle(choice).status=="retired":
@@ -592,7 +601,24 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 		payload.stream=true
 		if not effort.is_empty():payload.reasoning={"effort":effort}
 		if mode=="pro":payload.get_or_add("reasoning",{}).mode="pro"
-	return await _call(HTTPClient.METHOD_POST,path,payload,needs_enabled,draft,timeout,category)
+	var schema_enabled: bool=path=="/responses" and mode=="standard" and bool(draft.get("_dialogue_schema",false)) and Models.supports_dialogue_schema(choice) and not _dialogue_schema_unsupported.has(choice)
+	if schema_enabled:payload.text={"format":dialogue_format()}
+	var epoch:=_connection_epoch
+	var response:=await _call(HTTPClient.METHOD_POST,path,payload,needs_enabled,draft,timeout,category)
+	# Only a specific pre-generation format rejection permits a compatibility
+	# retry. Never retry a billed completion, network failure, refusal or cancel.
+	if schema_enabled and response.get("code","")=="dialogue_schema_rejected" and epoch==_connection_epoch and not _guard_cancelled(_request_guard(draft)):
+		_dialogue_schema_unsupported[choice]=true
+		payload.erase("text")
+		var fallback: Dictionary=draft.duplicate()
+		fallback.request_id=str(response.get("request_id",""))+"-plain"
+		fallback.retry_count=int(draft.get("retry_count",0))+1
+		var first: Dictionary=response
+		response=await _call(HTTPClient.METHOD_POST,path,payload,needs_enabled,fallback,timeout,category)
+		response.schema_fallback=true
+		response.prior_measurements=[first.measurement] if first.get("measurement") is Dictionary else []
+		response.prior_attempts=1
+	return response
 
 func moderate(input: String) -> Dictionary:
 	return await moderate_context(input,{})
@@ -878,6 +904,12 @@ func _read_response(result: int,code: int,body: PackedByteArray,path: String,req
 	if code==404:return {"ok":false,"error":"The selected OpenAI model was not found."}
 	if code==429:return {"ok":false,"error":"OpenAI is rate limiting this key. Try again later."}
 	if code>=500:return {"ok":false,"error":"OpenAI is temporarily unavailable."}
+	if code==400 and path=="/responses":
+		var failure: Variant=JSON.parse_string(body.get_string_from_utf8())
+		if failure is Dictionary and failure.get("error") is Dictionary:
+			var parameter:=str(failure.error.get("param",""))
+			if parameter=="text.format" or parameter.begins_with("text.format."):
+				return {"ok":false,"error":"The selected model rejected the dialogue output format.","code":"dialogue_schema_rejected"}
 	if code<200 or code>=300:return {"ok":false,"error":"OpenAI rejected the request (HTTP %d)."%code}
 	if path=="/audio/speech":
 		if body.size()<44 or body.slice(0,4).get_string_from_ascii()!="RIFF" or body.slice(8,12).get_string_from_ascii()!="WAVE":

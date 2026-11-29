@@ -437,6 +437,7 @@ func _request_metadata(prepared: Dictionary,purpose: String) -> Dictionary:
 	var extra: Dictionary=prepared.get("extra",{})
 	var origin:=str(extra.get("request_origin","teaching" if extra.get("official_communication",false) else "background" if extra.get("initiate",false) else "player"))
 	var request: Dictionary={"subsystem":"npc_conversation","request_purpose":purpose,"origin":origin,"correlation_id":str(prepared.get("event_id","")),"request_type":"feature","complexity":_request_complexity(prepared,purpose),"_valid":func():return _current(prepared)}
+	if purpose=="character_turn":request._dialogue_schema=true
 	var callback: Variant=extra.get("_text_progress")
 	# The existing academic assessment output check must run before any
 	# assessed answer reaches the UI; ordinary conversations remain streamed.
@@ -481,7 +482,11 @@ static func _request_complexity(prepared: Dictionary,purpose: String) -> String:
 	return "social"
 
 func _measure(prepared: Dictionary,response: Dictionary,purpose: String) -> void:
-	prepared.request_attempts=int(prepared.get("request_attempts",0))+1
+	prepared.request_attempts=int(prepared.get("request_attempts",0))+1+int(response.get("prior_attempts",0))
+	for prior in response.get("prior_measurements",[]):
+		if prior is Dictionary:
+			prepared.get_or_add("measurements",[]).append({"purpose":purpose,"measurement":prior.duplicate(true)})
+			prepared.request_count=int(prepared.get("request_count",0))+1
 	if response.get("measurement") is Dictionary:
 		prepared.get_or_add("measurements",[]).append({"purpose":purpose,"measurement":response.measurement.duplicate(true)})
 		prepared.request_count=int(prepared.get("request_count",0))+1

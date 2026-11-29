@@ -12,6 +12,7 @@ class Provider extends Node:
 		calls+=1
 		var progress: Callable=context.get("_request_metadata",{}).get("_text_progress",Callable())
 		assert(progress.is_valid())
+		assert(context.get("_request_metadata",{}).get("_dialogue_schema",false))
 		for chunk in ['{"interpretation":{"event":"chat"},"speech":"Hi ', 'there, ', 'student! \\uD83D', '\\uDE00"}']:
 			progress.call(chunk)
 		var full:='{"interpretation":{"event":"chat"},"speech":"Hi there, student! \\uD83D\\uDE00"}'
