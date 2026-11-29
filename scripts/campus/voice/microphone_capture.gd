@@ -45,10 +45,17 @@ func _has_meter_consumer() -> bool:
 func _has_recording_consumer() -> bool:
  # A ready device is not consent to read, store or transmit a player's words.
  for consumer in consumers:
-  if consumer=="device_ready":continue
+  if consumer in ["device_ready","settings_handoff"]:continue
   if get_tree().paused and not str(consumer).begins_with("meter_"):continue
   return true
  return false
+
+func _pin_settings_handoff() -> void:
+ # Only a settings test which actually received audio may hand a *working*
+ # capture stream to gameplay. The idle lease is not an audio consumer.
+ if not _has_meter_consumer() or consumers.has("settings_handoff"):return
+ consumers["settings_handoff"]=true
+ diagnostic.consumers=consumers.keys()
 
 static func shared(owner: Node) -> Node:
  var service := owner.get_tree().root.get_node_or_null("MicrophoneCapture")
@@ -61,6 +68,9 @@ static func shared(owner: Node) -> Node:
 func configure(values: Dictionary) -> void:
  var previous_device := str(preferences.get("microphone_device",""))
  preferences = values.duplicate()
+ if bool(preferences.get("microphone_muted",false)) or str(preferences.get("microphone_mode","push_to_talk"))=="muted":
+  # An explicit mute also revokes any pending settings-to-gameplay lease.
+  consumers.erase("settings_handoff")
  var desired := str(preferences.get("microphone_device", "Default")).strip_edges()
  if desired.is_empty():desired = "Default"
  preferences.microphone_device = desired
@@ -262,6 +272,7 @@ func _drain_capture() -> void:
    diagnostic.initialization_ms=last_frame_at-started_at
   diagnostic.frames_received=int(diagnostic.frames_received)+frames.size()
   diagnostic.last_frame_ms=last_frame_at
+  _pin_settings_handoff()
   var processed: Dictionary=processor.Process(frames,rate,float(preferences.get("teacher_mic_sensitivity",1.0)),bool(preferences.get("microphone_noise_gate",true)))
   if processed.has("pcm"):
    diagnostic.merge(processed,true);diagnostic.erase("pcm")

@@ -56,6 +56,10 @@ func _process(delta: float) -> void:
  # only live recording/test consumers authorize packet delivery.
  var ready: bool=game.front.in_game and not bool(prefs.get("microphone_muted",false)) and mode!="muted"
  if ready!=microphone.consumers.has("device_ready"):microphone.subscribe("device_ready",ready)
+ if ready and microphone.consumers.has("settings_handoff"):
+  # Claim the verified settings stream before releasing its transitional
+  # lease. Never close/reopen the physical device between these two screens.
+  microphone.subscribe("settings_handoff",false)
  var active: bool=permitted and not bool(prefs.get("microphone_muted",false)) and mode!="muted" and (mode=="voice_activation" or (mode=="push_to_talk" and game.player.down("voice")))
  if active!=talking:
   if talking and not active and permitted and mode=="push_to_talk" and not bool(prefs.get("microphone_muted",false)):
@@ -250,6 +254,7 @@ func _stop() -> void:
  if is_instance_valid(microphone):
   microphone.subscribe("human_voice",false)
   microphone.subscribe("device_ready",false)
+  microphone.subscribe("settings_handoff",false)
  if is_instance_valid(badge):badge.get_parent().hide()
 func _clear_call_players() -> void:
  for player in call_players.values():
