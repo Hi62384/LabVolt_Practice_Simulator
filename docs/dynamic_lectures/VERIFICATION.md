@@ -60,11 +60,28 @@ audio, conversations and microphone routing remain in use. Questions suspend
 teaching rather than consuming its curriculum. Ready/clarify feedback is tied
 to the active question; it cannot decrement a timer or grant taught coverage.
 
+The actual question queue previously accepted 202 continuously replenished
+interruptions while never finishing its current teaching action. Ordinary
+coverage-driven lectures now admit four interruptions per completed-action
+interval, with at most two per identity. Accepted questions drain before the
+unfinished action resumes; actual delivery renews the allowance. Natural voice
+onset and submission share one reservation, and concurrent recording,
+cancellation and timeout preserve other admitted students' turns. Manual turns
+keep their distinct request IDs. Office hours, labs, native assessments and
+general NPC conversations retain their existing policies.
+
 Boards now contain bounded objects with stable identities. Teachers approach
 the writing region, track the marker/eraser to the animated path, retain earlier
 objects and erase selected objects or regions. Drawing progress uses the
 authoritative clock, including pause offsets. Static presentations have focused
 layouts, reusable diagrams and overflow pages.
+
+The director now selects specific objects/equations, safe regions or the whole
+board when clearing completed material. Current-topic notes and prerequisite
+equations remain protected. Automatic replacement chooses an unrelated object;
+a fully relevant board uses the existing visual fallback. This is exercised
+through the actual selector and structured-board executor, not only through
+otherwise unreachable erase APIs.
 
 Worked examples now choose complete physical writing when their calculation fits
 the board, or progressive pages for longer/unsupported notation. A failed safe
@@ -73,11 +90,22 @@ action remains a worked example. Host visual clocks survive interruptions and
 late joining; coverage waits for the final page and the narration. Page timing
 is not aligned to individual synthesized words.
 
+Failed board approaches and unavailable demonstrations use explicit, complete
+visual alternatives with truthful narration. Selected action history and actual
+delivered method counts are recorded separately. A started demonstration carries
+a host-only receipt; cancellation preserves its fact for retry rather than
+crediting a demonstration that never completed.
+
 Directed-question selection is local and weighted by volunteers, recent calls,
 clarification requests, relevant observed difficulty, existing NPC proficiency
 and teacher traits. Positive bounded weights and the no-repeat cycle preserve
 opportunities for all eligible students. This changes attention, not academic
 correctness or NPC knowledge.
+
+Ordinary raised hands now use the same filtered peer projection for formal and
+room-started classes. The avatar renderer includes the formal view, so a formal
+volunteer's gesture is visible as well as being queued for an invitation.
+Departed, completed and rebound identities cannot keep an old gesture raised.
 
 ### Events and assessments
 
@@ -87,7 +115,7 @@ registry includes individual practice, classroom quizzes, pop quizzes,
 rapid-fire questions, trivia, board problems, group assignments, peer tutoring,
 product challenges, demonstrations, practical challenges, prediction contests,
 mistake spotting, beat-the-teacher problems, mystery circuits, duels, passing a
-solution, team races, memory challenges, discussions, student presentations,
+solution, individual speed races, team-scored quizzes, memory challenges, discussions, student presentations,
 short breaks and ten classroom laps. Quiz content is prefetched and reviewed
 against the planned trusted curriculum. A question becomes available only after
 every cited fact has actually been delivered; scoring and routine participation
@@ -166,12 +194,15 @@ while rejecting oversized, malformed and incomplete responses.
 | Authored automatic expiration | PASS, 421 checks | Both production deadline paths; blank/partial work, late-edit rejection, durable pending work, grading/feedback, NPC submission and official progression; lightweight clock/provider fixtures |
 | Generated event bank | PASS | Generation/review, persistence, reuse, stale replies, malformed replies, cancellation, bounded retries and watchdog |
 | Initial event contract fixtures | PASS, 21 variants | Preparation/start, authorization, private views and cancellation; this alone does not prove every event's full round |
-| Complete event lifecycle sweep | PASS, 697 checks / 21 variants | Real controller/service/rounds, two human identities and NPCs, complete quiz rounds, timers, scoring, completion, cleanup and next-segment resumption; deterministic clock/provider fixtures |
+| Complete event lifecycle sweep | PASS, 715 checks / 21 variants | Real controller/service/rounds, two human identities and NPCs, complete quiz rounds, timers, scoring, completion, cleanup and next-segment resumption; deterministic clock/provider fixtures |
 | Physical board in native Main | PASS | Quantitative marker/eraser tracking, retained objects, selective erasure, readable slide capture |
 | Native assessment reader | PASS at 1,280 and 1,920 widths | Real Main and widgets; answer entry, diagrams, feedback, page navigation, zoom/pan |
 | Dynamic student feedback | PASS, 16 checks | Both adapters; stale, duplicate and unauthorized requests rejected without changing time/coverage |
 | Weighted participant selection | PASS, 7,253 checks / 7,168 seeded choices | Actual faculty selector and profiles; volunteer/history/clarification/proficiency effects, eligibility, private state and no selection AI calls |
 | Ordinary hand invitation queue | PASS, 34 checks / two bindings | Production queue and authorization; hold/resume, no-response interval, stale/departed identity handling; recorded invitation callback |
+| Ordinary raised-hand rendering | PASS, 11 checks | Actual formal public projection and avatar renderer, room compatibility and identity/departure filters; local roster/position fixtures |
+| Bounded question interruption | PASS, 380 checks | Actual faculty queue, speech player and microphone router; finite drain, original-action resume, two accepted recordings, cancellation/timeout, guest policy and legacy exclusions; local fixtures |
+| Director-selected board clearing | PASS, 1,197 checks / 400 seeded choices | Object/equation, safe-region and full-board execution; relevant work retained, safe replacement, no coverage from erasure; focused native region/full clear remains pending |
 | Per-action interruption matrix | PASS, 324 checks / 16 cases | Eight action types through both host state bindings; production speech and coverage, controlled completion clocks; rendered/network evidence is separate |
 | Progressive presentation integration | PASS, 114 checks plus four ENet cases | Actual faculty execution, complete long examples, pause/resume, skewed late joins, final-page gate and cheap unchanged refresh; focused native capture pending |
 | Structured-response transport | PASS, 19 checks plus all 50 curricula | Purpose-scoped size limits, actual HTTP/SSE, both decode paths and preserved ordinary conversation bounds |
@@ -211,7 +242,7 @@ existing evaluator and both new C# caller paths:
 | Authored validation → compilation → grading | 200 mixed fixture papers | 74.599 ms |
 
 These include the GDScript/C# boundary. The existing 200-paper generation/grading
-baseline took 14,829.697 ms, but uses a different question workload; it is not an
+baseline took 14,829.715 ms, but uses a different question workload; it is not an
 equivalent-paper speedup claim. AI latency is excluded from these CPU timings.
 
 Native physical run 9 measured **979 marker samples**, with median error
@@ -326,6 +357,7 @@ focused presentation checks cover the later changes.
 | Native formal class, two real ENet peers, NPCs, full teaching through grading | PASS: 27 facts, 31 actions, ten action types, four event types, one NPC submission, both human grades and official persistence |
 | Native room-started class, two real ENet peers, NPCs, full teaching through grading | PASS: 27 facts, 31 actions, 10 action types, four event types, six questions, two NPC submissions, both human grades and official persistence |
 | Full-class malformed-generation/manual-retry runs | In progress, local HTTP fixture |
+| Final native worked-example/presentation delivery | Four pages, final calculation and question pause passed; the short-example marker check failed (maximum 0.483 m). The failed run is preserved and is under investigation, not accepted as physical-writing evidence. |
 | Actual ten-lap NPC activity and return to seating | Separate real ten-lap completions and obstructed-return checks established; final combined rerun pending |
 | Final isolated menu smoke | Both Play routes passed; rerun after final integration fixes |
 | Final native pointer-input menu check | Pending final code state |
@@ -372,7 +404,7 @@ retained separately and are not reported as passing runs.
 
 ## Publication
 
-Verified development checkpoints: `38efaa8`, `c3841d9`, `675bfc1`, `fa12122` on
+Verified development checkpoints: `38efaa8`, `c3841d9`, `675bfc1`, `fa12122`, `06ae7bf` on
 `codex/dynamic-lecture-completion-20261129`. Final integration into
 `windows-launcher` remains gated on the integrated results and final audit.
 No changes are published to `main`.

@@ -467,6 +467,8 @@ func _process(delta: float) -> void:
  if not avatars is Dictionary:return
  var room: String=game.campus.registry.locate(game.player.global_position)
  var lecture_hands: Array=game.lecture_classes.public_classes.get(room,{}).get("raised_peers",[])
+ var formal: Dictionary=game.lecture_classes.formal_public
+ if formal.get("room","")==room and formal.get("phase","")=="lesson":lecture_hands=lecture_hands+formal.get("raised_peers",[])
  for peer in avatars:
   var avatar: Node3D=avatars[peer]
   if not is_instance_valid(avatar):continue

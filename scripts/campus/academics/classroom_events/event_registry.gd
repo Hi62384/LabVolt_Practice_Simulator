@@ -20,7 +20,7 @@ const EVENTS := {
 	"mystery":{"executor":"mystery","title":"Mystery circuit","seconds":45.,"minimum":1,"board":true},
 	"duel":{"executor":"duel","title":"Whiteboard competition","seconds":50.,"minimum":2,"board":true},
 	"pass":{"executor":"pass","title":"Pass the solution","seconds":50.,"minimum":1,"board":true},
-	"race":{"executor":"race","title":"Team competition","seconds":40.,"minimum":2,"board":true},
+	"race":{"executor":"race","title":"Classroom speed race","seconds":40.,"minimum":2,"board":true},
 	"memory":{"executor":"memory","title":"Memory challenge","seconds":40.,"preview_seconds":7.,"minimum":1},
 	"discussion":{"executor":"discussion","title":"Class discussion","seconds":60.,"minimum":1},
 	"presentation":{"executor":"discussion","title":"Student explanations","seconds":65.,"minimum":1,"turns":true},

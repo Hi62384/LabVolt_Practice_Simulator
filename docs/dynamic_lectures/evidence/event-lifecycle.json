@@ -1,5 +1,5 @@
 {
-  "checks": 697,
+  "checks": 715,
   "clock": "deterministic simulated seconds",
   "events": [
     {
@@ -23,11 +23,11 @@
     },
     {
       "checks": [
-        "speed points, streaks and leaderboard",
+        "speed points, streaks, leaderboard and human/NPC team totals",
         "timer resolution, feedback and resource release",
-        "speed points, streaks and leaderboard",
+        "speed points, streaks, leaderboard and human/NPC team totals",
         "timer resolution, feedback and resource release",
-        "speed points, streaks and leaderboard",
+        "speed points, streaks, leaderboard and human/NPC team totals",
         "timer resolution, feedback and resource release"
       ],
       "event": "quiz",
@@ -46,7 +46,7 @@
     },
     {
       "checks": [
-        "speed points, streaks and leaderboard",
+        "speed points, streaks, leaderboard and human/NPC team totals",
         "timer resolution, feedback and resource release"
       ],
       "event": "pop_quiz",
@@ -65,11 +65,11 @@
     },
     {
       "checks": [
-        "speed points, streaks and leaderboard",
+        "speed points, streaks, leaderboard and human/NPC team totals",
         "timer resolution, feedback and resource release",
-        "speed points, streaks and leaderboard",
+        "speed points, streaks, leaderboard and human/NPC team totals",
         "timer resolution, feedback and resource release",
-        "speed points, streaks and leaderboard",
+        "speed points, streaks, leaderboard and human/NPC team totals",
         "timer resolution, feedback and resource release"
       ],
       "event": "rapid_fire",
@@ -88,9 +88,9 @@
     },
     {
       "checks": [
-        "speed points, streaks and leaderboard",
+        "speed points, streaks, leaderboard and human/NPC team totals",
         "timer resolution, feedback and resource release",
-        "speed points, streaks and leaderboard",
+        "speed points, streaks, leaderboard and human/NPC team totals",
         "timer resolution, feedback and resource release"
       ],
       "event": "trivia",

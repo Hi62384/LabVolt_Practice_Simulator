@@ -12,11 +12,22 @@ class Classes extends Node:
 	var publications:=0
 	func lecture_paused(_room: String) -> bool:return false
 	func _publish() -> void:publications+=1
+	func _now() -> float:return Time.get_ticks_msec()/1000.
 class School extends Node:
 	var activity:={}
 	var phase:="freeplay"
 	var publications:=0
 	func broadcast() -> void:publications+=1
+	func classroom_event_activity(_room: String) -> Dictionary:return activity
+class EventService extends Node:
+	var rooms:={}
+class Events extends Node:
+	var service:=EventService.new()
+	var accept_demo:=false
+	func start_minisegment_demo(room: String,_activity: Dictionary,_board: Dictionary,_action: Dictionary,_now: float) -> bool:
+		if not accept_demo:return false
+		service.rooms[room]={"delivery_receipt":{"resolved":false,"presented":false}}
+		return true
 class Game extends Node:
 	var lecture_classes:=Classes.new()
 	var school:=School.new()
@@ -35,6 +46,7 @@ class Faculty extends "res://scripts/campus/academics/faculty.gd":
 	var write_actions: Array[Dictionary]=[]
 	var fail_approach:=false
 	var publications:=0
+	var last_line:=""
 	func _ready() -> void:set_process(false);set_physics_process(false)
 	func _ai_activity(_room: String) -> Dictionary:return state
 	func _publish_lecture_display(_room: String,_state: Dictionary) -> void:publications+=1
@@ -43,8 +55,9 @@ class Faculty extends "res://scripts/campus/academics/faculty.gd":
 		if fail_approach:return Vector3.INF
 		owned.lecture_board_note=State.prepare_note({},key,segment,action,Time.get_unix_time_from_system())
 		return Vector3.ZERO
-	func _finish_lesson_cue(room: String,_activity: Dictionary,owned: Dictionary,key: String,_board: Dictionary,_formal: bool,_text: String,_point: Vector3) -> int:
+	func _finish_lesson_cue(room: String,_activity: Dictionary,owned: Dictionary,key: String,_board: Dictionary,_formal: bool,text: String,_point: Vector3) -> int:
 		_release_lesson_wait(room,owned,key)
+		last_line=text
 		return 17
 	func _prefetch_lesson_content(_room: String,_owned: Dictionary,_board: Dictionary,_action: Dictionary,_teacher: String) -> void:pass
 
@@ -58,6 +71,7 @@ func _initialize() -> void:call_deferred("run")
 
 func run() -> void:
 	game=Game.new();game.add_child(game.lecture_classes);game.add_child(game.school)
+	var events:=Events.new();game.add_child(events);events.add_child(events.service);game.lecture_classes.classroom_events=events
 	faculty=Faculty.new();faculty.game=game;game.add_child(faculty)
 	var speech:=Player.new();game.add_child(speech);faculty.speech_player=speech;root.add_child(game)
 	board=Board.new();root.add_child(board);board.set_room_active(true)
@@ -73,6 +87,10 @@ func run() -> void:
 		if not await execute(route,long_text,true,false):return
 		if not await execute(route,short_text,false,false):return
 		if not await execute(route,short_text,true,true):return
+		for kind in ["physical_demo","write_board","draw_board"]:
+			if not await execute_failed_visual(route,kind):return
+		if not await execute_demo_receipt(route,false):return
+		if not await execute_demo_receipt(route,true):return
 	var slide:=State.slide_for({"title":"Ohm's law"},{"type":"static_slide","fact":long_text,"slide_template":"worked_example"},1000.)
 	if not check(slide.text==long_text and " ".join(slide.pages)==long_text,"A long worked example lost trusted text"):return
 	if not check(str(slide.pages[-1])=="Final calculation: I = 12 / 6 = 2 A.","The final calculation was split or truncated"):return
@@ -140,6 +158,51 @@ func execute(route: String,text: String,has_board: bool,failed_approach: bool) -
 	display.finish_at=Time.get_unix_time_from_system()-1.
 	if not check(faculty.lecture_segment_idle(ROOM,state) and state.lecture_taught_facts.has("calculation") and state.lecture_previous_action=="work_example","Fully shown example was not credited exactly once under its selected identity"):return false
 	if not check(faculty.lecture_segment_idle(ROOM,state) and int(state.lecture_action_serial)==1,"Worked example was credited twice"):return false
+	return true
+
+func visual_state(route: String,kind: String) -> Dictionary:
+	var fact:="Ohm's law is I = V / R."
+	var action:={"type":kind,"executor":kind,"fact":fact,"offset":0,"count":1,"expected_fact_id":"visual-fact","curriculum_fact":true}
+	var state:={"id":"visual-"+route,"kind":"lecture","ordinary_lecture":true,"phase":"lesson","teacher":"mr_phillips","course":"ETY155","room":{"id":ROOM},"lecture_segment":0,"lecture_retry_action":{"segment":0,"action":action},"lecture_retry_line":"Observe this demonstration. "+fact,"ai_wait_key":"visual-cue","ai_waiting":true}
+	faculty.state=state;faculty.ai_stage[ROOM]="visual-cue";faculty.write_actions.clear()
+	game.lecture_classes.classes.clear();game.school.activity={};game.school.phase="freeplay"
+	if route=="formal":game.school.activity=state;game.school.phase="lesson"
+	else:game.lecture_classes.classes[ROOM]=state
+	return state
+
+func visual_stage() -> Dictionary:
+	return {"index":0,"title":"Ohm's law","text":"Ohm's law is I = V / R.","steps":["Ohm's law is I = V / R."],"required_fact_ids":["visual-fact"],"has_board":true}
+
+func execute_failed_visual(route: String,kind: String) -> bool:
+	var state:=visual_state(route,kind)
+	faculty.fail_approach=true
+	var events: Events=game.lecture_classes.classroom_events
+	events.accept_demo=false;events.service.rooms.clear()
+	await faculty._generate_ai_lesson(ROOM,state,state,"visual-cue",visual_stage(),route=="formal")
+	if not check(not faculty.lecture_segment_idle(ROOM,state) and not state.has("lecture_taught_facts"),"A failed "+kind+" was credited without an equivalent visual presentation"):return false
+	if not check(state.get("lecture_presentation_slide",{}).get("text","")=="Ohm's law is I = V / R.","A failed visual did not retain the trusted explanation"):return false
+	if not check(faculty.last_line=="Ohm's law is I = V / R.","Fallback narration claimed an unperformed demonstration"):return false
+	if not check(state.lecture_delivery_pending.action.delivery_method=="static_slide" and state.lecture_delivery_pending.action.type==kind and not str(state.lecture_delivery_pending.action.get("delivery_fallback","")).is_empty(),"Chosen identity and actual visual fallback were conflated"):return false
+	state.lecture_presentation_slide.finish_at=Time.get_unix_time_from_system()-1.
+	if not check(faculty.lecture_segment_idle(ROOM,state) and state.lecture_last_delivery.method=="static_slide" and state.lecture_last_delivery.selected==kind and state.lecture_taught_facts.has("visual-fact"),"The completed grounded fallback was not credited accurately"):return false
+	return true
+
+func execute_demo_receipt(route: String,cancelled: bool) -> bool:
+	var state:=visual_state(route,"physical_demo")
+	var events: Events=game.lecture_classes.classroom_events
+	events.accept_demo=true;events.service.rooms.clear()
+	await faculty._generate_ai_lesson(ROOM,state,state,"visual-cue",visual_stage(),route=="formal")
+	if not check(not faculty.lecture_segment_idle(ROOM,state),"An active physical demonstration advanced"):return false
+	var receipt: Dictionary=events.service.rooms[ROOM].delivery_receipt
+	if not check(is_same(receipt,state.lecture_delivery_pending.get("visual_receipt")),"Physical execution receipt was detached from the live demonstration"):return false
+	receipt.resolved=true;receipt.presented=not cancelled;events.service.rooms.clear()
+	faculty.lecture_segment_idle(ROOM,state)
+	if not check(state.get("lecture_taught_facts",{}).has("visual-fact")==not cancelled,"Demonstration cancellation granted coverage or completed presentation was lost"):return false
+	if cancelled:
+		if not check(state.has("lecture_retry_action") and not state.has("lecture_last_delivery"),"Cancelled demonstration was not retained for truthful retry"):return false
+	else:
+		if not check(state.lecture_last_delivery.method=="physical_demo" and state.lecture_last_delivery.fallback.is_empty(),"Completed demonstration was mislabeled as a fallback"):return false
+	events.accept_demo=false
 	return true
 
 func renderer_checks(text: String) -> bool:

@@ -170,10 +170,11 @@ func run() -> void:
 		var delivery: Dictionary=state.get("lecture_metrics",{})
 		var presentations:=int(delivery.get("audio_presentations",0))+int(delivery.get("caption_presentations",0))+int(delivery.get("virtual_audio_presentations",0))
 		if not check(presentations>=int(metrics.required_facts),"Required facts lack successful presentation evidence"):return
-		if not check(metrics.action_types.size()>=2,"Teaching did not vary across minisegment types"):return
+		var executed: Dictionary=state.get("lecture_delivery_methods",{})
+		if not check(executed.size()>=2,"Completed teaching did not vary across actual delivery methods"):return
 		# Different teachers may finish without slides or board writing. Record
 		# this run's observed methods; dedicated physical tests cover each method.
-		metrics.presentation_methods={"minisegment_types":metrics.action_types.size(),"physical_board":metrics.board_samples>0,"static_slide":metrics.slide_samples>0}
+		metrics.presentation_methods={"selected_minisegment_types":metrics.action_types.size(),"delivered_minisegment_types":executed.size(),"physical_board":executed.has("write_board") or executed.has("draw_board") or executed.has("erase_board") or executed.has("work_example"),"static_slide":executed.has("static_slide")}
 		if not check(metrics.events.size()>0,"No class event was exercised"):return
 		if not check(interruption_verified,"Interruption and resumption were not exercised"):return
 		if OS.get_environment("LABVOLT_FIXTURE_FAILURE_RETRIES")=="1" and not check(metrics.retry_count>=2,"Configured curriculum/assessment failure recovery was not exercised"):return
@@ -277,6 +278,9 @@ func capture_guest_question() -> void:
 	# Queue the second human's question while the real guest request is owned or
 	# queued by the faculty controller, preserving actual concurrent input.
 	game.faculty._question_request(1,ROOM,"Why must a voltage measurement compare two connection points?",teacher,class_id)
+	var host_admitted: bool=game.faculty.ai_busy.get(1,"")==ROOM or game.faculty.questions.any(func(entry):return int(entry.peer)==1 and str(entry.room)==ROOM and not entry.has("student"))
+	if not check(host_admitted,"Concurrent host question was not admitted to the actual teacher queue"):return
+	metrics.concurrent_host_admitted=true
 	print("DYNAMIC_LECTURE_HOST_QUESTION_SENT")
 
 func take_seat(point: Vector3) -> bool:
@@ -320,10 +324,7 @@ func answer_and_submit(paper: Dictionary,correct: bool) -> bool:
 			game._stand_from_chair()
 			if not check(game.player.seated==null,"The occupied chair had no clear exit for assessment pickup"):return false
 			if not await until(func():return not game.standing_pending and not game.chairs.any(func(chair):return int(chair.occupant)==owner),"host confirms standing before paper pickup"):return false
-		move_to(paper.position-Vector3(0.,.85,0.))
-		await create_timer(.5).timeout
-		game.school.request({"op":"pickup","id":paper.id})
-		if not await until(func():return assessment_for(owner).get("held",false),"physical assessment pickup"):return false
+		if not await pickup_assessment(owner):return false
 	if not await take_seat(paper.position):return false
 	for index in paper.project.questions.size():
 		var question: Dictionary=paper.project.questions[index]
@@ -339,6 +340,45 @@ func answer_and_submit(paper: Dictionary,correct: bool) -> bool:
 	if not check(metrics.early_submit_seconds>1000.,"Early submission waited for the full assessment timer"):return false
 	game.school.request({"op":"submit","id":paper.id})
 	return true
+
+func pickup_assessment(owner: int) -> bool:
+	waiting_for="physical assessment pickup"
+	var until_ms:=mini(deadline,Time.get_ticks_msec()+15000)
+	var next_attempt:=0
+	var attempts:=0
+	var diagnostic: Dictionary={}
+	var approach_logged:=false
+	while Time.get_ticks_msec()<until_ms and not failed:
+		observe()
+		var paper:=assessment_for(owner)
+		if paper.get("held",false):
+			print("DYNAMIC_LECTURE_PICKUP_CONFIRMED ",JSON.stringify({"role":"host" if host else "guest","attempts":attempts}))
+			return true
+		if paper.is_empty():
+			await create_timer(.1).timeout
+			continue
+		var point: Vector3=paper.position
+		move_to(point-Vector3(0.,.85,0.))
+		# Movement packets are speed-limited by the actual host. A single click
+		# after a local teleport can precede that acknowledged arrival, so wait
+		# for the normal proximity rule rather than bypassing host authority.
+		var accepted: Vector3=game.player.global_position if host else game.session.poses.get(owner,{}).get("position",Vector3.INF)
+		var held:=int(game.school.held(owner))
+		diagnostic={"role":"host" if host else "guest","paper":paper.id,"held":held,"stowed":paper.get("stowed",false),"local_distance":game.player.global_position.distance_to(point),"acknowledged_distance":accepted.distance_to(point),"attempts":attempts}
+		if not approach_logged:
+			print("DYNAMIC_LECTURE_PICKUP_APPROACH ",JSON.stringify(diagnostic))
+			approach_logged=true
+		if Time.get_ticks_msec()>=next_attempt:
+			next_attempt=Time.get_ticks_msec()+500
+			if held!=0 and held!=int(paper.id):game.school.request({"op":"stow","id":held})
+			elif bool(paper.get("stowed",false)) or accepted.distance_to(point)<3.2:
+				attempts+=1
+				print("DYNAMIC_LECTURE_PICKUP_REQUEST ",JSON.stringify(diagnostic))
+				game.school.request({"op":"pickup","id":paper.id})
+		await create_timer(.1).timeout
+	print("DYNAMIC_LECTURE_PICKUP_BLOCKED ",JSON.stringify(diagnostic))
+	fail("Physical assessment pickup did not succeed within 15 seconds of acknowledged movement")
+	return false
 
 func fixture_score(project: Dictionary,correct_objectives: bool) -> float:
 	# The local HTTP reviewer deliberately gives every explanation criterion
@@ -451,10 +491,11 @@ func _capture_frame(label: String) -> void:
 
 func write_report() -> void:
 	if capture_dir.is_empty():return
+	metrics.rendering_backend=DisplayServer.get_name()
 	metrics.wire_bytes={"sent":sent_bytes,"received":received_bytes,"scope":"Complete ENet peer process, including avatar and classroom traffic"}
 	if not fps_samples.is_empty():
 		var ordered:=fps_samples.duplicate();ordered.sort()
-		metrics.frames_per_second={"minimum":ordered[0],"median":ordered[ordered.size()/2],"samples":ordered.size(),"scope":"One-second FPS samples while teaching or assessing; full native scene"}
+		metrics.frames_per_second={"minimum":ordered[0],"median":ordered[ordered.size()/2],"samples":ordered.size(),"scope":"One-second FPS samples while teaching or assessing; full Main scene with "+("headless renderer" if DisplayServer.get_name()=="headless" else "native rendering")}
 	if not snapshot_bytes.is_empty():
 		var ordered:=snapshot_bytes.duplicate();ordered.sort()
 		metrics.public_snapshot_bytes={"maximum":ordered.back(),"median":ordered[ordered.size()/2],"samples":ordered.size(),"scope":"Serialized current classroom projection"}
@@ -462,6 +503,8 @@ func write_report() -> void:
 		var diagnostics: Dictionary=game.host_openai.request_diagnostics()
 		metrics.ai_usage={"session_requests":diagnostics.get("session_requests",0),"session_usage":diagnostics.get("session_usage",{}),"recent_subsystem_counts":diagnostics.get("recent_subsystem_counts",{}),"accounting":"Synthetic fixture tokens and local estimates; not real OpenAI usage or cost"}
 		metrics.runtime=state.get("lecture_metrics",{}).duplicate(true)
+		metrics.delivery_methods=state.get("lecture_delivery_methods",{}).duplicate(true)
+		metrics.last_delivery=state.get("lecture_last_delivery",{}).duplicate(true)
 		var assessment_state: Dictionary=state.get("assessment_plan_state",{}) if room_start else game.school.formal_assessment_plan
 		metrics.assessment_preparation=assessment_state.get("metrics",{}).duplicate(true)
 		metrics.pending=pending_diagnostics()

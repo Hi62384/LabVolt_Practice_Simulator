@@ -1,0 +1,79 @@
+{
+  "description": "Real ordinary lecture public projection and avatar hand renderer, with deterministic roster and position fixtures. Both formal and room hands; actual queue authorization/turns separately covered.",
+  "actual_main": false,
+  "live_ai": false,
+  "actual_network": false,
+  "checks": 11,
+  "tests": [
+    {
+      "test": "test_lecture_hand_projection.gd",
+      "exit": 0,
+      "seconds": 3.276,
+      "pass_found": true,
+      "expected_pass": "LECTURE_HAND_PROJECTION PASS",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ]
+    },
+    {
+      "test": "test_lecture_hand_invitation.gd",
+      "exit": 0,
+      "seconds": 2.824,
+      "pass_found": true,
+      "expected_pass": "LECTURE_HAND_INVITATION PASS",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ]
+    },
+    {
+      "test": "test_dynamic_classroom_events.gd",
+      "exit": 0,
+      "seconds": 2.27,
+      "pass_found": true,
+      "expected_pass": "DYNAMIC_CLASSROOM_EVENTS LOCAL_FIXTURE PASS",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ]
+    }
+  ],
+  "network_followup": {
+    "scope": "Two actual ENet roles in one process, production formal and room RPC projections; raising/lowering gestures and private ledger exclusion. Main/native separate.",
+    "result": [
+      {
+        "test": "test_lecture_stage_network.gd",
+        "exit": 0,
+        "seconds": 7.62,
+        "pass_found": true,
+        "expected_pass": "LECTURE_STAGE_NETWORK PASS",
+        "unexpected_errors": [],
+        "known_environment_errors": [
+          "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+          "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+          "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+        ]
+      },
+      {
+        "test": "test_lecture_snapshot_privacy.gd",
+        "exit": 0,
+        "seconds": 2.626,
+        "pass_found": true,
+        "expected_pass": "LECTURE_SNAPSHOT_PRIVACY PASS",
+        "unexpected_errors": [],
+        "known_environment_errors": [
+          "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+          "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+          "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+        ]
+      }
+    ]
+  }
+}

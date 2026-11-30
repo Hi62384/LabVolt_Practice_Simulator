@@ -1032,6 +1032,8 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
    cancelled=speech_player.was_cancelled(room,serial) or speech_player.cancellation_revision(room)!=int(pending.get("cancel_revision",0))
    if speech_player.has_method("presentation_result"):delivery=speech_player.presentation_result(room,serial)
   if int(pending.get("segment",-1))!=int(state.get("lecture_segment",0)):cancelled=true
+  var visual_receipt: Dictionary=pending.get("visual_receipt",{})
+  if not visual_receipt.is_empty() and not bool(visual_receipt.get("presented",false)):cancelled=true
   var unseen: bool=not delivery.get("presented",false)
   var completed:=ClassLessonPlan.finish_delivery(state,serial,cancelled or unseen)
   if not completed:
@@ -1547,6 +1549,9 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  # the shared presentation implementations receive their supported operation.
  var presentation_action:=LessonBoardState.presentation_action(action,bool(board.get("has_board",true)))
  var visual_executor:=str(presentation_action.get("type",executor))
+ var visual_receipt: Dictionary={}
+ var visual_fallback:=""
+ action.erase("delivery_fallback")
  var writing_point:=Vector3.INF
  if visual_executor in ["write_board","draw_board","erase_board"] and state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
  if not lesson_question_active(room) and visual_executor in ["write_board","draw_board","erase_board"]:
@@ -1565,15 +1570,32 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
    writing_point=await _write_lesson_note(room,id,key,state,int(board.get("index",0)),presentation_action,formal)
    continue
   break
- # If the physical approach cannot safely reach the board, the same selected
- # worked example still reveals its complete calculation on a timed slide.
- if executor=="work_example" and not writing_point.is_finite():
-  presentation_action=LessonBoardState.presentation_action(action,false)
+ # A failed physical approach must not masquerade as delivered board work.
+ # Keep the selected method for the director's history, but present the whole
+ # trusted fact through an explicit alternative and record that actual method.
+ if visual_executor in ["write_board","draw_board","erase_board"] and not writing_point.is_finite():
+  visual_fallback="board_unreachable"
+  presentation_action.type="explain" if visual_executor=="erase_board" else "static_slide"
+  if executor=="work_example":presentation_action.slide_template="worked_example"
+  elif executor=="draw_board" and not board.get("diagram",{}).is_empty():presentation_action.slide_template="diagram_explanation"
+  else:presentation_action.slide_template="concept_intro"
   visual_executor=str(presentation_action.type)
+  if str(classroom_routes.get(room,{}).get("key",""))=="board:"+key:_return_classroom_teacher(room)
  if executor=="physical_demo":
   var events: Node=game.lecture_classes.classroom_events
   var demo_activity: Dictionary=game.school.classroom_event_activity(room) if formal else state
-  if is_instance_valid(events):events.start_minisegment_demo(room,demo_activity,board,presentation_action,game.lecture_classes._now())
+  var started: bool=is_instance_valid(events) and events.start_minisegment_demo(room,demo_activity,board,presentation_action,game.lecture_classes._now())
+  if started and is_instance_valid(events.service):visual_receipt=events.service.rooms.get(room,{}).get("delivery_receipt",{})
+  if not started or visual_receipt.is_empty():
+   presentation_action.type="static_slide";presentation_action.slide_template="practical_application"
+   visual_executor="static_slide";visual_fallback="demonstration_unavailable"
+ if not visual_fallback.is_empty():
+  # A provider's original narration may claim that the proposed operation
+  # happened. Speak the verified fact instead of making that false claim.
+  line="We can continue using the material already on the board." if executor=="erase_board" else str(ClassLessonPlan.grounded_delivery(board,action,"").text)
+  action.delivery_fallback=visual_fallback
+  LectureRuntime.metric(state,"visual_fallbacks")
+ if not action.is_empty():action.delivery_method=visual_executor
  if executor=="procedural_animation":
   var animation_guard:=func():return str(_ai_activity(room).get("id",""))==class_id and _ai_activity(room).get("phase","")=="lesson" and int(_ai_activity(room).get("_lecture_generation",0))==generation and str(ai_stage.get(room,""))==key and not game.lecture_classes.lecture_paused(room)
   var presented:=await preload("res://scripts/campus/academics/teaching_actions.gd").play(action,{"room":room,"teacher":_model_for_room(room,id),"board":_lecture_stroke_board(room),"stage":board,"valid":animation_guard})
@@ -1596,6 +1618,9 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
    if str(ai_stage.get(room,""))==key:ai_stage.erase(room)
    return
   state.lecture_delivery_pending={"serial":serial,"segment":int(board.get("index",0)),"key":key,"action":action.duplicate(true),"line":line,"unavailable":unavailable,"cancel_revision":speech_player.cancellation_revision(room)}
+  # Keep the host-only receipt by reference: cancellation and the end of the
+  # actual results display resolve it after this narration was queued.
+  if not visual_receipt.is_empty():state.lecture_delivery_pending.visual_receipt=visual_receipt
  if result.has("prepared"):character_interaction.record(result,not unavailable)
  _prefetch_lesson_content(room,state,board,action,id)
 
@@ -2990,6 +3015,87 @@ func _request_classmate_audio(_peer: int,serial: int,actor: String,text: String,
  var key:=_provider_speech_key(actor,text,delivery)
  _request_reaction_audio("classmate:"+actor,serial,actor,text,key,13,delivery)
 
+func _lecture_question_state(room: String) -> Dictionary:
+ var state:=_lecture_host_state(room)
+ if state.is_empty() or _ai_activity(room).get("phase","")!="lesson":return {}
+ var presentation: Dictionary=game.school.presentation if is_same(state,game.school.activity) else state.get("teaching",{})
+ return state if ClassLessonPlan.coverage_driven(state,presentation) else {}
+
+func lecture_voice_requires_host(target: Dictionary) -> bool:
+ # Clients must wait for host admission before suspending a coverage-driven
+ # lecture. Other conversations keep their immediate local microphone pause.
+ if not str(target.get("student","")).is_empty() or not Roster.has(str(target.get("id",""))):return false
+ var room:=str(target.get("room",""))
+ if multiplayer.is_server():return not _lecture_question_state(room).is_empty()
+ var activity:=_ai_activity(room)
+ if activity.get("phase","")!="lesson":return false
+ if activity.has("coverage_driven"):return bool(activity.coverage_driven)
+ var formal: Dictionary=game.school.activity
+ # The formal public presentation deliberately omits its private curriculum.
+ # Its released-source marker also identifies explicit offline curricula.
+ return formal.get("room",{}).get("id","")==room and formal.get("kind","")=="lecture" and formal.get("ordinary_lecture",true) and (formal.has("lecture_curriculum") or ClassLessonPlan.coverage_driven(formal,game.school.presentation))
+
+func _lecture_question_admission(peer: int,room: String,context: Dictionary={},onset: bool=false) -> String:
+ var state:=_lecture_question_state(room)
+ if state.is_empty():return "unrestricted"
+ var activity:=_ai_activity(room)
+ var completed:=int(state.get("lecture_metrics",{}).get("delivered_actions",0))
+ var budget: Dictionary=state.get("_lecture_question_budget",{})
+ var same_class: bool=budget.get("class_id","")==activity.get("id","") and budget.get("teacher","")==activity.get("teacher","")
+ # Retries, clock ticks, reconnects and an unattended generation change must
+ # not reopen the allowance for an action that has not actually been taught.
+ if not same_class or int(budget.get("completed",-1))!=completed:
+  var recording: Dictionary={}
+  # An onset between presentations may span a completed action. Reuse that
+  # live turn's reservation, without retaining cancelled or finished turns.
+  if same_class and is_instance_valid(natural_voice):
+   for previous in budget.get("turns",{}):
+    var turn: Dictionary=budget.turns[previous]
+    if not turn.submitted and natural_voice.is_current(int(turn.get("peer",0)),str(turn.get("token",""))):recording[previous]=turn
+  budget={"class_id":str(activity.get("id","")),"teacher":str(activity.get("teacher","")),"completed":completed,"total":0,"students":{},"turns":recording}
+  state._lecture_question_budget=budget
+ var identity:=str(game.school.identities.get(peer,""))
+ if identity.is_empty():identity="peer:"+str(peer)
+ var manual: bool=context.get("mode")=="manual"
+ var token:=str(context.get("request_id","") if manual else context.get("token",""))
+ var key:="%d:%d:%s:%s"%[peer,int(activity.get("_lecture_generation",0)),"manual" if manual else "voice",token] if not token.is_empty() else ""
+ if not key.is_empty() and budget.turns.has(key):
+  var accepted: Dictionary=budget.turns[key]
+  if onset:return "existing"
+  if accepted.submitted:return "duplicate"
+  accepted.submitted=true
+  return "accepted"
+ if int(budget.total)>=4 or int(budget.students.get(identity,0))>=2:return "deferred"
+ budget.total=int(budget.total)+1
+ budget.students[identity]=int(budget.students.get(identity,0))+1
+ if not key.is_empty():budget.turns[key]={"submitted":not onset,"peer":peer,"token":token}
+ return "accepted"
+
+func _defer_lecture_question(peer: int,room: String,teacher: String,context: Dictionary) -> void:
+ var message:="The teacher is finishing this teaching step. Please ask again when it finishes."
+ _report_voice_stage(peer,context,"response_failed",message)
+ _context_question_status(peer,room,teacher,message,context)
+ _resume_unaccepted_lecture_question(peer,room,context)
+
+func _resume_unaccepted_lecture_question(peer: int,room: String,context: Dictionary) -> void:
+ if not _natural_voice_context(context):return
+ var state:=_lecture_question_state(room)
+ if state.is_empty():return
+ var turns: Dictionary=state.get("_lecture_question_budget",{}).get("turns",{})
+ for turn: Dictionary in turns.values():
+  if int(turn.get("peer",0))==peer and str(turn.get("token",""))==str(context.get("token","")):turn.submitted=true
+ # A rejected turn never owns the teacher. Preserve accepted questions, but
+ # resume_voice_channel also preserves admitted recordings before queue entry.
+ if room not in ai_busy.values() and not questions.any(func(entry: Dictionary):return entry.get("room")==room and not entry.has("student")):
+  resume_voice_channel(room,room)
+
+func _lecture_recording_pending(room: String) -> bool:
+ if not multiplayer.is_server() or not is_instance_valid(natural_voice):return false
+ var state:=_lecture_question_state(room)
+ for turn: Dictionary in state.get("_lecture_question_budget",{}).get("turns",{}).values():
+  if not turn.submitted and natural_voice.is_current(int(turn.get("peer",0)),str(turn.get("token",""))):return true
+ return false
+
 func _queue_question(peer: int,room: String,content: Variant,expected_teacher: String="",expected_class: String="",voice_context: Dictionary={}) -> void:
  var received_ms:=Time.get_ticks_msec()
  if not multiplayer.is_server() or not game.session.roster.has(peer):return
@@ -3012,6 +3118,14 @@ func _queue_question(peer: int,room: String,content: Variant,expected_teacher: S
  if questions.size()>=32 or count>=4:
   _report_voice_stage(peer,voice_context,"response_failed","The question queue is full. Let the teacher answer a queued question first.")
   _context_question_status(peer,room,teacher,"The question queue is full. Let the teacher answer a queued question first.",voice_context)
+  _resume_unaccepted_lecture_question(peer,room,voice_context)
+  return
+ var admission:=_lecture_question_admission(peer,room,voice_context)
+ if admission=="deferred":
+  _defer_lecture_question(peer,room,teacher,voice_context)
+  return
+ if admission=="duplicate":
+  _context_question_status(peer,room,teacher,"This question has already been accepted.",voice_context)
   return
  questions.append({"peer":peer,"room":room,"teacher":teacher,"class":str(activity.get("id","")),"content":content,"voice_context":voice_context,"stamp":voice_context_stamp(peer,room),"_timing":{"host_received_ms":received_ms,"input_kind":"microphone" if content is PackedByteArray else "typed"}})
  if game.host_openai.busy or not ai_busy.is_empty() or questions.size()>1:
@@ -4300,15 +4414,29 @@ func attend_voice_target(peer: int,target: Dictionary) -> void:
  if not str(target.get("student","")).is_empty():game.lecture_classes.classroom_students.focus_on_player(str(target.class_id),str(target.student))
  else:_publish_attention(str(target.get("room","")),str(target.id),point)
 
-func pause_voice_target(target: Dictionary) -> void:
+func pause_voice_target(target: Dictionary,peer: int=0,context: Dictionary={}) -> void:
+ if multiplayer.is_server() and peer>0 and lecture_voice_requires_host(target):
+  var room:=str(target.get("room",""))
+  if not _voice_context_valid(peer,context) or not _matches_selected_target(_ai_activity(room),str(target.get("id","")),str(target.get("class_id",""))):return
+  var admission:=_lecture_question_admission(peer,room,context,true)
+  if admission in ["existing","duplicate"]:return
+  if admission=="deferred":
+   _defer_lecture_question(peer,room,str(target.get("id","")),context)
+   return
  if is_instance_valid(speech_player):speech_player.pause_for_interruption(_voice_channel(target))
  if multiplayer.is_server() and game.session.online:
-  for peer in _voice_recipients(str(target.get("room",""))):_voice_pause.rpc_id(peer,_voice_channel(target),true)
+  for recipient in _voice_recipients(str(target.get("room",""))):_voice_pause.rpc_id(recipient,_voice_channel(target),true)
 
-func resume_voice_target(target: Dictionary) -> void:
+func resume_voice_target(target: Dictionary,peer: int=0,context: Dictionary={}) -> void:
+ if peer>0 and lecture_voice_requires_host(target):
+  if multiplayer.is_server():
+   var room:=str(target.get("room",""))
+   if _matches_selected_target(_ai_activity(room),str(target.get("id","")),str(target.get("class_id",""))):_resume_unaccepted_lecture_question(peer,room,context)
+  return
  resume_voice_channel(_voice_channel(target),str(target.get("room","")))
 
 func resume_voice_channel(channel: String,room: String) -> void:
+ if channel==room and _lecture_recording_pending(room):return
  if is_instance_valid(speech_player):speech_player.resume_suspended(channel)
  if multiplayer.is_server() and game.session.online:
   for peer in _voice_recipients(room):_voice_pause.rpc_id(peer,channel,false)

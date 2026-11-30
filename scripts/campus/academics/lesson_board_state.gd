@@ -63,13 +63,18 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 			if not occupied.has(candidate):slot=candidate;break
 		if slot<0:
 			# A full board needs an actual erase pass before new strokes are drawn.
-			var oldest: Dictionary=objects[0]
+			var protected: Array=action.get("preserve_object_ids",[])
+			var replaceable: Array=objects.filter(func(item):return str(item.id) not in protected)
+			# The existing explicit visual fallback can show the next fact without
+			# deleting an equation that the current topic still needs.
+			if replaceable.is_empty():return {}
+			var oldest: Dictionary=replaceable[0]
 			slot=int(oldest.slot)
 			note.replaced_id=str(oldest.id)
 			note.erase_seconds=_stroke_seconds(oldest)
 		var object_id:="board:"+key
 		var item:={"id":object_id,"segment":segment,"slot":slot,"position":SLOTS[slot],"size":OBJECT_SIZE,
-			"text":content.text,"kind":content.kind,"paths":content.paths}
+			"text":content.text,"kind":content.kind,"paths":content.paths,"fact_id":str(action.get("expected_fact_id",""))}
 		objects.append(item)
 		note.active_id=object_id
 		note.text=content.text

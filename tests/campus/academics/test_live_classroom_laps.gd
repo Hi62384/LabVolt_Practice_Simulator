@@ -118,7 +118,7 @@ func run() -> void:
 		if file!=null:file.store_string(JSON.stringify(result,"  "));file.close()
 	print("LIVE_LAPS_RESULT ",JSON.stringify(result))
 	if not require(result.closed and result.human_declined,"Lap activity failed to end after optional participation"):return
-	if not return_only and not require(result.npc.any(func(value):return value.completed and value.checkpoints==41),"No NPC completed ten laps through real classroom navigation"):return
+	if not return_only and not require(result.npc.all(func(value):return value.completed and value.checkpoints==41),"Both selected active NPCs must complete ten laps through real classroom navigation"):return
 	if not require(result.npc.all(func(value):return value.seated and value.seat_distance_m<.2),"Lap participants did not return to their own seats"):return
 	game.queue_free();await process_frame
 	print("LIVE_CLASSROOM_LAP_RETURN PASS" if return_only else "LIVE_CLASSROOM_LAPS PASS");quit(0)

@@ -5,6 +5,7 @@ const CurriculumValidator=preload("res://scripts/campus/academics/curriculum_val
 const CurriculumCache=preload("res://scripts/campus/academics/curriculum_cache.gd")
 const TeachingProfiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
 const BoardPrimitives=preload("res://scripts/campus/academics/board_primitives.gd")
+const BoardState=preload("res://scripts/campus/academics/lesson_board_state.gd")
 const TeachingActions=preload("res://scripts/campus/academics/teaching_actions.gd")
 const MIN_SEGMENT:=22.0
 const MAX_SEGMENT:=90.0
@@ -237,6 +238,11 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 	covered=mini(covered,maxi(0,facts.size()-1))
 	var profile:=TeachingProfiles.for_character(character)
 	var actions: Dictionary=profile.actions.duplicate()
+	var note: Dictionary=state.get("lecture_board_note",{})
+	if note.is_empty():note={"objects":board.get("board_objects",[])}
+	var objects:=BoardState.settled_objects(note)
+	var protected:=_protected_board_objects(board,objects)
+	var removable: Array[Dictionary]=objects.filter(func(item):return str(item.id) not in protected)
 	for id in TeachingActions.registered:
 		if TeachingActions.eligible(id,board):actions[id]=float(profile.actions.get(id,TeachingActions.registered[id].base_weight))
 	var traits: Dictionary=character.get("traits",{})
@@ -264,12 +270,12 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		var executor:=TeachingActions.executor(str(key))
 		if executor in ["write_board","draw_board","erase_board"] and not board.get("has_board",true):actions.erase(key)
 		elif executor=="draw_board" and trace.is_empty() and symbol.is_empty():actions.erase(key)
-		elif executor=="erase_board" and state.get("lecture_board_note",{}).is_empty() and board.get("board_objects",[]).is_empty():actions.erase(key)
+		elif executor=="erase_board" and removable.is_empty():actions.erase(key)
 		elif executor in ["directed_question","check","prediction"] and int(board.get("participant_count",1))<=0:actions.erase(key)
 		elif executor=="physical_demo" and not board.get("physical_demo_available",false):actions.erase(key)
 	if not board.get("has_board",true):
 		for key in ["write_board","draw_board","erase_board"]:actions.erase(key)
-	if state.get("lecture_board_note",{}).is_empty() and board.get("board_objects",[]).is_empty():actions.erase("erase_board")
+	if removable.is_empty():actions.erase("erase_board")
 	if int(board.get("participant_count",1))<=0:
 		actions.erase("directed_question");actions.erase("check");actions.erase("prediction")
 	if not board.get("physical_demo_available",false):actions.erase("physical_demo")
@@ -316,6 +322,10 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		"educational_depth":board.get("educational_depth",[]),"learning_objective":board.get("learning_objective",board.get("title","")),
 		"supplementary":bool(board.get("supplementary",false))}
 	if executor=="draw_board" and trace.is_empty() and not symbol.is_empty():result.symbol=symbol
+	if executor in ["write_board","draw_board","work_example"]:result.preserve_object_ids=protected
+	if executor=="erase_board":
+		result.merge(_select_board_erase(objects,removable,rng))
+		state._lecture_rng_state=rng.state
 	if executor=="static_slide":
 		var templates: Array[String]=["concept_intro","practical_application"]
 		if not str(board.get("formulas","")).is_empty():templates.append("formula_definitions")
@@ -329,6 +339,26 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		result.curriculum_fact=true
 		result.objective_ids=board.get("objective_ids",[])
 	return result
+
+static func _protected_board_objects(board: Dictionary,objects: Array[Dictionary]) -> Array[String]:
+	var protected: Array[String]=[]
+	var needed: Array=board.get("required_fact_ids",[])+board.get("prerequisites",[])
+	for item in objects:
+		# Current-topic work and established equations needed by the new topic
+		# remain available. Older unlabeled documents use their segment index.
+		if int(item.get("segment",-1))>=int(board.get("index",0)) or str(item.get("fact_id","")) in needed:protected.append(str(item.id))
+	return protected
+
+static func _select_board_erase(objects: Array[Dictionary],removable: Array[Dictionary],rng: RandomNumberGenerator) -> Dictionary:
+	if removable.is_empty():return {}
+	# One local choice per selected erase action; never a fixed clearing cycle.
+	if removable.size()==objects.size() and objects.size()>1 and rng.randf()<.2:return {"erase_all":true,"erase_mode":"all"}
+	var target: Dictionary=removable[rng.randi_range(0,removable.size()-1)]
+	if rng.randf()<.45:
+		var region:=Rect2(target.position-target.size*.5,target.size).grow(4.)
+		var protected_overlap:=objects.any(func(item):return item not in removable and region.intersects(Rect2(item.position-item.size*.5,item.size)))
+		if not protected_overlap:return {"region":region,"erase_mode":"region"}
+	return {"object_ids":[str(target.id)],"erase_mode":"object"}
 
 static func grounded_delivery(board: Dictionary, action: Dictionary, line: String) -> Dictionary:
 	var fact: Variant=action.get("fact","")
@@ -526,6 +556,10 @@ static func complete_action(state: Dictionary, segment: int, action: Dictionary)
 	state.lecture_action_segment=segment
 	state.lecture_previous_action=action.type
 	state.lecture_action_serial=int(state.get("lecture_action_serial",0))+1
+	var delivery_method:=str(action.get("delivery_method",action.get("executor",action.type)))
+	state.lecture_last_delivery={"selected":str(action.type),"method":delivery_method,"fallback":str(action.get("delivery_fallback","")),"serial":state.lecture_action_serial}
+	var delivered: Dictionary=state.get_or_add("lecture_delivery_methods",{})
+	delivered[delivery_method]=int(delivered.get(delivery_method,0))+1
 	var recent: Array=state.get_or_add("lecture_recent_actions",[])
 	recent.append(action.type)
 	while recent.size()>3:recent.pop_front()

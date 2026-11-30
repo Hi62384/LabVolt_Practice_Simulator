@@ -99,6 +99,7 @@ func run() -> void:
 	activity.lecture_board_note=stroke
 	activity.lecture_focus_slide={"segment":0,"text":"Current is charge flowing per second."}
 	activity.lecture_answer_until=Time.get_ticks_msec()+8000
+	activity.hands=["guest"]
 	host.classes.classes[ROOM]=activity
 	host.classes._publish()
 	if not await until(func():return guest.classes.public_classes.get(ROOM,{}).get("stage",{}).get("title","")=="Current"):
@@ -106,6 +107,14 @@ func run() -> void:
 		return
 	if not verify_joined_stroke(guest,guest.classes.public_classes[ROOM].stage,stroke):
 		fail("The guest could not reconstruct the in-progress room-started board stroke.")
+		return
+	if guest.classes.public_classes[ROOM].get("raised_peers",[])!=[peer]:
+		fail("The ordinary room volunteer was not projected to the actual guest.")
+		return
+	activity.hands=[]
+	host.classes._publish()
+	if not await until(func():return guest.classes.public_classes[ROOM].get("raised_peers",[peer]).is_empty()):
+		fail("The ordinary room hand did not lower on the guest.")
 		return
 	var paused_at:=Time.get_unix_time_from_system()
 	if not BoardState.set_pause(activity,"question",true,paused_at):
@@ -156,6 +165,20 @@ func run() -> void:
 		return
 	if guest.school.presentation.stages.size()!=1:
 		fail("The formal snapshot exposed future stages.")
+		return
+	host.classes.formal_class=host.school.activity.duplicate(true)
+	host.classes.formal_class.hands=["guest"]
+	host.classes._publish_formal_students()
+	if not await until(func():return guest.classes.formal_public.get("raised_peers",[])==[peer]):
+		fail("The ordinary formal volunteer was not projected to the actual guest.")
+		return
+	if guest.classes.formal_public.has("students") or guest.classes.formal_public.has("hands"):
+		fail("Formal gesture replication exposed the private identity ledger.")
+		return
+	host.classes.formal_class.hands=[]
+	host.classes._publish_formal_students()
+	if not await until(func():return guest.classes.formal_public.get("raised_peers",[peer]).is_empty()):
+		fail("The ordinary formal hand did not lower on the guest.")
 		return
 	if not verify_joined_stroke(guest,guest.school.teaching_stage(),stroke):
 		fail("The guest could not reconstruct the in-progress formal board stroke.")

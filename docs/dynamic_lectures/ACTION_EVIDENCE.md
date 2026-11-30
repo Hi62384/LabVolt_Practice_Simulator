@@ -27,7 +27,7 @@ fact. The following fact remains untaught when progression resumes.
 | Verbal explanation | `explain`, both bindings | Real speech-player playback lifecycle; full native room class with concurrent typed questions |
 | Physical writing | `write_board`, both bindings | Native physical board run 9; formal/room ENet board state and endpoint parity |
 | Physical drawing | `draw_board`, both bindings | Native run 9 directly interrupts and resumes drawing |
-| Physical erasing | `erase_board`, both bindings | Native marker/eraser tracking and selective-erasure fixtures |
+| Physical erasing | `erase_board`, both bindings | Native marker/eraser tracking and selective erasure; 1,197 director/board-state checks reach object, region and full clearing while preserving relevant equations; focused native region/full clear pending |
 | Student questioning | `check` and `directed_question`, both bindings | Bounded answer window and question-scoped ready/clarify fixtures; native room participation |
 | Worked example | `work_example`, both bindings | Corrected physical/paged execution passes actual faculty-path fixtures; focused final rendered validation pending |
 | Presentation | `static_slide`, both bindings | Native readable slide; authoritative paging now passes nested pause and skewed late-join fixtures plus real ENet projection |
@@ -40,7 +40,8 @@ The component evidence is in [interruption-matrix.json](evidence/interruption-ma
 | Path | Evidence and limits |
 | --- | --- |
 | Concurrent human questions | Both full native room/formal host/guest typed questions; original facts retained and new actions follow their completion. |
-| Raised hands | Existing event service, replicated hand-state and gesture checks, plus 34 production ordinary-queue checks across room/formal bindings. Invitation speech callback is a fixture in the latter. |
+| Repeated and overlapping interruptions | 380 actual queue/router/speech-player checks: bounded admission, accepted follow-ups, original action resumption, two admitted microphone recordings, cancellation/timeout and exclusion paths. Local PCM and replies; no hardware/live provider. |
+| Raised hands | Existing event service and replicated hand-state checks; 34 production ordinary-queue checks across room/formal bindings; 11 actual public-projection/avatar-renderer checks, including the corrected formal gesture and identity/departure filters. Invitation speech and roster/position inputs are fixtures in these lightweight tests. |
 | Direct conversation and queued speech | Production speech-player priority/suspension tests; voice route ownership, stale target and cancellation regressions. Typed questions run in the native class. |
 | Microphone | Synthetic PCM capture/segmentation, routing, transcription protocol and per-peer duplicate protection; physical microphone and live transcription remain unavailable. |
 | Disconnect and identity changes | Existing ENet event departure and assessment reconnect tests, stale voice context/ownership tests, and actual-Main MTH reconnect fixture. |
@@ -50,7 +51,7 @@ The component evidence is in [interruption-matrix.json](evidence/interruption-ma
 
 The 21-row sweep uses the real controller boundary selector, service, rounds,
 shared work, scoring, NPC academic behavior, timer resolution, resource cleanup
-and next-segment advancement. It passes **697 assertions**. Human identities,
+and next-segment advancement. It passes **715 assertions**. Human identities,
 clock and any necessary creative NPC prose are deterministic fixtures. Every
 row tests observers/private fields, pause/resume, normal completion and return
 to the next curriculum segment without granting that segment's facts or changing

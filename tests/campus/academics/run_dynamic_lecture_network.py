@@ -66,6 +66,13 @@ def request_counts(requests: list[dict]) -> dict:
     return dict(counts)
 
 
+def check_stop_request(output: Path) -> None:
+    # A controller can stop a long verification run without interrupting the
+    # Python finally block that records peer outcomes and closes the children.
+    if (output / "STOP_REQUESTED").exists():
+        raise RuntimeError("Verification controller requested a stop")
+
+
 def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
     output = args.output / route
     output.mkdir(parents=True, exist_ok=True)
@@ -82,6 +89,7 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
     started = time.monotonic()
     try:
         for role in ("host", "guest"):
+            check_stop_request(args.output)
             profile = output / (role + "-user-data")
             profile.mkdir(exist_ok=True)
             peer_env = {**env, "XDG_DATA_HOME": str(profile), "APPDATA": str(profile),
@@ -98,6 +106,7 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
             if role == "host":
                 ready_by = time.monotonic() + 120
                 while time.monotonic() < ready_by and process.poll() is None:
+                    check_stop_request(args.output)
                     content = log_path.read_text(errors="replace")
                     if "SCRIPT ERROR:" in content:
                         raise RuntimeError("Host startup script error; see host.log")
@@ -108,6 +117,7 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
                     raise RuntimeError("Host did not become ready")
         last_progress = time.monotonic()
         while any(record["process"].poll() is None for record in records):
+            check_stop_request(args.output)
             if time.monotonic() - started > args.timeout:
                 raise RuntimeError("Full classroom test timed out")
             for record in records:

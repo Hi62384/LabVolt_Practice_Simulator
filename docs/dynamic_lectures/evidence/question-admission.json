@@ -1,0 +1,74 @@
+{
+  "passed": true,
+  "engine": "Godot 4.5.1 stable mono, Linux headless",
+  "live_ai": false,
+  "actual_main": false,
+  "hardware_microphone": false,
+  "network_exchange": false,
+  "scope": "Production faculty admission/queue/ownership, natural-voice router onset/delivery/cancellation/timeout, speech suspension and actual completed-action reset; controlled reply completion, presence and PCM fixtures. Guest policy uses a disconnected ENet client role, not a two-peer exchange.",
+  "pre_fix_reproduction": {
+    "accepted_questions": 202,
+    "maximum_queue": 2,
+    "delivered_actions_unchanged": 1,
+    "held_continuously": true,
+    "scope": "Current overhaul before admission guard; actual faculty queue and hold with controlled answer draining.",
+    "log_sha256": "a61047647010fe3f5526a13d00d0cc684fe447cbcef8200c6e31a26c1f4e0c43"
+  },
+  "adjacent_cancellation_reproduction": {
+    "confirmed_failures": 2,
+    "cases": [
+      "Cancel one of two admitted recordings",
+      "Expire one of two admitted recordings"
+    ],
+    "observation": "The other admitted recording lost its shared narration suspension before the resume guard.",
+    "log_sha256": "27d603bcd3e1280a77eb81617fccd7b123752e1602b43b00d48f9f9483db6bf7"
+  },
+  "admission_policy": {
+    "scope": "Ordinary coverage-driven lectures only",
+    "per_completed_action_total": 4,
+    "per_identity_per_completed_action": 2,
+    "natural_onset_and_delivery": "One reserved opportunity per logical turn, including an intervening completed action.",
+    "manual_deduplication": "Unique request_id, not reused conversation token.",
+    "reset": "Actual completed delivery or a new class; retries/reconnect/generation changes do not replenish unfinished action allowance."
+  },
+  "verified": [
+    "Formal and room activity bindings",
+    "Two simultaneous students and one follow-up each",
+    "One hundred rejected replenishments per route drain accepted work",
+    "Original narration and pending action resume without skipped facts",
+    "Guest onset/cancellation wait for host authorization, including offline formal curricula",
+    "Repeated onset and delivery do not double charge",
+    "Rejected recording cannot release another admitted recording",
+    "Cancelling or expiring one admitted recording preserves another; the last releases normally",
+    "Reply completion preserves another admitted recording",
+    "Stale class rejection and private admission counters",
+    "Existing office hours, labs, assessments, native lectures, classmate and manual routing"
+  ],
+  "tests": [
+    {
+      "test": "tests/campus/academics/test_lecture_question_budget.gd",
+      "passed": true,
+      "seconds": 3.352,
+      "pass_marker": "LECTURE_QUESTION_BUDGET PASS (380 checks; formal/room, two identities, onset/delivery, manual routing, finite drain and exact action resumption)",
+      "log_sha256": "78e7069e800ce23bdbc5ae7f9e73b340bba79259188dac3af3e5d0d71b4ba1e6",
+      "checks": 380
+    },
+    {
+      "test": "tests/campus/academics/test_lecture_interruptions.gd",
+      "passed": true,
+      "seconds": 3.437,
+      "pass_marker": "LECTURE_INTERRUPTION_MATRIX PASS",
+      "log_sha256": "5c68263a119fb86389a289a456bc6d0b3998389fa6d840d257d02b95afc137d9",
+      "checks": 324
+    },
+    {
+      "test": "tests/campus/academics/test_microphone_turn_reliability.gd",
+      "passed": true,
+      "seconds": 1.029,
+      "pass_marker": "MICROPHONE_TURN_RELIABILITY PASS (quiet PTT, long pause, silence, worker PCM, cancellation and per-peer duplicate protection)",
+      "log_sha256": "b4c11b7759536dc53d04808dc1c81a5abc2b9d524f59109791fa9c2870630c84"
+    }
+  ],
+  "environment_notes": "Only the three previously documented Windows-only CEF extension errors were present; no script errors in the final runs.",
+  "remaining_verification": "Final actual-game recovery routes and isolated Singleplayer/Host Game menu gates are owned by the parent task; these focused fixtures do not replace live OpenAI, hardware microphone, or native multiplayer verification."
+}

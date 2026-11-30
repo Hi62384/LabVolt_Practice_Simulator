@@ -276,7 +276,11 @@ func verify_results(event: String,state: Dictionary,row: Dictionary) -> bool:
 	if round.mode=="quiz":
 		if not check(view.personal_points>0 and service.view(2,"room",round.deadline).personal_points==0 and view.leaderboard.size()==3,event+": quiz score or leaderboard was wrong"):return false
 		if not check(view.rounds_total==int(Registry.get_event(event).get("rounds",1)),event+": configured number of questions was lost"):return false
-		row.checks.append("speed points, streaks and leaderboard")
+		if not check(view.team_scores.A>view.team_scores.B and view.team_scores.B>0,event+": team competition did not include the correct human/NPC outcomes"):return false
+		var all_points:=0
+		for points in state.series.scores.values():all_points+=int(points)
+		if not check(int(view.team_scores.A)+int(view.team_scores.B)==all_points,event+": team totals lost or duplicated individual points"):return false
+		row.checks.append("speed points, streaks, leaderboard and human/NPC team totals")
 	if round.mode in ["race","duel"] or event=="prediction":
 		var winner: Dictionary=view.duel if round.mode=="duel" else view.race
 		if not check(winner.won and winner.points==100,event+": earliest correct human answer did not win"):return false

@@ -153,7 +153,10 @@ func _verify_progressive_examples(activity: Dictionary,board: Node3D,teacher: No
 	var physical:=State.presentation_action(selected,true)
 	assert(physical.type=="write_board")
 	var point:=await _action(activity,physical,"native-worked-calculation")
-	assert(point.is_finite(),"A short worked example could not reach the physical board")
+	if not point.is_finite():
+		print("NATIVE_WORKED_ROUTE_FAILURE ",JSON.stringify({"teacher":teacher.global_position,"route":game.faculty.classroom_routes.get(room,{}),"paused":classes.lecture_paused(room),"question":game.faculty.lesson_question_active(room)}))
+		push_error("A short worked example could not reach the physical board")
+		return false
 	classes._update_views();game.faculty._character_gesture(room,teacher,"steady",false,"write_board",point)
 	await _sample(board,teacher,1.25)
 	await _save("06-worked-calculation-writing",board)
@@ -189,16 +192,18 @@ func _verify_progressive_examples(activity: Dictionary,board: Node3D,teacher: No
 	for frame in 3:await process_frame
 	classes._update_views()
 	await _save("09-worked-calculation-complete",board)
-	assert(seen.size()==slide.pages.size(),"Native display skipped a required worked page")
-	assert(board.slide_page==slide.pages.size()-1 and board.slide_reveal_text.visible_characters==board.slide_reveal_text.text.length(),"The native display did not reveal the complete final calculation")
-	assert(board.slide_reveal_text.text=="Final calculation: I = 12 / 6 = 2 A.")
 	errors.sort()
 	var result:={"scene":"Main.tscn","renderer":"OpenGL compatibility, software Mesa","provider":"none; controlled trusted calculation and faculty question reservation","teacher":activity.teacher,"pages":slide.pages.size(),"observed_pages":seen.keys(),"native_question_pause":true,"final_calculation":board.slide_reveal_text.text,"marker_samples":errors.size(),"marker_error_median_m":errors[errors.size()/2] if not errors.is_empty() else -1.,"marker_error_p95_m":errors[floori(errors.size()*.95)] if not errors.is_empty() else -1.,"marker_error_max_m":errors.back() if not errors.is_empty() else -1.}
-	assert(not errors.is_empty() and result.marker_error_median_m<=.025 and result.marker_error_p95_m<=.06 and result.marker_error_max_m<=.18,"Worked-example marker alignment exceeded its visual tolerance")
+	result.pause_page=frozen_page;result.pause_visible_characters=frozen_characters
+	result.complete_final_page=board.slide_page==slide.pages.size()-1 and board.slide_reveal_text.visible_characters==board.slide_reveal_text.text.length()
+	result.passed=seen.size()==slide.pages.size() and result.complete_final_page and result.final_calculation=="Final calculation: I = 12 / 6 = 2 A." and not errors.is_empty() and result.marker_error_median_m<=.025 and result.marker_error_p95_m<=.06 and result.marker_error_max_m<=.18
 	var file:=FileAccess.open(output+"/progressive-presentations-native.json",FileAccess.WRITE)
 	file.store_string(JSON.stringify(result,"\t"));file.close()
+	file=FileAccess.open(output+"/marker-samples.json",FileAccess.WRITE)
+	file.store_string(JSON.stringify(measurements,"\t"));file.close()
 	print("PROGRESSIVE_PRESENTATIONS_NATIVE ",JSON.stringify(result))
-	return true
+	if not result.passed:push_error("Native worked-example page delivery or marker alignment failed; detailed metrics and captures were preserved")
+	return bool(result.passed)
 
 func _benchmark(board: Node,teacher: Node3D,activity: Dictionary) -> Dictionary:
 	game.faculty.set_process(false)

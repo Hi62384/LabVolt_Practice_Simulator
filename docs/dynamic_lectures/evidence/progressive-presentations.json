@@ -1,5 +1,5 @@
 {
-  "checks": 114,
+  "checks": 160,
   "late_join_clock_skew_seconds": [
     -120,
     120
@@ -25,5 +25,18 @@
     "nested_pause": true,
     "final_calculation": true,
     "scope": "Real loopback ENet peers and production snapshot adapters; lightweight scene, controlled completion clock, headless logical viewport checks."
+  },
+  "visual_failure_regression": {
+    "baseline_failures": [
+      "rejected physical_demo credited without replacement visual",
+      "unreachable write_board credited without replacement visual"
+    ],
+    "fallback": "Complete trusted-fact slide and narration; selected identity retained, executed method recorded separately",
+    "demonstration_receipt": "Required through the complete results display; cancellation prevents coverage and retains fact for retry",
+    "adapters": [
+      "formal",
+      "room"
+    ],
+    "non_regression": "All 21 complete event lifecycles pass697 assertions"
   }
 }

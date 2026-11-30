@@ -19,7 +19,7 @@ class FacultyFixture extends Node:
  func voice_target_valid(_peer: int,value: Dictionary) -> bool:return value.get("id","")==target.id
  func voice_candidates(_peer: int) -> Array:return [target]
  func attend_voice_target(_peer: int,_target: Dictionary) -> void:pass
- func resume_voice_target(_target: Dictionary) -> void:resumed+=1
+ func resume_voice_target(_target: Dictionary,_peer: int=0,_context: Dictionary={}) -> void:resumed+=1
  func accept_voice_turn(peer: int,_target: Dictionary,_wav: PackedByteArray,context: Dictionary) -> void:accepted.append([peer,context.token])
 
 func _initialize() -> void:run.call_deferred()

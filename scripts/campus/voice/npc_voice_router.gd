@@ -216,9 +216,10 @@ func _packet(pcm: PackedByteArray, activity: Dictionary) -> void:
   show_listening(current,false,true)
  if int(turn.speech_ms)>=400 and not turn.interrupted and game.client_preferences.values.get("npc_interruptions",true):
   turn.interrupted=true
-  faculty.pause_voice_target(current)
   if multiplayer.is_server():_interrupt_host(multiplayer.get_unique_id(),str(turn.token))
-  elif game.session.online:_interrupt.rpc_id(1,str(turn.token))
+  elif game.session.online:
+   if not faculty.has_method("lecture_voice_requires_host") or not faculty.lecture_voice_requires_host(current):faculty.pause_voice_target(current)
+   _interrupt.rpc_id(1,str(turn.token))
 
 static func usable_input(activity: Dictionary) -> bool:
  # RMS plus peak rejects isolated clicks and mere PTT activation.
@@ -252,7 +253,7 @@ func _finish_without_submission(token: String,reason: String) -> void:
  if multiplayer.is_server():_cancel_host(multiplayer.get_unique_id(),token)
  elif game.session.online:_cancel.rpc_id(1,token)
  remote_turns.erase(multiplayer.get_unique_id())
- if not current.is_empty():faculty.resume_voice_target(current)
+ if not multiplayer.is_server() and not current.is_empty():faculty.resume_voice_target(current,multiplayer.get_unique_id(),{"token":token})
  diagnostic.state="ready";diagnostic.reason=reason
  if not current.is_empty():show_hearing(current,"Speech not recognized: "+reason.left(120),5000)
 
@@ -276,7 +277,7 @@ func cancel_current(reset_segment: bool=true) -> void:
  var peer:=multiplayer.get_unique_id()
  var state: Dictionary=remote_turns.get(peer,{})
  if not state.is_empty() and not state.get("input_finished",false):
-  if not current.is_empty():faculty.resume_voice_target(current)
+  if not multiplayer.is_server() and not current.is_empty():faculty.resume_voice_target(current,peer,{"token":str(state.token)})
   if multiplayer.is_server():_cancel_host(peer,str(state.token))
   elif game.session.online:_cancel.rpc_id(1,str(state.token))
   remote_turns.erase(peer)
@@ -351,7 +352,7 @@ func _interrupt(token: String) -> void:
  if multiplayer.is_server():_interrupt_host(multiplayer.get_remote_sender_id(),token)
 func _interrupt_host(peer: int,token: String) -> void:
  if remote_turns.get(peer,{}).get("token","")!=token or not is_current(peer,token):return
- faculty.pause_voice_target(remote_turns[peer].target)
+ faculty.pause_voice_target(remote_turns[peer].target,peer,{"token":token})
 
 @rpc("any_peer","call_remote","reliable",10)
 func _upload_begin(token: String,total: int) -> void:
@@ -412,7 +413,7 @@ func _cancel_host(peer: int,token: String,reason: String="") -> void:
  if not remote_turns.has(peer) or (not token.is_empty() and remote_turns[peer].token!=token):return
  var state: Dictionary=remote_turns[peer]
  _finish_listening(state)
- faculty.resume_voice_target(state.target)
+ faculty.resume_voice_target(state.target,peer,{"token":str(state.token)})
  if not reason.is_empty():
   if peer==multiplayer.get_unique_id():_context_cancelled(str(state.token),reason)
   elif game.session.online and game.session.peer_connected_now(peer):_context_cancelled.rpc_id(peer,str(state.token),reason)

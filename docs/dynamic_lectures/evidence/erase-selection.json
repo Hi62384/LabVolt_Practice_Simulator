@@ -1,0 +1,60 @@
+{
+  "scope": "Production director selection and structured board execution, with deterministic local seeds; no native animation, Main scene, provider or network in this fixture.",
+  "checks": 1197,
+  "seeded_choices": 400,
+  "all_stale_mode_counts": {
+    "all": 36,
+    "object": 106,
+    "region": 98
+  },
+  "verified": [
+    "specific object/equation and safe-region deletion",
+    "full-board clearing only when every object is obsolete",
+    "current-topic and prerequisite equation preservation",
+    "replacement skips protected older objects",
+    "full relevant board requests existing visual fallback",
+    "regions cannot cross protected overlapping content",
+    "erasing grants no new taught fact"
+  ],
+  "regressions": [
+    {
+      "test": "test_lecture_erase_selection",
+      "exit": 0,
+      "seconds": 0.917,
+      "pass_found": true,
+      "expected_pass": "LECTURE_ERASE_SELECTION PASS",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ]
+    },
+    {
+      "test": "test_lecture_randomness",
+      "exit": 0,
+      "seconds": 1.318,
+      "pass_found": true,
+      "expected_pass": "LECTURE_RANDOMNESS",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ]
+    },
+    {
+      "test": "test_dynamic_curriculum",
+      "exit": 0,
+      "seconds": 4.283,
+      "pass_found": true,
+      "expected_pass": "DYNAMIC_CURRICULUM",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ]
+    }
+  ]
+}

@@ -510,12 +510,22 @@ func _publish_formal_students() -> void:
 		if not room.is_empty() and _inside(int(peer),room):
 			var identity:=str(school.identities.get(peer,""))
 			view={"room":room,"id":str(formal_class.id),"phase":str(formal_class.phase),"signed":formal_class.students.has(identity),"classmates":classroom_students.snapshot(formal_class,_now())}
+			view.raised_peers=_raised_lecture_peers(formal_class,room)
 		if int(peer)==multiplayer.get_unique_id():_receive_formal_students(view)
 		elif game.session.online:_receive_formal_students.rpc_id(int(peer),view)
 
 @rpc("authority","call_remote","reliable")
 func _receive_formal_students(view: Dictionary) -> void:
 	formal_public=view
+
+func _raised_lecture_peers(activity: Dictionary,room: String) -> Array[int]:
+	var raised: Array[int]=[]
+	if activity.get("phase","")!="lesson":return raised
+	for identity in activity.get("hands",[]):
+		var student: Dictionary=activity.get("students",{}).get(identity,{})
+		var peer:=int(student.get("peer",0))
+		if peer>0 and peer not in raised and not student.get("done",false) and str(school.identities.get(peer,""))==str(identity) and _inside(peer,room):raised.append(peer)
+	return raised
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo or not is_instance_valid(game):return
@@ -894,11 +904,7 @@ func _publish() -> void:
 					if not animation.is_empty():
 						public[room].animation=animation
 						next_sent.get_or_add(peer,{})[room]=visual_key
-				var raised: Array[int]=[]
-				for raised_identity in activity.get("hands",[]):
-					var raised_peer:=int(activity.students.get(raised_identity,{}).get("peer",0))
-					if raised_peer>0 and _inside(raised_peer,room):raised.append(raised_peer)
-				public[room].raised_peers=raised
+				public[room].raised_peers=_raised_lecture_peers(activity,room)
 		if int(peer)==multiplayer.get_unique_id():receive(public)
 		elif game.session.online and game.session.peer_connected_now(int(peer)):receive.rpc_id(int(peer),public)
 	sent_animation_revisions=next_sent

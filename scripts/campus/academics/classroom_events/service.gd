@@ -323,6 +323,7 @@ func start(room: String,now: float,recent_indices: Array=[],mode: String="practi
    if practice.use_quiz_question(draft,int(game.school.random.randi())):series.generated_quiz_ids.append(_quiz_identity(draft))
  rooms[room]={"class_id":str(activity.id),"teacher":str(activity.get("teacher","")),"event_kind":event_kind,"configuration":configuration,"minisegment":minisegment,"round":practice,"hands":hands,"shared":shared,"open_at":now+introduction_seconds,"next_call":now+clampf(14.0-6.0*float(personality.get("difficulty",.5)),7.0,14.0),"called_until":0.0,"call_count":0,"called":{},"closed_at":0.0,"series":series,"teacher_seconds":teacher_seconds,"duel_lock_at":now+7.0,"duel_locked":false,"duel_slots":[],"physical_bench":bench,"notice_until":0.0,"notice_cooldown":0.0,"board_strokes":0,"board_feedback_at":0.0,"board_called_at":0.0,"board_strokes_at_call":0,"board_notes_at_call":0,"board_idle_prompted":false}
  rooms[room].decline_reactions=0;rooms[room].last_decline_reaction=-100.0
+ if minisegment:rooms[room].delivery_receipt={"resolved":false,"presented":false}
  rooms[room].group_prompts={};rooms[room].group_notice_at={};rooms[room].group_status={}
  if mode in ["discussion","memory","laps"]:rooms[room].next_call=0.
  if mode=="board":
@@ -660,6 +661,7 @@ func note_disruption(room: String,teacher: String,now: float) -> bool:
  return true
 
 func _cancel_room(room: String,state: Dictionary,now: float) -> void:
+ if state.has("delivery_receipt"):state.delivery_receipt.resolved=true;state.delivery_receipt.presented=false
  if state.round.mode=="laps":_return_lap_students(room,state,activity_in_room(room),now)
  lifecycle.cancel(state.round.event_id)
  lifecycle.states.erase(state.round.event_id)
@@ -752,6 +754,7 @@ func tick(now: float) -> void:
     series.recent=recent
     if not start(room,now,recent,str(series.get("event_kind","quiz")),series):publish(room,now)
     continue
+   if state.has("delivery_receipt"):state.delivery_receipt.resolved=true;state.delivery_receipt.presented=true
    lifecycle.states.erase(state.round.event_id)
    rooms.erase(room);publish(room,now)
   elif not state.round.closed:

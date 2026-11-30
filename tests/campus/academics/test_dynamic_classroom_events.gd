@@ -74,6 +74,21 @@ func run() -> void:
 	assert(not service.start("room",200.,[],"quiz"),"Untaught questions cannot be used")
 	assert(not service.start("room",200.,[],"demonstration"),"Untaught Ohm's law cannot be tested")
 	assert(service.rooms.is_empty() and service.lifecycle.reservations.is_empty())
+	# A teaching demonstration must survive through its actual result display;
+	# creating a round alone is not evidence that it was presented successfully.
+	activity.lecture_taught_facts.f0=true
+	assert(service.start("room",215.,[],"demonstration",{},false,"",true))
+	var demo: Dictionary=service.rooms.room
+	var receipt: Dictionary=demo.delivery_receipt
+	assert(not receipt.presented)
+	service.tick(float(demo.round.deadline)+.01)
+	assert(demo.round.closed and not receipt.presented)
+	service.tick(float(demo.closed_at)+10.01)
+	assert(receipt.resolved and receipt.presented and service.rooms.is_empty())
+	assert(service.start("room",270.,[],"demonstration",{},false,"",true))
+	receipt=service.rooms.room.delivery_receipt
+	service.cancel_for_assessment("room",activity.id,271.)
+	assert(receipt.resolved and not receipt.presented and service.rooms.is_empty())
 	# Dynamic classes have no fixed lecture deadline. A stale display estimate
 	# cannot cancel an event or deny an enrolled student's current answer.
 	activity.lecture_taught_facts.f0=true;activity.deadline=0.
