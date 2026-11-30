@@ -123,6 +123,7 @@ var character_generation_clock:=0.0
 var character_epoch:=0
 var character_jobs:=0
 var discipline_records: Dictionary={}
+var pending_discipline_warnings: Dictionary={}
 var character_debug: Window
 var character_debug_text: TextEdit
 var appearance_catalog: Dictionary={}
@@ -221,6 +222,7 @@ func _sync_character_profile() -> bool:
   return false
  character_epoch+=1
  discipline_records.clear()
+ pending_discipline_warnings.clear()
  character_interaction.diagnostics.clear()
  if not brain.load_memory():
   memory_error=ERR_FILE_CORRUPT
@@ -271,6 +273,7 @@ func _clear_speech() -> void:
  character_epoch+=1
  _save_memory()
  discipline_records.clear()
+ pending_discipline_warnings.clear()
  lesson_feedback.clear()
  for room in ["ac_lab","dc_lab"]:_hide_lab(room)
  lab_routes.clear();lab_entries.clear();lab_handoffs.clear()
@@ -3639,6 +3642,7 @@ func report_event(peer: int,room: String,kind: String,position: Vector3,severity
   _broadcast_reaction(room,id,text,position,serial,priority)
   return true
  var extra:={"initiate":str(context.get("message","")).is_empty(),"observed_event":{"kind":kind,"description":description},"discipline":{"action":discipline.get("action","remark"),"reason":discipline.get("reason",""),"execution":consequence},"intention":"React to the actual perceived behavior as yourself. Refer only to a consequence that was executed; a pending request is not a completed action."}
+ extra.discipline_event_id=event_id
  if not turn.is_empty():extra.existing_turn=turn;extra.existing_event_id=event_id
  _respond_observed_event.call_deferred(peer,room,id,activity.duplicate(true),str(context.get("message","")),extra,position,priority)
  return true
@@ -3747,6 +3751,15 @@ func _respond_observed_event(peer: int,room: String,id: String,activity: Diction
  var pose:=str(result.turn.get("pose",""))
  if pose in CharacterMotion.POSES:_character_gesture(room,_model_for_room(room,id),str(result.emotion),false,pose)
  var serial:=_next_speech(room)
+ if extra.get("discipline",{}).get("action","")=="warning":
+  var current:=_ai_activity(room)
+  var event_id:=str(extra.get("discipline_event_id",""))
+  var class_id:=str(activity.get("id",room))
+  var record_key:=class_id+":"+identity
+  var warning: Dictionary=discipline_records.get(record_key,{}).get("decision",{})
+  if str(current.get("id",room))!=class_id or str(current.get("phase",""))!=str(activity.get("phase","")) or not game.lecture_classes._inside(peer,room) or warning.get("event_id","")!=event_id:return
+  pending_discipline_warnings[_voice_key(room,serial)]={"peer":peer,"identity":identity,"class_id":class_id,"phase":str(activity.get("phase","")),"record_key":record_key,"decision":warning.duplicate(true)}
+  while pending_discipline_warnings.size()>128:pending_discipline_warnings.erase(pending_discipline_warnings.keys()[0])
  _show_reaction(room,id,str(result.line),position,serial,priority,false,str(result.emotion))
  _broadcast_reaction(room,id,str(result.line),position,serial,priority)
 
@@ -3930,6 +3943,17 @@ func _local_reply_stage(channel: String,serial: int,stage: String) -> void:
 
 func _character_audio_finished(channel: String,serial: int,delivered: bool) -> void:
  var key:=_voice_key(channel,serial)
+ if pending_discipline_warnings.has(key):
+  var warning: Dictionary=pending_discipline_warnings[key]
+  pending_discipline_warnings.erase(key)
+  if multiplayer.is_server() and is_instance_valid(speech_player):
+   var receipt: Dictionary=speech_player.presentation_result(channel,serial)
+   var current:=_ai_activity(channel)
+   var peer:=int(warning.peer)
+   var record: Dictionary=discipline_records.get(str(warning.record_key),{})
+   if receipt.get("presented",false) and not record.is_empty() and str(current.get("id",channel))==str(warning.class_id) and str(current.get("phase",""))==str(warning.phase) and str(game.school.identities.get(peer,""))==str(warning.identity) and game.lecture_classes._inside(peer,channel):
+    Discipline.acknowledge(record,warning.decision,true,Time.get_ticks_msec())
+    if record.get("decision",{}).get("event_id","")==warning.decision.get("event_id",""):record.decision.execution={"action":"warning","executed":true,"pending":false}
  var tracked: Dictionary=local_voice_replies.get(key,{})
  if delivered and tracked.get("started",false):_local_reply_stage(channel,serial,"playback_completed")
  if delivered and multiplayer.is_server():_report_reply_stage(channel,serial,"playback_completed")

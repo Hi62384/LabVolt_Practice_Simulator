@@ -29,6 +29,7 @@ var column: VBoxContainer
 var signature := ""
 var active := false
 var event_mode := false
+var dedicated_display := false
 var animation_canvas: Control
 var illustration: Control
 var lesson_row: HBoxContainer
@@ -171,6 +172,7 @@ func set_room_active(value: bool) -> void:
 func show_public_content(content: Dictionary) -> void:
 	# Adapter entry point for a classroom display such as M203. The caller must
 	# supply only the host-released stage; student desktop/file state is excluded.
+	dedicated_display=true
 	var stage: Dictionary = content.get("stage",{}) if content.get("stage",{}) is Dictionary else {}
 	show_content(str(content.get("course_id","")),str(content.get("phase","")),str(content.get("heading","")),stage,str(content.get("status","")))
 
@@ -185,7 +187,7 @@ func show_content(course: String, phase: String, heading: String, stage: Diction
 		projection_stage=stage.duplicate(true)
 		animation_active=false
 		_clear_projection()
-	focus_active=phase=="lesson" and not str(stage.get("focus_slide","")).is_empty()
+	focus_active=dedicated_display or (phase=="lesson" and not str(stage.get("focus_slide","")).is_empty())
 	if not event_mode:
 		if not stage.get("presentation_slide",{}).is_empty():
 			show_presentation_slide(stage.presentation_slide)
@@ -475,7 +477,7 @@ func _lesson(stage: Dictionary,animation_requested: bool=false) -> void:
 		return
 	# Physical writing owns the board region below the header. Static slides are
 	# optional displays; keeping old dense stage paragraphs here would overlap ink.
-	if (not document_note.is_empty() or not stage.get("required_fact_ids",[]).is_empty()) and not showing_slide and not event_mode and not animation_requested:return
+	if (not document_note.is_empty() or not stage.get("required_fact_ids",[]).is_empty()) and not showing_slide and not event_mode and not animation_requested and not dedicated_display:return
 	var history: Variant=stage.get("board_history",[])
 	if event_mode and history is Array and not history.is_empty():
 		var trail:=VBoxContainer.new();trail.add_theme_constant_override("separation",4);column.add_child(trail)

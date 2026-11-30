@@ -28,6 +28,20 @@ func run() -> void:
 		push_error("The lecture board did not reveal and erase its trace correctly.")
 		quit(1)
 		return
+	var display:=TeachingBoard.new()
+	root.add_child(display)
+	display.set_room_active(true)
+	display.show_public_content({"phase":"freeplay","heading":"M203","stage":{"text":"Computer classroom"}})
+	if not display.projector_root.visible or display.column.get_child_count()<2:
+		push_error("Dedicated public display must remain visible without a lecture slide.")
+		quit(1)
+		return
+	display.show_public_content({"phase":"lesson","heading":"M203","stage":{"text":"Current and voltage","required_fact_ids":["example"]}})
+	if not display.projector_root.visible or not is_instance_valid(display.lesson_words):
+		push_error("Dedicated display must retain released lesson content.")
+		quit(1)
+		return
+	display.queue_free()
 	print("WHITEBOARD_SNAPSHOT PASS")
 	client.queue_free();host.queue_free();quit(0)
 
