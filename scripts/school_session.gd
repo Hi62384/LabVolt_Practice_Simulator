@@ -65,6 +65,8 @@ var recovery_clock := 0.0
 var explanation_grading_busy := false
 var explanation_retry_at := 0
 var explanation_retry_cursor := 0
+var explanation_retry_jobs: Dictionary={}
+var explanation_connection_signature := ""
 var explanation_practice_queue: Array[Dictionary]=[]
 var suspended := false
 var host_departure_in_progress := false
@@ -84,6 +86,7 @@ func build(owner_game: Node) -> void:
 		push_warning("Could not reconcile interrupted class records. The archive will be retried on the next launch.")
 	_identity_changed()
 func _reset_session() -> void:
+	for entry in explanation_practice_queue:explanation_retry_jobs.erase(str(entry.get("retry_key","")))
 	explanation_practice_queue.clear()
 	document_readers.clear()
 	document_sequences.clear()
@@ -1120,7 +1123,8 @@ func _queue_explanation_grading(paper: Dictionary,payload: Dictionary,expired: b
 		return
 	var submission:={"version":1,"payload":payload,"objective":objective,"expired":expired}
 	if not _official(paper):
-		explanation_practice_queue.append({"paper":paper,"work":submission})
+		explanation_practice_queue.append({"paper":paper,"work":submission,"retry_key":"practice:"+str(paper.get("document_uid",paper.get("id",attempt)))})
+		explanation_retry_at=0
 		paper.grading_pending=true
 		paper.revision+=1
 		_finish_class_paper(paper)
@@ -1132,6 +1136,7 @@ func _queue_explanation_grading(paper: Dictionary,payload: Dictionary,expired: b
 	if PendingAssessment.save_submission(archive,token,attempt,submission,_persist_archive)!=OK:
 		_notice(int(paper.get("owner",1)),"Could not save your submission. Please submit again.")
 		return
+	explanation_retry_at=0
 	paper.grading_pending=true
 	paper.revision+=1
 	_finish_class_paper(paper)
@@ -1141,43 +1146,82 @@ func _queue_explanation_grading(paper: Dictionary,payload: Dictionary,expired: b
 	broadcast()
 
 func _retry_explanation_grading() -> void:
-	if explanation_grading_busy or Time.get_ticks_msec()<explanation_retry_at:return
+	var now:=Time.get_ticks_msec()
+	if explanation_grading_busy or now<explanation_retry_at:return
+	# Avoid copying the durable submission archive on every rendered frame.
+	explanation_retry_at=now+500
 	var pending:=PendingAssessment.submitted(archive)
-	if pending.is_empty():
-		if explanation_practice_queue.is_empty():return
-		var client: Node=game.get("host_openai")
-		if not is_instance_valid(client) or not client.ready_for_class() or client.busy:return
-		explanation_grading_busy=true
-		_request_practice_explanation_grade(client,explanation_practice_queue[0])
-		return
-	var entry: Dictionary=pending[posmod(explanation_retry_cursor,pending.size())]
-	explanation_retry_cursor+=1
-	var work: Dictionary=entry.work
-	if work.get("version")!=1 or not work.get("payload") is Dictionary or not work.get("objective") is Dictionary:
-		explanation_retry_at=Time.get_ticks_msec()+30000
-		return
-	var blank:=ExplanationGrading.blank_answers(work.payload)
-	if not blank.is_empty():
-		_complete_explanation_grade(entry,blank)
-		return
 	var client: Node=game.get("host_openai")
-	if not is_instance_valid(client) or not client.ready_for_class() or client.busy:return
-	explanation_grading_busy=true
-	_request_explanation_grade(client,entry)
+	if is_instance_valid(client) and client.has_method("_connection_signature"):
+		var signature:=str(client._connection_signature())
+		if signature!=explanation_connection_signature:
+			explanation_connection_signature=signature
+			explanation_retry_jobs.clear()
+	var can_request: bool=is_instance_valid(client) and client.ready_for_class() and not client.busy and not _student_question_waiting()
+	for offset in pending.size():
+		var entry: Dictionary=pending[posmod(explanation_retry_cursor+offset,pending.size())]
+		var retry_key:=str(entry.profile)+":"+str(entry.id)
+		if now<int(explanation_retry_jobs.get(retry_key,{}).get("next",0)):continue
+		var work: Dictionary=entry.work
+		if work.get("version")!=1 or not work.get("payload") is Dictionary or not work.get("objective") is Dictionary:
+			_schedule_explanation_retry(retry_key)
+			continue
+		var blank:=ExplanationGrading.blank_answers(work.payload)
+		if not blank.is_empty():
+			if _complete_explanation_grade(entry,blank):explanation_retry_jobs.erase(retry_key)
+			else:_schedule_explanation_retry(retry_key)
+			explanation_retry_cursor+=offset+1
+			return
+		if not can_request:continue
+		explanation_retry_cursor+=offset+1
+		explanation_grading_busy=true
+		_request_explanation_grade(client,entry,retry_key)
+		return
+	for entry in explanation_practice_queue:
+		var retry_key:=str(entry.get("retry_key",""))
+		if now<int(explanation_retry_jobs.get(retry_key,{}).get("next",0)):continue
+		var work: Dictionary=entry.get("work",{})
+		var blank:=ExplanationGrading.blank_answers(work.get("payload",{}))
+		if not blank.is_empty():
+			if _complete_practice_explanation_grade(entry,blank):explanation_retry_jobs.erase(retry_key)
+			else:_schedule_explanation_retry(retry_key)
+			return
+		if not can_request:continue
+		explanation_grading_busy=true
+		_request_practice_explanation_grade(client,entry,retry_key)
+		return
 
-func _request_practice_explanation_grade(client: Node,entry: Dictionary) -> void:
+func _student_question_waiting() -> bool:
+	var faculty: Node=game.get("faculty")
+	if not is_instance_valid(faculty):return false
+	var queue: Variant=faculty.get("questions")
+	var active: Variant=faculty.get("ai_busy")
+	return (queue is Array and not queue.is_empty()) or (active is Dictionary and not active.is_empty())
+
+func _schedule_explanation_retry(key: String,server_delay_ms: int=0) -> void:
+	var previous: Dictionary=explanation_retry_jobs.get(key,{})
+	var failures:=mini(8,int(previous.get("failures",0))+1)
+	var delay:=mini(300000,maxi(clampi(server_delay_ms,0,300000),2500*(1 << (failures-1))))
+	explanation_retry_jobs[key]={"failures":failures,"next":Time.get_ticks_msec()+delay}
+
+func _request_practice_explanation_grade(client: Node,entry: Dictionary,retry_key: String) -> void:
 	var work: Dictionary=entry.work
 	var response: Dictionary=await client.respond_class_plan(ExplanationGrading.prompt(work.payload),45.0)
 	explanation_grading_busy=false
-	explanation_retry_at=Time.get_ticks_msec()+5000
 	if not is_inside_tree() or not multiplayer.is_server() or entry not in explanation_practice_queue:return
 	var judgments:=ExplanationGrading.parse(str(response.get("text","")),work.payload) if response.get("ok",false) else {}
-	if judgments.is_empty():return
+	if judgments.is_empty():_schedule_explanation_retry(retry_key,int(response.get("retry_after_ms",0)));return
+	if _complete_practice_explanation_grade(entry,judgments):explanation_retry_jobs.erase(retry_key)
+	else:_schedule_explanation_retry(retry_key)
+
+func _complete_practice_explanation_grade(entry: Dictionary,judgments: Dictionary) -> bool:
+	if entry not in explanation_practice_queue:return false
+	var work: Dictionary=entry.work
 	var result:=ExplanationGrading.combine(work.objective,work.payload,judgments)
-	if result.is_empty():return
-	explanation_practice_queue.erase(entry)
+	if result.is_empty():return false
 	var paper: Dictionary=entry.paper
-	if not paper.get("grading_pending",false):return
+	if not paper.get("grading_pending",false):return false
+	explanation_practice_queue.erase(entry)
 	result.reason="Replay feedback. Your original grade is preserved."
 	paper.mark=result
 	paper.erase("grading_pending")
@@ -1185,32 +1229,33 @@ func _request_practice_explanation_grade(client: Node,entry: Dictionary) -> void
 	_remember_human_assessment(paper)
 	_notice(int(paper.get("owner",1)),"Replay feedback: %.1f%%. Your original grade is preserved."%result.score)
 	broadcast()
+	return true
 
-func _request_explanation_grade(client: Node,entry: Dictionary) -> void:
+func _request_explanation_grade(client: Node,entry: Dictionary,retry_key: String) -> void:
 	var work: Dictionary=entry.work
 	var response: Dictionary=await client.respond_class_plan(ExplanationGrading.prompt(work.payload),45.0)
 	explanation_grading_busy=false
-	explanation_retry_at=Time.get_ticks_msec()+5000
 	if not is_inside_tree() or not multiplayer.is_server():return
 	var existing: Dictionary=archive.get(entry.profile,{}).get(entry.id,{})
 	if existing.get("submitted_work",{})!=work:return
 	var judgments:=ExplanationGrading.parse(str(response.get("text","")),work.payload) if response.get("ok",false) else {}
-	if judgments.is_empty():return
-	_complete_explanation_grade(entry,judgments)
+	if judgments.is_empty():_schedule_explanation_retry(retry_key,int(response.get("retry_after_ms",0)));return
+	if _complete_explanation_grade(entry,judgments):explanation_retry_jobs.erase(retry_key)
+	else:_schedule_explanation_retry(retry_key)
 
-func _complete_explanation_grade(entry: Dictionary,judgments: Dictionary) -> void:
+func _complete_explanation_grade(entry: Dictionary,judgments: Dictionary) -> bool:
 	var work: Dictionary=entry.work
 	var existing: Dictionary=archive.get(entry.profile,{}).get(entry.id,{})
-	if existing.get("submitted_work",{})!=work:return
+	if existing.get("submitted_work",{})!=work:return false
 	var result:=ExplanationGrading.combine(work.objective,work.payload,judgments)
-	if result.is_empty():return
+	if result.is_empty():return false
 	if work.get("expired",false):result.reason="Deadline reached; completed answers marked, unanswered parts receive no credit."
 	var record:=existing.duplicate(true)
 	record.erase("submitted_work")
 	record.score=result.score
 	record.reason=result.get("reason","Submitted")
 	record.written_result=result
-	if PendingAssessment.settle(archive,record,_persist_archive)!=OK:return
+	if PendingAssessment.settle(archive,record,_persist_archive)!=OK:return false
 	for paper in papers.values():
 		if str(paper.get("identity",""))==str(entry.profile) and GradePolicy.attempt_id(str(paper.get("assessment_id","")),str(entry.profile))==str(entry.id):
 			paper.mark=result.duplicate(true)
@@ -1223,6 +1268,7 @@ func _complete_explanation_grade(entry: Dictionary,judgments: Dictionary) -> voi
 		elif game.session.online and game.session.roster.has(peer):_receive_grade.rpc_id(int(peer),record)
 		_notice(int(peer),"Marked: %.1f%%. Your sheet has been returned."%result.score)
 	broadcast()
+	return true
 
 func _remember_human_assessment(paper: Dictionary) -> void:
 	# Marking remains authoritative. This callback only projects an outcome once
