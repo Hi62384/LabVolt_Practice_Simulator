@@ -63,6 +63,7 @@ func run() -> void:
 		if not await until(func():return not assessment_for(peer).is_empty(),"client paper issued"):return
 		var paper:=assessment_for(peer)
 		if not await until(func():return str(paper.answers.get("0",""))=="1","client answer recorded"):return
+		if use_provider and not await verify_diagram_answer(paper):return
 		school._mark(paper,false)
 		if paper.mark.is_empty():
 			fail("Formal lecture assessment did not produce a grade.")
@@ -98,6 +99,7 @@ func run() -> void:
 			return
 		if not await claim_chair(chair_index):return
 		school.request({"op":"answer","id":issued.id,"key":"0","value":"1"})
+		if use_provider and not submit_diagram_answer(issued):return
 		if not await until(func():return school.gradebook.values().any(func(record):return str(record.get("assessment_id",""))==school.assessment_id),"formal grade delivered"):return
 		print("FORMAL_LECTURE_CLIENT PASS")
 	game.session.leave()
@@ -135,6 +137,7 @@ func run_room_host(peer: int,desk: Vector3) -> bool:
 		return false
 	var paper: Dictionary=school.papers[student.paper]
 	if not await until(func():return str(paper.answers.get("0",""))=="1","room client answer accepted"):return false
+	if not await verify_diagram_answer(paper):return false
 	school._mark(paper,false)
 	classes.paper_submitted(paper)
 	if paper.mark.is_empty():
@@ -173,7 +176,31 @@ func run_room_client(desk: Vector3) -> bool:
 	game.session.send_pose({"position":game.player.global_position})
 	await create_timer(.4).timeout
 	school.request({"op":"answer","id":paper.id,"key":"0","value":"1"})
+	if not submit_diagram_answer(paper):return false
 	return await until(func():return school.gradebook.values().any(func(record):return str(record.get("assessment_id",""))==class_id),"client receives room grade")
+
+func diagram_index(paper: Dictionary) -> int:
+	return paper.project.questions.find_custom(func(question: Dictionary):return question.get("diagram",{}).get("kind","")=="netlist")
+
+func submit_diagram_answer(paper: Dictionary) -> bool:
+	var index:=diagram_index(paper)
+	if index<0 or paper.project.questions[index].has("answer"):
+		fail("The guest did not get a circuit diagram question with a private answer key.")
+		return false
+	game.school.request({"op":"answer","id":paper.id,"key":str(index),"value":"12 V"})
+	return true
+
+func verify_diagram_answer(paper: Dictionary) -> bool:
+	var index:=diagram_index(paper)
+	if index<0:
+		fail("The provider did not add the selected circuit question.")
+		return false
+	if not await until(func():return str(paper.answers.get(str(index),""))=="12 V","circuit answer accepted"):return false
+	var result: Dictionary=game.school.course_bridge.grade(paper.project,paper.answers)
+	if not result.get("feedback",[])[index].get("correct",false):
+		fail("The host did not mark the verified circuit voltage as correct.")
+		return false
+	return true
 
 func find_room_paper(peer: int,class_id: String) -> Dictionary:
 	for paper: Dictionary in game.school.papers.values():

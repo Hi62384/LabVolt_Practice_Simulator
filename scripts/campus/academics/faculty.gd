@@ -961,11 +961,24 @@ func _character_lecture_cue(activity: Dictionary,board: Dictionary,now: float,id
  return cue
 
 func lecture_segment_idle(room: String,state: Dictionary) -> bool:
- if state.get("ai_waiting",false) or state.get("npc_voice_question",false) or lesson_question_active(room):return false
+ if lesson_question_active(room):
+  var answering:=int(state.get("lecture_answer_until",0))>0
+  state.erase("lecture_answer_until")
+  if answering:_publish_lecture_display(room,state)
+  return false
+ if state.get("ai_waiting",false) or state.get("npc_voice_question",false):return false
  if Time.get_unix_time_from_system()<float(state.get("lecture_board_note",{}).get("finish_at",0.)):return false
  var panel: Node=game.lecture_classes.classroom_events
  if is_instance_valid(panel) and is_instance_valid(panel.service) and panel.service.rooms.has(room):return false
  if is_instance_valid(speech_player) and (speech_player.active.has(room) or speech_player.presentations.has(room) or speech_player.queued.has(room) or speech_player.awaiting.has(room) or speech_player.has_suspended(room)):return false
+ if state.has("lecture_answer_until"):
+  var now:=Time.get_ticks_msec()
+  if int(state.lecture_answer_until)==0:
+   state.lecture_answer_until=now+8000
+   _publish_lecture_display(room,state)
+  if now<int(state.lecture_answer_until):return false
+  state.erase("lecture_answer_until")
+  _publish_lecture_display(room,state)
  var note: Dictionary=state.get("lecture_board_note",{})
  if not note.is_empty() and not note.get("erasing",false) and int(note.segment)==int(state.get("lecture_completed_segment",-1)):
   var point: Vector3=state.get("lecture_board_point",Vector3.INF)
@@ -982,6 +995,10 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
    else:game.lecture_classes._publish()
    return false
  return true
+
+func _publish_lecture_display(room: String,state: Dictionary) -> void:
+ if is_same(state,game.school.activity):game.school.broadcast()
+ elif is_same(state,game.lecture_classes.classes.get(room)):game.lecture_classes._publish()
 
 @rpc("authority","call_remote","reliable")
 func _erase_board_pose(room: String,id: String,point: Vector3) -> void:
@@ -1003,6 +1020,7 @@ func formal_lesson_ready() -> bool:
  state.question_pause_sample=now
  if lesson_question_active(room):
   state.question_pause_ms=int(state.get("question_pause_ms",0))+clampi(now-previous,0,500)
+  lecture_segment_idle(room,state)
   return false
  var activity:=_formal_activity(room)
  var board: Dictionary=school.teaching_stage()
@@ -1113,7 +1131,6 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
    focus+=" Illustrate the same fact using this teaching lens: %s. Use a hypothetical application when course material supplies no example."%str(action.teaching_lens)
  var intention:="Teach the current point in your own teaching style. Official content must come from the supplied board; do not invent measurements, grade changes, or a different curriculum. "+focus
  if float(person.traits.teaching_effort)<.3:intention+=" Give the essential point accurately, then let the class work independently."
- elif float(person.traits.demonstrations)>.85:intention+=" Ask for a concrete prediction if this step supports it."
  var generation:=int(activity.get("_lecture_generation",0))
  var result:=await generate_character_exchange(person,"classroom:"+str(activity.get("course","")),activity,"",{"initiate":true,"official_communication":true,"defer_record":true,"intention":intention,"teaching_step":board,"_valid":func():return str(ai_stage.get(room,""))==key and not game.lecture_classes.lecture_paused(room)})
  var latest:=_ai_activity(room)
@@ -1157,6 +1174,10 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   if formal:game.school.broadcast()
   else:game.lecture_classes._publish()
  _finish_lesson_cue(room,activity,state,key,board,formal,line,writing_point)
+ if action.get("type","") in ["check","prediction"] and not unavailable and not line.is_empty():
+  state.lecture_answer_until=0
+  state.lecture_check_prompt={"segment":int(board.get("index",0)),"line":line.left(480)}
+ else:state.erase("lecture_check_prompt")
  if not action.is_empty():plan.complete_action(state,int(board.get("index",0)),action)
  character_interaction.record(result,not unavailable)
 
@@ -1180,7 +1201,7 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
    await get_tree().create_timer(.15).timeout
    if not is_instance_valid(model) or Time.get_ticks_msec()>=deadline or str(ai_stage.get(room,""))!=key or game.lecture_classes.lecture_paused(room) or lesson_question_active(room):return Vector3.INF
  model.rotation.y=PI if direction_to_room>0. else 0.
- var writing_seconds:=clampf(float(note.length())*.028,1.,2.9) if trace.is_empty() else 2.8
+ var writing_seconds:=clampf(float(note.length())*.035,1.8,2.9) if trace.is_empty() else 2.8
  state.lecture_board_note={"id":key,"segment":segment,"text":note,"trace":trace,"extra_traces":action.get("extra_traces",[]),"duration":writing_seconds,
   "finish_at":Time.get_unix_time_from_system()+writing_seconds}
  state.lecture_board_point=point
@@ -2591,6 +2612,13 @@ func _answer_question(peer: int,room: String,id: String,class_id: String,questio
  await _answer_question_inner(peer,room,id,class_id,question,pos,voice_context,timing)
  if _release_question(peer,epoch,int(timing.get("owner",0))) and is_instance_valid(speech_player):resume_voice_channel(room,room)
 
+func _current_lecture_check(room: String,stage: Dictionary) -> String:
+ var state: Dictionary=game.lecture_classes.classes.get(room,{})
+ if state.is_empty() and game.school.activity.get("room",{}).get("id","")==room:state=game.school.activity
+ var prompt: Dictionary=state.get("lecture_check_prompt",{})
+ if stage.is_empty() or int(prompt.get("segment",-1))!=int(stage.get("index",0)):return ""
+ return str(prompt.get("line",""))
+
 func _answer_question_inner(peer: int,room: String,id: String,class_id: String,question: String,pos: Vector3,voice_context: Dictionary={},timing: Dictionary={}) -> void:
  var activity:=_ai_activity(room)
  if not multiplayer.is_server() or activity.get("id","")!=class_id or activity.get("teacher","")!=id:
@@ -2609,6 +2637,9 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  var visual:=Visuals.description(activity) if can_show else {}
  var wants_visual:=can_show and Visuals.requested(question,not visual.is_empty())
  var extra:={"observations":observations,"teaching_step":stage,"station_readings":lab_evidence,"current_display":visual,"wants_visual":wants_visual,"available_actions":CharacterInteraction.ACTIONS}
+ var check_prompt:=_current_lecture_check(room,stage)
+ if not check_prompt.is_empty():
+  extra.intention="The following was your most recent classroom question. If the student is answering it, give direct feedback using the current teaching material. If they are asking something else, answer their actual question. Your previous prompt: "+check_prompt
  extra._timing=timing.duplicate(true)
  if voice_context.get("mode")=="manual":extra._text_progress=func(spoken: String):_context_stream_status(peer,room,id,spoken,voice_context)
  var captured_activity:=activity.duplicate(true)

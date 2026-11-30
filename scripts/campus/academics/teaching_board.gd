@@ -2,6 +2,7 @@ extends Node3D
 ## Read-only, event-driven presentation of the host-released teaching stage.
 ## The caller owns room visibility, phase, authority and student assessment state.
 const ExpressionView = preload("res://scripts/math_ui/expression_view.gd")
+const Math = preload("res://scripts/mth147/math_core.gd")
 const Graph = preload("res://scripts/math_ui/graph_canvas.gd")
 const Diagram = preload("res://scripts/math_ui/diagram_view.gd")
 const Table = preload("res://scripts/math_ui/table_editor.gd")
@@ -22,6 +23,8 @@ var illustration: Control
 var lesson_row: HBoxContainer
 var lesson_words: VBoxContainer
 var written_note: Label
+var equation_clip: Control
+var written_equation: Control
 var drawn_note: Line2D
 var trace_points:=PackedVector2Array()
 var extra_traces: Array[PackedVector2Array]=[]
@@ -56,6 +59,14 @@ func _ready() -> void:
 	written_note.add_theme_color_override("font_outline_color",Color("112431"))
 	written_note.add_theme_constant_override("outline_size",12)
 	viewport.add_child(written_note)
+	equation_clip=Control.new()
+	equation_clip.position=written_note.position
+	equation_clip.clip_contents=true
+	viewport.add_child(equation_clip)
+	written_equation=ExpressionView.new()
+	written_equation.ink=Color("ffe1a8")
+	written_equation.background.bg_color=Color.TRANSPARENT
+	equation_clip.add_child(written_equation)
 	drawn_note=Line2D.new()
 	drawn_note.position=TRACE_ORIGIN
 	drawn_note.width=5.
@@ -82,6 +93,7 @@ func set_room_active(value: bool) -> void:
 		note_key=""
 		if is_instance_valid(note_tween):note_tween.kill()
 		written_note.text=""
+		equation_clip.hide()
 		drawn_note.clear_points()
 		for line in extra_lines:line.clear_points()
 		extra_traces.clear()
@@ -126,6 +138,7 @@ func show_board_note(note: Dictionary) -> void:
 		note_tween.tween_callback(func():written_note.text="")
 		return
 	written_note.text=str(note.get("text",""))
+	_set_written_equation(written_note.text)
 	trace_points=note.get("trace",PackedVector2Array())
 	extra_traces.clear()
 	for path in note.get("extra_traces",[]):
@@ -161,6 +174,9 @@ static func trace_local_position(offset: Vector2) -> Vector3:
 
 func stroke_target() -> Vector3:
 	if not active:return Vector3.INF
+	if equation_clip.visible:
+		var edge:=equation_clip.position+Vector2(equation_clip.size.x,equation_clip.size.y*.5)*equation_clip.scale
+		return to_global(trace_local_position(edge-TRACE_ORIGIN))
 	for index in range(extra_traces.size()-1,-1,-1):
 		var line:=extra_lines[index]
 		if line.get_point_count()>0:return to_global(trace_local_position(line.get_point_position(line.get_point_count()-1)))
@@ -168,17 +184,41 @@ func stroke_target() -> Vector3:
 	return to_global(trace_local_position(drawn_note.get_point_position(drawn_note.get_point_count()-1)))
 
 func stroke_gesture() -> String:
-	if not active or note_key.is_empty() or trace_points.is_empty() or not is_instance_valid(note_tween) or not note_tween.is_running():return ""
+	if not active or note_key.is_empty() or (trace_points.is_empty() and written_note.visible) or not is_instance_valid(note_tween) or not note_tween.is_running():return ""
 	return "erase_board" if note_erasing else "write_board"
 
 func _set_note_ratio(ratio: float) -> void:
 	written_note.visible_ratio=ratio
+	if not written_note.visible:
+		equation_clip.size=Vector2(written_equation.size.x*ratio,written_equation.size.y)
+		equation_clip.visible=ratio>0.
 	var progress:=ratio*float(extra_traces.size()+1)
 	_reveal_path(drawn_note,trace_points,minf(progress,1.))
 	for index in extra_lines.size():
 		if index>=extra_traces.size():extra_lines[index].clear_points()
 		else:_reveal_path(extra_lines[index],extra_traces[index],clampf(progress-float(index+1),0.,1.))
 	if active:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func _set_written_equation(value: String) -> void:
+	equation_clip.hide()
+	written_note.show()
+	if "=" not in value and "^" not in value and "/" not in value:return
+	var parts:=value.split("=")
+	if parts.size()>3:return
+	var terms: Array[Dictionary]=[]
+	for part in parts:
+		var parsed:=Math.parse(part.strip_edges())
+		if not parsed.get("ok",false):return
+		terms.append(parsed.ast)
+	var expression:=terms[0] if terms.size()==1 else {"op":"equation","args":terms}
+	written_equation.set_expression(expression,33)
+	written_equation.reset_size()
+	var extent:=written_equation.size
+	if extent.x>W-84 or extent.y>(H-TRACE_ORIGIN.y)*2.:return
+	var fit:=minf(1.,260./maxf(1.,extent.x))
+	equation_clip.scale=Vector2.ONE*fit
+	equation_clip.position=TRACE_ORIGIN-extent*fit*.5
+	written_note.hide()
 
 func _reveal_path(line: Line2D,points: PackedVector2Array,ratio: float) -> void:
 	if points.size()>=2 and ratio>0.:

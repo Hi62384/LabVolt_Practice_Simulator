@@ -334,6 +334,11 @@ func _suspend_unattended(room: String,entry: Dictionary,now: float) -> void:
 
 func _resume_unattended(room: String,entry: Dictionary,elapsed: float,now: float) -> void:
 	var activity: Dictionary=entry.activity
+	var answer_until:=int(activity.get("lecture_answer_until",0))
+	if answer_until>0:
+		if answer_until>roundi(float(activity.get("unattended_at",now))*1000.):
+			activity.lecture_answer_until=answer_until+roundi(elapsed*1000.)
+		else:activity.erase("lecture_answer_until")
 	activity.erase("unattended_at")
 	if not entry.formal:
 		if activity.has("voice_pause_remaining"):activity.deadline=now+float(activity.voice_pause_remaining)
@@ -902,6 +907,7 @@ func _update_views() -> void:
 		if info.phase=="lesson" and info.get("ai_teaching",false) and str(stage.get("class_objective",""))!="":
 			text="%s · %s\n%s · Week %d   Segment %d / %d" %[title,info.number,info.course,info.week,int(stage.get("index",0))+1,int(stage.get("count",1))]
 		if not str(info.get("ai_status","")).is_empty():text+="\n"+str(info.ai_status)
+		if teaching and not info.get("unattended",false) and stage.get("awaiting_answer",false):text+="\nTeacher is waiting for an answer"
 		if teaching and info.signed:text+="\n[%s] %s"%[OS.get_keycode_string(game.player.keys.raise_hand),"Lower hand" if multiplayer.get_unique_id() in info.get("raised_peers",[]) else "Raise hand"]
 		var label: Label=cards[room].get_child(0)
 		if label.text!=text:label.text=text

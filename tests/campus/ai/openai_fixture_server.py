@@ -322,6 +322,9 @@ class Handler(BaseHTTPRequestHandler):
                                          "output": [{"type": "message", "content": [{"type": "output_text", "text": "B"}]}]})
             if isinstance(request_input, str) and request_input.startswith("Prepare an assessment based on the supplied class"):
                 plan = {"focus": "evidence", "scenarios": [37, 526, 1044]}
+                context = json.loads(request_input.split("Course context: ", 1)[1])
+                if context.get("diagram_targets"):
+                    plan["diagram_target"] = context["diagram_targets"][0]
                 return self._reply(200, {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(plan)}]}]})
             if isinstance(request_input, str) and request_input.startswith("Plan the learning segments for this lecture."):
                 context = json.loads(request_input.split("Illustrated lesson data: ", 1)[1])

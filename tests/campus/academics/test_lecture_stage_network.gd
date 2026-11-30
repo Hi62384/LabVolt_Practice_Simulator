@@ -95,6 +95,7 @@ func run() -> void:
 		"duration":40.,"finish_at":Time.get_unix_time_from_system()+30.}
 	activity.lecture_board_note=stroke
 	activity.lecture_focus_slide={"segment":0,"text":"Current is charge flowing per second."}
+	activity.lecture_answer_until=Time.get_ticks_msec()+8000
 	host.classes.classes[ROOM]=activity
 	host.classes._publish()
 	if not await until(func():return guest.classes.public_classes.get(ROOM,{}).get("stage",{}).get("title","")=="Current"):
@@ -103,6 +104,10 @@ func run() -> void:
 	if not verify_joined_stroke(guest,guest.classes.public_classes[ROOM].stage,stroke):
 		fail("The guest could not reconstruct the in-progress room-started board stroke.")
 		return
+	if not guest.classes.public_classes[ROOM].stage.get("awaiting_answer",false) or guest.classes.public_classes[ROOM].stage.has("lecture_answer_until"):
+		fail("The room guest did not receive the public answer prompt.")
+		return
+	activity.erase("lecture_answer_until")
 	activity.lecture_completed_segment=0
 	Plan.advance_coverage(activity,presentation)
 	host.classes._publish()
@@ -120,6 +125,7 @@ func run() -> void:
 	host.school.presentation=presentation
 	host.school.activity=activity.duplicate(true)
 	host.school.activity.lecture_segment=0
+	host.school.activity.lecture_answer_until=Time.get_ticks_msec()+8000
 	host.school.class_students={"guest":{"done":false}}
 	host.school.broadcast()
 	if not await until(func():return guest.school.teaching_stage().get("title","")=="Current"):
@@ -131,6 +137,10 @@ func run() -> void:
 	if not verify_joined_stroke(guest,guest.school.teaching_stage(),stroke):
 		fail("The guest could not reconstruct the in-progress formal board stroke.")
 		return
+	if guest.school.class_progress_label()!="Teacher is waiting for an answer":
+		fail("The formal guest did not receive the answer prompt.")
+		return
+	host.school.activity.erase("lecture_answer_until")
 	Plan.advance_coverage(host.school.activity,presentation)
 	host.school.broadcast()
 	if not await until(func():return guest.school.teaching_stage().get("title","")=="Voltage"):

@@ -6,6 +6,18 @@ const CourseProvider=preload("res://scripts/campus/courses/course_provider.gd")
 const TeachingBoard=preload("res://scripts/campus/academics/teaching_board.gd")
 const PracticeRound=preload("res://scripts/campus/academics/classroom_events/practice_round.gd")
 
+class PowerAssessmentProvider extends Node:
+	var busy:=false
+	var allowed:=false
+	var energy:=false
+	func ready_for_class() -> bool:return true
+	func respond_class_plan(request: String,_timeout: float) -> Dictionary:
+		if energy:
+			allowed=request.contains('"dc_energy_application":true')
+			return {"ok":true,"text":'{"focus":"method","scenarios":[37,526,1044],"calculation":{"type":"dc_energy","volts":12,"milliamps":200,"seconds":60,"answer":999}}'}
+		allowed=request.contains('"dc_power_application":true')
+		return {"ok":true,"text":'{"focus":"method","scenarios":[37,526,1044],"calculation":{"type":"dc_power","volts":12,"milliamps":200,"answer":999}}'}
+
 func _initialize() -> void:
 	call_deferred("run")
 
@@ -24,7 +36,7 @@ func run() -> void:
 		push_error("Understanding checks must use their own prompt.")
 		quit(1)
 		return
-	if course_sections.stages[1].steps!=["Define current.","State the units."] or not verify(activity,presentation) or not verify_generated_boundaries(presentation) or not verify_assessment() or not await verify_board_note():
+	if course_sections.stages[1].steps!=["Define current.","State the units."] or not verify(activity,presentation) or not verify_generated_boundaries(presentation) or not verify_assessment() or not verify_course_power_assessment() or not await verify_board_note():
 		push_error("Lecture coverage or stage release failed")
 		quit(1)
 		return
@@ -39,7 +51,7 @@ func verify_action_variety() -> bool:
 		var action:=Plan.next_action(board,{},teacher,"steady")
 		if action.fact!="Definition" or action.offset!=0:return false
 		actions[action.type]=true
-	return ["teacher_example","write_board","comparison","misconception","personal_story","static_slide"].all(func(kind: String):return actions.has(kind))
+	return ["teacher_example","write_board","comparison","misconception","personal_story","static_slide","prediction"].all(func(kind: String):return actions.has(kind))
 
 func verify(activity: Dictionary,presentation: Dictionary) -> bool:
 	if not Plan.coverage_driven(activity,presentation) or Plan.advance_coverage(activity,presentation):return false
@@ -99,8 +111,51 @@ func verify_assessment() -> bool:
 	var voltage:=Assessment.compile_ohms_law({"volts":12,"ohms":15000,"find":"voltage"})
 	var resistance:=Assessment.compile_ohms_law({"volts":12,"ohms":15000,"find":"resistance"})
 	if CourseProvider.grade({"questions":[voltage,resistance]},{"0":"12 V","1":"15 kΩ"}).score!=100.:return false
+	var power_lesson:={"stages":[{"text":"Use P = V × I to calculate DC power."}]}
+	if not Assessment.taught_dc_power({"kind":"lecture","course_id":"ETY155"},power_lesson) or Assessment.taught_dc_power({"kind":"lab","course_id":"ETY155"},power_lesson):return false
+	var power:=Assessment.compile_dc_power({"volts":12,"milliamps":200,"answer":999})
+	if power.is_empty() or CourseProvider.grade({"questions":[power]},{"0":"2.4 W"}).score!=100. or not Assessment.compile_dc_power({"volts":12,"milliamps":0}).is_empty():return false
+	var dc_project:={"course_id":"ETY155","kind":"lecture"}
+	var dc_lesson:=CourseProvider.lesson("ETY155",1)
+	var dc_diagrams:=Assessment.diagram_questions(dc_project,Plan.build(dc_lesson,{},17))
+	if dc_diagrams.size()!=1 or not dc_diagrams.has("R") or not Assessment.diagram_questions(dc_project,dc_lesson).is_empty():return false
+	if CourseProvider.grade({"questions":[dc_diagrams.R]},{"0":"12 V"}).score!=100. or not CourseProvider.public_copy({"questions":[dc_diagrams.R]}).questions[0].has("diagram"):return false
 	var project:={"questions":questions}
 	return CourseProvider.grade(project,{"0":"0"}).score==100. and CourseProvider.grade(project,{"0":"1"}).score==0. and not CourseProvider.public_copy(project).questions[0].has("answer")
+
+func verify_course_power_assessment() -> bool:
+	var week:=0
+	for row: Dictionary in CourseProvider.dc_content():
+		if str(row.formulas).contains("P = VI"):
+			week=int(row.week)
+			break
+	if week==0:return false
+	var provider:=preload("res://scripts/campus_course_provider.gd").new()
+	var assignment:=provider.generate("ETY155",week,"lecture",2,872)
+	var lesson:=provider.lesson_for_assignment(assignment)
+	var client:=PowerAssessmentProvider.new()
+	root.add_child(client)
+	var state:={}
+	Assessment.plan(client,state,assignment,lesson.stages[-1],func():return true,lesson)
+	var approved: Dictionary=state.get("approved",{})
+	var accepted: bool=client.allowed and approved.get("concepts",[]).size()==1
+	client.queue_free()
+	if not accepted:return false
+	var generated:=Assessment.compile(provider,assignment,approved,"test-student")
+	if generated.is_empty():return false
+	var power: Dictionary=generated.questions[-1]
+	if not is_equal_approx(float(power.answer),2.4) or power.unit!="W" or provider.public_copy(generated).questions[-1].has("answer"):return false
+	var energy_client:=PowerAssessmentProvider.new()
+	energy_client.energy=true
+	root.add_child(energy_client)
+	var energy_state:={}
+	Assessment.plan(energy_client,energy_state,assignment,lesson.stages[-1],func():return true,lesson)
+	var energy_plan: Dictionary=energy_state.get("approved",{})
+	var permitted:=energy_client.allowed
+	energy_client.queue_free()
+	if not permitted or energy_plan.get("concepts",[]).size()!=1:return false
+	var energy_question: Dictionary=energy_plan.concepts[0]
+	return energy_question.unit=="J" and CourseProvider.grade({"questions":[energy_question]},{"0":"144 J"}).score==100.
 
 func verify_board_note() -> bool:
 	var board:=TeachingBoard.new()
@@ -131,5 +186,12 @@ func verify_board_note() -> bool:
 		"function":{"kind":"sin","period":4},"curves":[{"kind":"cos","period":4}]}})
 	board.show_board_note({"id":"two-curves","trace":waveform,"extra_traces":second,"duration":1.,"finish_at":0.})
 	var separate:=second.size()==1 and board.drawn_note.points==waveform and board.extra_lines.size()==1 and board.extra_lines[0].points==second[0]
+	board.show_board_note({"id":"equation","text":"V = I / R^2","duration":10.,"finish_at":Time.get_unix_time_from_system()+5.})
+	var notation: Dictionary=board.written_equation.ast
+	var formatted: bool=not board.written_note.visible and board.equation_clip.visible and notation.get("op","")=="equation" and notation.args[1].op=="div" and notation.args[1].args[1].op=="pow" and board.equation_clip.size.x<board.written_equation.size.x
+	formatted=formatted and board.stroke_gesture()=="write_board" and board.stroke_target().distance_to(TeachingBoard.trace_local_position(Vector2.ZERO))<.04
+	board.show_board_note({"id":"equation:erase","text":"V = I / R^2","duration":.1,"finish_at":Time.get_unix_time_from_system()+.1,"erasing":true})
+	await create_timer(.2).timeout
+	formatted=formatted and not board.equation_clip.visible
 	board.free()
-	return started_hidden and completed and wiped and erased and traced and trace_erased and graph_ok and separate and resistor.size()==12 and resistor[0].y==0. and resistor[-1].y==0. and circuit.size()>resistor.size() and circuit[0]==circuit[-1]
+	return started_hidden and completed and wiped and erased and traced and trace_erased and graph_ok and separate and formatted and resistor.size()==12 and resistor[0].y==0. and resistor[-1].y==0. and circuit.size()>resistor.size() and circuit[0]==circuit[-1]

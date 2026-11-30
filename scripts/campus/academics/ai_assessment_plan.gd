@@ -24,7 +24,7 @@ static func curriculum_evidence(presentation: Dictionary) -> Array[String]:
 				if evidence.size()>=32:return evidence
 	return evidence
 
-static func prompt(project: Dictionary, board: Dictionary, evidence: Array[String]=[], allow_ohms_law: bool=false) -> String:
+static func prompt(project: Dictionary, board: Dictionary, evidence: Array[String]=[], allow_ohms_law: bool=false, allow_dc_power: bool=false, allow_dc_energy: bool=false, diagram_targets: Array=[]) -> String:
 	var context := {
 		"course":project.get("course_id",""),"week":project.get("week",0),
 		"format":project.get("kind",""),"difficulty":project.get("difficulty",0),
@@ -34,6 +34,9 @@ static func prompt(project: Dictionary, board: Dictionary, evidence: Array[Strin
 	}
 	context.taught_statements=evidence
 	context.ohms_law_application=allow_ohms_law
+	context.dc_power_application=allow_dc_power
+	context.dc_energy_application=allow_dc_energy
+	context.diagram_targets=diagram_targets
 	return """Prepare an assessment based on the supplied class. Select method, evidence, or comparison for the focus
 and choose three distinct scenario integers from 1 through 4096 for the course engine's applied problems.
 If there are taught statements, author up to two concept questions from different statements.
@@ -47,7 +50,12 @@ Use zero-based source indices and reply with only JSON in this format:
 Use an empty concepts list when no suitable fact is supplied. When ohms_law_application is true,
 you may also include "calculation":{"volts":9,"ohms":2200,"find":"current"}. Choose a voltage from
 1 to 24 V and a resistance from 100 to 100000 ohms, and choose current, voltage, or resistance as
-the unknown. Supply only the inputs and the chosen unknown.
+the unknown. If dc_power_application is true, you may instead include
+"calculation":{"type":"dc_power","volts":12,"milliamps":200} to ask for power in watts.
+Choose 1 to 24 V and 10 to 2000 mA. If dc_energy_application is true, you may use type
+"dc_energy" with the same inputs plus "seconds" from 10 to 600, and the game will ask for
+energy in joules. Supply only inputs and the chosen unknown. If diagram_targets is nonempty,
+you may include "diagram_target" with one listed resistor ID to ask students to read its voltage from the circuit.
 Course context: %s""" % JSON.stringify(context)
 
 static func parse(text: String) -> Dictionary:
@@ -56,7 +64,7 @@ static func parse(text: String) -> Dictionary:
 	if not raw is Dictionary or not raw.get("focus") is String or not FOCUS.has(raw.focus):
 		return {}
 	for field in raw:
-		if field not in ["focus","scenarios","concepts","calculation"]:return {}
+		if field not in ["focus","scenarios","concepts","calculation","diagram_target"]:return {}
 	var scenarios: Variant=raw.get("scenarios")
 	if not scenarios is Array or scenarios.size()!=3:return {}
 	var selected: Array[int]=[]
@@ -64,7 +72,33 @@ static func parse(text: String) -> Dictionary:
 		if not (value is int or value is float) or not is_finite(float(value)) or float(value)!=floorf(float(value)) or value<1 or value>4096 or int(value) in selected:
 			return {}
 		selected.append(int(value))
-	return {"focus":raw.focus,"scenarios":selected,"concepts":raw.get("concepts",[]),"calculation":raw.get("calculation",{})}
+	return {"focus":raw.focus,"scenarios":selected,"concepts":raw.get("concepts",[]),"calculation":raw.get("calculation",{}),"diagram_target":raw.get("diagram_target","")}
+
+static func diagram_questions(project: Dictionary,presentation: Dictionary) -> Dictionary:
+	if project.get("kind","")!="lecture" or project.get("course_id","")!="ETY155":return {}
+	var diagram: Dictionary=presentation.get("diagram",{})
+	if not presentation.get("stages",[]).any(func(stage: Dictionary):return not stage.get("supplementary",false) and stage.get("diagram",{})==diagram):return {}
+	var parts: Array=diagram.get("parts",[])
+	if diagram.get("kind","")!="netlist" or parts.size()<2 or parts.size()>5:return {}
+	for part in parts:
+		if not part is Dictionary:return {}
+	var sources:=parts.filter(func(part: Dictionary):return part.get("kind","")=="V")
+	if sources.size()!=1:return {}
+	var source: Dictionary=sources[0]
+	var value: Variant=source.get("value")
+	if not (value is int or value is float):return {}
+	var volts:=absf(float(value))
+	if not is_finite(volts) or volts<=0. or str(source.get("a","")).is_empty() or str(source.get("b","")).is_empty() or source.a==source.b:return {}
+	var targets: Dictionary={}
+	for part: Dictionary in parts:
+		if part.get("kind","")!="R" or [part.get("a",""),part.get("b","")] not in [[source.a,source.b],[source.b,source.a]]:continue
+		var label:=str(part.get("id",""))
+		if label.is_empty() or targets.has(label):return {}
+		var question:=DcQuestions.numeric("Use the circuit below. What is the magnitude of the voltage across %s?"%label,volts,"V",
+			"Both terminals connect to the same two nodes as the ideal voltage source. Components connected across the same two nodes share the same voltage magnitude.")
+		question.diagram=diagram.duplicate(true)
+		targets[label]=question
+	return targets
 
 static func taught_ohms_law(project: Dictionary,presentation: Dictionary) -> bool:
 	if project.get("kind","")!="lecture" or project.get("course_id","")!="ETY155":return false
@@ -72,6 +106,35 @@ static func taught_ohms_law(project: Dictionary,presentation: Dictionary) -> boo
 		var formulas:=str(stage.get("formulas","")).replace(" ","").to_upper().split(";",false)
 		if "V=IR" in formulas or "I=V/R" in formulas:return true
 	return false
+
+static func taught_dc_power(project: Dictionary,presentation: Dictionary) -> bool:
+	if project.get("kind","")!="lecture" or project.get("course_id","")!="ETY155":return false
+	return _taught_formula(presentation,"\\bP\\s*=\\s*(?:V\\s*[×·*]?\\s*I|I\\s*[×·*]?\\s*V)\\b")
+
+static func _taught_formula(presentation: Dictionary,pattern: String) -> bool:
+	var equation:=RegEx.create_from_string(pattern)
+	for stage: Dictionary in presentation.get("stages",[]):
+		if stage.get("supplementary",false):continue
+		for field in ["formulas","text","worked"]:
+			if equation.search(str(stage.get(field,"")))!=null:return true
+	return false
+
+static func compile_dc_power(draft: Dictionary,energy: bool=false) -> Dictionary:
+	var volts: Variant=draft.get("volts")
+	var milliamps: Variant=draft.get("milliamps")
+	if not (volts is int or volts is float) or not (milliamps is int or milliamps is float):return {}
+	if not is_finite(float(volts)) or not is_finite(float(milliamps)) or volts<1. or volts>24. or milliamps<10. or milliamps>2000.:return {}
+	var displayed_volts:=String.num(float(volts),3)
+	var displayed_milliamps:=String.num(float(milliamps),3)
+	var watts:=displayed_volts.to_float()*displayed_milliamps.to_float()/1000.
+	if energy:
+		var seconds: Variant=draft.get("seconds")
+		if not (seconds is int or seconds is float) or not is_finite(float(seconds)) or seconds<10. or seconds>600.:return {}
+		var displayed_seconds:=String.num(float(seconds),3)
+		return DcQuestions.numeric("A DC device draws %s mA at %s V for %s s. Calculate the energy it consumes in joules."%[displayed_milliamps,displayed_volts,displayed_seconds],
+			watts*displayed_seconds.to_float(),"J","Convert milliamperes to amperes. Multiply voltage by current to find power, then multiply by the time in seconds.")
+	return DcQuestions.numeric("A DC device draws %s mA at %s V. Calculate the power it consumes in watts."%[displayed_milliamps,displayed_volts],
+		watts,"W","Convert milliamperes to amperes, then multiply the current by the voltage.")
 
 static func compile_ohms_law(draft: Variant) -> Dictionary:
 	if not draft is Dictionary:return {}
@@ -150,11 +213,13 @@ static func plan(client: Node, state: Dictionary, project: Dictionary, board: Di
 		var evidence: Array[String]=[]
 		if project.get("kind","")=="lecture" and not str(project.get("course_id","")).begins_with("MTH"):
 			evidence=curriculum_evidence(presentation)
-		_request(client,state,project,board,current,evidence,taught_ohms_law(project,presentation))
+		var allow_power:=taught_dc_power(project,presentation)
+		var allow_energy:=allow_power and _taught_formula(presentation,"(?i)\\b(?:energy|e)\\s*=\\s*p\\s*[×·*]?\\s*t\\b")
+		_request(client,state,project,board,current,evidence,taught_ohms_law(project,presentation),allow_power,allow_energy,diagram_questions(project,presentation))
 	return {}
 
-static func _request(client: Node, state: Dictionary, project: Dictionary, board: Dictionary, current: Callable,evidence: Array[String],allow_ohms_law: bool) -> void:
-	var request_text:=prompt(project,board,evidence,allow_ohms_law)
+static func _request(client: Node, state: Dictionary, project: Dictionary, board: Dictionary, current: Callable,evidence: Array[String],allow_ohms_law: bool,allow_dc_power: bool,allow_dc_energy: bool,diagrams: Dictionary) -> void:
+	var request_text:=prompt(project,board,evidence,allow_ohms_law,allow_dc_power,allow_dc_energy,diagrams.keys())
 	var result: Dictionary
 	if client.has_method("respond_class_plan"):result=await client.respond_class_plan(request_text,18.0)
 	else:result=await client.respond(request_text,18.0)
@@ -162,8 +227,20 @@ static func _request(client: Node, state: Dictionary, project: Dictionary, board
 	var accepted:=parse(str(result.get("text",""))) if result.get("ok",false) else {}
 	if not accepted.is_empty():
 		accepted.concepts=compile_concepts(accepted.concepts,evidence)
-		var calculation:=compile_ohms_law(accepted.calculation) if allow_ohms_law else {}
+		var draft: Variant=accepted.calculation
+		var calculation: Dictionary={}
+		if draft is Dictionary:
+			match draft.get("type","ohms_law"):
+				"ohms_law":
+					if allow_ohms_law:calculation=compile_ohms_law(draft)
+				"dc_power":
+					if allow_dc_power:calculation=compile_dc_power(draft)
+				"dc_energy":
+					if allow_dc_energy:calculation=compile_dc_power(draft,true)
 		if not calculation.is_empty():accepted.concepts.append(calculation)
+		var target: Variant=accepted.diagram_target
+		if target is String and diagrams.has(target):accepted.concepts.append(diagrams[target])
+		accepted.erase("diagram_target")
 		accepted.erase("calculation")
 	_approve(state,_standard_plan(project) if accepted.is_empty() else accepted)
 

@@ -31,6 +31,8 @@ func run() -> void:
 	var stamp: Dictionary=game.faculty.voice_context_stamp(1,room)
 	assert(game.faculty.voice_context_stamp_current(1,stamp))
 	var original_deadline:=float(activity.deadline)
+	var answer_deadline:=Time.get_ticks_msec()+6500
+	activity.lecture_answer_until=answer_deadline
 	var original_archive: Dictionary=school.archive.duplicate(true)
 	# Immediate no-attendee suspension freezes clock and classroom events.
 	game.player.global_position=Vector3(9000,9000,9000)
@@ -49,6 +51,7 @@ func run() -> void:
 	assert(not game.faculty.voice_context_stamp_current(1,stamp),"A resumed lecture must never revive a pre-suspension turn")
 	assert(game.faculty.voice_context_stamp_current(1,game.faculty.voice_context_stamp(1,room)))
 	assert(absf(float(activity.deadline)-original_deadline-60.)<1.)
+	assert(absf(float(activity.lecture_answer_until)-answer_deadline-60000.)<100.,"The room answer window must survive an absence")
 	assert(school.archive==original_archive,"Suspending and resuming cannot change grades")
 	# New consecutive absence starts its own clock; idle classes terminate.
 	game.player.global_position=Vector3(9000,9000,9000)
@@ -70,6 +73,8 @@ func run() -> void:
 	classes.update_unattended()
 	assert(not classes.lecture_paused(room))
 	var remaining:=float(school.remaining)
+	var formal_answer_deadline:=Time.get_ticks_msec()+6500
+	school.activity.lecture_answer_until=formal_answer_deadline
 	game.player.global_position=Vector3(9000,9000,9000)
 	classes.update_unattended()
 	assert(classes.lecture_paused(room))
@@ -78,6 +83,13 @@ func run() -> void:
 	classes.update_unattended()
 	assert(not classes.lecture_paused(room) and school.phase=="lesson")
 	assert(absf(float(school.remaining)-remaining)<1.,"Formal lecture must resume without advancing its academic timer")
+	assert(absf(float(school.activity.lecture_answer_until)-formal_answer_deadline-40000.)<100.,"The formal answer window must survive an absence")
+	school.activity.ai_teaching=true
+	school.activity.lecture_curriculum="course"
+	game.faculty.ai_busy[1]=room
+	assert(not game.faculty.formal_lesson_ready(),"A student answer must pause formal teaching")
+	assert(not school.activity.has("lecture_answer_until"),"An accepted answer must close the open response window")
+	game.faculty.ai_busy.erase(1)
 	game.player.global_position=Vector3(9000,9000,9000)
 	classes.update_unattended()
 	classes.unattended[room].absence_started=classes._now()-121.

@@ -126,6 +126,11 @@ func _ready() -> void:
 				for i in p.questions.size():
 					var q: Dictionary=p.questions[i];var key := str(i)
 					text("%d. %s"%[i+1,q.prompt]+("  ["+q.unit+"]" if q.unit!="" else ""),18)
+					if q.get("diagram",{}).get("kind","")=="netlist":
+						var figure:=preload("res://scripts/worksheet_diagram.gd").new()
+						figure.course_id=course_id
+						figure.descriptor=q.diagram
+						body.add_child(figure)
 					if q.options.is_empty():
 						var input := LineEdit.new();input.text=str(paper.answers.get(key,""));input.placeholder_text="Your answer";input.max_length=160;input.editable=writable;input.text_changed.connect(func(value):answer_changed.emit(key,value));body.add_child(input)
 						answer_controls[key]=input

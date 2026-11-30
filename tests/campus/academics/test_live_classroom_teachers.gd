@@ -19,8 +19,9 @@ func run() -> void:
 	var classes: Node = game.lecture_classes
 	var faculty: Node = game.faculty
 	var exercise: bool
-	if "board-contact" in OS.get_cmdline_user_args():
-		exercise = await check_board_contact(game,classes,faculty)
+	var args:=OS.get_cmdline_user_args()
+	if "board-contact" in args or "equation-contact" in args:
+		exercise = await check_board_contact(game,classes,faculty,"equation-contact" in args)
 	else:
 		exercise = await check_rooms(game,classes,faculty)
 	game.queue_free()
@@ -29,7 +30,7 @@ func run() -> void:
 		print("LIVE_CLASSROOM_TEACHERS PASS")
 	quit(0 if exercise else 1)
 
-func check_board_contact(game: Node,classes: Node,faculty: Node) -> bool:
+func check_board_contact(game: Node,classes: Node,faculty: Node,equation: bool) -> bool:
 	var room:="ety155_lecture"
 	game.campus.request_room(room)
 	var center: Vector3=game.campus.registry.vector(game.campus.registry.get_room(room).center)
@@ -57,10 +58,11 @@ func check_board_contact(game: Node,classes: Node,faculty: Node) -> bool:
 	# Drive movement explicitly so unrelated narration cannot replace this cue.
 	faculty.set_process(false)
 	faculty.ai_stage[room]="test-board-contact"
-	var path:=PackedVector2Array([Vector2(-35.,0.),Vector2.ZERO,Vector2(35.,-20.)])
+	var path:=PackedVector2Array() if equation else PackedVector2Array([Vector2(-35.,0.),Vector2.ZERO,Vector2(35.,-20.)])
+	var fact:={"text":"I = V / R^2"} if equation else {}
 	var drive_route:=func():faculty._step_classroom_routes(.08)
 	physics_frame.connect(drive_route)
-	var point: Vector3=await faculty._write_lesson_note(room,activity.teacher,"test-board-contact",activity,0,{"fact":{},"trace":path},false)
+	var point: Vector3=await faculty._write_lesson_note(room,activity.teacher,"test-board-contact",activity,0,{"fact":fact,"trace":path},false)
 	physics_frame.disconnect(drive_route)
 	if not point.is_finite() or start.distance_to(teacher.global_position)<.15:
 		push_error("The teacher did not approach the board.")
@@ -81,7 +83,8 @@ func check_board_contact(game: Node,classes: Node,faculty: Node) -> bool:
 		if marker!=null and marker.visible and target.is_finite():
 			var tip:=marker.to_global(Vector3.DOWN*(marker.mesh as BoxMesh).size.y*.5)
 			nearest=minf(nearest,tip.distance_to(target))
-	if nearest>=.045 or board.drawn_note.get_point_count()<2:
+	var drawn: bool=board.equation_clip.visible if equation else board.drawn_note.get_point_count()>=2
+	if nearest>=.045 or not drawn:
 		push_error("The teacher's marker did not reach the visible stroke (gap %s, points %d)." % [nearest,board.drawn_note.get_point_count()])
 		return false
 	activity.lecture_completed_segment=0
@@ -90,10 +93,22 @@ func check_board_contact(game: Node,classes: Node,faculty: Node) -> bool:
 		push_error("The teacher did not start erasing the completed drawing.")
 		return false
 	await create_timer(1.45).timeout
-	if board.drawn_note.get_point_count()!=0:
+	if board.drawn_note.get_point_count()!=0 or board.equation_clip.visible:
 		push_error("The drawn stroke remained on the board after erasing.")
 		return false
-	print("CLASSROOM_BOARD_APPROACH PASS")
+	var check:={"lecture_answer_until":0}
+	if faculty.lecture_segment_idle(room,check) or int(check.lecture_answer_until)<=Time.get_ticks_msec():
+		push_error("The lecture advanced before students could respond.")
+		return false
+	check.lecture_answer_until=Time.get_ticks_msec()-1
+	if not faculty.lecture_segment_idle(room,check) or check.has("lecture_answer_until"):
+		push_error("An unanswered lecture question blocked further teaching.")
+		return false
+	activity.lecture_check_prompt={"segment":0,"line":"What happens to the current?"}
+	if faculty._current_lecture_check(room,{"index":0})!="What happens to the current?" or not faculty._current_lecture_check(room,{"index":1}).is_empty():
+		push_error("The teacher's question context did not stay with its teaching segment.")
+		return false
+	print("CLASSROOM_EQUATION_CONTACT PASS" if equation else "CLASSROOM_BOARD_APPROACH PASS")
 	return true
 
 func check_rooms(game: Node, classes: Node, faculty: Node) -> bool:

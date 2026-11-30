@@ -290,6 +290,11 @@ func run() -> void:
 	var lecturer: Node3D=faculty.lecture_models[lecture_room]
 	game.player.global_position=lecturer.global_position+lecturer.global_basis.z.normalized()*.6
 	assert(classes._inside(1,lecture_room))
+	lecture.lecture_check_prompt={"segment":0,"line":"What happens to the current if voltage doubles?"}
+	faculty._answer_question(1,lecture_room,lecture.teacher,lecture.id,"It doubles.",game.player.global_position)
+	assert(fixture.requests.back().question=="It doubles.")
+	assert(str(fixture.requests.back().context.get("intention","")).contains(lecture.lecture_check_prompt.line),"A short student answer needs the exact classroom question")
+	lecture.erase("lecture_check_prompt")
 	faculty._answer_question(1,lecture_room,lecture.teacher,lecture.id,"Point to the board",game.player.global_position)
 	var pointing: Dictionary=faculty.reaction_pose.get(lecture_room,{})
 	assert(pointing.get("gesture","")=="point" and pointing.point==board.global_position)

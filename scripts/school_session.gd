@@ -1667,6 +1667,7 @@ func class_progress_label() -> String:
 		if not preparing.is_empty():return preparing
 		var stage:=teaching_stage()
 		if stage.is_empty():return "Preparing the lecture…"
+		if stage.get("awaiting_answer",false):return "Teacher is waiting for an answer"
 		return "Lesson · Segment %d / %d"%[int(stage.get("index",0))+1,int(stage.get("count",1))]
 	var seconds:=maxi(0,ceili(remaining))
 	return "%s · %02d:%02d"%[phase.capitalize(),seconds/60,seconds%60]

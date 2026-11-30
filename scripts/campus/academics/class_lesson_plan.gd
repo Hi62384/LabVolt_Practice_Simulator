@@ -30,6 +30,7 @@ const ACTION_PROMPTS:={
 	"personal_story":"Connect this fact to a brief experience supported by your character dossier or supplied memories. If neither contains a relevant experience, explain the fact using a clearly hypothetical situation instead.",
 	"static_slide":"Refer to the focused slide. Explain how its equation or illustration supports the highlighted fact.",
 	"check":"Ask one short understanding question and explain the reasoning without answering it for the class.",
+	"prediction":"Explain the relevant principle using the supplied material, then ask students to predict the effect of one concrete change. Leave the outcome open for their response. Use a hypothetical change if the material has no measured example.",
 	"teacher_example":"Use an example from your teaching specialty and state how it applies to this fact."
 }
 
@@ -177,6 +178,7 @@ static func current_stage(activity: Dictionary, presentation: Dictionary) -> Dic
 	if int(note.get("segment",-1))==int(board.get("index",0)):board["board_note"]=note
 	var slide: Dictionary=activity.get("lecture_focus_slide",{})
 	if int(slide.get("segment",-1))==int(board.get("index",0)):board["focus_slide"]=slide.text
+	if int(activity.get("lecture_answer_until",0))>0:board["awaiting_answer"]=true
 	return board
 
 # Called by the host after the segment's narration and interruptions have finished.
@@ -205,6 +207,7 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		if not str(character.get("id","")).is_empty():actions.personal_story=.25+creativity*.5
 		if not str(board.get("formulas","")).is_empty() or not board.get("diagram",{}).is_empty() or not board.get("problem",{}).is_empty():
 			actions.static_slide=.3+demonstrations*.8
+			if board.get("class_objective","")!="review":actions.prediction=.25+demonstrations*.85
 	if character.get("activities",{}).has("board"):
 		actions.write_board=.35+float(character.activities.board)*1.2
 	var trace:=diagram_trace(board)
