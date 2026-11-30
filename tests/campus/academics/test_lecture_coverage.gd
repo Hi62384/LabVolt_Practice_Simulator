@@ -135,6 +135,12 @@ func verify_assessment() -> bool:
 	var explanations:=Assessment.compile_explanations([{"prompt":"Explain how resistance is measured.","sources":[0]}],evidence)
 	if explanations.size()!=1 or explanations[0].rubric!=[evidence[0]]:return false
 	if not Assessment.compile_explanations([{"prompt":"Explain this invented topic.","sources":[99]}],evidence).is_empty():return false
+	var connected:=Assessment.compile_explanations([
+		{"prompt":"Explain this invented topic.","sources":[99]},
+		{"prompt":"Explain current and resistance measurements.","sources":[0,1,2]},
+		{"prompt":"EXPLAIN CURRENT AND RESISTANCE MEASUREMENTS.","sources":[0]},
+		{"prompt":"Explain the reference current.","sources":[2]}],evidence)
+	if connected.size()!=2 or connected[0].rubric!=evidence or connected[1].rubric!=[evidence[2]]:return false
 	var quiz:=PracticeRound.new()
 	quiz.private_assignment={"course_id":"ETY155","questions":[]}
 	if not quiz.use_quiz_question(questions[0],1) or quiz.public_question.has("answer") or quiz.public_question.options[3]!="ohms":return false

@@ -45,10 +45,11 @@ will replace it with a blank. Supply three distinct, credible, definitively inco
 grammar of the blank. Avoid synonyms, ambiguous statements, and questions that only test spelling.
 For a blank testing a single standard term, you may instead use "format":"short_answer" and omit
 distractors. Use this only when the wording makes the expected term unambiguous.
-You may also author one concise explanation question in "explanations", with "prompt" and
-"sources" containing one or two zero-based taught statement indices. The question must be
-fully answerable using those exact statements, and ask for an explanation rather than a
-calculation or information outside them. These statements form the grading rubric.
+You may also author up to three distinct concise explanation questions in "explanations", each
+with "prompt" and "sources" containing one to three zero-based taught statement indices.
+Where appropriate, ask students to connect related concepts or explain a practical scenario.
+Each question must be fully answerable using its cited statements and must not require an
+untaught calculation or outside information. These statements form the grading rubric.
 Use zero-based source indices and reply with only JSON in this format:
 {"focus":"method","scenarios":[37,526,1044],"concepts":[{"source":0,"blank":"exact phrase","distractors":["a","b","c"]}]}
 Use an empty concepts list when no suitable fact is supplied. When ohms_law_application is true,
@@ -81,12 +82,14 @@ static func parse(text: String) -> Dictionary:
 static func compile_explanations(drafts: Variant,evidence: Array[String]) -> Array[Dictionary]:
 	var result: Array[Dictionary]=[]
 	if not drafts is Array:return result
-	for draft in drafts.slice(0,1):
+	for draft in drafts:
+		if result.size()>=3:break
 		if not draft is Dictionary:continue
 		var question: Variant=draft.get("prompt")
 		var sources: Variant=draft.get("sources")
 		if not question is String or question.length()<15 or question.length()>240 or question!=question.strip_edges() or "\n" in question or "\r" in question:continue
-		if not sources is Array or sources.is_empty() or sources.size()>2:continue
+		if not sources is Array or sources.is_empty() or sources.size()>3:continue
+		if result.any(func(existing: Dictionary):return str(existing.prompt).nocasecmp_to(question)==0):continue
 		var rubric: Array[String]=[]
 		for source in sources:
 			if not (source is int or source is float) or not is_finite(float(source)) or float(source)!=floorf(float(source)) or int(source)<0 or int(source)>=evidence.size():break
