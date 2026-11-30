@@ -113,7 +113,7 @@ static func for_character(character: Dictionary) -> Dictionary:
 	var competence:=clampf(float(teaching.get("teaching_competence",.5)),0.,1.)
 	var concern:=clampf(float(teaching.get("interest_in_student_success",.5)),0.,1.)
 	var skill:=effort*competence
-	for key in ["explain","work_example","draw_board","comparison","misconception","detailed_explanation","derive_formula","physical_demo"]:
+	for key in ["explain","work_example","draw_board","comparison","misconception","detailed_explanation","derive_formula","physical_demo","procedural_animation"]:
 		actions[key]*=.08+skill*2.
 	for key in ["brief_explanation","read_notes","consult_notes","independent_reading","independent_example"]:
 		actions[key]*=.3+(1.-skill)*2.4

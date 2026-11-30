@@ -2023,7 +2023,7 @@ func teaching_stage() -> Dictionary:
 	if LessonPlan.coverage_driven(activity,presentation):
 		if not activity.has("lecture_curriculum"):return {}
 		var stage:=LessonPlan.current_stage(activity,presentation)
-		if activity.has("visual_playback") and is_instance_valid(game):
+		if activity.has("visual_playback") and is_instance_valid(game) and is_instance_valid(game.get("lecture_classes")) and is_instance_valid(game.get("faculty")):
 			var room:=str(activity.get("room",{}).get("id",""))
 			var suspended: bool=game.lecture_classes.lecture_paused(room) or game.faculty.lesson_question_active(room)
 			stage.animation=preload("res://scripts/campus/academics/classroom_visuals.gd").view(activity,suspended,true)

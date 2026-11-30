@@ -276,7 +276,7 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 	var knowledge:=clampf(float(domains.get(domain,.5)),0.,1.)
 	var effort:=clampf(float(traits.get("teaching_effort",.5)),0.,1.)
 	var competence:=clampf(float(traits.get("teaching_competence",.5)),0.,1.)
-	for key in ["detailed_explanation","derive_formula","work_example","physical_demo","comparison","misconception"]:
+	for key in ["detailed_explanation","derive_formula","work_example","physical_demo","procedural_animation","comparison","misconception"]:
 		if actions.has(key):actions[key]*=.1+knowledge*1.5
 	for key in ["read_notes","consult_notes","independent_reading"]:
 		if actions.has(key):actions[key]*=.5+(1.-knowledge)*2.
@@ -295,14 +295,14 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 	var symbol:=""
 	for item in ["capacitor","inductor","resistor","diode","switch","ground"]:
 		if item in fact_text.to_lower():symbol=item;break
-	if trace.is_empty() and symbol.is_empty():actions.erase("draw_board")
+	if trace.is_empty() and symbol.is_empty() and not board.get("procedural_animation_available",false):actions.erase("draw_board")
 	if board.has("capabilities"):
 		for key in actions.keys():
 			if key not in board.capabilities and TeachingActions.executor(key) not in board.capabilities and key!="erase_board":actions.erase(key)
 	for key in actions.keys():
 		var executor:=TeachingActions.executor(str(key))
 		if executor in ["write_board","draw_board","erase_board"] and not board.get("has_board",true):actions.erase(key)
-		elif executor=="draw_board" and trace.is_empty() and symbol.is_empty():actions.erase(key)
+		elif executor=="draw_board" and trace.is_empty() and symbol.is_empty() and not board.get("procedural_animation_available",false):actions.erase(key)
 		elif executor=="erase_board" and removable.is_empty():actions.erase(key)
 		elif executor in ["directed_question","check","prediction"] and int(board.get("participant_count",1))<=0:actions.erase(key)
 		elif executor=="physical_demo" and not board.get("physical_demo_available",false):actions.erase(key)

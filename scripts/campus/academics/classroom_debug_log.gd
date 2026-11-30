@@ -54,6 +54,9 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 	session.next_sequence=int(session.next_sequence)+1
 	var event:={"sequence":session.next_sequence,"at":Time.get_unix_time_from_system(),"type":kind,"data":safe(data)}
 	var bytes:=JSON.stringify(event).length()
+	if bytes>MAX_BYTES:
+		event.data={"truncated":true,"original_chars":bytes}
+		bytes=JSON.stringify(event).length()
 	session.events.append(event)
 	session.event_bytes=int(session.event_bytes)+bytes
 	while session.events.size()>MAX_EVENTS or (int(session.event_bytes)>MAX_BYTES and session.events.size()>1):

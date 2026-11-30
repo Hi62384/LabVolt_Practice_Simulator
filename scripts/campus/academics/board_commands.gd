@@ -2,7 +2,7 @@ extends RefCounted
 ## Validated whiteboard edits. Coordinates use the progressive ink canvas.
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const LIMIT:=24
-const SCHEMA:="Board action: {op:'board',command:{op:'draw',id:'unique_id',paths:[[[x,y],[x,y],...],...],color:'#192b39',width:3}}. Paths form arbitrary diagrams, graphs or arrows. Coordinates x=20..1580,y=20..680; at most 32 paths and 384 points. For text or equations use {op:'draw',id:'unique_id',text:'I = V/R',position:[800,500]}; for circuit components use symbol instead of text. Edit an existing ID with op:'move' and position, op:'highlight' and enabled, op:'erase', or op:'replace' with new paths/text/symbol. op:'clear' deliberately erases everything. Use only when relevant. Edits wait for any interrupted stroke to finish."
+const SCHEMA:="Board action: {op:'board',command:{op:'draw',id:'unique_id',paths:[[[x,y],[x,y],...],...],color:'#192b39',width:3}}. Paths form arbitrary diagrams, graphs or arrows. Coordinates x=20..1580,y=20..680; at most 32 paths and 384 points. For text or equations use {op:'draw',id:'unique_id',text:'I = V/R',position:[800,500]}; for circuit components use symbol instead of text. Edit an existing ID with op:'move' and position, op:'highlight' and enabled, op:'erase', or op:'replace' with new paths/text/symbol. op:'erase_region' with rect:[x1,y1,x2,y2] erases intersecting objects; op:'clear' deliberately erases everything. For contextual questions, commands:[command,...] may replace command with up to four sequential edits. Optional label describes a diagram. Use only when relevant. Edits wait for any interrupted stroke to finish."
 
 static func _number(value: Variant) -> bool:
 	return (value is float or value is int) and is_finite(float(value))
@@ -44,7 +44,7 @@ static func context(objects: Array) -> Array:
 				for index in range(0,path.size(),maxi(1,ceili(float(path.size())/12.))):points.append([roundi(p.x+path[index].x),roundi(p.y+path[index].y)])
 				geometry.append(points)
 				if geometry.size()>=12:break
-		output.append({"id":item.id,"kind":item.get("kind","drawing"),"text":str(item.get("text","")).left(100),"position":[roundi(p.x),roundi(p.y)],"size":[roundi(size.x),roundi(size.y)],"color":item.get("color","#192b39"),"highlighted":item.get("highlighted",false),"path_samples":geometry})
+		output.append({"id":item.id,"kind":item.get("kind","drawing"),"text":str(item.get("text","")).left(100),"position":[roundi(p.x),roundi(p.y)],"size":[roundi(size.x),roundi(size.y)],"color":item.get("color","#192b39"),"highlighted":item.get("highlighted",false),"label":str(item.get("label","")).left(100),"path_samples":geometry})
 	return output
 
 ## Compile atomically without mutating the existing board or running model code.
@@ -56,6 +56,15 @@ static func compile(objects: Array,command: Variant,segment: int) -> Dictionary:
 	for item: Dictionary in objects:
 		if str(item.id)==id:existing=item;break
 	if op=="clear":return {"erase_all":true} if not objects.is_empty() else {}
+	if op=="erase_region":
+		var rect: Variant=command.get("rect")
+		if not rect is Array or rect.size()!=4:return {}
+		var a:=_point([rect[0],rect[1]])
+		var b:=_point([rect[2],rect[3]])
+		if not a.is_finite() or not b.is_finite():return {}
+		var region:=Rect2(a,b-a).abs()
+		if not region.has_area():return {}
+		return {"region":region} if objects.any(func(item):return region.intersects(Rect2(item.position-item.size*.5,item.size))) else {}
 	if not _valid_id(id):return {}
 	if op=="erase":return {"object_ids":[id]} if not existing.is_empty() else {}
 	if op=="draw" and (not existing.is_empty() or objects.size()>=LIMIT):return {}
@@ -78,6 +87,8 @@ static func compile(objects: Array,command: Variant,segment: int) -> Dictionary:
 	var paths: Array[PackedVector2Array]=[]
 	var pos:=Vector2.ZERO
 	var label:=""
+	var semantic: Variant=command.get("label",existing.get("label",""))
+	if not semantic is String or semantic.length()>120:return {}
 	var kind:="drawing"
 	if command.has("paths"):
 		var raw: Variant=command.paths
@@ -112,5 +123,5 @@ static func compile(objects: Array,command: Variant,segment: int) -> Dictionary:
 		if paths.is_empty():return {}
 	var bounds:=_bounds(paths,pos)
 	if not _fits(bounds):return {}
-	item={"id":id,"segment":segment,"slot":-1,"position":pos,"size":bounds.size+Vector2(6,6),"kind":kind,"text":label,"paths":paths,"color":color,"width":float(width),"highlighted":false,"fact_id":""}
+	item={"id":id,"segment":segment,"slot":-1,"position":pos,"size":bounds.size+Vector2(6,6),"kind":kind,"text":label,"label":semantic,"paths":paths,"color":color,"width":float(width),"highlighted":false,"fact_id":""}
 	return {"item":item}

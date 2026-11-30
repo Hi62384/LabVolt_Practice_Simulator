@@ -138,6 +138,13 @@ static func decode(raw: String) -> Dictionary:
 			captions.append(scene.get("subtitle",""))
 			for item in scene.objects:_append_plot_labels(captions,item)
 			for cue in scene.get("cues",[]):captions.append(cue.label)
+		elif op=="board":
+			var commands: Variant=action.get("commands",[action.get("command")])
+			if not commands is Array or commands.is_empty() or commands.size()>4:return {}
+			for command in commands:
+				if not command is Dictionary:return {}
+				for field in ["text","label"]:
+					if command.get(field) is String:captions.append(command[field])
 		else:
 			var patch: Variant=action.get("set",action.get("object",{}))
 			if patch is Dictionary:_append_plot_labels(captions,patch)
@@ -175,11 +182,11 @@ static func apply(activity: Dictionary,action: Variant,now: float,formal_lesson:
 	var model: RefCounted=activity.get("visual_playback")
 	if action.get("op","")=="surface":
 		if model==null or model.scene.is_empty() or action.get("value") not in ["board","projector"]:return false
-		advance(activity,now)
+		advance(activity,now,false,formal_lesson)
 		activity.visual_surface=action.value
 		return true
 	if model==null:model=Playback.new()
-	advance(activity,now)
+	advance(activity,now,false,formal_lesson)
 	if not model.command(action):return false
 	activity.visual_playback=model
 	activity.visual_clock=now

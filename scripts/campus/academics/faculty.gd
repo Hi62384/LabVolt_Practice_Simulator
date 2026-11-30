@@ -1025,7 +1025,7 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
  if LessonBoardState.visual_pending(state,Time.get_unix_time_from_system()):return false
  if state.has("lecture_animation_pending"):
   var playback: RefCounted=state.get("visual_playback")
-  if playback!=null and playback.playing:return false
+  if playback!=null and playback.playing and playback.clock<float(playback.scene.get("duration",0.))-.01:return false
   var receipt: Dictionary=state.get("lecture_delivery_pending",{})
   if not receipt.is_empty() and (playback==null or playback.clock<=0.):
    receipt.action.delivery_method="explain";receipt.action.delivery_fallback="animation_not_presented"
@@ -1573,6 +1573,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   return
  var line:=str(result.get("line",""))
  var unavailable: bool=result.get("source","")=="technical_unavailable" or result.get("silent",false)
+ var generated_visual_allowed:=false
  # A failed explanation can read its trusted fact. A question must instead
  # use the local question fallback; speaking that fact would reveal its answer.
  if not action.is_empty() and (unavailable or line.strip_edges().is_empty()):
@@ -1593,6 +1594,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   character_interaction.record(result,false)
   return
  if not action.is_empty():
+  if result.get("source","") not in ["ai","validated_cache","presentation_retry","trusted_local_delivery"]:line=""
   var grounded:=ClassLessonPlan.grounded_delivery(board,action,line)
   if result.get("source","")=="ai" and not unavailable and not grounded.get("fallback",false) and executor!="erase_board":
    var review_started:=Time.get_ticks_msec()
@@ -1607,6 +1609,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
     grounded=ClassLessonPlan.grounded_delivery(board,action,"")
     grounded.fallback=true
     LectureRuntime.metric(state,"narration_review_fallbacks")
+  generated_visual_allowed=result.get("source","")=="ai" and not unavailable and not grounded.get("fallback",false)
   line=str(grounded.text)
   if executor=="directed_question" and not action.get("selected_student",{}).is_empty():
    var selected_name:=str(action.selected_student.get("name",""))
@@ -1627,9 +1630,11 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  var visual_fallback:=str(presentation_action.get("delivery_fallback",""))
  action.erase("delivery_fallback")
  var generated_visual: Variant=result.get("plan",{}).get("action")
- if visual_executor=="draw_board" and not unavailable and result.get("source","")=="ai" and generated_visual is Dictionary and generated_visual.get("op","")=="board":
+ if visual_executor=="draw_board" and generated_visual_allowed and generated_visual is Dictionary and generated_visual.get("op","")=="board":
   var candidate_command: Variant=generated_visual.get("command")
   if not LessonBoardState.prepare_note(state.get("lecture_board_note",{}),"preview:"+key,int(board.get("index",0)),{"board_command":candidate_command},0.).is_empty():presentation_action.board_command=candidate_command
+ if visual_executor=="draw_board" and not presentation_action.has("board_command") and presentation_action.get("trace",PackedVector2Array()).is_empty() and str(presentation_action.get("symbol","")).is_empty():
+  visual_executor="explain";visual_fallback="drawing_generation_failed"
  var writing_point:=Vector3.INF
  if visual_executor in ["write_board","draw_board","erase_board"] and state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
  if not lesson_question_active(room) and visual_executor in ["write_board","draw_board","erase_board"]:
@@ -1677,7 +1682,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  if executor=="procedural_animation":
   if action.get("type","")=="procedural_animation":
    var animation_started:=false
-   if generated_visual is Dictionary and generated_visual.get("op","")=="create" and generated_visual.get("scene") is Dictionary and not unavailable:
+   if generated_visual_allowed and generated_visual is Dictionary and generated_visual.get("op","")=="create" and generated_visual.get("scene") is Dictionary:
     var animation_action: Dictionary=generated_visual.duplicate(true)
     animation_action.scene.loop=false
     animation_started=Visuals.apply(state,animation_action,game.lecture_classes._now(),formal)
@@ -1720,15 +1725,22 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
 ## Apply validated contextual edits after the original stroke and speech settle.
 func _queue_question_board(state: Dictionary,command: Variant,segment: int) -> bool:
  var queue: Array=state.get_or_add("question_board_queue",[])
- if queue.size()>=4:return false
+ var commands: Array=command if command is Array else [command]
+ if commands.is_empty() or queue.size()+commands.size()>4:return false
  var note: Dictionary=state.get("lecture_board_note",{}).duplicate(true)
  for entry: Dictionary in queue:
   note=LessonBoardState.prepare_note(note,"preview:"+str(entry.seq),segment,{"board_command":entry.command},0.)
   if note.is_empty():return false
- var serial:=int(state.get("question_board_serial",0))+1
- if LessonBoardState.prepare_note(note,"preview:"+str(serial),segment,{"board_command":command},0.).is_empty():return false
+ var serial:=int(state.get("question_board_serial",0))
+ var validated: Array=[]
+ for item in commands:
+  if not item is Dictionary:return false
+  serial+=1
+  note=LessonBoardState.prepare_note(note,"preview:"+str(serial),segment,{"board_command":item},0.)
+  if note.is_empty():return false
+  validated.append({"seq":serial,"command":item.duplicate(true),"segment":segment})
  state.question_board_serial=serial
- queue.append({"seq":serial,"command":command.duplicate(true),"segment":segment})
+ queue.append_array(validated)
  return true
 
 func _perform_question_board(room: String,state: Dictionary) -> void:
@@ -1747,7 +1759,10 @@ func _perform_question_board(room: String,state: Dictionary) -> void:
   if old_key.is_empty():ai_stage.erase(room)
   else:ai_stage[room]=old_key
  state.question_board_busy=false
- if not point.is_finite():state.question_board_error="The teacher could not reach the board for edit "+str(entry.seq)
+ if not point.is_finite():
+  if (lesson_question_active(room) or game.lecture_classes.lecture_paused(room)) and str(_ai_activity(room).get("id",""))==str(activity.get("id","")):
+   queue.push_front(entry)
+  else:state.question_board_error="The teacher could not reach the board for edit "+str(entry.seq)
  else:state.erase("question_board_error")
 
 func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,segment: int,action: Dictionary,formal: bool) -> Vector3:
@@ -3409,7 +3424,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
   var live: Dictionary=game.lecture_classes.classes.get(room,{})
   var applied:=false
   if permitted and can_show and plan.action is Dictionary and plan.action.get("op","")=="board":
-   applied=_queue_question_board(lesson_state,plan.action.get("command"),int(stage.get("index",0)))
+   applied=_queue_question_board(lesson_state,plan.action.get("commands",plan.action.get("command")),int(stage.get("index",0)))
   elif permitted and can_show:
    applied=Visuals.apply(lesson_state,plan.action,game.lecture_classes._now(),is_same(lesson_state,game.school.activity))
    if applied:_publish_lecture_display(room,lesson_state)

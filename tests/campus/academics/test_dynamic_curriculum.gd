@@ -20,6 +20,8 @@ func run() -> void:
 	var first_source: Dictionary={}
 	var begin:=Time.get_ticks_usec()
 	test_offline_build(provider)
+	test_grouped_material()
+	test_debug_export()
 	for course: Dictionary in provider.catalog():
 		var code:=str(course.id)
 		for week: Dictionary in provider.weeks(code,"lecture"):
@@ -95,6 +97,42 @@ func test_offline_build(provider: RefCounted) -> void:
 		check(not ordinary and not Plan.coverage_driven({"kind":policy.kind,"ordinary_lecture":ordinary,"ai_teaching":false},built),"Exam, extra or laboratory entered ordinary lecture coverage mode")
 		check(not built.get("dynamic_curriculum",false) and float(built.get("duration_seconds",0))>0.,"Native exam/lab duration policy was removed")
 
+func test_grouped_material() -> void:
+	var board:={"index":0,"title":"Measure voltage","steps":["Turn off the source.","Connect the voltmeter in parallel.","Set the correct range."],"required_fact_ids":["p1","p2","p3"],"trusted_facts":[{"kind":"procedure"},{"kind":"procedure"},{"kind":"procedure"}]}
+	var state:={"lecture_segment":0,"_lecture_rng_seed":19}
+	var action:=Plan.next_action(board,state,{"id":"mr_bro","traits":{}},"neutral")
+	check(action.type=="independent_reading" and int(action.get("fact_span",0))==3,"Procedure steps were not grouped into independent material")
+	var grounded:=Plan.grounded_delivery(board,action,"")
+	var slide:=preload("res://scripts/campus/academics/lesson_board_state.gd").slide_for(board,action,0.)
+	check(not slide.is_empty() and board.steps.all(func(step):return step in slide.text),"Grouped material lost source instructions")
+	check(not str(board.steps[0]) in grounded.text,"Independent reading spoke the whole procedure")
+	action.delivery_validated=grounded.validated;action.covered_fact_ids=grounded.fact_ids;action.delivery_method="static_slide"
+	Plan.complete_action(state,0,action)
+	check(state.get("lecture_taught_facts",{}).is_empty(),"Unpresented independent material was credited")
+	action.material_presented=true
+	Plan.complete_action(state,0,action)
+	check(state.get("lecture_taught_facts",{}).size()==3,"Presented grouped material did not credit every source requirement")
+
+func test_debug_export() -> void:
+	var log=preload("res://scripts/campus/academics/classroom_debug_log.gd")
+	var id:="test-debug-export"
+	log.record(id,"dialogue",{"api_key":"fixture_secret","text":"Bearer fixturesecret123456789","nested":{"access_token":"private_fixture"}})
+	log.snapshot(id,{"Overview":{"phase":"lesson","segment":0},"Curriculum":{"title":"Test"}})
+	log.finish_absent([])
+	var exported: Dictionary=log.export_session(id)
+	check(exported.get("ok",false),"Debug export failed")
+	if exported.get("ok",false):
+		var file:=FileAccess.open(str(exported.path)+".json",FileAccess.READ)
+		check(file!=null,"JSON debug export was not created")
+		if file!=null:
+			var json:=file.get_as_text()
+			file.close()
+			check("dialogue" in json and "session_ended" in json,"Debug history was not retained")
+			check(not "fixture_secret" in json and not "fixturesecret123456789" in json and not "private_fixture" in json,"Debug export leaked a credential fixture")
+		DirAccess.remove_absolute(str(exported.path)+".json")
+		DirAccess.remove_absolute(str(exported.path)+".txt")
+	log.sessions.erase(id);log.order.erase(id)
+
 func test_coverage(presentation: Dictionary) -> void:
 	check(not Plan.coverage_driven({"kind":"lecture","ai_teaching":true,"ordinary_lecture":false},presentation),"Official exam/extra slot acquired ordinary lecture coverage rules")
 	check(not Plan.coverage_driven({"kind":"lab","ai_teaching":true},presentation),"Laboratory acquired ordinary lecture coverage rules")
@@ -114,7 +152,7 @@ func test_coverage(presentation: Dictionary) -> void:
 			var grounded:=Plan.grounded_delivery(stage,action,"")
 			if action.get("delivery_mode","")=="independent_material":action.delivery_method="static_slide";action.material_presented=true
 			action.delivery_validated=grounded.validated;action.covered_fact_ids=grounded.fact_ids
-			if not grounded.fact_ids.is_empty():
+			if not grounded.fact_ids.is_empty() and action.get("delivery_mode","")!="independent_material":
 				check(str(action.fact) in grounded.text,"The validated teaching line did not actually contain its fact")
 			if not cancelled_tested and not grounded.fact_ids.is_empty():
 				state.lecture_delivery_pending={"serial":1,"segment":index,"action":action}
