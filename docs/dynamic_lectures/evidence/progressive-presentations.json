@@ -1,0 +1,29 @@
+{
+  "checks": 114,
+  "late_join_clock_skew_seconds": [
+    -120,
+    120
+  ],
+  "passed": true,
+  "retained_characters": 1812,
+  "same_id_pause_resume": true,
+  "scope": "Lightweight production faculty and board fixtures; controlled speech completion and physical approach, simulated host/client clocks, no Main, network or OpenAI",
+  "unchanged_refreshes_without_rebuild": 1000,
+  "worked_pages": 23,
+  "enet_projection": {
+    "passed": true,
+    "adapters": [
+      "formal",
+      "room"
+    ],
+    "modes": [
+      "static",
+      "progressive"
+    ],
+    "cases": 4,
+    "late_join": true,
+    "nested_pause": true,
+    "final_calculation": true,
+    "scope": "Real loopback ENet peers and production snapshot adapters; lightweight scene, controlled completion clock, headless logical viewport checks."
+  }
+}

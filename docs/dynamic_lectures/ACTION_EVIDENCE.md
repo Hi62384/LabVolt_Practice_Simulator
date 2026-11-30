@@ -1,0 +1,96 @@
+# Action and event acceptance evidence
+
+This ledger separates component fixtures from rendered gameplay and full network
+runs. It accompanies [REQUIREMENTS.md](REQUIREMENTS.md) and
+[VERIFICATION.md](VERIFICATION.md). It is a working record; the remaining gates
+are stated explicitly.
+
+## Interruptions by teaching action
+
+`test_lecture_interruptions.gd` executes the production faculty completion guard,
+speech suspension/resumption and curriculum coverage functions for both formal
+and room state bindings. Its initial run passes **324 assertions across 16
+cases**. It uses actual speech-player nodes with synthetic PCM and controlled
+completion callbacks, plus controlled visual completion clocks. It does not
+pretend to be eight full rendered lectures.
+
+Every case retains the pending action, already taught facts, current segment,
+board object identities and presentation identity. Two simultaneous question
+reservations hold teaching; clearing only one cannot resume it. The direct
+answer finishes before the same suspended narration instance resumes, queued
+speech survives, unfinished visuals prevent early coverage, and completing the
+action twice cannot duplicate credit. Erasing and questions do not grant a new
+fact. The following fact remains untaught when progression resumes.
+
+| Required action | Executable fixture case | Additional integration evidence |
+| --- | --- | --- |
+| Verbal explanation | `explain`, both bindings | Real speech-player playback lifecycle; full native room class with concurrent typed questions |
+| Physical writing | `write_board`, both bindings | Native physical board run 9; formal/room ENet board state and endpoint parity |
+| Physical drawing | `draw_board`, both bindings | Native run 9 directly interrupts and resumes drawing |
+| Physical erasing | `erase_board`, both bindings | Native marker/eraser tracking and selective-erasure fixtures |
+| Student questioning | `check` and `directed_question`, both bindings | Bounded answer window and question-scoped ready/clarify fixtures; native room participation |
+| Worked example | `work_example`, both bindings | Corrected physical/paged execution passes actual faculty-path fixtures; focused final rendered validation pending |
+| Presentation | `static_slide`, both bindings | Native readable slide; authoritative paging now passes nested pause and skewed late-join fixtures plus real ENet projection |
+| Class event | Complete event lifecycle sweep below | Event clocks, nested question/unattended pauses and boundary resumption; native room events |
+
+The component evidence is in [interruption-matrix.json](evidence/interruption-matrix.json).
+
+### Other interruption paths
+
+| Path | Evidence and limits |
+| --- | --- |
+| Concurrent human questions | Both full native room/formal host/guest typed questions; original facts retained and new actions follow their completion. |
+| Raised hands | Existing event service, replicated hand-state and gesture checks, plus 34 production ordinary-queue checks across room/formal bindings. Invitation speech callback is a fixture in the latter. |
+| Direct conversation and queued speech | Production speech-player priority/suspension tests; voice route ownership, stale target and cancellation regressions. Typed questions run in the native class. |
+| Microphone | Synthetic PCM capture/segmentation, routing, transcription protocol and per-peer duplicate protection; physical microphone and live transcription remain unavailable. |
+| Disconnect and identity changes | Existing ENet event departure and assessment reconnect tests, stale voice context/ownership tests, and actual-Main MTH reconnect fixture. |
+| Unattended lecture | Actual Main formal and room test: immediate suspension, exact resume, no grade changes, 120-second termination and room reuse. |
+
+## Complete event lifecycle matrix
+
+The 21-row sweep uses the real controller boundary selector, service, rounds,
+shared work, scoring, NPC academic behavior, timer resolution, resource cleanup
+and next-segment advancement. It passes **697 assertions**. Human identities,
+clock and any necessary creative NPC prose are deterministic fixtures. Every
+row tests observers/private fields, pause/resume, normal completion and return
+to the next curriculum segment without granting that segment's facts or changing
+official marks. Quiz variants execute all configured rounds.
+
+The earlier `test_dynamic_classroom_events.gd` sweep primarily covers
+preparation/start, authorization and cancellation. It is complementary to this
+full lifecycle sweep, not a substitute for it. Generated question validity,
+provider failure/retry, provenance, taught-only eligibility and cache reuse have
+separate event-bank tests.
+
+| Activity | Rounds | Human submissions | NPC submissions | Additional verified behavior |
+| --- | ---: | ---: | ---: | --- |
+| `practice` | 1 | 2 | 2 | wrong answer retry and final incorrect mark; timer resolution, feedback and resource release |
+| `quiz` | 3 | 6 | 6 | speed points, streaks and leaderboard; timer resolution, feedback and resource release |
+| `pop_quiz` | 1 | 2 | 2 | speed points, streaks and leaderboard; timer resolution, feedback and resource release |
+| `rapid_fire` | 3 | 6 | 6 | speed points, streaks and leaderboard; timer resolution, feedback and resource release |
+| `trivia` | 2 | 4 | 4 | speed points, streaks and leaderboard; timer resolution, feedback and resource release |
+| `board` | 1 | 2 | 2 | selected writer and visible stroke; wrong answer retry and final incorrect mark; timer resolution, feedback and resource release |
+| `group` | 1 | 2 | 2 | team notes, votes and NPC collaboration; wrong answer retry and final incorrect mark; timer resolution, feedback and resource release |
+| `peer_tutoring` | 1 | 2 | 2 | team notes, votes and NPC collaboration; wrong answer retry and final incorrect mark; timer resolution, feedback and resource release |
+| `entrepreneur` | 1 | 2 | 2 | team notes, votes and NPC collaboration; wrong answer retry and final incorrect mark; timer resolution, feedback and resource release |
+| `demonstration` | 1 | 2 | 2 | timer resolution, feedback and resource release |
+| `practical` | 1 | 2 | 2 | timer resolution, feedback and resource release |
+| `prediction` | 1 | 2 | 2 | earliest correct winner and points; timer resolution, feedback and resource release |
+| `mistake` | 1 | 2 | 2 | timer resolution, feedback and resource release |
+| `teacher` | 1 | 2 | 2 | wrong answer retry and final incorrect mark; timer resolution, feedback and resource release |
+| `mystery` | 1 | 2 | 2 | progressive clues; timer resolution, feedback and resource release |
+| `duel` | 1 | 1 | 1 | human/NPC volunteers and locked competitors; earliest correct winner and points; timer resolution, feedback and resource release |
+| `pass` | 1 | 2 | 1 | three sequential host-checked steps; timer resolution, feedback and resource release |
+| `race` | 1 | 2 | 2 | earliest correct winner and points; timer resolution, feedback and resource release |
+| `memory` | 1 | 2 | 2 | preview hidden then answer window; timer resolution, feedback and resource release |
+| `discussion` | 1 | 2 | 2 | ungraded human/NPC explanations with speech dispatch; timer resolution, feedback and resource release |
+| `presentation` | 1 | 2 | 2 | ungraded human/NPC explanations with speech dispatch; timer resolution, feedback and resource release |
+
+The full machine-readable matrix is [event-lifecycle.json](evidence/event-lifecycle.json).
+
+Short breaks have separate boundary, duration, pause/resume and occurrence-limit
+checks. The ten-lap activity has actual Main checkpoint/distance tracking, human
+decline, cancellation and collision-aware return checks. Both NPCs have
+previously completed all ten laps, and the obstructed return now passes; the
+combined final run after both fixes remains open. No physical event is considered
+verified merely because its dialogue played.

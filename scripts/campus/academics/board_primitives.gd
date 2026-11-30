@@ -25,14 +25,26 @@ const GLYPHS := {
 	"θ":"1030000646364010|0343","Δ":"20064620","°":"1012212010"
 }
 
-static func text_paths(value: String) -> Array[PackedVector2Array]:
-	var paths: Array[PackedVector2Array] = []
+static func text_lines(value: String) -> Array[String]:
 	var lines: Array[String] = []
 	var current := ""
-	for word in value.left(MAX_TEXT).replace("\n"," ").split(" ",false):
-		if current.length()+word.length()>30 and not current.is_empty():lines.append(current);current=""
+	for word in value.replace("\n"," ").split(" ",false):
+		if current.length()+word.length()+(1 if not current.is_empty() else 0)>30 and not current.is_empty():lines.append(current);current=""
 		current += (" " if not current.is_empty() else "")+word
 	if not current.is_empty():lines.append(current)
+	return lines
+
+static func can_write_text(value: String) -> bool:
+	if value.is_empty() or value.length()>MAX_TEXT:return false
+	var lines:=text_lines(value)
+	if lines.size()>3 or lines.any(func(line):return line.length()>30):return false
+	for character in value.replace("\n"," "):
+		if character!=" " and not GLYPHS.has(character) and not GLYPHS.has(character.to_upper()):return false
+	return true
+
+static func text_paths(value: String) -> Array[PackedVector2Array]:
+	var paths: Array[PackedVector2Array] = []
+	var lines:=text_lines(value.left(MAX_TEXT))
 	var line_count := mini(3,lines.size())
 	for row in line_count:
 		var line := lines[row].left(30)

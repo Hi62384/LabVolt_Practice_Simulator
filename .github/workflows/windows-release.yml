@@ -141,6 +141,27 @@ jobs:
           $kernelArgs = @('--headless','--path',('"' + $game + '"'),'--script',('"' + $kernelTest + '"'),'--log-file',('"' + $kernelLog + '"'))
           $kernelRun = Start-Process -FilePath "$game/LabVolt.exe" -ArgumentList $kernelArgs -WindowStyle Hidden -Wait -PassThru
           if ($kernelRun.ExitCode -or !(Select-String -Path $kernelLog -SimpleMatch 'MNA_CSHARP_KERNEL PASS' -Quiet)) { throw 'Exported C# circuit solver failed' }
+          # Exercise generated lecture persistence in two fresh exported processes.
+          # The test rejects an editor runtime and shares only isolated user data.
+          $env:APPDATA = "$env:RUNNER_TEMP/lecture-cache-export"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $cacheTest = (Resolve-Path 'tests/campus/academics/test_dynamic_cache_restart.gd').Path
+          $packedHash = (Get-FileHash "$game/LabVolt.pck" -Algorithm SHA256).Hash
+          foreach ($phase in @('write', 'read')) {
+            $cacheLog = "$env:RUNNER_TEMP/exported-lecture-cache-$phase.log"
+            $cacheArgs = @('--headless','--path',('"' + $game + '"'),'--script',('"' + $cacheTest + '"'),'--log-file',('"' + $cacheLog + '"'),'--',$phase,'require-export')
+            $cacheRun = Start-Process -FilePath "$game/LabVolt.exe" -ArgumentList $cacheArgs -WindowStyle Hidden -Wait -PassThru
+            if ($cacheRun.ExitCode -or !(Test-Path $cacheLog) -or !(Select-String -Path $cacheLog -SimpleMatch 'DYNAMIC_CACHE_RESTART PASS') -or (Select-String -Path $cacheLog -Pattern 'ERROR:' | Where-Object { $_.Line -notlike '*Failed to read the root certificate store*' })) { throw "Exported lecture cache $phase verification failed" }
+          }
+          if ((Get-FileHash "$game/LabVolt.pck" -Algorithm SHA256).Hash -ne $packedHash) { throw 'Runtime lecture content changed the exported resource pack' }
+      - name: Retain exported lecture persistence evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exported-lecture-persistence
+          path: ${{ runner.temp }}/exported-lecture-cache-*.log
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Bundle offline instructor voices
         shell: pwsh
         run: |

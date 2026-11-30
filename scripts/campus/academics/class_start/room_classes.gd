@@ -879,6 +879,7 @@ func _publish() -> void:
 				if not stages.has(room):stages[room]=_stage(activity)
 				stage=stages[room].duplicate(true)
 				if stage.has("board_note"):stage.board_note=LessonBoardState.project_note(stage.board_note,Time.get_unix_time_from_system())
+				if stage.has("presentation_slide"):stage.presentation_slide=LessonBoardState.project_slide(stage.presentation_slide,Time.get_unix_time_from_system())
 			public[room]={"id":activity.id,"number":activity.room.number,"course":activity.course,"teacher":activity.get("teacher",""),"week":activity.week,"title":activity.title,"phase":activity.phase,"seconds":maxf(0.0,float(activity.deadline)-float(activity.get("unattended_at",_now()))),"signed":not student.is_empty(),"done":student.get("done",false),"stage":stage,"ai_status":activity.get("ai_status",""),"ai_teaching":activity.get("ai_teaching",false),"unattended":lecture_paused(room),"preparation_failed":bool(activity.get("preparation_failed",false))}
 			public[room].coverage_driven=LessonPlan.coverage_driven(activity,activity.get("teaching",{}))
 			if activity.phase=="lesson" and is_instance_valid(classroom_events) and classroom_events.teaching_break_remaining(str(activity.id),_now())>0.:
@@ -907,6 +908,7 @@ func receive(public: Dictionary) -> void:
 	for room in public:
 		var stage: Dictionary=public[room].get("stage",{})
 		if stage.has("board_note"):stage.board_note=LessonBoardState.receive_note(stage.board_note,Time.get_unix_time_from_system())
+		if stage.has("presentation_slide"):stage.presentation_slide=LessonBoardState.receive_slide(stage.presentation_slide,Time.get_unix_time_from_system())
 		var next: Dictionary=public[room].get("animation",{})
 		if next.is_empty() or next.has("scene"):continue
 		var previous: Dictionary=public_classes.get(room,{})
@@ -1016,6 +1018,7 @@ func _update_views() -> void:
 			sign.erase("visual_received")
 		if teaching:
 			board.show_board_note(info.stage.get("board_note",{}))
+			board.show_presentation_slide(info.stage.get("presentation_slide",{}))
 			var key:="%s:%d:%s"%[info.id,int(animation.get("revision",0)),str(animation.get("playing",false))]
 			var visual_stamp:=[received_at,key]
 			if sign.get("visual_received",[])!=visual_stamp:

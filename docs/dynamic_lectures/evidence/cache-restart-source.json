@@ -1,0 +1,32 @@
+[
+  {
+    "pass_found": true,
+    "expected_pass": "DYNAMIC_CACHE_RESTART PASS",
+    "unexpected_errors": [],
+    "known_environment_errors": [
+      "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+      "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+      "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+    ],
+    "phase": "write",
+    "exit_code": 0,
+    "seconds": 1.279,
+    "exported": false,
+    "passed": true
+  },
+  {
+    "pass_found": true,
+    "expected_pass": "DYNAMIC_CACHE_RESTART PASS",
+    "unexpected_errors": [],
+    "known_environment_errors": [
+      "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+      "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+      "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+    ],
+    "phase": "read",
+    "exit_code": 0,
+    "seconds": 1.33,
+    "exported": false,
+    "passed": true
+  }
+]

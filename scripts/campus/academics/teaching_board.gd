@@ -39,7 +39,14 @@ var board_objects: Dictionary={}
 var document_note: Dictionary={}
 var document_target: Control
 var slide_key:=""
-var slide_started:=0.
+var slide_state: Dictionary={}
+var slide_finish:=0.
+var slide_paused:=-1.
+var slide_duration:=0.
+var slide_page:=-1
+var slide_reveal_text: Label
+var slide_math: Control
+var slide_tween: Tween
 var slide_generation:=0
 var slide_nodes: Array[Node]=[]
 signal diagram_action_requested(action: String, data: Dictionary)
@@ -103,7 +110,7 @@ func set_room_active(value: bool) -> void:
 		signature = ""
 		note_key=""
 		note_signature=""
-		slide_key="";slide_generation+=1
+		_clear_slide_clock()
 		if is_instance_valid(note_tween):note_tween.kill()
 		written_note.text=""
 		equation_clip.hide()
@@ -332,10 +339,10 @@ func _reveal_path(line: Line2D,points: PackedVector2Array,ratio: float) -> void:
 func _lesson(stage: Dictionary) -> void:
 	var showing_slide: bool=not str(stage.get("focus_slide","")).is_empty() or not stage.get("presentation_slide",{}).is_empty()
 	_label("%d / %d  ·  %s"%[int(stage.get("index",0))+1,maxi(1,int(stage.get("count",1))),_limited(str(stage.get("title","Lesson")),100)],36 if showing_slide else (46 if event_mode else 54),column,Color("ffd198"))
-	if not showing_slide:slide_key="";slide_generation+=1
+	if not showing_slide:_clear_slide_clock()
 	for object in board_objects.values():object.visible=not showing_slide
 	if stage.get("presentation_slide") is Dictionary and not stage.presentation_slide.is_empty() and not event_mode:
-		_static_slide(stage.presentation_slide)
+		show_presentation_slide(stage.presentation_slide,true)
 		return
 	# Physical writing owns the board region below the header. Static slides are
 	# optional displays; keeping old dense stage paragraphs here would overlap ink.
@@ -414,22 +421,42 @@ func _lesson(stage: Dictionary) -> void:
 			if item is Dictionary:_label("• "+_limited(str(item.get("text","")),85 if not event_mode else 260),40 if not event_mode else 25,words)
 			elif item is String:_label("• "+_limited(item,85 if not event_mode else 260),40 if not event_mode else 25,words)
 
-func _static_slide(slide: Dictionary) -> void:
+func _clear_slide_clock() -> void:
+	if not slide_key.is_empty():slide_generation+=1
+	slide_key="";slide_state={};slide_page=-1
+	if is_instance_valid(slide_tween):slide_tween.kill()
+
+## The room adapter calls this on refresh even when the selected action id is
+## unchanged. Ordinary refreshes only compare scalar clock fields; page widgets
+## are rebuilt at page boundaries or when an authoritative pause changes.
+func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
+	if not active or event_mode:return
+	if slide.is_empty():
+		_clear_slide_clock()
+		return
+	var key:=str(slide.get("id",""))
+	var finish:=float(slide.get("finish_at",0.))
+	var paused:=float(slide.get("paused_at",-1.))
+	var duration:=float(slide.get("duration",0.))
+	slide_state=slide
+	if not force and slide_key==key and slide_finish==finish and slide_paused==paused and slide_duration==duration:return
+	slide_key=key;slide_finish=finish;slide_paused=paused;slide_duration=duration
+	slide_generation+=1
+	if is_instance_valid(slide_tween):slide_tween.kill()
+	_static_slide(slide,BoardState.slide_progress(slide,Time.get_unix_time_from_system()))
+	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func _static_slide(slide: Dictionary,progress: Dictionary) -> void:
 	for node in slide_nodes:
 		if is_instance_valid(node) and node.get_parent()==column:column.remove_child(node);node.queue_free()
 	slide_nodes.clear()
-	var key:=str(slide.get("id",JSON.stringify(slide).sha256_text()))
-	if key!=slide_key:slide_key=key;slide_started=Time.get_ticks_msec()/1000.
-	slide_generation+=1
+	slide_reveal_text=null;slide_math=null
+	var key:=slide_key
 	var generation:=slide_generation
-	var elapsed:=maxf(0.,Time.get_ticks_msec()/1000.-slide_started)
 	var pages: Array=slide.get("pages",[str(slide.get("text",""))])
 	if pages.is_empty():return
-	var page_index:=0
-	for index in pages.size()-1:
-		var page_time:=maxf(3.,float(str(pages[index]).length())/24.)
-		if elapsed<page_time:break
-		elapsed-=page_time;page_index+=1
+	var page_index:=clampi(int(progress.index),0,pages.size()-1)
+	slide_page=page_index
 	var row:=HBoxContainer.new()
 	row.add_theme_constant_override("separation",34);row.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	column.add_child(row)
@@ -445,7 +472,8 @@ func _static_slide(slide: Dictionary) -> void:
 		for part in [page.get_slice(" while ",0),page.substr(page.find(" while ")+7)]:
 			var side:=VBoxContainer.new();side.size_flags_horizontal=Control.SIZE_EXPAND_FILL;columns.add_child(side);_label(part,38,side)
 	elif template=="worked_example":
-		for step in page.split(". ",false):_label(step,36,text,Color("ffe1a8"))
+		slide_reveal_text=_label(page,42 if slide.get("layout","")=="text" else 38,text,Color("ffe1a8"))
+		slide_reveal_text.visible_characters=ceili(float(page.length())*float(progress.reveal))
 	else:_label(page,38 if slide.get("layout","")=="split" else 44,text)
 	var notation: Variant=slide.get("math",{})
 	if notation is String:
@@ -453,17 +481,33 @@ func _static_slide(slide: Dictionary) -> void:
 		notation=parsed.get("ast",{}) if parsed.get("ok",false) else {}
 	if notation is Dictionary and not notation.is_empty():
 		var expression:=ExpressionView.new();text.add_child(expression);expression.set_expression(notation,40)
+		if slide.get("progressive",false):
+			slide_math=expression
+			slide_math.visible=page_index==pages.size()-1 and float(progress.reveal)>=1.
 	var visual: Variant=slide.get("diagram",{})
 	if visual is Dictionary and not visual.is_empty():
 		var drawing:=VBoxContainer.new();drawing.size_flags_horizontal=Control.SIZE_EXPAND_FILL;drawing.size_flags_stretch_ratio=1.
 		row.add_child(drawing);_visual(drawing,visual)
 	if pages.size()>1:
 		slide_nodes.append(_label("%d / %d"%[page_index+1,pages.size()],25,column,Color("b9cbd5")))
-		if page_index<pages.size()-1:
-			var delay:=maxf(.1,maxf(3.,float(page.length())/24.)-elapsed)
-			get_tree().create_timer(delay).timeout.connect(func():
-				if active and slide_generation==generation and slide_key==key:
-					_static_slide(slide);viewport.render_target_update_mode=SubViewport.UPDATE_ONCE)
+	if slide.has("paused_at") or progress.complete:return
+	if is_instance_valid(slide_reveal_text) and float(progress.reveal)<1.:
+		slide_tween=create_tween()
+		slide_tween.tween_method(_tick_slide_reveal,0.,1.,maxf(.01,float(progress.delay)-1.8))
+		slide_tween.tween_callback(func():_tick_slide_reveal(1.))
+	if page_index<pages.size()-1:
+		get_tree().create_timer(maxf(.01,float(progress.delay))).timeout.connect(func():
+			if active and slide_generation==generation and slide_key==key:show_presentation_slide(slide_state,true))
+
+func _tick_slide_reveal(_ratio: float) -> void:
+	if not active or slide_state.is_empty():return
+	var progress:=BoardState.slide_progress(slide_state,Time.get_unix_time_from_system())
+	if int(progress.index)!=slide_page:
+		show_presentation_slide(slide_state,true)
+		return
+	if is_instance_valid(slide_reveal_text):slide_reveal_text.visible_characters=ceili(float(slide_reveal_text.text.length())*float(progress.reveal))
+	if is_instance_valid(slide_math):slide_math.visible=slide_page==slide_state.get("pages",[]).size()-1 and float(progress.reveal)>=1.
+	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func show_animation(key: String,state: Dictionary) -> void:
 	if not active or not is_instance_valid(animation_canvas):return

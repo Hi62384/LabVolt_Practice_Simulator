@@ -1,0 +1,28 @@
+{
+  "passed": true,
+  "checks": 421,
+  "live_ai": false,
+  "actual_main": false,
+  "clock_fixture": true,
+  "routes": [
+    {
+      "blank_score": 0.0,
+      "default_seconds": 1200,
+      "expired_submissions": 2,
+      "grading_calls": 1,
+      "npc_score": 66.6666666666667,
+      "partial_score": 45.8333333333333,
+      "route": "formal"
+    },
+    {
+      "blank_score": 0.0,
+      "default_seconds": 1200,
+      "expired_submissions": 2,
+      "grading_calls": 1,
+      "npc_score": 25.0,
+      "partial_score": 45.8333333333333,
+      "route": "room"
+    }
+  ],
+  "scope": "Production formal/room deadline, authored validation/compile, persistence, grading combiner and progression; controlled presence, completed-teaching evidence and provider judgments."
+}

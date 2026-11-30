@@ -152,8 +152,11 @@ func run() -> void:
 		if not await until(func():return not assessment_for(1).get("mark",{}).is_empty() and not assessment_for(peer).get("mark",{}).is_empty(),"both early submissions graded"):return
 		var host_score:=float(assessment_for(1).mark.score)
 		var guest_score:=float(assessment_for(peer).mark.score)
-		if not check(host_score>guest_score and host_score>=50.,"Valid host work and deliberately incorrect guest work were not distinguished"):return
+		var expected_host:=fixture_score(paper.project,true)
+		var expected_guest:=fixture_score(assessment_for(peer).project,false)
+		if not check(absf(host_score-expected_host)<.0001 and absf(guest_score-expected_guest)<.0001,"Actual objective grading or fixed half-credit explanation fixture disagreed with expected scores"):return
 		metrics.host_score=host_score;metrics.guest_score=guest_score
+		metrics.expected_host_score=expected_host;metrics.expected_guest_score=expected_guest
 		if not check(metrics.early_submit_seconds>1000.,"Early submission waited for the full timer"):return
 		if not await until(func():return game.lecture_classes.classroom_students.assessment_finished(npc_activity()),"NPC classmates submit their actual work"):return
 		var npc_submissions:=0
@@ -176,6 +179,7 @@ func run() -> void:
 		if OS.get_environment("LABVOLT_FIXTURE_FAILURE_RETRIES")=="1" and not check(metrics.retry_count>=2,"Configured curriculum/assessment failure recovery was not exercised"):return
 		metrics.elapsed_seconds=float(Time.get_ticks_msec()-started_ms)/1000.
 		metrics.runtime=state.get("lecture_metrics",{}).duplicate(true)
+		metrics.completed=true;metrics.phase=phase();metrics.waiting_for=""
 		write_report()
 		print("DYNAMIC_LECTURE_HOST PASS ",JSON.stringify(metrics))
 		await create_timer(5.).timeout
@@ -210,13 +214,17 @@ func run() -> void:
 		interruption_requested=true
 		if not await until(func():return phase()=="assignment" and not assessment_for(game.multiplayer.get_unique_id()).is_empty(),"guest receives prepared assessment"):return
 		var issued:=assessment_for(game.multiplayer.get_unique_id())
+		metrics.initial_assessment_seconds=remaining_assessment()
+		if not check(metrics.initial_assessment_seconds>1180. and metrics.initial_assessment_seconds<=1200.5,"Guest did not receive the host's new twenty-minute assessment timer"):return
 		if not check(issued.project.questions.size()>=6 and forbidden(issued.project).is_empty(),"Guest assessment contains a private answer or rubric"):return
 		if not await answer_and_submit(issued,false):return
 		if not await until(func():return not assessment_for(game.multiplayer.get_unique_id()).get("mark",{}).is_empty(),"guest receives grading and feedback"):return
 		var graded:=assessment_for(game.multiplayer.get_unique_id())
 		if not check(not graded.mark.get("feedback",[]).is_empty() and forbidden(graded.project).is_empty(),"Grading omitted feedback or exposed the host answer key"):return
+		if not check(absf(float(graded.mark.score)-fixture_score(graded.project,false))<.0001,"Guest's deliberately wrong objective answers did not receive the expected fixture grade"):return
 		if not await until(func():return not game.lecture_classes.public_classes.has(ROOM) if room_start else game.school.phase=="complete","guest sees class completion"):return
 		metrics.score=graded.mark.score;metrics.elapsed_seconds=float(Time.get_ticks_msec()-started_ms)/1000.
+		metrics.completed=true;metrics.phase=phase();metrics.waiting_for=""
 		write_report();print("DYNAMIC_LECTURE_GUEST PASS ",JSON.stringify(metrics))
 	game.session.leave();game.queue_free();await process_frame;quit(0)
 
@@ -236,7 +244,12 @@ func npc_activity() -> Dictionary:
 	# dictionary reference so the test can verify the actual completed records.
 	return observed_npc_activity
 func classmates() -> Dictionary:return npc_activity().get("classmates",{})
-func remaining_assessment() -> float:return maxf(0.,float(state.get("deadline",0.))-game.lecture_classes._now()) if room_start else float(game.school.remaining)
+func remaining_assessment() -> float:
+	if not room_start:return float(game.school.remaining)
+	if host:return maxf(0.,float(state.get("deadline",0.))-game.lecture_classes._now())
+	var public: Dictionary=game.lecture_classes.public_classes.get(ROOM,{})
+	var elapsed:=float(Time.get_ticks_msec()-int(game.lecture_classes.received_at))/1000.
+	return maxf(0.,float(public.get("seconds",0.))-(0. if public.get("unattended",false) else elapsed))
 
 func assessment_for(owner: int) -> Dictionary:
 	for paper: Dictionary in game.school.papers.values():
@@ -323,8 +336,18 @@ func answer_and_submit(paper: Dictionary,correct: bool) -> bool:
 	if not await until(func():return assessment_for(owner).get("answers",{}).size()==paper.project.questions.size(),"all worksheet answers acknowledged"):return false
 	capture("assessment")
 	metrics.early_submit_seconds=remaining_assessment()
+	if not check(metrics.early_submit_seconds>1000.,"Early submission waited for the full assessment timer"):return false
 	game.school.request({"op":"submit","id":paper.id})
 	return true
+
+func fixture_score(project: Dictionary,correct_objectives: bool) -> float:
+	# The local HTTP reviewer deliberately gives every explanation criterion
+	# half credit. All other keys use the game's real objective grading path.
+	var earned:=0.0
+	var questions: Array=project.get("questions",[])
+	for question: Dictionary in questions:
+		earned+=.5 if question.get("answer_type","")=="explanation" else 1.0 if correct_objectives else 0.0
+	return 100.0*earned/maxi(1,questions.size())
 
 func verify_progression() -> bool:
 	if not check(enrolled_identities.size()==2,"Both enrolled identities were not retained for progression verification"):return false

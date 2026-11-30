@@ -26,6 +26,15 @@ static func receive_note(note: Dictionary,local_now: float) -> Dictionary:
 	if result.has("clock_at"):result._received_at=local_now
 	return result
 
+static func project_slide(slide: Dictionary,host_now: float) -> Dictionary:
+	if slide.is_empty() or not is_finite(host_now):return {}
+	var result:=slide.duplicate(true)
+	result.clock_at=host_now;result.erase("_received_at")
+	return result
+
+static func receive_slide(slide: Dictionary,local_now: float) -> Dictionary:
+	return receive_note(slide,local_now)
+
 static func remaining(note: Dictionary,local_now: float) -> float:
 	var reference:=float(note.get("paused_at",local_now))
 	if not note.has("paused_at") and note.has("clock_at") and note.has("_received_at"):
@@ -124,13 +133,26 @@ static func focus_offset(note: Dictionary) -> Vector2:
 	var point: Variant=note.get("focus",TRACE_ORIGIN)
 	return point-TRACE_ORIGIN if point is Vector2 and point.is_finite() else Vector2.ZERO
 
-static func slide_for(stage: Dictionary,action: Dictionary) -> Dictionary:
+## A worked example retains its selected identity in coverage/history. This
+## separate display command chooses a complete, readable representation.
+static func presentation_action(action: Dictionary,has_board: bool=true) -> Dictionary:
+	var result:=action.duplicate(true)
+	result.type=str(action.get("executor",action.get("type","")))
+	if result.type!="work_example":return result
+	var fact: Variant=action.get("fact","")
+	var text:=str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
+	result.type="write_board" if has_board and Primitives.can_write_text(text) else "static_slide"
+	result.slide_template="worked_example"
+	result.trace=PackedVector2Array();result.extra_traces=[];result.erase("symbol")
+	return result
+
+static func slide_for(stage: Dictionary,action: Dictionary,now: float=-1.) -> Dictionary:
 	var fact: Variant=action.get("fact","")
 	var text:=str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
 	if text.is_empty():return {}
 	var template:=str(action.get("slide_template","concept_intro"))
 	if template not in SLIDE_TEMPLATES:template="concept_intro"
-	var slide:={"id":str(action.get("id",action.get("key",text.sha256_text().left(16)))),"title":str(stage.get("title","Key idea")).left(100),"text":text.left(1400),"layout":"text","template":template}
+	var slide:={"id":str(action.get("id",action.get("key",text.sha256_text().left(16)))),"title":str(stage.get("title","Key idea")).left(100),"text":text,"layout":"text","template":template}
 	var visual: Variant=stage.get("diagram",{})
 	if visual is Dictionary and not visual.is_empty():
 		slide.diagram=visual.duplicate(true);slide.layout="split"
@@ -141,8 +163,41 @@ static func slide_for(stage: Dictionary,action: Dictionary) -> Dictionary:
 		if slide.template=="concept_intro":slide.template="formula_definitions"
 	# Leave room for two header lines, the template heading, and math notation.
 	# Paging retains every word instead of clipping it below the physical board.
-	slide.pages=_slide_pages(slide.text,(110 if slide.has("math") else 140) if slide.layout=="split" else (240 if slide.has("math") else 320))
+	slide.progressive=template=="worked_example"
+	var limit: int=90 if slide.progressive else ((110 if slide.has("math") else 140) if slide.layout=="split" else (240 if slide.has("math") else 320))
+	slide.pages=_worked_pages(slide.text,limit) if slide.progressive else _slide_pages(slide.text,limit)
+	var page_seconds: Array[float]=[]
+	var duration:=0.
+	for page: String in slide.pages:
+		var seconds:=maxf(3.,float(page.length())/24.+(1.8 if slide.progressive else 0.))
+		page_seconds.append(seconds);duration+=seconds
+	slide.page_seconds=page_seconds
+	slide.duration=duration
+	slide.finish_at=(Time.get_unix_time_from_system() if now<0. else now)+duration
 	return slide
+
+## Each client interpolates from the host's last clock sample. Receiving a
+## paused slide or joining halfway through it never starts a fresh page clock.
+static func slide_progress(slide: Dictionary,local_now: float) -> Dictionary:
+	var pages: Array=slide.get("pages",[])
+	if pages.is_empty():return {"index":0,"elapsed":0.,"delay":0.,"reveal":1.,"complete":true}
+	var durations: Array=slide.get("page_seconds",[])
+	if durations.size()!=pages.size() or not slide.has("finish_at"):
+		return {"index":0,"elapsed":0.,"delay":0.,"reveal":1.,"complete":true}
+	var left:=remaining(slide,local_now)
+	var elapsed:=maxf(0.,float(slide.get("duration",0.))-left)
+	var index:=0
+	while index<pages.size()-1 and elapsed>=float(durations[index]):
+		elapsed-=float(durations[index]);index+=1
+	var seconds:=float(durations[index])
+	var reveal:=clampf(elapsed/maxf(.1,seconds-1.8),0.,1.) if slide.get("progressive",false) else 1.
+	return {"index":index,"elapsed":elapsed,"delay":maxf(0.,seconds-elapsed),"reveal":reveal,"complete":left<=0.}
+
+static func visual_pending(state: Dictionary,now: float) -> bool:
+	for field in ["lecture_board_note","lecture_presentation_slide"]:
+		var display: Dictionary=state.get(field,{})
+		if not display.is_empty() and remaining(display,now)>0.:return true
+	return false
 
 static func _slide_pages(text: String,limit: int) -> Array[String]:
 	var pages: Array[String]=[];var page:=""
@@ -152,29 +207,46 @@ static func _slide_pages(text: String,limit: int) -> Array[String]:
 	if not page.is_empty():pages.append(page)
 	return pages
 
+static func _worked_pages(text: String,limit: int) -> Array[String]:
+	var pages: Array[String]=[]
+	var sentences:=text.replace("\n"," ").split(". ",false)
+	for index in sentences.size():
+		var sentence:=str(sentences[index]).strip_edges()
+		if index<sentences.size()-1:sentence+="."
+		# Keep a short final substitution/result together. Oversized explanatory
+		# sentences still wrap into complete, bounded pages without losing words.
+		pages.append_array(_slide_pages(sentence,limit))
+	return pages
+
 ## Multiple independent interruptions may overlap. Keep a single wall-clock
 ## pause point and resume only after the last reason is cleared.
 static func set_pause(state: Dictionary, reason: String, paused: bool, now: float) -> bool:
 	if reason.is_empty() or not is_finite(now):return false
-	var note: Variant=state.get("lecture_board_note",{})
-	if not note is Dictionary or note.is_empty():
+	var displays: Array[Dictionary]=[]
+	for field in ["lecture_board_note","lecture_presentation_slide"]:
+		var display: Variant=state.get(field,{})
+		if display is Dictionary and not display.is_empty() and display.has("finish_at"):displays.append(display)
+	if displays.is_empty():
 		state.erase("_board_pause_reasons")
 		return false
 	var reasons: Dictionary=state.get("_board_pause_reasons",{})
 	if paused:
 		if reasons.has(reason):return false
 		if reasons.is_empty():
-			if now>=float(note.get("finish_at",0.)):return false
-			note.paused_at=now
+			var changed:=false
+			for display in displays:
+				if now<float(display.finish_at):display.paused_at=now;changed=true
+			if not changed:return false
 		reasons[reason]=true
 		state._board_pause_reasons=reasons
 		return true
 	if not reasons.has(reason):return false
 	reasons.erase(reason)
 	if reasons.is_empty():
-		if note.has("paused_at"):
-			note.finish_at=float(note.get("finish_at",now))+maxf(0.,now-float(note.paused_at))
-			note.erase("paused_at")
+		for display in displays:
+			if display.has("paused_at"):
+				display.finish_at=float(display.get("finish_at",now))+maxf(0.,now-float(display.paused_at))
+				display.erase("paused_at")
 		state.erase("_board_pause_reasons")
 	else:state._board_pause_reasons=reasons
 	return true

@@ -1,0 +1,177 @@
+extends SceneTree
+## Lightweight production faculty/board fixtures. No Main scene, provider,
+## network peers, or rendered native classroom is claimed by this test.
+const State=preload("res://scripts/campus/academics/lesson_board_state.gd")
+const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
+const Board=preload("res://scripts/campus/academics/teaching_board.gd")
+const ROOM:="ety155_lecture"
+
+class Classes extends Node:
+	var classes:={}
+	var classroom_events: Node
+	var publications:=0
+	func lecture_paused(_room: String) -> bool:return false
+	func _publish() -> void:publications+=1
+class School extends Node:
+	var activity:={}
+	var phase:="freeplay"
+	var publications:=0
+	func broadcast() -> void:publications+=1
+class Game extends Node:
+	var lecture_classes:=Classes.new()
+	var school:=School.new()
+	var host_openai: Node
+class Player extends Node:
+	var active:={}
+	var presentations:={}
+	var queued:={}
+	var awaiting:={}
+	func has_suspended(_room: String) -> bool:return false
+	func cancellation_revision(_room: String) -> int:return 0
+	func was_cancelled(_room: String,_serial: int) -> bool:return false
+	func presentation_result(_room: String,_serial: int) -> Dictionary:return {"presented":true,"caption":true}
+class Faculty extends "res://scripts/campus/academics/faculty.gd":
+	var state:={}
+	var write_actions: Array[Dictionary]=[]
+	var fail_approach:=false
+	var publications:=0
+	func _ready() -> void:set_process(false);set_physics_process(false)
+	func _ai_activity(_room: String) -> Dictionary:return state
+	func _publish_lecture_display(_room: String,_state: Dictionary) -> void:publications+=1
+	func _write_lesson_note(_room: String,_id: String,key: String,owned: Dictionary,segment: int,action: Dictionary,_formal: bool) -> Vector3:
+		write_actions.append(action.duplicate(true))
+		if fail_approach:return Vector3.INF
+		owned.lecture_board_note=State.prepare_note({},key,segment,action,Time.get_unix_time_from_system())
+		return Vector3.ZERO
+	func _finish_lesson_cue(room: String,_activity: Dictionary,owned: Dictionary,key: String,_board: Dictionary,_formal: bool,_text: String,_point: Vector3) -> int:
+		_release_lesson_wait(room,owned,key)
+		return 17
+	func _prefetch_lesson_content(_room: String,_owned: Dictionary,_board: Dictionary,_action: Dictionary,_teacher: String) -> void:pass
+
+var checks:=0
+var evidence:={}
+var game: Game
+var faculty: Faculty
+var board: Node3D
+
+func _initialize() -> void:call_deferred("run")
+
+func run() -> void:
+	game=Game.new();game.add_child(game.lecture_classes);game.add_child(game.school)
+	faculty=Faculty.new();faculty.game=game;game.add_child(faculty)
+	var speech:=Player.new();game.add_child(speech);faculty.speech_player=speech;root.add_child(game)
+	board=Board.new();root.add_child(board);board.set_room_active(true)
+	var short_text:="I = 12 / 6 = 2 A."
+	var long_text:="Identify the voltage in volts and resistance in ohms before substituting into the relationship. "
+	long_text+="The resistance controls how much current flows for this fixed potential difference. ".repeat(20)
+	long_text+="Final calculation: I = 12 / 6 = 2 A."
+	if not check(long_text.length()>1400,"Long fixture must exercise the old clipping boundary"):return
+	if not check(Primitives.can_write_text(short_text) and not Primitives.can_write_text(long_text),"Physical fit detection is wrong"):return
+	if not check(not Primitives.can_write_text("1234567890123456789012345678901"),"An oversized unbroken word can be silently clipped"):return
+	for route in ["room","formal"]:
+		if not await execute(route,short_text,true,false):return
+		if not await execute(route,long_text,true,false):return
+		if not await execute(route,short_text,false,false):return
+		if not await execute(route,short_text,true,true):return
+	var slide:=State.slide_for({"title":"Ohm's law"},{"type":"static_slide","fact":long_text,"slide_template":"worked_example"},1000.)
+	if not check(slide.text==long_text and " ".join(slide.pages)==long_text,"A long worked example lost trusted text"):return
+	if not check(str(slide.pages[-1])=="Final calculation: I = 12 / 6 = 2 A.","The final calculation was split or truncated"):return
+	var cursor:=1000.
+	for index in slide.pages.size():
+		var progress:=State.slide_progress(slide,cursor+.25)
+		if not check(int(progress.index)==index and float(progress.reveal)>0. and float(progress.reveal)<1.,"Worked page did not progressively reveal"):return
+		cursor+=float(slide.page_seconds[index])
+	if not check(not State.slide_progress(slide,float(slide.finish_at)-.1).complete and State.slide_progress(slide,float(slide.finish_at)).complete,"Final page reading time was skipped"):return
+	var static_slide:=State.slide_for({"title":"Concept"},{"type":"static_slide","fact":long_text},1000.)
+	if not check(static_slide.text==long_text and " ".join(static_slide.pages)==long_text and not static_slide.progressive,"Static slides silently clip the complete fact"):return
+	var pause_at:=1000.+float(slide.page_seconds[0])+1.25
+	var paused_state:={"lecture_presentation_slide":slide}
+	var before:=State.slide_progress(slide,pause_at)
+	if not check(State.set_pause(paused_state,"question",true,pause_at),"A slide without a board note did not pause"):return
+	if not check(State.set_pause(paused_state,"unattended",true,pause_at+1.),"Overlapping slide interruption was ignored"):return
+	if not check(State.slide_progress(slide,pause_at+600.)==before,"A question consumed slide progress"):return
+	if not check(State.set_pause(paused_state,"question",false,pause_at+3.) and slide.has("paused_at"),"A second interruption was resumed early"):return
+	var old_finish:=float(slide.finish_at)
+	if not check(State.set_pause(paused_state,"unattended",false,pause_at+8.),"Slide did not resume"):return
+	if not check(is_equal_approx(float(slide.finish_at),old_finish+8.) and State.slide_progress(slide,pause_at+8.)==before,"Slide resume restarted or skipped its calculation"):return
+	for skew in [-120.,120.]:
+		var host_now:=pause_at+8.5
+		var received:=State.receive_slide(State.project_slide(slide,host_now),host_now+skew)
+		if not check(State.slide_progress(received,host_now+skew+1.)==State.slide_progress(slide,host_now+1.),"A skewed late join restarted slide pages"):return
+		if not check(State.set_pause(paused_state,"question",true,host_now+1.),"Late-join pause failed"):return
+		received=State.receive_slide(State.project_slide(slide,host_now+2.),host_now+skew+2.)
+		if not check(State.slide_progress(received,host_now+skew+100.)==State.slide_progress(slide,host_now+2.),"A paused late join used its local wall clock"):return
+		State.set_pause(paused_state,"question",false,host_now+3.)
+	if not renderer_checks(long_text):return
+	evidence["passed"]=true;evidence["checks"]=checks;evidence["worked_pages"]=slide.pages.size();evidence["retained_characters"]=long_text.length()
+	evidence["scope"]="Lightweight production faculty and board fixtures; controlled speech completion and physical approach, simulated host/client clocks, no Main, network or OpenAI"
+	var output:=OS.get_environment("LABVOLT_PRESENTATION_REPORT")
+	if not output.is_empty():
+		var file:=FileAccess.open(output,FileAccess.WRITE)
+		if not check(file!=null,"Cannot save presentation evidence"):return
+		file.store_string(JSON.stringify(evidence,"\t"));file.close()
+	board.queue_free();game.queue_free();await process_frame
+	print("PROGRESSIVE_PRESENTATIONS PASS "+JSON.stringify(evidence));quit(0)
+
+func execute(route: String,text: String,has_board: bool,failed_approach: bool) -> bool:
+	var action:={"type":"work_example","executor":"work_example","fact":text,"offset":0,"count":1,"expected_fact_id":"calculation","curriculum_fact":true,"trace":PackedVector2Array([Vector2.ZERO,Vector2.ONE]),"extra_traces":[],"symbol":"resistor"}
+	var state:={"id":"worked-"+route,"kind":"lecture","ordinary_lecture":true,"phase":"lesson","teacher":"mr_phillips","course":"ETY155","room":{"id":ROOM},"lecture_segment":0,"lecture_retry_action":{"segment":0,"action":action},"lecture_retry_line":text,"ai_wait_key":"cue","ai_waiting":true}
+	faculty.state=state;faculty.ai_stage[ROOM]="cue";faculty.write_actions.clear();faculty.fail_approach=failed_approach
+	game.lecture_classes.classes.clear();game.school.activity={};game.school.phase="freeplay"
+	if route=="formal":game.school.activity=state;game.school.phase="lesson"
+	else:game.lecture_classes.classes[ROOM]=state
+	var stage:={"index":0,"title":"Calculate current","steps":[text],"required_fact_ids":["calculation"],"text":text,"has_board":has_board}
+	await faculty._generate_ai_lesson(ROOM,state,state,"cue",stage,route=="formal")
+	if not check(state.has("lecture_delivery_pending") and state.lecture_delivery_pending.action.type=="work_example","Display routing replaced the selected minisegment identity"):return false
+	var physical:=has_board and Primitives.can_write_text(text) and not failed_approach
+	if physical:
+		if not check(faculty.write_actions.size()==1 and faculty.write_actions[0].type=="write_board","Short worked example did not use the physical writing executor"):return false
+		if not check(not faculty.write_actions[0].has("symbol") and faculty.write_actions[0].trace.is_empty() and faculty.write_actions[0].extra_traces.is_empty(),"Worked calculation drew unrelated diagram geometry"):return false
+		if not check(state.lecture_board_note.text==text,"Physical worked calculation was clipped"):return false
+	else:
+		if not check(state.has("lecture_presentation_slide") and state.lecture_presentation_slide.progressive,"Long or unreachable example has no progressive display"):return false
+		if not check(" ".join(state.lecture_presentation_slide.pages)==text,"The executor lost a worked example step"):return false
+	if not check(not faculty.lecture_segment_idle(ROOM,state) and not state.has("lecture_taught_facts"),"Finished narration credited an unfinished visual example"):return false
+	faculty.ai_busy[2]=ROOM;faculty._sync_board_interruptions()
+	var display: Dictionary=state.lecture_board_note if physical else state.lecture_presentation_slide
+	if not check(display.has("paused_at") and not faculty.lecture_segment_idle(ROOM,state),"Question failed to freeze the worked display"):return false
+	faculty.ai_busy.erase(2);faculty._sync_board_interruptions()
+	if not check(not display.has("paused_at"),"Worked display failed to resume"):return false
+	display.finish_at=Time.get_unix_time_from_system()-1.
+	if not check(faculty.lecture_segment_idle(ROOM,state) and state.lecture_taught_facts.has("calculation") and state.lecture_previous_action=="work_example","Fully shown example was not credited exactly once under its selected identity"):return false
+	if not check(faculty.lecture_segment_idle(ROOM,state) and int(state.lecture_action_serial)==1,"Worked example was credited twice"):return false
+	return true
+
+func renderer_checks(text: String) -> bool:
+	var slide:=State.slide_for({"title":"Current","math":"12/6"},{"id":"render-clock","type":"static_slide","fact":text,"slide_template":"worked_example"},1000.)
+	var now:=Time.get_unix_time_from_system()
+	var host_now:=1000.+float(slide.page_seconds[0])+1.
+	var local:=State.receive_slide(State.project_slide(slide,host_now),now)
+	board.show_content("ETY155","lesson","Worked example",{"index":0,"count":1,"title":"Current","presentation_slide":local},"Teaching")
+	if not check(board.slide_page==1 and board.slide_reveal_text.visible_characters>0 and board.slide_reveal_text.visible_characters<board.slide_reveal_text.text.length(),"Renderer did not join the host's partially revealed current page"):return false
+	var generation: int=board.slide_generation
+	var row: Node=board.slide_nodes[0]
+	for refresh in 1000:board.show_presentation_slide(local)
+	if not check(board.slide_generation==generation and is_same(row,board.slide_nodes[0]),"Unchanged refresh rebuilt the presentation"):return false
+	var state:={"lecture_presentation_slide":slide}
+	State.set_pause(state,"question",true,host_now)
+	local=State.receive_slide(State.project_slide(slide,host_now+1.),now)
+	board.show_presentation_slide(local)
+	if not check(board.slide_page==1 and (not is_instance_valid(board.slide_tween) or not board.slide_tween.is_running()),"Same-id pause update left the reveal tween running"):return false
+	var visible_count: int=board.slide_reveal_text.visible_characters
+	board._tick_slide_reveal(1.)
+	if not check(board.slide_reveal_text.visible_characters==visible_count,"A paused calculation exposed more text"):return false
+	State.set_pause(state,"question",false,host_now+8.)
+	local=State.receive_slide(State.project_slide(slide,host_now+8.),Time.get_unix_time_from_system())
+	board.show_presentation_slide(local)
+	if not check(board.slide_page==1 and abs(board.slide_reveal_text.visible_characters-visible_count)<=1 and board.slide_tween.is_running(),"Renderer resumed at a different calculation position"):return false
+	local=State.receive_slide(State.project_slide(slide,float(slide.finish_at)),Time.get_unix_time_from_system())
+	board.show_presentation_slide(local,true)
+	if not check(board.slide_page==slide.pages.size()-1 and board.slide_reveal_text.visible_characters==board.slide_reveal_text.text.length() and board.slide_reveal_text.text.ends_with("I = 12 / 6 = 2 A.") and board.slide_math.visible,"Final calculation was not fully visible at completion"):return false
+	evidence["same_id_pause_resume"]=true;evidence["late_join_clock_skew_seconds"]=[-120,120];evidence["unchanged_refreshes_without_rebuild"]=1000
+	return true
+
+func check(value: bool,message: String) -> bool:
+	checks+=1
+	if not value:push_error(message);quit(1)
+	return value

@@ -50,7 +50,9 @@ script errors. Native rendering uses Linux llvmpipe software rendering; the
 repository's three Windows-only CEF extension diagnostics are explicitly
 recorded by the test runner.
 
-The complete two-peer formal and room-started classroom runs are in progress.
+The native room-started two-peer classroom has passed teaching, interruptions,
+assessment distribution, both human submissions, actual NPC submissions,
+grading, official progression and persistence. The formal run is in progress.
 Rendered physical marker reach and classroom paper readability now pass native
 checks; complete-class runs and the final acceptance audit remain open.
 Model-content fixtures and mocked semantic review are never treated
@@ -67,29 +69,29 @@ gates below are complete.
 
 | Section | Required outcome and implementation | Evidence / remaining gate |
 | --- | --- | --- |
-| 1. Overall objective | Shared curriculum/director/coverage, event and authored assessment modules integrated with the actual game. | Complete both native two-peer classes after final presentation and grading fixes. |
+| 1. Overall objective | Shared curriculum/director/coverage, event and authored assessment modules integrated with the actual game. | Native room cycle passes; formal cycle and final presentation corrections remain open. Offline ordinary lectures also build trusted local dynamic curricula; five-course real-build entry regression passes. |
 | 2. Scope | Preserve existing characters, courses, NPCs, voices, microphones and multiplayer through their established adapters. | Actual Main-scene tests and targeted regressions; final combined run pending. |
 | 3. Inspection | Latest target/history, relevant dependencies, `AGENTS.md`, menu handoff and full original specification inspected. | Baseline `7f2113be`; recheck remote before final integration. |
-| 4. Lifecycle | Valid curriculum → actual delivery → optional boundary event → prepared papers → timer → grading → completion. | Shared readiness/distribution fixtures pass; pending-rubric completion order is being tightened. |
-| 5. Permanent configuration | 21 authored teacher profiles, local future-character derivation, trusted facts/formulas, registries, primitives and templates. | No AI for selection, movement or scoring; runtime source-write check after edits stop. |
+| 4. Lifecycle | Valid curriculum → actual delivery → optional boundary event → prepared papers → timer → grading → completion. | Shared readiness/distribution fixtures, actual-Main MTH grading order and 421 authored automatic-expiry checks pass. Native room cycle passes; native formal remains open. |
+| 5. Permanent configuration | 21 authored teacher profiles, local future-character derivation, trusted facts/formulas, registries, primitives and templates. | Selection, movement and objective/event scoring are local; explanation rubrics use bounded AI review. Source-project runtime write probe passes; exported application persistence remains separate. |
 | 6. Curriculum | AI authors topic titles, goals, fact groupings, capabilities and educational order. Immutable requirements prevent omissions, invented facts, stale sources and weakened depth. | All 50 weeks, 1,293 facts and alternate groupings pass. Final disconnected-topic rejection added. Real model quality requires credentials. |
 | 7. Segments | Stable knowledge topics with objectives, prerequisites, depth, resources and mandatory/supplementary status. | Forged completion flags cannot bypass missing taught facts; native completion pending. |
 | 8. Minisegment selection | Choose only the next action from remaining facts, mood, context, eligibility, weights and recent history. | 9,600 seeded selections plus coverage/randomness suites; no prefetched action sequence. |
-| 9. Teaching methods | Explanations, board writing/drawing/erasure, open/directed questions, examples, predictions, analogies, stories, slides, comparisons, misconceptions, demos and specialties. | All executors connected. Future procedural actions require a trusted callable and available resources. Native speech/marker gates still open. |
+| 9. Teaching methods | Explanations, board writing/drawing/erasure, open/directed questions, examples, predictions, analogies, stories, slides, comparisons, misconceptions, demos and specialties. | Native marker/eraser and room narration checks pass. Final audit found progressive worked-example visuals and interrupted slide paging need correction; these remain open. Future procedural actions require a trusted callable and resources. |
 | 10. Probabilities | Permanent teacher-specific weights, context modifiers, resource filters, repetition penalties and bounded nonprogress. | Seeded statistical distributions and variable action counts verified. |
 | 11. Randomized teaching examples | Vary methods and their order while preserving required knowledge. | Seeded variety/coverage tests pass; full native lectures must finish through real presentation. |
 | 12. Personalities | All 21 established teachers have individually authored profiles consistent with their dossiers. | Local configuration verified; natural-language recognizability remains a live-provider check. |
 | 13. Custom content | Optional teacher topics/lenses, extensible source/action/profile/event registration and real custom activities. | Ten-lap tracking and decline, entrepreneurial work, predictions, breaks, rapid questions, quizzes and tutoring fixture tested. |
-| 14. Events | One optional event between completed segments; none before first/after final/consecutive; eligibility and occurrence limits. | 23 configured activities, 21 gameplay event variants plus boundary-only break/laps tests; final natural selection in both native routes pending. |
+| 14. Events | One optional event between completed segments; none before first/after final/consecutive; eligibility and occurrence limits. | 23 configured activities. The initial 21-variant sweep checked contracts/cancellation; a new complete service lifecycle sweep covers normal human/NPC completion and resumption. Native ten-lap combined check remains pending. |
 | 15. Educational quality | First-principles definitions, terminology, units, formula origins, worked calculations, mistakes and applications. | Trusted anchors and first-introduction prerequisites; local equation checks plus bounded semantic review. Understandability of real model output unverified. |
 | 16. Narration | Completion-driven incremental speech with existing voice, caption, mouth and positional systems. | Native testing exposed silent-presentation credit; explicit audio/visible-caption evidence and bounded retries now pass focused real-player tests. Full rerun pending. |
 | 17. Physical board | Walk to correct region, align tool and strokes, cumulative objects, notation/circuit drawings, selective/region erasure and exact resumption. | Native physical run 9 passes: 979 marker samples, maximum gap 0.00949 m; 725 eraser samples, p95 gap 0.01273 m. Final contact fixtures include complete selective erasure. Earlier misaligned captures are rejected. |
 | 18. Static presentations | Optional focused concept/formula/example/diagram/application/misconception layouts with paged overflow. | State identity, diagrams and paging fixtures pass. Native run 9 slide capture is readable and visually inspected. |
 | 19. Questions | Typed/microphone/raised-hand interactions, human selection and NPC answers using existing dialogue/voice systems. | Concurrent guest/host typed questions resumed correctly in preliminary real ENet run. Final audio-enabled run and hardware limitation to report. |
-| 20. Interruptions | Preserve action, facts, board and event state; reject stale responses; handle departure/unattended rooms. | Cancellation, pause tokens, clock skew, voice routing and 120-second unattended termination regressions pass. Final combined run pending. |
+| 20. Interruptions | Preserve action, facts, board and event state; reject stale responses; handle departure/unattended rooms. | 324 per-action checks across both state bindings plus cancellation, pause tokens, clock skew, voice routing and actual-Main 120-second unattended termination. See ACTION_EVIDENCE.md for scope; final slide/native formal checks pending. |
 | 21. Generated activities | Grounded reviewed question banks, taught-only selection, cache and local scoring. | Async fixture verifies generation+review, reuse, persistence, malformed/cancelled/stale responses, three bounded retries and watchdog. |
 | 22. Coverage completion | Only validated facts with a completed delivered presentation count. | Fact/serial/revision checks; audio, caption, unseen-output and cancellation regressions pass. Native full coverage pending. |
-| 23. Assessments | Actual mixed authored papers, independent math, structured rubrics, partial credit, private keys, 1,200-second ordinary timer and complete lifecycle. | 441 correctness checks, 684 all-context checks and 695 actual-Main MTH lifecycle checks pass. Evaluation-copy bypass fixed; review cache version 3. Full native ENet completion remains open. |
+| 23. Assessments | Actual mixed authored papers, independent math, structured rubrics, partial credit, private keys, 1,200-second ordinary timer and complete lifecycle. | 441 correctness checks, 684 all-context checks, 695 actual-Main MTH lifecycle checks and 421 automatic-expiry checks pass. Evaluation-copy bypass fixed; review cache version 3. Native room ENet cycle passes; formal remains open. |
 | 24. Variety | Multiple valid curricula/content variants, different teacher/action/event distributions and no fixed sequence cache. | Local variety verified; real creative variation remains a live-provider check. |
 | 25. Reliability/performance | Versioned user caches, interchangeable prefetch, priorities, cancellation, bounded contexts/retries and usage/latency diagnostics. | Full numerical caller comparisons recorded. Duplicate modern-board paths removed, with native pixel/endpoint parity and measured smaller snapshots. Final full-lecture metrics pending; fixture tokens are synthetic. |
 | 26. Architecture | Shared formal/room curriculum, coverage, presentation, assessment and readiness modules, with trusted registries. | Common adapters and extension tests pass; final lifecycle integration pending. |
@@ -97,12 +99,13 @@ gates below are complete.
 | 28. Multiplayer | Host authority, safe current-stage snapshots, private keys/rubrics, clock alignment, identity reconnect and stale rejection. | Privacy/clock/reconnect fixtures pass; both full ENet class routes must finish. |
 | 29. Preservation | Existing memory, NPC, voice/microphone, labs, exams, gradebook, retake/replay and freeplay behavior. | Broad regressions pass; room retake metadata and stale replay inheritance fixed. Native exam/extra-slot exclusion and configured exam timers pass actual-Main MTH tests. |
 | 30. Testing | Automated, actual native, two peers, failures, persistence and performance with honest provider labels. | Ongoing integrated checks; no live OpenAI key or physical microphone available. |
-| 31. Development | Preserve unrelated changes, coherent remote checkpoints, no force push, target-only final integration. | Verified checkpoints `38efaa8`, `c3841d9`, `675bfc1`; final target verification pending. |
+| 31. Development | Preserve unrelated changes, coherent remote checkpoints, no force push, target-only final integration. | Verified checkpoints `38efaa8`, `c3841d9`, `675bfc1`, `fa12122`; final target verification pending. |
 | 32. Acceptance/report | No significant disconnected or unverified functionality concealed as complete. | Final acceptance not yet declared; final report must distinguish implementation, fixtures, native gameplay and external limits. |
 
 ### Assessment evidence established
 
-The authored-paper sweep covers all 50 source weeks, 279 advertised numerical
+The authored-paper sweep covers all 50 source weeks (46 ordinary lecture
+contexts and four native exam topics used only for schema compatibility), 279 advertised numerical
 operation examples and 12 diagram contexts with 684 assertions. The numerical
 and marking suite has 441 assertions, 51 independent numerical oracle cases
 spanning 45 operations and 39 comparisons with existing course/math code.

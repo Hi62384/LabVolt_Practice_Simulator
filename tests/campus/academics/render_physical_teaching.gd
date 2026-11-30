@@ -80,6 +80,12 @@ func run() -> void:
 	capture.far=18.
 	capture.global_position=board.global_position+Vector3(0,-.55,6.1)
 	capture.look_at(board.global_position+Vector3(0,-.55,0))
+	if "presentation-only" in OS.get_cmdline_user_args():
+		if not await _verify_progressive_examples(activity,board,teacher):quit(1);return
+		game.queue_free();await process_frame
+		print("PROGRESSIVE_PRESENTATIONS_NATIVE PASS")
+		quit(0)
+		return
 	var origin:=teacher.global_position
 	await _save("00-classroom",board)
 	print("NATIVE_START ",JSON.stringify({"fps":Engine.get_frames_per_second(),"delta":root.get_process_delta_time(),"window":DisplayServer.window_get_size(),"viewport":root.size}))
@@ -140,6 +146,59 @@ func run() -> void:
 	game.queue_free();await process_frame
 	print("PHYSICAL_TEACHING_RENDER PASS")
 	quit(0)
+
+func _verify_progressive_examples(activity: Dictionary,board: Node3D,teacher: Node3D) -> bool:
+	var classes: Node=game.lecture_classes
+	var selected:={"type":"work_example","executor":"work_example","fact":"I = 12 / 6 = 2 A."}
+	var physical:=State.presentation_action(selected,true)
+	assert(physical.type=="write_board")
+	var point:=await _action(activity,physical,"native-worked-calculation")
+	assert(point.is_finite(),"A short worked example could not reach the physical board")
+	classes._update_views();game.faculty._character_gesture(room,teacher,"steady",false,"write_board",point)
+	await _sample(board,teacher,1.25)
+	await _save("06-worked-calculation-writing",board)
+	await _sample(board,teacher,maxf(.1,float(activity.lecture_board_note.finish_at)-Time.get_unix_time_from_system()))
+	assert(activity.lecture_board_note.text==selected.fact,"The physical calculation was truncated")
+	var text:="First identify the potential difference of 12 volts. The resistor has a resistance of 6 ohms. Divide voltage by resistance to obtain current in amperes. Final calculation: I = 12 / 6 = 2 A."
+	selected.fact=text
+	var display:=State.presentation_action(selected,true)
+	assert(display.type=="static_slide")
+	var slide:=State.slide_for({"title":"Calculate current","math":"12/6"},display)
+	slide.id="native-progressive-worked";slide.segment=0
+	activity.lecture_presentation_slide=slide
+	classes._publish();classes._update_views()
+	var seen: Dictionary={int(board.slide_page):true}
+	await create_timer(.75).timeout
+	game.faculty.ai_busy[1]=room;game.faculty._sync_board_interruptions();classes._update_views()
+	assert(slide.has("paused_at"),"The actual faculty question guard failed to pause the slide")
+	var frozen_page: int=board.slide_page
+	var frozen_characters: int=board.slide_reveal_text.visible_characters
+	await _save("07-worked-calculation-paused",board)
+	await create_timer(1.2).timeout
+	classes._update_views()
+	assert(board.slide_page==frozen_page and board.slide_reveal_text.visible_characters==frozen_characters,"A native question exposed unfinished calculations")
+	game.faculty.ai_busy.erase(1);game.faculty._sync_board_interruptions();classes._update_views()
+	assert(not slide.has("paused_at") and board.slide_page==frozen_page)
+	while Time.get_unix_time_from_system()<float(slide.finish_at):
+		await process_frame
+		classes._update_views()
+		var page: int=board.slide_page
+		if not seen.has(page):
+			seen[page]=true
+			await _save("08-worked-calculation-page-"+str(page+1),board)
+	for frame in 3:await process_frame
+	classes._update_views()
+	await _save("09-worked-calculation-complete",board)
+	assert(seen.size()==slide.pages.size(),"Native display skipped a required worked page")
+	assert(board.slide_page==slide.pages.size()-1 and board.slide_reveal_text.visible_characters==board.slide_reveal_text.text.length(),"The native display did not reveal the complete final calculation")
+	assert(board.slide_reveal_text.text=="Final calculation: I = 12 / 6 = 2 A.")
+	errors.sort()
+	var result:={"scene":"Main.tscn","renderer":"OpenGL compatibility, software Mesa","provider":"none; controlled trusted calculation and faculty question reservation","teacher":activity.teacher,"pages":slide.pages.size(),"observed_pages":seen.keys(),"native_question_pause":true,"final_calculation":board.slide_reveal_text.text,"marker_samples":errors.size(),"marker_error_median_m":errors[errors.size()/2] if not errors.is_empty() else -1.,"marker_error_p95_m":errors[floori(errors.size()*.95)] if not errors.is_empty() else -1.,"marker_error_max_m":errors.back() if not errors.is_empty() else -1.}
+	assert(not errors.is_empty() and result.marker_error_median_m<=.025 and result.marker_error_p95_m<=.06 and result.marker_error_max_m<=.18,"Worked-example marker alignment exceeded its visual tolerance")
+	var file:=FileAccess.open(output+"/progressive-presentations-native.json",FileAccess.WRITE)
+	file.store_string(JSON.stringify(result,"\t"));file.close()
+	print("PROGRESSIVE_PRESENTATIONS_NATIVE ",JSON.stringify(result))
+	return true
 
 func _benchmark(board: Node,teacher: Node3D,activity: Dictionary) -> Dictionary:
 	game.faculty.set_process(false)

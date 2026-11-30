@@ -1,0 +1,240 @@
+{
+  "scope": "Actual Main, two native ENet processes, local HTTP content/review fixture and one-second synthetic audio; completed before final progressive presentation corrections.",
+  "runner": {
+    "route": "room",
+    "native_rendering": true,
+    "provider": "local HTTP fixture; semantic review mocked; one-second TTS tone",
+    "failure_injection": false,
+    "peers": [
+      {
+        "pass_found": true,
+        "expected_pass": "DYNAMIC_LECTURE_HOST PASS",
+        "unexpected_errors": [],
+        "known_environment_errors": [
+          "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+          "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+          "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+        ],
+        "role": "host",
+        "exit_code": 0,
+        "peak_rss_bytes": 2015920128,
+        "cpu_seconds": 2285.04
+      },
+      {
+        "pass_found": true,
+        "expected_pass": "DYNAMIC_LECTURE_GUEST PASS",
+        "unexpected_errors": [],
+        "known_environment_errors": [
+          "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+          "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+          "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+        ],
+        "role": "guest",
+        "exit_code": 0,
+        "peak_rss_bytes": 2007678976,
+        "cpu_seconds": 2115.57
+      }
+    ],
+    "passed": true,
+    "wall_seconds": 1023.3628249169997,
+    "fixture_request_counts": {
+      "responses": 13,
+      "speech": 31,
+      "event_questions": 1,
+      "assessment_review": 2,
+      "curriculum": 1,
+      "narration_review": 8,
+      "explanation_prefetch": 7,
+      "assessment": 1,
+      "explanation_grading": 2
+    },
+    "fixture_requests_total": 66
+  },
+  "host": {
+    "action_types": {
+      "analogy": 3,
+      "check": 3,
+      "comparison": 2,
+      "directed_question": 1,
+      "explain": 2,
+      "misconception": 4,
+      "static_slide": 1,
+      "teacher_example": 1,
+      "work_example": 6,
+      "write_board": 8
+    },
+    "ai_usage": {
+      "accounting": "Synthetic fixture tokens and local estimates; not real OpenAI usage or cost",
+      "recent_subsystem_counts": {
+        "character_generation": {
+          "canceled": 0,
+          "local_estimate_only": 0,
+          "provider_usage_reported": 0,
+          "requests": 1,
+          "successful": 0,
+          "usage_unreported": 1
+        },
+        "lectures": {
+          "canceled": 0,
+          "local_estimate_only": 0,
+          "provider_usage_reported": 20,
+          "requests": 22,
+          "successful": 22,
+          "usage_unreported": 2
+        },
+        "npc_conversation": {
+          "canceled": 0,
+          "local_estimate_only": 0,
+          "provider_usage_reported": 12,
+          "requests": 12,
+          "successful": 12,
+          "usage_unreported": 0
+        },
+        "npc_speech": {
+          "canceled": 0,
+          "local_estimate_only": 31,
+          "provider_usage_reported": 0,
+          "requests": 31,
+          "successful": 31,
+          "usage_unreported": 0
+        }
+      },
+      "session_requests": 66,
+      "session_usage": {
+        "cached": 2368,
+        "characters": 2774,
+        "input": 5782,
+        "output": 2154,
+        "reasoning": 301,
+        "seconds": 31.0
+      }
+    },
+    "assessment_preparation": {
+      "cache_hits": 0,
+      "generation_ms": 649,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "requests": 2,
+      "validation_failures": 0
+    },
+    "board_samples": 5789,
+    "class_id": "9313d4de52cff51a7a0b76dcc7a3a200",
+    "class_preparation_seconds": 1.469,
+    "current_event": "",
+    "early_submit_seconds": 1199.529,
+    "elapsed_seconds": 1005.548,
+    "events": {
+      "board": 1,
+      "pop_quiz": 1,
+      "practice": 1,
+      "teacher": 1
+    },
+    "first_audio_seconds": 1.09,
+    "first_taught_fact_seconds": 40.966,
+    "frames_per_second": {
+      "median": 11.0,
+      "minimum": 1.0,
+      "samples": 862,
+      "scope": "One-second FPS samples while teaching or assessing; full native scene"
+    },
+    "guest_score": 16.6666666666667,
+    "host_score": 83.3333333333333,
+    "initial_assessment_seconds": 1199.708,
+    "interruptions_verified": true,
+    "live_ai": false,
+    "npc_submissions": 2,
+    "official_progression": true,
+    "pauses": 2,
+    "persisted": true,
+    "phase": "assignment",
+    "presentation_methods": {
+      "minisegment_types": 10,
+      "physical_board": true,
+      "static_slide": true
+    },
+    "public_samples": 0,
+    "public_snapshot_bytes": {
+      "maximum": 31760,
+      "median": 27736,
+      "samples": 862,
+      "scope": "Serialized current classroom projection"
+    },
+    "questions": 6,
+    "required_facts": 27,
+    "resumes": 1,
+    "retry_count": 0,
+    "runtime": {
+      "audio_presentations": 31.0,
+      "content_latency_ms": 1141.0,
+      "content_requests": 31.0,
+      "curriculum_latency_ms": 181.0,
+      "curriculum_requests": 1.0,
+      "delivered_actions": 31.0,
+      "max_transition_gap_ms": 68973.0,
+      "narration_review_latency_ms": 175.0,
+      "narration_review_requests": 1.0,
+      "prefetch_requests": 7.0,
+      "prefetch_review_requests": 7.0,
+      "prefetch_variants": 14.0,
+      "transition_gap_ms": 240681.0
+    },
+    "segments": 17,
+    "slide_samples": 10,
+    "speech_cancelled": 0,
+    "speech_finished": 39,
+    "speech_started": 40,
+    "synthetic_audio": true,
+    "teacher": "mr_stone",
+    "waiting_for": "NPC classmates submit their actual work",
+    "wire_bytes": {
+      "received": 5058891,
+      "scope": "Complete ENet peer process, including avatar and classroom traffic",
+      "sent": 511033963
+    }
+  },
+  "guest": {
+    "action_types": {},
+    "board_samples": 6153,
+    "current_event": "",
+    "early_submit_seconds": 0.0,
+    "elapsed_seconds": 974.333,
+    "events": {},
+    "first_audio_seconds": 0.693,
+    "frames_per_second": {
+      "median": 9.0,
+      "minimum": 1.0,
+      "samples": 867,
+      "scope": "One-second FPS samples while teaching or assessing; full native scene"
+    },
+    "live_ai": false,
+    "pauses": 1,
+    "phase": "assignment",
+    "public_samples": 6379,
+    "public_snapshot_bytes": {
+      "maximum": 31760,
+      "median": 27736,
+      "samples": 867,
+      "scope": "Serialized current classroom projection"
+    },
+    "resumes": 1,
+    "retry_count": 0,
+    "score": 16.6666666666667,
+    "slide_samples": 23,
+    "speech_cancelled": 0,
+    "speech_finished": 38,
+    "speech_started": 40,
+    "synthetic_audio": true,
+    "waiting_for": "guest sees class completion",
+    "wire_bytes": {
+      "received": 490143295,
+      "scope": "Complete ENet peer process, including avatar and classroom traffic",
+      "sent": 5061123
+    }
+  },
+  "caveats": [
+    "Guest early_submit_seconds=0 is a known harness telemetry error: it read host-only room state. Host initial/early timing and successful submissions were asserted; subsequent harness reads the replicated guest timer.",
+    "The phase/waiting_for metric fields retain the last sampled assignment/wait; PASS is emitted only after actual class closure and official persistence assertions. Subsequent harness adds an explicit completed flag.",
+    "Provider token/cost values and one-second audio are fixtures. Full-process network traffic includes the existing campus chair broadcaster, avatar state and other systems.",
+    "Late presentation corrections receive separate native validation and final-code recovery runs."
+  ]
+}

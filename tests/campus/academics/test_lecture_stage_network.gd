@@ -195,6 +195,7 @@ func run() -> void:
 		fail("The client did not display assessment preparation.")
 		return
 	if not await verify_compact_documents(host,guest,activity):return
+	if not await verify_presentation_clocks(host,guest,activity):return
 	if not verify_break(host,activity):
 		fail("Stanley’s break did not pause and resume the lecture exactly once.")
 		return
@@ -271,6 +272,87 @@ func verify_compact_documents(host: GameFixture,guest: GameFixture,prior_activit
 	host_board.queue_free();guest_board.queue_free()
 	if saved_bytes<=4000:fail("The representative compact board snapshots did not reduce payload size.");return false
 	print("COMPACT_BOARD_PEERS PASS documents=6 saved_serialized_bytes=",saved_bytes," rendered_pixels=",DisplayServer.get_name()!="headless")
+	return true
+
+func verify_presentation_clocks(host: GameFixture,guest: GameFixture,prior_activity: Dictionary) -> bool:
+	var guest_board:=TeachingBoard.new();guest.add_child(guest_board);guest_board.set_room_active(true)
+	var old_activity: Dictionary=host.school.activity
+	var old_classes: Dictionary=host.classes.classes
+	var cases:=0
+	for formal in [false,true]:
+		for progressive in [false,true]:
+			var state:=prior_activity.duplicate(true)
+			state.lecture_segment=0;state.erase("assessment_status");state.erase("lecture_focus_slide");state.erase("lecture_board_note")
+			if formal:host.school.activity=state;host.classes.classes={}
+			else:host.classes.classes={ROOM:state}
+			var text:="First identify the stated voltage and resistance. "+"Keep volts and ohms consistent while substituting the known quantities. ".repeat(6)+"Final calculation: I = 12 / 6 = 2 A."
+			var slide:=BoardState.slide_for({"title":"Calculate current"},{"id":"clock-"+str(formal)+"-"+str(progressive),"type":"static_slide","fact":text,"slide_template":"worked_example" if progressive else "concept_intro"})
+			slide.segment=0
+			slide.finish_at=Time.get_unix_time_from_system()+float(slide.duration)-float(slide.page_seconds[0])-.8
+			state.lecture_presentation_slide=slide
+			if formal:host.school.broadcast()
+			else:host.classes._publish()
+			if not await until(func():
+				var released: Dictionary=guest.school.teaching_stage() if formal else guest.classes.public_classes.get(ROOM,{}).get("stage",{})
+				return released.get("presentation_slide",{}).get("id","")==slide.id
+			):fail("A timed presentation did not reach the peer.");return false
+			var stage: Dictionary=guest.school.teaching_stage() if formal else guest.classes.public_classes[ROOM].stage
+			var received: Dictionary=stage.presentation_slide
+			if not received.has("clock_at") or not received.has("_received_at") or received.pages!=slide.pages or received.text!=text:
+				fail("The presentation projection lost clock alignment or trusted pages.");return false
+			# Creating the display after the first page tests real RPC late joining;
+			# the guest must not start its own page-zero clock.
+			guest_board.show_content("ETY155","lesson","Current",stage,"Teaching")
+			if guest_board.slide_page!=1:
+				fail("The peer started an already-running presentation from page one.");return false
+			var now:=Time.get_unix_time_from_system()
+			if not BoardState.set_pause(state,"question",true,now):fail("Presentation pause was rejected.");return false
+			BoardState.set_pause(state,"unattended",true,now)
+			if formal:host.school.broadcast()
+			else:host.classes._publish()
+			if not await until(func():
+				var released: Dictionary=guest.school.teaching_stage() if formal else guest.classes.public_classes[ROOM].stage
+				return released.get("presentation_slide",{}).has("paused_at")
+			):fail("The same presentation id did not deliver its pause.");return false
+			stage=guest.school.teaching_stage() if formal else guest.classes.public_classes[ROOM].stage
+			received=stage.presentation_slide
+			guest_board.show_presentation_slide(received)
+			var frozen:=BoardState.slide_progress(received,Time.get_unix_time_from_system())
+			await create_timer(.08).timeout
+			if BoardState.slide_progress(received,Time.get_unix_time_from_system()+120.)!=frozen or (is_instance_valid(guest_board.slide_tween) and guest_board.slide_tween.is_running()):
+				fail("A received question pause continued exposing presentation text.");return false
+			BoardState.set_pause(state,"question",false,Time.get_unix_time_from_system())
+			if not slide.has("paused_at"):fail("The second interruption was cleared early.");return false
+			BoardState.set_pause(state,"unattended",false,Time.get_unix_time_from_system())
+			if formal:host.school.broadcast()
+			else:host.classes._publish()
+			if not await until(func():
+				var released: Dictionary=guest.school.teaching_stage() if formal else guest.classes.public_classes[ROOM].stage
+				return not released.get("presentation_slide",{}).has("paused_at")
+			):fail("The presentation did not resume on the peer.");return false
+			stage=guest.school.teaching_stage() if formal else guest.classes.public_classes[ROOM].stage
+			received=stage.presentation_slide;guest_board.show_presentation_slide(received)
+			if guest_board.slide_page!=1 or not is_equal_approx(float(received.finish_at),float(slide.finish_at)):
+				fail("The presentation resumed on another page or clock.");return false
+			# Only the test controls the clock to reach the last page without a
+			# wall-clock reading wait. Production advances it from host timing.
+			slide.finish_at=Time.get_unix_time_from_system()-1.
+			if formal:host.school.broadcast()
+			else:host.classes._publish()
+			if not await until(func():
+				var released: Dictionary=guest.school.teaching_stage() if formal else guest.classes.public_classes[ROOM].stage
+				return float(released.get("presentation_slide",{}).get("finish_at",INF))==float(slide.finish_at)
+			):fail("The final presentation clock did not reach the peer.");return false
+			stage=guest.school.teaching_stage() if formal else guest.classes.public_classes[ROOM].stage
+			guest_board.show_presentation_slide(stage.presentation_slide)
+			if guest_board.slide_page!=slide.pages.size()-1 or not str(slide.pages[-1]).ends_with("I = 12 / 6 = 2 A."):
+				fail("The peer omitted the final calculation page.");return false
+			if progressive and guest_board.slide_reveal_text.visible_characters!=guest_board.slide_reveal_text.text.length():
+				fail("The peer completed before showing the whole final calculation.");return false
+			cases+=1
+	host.school.activity=old_activity;host.classes.classes=old_classes
+	guest_board.queue_free()
+	print("PRESENTATION_CLOCK_PEERS PASS cases=",cases," adapters=formal,room modes=static,progressive late_join=true nested_pause=true final_calculation=true")
 	return true
 
 func verify_joined_stroke(guest: GameFixture,stage: Dictionary,host_stroke: Dictionary) -> bool:

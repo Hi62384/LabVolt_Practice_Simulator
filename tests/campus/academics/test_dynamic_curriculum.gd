@@ -19,6 +19,7 @@ func run() -> void:
 	var source_variants:=0
 	var first_source: Dictionary={}
 	var begin:=Time.get_ticks_usec()
+	test_offline_build(provider)
 	for course: Dictionary in provider.catalog():
 		var code:=str(course.id)
 		for week: Dictionary in provider.weeks(code,"lecture"):
@@ -69,6 +70,30 @@ func run() -> void:
 	print("DYNAMIC_CURRICULUM_METRICS ",JSON.stringify({"courses":provider.catalog().size(),"weeks":tested,"facts":fact_total,"different_structures":source_variants,"caller_ms":float(Time.get_ticks_usec()-begin)/1000.,"live_ai":false}))
 	if failures.is_empty():print("DYNAMIC_CURRICULUM PASS");quit(0)
 	else:print("DYNAMIC_CURRICULUM FAIL ",failures.size());quit(1)
+
+func test_offline_build(provider: RefCounted) -> void:
+	# Both real class starters pass ordinary_lecture to build independently of
+	# the AI setting, even when the host supplied an old explicit duration.
+	for course: Dictionary in provider.catalog():
+		var project: Dictionary=provider.generate(str(course.id),1,"lecture",2,147)
+		var ordinary:=preload("res://scripts/campus/academics/authored_assessment.gd").ordinary_lecture(project)
+		check(ordinary,"Ordinary first-week fixture was classified as an exam")
+		var original: Dictionary=provider.lesson_for_assignment(project,17)
+		var built:=Plan.build(original,{},147,ordinary)
+		var state:={"kind":"lecture","ordinary_lecture":ordinary,"ai_teaching":false,"teaching_seconds":17.0}
+		check(Plan.coverage_driven(state,built),"Real offline build missed coverage mode: "+str(course.id))
+		check(built.get("curriculum_provenance","")=="trusted_local","Offline build claimed generated provenance")
+		check(float(built.get("duration_seconds",-1))==0.0 and float(built.get("duration",-1))==0.0,"Explicit legacy duration survived an ordinary lecture build")
+		check(not Plan.advance_coverage(state,built),"An offline lecture advanced without teaching its required facts")
+	# Separately configured native exam, extra and lab policies still use their
+	# existing timed presentation builder; they are not ordinary lectures.
+	for policy: Dictionary in [{"kind":"lecture","is_exam":true},{"kind":"lecture","official_curriculum_id":"midterm"},{"kind":"lab"}]:
+		var project: Dictionary=provider.generate("ETY155",1,str(policy.kind),2,147)
+		project.merge(policy,true)
+		var ordinary:=preload("res://scripts/campus/academics/authored_assessment.gd").ordinary_lecture(project)
+		var built:=Plan.build(provider.lesson_for_assignment(project,17),{},147,ordinary)
+		check(not ordinary and not Plan.coverage_driven({"kind":policy.kind,"ordinary_lecture":ordinary,"ai_teaching":false},built),"Exam, extra or laboratory entered ordinary lecture coverage mode")
+		check(not built.get("dynamic_curriculum",false) and float(built.get("duration_seconds",0))>0.,"Native exam/lab duration policy was removed")
 
 func test_coverage(presentation: Dictionary) -> void:
 	check(not Plan.coverage_driven({"kind":"lecture","ai_teaching":true,"ordinary_lecture":false},presentation),"Official exam/extra slot acquired ordinary lecture coverage rules")

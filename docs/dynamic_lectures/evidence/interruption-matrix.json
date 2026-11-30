@@ -1,0 +1,168 @@
+{
+	"actions": [
+		{
+			"action": "explain",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": true,
+			"route": "formal",
+			"two_question_hold": true
+		},
+		{
+			"action": "write_board",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": true,
+			"route": "formal",
+			"two_question_hold": true
+		},
+		{
+			"action": "draw_board",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": true,
+			"route": "formal",
+			"two_question_hold": true
+		},
+		{
+			"action": "erase_board",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": false,
+			"route": "formal",
+			"two_question_hold": true
+		},
+		{
+			"action": "check",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": false,
+			"route": "formal",
+			"two_question_hold": true
+		},
+		{
+			"action": "directed_question",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": false,
+			"route": "formal",
+			"two_question_hold": true
+		},
+		{
+			"action": "work_example",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": true,
+			"route": "formal",
+			"two_question_hold": true
+		},
+		{
+			"action": "static_slide",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": true,
+			"route": "formal",
+			"two_question_hold": true
+		},
+		{
+			"action": "explain",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": true,
+			"route": "room",
+			"two_question_hold": true
+		},
+		{
+			"action": "write_board",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": true,
+			"route": "room",
+			"two_question_hold": true
+		},
+		{
+			"action": "draw_board",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": true,
+			"route": "room",
+			"two_question_hold": true
+		},
+		{
+			"action": "erase_board",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": false,
+			"route": "room",
+			"two_question_hold": true
+		},
+		{
+			"action": "check",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": false,
+			"route": "room",
+			"two_question_hold": true
+		},
+		{
+			"action": "directed_question",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": false,
+			"route": "room",
+			"two_question_hold": true
+		},
+		{
+			"action": "work_example",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": true,
+			"route": "room",
+			"two_question_hold": true
+		},
+		{
+			"action": "static_slide",
+			"board_and_slide_preserved": true,
+			"completion_once": true,
+			"next_fact_untaught": true,
+			"pending_speech_preserved": true,
+			"required_fact_credited": true,
+			"route": "room",
+			"two_question_hold": true
+		}
+	],
+	"checks": 324,
+	"passed": true,
+	"provider": "No provider; controlled speech completion and two question reservations",
+	"scope": "Production faculty/speech/coverage action fixtures; not native full-game or hardware audio"
+}

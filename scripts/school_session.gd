@@ -1656,6 +1656,7 @@ func _public_presentation() -> Dictionary:
 	if phase=="lesson":
 		var stage:=teaching_stage().duplicate(true)
 		if stage.has("board_note"):stage.board_note=preload("res://scripts/campus/academics/lesson_board_state.gd").project_note(stage.board_note,Time.get_unix_time_from_system())
+		if stage.has("presentation_slide"):stage.presentation_slide=preload("res://scripts/campus/academics/lesson_board_state.gd").project_slide(stage.presentation_slide,Time.get_unix_time_from_system())
 		safe.stages=[stage]
 	return safe
 func _public_project(assignment: Dictionary,marked: bool=false) -> Dictionary:
@@ -1738,6 +1739,7 @@ func _snapshot(data: Dictionary) -> void:
 	presentation=data.get("presentation",{})
 	for stage: Dictionary in presentation.get("stages",[]):
 		if stage.has("board_note"):stage.board_note=preload("res://scripts/campus/academics/lesson_board_state.gd").receive_note(stage.board_note,Time.get_unix_time_from_system())
+		if stage.has("presentation_slide"):stage.presentation_slide=preload("res://scripts/campus/academics/lesson_board_state.gd").receive_slide(stage.presentation_slide,Time.get_unix_time_from_system())
 	assessment_id=data.get("assessment_id","")
 	assessment_deadline=float(data.get("deadline",0))
 	suspended=bool(data.get("suspended",false))

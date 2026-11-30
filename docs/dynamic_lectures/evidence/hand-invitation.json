@@ -1,0 +1,8 @@
+{
+  "checks": 34,
+  "routes": 2,
+  "live_ai": false,
+  "actual_main": false,
+  "invitation_callback_fixture": true,
+  "passed": true
+}

@@ -9,6 +9,8 @@ const MAX_INPUT_CHARS := 4000
 const MAX_CHARACTER_INPUT_CHARS := 24000
 const MAX_CHARACTER_INSTRUCTION_CHARS := 20000
 const MAX_RESPONSE_BYTES := 262144
+const MAX_TEXT_RESPONSE_CHARS := 16000
+const LECTURE_RESPONSE_CHARS := {"curriculum":48000,"assessment":32000}
 const MAX_IMAGE_RESPONSE_BYTES := 8 * 1024 * 1024
 const TRANSCRIPTION_MODEL := "gpt-transcribe"
 const SPEECH_MODEL := "gpt-realtime-2.1-mini"
@@ -268,6 +270,12 @@ func respond_lecture_content(prompt: String,timeout: float=45.0,output_limit: in
 		return {"ok":false,"error":"Unsupported lecture request purpose."}
 	var draft:={"origin":"background" if purpose in ["teaching_prefetch","prefetch_review","event_questions","event_review"] else "teaching","subsystem":"lectures","request_purpose":purpose,"_valid":guard}
 	return await _request_text(prompt,model,clampi(output_limit,800,10000),reasoning_effort,true,draft,clampf(timeout,5.0,90.0))
+
+static func _text_response_limit(draft: Dictionary) -> int:
+	# Only host-owned lecture metadata selects a larger structured JSON budget.
+	# Keep character dialogue and small review decisions at their existing cap.
+	if draft.get("subsystem","")=="lectures":return int(LECTURE_RESPONSE_CHARS.get(str(draft.get("request_purpose","")),MAX_TEXT_RESPONSE_CHARS))
+	return MAX_TEXT_RESPONSE_CHARS
 
 func plan_visual(prompt: String) -> Dictionary:
 	if prompt.strip_edges().is_empty() or prompt.length()>MAX_INPUT_CHARS:
@@ -872,7 +880,7 @@ func _call(method: HTTPClient.Method,path: String,payload: Dictionary,needs_enab
 		raw=await _http_exchange(base+path,headers,method,JSON.stringify(payload).to_utf8_buffer() if method==HTTPClient.METHOD_POST else PackedByteArray(),timeout,limit,id,guard if guard is Callable else Callable())
 	_release_lane(lane)
 	draft.transport_timing=raw.get("timing",{})
-	var response: Dictionary=raw if not raw.ok else _read_response(HTTPRequest.RESULT_SUCCESS,int(raw.code),raw.body,path,request_model)
+	var response: Dictionary=raw if not raw.ok else _read_response(HTTPRequest.RESULT_SUCCESS,int(raw.code),raw.body,path,request_model,_text_response_limit(draft))
 	response.request_id=id
 	response.timing=raw.get("timing",{}).duplicate()
 	response.timing.queue_ms=draft.queue_ms
@@ -913,7 +921,7 @@ func _call(method: HTTPClient.Method,path: String,payload: Dictionary,needs_enab
 	_cancelled_requests.erase(id)
 	return response
 
-func _read_response(result: int,code: int,body: PackedByteArray,path: String,request_model: String) -> Dictionary:
+func _read_response(result: int,code: int,body: PackedByteArray,path: String,request_model: String,text_limit: int=MAX_TEXT_RESPONSE_CHARS) -> Dictionary:
 	if result!=HTTPRequest.RESULT_SUCCESS:return {"ok":false,"error":"OpenAI could not be reached or timed out."}
 	if code==401:return {"ok":false,"error":"OpenAI rejected the API key."}
 	if code==403:return {"ok":false,"error":"This API key cannot access the selected model."}
@@ -950,7 +958,7 @@ func _read_response(result: int,code: int,body: PackedByteArray,path: String,req
 		return {"ok":true,"models":ids}
 	if path.begins_with("/models/"):
 		return {"ok":true,"message":"Connected to OpenAI. Model is available."} if str(parsed.get("id",""))==request_model else {"ok":false,"error":"OpenAI did not confirm the selected model."}
-	var response:=_decode_body(path,parsed)
+	var response:=_decode_body(path,parsed,text_limit)
 	response._api_metadata={"usage":parsed.get("usage",{}),"model":parsed.get("model",""),"service_tier":parsed.get("service_tier",""),"reasoning":parsed.get("reasoning",{})}
 	return response
 
@@ -971,7 +979,7 @@ static func _finish_streamed_wav(wav: PackedByteArray) -> PackedByteArray:
 	wav.encode_u32(4,wav.size()-8)
 	return wav
 
-func _decode_body(path: String, parsed: Dictionary) -> Dictionary:
+func _decode_body(path: String, parsed: Dictionary,text_limit: int=MAX_TEXT_RESPONSE_CHARS) -> Dictionary:
 	if path=="/audio/voices":
 		var voice_id:=str(parsed.get("id",""))
 		if parsed.get("object")!="audio.voice" or parsed.get("type")!="prompt" or not voice_id.begins_with("voice_") or not Models.valid_id(voice_id):
@@ -1013,7 +1021,7 @@ func _decode_body(path: String, parsed: Dictionary) -> Dictionary:
 			if clip==null or clip.data.is_empty() or clip.get_length()>120.:return {"ok":false,"error":"The audio completion returned invalid or oversized audio."}
 			if clip.data.count(0)==clip.data.size():return {"ok":false,"error":"The audio completion returned silent audio.","code":"silent_audio","retryable":false}
 			return {"ok":true,"stream":clip,"transcript":str(audio.get("transcript",""))}
-		return _text_result(str(message.get("content","")))
+		return _text_result(str(message.get("content","")),text_limit)
 	var parts: Array[String]=[]
 	for item in parsed.get("output",[]):
 		if not item is Dictionary or item.get("type","")!="message":continue
@@ -1024,11 +1032,11 @@ func _decode_body(path: String, parsed: Dictionary) -> Dictionary:
 		if incomplete is Dictionary and incomplete.get("reason","")=="max_output_tokens":
 			return {"ok":false,"error":"The response reached the output token limit. Raise the limit or lower thinking effort.","code":"output_token_limit","partial_text":"\n".join(parts).left(16000)}
 		return {"ok":false,"error":"OpenAI did not complete the response.","code":"incomplete_response"}
-	return _text_result("\n".join(parts))
+	return _text_result("\n".join(parts),text_limit)
 
-func _text_result(value: String) -> Dictionary:
+func _text_result(value: String,text_limit: int=MAX_TEXT_RESPONSE_CHARS) -> Dictionary:
 	var answer:=value.strip_edges()
-	if answer.length()>16000:return {"ok":false,"error":"The response exceeds the bounded text budget. No partial response was accepted."}
+	if answer.length()>clampi(text_limit,MAX_TEXT_RESPONSE_CHARS,48000):return {"ok":false,"error":"The response exceeds the bounded text budget. No partial response was accepted."}
 	return {"ok":true,"text":answer} if not answer.is_empty() else {"ok":false,"error":"OpenAI returned no text."}
 
 func _mode_allowed(choice: String, mode: String) -> bool:

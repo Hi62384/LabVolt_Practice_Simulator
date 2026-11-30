@@ -1019,7 +1019,7 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   if answering:_publish_lecture_display(room,state)
   return false
  if state.get("ai_waiting",false) or state.get("npc_voice_question",false):return false
- if Time.get_unix_time_from_system()<float(state.get("lecture_board_note",{}).get("finish_at",0.)):return false
+ if LessonBoardState.visual_pending(state,Time.get_unix_time_from_system()):return false
  var panel: Node=game.lecture_classes.classroom_events
  if is_instance_valid(panel) and is_instance_valid(panel.service) and panel.service.rooms.has(room):return false
  if is_instance_valid(speech_player) and (speech_player.active.has(room) or speech_player.presentations.has(room) or speech_player.queued.has(room) or speech_player.awaiting.has(room) or speech_player.has_suspended(room)):return false
@@ -1083,18 +1083,22 @@ func _lecture_host_state(room: String) -> Dictionary:
 
 func _lecture_participants(room: String,state: Dictionary) -> Array[Dictionary]:
  var people: Array[Dictionary]=[]
+ var seen: Dictionary={}
  var members: Dictionary=game.school.class_students if is_same(state,game.school.activity) else state.get("students",{})
  for peer in game.session.roster:
   var identity:=str(game.school.identities.get(peer,""))
-  if identity.is_empty() or not members.has(identity) or members[identity].get("done",false) or not game.lecture_classes._inside(int(peer),room):continue
+  if identity.is_empty() or seen.has(identity) or not members.has(identity) or members[identity].get("done",false) or not game.lecture_classes._inside(int(peer),room):continue
   var entry: Variant=game.session.roster[peer]
   var display:=str(entry.get("name","Student") if entry is Dictionary else entry)
   people.append({"identity":identity,"id":identity,"peer":int(peer),"name":display,"npc":false})
+  seen[identity]=true
  var classroom: Dictionary=game.lecture_classes.activity_for_room(room)
  for member: Dictionary in classroom.get("classmates",{}).values():
-  if not member.get("seated",false) or member.get("profile",{}).is_empty():continue
+  if not member.get("seated",false) or member.get("removed_from_class",false) or member.get("leaving_class",false) or member.get("profile",{}).is_empty():continue
   var actor:=str(member.profile.get("id",""))
-  if not actor.is_empty():people.append({"identity":actor,"id":actor,"name":str(member.profile.get("name",member.get("name","Student"))),"npc":true})
+  if not actor.is_empty() and not seen.has(actor):
+   people.append({"identity":actor,"id":actor,"name":str(member.profile.get("name",member.get("name","Student"))),"npc":true})
+   seen[actor]=true
  return people
 
 func _select_lecture_student(room: String,state: Dictionary) -> Dictionary:
@@ -1108,10 +1112,62 @@ func _select_lecture_student(room: String,state: Dictionary) -> Dictionary:
  if state.has("_lecture_student_rng"):rng.state=int(state._lecture_student_rng)
  elif state.has("_lecture_rng_seed"):rng.seed=int(state._lecture_rng_seed)^room.hash()
  else:rng.randomize()
- var selected: Dictionary=candidates[rng.randi_range(0,candidates.size()-1)]
+ var classroom: Dictionary=game.lecture_classes.activity_for_room(room)
+ var teacher:=Characters.teacher(str(state.get("teacher",classroom.get("teacher",""))))
+ var weights: Array[float]=[]
+ var total:=0.
+ for person: Dictionary in candidates:
+  var weight:=_lecture_student_weight(person,state,classroom,teacher,people.size())
+  weights.append(weight);total+=weight
+ var roll:=rng.randf()*total
+ var selected: Dictionary=candidates.back()
+ for index in candidates.size():
+  roll-=weights[index]
+  if roll<=0.:selected=candidates[index];break
  state._lecture_student_rng=rng.state
  called.append(str(selected.id))
+ var history: Dictionary=state.get_or_add("_lecture_student_history",{})
+ var turn:=int(state.get("_lecture_student_turn",0))+1
+ var record: Dictionary=history.get_or_add(str(selected.id),{"calls":0,"last":0})
+ record.calls=mini(100000,int(record.calls)+1);record.last=turn
+ state._lecture_student_turn=turn
+ while history.size()>128:history.erase(history.keys()[0])
  return selected
+
+func _lecture_student_weight(person: Dictionary,state: Dictionary,classroom: Dictionary,teacher: Dictionary,present_count: int) -> float:
+ # Local attention only: existing no-repeat rounds protect every participant's
+ # opportunity, and neither personality nor these weights change marks/ability.
+ var identity:=str(person.id)
+ var traits: Dictionary=teacher.get("traits",{})
+ var patience:=clampf(float(traits.get("patience",.5)),0.,1.)
+ var strictness:=clampf(float(traits.get("strictness",teacher.get("strictness",.5))),0.,1.)
+ var sociability:=clampf(float(traits.get("sociability",.5)),0.,1.)
+ var effort:=clampf(float(traits.get("teaching_effort",.5)),0.,1.)
+ var record: Dictionary=state.get("_lecture_student_history",{}).get(identity,{})
+ var weight:=1.+(.5+strictness)/(1.+maxi(0,int(record.get("calls",0))))
+ if int(record.get("last",0))>0:
+  weight*=1.+.5*clampf(float(int(state.get("_lecture_student_turn",0))-int(record.last))/maxi(1,present_count),0.,1.)
+ var class_id:=str(classroom.get("id",state.get("id","")))
+ var feedback:=_lecture_feedback_context(state,{"index":int(state.get("lecture_segment",0))},class_id)
+ var understanding: Dictionary=feedback.get("understanding",{})
+ if understanding.has(identity):weight*=.75
+ var volunteer: bool=identity in classroom.get("hands",[]) or str(classroom.get("hand_identity",""))==identity
+ var needs_help:=str(understanding.get(identity,""))=="clarify"
+ var course:=str(state.get("course_id",state.get("course",classroom.get("course",""))))
+ var patterns: Dictionary=brain.academic_patterns(identity,str(teacher.get("id","")))
+ needs_help=needs_help or str(patterns.get("courses",{}).get(course,{}).get("trend",""))=="struggling"
+ if person.get("npc",false):
+  for member: Dictionary in classroom.get("classmates",{}).values():
+   if str(member.get("profile",{}).get("id",""))!=identity:continue
+   volunteer=volunteer or member.get("action","") in ["raising hand","asking for help"]
+   needs_help=needs_help or member.get("action","")=="asking for help"
+   var students: Node=game.lecture_classes.classroom_students
+   if is_instance_valid(students):
+    needs_help=needs_help or students.proficiency(identity,course,float(member.profile.get("knowledge",.5)))<.45
+   break
+ if volunteer:weight*=1.5+1.5*patience+.75*sociability
+ if needs_help:weight*=1.25+1.5*patience+.75*effort
+ return clampf(weight,.25,12.)
 
 func _answer_directed_lecture_question(room: String,state: Dictionary,selected: Dictionary,prompt: String) -> void:
  var classroom: Dictionary=game.lecture_classes.activity_for_room(room)
@@ -1206,7 +1262,7 @@ func _sync_board_interruptions() -> void:
   var state: Dictionary=game.lecture_classes.classes.get(room,{})
   if state.is_empty() and game.school.phase=="lesson" and str(game.school.activity.get("room",{}).get("id",""))==room:
    state=game.school.activity
-  if state.is_empty() or not state.has("lecture_board_note"):continue
+  if state.is_empty() or (not state.has("lecture_board_note") and not state.has("lecture_presentation_slide")):continue
   if LessonBoardState.set_pause(state,"question",lesson_question_active(room),Time.get_unix_time_from_system()):
    _publish_lecture_display(room,state)
 
@@ -1489,10 +1545,11 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
    LectureContentCache.remember(cache_key,{"text":line,"validated":true})
  # A registered teaching style keeps its identity in history and caches, while
  # the shared presentation implementations receive their supported operation.
- var presentation_action:=action.duplicate(true)
- presentation_action.type=executor
+ var presentation_action:=LessonBoardState.presentation_action(action,bool(board.get("has_board",true)))
+ var visual_executor:=str(presentation_action.get("type",executor))
  var writing_point:=Vector3.INF
- if not lesson_question_active(room) and executor in ["write_board","draw_board","erase_board"]:
+ if visual_executor in ["write_board","draw_board","erase_board"] and state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
+ if not lesson_question_active(room) and visual_executor in ["write_board","draw_board","erase_board"]:
   writing_point=await _write_lesson_note(room,id,key,state,int(board.get("index",0)),presentation_action,formal)
  var board_attempts:=1
  while true:
@@ -1503,11 +1560,16 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   if lesson_question_active(room):
    await get_tree().create_timer(.15).timeout
    continue
-  if not writing_point.is_finite() and executor in ["write_board","draw_board","erase_board"] and board_attempts<2:
+  if not writing_point.is_finite() and visual_executor in ["write_board","draw_board","erase_board"] and board_attempts<2:
    board_attempts+=1
    writing_point=await _write_lesson_note(room,id,key,state,int(board.get("index",0)),presentation_action,formal)
    continue
   break
+ # If the physical approach cannot safely reach the board, the same selected
+ # worked example still reveals its complete calculation on a timed slide.
+ if executor=="work_example" and not writing_point.is_finite():
+  presentation_action=LessonBoardState.presentation_action(action,false)
+  visual_executor=str(presentation_action.type)
  if executor=="physical_demo":
   var events: Node=game.lecture_classes.classroom_events
   var demo_activity: Dictionary=game.school.classroom_event_activity(room) if formal else state
@@ -1518,7 +1580,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   if not bool(animation_guard.call()) or not presented:
    _release_lesson_wait(room,state,key,true)
    return
- if executor=="static_slide":
+ if visual_executor=="static_slide":
   var slide:=LessonBoardState.slide_for(board,presentation_action)
   slide.id=key
   slide.segment=int(board.get("index",0))

@@ -3,12 +3,15 @@
 ## Acceptance status
 
 This is a working verification ledger for the implementation based on
-`7f2113be9978c8041daefb2bd4f4773446741e06`. Full native two-peer class completion,
-failure recovery, and the last menu rerun are still in progress. Passing unit
+`7f2113be9978c8041daefb2bd4f4773446741e06`. The native room-started two-peer class
+has completed successfully, as has the formal two-peer class. Failure recovery,
+final native presentation/lap checks and the last menu rerun remain in progress. Passing unit
 tests or a successful development checkpoint do not close those gates.
 
 The complete requirements are in [SPECIFICATION.md](SPECIFICATION.md); the
 section-by-section audit is in [REQUIREMENTS.md](REQUIREMENTS.md).
+Individual action/interruption and event evidence is mapped in
+[ACTION_EVIDENCE.md](ACTION_EVIDENCE.md).
 
 ## What changed
 
@@ -63,6 +66,19 @@ objects and erase selected objects or regions. Drawing progress uses the
 authoritative clock, including pause offsets. Static presentations have focused
 layouts, reusable diagrams and overflow pages.
 
+Worked examples now choose complete physical writing when their calculation fits
+the board, or progressive pages for longer/unsupported notation. A failed safe
+approach also falls back to complete progressive pages. The original selected
+action remains a worked example. Host visual clocks survive interruptions and
+late joining; coverage waits for the final page and the narration. Page timing
+is not aligned to individual synthesized words.
+
+Directed-question selection is local and weighted by volunteers, recent calls,
+clarification requests, relevant observed difficulty, existing NPC proficiency
+and teacher traits. Positive bounded weights and the no-repeat cycle preserve
+opportunities for all eligible students. This changes attention, not academic
+correctness or NPC knowledge.
+
 ### Events and assessments
 
 Events run at completed segment boundaries, with teacher preferences,
@@ -72,8 +88,10 @@ rapid-fire questions, trivia, board problems, group assignments, peer tutoring,
 product challenges, demonstrations, practical challenges, prediction contests,
 mistake spotting, beat-the-teacher problems, mystery circuits, duels, passing a
 solution, team races, memory challenges, discussions, student presentations,
-short breaks and ten classroom laps. Quiz content is generated and reviewed
-against taught facts; scoring and routine participation are local.
+short breaks and ten classroom laps. Quiz content is prefetched and reviewed
+against the planned trusted curriculum. A question becomes available only after
+every cited fact has actually been delivered; scoring and routine participation
+are local.
 
 Numerical demonstrations require the delivered formulas and topology rules,
 including trusted earlier-week prerequisites. A keyword alone cannot unlock
@@ -99,12 +117,13 @@ verification; fixture reviews only test the integration contract.
 Paper distribution is idempotent and does not start the ordinary 1,200-second
 timer until usable papers are available. Reconnect preserves work and deadline.
 Class completion waits for submitted human explanations to be graded. Three
-failed authored grading attempts pause retries while retaining durable work;
-only the host receives the Retry grading control. Existing grade identity,
+failed authored grading attempts pause retries. Official submitted work remains
+durably saved; practice/replay work stays queued for the active session.
+Only the host receives the Retry grading control. Existing grade identity,
 retake and replay policies remain authoritative.
 
-Client paper copies omit private keys, rubrics, numeric tasks and source
-evidence. Early feedback withholds expected answers and complete solutions
+Authored client paper copies omit answer keys, private rubrics, numerical
+solution tasks and private source identifiers. Early feedback withholds expected answers and complete solutions
 while the class is still taking the assessment. Filtering also applies to grade
 RPCs and reconnect records, not only the visible paper widget.
 
@@ -128,6 +147,11 @@ count and size. Prefetch prepares interchangeable candidates, not an ordered
 lecture script. Required content and active student conversations have priority
 over optional background generation. Requests have bounded contexts, timeouts,
 retries, cancellation guards and stale-response rejection.
+Structured curriculum replies allow up to 48,000 characters and authored
+assessment replies up to 32,000, matching their validators; ordinary conversation
+and review replies retain 16,000. The previous general limit rejected five valid
+current course-week curricula. HTTP/SSE and both decoder paths now accept all 50
+while rejecting oversized, malformed and incomplete responses.
 
 ## Established verification
 
@@ -139,15 +163,23 @@ retries, cancellation guards and stale-response rejection.
 | Authored assessment correctness | PASS, 441 checks | 51 numerical cases across 45 operations; 39 direct existing-engine comparisons |
 | Complete authored question-set sweep | PASS, 684 checks | 50 source contexts, 279 operation examples, 12 diagram contexts |
 | Actual-Main math lifecycle | PASS, 695 checks | Formal MTH147 and room MTH255; simulated identities and delivered-teaching/provider fixtures |
+| Authored automatic expiration | PASS, 421 checks | Both production deadline paths; blank/partial work, late-edit rejection, durable pending work, grading/feedback, NPC submission and official progression; lightweight clock/provider fixtures |
 | Generated event bank | PASS | Generation/review, persistence, reuse, stale replies, malformed replies, cancellation, bounded retries and watchdog |
-| Event gameplay fixtures | PASS, 21 gameplay variants | Human/NPC participation, selected writer, scoring and pause/resume timelines; break/lap-specific tests are separate |
+| Initial event contract fixtures | PASS, 21 variants | Preparation/start, authorization, private views and cancellation; this alone does not prove every event's full round |
+| Complete event lifecycle sweep | PASS, 697 checks / 21 variants | Real controller/service/rounds, two human identities and NPCs, complete quiz rounds, timers, scoring, completion, cleanup and next-segment resumption; deterministic clock/provider fixtures |
 | Physical board in native Main | PASS | Quantitative marker/eraser tracking, retained objects, selective erasure, readable slide capture |
 | Native assessment reader | PASS at 1,280 and 1,920 widths | Real Main and widgets; answer entry, diagrams, feedback, page navigation, zoom/pan |
 | Dynamic student feedback | PASS, 16 checks | Both adapters; stale, duplicate and unauthorized requests rejected without changing time/coverage |
+| Weighted participant selection | PASS, 7,253 checks / 7,168 seeded choices | Actual faculty selector and profiles; volunteer/history/clarification/proficiency effects, eligibility, private state and no selection AI calls |
+| Ordinary hand invitation queue | PASS, 34 checks / two bindings | Production queue and authorization; hold/resume, no-response interval, stale/departed identity handling; recorded invitation callback |
+| Per-action interruption matrix | PASS, 324 checks / 16 cases | Eight action types through both host state bindings; production speech and coverage, controlled completion clocks; rendered/network evidence is separate |
+| Progressive presentation integration | PASS, 114 checks plus four ENet cases | Actual faculty execution, complete long examples, pause/resume, skewed late joins, final-page gate and cheap unchanged refresh; focused native capture pending |
+| Structured-response transport | PASS, 19 checks plus all 50 curricula | Purpose-scoped size limits, actual HTTP/SSE, both decode paths and preserved ordinary conversation bounds |
 | NPC background request budget | PASS, 18 checks | Coverage-driven lessons retain audience, priority and request-budget rules |
 | Recovery, retake/replay and privacy | PASS | Paper persistence, identity rebind, official attempt metadata, no stale replay inheritance, private snapshots |
 | Voice and microphone regressions | PASS with fixtures | Speech player, queued voice, stale targets, provider protocol, catalog, transcription and capture plumbing |
 | Runtime source-write check | PASS | 7,120 tracked files hashed; no tracked/untracked source changes; generated cache written under isolated user data |
+| Cache restart | PASS in two source-runtime processes | Persisted curriculum and three explanation variants survive restart; stale source versions rejected. Actual exported check is wired into Windows CI but remains unrun here. |
 
 The 50 assessment contexts include **46 ordinary lecture contexts and four
 native exam topic contexts**. The latter four are schema/source compatibility
@@ -157,6 +189,14 @@ The math lifecycle test loads the actual Main scene and host services. It uses
 controlled completed-delivery callbacks to reach assessment and simulated
 identities to probe reconnect/privacy states. It does **not** replace the full
 two-process teaching-through-completion tests.
+
+The separate [automatic-expiration result](evidence/assessment-expiration.json)
+drives the actual formal and room deadline functions. Each route rejects a late
+edit at the exact deadline, saves both expired submissions, gives the blank paper
+zero without an AI call, preserves partial work while the prose grader is
+unavailable, then records 45.833% after the fixture awards 0.75 explanation credit
+alongside two objective points across six questions. Class completion waits for
+the grade; repeated ticks cannot duplicate grades, rewards or NPC outcomes.
 
 ## Numerical and rendering measurements
 
@@ -202,25 +242,96 @@ Selected visual evidence: [physical writing](evidence/physical-writing.png),
 [circuit assessment](evidence/dc-assessment.png). Quantitative board results are
 in [physical-teaching.json](evidence/physical-teaching.json).
 
-Complete-lecture request counts, cache effectiveness, preparation/transition
-latency, CPU, RSS, frame rate and ENet traffic will be added after the full runs.
 Fixture token accounting is synthetic. Transition gaps can include intentional
 board work, listening and class events; they are not automatically unexplained
 speech silence.
+
+### Native room class measurements
+
+The completed native room test used two actual ENet processes, a local HTTP
+fixture and the real Main scene. It taught all **27 required facts in 17
+segments**, completed **31 actions across 10 minisegment types**, exercised four
+event types and received **two actual NPC submissions**. Both human assessments
+were graded, the class closed and official progress persisted. The host scored
+83.33%; the intentionally incorrect guest scored 16.67%.
+All four host objective answers were correct and all four guest objective
+answers were incorrect. The HTTP fixture deliberately returns half credit for
+both explanation questions on each paper; the two aggregate scores therefore
+test the grading pipeline, not a model's semantic judgment quality.
+
+| Measurement | Observed value |
+| --- | ---: |
+| Whole runner wall time | 1,023.363 s |
+| Class preparation | 1.469 s |
+| First audio after observation began | 1.090 s |
+| First required fact delivered | 40.966 s, including initial physical writing |
+| Assessment generation/review | 649 ms / two fixture requests |
+| Clock immediately after distribution | 1,199.708 s |
+| Host early submission | 1,199.529 s remaining |
+| Provider HTTP requests, entire session | 66 |
+| Host / guest peak RSS | 2,015,920,128 / 2,007,678,976 bytes |
+| Host / guest accumulated process CPU | 2,285.04 / 2,115.57 CPU-seconds |
+| Host / guest median sampled FPS | 11 / 9 on software Mesa |
+| Host sent / guest received, entire ENet process | 511,033,963 / 490,143,295 bytes |
+| Public classroom snapshot, median / maximum | 27,736 / 31,760 bytes |
+
+The 66 fixture requests comprise 13 ordinary responses, 31 speech requests,
+one event bank, one curriculum, one assessment, two assessment reviews, two
+explanation grades, eight narration reviews and seven explanation prefetches.
+The director's `content_requests=31` counter counts action preparation,
+including cache/local reuse; it is not 31 additional HTTP calls. Runtime cache
+metrics record 14 reviewed prefetched variants. Synthetic session accounting
+reports 5,782 input and 2,154 output tokens, with 2,368 cached tokens; these are
+fixture values and cannot support a real OpenAI cost estimate.
+
+The maximum sampled action-transition gap was 68.973 s. These timestamps include
+physical writing, listening and event work, so they are not a measurement of
+unexplained verbal silence. Software rendering, simultaneous native peers and
+other verification work constrain these timings. The fixture's one-second tone
+also cannot measure natural speech pacing.
+
+The original data, exact process exits and known-environment diagnostics are in
+[native-room.json](evidence/native-room.json). That record explicitly preserves
+the earlier guest timer telemetry defect and stale sampled phase fields; the
+runner's completion assertions passed independently. Later presentation fixes
+are verified separately rather than attributed retroactively to this run.
+
+### Native formal class measurements
+
+The formal two-peer run also passed all 27 facts, 17 segments and 31 actions,
+with ten action types, four event types and one actual NPC submission. Its
+runner finished in **1,104.261 s**, with both processes exiting zero and no
+cleanup required. The assessment clock began at **1,199.760 s** and the host
+submitted with **1,198.006 s** remaining. Assessment preparation used two fixture
+requests and 519 ms. Class preparation was 0.698 s; first audio was observed at
+9.991 s and first completed fact at 40.392 s.
+
+The formal session made **72 fixture HTTP requests**. Host/guest peak RSS was
+2,009,579,520 / 1,991,254,016 bytes; process CPU was 2,489.98 / 2,495.21 seconds.
+Host median sampled FPS was 10 on software Mesa. Host sent 518,729,449 ENet bytes;
+the median/maximum public snapshot was 40,672 / 43,064 bytes. Maximum action
+transition gap was 118.138 s, including events and physical activity.
+
+Both full native routes deliberately use the same reproducible selection seed
+for entry-path comparison. Their identical action sequence is not the variety
+test; the 9,600-choice sweep and alternate curriculum structures establish that
+separately. [native-formal.json](evidence/native-formal.json) preserves original
+host/guest metrics and the fixture limitations. Final-code failure recovery and
+focused presentation checks cover the later changes.
 
 ## Remaining integrated gates and external limits
 
 | Gate | Current state |
 | --- | --- |
-| Native formal class, two real ENet peers, NPCs, full teaching through grading | In progress |
-| Native room-started class, two real ENet peers, NPCs, full teaching through grading | In progress |
+| Native formal class, two real ENet peers, NPCs, full teaching through grading | PASS: 27 facts, 31 actions, ten action types, four event types, one NPC submission, both human grades and official persistence |
+| Native room-started class, two real ENet peers, NPCs, full teaching through grading | PASS: 27 facts, 31 actions, 10 action types, four event types, six questions, two NPC submissions, both human grades and official persistence |
 | Full-class malformed-generation/manual-retry runs | In progress, local HTTP fixture |
 | Actual ten-lap NPC activity and return to seating | Separate real ten-lap completions and obstructed-return checks established; final combined rerun pending |
 | Final isolated menu smoke | Both Play routes passed; rerun after final integration fixes |
 | Final native pointer-input menu check | Pending final code state |
 | Live OpenAI authoring, semantic review, prose grading and natural voices | Unavailable: no live credentials supplied to isolated profiles |
 | Physical microphone and representative hardware GPU | Unavailable in the execution environment |
-| Windows exported application/CEF | Unverified: Windows command connector is disconnected; local project connector unavailable |
+| Exported application persistence and Windows/CEF | Unverified locally: no export templates or Windows runtime. New two-process exported cache test is part of the existing Windows release workflow; its source-runtime run is separate evidence. Windows connector is disconnected. |
 
 Native gameplay uses actual Main scenes in Godot 4.5.1 mono on Linux, with
 OpenGL compatibility and Mesa software rendering. The runners explicitly
@@ -261,7 +372,7 @@ retained separately and are not reported as passing runs.
 
 ## Publication
 
-Verified development checkpoints: `38efaa8`, `c3841d9`, `675bfc1` on
+Verified development checkpoints: `38efaa8`, `c3841d9`, `675bfc1`, `fa12122` on
 `codex/dynamic-lecture-completion-20261129`. Final integration into
 `windows-launcher` remains gated on the integrated results and final audit.
 No changes are published to `main`.
