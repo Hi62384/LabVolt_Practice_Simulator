@@ -421,6 +421,8 @@ func _respond_turn(client: Node,instructions: String,data: Dictionary,prepared: 
 	if discard is Callable and discard.is_valid():discard.call(str(prepared.event_id))
 	var done:=_begin_thinking(prepared)
 	var response: Dictionary=await client.respond_character(instructions,payload,question,visual)
+	if prepared.activity.get("phase","") in ["lesson","assignment","arrival"]:
+		preload("res://scripts/campus/academics/classroom_debug_log.gd").record(str(prepared.activity.get("id","")),"character_ai_request",{"request_id":prepared.event_id,"purpose":purpose,"instructions":instructions,"context":payload,"question":question,"response":response,"visual":visual})
 	if done.is_valid():done.call()
 	if not response.get("ok",false) and response.get("code","")=="output_token_limit" and _current(prepared):
 		var recovered: Variant=Speech.leading_speech(str(response.get("partial_text","")))

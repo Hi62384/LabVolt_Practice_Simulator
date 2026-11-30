@@ -3,7 +3,7 @@ extends RefCounted
 ## is reconstructed from host-owned sources, never accepted as an AI assertion.
 const Sources=preload("res://scripts/campus/academics/curriculum_sources.gd")
 const TeachingActions=preload("res://scripts/campus/academics/teaching_actions.gd")
-const VERSION:=3
+const VERSION:=4
 const MAX_RESPONSE_BYTES:=160000
 const MAX_SEGMENTS:=128
 const MAX_FACTS_PER_SEGMENT:=8
@@ -16,7 +16,7 @@ static func prompt(source: Dictionary, _preferences: Dictionary={}, _specialty: 
 	for fact: Dictionary in material.get("facts",[]):
 		fact.erase("resources")
 	return """Organize this shared course/week curriculum into small coherent topics, from foundational concepts to technical applications. Include every required fact exactly once, in prerequisite order, including within a topic. Use up to 8 connected facts per topic, grouping related concepts into a meaningful objective rather than making each sentence its own lesson. Introduce foundations and explanatory anchors before practical instructions. Put equipment-specific commands under practical applications with a concise conceptual or practical topic title, never title a topic with a worksheet instruction. Preserve procedure order. Do not combine unrelated topics or add teacher-specific topics. Titles and learning goals are descriptive labels only; never introduce equations, numbers, or technical claims not present in the selected facts.
-Return compact JSON: {"version":3,"source_version":"exact supplied source_version","segments":[{"title":"A concise topic title","learning_objective":"Describe the selected facts","fact_ids":["fact:..."]}]}
+Return compact JSON: {"version":4,"source_version":"exact supplied source_version","segments":[{"title":"A concise topic title","learning_objective":"Describe the selected facts","fact_ids":["fact:..."]}]}
 The host calculates topic IDs, objectives, depth, prerequisites, completion requirements and available teaching capabilities. Do not repeat this metadata.
 Trusted source: %s"""%JSON.stringify(material)
 

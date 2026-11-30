@@ -225,6 +225,9 @@ static func current_stage(activity: Dictionary, presentation: Dictionary) -> Dic
 	var presentation_slide: Dictionary=activity.get("lecture_presentation_slide",{})
 	if int(presentation_slide.get("segment",-1))==int(board.get("index",0)):board["presentation_slide"]=presentation_slide.duplicate(true)
 	if int(activity.get("lecture_answer_until",0))>0:board["awaiting_answer"]=true
+	var pending: Dictionary=activity.get("lecture_delivery_pending",{})
+	if int(pending.get("segment",-1))==int(board.get("index",0)):
+		board.activity_label=str(pending.get("action",{}).get("delivery_method",pending.get("action",{}).get("type",""))).replace("_"," ").capitalize()
 	return board
 
 # Called by the host after the segment's narration and interruptions have finished.
@@ -313,7 +316,8 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 	# random definition passed through the worked-example executor.
 	var technical: Array=board.get("trusted_facts",[])
 	var is_example: bool=board.get("class_objective","")=="example" or (covered<technical.size() and technical[covered].get("kind","")=="example")
-	if not is_example:actions.erase("work_example");actions.erase("derive_formula")
+	if not is_example:actions.erase("work_example")
+	if not is_example and (covered>=technical.size() or technical[covered].get("kind","")!="formula"):actions.erase("derive_formula")
 	if board.get("class_objective","")=="check" and ids.is_empty():
 		return {"type":"check","fact":fact,"offset":0,"count":1,"trace":PackedVector2Array(),"teaching_lens":"","question_stage":true}
 	# Context modifiers affect probabilities, never impose an action sequence.
@@ -349,6 +353,7 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 	for option in actions:
 		draw-=maxf(0.,float(actions[option]))
 		if draw<=0.:selected=option;break
+	state.lecture_debug_selection={"segment":segment,"fact":fact_text,"selected":selected,"candidates":actions.duplicate(true),"profile":profile.duplicate(true),"mood":mood}
 	var executor:=TeachingActions.executor(selected)
 	var result:={"type":selected,"executor":executor,"fact":fact,"offset":covered,"count":maxi(1,facts.size()),
 		"trace":trace if executor=="draw_board" else PackedVector2Array(),"extra_traces":extra_traces if executor=="draw_board" else [],

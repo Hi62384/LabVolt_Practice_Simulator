@@ -9,6 +9,9 @@ const LessonBoardState = preload("res://scripts/campus/academics/lesson_board_st
 const LessonPlan = preload("res://scripts/campus/academics/class_lesson_plan.gd")
 const LectureRuntime = preload("res://scripts/campus/academics/lecture_runtime.gd")
 const Visuals = preload("res://scripts/campus/academics/classroom_visuals.gd")
+const DebugLog=preload("res://scripts/campus/academics/classroom_debug_log.gd")
+const DebugInspector=preload("res://scripts/campus/academics/classroom_debug_inspector.gd")
+const DebugProfiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
 const UI = preload("res://scripts/ui/design_system/widgets.gd")
 const Tokens = preload("res://scripts/ui/design_system/tokens.gd")
 const ArrivalSeconds := 120.0
@@ -43,6 +46,9 @@ var classroom_events: Node
 var classroom_students: Node3D
 var lesson_projector: Node3D
 var projector_room: String=""
+var debug_inspector: Window
+var debug_button: Button
+var debug_clock:=0.
 var lab_practice := preload("res://scripts/campus/academics/classroom_lab_practice.gd").new()
 
 func build(owner: Node) -> void:
@@ -58,6 +64,10 @@ func build(owner: Node) -> void:
 	announcements=VBoxContainer.new()
 	announcements.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(announcements)
+	debug_button=Button.new();debug_button.text="Classroom debug [F8]";overlay.add_child(debug_button)
+	debug_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	debug_button.offset_left=-245;debug_button.offset_right=-24;debug_button.offset_top=78;debug_button.offset_bottom=112
+	debug_button.hide();debug_button.pressed.connect(_toggle_debug)
 	announcements.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	announcements.offset_left=22
 	announcements.offset_right=294
@@ -415,7 +425,14 @@ func _check_students() -> void:
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(game):return
-	if multiplayer.is_server():update_unattended()
+	if multiplayer.is_server():
+		update_unattended()
+		debug_clock+=delta
+		if debug_clock>=1.:
+			debug_clock=0.
+			_capture_classroom_debug()
+	if is_instance_valid(debug_button):debug_button.visible=multiplayer.is_server() and game.front.in_game and not DebugLog.order.is_empty()
+	if not multiplayer.is_server() and is_instance_valid(debug_inspector):debug_inspector.hide()
 	if multiplayer.is_server() and (not classes.is_empty() or not formal_class.is_empty() or school.formal_active() or not lab_practice.work.is_empty()):
 		check_clock+=delta
 		publish_clock+=delta
@@ -531,6 +548,8 @@ func _raised_lecture_peers(activity: Dictionary,room: String) -> Array[int]:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo or not is_instance_valid(game):return
+	if game.front.in_game and multiplayer.is_server() and event.physical_keycode==KEY_F8 and not DebugLog.order.is_empty():
+		_toggle_debug();get_viewport().set_input_as_handled();return
 	if not game.front.in_game or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or event.physical_keycode!=game.player.keys.raise_hand:return
 	var room: String=game.campus.registry.locate(game.player.global_position)
 	var info: Dictionary=public_classes.get(room,{})
@@ -875,6 +894,68 @@ func _reset() -> void:
 		picker.queue_free()
 		picker=null
 
+func _toggle_debug() -> void:
+	if not multiplayer.is_server() or DebugLog.order.is_empty():return
+	if is_instance_valid(debug_inspector) and debug_inspector.visible:
+		debug_inspector.hide();game.capture();return
+	if not is_instance_valid(debug_inspector):
+		debug_inspector=DebugInspector.new();add_child(debug_inspector);debug_inspector.build()
+		debug_inspector.close_requested.connect(func():game.capture())
+	game.release_mouse()
+	debug_inspector.refresh()
+	debug_inspector.popup_centered()
+
+func _capture_classroom_debug() -> void:
+	if not multiplayer.is_server() or not is_instance_valid(game.faculty):return
+	var active: Array[String]=[]
+	for room in classes:
+		var state: Dictionary=classes[room]
+		_capture_debug_session(str(state.id),str(room),state,state.get("teaching",{}),str(state.phase),state.get("classmates",{}),state.get("students",{}))
+		active.append(str(state.id))
+	if school.formal_active() and not str(school.assessment_id).is_empty():
+		var room_id:=str(school.activity.get("room",{}).get("id",""))
+		_capture_debug_session(str(school.assessment_id),room_id,school.activity,school.presentation,str(school.phase),formal_class.get("classmates",{}),school.class_students)
+		active.append(str(school.assessment_id))
+	DebugLog.finish_absent(active)
+	if is_instance_valid(debug_inspector) and debug_inspector.visible:
+		debug_inspector.refresh()
+		var selected: Dictionary=DebugLog.sessions.get(debug_inspector.selected_id,{})
+		var room:=str(selected.get("snapshot",{}).get("Overview",{}).get("room",""))
+		var board: Node=game.faculty._lecture_stroke_board(room) if selected.get("active",false) else null
+		debug_inspector.board_preview.texture=board.viewport.get_texture() if is_instance_valid(board) and board.active else null
+
+func _capture_debug_session(id: String,room: String,state: Dictionary,presentation: Dictionary,phase: String,classmates: Dictionary,students: Dictionary) -> void:
+	if id.is_empty():return
+	var faculty: Node=game.faculty
+	var teacher:=str(state.get("teacher",""))
+	var person: Dictionary=preload("res://scripts/campus/academics/class_character_profile.gd").teacher(teacher) if not teacher.is_empty() else {}
+	var segment:=int(state.get("lecture_segment",0))
+	var stages: Array=presentation.get("stages",[])
+	var stage: Dictionary=stages[clampi(segment,0,stages.size()-1)] if not stages.is_empty() else {}
+	var taught: Dictionary=state.get("lecture_taught_facts",{})
+	var source: Dictionary=presentation.get("curriculum_source",{})
+	var uncovered: Array=[]
+	for fact: Dictionary in source.get("facts",[]):
+		if not taught.has(fact.id):uncovered.append(fact.id)
+	var note: Dictionary=state.get("lecture_board_note",{})
+	var pending: Dictionary=state.get("lecture_delivery_pending",{})
+	var session:=DebugLog.ensure(id)
+	var overview:={"course":state.get("course",state.get("course_id","")),"week":state.get("week",0),"room":room,"teacher":teacher,"phase":phase,"elapsed_seconds":Time.get_unix_time_from_system()-float(session.started_at),"segment":segment,"objective":stage.get("learning_objective",stage.get("title","")),"selected_activity":pending.get("action",{}).get("type",""),"coverage":{"delivered":taught.size(),"required":source.get("facts",[]).size()},"paused":lecture_paused(room) or faculty.lesson_question_active(room),"generation_status":state.get("ai_status",""),"curriculum_provenance":presentation.get("curriculum_provenance","not generated"),"board_revision":note.get("id",""),"preparation_failed":state.get("preparation_failed",false)}
+	var participants: Array=[]
+	var assessments: Array=[]
+	for student: Dictionary in students.values():
+		participants.append({"peer":student.get("peer",0),"done":student.get("done",false),"signed":student.get("signed",true)})
+		var project: Dictionary=student.get("project",{})
+		if not project.is_empty():assessments.append({"peer":student.get("peer",0),"project":project})
+	var runtime: Dictionary={}
+	for key in state:
+		if str(key).begins_with("lecture_") or str(key).begins_with("question_board_") or key in ["phase","deadline","ai_waiting","ai_status","curriculum_error","preparation_failed","assessment_plan_state","_board_pause_reasons","_lecture_generation"]:
+			runtime[key]=state[key]
+	var teacher_runtime: Dictionary={"character":person,"profile":DebugProfiles.for_character(person) if not person.is_empty() else {},"route":faculty.classroom_routes.get(room,{})}
+	if not person.is_empty():teacher_runtime.mind=faculty.character_mind.context(person,Time.get_ticks_msec())
+	var sections:={"Overview":overview,"Curriculum":{"source":source,"recipe":presentation.get("curriculum_recipe",{}),"stages":stages,"provenance":presentation.get("curriculum_provenance",""),"taught_facts":taught,"uncovered":uncovered},"Segments":{"current":stage,"planned":stages,"pending_delivery":pending,"selection":state.get("lecture_debug_selection",{}),"retry":state.get("lecture_retry_action",{}),"note":"Activities are chosen at runtime; only recorded selections have been scheduled."},"Teacher":teacher_runtime,"Students":{"classmates":classmates,"players":participants},"Whiteboard":{"note":note,"settled_objects":LessonBoardState.settled_objects(note),"seconds_remaining":LessonBoardState.remaining(note,Time.get_unix_time_from_system()),"queued_commands":state.get("question_board_queue",[]),"last_error":state.get("question_board_error","")},"Animation":{"description":Visuals.description(state),"checkpoint":Visuals.view(state,false,true) if state.has("visual_playback") else {}},"AI":{"metrics":state.get("lecture_metrics",{}),"model":game.host_openai.model,"status":state.get("ai_status","")},"Validation":{"source_errors":source.get("errors",[]),"curriculum_error":state.get("curriculum_error",presentation.get("curriculum_error","")),"preparation_failed":state.get("preparation_failed",false),"uncovered":uncovered},"Runtime":runtime,"Assessment":{"plan_state":state.get("assessment_plan_state",{}),"required_objectives":source.get("objectives",[]),"covered_facts":taught,"uncovered_facts":uncovered,"classmate_project":state.get("classmate_assessment",{}),"player_assessments":assessments}}
+	DebugLog.snapshot(id,sections)
+
 func _stage(activity: Dictionary) -> Dictionary:
 	if LessonPlan.coverage_driven(activity,activity.teaching):
 		if not activity.has("lecture_curriculum"):return {}
@@ -1058,6 +1139,7 @@ func _update_views() -> void:
 			panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 			panel.add_theme_stylebox_override("panel",Tokens.surface(Tokens.SURFACE,Tokens.BORDER,8))
 			var label := UI.text("")
+			label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.custom_minimum_size.x=250.
 			panel.add_child(label)
 			announcements.add_child(panel)
 			cards[room]=panel
@@ -1070,6 +1152,7 @@ func _update_views() -> void:
 			text="%s · %s\n%s · Week %d"%[title,info.number,info.course,info.week]
 		elif info.phase=="lesson" and info.get("ai_teaching",false) and str(stage.get("class_objective",""))!="":
 			text="%s · %s\n%s · Week %d   Segment %d / %d" %[title,info.number,info.course,info.week,int(stage.get("index",0))+1,int(stage.get("count",1))]
+		if not str(stage.get("activity_label","")).is_empty():text+="\nActivity: "+str(stage.activity_label)
 		if not str(info.get("ai_status","")).is_empty():text+="\n"+str(info.ai_status)
 		if teaching and not info.get("unattended",false) and stage.get("awaiting_answer",false):text+="\nTeacher is waiting for an answer"
 		if teaching and info.signed:text+="\n[%s] %s"%[OS.get_keycode_string(game.player.keys.raise_hand),"Lower hand" if multiplayer.get_unique_id() in info.get("raised_peers",[]) else "Raise hand"]
