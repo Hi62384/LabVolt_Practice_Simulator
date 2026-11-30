@@ -38,6 +38,8 @@ func verify_note_reveal() -> bool:
 	var path:=PackedVector2Array([Vector2.ZERO,Vector2(60.,0.),Vector2(60.,60.)])
 	var note:={"id":"voltage-trace","trace":path,"duration":20.,"finish_at":Time.get_unix_time_from_system()+15.}
 	board.show_board_note(note)
+	if not board.viewport.transparent_bg or board.projector_root.visible or board.viewport==board.projector_viewport:
+		board.queue_free();return false
 	var drawn:=board.drawn_note.points
 	if drawn.size()!=2 or not is_equal_approx(drawn[1].y,0.) or absf(drawn[1].x-30.)>1.:
 		board.queue_free()
@@ -49,6 +51,13 @@ func verify_note_reveal() -> bool:
 	if not target.is_equal_approx(expected) or not verify_board_tool(target):
 		board.queue_free()
 		return false
+	var ink_signature:=board.note_signature
+	board.show_presentation_slide({"id":"projection-regression","title":"Temporary slide","pages":["A circuit example"],"duration":5.,"finish_at":Time.get_unix_time_from_system()+5.})
+	if not board.projector_root.visible or board.note_signature!=ink_signature or board.drawn_note.points.is_empty():
+		board.queue_free();return false
+	board.show_presentation_slide({})
+	if board.projector_root.visible or board.note_signature!=ink_signature or board.drawn_note.points.is_empty():
+		board.queue_free();return false
 	note.id="voltage-trace-erase"
 	note.erasing=true
 	note.duration=.18

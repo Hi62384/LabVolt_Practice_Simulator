@@ -61,6 +61,11 @@ jobs:
             if ($LASTEXITCODE) { throw "Godot syntax check failed: $path" }
           }
           if (Select-String -Path "$env:RUNNER_TEMP/npc-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Godot import logged a script compilation failure' }
+      - name: Targeted native curriculum, discipline and board regressions
+        shell: pwsh
+        run: |
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/npc-logs/lecture" --cases test_dynamic_curriculum test_curriculum_teacher_profiles test_student_population_and_discipline test_whiteboard_snapshot
+          if ($LASTEXITCODE) { throw 'Lecture regression failure' }
       - name: Campus startup and NPC presence smoke tests
         id: spawn
         shell: pwsh
