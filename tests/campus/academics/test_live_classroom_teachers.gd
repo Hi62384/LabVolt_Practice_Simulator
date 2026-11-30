@@ -46,8 +46,14 @@ func check_board_contact(game: Node,classes: Node,faculty: Node,equation: bool) 
 	var activity: Dictionary=classes.classes[room]
 	activity.phase="lesson"
 	activity.deadline=classes._now()+classes.lesson_duration(activity)
-	activity.ai_teaching=true
+	activity.ai_teaching=false
+	activity.ai_waiting=true
 	activity.lecture_segment=0
+	classes.set_process(false);game.school.set_process(false)
+	faculty.lecture_clock=-100000.
+	game.session.roster[1]={"name":"Board contact fixture"}
+	if not game.school.identities.has(1):game.school._identify(1,game.school.local_identity)
+	assert(classes._sign(1,room)=="")
 	classes._publish()
 	faculty._sync_lectures()
 	var teacher: Node3D=faculty.lecture_models.get(room)
@@ -73,28 +79,39 @@ func check_board_contact(game: Node,classes: Node,faculty: Node,equation: bool) 
 		push_error("The classroom teacher has no writing arm.")
 		return false
 	faculty._character_gesture(room,teacher,"steady",false,"write_board",point)
+	classes._update_views()
 	faculty.set_process(true)
-	var nearest:=INF
+	var gaps: Array[float]=[]
 	var write_end: float=activity.lecture_board_note.finish_at
 	while Time.get_unix_time_from_system()<write_end:
 		await process_frame
+		if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
 		var marker:=arm.get_node_or_null("ClassroomMarker") as MeshInstance3D
 		var target: Vector3=board.stroke_target()
 		if marker!=null and marker.visible and target.is_finite():
 			var tip:=marker.to_global(Vector3.DOWN*(marker.mesh as BoxMesh).size.y*.5)
-			nearest=minf(nearest,tip.distance_to(target))
-	var drawn: bool=board.equation_clip.visible if equation else board.drawn_note.get_point_count()>=2
-	if nearest>=.045 or not drawn:
-		push_error("The teacher's marker did not reach the visible stroke (gap %s, points %d)." % [nearest,board.drawn_note.get_point_count()])
+			gaps.append(tip.distance_to(target))
+	var object_id:=str(activity.lecture_board_note.active_id)
+	var ink: Control=board.board_objects.get(object_id)
+	var drawn: bool=is_instance_valid(ink) and (is_instance_valid(ink.equation) if equation else ink.completed_segments.size()>=2)
+	gaps.sort()
+	if gaps.is_empty() or gaps[floori(gaps.size()*.95)]>.06 or not drawn:
+		push_error("The teacher's marker did not reach the visible board object within 6 cm.")
 		return false
+	# Cumulative notes stay visible until the instructor explicitly erases them.
 	activity.lecture_completed_segment=0
 	faculty.lecture_segment_idle(room,activity)
-	if not activity.lecture_board_note.get("erasing",false):
-		push_error("The teacher did not start erasing the completed drawing.")
+	if activity.lecture_board_note.get("erasing",false):
+		push_error("The completed segment automatically erased a cumulative note.")
 		return false
-	await create_timer(1.45).timeout
-	if board.drawn_note.get_point_count()!=0 or board.equation_clip.visible:
-		push_error("The drawn stroke remained on the board after erasing.")
+	faculty.ai_stage[room]="test-board-erase"
+	var erase_point: Vector3=await faculty._write_lesson_note(room,activity.teacher,"test-board-erase",activity,0,{"type":"erase_board","object_ids":[object_id]},false)
+	if not erase_point.is_finite():return false
+	classes._update_views();faculty._character_gesture(room,teacher,"steady",false,"erase_board",erase_point)
+	while Time.get_unix_time_from_system()<float(activity.lecture_board_note.finish_at):await process_frame
+	for frame in 2:await process_frame
+	if ink.reveal>.01:
+		push_error("The selected object remained on the board after physical erasure: "+JSON.stringify({"reveal":ink.reveal,"note":activity.lecture_board_note,"display":board.document_note,"time":Time.get_unix_time_from_system(),"running":board.note_tween.is_running()}))
 		return false
 	var check:={"lecture_answer_until":0}
 	if faculty.lecture_segment_idle(room,check) or int(check.lecture_answer_until)<=Time.get_ticks_msec():

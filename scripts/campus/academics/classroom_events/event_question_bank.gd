@@ -9,6 +9,8 @@ const MAX_ATTEMPTS:=3
 static func prefetch(client: Node,activity: Dictionary,current: Callable) -> void:
 	if not current.is_valid() or not current.call():return
 	var state: Dictionary=activity.get_or_add("private_event_bank",{})
+	if state.get("pending",false) and Time.get_ticks_msec()-int(state.get("started_at",0))>70000:
+		state.nonce=int(state.get("nonce",0))+1;_fail(state,"Classroom question preparation timed out.")
 	if state.get("ready",false) or state.get("pending",false) or int(state.get("attempts",0))>=MAX_ATTEMPTS:return
 	if Time.get_ticks_msec()<int(state.get("retry_at",0)):return
 	var project:={"course_id":activity.get("course",""),"week":activity.get("week",1),"difficulty":activity.get("difficulty",2)}
@@ -18,21 +20,25 @@ static func prefetch(client: Node,activity: Dictionary,current: Callable) -> voi
 		var saved:=_cached(state.context)
 		if not saved.is_empty():state.questions=saved;state.ready=true;state.cache_hit=true;return
 	if not is_instance_valid(client) or not client.ready_for_class() or bool(client.get("busy")):return
-	state.pending=true;state.attempts=int(state.get("attempts",0))+1
-	_request(client,state,current)
+	state.pending=true;state.attempts=int(state.get("attempts",0))+1;state.started_at=Time.get_ticks_msec()
+	state.nonce=int(state.get("nonce",0))+1
+	_request(client,state,current,int(state.nonce))
 
 static func _respond(client: Node,prompt: String,guard: Callable,review: bool=false) -> Dictionary:
 	if client.has_method("respond_lecture_content"):return await client.respond_lecture_content(prompt,25.,2400 if review else 5000,"event_review" if review else "event_questions",guard)
 	if client.has_method("respond_class_plan"):return await client.respond_class_plan(prompt,25.)
 	return await client.respond(prompt,25.)
 
-static func _request(client: Node,state: Dictionary,current: Callable) -> void:
-	var guard:=func():return current.is_valid() and current.call() and bool(state.get("pending",false))
+static func _request(client: Node,state: Dictionary,current: Callable,nonce: int) -> void:
+	var guard:=func():return current.is_valid() and current.call() and bool(state.get("pending",false)) and int(state.get("nonce",0))==nonce
 	var ctx: Dictionary=state.context
 	var prompt:="Author 8 short classroom practice questions covering the supplied curriculum in prerequisite order. Use only choice and numeric kinds. Include at least one question for the first learning objective, and numeric applications when supported. Each question should take 15–50 seconds. Questions must be self-contained, unambiguous, and assess only their cited facts. Numeric calculations use the supplied whitelisted operations; never invent numerical keys. Do not put an answer in its prompt. Choice answers must be exact meaningful phrases occurring once in their cited facts, with three distinct definitely incorrect distractors. Return JSON only {\"version\":2,\"questions\":[{\"kind\":\"choice\",\"prompt\":\"Which ...?\",\"sources\":[0],\"answer\":\"exact phrase\",\"distractors\":[\"wrong A\",\"wrong B\",\"wrong C\"]},{\"kind\":\"numeric\",\"prompt\":\"Practical setting.\",\"sources\":[1],\"task\":{\"operation\":\"listed operation\",\"parameters\":{}}}]}. Previous issue: "+str(state.get("error","")).left(400)+" Curriculum: "+JSON.stringify(ctx)
 	var result:=await _respond(client,prompt,guard)
-	if not guard.call():state.pending=false;return
-	var raw: Variant=JSON.parse_string(str(result.get("text",""))) if result.get("ok",false) else null
+	if not guard.call():
+		if int(state.get("nonce",0))==nonce:state.pending=false
+		return
+	var parser:=JSON.new()
+	var raw: Variant=parser.data if result.get("ok",false) and parser.parse(str(result.get("text","")))==OK else null
 	var checked:=Authored.validate(raw,ctx,false)
 	if checked.has("error") or checked.get("questions",[]).size()<4:
 		_fail(state,str(checked.get("error","At least four usable questions are needed.")));return
@@ -42,7 +48,9 @@ static func _request(client: Node,state: Dictionary,current: Callable) -> void:
 		if q.kind not in ["choice","numeric"]:_fail(state,"Classroom questions must be short choices or numerical applications.");return
 		items.append({"index":index,"question":q.prompt,"options":q.options,"answer":q.answer,"sources":q.source_indices.map(func(i):return ctx.sources[i].text)})
 	var review:=await _respond(client,Authored.review_prompt(ctx,checked),guard,true)
-	if not guard.call():state.pending=false;return
+	if not guard.call():
+		if int(state.get("nonce",0))==nonce:state.pending=false
+		return
 	var approved:=Authored.review_result(str(review.get("text","")),items.size()) if review.get("ok",false) else {"error":"Question review was unavailable."}
 	if approved.has("error"):_fail(state,str(approved.error));return
 	state.pending=false;state.ready=true;state.questions=checked.questions;state.erase("error")

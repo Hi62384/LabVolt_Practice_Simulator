@@ -28,13 +28,14 @@ func _ready() -> void:
 	body=VBoxContainer.new();body.add_theme_constant_override("separation",12);margin.add_child(body)
 	body.minimum_size_changed.connect(func():_resize.call_deferred())
 	var page_theme:=Theme.new();page_theme.default_font_size=17
-	for type in ["Label","LineEdit","OptionButton","Button"]:page_theme.set_color("font_color",type,Color("263743"))
-	for type in ["LineEdit","OptionButton","Button"]:
-		for state in ["normal","hover","pressed","focus","disabled"]:
+	for type in ["Label","LineEdit","TextEdit","OptionButton","Button"]:page_theme.set_color("font_color",type,Color("263743"))
+	for type in ["LineEdit","TextEdit","OptionButton","Button"]:
+		for state in ["normal","hover","pressed","focus","disabled","read_only"]:
 			var box:=StyleBoxFlat.new();box.bg_color=Color("dceaf0") if state in ["hover","pressed"] else Color("eef3f4");box.border_color=Color("83a3b2");box.set_border_width_all(1);box.set_corner_radius_all(4);box.set_content_margin_all(7);page_theme.set_stylebox(state,type,box)
 		for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_uneditable_color"]:page_theme.set_color(state,type,Color("263743"))
 		page_theme.set_color("font_placeholder_color",type,Color("647980"))
 	page_theme.set_color("caret_color","LineEdit",Color("263743"))
+	page_theme.set_color("caret_color","TextEdit",Color("263743"))
 	theme=page_theme
 	# Shared parser is loaded only when integrated; this lane supplies no duplicate parser.
 	if ResourceLoader.exists("res://scripts/mth147/parser.gd"):

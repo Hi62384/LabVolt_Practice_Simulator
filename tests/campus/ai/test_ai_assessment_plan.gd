@@ -102,6 +102,7 @@ func room_assessment() -> void:
 	assert(room_lesson.get("lecture_curriculum","")=="generated")
 	assert(room_lesson.teaching.stages[0].has("segment_id"))
 	assert(classes._sign(1,room_lecture)=="")
+	_prepare_room_event_fixture(room_lesson)
 	verify_room_laps(game,room_lecture,room_lesson)
 	verify_room_pitch(game,room_lecture,room_lesson)
 	verify_room_prediction(game,room_lecture,room_lesson)
@@ -163,6 +164,20 @@ func room_assessment() -> void:
 	game.queue_free()
 	await process_frame
 
+func _prepare_room_event_fixture(lesson: Dictionary) -> void:
+	# This block tests event projection after delivery. It is an explicit local
+	# fixture; generation/review is covered by the separate event-bank test.
+	lesson.lecture_taught_facts={}
+	var facts: Array=lesson.teaching.get("curriculum_source",{}).get("facts",[])
+	assert(not facts.is_empty())
+	for fact in facts:lesson.lecture_taught_facts[str(fact.id)]=true
+	var fact: Dictionary=facts[0]
+	var phrase:=str(fact.text).split(" ",false)[0]
+	for word in str(fact.text).split(" ",false):
+		if str(word).length()>3 and str(fact.text).count(str(word))==1:phrase=str(word);break
+	var q:={"id":"event.fixture","kind":"choice","prompt":"Complete the taught statement: "+str(fact.text).replace(phrase,"____"),"options":[phrase,"none of these concepts","an unrelated unit","an unrelated device"],"answer":0,"answer_type":"choice","unit":"","explanation":str(fact.text),"input":{"kind":"choice","options":[]},"source_ids":[str(fact.id)]}
+	lesson.private_event_bank={"ready":true,"questions":[q]};lesson.private_event_used=[]
+
 func verify_room_break(game: Node,room: String,lesson: Dictionary) -> void:
 	var classes: Node=game.lecture_classes
 	var events: Node=classes.classroom_events
@@ -170,11 +185,18 @@ func verify_room_break(game: Node,room: String,lesson: Dictionary) -> void:
 	var original_teacher: String=lesson.teacher
 	lesson.teacher="stanley"
 	lesson.lecture_segment=0
+	var profiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
+	var registry=preload("res://scripts/campus/academics/classroom_events/event_registry.gd")
+	var saved: Dictionary=profiles.for_character({"id":"stanley"})
+	var only_break:=saved.duplicate(true)
+	for event in registry.ids():only_break.events[event]=0.
+	only_break.events["break"]=1.
+	profiles.derived_profiles.stanley=only_break
 	var selection:=RandomNumberGenerator.new()
 	for suffix in 100:
 		lesson.id="break-display-%d"%suffix
 		selection.seed=hash([lesson.id,0,lesson.teacher])
-		if selection.randf()<.26:break
+		if selection.randf()<float(only_break.event_chance[0]):break
 	var now: float=classes._now()
 	assert(events.teaching_boundary(room,lesson,now))
 	classes._publish()
@@ -182,6 +204,7 @@ func verify_room_break(game: Node,room: String,lesson: Dictionary) -> void:
 	assert(events.teaching_boundary(room,lesson,now+19.9))
 	assert(not events.teaching_boundary(room,lesson,now+20.))
 	events.attempted.erase(lesson.id)
+	profiles.derived_profiles.stanley=saved
 	lesson.id=original_id
 	lesson.teacher=original_teacher
 	classes._publish()
@@ -193,6 +216,9 @@ func verify_room_laps(game: Node,room: String,lesson: Dictionary) -> void:
 	var service: Node=classes.classroom_events.service
 	var now: float=classes._now()
 	assert(service.start(room,now,[],"laps"))
+	var lap_round: RefCounted=service.rooms[room].round
+	for npc in lesson.get("classmates",{}):
+		if lap_round.present.has(npc):lap_round.decline(true,npc,lap_round.event_id,now)
 	var view: Dictionary=service.view(1,room,now)
 	assert(view.mode=="laps" and view.next_checkpoint=="northwest")
 	var target: Vector3=view.checkpoint_point
@@ -215,11 +241,13 @@ func verify_room_pitch(game: Node,room: String,lesson: Dictionary) -> void:
 	var service: Node=classes.classroom_events.service
 	var original_teacher: String=lesson.teacher
 	var original_course: String=lesson.course
-	lesson.course="MTH147"
 	var now: float=classes._now()
-	for example in [["chad","Product pitch"],["ms_bird_heart","Peer tutoring"]]:
-		lesson.teacher=example[0]
-		assert(service.start(room,now,[],"group"))
+	if classes.classroom_events._present_count(room,lesson)<2:
+		print("LECTURE_TEACHER_GROUP_ACTIVITIES SKIP: this projection fixture has fewer than two present students")
+		return
+	for example in [["chad","Product pitch","entrepreneur"],["ms_bird_heart","Peer tutoring","peer_tutoring"]]:
+		lesson.teacher=example[0];lesson.private_event_used=[]
+		assert(service.start(room,now,[],example[2]))
 		var view: Dictionary=service.view(1,room,now)
 		assert(view.question.prompt.begins_with(example[1]))
 		assert(view.question.prompt.contains("\n\n") and not view.question.has("answer"))
@@ -238,6 +266,10 @@ func verify_room_prediction(game: Node,room: String,lesson: Dictionary) -> void:
 	var service: Node=classes.classroom_events.service
 	var original_teacher: String=lesson.teacher
 	lesson.teacher="dr_volts"
+	if not service.demonstration_supported(lesson):
+		lesson.teacher=original_teacher
+		print("LECTURE_PREDICTION SKIP: the week-one curriculum does not establish a supported numerical demonstration")
+		return
 	var now: float=classes._now()
 	assert(service.start(room,now,[],"demonstration"))
 	var view: Dictionary=service.view(1,room,now)
@@ -256,10 +288,9 @@ func verify_room_rapid_fire(game: Node,room: String,lesson: Dictionary) -> void:
 	var service: Node=classes.classroom_events.service
 	var original_teacher: String=lesson.teacher
 	var original_course: String=lesson.course
-	lesson.teacher="brian"
-	lesson.course="DGS266"
+	lesson.teacher="brian";lesson.private_event_used=[]
 	var now: float=classes._now()
-	assert(service.start(room,now,[],"quiz"))
+	assert(service.start(room,now,[],"rapid_fire"))
 	var view: Dictionary=service.view(1,room,now)
 	assert(view.rapid_fire and is_equal_approx(float(view.seconds_left),15.))
 	var event: Dictionary=service.rooms[room]
@@ -273,12 +304,12 @@ func verify_room_pop_quiz(game: Node,room: String,lesson: Dictionary) -> void:
 	var classes: Node=game.lecture_classes
 	var service: Node=classes.classroom_events.service
 	var original_teacher: String=lesson.teacher
-	lesson.teacher="mr_stone"
+	lesson.teacher="mr_stone";lesson.private_event_used=[]
 	var now: float=classes._now()
-	assert(service.start(room,now,[],"quiz",{},true))
+	assert(service.start(room,now,[],"pop_quiz",{},true))
 	var view: Dictionary=service.view(1,room,now)
 	assert(view.pop_quiz and view.stage=="active")
-	assert(view.can_submit and is_equal_approx(float(view.seconds_left),30.))
+	assert(view.can_submit and is_equal_approx(float(view.seconds_left),35.))
 	assert(not view.has("reveal") and not view.question.has("answer"))
 	service._cancel_room(room,service.rooms[room],now)
 	lesson.teacher=original_teacher

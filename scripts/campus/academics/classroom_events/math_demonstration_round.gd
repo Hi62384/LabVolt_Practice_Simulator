@@ -25,7 +25,9 @@ func prepare(host: bool,id: String,course: String,week: int,difficulty: int,seed
   before.append({"x":sample_x,"y":slope*sample_x+offset})
   after.append({"x":sample_x,"y":changed_slope*sample_x+offset})
  diagram={"kind":"graph","curves":[{"kind":"samples","label":"original","points":before},{"kind":"samples","label":"changed","points":after}],"domain":[-4,4],"range":[-20,24],"x_label":"x","y_label":"y"}
- var candidates: Array[int]=[result_value,slope*x+offset,result_value+x,result_value-x]
+ # The previous fourth choice duplicated the unchanged-function distractor.
+ # x is strictly positive, so these four values are always distinct.
+ var candidates: Array[int]=[result_value,slope*x+offset,result_value+x,result_value+2*x]
  for i in range(candidates.size()-1,0,-1):
   var j:=rng.randi_range(0,i)
   var value:=candidates[i];candidates[i]=candidates[j];candidates[j]=value

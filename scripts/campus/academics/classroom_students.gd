@@ -13,6 +13,7 @@ const Programs=preload("res://scripts/campus/academics/academic_programs.gd")
 const Discipline=preload("res://scripts/campus/academics/classroom_discipline.gd")
 const Memory=preload("res://scripts/campus/academics/character_memory.gd")
 const DossierStore=preload("res://scripts/campus/academics/character_dossier_store.gd")
+const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 const MAX_PER_CLASS:=6
 const BACKGROUND_WINDOW_MS:=60000
 const MAX_BACKGROUND_TURNS:=4
@@ -581,9 +582,10 @@ func _before_class(activity: Dictionary,now: float,room: String="") -> void:
 	if room.is_empty():room=_activity_room(activity)
 	if not _has_player_audience(room,activity):return
 	if now<social_next_global:return
-	if activity.get("social_pending",false) or activity.has("classmate_reply") or now<float(activity.get("social_next",0.)) or float(activity.get("deadline",INF))-now<6.:return
-	if game.host_openai.busy or not game.faculty.ai_busy.is_empty() or not game.faculty.questions.is_empty():return
 	var lesson:=str(activity.phase)=="lesson"
+	var coverage_driven:=lesson and LessonPlan.coverage_driven(activity,activity.get("teaching",{}))
+	if activity.get("social_pending",false) or activity.has("classmate_reply") or now<float(activity.get("social_next",0.)) or (not coverage_driven and float(activity.get("deadline",INF))-now<6.):return
+	if game.host_openai.busy or not game.faculty.ai_busy.is_empty() or not game.faculty.questions.is_empty():return
 	var assignment:=str(activity.phase)=="assignment"
 	var interval:=60. if assignment else (40. if lesson else 18.)
 	# Routine idling is local. Only occasional socially motivated decisions use

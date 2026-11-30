@@ -33,6 +33,10 @@ func run() -> void:
 				check(source.facts.any(func(fact):return fact.id=="foundation:capacitor") and source.facts.any(func(fact):return fact.id=="foundation:inductor"),"Reactance was treated as established before it was introduced")
 			if code=="ELM253" and number==4:
 				check(not source.facts.any(func(fact):return fact.id=="foundation:capacitor"),"A later lecture unnecessarily reteaches required capacitor fundamentals")
+			if code=="ETY155":
+				check(not source.facts.any(func(fact):return "Inductive reactance is XL" in fact.text or "For an ideal transformer" in fact.text),"DC source acquired an unrelated AC formula")
+			if code=="MTH147" or (code=="ELM253" and number<9):
+				check(not source.facts.any(func(fact):return "For an ideal transformer" in fact.text),"An algebraic square incorrectly introduced transformer material")
 			var recipe:=Validator.local_recipe(source,7919+number)
 			var result:=Validator.validate(JSON.stringify(recipe),source)
 			check(result.get("ok",false),"Curriculum failed %s:%d %s (%d facts)"%[code,number,result.get("reason",""),source.facts.size()])
@@ -58,14 +62,17 @@ func run() -> void:
 			check(Plan.apply_curriculum(presentation,JSON.stringify(recipe)),"Valid provider fixture could not be integrated")
 			check(Plan.coverage_driven({"kind":"lecture","ai_teaching":false},presentation),"Offline lecture still uses timed advancement")
 			if code=="ETY155" and number==1:test_coverage(presentation)
-	if not first_source.is_empty():test_dependencies(first_source);test_cache(first_source)
+	if not first_source.is_empty():test_dependencies(first_source);test_cache(first_source);test_topic_coherence(first_source)
 	check(source_variants>tested/2,"Different seeds did not yield meaningfully different valid groupings")
 	test_selection()
+	await test_extensions()
 	print("DYNAMIC_CURRICULUM_METRICS ",JSON.stringify({"courses":provider.catalog().size(),"weeks":tested,"facts":fact_total,"different_structures":source_variants,"caller_ms":float(Time.get_ticks_usec()-begin)/1000.,"live_ai":false}))
 	if failures.is_empty():print("DYNAMIC_CURRICULUM PASS");quit(0)
 	else:print("DYNAMIC_CURRICULUM FAIL ",failures.size());quit(1)
 
 func test_coverage(presentation: Dictionary) -> void:
+	check(not Plan.coverage_driven({"kind":"lecture","ai_teaching":true,"ordinary_lecture":false},presentation),"Official exam/extra slot acquired ordinary lecture coverage rules")
+	check(not Plan.coverage_driven({"kind":"lab","ai_teaching":true},presentation),"Laboratory acquired ordinary lecture coverage rules")
 	var state:={"kind":"lecture","lecture_segment":0,"_lecture_rng_seed":19}
 	var person:={"id":"mr_bro","traits":{"teaching_effort":.8}}
 	var empty:=Plan.completed_presentation(presentation,state)
@@ -125,6 +132,29 @@ func test_cache(source: Dictionary) -> void:
 	var changed:=source.duplicate(true);changed.source_version="changed"
 	check(cache.lookup(changed,"fixture",1).is_empty(),"Outdated curriculum was reused after a source change")
 
+func test_topic_coherence(original: Dictionary) -> void:
+	var source:=original.duplicate(true)
+	source.objectives=[source.objectives[0]]
+	var objective: String=source.objectives[0].id
+	var first:={"id":"fact:potential","text":"Voltage compares electrical potentials between two nodes.","kind":"concept","topic":"potential difference","concepts":["voltage"],"requires":[],"established":[],"objective_ids":[objective],"depth":["definition"],"resources":{}}
+	var second:={"id":"fact:triangle","text":"Trigonometry compares the lengths of sides in a triangle.","kind":"concept","topic":"triangle ratios","concepts":["trigonometry"],"requires":[],"established":[],"objective_ids":[objective],"depth":["definition"],"resources":{}}
+	source.facts=[first,second]
+	var recipe:=Validator.local_recipe(source,3)
+	check(Validator.validate(JSON.stringify(recipe),source).get("ok",false),"Separate legitimate topics were rejected")
+	var merged: Dictionary=recipe.segments[0].duplicate(true)
+	merged.fact_ids=[first.id,second.id];merged.completion_requirements=merged.fact_ids.duplicate()
+	recipe.segments=[merged]
+	var rejected:=Validator.validate(JSON.stringify(recipe),source)
+	check(not rejected.get("ok",false) and "disconnected" in str(rejected.get("reason","")),"A source-matching label admitted an unrelated second concept")
+	var related:=first.duplicate(true);related.id="fact:reference";related.text="A named reference fixes the zero for a voltage comparison.";related.requires=[first.id]
+	source.facts.append(related);merged.fact_ids.append(related.id);merged.completion_requirements=merged.fact_ids.duplicate()
+	check(not Validator.validate(JSON.stringify(recipe),source).get("ok",false),"One connected pair hid another disconnected fact")
+	second.id="fact:resistance";second.text="Resistance relates the current through a resistor to its voltage.";second.topic="resistance relationship";second.concepts=["resistance"];second.requires=[first.id]
+	source.facts=[first,second]
+	recipe=Validator.local_recipe(source,3);merged=recipe.segments[0].duplicate(true)
+	merged.fact_ids=[first.id,second.id];merged.completion_requirements=merged.fact_ids.duplicate();recipe.segments=[merged]
+	check(Validator.validate(JSON.stringify(recipe),source).get("ok",false),"A real prerequisite relationship could not connect different source topics")
+
 func test_selection() -> void:
 	var source:={"index":0,"title":"A resistor","text":"A resistor limits electric current.","steps":["A resistor limits electric current."],"participant_count":3,"has_board":true,"physical_demo_available":true}
 	var distributions:={}
@@ -143,3 +173,24 @@ func test_selection() -> void:
 	check(int(distributions.dr_volts.get("physical_demo",0))>int(distributions.stanley.get("physical_demo",0))*2,"Scientific and traditional teachers did not have distinct demonstration frequencies")
 	check(int(distributions.brian.get("directed_question",0))>int(distributions.ms_bird_heart.get("directed_question",0)),"Teacher questioning profiles are indistinguishable")
 	print("DYNAMIC_SELECTION_METRICS ",JSON.stringify({"draws":9600,"counts":distributions,"unique_sequences":varied}))
+
+func test_extensions() -> void:
+	var registry=preload("res://scripts/campus/academics/teaching_actions.gd")
+	check(not registry.register("unsafe_example",{"executor":"execute_code","prompt":"Run arbitrary generated code now."}),"Untrusted executor registration was accepted")
+	check(registry.register("precise_explanation",{"executor":"explain","prompt":"Explain the trusted relationship with a precise local example.","base_weight":.4}),"Developer teaching alias could not be registered")
+	check(not registry.register("animated_explanation",{"executor":"procedural_animation","prompt":"Explain the registered trusted procedural animation.","base_weight":.2}),"Animation was registered without an implemented project callback")
+	var callback:=func(action: Dictionary,context: Dictionary)->bool:return action.get("type","")=="animated_explanation" and context.get("resource_ready",false)
+	check(registry.register("animated_explanation",{"executor":"procedural_animation","prompt":"Explain the registered trusted procedural animation.","base_weight":.2,"play":callback}),"Procedural animation extension hook is absent")
+	check(not registry.eligible("animated_explanation",{}),"Animation became available without an explicitly supported resource")
+	check(registry.eligible("animated_explanation",{"procedural_animation_available":true}),"Supported animation remained unavailable")
+	check(not await registry.play({"type":"animated_explanation"},{}),"A failed animation reported successful playback")
+	check(await registry.play({"type":"animated_explanation"},{"resource_ready":true}),"Registered procedural playback did not return its actual result")
+	check(Plan.action_prompt({"type":"precise_explanation","executor":"explain"}).begins_with("Explain the trusted relationship"),"Registered action lost its trusted prompt")
+	check(Sources.register_required_topic("ETY155",1,{"id":"reference_practice","title":"Reference point consistency","text":"A named voltage reference keeps comparisons between points consistent.","after":["foundation:voltage"]}),"Developer curriculum topic could not be registered")
+	var lesson:=Provider.new().lesson("ETY155",1,"lecture",420,0,147)
+	var source:=Sources.build(lesson)
+	check(source.errors.is_empty() and source.facts.any(func(fact):return str(fact.id).begins_with("extension:ETY155:1:reference_practice:")),"Registered required topic did not enter trusted curriculum coverage")
+	var recipe:=Validator.local_recipe(source,17)
+	check(Validator.validate(JSON.stringify(recipe),source).get("ok",false),"Registered topic cannot participate in validated curriculum generation")
+	Sources.additional_topics.clear()
+	registry.unregister("precise_explanation");registry.unregister("animated_explanation")

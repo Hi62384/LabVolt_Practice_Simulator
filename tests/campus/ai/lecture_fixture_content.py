@@ -14,6 +14,12 @@ _TERMS: dict[str, tuple[str, ...]] = {
     "ohm_current": ("ohm",), "ohm_voltage": ("ohm",), "ohm_resistance": ("ohm",),
     "dc_power": ("power", "voltage", "current"), "dc_energy": ("energy", "power", "time"),
     "series_resistance": ("series", "resistan"), "parallel_resistance": ("parallel", "resistan"),
+    "resistance_tolerance": ("tolerance", "nominal"), "voltage_divider": ("divider", "voltage"),
+    "current_divider": ("divider", "current"), "series_parallel_current": ("series", "parallel"),
+    "thevenin_load": ("thevenin",), "maximum_power_transfer": ("maximum", "power", "load"),
+    "efficiency": ("efficien", "input", "output"), "ac_real_power": ("real power", "phase"),
+    "three_phase_power": ("three-phase", "power", "balanced"), "shaft_power": ("shaft", "torque", "speed"),
+    "motor_slip": ("slip", "synchronous"), "faraday_voltage": ("flux", "induced"), "flux_density": ("flux", "area"),
     "period": ("frequency", "period"), "frequency": ("frequency", "period"),
     "sine_rms": ("rms", "peak", "sin"), "sine_peak": ("rms", "peak", "sin"),
     "capacitive_reactance": ("capac", "reactance", "frequency"),
@@ -31,7 +37,7 @@ _TERMS: dict[str, tuple[str, ...]] = {
 
 
 def _normalized(text: str) -> str:
-    value = text.lower()
+    value = text.lower().replace("thévenin", "thevenin")
     compact = value.replace(" ", "").replace("×", "").replace("*", "")
     if "ax+b=c" in compact:
         value += " equation"
@@ -65,6 +71,8 @@ def _numeric(context: dict[str, Any]) -> dict[str, Any] | None:
         required = set(_TERMS.get(name, ()))
         if name == "combination" and context["course"] == "MTH255":
             required = {"combination"}
+        established = " ".join(_normalized(item["text"]) for item in context.get("prerequisites", []))
+        required -= {term for term in required if term in established}
         selected: list[int] = []
         while required and len(selected) < 4:
             choices = [(len({term for term in required if term in _normalized(source["text"])}), index)

@@ -18,6 +18,7 @@ func run() -> void:
 	assert(classes._sign(1,room)=="")
 	var first: Dictionary=classes.classes[room]
 	assert(not first.students[identity].replay)
+	assert(preload("res://tests/campus/academics/completed_lecture_fixture.gd").deliver(first))
 	assert(classes._begin_assignment(room,first))
 	var first_paper: Dictionary=school.papers[first.students[identity].paper]
 	for i in first_paper.project.get("questions",[]).size():first_paper.answers[str(i)]=first_paper.project.questions[i].answer
@@ -31,6 +32,7 @@ func run() -> void:
 	assert(classes._sign(1,room)=="")
 	var replay: Dictionary=classes.classes[room]
 	assert(replay.students[identity].replay)
+	assert(preload("res://tests/campus/academics/completed_lecture_fixture.gd").deliver(replay))
 	assert(classes._begin_assignment(room,replay))
 	assert(school.archive[identity].values().filter(func(record: Dictionary):return record.get("assessment_id","")==replay.id).is_empty())
 	var paper: Dictionary=school.papers[replay.students[identity].paper]
@@ -48,6 +50,7 @@ func run() -> void:
 	assert(classes._sign(1,room)=="")
 	var missing: Dictionary=classes.classes[room]
 	assert(missing.students[identity].replay)
+	assert(preload("res://tests/campus/academics/completed_lecture_fixture.gd").deliver(missing))
 	assert(classes._begin_assignment(room,missing))
 	school.papers.erase(int(missing.students[identity].paper))
 	classes._settle(missing,identity,false,"Paper was lost during replay.")

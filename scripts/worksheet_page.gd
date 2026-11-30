@@ -106,7 +106,7 @@ func _ready() -> void:
 					text("01  /  ASSESSMENT INSTRUCTIONS",20)
 					text(str(p.get("data","Answer each question using the material taught in class.")),19)
 					text("%d questions · approximately %d minutes"%[p.questions.size(),int(p.get("assessment_policy",{}).get("default_seconds",1200))/60],19)
-					text("Enter your answers on page 3. You may submit early when you have checked your work. Your remaining time is shown by the classroom assessment timer.",18)
+					text("Answer the questions beginning on page 3, one question per page. You may submit early when you have checked your work. Your remaining time is shown by the classroom assessment timer.",18)
 					text("Your score and partial credit can be returned when marking finishes. Detailed solutions are available after the assessment closes.",18)
 					_finish_page(p,lesson,notebook,p.questions.size()+3);return
 				text("01  /  "+("UNDERSTAND THE CIRCUIT" if lesson else "OBJECTIVE & GIVEN DATA"),20)

@@ -40,12 +40,61 @@ signal participation_declined(room: String,teacher: String,comment: String)
 
 func configure(owner: Node) -> void:game=owner
 
+## Move the complete event clock together. Preserving submitted timestamps as
+## well as the deadline keeps speed scores fair after an interruption.
+func shift_timers(room: String,state: Dictionary,elapsed: float) -> void:
+ if not is_finite(elapsed) or elapsed<=0.:return
+ for key in ["open_at","next_call","called_until","closed_at","duel_lock_at","notice_until","notice_cooldown","board_feedback_at","board_called_at","last_decline_reaction","npc_group_next","question_paused_at"]:
+  if state.has(key) and float(state[key])>0.:state[key]=float(state[key])+elapsed
+ var round: RefCounted=state.round
+ round.deadline+=elapsed;round.started_at+=elapsed
+ for identity in round.submitted_at:round.submitted_at[identity]=float(round.submitted_at[identity])+elapsed
+ if round is MemoryRound:round.preview_until+=elapsed
+ for collection in ["npc_answer_retry_at","group_notice_at"]:
+  var entries: Dictionary=state.get(collection,{})
+  for key in entries:entries[key]=float(entries[key])+elapsed
+ for navigation in state.get("npc_lap_routes",{}).values():
+  if float(navigation.get("retry_at",0.))>0.:navigation.retry_at=float(navigation.retry_at)+elapsed
+ var activity:=activity_in_room(room)
+ for identity in state.get("npc_lap_routes",{}):
+  var actor: Dictionary=activity.get("classmates",{}).get(identity,{})
+  var walk: Dictionary=state.get("paused_lap_walks",{}).get(identity,actor.get("walk",{}))
+  if walk.has("wait_until") and is_finite(float(walk.wait_until)):walk.wait_until=float(walk.wait_until)+elapsed
+
+func _sync_question_pause(room: String,state: Dictionary,now: float) -> bool:
+ var faculty: Node=game.get("faculty") as Node
+ var questioning:=is_instance_valid(faculty) and faculty.has_method("lesson_question_active") and bool(faculty.lesson_question_active(room))
+ if questioning:
+  if not state.has("question_paused_at"):
+   state.question_paused_at=now
+   if state.round.mode=="laps":
+    var activity:=activity_in_room(room)
+    var saved: Dictionary=state.get_or_add("paused_lap_walks",{})
+    for identity in state.get("npc_lap_routes",{}):
+     var actor: Dictionary=activity.get("classmates",{}).get(identity,{})
+     if actor.has("walk"):
+      saved[identity]=actor.walk
+      actor.walk={"room":room,"path":[],"visited":[actor.position],"index":0,"returning":false,"wait_until":INF}
+      actor.walking=false
+  return true
+ if state.has("question_paused_at"):
+  var elapsed:=maxf(0.,now-float(state.question_paused_at))
+  state.erase("question_paused_at")
+  shift_timers(room,state,elapsed)
+  var activity:=activity_in_room(room)
+  for identity in state.get("paused_lap_walks",{}):
+   var actor: Dictionary=activity.get("classmates",{}).get(identity,{})
+   if not actor.is_empty() and not actor.get("removed_from_class",false):actor.walk=state.paused_lap_walks[identity];actor.walking=true
+  state.erase("paused_lap_walks")
+ return false
+
 func can_mark_board(peer: int,room: String,now: float) -> bool:
  if not multiplayer.is_server() or not is_instance_valid(game) or not rooms.has(room):return false
  var state: Dictionary=rooms[room]
+ if _sync_question_pause(room,state,now):return false
  if state.round.mode!="board" or state.round.closed or now<float(state.open_at) or now>=state.round.deadline:return false
  var activity: Dictionary=activity_in_room(room)
- if activity.get("phase","")!="lesson" or str(activity.get("id",""))!=state.class_id or now>=float(activity.get("deadline",0.0)):return false
+ if activity.get("phase","")!="lesson" or str(activity.get("id",""))!=state.class_id or (not LessonPlan.coverage_driven(activity,activity.get("teaching",{})) and now>=float(activity.get("deadline",0.0))):return false
  var identity:=Authority.resolve(peer,game.session.roster,game.school.identities,activity,game.lecture_classes._inside(peer,room))
  return not identity.is_empty() and state.hands.selected==identity and state.hands.present.has(identity)
 
@@ -54,10 +103,11 @@ func can_mark_board(peer: int,room: String,now: float) -> bool:
 func call_disruptive_student(peer: int,room: String,teacher: String,now: float) -> bool:
  if not multiplayer.is_server() or not is_instance_valid(game) or not is_finite(now) or not rooms.has(room):return false
  var state: Dictionary=rooms[room]
+ if _sync_question_pause(room,state,now):return false
  var round: RefCounted=state.round
  var activity: Dictionary=activity_in_room(room)
  if round.mode!="board" or round.closed or now<float(state.open_at) or now>=round.deadline:return false
- if activity.get("phase","")!="lesson" or activity.get("id","")!=state.class_id or activity.get("teacher","")!=teacher or now>=float(activity.get("deadline",0.0)):return false
+ if activity.get("phase","")!="lesson" or activity.get("id","")!=state.class_id or activity.get("teacher","")!=teacher or (not LessonPlan.coverage_driven(activity,activity.get("teaching",{})) and now>=float(activity.get("deadline",0.0))):return false
  var identity:=Authority.resolve(peer,game.session.roster,game.school.identities,activity,game.lecture_classes._inside(peer,room))
  if identity.is_empty() or not round.present.has(identity) or round.submissions.has(identity) or state.called.has(identity) or not state.hands.selected.is_empty():return false
  if not state.hands.call_student(true,round.event_id,identity):return false
@@ -109,13 +159,17 @@ static func taught_text(activity: Dictionary,include_current: bool=false) -> Str
  var taught: Dictionary=activity.get("lecture_taught_facts",{})
  var lines: Array[String]=[]
  var stages: Array=activity.get("teaching",{}).get("stages",[])
+ var current_added:=false
  for index in stages.size():
   var stage: Dictionary=stages[index]
   var ids: Array=stage.get("required_fact_ids",[])
   for step in stage.get("steps",[]).size():
-   if (step<ids.size() and taught.has(str(ids[step]))) or (include_current and index==int(activity.get("lecture_segment",0))):
+   var completed: bool=step<ids.size() and taught.has(str(ids[step]))
+   var selected: bool=include_current and not current_added and not completed and index==int(activity.get("lecture_segment",0))
+   if completed or selected:
     var value: Variant=stage.steps[step]
     lines.append(str(value.get("text","") if value is Dictionary else value))
+    if selected:current_added=true
  return " ".join(lines)
 
 static func demonstration_supported(activity: Dictionary,include_current: bool=false) -> bool:
@@ -277,10 +331,11 @@ func perform(peer: int,room: String,class_id: String,event_id: String,op: String
  if not allow_request(peer,now):return "rate_limited"
  var state: Dictionary=rooms[room]
  var activity: Dictionary=activity_in_room(room)
- if activity.get("phase","")!="lesson" or str(activity.get("teacher",""))!=str(state.get("teacher","")) or now>=float(activity.get("deadline",0.0)):return "denied"
+ if activity.get("phase","")!="lesson" or str(activity.get("teacher",""))!=str(state.get("teacher","")) or (not LessonPlan.coverage_driven(activity,activity.get("teaching",{})) and now>=float(activity.get("deadline",0.0))):return "denied"
  if str(activity.get("id",""))!=class_id or state.class_id!=class_id:return "denied"
  # Apply the event identity to every action, including shared board notes.
  if state.round.event_id!=event_id:return "not_participating"
+ if _sync_question_pause(room,state,now):return "paused"
  if now<float(state.open_at):return "announcing"
  if state.round.closed or now>=state.round.deadline:return "denied"
  var identity:=Authority.resolve(peer,game.session.roster,game.school.identities,activity,game.lecture_classes._inside(peer,room))
@@ -406,14 +461,17 @@ func view(peer: int,room: String,now: float) -> Dictionary:
  # A matching profile token alone does not make a peer the enrolled student.
  # Observers may see the question, never another student's state or feedback.
  var identity:=Authority.resolve(peer,game.session.roster,game.school.identities,activity,true)
+ var paused:=_sync_question_pause(room,state,now)
+ if paused:now=float(state.question_paused_at)
  if now<float(state.open_at):
-  return {"event_id":state.round.event_id,"class_id":state.class_id,"course":str(activity.get("course","")),"mode":state.round.mode,"stage":"announcing","closed":false,"question":{"prompt":"The teacher is preparing a short activity.","options":[]},"can_submit":false,"seconds_left":maxf(0.0,float(state.open_at)-now)}
+  return {"event_id":state.round.event_id,"class_id":state.class_id,"course":str(activity.get("course","")),"mode":state.round.mode,"stage":"announcing","closed":false,"question":{"prompt":"The teacher is preparing a short activity.","options":[]},"can_submit":false,"paused":paused,"seconds_left":maxf(0.0,float(state.open_at)-now)}
  var snapshot: Dictionary=state.round.snapshot(identity,now)
  snapshot.class_id=state.class_id;snapshot.course=str(activity.get("course",""))
  snapshot.mode=state.round.mode
  snapshot.event_kind=str(state.get("event_kind",state.round.mode))
  snapshot.event_title=str(state.get("configuration",{}).get("title","Class activity"))
  snapshot.closed=state.round.closed
+ snapshot.paused=paused
  snapshot.stage="active" if not state.round.closed else "results"
  if now<float(state.notice_until):snapshot.class_notice="The teacher is addressing a classroom interruption."
  if state.round.mode in ["board","group"]:snapshot.shared=state.shared.view(identity)
@@ -511,6 +569,10 @@ func view(peer: int,room: String,now: float) -> Dictionary:
    var teams:={"A":0,"B":0}
    for member in series.scores:teams[str(series.teams.get(member,"A"))]+=int(series.scores[member])
    if series.scores.size()>1:snapshot.team_scores=teams
+ if paused:
+  snapshot.can_submit=false;snapshot.can_hint=false;snapshot.can_decline=false
+  snapshot.class_notice="Activity paused while the teacher answers a question."
+  if snapshot.has("shared"):snapshot.shared.can_contribute=false;snapshot.shared.can_explain=false
  return snapshot
 
 static func _fastest_group(state: Dictionary) -> Dictionary:
@@ -595,10 +657,11 @@ func tick(now: float) -> void:
   if not game.session.roster.has(peer):request_budget.erase(peer)
  for room in rooms.keys():
   if game.lecture_classes.has_method("lecture_paused") and game.lecture_classes.lecture_paused(room):continue
-  sync_roster(room,now)
   var state: Dictionary=rooms[room];var activity: Dictionary=activity_in_room(room)
-  if activity.get("phase","")!="lesson" or str(activity.get("id",""))!=state.class_id or str(activity.get("teacher",""))!=str(state.get("teacher","")) or now>=float(activity.get("deadline",0)):
+  if activity.get("phase","")!="lesson" or str(activity.get("id",""))!=state.class_id or str(activity.get("teacher",""))!=str(state.get("teacher","")) or (not LessonPlan.coverage_driven(activity,activity.get("teaching",{})) and now>=float(activity.get("deadline",0))):
    _cancel_room(room,state,now);continue
+  if _sync_question_pause(room,state,now):continue
+  sync_roster(room,now)
   if state.round.mode=="physical" and not state.round.closed:
    var bench: int=int(state.physical_bench)
    if bench<0 or bench>=game.session.labs.size():
@@ -820,7 +883,7 @@ func _classmate_discussion(room: String,state: Dictionary,activity: Dictionary,n
 
 func _generate_discussion(room: String,state: Dictionary,activity: Dictionary,actor: Dictionary,identity: String) -> void:
  var event_id:=str(state.round.event_id)
- var guard:=func():return rooms.get(room,{})==state and not state.round.closed and activity_in_room(room).get("id","")==state.class_id and state.round.present.has(identity)
+ var guard:=func():return rooms.get(room,{})==state and not state.round.closed and not state.has("question_paused_at") and activity_in_room(room).get("id","")==state.class_id and state.round.present.has(identity)
  var result: Dictionary=await game.faculty.generate_character_exchange(actor.profile,"discussion:"+event_id.sha256_text().left(24),activity,"",{"initiate":true,"defer_record":true,"intention":"You are participating in this class discussion. Give a concise explanation in your own words based on your knowledge and interest, or remain silent. Do not invent measurements or pretend to know a hidden answer.","teaching_step":{"topic":state.round.topic},"observations":{"current_activity":"student presentation" if state.round.presentations else "class discussion"},"_valid":guard})
  state.npc_discussion_pending=false
  var accepted:=false
@@ -829,6 +892,7 @@ func _generate_discussion(room: String,state: Dictionary,activity: Dictionary,ac
   if line.length()>=5 and line.length()<=600:accepted=state.round.submit(true,identity,event_id,line,game.lecture_classes._now())=="accepted"
   if accepted:
    actor.line=line;actor.action="explaining to classmates";actor.next=maxf(float(actor.get("next",0.)),game.lecture_classes._now()+6.)
+   if game.faculty.has_method("present_student_speech"):game.faculty.present_student_speech(room,str(activity.id),identity,line,str(actor.get("mood","steady")),{},1)
    publish(room,game.lecture_classes._now())
  game.faculty.character_interaction.record(result,accepted)
 
@@ -934,7 +998,7 @@ func _generate_group_contribution(room: String,state: Dictionary,activity: Dicti
  game.faculty.character_interaction.record(result,accepted)
 
 func _group_contribution_current(room: String,state: Dictionary,activity: Dictionary,actor: Dictionary,identity: String,event_id: String,class_id: String) -> bool:
- return rooms.has(room) and rooms[room]==state and str(state.round.event_id)==event_id and not state.round.closed and str(activity.id)==class_id and activity.phase=="lesson" and activity.get("classmates",{}).get(identity,{})==actor and state.shared.present.has(identity) and actor.get("seated",false) and not actor.get("removed_from_class",false) and not actor.get("leaving_class",false)
+ return rooms.has(room) and rooms[room]==state and str(state.round.event_id)==event_id and not state.round.closed and not state.has("question_paused_at") and str(activity.id)==class_id and activity.phase=="lesson" and activity.get("classmates",{}).get(identity,{})==actor and state.shared.present.has(identity) and actor.get("seated",false) and not actor.get("removed_from_class",false) and not actor.get("leaving_class",false)
 
 func sync_roster(room: String,now: float) -> void:
  if not multiplayer.is_server() or not rooms.has(room):return
@@ -942,6 +1006,7 @@ func sync_roster(room: String,now: float) -> void:
   if not game.session.roster.has(old_peer):request_budget.erase(old_peer)
  var state: Dictionary=rooms[room];var activity: Dictionary=activity_in_room(room)
  if activity.get("phase","")!="lesson" or str(activity.get("id",""))!=state.class_id or str(activity.get("teacher",""))!=str(state.get("teacher","")) or state.round.closed:return
+ if _sync_question_pause(room,state,now):now=float(state.question_paused_at)
  # Students signing in during a round may participate when there is time to read it.
  if now<float(state.round.deadline)-8.0:
   for identity in activity.students:

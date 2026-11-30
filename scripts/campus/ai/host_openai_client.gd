@@ -264,7 +264,7 @@ func respond_lecture_content(prompt: String,timeout: float=45.0,output_limit: in
 	# and above optional population generation in the shared request queue.
 	if prompt.strip_edges().is_empty() or prompt.length()>64000:
 		return {"ok":false,"error":"Lecture content exceeds the bounded context limit."}
-	if purpose not in ["curriculum","assessment","assessment_review","teaching_content","practice_questions","teaching_prefetch","teaching_review","prefetch_review","event_questions","event_review"]:
+	if purpose not in ["curriculum","assessment","assessment_review","assessment_grade","teaching_content","practice_questions","teaching_prefetch","teaching_review","prefetch_review","event_questions","event_review"]:
 		return {"ok":false,"error":"Unsupported lecture request purpose."}
 	var draft:={"origin":"background" if purpose in ["teaching_prefetch","prefetch_review","event_questions","event_review"] else "teaching","subsystem":"lectures","request_purpose":purpose,"_valid":guard}
 	return await _request_text(prompt,model,clampi(output_limit,800,10000),reasoning_effort,true,draft,clampf(timeout,5.0,90.0))

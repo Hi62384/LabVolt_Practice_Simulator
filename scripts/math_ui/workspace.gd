@@ -54,8 +54,11 @@ func configure(data: Dictionary, can_edit: bool, access: Dictionary={}, parse_ca
 	graph=null;table=null;reference_panel=null;reference_choice=null;complex_form=null;angle_unit=null;classification=null;empty_set_check=null;graph_function_kind=null;graph_parameter_entries.clear()
 	for child in get_children(): remove_child(child);child.queue_free()
 	var title:=Label.new();title.text=str(data.get("prompt","Mathematics"));title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;add_child(title)
-	var toolbar := HFlowContainer.new();toolbar.theme=preload("res://scripts/ui/design_system/theme.gd").create();add_child(toolbar)
-	toolbar.add_child(preload("res://scripts/ui/design_system/widgets.gd").badge("Answer entry" if editable else "Review · read only","course"))
+	var mode_label:=Label.new()
+	mode_label.name="AnswerStatus"
+	mode_label.text="Answer entry" if editable else "Review · read only"
+	mode_label.add_theme_font_size_override("font_size",14)
+	add_child(mode_label)
 	save_notice=Label.new();save_notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;save_notice.add_theme_color_override("font_color",Color("e8a362"));save_notice.hide();add_child(save_notice)
 	if data.get("ast") is Dictionary and data.ast.has("op"):
 		var notation:=View.new();add_child(notation);notation.set_expression(data.ast)

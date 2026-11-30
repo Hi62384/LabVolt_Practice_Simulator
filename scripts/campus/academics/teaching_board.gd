@@ -43,6 +43,7 @@ var slide_started:=0.
 var slide_generation:=0
 var slide_nodes: Array[Node]=[]
 signal diagram_action_requested(action: String, data: Dictionary)
+signal stroke_advanced
 
 func _ready() -> void:
 	viewport = SubViewport.new()
@@ -221,7 +222,7 @@ func initial_stroke_target(note: Dictionary) -> Vector3:
 
 func stroke_gesture() -> String:
 	if not document_note.is_empty():
-		if not active or not is_instance_valid(document_target) or not is_instance_valid(note_tween) or not note_tween.is_running():return ""
+		if not active or not is_instance_valid(document_target) or not is_instance_valid(note_tween) or not note_tween.is_running() or BoardState.remaining(document_note,Time.get_unix_time_from_system())<=0.:return ""
 		return "erase_board" if note_erasing else "write_board"
 	if not active or note_key.is_empty() or (trace_points.is_empty() and written_note.visible) or not is_instance_valid(note_tween) or not note_tween.is_running():return ""
 	return "erase_board" if note_erasing else "write_board"
@@ -247,7 +248,16 @@ func _show_document(note: Dictionary,remaining: float,paused: bool) -> void:
 	_set_document_progress(progress)
 	if remaining>0. and not paused:
 		note_tween=create_tween()
-		note_tween.tween_method(_set_document_progress,progress,1.,remaining)
+		note_tween.tween_method(_tick_document,progress,1.,remaining)
+		# Float/clock sampling may leave a tiny final prefix when the scheduler
+		# finishes a few milliseconds before wall time. Always settle the action.
+		note_tween.tween_callback(_set_document_progress.bind(1.))
+
+func _tick_document(_simulation_progress: float) -> void:
+	# A low frame rate may cap simulation delta; both peers still use the host's
+	# projected wall clock so material does not finish before its ink is visible.
+	var duration:=maxf(.01,float(document_note.get("duration",1.)))
+	_set_document_progress(1.-BoardState.remaining(document_note,Time.get_unix_time_from_system())/duration)
 
 func _set_document_progress(value: float) -> void:
 	var duration:=maxf(.01,float(document_note.get("duration",1.)))
@@ -274,6 +284,7 @@ func _set_document_progress(value: float) -> void:
 		ink.set_reveal(ratio)
 	note_erasing=bool(document_note.get("erasing",false)) or elapsed<erase_seconds
 	if active:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+	stroke_advanced.emit()
 
 func _set_note_ratio(ratio: float) -> void:
 	written_note.visible_ratio=ratio
@@ -286,6 +297,7 @@ func _set_note_ratio(ratio: float) -> void:
 		if index>=extra_traces.size():extra_lines[index].clear_points()
 		else:_reveal_path(extra_lines[index],extra_traces[index],clampf(progress-float(index+1),0.,1.))
 	if active:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+	stroke_advanced.emit()
 
 func _set_written_equation(value: String) -> void:
 	equation_clip.hide()
@@ -318,8 +330,8 @@ func _reveal_path(line: Line2D,points: PackedVector2Array,ratio: float) -> void:
 	else:line.clear_points()
 
 func _lesson(stage: Dictionary) -> void:
-	_label("%d / %d  ·  %s"%[int(stage.get("index",0))+1,maxi(1,int(stage.get("count",1))),_limited(str(stage.get("title","Lesson")),100)],46 if event_mode else 54,column,Color("ffd198"))
 	var showing_slide: bool=not str(stage.get("focus_slide","")).is_empty() or not stage.get("presentation_slide",{}).is_empty()
+	_label("%d / %d  ·  %s"%[int(stage.get("index",0))+1,maxi(1,int(stage.get("count",1))),_limited(str(stage.get("title","Lesson")),100)],36 if showing_slide else (46 if event_mode else 54),column,Color("ffd198"))
 	if not showing_slide:slide_key="";slide_generation+=1
 	for object in board_objects.values():object.visible=not showing_slide
 	if stage.get("presentation_slide") is Dictionary and not stage.presentation_slide.is_empty() and not event_mode:

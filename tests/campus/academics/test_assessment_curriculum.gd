@@ -1,5 +1,7 @@
 extends SceneTree
-## Local fixtures validate integration/coverage, not live model authoring quality.
+## Local fixtures validate question schemas across every content context,
+## including native exam topics. Runtime authored routing excludes those exams.
+## This does not establish live model authoring quality.
 const Assessment=preload("res://scripts/campus/academics/authored_assessment.gd")
 const Provider=preload("res://scripts/campus_course_provider.gd")
 const Sources=preload("res://scripts/campus/academics/curriculum_sources.gd")
@@ -25,11 +27,14 @@ func run() -> void:
 				var parsed: Variant=JSON.parse_string(file.get_as_text())
 				if parsed is Dictionary:drafts=parsed
 	var operations:=0;var authored:=0;var diagrams:=0;var max_context:=0
+	var ordinary_contexts:=0;var exam_contexts:=0
 	var started:=Time.get_ticks_usec()
 	for course: Dictionary in provider.catalog():
 		var code:=str(course.id)
 		for week: Dictionary in provider.weeks(code,"lecture"):
 			var number:=int(week.week);var key:=code+":"+str(number)
+			if week.get("is_exam",false):exam_contexts+=1
+			else:ordinary_contexts+=1
 			var lesson: Dictionary=provider.lesson(code,number,"lecture",420,2,147)
 			var source:=Sources.build(lesson,{"course_id":code,"week":number,"difficulty":2})
 			var recipe:=Validator.local_recipe(source,number+29)
@@ -50,6 +55,13 @@ func run() -> void:
 			check(Assessment.generation_prompt(ctx).length()<=64000,"Request exceeds host context bound "+key)
 			max_context=maxi(max_context,Assessment.generation_prompt(ctx).length())
 			contexts[key]=ctx;diagrams+=ctx.diagrams.size()
+			if code=="MTH255" and number==7:
+				check("ln" in ctx.allowed_functions,"Taught inverse-exponential logarithms are unavailable to week 7 assessments.")
+				var log_source: int=ctx.sources.find_custom(func(fact):return "ln(y/A)" in str(fact.text))
+				check(log_source>=0,"Trusted inverse-exponential evidence is missing.")
+				if log_source>=0:
+					var logarithm:=Assessment.validate_question({"kind":"numeric","prompt":"Apply the inverse-exponential time relationship for a ratio of 2 and unit growth constant.","sources":[log_source],"task":{"operation":"evaluate","parameters":{"expression":"ln(2)","angle_unit":"radians"}}},ctx)
+					check(not logarithm.has("error") and absf(float(logarithm.get("answer",0))-.69314718056)<1e-10,"Taught natural-log application cannot be independently validated.")
 			for operation: Dictionary in ctx.calculations:
 				var result:=Assessment.solve({"operation":operation.operation,"parameters":operation.parameters_example})
 				check(result.get("ok",false),"Unsupported advertised calculation "+key+" "+str(operation.operation));operations+=1
@@ -81,6 +93,6 @@ func run() -> void:
 			check(not paper.has("error"),"Authored provider fixture rejected "+key+": "+str(paper.get("error","")))
 			if not paper.has("error"):authored+=1
 	if not drafts.is_empty():check(authored==contexts.size(),"Not every course/week received a complete authored fixture")
-	print("ASSESSMENT_CURRICULUM_METRICS ",JSON.stringify({"weeks":contexts.size(),"authored_fixture_papers":authored,"advertised_operations":operations,"supported_diagrams":diagrams,"max_request_chars":max_context,"caller_ms":(Time.get_ticks_usec()-started)/1000.,"context_path":ProjectSettings.globalize_path("user://assessment_contexts.json"),"live_ai":false}))
+	print("ASSESSMENT_CURRICULUM_METRICS ",JSON.stringify({"weeks":contexts.size(),"ordinary_lecture_contexts":ordinary_contexts,"native_exam_contexts":exam_contexts,"authored_fixture_papers":authored,"scope":"Question-schema validation; native exams excluded from runtime authored-paper routing.","advertised_operations":operations,"supported_diagrams":diagrams,"max_request_chars":max_context,"caller_ms":(Time.get_ticks_usec()-started)/1000.,"context_path":ProjectSettings.globalize_path("user://assessment_contexts.json"),"live_ai":false}))
 	print("ASSESSMENT_CURRICULUM ","PASS" if failures.is_empty() else "FAIL"," checks=",checks)
 	quit(0 if failures.is_empty() else 1)

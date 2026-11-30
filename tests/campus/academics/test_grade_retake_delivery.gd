@@ -16,5 +16,12 @@ func run() -> void:
 	var replay: Dictionary=first.duplicate(true);replay.id="replay";replay.score=100.0
 	school._receive_grade(replay)
 	assert(school.gradebook.size()==2 and float(school.gradebook.first.score)==20.0)
+	# A later room class must not inherit a finished formal replay's roster flag.
+	school.assessment_id="old-formal-replay";school.round_id=7
+	school.class_students[identity]={"replay":true,"done":true}
+	assert(not school._replay_paper({"identity":identity,"replay":false,"assessment_id":"new-room","class_round":-8,"room_class":"ety155_lecture"}))
+	assert(not school._replay_paper({"identity":identity,"assessment_id":"new-room","class_round":-8,"room_class":"ety155_lecture"}))
+	assert(school._replay_paper({"identity":identity,"assessment_id":"old-formal-replay","class_round":7}))
+	assert(school._replay_paper({"identity":identity,"replay":true,"assessment_id":"new-room","class_round":-8}))
 	print("GRADE_RETAKE_DELIVERY PASS")
 	game.queue_free();await process_frame;quit(0)

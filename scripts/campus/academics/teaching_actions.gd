@@ -1,0 +1,58 @@
+extends RefCounted
+## Trusted developer extension points. A model response cannot register code,
+## executors, weights or prerequisites. Register once from a project module.
+const EXECUTORS:=["explain","analogy","write_board","draw_board","erase_board","work_example","static_slide","comparison","misconception","personal_story","check","directed_question","prediction","teacher_example","physical_demo","procedural_animation"]
+const RESOURCES:=["board","students","equipment","animation"]
+static var registered: Dictionary={}
+
+static func register(id: String,definition: Dictionary) -> bool:
+	if id in EXECUTORS or registered.has(id) or registered.size()>=32 or not RegEx.create_from_string("^[a-z][a-z0-9_]{2,47}$").search(id):return false
+	if definition.get("executor","") not in EXECUTORS or not definition.get("prompt") is String or str(definition.prompt).length()<12 or str(definition.prompt).length()>900:return false
+	var weight: Variant=definition.get("base_weight",.15)
+	if not (weight is float or weight is int) or not is_finite(float(weight)) or float(weight)<=0. or float(weight)>10.:return false
+	var requires: Variant=definition.get("requires",[])
+	if not requires is Array or requires.any(func(value):return value not in RESOURCES):return false
+	var copy:={"executor":str(definition.executor),"prompt":str(definition.prompt),"base_weight":float(weight),"requires":requires.duplicate()}
+	if copy.executor=="procedural_animation":
+		var callback: Variant=definition.get("play")
+		if not callback is Callable or not callback.is_valid():return false
+		copy.play=callback
+		if "animation" not in copy.requires:copy.requires.append("animation")
+	registered[id]=copy
+	return true
+
+static func unregister(id: String) -> void:registered.erase(id)
+
+static func definition(id: String) -> Dictionary:return registered.get(id,{})
+
+static func executor(id: String) -> String:return str(registered.get(id,{}).get("executor",id))
+
+static func capabilities(base: Array) -> Array:
+	var result:=base.duplicate()
+	for id in registered:
+		if id not in result:result.append(id)
+	return result
+
+static func eligible(id: String,board: Dictionary) -> bool:
+	if executor(id)=="procedural_animation":
+		var callback: Variant=registered.get(id,{}).get("play")
+		if not callback is Callable or not callback.is_valid():return false
+	var requirements: Array=registered.get(id,{}).get("requires",[])
+	for requirement in requirements:
+		if requirement=="board" and not board.get("has_board",true):return false
+		if requirement=="students" and int(board.get("participant_count",0))<=0:return false
+		if requirement=="equipment" and not board.get("physical_demo_available",false):return false
+		if requirement=="animation" and not board.get("procedural_animation_available",false):return false
+	return true
+
+## Only a trusted project module can register this callback. The host executor
+## supplies its live context (board, teacher, room and a cancellation guard).
+## A callback returns true only after successful presentation; cancellation or
+## a failed resource check returns false so unfinished material is retried.
+static func play(action: Dictionary,context: Dictionary) -> bool:
+	var entry:=definition(str(action.get("type","")))
+	if entry.get("executor","")!="procedural_animation":return false
+	var callback: Variant=entry.get("play")
+	if not callback is Callable or not callback.is_valid():return false
+	var result: Variant=await callback.call(action,context)
+	return result is bool and result

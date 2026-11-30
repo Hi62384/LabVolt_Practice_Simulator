@@ -35,7 +35,15 @@ func capture(name: String,ui: Node) -> void:
 	if image==null or image.is_empty():return
 	check(is_instance_valid(ui.page_view) and is_instance_valid(ui.page_view.ink),"Page and ink mounted without script errors")
 	check(image.save_png(OS.get_environment("LABVOLT_STARTUP_CAPTURE").path_join(name+".png"))==OK,"Saved "+name)
-	evidence.append({"name":name,"width":image.get_width(),"height":image.get_height(),"page":ui.page_index,"paper_zoom":ui.workspace_view.zoom,"content_scale":ui.page_view.body.get_parent().scale.x})
+	var entry:={"name":name,"width":image.get_width(),"height":image.get_height(),"page":ui.page_index,"paper_zoom":ui.workspace_view.zoom,"content_scale":ui.page_view.body.get_parent().scale.x,"viewport":str(ui.workspace_view.get_global_rect()),"paper":str(ui.page_view.get_global_rect())}
+	if is_instance_valid(ui.page_view.get("workspace")) and ui.page_view.workspace.fields.has("_text"):
+		var input: Control=ui.page_view.workspace.fields._text
+		entry.input=str(input.get_global_rect())
+		check(ui.workspace_view.get_global_rect().encloses(input.get_global_rect()),"The math prose answer field is visible and usable at "+name)
+		var status: Label=ui.page_view.workspace.get_node("AnswerStatus")
+		check(status.size.y<40.,"Answer-entry status remains a readable horizontal label.")
+	check(ui.page_view.get_global_rect().position.y>=ui.workspace_view.get_global_rect().position.y,"The first page heading is not clipped by its initial camera.")
+	evidence.append(entry)
 
 func fixture_projects() -> Dictionary:
 	var provider:=Provider.new()

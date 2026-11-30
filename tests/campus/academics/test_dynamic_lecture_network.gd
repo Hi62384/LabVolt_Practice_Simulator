@@ -29,6 +29,14 @@ var interruption_requested:=false
 var interruption_verified:=false
 var capture_dir:=""
 var waiting_for:="initialization"
+var class_started_ms:=0
+var performance_sample_ms:=0
+var fps_samples: Array[float]=[]
+var snapshot_bytes: Array[int]=[]
+var sent_bytes:=0
+var received_bytes:=0
+var enrolled_identities: Array[String]=[]
+var observed_npc_activity: Dictionary={}
 
 func _initialize() -> void:call_deferred("run")
 
@@ -39,16 +47,28 @@ func run() -> void:
 	host=args[0]=="host";room_start=args[1]=="room"
 	capture_dir=OS.get_environment("LABVOLT_LECTURE_CAPTURE")
 	if not capture_dir.is_empty():DirAccess.make_dir_recursive_absolute(capture_dir)
-	started_ms=Time.get_ticks_msec();deadline=started_ms+1200000
+	started_ms=Time.get_ticks_msec()
+	var configured_timeout:=OS.get_environment("LABVOLT_LECTURE_TIMEOUT_SECONDS")
+	var parsed_timeout:=configured_timeout.to_float()
+	var timeout_seconds:=clampi(ceili(parsed_timeout),120,7200) if configured_timeout.is_valid_float() and is_finite(parsed_timeout) else 1200
+	deadline=started_ms+timeout_seconds*1000
 	game=load("res://scenes/Main.tscn").instantiate();root.add_child(game)
 	for index in 4:await process_frame
 	game.front.entered()
+	# Use the shipped Low graphics preset on software-rendered verification
+	# machines. Gameplay, simulation clocks and classroom rules stay unchanged.
+	if DisplayServer.get_name()!="headless":game.ui.graphics_controller.preset("Low")
 	game.faculty.speech_player.utterance_started.connect(func(channel,_serial):
-		if channel==ROOM:metrics.speech_started+=1)
-	game.faculty.speech_player.utterance_finished.connect(func(channel,_serial,delivered):
+		if channel==ROOM:
+			metrics.speech_started+=1
+			if not metrics.has("first_audio_seconds"):metrics.first_audio_seconds=float(Time.get_ticks_msec()-class_started_ms)/1000.)
+	game.faculty.speech_player.utterance_finished.connect(func(channel,serial,delivered):
 		if channel==ROOM:
 			if delivered:metrics.speech_finished+=1
-			else:metrics.speech_cancelled+=1)
+			else:
+				var result: Dictionary=game.faculty.speech_player.presentation_result(channel,serial)
+				var kind:="caption_finished" if result.get("caption",false) else "virtual_audio_finished" if result.get("virtual_audio",false) else "unpresented_finished"
+				metrics[kind]=int(metrics.get(kind,0))+1)
 	game.faculty.speech_player.channel_paused.connect(func(channel):
 		if channel==ROOM:metrics.pauses+=1)
 	game.faculty.speech_player.channel_resumed.connect(func(channel):
@@ -60,13 +80,23 @@ func run() -> void:
 		if game.session.host_game("Dynamic Host",PORT)!=OK:fail("Could not start ENet host");return
 		print("DYNAMIC_LECTURE_HOST_READY route=",args[1])
 		if not await until(func():return game.school.identities.size()==2 and game.session.roster.size()==2,"two authenticated humans"):return
+		enrolled_identities.assign(game.school.identities.values())
 		peer=int(game.session.roster.keys().filter(func(id):return int(id)!=1)[0])
 		move_to(desk)
 		if not await until(func():return game.lecture_classes._inside(peer,ROOM),"guest reaches classroom"):return
+		class_started_ms=Time.get_ticks_msec()
 		if room_start:
 			game.lecture_classes._send("start",ROOM,{"kind":"lecture","course_id":"ETY155","week":1,"difficulty":0,"teacher_override":"mr_stone"})
 			if not game.lecture_classes.classes.has(ROOM):fail("Room desk did not start class");return
 			state=game.lecture_classes.classes[ROOM];class_id=str(state.id);teacher=str(state.teacher)
+			# A room may legitimately roll zero classmates. This scenario needs
+			# their assessment path, using the production allocator's minimum.
+			if state.get("classmates",{}).is_empty():
+				var present: Array[Vector3]=[]
+				for student in game.session.roster:present.append(game.lecture_classes._position(int(student)))
+				game.lecture_classes.classroom_students.start(state,state.room,present,game.lecture_classes._now(),1)
+				state.classmate_assessment=game.school.course_bridge.generate("ETY155",1,"lecture",0,94178)
+			if not check(not state.get("classmates",{}).is_empty(),"Production allocator could not provide a required test classmate"):return
 			game.lecture_classes._send("sign",ROOM,{})
 			if not await until(func():return state.students.size()==2,"both humans sign classroom attendance"):return
 			# Only the arrival wait is skipped; teaching remains entirely driven by
@@ -81,21 +111,25 @@ func run() -> void:
 		state._lecture_rng_seed=94178
 		state.erase("_lecture_rng_state")
 		if not await until(func():return phase()=="lesson" and not classmates().is_empty(),"teaching starts with NPC classmates"):return
+		metrics.class_preparation_seconds=float(Time.get_ticks_msec()-class_started_ms)/1000.
 		if not await take_seat(desk):return
-		if not await until(func():return state.get("lecture_curriculum","") in ["generated","cached"],"validated generated curriculum"):return
+		if not await until(func():return state.get("lecture_curriculum","") in ["generated","validated_cache"],"validated generated curriculum"):return
 		presentation=state.teaching if room_start else game.school.presentation
 		if not check(presentation.get("curriculum_provenance","") in ["generated","validated_cache"],"Local fallback was reported as generated curriculum"):return
 		metrics.required_facts=presentation.curriculum_source.facts.size()
 		metrics.segments=presentation.stages.size();metrics.teacher=teacher;metrics.class_id=class_id
 		print("DYNAMIC_LECTURE_CURRICULUM ",JSON.stringify({"facts":metrics.required_facts,"segments":metrics.segments,"teacher":teacher}))
 		if not await until(func():return game.faculty.ai_busy.has(peer) or game.faculty.questions.any(func(item):return int(item.peer)==peer),"guest typed question reaches host queue"):return
+		print("DYNAMIC_LECTURE_GUEST_QUESTION_ACCEPTED")
 		var interruption_facts: Dictionary=state.get("lecture_taught_facts",{}).duplicate(true)
 		var interruption_serial:=int(state.get("lecture_action_serial",0))
 		game.faculty._question_request(1,ROOM,"Why must a voltage measurement compare two connection points?",teacher,class_id)
+		print("DYNAMIC_LECTURE_HOST_QUESTION_SENT")
 		interruption_requested=true
 		if not await until(func():return not game.faculty.lesson_question_active(ROOM) and int(state.get("lecture_action_serial",0))>interruption_serial,"concurrent questions finish and teaching resumes"):return
 		if not check(interruption_facts.keys().all(func(id):return state.get("lecture_taught_facts",{}).has(id)),"Interruption lost already delivered facts"):return
 		interruption_verified=true;metrics.interruptions_verified=true
+		print("DYNAMIC_LECTURE_INTERRUPTION_RESUMED")
 		if not await until(func():return phase()=="assignment","all facts taught and usable assessment distributed"):return
 		var complete:=Plan.completed_presentation(presentation,state)
 		if not check(complete.coverage_complete and complete.taught_fact_ids.size()==metrics.required_facts,"Assessment began before actual curriculum coverage"):return
@@ -121,7 +155,10 @@ func run() -> void:
 		if not check(npc_submissions>0,"No NPC assessment submission was recorded"):return
 		if not await until(func():return not game.lecture_classes.classes.has(ROOM) if room_start else game.school.phase=="complete","class reaches completion"):return
 		if not verify_progression():return
-		if not check(metrics.speech_finished>=int(metrics.required_facts),"Not every required fact passed through completed narration"):return
+		if not check(metrics.speech_started>0 and metrics.speech_finished>0,"No actual audio playback completed during the lecture"):return
+		var delivery: Dictionary=state.get("lecture_metrics",{})
+		var presentations:=int(delivery.get("audio_presentations",0))+int(delivery.get("caption_presentations",0))+int(delivery.get("virtual_audio_presentations",0))
+		if not check(presentations>=int(metrics.required_facts),"Required facts lack successful presentation evidence"):return
 		if not check(metrics.action_types.size()>=4,"Teaching did not vary across minisegment types"):return
 		if not check(metrics.board_samples>0,"No physical board action was presented"):return
 		if not check(metrics.slide_samples>0,"No static presentation reached the classroom"):return
@@ -137,8 +174,9 @@ func run() -> void:
 		if game.session.join_game("127.0.0.1","Dynamic Guest",PORT)!=OK:fail("Could not join ENet host");return
 		if not await until(func():
 			move_to(desk)
-			return game.session.roster.size()==2 and (game.lecture_classes.public_classes.has(ROOM) if room_start else game.school.phase=="travel")
+			return game.session.roster.size()==2 and (game.lecture_classes.public_classes.has(ROOM) if room_start else game.school.phase in ["travel","lesson","assignment"])
 		,"class announced to guest"):return
+		class_started_ms=Time.get_ticks_msec()
 		if room_start:
 			if not await until(func():
 				move_to(desk);game.lecture_classes._send("sign",ROOM,{})
@@ -151,10 +189,14 @@ func run() -> void:
 			return phase()=="lesson" and not current_stage().is_empty()
 		,"guest receives active curriculum stage"):return
 		if not await take_seat(desk):return
-		if not await until(func():return int(current_stage().get("index",-1))>=1 and game.faculty.speech_player.presentations.has(ROOM),"guest hears later teaching before interrupting"):return
+		# The replicated stage only advances after the host completed playback.
+		# A transient local AudioStream dictionary is not a reliable rendezvous:
+		# headless peers and muted peers still receive the same teaching state.
+		if not await until(func():return int(current_stage().get("index",-1))>=1,"guest receives later teaching before interrupting"):return
 		var target: Dictionary=game.faculty._ai_activity(ROOM)
 		teacher=str(target.get("teacher",""))
 		game.faculty._ask_question.rpc_id(1,ROOM,"Can you explain why a voltmeter needs two connection points?",teacher,class_id)
+		print("DYNAMIC_LECTURE_GUEST_QUESTION_SENT teacher=",teacher," class=",class_id)
 		interruption_requested=true
 		if not await until(func():return phase()=="assignment" and not assessment_for(game.multiplayer.get_unique_id()).is_empty(),"guest receives prepared assessment"):return
 		var issued:=assessment_for(game.multiplayer.get_unique_id())
@@ -176,7 +218,13 @@ func current_stage() -> Dictionary:
 	if room_start:return game.lecture_classes._stage(state) if host and not state.is_empty() else game.lecture_classes.public_classes.get(ROOM,{}).get("stage",{})
 	return game.school.teaching_stage()
 
-func npc_activity() -> Dictionary:return state if room_start else game.lecture_classes.formal_class
+func npc_activity() -> Dictionary:
+	if room_start:return state
+	var current: Dictionary=game.lecture_classes.formal_class
+	if not current.is_empty() and str(current.get("id",""))==class_id:observed_npc_activity=current
+	# Production retires the formal roster after completion. Keep the same live
+	# dictionary reference so the test can verify the actual completed records.
+	return observed_npc_activity
 func classmates() -> Dictionary:return npc_activity().get("classmates",{})
 func remaining_assessment() -> float:return maxf(0.,float(state.get("deadline",0.))-game.lecture_classes._now()) if room_start else float(game.school.remaining)
 
@@ -188,7 +236,7 @@ func assessment_for(owner: int) -> Dictionary:
 func configure_provider() -> bool:
 	var client: Node=game.host_openai
 	if not client.set_local_test_endpoint("http://127.0.0.1:28773/v1") or not client.set_session_key("sk-test-12345678901234567890"):return false
-	client.tts_enabled=true
+	client.tts_enabled=true;client.tts_model="gpt-4o-mini-tts"
 	return client.configure("gpt-5.4-mini",1200,"",true)==OK
 
 func move_to(point: Vector3) -> void:
@@ -197,20 +245,24 @@ func move_to(point: Vector3) -> void:
 
 func take_seat(point: Vector3) -> bool:
 	if game.player.seated!=null:return true
-	var selected:=-1;var distance:=INF
-	for index in game.chairs.size():
-		var chair: Node3D=game.chairs[index]
-		if chair.occupant!=0 or chair.reserved_peer!=0 or not chair.npc_occupant.is_empty() or not game.campus.registry.room_contains(ROOM,chair.global_position):continue
-		if point.distance_squared_to(chair.global_position)<distance:selected=index;distance=point.distance_squared_to(chair.global_position)
-	if selected<0:fail("No physical classroom seat is available");return false
-	var chair: Node3D=game.chairs[selected]
 	var until_ms:=Time.get_ticks_msec()+15000
 	while Time.get_ticks_msec()<until_ms and not failed:
+		# Peers can initially choose the same nearest seat before its occupancy
+		# reaches the guest. A rejected attempt must choose from the fresh state.
+		var selected:=-1;var distance:=INF
+		for index in game.chairs.size():
+			var candidate: Node3D=game.chairs[index]
+			if candidate.occupant!=0 or candidate.reserved_peer!=0 or not candidate.npc_occupant.is_empty() or not game.campus.registry.room_contains(ROOM,candidate.global_position):continue
+			if point.distance_squared_to(candidate.global_position)<distance:selected=index;distance=point.distance_squared_to(candidate.global_position)
+		if selected<0:
+			await create_timer(.35).timeout
+			continue
+		var chair: Node3D=game.chairs[selected]
 		move_to(chair.global_position+Vector3(0.,.12,.45))
 		await create_timer(.35).timeout
 		game._request_chair(selected)
 		await create_timer(.4).timeout
-		if game.player.seated==chair:return true
+		if game.player.seated!=null:return true
 	fail("Host did not confirm the requested seat");return false
 
 func answer_and_submit(paper: Dictionary,correct: bool) -> bool:
@@ -244,7 +296,8 @@ func answer_and_submit(paper: Dictionary,correct: bool) -> bool:
 	return true
 
 func verify_progression() -> bool:
-	for identity: String in game.school.identities.values():
+	if not check(enrolled_identities.size()==2,"Both enrolled identities were not retained for progression verification"):return false
+	for identity: String in enrolled_identities:
 		var records: Dictionary=game.school.archive.get(identity,{})
 		var summary:=Progression.summary(records,identity,"ETY155",game.school.course_bridge)
 		if not check(summary.current_attempt.get("completed_slots",{}).has("lecture:1"),"Official course slot was not recorded for a human participant"):return false
@@ -267,6 +320,7 @@ func observe() -> void:
 		var taught: Dictionary=state.get("lecture_taught_facts",{})
 		if not previous_taught.keys().all(func(id):return taught.has(id)):fail("Completed fact coverage decreased during gameplay");return
 		previous_taught=taught.duplicate(true)
+		if not taught.is_empty() and not metrics.has("first_taught_fact_seconds"):metrics.first_taught_fact_seconds=float(Time.get_ticks_msec()-class_started_ms)/1000.
 		var serial:=int(state.get("lecture_action_serial",0))
 		if serial!=action_serial and serial>0:
 			action_serial=serial
@@ -288,9 +342,14 @@ func observe() -> void:
 	if not board.get("presentation_slide",{}).is_empty():
 		metrics.slide_samples+=1;capture("slide")
 	participate_in_event()
+	sample_performance()
 	if Time.get_ticks_msec()-last_progress>10000:
 		last_progress=Time.get_ticks_msec()
-		print("DYNAMIC_LECTURE_PROGRESS ",JSON.stringify({"role":"host" if host else "guest","wait":waiting_for,"peers":game.session.roster.size(),"identities":game.school.identities.size(),"phase":phase(),"segment":board.get("index",-1),"facts":previous_taught.size(),"actions":action_serial,"status":state.get("assessment_status",state.get("ai_status","")) if host else ""}))
+		var active_event: Dictionary=game.lecture_classes.classroom_events.service.rooms.get(ROOM,{}) if host else {}
+		var event_mode:=str(active_event.round.mode) if not active_event.is_empty() else ""
+		metrics.waiting_for=waiting_for;metrics.current_event=event_mode;metrics.phase=phase()
+		write_report()
+		print("DYNAMIC_LECTURE_PROGRESS ",JSON.stringify({"role":"host" if host else "guest","wait":waiting_for,"event":event_mode,"peers":game.session.roster.size(),"identities":game.school.identities.size(),"phase":phase(),"segment":board.get("index",-1),"facts":previous_taught.size(),"actions":action_serial,"speech_started":metrics.speech_started,"speech_finished":metrics.speech_finished,"status":state.get("assessment_status",state.get("ai_status","")) if host else ""}))
 
 func participate_in_event() -> void:
 	var owner: Node=game.lecture_classes.classroom_events
@@ -318,7 +377,7 @@ func forbidden(value: Variant,path: String="") -> String:
 			if not found.is_empty():return found
 	elif value is Dictionary:
 		for key in value:
-			if str(key) in ["answer","answer_key","correct_answer","correct_index","rubric","solution","solutions","private_classroom_quiz","private_classroom_quizzes","curriculum_source","curriculum_recipe","_trusted_presentation","source_indices","source_ids","reference_result","memories","relationships"]:return path+"."+str(key)
+			if str(key) in ["answer","answer_key","correct_answer","correct_index","rubric","solution","solutions","task","private_event_bank","private_classroom_quiz","private_classroom_quizzes","curriculum_source","curriculum_recipe","_trusted_presentation","source_indices","source_ids","reference_result","memories","relationships"]:return path+"."+str(key)
 			var found:=forbidden(value[key],path+"."+str(key))
 			if not found.is_empty():return found
 	return ""
@@ -336,8 +395,31 @@ func _capture_frame(label: String) -> void:
 
 func write_report() -> void:
 	if capture_dir.is_empty():return
+	metrics.wire_bytes={"sent":sent_bytes,"received":received_bytes,"scope":"Complete ENet peer process, including avatar and classroom traffic"}
+	if not fps_samples.is_empty():
+		var ordered:=fps_samples.duplicate();ordered.sort()
+		metrics.frames_per_second={"minimum":ordered[0],"median":ordered[ordered.size()/2],"samples":ordered.size(),"scope":"One-second FPS samples while teaching or assessing; full native scene"}
+	if not snapshot_bytes.is_empty():
+		var ordered:=snapshot_bytes.duplicate();ordered.sort()
+		metrics.public_snapshot_bytes={"maximum":ordered.back(),"median":ordered[ordered.size()/2],"samples":ordered.size(),"scope":"Serialized current classroom projection"}
+	if host and is_instance_valid(game) and is_instance_valid(game.host_openai):
+		var diagnostics: Dictionary=game.host_openai.request_diagnostics()
+		metrics.ai_usage={"session_requests":diagnostics.get("session_requests",0),"session_usage":diagnostics.get("session_usage",{}),"recent_subsystem_counts":diagnostics.get("recent_subsystem_counts",{}),"accounting":"Synthetic fixture tokens and local estimates; not real OpenAI usage or cost"}
+		metrics.runtime=state.get("lecture_metrics",{}).duplicate(true)
 	var file:=FileAccess.open(capture_dir.path_join(("host" if host else "guest")+"_"+("room" if room_start else "formal")+"_metrics.json"),FileAccess.WRITE)
 	if file!=null:file.store_string(JSON.stringify(metrics,"\t"))
+
+func sample_performance() -> void:
+	if Time.get_ticks_msec()-performance_sample_ms<1000:return
+	performance_sample_ms=Time.get_ticks_msec()
+	if phase() in ["lesson","assignment"] and fps_samples.size()<2048:fps_samples.append(Engine.get_frames_per_second())
+	var transport: MultiplayerPeer=game.multiplayer.multiplayer_peer
+	if transport is ENetMultiplayerPeer and transport.host!=null:
+		sent_bytes+=int(transport.host.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA))
+		received_bytes+=int(transport.host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA))
+	if phase() in ["lesson","assignment"] and snapshot_bytes.size()<2048:
+		var public: Dictionary=game.lecture_classes.public_classes if room_start else game.school._public_state(peer) if host else {"activity":game.school.activity,"presentation":game.school.presentation}
+		snapshot_bytes.append(var_to_bytes(public).size())
 
 func until(predicate: Callable,label: String) -> bool:
 	waiting_for=label

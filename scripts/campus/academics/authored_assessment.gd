@@ -14,7 +14,12 @@ static var _cache: Dictionary={}
 static var _cache_loaded:=false
 
 static func ordinary_lecture(project: Dictionary) -> bool:
-	return project.get("kind","")=="lecture" and not project.get("is_exam",false) and project.get("assessment_type","assignment")!="exam"
+	if project.get("kind","")!="lecture" or project.get("is_exam",false) or project.get("assessment_type","assignment")=="exam":return false
+	var standard:="lecture:"+str(int(project.get("week",0)))
+	for field in ["official_curriculum_id","gradebook_assessment_id"]:
+		var selected:=str(project.get(field,""))
+		if not selected.is_empty() and selected!=standard:return false
+	return true
 
 static func context(project: Dictionary,presentation: Dictionary) -> Dictionary:
 	var sources: Array[Dictionary]=[]
@@ -75,13 +80,19 @@ static func context(project: Dictionary,presentation: Dictionary) -> Dictionary:
 	var prerequisites: Array=catalog.get("prerequisites",[]).duplicate(true)
 	var joined:=" ".join(sources.map(func(item: Dictionary):return str(item.text)))
 	var out:={"version":VERSION,"review_version":REVIEW_VERSION,"source_version":catalog.get("source_version",presentation.get("presentation_id","legacy")),"course":str(project.get("course_id","")),"week":int(project.get("week",0)),"difficulty":int(project.get("difficulty",2)),"sources":sources,"objectives":groups,"prerequisites":prerequisites,"diagrams":diagrams.slice(0,4),"duration_seconds":1200}
-	out.calculations=calculation_capabilities(out.course,out.week,joined)
-	out.allowed_functions=_allowed_functions(out.course,out.week,joined)
+	var established:=_prerequisite_text(out)
+	out.calculations=calculation_capabilities(out.course,out.week,joined+" "+established)
+	out.allowed_functions=_allowed_functions(out.course,out.week,joined+" "+established)
 	out.policy={"calculator_allowed":bool(project.get("assessment_policy",{}).get("calculator_allowed",false)),"formula_allowed":bool(project.get("assessment_policy",{}).get("formula_allowed",false))}
 	out.question_count=clampi(6+int(out.difficulty),6,10)
 	if JSON.stringify(out).length()>50000:return {"error":"The completed curriculum is too large for one bounded assessment request."}
 	out.fingerprint=JSON.stringify(out).sha256_text()
 	return out
+
+static func _prerequisite_text(ctx: Dictionary) -> String:
+	var lines: Array[String]=[]
+	for item: Dictionary in ctx.get("prerequisites",[]):lines.append(str(item.get("text","")))
+	return " ".join(lines)
 
 static func _add_diagram(diagrams: Array,descriptor: Variant,sources: Array) -> void:
 	if not descriptor is Dictionary or descriptor.is_empty() or sources.is_empty() or var_to_bytes(descriptor).size()>=16000:return
@@ -95,7 +106,7 @@ static func _add_diagram(diagrams: Array,descriptor: Variant,sources: Array) -> 
 	diagrams.append({"id":str(diagrams.size()),"sources":sources.duplicate(),"descriptor":safe})
 
 static func calculation_capabilities(course: String,week: int,taught: String) -> Array[Dictionary]:
-	var lower:=taught.to_lower()
+	var lower:=taught.to_lower().replace("thévenin","thevenin")
 	var compact:=lower.replace(" ","").replace("×","").replace("*","")
 	if "ax+b=c" in compact:lower+=" equation"
 	if "v=ir" in compact or "i=v/r" in compact or "r=v/i" in compact:lower+=" ohm"
@@ -110,6 +121,13 @@ static func calculation_capabilities(course: String,week: int,taught: String) ->
 			["dc_energy",["energy","power","time"],{"voltage":12,"current":.2,"seconds":60}],
 			["series_resistance",["series","resistan"],{"resistors":[100,220,330]}],
 			["parallel_resistance",["parallel","resistan"],{"resistors":[100,220,330]}],
+			["resistance_tolerance",["tolerance","nominal"],{"nominal":1000,"tolerance_percent":5,"bound":"upper"}],
+			["voltage_divider",["divider","voltage"],{"voltage":12,"r1":1000,"r2":2000}],
+			["current_divider",["divider","current"],{"current":.3,"r1":100,"r2":200}],
+			["series_parallel_current",["series","parallel"],{"voltage":12,"series_resistance":100,"branches":[200,200],"branch":0}],
+			["thevenin_load",["thevenin"],{"voltage":12,"resistance":200,"load":400}],
+			["maximum_power_transfer",["maximum","power","load"],{"voltage":12,"resistance":100}],
+			["efficiency",["efficien","input","output"],{"input_power":100,"output_power":80}],
 			["period",["frequency","period"],{"frequency":60}],
 			["frequency",["frequency","period"],{"period":.02}],
 			["sine_rms",["rms","peak","sin"],{"peak":170}],
@@ -123,6 +141,14 @@ static func calculation_capabilities(course: String,week: int,taught: String) ->
 			["delta_line_current",["delta","balanced","phase"],{"phase_current":4}],
 			["synchronous_speed",["synchronous","pole"],{"frequency":60,"poles":4}]
 		]
+		if course=="ELM253":specs.append_array([
+			["ac_real_power",["real power","phase"],{"voltage":120,"current":2,"phase_degrees":60}],
+			["three_phase_power",["three-phase","power","balanced"],{"voltage":400,"current":10,"power_factor":.8}],
+			["shaft_power",["shaft","torque","speed"],{"torque":10,"speed_rpm":1800}],
+			["motor_slip",["slip","synchronous"],{"frequency":60,"poles":4,"rotor_rpm":1725}],
+			["faraday_voltage",["flux","induced"],{"turns":100,"flux_change":.001,"seconds":.02}],
+			["flux_density",["flux","area"],{"flux":.01,"area":.02}]
+		])
 		# DC formulas must not be applied to unspecified AC power.
 		if course=="ELM253":specs=specs.filter(func(spec):return spec[0] not in ["dc_power","dc_energy"])
 	elif course.begins_with("MTH"):
@@ -157,7 +183,9 @@ static func _allowed_functions(course: String,week: int,taught: String) -> Array
 	if "root" in lower or "sqrt" in lower or "magnitude" in lower:functions.append("sqrt")
 	if (course=="MTH147" and week>=8) or (course=="MTH255" and week in [1,2,5,6]):functions.append_array(["sin","cos","tan","asin","acos","atan"])
 	if course=="MTH255" and week in [7,8]:functions.append("exp")
-	if course=="MTH255" and week==8:functions.append_array(["ln","log10"])
+	if course=="MTH255" and week>=7:
+		if "ln(" in lower or "natural log" in lower or "ln uses base e" in lower:functions.append("ln")
+		if "log10" in lower or "common log" in lower:functions.append("log10")
 	return functions
 
 static func generation_prompt(ctx: Dictionary,previous_error: String="") -> String:
@@ -245,7 +273,7 @@ static func validate(raw: Variant,ctx: Dictionary,require_complete: bool=true) -
 			"numeric":
 				var task: Variant=draft.get("task")
 				if not task is Dictionary or str(task.get("operation","")) not in operations:return {"error":"A calculation uses an operation not established in the taught curriculum."}
-				var cited_operations:=calculation_capabilities(str(ctx.course),int(ctx.week)," ".join(source_text)).map(func(item: Dictionary):return str(item.operation))
+				var cited_operations:=calculation_capabilities(str(ctx.course),int(ctx.week)," ".join(source_text)+" "+_prerequisite_text(ctx)).map(func(item: Dictionary):return str(item.operation))
 				if str(task.operation) not in cited_operations:return {"error":"The calculation's cited facts do not establish its operation."}
 				var verified:=solve(task)
 				if not verified.get("ok",false):return {"error":"Invalid numerical task: "+str(verified.get("error","unknown"))}
@@ -255,7 +283,7 @@ static func validate(raw: Variant,ctx: Dictionary,require_complete: bool=true) -
 				question.answer=verified.answer;question.unit=verified.unit
 				question.explanation=verified.explanation
 				question.answer_type="lecture_numeric"
-				question.answer_angle_unit="degrees" if str(task.operation) in ["right_triangle","complex_argument","impedance_phase"] else str(task.get("parameters",{}).get("angle_unit","radians"))
+				question.answer_angle_unit="degrees" if str(task.operation) in ["right_triangle","complex_argument","impedance_phase","ac_real_power"] else str(task.get("parameters",{}).get("angle_unit","radians"))
 				question.relative_tolerance=.005;question.absolute_tolerance_si=1e-8 if float(verified.answer)==0. else 0.
 				question.task=task.duplicate(true)
 				question.input={"kind":"expression","unit":"Answer"+(" ("+str(verified.unit)+")" if not str(verified.unit).is_empty() else "")}
@@ -400,7 +428,7 @@ static func _failure(state: Dictionary,error: String) -> void:
 	state.status=("Assessment preparation needs a retry. " if state.failed else "Checking another assessment draft. ")+error+" The test timer has not started."
 
 static func compile(original: Dictionary,plan: Dictionary,salt: String) -> Dictionary:
-	if plan.get("engine","")!=ENGINE or not plan.get("reviewed",false) or plan.get("questions",[]).size()<6:return {}
+	if not ordinary_lecture(original) or plan.get("engine","")!=ENGINE or not plan.get("reviewed",false) or plan.get("questions",[]).size()<6:return {}
 	var generated:=original.duplicate(true)
 	generated.engine=ENGINE;generated.ai_authored_assessment=true;generated.assessment_source=plan.get("source","ai_generated")
 	generated.questions=plan.questions.duplicate(true);generated.question_count=generated.questions.size()
@@ -436,7 +464,7 @@ static func grade(assignment: Dictionary,answers: Dictionary) -> Dictionary:
 		var reason:="Check the requested idea and your working."
 		if not q.get("options",[]).is_empty():correct=raw.is_valid_int() and int(raw)==int(q.answer)
 		elif q.get("answer_type","")=="explanation":return {"error":"Explanation criteria are awaiting host rubric grading."}
-		elif q.get("answer_type","")=="course_term":correct=raw.nocasecmp_to(str(q.answer))==0
+		elif q.get("answer_type","")=="course_term":correct=_term(raw)==_term(str(q.answer))
 		else:
 			var check:=Quantity.check(q,raw)
 			if not check.correct and raw.length()<=180:
@@ -452,6 +480,11 @@ static func grade(assignment: Dictionary,answers: Dictionary) -> Dictionary:
 		var expected: Variant=q.options[int(q.answer)] if not q.get("options",[]).is_empty() else q.answer
 		feedback.append({"id":q.id,"prompt":q.prompt,"correct":correct,"fraction":1. if correct else 0.,"reason":reason,"expected":str(expected)+(str(" "+str(q.unit)) if not str(q.get("unit","")).is_empty() else ""),"explanation":str(q.get("explanation",""))})
 	return {"score":100.*earned/feedback.size(),"feedback":feedback,"scope":"written_only","engine":ENGINE}
+
+static func _term(value: String) -> String:
+	var normalized:=value.to_lower().replace("\n"," ").replace("\r"," ").replace("\t"," ").strip_edges()
+	while not normalized.is_empty() and normalized.right(1) in [".",",","!","?",";",":"]:normalized=normalized.left(-1).strip_edges()
+	return " ".join(normalized.split(" ",false))
 
 static func public_copy(assignment: Dictionary,_marked: bool=false) -> Dictionary:
 	var result: Dictionary={}

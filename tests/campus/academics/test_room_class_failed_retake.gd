@@ -32,6 +32,7 @@ func run() -> void:
 	if classes._sign(1,room)!="":fail("Retake attendance rejected");return
 	var activity: Dictionary=classes.classes[room]
 	if activity.students[identity].replay:fail("Failed complete attempt was treated as feedback-only replay");return
+	if not preload("res://tests/campus/academics/completed_lecture_fixture.gd").deliver(activity):fail("Completed-teaching fixture failed");return
 	if not classes._begin_assignment(room,activity):fail("Retake assignment failed to start");return
 	var paper: Dictionary=school.papers[int(activity.students[identity].paper)]
 	if paper.replay or int(paper.project.course_attempt)!=2:fail("Retake paper lacks distinct graded attempt 2");return

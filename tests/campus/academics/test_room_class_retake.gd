@@ -25,6 +25,7 @@ func run() -> void:
 	assert(classes._sign(1,room)=="")
 	var activity: Dictionary=classes.classes[room]
 	assert(not activity.students[identity].replay)
+	assert(preload("res://tests/campus/academics/completed_lecture_fixture.gd").deliver(activity))
 	assert(classes._begin_assignment(room,activity))
 	var paper: Dictionary=school.papers[activity.students[identity].paper]
 	assert(not paper.replay and int(paper.project.get("course_attempt",0))==2)

@@ -21,6 +21,7 @@ class RegistryFixture extends RefCounted:
 
 class StudentsFixture extends Node3D:
 	func snapshot(_activity: Dictionary,_now: float) -> Dictionary:return {}
+	func record_quiz_rivals(_activity: Dictionary,_scores: Dictionary) -> void:pass
 
 class FacultyFixture extends Node:
 	var announcements:=0
@@ -135,8 +136,9 @@ func run() -> void:
 	if not await until(func():return guest.classes.public_classes[ROOM].get("stage",{}).get("title","")=="Voltage"):
 		fail("The next room-started stage did not reach the client.")
 		return
-	if guest.classes.public_classes[ROOM].stage.has("board_note") or guest.classes.public_classes[ROOM].stage.has("focus_slide"):
-		fail("Board material leaked into the next room-started segment.")
+	var room_next: Dictionary=guest.classes.public_classes[ROOM].stage
+	if room_next.get("board_note",{}).get("id","")!=stroke.id or room_next.get("board_note",{}).get("trace",PackedVector2Array())!=stroke.trace or room_next.has("focus_slide"):
+		fail("The room-started board did not retain the written object while retiring the previous segment's focus slide.")
 		return
 	host.classes.classes.clear()
 	host.classes._publish()
@@ -183,6 +185,10 @@ func run() -> void:
 	if guest.school.class_progress_label()!="Lesson · Segment 2 / 2":
 		fail("The client did not display the current segment.")
 		return
+	var formal_next: Dictionary=guest.school.teaching_stage()
+	if formal_next.get("board_note",{}).get("id","")!=stroke.id or formal_next.get("board_note",{}).get("trace",PackedVector2Array())!=stroke.trace or formal_next.has("focus_slide"):
+		fail("The formal board did not preserve its written object across the segment boundary.")
+		return
 	host.school.activity.assessment_status="Preparing the assessment…"
 	host.school.broadcast()
 	if not await until(func():return guest.school.class_progress_label()=="Preparing the assessment…"):
@@ -227,14 +233,22 @@ func verify_quizzes(host: GameFixture, guest: GameFixture, prior_activity: Dicti
 		activity.teacher=teacher
 		activity.course="DGS266" if teacher=="brian" else "ETY155"
 		var facts: Array[String]=["Electrical resistance is measured in ohms.","Electrical current is measured in amperes."]
-		activity.teaching={"stages":[{"text":facts[0]+"\n"+facts[1]}],"private_classroom_quizzes":Assessment.compile_concepts([
+		var questions:=Assessment.compile_concepts([
 			{"source":0,"blank":"ohms","distractors":["volts","watts","amperes"]},
-			{"source":1,"blank":"amperes","distractors":["volts","watts","ohms"]}],facts,6)}
+			{"source":1,"blank":"amperes","distractors":["volts","watts","ohms"]}],facts,6)
+		for index in questions.size():
+			questions[index].answer_type="choice";questions[index].kind="choice"
+			questions[index].id="event-test:"+str(index)
+			questions[index].source_ids=["test-fact:"+str(index)]
+		activity.teaching={"stages":[{"text":facts[0]+"\n"+facts[1]}]}
+		activity.private_event_bank={"ready":true,"questions":questions}
+		activity.lecture_taught_facts={"test-fact:0":{},"test-fact:1":{}}
 		activity.lecture_segment=0
 		var now:=Time.get_ticks_msec()/1000.0
 		activity.deadline=now+420.
 		host.classes.classes[ROOM]=activity
-		if not service.start(ROOM,now,[],"quiz",{},teacher=="mr_stone"):
+		var mode_flag:="rapid_fire" if teacher=="brian" else "pop_quiz"
+		if not service.start(ROOM,now,[],mode_flag,{},teacher=="mr_stone"):
 			fail("Could not start "+teacher+"'s quiz.")
 			return false
 		var state: Dictionary=service.rooms[ROOM]
@@ -247,8 +261,7 @@ func verify_quizzes(host: GameFixture, guest: GameFixture, prior_activity: Dicti
 			fail("Guest did not receive "+teacher+"'s quiz.")
 			return false
 		var view: Dictionary=snapshots[ROOM]
-		var expected_seconds:=15. if teacher=="brian" else 30.
-		var mode_flag:="rapid_fire" if teacher=="brian" else "pop_quiz"
+		var expected_seconds:=15. if teacher=="brian" else 35.
 		if not view.get(mode_flag,false) or not view.can_submit or not is_equal_approx(float(view.seconds_left),expected_seconds) or view.has("reveal") or view.question.has("answer"):
 			fail("Guest quiz opening snapshot was incorrect for "+teacher+".")
 			return false
@@ -269,7 +282,7 @@ func verify_quizzes(host: GameFixture, guest: GameFixture, prior_activity: Dicti
 			return false
 		var series: Dictionary=state.series
 		service._cancel_room(ROOM,state,float(state.round.deadline))
-		if not service.start(ROOM,now+1.,[],"quiz",series):
+		if not service.start(ROOM,now+1.,[],mode_flag,series):
 			fail("Could not start the next generated quiz question.")
 			return false
 		var next: Dictionary=service.rooms[ROOM]
@@ -318,10 +331,20 @@ func verify_break(host: GameFixture, prior_activity: Dictionary) -> bool:
 	activity.teacher="stanley"
 	activity.lecture_segment=0
 	var rng:=RandomNumberGenerator.new()
-	for candidate in 100:
+	var profiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
+	var characters=preload("res://scripts/campus/academics/class_character_profile.gd")
+	var selector=preload("res://scripts/campus/academics/classroom_events/event_selector.gd")
+	var personality: Dictionary=preload("res://scripts/campus/academics/teacher_dialogue.gd").personalities().get("stanley",{})
+	var selected:=false
+	# Select a reproducible naturally eligible break using the current profile
+	# and weighted event selector, instead of assuming the retired .26 chance.
+	for candidate in 5000:
 		activity.id="break-%d"%candidate
 		rng.seed=hash([activity.id,0,activity.teacher])
-		if rng.randf()<.26:break
+		if rng.randf()>=profiles.event_probability(characters.teacher("stanley"),1):continue
+		var modes: Array=selector.rank(activity,personality,events._present_count(ROOM,activity),[],rng.randi(),100.,false,{})
+		if not modes.is_empty() and modes[0]=="break":selected=true;break
+	if not selected:return false
 	var started:=events.teaching_boundary(ROOM,activity,100.)
 	var holding:=events.teaching_boundary(ROOM,activity,119.9)
 	var resumed:=not events.teaching_boundary(ROOM,activity,120.)

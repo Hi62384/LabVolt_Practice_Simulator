@@ -8,10 +8,12 @@ class Player extends Node:
 	var queued:={}
 	var awaiting:={}
 	var cancelled:={}
+	var delivered:={1:{"presented":true,"audio":true},3:{"presented":true,"caption":true}}
 	var revision:=0
 	func has_suspended(_room: String) -> bool:return false
 	func was_cancelled(room: String,serial: int) -> bool:return cancelled.has(room+":"+str(serial))
 	func cancellation_revision(_room: String) -> int:return revision
+	func presentation_result(_room: String,serial: int) -> Dictionary:return delivered.get(serial,{})
 
 class Classes extends Node:
 	var classroom_events: Node
@@ -60,6 +62,12 @@ func run() -> void:
 	assert(not faculty.lecture_segment_idle("room",state))
 	assert(state.lecture_covered_facts==1 and state.lecture_check_prompt.line=="What happens next?")
 	assert(int(state.lecture_answer_until)>Time.get_ticks_msec())
+	state.erase("lecture_answer_until")
+	state.erase("lecture_check_prompt")
+	state.lecture_delivery_pending={"serial":4,"segment":0,"key":"unseen","cancel_revision":0,"action":{"type":"explain","offset":1,"count":2},"line":"The complete trusted explanation."}
+	assert(faculty.lecture_segment_idle("room",state))
+	assert(state.lecture_covered_facts==1 and not state.has("lecture_completed_segment"))
+	assert(state.lecture_delivery_attempts==1 and state.lecture_retry_line=="The complete trusted explanation.")
 	var timing:={"lecture_board_note":{"id":"stroke","finish_at":110.,"duration":10.}}
 	assert(BoardState.set_pause(timing,"question",true,103.))
 	assert(BoardState.set_pause(timing,"unattended",true,105.))

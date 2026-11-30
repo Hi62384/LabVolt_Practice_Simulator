@@ -39,6 +39,42 @@ const TEACHERS := {
 	"ms_lunch":[{"explain":1.5,"analogy":1.5,"work_example":1.3},{"practice":1.5,"discussion":1.5},.6,"explain a practical food-service process"]
 }
 static var derived_profiles: Dictionary = {}
+static var authored_profiles: Dictionary = {}
+
+## Extension point for permanent project-authored profiles. This accepts data,
+## never code or an AI-defined executor; unknown action ids remain ineligible.
+static func register(id: String,profile: Dictionary) -> bool:
+	if id.is_empty() or id.length()>64 or not id.is_valid_identifier() or profile.is_empty():return false
+	var accepted: Dictionary={}
+	for field in ["actions","events"]:
+		if not profile.has(field):continue
+		if not profile[field] is Dictionary or profile[field].size()>64:return false
+		var weights: Dictionary={}
+		for key in profile[field]:
+			if not key is String or key.length()>48 or not key.is_valid_identifier():return false
+			var value: Variant=profile[field][key]
+			if not (value is float or value is int) or not is_finite(float(value)) or float(value)<0. or float(value)>100.:return false
+			weights[key]=float(value)
+		accepted[field]=weights
+	if profile.has("event_chance"):
+		if not profile.event_chance is Array or profile.event_chance.size()!=5:return false
+		var chances: Array[float]=[]
+		for value in profile.event_chance:
+			if not (value is int or value is float) or not is_finite(float(value)) or float(value)<0. or float(value)>.9:return false
+			if not chances.is_empty() and float(value)<chances.back():return false
+			chances.append(float(value))
+		accepted.event_chance=chances
+	for field in ["lens","custom_minisegment","custom_event","custom_segment"]:
+		if not profile.has(field):continue
+		if not profile[field] is String or profile[field].length()>240:return false
+		accepted[field]=profile[field].strip_edges()
+	if profile.has("repetition_penalty"):
+		if not (profile.repetition_penalty is float or profile.repetition_penalty is int) or not is_finite(float(profile.repetition_penalty)) or float(profile.repetition_penalty)<0. or float(profile.repetition_penalty)>1.:return false
+		accepted.repetition_penalty=float(profile.repetition_penalty)
+	if accepted.is_empty():return false
+	authored_profiles[id]=accepted
+	derived_profiles.erase(id)
+	return true
 
 static func for_character(character: Dictionary) -> Dictionary:
 	var id := str(character.get("id",""))
@@ -76,6 +112,10 @@ static func for_character(character: Dictionary) -> Dictionary:
 	var result := {"version":VERSION,"actions":actions,"events":events,"event_chance":chances,
 		"lens":lens,"custom_minisegment":"teacher_example","custom_event":custom.get(id,""),
 		"custom_segment":lens,"repetition_penalty":.25}
+	var authored: Dictionary=authored_profiles.get(id,{})
+	for field in authored:
+		if field in ["actions","events"]:result[field].merge(authored[field],true)
+		else:result[field]=authored[field]
 	if not id.is_empty():derived_profiles[id] = result.duplicate(true)
 	return result
 

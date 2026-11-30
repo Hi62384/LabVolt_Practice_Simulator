@@ -7,6 +7,8 @@ var room:="ety155_lecture"
 var output:=""
 var capture: Camera3D
 var errors: Array[float]=[]
+var erase_errors: Array[float]=[]
+var measurements: Array[Dictionary]=[]
 
 func _initialize() -> void:call_deferred("run")
 
@@ -15,16 +17,30 @@ func _save(name: String,board: Node) -> void:
 	await RenderingServer.frame_post_draw
 	assert(root.get_texture().get_image().save_png(output+"/"+name+".png")==OK)
 	assert(board.viewport.get_texture().get_image().save_png(output+"/"+name+"-surface.png")==OK)
+	if name in ["01-writing","04-selective-erase"]:
+		var original:=capture.global_transform
+		var teacher: Node3D=game.faculty.lecture_models[room]
+		var focal:=teacher.global_position+Vector3(0,1.25,-.25)
+		capture.global_position=focal+Vector3(-1.2,.35,1.8);capture.look_at(focal)
+		for frame in 3:await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(output+"/"+name+"-detail.png")==OK)
+		capture.global_transform=original
 
 func _sample(board: Node,model: Node3D,seconds: float) -> void:
 	var until:=Time.get_ticks_msec()+int(seconds*1000.)
 	while Time.get_ticks_msec()<until:
 		await process_frame
-		var marker:=model.find_child("ClassroomMarker",true,false) as MeshInstance3D
+		await RenderingServer.frame_post_draw
+		var marker:=model.find_child("ClassroomEraser" if board.stroke_gesture()=="erase_board" else "ClassroomMarker",true,false) as MeshInstance3D
 		if not is_instance_valid(marker) or not marker.visible or board.stroke_gesture().is_empty():continue
 		var point: Vector3=board.stroke_target()
 		var tip:=marker.to_global(Vector3(0,-(marker.mesh as BoxMesh).size.y*.5,0))
-		errors.append(tip.distance_to(point))
+		if board.stroke_gesture()=="erase_board":erase_errors.append(tip.distance_to(point))
+		else:errors.append(tip.distance_to(point))
+		if measurements.size()<8 or errors.size()%25==0 or tip.distance_to(point)>.06:
+			var arm:=marker.get_parent_node_3d()
+			measurements.append({"gesture":board.stroke_gesture(),"error":tip.distance_to(point),"point":point,"tip":tip,"teacher":model.global_position,"shoulder":arm.global_position,"reach":tip.distance_to(arm.global_position),"required":point.distance_to(arm.global_position),"delta":root.get_process_delta_time()})
 
 func _action(activity: Dictionary,action: Dictionary,key: String) -> Vector3:
 	game.faculty.ai_stage[room]=key
@@ -39,6 +55,7 @@ func run() -> void:
 	game=load("res://scenes/Main.tscn").instantiate();root.add_child(game)
 	for index in 4:await process_frame
 	game.front.entered()
+	game.ui.graphics_controller.preset("Low")
 	game.session.roster[1]={"name":"Native verification"}
 	if not game.school.identities.has(1):game.school._identify(1,game.school.local_identity)
 	var classes: Node=game.lecture_classes
@@ -52,6 +69,7 @@ func run() -> void:
 	assert(classes._start(room,{"kind":"lecture","course_id":"ETY155","week":3,"difficulty":0})=="")
 	assert(classes._sign(1,room)=="")
 	var activity: Dictionary=classes.classes[room]
+	activity.teacher="mr_phillips"
 	activity.phase="lesson";activity.deadline=classes._now()+1000.;activity.ai_waiting=true
 	activity.lecture_segment=0;activity.lecture_completed_segment=0
 	classes._publish();classes._update_views();game.faculty._sync_lectures()
@@ -59,10 +77,14 @@ func run() -> void:
 	var teacher: Node3D=game.faculty.lecture_models[room]
 	assert(is_instance_valid(teacher) and board.active)
 	capture=Camera3D.new();game.add_child(capture);capture.current=true
+	capture.far=18.
 	capture.global_position=board.global_position+Vector3(0,-.55,6.1)
 	capture.look_at(board.global_position+Vector3(0,-.55,0))
 	var origin:=teacher.global_position
+	await _save("00-classroom",board)
+	print("NATIVE_START ",JSON.stringify({"fps":Engine.get_frames_per_second(),"delta":root.get_process_delta_time(),"window":DisplayServer.window_get_size(),"viewport":root.size}))
 	var written:=await _action(activity,{"type":"write_board","fact":"Current is measured in amperes. Voltage is measured in volts."},"native-write")
+	if not written.is_finite():print("BOARD_ROUTE_FAILURE ",JSON.stringify({"origin":origin,"current":teacher.global_position,"route":game.faculty.classroom_routes.get(room,{}),"paused":classes.lecture_paused(room),"question":game.faculty.lesson_question_active(room),"key":game.faculty.ai_stage.get(room,"")}))
 	assert(written.is_finite(),"Instructor could not reach the first physical writing point")
 	classes._update_views()
 	game.faculty._character_gesture(room,teacher,"steady",false,"write_board",written)
@@ -80,7 +102,7 @@ func run() -> void:
 	var now:=Time.get_unix_time_from_system()
 	assert(State.set_pause(activity,"native-question",true,now))
 	classes._publish();classes._update_views()
-	var frozen:=board.stroke_target()
+	var frozen: Vector3=board.stroke_target()
 	await _save("02-drawing-paused",board)
 	await create_timer(.6).timeout
 	assert(board.stroke_target().is_equal_approx(frozen),"A question must freeze the partial physical drawing")
@@ -94,18 +116,27 @@ func run() -> void:
 	classes._update_views();game.faculty._character_gesture(room,teacher,"steady",false,"erase_board",erased)
 	await _sample(board,teacher,.8)
 	await _save("04-selective-erase",board)
-	await create_timer(1.).timeout
+	await _sample(board,teacher,maxf(.1,float(activity.lecture_board_note.finish_at)-Time.get_unix_time_from_system()))
 	assert(State.settled_objects(activity.lecture_board_note).size()==1)
 	activity.lecture_presentation_slide=State.slide_for({"title":"Circuit quantities","diagram":diagram},{"type":"static_slide","id":"native-slide","fact":"Current flows between connected nodes. The source provides voltage across the resistor. Read the matching node labels before calculating current.","slide_template":"diagram_explanation"})
+	activity.lecture_presentation_slide.segment=0
 	classes.signs[room].lesson_key="";classes._publish();classes._update_views()
 	await _save("05-static-presentation",board)
 	activity.erase("lecture_presentation_slide");classes.signs[room].lesson_key="";classes._publish();classes._update_views()
 	errors.sort()
+	erase_errors.sort()
 	var performance:=await _benchmark(board,teacher,activity)
 	var result:={"scene":"Main.tscn","renderer":"OpenGL compatibility, software Mesa","provider":"none; deterministic local classroom actions","teacher":activity.teacher,"marker_samples":errors.size(),"marker_error_median_m":errors[errors.size()/2] if not errors.is_empty() else -1.,"marker_error_p95_m":errors[mini(errors.size()-1,floori(errors.size()*.95))] if not errors.is_empty() else -1.,"marker_error_max_m":errors.back() if not errors.is_empty() else -1.,"snapshot_bytes":var_to_bytes(activity.lecture_board_note).size(),"performance":performance}
+	result.performance_scope="caller_and_render includes board clipping, deferred stroke pose, faculty processing and the whole native frame; caller_cpu measures synchronous dispatch only"
+	result.eraser_samples=erase_errors.size();result.eraser_error_p95_m=erase_errors[floori(erase_errors.size()*.95)] if not erase_errors.is_empty() else -1.
 	var file:=FileAccess.open(output+"/physical-teaching.json",FileAccess.WRITE);file.store_string(JSON.stringify(result,"  "));file.close()
+	file=FileAccess.open(output+"/marker-samples.json",FileAccess.WRITE);file.store_string(JSON.stringify(measurements,"  "));file.close()
 	print("PHYSICAL_TEACHING_NATIVE ",JSON.stringify(result))
 	assert(not errors.is_empty(),"No marker positions were sampled")
+	if result.marker_error_median_m>.025 or result.marker_error_p95_m>.06 or result.marker_error_max_m>.18 or erase_errors.is_empty() or result.eraser_error_p95_m>.08:
+		push_error("Physical board tracking exceeded its measured visual tolerance.");quit(1);return
+	assert(result.marker_error_median_m<=.025 and result.marker_error_p95_m<=.06 and result.marker_error_max_m<=.18,"Physical marker does not follow the displayed ink within visual tolerance")
+	assert(not erase_errors.is_empty() and result.eraser_error_p95_m<=.08,"Physical eraser does not follow the disappearing ink within visual tolerance")
 	game.queue_free();await process_frame
 	print("PHYSICAL_TEACHING_RENDER PASS")
 	quit(0)
@@ -117,10 +148,12 @@ func _benchmark(board: Node,teacher: Node3D,activity: Dictionary) -> Dictionary:
 	var trace:=Primitives.symbol("resistor")[0]
 	for mode in ["legacy_single_note","structured_two_object_document"]:
 		var note: Dictionary
-		if mode=="legacy_single_note":note={"id":"bench-legacy","text":"R = V / I","trace":trace,"extra_traces":[],"duration":100.,"finish_at":Time.get_unix_time_from_system()+100.}
+		if mode=="legacy_single_note":note={"id":"bench-legacy","segment":0,"text":"R = V / I","trace":trace,"extra_traces":[],"duration":100.,"finish_at":Time.get_unix_time_from_system()+100.}
 		else:note=State.prepare_note(source,"bench-document",0,{"type":"write_board","fact":"Check the current and resistance before applying Ohm's law."},Time.get_unix_time_from_system())
+		activity.lecture_board_note=note
+		game.faculty.classroom_routes[room]={"key":"board:benchmark","class_id":activity.id,"teacher":activity.teacher,"phase":"hold","until":0,"peer":0,"path":[],"index":0}
+		game.faculty._character_gesture(room,teacher,"steady",false,"write_board",board.global_position)
 		board.show_board_note(note)
-		if is_instance_valid(board.note_tween):board.note_tween.kill()
 		var cpu: Array[float]=[];var frame: Array[float]=[]
 		for index in 90:
 			await process_frame

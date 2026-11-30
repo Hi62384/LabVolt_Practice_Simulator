@@ -1,4 +1,5 @@
 extends SceneTree
+const Plan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -78,6 +79,21 @@ func _check_background_transition(game: Node) -> void:
 	guard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
 	guard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	guard._process(.1)
+	classes._advance()
+	# A background window and an expired legacy deadline cannot turn untaught
+	# material into an assessment. This fixture then supplies completed delivery
+	# callbacks; actual narration is covered by the two-peer Main-scene test.
+	assert(activity.phase == "lesson" and activity.students[identity].paper == 0)
+	for segment in activity.teaching.stages.size():
+		activity.lecture_segment=segment
+		var stage: Dictionary=activity.teaching.stages[segment]
+		for offset in stage.required_fact_ids.size():
+			var action:={"type":"explain","offset":offset,"count":stage.required_fact_ids.size(),"fact":stage.steps[offset],"expected_fact_id":stage.required_fact_ids[offset],"curriculum_fact":true,"supplementary":stage.get("supplementary",false)}
+			var delivered:=Plan.grounded_delivery(stage,action,str(action.fact))
+			action.delivery_validated=delivered.validated;action.covered_fact_ids=delivered.fact_ids
+			activity.lecture_delivery_pending={"serial":offset+1,"segment":segment,"action":action}
+			assert(Plan.finish_delivery(activity,offset+1,false))
+	assert(Plan.completed_presentation(activity.teaching,activity).coverage_complete)
 	classes._advance()
 	assert(activity.phase == "assignment")
 	assert(absf(float(activity.deadline) - classes._now() - 1200.0) < 1.0)

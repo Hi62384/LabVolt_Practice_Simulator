@@ -36,7 +36,11 @@ func fit() -> void:
 	fitted = true
 	zoom = clampf(minf((size.x - 72.0) / paper.size.x, (size.y - 28.0) / paper.size.y), MIN_ZOOM, 1.0)
 	target_zoom = zoom
-	offset = bounded_offset(size, paper.size, zoom, (size - paper.size * zoom) * .5)
+	var initial := (size - paper.size * zoom) * .5
+	# At the minimum readable zoom a tall sheet may still exceed the view.
+	# Show its heading first; the existing pan controls reach its lower half.
+	initial.y = maxf(14.0, initial.y)
+	offset = bounded_offset(size, paper.size, zoom, initial)
 	_apply()
 
 func restore(value_zoom: float, value_offset: Vector2) -> void:

@@ -56,9 +56,10 @@ func apply(view: Dictionary) -> void:
  if view.is_empty() or id.is_empty() or class_id.is_empty():
   _clear();dismissed_key="";return
  if view.get("stage","")=="announcing":
-  _clear();announcement.text="Class activity starting · %d s"%ceili(float(view.get("seconds_left",0.0)));announcement.show();return
+  _clear();announcement.text=("Activity paused · " if view.get("paused",false) else "Class activity starting · ")+"%d s"%ceili(float(view.get("seconds_left",0.0)));announcement.show();return
  if view.get("preview",false):
   _clear();announcement.text="Memory challenge · %d s\n%s"%[ceili(float(view.get("preview_left",0.))),str(view.get("study_text","")).left(220)]
+  if view.get("paused",false):announcement.text="Activity paused\n"+announcement.text
   announcement.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;announcement.show();return
  if view.get("mode","")=="laps":
   _clear()
@@ -66,7 +67,8 @@ func apply(view: Dictionary) -> void:
   var laps:=int(view.get("laps",0))
   var total:=int(view.get("lap_target",10))
   announcement.text="Optional classroom laps · %d/%d · %d s"%[laps,total,ceili(float(view.get("seconds_left",0.)))]
-  if not target.is_empty() and not view.get("closed",false):
+  if view.get("paused",false):announcement.text="Activity paused\n"+announcement.text
+  if not target.is_empty() and not view.get("closed",false) and not view.get("paused",false):
    announcement.text+="\nNext checkpoint · "+target.capitalize()+"   •   F7 to sit out"
    lap_decline_target.assign([class_id,id])
    lap_checkpoint=view.get("checkpoint_point",Vector3.INF)

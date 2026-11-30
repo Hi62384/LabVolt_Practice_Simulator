@@ -85,6 +85,28 @@ func _run() -> void:
 	check(not students._background_current("classroom",activity,"arrival"),"In-flight generation guard invalidates when audience leaves")
 	game.lecture_classes.classes.clear()
 	check(not students._activity_current(activity,"arrival"),"Ended class cannot retain a valid background callback")
+	# Dynamic lectures deliberately have no deadline; optional social behavior
+	# must still pass exactly the existing audience, priority and budget gates.
+	students.background_turns.clear();students.social_next_global=0.
+	game.session.roster[2]={}
+	for member in actors.values():member.action="whispering"
+	var dynamic:={"id":"dynamic-budget","phase":"lesson","kind":"lecture","ordinary_lecture":true,"deadline":0.,"classmates":actors,"teaching":{"dynamic_curriculum":true,"stages":[{"text":"Voltage compares two connection points."}]}}
+	game.lecture_classes.classes.classroom=dynamic
+	students._before_class(dynamic,3000.,"classroom")
+	check(students.generated==3 and students.background_turns.size()==1 and dynamic.deadline==0.,"A coverage-driven lesson permits a budgeted social exchange without inventing a deadline")
+	dynamic.social_pairs={};dynamic.social_next=0.;students.social_next_global=0.
+	game.faculty.questions=[{"peer":2,"content":"An active student question"}]
+	students._before_class(dynamic,3100.,"classroom")
+	check(students.generated==3,"Player conversation still takes priority during a coverage-driven lesson")
+	game.faculty.questions.clear();dynamic.phase="assignment";dynamic.deadline=3205.
+	students._before_class(dynamic,3200.,"classroom")
+	check(students.generated==3,"A nearly expired assessment retains its social-work deadline guard")
+	dynamic.phase="lesson";dynamic.deadline=0.;dynamic.ordinary_lecture=false
+	students._before_class(dynamic,3300.,"classroom")
+	check(students.generated==3,"A timed official session retains its deadline guard")
+	dynamic.ordinary_lecture=true;game.session.roster.erase(2)
+	students._before_class(dynamic,3400.,"classroom")
+	check(students.generated==3,"A zero-deadline lecture without listeners still makes no optional request")
 	game.queue_free();await process_frame
 	for failure in failures:printerr("FAIL: "+failure)
 	print("STUDENT_BACKGROUND_BUDGET %s (%d checks; scheduler/request-boundary fixture)"%["PASS" if failures.is_empty() else "FAIL",checks])

@@ -5,6 +5,7 @@ const CurriculumValidator=preload("res://scripts/campus/academics/curriculum_val
 const CurriculumCache=preload("res://scripts/campus/academics/curriculum_cache.gd")
 const TeachingProfiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
 const BoardPrimitives=preload("res://scripts/campus/academics/board_primitives.gd")
+const TeachingActions=preload("res://scripts/campus/academics/teaching_actions.gd")
 const MIN_SEGMENT:=22.0
 const MAX_SEGMENT:=90.0
 const TEACHER_ACTIVITIES:={
@@ -105,7 +106,7 @@ static func _append(stages: Array[Dictionary],stage: Dictionary,key: String,curs
 	return cursor+duration
 
 static func coverage_driven(activity: Dictionary, presentation: Dictionary) -> bool:
-	return activity.get("kind","")=="lecture" and not presentation.get("stages",[]).is_empty() and (presentation.get("dynamic_curriculum",false) or activity.get("ai_teaching",false))
+	return activity.get("kind","")=="lecture" and activity.get("ordinary_lecture",true) and not presentation.get("stages",[]).is_empty() and (presentation.get("dynamic_curriculum",false) or activity.get("ai_teaching",false))
 
 static func prepare_curriculum(presentation: Dictionary, activity: Dictionary={}) -> Dictionary:
 	var source: Dictionary=presentation.get("curriculum_source",{})
@@ -197,6 +198,7 @@ static func completed_presentation(presentation: Dictionary, state: Dictionary) 
 
 static func current_stage(activity: Dictionary, presentation: Dictionary) -> Dictionary:
 	var board:=preload("res://scripts/campus/academics/lesson_board_state.gd").at_index(presentation,int(activity.get("lecture_segment",0)))
+	board.source_fingerprint=str(presentation.get("curriculum_source",{}).get("source_version",""))
 	board["teaching_step"]=step(board,0.,0.)
 	var note: Dictionary=activity.get("lecture_board_note",{})
 	if not note.is_empty():board["board_note"]=note
@@ -235,6 +237,8 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 	covered=mini(covered,maxi(0,facts.size()-1))
 	var profile:=TeachingProfiles.for_character(character)
 	var actions: Dictionary=profile.actions.duplicate()
+	for id in TeachingActions.registered:
+		if TeachingActions.eligible(id,board):actions[id]=float(profile.actions.get(id,TeachingActions.registered[id].base_weight))
 	var traits: Dictionary=character.get("traits",{})
 	var preferences: Dictionary=character.get("activities",{})
 	if preferences.has("board") and actions.has("write_board"):actions.write_board*=lerpf(.35,2.15,clampf(float(preferences.board),0.,1.))
@@ -255,7 +259,14 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 	if trace.is_empty() and symbol.is_empty():actions.erase("draw_board")
 	if board.has("capabilities"):
 		for key in actions.keys():
-			if key not in board.capabilities and key!="erase_board":actions.erase(key)
+			if key not in board.capabilities and TeachingActions.executor(key) not in board.capabilities and key!="erase_board":actions.erase(key)
+	for key in actions.keys():
+		var executor:=TeachingActions.executor(str(key))
+		if executor in ["write_board","draw_board","erase_board"] and not board.get("has_board",true):actions.erase(key)
+		elif executor=="draw_board" and trace.is_empty() and symbol.is_empty():actions.erase(key)
+		elif executor=="erase_board" and state.get("lecture_board_note",{}).is_empty() and board.get("board_objects",[]).is_empty():actions.erase(key)
+		elif executor in ["directed_question","check","prediction"] and int(board.get("participant_count",1))<=0:actions.erase(key)
+		elif executor=="physical_demo" and not board.get("physical_demo_available",false):actions.erase(key)
 	if not board.get("has_board",true):
 		for key in ["write_board","draw_board","erase_board"]:actions.erase(key)
 	if state.get("lecture_board_note",{}).is_empty() and board.get("board_objects",[]).is_empty():actions.erase("erase_board")
@@ -277,7 +288,7 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		if actions.has("physical_demo"):actions.physical_demo*=.4
 	var no_progress:=int(state.get("lecture_nonprogress_actions",0))
 	for key in actions.keys():
-		if key in ["check","prediction","directed_question","erase_board"]:
+		if TeachingActions.executor(str(key)) in ["check","prediction","directed_question","erase_board"]:
 			if no_progress>=2:actions.erase(key)
 		else:actions[key]*=1.+float(no_progress)*.8+float(traits.get("teaching_effort",.5))*.2
 	var recent: Array=state.get("lecture_recent_actions",[])
@@ -298,13 +309,14 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 	for option in actions:
 		draw-=maxf(0.,float(actions[option]))
 		if draw<=0.:selected=option;break
-	var result:={"type":selected,"fact":fact,"offset":covered,"count":maxi(1,facts.size()),
-		"trace":trace if selected=="draw_board" else PackedVector2Array(),"extra_traces":extra_traces if selected=="draw_board" else [],
-		"teaching_lens":str(board.get("teaching_lens","")) if board.get("supplementary",false) else (str(profile.lens) if selected=="teacher_example" else ""),
+	var executor:=TeachingActions.executor(selected)
+	var result:={"type":selected,"executor":executor,"fact":fact,"offset":covered,"count":maxi(1,facts.size()),
+		"trace":trace if executor=="draw_board" else PackedVector2Array(),"extra_traces":extra_traces if executor=="draw_board" else [],
+		"teaching_lens":str(board.get("teaching_lens","")) if board.get("supplementary",false) else (str(profile.lens) if executor=="teacher_example" else ""),
 		"educational_depth":board.get("educational_depth",[]),"learning_objective":board.get("learning_objective",board.get("title","")),
 		"supplementary":bool(board.get("supplementary",false))}
-	if selected=="draw_board" and trace.is_empty() and not symbol.is_empty():result.symbol=symbol
-	if selected=="static_slide":
+	if executor=="draw_board" and trace.is_empty() and not symbol.is_empty():result.symbol=symbol
+	if executor=="static_slide":
 		var templates: Array[String]=["concept_intro","practical_application"]
 		if not str(board.get("formulas","")).is_empty():templates.append("formula_definitions")
 		if board.get("class_objective","")=="example":templates.append("worked_example")
@@ -322,10 +334,11 @@ static func grounded_delivery(board: Dictionary, action: Dictionary, line: Strin
 	var fact: Variant=action.get("fact","")
 	var trusted:=str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
 	var result:={"text":line.strip_edges(),"fact_ids":[],"validated":false,"fallback":false}
-	if action.get("type","") in ["check","directed_question","prediction","erase_board"]:
-		var related: bool=action.get("type")=="erase_board" or CurriculumSources.keywords(trusted).any(func(word):return word in result.text.to_lower())
+	var executor:=str(action.get("executor",TeachingActions.executor(str(action.get("type","")))))
+	if executor in ["check","directed_question","prediction","erase_board"]:
+		var related: bool=executor=="erase_board" or CurriculumSources.keywords(trusted).any(func(word):return word in result.text.to_lower())
 		if result.text.is_empty() or result.text.length()>1800 or not related:
-			result.text="I will clear the completed material so we have space for the next idea." if action.get("type")=="erase_board" else "How would you explain the current idea in your own words, and what part needs clarification?"
+			result.text="I will clear the completed material so we have space for the next idea." if executor=="erase_board" else "How would you explain the current idea in your own words, and what part needs clarification?"
 			result.fallback=true
 		result.validated=true
 		return result
@@ -386,6 +399,10 @@ static func _math_token(token: String) -> bool:
 
 static func teacher_activity(teacher: String) -> Dictionary:
 	return TEACHER_ACTIVITIES.get(teacher,{})
+
+static func action_prompt(action: Dictionary) -> String:
+	var definition:=TeachingActions.definition(str(action.get("type","")))
+	return str(definition.get("prompt",ACTION_PROMPTS.get(str(action.get("executor",action.get("type",""))),ACTION_PROMPTS.explain)))
 
 static func diagram_trace(board: Dictionary) -> PackedVector2Array:
 	var problem: Dictionary=board.get("problem",{})
@@ -512,7 +529,7 @@ static func complete_action(state: Dictionary, segment: int, action: Dictionary)
 	var recent: Array=state.get_or_add("lecture_recent_actions",[])
 	recent.append(action.type)
 	while recent.size()>3:recent.pop_front()
-	var educational: bool=action.type not in ["check","prediction","directed_question","erase_board"] or action.get("question_stage",false)
+	var educational: bool=str(action.get("executor",TeachingActions.executor(str(action.type)))) not in ["check","prediction","directed_question","erase_board"] or action.get("question_stage",false)
 	if action.get("curriculum_fact",false):
 		educational=educational and action.get("delivery_validated",false) and action.get("covered_fact_ids",[])==[str(action.get("expected_fact_id",""))]
 	if not educational:

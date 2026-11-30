@@ -55,6 +55,7 @@ func apply(room: String,snapshot: Dictionary) -> void:
    lines.append("Round leaders")
    for leader in leaders:lines.append("%s · %d"%[str(leader.get("name","Student")).left(30),int(leader.get("points",0))])
  var status: String="Starting · %d s"%ceili(float(snapshot.get("seconds_left",0.0))) if snapshot.get("stage","")=="announcing" else ("Results" if closed else "%d s remaining"%ceili(float(snapshot.get("seconds_left",0.0))))
+ if snapshot.get("paused",false):status="Activity paused · "+status
  var mode: String=str(snapshot.get("mode","quiz"))
  var heading: String="Class quiz" if mode=="quiz" else ("Teacher demonstration" if mode=="demonstration" else ("Find the mistake" if mode=="mistake" else ("Beat the teacher" if mode=="teacher" else ("Classroom mystery" if mode=="mystery" else ("Student challenge" if mode=="duel" else ("Pass the problem" if mode=="pass" else ("Fastest answer" if mode=="race" else "Shared board")))))))
  if snapshot.has("event_title"):heading=str(snapshot.event_title)

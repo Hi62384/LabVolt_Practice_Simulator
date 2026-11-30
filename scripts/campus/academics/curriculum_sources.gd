@@ -5,6 +5,7 @@ const VERSION := 4
 const TeachingAnchors=preload("res://scripts/campus/academics/curriculum_teaching_anchors.gd")
 const MAX_FACTS := 128
 const MAX_SOURCE_BYTES := 96000
+static var additional_topics: Dictionary={}
 const FOUNDATIONS := {
 	"voltage":{"terms":["voltage","voltmeter"],"text":"Voltage is the difference in electrical energy per unit charge between two points. We measure it in volts (V), so a voltage measurement always needs two connection points.","requires":[],"first":{"ETY155":1}},
 	"current":{"terms":["current","ammeter"],"text":"Electric current tells us how much charge passes a point each second. Its unit is the ampere (A). Conventional current direction follows positive charge; a negative measured value means the chosen reference direction is opposite.","requires":[],"first":{"ETY155":1}},
@@ -25,12 +26,12 @@ const FOUNDATIONS := {
 	"trigonometry":{"terms":["trigon","sine","cosine","triangle","sin("],"text":"For an acute angle in a right triangle, sine compares the opposite side with the hypotenuse and cosine compares the adjacent side with the hypotenuse. The unit circle extends these functions to other angles and explains their signs.","requires":[],"first":{"MTH147":8}},
 	"complex":{"terms":["complex","imaginary","rectangular","polar"],"text":"A complex number a + jb has a real coordinate a and an imaginary coordinate b, where j² = −1. It can be drawn as one point or vector on a plane. Its magnitude is a nonnegative distance and its argument is an angle.","requires":[],"first":{"ELM253":2,"MTH255":1}},
 	"quadratic":{"terms":["quadratic","discriminant","parabola"],"text":"A quadratic equation contains a nonzero squared term and can be written ax² + bx + c = 0 with a ≠ 0. Finding its roots means finding the x values that make the expression zero. Check the requested real or complex domain.","requires":["equation","polynomial"],"first":{"MTH255":3}},
-	"logarithm":{"terms":["logarithm","log("],"text":"A logarithm answers an exponent question: log_b(x) is the power to which b must be raised to give x. For real logarithms, x must be positive, b must be positive, and b cannot equal 1.","requires":["exponent"],"first":{"MTH255":8}},
+	"logarithm":{"terms":["logarithm","log(","ln("],"text":"A logarithm answers an exponent question: log_b(x) is the power to which b must be raised to give x. For real logarithms, x must be positive, b must be positive, and b cannot equal 1.","requires":["exponent"],"first":{"MTH255":7}},
 	"statistics":{"terms":["mean","median","variance","standard deviation","statistics"],"text":"Statistics describes variation in a set of data. A measure of center describes a typical location; a measure of spread describes how far observations vary. State whether the data are a whole population or a sample before choosing a variance formula.","requires":[],"first":{"MTH255":9}},
 	"probability":{"terms":["probability","outcome","sample space"],"text":"Probability measures how likely an event is, from 0 to 1. The sample space lists possible outcomes; an event is a set of outcomes. Counting favorable outcomes divided by all outcomes works only when those outcomes are equally likely.","requires":[],"first":{"MTH255":10}}
 }
 const ENTRY := {
-	"ELM253":["voltage","current","resistance","equation","exponent"],
+	"ELM253":["voltage","current","resistance","power","equation","exponent"],
 	"MTH255":["equation","polynomial","fraction","exponent","trigonometry","voltage","current","resistance","capacitor","inductor","frequency"],
 	"DGS266":["voltage","current","resistance"],"MTH147":[],"ETY155":[]
 }
@@ -65,6 +66,29 @@ const FORMULA_SUPPORT := [
 	{"matches":["variance","standarddeviation"],"text":"Variance averages squared deviations from the mean, and standard deviation is its nonnegative square root, returning to the original data unit. Population variance divides by N observations; the usual unbiased sample-variance estimate divides by n−1 because estimating the sample mean uses one independent constraint."},
 	{"courses":["MTH255"],"weeks":[10],"matches":["independent","conditionalprobability","p(a|b)"],"text":"Conditional probability P(A|B) restricts attention to outcomes where B occurs, so P(A|B) = P(A∩B)/P(B) when P(B) is positive. Independence means learning B does not change A's probability; only then may P(A∩B) be replaced by P(A)P(B). Mutually exclusive nonzero-probability events are not independent."}
 ]
+## A zero denotes entry knowledge. Reused formula guides remain available as
+## brief prerequisite reminders without becoming new compulsory topics.
+const FORMULA_FIRST := [
+	{"ETY155":1,"ELM253":0,"MTH255":0},
+	{"ETY155":7,"ELM253":0,"MTH255":4},
+	{"ETY155":7,"ELM253":0},
+	{"ELM253":3,"MTH255":2},
+	{"ELM253":3,"MTH255":2},
+	{"ELM253":2,"MTH255":2},
+	{"ELM253":3,"MTH255":1},
+	{"ELM253":3,"MTH255":2},
+	{"ELM253":6},
+	{"ELM253":9},
+	{"ELM253":8},
+	{"ELM253":11},
+	{"MTH255":3,"MTH147":7},
+	{"MTH147":8,"MTH255":5},
+	{"MTH147":5,"MTH255":10},
+	{"MTH147":4},
+	{"MTH255":7},
+	{"MTH255":9},
+	{"MTH255":10}
+]
 
 static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictionary:
 	var course:=str(activity.get("course_id",activity.get("course",presentation.get("course_id",presentation.get("course","")))))
@@ -78,6 +102,12 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 	for anchor_index in range(anchor_start,facts.size()):
 		facts[anchor_index].teaching_anchor=true
 		facts[anchor_index].depth.append_array(["units_and_domain","relationship_and_origin"])
+	for topic: Dictionary in additional_topics.get(course+":"+str(week),{}).values():
+		var first_added:=facts.size()
+		_append_text(facts,texts,topic.text,"concept",topic.title,{})
+		for fact_index in range(first_added,facts.size()):
+			facts[fact_index].id="extension:"+course+":"+str(week)+":"+str(topic.id)+":"+str(fact_index-first_added)
+			facts[fact_index].requires.append_array(topic.get("after",[]))
 	var established: Array=ENTRY.get(course,[]).duplicate()
 	for name: String in FOUNDATIONS:
 		var first: int=int(FOUNDATIONS[name].first.get(course,1000))
@@ -115,12 +145,18 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 				if not previous_example.is_empty():facts[index].requires.append(previous_example)
 				previous_example=facts[index].id
 	for misconception in presentation.get("misconceptions",[]):_append_text(facts,texts,str(misconception),"misconception",result.title,{})
-	var formula_context:=" ".join(texts).to_lower().replace(" ","")
-	for guide: Dictionary in FORMULA_SUPPORT:
+	var formula_context:=" ".join(texts).replace(" ","")
+	for guide_index in FORMULA_SUPPORT.size():
+		var guide: Dictionary=FORMULA_SUPPORT[guide_index]
 		if guide.has("courses") and course not in guide.courses:continue
 		if guide.has("weeks") and week not in guide.weeks:continue
-		if guide.matches.any(func(pattern):return str(pattern).to_lower() in formula_context):
-			_append_text(facts,texts,guide.text,"formula",result.title,{})
+		if not course.is_empty() and not FORMULA_FIRST[guide_index].has(course):continue
+		var first_week:=int(FORMULA_FIRST[guide_index].get(course,week))
+		if week<first_week:continue
+		if _guide_matches(guide_index,formula_context):
+			if first_week<week:
+				result.prerequisites.append({"id":"known:formula:"+str(guide_index),"text":guide.text})
+			else:_append_text(facts,texts,guide.text,"formula",result.title,{})
 	# Add first-principles anchors once when a concept is first introduced.
 	# Existing prerequisite concepts remain context, not new mandatory segments.
 	var all_text:=" ".join(texts).to_lower()
@@ -154,6 +190,7 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 		for name: String in FOUNDATIONS:
 			if not FOUNDATIONS[name].terms.any(func(term):return str(term) in str(fact.text).to_lower()):continue
 			if name not in fact.concepts:fact.concepts.append(name)
+			if name in established and "known:"+name not in fact.established:fact.established.append("known:"+name)
 			if by_concept.has(name) and by_concept[name]!=fact.id and by_concept[name] not in fact.requires:fact.requires.append(by_concept[name])
 		if fact.concepts.is_empty():fact.concepts=["topic:"+str(fact.topic).sha256_text().left(12)]
 	for fact: Dictionary in facts:
@@ -189,12 +226,39 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 		if not fact.resources.is_empty():result.resources[fact.id]=fact.resources
 	if facts.is_empty():result.errors.append("The selected lecture has no trusted educational facts.")
 	if facts.size()>MAX_FACTS:result.errors.append("The trusted lecture exceeds the fact limit; split the selected unit explicitly.")
+	if facts.size()<=MAX_FACTS:
+		var pending:=index(result)
+		var ready:={}
+		while not pending.is_empty():
+			var available: Array=[]
+			for id in pending:
+				if pending[id].requires.all(func(dependency):return ready.has(dependency)):available.append(id)
+			if available.is_empty():
+				result.errors.append("The trusted prerequisites contain a cycle or unknown required fact.")
+				break
+			for id in available:ready[id]=true;pending.erase(id)
 	if JSON.stringify(result).length()>MAX_SOURCE_BYTES:result.errors.append("The trusted lecture exceeds the curriculum context limit.")
 	result.source_version=JSON.stringify({"version":VERSION,"course":course,"week":week,"facts":facts,"objectives":result.objectives,"prerequisites":result.prerequisites},"",true).sha256_text()
 	return result
 
 static func _administrative(title: String) -> bool:
 	return title.to_lower() in ["objectives and prediction","synthesis and assessment briefing","prepare for the test","predict and connect","assessment preparation","check understanding","practice","try and explain"]
+
+## Register trusted optional course extensions once during project setup. The
+## text becomes mandatory source material; only its educational grouping is
+## left to AI. Dependencies use stable source/extension fact IDs, never code.
+static func register_required_topic(course: String,week: int,topic: Dictionary) -> bool:
+	if not RegEx.create_from_string("^[A-Z][A-Z0-9]{2,15}$").search(course) or week<1 or week>52:return false
+	var id:=str(topic.get("id",""))
+	if not RegEx.create_from_string("^[a-z][a-z0-9_-]{2,47}$").search(id):return false
+	if not topic.get("title") is String or str(topic.title).length()<4 or str(topic.title).length()>110 or not topic.get("text") is String or str(topic.text).length()<12 or str(topic.text).length()>4000:return false
+	var after: Variant=topic.get("after",[])
+	if not after is Array or after.size()>16 or after.any(func(value):return not value is String or value.length()>140):return false
+	var key:=course+":"+str(week)
+	var topics: Dictionary=additional_topics.get_or_add(key,{})
+	if topics.has(id) or topics.size()>=8:return false
+	topics[id]={"id":id,"title":topic.title,"text":topic.text,"after":after.duplicate()}
+	return true
 
 static func _kind(title: String) -> String:
 	var lower:=title.to_lower()
@@ -216,7 +280,15 @@ static func _append_text(facts: Array, seen: Array[String], text_value: String, 
 		facts.append(_fact(line,kind,title,resources))
 
 static func _fact(text_value: String,kind: String,title: String,resources: Dictionary) -> Dictionary:
-	return {"id":"fact:"+text_value.sha256_text().left(16),"text":text_value,"kind":kind,"topic":title,"concepts":[],"requires":[],"objective_ids":[],"depth":DEPTH.get(kind,DEPTH.concept).duplicate(),"resources":resources.duplicate(true)}
+	return {"id":"fact:"+text_value.sha256_text().left(16),"text":text_value,"kind":kind,"topic":title,"concepts":[],"requires":[],"established":[],"objective_ids":[],"depth":DEPTH.get(kind,DEPTH.concept).duplicate(),"resources":resources.duplicate(true)}
+
+static func _guide_matches(index_value: int,context: String) -> bool:
+	# Greek uppercase omega is the ohm unit; lowercasing an expression such as
+	# "100 Ω load" must never turn it into the inductive product omega times L.
+	if index_value==3:return "xl=2" in context.to_lower() or "ωL" in context or "omega*L" in context
+	# An ordinary squared algebraic variable does not introduce transformers.
+	if index_value==9:return "transformer" in context.to_lower() or "Np/Ns" in context
+	return FORMULA_SUPPORT[index_value].matches.any(func(pattern):return str(pattern).to_lower() in context.to_lower())
 
 static func _related(a: Dictionary,b: Dictionary) -> bool:
 	if not a.concepts.is_empty() and a.concepts.any(func(value):return value in b.concepts):return true

@@ -214,9 +214,12 @@ func _start(room: String,config: Dictionary) -> String:
 		if teacher.is_empty():return "No eligible teacher is available right now."
 	var class_id:=Crypto.new().generate_random_bytes(16).hex_encode()
 	const Dialogue=preload("res://scripts/campus/academics/teacher_dialogue.gd")
+	var ordinary_lecture:=extra.is_empty() and preload("res://scripts/campus/academics/authored_assessment.gd").ordinary_lecture(lesson)
 	var teaching:=LessonPlan.build(school.course_bridge.lesson_for_assignment(lesson,LessonSeconds),
-		Dialogue.personalities().get(teacher,{}),class_id.hash(),kind=="lecture" and extra.is_empty())
+		Dialogue.personalities().get(teacher,{}),class_id.hash(),ordinary_lecture)
 	classes[room]={"id":class_id,"room":room_info,"course":course,"kind":kind,"teacher":teacher,"week":week,"difficulty":level,"extra":extra,"title":str(extra.get("title",lesson.get("title",course))),"phase":"arrival","deadline":_now()+ArrivalSeconds,"teaching":teaching,"students":{}}
+	classes[room].ordinary_lecture=ordinary_lecture
+	classes[room].assessment_seconds=LectureAssignmentSeconds if ordinary_lecture else float(lesson.get("assessment_policy",{}).get("default_seconds",AssignmentSeconds))
 	classes[room]._lecture_rng_seed=class_id.hash()
 	if room=="ac_lab":
 		classes[room].lab_practice={"plan":lesson.get("physical_ac_plan",{}),"leads":lesson.get("physical_wire_steps",[])}
@@ -401,6 +404,10 @@ func _check_students() -> void:
 			var paper: Dictionary=school.papers.get(student.paper,{})
 			if peer>0 and not paper.is_empty() and paper.owner!=peer:
 				paper.owner=peer
+				# A held sheet was hidden on disconnect. Return the same sheet
+				# to its desk without replacing answers or extending its timer.
+				paper.held=false
+				paper.stowed=false
 				paper.revision+=1
 				school.broadcast()
 			elif int(student.paper)==0 and _inside(peer,room) and _now()>=float(student.get("retry_at",0.0)):
@@ -473,6 +480,7 @@ func _sync_formal_students(now: float,delta: float) -> void:
 	var previous_phase:=str(formal_class.get("phase",""))
 	formal_class.phase=next_phase
 	formal_class.teacher=source.get("teacher",formal_class.get("teacher",""))
+	formal_class.ordinary_lecture=source.get("ordinary_lecture",true)
 	formal_class.deadline=now+maxf(0.,float(school.remaining))
 	formal_class.teaching=school.presentation
 	formal_class.lecture_segment=int(source.get("lecture_segment",0))
@@ -623,7 +631,7 @@ func _advance() -> void:
 			var speech: Node=game.faculty.get("speech_player") as Node
 			if now>=float(activity.deadline) and is_instance_valid(speech) and (speech.presentations.has(room) or speech.queued.has(room) or speech.has_suspended(room)):
 				continue
-		if activity.phase=="assignment" and activity.students.values().all(func(student):return student.done) and (classroom_students.assessment_finished(activity) or now>=float(activity.deadline)):
+		if activity.phase=="assignment" and activity.students.values().all(func(student):return student.done) and (classroom_students.assessment_finished(activity) or now>=float(activity.deadline)) and not school.assessment_grading_pending(str(activity.id),activity.students.keys()):
 			classes.erase(room)
 			changed=true
 			continue
@@ -672,6 +680,14 @@ func _begin_assignment(room: String, activity: Dictionary) -> bool:
 				if int(student.peer)>0:school._notice(int(student.peer),"Assessment enrollment could not be saved (%s). Retrying without starting the assignment timer."%error_string(enrollment_error))
 		activity.enrollment_retry_at=_now()+2.0
 		return false
+	# The paper receives a copy of its project when issued. Attach the persisted
+	# enrollment identity first, including the retake attempt and official slot;
+	# attaching it after distribution would leave already-issued papers stale.
+	for identity in activity.students:
+		var student: Dictionary=activity.students[identity]
+		if not student.get("replay",false):
+			var record: Dictionary=records.filter(func(candidate: Dictionary):return candidate.profile==identity)[0]
+			student.project.merge(Metadata.from_project(record),true)
 	if LessonPlan.coverage_driven(activity,activity.get("teaching",{})):
 		var participants: Array=[]
 		for identity in activity.students:
@@ -687,14 +703,12 @@ func _begin_assignment(room: String, activity: Dictionary) -> bool:
 			return false
 	if is_instance_valid(classroom_events) and classroom_events.enabled:classroom_events.begin_assessment(room,str(activity.id),_now())
 	activity.ai_waiting=false
+	activity.ai_status=""
 	activity.phase="assignment"
-	activity.deadline=_now()+(LectureAssignmentSeconds if activity.kind=="lecture" and activity.get("extra",{}).is_empty() else AssignmentSeconds)
+	activity.deadline=_now()+float(activity.get("assessment_seconds",LectureAssignmentSeconds if activity.get("ordinary_lecture",false) else AssignmentSeconds))
 	classroom_students.begin_assessment(activity,_now())
 	for identity in activity.students:
 		var student: Dictionary=activity.students[identity]
-		if not student.get("replay",false):
-			var record: Dictionary=records.filter(func(candidate: Dictionary):return candidate.profile==identity)[0]
-			student.project.merge(Metadata.from_project(record),true)
 		if _inside(int(student.peer),room):_issue_assessment(room,activity,student)
 	school.broadcast()
 	return true

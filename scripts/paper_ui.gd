@@ -16,6 +16,8 @@ var ink: Control
 var rendered_revision := -1
 var rendered_shared := false
 var rendered_mark := {}
+var rendered_grading_pending := false
+var rendered_grading_paused := false
 var pending := {}
 var reader_generation := 0
 var flushing := false
@@ -43,6 +45,7 @@ var panning := false
 var pan_origin := Vector2.ZERO
 var view_wrapper: Control
 var restoring_view := false
+var view_initialized := false
 var completed_popup_round := -1
 var calculator_widget: Control
 var calculator_drawer: Control
@@ -88,6 +91,7 @@ func _clear() -> void:
 	active_cursor_tool="answer"
 	if is_instance_valid(page_view):page_view.mouse_default_cursor_shape=Control.CURSOR_ARROW
 	restoring_view=false
+	view_initialized=false
 	ink=null
 	page_view=null
 	workspace_view=null
@@ -144,6 +148,7 @@ func teacher() -> void:
 	screen.show()
 	_label(column,"LAB INSTRUCTOR",30)
 	_label(column,school.average())
+	if multiplayer.is_server() and school.grading_retry_available():_button(column,"Retry grading",func():school.retry_pending_grading();teacher())
 	if school.mode=="Class":
 		var assigned: Dictionary=school.activity if school.activity is Dictionary else {}
 		_label(column,"%s · Week %d · %s"%[str(assigned.get("course_id","Assigned course")),int(assigned.get("week",0)),str(assigned.get("kind","Class")).capitalize()])
@@ -334,13 +339,15 @@ func _build_reader() -> void:
 	rendered_revision=paper.revision
 	rendered_shared=school.shared_document_access(multiplayer.get_unique_id(),school.papers[document_id])
 	rendered_mark=paper.mark.duplicate(true)
+	rendered_grading_pending=bool(paper.get("grading_pending",false))
+	rendered_grading_paused=bool(paper.get("grading_retry_paused",false))
 	var toolbar := HFlowContainer.new();toolbar.add_theme_constant_override("h_separation",8);column.add_child(toolbar)
 	var document := _label(toolbar, str(paper.project.get("title", "Worksheet")), 18)
 	document.autowrap_mode = TextServer.AUTOWRAP_OFF
 	document.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	document.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	document.custom_minimum_size.x = 180
-	save_status = _label(toolbar, "Awaiting grading" if paper.get("grading_pending",false) else "Autosaved" if _editable(paper) else "Notes only" if _can_mark(paper) else "Read only", 14)
+	save_status = _label(toolbar, "Grading needs retry" if paper.get("grading_retry_paused",false) else "Awaiting grading" if paper.get("grading_pending",false) else "Autosaved" if _editable(paper) else "Notes only" if _can_mark(paper) else "Read only", 14)
 	save_status.modulate = Color("a9c2cf")
 	if not paper.get("mark",{}).is_empty():
 		var badge := UI.badge("%.1f%%"%float(paper.mark.get("score",0)),"check")
@@ -375,6 +382,7 @@ func _build_reader() -> void:
 	if _can_mark(paper):_button(toolbar,"Undo",_undo_mark)
 	if _can_mark(paper):_button(toolbar,"Redo",func():_undo_mark(true))
 	_button(toolbar,"Close",close)
+	if multiplayer.is_server() and paper.get("grading_retry_paused",false):_button(toolbar,"Retry grading",func():school.retry_pending_grading())
 	if not str(paper.project.get("assessment_focus","")).is_empty():
 		var focus := _label(column,str(paper.project.assessment_focus),14)
 		focus.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -475,7 +483,7 @@ func _build_reader() -> void:
 	view_document=document_id;view_page=page_index;reader_view_key=_reader_key(paper)
 	restore_view.call_deferred(view_document,view_page,reader_generation)
 func remember_view() -> void:
-	if restoring_view or reader_view_key=="" or view_document<0 or not is_instance_valid(workspace_view):return
+	if restoring_view or not view_initialized or reader_view_key=="" or view_document<0 or not is_instance_valid(workspace_view):return
 	var state: Dictionary=view_states.get(reader_view_key,{"pages":{}})
 	state.page=view_page;state.zoom=view_zoom
 	state.pages[view_page]=workspace_view.offset
@@ -495,9 +503,16 @@ func restore_view(id: int,page: int,generation: int) -> void:
 	await get_tree().process_frame
 	if generation==reader_generation and reading and screen.visible and id==view_document and page==view_page and is_instance_valid(workspace_view):
 		var state: Dictionary=view_states.get(reader_view_key,{})
-		var position: Vector2=state.get("pages",{}).get(page,workspace_view.offset)
-		if state.has("zoom"):workspace_view.restore(float(state.zoom),position)
+		if state.has("zoom"):
+			var value_zoom:=float(state.zoom)
+			# An unvisited page has no saved camera. Use its settled geometry;
+			# a pre-layout offset belongs to neither this zoom nor this page.
+			var initial: Vector2=(workspace_view.size-page_view.size*value_zoom)*.5
+			initial.y=maxf(14.,initial.y)
+			var position: Vector2=state.get("pages",{}).get(page,initial)
+			workspace_view.restore(value_zoom,position)
 		else:workspace_view.fit()
+		view_initialized=true
 	if generation==reader_generation:restoring_view=false
 func turn_page(direction: int) -> void:
 	if not reading or not school.papers.has(document_id):return
@@ -673,7 +688,7 @@ func _updated() -> void:
 		if is_instance_valid(annotation_layer):annotation_layer.finish_inline_edit(false)
 		close()
 		return
-	if rendered_shared!=shared or (paper.mark!=rendered_mark and rendered_revision!=paper.revision):
+	if rendered_shared!=shared or bool(paper.get("grading_pending",false))!=rendered_grading_pending or bool(paper.get("grading_retry_paused",false))!=rendered_grading_paused or (paper.mark!=rendered_mark and rendered_revision!=paper.revision):
 		_build_reader()
 		return
 	if rendered_revision==paper.revision:return
@@ -697,7 +712,8 @@ func _updated() -> void:
 func _process(delta: float) -> void:
 	if reading and screen.visible and is_instance_valid(workspace_view):view_zoom=workspace_view.zoom
 	if reading and screen.visible and is_instance_valid(save_status) and school.papers.has(document_id):
-		save_status.text = "Awaiting grading" if school.papers[document_id].get("grading_pending",false) else ("Autosaved" if pending.is_empty() else "Saving…") if _editable(school.papers[document_id]) else "Notes only" if _can_mark(school.papers[document_id]) else "Read only"
+		var current_paper: Dictionary=school.papers[document_id]
+		save_status.text = "Grading needs retry" if current_paper.get("grading_retry_paused",false) else "Awaiting grading" if current_paper.get("grading_pending",false) else ("Autosaved" if pending.is_empty() else "Saving…") if _editable(current_paper) else "Notes only" if _can_mark(current_paper) else "Read only"
 	var cursor_tool := "answer"
 	if reading and screen.visible and is_instance_valid(tool_case) and is_instance_valid(page_view) and paper_tool in ["pencil","eraser","text","equation"]:
 		var hovered := get_viewport().gui_get_hovered_control()
@@ -837,8 +853,8 @@ func _load_reader_views() -> void:
 		var pages := {}
 		for index in state.pages:
 			var point: Variant=state.pages[index]
-			if point is Vector2 and point.is_finite() and int(index)>=0 and int(index)<64:pages[int(index)]=point.clamp(Vector2.ZERO,Vector2.ONE*1000000.)
-		view_states[key]={"page":clampi(int(state.get("page",0)),0,63),"zoom":clampf(float(zoom),.5,1.5),"pages":pages,"tools":clampi(int(state.get("tools",0)),0,1000000)}
+			if point is Vector2 and point.is_finite() and int(index)>=0 and int(index)<64:pages[int(index)]=point.clamp(-Vector2.ONE*1000000.,Vector2.ONE*1000000.)
+		view_states[key]={"page":clampi(int(state.get("page",0)),0,63),"zoom":clampf(float(zoom),.55,2.4),"pages":pages,"tools":clampi(int(state.get("tools",0)),0,1000000)}
 
 func safety_demo_menu() -> void:
 	if not multiplayer.is_server() or school.formal_active():return

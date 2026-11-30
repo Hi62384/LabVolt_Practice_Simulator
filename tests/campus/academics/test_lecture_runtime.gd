@@ -37,6 +37,13 @@ func run() -> void:
 	assert(Runtime.distribute(state,[participants[0]],issue,exists,1003.0))
 	assert(Runtime.distribute(state,participants,issue,exists,1004.0))
 	assert(calls.host==1 and calls.guest==4)
+	# Recovery without a manual reset must also clear stale preparation errors.
+	var recovered:={"assessment_distribution":{"papers":{"host":1},"attempts":1,"next_retry":0.0},"preparation_failed":false,"assessment_status":"Preparing assessment papers…"}
+	assert(Runtime.distribute(recovered,participants,issue,exists,1005.0))
+	assert(not recovered.has("assessment_status") and not recovered.has("preparation_failed"))
+	var departed:={"assessment_distribution":{"papers":{"host":1},"attempts":3,"next_retry":0.0,"failed":true},"preparation_failed":true,"assessment_status":"Assessment papers could not be delivered."}
+	assert(Runtime.distribute(departed,[participants[0]],issue,exists,1006.0))
+	assert(not departed.has("preparation_failed") and not departed.assessment_distribution.failed)
 	state.merge({"teacher":"brian","lecture_taught_facts":{"fact:secret":true},"private_event_bank":{"answer":42},
 		"assessment_plan_state":{"plan":{"rubric":["private"]}},"lecture_delivery_pending":{"action":{"fact":"private"}},
 		"_lecture_rng_state":123,"_classroom_event_context":{"private_event_used":["private"]}},true)

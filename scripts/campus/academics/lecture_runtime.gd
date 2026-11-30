@@ -2,7 +2,7 @@ extends RefCounted
 ## Shared host-owned readiness, telemetry and public projections for both entry routes.
 const PUBLIC_ACTIVITY_FIELDS:=["mode","course_id","kind","week","difficulty","room","creative","teacher",
 	"ai_teaching","teaching_seconds","assessment_seconds","ai_status","assessment_status","lecture_break",
-	"lecture_segment","lecture_curriculum","unattended","preparation_failed"]
+	"lecture_segment","lecture_curriculum","unattended","preparation_failed","ordinary_lecture"]
 const DISTRIBUTION_ATTEMPTS:=3
 
 static func public_activity(activity: Dictionary) -> Dictionary:
@@ -21,7 +21,7 @@ static func distribute(state: Dictionary,participants: Array,issue: Callable,exi
 		if identity.is_empty() or int(participant.get("peer",0))<=0:continue
 		var paper:=int(delivery.papers.get(identity,0))
 		if paper<=0 or not bool(exists.call(paper)):missing.append(participant)
-	if missing.is_empty():return true
+	if missing.is_empty():return _distribution_ready(state,delivery)
 	if delivery.get("failed",false) or now<float(delivery.next_retry):return false
 	delivery.attempts=int(delivery.attempts)+1
 	var failed:=false
@@ -34,7 +34,13 @@ static func distribute(state: Dictionary,participants: Array,issue: Callable,exi
 		delivery.failed=int(delivery.attempts)>=DISTRIBUTION_ATTEMPTS
 		state.preparation_failed=delivery.failed
 		state.assessment_status="Assessment papers could not be delivered. The host can retry preparation." if delivery.failed else "Preparing assessment papers…"
-	return not failed
+	return false if failed else _distribution_ready(state,delivery)
+
+static func _distribution_ready(state: Dictionary,delivery: Dictionary) -> bool:
+	delivery.failed=false
+	state.erase("preparation_failed")
+	state.erase("assessment_status")
+	return true
 
 static func retry_distribution(state: Dictionary) -> void:
 	var delivery: Dictionary=state.get("assessment_distribution",{})

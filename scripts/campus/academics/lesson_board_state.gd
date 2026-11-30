@@ -5,7 +5,7 @@ const MAX_TITLE:=54
 const MAX_FORMULA:=100
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const MAX_OBJECTS:=2
-const SLOTS:=[Vector2(420,580),Vector2(1180,580)]
+const SLOTS:=[Vector2(420,600),Vector2(1180,600)]
 const OBJECT_SIZE:=Vector2(700,150)
 const TRACE_ORIGIN:=Vector2(800,565)
 const SLIDE_TEMPLATES:=["concept_intro","diagram_explanation","comparison","formula_definitions","worked_example","graph_interpretation","practical_application","misconception"]
@@ -53,31 +53,45 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 			var oldest: Dictionary=objects[0]
 			slot=int(oldest.slot)
 			note.replaced_id=str(oldest.id)
-			note.erase_seconds=1.6
+			note.erase_seconds=_stroke_seconds(oldest)
 		var object_id:="board:"+key
 		var item:={"id":object_id,"segment":segment,"slot":slot,"position":SLOTS[slot],"size":OBJECT_SIZE,
 			"text":content.text,"kind":content.kind,"paths":content.paths}
 		objects.append(item)
 		note.active_id=object_id
 		note.text=content.text
-		var pen_travel:=0.
-		for index in range(1,content.paths.size()):
-			var gap: float=content.paths[index-1][-1].distance_to(content.paths[index][0])
-			if gap>80.:pen_travel+=gap
-		note.duration=clampf(2.+float(str(content.text).length())*.06+float(content.paths.size())*.025+pen_travel/150.,2.8,40.)+float(note.get("erase_seconds",0.))
+		note.duration=_stroke_seconds(item)+float(note.get("erase_seconds",0.))
 		if not content.paths.is_empty():
 			note.trace=content.paths[0]
 			note.extra_traces=content.paths.slice(1)
 		note.focus=item.position
 	else:
+		var erase_seconds:=3.
 		for item in objects:
-			if item.id in targets:note.focus=item.position;break
-		note.duration=1.6*maxi(1,targets.size())
+			if item.id not in targets:continue
+			if not note.has("focus"):note.focus=item.position
+			erase_seconds=maxf(erase_seconds,_stroke_seconds(item))
+		note.duration=erase_seconds*maxi(1,targets.size())
 		note.kind="erase"
 	if previous.has("paused_at"):note.paused_at=now
 	# Reset this after walking. Route time must not consume writing time.
 	note.finish_at=now+float(note.duration)
 	return note
+
+static func _stroke_seconds(item: Dictionary) -> float:
+	var distance:=0.
+	var previous:=Vector2.INF
+	for path: PackedVector2Array in item.get("paths",[]):
+		if path.size()<2:continue
+		if previous.is_finite():
+			var gap:=previous.distance_to(path[0])
+			distance+=gap*(3. if gap>80. else 1.)
+		for index in range(1,path.size()):distance+=path[index-1].distance_to(path[index])
+		previous=path[-1]
+	# 200 board pixels/s is about 0.69 m/s, below ordinary teacher movement.
+	# Long diagrams therefore create time to reposition instead of outrunning
+	# the authored arm's reach. Duration follows the real strokes, not a slide slot.
+	return clampf(maxf(3.,maxf(2.+float(str(item.get("text","")).length())*.08,distance/200.)),3.,90.)
 
 static func settled_objects(note: Dictionary) -> Array[Dictionary]:
 	var result: Array[Dictionary]=[]
@@ -121,7 +135,9 @@ static func slide_for(stage: Dictionary,action: Dictionary) -> Dictionary:
 	if (notation is Dictionary and not notation.is_empty()) or (notation is String and not notation.is_empty()):
 		slide.math=notation
 		if slide.template=="concept_intro":slide.template="formula_definitions"
-	slide.pages=_slide_pages(slide.text,260 if slide.layout=="split" else 420)
+	# Leave room for two header lines, the template heading, and math notation.
+	# Paging retains every word instead of clipping it below the physical board.
+	slide.pages=_slide_pages(slide.text,(110 if slide.has("math") else 140) if slide.layout=="split" else (240 if slide.has("math") else 320))
 	return slide
 
 static func _slide_pages(text: String,limit: int) -> Array[String]:

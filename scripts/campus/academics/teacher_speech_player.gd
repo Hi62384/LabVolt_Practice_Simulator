@@ -24,6 +24,7 @@ const GAIN_META:="teacher_speech_gain"
 var last_serial: Dictionary={}
 var cancel_revisions: Dictionary={}
 var cancelled_serials: Dictionary={}
+var presentation_results: Dictionary={}
 var active: Dictionary={}
 var queued: Dictionary={}
 var awaiting: Dictionary={}
@@ -161,7 +162,24 @@ func cancellation_revision(channel: String) -> int:return int(cancel_revisions.g
 
 func was_cancelled(channel: String,serial: int) -> bool:return cancelled_serials.has(channel+"|"+str(serial))
 
+## Audio completion and successful educational presentation are separate. A
+## lecture can explicitly use a complete visible caption fallback; disappearing
+## queues, unavailable audio and hidden captions prove neither kind of delivery.
+func presentation_result(channel: String,serial: int) -> Dictionary:
+	return presentation_results.get(channel+"|"+str(serial),{}).duplicate(true)
+
+func _presentation_part(item: Dictionary,mode: String,delivered: bool) -> void:
+	if not delivered:item.presentation_failed=true
+	var modes: Array=item.get_or_add("presentation_modes",[])
+	if delivered and mode not in modes:modes.append(mode)
+
+func _remember_presentation(channel: String,item: Dictionary,cancelled: bool=false) -> void:
+	var modes: Array=item.get("presentation_modes",[])
+	presentation_results[channel+"|"+str(item.serial)]={"presented":not cancelled and not item.get("presentation_failed",false) and not modes.is_empty(),"audio":modes==["audio"] and not item.get("presentation_failed",false),"caption":"caption" in modes,"virtual_audio":"virtual_audio" in modes,"cancelled":cancelled,"modes":modes.duplicate()}
+	while presentation_results.size()>512:presentation_results.erase(presentation_results.keys()[0])
+
 func cancel_utterance(channel: String,serial: int) -> void:
+	_remember_presentation(channel,{"serial":serial},true)
 	live_buffers.erase(channel+"|"+str(serial))
 	cancelled_serials[channel+"|"+str(serial)]=true
 	while cancelled_serials.size()>512:cancelled_serials.erase(cancelled_serials.keys()[0])
@@ -194,7 +212,7 @@ func clear_session() -> void:
 	for source in [active,queued,awaiting,suspended,subtitles,presentations]:
 		for channel in source.keys():channels[channel]=true
 	for channel in channels:cancel(channel)
-	last_serial.clear();cancel_revisions.clear();cancelled_serials.clear();cached.clear();cache_order.clear();cache_bytes=0;subtitle_winner=""
+	last_serial.clear();cancel_revisions.clear();cancelled_serials.clear();presentation_results.clear();cached.clear();cache_order.clear();cache_bytes=0;subtitle_winner=""
 
 func pause_for_interruption(channel: String) -> bool:
 	if not active.has(channel) and not presentations.has(channel):return false
@@ -282,7 +300,7 @@ func _start(channel: String,item: Dictionary) -> void:
 	var virtual_audio: bool=item.stream!=null and not can_play and bool(item.options.get("authoritative_audio",false))
 	var waiting: bool=item.stream==null and bool(item.expect_audio) and (can_play or bool(item.options.get("authoritative_audio",false)))
 	var caption: bool=subtitles_enabled and bool(item.options.get("show_subtitles",true))
-	presentations[channel]={"serial":item.serial,"priority":item.priority,"until":now+(WAIT_MS if waiting else duration),"started":now,"item":item,"waiting":waiting,"virtual_audio":virtual_audio}
+	presentations[channel]={"serial":item.serial,"priority":item.priority,"until":now+(WAIT_MS if waiting else duration),"started":now,"item":item,"waiting":waiting,"virtual_audio":virtual_audio,"caption_visible_ms":0.,"caption_interrupted":false}
 	if virtual_audio:
 		var offset_ms:=int(float(item.get("resume_seconds",0.))*1000./float(item.pitch))
 		duration=maxi(1,int(ceil(item.stream.get_length()*1000./float(item.pitch))))
@@ -489,6 +507,12 @@ func _mouth(anchor: Node3D) -> MeshInstance3D:
 
 func _process(delta: float) -> void:
 	var now:=Time.get_ticks_msec()
+	for channel in presentations:
+		var presentation: Dictionary=presentations[channel]
+		if active.has(channel) or presentation.get("waiting",false) or presentation.get("virtual_audio",false):continue
+		var caption: Label=subtitles.get(channel,{}).get("label")
+		if is_instance_valid(caption) and caption.is_visible_in_tree():presentation.caption_visible_ms=float(presentation.get("caption_visible_ms",0.))+delta*1000.
+		else:presentation.caption_interrupted=true
 	subtitle_layout_clock+=delta
 	if not subtitles.is_empty() and subtitle_layout_clock>=.1:
 		subtitle_layout_clock=0.;_layout_subtitles()
@@ -541,8 +565,12 @@ func _process(delta: float) -> void:
 		if bool(presentation.get("waiting",false)):
 			fail_stream(channel,int(presentation.serial),"timeout")
 		else:
+			var virtual: bool=presentation.get("virtual_audio",false)
+			var caption_complete: bool=not presentation.get("caption_interrupted",false) and float(presentation.get("caption_visible_ms",0.))>0.
+			_presentation_part(presentation.item,"virtual_audio" if virtual else "caption",virtual or caption_complete)
 			if _advance_segment(channel,presentation.item):continue
 			_erase_pending(channel,int(presentation.serial))
+			_remember_presentation(channel,presentation.item)
 			utterance_finished.emit(channel,int(presentation.serial),false)
 			_advance_queue(channel)
 	for channel in awaiting.keys():
@@ -592,8 +620,10 @@ func _finished(channel: String,serial: int,delivered: bool=true) -> void:
 	live_buffers.erase(channel+"|"+str(serial))
 	_stop(channel);_clear_subtitle(channel)
 	if not delivered:item.segment_failure=true
+	_presentation_part(item,"audio",delivered)
 	if _advance_segment(channel,item):return
 	_erase_pending(channel,serial)
+	_remember_presentation(channel,item)
 	utterance_finished.emit(channel,serial,delivered and not bool(item.get("segment_failure",false)))
 	_advance_queue(channel)
 
@@ -689,6 +719,18 @@ func _layout_subtitles() -> void:
 		for channel in subtitles:
 			if active.has(channel):scores[channel]=_subtitle_score(channel,camera)
 	var chosen:=_stable_subtitle(scores,Time.get_ticks_msec())
+	# Ordinary world captions still represent audible speech. A lecture may
+	# explicitly opt into a written fallback when its narration is unavailable.
+	# It shares the same pause/page lifecycle and never outranks audible speech.
+	if chosen.is_empty() and is_instance_valid(camera):
+		var highest_priority:=-1
+		for channel in subtitles:
+			var item: Dictionary=subtitles[channel].item
+			var presentation: Dictionary=presentations.get(channel,{})
+			var anchor: Node3D=item.anchor
+			if active.has(channel) or not item.options.get("lecture_caption_fallback",false) or presentation.get("waiting",false) or presentation.get("virtual_audio",false):continue
+			if not is_instance_valid(anchor) or not anchor.is_visible_in_tree() or camera.global_position.distance_squared_to(anchor.global_position)>36.*36.:continue
+			if int(item.priority)>highest_priority:chosen=str(channel);highest_priority=int(item.priority)
 	var suppressed:=false
 	for value in get_tree().get_nodes_in_group("world_subtitles_suppressed"):
 		if value is Control and value.is_visible_in_tree():

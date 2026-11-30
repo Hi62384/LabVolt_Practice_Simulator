@@ -75,17 +75,18 @@ func _present_count(room: String,activity: Dictionary) -> int:
 ## Host-only, bounded request from a perceived teacher-addressed message.
 func request_demonstration(peer: int,room: String,teacher: String,now: float) -> bool:
  if not enabled or not multiplayer.is_server() or not is_instance_valid(game) or not is_finite(now):return false
- var activity: Dictionary=game.lecture_classes.classes.get(room,{})
+ var activity: Dictionary=service.activity_in_room(room)
  if activity.get("phase","")!="lesson" or str(activity.get("teacher",""))!=teacher or str(activity.get("kind",""))!="lecture":return false
- if str(activity.get("course","")) not in ["ETY155","ELM253","MTH147","MTH255"] or float(activity.get("deadline",0.0))-now<CORE_RESERVE_SECONDS:return false
+ var coverage:=preload("res://scripts/campus/academics/class_lesson_plan.gd").coverage_driven(activity,activity.get("teaching",{}))
+ if str(activity.get("course","")) not in ["ETY155","ELM253","MTH147","MTH255"] or (not coverage and float(activity.get("deadline",0.0))-now<CORE_RESERVE_SECONDS):return false
  var class_id:=str(activity.get("id",""))
  var identity:=str(game.school.identities.get(peer,""))
  if class_id.is_empty() or identity.is_empty() or not game.session.roster.has(peer) or not game.lecture_classes._inside(peer,room):return false
  if int(activity.get("students",{}).get(identity,{}).get("peer",0))!=peer:return false
  var schedule: Dictionary=attempted.get(class_id,{"count":0})
  var key:=class_id+":"+identity
- if int(schedule.count)>=MAX_ACTIVITIES or float(schedule.get("event_seconds",0.0))+EVENT_RESERVATION_SECONDS>MAX_EVENT_SECONDS or requested_demonstrations.has(class_id) or now<float(demonstration_cooldown.get(key,0.0)):return false
- requested_demonstrations[class_id]={"room":room,"teacher":teacher,"identity":identity,"peer":peer,"until":now+55.0}
+ if (not coverage and (int(schedule.count)>=MAX_ACTIVITIES or float(schedule.get("event_seconds",0.0))+EVENT_RESERVATION_SECONDS>MAX_EVENT_SECONDS)) or requested_demonstrations.has(class_id) or now<float(demonstration_cooldown.get(key,0.0)):return false
+ requested_demonstrations[class_id]={"room":room,"teacher":teacher,"identity":identity,"peer":peer,"until":now+(180. if coverage else 55.)}
  demonstration_cooldown[key]=now+75.0
  return true
 
@@ -93,12 +94,13 @@ func request_demonstration(peer: int,room: String,teacher: String,now: float) ->
 ## warned student gets the marker; classmates keep their own answer controls.
 func request_board_challenge(peer: int,room: String,teacher: String,now: float) -> bool:
  if not enabled or not multiplayer.is_server() or not is_instance_valid(game) or not is_finite(now):return false
- var activity: Dictionary=game.lecture_classes.classes.get(room,{})
+ var activity: Dictionary=service.activity_in_room(room)
  if activity.get("phase","")!="lesson" or str(activity.get("teacher",""))!=teacher or str(activity.get("kind",""))!="lecture":return false
  var class_id:=str(activity.get("id",""))
  var identity:=str(game.school.identities.get(peer,""))
  if class_id.is_empty() or identity.is_empty() or not game.session.roster.has(peer) or not game.lecture_classes._inside(peer,room):return false
- if int(activity.get("students",{}).get(identity,{}).get("peer",0))!=peer or float(activity.get("deadline",0.0))-now<CORE_RESERVE_SECONDS:return false
+ var coverage:=preload("res://scripts/campus/academics/class_lesson_plan.gd").coverage_driven(activity,activity.get("teaching",{}))
+ if int(activity.get("students",{}).get(identity,{}).get("peer",0))!=peer or (not coverage and float(activity.get("deadline",0.0))-now<CORE_RESERVE_SECONDS):return false
  var key:=class_id+":"+identity
  if now<float(board_challenge_cooldown.get(key,0.0)):return false
  if service.rooms.has(room) and service.rooms[room].round.mode=="board":
@@ -107,8 +109,8 @@ func request_board_challenge(peer: int,room: String,teacher: String,now: float) 
   return called
  if not game.lecture_classes.signs.has(room) or not is_instance_valid(projector) or not is_instance_valid(projector.board):return false
  var schedule: Dictionary=attempted.get(class_id,{"count":0})
- if int(schedule.count)>=MAX_ACTIVITIES or float(schedule.get("event_seconds",0.0))+EVENT_RESERVATION_SECONDS>MAX_EVENT_SECONDS or pending_board_challenges.has(class_id):return false
- pending_board_challenges[class_id]={"room":room,"teacher":teacher,"identity":identity,"peer":peer,"until":now+55.0}
+ if (not coverage and (int(schedule.count)>=MAX_ACTIVITIES or float(schedule.get("event_seconds",0.0))+EVENT_RESERVATION_SECONDS>MAX_EVENT_SECONDS)) or pending_board_challenges.has(class_id):return false
+ pending_board_challenges[class_id]={"room":room,"teacher":teacher,"identity":identity,"peer":peer,"until":now+(180. if coverage else 55.)}
  board_challenge_cooldown[key]=now+90.0
  return true
 
@@ -131,6 +133,7 @@ func configure(owner: Node) -> void:
 func step(now: float) -> void:
  if not enabled or not is_instance_valid(game) or not is_finite(now):return
  if multiplayer.is_server():
+  for schedule in attempted.values():_sync_break_pause(schedule,now)
   # Drop departed students before any timed call chooses its next participant.
   for room in service.rooms.keys():
    if not game.lecture_classes.has_method("lecture_paused") or not game.lecture_classes.lecture_paused(room):service.sync_roster(room,now)
@@ -276,7 +279,8 @@ func teaching_boundary(room: String,activity: Dictionary,now: float) -> bool:
  if not enabled or not multiplayer.is_server():return false
  if service.rooms.has(room):return true
  var schedule: Dictionary=attempted.get_or_add(str(activity.id),{"count":0,"recent":[],"recent_modes":[]})
- if float(schedule.get("break_until",0.))>now:return true
+ _sync_break_pause(schedule,now)
+ if float(schedule.get("break_until",0.))>float(schedule.get("break_paused_at",now)):return true
  var stage: Dictionary=game.lecture_classes._stage(activity)
  var index:=int(stage.get("index",0))
  if index>=int(stage.get("count",1))-1 or int(schedule.get("last_boundary",-1))==index:return false
@@ -284,6 +288,7 @@ func teaching_boundary(room: String,activity: Dictionary,now: float) -> bool:
  schedule.segments_since_event=int(schedule.get("segments_since_event",0))+1
  var count:=_present_count(room,activity)
  if count==0:return false
+ if _requested_boundary_event(room,activity,schedule,now):return true
  var teacher:=str(activity.get("teacher",""))
  var profile: Dictionary=Dialogue.personalities().get(teacher,{})
  var character:=Characters.teacher(teacher)
@@ -296,6 +301,7 @@ func teaching_boundary(room: String,activity: Dictionary,now: float) -> bool:
  for mode in modes:
   if mode=="break":
    schedule.break_until=now+float(EventRegistry.get_event(mode).seconds)
+   schedule.break_room=room
    schedule.count=int(schedule.count)+1;schedule.segments_since_event=0
    counts[mode]=int(counts.get(mode,0))+1
    recent.append(mode)
@@ -314,11 +320,45 @@ func teaching_boundary(room: String,activity: Dictionary,now: float) -> bool:
   return true
  return false
 
+func _requested_boundary_event(room: String,activity: Dictionary,schedule: Dictionary,now: float) -> bool:
+ var class_id:=str(activity.id)
+ for request_kind in ["board","demonstration"]:
+  var requests: Dictionary=pending_board_challenges if request_kind=="board" else requested_demonstrations
+  if not requests.has(class_id):continue
+  var request: Dictionary=requests[class_id]
+  var peer:=int(request.get("peer",0));var identity:=str(request.get("identity",""))
+  var valid: bool=now<=float(request.get("until",0.)) and str(request.get("teacher",""))==str(activity.get("teacher","")) and str(game.school.identities.get(peer,""))==identity and int(activity.get("students",{}).get(identity,{}).get("peer",0))==peer and game.lecture_classes._inside(peer,room)
+  requests.erase(class_id)
+  # Calling the selected student announces a requested board activity. Opening
+  # it immediately preserves that selection instead of rejecting it during the
+  # generic three-second introduction used by other events.
+  if not valid or not service.start(room,now,schedule.get("recent",[]),request_kind,{},request_kind!="board",str(game.lecture_classes._stage(activity).get("title",""))):continue
+  if request_kind=="board":service.call_disruptive_student(peer,room,str(activity.teacher),now)
+  schedule.count=int(schedule.get("count",0))+1;schedule.segments_since_event=0
+  var counts: Dictionary=schedule.get_or_add("event_counts",{})
+  counts[request_kind]=int(counts.get(request_kind,0))+1
+  var recent: Array=schedule.get_or_add("recent_modes",[]);recent.append(request_kind)
+  if recent.size()>3:recent.pop_front()
+  return true
+ return false
+
 func teaching_break_remaining(class_id: String,now: float) -> float:
- return maxf(0.,float(attempted.get(class_id,{}).get("break_until",0.))-now)
+ var schedule: Dictionary=attempted.get(class_id,{})
+ _sync_break_pause(schedule,now)
+ return maxf(0.,float(schedule.get("break_until",0.))-float(schedule.get("break_paused_at",now)))
+
+func _sync_break_pause(schedule: Dictionary,now: float) -> void:
+ if not schedule.has("break_room") or float(schedule.get("break_until",0.))<=0.:return
+ var faculty: Node=game.get("faculty") as Node
+ var questioning:=is_instance_valid(faculty) and faculty.has_method("lesson_question_active") and bool(faculty.lesson_question_active(str(schedule.break_room)))
+ if questioning and (schedule.has("break_paused_at") or float(schedule.break_until)>now):
+  if not schedule.has("break_paused_at"):schedule.break_paused_at=now
+ elif schedule.has("break_paused_at"):
+  schedule.break_until=float(schedule.break_until)+maxf(0.,now-float(schedule.break_paused_at))
+  schedule.erase("break_paused_at")
 
 func start_minisegment_demo(room: String,activity: Dictionary,board: Dictionary,action: Dictionary,now: float) -> bool:
- if not enabled or not multiplayer.is_server() or not is_instance_valid(service) or action.get("type","")!="physical_demo":return false
+ if not enabled or not multiplayer.is_server() or not is_instance_valid(service) or action.get("executor",action.get("type",""))!="physical_demo":return false
  if str(service.activity_in_room(room).get("id",""))!=str(activity.get("id","")) or board.get("class_id",activity.get("id",""))!=activity.get("id",""):return false
  if not service.demonstration_supported(activity,true):return false
  # This is one teaching method inside the current segment, not a boundary
@@ -351,7 +391,7 @@ func _step_adaptive_activity(room: String,activity: Dictionary,schedule: Diction
 
 func on_teacher_disruption(room: String,teacher: String) -> void:
  if not enabled or not multiplayer.is_server() or not is_instance_valid(game):return
- var activity: Dictionary=game.lecture_classes.classes.get(room,{})
+ var activity: Dictionary=service.activity_in_room(room)
  if activity.get("phase","")!="lesson" or str(activity.get("teacher",""))!=teacher:return
  var class_id:=str(activity.get("id",""))
  var now:=Time.get_ticks_msec()/1000.0
@@ -361,7 +401,7 @@ func on_teacher_disruption(room: String,teacher: String) -> void:
  if service.rooms.has(room):service.note_disruption(room,teacher,now)
  if attempted.has(class_id):
   var schedule: Dictionary=attempted[class_id]
-  schedule.next=maxf(float(schedule.next),now+12.0)
+  schedule.next=maxf(float(schedule.get("next",0.)),now+12.0)
 
 func disable() -> void:
  if is_instance_valid(game):
@@ -383,12 +423,10 @@ func resume_room(room: String,class_id: String,elapsed: float) -> void:
  if not multiplayer.is_server() or elapsed<=0.:return
  if service.rooms.has(room) and str(service.rooms[room].get("class_id",""))==class_id:
   var state: Dictionary=service.rooms[room]
-  for key in ["open_at","closed_at","notice_until","notice_cooldown"]:
-   if state.has(key) and float(state[key])>0.:state[key]=float(state[key])+elapsed
-  if is_instance_valid(state.get("round")):state.round.deadline+=elapsed
+  service.shift_timers(room,state,elapsed)
  var schedule: Dictionary=attempted.get(class_id,{})
  if not schedule.is_empty():
-  for key in ["next","last_step"]:
+  for key in ["next","last_step","break_until","break_paused_at"]:
    if schedule.has(key):schedule[key]=float(schedule[key])+elapsed
  for timeouts in [interruption_until,offtopic_until,disruption_cooldown]:
   if timeouts.has(class_id):timeouts[class_id]=float(timeouts[class_id])+elapsed

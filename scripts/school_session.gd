@@ -70,6 +70,7 @@ var explanation_retry_cursor := 0
 var explanation_retry_jobs: Dictionary={}
 var explanation_connection_signature := ""
 var explanation_practice_queue: Array[Dictionary]=[]
+const AUTHORED_GRADING_ATTEMPTS := 3
 var suspended := false
 var host_departure_in_progress := false
 var random := RandomNumberGenerator.new()
@@ -1159,20 +1160,20 @@ func _retry_explanation_grading() -> void:
 		var signature:=str(client._connection_signature())
 		if signature!=explanation_connection_signature:
 			explanation_connection_signature=signature
-			explanation_retry_jobs.clear()
+			_clear_grading_retry_pauses()
 	var can_request: bool=is_instance_valid(client) and client.ready_for_class() and not client.busy and not _student_question_waiting()
 	for offset in pending.size():
 		var entry: Dictionary=pending[posmod(explanation_retry_cursor+offset,pending.size())]
 		var retry_key:=str(entry.profile)+":"+str(entry.id)
-		if now<int(explanation_retry_jobs.get(retry_key,{}).get("next",0)):continue
+		if explanation_retry_jobs.get(retry_key,{}).get("paused",false) or now<int(explanation_retry_jobs.get(retry_key,{}).get("next",0)):continue
 		var work: Dictionary=entry.work
 		if work.get("version")!=1 or not work.get("payload") is Dictionary or not work.get("objective") is Dictionary:
-			_schedule_explanation_retry(retry_key)
+			_schedule_explanation_retry(retry_key,0,_authored_grading(work))
 			continue
 		var blank:=ExplanationGrading.blank_answers(work.payload)
 		if not blank.is_empty():
 			if _complete_explanation_grade(entry,blank):explanation_retry_jobs.erase(retry_key)
-			else:_schedule_explanation_retry(retry_key)
+			else:_schedule_explanation_retry(retry_key,0,_authored_grading(work))
 			explanation_retry_cursor+=offset+1
 			return
 		if not can_request:continue
@@ -1182,12 +1183,12 @@ func _retry_explanation_grading() -> void:
 		return
 	for entry in explanation_practice_queue:
 		var retry_key:=str(entry.get("retry_key",""))
-		if now<int(explanation_retry_jobs.get(retry_key,{}).get("next",0)):continue
+		if explanation_retry_jobs.get(retry_key,{}).get("paused",false) or now<int(explanation_retry_jobs.get(retry_key,{}).get("next",0)):continue
 		var work: Dictionary=entry.get("work",{})
 		var blank:=ExplanationGrading.blank_answers(work.get("payload",{}))
 		if not blank.is_empty():
 			if _complete_practice_explanation_grade(entry,blank):explanation_retry_jobs.erase(retry_key)
-			else:_schedule_explanation_retry(retry_key)
+			else:_schedule_explanation_retry(retry_key,0,_authored_grading(work))
 			return
 		if not can_request:continue
 		explanation_grading_busy=true
@@ -1201,21 +1202,54 @@ func _student_question_waiting() -> bool:
 	var active: Variant=faculty.get("ai_busy")
 	return (queue is Array and not queue.is_empty()) or (active is Dictionary and not active.is_empty())
 
-func _schedule_explanation_retry(key: String,server_delay_ms: int=0) -> void:
+static func _authored_grading(work: Dictionary) -> bool:
+	return work.get("objective") is Dictionary and work.objective.get("engine","")=="lecture.authored.v2"
+
+func grading_retry_available() -> bool:
+	return explanation_retry_jobs.values().any(func(job):return job.get("paused",false))
+
+func _clear_grading_retry_pauses() -> void:
+	explanation_retry_jobs.clear()
+	for paper: Dictionary in papers.values():paper.erase("grading_retry_paused")
+
+func retry_pending_grading() -> bool:
+	# This is a local host control, deliberately not a guest-callable RPC.
+	if not multiplayer.is_server():return false
+	_clear_grading_retry_pauses()
+	explanation_retry_at=0
+	broadcast()
+	return true
+
+func _schedule_explanation_retry(key: String,server_delay_ms: int=0,authored: bool=false) -> void:
 	var previous: Dictionary=explanation_retry_jobs.get(key,{})
 	var failures:=mini(8,int(previous.get("failures",0))+1)
 	var delay:=mini(300000,maxi(clampi(server_delay_ms,0,300000),2500*(1 << (failures-1))))
-	explanation_retry_jobs[key]={"failures":failures,"next":Time.get_ticks_msec()+delay}
+	var paused:=authored and failures>=AUTHORED_GRADING_ATTEMPTS
+	explanation_retry_jobs[key]={"failures":failures,"next":Time.get_ticks_msec()+delay,"paused":paused}
+	if paused and not previous.get("paused",false):
+		for paper: Dictionary in papers.values():
+			var attempt:=str(paper.get("identity",""))+":"+GradePolicy.attempt_id(str(paper.get("assessment_id","")),str(paper.get("identity","")))
+			var practice:="practice:"+str(paper.get("document_uid",paper.get("id","")))
+			if key in [attempt,practice] and paper.get("grading_pending",false):
+				paper.grading_retry_paused=true;paper.revision+=1
+		_notice(1,"Assessment marking paused after three failed attempts. Submitted work is saved; use Retry grading on the paper or instructor panel.")
+		broadcast()
+
+func _respond_explanation_grade(client: Node,work: Dictionary,guard: Callable) -> Dictionary:
+	if _authored_grading(work) and client.has_method("respond_lecture_content"):
+		return await client.respond_lecture_content(ExplanationGrading.prompt(work.payload),45.,4000,"assessment_grade",guard)
+	return await client.respond_class_plan(ExplanationGrading.prompt(work.payload),45.0)
 
 func _request_practice_explanation_grade(client: Node,entry: Dictionary,retry_key: String) -> void:
 	var work: Dictionary=entry.work
-	var response: Dictionary=await client.respond_class_plan(ExplanationGrading.prompt(work.payload),45.0)
+	var guard:=func():return is_inside_tree() and multiplayer.is_server() and entry in explanation_practice_queue
+	var response: Dictionary=await _respond_explanation_grade(client,work,guard)
 	explanation_grading_busy=false
 	if not is_inside_tree() or not multiplayer.is_server() or entry not in explanation_practice_queue:return
 	var judgments:=ExplanationGrading.parse(str(response.get("text","")),work.payload) if response.get("ok",false) else {}
-	if judgments.is_empty():_schedule_explanation_retry(retry_key,int(response.get("retry_after_ms",0)));return
+	if judgments.is_empty():_schedule_explanation_retry(retry_key,int(response.get("retry_after_ms",0)),_authored_grading(work));return
 	if _complete_practice_explanation_grade(entry,judgments):explanation_retry_jobs.erase(retry_key)
-	else:_schedule_explanation_retry(retry_key)
+	else:_schedule_explanation_retry(retry_key,0,_authored_grading(work))
 
 func _complete_practice_explanation_grade(entry: Dictionary,judgments: Dictionary) -> bool:
 	if entry not in explanation_practice_queue:return false
@@ -1228,6 +1262,7 @@ func _complete_practice_explanation_grade(entry: Dictionary,judgments: Dictionar
 	result.reason="Replay feedback. Your original grade is preserved."
 	paper.mark=result
 	paper.erase("grading_pending")
+	paper.erase("grading_retry_paused")
 	paper.revision+=1
 	_remember_human_assessment(paper)
 	_notice(int(paper.get("owner",1)),"Replay feedback: %.1f%%. Your original grade is preserved."%result.score)
@@ -1236,15 +1271,16 @@ func _complete_practice_explanation_grade(entry: Dictionary,judgments: Dictionar
 
 func _request_explanation_grade(client: Node,entry: Dictionary,retry_key: String) -> void:
 	var work: Dictionary=entry.work
-	var response: Dictionary=await client.respond_class_plan(ExplanationGrading.prompt(work.payload),45.0)
+	var guard:=func():return is_inside_tree() and multiplayer.is_server() and archive.get(entry.profile,{}).get(entry.id,{}).get("submitted_work",{})==work
+	var response: Dictionary=await _respond_explanation_grade(client,work,guard)
 	explanation_grading_busy=false
 	if not is_inside_tree() or not multiplayer.is_server():return
 	var existing: Dictionary=archive.get(entry.profile,{}).get(entry.id,{})
 	if existing.get("submitted_work",{})!=work:return
 	var judgments:=ExplanationGrading.parse(str(response.get("text","")),work.payload) if response.get("ok",false) else {}
-	if judgments.is_empty():_schedule_explanation_retry(retry_key,int(response.get("retry_after_ms",0)));return
+	if judgments.is_empty():_schedule_explanation_retry(retry_key,int(response.get("retry_after_ms",0)),_authored_grading(work));return
 	if _complete_explanation_grade(entry,judgments):explanation_retry_jobs.erase(retry_key)
-	else:_schedule_explanation_retry(retry_key)
+	else:_schedule_explanation_retry(retry_key,0,_authored_grading(work))
 
 func _complete_explanation_grade(entry: Dictionary,judgments: Dictionary) -> bool:
 	var work: Dictionary=entry.work
@@ -1263,6 +1299,7 @@ func _complete_explanation_grade(entry: Dictionary,judgments: Dictionary) -> boo
 		if str(paper.get("identity",""))==str(entry.profile) and GradePolicy.attempt_id(str(paper.get("assessment_id","")),str(entry.profile))==str(entry.id):
 			paper.mark=result.duplicate(true)
 			paper.erase("grading_pending")
+			paper.erase("grading_retry_paused")
 			paper.revision+=1
 			_remember_human_assessment(paper)
 	for peer in identities:
@@ -1442,6 +1479,17 @@ func _assessment_remaining() -> float:
 	# Keep the original wall-clock deadline authoritative, including between frames.
 	return minf(remaining,maxf(0,assessment_deadline-_academic_now())) if assessment_deadline>0 else remaining
 
+func assessment_grading_pending(session_id: String,participants: Array) -> bool:
+	# Submission closes editing; an authored class completes only after its
+	# saved human work has actually been graded and returned. Direct attempt
+	# lookups also cover an expired/lost sheet that has no live paper node.
+	for token in participants:
+		var record: Dictionary=archive.get(str(token),{}).get(GradePolicy.attempt_id(session_id,str(token)),{})
+		if record.get("submitted_work") is Dictionary and _authored_grading(record.submitted_work):return true
+	for paper: Dictionary in papers.values():
+		if str(paper.get("assessment_id",""))==session_id and paper.get("grading_pending",false) and paper.get("project",{}).get("engine","")=="lecture.authored.v2":return true
+	return false
+
 func compile_ai_assessment(original: Dictionary, plan: Dictionary, salt: String) -> Dictionary:
 	var generated:=AssessmentPlan.compile(course_bridge,original,plan,salt)
 	if not generated.get("practical",{}).is_empty() and is_instance_valid(equipment_adapter) and equipment_adapter.has_method("supports"):
@@ -1530,6 +1578,9 @@ func advance(delta: float) -> void:
 		assessment_deadline=_academic_now()+remaining
 		for peer in identities:
 			if class_students.has(identities[peer]) and not _formal_paper_exists(str(identities[peer])):_give(peer,project,false,true)
+		var faculty: Node=game.get("faculty")
+		if is_instance_valid(faculty) and faculty.has_method("present_assessment_intro"):
+			faculty.present_assessment_intro(str(activity.get("room",{}).get("id","")),str(activity.get("teacher","")),str(activity.get("course_id","")))
 	elif phase=="assignment":
 		for token in class_students:
 			if class_students[token].done:continue
@@ -1544,6 +1595,7 @@ func advance(delta: float) -> void:
 		# Do not close the class while a submission or its grade failed to save.
 		# The next update retries instead of silently abandoning the student's work.
 		if class_students.values().any(func(student):return not student.done):return
+		if assessment_grading_pending(assessment_id,class_students.keys()):return
 		phase="complete" if not activity.is_empty() else "break"
 		remaining=0 if not activity.is_empty() else 60
 		activity_completed.emit()
@@ -1812,11 +1864,12 @@ func start_activity(config: Dictionary) -> Dictionary:
 	var room: Dictionary=room_bridge.room(course,"lab" if selected=="Open Lab" else kind,lecture_room)
 	if room.is_empty():return {"ok":false,"error":"The campus room registry is required for this activity."}
 	var lesson_time := float(config.get("teaching_seconds",420))
-	var ordinary_lecture := selected=="Course" and kind=="lecture" and extra.is_empty()
-	var test_time := float(config.get("assessment_seconds",1200 if ordinary_lecture else 1800))
-	if not is_finite(lesson_time) or not is_finite(test_time):return {"ok":false,"error":"Invalid class duration."}
 	var assignment: Dictionary=course_bridge.generate(course,week,kind,level,random.randi())
 	if assignment.is_empty() or assignment.has("error"):return {"ok":false,"error":str(assignment.get("error","Course content is unavailable."))}
+	var ordinary_lecture := selected=="Course" and extra.is_empty() and preload("res://scripts/campus/academics/authored_assessment.gd").ordinary_lecture(assignment)
+	var default_seconds: float=1200.0 if ordinary_lecture else float(assignment.get("assessment_policy",{}).get("default_seconds",1800.0))
+	var test_time := float(config.get("assessment_seconds",default_seconds))
+	if not is_finite(lesson_time) or not is_finite(test_time):return {"ok":false,"error":"Invalid class duration."}
 	if selected == "Course":
 		assignment.official_curriculum_id = requested_id if not extra.is_empty() else "%s:%d" % [kind, week]
 		if not extra.is_empty():
@@ -1877,6 +1930,7 @@ func start_activity(config: Dictionary) -> Dictionary:
 			project.assessment_policy[permission]=config.get(permission,false) is bool and bool(config.get(permission,false))
 	project.assessment_id=assessment_id
 	activity={"mode":selected,"course_id":course,"kind":kind,"week":week,"difficulty":level,"room":room,"creative":bool(config.get("creative",false)),"teaching_seconds":teaching_seconds,"assessment_seconds":assessment_seconds}
+	activity.ordinary_lecture=ordinary_lecture
 	activity._lecture_rng_seed=assessment_id.hash()
 	if selected=="Course" and is_instance_valid(game.faculty):
 		activity.ai_teaching=bool(config.get("ai_teaching",false))
@@ -1985,7 +2039,10 @@ func _class_assessment(paper: Dictionary) -> bool:
 	return not bool(paper.get("lesson",true)) and int(paper.get("class_round",0))!=0 and str(paper.get("project",{}).get("practice_scope",""))!="ungraded"
 
 func _replay_paper(paper: Dictionary) -> bool:
-	return bool(paper.get("replay", false)) or bool(class_students.get(paper.get("identity", ""), {}).get("replay", false))
+	if paper.has("replay"):return bool(paper.replay)
+	# Older formal papers can inherit their matching roster flag. A finished
+	# formal replay must never turn a later room-started assessment into replay.
+	return str(paper.get("room_class","")).is_empty() and str(paper.get("assessment_id",""))==assessment_id and int(paper.get("class_round",-1))==round_id and bool(class_students.get(paper.get("identity",""),{}).get("replay",false))
 
 func _official(paper: Dictionary) -> bool:
 	return _class_assessment(paper) and not _replay_paper(paper)

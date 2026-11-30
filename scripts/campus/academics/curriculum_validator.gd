@@ -2,6 +2,7 @@ extends RefCounted
 ## The model authors topics and grouping. Every teachable technical statement
 ## is reconstructed from host-owned sources, never accepted as an AI assertion.
 const Sources=preload("res://scripts/campus/academics/curriculum_sources.gd")
+const TeachingActions=preload("res://scripts/campus/academics/teaching_actions.gd")
 const VERSION:=3
 const MAX_RESPONSE_BYTES:=48000
 const MAX_SEGMENTS:=64
@@ -19,7 +20,7 @@ static func prompt(source: Dictionary, preferences: Dictionary, specialty: Dicti
 	material.specialty=specialty.get("lens","")
 	return """Author an ordered curriculum of small meaningful TOPICS for this college lecture, explaining new ideas simply enough for a twelve-year-old before reaching the supplied technical depth.
 You are creating the topics, titles, learning goals, groupings and educational order. Do not split a predetermined slide sequence or return segment_ends. Do not plan an ordered sequence of teaching activities: the game chooses one minisegment at a time during teaching.
-The supplied source is authoritative. Include EVERY required fact exactly once across mandatory segments, and every learning objective. Facts can be regrouped across source topics where educationally coherent. Each topic should normally contain 2–5 related facts; use 1 for a self-contained concept and at most 8. Never combine unrelated concepts just to reduce the segment count.
+The supplied source is authoritative. Include EVERY required fact exactly once across mandatory segments, and every learning objective. Facts can be regrouped across source topics where educationally coherent. Each topic should normally contain 2–5 related facts; use 1 for a self-contained concept and at most 8. Each grouped fact must connect to the others through a shared supplied concept, the same source topic, or a direct supplied prerequisite relationship. Never combine unrelated concepts just to reduce the segment count.
 Every fact's requires ids must occur before it, including within a segment. Established known: prerequisites are context; do not create new mandatory topics merely to reteach them. Formula use follows definitions, variable meanings, units and required relationships. Retain the supplied example step order.
 Choose truthful titles and learning goals supported by the cited facts; use their technical vocabulary with ordinary teaching verbs, and do not invent new technical claims, values, formulas or facts. Include educational_depth as the union of the selected facts' depth tags and completion_requirements equal to the selected fact_ids. objectives must include the objective_ids of the referenced facts.
 The capabilities array is an unordered set of suitable teaching methods from: %s. It is not an activity script. Include at least one explanation, writing, worked-example, analogy or presentation capability.
@@ -27,7 +28,7 @@ You may include up to two brief supplementary topics reflecting the supplied tea
 Reply only with JSON:
 {"version":3,"source_version":"the exact supplied source_version","segments":[{"id":"a-short-stable-name","title":"What the concept means","learning_objective":"Explain one concrete relationship students will understand","fact_ids":["fact:..."],"objectives":["objective:0"],"prerequisites":["known:..."],"educational_depth":["plain_language_definition","meaning_and_purpose","technical_terms"],"completion_requirements":["fact:..."],"capabilities":["explain","write_board","analogy"],"mandatory":true}]}
 The required fact order inside a segment describes knowledge dependencies, never a predetermined action order. Do not add raw technical text, formulas, durations, minisegments, actions or assessment answers.
-Trusted source: %s"""%[", ".join(CAPABILITIES),JSON.stringify(material)]
+Trusted source: %s"""%[", ".join(TeachingActions.capabilities(CAPABILITIES)),JSON.stringify(material)]
 
 static func validate(response: String, source: Dictionary) -> Dictionary:
 	if not source.get("errors",[]).is_empty():return _failure("Trusted source is incomplete: "+" ".join(source.errors))
@@ -83,12 +84,16 @@ static func validate(response: String, source: Dictionary) -> Dictionary:
 			for prerequisite: String in fact.requires:
 				if not local_seen.has(prerequisite):return _failure("A required prerequisite must be taught first: "+prerequisite)
 				if prerequisite not in references and prerequisite not in required_prerequisites:required_prerequisites.append(prerequisite)
+			for prerequisite: String in fact.get("established",[]):
+				if not known.has(prerequisite):return _failure("A source prerequisite is not established: "+prerequisite)
+				if prerequisite not in required_prerequisites:required_prerequisites.append(prerequisite)
 			local_seen[reference]=true
 			available_text+=" "+str(fact.text)+" "+str(fact.topic)
 			for depth in fact.depth:
 				if depth not in required_depth:required_depth.append(depth)
 			for objective_id in fact.objective_ids:
 				if objective_id not in required_objectives:required_objectives.append(objective_id)
+		if not _coherent(references,facts):return _failure("A topic combines disconnected concepts without a trusted relationship.")
 		if not _relevant(title,available_text) or not _relevant(objective,available_text):return _failure("A topic title or goal is not grounded in its selected material.")
 		if not _same_set(segment.get("completion_requirements"),references):return _failure("Completion requirements must retain every selected fact.")
 		if not _string_set(segment.get("objectives"),1,source.objectives.size()) or not required_objectives.all(func(value):return value in segment.objectives):return _failure("A topic has omitted its required learning objectives.")
@@ -103,10 +108,11 @@ static func validate(response: String, source: Dictionary) -> Dictionary:
 			if not seen.has(value) and not known.has(value):return _failure("A declared prerequisite has not been established.")
 			if value not in required_prerequisites:required_prerequisites.append(value)
 		var capabilities: Variant=segment.get("capabilities")
-		if not _string_set(capabilities,1,CAPABILITIES.size()):return _failure("Topic capabilities are malformed.")
+		var allowed_capabilities:=TeachingActions.capabilities(CAPABILITIES)
+		if not _string_set(capabilities,1,allowed_capabilities.size()):return _failure("Topic capabilities are malformed.")
 		for value in capabilities:
-			if value not in CAPABILITIES:return _failure("Unknown teaching capability.")
-		if not capabilities.any(func(value):return value in ["explain","write_board","work_example","static_slide","analogy","teacher_example"]):return _failure("A topic cannot be taught using questions alone.")
+			if value not in allowed_capabilities:return _failure("Unknown teaching capability.")
+		if not capabilities.any(func(value):return TeachingActions.executor(str(value)) in ["explain","write_board","work_example","static_slide","analogy","teacher_example","procedural_animation"]):return _failure("A topic cannot be taught using questions alone.")
 		if mandatory:
 			for reference: String in references:seen[reference]=true
 			for objective_id in required_objectives:covered[objective_id]=true
@@ -115,6 +121,24 @@ static func validate(response: String, source: Dictionary) -> Dictionary:
 	if covered.size()!=source.objectives.size():return _failure("The curriculum omits a weekly learning objective.")
 	if supplemental>maxi(1,floori(float(result.size()-supplemental)/5.)):return _failure("Supplementary material dominates the curriculum.")
 	return {"ok":true,"stages":result,"recipe":raw,"source_version":source.source_version,"required_fact_count":facts.size(),"objective_count":source.objectives.size()}
+
+static func _coherent(references: Array,facts: Dictionary) -> bool:
+	# A label matching just one member cannot justify an arbitrary bundle.
+	# Keep a connected topic using project-owned identities and dependencies;
+	# different source sections can still combine into a real explanation.
+	var connected: Dictionary={references[0]:true}
+	for pass_index in references.size():
+		for reference: String in references:
+			if connected.has(reference):continue
+			var fact: Dictionary=facts[reference]
+			for known: String in connected.keys():
+				var prior: Dictionary=facts[known]
+				var same_topic: bool=not str(fact.get("topic","")).is_empty() and fact.topic==prior.get("topic","")
+				var shared_concept: bool=fact.get("concepts",[]).any(func(concept):return concept in prior.get("concepts",[]))
+				var prerequisite: bool=known in fact.get("requires",[]) or reference in prior.get("requires",[])
+				if same_topic or shared_concept or prerequisite:connected[reference]=true;break
+		if connected.size()==references.size():return true
+	return false
 
 static func _stage(segment: Dictionary, facts: Dictionary, prerequisites: Array, objectives: Array, depth: Array, index: int) -> Dictionary:
 	var steps: Array[String]=[]

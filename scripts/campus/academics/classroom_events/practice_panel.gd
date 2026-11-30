@@ -15,6 +15,7 @@ var math_view: Control
 var status_label: Label
 var timer_label: Label
 var seconds_left:=0.0
+var paused:=false
 var hand_button: Button
 var hint_button: Button
 var decline_button: Button
@@ -89,6 +90,7 @@ func build(question: Dictionary,course: String="") -> bool:
  return true
 
 func update_state(state: Dictionary) -> void:
+ paused=bool(state.get("paused",false))
  if is_instance_valid(title_label):title_label.text="Timed class quiz" if state.get("mode","")=="quiz" else "Practice question"
  if is_instance_valid(title_label) and state.get("mode","")=="quiz":title_label.text="Class quiz · Round %d of %d"%[int(state.get("round_number",1)),int(state.get("rounds_total",1))]
  if is_instance_valid(title_label) and state.get("rapid_fire",false):title_label.text=title_label.text.replace("Class quiz","Rapid-fire quiz")
@@ -214,6 +216,9 @@ func update_state(state: Dictionary) -> void:
   status_label.text+="  Group %s: %d correct of %d answers (%d members)."%[str(group_result.team),int(group_result.correct),int(group_result.answered),int(group_result.members)]
   if group_result.has("fastest_team"):status_label.text+="  Team %s had the fastest correct submission (%.1f s)."%[str(group_result.fastest_team),float(group_result.fastest_seconds)]
  if state.has("class_notice"):status_label.text+="\n"+str(state.class_notice).left(120)
+ if paused:
+  for button in [submit_button,hand_button,hint_button,decline_button,contribution_button,explanation_button,agree_button,disagree_button]:
+   if is_instance_valid(button):button.disabled=true
 
 func action_status(op: String,status: String) -> void:
  if not is_instance_valid(status_label):return
@@ -221,7 +226,7 @@ func action_status(op: String,status: String) -> void:
  if op=="submit" and status=="accepted":submission_accepted=true
  if op=="submit" and status=="retry":
   status_label.text="Check your answer and try once more."
-  if is_instance_valid(submit_button) and seconds_left>0.0:submit_button.disabled=false
+  if is_instance_valid(submit_button) and seconds_left>0.0 and not paused:submit_button.disabled=false
   return
  if status=="accepted" and op=="submit":status_label.text="Answer submitted. Feedback appears when practice ends."
  elif status=="accepted" and op=="hint":return
@@ -229,12 +234,12 @@ func action_status(op: String,status: String) -> void:
  else:
   var prefix: String="Answer not submitted: " if op=="submit" else ("Hint unavailable: " if op=="hint" else ("Group vote failed: " if op=="vote" else "Class action failed: "))
   status_label.text=prefix+status.replace("_"," ")+"."
-  if op=="submit" and is_instance_valid(submit_button) and seconds_left>0.0:submit_button.disabled=false
+  if op=="submit" and is_instance_valid(submit_button) and seconds_left>0.0 and not paused:submit_button.disabled=false
 
 func _process(delta: float) -> void:
  if not is_instance_valid(timer_label):return
- seconds_left=maxf(0.0,seconds_left-delta)
- timer_label.text="Time remaining: %d s"%ceili(seconds_left)
+ if not paused:seconds_left=maxf(0.0,seconds_left-delta)
+ timer_label.text=("Paused · " if paused else "Time remaining: ")+"%d s"%ceili(seconds_left)
 
 func _submit() -> void:
  if submission_pending or submit_button.disabled:return
