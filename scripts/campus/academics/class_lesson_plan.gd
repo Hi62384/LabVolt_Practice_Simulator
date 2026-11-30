@@ -214,6 +214,7 @@ static func completed_presentation(presentation: Dictionary, state: Dictionary) 
 	return result
 
 static func current_stage(activity: Dictionary, presentation: Dictionary) -> Dictionary:
+	if presentation.get("dynamic_curriculum",false) and not presentation.has("curriculum_provenance"):return {}
 	var board:=preload("res://scripts/campus/academics/lesson_board_state.gd").at_index(presentation,int(activity.get("lecture_segment",0)))
 	board.source_fingerprint=str(presentation.get("curriculum_source",{}).get("source_version",""))
 	board["teaching_step"]=step(board,0.,0.)

@@ -86,7 +86,8 @@ func refresh() -> void:
 		value="CLASS • %s\n%s\n\n"%[class_progress,school.project.get("title","")]
 		if school.phase=="lesson":
 			var stage: Dictionary=school.teaching_stage()
-			value+="%d / %d · %s\n%s"%[int(stage.get("index",0))+1,int(stage.get("count",1)),str(stage.get("title","")),str(stage.get("text",stage.get("caption","")))]
+			if stage.is_empty():value+="Preparing the lecture…"
+			else:value+="%d / %d · %s\n%s"%[int(stage.get("index",0))+1,int(stage.get("count",1)),str(stage.get("title","")),str(stage.get("text",stage.get("caption","")))]
 		elif school.phase=="travel":value+="Find your assigned room. Teaching begins automatically when the two-minute countdown ends; arrivals afterward are late."
 		elif school.phase=="assignment":value+="Complete your sheet and submit it. At the deadline, completed answers are marked; unanswered parts receive no credit."
 		else:value+="Class complete. The host can select the next activity without reconnecting."
@@ -96,7 +97,7 @@ func refresh() -> void:
 	if not school.activity.is_empty():
 		var center: Vector3=school.room_bridge.point(school.activity.room.get("center",school.teacher_position))
 		var direction := 1.0 if school.teacher_position.z>=center.z else -1.0
-		whiteboard.position=school.teacher_position+Vector3(0,2,1.4*direction)
+		whiteboard.position=school.teacher_position+Vector3(0,2,1.427*direction)
 		whiteboard_panel.position=school.teacher_position+Vector3(0,2,1.47*direction)
 		whiteboard.rotation.y=PI if direction>0 else 0
 	var computer_lecture: bool=not school.activity.is_empty() and str(school.activity.get("room",{}).get("id",""))=="computer"
@@ -110,6 +111,7 @@ func refresh() -> void:
 		teaching_board.rotation=whiteboard.rotation
 		var stage: Dictionary=school.teaching_stage() if school.phase=="lesson" else {"text":value}
 		teaching_board.show_content(str(school.activity.get("course_id","")),school.phase,str(school.project.get("title","")),stage,class_progress)
+		teaching_board.show_presentation_slide(stage.get("presentation_slide",{}))
 	if value!=board_text:
 		board_text=value
 		whiteboard.text=value

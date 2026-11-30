@@ -1023,6 +1023,7 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
  var panel: Node=game.lecture_classes.classroom_events
  if is_instance_valid(panel) and is_instance_valid(panel.service) and panel.service.rooms.has(room):return false
  if is_instance_valid(speech_player) and (speech_player.active.has(room) or speech_player.presentations.has(room) or speech_player.queued.has(room) or speech_player.awaiting.has(room) or speech_player.has_suspended(room)):return false
+ if state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
  var pending: Dictionary=state.get("lecture_delivery_pending",{})
  if not pending.is_empty():
   var serial:=int(pending.get("serial",0))

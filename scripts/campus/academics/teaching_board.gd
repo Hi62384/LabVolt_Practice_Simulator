@@ -16,6 +16,14 @@ const BOARD_SIZE := Vector2(5.55,2.43)
 const TRACE_ORIGIN := Vector2(800,565)
 var viewport: SubViewport
 var surface: MeshInstance3D
+var projector_viewport: SubViewport
+var projector_surface: MeshInstance3D
+var projector_root: Node3D
+var projection_stage: Dictionary={}
+var projection_context: Array=[]
+var projection_kind:=""
+var animation_active:=false
+var focus_active:=false
 var column: VBoxContainer
 var signature := ""
 var active := false
@@ -56,16 +64,23 @@ signal stroke_advanced
 func _ready() -> void:
 	viewport = SubViewport.new()
 	viewport.size = Vector2i(W,H)
+	viewport.transparent_bg=true
+	viewport.disable_3d=true
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(viewport)
+	projector_viewport=SubViewport.new()
+	projector_viewport.size=Vector2i(W,H)
+	projector_viewport.disable_3d=true
+	projector_viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	add_child(projector_viewport)
 	var background := ColorRect.new()
 	background.color = Color("112431")
 	background.size = Vector2(W,H)
-	viewport.add_child(background)
+	projector_viewport.add_child(background)
 	var margin := MarginContainer.new()
 	margin.position = Vector2(42,28)
 	margin.size = Vector2(W-84,H-56)
-	viewport.add_child(margin)
+	projector_viewport.add_child(margin)
 	column = VBoxContainer.new()
 	column.add_theme_constant_override("separation",14)
 	margin.add_child(column)
@@ -74,22 +89,20 @@ func _ready() -> void:
 	written_note.size=Vector2(W-84,150)
 	written_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	written_note.add_theme_font_size_override("font_size",38)
-	written_note.add_theme_color_override("font_color",Color("ffe1a8"))
-	written_note.add_theme_color_override("font_outline_color",Color("112431"))
-	written_note.add_theme_constant_override("outline_size",12)
+	written_note.add_theme_color_override("font_color",Color("192b39"))
 	viewport.add_child(written_note)
 	equation_clip=Control.new()
 	equation_clip.position=written_note.position
 	equation_clip.clip_contents=true
 	viewport.add_child(equation_clip)
 	written_equation=ExpressionView.new()
-	written_equation.ink=Color("ffe1a8")
+	written_equation.ink=Color("192b39")
 	written_equation.background.bg_color=Color.TRANSPARENT
 	equation_clip.add_child(written_equation)
 	drawn_note=Line2D.new()
 	drawn_note.position=TRACE_ORIGIN
 	drawn_note.width=5.
-	drawn_note.default_color=Color("ffe1a8")
+	drawn_note.default_color=Color("192b39")
 	drawn_note.antialiased=true
 	viewport.add_child(drawn_note)
 	surface = MeshInstance3D.new()
@@ -100,14 +113,45 @@ func _ready() -> void:
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.albedo_texture = viewport.get_texture()
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	surface.material_override = material
+	surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(surface)
+	projector_root=Node3D.new()
+	projector_root.name="RetractableProjector"
+	projector_root.position=Vector3(0,.045,.14)
+	add_child(projector_root)
+	projector_surface=MeshInstance3D.new()
+	var screen:=QuadMesh.new()
+	screen.size=BOARD_SIZE
+	projector_surface.mesh=screen
+	var screen_material:=StandardMaterial3D.new()
+	screen_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	screen_material.albedo_texture=projector_viewport.get_texture()
+	screen_material.cull_mode=BaseMaterial3D.CULL_DISABLED
+	projector_surface.material_override=screen_material
+	projector_surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	projector_root.add_child(projector_surface)
+	for y in [-BOARD_SIZE.y*.5,BOARD_SIZE.y*.5]:
+		var rail:=MeshInstance3D.new()
+		var box:=BoxMesh.new()
+		box.size=Vector3(BOARD_SIZE.x+.12,.07,.08)
+		rail.mesh=box;rail.position=Vector3(0,y,.005)
+		var frame:=StandardMaterial3D.new();frame.albedo_color=Color("455462")
+		rail.material_override=frame
+		projector_root.add_child(rail)
+	projector_root.hide()
+	visible=false
 
 func set_room_active(value: bool) -> void:
+	if active==value:return
 	active = value
 	visible = value
+	if value:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 	if not value:
 		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_set_projector(false)
+		projection_context.clear();projection_stage.clear();projection_kind="";animation_active=false;focus_active=false
 		signature = ""
 		note_key=""
 		note_signature=""
@@ -129,23 +173,51 @@ func show_public_content(content: Dictionary) -> void:
 	var stage: Dictionary = content.get("stage",{}) if content.get("stage",{}) is Dictionary else {}
 	show_content(str(content.get("course_id","")),str(content.get("phase","")),str(content.get("heading","")),stage,str(content.get("status","")))
 
+## Ink and projection have independent lifetimes. Ordinary teaching never
+## puts course headers, source previews or preparation errors on the whiteboard.
 func show_content(course: String, phase: String, heading: String, stage: Dictionary, status: String) -> void:
 	if not active:return
 	show_board_note(stage.get("board_note",{}))
-	# A change in the released stage or phase is the only reason to redraw.
-	var key := JSON.stringify([course,phase,heading,stage,status])
-	if key == signature:return
-	signature = key
+	var context: Array=[course,phase,heading,int(stage.get("index",-1))]
+	if context!=projection_context:
+		projection_context=context
+		projection_stage=stage.duplicate(true)
+		animation_active=false
+		_clear_projection()
+	focus_active=phase=="lesson" and not str(stage.get("focus_slide","")).is_empty()
+	if not event_mode:
+		if not stage.get("presentation_slide",{}).is_empty():
+			show_presentation_slide(stage.presentation_slide)
+			return
+		if not slide_key.is_empty():_clear_projection()
+		if not focus_active:
+			if not animation_active:_set_projector(false)
+			return
+	var key:=JSON.stringify([course,phase,heading,stage,status])
+	if key==signature:return
+	signature=key
+	_clear_projection()
+	_label(_limited(course,36)+"  ·  "+_limited(heading,90),50 if event_mode else 52,column,Color("8dddeb"))
+	if event_mode:_label(_limited(status,180),36,column,Color("b9cbd5"))
+	if phase=="lesson":_lesson(stage)
+	else:_label(_limited(str(stage.get("text","")),1200),33,column)
+	projection_kind="event" if event_mode else "focus"
+	_set_projector(true)
+	projector_viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func _set_projector(value: bool) -> void:
+	if not is_instance_valid(projector_root):return
+	projector_root.visible=value and active
+	if not projector_root.visible:projector_viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+
+func _clear_projection() -> void:
+	_clear_slide_clock()
 	for child in column.get_children():
 		column.remove_child(child)
 		child.queue_free()
-	animation_canvas=null
-	illustration=null
-	_label(_limited(course,36)+"  ·  "+_limited(heading,90),50 if event_mode else 52,column,Color("8dddeb"))
-	_label(_limited(status,180),36 if event_mode else 40,column,Color("b9cbd5"))
-	if phase == "lesson":_lesson(stage)
-	else:_label(_limited(str(stage.get("text","")),1200),33,column)
-	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	slide_nodes.clear()
+	animation_canvas=null;illustration=null;lesson_row=null;lesson_words=null
+	projection_kind=""
 
 func show_board_note(note: Dictionary) -> void:
 	if not active:return
@@ -374,17 +446,16 @@ func _reveal_path(line: Line2D,points: PackedVector2Array,ratio: float) -> void:
 			line.add_point(trace_endpoint(points,ratio))
 	else:line.clear_points()
 
-func _lesson(stage: Dictionary) -> void:
+func _lesson(stage: Dictionary,animation_requested: bool=false) -> void:
 	var showing_slide: bool=not str(stage.get("focus_slide","")).is_empty() or not stage.get("presentation_slide",{}).is_empty()
 	_label("%d / %d  ·  %s"%[int(stage.get("index",0))+1,maxi(1,int(stage.get("count",1))),_limited(str(stage.get("title","Lesson")),100)],36 if showing_slide else (46 if event_mode else 54),column,Color("ffd198"))
 	if not showing_slide:_clear_slide_clock()
-	for object in board_objects.values():object.visible=not showing_slide
 	if stage.get("presentation_slide") is Dictionary and not stage.presentation_slide.is_empty() and not event_mode:
 		show_presentation_slide(stage.presentation_slide,true)
 		return
 	# Physical writing owns the board region below the header. Static slides are
 	# optional displays; keeping old dense stage paragraphs here would overlap ink.
-	if (not document_note.is_empty() or not stage.get("required_fact_ids",[]).is_empty()) and not showing_slide and not event_mode:return
+	if (not document_note.is_empty() or not stage.get("required_fact_ids",[]).is_empty()) and not showing_slide and not event_mode and not animation_requested:return
 	var history: Variant=stage.get("board_history",[])
 	if event_mode and history is Array and not history.is_empty():
 		var trail:=VBoxContainer.new();trail.add_theme_constant_override("separation",4);column.add_child(trail)
@@ -452,7 +523,7 @@ func _lesson(stage: Dictionary) -> void:
 		animation_canvas.hide()
 		row.add_child(animation_canvas)
 		animation_canvas.frame_changed.connect(func():
-			if active and is_instance_valid(animation_canvas):viewport.render_target_update_mode=SubViewport.UPDATE_ONCE)
+			if active and projector_root.visible and is_instance_valid(animation_canvas):projector_viewport.render_target_update_mode=SubViewport.UPDATE_ONCE)
 	var steps: Variant = stage.get("steps",[])
 	if steps is Array:
 		for item in steps.slice(0,2 if not event_mode else 4):
@@ -470,9 +541,15 @@ func _clear_slide_clock() -> void:
 func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
 	if not active or event_mode:return
 	if slide.is_empty():
-		_clear_slide_clock()
+		if not slide_key.is_empty():_clear_projection()
+		if not animation_active and not focus_active:_set_projector(false)
 		return
 	var key:=str(slide.get("id",""))
+	if projection_kind!="slide" or slide_key!=key:
+		_clear_projection()
+		projection_kind="slide";animation_active=false
+		_label(_limited(str(slide.get("title","Course material")),100),46,column,Color("8dddeb"))
+	_set_projector(true)
 	var finish:=float(slide.get("finish_at",0.))
 	var paused:=float(slide.get("paused_at",-1.))
 	var duration:=float(slide.get("duration",0.))
@@ -482,7 +559,7 @@ func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
 	slide_generation+=1
 	if is_instance_valid(slide_tween):slide_tween.kill()
 	_static_slide(slide,BoardState.slide_progress(slide,Time.get_unix_time_from_system()))
-	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+	projector_viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func _static_slide(slide: Dictionary,progress: Dictionary) -> void:
 	for node in slide_nodes:
@@ -545,19 +622,34 @@ func _tick_slide_reveal(_ratio: float) -> void:
 		return
 	if is_instance_valid(slide_reveal_text):slide_reveal_text.visible_characters=ceili(float(slide_reveal_text.text.length())*float(progress.reveal))
 	if is_instance_valid(slide_math):slide_math.visible=slide_page==slide_state.get("pages",[]).size()-1 and float(progress.reveal)>=1.
-	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+	projector_viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func show_animation(key: String,state: Dictionary) -> void:
-	if not active or not is_instance_valid(animation_canvas):return
-	var show_canvas: bool=not state.is_empty() and animation_canvas.show_checkpoint(key,state)
+	if not active or event_mode:return
+	if state.is_empty():
+		animation_active=false
+		if is_instance_valid(animation_canvas):animation_canvas.hide()
+		if slide_key.is_empty() and not focus_active:_set_projector(false)
+		return
+	if projection_kind!="animation" or not is_instance_valid(animation_canvas):
+		_clear_projection()
+		projection_kind="animation"
+		_lesson(projection_stage,true)
+	if not is_instance_valid(animation_canvas):return
+	var show_canvas: bool=animation_canvas.show_checkpoint(key,state)
+	animation_active=show_canvas
 	animation_canvas.visible=show_canvas
-	if is_instance_valid(illustration):illustration.visible=not show_canvas
-	var layout: String=animation_canvas.player.scene.get("layout","right") if show_canvas else "right"
+	if not show_canvas:
+		if slide_key.is_empty() and not focus_active:_set_projector(false)
+		return
+	if is_instance_valid(illustration):illustration.visible=false
+	var layout: String=animation_canvas.player.scene.get("layout","right")
 	lesson_words.visible=layout!="full"
 	for item in column.get_children():
 		if item!=lesson_row:item.visible=layout!="full"
 	lesson_row.move_child(animation_canvas,0 if layout=="left" else lesson_row.get_child_count()-1)
-	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+	_set_projector(true)
+	projector_viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func _visual(parent: Node, data: Dictionary) -> void:
 	data = _bounded_diagram(data)

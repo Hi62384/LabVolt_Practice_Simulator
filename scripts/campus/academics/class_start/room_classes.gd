@@ -1024,31 +1024,27 @@ func _update_views() -> void:
 		var physical_board_event: bool=is_instance_valid(classroom_events) and classroom_events.enabled and is_instance_valid(classroom_events.service) and classroom_events.service.rooms.has(room) and classroom_events.service.rooms[room].round.mode=="board"
 		var projected_event: bool=is_instance_valid(classroom_events) and is_instance_valid(classroom_events.projector) and classroom_events.projector.active_room==room and classroom_events.projector.board.visible
 		var event_board_active: bool=physical_board_event or projected_event
-		var teaching: bool=info.get("phase","")=="lesson" and not event_board_active and not info.get("stage",{}).is_empty() and game.front.in_game and game.campus.registry.room_contains(room,game.player.global_position)
+		var in_room: bool=game.front.in_game and game.campus.registry.room_contains(room,game.player.global_position)
+		var stage_ready: bool=not info.get("stage",{}).is_empty()
+		var teaching: bool=info.get("phase","")=="lesson" and not event_board_active and stage_ready and in_room
 		var animation: Dictionary=info.get("animation",{})
-		var use_projector: bool=teaching and animation.get("surface","board")=="projector"
 		var board: Node3D=sign.board
-		if use_projector:
-			board=_lesson_projection(room,sign.board)
-			showing_projector=true
-		var use_board:=teaching and not use_projector
-		if sign.board.active!=use_board:sign.board.set_room_active(use_board)
-		if teaching and not board.active:board.set_room_active(true)
-		var lesson_key := "%s:%d:%s:%s:%s" % [info.id,int(info.stage.get("index",0)),str(use_projector),str(info.stage.get("presentation_slide",{}).get("id","")),str(info.stage.get("focus_slide",""))] if teaching else ""
+		# A temporary presentation never owns the synchronized physical ink.
+		var use_board: bool=info.get("phase","")=="lesson" and in_room and stage_ready
+		if board.active!=use_board:board.set_room_active(use_board)
+		var lesson_key := "%s:%d:%s:%s" % [info.id,int(info.stage.get("index",0)),str(info.stage.get("presentation_slide",{}).get("id","")),str(info.stage.get("focus_slide",""))] if use_board else ""
 		if sign.lesson_key!=lesson_key:
 			sign.lesson_key=lesson_key
-			if teaching:
-				var location: String="Projector · Room " if use_projector else "Room "
-				board.show_content(info.course,"lesson",info.title,info.stage,location+str(info.number))
+			if use_board:board.show_content(info.course,"lesson",info.title,info.stage,"Room "+str(info.number))
 			sign.erase("visual_received")
-		if teaching:
+		if use_board:
 			board.show_board_note(info.stage.get("board_note",{}))
-			board.show_presentation_slide(info.stage.get("presentation_slide",{}))
+			board.show_presentation_slide(info.stage.get("presentation_slide",{}) if teaching else {})
 			var key:="%s:%d:%s"%[info.id,int(animation.get("revision",0)),str(animation.get("playing",false))]
-			var visual_stamp:=[received_at,key]
+			var visual_stamp:=[received_at,key,teaching]
 			if sign.get("visual_received",[])!=visual_stamp:
 				sign.visual_received=visual_stamp
-				board.show_animation(key,animation)
+				board.show_animation(key,animation if teaching else {})
 		if not game.front.in_game or info.is_empty() or (phase!="arrival" and not teaching and (not info.signed or info.done)):continue
 		if show_local_only and room != local_room: continue
 		visible_cards.append(room)
@@ -1062,10 +1058,12 @@ func _update_views() -> void:
 			cards[room]=panel
 		var seconds := maxi(0,ceili(remaining))
 		var title := "Class starting" if info.phase=="arrival" else "Assessment" if info.phase=="assignment" else "Lesson"
-		if info.phase=="lesson":title="Lesson paused" if info.get("unattended",false) else str(info.get("stage",{}).get("teaching_step",{}).get("title",title))
+		if info.phase=="lesson":title="Preparing lecture" if not stage_ready else ("Lesson paused" if info.get("unattended",false) else str(info.get("stage",{}).get("teaching_step",{}).get("title",title)))
 		var text := "%s · %s\n%s · Week %d   %d:%02d" % [title,info.number,info.course,info.week,seconds/60,seconds%60]
 		var stage: Dictionary=info.get("stage",{})
-		if info.phase=="lesson" and info.get("ai_teaching",false) and str(stage.get("class_objective",""))!="":
+		if info.phase=="lesson" and not stage_ready:
+			text="%s · %s\n%s · Week %d"%[title,info.number,info.course,info.week]
+		elif info.phase=="lesson" and info.get("ai_teaching",false) and str(stage.get("class_objective",""))!="":
 			text="%s · %s\n%s · Week %d   Segment %d / %d" %[title,info.number,info.course,info.week,int(stage.get("index",0))+1,int(stage.get("count",1))]
 		if not str(info.get("ai_status","")).is_empty():text+="\n"+str(info.ai_status)
 		if teaching and not info.get("unattended",false) and stage.get("awaiting_answer",false):text+="\nTeacher is waiting for an answer"
