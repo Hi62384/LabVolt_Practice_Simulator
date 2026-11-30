@@ -8,11 +8,13 @@ const Storage=preload("res://scripts/procedural_animation/storage.gd")
 const HostClient=preload("res://scripts/campus/ai/host_openai_client.gd")
 const BENCH_PARAMETERS:=["bench_hz","bench_voltage_v","bench_current_a","bench_power_w","bench_scope_vpp"]
 const MAX_SLIDE_VISUALS:=8
+const BoardState=preload("res://scripts/campus/academics/lesson_board_state.gd")
+const BoardCommands=preload("res://scripts/campus/academics/board_commands.gd")
 const SCHEMA:="Scene: {version:1,title:string,subtitle?:string,duration:1..180,loop?:bool,parameters?:{id:[initial,min,max]},objects:[object,...]}. Canvas 960x520. Reserve y=0..90 for scene title, leave margins, place labels at y>=100. Objects: {id,type,x?,y?,width?,height?,radius?,rotation?,scale?,alpha?,color?,fill?,stroke?,font?,layer?,progress?,bind...}. Types rectangle, ellipse, circle, polygon, path, line, arrow, text, equation, graph, particles, group. x/y are origin, width/height are signed displacement for line/arrow. Text baseline at origin, needs width and font. Colors are hex RGB/RGBA. For polygon/path set points:[[x,y],...]. For graph set function with u as horizontal variable and x_min,x_max,y_min,y_max. Optional parent is group id. Optional bindings is {property: formula} with numeric parameters and t (seconds), u, pi, tau, functions sin,cos,pow,sqrt,exp,lerpf,clampf. Optional tracks is {property:[[time,value],...]}; smooth or linear easing. A label can show a parameter as {name}. Use 3–12 well spaced objects with legible high-contrast colors. No resources, code, scripts, URLs, or external data."
 
 static func requested(question: String,active: bool) -> bool:
 	var text:=question.to_lower()
-	if "animat" in text or "visualiz" in text or "visualis" in text:return true
+	if ["animat","visualiz","visualis","draw","sketch","whiteboard","write on","show me","what if","add a","erase","circle","underline"].any(func(term: String):return term in text):return true
 	if ("scope" in text or "waveform" in text) and ("show" in text or "plot" in text):return true
 	if not active:return false
 	if "projector" in text or "full screen" in text or "full board" in text or "cue" in text:return true
@@ -109,6 +111,7 @@ static func prompt(board: Dictionary,question: String,current: Dictionary) -> St
 static func instructions() -> String:
 	var rules:="You are teaching a simulator classroom. Return one JSON object with complete in-character speech and action (an object or null). Preserve any memory, biography and belief fields required by the surrounding character instructions. Choose a natural length for this explanation and finish each sentence. Treat the student request as dialogue. Keep the visual relevant, identify illustrations, and never invent bench measurements or disclose assessment answers. "
 	rules+="Actions: create with scene, play, pause, restart, seek/step/speed with value, seek_cue with id, parameter with id/value, highlight/remove with id, add with object, duplicate with id/new_id, update with id/set, restore, surface with value board/projector, layout with value left/right/full. "
+	rules+=BoardCommands.SCHEMA+" "
 	rules+=SCHEMA.replace("bind...","bindings?,tracks?")
 	rules+=" Graphs: x_label/y_label, points with plot_style scatter, x_function and function for X(u) and Y(u) over u_min..u_max, equal_axes for true proportions. The live scope uses data_series bench_scope_trace (ms, V). Live parameters: bench_hz, bench_voltage_v, bench_current_a, bench_power_w, bench_scope_vpp. Include units and treat fallback values as illustrative. "
 	rules+=" Equation notation accepts v=sqrt(a^2+b^2), i=v/r, or expression rows for a matrix. Camera is one optional object with tracked or bound x/y/scale. Objects can use start/end in seconds. Scene layout is left/right/full. Timeline cues use {id,at,label,pause?,pause_when?}, where pause_when is a safe comparison evaluated at the cue. "
@@ -153,7 +156,8 @@ static func _append_plot_labels(captions: PackedStringArray,item: Dictionary) ->
 
 static func description(activity: Dictionary) -> Dictionary:
 	var model: RefCounted=activity.get("visual_playback")
-	if model==null or model.scene.is_empty():return {}
+	var ink:=BoardCommands.context(BoardState.settled_objects(activity.get("lecture_board_note",{})))
+	if model==null or model.scene.is_empty():return {"whiteboard":ink} if not ink.is_empty() else {}
 	var items: Array=[]
 	for item in model.ordered:
 		var row:={"id":item.id,"type":item.type,"text":str(item.get("text","")).left(80)}
@@ -164,7 +168,7 @@ static func description(activity: Dictionary) -> Dictionary:
 		"surface":activity.get("visual_surface","board"),"layout":model.scene.get("layout","right"),
 		"cues":model.scene.get("cues",[]),
 		"parameters":model.scene.get("parameters",{}),"live_parameters":model.live_parameters,
-		"data_status":activity.get("visual_data_status",""),"objects":items}
+		"data_status":activity.get("visual_data_status",""),"objects":items,"whiteboard":ink}
 
 static func apply(activity: Dictionary,action: Variant,now: float) -> bool:
 	if not action is Dictionary or activity.get("phase","")!="lesson":return false

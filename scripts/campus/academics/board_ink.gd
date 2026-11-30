@@ -4,6 +4,9 @@ extends Control
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const INK=Color("192b39")
 var object_id:=""
+var ink_color:=INK
+var ink_width:=2.4
+var highlighted:=false
 var paths: Array[PackedVector2Array]=[]
 var distances: Array[float]=[]
 var total_length:=0.
@@ -16,6 +19,9 @@ var partial_segment:=PackedVector2Array()
 
 func configure(item: Dictionary) -> void:
 	object_id=str(item.id)
+	ink_color=Color.from_string(str(item.get("color","#192b39")),INK)
+	ink_width=clampf(float(item.get("width",2.4)),1.,10.)
+	highlighted=bool(item.get("highlighted",false))
 	position=item.position
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	for path in item.get("paths",[]):
@@ -69,5 +75,7 @@ func marker_pixel() -> Vector2:
 	return position+endpoint
 
 func _draw() -> void:
-	if not completed_segments.is_empty():draw_multiline(completed_segments,INK,2.4,true)
-	if partial_segment.size()==2:draw_line(partial_segment[0],partial_segment[1],INK,2.4,true)
+	if not completed_segments.is_empty():
+		if highlighted:draw_multiline(completed_segments,Color(1.,.75,.15,.6),ink_width+7.,true)
+		draw_multiline(completed_segments,ink_color,ink_width,true)
+	if partial_segment.size()==2:draw_line(partial_segment[0],partial_segment[1],ink_color,ink_width,true)

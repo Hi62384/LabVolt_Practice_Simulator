@@ -1026,6 +1026,10 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
  var panel: Node=game.lecture_classes.classroom_events
  if is_instance_valid(panel) and is_instance_valid(panel.service) and panel.service.rooms.has(room):return false
  if is_instance_valid(speech_player) and (speech_player.active.has(room) or speech_player.presentations.has(room) or speech_player.queued.has(room) or speech_player.awaiting.has(room) or speech_player.has_suspended(room)):return false
+ if state.get("question_board_busy",false):return false
+ if not state.get("question_board_queue",[]).is_empty():
+  _perform_question_board(room,state)
+  return false
  if state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
  var pending: Dictionary=state.get("lecture_delivery_pending",{})
  if not pending.is_empty():
@@ -1506,7 +1510,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   if not str(action.get("teaching_lens","")).is_empty():
    focus+=" Illustrate the same fact using this teaching lens: %s. Use a hypothetical application when course material supplies no example."%str(action.teaching_lens)
  var intention:="Teach the current point in your own teaching style. Official content must come from the supplied board; do not invent measurements, grade changes, or a different curriculum. "+focus
- if float(person.traits.teaching_effort)<.3:intention+=" Give the essential point accurately, briefly, with your actual low motivation. Admit uncertainty or read the notes rather than posing as an expert."
+ if float(person.traits.teaching_effort)<.3:intention+=" Give only the essential point accurately in one or two natural sentences. Do not perform enthusiasm, announce that you are reading notes, or repeatedly disclaim expertise. If you actually do not know something, say so naturally."
  var generation:=int(activity.get("_lecture_generation",0))
  var content_started:=Time.get_ticks_msec()
  var cache_key:=LectureContentCache.key_for(id,board,action,str(character_mind.context(person,Time.get_ticks_msec()).get("emotion","steady")))
@@ -1662,6 +1666,39 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  if result.has("prepared"):character_interaction.record(result,not unavailable)
  _prefetch_lesson_content(room,state,board,action,id)
 
+## Apply validated contextual edits after the original stroke and speech settle.
+func _queue_question_board(state: Dictionary,command: Variant,segment: int) -> bool:
+ var queue: Array=state.get_or_add("question_board_queue",[])
+ if queue.size()>=4:return false
+ var note: Dictionary=state.get("lecture_board_note",{}).duplicate(true)
+ for entry: Dictionary in queue:
+  note=LessonBoardState.prepare_note(note,"preview:"+str(entry.seq),segment,{"board_command":entry.command},0.)
+  if note.is_empty():return false
+ var serial:=int(state.get("question_board_serial",0))+1
+ if LessonBoardState.prepare_note(note,"preview:"+str(serial),segment,{"board_command":command},0.).is_empty():return false
+ state.question_board_serial=serial
+ queue.append({"seq":serial,"command":command.duplicate(true),"segment":segment})
+ return true
+
+func _perform_question_board(room: String,state: Dictionary) -> void:
+ if state.get("question_board_busy",false):return
+ var queue: Array=state.get("question_board_queue",[])
+ if queue.is_empty():return
+ state.question_board_busy=true
+ var entry: Dictionary=queue.pop_front()
+ var activity:=_ai_activity(room)
+ var old_key:=str(ai_stage.get(room,""))
+ var key:=str(activity.get("id",""))+":question_board:"+str(entry.seq)
+ ai_stage[room]=key
+ var formal:=is_same(state,game.school.activity)
+ var point:=await _write_lesson_note(room,str(activity.get("teacher","")),key,state,int(entry.segment),{"type":"draw_board","board_command":entry.command},formal)
+ if str(ai_stage.get(room,""))==key:
+  if old_key.is_empty():ai_stage.erase(room)
+  else:ai_stage[room]=old_key
+ state.question_board_busy=false
+ if not point.is_finite():state.question_board_error="The teacher could not reach the board for edit "+str(entry.seq)
+ else:state.erase("question_board_error")
+
 func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,segment: int,action: Dictionary,formal: bool) -> Vector3:
  var model: Node3D=lecture_models.get(room)
  var board: Node3D=game.school_world.teaching_board if formal and is_instance_valid(game.school_world) else game.lecture_classes.signs.get(room,{}).get("board")
@@ -1741,9 +1778,6 @@ func _finish_lesson_cue(room: String,activity: Dictionary,state: Dictionary,key:
  _show_reaction(room,id,text_value,position,serial,2)
  if not speech_player.has_utterance(room,serial):return 0
  _broadcast_reaction(room,id,text_value,position,serial,2)
- if room in classroom_homes and not writing_point.is_finite() and not str(classroom_routes.get(room,{}).get("key","")).begins_with("board:"):
-  var teacher_board: Node3D=game.lecture_classes.signs[room].board
-  _request_classroom_route(room,id,"ai:"+key,teacher_board.global_position+Vector3(1.1,0,1.7),0.0)
  if not formal and activity.get("ai_teaching",false) and not ClassLessonPlan.coverage_driven(activity,activity.get("teaching",{})) and not state.get("visual_attempted",false) and int(board.get("index",0))>=1:
   var profile:=Characters.teacher(id)
   if float(profile.traits.demonstrations)>=.65 and float(profile.traits.teaching_effort)>=.45:
@@ -3260,8 +3294,9 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  var observations:=_character_observations(peer,model,activity)
  var lab_evidence:=_ac_measurement_context(peer,activity) if room=="ac_lab" else ""
  var active_room: Dictionary=game.lecture_classes.classes.get(room,{})
- var can_show: bool=active_room.get("id","")==class_id and activity.get("phase","")=="lesson"
- var visual:=Visuals.description(activity) if can_show else {}
+ var lesson_state:=_lecture_host_state(room)
+ var can_show: bool=not lesson_state.is_empty() and activity.get("phase","")=="lesson"
+ var visual:=Visuals.description(lesson_state) if can_show else {}
  var wants_visual:=can_show and Visuals.requested(question,not visual.is_empty())
  var extra:={"observations":observations,"teaching_step":stage,"station_readings":lab_evidence,"current_display":visual,"wants_visual":wants_visual,"available_actions":CharacterInteraction.ACTIONS}
  var check_prompt:=_current_lecture_check(room,stage)
@@ -3320,7 +3355,11 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  var plan: Dictionary=result.get("plan",{})
  if plan.get("action")!=null:
   var live: Dictionary=game.lecture_classes.classes.get(room,{})
-  var applied: bool=live.get("id","")==class_id and live.get("phase","")=="lesson" and Visuals.apply(live,plan.action,game.lecture_classes._now())
+  var applied:=false
+  if permitted and can_show and plan.action is Dictionary and plan.action.get("op","")=="board":
+   applied=_queue_question_board(lesson_state,plan.action.get("command"),int(stage.get("index",0)))
+  elif permitted:
+   applied=live.get("id","")==class_id and live.get("phase","")=="lesson" and Visuals.apply(live,plan.action,game.lecture_classes._now())
   prepared.extra.executed_action={"action":"visual_plan","succeeded":applied}
   # Visual actions have their own host validation; do not discard spoken dialogue.
  if current_class.has("visual_playback"):game.lecture_classes._publish()

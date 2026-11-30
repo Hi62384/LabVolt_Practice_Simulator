@@ -66,7 +66,7 @@ func context(person: Dictionary, identity: String, activity: Dictionary, questio
 	data.activity = {"phase": str(activity.get("phase", "freeplay")), "course": str(activity.get("course", "")), "title": str(activity.get("title", "")), "week": int(activity.get("week", 0))}
 	for field in ["observations", "interlocutor", "intention", "topic", "initiate", "available_actions", "executed_action", "teaching_step", "station_readings", "current_display", "discipline", "observed_event", "classroom", "administrative_rules"]:
 		if extra.has(field): data[field] = extra[field]
-	var academic: bool = semantic_domain in ["math","electronics","science","programming"] or Knowledge.domain_of(question) in ["math","electronics","science","programming"] or bool(extra.get("initiate",false)) or not extra.get("executed_action",{}).is_empty()
+	var academic: bool = semantic_domain in ["math","electronics","science","programming"] or Knowledge.domain_of(question) in ["math","electronics","science","programming"] or bool(extra.get("initiate",false)) or bool(extra.get("wants_visual",false)) or not extra.get("executed_action",{}).is_empty()
 	if not academic:
 		for field in ["teaching_step","current_display","station_readings"]:data.erase(field)
 		var learning_interest := Life.terms(question).any(func(term):return term in ["course","class","education","assessment","exam","practice","progress","learning","school","result","grade"])

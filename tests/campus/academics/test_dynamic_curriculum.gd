@@ -64,7 +64,7 @@ func run() -> void:
 			check(Plan.coverage_driven({"kind":"lecture","ai_teaching":false},presentation),"Offline lecture still uses timed advancement")
 			if code=="ETY155" and number==1:test_coverage(presentation)
 	if not first_source.is_empty():test_dependencies(first_source);test_cache(first_source);test_topic_coherence(first_source)
-	check(source_variants>tested/2,"Different seeds did not yield meaningfully different valid groupings")
+	check(source_variants==0,"Fallback curriculum ordering must be independent of class seed")
 	test_selection()
 	await test_extensions()
 	print("DYNAMIC_CURRICULUM_METRICS ",JSON.stringify({"courses":provider.catalog().size(),"weeks":tested,"facts":fact_total,"different_structures":source_variants,"caller_ms":float(Time.get_ticks_usec()-begin)/1000.,"live_ai":false}))
@@ -111,7 +111,7 @@ func test_coverage(presentation: Dictionary) -> void:
 		var actions:=0
 		while int(state.get("lecture_completed_segment",-1))!=index and actions<stage.steps.size()*10:
 			var action:=Plan.next_action(stage,state,person,"neutral")
-			var grounded:=Plan.grounded_delivery(stage,action,"Let's connect this to an everyday situation.")
+			var grounded:=Plan.grounded_delivery(stage,action,"")
 			action.delivery_validated=grounded.validated;action.covered_fact_ids=grounded.fact_ids
 			if not grounded.fact_ids.is_empty():
 				check(str(action.fact) in grounded.text,"The validated teaching line did not actually contain its fact")

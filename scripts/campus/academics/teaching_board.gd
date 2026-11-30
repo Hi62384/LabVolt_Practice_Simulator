@@ -210,6 +210,8 @@ func show_content(course: String, phase: String, heading: String, stage: Diction
 
 func _set_projector(value: bool) -> void:
 	if not is_instance_valid(projector_root):return
+	projector_root.position=Vector3(0,.045,.14) if dedicated_display or event_mode else Vector3(writing_size.x*.5+BOARD_SIZE.x*.32+.15,.045,.14)
+	projector_root.scale=Vector3.ONE if dedicated_display or event_mode else Vector3(.64,.64,.64)
 	projector_root.visible=value and active
 	if not projector_root.visible:projector_viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 
@@ -339,12 +341,15 @@ func _show_document(note: Dictionary,remaining: float,paused: bool) -> void:
 	for line in extra_lines:line.clear_points()
 	var present:={}
 	for item in note.get("objects",[]):
-		if not item is Dictionary or present.size()>=5:continue
+		if not item is Dictionary or present.size()>=BoardState.MAX_OBJECTS+1:continue
 		var id:=str(item.get("id",""))
 		if id.is_empty():continue
 		present[id]=true
+		if board_objects.has(id) and int(board_objects[id].get_meta("content_hash",0))!=hash(item):
+			board_objects[id].hide();board_objects[id].queue_free();board_objects.erase(id)
 		if not board_objects.has(id):
 			var ink:=BoardInk.new()
+			ink.set_meta("content_hash",hash(item))
 			viewport.add_child(ink)
 			ink.configure(item)
 			board_objects[id]=ink

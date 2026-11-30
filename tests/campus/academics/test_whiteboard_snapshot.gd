@@ -7,6 +7,21 @@ const Toon=preload("res://scripts/toon_character.gd")
 func _initialize() -> void:call_deferred("run")
 
 func run() -> void:
+	var state=preload("res://scripts/campus/academics/lesson_board_state.gd")
+	var note: Dictionary={}
+	for i in 6:
+		note=state.prepare_note(note,"draw"+str(i),0,{"board_command":{"op":"draw","id":"line"+str(i),"paths":[[[100+i*120,400],[180+i*120,440]]]}},0.)
+		assert(not note.is_empty())
+	assert(state.settled_objects(note).size()==6)
+	var moved: Dictionary=state.prepare_note(note,"move",0,{"board_command":{"op":"move","id":"line0","position":[120,560]}},0.)
+	assert(state.settled_objects(moved).size()==6)
+	assert(state.settled_objects(moved).any(func(item):return item.id=="line0" and item.position==Vector2(120,560)))
+	assert(state.prepare_note(moved,"invalid",0,{"board_command":{"op":"draw","id":"bad","paths":[[[-100,0],[20,20]]]}},0.).is_empty())
+	assert(state.prepare_note(moved,"duplicate",0,{"board_command":{"op":"draw","id":"line1","paths":[[[20,20],[80,80]]]}},0.).is_empty())
+	var erased: Dictionary=state.prepare_note(moved,"erase",0,{"board_command":{"op":"erase","id":"line1"}},0.)
+	assert(state.settled_objects(erased).size()==5)
+	var cleared: Dictionary=state.prepare_note(erased,"clear",0,{"board_command":{"op":"clear"}},0.)
+	assert(state.settled_objects(cleared).is_empty())
 	var host:=School.new()
 	root.add_child(host)
 	host.project={"title":"Lesson","questions":[]}
