@@ -1,0 +1,307 @@
+{
+  "actual_fraction_paths": true,
+  "actual_superscript_paths": true,
+  "case_and_greek_preserved": true,
+  "checks": 4604,
+  "complete_slide_fallback": true,
+  "examples": [
+    {
+      "duration_seconds": 4.51720899105072,
+      "expression": "I = V / R^2",
+      "paths": 10,
+      "points": 32
+    },
+    {
+      "duration_seconds": 4.35146307468414,
+      "expression": "P = V^2 / R",
+      "paths": 8,
+      "points": 33
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = x^2 / t",
+      "paths": 10,
+      "points": 30
+    },
+    {
+      "duration_seconds": 4.01851251125336,
+      "expression": "ω = 2*pi*f",
+      "paths": 15,
+      "points": 57
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = sqrt(x)",
+      "paths": 8,
+      "points": 19
+    },
+    {
+      "duration_seconds": 3.6016496515274,
+      "expression": "y = log(x,2)",
+      "paths": 13,
+      "points": 56
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = exp(x)",
+      "paths": 7,
+      "points": 22
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = 1e-3",
+      "paths": 10,
+      "points": 35
+    },
+    {
+      "duration_seconds": 8.06728488683701,
+      "expression": "z = (x+1)/(t-2)",
+      "paths": 18,
+      "points": 61
+    },
+    {
+      "duration_seconds": 4.10544224262238,
+      "expression": "12^2 / 6 = 24",
+      "paths": 11,
+      "points": 50
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "a = a^2",
+      "paths": 7,
+      "points": 34
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "b = b^2",
+      "paths": 5,
+      "points": 32
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "c = c^2",
+      "paths": 5,
+      "points": 28
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "d = d^2",
+      "paths": 5,
+      "points": 30
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "e = e^2",
+      "paths": 5,
+      "points": 30
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "f = f^2",
+      "paths": 7,
+      "points": 26
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "g = g^2",
+      "paths": 7,
+      "points": 38
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "h = h^2",
+      "paths": 7,
+      "points": 26
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "i = i^2",
+      "paths": 7,
+      "points": 20
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "j = j^2",
+      "paths": 7,
+      "points": 24
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "k = k^2",
+      "paths": 7,
+      "points": 22
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "l = l^2",
+      "paths": 5,
+      "points": 18
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "m = m^2",
+      "paths": 7,
+      "points": 32
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "n = n^2",
+      "paths": 5,
+      "points": 26
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "o = o^2",
+      "paths": 5,
+      "points": 30
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "p = p^2",
+      "paths": 5,
+      "points": 30
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "q = q^2",
+      "paths": 7,
+      "points": 34
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "r = r^2",
+      "paths": 5,
+      "points": 22
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "s = s^2",
+      "paths": 5,
+      "points": 34
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "t = t^2",
+      "paths": 7,
+      "points": 26
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "u = u^2",
+      "paths": 7,
+      "points": 28
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "v = v^2",
+      "paths": 5,
+      "points": 18
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "w = w^2",
+      "paths": 5,
+      "points": 22
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "x = x^2",
+      "paths": 7,
+      "points": 20
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = y^2",
+      "paths": 7,
+      "points": 22
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "z = z^2",
+      "paths": 5,
+      "points": 20
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = pi/2",
+      "paths": 9,
+      "points": 25
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = alpha/2",
+      "paths": 8,
+      "points": 30
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = beta/2",
+      "paths": 8,
+      "points": 33
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = gamma/2",
+      "paths": 8,
+      "points": 24
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = delta/2",
+      "paths": 7,
+      "points": 32
+    },
+    {
+      "duration_seconds": 3.04,
+      "expression": "y = epsilon/2",
+      "paths": 8,
+      "points": 30
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = theta/2",
+      "paths": 8,
+      "points": 29
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = lambda/2",
+      "paths": 8,
+      "points": 24
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = mu/2",
+      "paths": 8,
+      "points": 26
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = rho/2",
+      "paths": 7,
+      "points": 28
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = sigma/2",
+      "paths": 7,
+      "points": 31
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = phi/2",
+      "paths": 8,
+      "points": 30
+    },
+    {
+      "duration_seconds": 3.0,
+      "expression": "y = omega/2",
+      "paths": 7,
+      "points": 27
+    }
+  ],
+  "passed": true,
+  "sampled_reveal_states": 2009,
+  "scope": "Production notation layout, board paths, renderer and serialized late-join state; no Main, native graphics or AI provider.",
+  "endpoint_regression": "Every expression checks near-complete to exact 1 and near-empty to exact 0; final ink count and endpoint are exact, with no partial segment."
+}

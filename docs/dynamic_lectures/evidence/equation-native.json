@@ -1,0 +1,103 @@
+{
+  "contact": {
+    "max_m": 3.84438408218557e-06,
+    "median_m": 1.9073486328125e-06,
+    "p95_m": 2.13248063118954e-06,
+    "samples": 72
+  },
+  "formulas": [
+    {
+      "at_deadline": {
+        "complete": true,
+        "completed_points": 50,
+        "endpoint_error_pixels": 0.0,
+        "expected_points": 50,
+        "partial_points": 0,
+        "remaining_seconds": 0.0,
+        "reveal": 1.0,
+        "tween_running": false
+      },
+      "duration_seconds": 4.35146307468414,
+      "marker_samples": 69,
+      "next_rendered_frame": {
+        "complete": true,
+        "completed_points": 50,
+        "endpoint_error_pixels": 0.0,
+        "expected_points": 50,
+        "partial_points": 0,
+        "remaining_seconds": 0.0,
+        "reveal": 1.0,
+        "tween_running": false
+      },
+      "paths": 8,
+      "text": "P = V^2 / R"
+    },
+    {
+      "at_deadline": {
+        "complete": true,
+        "completed_points": 84,
+        "endpoint_error_pixels": 0.0,
+        "expected_points": 84,
+        "partial_points": 0,
+        "remaining_seconds": 0.0,
+        "reveal": 1.0,
+        "tween_running": false
+      },
+      "duration_seconds": 4.01851251125336,
+      "marker_samples": 67,
+      "next_rendered_frame": {
+        "complete": true,
+        "completed_points": 84,
+        "endpoint_error_pixels": 0.0,
+        "expected_points": 84,
+        "partial_points": 0,
+        "remaining_seconds": 0.0,
+        "reveal": 1.0,
+        "tween_running": false
+      },
+      "paths": 15,
+      "text": "ω = 2*pi*f"
+    }
+  ],
+  "lifted_travel": {
+    "max_m": 3.85177008865867e-06,
+    "median_m": 9.5367431640625e-07,
+    "p95_m": 2.13248063118954e-06,
+    "samples": 64
+  },
+  "native_question_pause": true,
+  "passed": true,
+  "performance": {
+    "previous_equation_clip": {
+      "caller_and_render_median_ms": 54.875,
+      "caller_and_render_p95_ms": 64.141,
+      "caller_cpu_median_ms": 0.621,
+      "caller_cpu_p95_ms": 1.565,
+      "samples": 90
+    },
+    "shared_equation_strokes": {
+      "caller_and_render_median_ms": 48.807,
+      "caller_and_render_p95_ms": 59.247,
+      "caller_cpu_median_ms": 0.584,
+      "caller_cpu_p95_ms": 1.264,
+      "samples": 90
+    }
+  },
+  "performance_scope": "Same P = V^2 / R expression through previous legacy equation clipping and shared vector strokes; full faculty/board/native render caller and synchronous CPU dispatch measured separately. Software Mesa, no hardware-GPU claim.",
+  "provider": "none; controlled correct mathematical relations",
+  "renderer": "OpenGL compatibility, software Mesa",
+  "scene": "Main.tscn",
+  "snapshot_bytes": 2408,
+  "tip_to_visible_stroke": {
+    "max_m": 3.84438408218557e-06,
+    "median_m": 1.9073486328125e-06,
+    "p95_m": 2.13248063118954e-06,
+    "samples": 72
+  },
+  "test": "tests/campus/academics/render_physical_teaching.gd -- notation-only",
+  "exit_code": 0,
+  "unexpected_errors": [],
+  "timing_scope": "Normal elapsed host clock and renderer frames; no forced action completion. Final completeness is checked after one ordinary post-deadline rendered frame, with pre-frame diagnostics also retained.",
+  "strict_contact_tolerance_m": 0.02,
+  "failed_attempt_preserved": "equation-native-1: strict final-stroke assertion failed; a separate near-end cache reproduction justified exact 0/1 settlement, and the final harness records all stroke points."
+}

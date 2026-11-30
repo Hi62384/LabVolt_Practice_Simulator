@@ -12,7 +12,13 @@
     "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
   ],
   "exit_code": 0,
-  "game_seconds": 36.523854556000515,
+  "game_seconds": 26.35214633099895,
   "passed": true,
-  "total_seconds": 44.12456559699967
+  "total_seconds": 31.031696117002866,
+  "scope": "Final working-tree isolated source-runtime smoke after all game changes; Singleplayer and Host Game Play routes, actual Worker/DurableObject relay; button signals, headless.",
+  "raw_sha256": {
+    "result.json": "c4efc6e80012c1cd7f9a5707cc7b0b1092d598c7b5f2ffad7dbbff03d2e6595e",
+    "menu-routes.log": "c67c7bfe8e568349f1a5fc704b55e5e91cef8280b1b6d5eaee8ca5c3581d269e",
+    "relay.log": "4d270a435d32f7c40b467a8ddc2ccf21ea3401dff55a68dfd72b7a5a694854f9"
+  }
 }

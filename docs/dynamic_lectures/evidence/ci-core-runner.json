@@ -1,0 +1,26 @@
+{
+  "passed": true,
+  "scope": "Python/YAML and runner contract validation with mocked process transport; no Godot/Main/Windows execution claim. Existing individual Godot case results are recorded separately.",
+  "lecture_cases": [
+    "test_dynamic_curriculum",
+    "test_curriculum_teacher_profiles",
+    "test_authored_assessment",
+    "test_assessment_curriculum",
+    "test_dynamic_event_lifecycle",
+    "test_lecture_question_fallback",
+    "test_lecture_snapshot_privacy",
+    "test_equation_board_strokes"
+  ],
+  "default_voice_cases": 35,
+  "default_suite_unchanged": true,
+  "strict_error_expression_unchanged": true,
+  "timeout_seconds": 60,
+  "unique_profiles": 8,
+  "error_rejected": true,
+  "timeout_rejected": true,
+  "workflow_triggers_permissions_concurrency_unchanged": true,
+  "artifact_always_retained": true,
+  "python_fixture_bridge_argument_verified": true,
+  "source_runner": "tests/campus/academics/run_voice_pipeline_tests.py",
+  "source_workflow": ".github/workflows/windows-release.yml"
+}

@@ -1,0 +1,52 @@
+{
+  "repository": "/workspace/scratch/168bb6bfdb9a/LabVolt_Practice_Simulator",
+  "relay": "actual relay/worker.mjs through local Wrangler and DurableObject",
+  "headless": false,
+  "relay_ready": true,
+  "pass_found": true,
+  "expected_pass": "MENU_STARTUP_RENDER PASS",
+  "unexpected_errors": [],
+  "known_environment_errors": [
+    "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+    "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+    "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+  ],
+  "exit_code": 0,
+  "game_seconds": 92.26988103099939,
+  "passed": true,
+  "total_seconds": 97.19479639600104,
+  "scope": "Final working-tree isolated source-runtime smoke after all game changes; actual pointer/keyboard Singleplayer and Host Game Play routes, real Worker/DurableObject relay, actual Main and player controls; Linux software rendering.",
+  "native_gameplay": {
+    "adapter": "llvmpipe (LLVM 19.1.7, 256 bits)",
+    "display": "X11",
+    "failures": [],
+    "routes": [
+      {
+        "faculty_mounted": true,
+        "in_game": true,
+        "mode": "Singleplayer",
+        "online": false,
+        "player_enabled": true,
+        "room_code_received": false
+      },
+      {
+        "faculty_mounted": true,
+        "in_game": true,
+        "mode": "Host Game",
+        "online": true,
+        "player_enabled": true,
+        "room_code_received": true
+      }
+    ]
+  },
+  "visual_review": "Root inspected both accepted singleplayer-gameplay.png and host-gameplay.png; actual campus rendered, Host Game displayed its received room code.",
+  "raw_sha256": {
+    "result.json": "fea0b64863f8dfa3ea3dbe8b3327184cdbd8ab1154c52b5cff099ad8ab2114dc",
+    "native-gameplay.json": "ee8f336fc798826a827ea2ba0ea8b78ac33bb5ff45b4d896600573f2da6c0ac9",
+    "menu-routes.log": "460a771d501b5f801d65ca6089080b29e4620a602be8632bcbbcf4b0373da0f0",
+    "relay.log": "1558964edf4cd70de284cff961087bbf33c0a6b3032c4ad952a954bafe71e0f3",
+    "startup-menu.png": "f68db42044269f5b1b597b68f5a1f56128c91a37dd4d4afb4b37b3ecbda2defb",
+    "singleplayer-gameplay.png": "37e8e07b51da622485c33d6c14f43512c655be9085b943a2f682384ac38f9461",
+    "host-gameplay.png": "16aa4a54dfff623abdfdba3ffd8161d9faf71a5250783c3a432734e1645a5589"
+  }
+}

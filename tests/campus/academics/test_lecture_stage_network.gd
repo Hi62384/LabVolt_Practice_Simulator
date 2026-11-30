@@ -247,7 +247,7 @@ func verify_compact_documents(host: GameFixture,guest: GameFixture,prior_activit
 	notes.append(note)
 	notes.append(BoardState.prepare_note(note,"compact-erasing",0,{"type":"erase_board","object_ids":[text_id]},now))
 	notes.append(BoardState.prepare_note(note,"compact-clearing",0,{"type":"erase_board","erase_all":true},now))
-	notes.append(BoardState.prepare_note(note,"compact-replacing",0,{"type":"write_board","fact":"V = 12","preserve_object_ids":[text_id]},now))
+	notes.append(BoardState.prepare_note(note,"compact-replacing",0,{"type":"write_board","fact":"P = V^2 / R","preserve_object_ids":[text_id]},now))
 	for phased: Dictionary in notes.slice(3):
 		if phased.get("phases",[]).size()!=3:fail("The network fixture did not create erase/travel/contact phases.");return false
 	var saved_bytes:=0

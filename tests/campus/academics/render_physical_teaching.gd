@@ -13,6 +13,7 @@ var contact_errors: Array[float]=[]
 var lifted_errors: Array[float]=[]
 var erase_contact_errors: Array[float]=[]
 var erase_lifted_errors: Array[float]=[]
+var ink_contact_errors: Array[float]=[]
 
 func _initialize() -> void:call_deferred("run")
 
@@ -50,6 +51,13 @@ func _sample(board: Node,model: Node3D,seconds: float) -> void:
 			errors.append(error)
 			if lifted:lifted_errors.append(error)
 			else:contact_errors.append(error)
+			if not lifted and is_instance_valid(board.document_target):
+				var ink: Control=board.document_target
+				var shown: PackedVector2Array=ink.partial_segment if not ink.partial_segment.is_empty() else ink.completed_segments
+				if not shown.is_empty():
+					var pixel: Vector2=ink.position+shown[-1]
+					var visible_end: Vector3=board.to_global(board.trace_local_position(pixel-State.TRACE_ORIGIN))
+					ink_contact_errors.append(tip.distance_to(visible_end))
 		if measurements.size()<8 or errors.size()%25==0 or tip.distance_to(point)>.06:
 			var arm:=marker.get_parent_node_3d()
 			measurements.append({"gesture":board.stroke_gesture(),"lifted":lifted,"error":error,"point":point,"tip":tip,"teacher":model.global_position,"shoulder":arm.global_position,"reach":tip.distance_to(arm.global_position),"required":point.distance_to(arm.global_position),"delta":root.get_process_delta_time()})
@@ -92,6 +100,12 @@ func run() -> void:
 	capture.far=18.
 	capture.global_position=board.global_position+Vector3(0,-.55,6.1)
 	capture.look_at(board.global_position+Vector3(0,-.55,0))
+	if "notation-only" in OS.get_cmdline_user_args():
+		if not await _verify_equations(activity,board,teacher):quit(1);return
+		game.queue_free();await process_frame
+		print("EQUATION_TEACHING_NATIVE PASS")
+		quit(0)
+		return
 	if "presentation-only" in OS.get_cmdline_user_args():
 		if not await _verify_progressive_examples(activity,board,teacher):quit(1);return
 		if not await _verify_erase_modes(activity,board,teacher):quit(1);return
@@ -301,5 +315,86 @@ func _benchmark(board: Node,teacher: Node3D,activity: Dictionary,document_overri
 			frame.append(float(Time.get_ticks_usec()-start)/1000.)
 		cpu.sort();frame.sort()
 		result[mode]={"samples":cpu.size(),"caller_cpu_median_ms":cpu[cpu.size()/2],"caller_cpu_p95_ms":cpu[floori(cpu.size()*.95)],"caller_and_render_median_ms":frame[frame.size()/2],"caller_and_render_p95_ms":frame[floori(frame.size()*.95)]}
+	game.faculty.set_process(true)
+	return result
+
+func _verify_equations(activity: Dictionary,board: Node3D,teacher: Node3D) -> bool:
+	var formulas: Array=[]
+	for value in ["P = V^2 / R","ω = 2*pi*f"]:
+		var first:=formulas.is_empty()
+		var key:="native-equation-"+str(formulas.size())
+		var point:=await _action(activity,{"type":"write_board","fact":value},key)
+		if not point.is_finite():push_error("Instructor could not reach the mathematical writing region");return false
+		game.lecture_classes._update_views();game.faculty._character_gesture(room,teacher,"steady",false,"write_board",point)
+		var note: Dictionary=activity.lecture_board_note
+		var object: Dictionary=note.objects[-1]
+		var ink: Control=board.board_objects[str(note.active_id)]
+		if object.kind!="equation" or object.paths.is_empty() or ink.get_child_count()!=0:push_error("Native equation still uses a clip widget instead of vector strokes");return false
+		var previous_samples:=errors.size()
+		await _sample(board,teacher,float(note.duration)*.4)
+		if first:
+			game.faculty.ai_busy[2]=room;game.faculty._sync_board_interruptions()
+			game.lecture_classes._publish();game.lecture_classes._update_views()
+			var frozen: PackedVector2Array=ink.completed_segments.duplicate()
+			var frozen_partial: PackedVector2Array=ink.partial_segment.duplicate()
+			await _save("01-notation-paused",board)
+			await create_timer(.5).timeout
+			if ink.completed_segments!=frozen or ink.partial_segment!=frozen_partial:push_error("Question revealed unfinished numerator/denominator strokes");return false
+			game.faculty.ai_busy.erase(2);game.faculty._sync_board_interruptions()
+			game.lecture_classes._publish();game.lecture_classes._update_views()
+		await _sample(board,teacher,maxf(.1,float(note.finish_at)-Time.get_unix_time_from_system()))
+		var at_deadline:=_notation_end_state(board,ink,note)
+		# The final post-draw sample may cross the wall deadline after that
+		# frame's Tween update. Give the normal renderer its next frame; never
+		# set a reveal value or shorten the host's physical writing duration.
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var completed:=_notation_end_state(board,ink,note)
+		if not completed.complete:
+			var failure:={"text":value,"at_deadline":at_deadline,"next_rendered_frame":completed}
+			var diagnostic:=FileAccess.open(output+"/notation-end-failure.json",FileAccess.WRITE);diagnostic.store_string(JSON.stringify(failure,"\t"));diagnostic.close()
+			print("NOTATION_END_FAILURE ",JSON.stringify(failure))
+			await _save("notation-incomplete",board)
+			push_error("Real-time mathematical writing omitted its final stroke");return false
+		formulas.append({"text":value,"duration_seconds":note.duration,"paths":ink.paths.size(),"marker_samples":errors.size()-previous_samples,"at_deadline":at_deadline,"next_rendered_frame":completed})
+		await _save("02-fraction-power-complete" if first else "03-greek-frequency-complete",board)
+	var result:={"scene":"Main.tscn","renderer":"OpenGL compatibility, software Mesa","provider":"none; controlled correct mathematical relations","formulas":formulas,"native_question_pause":true,"contact":_error_summary(contact_errors),"lifted_travel":_error_summary(lifted_errors),"tip_to_visible_stroke":_error_summary(ink_contact_errors),"snapshot_bytes":var_to_bytes(activity.lecture_board_note).size()}
+	result.passed=contact_errors.size()>=10 and ink_contact_errors.size()>=10 and float(result.contact.max_m)<.02 and float(result.tip_to_visible_stroke.max_m)<.02 and formulas.all(func(item):return int(item.marker_samples)>=10)
+	result.performance=await _notation_benchmark(board,teacher,activity)
+	result.performance_scope="Same P = V^2 / R expression through previous legacy equation clipping and shared vector strokes; full faculty/board/native render caller and synchronous CPU dispatch measured separately. Software Mesa, no hardware-GPU claim."
+	var file:=FileAccess.open(output+"/equation-teaching-native.json",FileAccess.WRITE);file.store_string(JSON.stringify(result,"\t"));file.close()
+	file=FileAccess.open(output+"/notation-marker-samples.json",FileAccess.WRITE);file.store_string(JSON.stringify(measurements,"\t"));file.close()
+	print("EQUATION_TEACHING_NATIVE_RESULT ",JSON.stringify(result))
+	if not result.passed:push_error("Native notation failed physical stroke alignment; diagnostics preserved")
+	return result.passed
+
+func _notation_end_state(board: Node3D,ink: Control,note: Dictionary) -> Dictionary:
+	var expected_points: int=ink.segments.filter(func(segment):return segment.ink).size()*2
+	return {"reveal":ink.reveal,"completed_points":ink.completed_segments.size(),"expected_points":expected_points,"partial_points":ink.partial_segment.size(),"endpoint_error_pixels":ink.endpoint.distance_to(ink.paths[-1][-1]),"remaining_seconds":State.remaining(note,Time.get_unix_time_from_system()),"tween_running":is_instance_valid(board.note_tween) and board.note_tween.is_running(),"complete":ink.reveal==1. and ink.partial_segment.is_empty() and ink.completed_segments.size()==expected_points and ink.endpoint==ink.paths[-1][-1]}
+
+func _notation_benchmark(board: Node3D,teacher: Node3D,activity: Dictionary) -> Dictionary:
+	game.faculty.set_process(false)
+	var result:={}
+	var formula:="P = V^2 / R"
+	for mode in ["previous_equation_clip","shared_equation_strokes"]:
+		var now:=Time.get_unix_time_from_system()
+		var note: Dictionary={"id":"notation-benchmark-clip","segment":0,"text":formula,"trace":PackedVector2Array(),"extra_traces":[],"duration":100.,"finish_at":now+100.}
+		if mode=="shared_equation_strokes":note=State.prepare_note({},"notation-benchmark-strokes",0,{"type":"write_board","fact":formula},now);note.duration=100.;note.finish_at=now+100.
+		activity.lecture_board_note=note
+		game.faculty.classroom_routes[room]={"key":"board:notation-benchmark","class_id":activity.id,"teacher":activity.teacher,"phase":"hold","until":0,"peer":0,"path":[],"index":0}
+		game.faculty._character_gesture(room,teacher,"steady",false,"write_board",board.global_position)
+		board.show_board_note(note)
+		var cpu: Array[float]=[];var frame: Array[float]=[]
+		for index in 90:
+			await process_frame
+			var started:=Time.get_ticks_usec()
+			if mode=="previous_equation_clip":board._set_note_ratio(float(index)/89.)
+			else:board._set_document_progress(float(index)/89.)
+			game.faculty._process(1./60.)
+			cpu.append(float(Time.get_ticks_usec()-started)/1000.)
+			await RenderingServer.frame_post_draw
+			frame.append(float(Time.get_ticks_usec()-started)/1000.)
+		cpu.sort();frame.sort()
+		result[mode]={"samples":90,"caller_cpu_median_ms":cpu[cpu.size()/2],"caller_cpu_p95_ms":cpu[floori(cpu.size()*.95)],"caller_and_render_median_ms":frame[frame.size()/2],"caller_and_render_p95_ms":frame[floori(frame.size()*.95)]}
 	game.faculty.set_process(true)
 	return result

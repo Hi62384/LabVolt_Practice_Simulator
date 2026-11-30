@@ -140,6 +140,9 @@ func room_assessment() -> bool:
 	while origin.distance_to(lecturer.global_position)<.25 and Time.get_ticks_msec()<timeout:
 		game.faculty.formal_lesson_ready()
 		await process_frame
+	if origin.distance_to(lecturer.global_position)<.25:
+		var route: Dictionary=game.faculty.classroom_routes.get(lecture_room,{})
+		print("AI_FORMAL_MOVEMENT_DIAGNOSTIC ",JSON.stringify({"elapsed_ms":Time.get_ticks_msec()-(timeout-8000),"distance":origin.distance_to(lecturer.global_position),"curriculum":school.activity.get("lecture_curriculum",""),"preparation_failed":school.activity.get("preparation_failed",false),"ai_waiting":school.activity.get("ai_waiting",false),"status":school.activity.get("ai_status",""),"client_busy":client.busy,"active_requests":client.active_requests.size(),"has_route":not route.is_empty(),"route_phase":route.get("phase",""),"route_nodes":route.get("path",[]).size()}))
 	assert(origin.distance_to(lecturer.global_position)>=.25,"Course instructor did not move during the AI lesson")
 	assert(game.campus.registry.room_contains(lecture_room,lecturer.global_position))
 	assert(school.activity.get("lecture_curriculum","")=="generated")
@@ -154,13 +157,31 @@ func room_assessment() -> bool:
 	school.activity.lecture_taught_facts={}
 	for fact: Dictionary in school.presentation.curriculum_source.facts:school.activity.lecture_taught_facts[fact.id]=true
 	var old_project: Dictionary=school._individual_project(identity)
+	# Drive the real transition synchronously so stale narration callbacks do
+	# not conceal the preparation-status assertion between transition and UI.
+	school.set_process(false)
+	var retry_status:="Retrying class preparation…"
+	school.activity.ai_status=retry_status
 	school.advance(0.0)
 	assert(school.phase=="lesson")
+	assert(school.activity.get("ai_status","")==retry_status)
+	assert(not school._formal_paper_exists(identity) and school.assessment_deadline<=0.)
+	game.school_world.refresh()
+	assert(retry_status in game.school_world.timer_label.text)
 	timeout=Time.get_ticks_msec()+6000
 	while school.phase=="lesson" and Time.get_ticks_msec()<timeout:
+		school.activity.ai_status=retry_status
 		school.advance(0.0)
+		if school.phase=="assignment":break
 		await process_frame
 	assert(school.phase=="assignment")
+	assert(school._formal_paper_exists(identity) and school.assessment_deadline>0.)
+	assert(is_equal_approx(school.remaining,1200.))
+	assert(str(school.activity.get("ai_status","")).is_empty())
+	game.school_world.refresh()
+	assert(game.school_world.timer_label.text==school.class_progress_label())
+	assert(retry_status not in game.school_world.timer_label.text)
+	print("AI_FORMAL_STATUS_READY PASS")
 	var assigned: Dictionary=school._individual_project(identity)
 	assert(assigned.ai_authored_assessment and assigned.engine==Authored.ENGINE and assigned.assessment_id==old_project.assessment_id)
 	assert(assigned.questions!=old_project.questions)
@@ -171,6 +192,17 @@ func room_assessment() -> bool:
 	for question in school.course_bridge.public_copy(assigned).questions:
 		assert(not question.has("answer") and not question.has("rubric") and not question.has("task"))
 	print("AI_FORMAL_ASSESSMENT PASS")
+	var capture_dir:=OS.get_environment("LABVOLT_STARTUP_CAPTURE")
+	if DisplayServer.get_name()!="headless" and not capture_dir.is_empty():
+		game.capture()
+		for frame in 2:await process_frame
+		await RenderingServer.frame_post_draw
+		assert(game.school_world.timer_label.is_visible_in_tree())
+		assert(game.school_world.timer_label.text==school.class_progress_label())
+		var rendered:=root.get_texture().get_image()
+		assert(rendered!=null and not rendered.is_empty())
+		assert(rendered.save_png(capture_dir.path_join("formal_assessment_ready.png"))==OK)
+		print("AI_FORMAL_STATUS_RENDERED PASS")
 	# Distribution now announces the independent assessment through the normal
 	# character path. Stop test producers, cancel stale speech and let active
 	# local HTTP coroutines settle before destroying the actual Main scene.

@@ -1545,7 +1545,9 @@ func _distribute_formal_assessment() -> bool:
 		return _give(peer,project,false,true)
 	var ready:=LectureRuntime.distribute(activity,participants,issue,func(id: int):return papers.has(id),_academic_now())
 	if not ready:broadcast()
-	else:activity.erase("assessment_status")
+	else:
+		activity.erase("assessment_status")
+		activity.erase("ai_status")
 	return ready
 
 func advance(delta: float) -> void:

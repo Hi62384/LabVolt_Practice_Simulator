@@ -1,7 +1,10 @@
-"""Run deterministic voice pipeline regressions with isolated Godot user data.
+"""Run deterministic voice and opt-in lecture regressions with isolated user data.
 
 Requires a built Mono game project. This suite does not audition voices, contact
 OpenAI, use microphone hardware or claim acoustic echo-cancellation coverage.
+The default voice suite is unchanged. Explicit --cases may also select the
+lightweight curriculum, assessment, classroom-event, privacy and notation cases;
+these are component fixtures, not full rendered multiplayer or live-AI tests.
 """
 from __future__ import annotations
 import argparse
@@ -10,10 +13,22 @@ import os
 import re
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 
 SPAWN_CASES = ("test_faculty", "test_npc_spawn_smoke")
+
+LECTURE_CASES = (
+    "test_dynamic_curriculum",
+    "test_curriculum_teacher_profiles",
+    "test_authored_assessment",
+    "test_assessment_curriculum",
+    "test_dynamic_event_lifecycle",
+    "test_lecture_question_fallback",
+    "test_lecture_snapshot_privacy",
+    "test_equation_board_strokes",
+)
 
 CASES = (
     "test_voice_meter_input",
@@ -58,7 +73,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", required=True)
     parser.add_argument("--logs", required=True)
-    parser.add_argument("--cases", nargs="+", choices=CASES + SPAWN_CASES, default=CASES)
+    parser.add_argument("--cases", nargs="+", choices=CASES + SPAWN_CASES + LECTURE_CASES, default=CASES)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[3]
     logs = Path(args.logs).resolve()
@@ -75,6 +90,10 @@ def main() -> int:
                 command += [f"res://tests/campus/academics/{case}.tscn"]
             else:
                 command += ["--script", f"res://tests/campus/academics/{case}.gd"]
+            if case == "test_assessment_curriculum":
+                # Generate and validate papers against this process's exact
+                # source contexts, not only the context/schema prerequisites.
+                command += ["--", f"author_fixture_python={sys.executable}"]
             began = time.monotonic()
             try:
                 run = subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -102,7 +121,11 @@ def main() -> int:
                 # Make actionable errors visible immediately in CI, not only in
                 # a ZIP uploaded after the entire suite finishes.
                 print("\n".join(output.splitlines()[-50:]), flush=True)
-    report = {"kind": "deterministic native audio pipeline regression", "live_api": False,
+    kind = "deterministic native audio pipeline regression"
+    if any(case in LECTURE_CASES for case in args.cases):
+        kind = ("deterministic core lecture component regression" if all(case in LECTURE_CASES for case in args.cases)
+                else "deterministic voice and core lecture component regression")
+    report = {"kind": kind, "live_api": False,
               "microphone_hardware": False, "voice_listening": False, "cases": results}
     (logs / "summary.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return int(any(not item["passed"] for item in results))

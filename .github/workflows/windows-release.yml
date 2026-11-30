@@ -154,12 +154,19 @@ jobs:
             if ($cacheRun.ExitCode -or !(Test-Path $cacheLog) -or !(Select-String -Path $cacheLog -SimpleMatch 'DYNAMIC_CACHE_RESTART PASS') -or (Select-String -Path $cacheLog -Pattern 'ERROR:' | Where-Object { $_.Line -notlike '*Failed to read the root certificate store*' })) { throw "Exported lecture cache $phase verification failed" }
           }
           if ((Get-FileHash "$game/LabVolt.pck" -Algorithm SHA256).Hash -ne $packedHash) { throw 'Runtime lecture content changed the exported resource pack' }
-      - name: Retain exported lecture persistence evidence
+      - name: Verify core lecture overhaul
+        shell: pwsh
+        run: |
+          python -B tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/lecture-core" --cases test_dynamic_curriculum test_curriculum_teacher_profiles test_authored_assessment test_assessment_curriculum test_dynamic_event_lifecycle test_lecture_question_fallback test_lecture_snapshot_privacy test_equation_board_strokes
+          if ($LASTEXITCODE) { throw 'Core lecture regression failed' }
+      - name: Retain lecture regression and exported persistence evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: exported-lecture-persistence
-          path: ${{ runner.temp }}/exported-lecture-cache-*.log
+          name: lecture-regression-evidence
+          path: |
+            ${{ runner.temp }}/exported-lecture-cache-*.log
+            ${{ runner.temp }}/lecture-core/
           if-no-files-found: ignore
           retention-days: 7
       - name: Bundle offline instructor voices

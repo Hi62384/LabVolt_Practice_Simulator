@@ -3,6 +3,8 @@ extends RefCounted
 ## Coordinates are local to a 660 x 150 pixel reachable board region.
 const MAX_TEXT := 90
 const Math=preload("res://scripts/mth147/math_core.gd")
+const EquationStrokes=preload("res://scripts/campus/academics/board_equation_strokes.gd")
+static var _equation_cache: Dictionary={}
 const GLYPHS := {
 	"A":"062046|1434","B":"00063046433303|0330403000",
 	"C":"4030100006063646","D":"000603063646403000","E":"40000646|0333",
@@ -37,13 +39,15 @@ static func text_lines(value: String) -> Array[String]:
 
 static func can_write_text(value: String) -> bool:
 	if value.is_empty() or value.length()>MAX_TEXT:return false
+	var notation:=equation_geometry(value)
+	if notation.get("parsed",false):return not notation.get("paths",[]).is_empty()
 	var lines:=text_lines(value)
 	if lines.size()>3 or lines.any(func(line):return line.length()>30):return false
 	for character in value.replace("\n"," "):
-		if character!=" " and not GLYPHS.has(character) and not GLYPHS.has(character.to_upper()):return false
+		if character!=" " and EquationStrokes.glyph(character,GLYPHS).is_empty():return false
 	return true
 
-static func text_paths(value: String) -> Array[PackedVector2Array]:
+static func text_paths(value: String,preserve_case: bool=false) -> Array[PackedVector2Array]:
 	var paths: Array[PackedVector2Array] = []
 	var lines:=text_lines(value.left(MAX_TEXT))
 	var line_count := mini(3,lines.size())
@@ -54,7 +58,7 @@ static func text_paths(value: String) -> Array[PackedVector2Array]:
 		for index in line.length():
 			var character := line[index]
 			if character==" ":continue
-			var definition := str(GLYPHS.get(character,GLYPHS.get(character.to_upper(),"001040460600|0323")))
+			var definition := EquationStrokes.glyph(character,GLYPHS) if preserve_case else str(GLYPHS.get(character,GLYPHS.get(character.to_upper(),EquationStrokes.glyph(character,GLYPHS))))
 			for part in definition.split("|",false):
 				var points := PackedVector2Array()
 				var coordinates := part.replace(" ","")
@@ -77,12 +81,27 @@ static func for_action(action: Dictionary) -> Dictionary:
 		paths = symbol(str(action.symbol))
 		if not paths.is_empty():return {"text":value,"paths":paths,"kind":"drawing"}
 	if not can_write_text(value):return {"text":"","paths":paths,"kind":"text"}
-	# Equations retain the mathematical renderer, including fractions and powers.
-	# A sentence with units/punctuation may contain '=' without being a complete
-	# mathematical expression. Compile its fallback glyph paths here so host
-	# duration and rendered marker travel use the same actual geometry.
-	if ("=" in value or "^" in value or "/" in value) and not equation_terms(value).is_empty():return {"text":value,"paths":paths,"kind":"equation"}
-	return {"text":value,"paths":text_paths(value),"kind":"text"}
+	# Host and clients use these identical mathematical glyph/fraction paths.
+	# Unsupported complexity returns through the complete-slide routing above.
+	var notation:=equation_geometry(value)
+	if notation.get("parsed",false):return {"text":value,"paths":notation.paths.duplicate(),"kind":"equation"}
+	return {"text":value,"paths":text_paths(value,_math_syntax(value)),"kind":"text"}
+
+static func _math_syntax(value: String) -> bool:
+	return "=" in value or "^" in value or "/" in value or ("(" in value and ")" in value)
+
+static func equation_geometry(value: String) -> Dictionary:
+	if not _math_syntax(value) or value.is_empty() or value.length()>MAX_TEXT:return {}
+	if _equation_cache.has(value):return _equation_cache[value]
+	var terms:=equation_terms(value)
+	var result: Dictionary={}
+	if not terms.is_empty():
+		result=EquationStrokes.compile(terms,GLYPHS)
+		result.parsed=true
+		if not result.has("paths"):result.paths=[]
+	_equation_cache[value]=result
+	while _equation_cache.size()>64:_equation_cache.erase(_equation_cache.keys()[0])
+	return result
 
 static func equation_terms(value: String) -> Array[Dictionary]:
 	var parts:=value.split("=")
@@ -231,7 +250,7 @@ static func _transform(path: PackedVector2Array,scale_value: Vector2,offset: Vec
 	return result
 
 static func _label_paths(result: Array[PackedVector2Array],label: String,point: Vector2,scale_value: float) -> void:
-	for path in text_paths(label.left(17)):result.append(_transform(path,Vector2.ONE*scale_value,point))
+	for path in text_paths(label.left(17),true):result.append(_transform(path,Vector2.ONE*scale_value,point))
 
 static func _circle(center: Vector2,radius: float) -> PackedVector2Array:
 	var result:=PackedVector2Array()

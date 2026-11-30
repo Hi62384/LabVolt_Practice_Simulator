@@ -1,5 +1,5 @@
 {
-  "checks": 264,
+  "checks": 262,
   "late_join_clock_skew_seconds": [
     -120,
     120
@@ -55,5 +55,6 @@
     "eraser_result": "erasure-native.json",
     "provider": "none; controlled trusted material",
     "scene": "Main.tscn"
-  }
+  },
+  "assertion_count_note": "The current vector glyph library supports minus-sign notation that previously used a slide fallback, so two inapplicable fallback-only assertions no longer run; 262 applicable assertions pass."
 }

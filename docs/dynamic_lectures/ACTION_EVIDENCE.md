@@ -2,7 +2,7 @@
 
 This ledger separates component fixtures from rendered gameplay and full network
 runs. It accompanies [REQUIREMENTS.md](REQUIREMENTS.md) and
-[VERIFICATION.md](VERIFICATION.md). It is a working record; the remaining gates
+[VERIFICATION.md](VERIFICATION.md). The final local gates and external limits
 are stated explicitly.
 
 ## Interruptions by teaching action
@@ -29,7 +29,7 @@ fact. The following fact remains untaught when progression resumes.
 | Physical drawing | `draw_board`, both bindings | Native run 9 directly interrupts and resumes drawing |
 | Physical erasing | `erase_board`, both bindings | Native marker/eraser tracking and selective erasure; 1,197 director/board-state checks reach object, region and full clearing while preserving relevant equations; final native region, protected replacement and whole-board clearing pass, with lifted travel measured separately from contact |
 | Student questioning | `check` and `directed_question`, both bindings | Bounded answer window and question-scoped ready/clarify fixtures; native room participation |
-| Worked example | `work_example`, both bindings | 264 faculty/presentation integration assertions; final real-Main short physical calculation and complete four-page example pass; maximum marker error 5.262 mm |
+| Worked example | `work_example`, both bindings | 262 current faculty/presentation integration assertions; final real-Main short physical calculation and complete four-page example pass; maximum marker error 5.262 mm |
 | Presentation | `static_slide`, both bindings | Native readable slide; authoritative paging passes nested pause and skewed late-join fixtures plus real ENet projection; final native question pause/resume preserves the page and text reveal |
 | Class event | Complete event lifecycle sweep below | Event clocks, nested question/unattended pauses and boundary resumption; native room events |
 
@@ -101,3 +101,24 @@ separately recorded. This is real Main headless physics/navigation with a local
 NPC setup, not rendered exercise or live-provider evidence. See
 [laps-native.json](evidence/laps-native.json). No physical event is considered
 verified merely because its dialogue played.
+
+## Mathematical writing follow-up
+
+The modern board no longer clips pure formatted equations along a centerline.
+Shared vector paths trace the numerator, denominator, fraction bar, powers,
+lowercase variables and Greek symbols. The 4,604-check fixture covers 49
+expressions and 2,009 reveal states, including exact completion after a
+near-complete update and exact clearing after a near-empty update.
+
+The native Main follow-up naturally completes both equations with every final
+line endpoint present, freezes unfinished ink during a real faculty question
+reservation, and resumes the same strokes. Its 72 marker-to-visible-ink contact
+samples have maximum error 0.000003845 m. A fresh native ENet projection check
+also passes all ten writing/drawing/erasure/replacement documents and four
+presentation-clock cases. See [equation-native.json](evidence/equation-native.json)
+and [compact-board-native.json](evidence/compact-board-native.json).
+
+The current progressive-presentation fixture has 262 applicable assertions;
+two former slide-only assertions no longer apply because the expanded glyph
+library correctly writes their minus-sign example. The notation fixture covers
+that supported physical path. Earlier measurements retain their original scope.

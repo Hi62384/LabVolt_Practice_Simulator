@@ -96,7 +96,7 @@ func check_board_contact(game: Node,classes: Node,faculty: Node,equation: bool) 
 			gaps.append(tip.distance_to(target))
 	var object_id:=str(activity.lecture_board_note.active_id)
 	var ink: Control=board.board_objects.get(object_id)
-	var drawn: bool=is_instance_valid(ink) and (is_instance_valid(ink.equation) if equation else ink.completed_segments.size()>=2)
+	var drawn: bool=is_instance_valid(ink) and ink.completed_segments.size()>=2 and (not equation or (not ink.paths.is_empty() and activity.lecture_board_note.objects[0].kind=="equation"))
 	gaps.sort()
 	if gaps.is_empty() or gaps[floori(gaps.size()*.95)]>.06 or not drawn:
 		push_error("The teacher's marker did not reach the visible board object within 6 cm.")

@@ -1,0 +1,226 @@
+{
+  "version": 1,
+  "title": "Formal assessment preparation status: readiness, timer and native presentation follow-up",
+  "recorded_at_utc": "2026-11-30T09:31:51.827790+00:00",
+  "head_at_evidence_creation": "b20c0e867a2805e70ff5db6a71e70bda8544d3ad",
+  "production_change": {
+    "file": "scripts/school_session.gd",
+    "function": "_distribute_formal_assessment",
+    "behavior": "Clear obsolete ai_status only after LectureRuntime.distribute confirms usable assessment papers; retain preparation status while not ready. No timer, progression or UI layout behavior changed."
+  },
+  "pre_fix_reproduction": {
+    "helper": {
+      "scope": "Production formal distribution helper; one existing paper and roster fixture; no Main or renderer",
+      "seconds": 2.935,
+      "exit_code": 0,
+      "observed": {
+        "ai_status": "Retrying class preparation…",
+        "assessment_status": "",
+        "ready": true,
+        "usable_paper": true
+      },
+      "log": {
+        "path": "verification/formal-status-fix/baseline.log",
+        "sha256": "76343f5c036c3915796444c7c7fcc62e18d7a35b1f755bf057b5c477361cf39a"
+      }
+    },
+    "actual_formal_recovery": {
+      "scope": "Previously completed two-peer formal failure/retry run; status-only defect remained despite completed academic lifecycle.",
+      "phase": "complete",
+      "completed": true,
+      "retry_count": 2,
+      "npc_submissions": 3,
+      "official_progression": true,
+      "initial_assessment_seconds": 1200.0,
+      "retained_ai_status": "Retrying class preparation…",
+      "source": {
+        "path": "verification/two-peer-recovery-final/formal/host/host_formal_metrics.json",
+        "sha256": "a56180d4c46ff1207a1f5df194f855e567454d4e6744377121426ff06d3f926d"
+      }
+    }
+  },
+  "accepted_full_http_regression": {
+    "test": "tests/campus/ai/test_ai_assessment_plan.gd",
+    "scope": "Actual Main headless with local HTTP fixture; original room lab, curriculum/event and formal instructor-movement assertions retained, plus pending/ready/status checks. Six-second assessment waits and eight-second movement gate unchanged.",
+    "passed": true,
+    "exit_code": 0,
+    "game_seconds": 21.45761446999677,
+    "total_seconds": 25.384248719001334,
+    "classification": {
+      "ordinary_lecture_cases": 17,
+      "native_lab_exam_cases": 30
+    },
+    "markers": [
+      "AI_ROOM_ASSESSMENT PASS",
+      "LECTURE_LAP_ROOM PASS",
+      "LECTURE_PREDICTION PASS",
+      "LECTURE_RAPID_FIRE PASS",
+      "LECTURE_POP_QUIZ PASS",
+      "LECTURE_BREAK_DISPLAY PASS",
+      "AI_ROOM_CURRICULUM PASS",
+      "AI_FORMAL_LECTURER_MOVEMENT PASS",
+      "AI_FORMAL_STATUS_READY PASS",
+      "AI_FORMAL_ASSESSMENT PASS",
+      "AI_ASSESSMENT_PLAN_IDLE PASS",
+      "AI_ASSESSMENT_PLAN PASS"
+    ],
+    "unexpected_errors": [],
+    "leaks": [],
+    "log": {
+      "path": "verification/formal-status-fix/final-runs/headless-full/menu-routes.log",
+      "sha256": "9fb3f7bdd761bc7f82f20bae7cf7568e9b39471084286c298b175e4fbe71a073"
+    },
+    "summary": {
+      "path": "verification/formal-status-fix/final-runs/headless-full/summary.json",
+      "sha256": "c999d9a406a46d58ee390b79811a96e8f5c72feb1c6ccb2d8a39b4a19604cfaa"
+    }
+  },
+  "accepted_native_status_regression": {
+    "test": "tests/campus/ai/test_formal_assessment_status.gd",
+    "scope": "Actual Main rendered with Linux Godot Mono/OpenGL llvmpipe; MTH147 week 1. Trusted local curriculum and validated completed-delivery callbacks isolate the formal assessment transition. Production host HTTP authoring, semantic-review, distribution, snapshot and HUD code run against a local fixture. This is not a full teaching or multiplayer replay.",
+    "passed": true,
+    "exit_code": 0,
+    "game_seconds": 31.327499398998043,
+    "total_seconds": 35.91850839499966,
+    "metrics": {
+      "checks": 35,
+      "failures": [],
+      "initial_seconds": 1200.0,
+      "live_openai": false,
+      "native_capture": true,
+      "passed": true,
+      "pending_label": "Preparing and checking the assessment…\nRetrying class preparation…",
+      "pending_without_paper_or_deadline": true,
+      "preparation_failed": false,
+      "preparation_ms": 3153,
+      "preparation_pending": false,
+      "question_count": 6,
+      "ready_label": "Assignment · 20:00",
+      "rendered_state": {
+        "expected": "Assignment · 20:00",
+        "label": "Assignment · 20:00",
+        "label_visible": true,
+        "mode": "Class",
+        "player_enabled": true,
+        "remaining": 1200.0,
+        "school_processing": false
+      },
+      "request_metrics": {
+        "cache_hits": 0,
+        "generation_ms": 3122,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "requests": 2,
+        "validation_failures": 0
+      },
+      "scope": "Actual Main/local HTTP/completed-teaching fixture",
+      "taught_facts": 24
+    },
+    "unexpected_errors": [],
+    "leaks": [],
+    "log": {
+      "path": "verification/formal-status-fix/final-runs/native-focused-corrected/menu-routes.log",
+      "sha256": "4c72f07e85faf92dd621aa03e5484f0a76341ebe1ff873b30248222725c95f3c"
+    },
+    "summary": {
+      "path": "verification/formal-status-fix/final-runs/native-focused-corrected/summary.json",
+      "sha256": "a6a050d89790de68c83a617663e8ae122c2de94456138e794fd1e4536e49a6c0"
+    },
+    "metrics_file": {
+      "path": "verification/formal-status-fix/final-runs/native-focused-corrected/formal_status_metrics.json",
+      "sha256": "a643f03efdbd509e86cdcf026f0baad8aa23e380aa39b44193362de7414778bb"
+    }
+  },
+  "visual_review": {
+    "image": "formal-assessment-ready.png",
+    "sha256": "6b06226c0df339460319351a0db47d346073eb28fd6cf3a19b57ec8f40fc8299",
+    "observed": "The classroom board visibly shows Assignment · 20:00 and the normal campus HUD clock shows 20:00; the retry message is absent.",
+    "qualification": "The legacy school_world.timer_label is correct and visible in the scene tree, but existing course/time HUD chips overlap it. The image proves the visible board/HUD state; no unobscured legacy-label or layout-fix claim is made."
+  },
+  "rejected_attempts_preserved": [
+    {
+      "directory": "verification/formal-status-fix/native",
+      "accepted": false,
+      "reason": "Xorg display 126 already had a lock; the native display failed to start.",
+      "scope": "No Godot/Main process ran.",
+      "exit_code": null,
+      "game_seconds": null,
+      "total_seconds": 4.669744974999048,
+      "summary": {
+        "path": "verification/formal-status-fix/native/summary.json",
+        "sha256": "f0e4d307dd32e376d9b19b300965eaf3135c82eb9e6a77c3f4fbd81b41b6b4c1"
+      },
+      "result": {
+        "path": "verification/formal-status-fix/native/result.json",
+        "sha256": "88f627b908f843585df320868c86fa2ebdc5a53b56c13c79f5f9d529a6c5378b"
+      }
+    },
+    {
+      "directory": "verification/formal-status-fix/native-final",
+      "accepted": false,
+      "reason": "The broad native HTTP fixture failed its original six-second room-preparation assertion; forced-stop teardown errors followed.",
+      "scope": "Rejected; new formal-status assertions were not reached. Preparation state was not logged in this earlier attempt.",
+      "exit_code": -9,
+      "game_seconds": 41.941102336997574,
+      "total_seconds": 46.76063918100044,
+      "summary": {
+        "path": "verification/formal-status-fix/native-final/summary.json",
+        "sha256": "1e054da007e26588ba9e4c83a1d77101c3c57ff4980d2e753125fbdc1a02927a"
+      },
+      "result": {
+        "path": "verification/formal-status-fix/native-final/result.json",
+        "sha256": "52b33d6e6d751f041d8026cee88c0dfc46d2274d86274c0467d9d0d756710787"
+      }
+    },
+    {
+      "directory": "verification/formal-status-fix/native-retry",
+      "accepted": false,
+      "reason": "The broad native HTTP fixture passed room preparation in 3.030 seconds and room curriculum/events, then failed its original eight-second formal instructor-movement assertion. Forced-stop teardown errors followed.",
+      "scope": "Rejected; no formal-status assertions or screenshot. Formal timing/movement cause remains unverified; the temporary native-only wait helper was removed.",
+      "exit_code": -9,
+      "game_seconds": 47.152457665997645,
+      "total_seconds": 51.96036662000188,
+      "summary": {
+        "path": "verification/formal-status-fix/native-retry/summary.json",
+        "sha256": "9051c466728ac982cf181a444d390669b73b7f3261c20471a5494e04302839ce"
+      },
+      "result": {
+        "path": "verification/formal-status-fix/native-retry/result.json",
+        "sha256": "776c2863a4f96ed2618a5ce356812a83149a103e5d12061f8fdfb0e2057f5fd3"
+      }
+    },
+    {
+      "directory": "verification/formal-status-fix/final-runs/native-focused",
+      "accepted": false,
+      "reason": "The first dedicated fixture froze processes before menu entry, whose handoff restores process states. Its rendered-label visibility/equality assertion failed after the actual status transition passed.",
+      "scope": "Rejected with clean exit 1/no leaks; the original combined assertion did not distinguish visibility from equality. The corrected fixture freezes after entry and logs both independently.",
+      "exit_code": 1,
+      "game_seconds": 32.33925571799773,
+      "total_seconds": 36.39698013100133,
+      "summary": {
+        "path": "verification/formal-status-fix/final-runs/native-focused/summary.json",
+        "sha256": "7fb01d1870a8e87649562141dd5ad9594553905e439db08bd9a0ec270beb3dc9"
+      },
+      "result": {
+        "path": "verification/formal-status-fix/final-runs/native-focused/result.json",
+        "sha256": "34a7992bfe2f8224703468caf4fd7c39d8c71ef64bf72281508b45cd1c4159ee"
+      }
+    }
+  ],
+  "environment_and_limits": {
+    "known_environment_errors": [
+      "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+      "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+      "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+    ],
+    "live_openai": false,
+    "provider_usage": "The local fixture did not supply real token usage; zero token fields are not a live token/cost measurement.",
+    "teaching": "Completed teaching is an explicit callback fixture. Full teaching, human/NPC submissions, grading and official progression are covered by separate formal/room native peer evidence.",
+    "menu_smoke": "The parent runs the mandatory final menu routes after the complete production change set; this focused record does not claim that gate."
+  },
+  "source_hashes": {
+    "scripts/school_session.gd": "512904f2e328b2b3603e89df446bece281524d3e008f62ffeabd24b6b81041eb",
+    "tests/campus/ai/test_ai_assessment_plan.gd": "b987ce8baea9d2fff6d2871079bf66ccd2c1d5e38854b9c1d9888acfb5037cf9",
+    "tests/campus/ai/test_formal_assessment_status.gd": "4185725177f645326bd4abd36bfa326a2a6b96f01aff079c68227bf350e2c4e4"
+  }
+}

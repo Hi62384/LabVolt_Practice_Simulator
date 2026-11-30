@@ -1,22 +1,15 @@
 {
-  "repository": "/workspace/scratch/168bb6bfdb9a/LabVolt_Practice_Simulator",
-  "relay": "actual relay/worker.mjs through local Wrangler and DurableObject",
-  "headless": false,
-  "relay_ready": true,
-  "pass_found": true,
-  "expected_pass": "LECTURE_STAGE_NETWORK PASS",
-  "unexpected_errors": [],
-  "known_environment_errors": [
-    "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
-    "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
-    "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
-  ],
-  "exit_code": 0,
-  "game_seconds": 8.733733985998697,
   "passed": true,
-  "total_seconds": 13.185190475000127,
+  "test": "tests/campus/academics/test_lecture_stage_network.gd",
+  "actual_main": false,
+  "headless": false,
+  "renderer": "OpenGL compatibility, software Mesa",
+  "provider": "none; local material and real ENet projection",
+  "exit_code": 0,
+  "game_seconds": 7.632,
+  "unexpected_errors": [],
   "documents": 10,
-  "saved_serialized_bytes": 8936,
+  "saved_serialized_bytes": 9584,
   "adapters": [
     "formal",
     "room"
@@ -24,14 +17,19 @@
   "rendered_pixels_equal": true,
   "phase_cases": [
     "whole_board_erasure",
-    "protected_replacement"
+    "protected_replacement_with_fraction_and_power"
   ],
   "strict_marker_tolerance_m": 1e-05,
-  "provider": "none; local material and real ENet projection",
-  "actual_main": false,
   "network_scope": "Two actual ENet MultiplayerAPI peers in one process, with real board viewports; not a complete classroom lifecycle",
   "sample_scope": "Tweens stopped and ink caches normalized before exact equal-progress sample; phase equality, lifted/contact state, ink fractions and endpoints checked",
-  "diagnostic": "An earlier comparison retained approximately equal arrival-time reveal ratios. A BoardInk-only reproduction confirmed ~0.301 mm sampling difference; exact-state normalization fixes the fixture without changing production or tolerance.",
-  "final_native_repeats": 2,
-  "log_sha256": "f1a21284aafc889c31c7c639fb5eb1d86b71869141168deffb45bb2ea796b9e7"
+  "presentation_clock_cases": 4,
+  "presentation_modes": [
+    "static",
+    "progressive"
+  ],
+  "late_join": true,
+  "nested_pause": true,
+  "final_calculation": true,
+  "current_geometry_native_runs": 1,
+  "log_sha256": "a9fe31b927f5de25941106b7d7cd097cd3aa055c1ca70b9ebd8a3cc26211f326"
 }
