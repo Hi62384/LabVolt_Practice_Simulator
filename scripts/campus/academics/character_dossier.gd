@@ -80,14 +80,6 @@ static func project(profile: Dictionary, dossier: Dictionary, include_dossier :=
 	result.dossier_status = str(dossier.get("generation",{}).get("status","needs_expansion"))
 	result.dossier_revision = int(dossier.get("revision",1))
 	result.traits = dossier.get("traits", result.get("traits", {})).duplicate(true)
-	# Authored faculty constraints are still authoritative after a dossier was
-	# generated or loaded from an older save. Do not rewrite the saved history.
-	var constraints: Dictionary=profile.get("trait_constraints",{})
-	# `trait` is a reserved GDScript identifier (including in Godot 4.5).
-	for trait_name: String in constraints:
-		var bounds: Variant=constraints[trait_name]
-		if bounds is Array and bounds.size()==2 and result.traits.has(trait_name):
-			result.traits[trait_name]=clampf(float(result.traits[trait_name]),float(bounds[0]),float(bounds[1]))
 	result.personality_description = str(personality.get("description", ""))
 	result.speaking_description = str(communication.get("description", ""))
 	result.style = result.speaking_description
@@ -116,6 +108,14 @@ static func project(profile: Dictionary, dossier: Dictionary, include_dossier :=
 	if result.get("role","")=="teacher" and Personas.DESIGN.has(authored_id):
 		result.traits.merge(Traits.author_overrides(authored_id),true)
 		result.knowledge_domains=Traits.teacher_knowledge(authored_id)
+	# Authored faculty constraints are still authoritative after a dossier was
+	# generated or loaded from an older save. Do not rewrite the saved history.
+	var constraints: Dictionary=profile.get("trait_constraints",{})
+	# `trait` is a reserved GDScript identifier (including in Godot 4.5).
+	for trait_name: String in constraints:
+		var bounds: Variant=constraints[trait_name]
+		if bounds is Array and bounds.size()==2 and result.traits.has(trait_name):
+			result.traits[trait_name]=clampf(float(result.traits[trait_name]),float(bounds[0]),float(bounds[1]))
 	result.voice = dossier.get("voice", {}).duplicate(true)
 	# Existing faculty have an authored acoustic design independent of legacy
 	# modulo suggestions or any generated dossier prose. Actual approved IDs

@@ -88,6 +88,7 @@ func run() -> void:
 	var host:=args.size()>0 and args[0]=="host"
 	var port:=int(args[1]) if args.size()>1 else 26418
 	var network:=ENetMultiplayerPeer.new()
+	if host:network.set_bind_ip("127.0.0.1")
 	if (network.create_server(port,1) if host else network.create_client("127.0.0.1",port))!=OK:quit(1);return
 	root.multiplayer.multiplayer_peer=network
 	bus=Bus.new();bus.name="Verification";root.add_child(bus)

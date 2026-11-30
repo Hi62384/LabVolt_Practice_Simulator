@@ -14,7 +14,7 @@ p.add_argument('--godot',required=True);p.add_argument('--logs',required=True)
 a=p.parse_args()
 root=Path(__file__).resolve().parents[3]
 logs=Path(a.logs).resolve();logs.mkdir(parents=True,exist_ok=True)
-with socket.socket() as reserve:
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as reserve:
     reserve.bind(('127.0.0.1',0));port=reserve.getsockname()[1]
 processes={};handles={};profiles=[]
 try:
