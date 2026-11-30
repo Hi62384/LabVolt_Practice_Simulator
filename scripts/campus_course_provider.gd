@@ -21,7 +21,10 @@ func lesson(course: String,week: int,kind: String,duration: int=420,difficulty: 
 	if course=="DGS266":return Digital.lesson(week,kind,duration)
 	return MathCourses.lesson(course,week,kind,difficulty,seed_value,duration) if course in MathCourses.PATHS else Base.lesson(course,week,kind,duration)
 func lesson_for_assignment(assignment: Dictionary,duration: int=420) -> Dictionary:
-	var result:Dictionary=lesson(str(assignment.get("course_id","ELM253")),int(assignment.get("week",1)),str(assignment.get("kind","lecture")),duration,int(assignment.get("difficulty",2)),int(str(assignment.get("seed",147))))
+	var seed_value:=int(str(assignment.get("seed",147)))
+	# Assessment variation must not alter ordinary curriculum source material.
+	if preload("res://scripts/campus/academics/authored_assessment.gd").ordinary_lecture(assignment):seed_value=147
+	var result:Dictionary=lesson(str(assignment.get("course_id","ELM253")),int(assignment.get("week",1)),str(assignment.get("kind","lecture")),duration,int(assignment.get("difficulty",2)),seed_value)
 	if assignment.get("physical_wire_steps") is Array and not assignment.physical_wire_steps.is_empty():
 		result.equipment_text=str(assignment.get("procedure",""))
 	return result

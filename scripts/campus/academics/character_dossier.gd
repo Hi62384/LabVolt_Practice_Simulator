@@ -52,7 +52,7 @@ static func migrate(profile: Dictionary) -> Dictionary:
 	var dossier := {"version": VERSION, "revision": 1, "identity": identity, "life_history": sections,
 		"personality": {"description": description, "motivations": [str(profile.get("ambition", ""))], "values": [str(profile.get("values", ""))], "interests": [str(profile.get("interest", ""))], "strengths": profile.get("strengths", []), "weaknesses": profile.get("weaknesses", []), "beliefs": profile.get("beliefs", []).duplicate(true), "habits": [str(profile.get("habits", ""))]},
 		"communication": {"description": speech, "examples": examples}, "traits": profile.get("traits", {}).duplicate(true),
-		"knowledge": {"education": str(profile.get("education", "")), "expertise": profile.get("subjects", []).duplicate(), "ignorance": [], "domains": profile.get("knowledge_domains", {}).duplicate(true)},
+		"knowledge": {"education": str(profile.get("education", "")), "expertise": profile.get("knowledge_domains", {}).keys().filter(func(domain):return float(profile.knowledge_domains[domain])>=.8), "ignorance": [], "domains": profile.get("knowledge_domains", {}).duplicate(true)},
 		"voice": voice,
 		"compact_core": str(identity.name) + ", " + str(identity.role) + ". " + description + " Speaking manner: " + speech + " Personal priority: " + str(profile.get("ambition", "")),
 		"subjects": profile.get("subjects",[]).duplicate(), "design_specification": str(profile.get("design_specification", description)), "trait_constraints": profile.get("trait_constraints", {}).duplicate(true),
@@ -80,14 +80,6 @@ static func project(profile: Dictionary, dossier: Dictionary, include_dossier :=
 	result.dossier_status = str(dossier.get("generation",{}).get("status","needs_expansion"))
 	result.dossier_revision = int(dossier.get("revision",1))
 	result.traits = dossier.get("traits", result.get("traits", {})).duplicate(true)
-	# Authored faculty constraints are still authoritative after a dossier was
-	# generated or loaded from an older save. Do not rewrite the saved history.
-	var constraints: Dictionary=profile.get("trait_constraints",{})
-	# `trait` is a reserved GDScript identifier (including in Godot 4.5).
-	for trait_name: String in constraints:
-		var bounds: Variant=constraints[trait_name]
-		if bounds is Array and bounds.size()==2 and result.traits.has(trait_name):
-			result.traits[trait_name]=clampf(float(result.traits[trait_name]),float(bounds[0]),float(bounds[1]))
 	result.personality_description = str(personality.get("description", ""))
 	result.speaking_description = str(communication.get("description", ""))
 	result.style = result.speaking_description
@@ -113,6 +105,17 @@ static func project(profile: Dictionary, dossier: Dictionary, include_dossier :=
 				elif belief.get("id","")=="friendship":belief.position=Worldview.FACULTY.chad[4]
 	result.education = str(knowledge.get("education", ""))
 	result.knowledge_domains = knowledge.get("domains", {}).duplicate(true)
+	if result.get("role","")=="teacher" and Personas.DESIGN.has(authored_id):
+		result.traits.merge(Traits.author_overrides(authored_id),true)
+		result.knowledge_domains=Traits.teacher_knowledge(authored_id)
+	# Authored faculty constraints are still authoritative after a dossier was
+	# generated or loaded from an older save. Do not rewrite the saved history.
+	var constraints: Dictionary=profile.get("trait_constraints",{})
+	# `trait` is a reserved GDScript identifier (including in Godot 4.5).
+	for trait_name: String in constraints:
+		var bounds: Variant=constraints[trait_name]
+		if bounds is Array and bounds.size()==2 and result.traits.has(trait_name):
+			result.traits[trait_name]=clampf(float(result.traits[trait_name]),float(bounds[0]),float(bounds[1]))
 	result.voice = dossier.get("voice", {}).duplicate(true)
 	# Existing faculty have an authored acoustic design independent of legacy
 	# modulo suggestions or any generated dossier prose. Actual approved IDs

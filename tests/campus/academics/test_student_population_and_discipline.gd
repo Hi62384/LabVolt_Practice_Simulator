@@ -70,7 +70,7 @@ func _initialize() -> void:
 	check(isolated.people.campus_student_00.biography.get("host_private_fact","")=="Only the first host learned this story.","switching hosts retains the correct campus population")
 	var strict:=Profiles.teacher("mr_stone")
 	var tired:=Profiles.teacher("stanley")
-	var evidence:={"verified":true,"perceived":true,"kind":"voice_noise","phase":"lesson","severity":.7,"event_id":"incident-0"}
+	var evidence:={"verified":true,"perceived":true,"kind":"voice_noise","phase":"lesson","severity":.86,"event_id":"incident-0"}
 	check(Discipline.consider(strict,{"verified":false,"perceived":true}).is_empty(),"no discipline from unverified claims")
 	var strict_record: Dictionary={}
 	var tired_record: Dictionary={}
@@ -82,6 +82,7 @@ func _initialize() -> void:
 		var b:=Discipline.consider(tired,evidence,tired_record,index*10000)
 		strict_record=a.record
 		tired_record=b.record
+		Discipline.acknowledge(strict_record,a,a.action=="warning",index*10000)
 		strict_actions.append(a.action)
 		tired_actions.append(b.action)
 		check(Discipline.consider(strict,evidence,strict_record,index*10000).is_empty(),"same incident cannot apply twice")
@@ -98,8 +99,21 @@ func _initialize() -> void:
 	for index in 5:
 		var phone:=Discipline.consider(strict,{"verified":true,"perceived":true,"kind":"phone_use","phase":"lesson","severity":.4,"event_id":"phone-%d"%index},phone_record,index*10000)
 		phone_record=phone.record
+		Discipline.acknowledge(phone_record,phone,phone.action=="put_away",index*10000)
 		phone_actions.append(phone.action)
 	check("put_away" in phone_actions and "confiscate" in phone_actions and phone_actions.find("confiscate")>phone_actions.find("put_away"),"phone custody requires ignored prior put-away instruction")
+	var bro:=Profiles.teacher("mr_bro")
+	var bro_record: Dictionary={}
+	var unexecuted: Dictionary={}
+	for index in 100:
+		var phone_evidence:={"verified":true,"perceived":true,"kind":"phone_use","phase":"lesson","severity":.4,"event_id":"quiet-phone-%d"%index}
+		var bro_decision:=Discipline.consider(bro,phone_evidence,bro_record,index*10000)
+		bro_record=bro_decision.record
+		check(bro_decision.action=="ignore" and not bro_decision.interrupt,"Quiet phone use escalated for Mr Bro")
+		var strict_decision:=Discipline.consider(strict,phone_evidence,unexecuted,index*10000)
+		unexecuted=strict_decision.record
+		check(strict_decision.action!="confiscate","An unexecuted instruction established a confiscation")
+	check(Discipline.consider(bro,{"verified":true,"perceived":true,"kind":"lab_hazard","phase":"lesson","severity":.8,"event_id":"bro-hazard"},bro_record,1000000).action=="stop_activity","Careless teacher ignored immediate lab hazard")
 	var replies: Dictionary={}
 	for index in 24:
 		var profile:=roster.profile_for("campus_student_%02d"%index)

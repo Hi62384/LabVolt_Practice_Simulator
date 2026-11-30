@@ -21,7 +21,7 @@ def main() -> int:
     root = Path(__file__).resolve().parents[3]
     output = (args.output or Path(tempfile.mkdtemp(prefix="labvolt-manual-network-"))).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    with socket.socket() as reserve:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as reserve:
         reserve.bind(("127.0.0.1", 0))
         port = reserve.getsockname()[1]
     processes: dict[str, subprocess.Popen] = {}
@@ -45,7 +45,7 @@ def main() -> int:
                     if "MANUAL_CONVERSATION_HOST_READY" in text:
                         break
                     if processes[role].poll() is not None or "SCRIPT ERROR" in text:
-                        raise RuntimeError("Manual conversation host startup failed; see " + str(output / "host.log"))
+                        raise RuntimeError(f"Manual conversation host startup failed on UDP port {port}:\n" + text[-3000:])
                     time.sleep(.03)
                 else:
                     raise TimeoutError("Manual conversation host readiness timed out")

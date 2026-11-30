@@ -19,10 +19,8 @@ func apply(room: String,snapshot: Dictionary) -> void:
  if data.is_empty():return
  if active_room!=room:
   active_room=room
-  var center:=Layout.point(data.get("center",data.get("anchor",Vector3.ZERO)))
-  # Sit just in front of the ordinary teaching board to avoid coplanar depth flicker.
-  board.global_position=center+Vector3(0,2.18,-5.65)
-  board.rotation.y=0.0
+  # Event screen is separate from the teacher ink and the interactive board.
+  board.mount_on_whiteboard(Layout.whiteboard_position(data)+Vector3.BACK*.02,Vector3.BACK,Layout.CLASSROOM_BOARD_SIZE)
  board.set_room_active(true)
  var question: Dictionary=snapshot.get("question",{})
  var closed:=bool(snapshot.get("closed",snapshot.has("reveal")))

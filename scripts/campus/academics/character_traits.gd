@@ -10,7 +10,7 @@ static func author_overrides(id: String) -> Dictionary:
 				"dominance":.90,"humility":.09,"respectfulness":.30,"competitiveness":.96,"teaching_patience":.28,"confrontation":.83,"stubbornness":.91,"willingness_to_disagree":.97,"sarcasm":.82,"forgiveness":.22}
 		"mr_bro":
 			return {"confidence":.9,"arrogance":.67,"empathy":.44,"ambition":.7,"generosity":.46,"slang":.96,
-				"willingness_to_help":.38,"storytelling":.62,"teaching_patience":.38,"playfulness":.93,"risk_taking":.68,"stubbornness":.57,"confrontation":.66,"shyness":.05,"teaching_effort":.28,"interest_in_student_success":.32,"professionalism":.18,"formality":.08,"carelessness":.76,"focus":.16,"conversational_length":.26}
+				"willingness_to_help":.20,"storytelling":.62,"teaching_patience":.24,"playfulness":.93,"risk_taking":.68,"stubbornness":.57,"confrontation":.22,"shyness":.05,"teaching_competence":.20,"teaching_effort":.08,"interest_in_student_success":.10,"professionalism":.10,"formality":.05,"carelessness":.90,"focus":.15,"conversational_length":.26,"strictness":.06,"discipline":.05,"attention_to_understanding":.10,"explanation_depth":.20,"simplification":.18,"teaching_creativity":.20,"interruption_tolerance":.93,"anger_sensitivity":.25,"temper":.25,"patience":.68,"attention_span":.22,"work_ethic":.16,"responsibility":.14,"demonstrations":.12,"academic_motivation":.10,"subject_passion":.10,"sociability":.90}
 		"ms_rivera":
 			return {"willingness_to_help":.28,"teaching_patience":.38,"interest_in_student_success":.30,"professionalism":.54,"focus":.16,"laziness":.87,"motivation":.23,"initiative":.19,"stubbornness":.6,"confidence":.66,"shyness":.25}
 		"ms_bird_heart":
@@ -50,6 +50,34 @@ static func author_overrides(id: String) -> Dictionary:
 		"ms_lunch":
 			return {"confidence":.86,"assertiveness":.91,"confrontation":.72,"stubbornness":.64,"empathy":.74,"organization":.91,"patience":.52}
 	return {}
+
+## Knowledge is independent of assigned courses.
+static func teacher_knowledge(id: String) -> Dictionary:
+	var domains:={"math":.40,"electronics":.30,"gaming":.18,"fitness":.28,"programming":.25,"mechanics":.32,"science":.42,"business":.35,"culture":.48,"everyday":.65}
+	var authored:={
+		"bill_nye":{"math":.85,"electronics":.80,"science":.97,"mechanics":.74},
+		"mr_apple":{"math":.91,"culture":.85,"science":.58},
+		"ms_clocks":{"math":.83,"electronics":.89,"mechanics":.79},
+		"mr_phillips":{"math":.80,"electronics":.94,"mechanics":.84},
+		"mr_gusto":{"math":.76,"electronics":.82,"science":.79,"culture":.78},
+		"mr_hamstrings":{"math":.76,"electronics":.81,"programming":.82,"fitness":.95},
+		"mr_allu":{"math":.88,"electronics":.92,"programming":.69},
+		"bill":{"math":.83,"electronics":.86,"mechanics":.91},
+		"chad":{"math":.70,"electronics":.64,"fitness":.87,"business":.90},
+		"brian":{"math":.88,"electronics":.88,"programming":.95,"gaming":.80},
+		"ms_bird_heart":{"math":.86,"electronics":.77,"culture":.76},
+		"dr_volts":{"math":.94,"electronics":.96,"science":.98,"mechanics":.87},
+		"stanley":{"math":.96,"electronics":.55,"culture":.72},
+		"ms_rivera":{"math":.82,"electronics":.73,"programming":.72,"culture":.78},
+		"mr_blake":{"math":.78,"electronics":.91,"mechanics":.83},
+		"mr_stone":{"math":.88,"electronics":.95,"mechanics":.92,"science":.82},
+		"josh_wildes":{"math":.92,"electronics":.78,"programming":.89},
+		"bradley":{"math":.82,"electronics":.90,"mechanics":.79},
+		"jeff":{"math":.86,"electronics":.95,"mechanics":.92},
+		"mr_bro":{"math":.49,"electronics":.30,"fitness":.96,"science":.40,"gaming":.26},
+		"ms_lunch":{"math":.48,"electronics":.16,"business":.60,"everyday":.92}}
+	domains.merge(authored.get(id,{}),true)
+	return domains
 
 static func independent_student_traits(rng: RandomNumberGenerator) -> Dictionary:
 	var values := {}

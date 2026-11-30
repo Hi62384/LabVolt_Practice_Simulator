@@ -36,13 +36,7 @@ static func teacher(id: String) -> Dictionary:
 	profile.traits.merge(Traits.author_overrides(id),true)
 	profile.activities=Traits.activity_preferences(profile.traits)
 	if id.begins_with("generated_") and person.has("style"):profile.style=person.style
-	profile.knowledge_domains={"math":.94 if "MTH147" in profile.subjects or "MTH255" in profile.subjects else .58,
-		"electronics":.94 if profile.subjects.any(func(course):return course in ["ELM253","ETY155","DGS266"]) else .24,
-		"gaming":.68 if id=="brian" else (.26 if id=="mr_bro" else .13),
-		"fitness":.9 if id in ["chad","mr_bro","mr_hamstrings"] else .3,
-		"programming":.78 if "DGS266" in profile.subjects else .32,"mechanics":.77 if id in ["bill","mr_phillips","jeff","mr_stone"] else .38,
-		"science":.94 if id in ["bill_nye","dr_volts"] else .56,"business":.78 if id=="chad" else .36,
-		"culture":.75 if id in ["mr_apple","mr_gusto","ms_bird_heart"] else .42,"everyday":.85 if id=="ms_lunch" else .66}
+	profile.knowledge_domains=Traits.teacher_knowledge(id)
 	profile.merge(Worldview.teacher(profile),true)
 	profile.appearance=Roster.config(id)
 	profile.trait_constraints={}

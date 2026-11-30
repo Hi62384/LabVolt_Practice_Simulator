@@ -28,6 +28,20 @@ func run() -> void:
 		push_error("The lecture board did not reveal and erase its trace correctly.")
 		quit(1)
 		return
+	var display:=TeachingBoard.new()
+	root.add_child(display)
+	display.set_room_active(true)
+	display.show_public_content({"phase":"freeplay","heading":"M203","stage":{"text":"Computer classroom"}})
+	if not display.projector_root.visible or display.column.get_child_count()<2:
+		push_error("Dedicated public display must remain visible without a lecture slide.")
+		quit(1)
+		return
+	display.show_public_content({"phase":"lesson","heading":"M203","stage":{"text":"Current and voltage","required_fact_ids":["example"]}})
+	if not display.projector_root.visible or not is_instance_valid(display.lesson_words):
+		push_error("Dedicated display must retain released lesson content.")
+		quit(1)
+		return
+	display.queue_free()
 	print("WHITEBOARD_SNAPSHOT PASS")
 	client.queue_free();host.queue_free();quit(0)
 
@@ -38,6 +52,8 @@ func verify_note_reveal() -> bool:
 	var path:=PackedVector2Array([Vector2.ZERO,Vector2(60.,0.),Vector2(60.,60.)])
 	var note:={"id":"voltage-trace","trace":path,"duration":20.,"finish_at":Time.get_unix_time_from_system()+15.}
 	board.show_board_note(note)
+	if not board.viewport.transparent_bg or board.projector_root.visible or board.viewport==board.projector_viewport:
+		board.queue_free();return false
 	var drawn:=board.drawn_note.points
 	if drawn.size()!=2 or not is_equal_approx(drawn[1].y,0.) or absf(drawn[1].x-30.)>1.:
 		board.queue_free()
@@ -49,6 +65,19 @@ func verify_note_reveal() -> bool:
 	if not target.is_equal_approx(expected) or not verify_board_tool(target):
 		board.queue_free()
 		return false
+	# An existing smaller saved physical board uses its actual world geometry.
+	board.mount_on_whiteboard(Vector3(2.,3.,4.),Vector3.BACK,Vector2(5.4,1.62))
+	var fitted:=board.writing_size
+	var physical_expected:=Vector3(2.+drawn[1].x*fitted.x/1600.,3.-215.*fitted.y/700.,4.006)
+	if fitted.x>5.4 or fitted.y>1.62 or not board.stroke_target().is_equal_approx(physical_expected):
+		board.queue_free();return false
+	var ink_signature:=board.note_signature
+	board.show_presentation_slide({"id":"projection-regression","title":"Temporary slide","pages":["A circuit example"],"duration":5.,"finish_at":Time.get_unix_time_from_system()+5.})
+	if not board.projector_root.visible or board.note_signature!=ink_signature or board.drawn_note.points.is_empty():
+		board.queue_free();return false
+	board.show_presentation_slide({})
+	if board.projector_root.visible or board.note_signature!=ink_signature or board.drawn_note.points.is_empty():
+		board.queue_free();return false
 	note.id="voltage-trace-erase"
 	note.erasing=true
 	note.duration=.18

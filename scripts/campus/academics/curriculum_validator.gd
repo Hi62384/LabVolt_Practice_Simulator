@@ -4,31 +4,82 @@ extends RefCounted
 const Sources=preload("res://scripts/campus/academics/curriculum_sources.gd")
 const TeachingActions=preload("res://scripts/campus/academics/teaching_actions.gd")
 const VERSION:=3
-const MAX_RESPONSE_BYTES:=48000
-const MAX_SEGMENTS:=64
+const MAX_RESPONSE_BYTES:=160000
+const MAX_SEGMENTS:=128
 const MAX_FACTS_PER_SEGMENT:=8
 const CAPABILITIES:=["explain","analogy","write_board","draw_board","work_example","static_slide","comparison","misconception","personal_story","check","directed_question","prediction","teacher_example","physical_demo"]
 
-static func prompt(source: Dictionary, preferences: Dictionary, specialty: Dictionary={}) -> String:
+static func prompt(source: Dictionary, _preferences: Dictionary={}, _specialty: Dictionary={}) -> String:
 	var material:=source.duplicate(true)
 	material.erase("resources")
 	material.erase("errors")
 	for fact: Dictionary in material.get("facts",[]):
-		fact.available_resources=fact.get("resources",{}).keys()
 		fact.erase("resources")
-	material.teacher=preferences
-	material.specialty=specialty.get("lens","")
-	return """Author an ordered curriculum of small meaningful TOPICS for this college lecture, explaining new ideas simply enough for a twelve-year-old before reaching the supplied technical depth.
-You are creating the topics, titles, learning goals, groupings and educational order. Do not split a predetermined slide sequence or return segment_ends. Do not plan an ordered sequence of teaching activities: the game chooses one minisegment at a time during teaching.
-The supplied source is authoritative. Include EVERY required fact exactly once across mandatory segments, and every learning objective. Facts can be regrouped across source topics where educationally coherent. Each topic should normally contain 2–5 related facts; use 1 for a self-contained concept and at most 8. Each grouped fact must connect to the others through a shared supplied concept, the same source topic, or a direct supplied prerequisite relationship. Never combine unrelated concepts just to reduce the segment count.
-Every fact's requires ids must occur before it, including within a segment. Established known: prerequisites are context; do not create new mandatory topics merely to reteach them. Formula use follows definitions, variable meanings, units and required relationships. Retain the supplied example step order.
-Choose truthful titles and learning goals supported by the cited facts; use their technical vocabulary with ordinary teaching verbs, and do not invent new technical claims, values, formulas or facts. Include educational_depth as the union of the selected facts' depth tags and completion_requirements equal to the selected fact_ids. objectives must include the objective_ids of the referenced facts.
-The capabilities array is an unordered set of suitable teaching methods from: %s. It is not an activity script. Include at least one explanation, writing, worked-example, analogy or presentation capability.
-You may include up to two brief supplementary topics reflecting the supplied teacher specialty, only after their already-taught source facts, and never instead of required material. Limit supplementary topics to at most one fifth of mandatory topics (one is allowed for a small lecture). Supplementary topics use mandatory:false and a teaching_lens; mandatory topics use mandatory:true. No unrelated tangents.
-Reply only with compact JSON, without pretty-print indentation:
-{"version":3,"source_version":"the exact supplied source_version","segments":[{"id":"a-short-stable-name","title":"What the concept means","learning_objective":"Explain one concrete relationship students will understand","fact_ids":["fact:..."],"objectives":["objective:0"],"prerequisites":["known:..."],"educational_depth":["plain_language_definition","meaning_and_purpose","technical_terms"],"completion_requirements":["fact:..."],"capabilities":["explain","write_board","analogy"],"mandatory":true}]}
-The required fact order inside a segment describes knowledge dependencies, never a predetermined action order. Do not add raw technical text, formulas, durations, minisegments, actions or assessment answers.
-Trusted source: %s"""%[", ".join(TeachingActions.capabilities(CAPABILITIES)),JSON.stringify(material)]
+	return """Organize this shared course/week curriculum into small coherent topics, from foundational concepts to technical applications. Include every required fact exactly once, in prerequisite order, including within a topic. Use 1–8 connected facts per topic; do not combine unrelated topics. Do not add new facts or teacher-specific topics. Titles and learning goals are descriptive labels only; never introduce equations, numbers, or technical claims not present in the selected facts.
+Return compact JSON: {"version":3,"source_version":"exact supplied source_version","segments":[{"title":"A concise topic title","learning_objective":"Describe the selected facts","fact_ids":["fact:..."]}]}
+The host calculates topic IDs, objectives, depth, prerequisites, completion requirements and available teaching capabilities. Do not repeat this metadata.
+Trusted source: %s"""%JSON.stringify(material)
+
+## The provider chooses grouping and ordering, never authoritative technical
+## prose. Reconstruct deterministic metadata and replace ungrounded labels with
+## source-owned excerpts instead of failing an otherwise valid arrangement.
+static func normalize(response: String, source: Dictionary) -> Dictionary:
+	if response.length()>MAX_RESPONSE_BYTES:return _failure("Curriculum response exceeds its size limit.")
+	var cleaned:=response.strip_edges()
+	if cleaned.begins_with("```") and cleaned.ends_with("```"):
+		var first_line:=cleaned.find("\n")
+		if first_line>=0:cleaned=cleaned.substr(first_line+1,cleaned.length()-first_line-4).strip_edges()
+	var parser:=JSON.new()
+	if parser.parse(cleaned)!=OK:return _failure("Malformed curriculum JSON at line %d: %s"%[parser.get_error_line(),parser.get_error_message()])
+	var raw: Variant=parser.data
+	if not raw is Dictionary:return _failure("Curriculum must be a JSON object.")
+	if raw.has("version") and (not (raw.version is int or raw.version is float) or int(raw.version)!=VERSION):return _failure("Unsupported curriculum schema version.")
+	if raw.has("source_version") and raw.source_version!=source.get("source_version",""):return _failure("Curriculum source version is stale.")
+	for key in raw:
+		if key not in ["version","source_version","segments"]:return _failure("Unexpected curriculum field: "+str(key))
+	var supplied: Variant=raw.get("segments")
+	if not supplied is Array or supplied.is_empty() or supplied.size()>MAX_SEGMENTS:return _failure("Curriculum needs a bounded, nonempty topic list.")
+	var facts:=Sources.index(source)
+	var seen:={}
+	var titles:={}
+	var segments: Array=[]
+	for value in supplied:
+		if not value is Dictionary:return _failure("A topic is not an object.")
+		for key in value:
+			if key not in ["id","title","learning_objective","fact_ids","objectives","prerequisites","educational_depth","completion_requirements","capabilities","mandatory","teaching_lens"]:return _failure("Unsupported topic field: "+str(key))
+		var references: Variant=value.get("fact_ids")
+		if not _string_set(references,1,MAX_FACTS_PER_SEGMENT):return _failure("Topic requires distinct trusted fact ids.")
+		if value.has("mandatory") and not value.mandatory is bool:return _failure("Malformed mandatory flag.")
+		var mandatory: bool=value.get("mandatory",true)
+		var available_text:=""
+		var objectives: Array=[]
+		var depth: Array=[]
+		for id: String in references:
+			if not facts.has(id):return _failure("Topic references an unknown fact: "+id)
+			if mandatory and seen.has(id):return _failure("Required material is duplicated: "+id)
+			if not mandatory and not seen.has(id):return _failure("Supplementary material precedes its required explanation.")
+			var fact: Dictionary=facts[id]
+			available_text+=" "+str(fact.text)+" "+str(fact.topic)
+			for objective in fact.objective_ids:
+				if objective not in objectives:objectives.append(objective)
+			for tag in fact.depth:
+				if tag not in depth:depth.append(tag)
+		# Legacy optional material is not part of the shared curriculum.
+		if not mandatory:continue
+		var first: Dictionary=facts[references[0]]
+		var title:=str(value.get("title","")).strip_edges()
+		var goal:=str(value.get("learning_objective","")).strip_edges()
+		if not _label(title,4,110) or not _relevant(title,available_text) or titles.has(title.to_lower()):title=str(first.text).left(110).strip_edges()
+		if titles.has(title.to_lower()):title=str(first.text).right(110).strip_edges()
+		if not _label(goal,12,360) or not _relevant(goal,available_text):goal="Explain and apply: "+str(first.text).left(320).strip_edges()
+		titles[title.to_lower()]=true
+		for id in references:seen[id]=true
+		segments.append({"id":"topic-"+str(segments.size())+"-"+str(references[0]).sha256_text().left(8),
+			"title":title,"learning_objective":goal,"fact_ids":references.duplicate(),"objectives":objectives,
+			"prerequisites":[],"educational_depth":depth,"completion_requirements":references.duplicate(),
+			"capabilities":TeachingActions.capabilities(CAPABILITIES),"mandatory":true})
+	var recipe:={"version":VERSION,"source_version":source.get("source_version",""),"segments":segments}
+	return validate(JSON.stringify(recipe),source)
 
 static func validate(response: String, source: Dictionary) -> Dictionary:
 	if not source.get("errors",[]).is_empty():return _failure("Trusted source is incomplete: "+" ".join(source.errors))
@@ -62,7 +113,8 @@ static func validate(response: String, source: Dictionary) -> Dictionary:
 		var title: Variant=segment.get("title")
 		var objective: Variant=segment.get("learning_objective")
 		if not _label(title,4,110) or not _label(objective,12,360):return _failure("Topic title or learning objective is missing or too long.")
-		if titles.has(title.to_lower()):return _failure("Topics duplicate the same title.")
+		# Titles are presentation labels, not knowledge identities. Distinct
+		# validated facts may have the same truncated source-owned title.
 		titles[title.to_lower()]=true
 		var references: Variant=segment.get("fact_ids")
 		if not _string_set(references,1,MAX_FACTS_PER_SEGMENT):return _failure("A topic needs distinct trusted fact ids within the topic-size limit.")
@@ -117,7 +169,9 @@ static func validate(response: String, source: Dictionary) -> Dictionary:
 			for reference: String in references:seen[reference]=true
 			for objective_id in required_objectives:covered[objective_id]=true
 		result.append(_stage(segment,facts,required_prerequisites,required_objectives,required_depth,index))
-	if seen.size()!=facts.size():return _failure("The curriculum omits %d required facts."%[facts.size()-seen.size()])
+	if seen.size()!=facts.size():
+		var missing: Array=facts.keys().filter(func(id):return not seen.has(id))
+		return _failure("The curriculum omits required facts: "+", ".join(missing))
 	if covered.size()!=source.objectives.size():return _failure("The curriculum omits a weekly learning objective.")
 	if supplemental>maxi(1,floori(float(result.size()-supplemental)/5.)):return _failure("Supplementary material dominates the curriculum.")
 	return {"ok":true,"stages":result,"recipe":raw,"source_version":source.source_version,"required_fact_count":facts.size(),"objective_count":source.objectives.size()}
@@ -196,7 +250,7 @@ static func local_recipe(source: Dictionary, variation: int=0) -> Dictionary:
 				if value not in objectives:objectives.append(value)
 			for value in fact.depth:
 				if value not in depth:depth.append(value)
-		var title:=str(first.text).left(85).strip_edges()
+		var title:=str(first.text).left(110).strip_edges()
 		segments.append({"id":"local-"+str(segments.size())+"-"+str(first.id).sha256_text().left(8),"title":title,
 			"learning_objective":"Explain and apply: "+str(first.text).left(320),"fact_ids":ids,"objectives":objectives,"prerequisites":[],"educational_depth":depth,
 			"completion_requirements":ids.duplicate(),"capabilities":["explain","write_board","work_example","analogy","check","directed_question","static_slide","misconception","comparison","personal_story","teacher_example","prediction","draw_board","physical_demo"],"mandatory":true})

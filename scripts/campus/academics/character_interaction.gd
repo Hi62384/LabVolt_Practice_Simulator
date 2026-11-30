@@ -56,11 +56,11 @@ func context(person: Dictionary, identity: String, activity: Dictionary, questio
 		data.identity_drivers.manner=str(data.authored_identity.speech_style)
 	data.official_communication=bool(extra.get("official_communication",false))
 	if data.official_communication:
-		data.teaching_delivery="Use this character’s teaching effort, attention, humor and attitude. Convey the supplied course facts accurately in their individual manner, not generic textbook narration."
+		data.teaching_delivery="Use this character’s teaching effort, attention, humor and attitude. Convey the supplied course facts accurately in their individual manner, not generic textbook narration. Assigned courses are not evidence of personal expertise; distinguish reading a trusted note from understanding it. Low motivation and competence must produce genuinely brief, limited delivery."
 	data.erase("biography") # canonical personal_records already contain these facts
 	data.conversation_willingness=mind.disengagement(str(person.id),identity)
 	data.temperament={}
-	for key in ["anger_sensitivity","empathy","forgiveness","grudges","confrontation","arrogance","patience","teaching_effort","focus","talkativeness","sociability","shyness","warmth","confidence","ambition","independence","selfishness","humor"]:
+	for key in ["anger_sensitivity","empathy","forgiveness","grudges","confrontation","arrogance","patience","teaching_effort","teaching_competence","interest_in_student_success","professionalism","carelessness","focus","talkativeness","sociability","shyness","warmth","confidence","ambition","independence","selfishness","humor"]:
 		data.temperament[key]=snappedf(float(person.get("traits",{}).get(key,.5)),.01)
 	# Never pass the full activity: it can contain private tasks, solutions and grades.
 	data.activity = {"phase": str(activity.get("phase", "freeplay")), "course": str(activity.get("course", "")), "title": str(activity.get("title", "")), "week": int(activity.get("week", 0))}

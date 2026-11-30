@@ -74,8 +74,17 @@ func refresh() -> void:
 		if not school.papers.has(id):
 			visuals[id].root.queue_free()
 			visuals.erase(id)
+	var formal_room:=str(school.activity.get("room",{}).get("id",""))
+	var formal_physical: Dictionary={}
 	for id in school.papers:
 		var paper: Dictionary=school.papers[id]
+		var classroom_room:=str(paper.get("classroom_board",""))
+		if not classroom_room.is_empty() and paper.has("wall_normal"):
+			if classroom_room==formal_room:formal_physical=paper
+			if is_instance_valid(game.lecture_classes):
+				var sign: Dictionary=game.lecture_classes.signs.get(classroom_room,{})
+				var ink: Node3D=sign.get("board")
+				if is_instance_valid(ink):ink.mount_on_whiteboard(paper.position,paper.wall_normal,paper.get("board_size",Vector2(5.4,1.62)))
 		if not visuals.has(id):_create(paper)
 		var visual: Dictionary=visuals[id]
 		if visual.revision!=paper.revision:
@@ -86,7 +95,8 @@ func refresh() -> void:
 		value="CLASS • %s\n%s\n\n"%[class_progress,school.project.get("title","")]
 		if school.phase=="lesson":
 			var stage: Dictionary=school.teaching_stage()
-			value+="%d / %d · %s\n%s"%[int(stage.get("index",0))+1,int(stage.get("count",1)),str(stage.get("title","")),str(stage.get("text",stage.get("caption","")))]
+			if stage.is_empty():value+="Preparing the lecture…"
+			else:value+="%d / %d · %s\n%s"%[int(stage.get("index",0))+1,int(stage.get("count",1)),str(stage.get("title","")),str(stage.get("text",stage.get("caption","")))]
 		elif school.phase=="travel":value+="Find your assigned room. Teaching begins automatically when the two-minute countdown ends; arrivals afterward are late."
 		elif school.phase=="assignment":value+="Complete your sheet and submit it. At the deadline, completed answers are marked; unanswered parts receive no credit."
 		else:value+="Class complete. The host can select the next activity without reconnecting."
@@ -96,20 +106,24 @@ func refresh() -> void:
 	if not school.activity.is_empty():
 		var center: Vector3=school.room_bridge.point(school.activity.room.get("center",school.teacher_position))
 		var direction := 1.0 if school.teacher_position.z>=center.z else -1.0
-		whiteboard.position=school.teacher_position+Vector3(0,2,1.4*direction)
+		whiteboard.position=school.teacher_position+Vector3(0,2,1.427*direction)
 		whiteboard_panel.position=school.teacher_position+Vector3(0,2,1.47*direction)
 		whiteboard.rotation.y=PI if direction>0 else 0
 	var computer_lecture: bool=not school.activity.is_empty() and str(school.activity.get("room",{}).get("id",""))=="computer"
 	var in_lecture: bool=not school.activity.is_empty() and str(school.activity.get("kind","lecture"))=="lecture" and not computer_lecture
 	var board_active: bool=in_lecture and game.front.in_game and school.room_bridge.contains(str(school.activity.room.get("id","")),game.player.global_position)
-	whiteboard_panel.visible=not computer_lecture
+	whiteboard_panel.visible=not computer_lecture and not (in_lecture and not formal_physical.is_empty())
 	whiteboard.visible=not in_lecture and not computer_lecture
 	teaching_board.set_room_active(board_active)
-	if board_active:
+	if in_lecture and not formal_physical.is_empty():
+		teaching_board.mount_on_whiteboard(formal_physical.position,formal_physical.wall_normal,formal_physical.get("board_size",Vector2(5.4,1.62)))
+	elif in_lecture:
 		teaching_board.position=whiteboard.position
 		teaching_board.rotation=whiteboard.rotation
+	if board_active:
 		var stage: Dictionary=school.teaching_stage() if school.phase=="lesson" else {"text":value}
 		teaching_board.show_content(str(school.activity.get("course_id","")),school.phase,str(school.project.get("title","")),stage,class_progress)
+		teaching_board.show_presentation_slide(stage.get("presentation_slide",{}))
 	if value!=board_text:
 		board_text=value
 		whiteboard.text=value
@@ -500,11 +514,9 @@ func _process(delta: float) -> void:
 			v.root.visible=not local or (game.player.enabled and not game.workout_hides_carried_items())
 		elif p.has("wall_normal"):
 			v.root.visible=true
-			var classroom_room:=str(p.get("classroom_board",""))
-			if not classroom_room.is_empty() and is_instance_valid(game.lecture_classes):
-				var sign: Dictionary=game.lecture_classes.signs.get(classroom_room,{})
-				if is_instance_valid(sign.get("board")) and sign.board.active:v.root.visible=false
-			v.hit.disabled=not v.root.visible
+			# The teacher draws onto a separate transparent layer on this same
+			# physical surface. Keep the player-written texture and collider live.
+			v.hit.disabled=false
 			v.backing.hide()
 			v.root.global_transform=Transform3D(Basis.looking_at(-p.wall_normal,Vector3.UP),p.position)
 			v.hit.rotation.x=PI/2

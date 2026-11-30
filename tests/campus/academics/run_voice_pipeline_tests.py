@@ -22,6 +22,8 @@ SPAWN_CASES = ("test_faculty", "test_npc_spawn_smoke")
 LECTURE_CASES = (
     "test_dynamic_curriculum",
     "test_curriculum_teacher_profiles",
+    "test_student_population_and_discipline",
+    "test_whiteboard_snapshot",
     "test_authored_assessment",
     "test_assessment_curriculum",
     "test_dynamic_event_lifecycle",

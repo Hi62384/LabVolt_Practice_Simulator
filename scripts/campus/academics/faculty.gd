@@ -123,6 +123,7 @@ var character_generation_clock:=0.0
 var character_epoch:=0
 var character_jobs:=0
 var discipline_records: Dictionary={}
+var pending_discipline_warnings: Dictionary={}
 var character_debug: Window
 var character_debug_text: TextEdit
 var appearance_catalog: Dictionary={}
@@ -221,6 +222,7 @@ func _sync_character_profile() -> bool:
   return false
  character_epoch+=1
  discipline_records.clear()
+ pending_discipline_warnings.clear()
  character_interaction.diagnostics.clear()
  if not brain.load_memory():
   memory_error=ERR_FILE_CORRUPT
@@ -271,6 +273,7 @@ func _clear_speech() -> void:
  character_epoch+=1
  _save_memory()
  discipline_records.clear()
+ pending_discipline_warnings.clear()
  lesson_feedback.clear()
  for room in ["ac_lab","dc_lab"]:_hide_lab(room)
  lab_routes.clear();lab_entries.clear();lab_handoffs.clear()
@@ -1023,6 +1026,7 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
  var panel: Node=game.lecture_classes.classroom_events
  if is_instance_valid(panel) and is_instance_valid(panel.service) and panel.service.rooms.has(room):return false
  if is_instance_valid(speech_player) and (speech_player.active.has(room) or speech_player.presentations.has(room) or speech_player.queued.has(room) or speech_player.awaiting.has(room) or speech_player.has_suspended(room)):return false
+ if state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
  var pending: Dictionary=state.get("lecture_delivery_pending",{})
  if not pending.is_empty():
   var serial:=int(pending.get("serial",0))
@@ -1195,7 +1199,7 @@ func _answer_directed_lecture_question(room: String,state: Dictionary,selected: 
    await get_tree().create_timer(.1).timeout
   if bool(guard.call()):
    var feedback: Dictionary=await generate_character_exchange(Characters.teacher(str(classroom.teacher)),actor,_ai_activity(room),str(response.line),{
-    "official_communication":true,"teaching_step":board,"intention":"Give concise, encouraging and accurate feedback on this student's attempt at your question: "+prompt+". Correct errors using only the supplied material.","_valid":guard})
+    "official_communication":true,"teaching_step":board,"intention":"Give concise, accurate feedback in your own actual temperament and teaching effort on this student's attempt at your question: "+prompt+". Correct errors using only the supplied material.","_valid":guard})
    if bool(guard.call()) and not feedback.get("cancelled",false) and not str(feedback.get("line","")).is_empty():present_class_reaction(room,str(classroom.teacher),str(feedback.line),2)
  state.npc_voice_question=false;classroom.npc_voice_question=false
  state.erase("lecture_answer_until")
@@ -1218,6 +1222,7 @@ func retry_lecture_preparation(room: String,expected_class: String) -> bool:
 
 func _prefetch_lesson_content(room: String,state: Dictionary,board: Dictionary,action: Dictionary,teacher: String) -> void:
  var client: Node=game.host_openai
+ if float(action.get("teaching_effort",0.))<.55 or float(action.get("subject_knowledge",0.))<.65:return
  if not state.get("ai_teaching",false) or not is_instance_valid(client) or not client.has_method("respond_lecture_content") or not client.ready_for_class():return
  var class_id:=str(_ai_activity(room).get("id",""))
  var slot:="%s:%s:%d"%[room,class_id,int(board.get("index",0))]
@@ -1227,7 +1232,7 @@ func _prefetch_lesson_content(room: String,state: Dictionary,board: Dictionary,a
  if next_offset>=facts.size():return
  # Cache possible explanations, never choose a future minisegment or advance
  # the host RNG. The actual next action is still selected after playback.
- var candidate:={"fact":facts[next_offset],"teaching_lens":"","type":"explain"}
+ var candidate:={"fact":facts[next_offset],"teaching_lens":"","type":"explain","teaching_effort":action.get("teaching_effort",.5),"teaching_competence":action.get("teaching_competence",.5),"subject_knowledge":action.get("subject_knowledge",.5),"delivery_mode":"explained"}
  var ids: Array=board.get("required_fact_ids",[])
  if next_offset<ids.size():candidate.expected_fact_id=ids[next_offset]
  var mood:=str(character_mind.context(Characters.teacher(teacher),Time.get_ticks_msec()).get("emotion","steady"))
@@ -1318,80 +1323,111 @@ func _curriculum_ready(room: String,state: Dictionary,presentation: Dictionary,f
  if not state.has("_lecture_rng_seed"):
   var rng:=RandomNumberGenerator.new();rng.randomize()
   state._lecture_rng_seed=rng.randi()
- ClassLessonPlan.prepare_curriculum(presentation,state)
- if not state.get("ai_teaching",false):
-  if not ClassLessonPlan.apply_local_curriculum(presentation,int(state.get("_lecture_rng_seed",0))):
-   state.ai_status="The trusted curriculum is incomplete. Class preparation needs attention."
-   state.preparation_failed=true
-   return false
-  state.lecture_curriculum="trusted_local"
-  return true
+ var source:=ClassLessonPlan.prepare_curriculum(presentation,state)
  var class_id:=str(game.school.assessment_id if formal else state.get("id",""))
  var request_key:="%s:%s"%[room,class_id]
- var client: Node=game.host_openai
- var request: Dictionary=curriculum_requests.get_or_add(request_key,{"sent":false,"attempts":0,"next_retry":0,"failed":false})
- if request.get("failed",false):return false
- if not request.get("cache_checked",false):
-  request.cache_checked=true
-  # Reuse validated variants most sessions, and refresh occasionally so a
-  # teacher/week does not become one permanently cached topic grouping.
-  var refresh: bool=posmod(int(state._lecture_rng_seed),4)==0 and is_instance_valid(client) and client.ready_for_class()
-  if not refresh and ClassLessonPlan.apply_cached_curriculum(presentation,str(state.get("teacher","")),int(state.get("_lecture_rng_seed",0))):
-   state.lecture_curriculum="validated_cache"
+ var request: Dictionary=curriculum_requests.get(request_key,{})
+ if request.is_empty() or not is_same(request.get("state",{}),state):
+  request={"sent":false,"attempts":0,"next_retry":0,"failed":false,"state":state,"source_key":str(source.source_version)}
+  request.valid=func():return is_same(game.school.activity if formal else game.lecture_classes.classes.get(room,{}),state) and (game.school.phase if formal else str(state.get("phase","")))=="lesson"
+  curriculum_requests[request_key]=request
+ if request.get("failed",false) or request.get("sent",false):return false
+ # Prune departed sessions and let the first live request own this context
+ # through its bounded repair attempts. Other rooms reuse its accepted result.
+ for key in curriculum_requests.keys():
+  if key==request_key:continue
+  var other: Dictionary=curriculum_requests[key]
+  var valid: Variant=other.get("valid")
+  if valid is Callable and not valid.call():curriculum_requests.erase(key);continue
+  if other.get("source_key","")==request.source_key and int(other.get("attempts",0))>0 and not other.get("failed",false):
+   if not request.get("shared_wait",false):
+    request.shared_wait=true
+    state.ai_status="Preparing shared course material…"
+    _publish_lecture_display(room,state)
+   return false
+ if not request.get("cache_checked",false) or request.get("shared_wait",false):
+  request.cache_checked=true;request.shared_wait=false
+  if ClassLessonPlan.apply_cached_curriculum(presentation):
    LectureRuntime.metric(state,"curriculum_cache_hits")
-   _publish_lecture_display(room,state)
+   _accept_curriculum(room,state,presentation,request_key)
    return true
- if not is_instance_valid(client) or not client.ready_for_class():
-  state.ai_status="Connect AI in Settings, then retry class preparation."
-  state.preparation_failed=true
-  request.failed=true
-  _publish_lecture_display(room,state)
-  return false
- if request.sent or Time.get_ticks_msec()<int(request.next_retry):return false
- # Active student speech has priority; the request queue also enforces priority.
- if lesson_question_active(room):return false
+ if not source.get("errors",[]).is_empty():
+  _recover_curriculum(room,state,presentation,request_key,"Trusted course material is incomplete: "+", ".join(source.errors))
+  return state.has("lecture_curriculum")
+ var client: Node=game.host_openai
+ if not state.get("ai_teaching",false) or not is_instance_valid(client) or not client.ready_for_class():
+  _recover_curriculum(room,state,presentation,request_key,"AI curriculum generation is unavailable.")
+  return state.has("lecture_curriculum")
+ if Time.get_ticks_msec()<int(request.next_retry):return false
  request.sent=true
  request.attempts=int(request.attempts)+1
- state.ai_status="Preparing the lecture…"
+ state.ai_status="Preparing the lecture…" if int(request.attempts)==1 else "Correcting the lecture outline…"
  _publish_lecture_display(room,state)
  _generate_curriculum(room,state,presentation,formal,request_key)
  return false
 
+func _accept_curriculum(room: String,state: Dictionary,presentation: Dictionary,request_key: String) -> void:
+ state.lecture_curriculum=str(presentation.get("curriculum_provenance","trusted_local"))
+ state.erase("ai_status");state.erase("preparation_failed");state.erase("curriculum_error")
+ curriculum_requests.erase(request_key)
+ _publish_lecture_display(room,state)
+
+func _recover_curriculum(room: String,state: Dictionary,presentation: Dictionary,request_key: String,reason: String) -> void:
+ if ClassLessonPlan.apply_cached_curriculum(presentation):
+  LectureRuntime.metric(state,"curriculum_cache_recoveries")
+  _accept_curriculum(room,state,presentation,request_key)
+  return
+ if ClassLessonPlan.apply_local_curriculum(presentation):
+  ClassLessonPlan.cache_curriculum(presentation,"",JSON.stringify(presentation.curriculum_recipe),{},"trusted_local")
+  LectureRuntime.metric(state,"curriculum_local_recoveries")
+  _accept_curriculum(room,state,presentation,request_key)
+  return
+ var detail:=str(presentation.get("curriculum_error",reason))
+ state.curriculum_error=detail
+ state.ai_status="Class preparation failed: "+detail+" Leave the class or retry after correcting the course material."
+ state.preparation_failed=true
+ var request: Dictionary=curriculum_requests.get(request_key,{})
+ request.failed=true;request.sent=false
+ _publish_lecture_display(room,state)
+
 func _generate_curriculum(room: String,state: Dictionary,presentation: Dictionary,formal: bool,request_key: String) -> void:
- var teacher:=str(state.get("teacher",""))
- var person:=Characters.teacher(teacher)
- var preferences: Dictionary=Dialogue.personalities().get(teacher,{})
- var guard:=func():return is_same(game.school.activity if formal else game.lecture_classes.classes.get(room,{}),state) and (game.school.phase if formal else str(state.get("phase","")))=="lesson"
- var started:=Time.get_ticks_msec()
- LectureRuntime.metric(state,"curriculum_requests")
- var prompt:=ClassLessonPlan.curriculum_prompt(state,presentation,preferences,person)
- var client: Node=game.host_openai
- var result: Dictionary=await client.respond_lecture_content(prompt,45.,ClassLessonPlan.CURRICULUM_OUTPUT_TOKENS,"curriculum",guard) if client.has_method("respond_lecture_content") else await client.respond_class_plan(prompt,45.)
- if not bool(guard.call()):curriculum_requests.erase(request_key);return
- LectureRuntime.metric(state,"curriculum_latency_ms",Time.get_ticks_msec()-started)
  var request: Dictionary=curriculum_requests.get(request_key,{})
  if request.is_empty():return
+ var guard:=func():return is_same(curriculum_requests.get(request_key,{}),request) and is_same(game.school.activity if formal else game.lecture_classes.classes.get(room,{}),state) and (game.school.phase if formal else str(state.get("phase","")))=="lesson"
+ var started:=Time.get_ticks_msec()
+ LectureRuntime.metric(state,"curriculum_requests")
+ var prompt:=ClassLessonPlan.curriculum_prompt(state,presentation)
+ if request.has("reason"):
+  var correction:="Correct the previous outline. Validation error: "+str(request.reason).left(2000)+". Keep valid fact groups and repair only the indicated defects. Return the complete corrected JSON.\n"
+  var previous:=str(request.get("previous",""))
+  if not previous.is_empty():correction+="Previous outline (may be truncated): "+previous.left(maxi(0,63000-prompt.length()-correction.length()))+"\n"
+  prompt=correction+prompt
+ var client: Node=game.host_openai
+ var result: Dictionary=await client.respond_lecture_content(prompt,45.,ClassLessonPlan.CURRICULUM_OUTPUT_TOKENS,"curriculum",guard) if client.has_method("respond_lecture_content") else await client.respond_class_plan(prompt,45.)
+ if not bool(guard.call()):
+  if is_same(curriculum_requests.get(request_key,{}),request):curriculum_requests.erase(request_key)
+  return
+ LectureRuntime.metric(state,"curriculum_latency_ms",Time.get_ticks_msec()-started)
  request.sent=false
- var response:=str(result.get("text",""))
- var applied: bool=result.get("ok",false) and ClassLessonPlan.apply_curriculum(presentation,response,teacher)
+ var response:=str(result.get("text",result.get("partial_text","")))
+ var applied: bool=result.get("ok",false) and ClassLessonPlan.apply_curriculum(presentation,response)
  if applied:
-  ClassLessonPlan.cache_curriculum(presentation,teacher,response,person)
-  state.lecture_curriculum="generated"
-  state.erase("ai_status");state.erase("preparation_failed")
-  curriculum_requests.erase(request_key)
- else:
-  request.next_retry=Time.get_ticks_msec()+mini(12000,2000*int(request.attempts))
-  request.failed=int(request.attempts)>=3
-  if request.failed and ClassLessonPlan.apply_cached_curriculum(presentation,teacher,int(state.get("_lecture_rng_seed",0))):
-   state.lecture_curriculum="validated_cache"
-   state.erase("ai_status");state.erase("preparation_failed")
-   curriculum_requests.erase(request_key)
-   LectureRuntime.metric(state,"curriculum_cache_recoveries")
-   _publish_lecture_display(room,state)
-   return
-  state.preparation_failed=request.failed
-  state.ai_status="The curriculum did not pass validation. The host can retry preparation." if request.failed else "Preparing the lecture again…"
-  LectureRuntime.metric(state,"curriculum_validation_failures")
+  ClassLessonPlan.cache_curriculum(presentation,"",JSON.stringify(presentation.curriculum_recipe))
+  _accept_curriculum(room,state,presentation,request_key)
+  return
+ var reason:=str(presentation.get("curriculum_error","Invalid curriculum schema")) if result.get("ok",false) else str(result.get("code","provider_error"))+": "+str(result.get("error","Provider did not return a complete response."))
+ request.reason=reason
+ request.previous=response.left(16000)
+ state.curriculum_error=reason
+ push_warning("Curriculum preparation "+request_key+": "+reason)
+ LectureRuntime.metric(state,"curriculum_validation_failures" if result.get("ok",false) else "curriculum_provider_failures")
+ # At most one targeted correction. The validated trusted fallback is not
+ # contingent on the provider being online, accepting the schema or responding.
+ if int(request.attempts)>=2 or (not result.get("ok",false) and result.get("retryable",true)==false):
+  _recover_curriculum(room,state,presentation,request_key,reason)
+  return
+ request.next_retry=Time.get_ticks_msec()+1000
+ state.ai_status="Correcting the lecture outline…"
  _publish_lecture_display(room,state)
 
 func _lecture_feedback_context(state: Dictionary,board: Dictionary,class_id: String) -> Dictionary:
@@ -1463,14 +1499,14 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
    action=plan.next_action(board,state,person,mood)
   executor=str(action.get("executor",action.get("type","")))
   board["current_action"]=action
-  focus+=" Teach this learning objective from simple fundamentals, introducing terminology before using it and explaining formula variables and units: "+str(board.get("learning_objective",board.get("title","")))+". "+plan.action_prompt(action)
+  focus="Selected delivery action: "+plan.action_prompt(action)+" Required objective: "+str(board.get("learning_objective",board.get("title","")))+". Teaching effort %.2f, teaching competence %.2f, subject knowledge %.2f. Use those limitations; do not pretend to know a derivation or elaborate beyond the selected method. The verified course fact remains authoritative."%[float(action.get("teaching_effort",.5)),float(action.get("teaching_competence",.5)),float(action.get("subject_knowledge",.5))]
   if executor=="directed_question":
    action.selected_student=_select_lecture_student(room,state)
    if not action.selected_student.is_empty():focus+=" Address "+str(action.selected_student.name)+" by name. Ask one relevant question, then listen; do not supply the answer yourself."
   if not str(action.get("teaching_lens","")).is_empty():
    focus+=" Illustrate the same fact using this teaching lens: %s. Use a hypothetical application when course material supplies no example."%str(action.teaching_lens)
  var intention:="Teach the current point in your own teaching style. Official content must come from the supplied board; do not invent measurements, grade changes, or a different curriculum. "+focus
- if float(person.traits.teaching_effort)<.3:intention+=" Give the essential point accurately, then let the class work independently."
+ if float(person.traits.teaching_effort)<.3:intention+=" Give the essential point accurately, briefly, with your actual low motivation. Admit uncertainty or read the notes rather than posing as an expert."
  var generation:=int(activity.get("_lecture_generation",0))
  var content_started:=Time.get_ticks_msec()
  var cache_key:=LectureContentCache.key_for(id,board,action,str(character_mind.context(person,Time.get_ticks_msec()).get("emotion","steady")))
@@ -1478,10 +1514,12 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  var result: Dictionary={}
  if not retry_line.is_empty():
   result={"line":retry_line,"source":"presentation_retry"}
- elif not cached.is_empty() and (cached.size()>1 or not state.get("ai_teaching",false) or int(state.get("lecture_action_serial",0))%3!=0):
+ elif not cached.is_empty():
   var selected:=posmod(int(state.get("_lecture_rng_seed",0))+int(state.get("lecture_action_serial",0)),cached.size())
   result={"line":str(cached[selected].text),"source":"validated_cache"}
   LectureRuntime.metric(state,"content_cache_hits")
+ elif str(action.get("type","")) in ["read_notes","consult_notes","independent_reading","independent_example"]:
+  result={"line":ClassLessonPlan.local_delivery(action),"source":"trusted_local_delivery"}
  elif not state.get("ai_teaching",false):
   result={"line":"","source":"technical_unavailable","silent":false}
  else:
@@ -1506,7 +1544,8 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   line=""
   if executor not in ["check","prediction","directed_question"]:
    var fact: Variant=action.get("fact","")
-   line=str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
+   line=ClassLessonPlan.local_delivery(action)
+   if line.is_empty():line=str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
    if line.is_empty():line=str(board.get("text",board.get("title",""))).strip_edges()
    if line.is_empty():
     _release_lesson_wait(room,state,key,true)
@@ -1705,7 +1744,7 @@ func _finish_lesson_cue(room: String,activity: Dictionary,state: Dictionary,key:
  if room in classroom_homes and not writing_point.is_finite() and not str(classroom_routes.get(room,{}).get("key","")).begins_with("board:"):
   var teacher_board: Node3D=game.lecture_classes.signs[room].board
   _request_classroom_route(room,id,"ai:"+key,teacher_board.global_position+Vector3(1.1,0,1.7),0.0)
- if not formal and activity.get("ai_teaching",false) and not state.get("visual_attempted",false) and int(board.get("index",0))>=1:
+ if not formal and activity.get("ai_teaching",false) and not ClassLessonPlan.coverage_driven(activity,activity.get("teaching",{})) and not state.get("visual_attempted",false) and int(board.get("index",0))>=1:
   var profile:=Characters.teacher(id)
   if float(profile.traits.demonstrations)>=.65 and float(profile.traits.teaching_effort)>=.45:
    if not game.host_openai.busy and questions.is_empty():
@@ -3543,11 +3582,12 @@ func report_event(peer: int,room: String,kind: String,position: Vector3,severity
   if is_instance_valid(model):noticed=maxf(noticed,brain.visibility(origin,model.global_basis.z,position,blocked))
  if noticed<=0.0:return false
  var personality: Dictionary=Dialogue.personalities().get(id,{})
- var decision:=brain.consider(id,identity,kind,clampf(severity,0.0,1.0),personality,Time.get_ticks_msec(),rng.randf(),noticed,false)
+ var decision: Dictionary={}
  var person:=Characters.teacher(id)
  var event_id:="observed:%s:%s"%[character_interaction.session_id,str(Time.get_ticks_usec())]
  var record_key:=str(activity.get("id",room))+":"+identity
- var discipline:=Discipline.consider(person,{"verified":true,"perceived":true,"kind":kind,"phase":str(activity.get("phase","")),"event_id":event_id,"severity":severity},discipline_records.get(record_key,{}),Time.get_ticks_msec())
+ var discipline:=Discipline.consider(person,{"verified":true,"perceived":true,"kind":kind,"phase":str(activity.get("phase","")),"event_id":event_id,"severity":severity,"mood":str(character_mind.context(person,Time.get_ticks_msec()).get("emotion","steady"))},discipline_records.get(record_key,{}),Time.get_ticks_msec())
+ if discipline.is_empty():decision=brain.consider(id,identity,kind,clampf(severity,0.0,1.0),personality,Time.get_ticks_msec(),rng.randf(),noticed,false)
  if not discipline.is_empty():
   discipline_records[record_key]=discipline.record
   var decision_view:=discipline.duplicate(true)
@@ -3557,11 +3597,13 @@ func report_event(peer: int,room: String,kind: String,position: Vector3,severity
  if decision.is_empty() and discipline.is_empty():return false
  if decision.is_empty():decision={"intent":{"phone_use":"phone","voice_noise":"noise","seat_departure":"seat_departure","lab_hazard":"hazard","thrown_object":"throw"}.get(kind,"class_message"),"level":"firm" if discipline.get("interrupt",false) else "calm"}
  var consequence:=_apply_human_discipline(peer,room,activity,id,discipline) if not discipline.is_empty() else {"executed":false}
- if not discipline.is_empty():discipline_records[record_key].decision.execution=consequence
+ if not discipline.is_empty():
+  discipline_records[record_key].decision.execution=consequence
+  Discipline.acknowledge(discipline_records[record_key],discipline,bool(consequence.get("executed",false)),Time.get_ticks_msec())
  var description:="The student was perceived %s in %s."%[kind.replace("_"," "),str(activity.get("phase","campus"))]
  var turn: Dictionary={}
  if str(context.get("message","")).is_empty():
-  turn=character_mind.observe(person,brain.relationship(id,identity),description,Time.get_ticks_msec(),identity,"hazard" if kind=="lab_hazard" else "disruption",event_id,{"phase":str(activity.get("phase","")),"meaning":description,"severity":severity})
+  turn=character_mind.observe(person,brain.relationship(id,identity),description,Time.get_ticks_msec(),identity,"hazard" if kind=="lab_hazard" else ("chat" if discipline.get("action","") in ["ignore","look"] else "disruption"),event_id,{"phase":str(activity.get("phase","")),"meaning":description,"severity":0.0 if discipline.get("action","") in ["ignore","look"] else severity})
   brain.remember_event(person,identity,turn,description,"",int(Time.get_unix_time_from_system()),event_id,true)
  if discipline.get("action","") in ["ignore","look"]:
   if discipline.action=="look":_publish_attention(room,id,position)
@@ -3591,7 +3633,7 @@ func report_event(peer: int,room: String,kind: String,position: Vector3,severity
  if kind in ["class_message","voice_noise","phone_use"] and str(decision.get("level",""))=="firm" and activity.get("phase","")=="lesson" and is_instance_valid(class_events) and class_events.has_method("request_board_challenge"):
   class_events.call("request_board_challenge",peer,room,id,Time.get_ticks_msec()/1000.0)
  var priority:=4 if kind in ["lab_hazard","thrown_object"] else (3 if kind in ["class_message","voice_noise","phone_use"] else 1)
- if kind in ["class_message","voice_noise","phone_use"] and activity.get("phase","")=="lesson":classroom_disruption.emit(room,id)
+ if kind in ["class_message","voice_noise","phone_use"] and activity.get("phase","")=="lesson" and (discipline.is_empty() or discipline.get("interrupt",false)):classroom_disruption.emit(room,id)
  if kind=="lab_hazard":
   # Immediate host-verified laboratory intervention never waits for a provider.
   brain.complete_event(person,identity,event_id,text)
@@ -3600,6 +3642,7 @@ func report_event(peer: int,room: String,kind: String,position: Vector3,severity
   _broadcast_reaction(room,id,text,position,serial,priority)
   return true
  var extra:={"initiate":str(context.get("message","")).is_empty(),"observed_event":{"kind":kind,"description":description},"discipline":{"action":discipline.get("action","remark"),"reason":discipline.get("reason",""),"execution":consequence},"intention":"React to the actual perceived behavior as yourself. Refer only to a consequence that was executed; a pending request is not a completed action."}
+ extra.discipline_event_id=event_id
  if not turn.is_empty():extra.existing_turn=turn;extra.existing_event_id=event_id
  _respond_observed_event.call_deferred(peer,room,id,activity.duplicate(true),str(context.get("message","")),extra,position,priority)
  return true
@@ -3618,6 +3661,7 @@ func complete_discipline_action(peer: int,room: String,action: String,executed: 
  var decision: Dictionary=discipline_records[key].get("decision",{})
  if decision.get("action","")!=action:return
  decision.execution={"action":action,"executed":executed,"pending":false}
+ Discipline.acknowledge(discipline_records[key],decision,executed,Time.get_ticks_msec())
 
 func _apply_human_discipline(peer: int,room: String,activity: Dictionary,id: String,decision: Dictionary) -> Dictionary:
  if decision.is_empty():return {"executed":false}
@@ -3707,6 +3751,15 @@ func _respond_observed_event(peer: int,room: String,id: String,activity: Diction
  var pose:=str(result.turn.get("pose",""))
  if pose in CharacterMotion.POSES:_character_gesture(room,_model_for_room(room,id),str(result.emotion),false,pose)
  var serial:=_next_speech(room)
+ if extra.get("discipline",{}).get("action","")=="warning":
+  var current:=_ai_activity(room)
+  var event_id:=str(extra.get("discipline_event_id",""))
+  var class_id:=str(activity.get("id",room))
+  var record_key:=class_id+":"+identity
+  var warning: Dictionary=discipline_records.get(record_key,{}).get("decision",{})
+  if str(current.get("id",room))!=class_id or str(current.get("phase",""))!=str(activity.get("phase","")) or not game.lecture_classes._inside(peer,room) or warning.get("event_id","")!=event_id:return
+  pending_discipline_warnings[_voice_key(room,serial)]={"peer":peer,"identity":identity,"class_id":class_id,"phase":str(activity.get("phase","")),"record_key":record_key,"decision":warning.duplicate(true)}
+  while pending_discipline_warnings.size()>128:pending_discipline_warnings.erase(pending_discipline_warnings.keys()[0])
  _show_reaction(room,id,str(result.line),position,serial,priority,false,str(result.emotion))
  _broadcast_reaction(room,id,str(result.line),position,serial,priority)
 
@@ -3890,6 +3943,17 @@ func _local_reply_stage(channel: String,serial: int,stage: String) -> void:
 
 func _character_audio_finished(channel: String,serial: int,delivered: bool) -> void:
  var key:=_voice_key(channel,serial)
+ if pending_discipline_warnings.has(key):
+  var warning: Dictionary=pending_discipline_warnings[key]
+  pending_discipline_warnings.erase(key)
+  if multiplayer.is_server() and is_instance_valid(speech_player):
+   var receipt: Dictionary=speech_player.presentation_result(channel,serial)
+   var current:=_ai_activity(channel)
+   var peer:=int(warning.peer)
+   var record: Dictionary=discipline_records.get(str(warning.record_key),{})
+   if receipt.get("presented",false) and not record.is_empty() and str(current.get("id",channel))==str(warning.class_id) and str(current.get("phase",""))==str(warning.phase) and str(game.school.identities.get(peer,""))==str(warning.identity) and game.lecture_classes._inside(peer,channel):
+    Discipline.acknowledge(record,warning.decision,true,Time.get_ticks_msec())
+    if record.get("decision",{}).get("event_id","")==warning.decision.get("event_id",""):record.decision.execution={"action":"warning","executed":true,"pending":false}
  var tracked: Dictionary=local_voice_replies.get(key,{})
  if delivered and tracked.get("started",false):_local_reply_stage(channel,serial,"playback_completed")
  if delivered and multiplayer.is_server():_report_reply_stage(channel,serial,"playback_completed")

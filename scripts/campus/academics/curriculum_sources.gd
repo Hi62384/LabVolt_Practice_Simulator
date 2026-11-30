@@ -1,7 +1,7 @@
 extends RefCounted
 ## Permanent educational requirements. Generated curricula may arrange these
 ## facts, but cannot replace, weaken or invent the authority behind them.
-const VERSION := 4
+const VERSION := 5
 const TeachingAnchors=preload("res://scripts/campus/academics/curriculum_teaching_anchors.gd")
 const MAX_FACTS := 128
 const MAX_SOURCE_BYTES := 96000
@@ -238,7 +238,7 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 				break
 			for id in available:ready[id]=true;pending.erase(id)
 	if JSON.stringify(result).length()>MAX_SOURCE_BYTES:result.errors.append("The trusted lecture exceeds the curriculum context limit.")
-	result.source_version=JSON.stringify({"version":VERSION,"course":course,"week":week,"facts":facts,"objectives":result.objectives,"prerequisites":result.prerequisites},"",true).sha256_text()
+	result.source_version=JSON.stringify({"version":VERSION,"course":course,"week":week,"difficulty":result.difficulty,"facts":facts,"objectives":result.objectives,"prerequisites":result.prerequisites},"",true).sha256_text()
 	return result
 
 static func _administrative(title: String) -> bool:

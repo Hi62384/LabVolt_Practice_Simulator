@@ -2,7 +2,7 @@ extends Control
 ## Small bounded vector document renderer. Geometry is compiled once; animation
 ## changes only the visible path prefix. No network traffic is needed per frame.
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
-const INK=Color("ffe1a8")
+const INK=Color("192b39")
 var object_id:=""
 var paths: Array[PackedVector2Array]=[]
 var distances: Array[float]=[]

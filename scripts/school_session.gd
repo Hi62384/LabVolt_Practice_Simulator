@@ -589,11 +589,12 @@ func _ensure_classroom_whiteboards() -> bool:
 		if papers.values().any(func(item):return item.get("classroom_board","")==room_id):continue
 		var room: Dictionary=room_bridge.registry.get_room(room_id)
 		if room.is_empty():continue
-		var position: Vector3=room_bridge.point(room.center)+Vector3(0,2.28,-float(room.size[2])*.5+.30)
+		const Layout=preload("res://scripts/campus/academics/classroom_layout.gd")
+		var position:=Layout.whiteboard_position(room)
 		papers[next_id]={
 			"id":next_id,"owner":0,"owner_name":"","classroom_board":room_id,
 			"project":{"title":"Classroom whiteboard","questions":[],"guide_pages":[]},
-			"supply_id":"whiteboard","board_size":Vector2(5.4,1.62),"wall_normal":Vector3.BACK,
+			"supply_id":"whiteboard","board_size":Layout.CLASSROOM_BOARD_SIZE,"wall_normal":Vector3.BACK,
 			"held":false,"position":position,"lesson":false,"class_round":0,"page":0,
 			"answers":{},"strokes":{},"mark":{},"revision":0
 		}
@@ -1554,6 +1555,7 @@ func advance(delta: float) -> void:
 	if mode!="Class" or suspended or phase in ["travel","complete"]:return
 	const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 	if phase=="lesson" and LessonPlan.coverage_driven(activity,presentation):
+		if not activity.has("lecture_curriculum"):return
 		var previous_segment:=int(activity.get("lecture_segment",0))
 		if not LessonPlan.advance_coverage(activity,presentation):
 			if int(activity.get("lecture_segment",0))!=previous_segment:
@@ -2019,6 +2021,7 @@ func teaching_stage() -> Dictionary:
 	if presentation.get("current_only",false):return presentation.get("stages",[{}])[0] if not presentation.get("stages",[]).is_empty() else {}
 	const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 	if LessonPlan.coverage_driven(activity,presentation):
+		if not activity.has("lecture_curriculum"):return {}
 		return LessonPlan.current_stage(activity,presentation)
 	var stages: Array=presentation.get("stages",[])
 	if stages.is_empty():
