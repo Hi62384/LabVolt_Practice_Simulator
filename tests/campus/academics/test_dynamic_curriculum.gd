@@ -1,0 +1,145 @@
+extends SceneTree
+## Local structured-provider fixtures, not a live model quality evaluation.
+const Provider=preload("res://scripts/campus_course_provider.gd")
+const Sources=preload("res://scripts/campus/academics/curriculum_sources.gd")
+const Validator=preload("res://scripts/campus/academics/curriculum_validator.gd")
+const Plan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+const Profiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
+var failures: Array[String]=[]
+
+func _initialize() -> void:call_deferred("run")
+
+func check(condition: bool, message: String) -> void:
+	if not condition:failures.append(message);printerr(message)
+
+func run() -> void:
+	var provider:=Provider.new()
+	var tested:=0
+	var fact_total:=0
+	var source_variants:=0
+	var first_source: Dictionary={}
+	var begin:=Time.get_ticks_usec()
+	for course: Dictionary in provider.catalog():
+		var code:=str(course.id)
+		for week: Dictionary in provider.weeks(code,"lecture"):
+			var number:=int(week.week)
+			var lesson: Dictionary=provider.lesson(code,number,"lecture",420,2,147)
+			check(not lesson.has("error"),"Lesson failed %s:%d %s"%[code,number,lesson.get("error","")])
+			var source:=Sources.build(lesson,{"course_id":code,"week":number,"difficulty":2})
+			check(source.errors.is_empty(),"Source failed %s:%d %s"%[code,number,source.errors])
+			check(source.facts.any(func(fact):return fact.get("teaching_anchor",false)),"No actual first-principles support for "+code+str(number))
+			check(source.facts.all(func(fact):return not fact.concepts.is_empty()),"An educational requirement has no concept identity")
+			if code=="ELM253" and number==3:
+				check(source.facts.any(func(fact):return fact.id=="foundation:capacitor") and source.facts.any(func(fact):return fact.id=="foundation:inductor"),"Reactance was treated as established before it was introduced")
+			if code=="ELM253" and number==4:
+				check(not source.facts.any(func(fact):return fact.id=="foundation:capacitor"),"A later lecture unnecessarily reteaches required capacitor fundamentals")
+			var recipe:=Validator.local_recipe(source,7919+number)
+			var result:=Validator.validate(JSON.stringify(recipe),source)
+			check(result.get("ok",false),"Curriculum failed %s:%d %s (%d facts)"%[code,number,result.get("reason",""),source.facts.size()])
+			if not result.get("ok",false):continue
+			fact_total+=source.facts.size();tested+=1
+			if first_source.is_empty():first_source=source
+			var alternative:=Validator.local_recipe(source,104729+number)
+			check(Validator.validate(JSON.stringify(alternative),source).get("ok",false),"Alternative order was invalid "+code+str(number))
+			if JSON.stringify(alternative.segments)!=JSON.stringify(recipe.segments):source_variants+=1
+			var missing:=recipe.duplicate(true);missing.segments.pop_back()
+			check(not Validator.validate(JSON.stringify(missing),source).get("ok",false),"Omitted material accepted "+code+str(number))
+			var stale:=recipe.duplicate(true);stale.source_version="obsolete"
+			check(not Validator.validate(JSON.stringify(stale),source).get("ok",false),"Stale source accepted")
+			var invented:=recipe.duplicate(true);invented.segments[0].fact_ids[0]="fact:invented"
+			check(not Validator.validate(JSON.stringify(invented),source).get("ok",false),"Invented fact accepted")
+			var duplicate:=recipe.duplicate(true);duplicate.segments.append(duplicate.segments[0])
+			check(not Validator.validate(JSON.stringify(duplicate),source).get("ok",false),"Duplicated curriculum accepted")
+			var source_immutable:=JSON.stringify(source)
+			Validator.validate(JSON.stringify(recipe),source)
+			check(JSON.stringify(source)==source_immutable,"Validation mutated trusted requirements")
+			var presentation:=lesson.duplicate(true)
+			presentation.curriculum_source=source;presentation.dynamic_curriculum=true
+			check(Plan.apply_curriculum(presentation,JSON.stringify(recipe)),"Valid provider fixture could not be integrated")
+			check(Plan.coverage_driven({"kind":"lecture","ai_teaching":false},presentation),"Offline lecture still uses timed advancement")
+			if code=="ETY155" and number==1:test_coverage(presentation)
+	if not first_source.is_empty():test_dependencies(first_source);test_cache(first_source)
+	check(source_variants>tested/2,"Different seeds did not yield meaningfully different valid groupings")
+	test_selection()
+	print("DYNAMIC_CURRICULUM_METRICS ",JSON.stringify({"courses":provider.catalog().size(),"weeks":tested,"facts":fact_total,"different_structures":source_variants,"caller_ms":float(Time.get_ticks_usec()-begin)/1000.,"live_ai":false}))
+	if failures.is_empty():print("DYNAMIC_CURRICULUM PASS");quit(0)
+	else:print("DYNAMIC_CURRICULUM FAIL ",failures.size());quit(1)
+
+func test_coverage(presentation: Dictionary) -> void:
+	var state:={"kind":"lecture","lecture_segment":0,"_lecture_rng_seed":19}
+	var person:={"id":"mr_bro","traits":{"teaching_effort":.8}}
+	var empty:=Plan.completed_presentation(presentation,state)
+	check(empty.stages.is_empty() and not empty.coverage_complete,"Planned facts leaked into completed curriculum")
+	var forged:={"kind":"lecture","lecture_segment":0,"lecture_completed_segment":0}
+	check(not Plan.advance_coverage(forged,presentation) and not forged.has("lecture_completed_segment"),"A completion claim bypassed actual delivered knowledge")
+	var cancelled_tested:=false
+	for index in presentation.stages.size():
+		state.lecture_segment=index
+		var stage: Dictionary=presentation.stages[index].duplicate(true);stage.index=index
+		var actions:=0
+		while int(state.get("lecture_completed_segment",-1))!=index and actions<stage.steps.size()*10:
+			var action:=Plan.next_action(stage,state,person,"neutral")
+			var grounded:=Plan.grounded_delivery(stage,action,"Let's connect this to an everyday situation.")
+			action.delivery_validated=grounded.validated;action.covered_fact_ids=grounded.fact_ids
+			if not grounded.fact_ids.is_empty():
+				check(str(action.fact) in grounded.text,"The validated teaching line did not actually contain its fact")
+			if not cancelled_tested and not grounded.fact_ids.is_empty():
+				state.lecture_delivery_pending={"serial":1,"segment":index,"action":action}
+				check(not Plan.finish_delivery(state,1,true),"Cancelled teaching counted as delivered")
+				check(state.get("lecture_taught_facts",{}).is_empty(),"Cancelled fact was credited")
+				cancelled_tested=true
+			state.lecture_delivery_pending={"serial":actions+2,"segment":index,"action":action}
+			Plan.finish_delivery(state,actions+2,false)
+			actions+=1
+		check(int(state.get("lecture_completed_segment",-1))==index,"Question-only choices prevented curriculum completion")
+	var completed:=Plan.completed_presentation(presentation,state)
+	check(completed.coverage_complete,"Delivered required material was missing from assessment coverage")
+	check(completed.taught_fact_ids.size()==presentation.curriculum_source.facts.size(),"Coverage did not preserve every trusted fact exactly once")
+	var first: Dictionary=presentation.stages[0].duplicate(true);first.index=0
+	var action:=Plan.next_action(first,{"_lecture_rng_seed":42},person,"neutral")
+	action.type="explain"
+	var invalid:=Plan.grounded_delivery(first,action,"The new answer is 987654321 amperes.")
+	check(invalid.fallback and "987654321" not in invalid.text,"Unverified numerical content was credited")
+	var equation_board:={"text":"V = IR and I = V/R. V = 12 V and R = 1000 Ω.","formulas":"V = IR; I = V/R"}
+	var equation_action:={"type":"explain","fact":"V = IR","expected_fact_id":"fact:ohm"}
+	var wrong_equation:=Plan.grounded_delivery(equation_board,equation_action,"Use I = R/V for this resistor.")
+	check(wrong_equation.fallback and "I = R/V" not in wrong_equation.text,"An invented equation passed by reusing trusted quantities")
+	var correct_equation:=Plan.grounded_delivery(equation_board,equation_action,"Use V = IR for this resistor.")
+	check(not correct_equation.fallback,"An exact trusted formula was unnecessarily rejected")
+
+func test_dependencies(source: Dictionary) -> void:
+	var recipe:=Validator.local_recipe(source,34)
+	var broken:=recipe.duplicate(true)
+	broken.segments.reverse()
+	check(not Validator.validate(JSON.stringify(broken),source).get("ok",false),"Reversed prerequisite order was accepted")
+	var bad_depth:=recipe.duplicate(true);bad_depth.segments[0].educational_depth=[]
+	check(not Validator.validate(JSON.stringify(bad_depth),source).get("ok",false),"Weakened educational depth was accepted")
+	var off_topic:=recipe.duplicate(true);off_topic.segments[0].title="Bananas from Neptune"
+	check(not Validator.validate(JSON.stringify(off_topic),source).get("ok",false),"Unrelated generated topic accepted")
+
+func test_cache(source: Dictionary) -> void:
+	var cache=preload("res://scripts/campus/academics/curriculum_cache.gd")
+	var response:=JSON.stringify(Validator.local_recipe(source,1))
+	check(cache.remember(source,"fixture",response)==OK,"Validated curriculum cache could not persist to user data")
+	check(cache.lookup(source,"fixture",1).get("ok",false),"Persisted curriculum did not validate on reload")
+	var changed:=source.duplicate(true);changed.source_version="changed"
+	check(cache.lookup(changed,"fixture",1).is_empty(),"Outdated curriculum was reused after a source change")
+
+func test_selection() -> void:
+	var source:={"index":0,"title":"A resistor","text":"A resistor limits electric current.","steps":["A resistor limits electric current."],"participant_count":3,"has_board":true,"physical_demo_available":true}
+	var distributions:={}
+	var varied:={}
+	for id in ["mr_bro","stanley","dr_volts","brian","mr_stone","ms_bird_heart"]:
+		var counts:={};var sequences:={}
+		for seed_value in 200:
+			var state:={"_lecture_rng_seed":seed_value+1};var sequence: Array=[]
+			for round_id in 8:
+				var action:=Plan.next_action(source,state,{"id":id,"traits":{}},"neutral")
+				counts[action.type]=int(counts.get(action.type,0))+1;sequence.append(action.type)
+				Plan.complete_action(state,0,action)
+			sequences["|".join(sequence)]=true
+		check(sequences.size()>170,"Minisegment selection is repetitive for "+id)
+		distributions[id]=counts;varied[id]=sequences.size()
+	check(int(distributions.dr_volts.get("physical_demo",0))>int(distributions.stanley.get("physical_demo",0))*2,"Scientific and traditional teachers did not have distinct demonstration frequencies")
+	check(int(distributions.brian.get("directed_question",0))>int(distributions.ms_bird_heart.get("directed_question",0)),"Teacher questioning profiles are indistinguishable")
+	print("DYNAMIC_SELECTION_METRICS ",JSON.stringify({"draws":9600,"counts":distributions,"unique_sequences":varied}))

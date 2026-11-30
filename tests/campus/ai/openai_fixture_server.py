@@ -11,13 +11,18 @@ import time
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from lecture_curriculum_fixture import curriculum, prefetch_variants
+from lecture_fixture_content import authored_assessment, review_decisions, _term_question
+
 
 class Handler(BaseHTTPRequestHandler):
     # The fixture records only fake request bodies, never authorization headers.
     # Native transport tests inspect these to verify the real HTTP envelope.
     requests = []
     request_sequence = 0
+    request_limit = 256
     request_lock = threading.Lock()
+    lecture_failures = {"curriculum": 0, "assessment": 0}
     CHARACTER_USAGE = {"input_tokens": 101, "output_tokens": 37,
                        "input_tokens_details": {"cached_tokens": 64},
                        "output_tokens_details": {"reasoning_tokens": 8}}
@@ -30,7 +35,7 @@ class Handler(BaseHTTPRequestHandler):
             Handler.request_sequence += 1
             Handler.requests.append({"sequence": Handler.request_sequence, "path": self.path,
                                      "received_at_ms": time.monotonic_ns() // 1_000_000, "body": body})
-            del Handler.requests[:-256]
+            del Handler.requests[:-Handler.request_limit]
 
     def _text(self, text, status="completed", **metadata):
         result = {"status": status, **metadata, "output": [
@@ -312,6 +317,40 @@ class Handler(BaseHTTPRequestHandler):
             return self._text(answer, usage=self.CHARACTER_USAGE)
         if self.path == "/v1/responses" and body.get("store") is False:
             request_input = body.get("input")
+            if isinstance(request_input, str) and request_input.startswith("Author an ordered curriculum"):
+                if self.lecture_failures["curriculum"] > 0:
+                    self.lecture_failures["curriculum"] -= 1
+                    return self._text('{"version":3,"segments":[]}', usage=self.BACKGROUND_USAGE)
+                source = json.loads(request_input.split("Trusted source: ", 1)[1])
+                return self._text(json.dumps(curriculum(source, seed=17)), usage=self.BACKGROUND_USAGE)
+            if isinstance(request_input, str) and request_input.startswith("Author an actual, complete 20-minute lecture assessment"):
+                if self.lecture_failures["assessment"] > 0:
+                    self.lecture_failures["assessment"] -= 1
+                    return self._text('{"version":2,"questions":[]}', usage=self.BACKGROUND_USAGE)
+                context = json.loads(request_input.split("Completed curriculum: ", 1)[1])
+                return self._text(json.dumps(authored_assessment(context)), usage=self.BACKGROUND_USAGE)
+            if isinstance(request_input, str) and request_input.startswith("Review this assessment against only"):
+                items = json.loads(request_input.split(" Questions: ", 1)[1])
+                return self._text(json.dumps(review_decisions(items)), usage=self.BACKGROUND_USAGE)
+            if isinstance(request_input, str) and request_input.startswith("Prepare reusable grounded classroom content"):
+                return self._text(json.dumps(prefetch_variants(request_input)), usage=self.CHARACTER_USAGE)
+            if isinstance(request_input, str) and request_input.startswith("Author 8 short classroom practice questions"):
+                context = json.loads(request_input.split(" Curriculum: ", 1)[1])
+                questions = []
+                for i in range(len(context["sources"])):
+                    try:
+                        questions.append(_term_question(context, i, "choice", len(questions)))
+                    except ValueError:
+                        continue  # Formula-only sources are not cloze questions.
+                    if len(questions) == 8:
+                        break
+                return self._text(json.dumps({"version": 2, "questions": questions}), usage=self.BACKGROUND_USAGE)
+            if isinstance(request_input, str) and request_input.startswith("Review proposed classroom narration before it is spoken"):
+                items = json.loads(request_input.split(" Items: ", 1)[1])
+                return self._text(json.dumps(review_decisions(items)), usage=self.CHARACTER_USAGE)
+            if isinstance(request_input, str) and request_input.startswith("Review each classroom question solely"):
+                items = json.loads(request_input.split(" Items: ", 1)[1])
+                return self._text(json.dumps(review_decisions(items)), usage=self.BACKGROUND_USAGE)
             if isinstance(request_input, str) and request_input.startswith("Choose one answer."):
                 if (body.get("model") != "gpt-5.4-mini" or body.get("service_tier") != "default"
                         or body.get("max_output_tokens") != 512 or body.get("reasoning") != {"effort": "low"}):

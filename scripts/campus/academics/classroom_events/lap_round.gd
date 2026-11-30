@@ -21,16 +21,17 @@ func prepare_laps(id: String,ends_at: float,members: Array,low: Vector3,high: Ve
 	present=participants.duplicate()
 	return true
 
-func observe_position(identity: String,position: Vector3,now: float) -> void:
+func observe_position(identity: String,position: Vector3,now: float,radius: float=1.2) -> void:
 	if closed or now>=deadline or not present.has(identity) or declined.has(identity) or submissions.has(identity) or not position.is_finite():return
 	var passed:=int(checkpoints_passed.get(identity,0))
 	var target:=checkpoints[passed%checkpoints.size()]
-	if Vector2(position.x-target.x,position.z-target.z).length_squared()>1.44:return
+	if Vector2(position.x-target.x,position.z-target.z).length_squared()>clampf(radius,1.2,2.35)*clampf(radius,1.2,2.35):return
 	passed+=1
 	checkpoints_passed[identity]=passed
 	# The first checkpoint is the start line, rather than a completed lap.
 	if passed>=TARGET_LAPS*checkpoints.size()+1:
 		submissions[identity]={"correct":true,"explanation":"Completed all ten laps."}
+		submitted_at[identity]=now
 
 func snapshot(identity: String,now: float) -> Dictionary:
 	var data:=super.snapshot(identity,now)

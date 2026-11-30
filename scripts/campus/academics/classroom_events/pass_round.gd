@@ -3,9 +3,11 @@ extends "res://scripts/campus/academics/classroom_events/demonstration_round.gd"
 var step_index:=0
 var step_answers: Array=[]
 var turn_order: Array=[]
+var circuit_description:=""
 
 func prepare(host: bool,id: String,course: String,week: int,difficulty: int,seed_value: int,ends_at: float,identities: Array,recent_indices: Array=[]) -> bool:
  if not super.prepare(host,id,course,week,difficulty,seed_value,ends_at,identities,recent_indices):return false
+ circuit_description=str(public_question.prompt).get_slice("Predict",0).replace("Teacher demonstration:","Circuit:").strip_edges()
  turn_order=participants.keys();turn_order.sort()
  public_question={"prompt":"Pass the problem: use the source voltage and both resistor values to work toward the changed current. The host checks each step before passing it on.","options":[]}
  mode="pass"
@@ -29,7 +31,7 @@ func current_student() -> String:
 func snapshot(identity: String,now: float) -> Dictionary:
  var data: Dictionary=super.snapshot(identity,now)
  data.question=public_question.duplicate(true)
- data.question.prompt="%.0f V source · %.0f Ω initially · %.0f Ω after change.\n%s"%[float(private_assignment.demonstration.volts),float(private_assignment.demonstration.initial_ohms),float(private_assignment.demonstration.changed_ohms),step_prompt()]
+ data.question.prompt=circuit_description+"\n"+step_prompt()
  data.pass_step=step_index
  data.pass_total=3
  data.pass_turn=not identity.is_empty() and identity==current_student()

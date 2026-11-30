@@ -21,15 +21,17 @@ func set_question(prompt: String) -> void:
 func task(identity: String) -> String:
  if mode!="group" or not members.has(identity):return ""
  if members.size()==1:return "Solve the question and add a short explanation before submitting."
+ if task_kind=="peer_tutoring":return "Post your first idea, read a teammate's note, then explain one step with Help teammate before you submit."
+ if task_kind=="entrepreneur":return "Post a design decision your calculation supports. Explain a teammate's proposal before submitting your team's result."
  var group:=str(groups.get(identity,""))
  if task_kind=="circuit":return "Calculate the circuit result together and note your method." if group in ["A","C"] else "Check the circuit assumptions and units; note any correction."
  if task_kind=="math":return "Solve the mathematical question together and note your method." if group in ["A","C"] else "Verify the result with another method or a counterexample."
  return "Work out a team answer and note your reasoning." if group in ["A","C"] else "Check the reasoning and note a challenge or improvement."
 
-func begin(kind: String,identities: Array) -> bool:
+func begin(kind: String,identities: Array,paired: bool=false) -> bool:
  if kind not in ["board","group"] or identities.is_empty() or identities.size()>32 or not mode.is_empty():return false
  var ordered:=identities.duplicate();ordered.sort()
- group_labels.assign(["A"] if kind=="board" or ordered.size()==1 else (["A","B","C","D"] if ordered.size()>=7 else ["A","B"]))
+ group_labels.assign(["A"] if kind=="board" or ordered.size()<(4 if paired else 2) else (["A","B","C","D"] if ordered.size()>=(8 if paired else 7) else ["A","B"]))
  for i in ordered.size():
   var identity: Variant=ordered[i]
   if not identity is String or identity.is_empty() or members.has(identity):members.clear();return false

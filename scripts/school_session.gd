@@ -38,6 +38,8 @@ const GradePolicy = preload("res://scripts/campus/academics/grade_policy.gd")
 const PendingAssessment = preload("res://scripts/campus/academics/pending_assessment.gd")
 const ExplanationGrading = preload("res://scripts/campus/academics/explanation_grading.gd")
 const AssessmentPlan = preload("res://scripts/campus/academics/ai_assessment_plan.gd")
+const LectureRuntime = preload("res://scripts/campus/academics/lecture_runtime.gd")
+const LecturePlan = preload("res://scripts/campus/academics/class_lesson_plan.gd")
 const CourseProgression = preload("res://scripts/campus/academics/course_progression_adapter.gd")
 const RecordMetadata=preload("res://scripts/campus/academics/record_metadata.gd")
 const Attendance = preload("res://scripts/campus/academics/attendance_ledger.gd")
@@ -191,8 +193,8 @@ func _identify(peer: int,token: String) -> void:
 			return
 	identities[peer]=token
 	var visible_records: Dictionary=archive.get(token,{}).duplicate(true)
-	for record: Variant in visible_records.values():
-		if record is Dictionary:record.erase("submitted_work")
+	for key in visible_records:
+		if visible_records[key] is Dictionary:visible_records[key]=_public_grade_record(visible_records[key])
 	if peer==1:_identity_accepted(token,visible_records)
 	elif game.session.online:_identity_accepted.rpc_id(peer,token,visible_records)
 	_restore_submitted_papers(peer,token)
@@ -219,6 +221,7 @@ func _identify(peer: int,token: String) -> void:
 				if not restored_paper:_give(peer,project,false,true)
 		elif phase in ["travel","lesson"]:
 			class_students[token]={"done":false,"replay":_is_replay(token, project)}
+			activity.erase("lecture_assessment_prepared")
 			class_start.arrive(token,Time.get_ticks_usec())
 			if phase=="lesson":_record_attendance(peer)
 			_individual_project(token)
@@ -1099,7 +1102,7 @@ func _mark(paper: Dictionary,expired: bool,zero_reason: String="") -> void:
 	if zero_reason.is_empty() and (not expired or not paper.answers.is_empty()):_remember_human_assessment(paper)
 	var owner := int(paper.owner)
 	if owner==1:_receive_grade(record)
-	elif game.session.online and game.session.roster.has(owner):_receive_grade.rpc_id(owner,record)
+	elif game.session.online and game.session.roster.has(owner):_receive_grade.rpc_id(owner,_public_grade_record(record))
 	_finish_class_paper(paper)
 	_notice(owner,"Marked: %.1f%%. Your sheet has been returned."%result.score)
 
@@ -1265,7 +1268,7 @@ func _complete_explanation_grade(entry: Dictionary,judgments: Dictionary) -> boo
 	for peer in identities:
 		if identities[peer]!=entry.profile:continue
 		if int(peer)==1:_receive_grade(record)
-		elif game.session.online and game.session.roster.has(peer):_receive_grade.rpc_id(int(peer),record)
+		elif game.session.online and game.session.roster.has(peer):_receive_grade.rpc_id(int(peer),_public_grade_record(record))
 		_notice(int(peer),"Marked: %.1f%%. Your sheet has been returned."%result.score)
 	broadcast()
 	return true
@@ -1447,25 +1450,55 @@ func compile_ai_assessment(original: Dictionary, plan: Dictionary, salt: String)
 	return generated
 
 func _prepare_formal_ai_assessments() -> bool:
+	if activity.get("lecture_assessment_prepared",false):return true
 	if formal_assessment_plan.get("id","")!=assessment_id:formal_assessment_plan={"id":assessment_id}
+	formal_assessment_plan.allow_offline=not bool(activity.get("ai_teaching",false))
 	var expected_id:=assessment_id
 	var plan:=AssessmentPlan.plan(game.host_openai,formal_assessment_plan,project,teaching_stage(),
-		func():return assessment_id==expected_id and phase=="lesson",presentation)
+		func():return assessment_id==expected_id and phase=="lesson",LecturePlan.completed_presentation(presentation,activity) if LecturePlan.coverage_driven(activity,presentation) else presentation)
+	activity.preparation_failed=bool(formal_assessment_plan.get("failed",false))
 	var status: String=formal_assessment_plan.get("status","")
 	if str(activity.get("assessment_status",""))!=status:
 		activity.assessment_status=status
 		if plan.is_empty():broadcast()
 	if plan.is_empty():return false
 	var generated:=compile_ai_assessment(project,plan,expected_id)
+	if generated.is_empty():
+		activity.assessment_status="The assessment did not pass validation. The host can retry preparation."
+		activity.preparation_failed=true
+		return false
 	var prepared := {}
 	if not generated.is_empty() and str(activity.get("course_id","")) in ["MTH147","MTH255"]:
 		for token in class_students:
 			var individual:=compile_ai_assessment(_individual_project(token),plan,token)
-			if not individual.is_empty():prepared[token]=individual
+			if individual.is_empty():
+				activity.assessment_status="A student assessment did not pass validation. The host can retry preparation."
+				activity.preparation_failed=true
+				return false
+			prepared[token]=individual
 	for token in prepared:class_students[token].project=prepared[token]
-	if not generated.is_empty():project=generated
+	project=generated
+	activity.lecture_assessment_prepared=true
 	activity.erase("assessment_status")
 	return true
+
+func _formal_paper_exists(identity: String) -> bool:
+	return papers.values().any(func(paper):return str(paper.get("identity",""))==identity and str(paper.get("assessment_id",""))==assessment_id and not paper.get("lesson",true))
+
+func _distribute_formal_assessment() -> bool:
+	var participants: Array=[]
+	for peer in identities:
+		var token:=str(identities[peer])
+		if class_students.has(token) and not class_students[token].get("done",false) and game.session.roster.has(peer):
+			participants.append({"identity":token,"peer":int(peer)})
+	var issue:=func(peer: int,token: String) -> int:
+		for paper: Dictionary in papers.values():
+			if str(paper.get("identity",""))==token and str(paper.get("assessment_id",""))==assessment_id and not paper.get("lesson",true):return int(paper.id)
+		return _give(peer,project,false,true)
+	var ready:=LectureRuntime.distribute(activity,participants,issue,func(id: int):return papers.has(id),_academic_now())
+	if not ready:broadcast()
+	else:activity.erase("assessment_status")
+	return ready
 
 func advance(delta: float) -> void:
 	if mode!="Class" or suspended or phase in ["travel","complete"]:return
@@ -1490,12 +1523,13 @@ func advance(delta: float) -> void:
 	if phase=="break":
 		_new_round()
 	elif phase=="lesson":
-		if activity.get("ai_teaching",false) and not _prepare_formal_ai_assessments():return
+		if (activity.get("ai_teaching",false) or LecturePlan.coverage_driven(activity,presentation)) and not _prepare_formal_ai_assessments():return
+		if LecturePlan.coverage_driven(activity,presentation) and not _distribute_formal_assessment():return
 		phase="assignment"
 		remaining=assessment_seconds
 		assessment_deadline=_academic_now()+remaining
 		for peer in identities:
-			if class_students.has(identities[peer]):_give(peer,project,false,true)
+			if class_students.has(identities[peer]) and not _formal_paper_exists(str(identities[peer])):_give(peer,project,false,true)
 	elif phase=="assignment":
 		for token in class_students:
 			if class_students[token].done:continue
@@ -1567,14 +1601,17 @@ func _public_presentation() -> Dictionary:
 		return presentation.duplicate(true)
 	# Never transmit future worked solutions or the host's private practice key.
 	var safe := {"title":presentation.get("title",""),"course_id":activity.get("course_id",""),"duration_seconds":teaching_seconds,"current_only":true,"stages":[]}
-	if phase=="lesson":safe.stages=[teaching_stage().duplicate(true)]
+	if phase=="lesson":
+		var stage:=teaching_stage().duplicate(true)
+		if stage.has("board_note"):stage.board_note=preload("res://scripts/campus/academics/lesson_board_state.gd").project_note(stage.board_note,Time.get_unix_time_from_system())
+		safe.stages=[stage]
 	return safe
 func _public_project(assignment: Dictionary,marked: bool=false) -> Dictionary:
 	var cache_key := ""
 	if str(assignment.get("course_id","")).begins_with("MTH"):
 		var ids: Array=[]
 		for question in assignment.get("questions",[]):ids.append(str(question.get("id","")))
-		cache_key=JSON.stringify([assignment.get("course_id"),assignment.get("version",0),assignment.get("seed",""),ids,assignment.get("lesson_stages",[]).size(),marked])
+		cache_key=JSON.stringify([assignment.get("course_id"),assignment.get("version",0),assignment.get("seed",""),assignment.get("questions",[]),assignment.get("lesson_stages",[]).size(),marked]).sha256_text()
 		if public_math_projects.has(cache_key):return public_math_projects[cache_key].duplicate(true)
 	var copy := assignment.duplicate(true)
 	if not copy.has("questions"):copy.questions=[]
@@ -1585,6 +1622,23 @@ func _public_project(assignment: Dictionary,marked: bool=false) -> Dictionary:
 		if public_math_projects.size()>=128:public_math_projects.erase(public_math_projects.keys()[0])
 		public_math_projects[cache_key]=copy.duplicate(true)
 	return copy
+func _assessment_closed(id: String) -> bool:
+	if id==assessment_id and formal_active():return false
+	var rooms: Node=game.get("lecture_classes") if is_instance_valid(game) else null
+	if is_instance_valid(rooms):
+		for value: Dictionary in rooms.classes.values():
+			if str(value.get("id",""))==id:return false
+	return true
+
+func _public_grade_record(record: Dictionary) -> Dictionary:
+	var safe:=record.duplicate(true)
+	safe.erase("submitted_work")
+	var written: Dictionary=safe.get("written_result",{})
+	var authored=preload("res://scripts/campus/academics/authored_assessment.gd")
+	if str(written.get("engine",""))==authored.ENGINE:
+		safe.written_result=authored.public_feedback(written,_assessment_closed(str(record.get("assessment_id",""))))
+	return safe
+
 func _public_state(recipient: int) -> Dictionary:
 	var visible_papers := {}
 	for id in papers:
@@ -1599,6 +1653,8 @@ func _public_state(recipient: int) -> Dictionary:
 			paper.mark={};paper.erase("procedure");paper.erase("annotation_history")
 		paper=paper.duplicate(true)
 		paper.project=_public_project(source.project,(not source.mark.is_empty() or source.lesson) and source.owner==recipient)
+		if str(source.project.get("engine",""))==preload("res://scripts/campus/academics/authored_assessment.gd").ENGINE:
+			paper.mark=preload("res://scripts/campus/academics/authored_assessment.gd").public_feedback(paper.get("mark",{}),_assessment_closed(str(source.get("assessment_id",""))))
 		if source.owner != recipient:
 			paper.erase("replay")
 		if source.owner == recipient and _official(source):
@@ -1607,7 +1663,7 @@ func _public_state(recipient: int) -> Dictionary:
 		paper.erase("edit_history")
 		paper.erase("board_last_writer");paper.erase("board_limit_reported")
 		visible_papers[id]=paper
-	return {"papers":visible_papers,"floor_leads":floor_leads,"worn_gear":worn_gear,"mode":mode,"phase":phase,"remaining":remaining,"round":round_id,"teacher_position":teacher_position,"teacher_yaw":teacher_yaw,"project":_public_project(project),"activity":activity,"presentation":_public_presentation(),"assessment_id":assessment_id,"deadline":assessment_deadline,"suspended":suspended,"allocation":{}}
+	return {"papers":visible_papers,"floor_leads":floor_leads,"worn_gear":worn_gear,"mode":mode,"phase":phase,"remaining":remaining,"round":round_id,"teacher_position":teacher_position,"teacher_yaw":teacher_yaw,"project":_public_project(project),"activity":LectureRuntime.public_activity(activity),"presentation":_public_presentation(),"assessment_id":assessment_id,"deadline":assessment_deadline,"suspended":suspended,"allocation":{}}
 func broadcast() -> void:
 	if not multiplayer.is_server():return
 	updated.emit()
@@ -1628,6 +1684,8 @@ func _snapshot(data: Dictionary) -> void:
 	project=data.project
 	activity=data.get("activity",{})
 	presentation=data.get("presentation",{})
+	for stage: Dictionary in presentation.get("stages",[]):
+		if stage.has("board_note"):stage.board_note=preload("res://scripts/campus/academics/lesson_board_state.gd").receive_note(stage.board_note,Time.get_unix_time_from_system())
 	assessment_id=data.get("assessment_id","")
 	assessment_deadline=float(data.get("deadline",0))
 	suspended=bool(data.get("suspended",false))
@@ -1643,7 +1701,7 @@ func _lesson_reward(paper: Dictionary) -> void:
 	if not archive.has(token):archive[token]={}
 	archive[token][key]=record;_save("user://teacher_records.json",archive)
 	if int(paper.owner)==1:_receive_grade(record)
-	elif game.session.online and game.session.roster.has(paper.owner):_receive_grade.rpc_id(paper.owner,record)
+	elif game.session.online and game.session.roster.has(paper.owner):_receive_grade.rpc_id(paper.owner,_public_grade_record(record))
 func _apply_reward(record: Dictionary) -> void:
 	if not is_instance_valid(game.electronics) or record.profile!=local_identity:return
 	var difficulty := int(record.get("difficulty",0));var lesson := bool(record.get("lesson",false))
@@ -1686,10 +1744,14 @@ func classroom_event_activity(room: String) -> Dictionary:
 		var student: Dictionary=class_students.get(identity,{})
 		if not student.is_empty() and not student.get("done",false):
 			participants[identity]={"peer":peer,"done":false}
-	var event_activity:={"id":assessment_id,"phase":phase,"course":activity.course_id,"teacher":activity.get("teacher",""),
+	# This adapter is persistent: event preparation, use history, and stale-result
+	# guards must address the same host-owned object on every tick.
+	var event_activity: Dictionary=activity.get_or_add("_classroom_event_context",{})
+	event_activity.merge({"id":assessment_id,"phase":phase,"room":room,"course":activity.course_id,"teacher":activity.get("teacher",""),
 		"kind":activity.kind,"week":activity.week,"difficulty":activity.difficulty,"students":participants,
-		"deadline":game.lecture_classes._now()+600.,"ai_teaching":true,"teaching":presentation,
-		"lecture_segment":activity.get("lecture_segment",0),"lecture_board_note":activity.get("lecture_board_note",{})}
+		"deadline":game.lecture_classes._now()+600.,"ai_teaching":activity.get("ai_teaching",false),"teaching":presentation,
+		"lecture_segment":activity.get("lecture_segment",0),"lecture_taught_facts":activity.get_or_add("lecture_taught_facts",{}),
+		"lecture_board_note":activity.get("lecture_board_note",{}),"lecture_completed_segment":activity.get("lecture_completed_segment",-1)},true)
 	if "formal_class" in game.lecture_classes and str(game.lecture_classes.formal_class.get("id",""))==assessment_id:
 		event_activity.classmates=game.lecture_classes.formal_class.get("classmates",{})
 	return event_activity
@@ -1816,14 +1878,14 @@ func start_activity(config: Dictionary) -> Dictionary:
 	project.assessment_id=assessment_id
 	activity={"mode":selected,"course_id":course,"kind":kind,"week":week,"difficulty":level,"room":room,"creative":bool(config.get("creative",false)),"teaching_seconds":teaching_seconds,"assessment_seconds":assessment_seconds}
 	activity._lecture_rng_seed=assessment_id.hash()
-	if config.get("ai_teaching",false) and selected=="Course" and is_instance_valid(game.faculty):
-		activity.ai_teaching=true
+	if selected=="Course" and is_instance_valid(game.faculty):
+		activity.ai_teaching=bool(config.get("ai_teaching",false))
 		activity.teacher=game.faculty.pick_lecture(course)
 	presentation=course_bridge.lesson_for_assignment(assignment,teaching_seconds)
-	if selected=="Course" and not config.has("teaching_seconds"):
+	if selected=="Course" and (ordinary_lecture or not config.has("teaching_seconds")):
 		const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 		const Teachers=preload("res://scripts/campus/academics/teacher_dialogue.gd")
-		presentation=LessonPlan.build(presentation,Teachers.personalities().get(activity.get("teacher",""),{}),assessment_id.hash(),bool(activity.get("ai_teaching",false)) and kind=="lecture")
+		presentation=LessonPlan.build(presentation,Teachers.personalities().get(activity.get("teacher",""),{}),assessment_id.hash(),ordinary_lecture)
 		teaching_seconds=float(presentation.get("duration_seconds",teaching_seconds))
 		activity.teaching_seconds=teaching_seconds
 	teacher_position=room_bridge.point(room.get("teacher_position",Vector3.ZERO))
@@ -1882,10 +1944,12 @@ func begin_lesson() -> bool:
 	return false
 
 func class_progress_label() -> String:
-	if phase=="lesson" and activity.get("ai_teaching",false) and activity.get("kind","")=="lecture":
+	if phase=="lesson" and LecturePlan.coverage_driven(activity,presentation):
 		if activity.get("lecture_break",false):return "Short lecture break"
 		var preparing:=str(activity.get("assessment_status",""))
 		if not preparing.is_empty():return preparing
+		var preparation:=str(activity.get("ai_status",""))
+		if not preparation.is_empty():return preparation
 		var stage:=teaching_stage()
 		if stage.is_empty():return "Preparing the lecture…"
 		if stage.get("awaiting_answer",false):return "Teacher is waiting for an answer"
@@ -1951,6 +2015,8 @@ static func page_count(paper: Dictionary) -> int:
 	if paper.get("project",{}).get("course_id", "") in ["MTH147", "MTH255"]:
 		var lessons: int=paper.project.get("lesson_stages",[]).size() if paper.get("lesson",false) else 0
 		return paper.project.get("questions",[]).size()+(lessons+1 if lessons>0 else 2)
+	if paper.get("project",{}).get("engine","")==preload("res://scripts/campus/academics/authored_assessment.gd").ENGINE:
+		return paper.project.get("questions",[]).size()+3
 	if paper.get("guide",false):return maxi(1,int(paper.get("project",{}).get("guide_pages",[]).size()))
 	return 4+paper.get("project",{}).get("practice_instruction_pages",[]).size()
 
@@ -2026,7 +2092,7 @@ func _fail_departing(token: String, peer: int) -> void:
 	class_students[token].done=true
 	class_students[token].erase("saved")
 	if peer==1:_receive_grade(record)
-	elif game.session.online and game.session.roster.has(peer):_receive_grade.rpc_id(peer,record)
+	elif game.session.online and game.session.roster.has(peer):_receive_grade.rpc_id(peer,_public_grade_record(record))
 
 func checkpoint() -> void:
 	# Class sessions are not resumable. Official marks are stored separately.

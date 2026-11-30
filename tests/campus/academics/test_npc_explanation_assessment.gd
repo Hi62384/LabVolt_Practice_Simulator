@@ -34,6 +34,20 @@ func _initialize() -> void:
 	var second:={"profile":{"id":"npc-b","knowledge":.5}}
 	students._assessment_step(activity,second,12.)
 	assert(not second.get("submitted",false) and students.outcomes==1)
+	# Mathematics NPCs submit by stable question ID. Their explanations must
+	# reach the same private rubric and partial-credit combiner as human work.
+	var math:=project.duplicate(true)
+	math.engine="lecture.authored.v2";math.course_id="MTH147"
+	math.questions[0].id="lecture.q0";math.questions[0].kind="choice"
+	math.questions[1].id="lecture.q1";math.questions[1].kind="explanation"
+	var math_activity:={"id":"class-math","course":"MTH147","week":3,"classmate_assessment":math}
+	var math_member:={"profile":{"id":"npc-math","knowledge":.5}}
+	students._assessment_step(math_activity,math_member,13.)
+	assert(math_member.get("submitted",false) and students.outcomes==2)
+	var math_score: float=students.records.get_value("npc-math","MTH147.last_score",-1.)
+	assert(math_score>=0. and math_score<=100.)
+	students._assessment_step(math_activity,math_member,14.)
+	assert(students.outcomes==2)
 	students.free()
 	game.school.free()
 	game.faculty.free()

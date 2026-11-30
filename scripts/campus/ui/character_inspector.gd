@@ -219,9 +219,10 @@ func _build() -> void:
 	var actions_row := HBoxContainer.new()
 	actions_row.add_theme_constant_override("separation", 5)
 	actions.add_child(actions_row)
-	for option in [["Talk", "chat"], ["Ask for help", "help"], ["I'm ready", "ready"], ["Explain another way", "clarify"], ["Inspect circuit", "inspect_circuit"], ["Evaluate LED", "evaluate_led"], ["Hand over phone", "hand_phone"], ["Reclaim phone", "reclaim_phone"], ["Goodbye", "bye"]]:
+	for option in [["Talk", "chat"], ["Ask for help", "help"], ["I'm ready", "ready"], ["Explain another way", "clarify"], ["Retry preparation", "retry_preparation"], ["Inspect circuit", "inspect_circuit"], ["Evaluate LED", "evaluate_led"], ["Hand over phone", "hand_phone"], ["Reclaim phone", "reclaim_phone"], ["Goodbye", "bye"]]:
 		var button := Button.new()
 		button.text = option[0]
+		if option[1] == "retry_preparation": button.visible = false
 		button.add_theme_font_size_override("font_size", 13)
 		button.pressed.connect(func(): action_requested.emit(str(option[1])))
 		actions_row.add_child(button)

@@ -10,7 +10,7 @@ func snapshot(identity: String,now: float) -> Dictionary:
  var data: Dictionary=super.snapshot(identity,now)
  var elapsed:=now-started_at
  var clues: Array[String]=[]
- if elapsed>=10.0:clues.append("Clue 1: for one resistor, use I = V / R.")
+ if elapsed>=10.0:clues.append("Clue 1: find the equivalent resistance of the stated topology, then use I = V / R.")
  if elapsed>=20.0:clues.append("Clue 2: convert amperes to milliamperes before comparing choices.")
  data.clues=clues
  return data

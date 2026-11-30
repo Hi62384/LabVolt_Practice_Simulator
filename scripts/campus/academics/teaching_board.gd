@@ -8,6 +8,8 @@ const Diagram = preload("res://scripts/math_ui/diagram_view.gd")
 const Table = preload("res://scripts/math_ui/table_editor.gd")
 const Netlist = preload("res://scripts/campus/courses/course_diagram.gd")
 const MotionCanvas=preload("res://scripts/procedural_animation/canvas.gd")
+const BoardInk=preload("res://scripts/campus/academics/board_ink.gd")
+const BoardState=preload("res://scripts/campus/academics/lesson_board_state.gd")
 const W := 1600
 const H := 700
 const BOARD_SIZE := Vector2(5.55,2.43)
@@ -33,6 +35,13 @@ var note_key := ""
 var note_signature := ""
 var note_erasing := false
 var note_tween: Tween
+var board_objects: Dictionary={}
+var document_note: Dictionary={}
+var document_target: Control
+var slide_key:=""
+var slide_started:=0.
+var slide_generation:=0
+var slide_nodes: Array[Node]=[]
 signal diagram_action_requested(action: String, data: Dictionary)
 
 func _ready() -> void:
@@ -93,6 +102,7 @@ func set_room_active(value: bool) -> void:
 		signature = ""
 		note_key=""
 		note_signature=""
+		slide_key="";slide_generation+=1
 		if is_instance_valid(note_tween):note_tween.kill()
 		written_note.text=""
 		equation_clip.hide()
@@ -100,6 +110,8 @@ func set_room_active(value: bool) -> void:
 		for line in extra_lines:line.clear_points()
 		extra_traces.clear()
 		trace_points.clear()
+		for object in board_objects.values():object.queue_free()
+		board_objects.clear();document_note.clear();document_target=null
 		if is_instance_valid(animation_canvas):animation_canvas.hide()
 
 func show_public_content(content: Dictionary) -> void:
@@ -136,8 +148,12 @@ func show_board_note(note: Dictionary) -> void:
 	note_erasing=bool(note.get("erasing",false))
 	if is_instance_valid(note_tween):note_tween.kill()
 	var paused:=note.has("paused_at")
-	var now:=float(note.paused_at) if paused else Time.get_unix_time_from_system()
-	var remaining:=clampf(float(note.get("finish_at",0.))-now,0.,float(note.get("duration",0.)))
+	var remaining:=BoardState.remaining(note,Time.get_unix_time_from_system())
+	if note.get("object_version",0)==1:
+		_show_document(note,remaining,paused)
+		return
+	for object in board_objects.values():object.queue_free()
+	board_objects.clear();document_note.clear();document_target=null
 	if key.is_empty():
 		note_tween=create_tween()
 		note_tween.tween_method(_set_note_ratio,written_note.visible_ratio,0.,.45)
@@ -181,6 +197,7 @@ static func trace_local_position(offset: Vector2) -> Vector3:
 
 func stroke_target() -> Vector3:
 	if not active:return Vector3.INF
+	if is_instance_valid(document_target):return to_global(trace_local_position(document_target.marker_pixel()-TRACE_ORIGIN)+Vector3(0,0,.035 if document_target.pen_lifted else 0.))
 	if equation_clip.visible:
 		var edge:=equation_clip.position+Vector2(equation_clip.size.x,equation_clip.size.y*.5)*equation_clip.scale
 		return to_global(trace_local_position(edge-TRACE_ORIGIN))
@@ -190,9 +207,73 @@ func stroke_target() -> Vector3:
 	if drawn_note.get_point_count()==0:return Vector3.INF
 	return to_global(trace_local_position(drawn_note.get_point_position(drawn_note.get_point_count()-1)))
 
+func initial_stroke_target(note: Dictionary) -> Vector3:
+	var id:=str(note.get("active_id",""))
+	var erased:=bool(note.get("erasing",false)) or note.has("replaced_id")
+	if note.has("replaced_id"):id=str(note.replaced_id)
+	elif erased and not note.get("target_ids",[]).is_empty():id=str(note.target_ids[0])
+	for item in note.get("objects",[]):
+		if str(item.get("id",""))!=id:continue
+		var ink:=BoardInk.new();ink.configure(item);ink.set_reveal(1. if erased else 0.)
+		var pixel:=ink.marker_pixel();ink.free()
+		return to_global(trace_local_position(pixel-TRACE_ORIGIN))
+	return Vector3.INF
+
 func stroke_gesture() -> String:
+	if not document_note.is_empty():
+		if not active or not is_instance_valid(document_target) or not is_instance_valid(note_tween) or not note_tween.is_running():return ""
+		return "erase_board" if note_erasing else "write_board"
 	if not active or note_key.is_empty() or (trace_points.is_empty() and written_note.visible) or not is_instance_valid(note_tween) or not note_tween.is_running():return ""
 	return "erase_board" if note_erasing else "write_board"
+
+func _show_document(note: Dictionary,remaining: float,paused: bool) -> void:
+	document_note=note.duplicate(true)
+	written_note.text="";written_note.hide();equation_clip.hide();drawn_note.clear_points()
+	for line in extra_lines:line.clear_points()
+	var present:={}
+	for item in note.get("objects",[]):
+		if not item is Dictionary or present.size()>=5:continue
+		var id:=str(item.get("id",""))
+		if id.is_empty():continue
+		present[id]=true
+		if not board_objects.has(id):
+			var ink:=BoardInk.new()
+			viewport.add_child(ink)
+			ink.configure(item)
+			board_objects[id]=ink
+	for id in board_objects.keys():
+		if not present.has(id):board_objects[id].queue_free();board_objects.erase(id)
+	var progress:=1.-remaining/maxf(float(note.get("duration",1.)),.01)
+	_set_document_progress(progress)
+	if remaining>0. and not paused:
+		note_tween=create_tween()
+		note_tween.tween_method(_set_document_progress,progress,1.,remaining)
+
+func _set_document_progress(value: float) -> void:
+	var duration:=maxf(.01,float(document_note.get("duration",1.)))
+	var elapsed:=value*duration
+	var active_id:=str(document_note.get("active_id",""))
+	var targets: Array=document_note.get("target_ids",[])
+	var erase_seconds:=float(document_note.get("erase_seconds",0.))
+	var replaced:=str(document_note.get("replaced_id",""))
+	document_target=null
+	for id in board_objects:
+		var ink: Control=board_objects[id]
+		var ratio:=1.
+		if bool(document_note.get("erasing",false)) and id in targets:
+			var index:=targets.find(id)
+			var local_progress:=clampf(value*targets.size()-index,0.,1.)
+			ratio=1.-local_progress
+			if local_progress>0. and (local_progress<1. or value>=1.):document_target=ink
+		elif id==replaced:
+			ratio=1.-clampf(elapsed/maxf(erase_seconds,.01),0.,1.)
+			if elapsed<erase_seconds:document_target=ink
+		elif id==active_id:
+			ratio=clampf((elapsed-erase_seconds)/maxf(duration-erase_seconds,.01),0.,1.)
+			if elapsed>=erase_seconds:document_target=ink
+		ink.set_reveal(ratio)
+	note_erasing=bool(document_note.get("erasing",false)) or elapsed<erase_seconds
+	if active:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func _set_note_ratio(ratio: float) -> void:
 	written_note.visible_ratio=ratio
@@ -238,6 +319,15 @@ func _reveal_path(line: Line2D,points: PackedVector2Array,ratio: float) -> void:
 
 func _lesson(stage: Dictionary) -> void:
 	_label("%d / %d  ·  %s"%[int(stage.get("index",0))+1,maxi(1,int(stage.get("count",1))),_limited(str(stage.get("title","Lesson")),100)],46 if event_mode else 54,column,Color("ffd198"))
+	var showing_slide: bool=not str(stage.get("focus_slide","")).is_empty() or not stage.get("presentation_slide",{}).is_empty()
+	if not showing_slide:slide_key="";slide_generation+=1
+	for object in board_objects.values():object.visible=not showing_slide
+	if stage.get("presentation_slide") is Dictionary and not stage.presentation_slide.is_empty() and not event_mode:
+		_static_slide(stage.presentation_slide)
+		return
+	# Physical writing owns the board region below the header. Static slides are
+	# optional displays; keeping old dense stage paragraphs here would overlap ink.
+	if (not document_note.is_empty() or not stage.get("required_fact_ids",[]).is_empty()) and not showing_slide and not event_mode:return
 	var history: Variant=stage.get("board_history",[])
 	if event_mode and history is Array and not history.is_empty():
 		var trail:=VBoxContainer.new();trail.add_theme_constant_override("separation",4);column.add_child(trail)
@@ -311,6 +401,57 @@ func _lesson(stage: Dictionary) -> void:
 		for item in steps.slice(0,2 if not event_mode else 4):
 			if item is Dictionary:_label("• "+_limited(str(item.get("text","")),85 if not event_mode else 260),40 if not event_mode else 25,words)
 			elif item is String:_label("• "+_limited(item,85 if not event_mode else 260),40 if not event_mode else 25,words)
+
+func _static_slide(slide: Dictionary) -> void:
+	for node in slide_nodes:
+		if is_instance_valid(node) and node.get_parent()==column:column.remove_child(node);node.queue_free()
+	slide_nodes.clear()
+	var key:=str(slide.get("id",JSON.stringify(slide).sha256_text()))
+	if key!=slide_key:slide_key=key;slide_started=Time.get_ticks_msec()/1000.
+	slide_generation+=1
+	var generation:=slide_generation
+	var elapsed:=maxf(0.,Time.get_ticks_msec()/1000.-slide_started)
+	var pages: Array=slide.get("pages",[str(slide.get("text",""))])
+	if pages.is_empty():return
+	var page_index:=0
+	for index in pages.size()-1:
+		var page_time:=maxf(3.,float(str(pages[index]).length())/24.)
+		if elapsed<page_time:break
+		elapsed-=page_time;page_index+=1
+	var row:=HBoxContainer.new()
+	row.add_theme_constant_override("separation",34);row.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	column.add_child(row)
+	slide_nodes.append(row)
+	var text:=VBoxContainer.new();text.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	text.size_flags_stretch_ratio=1.;text.add_theme_constant_override("separation",16);row.add_child(text)
+	var template:=str(slide.get("template","concept_intro"))
+	var headings:={"concept_intro":"Key idea","diagram_explanation":"Read the diagram","comparison":"Compare the conditions","formula_definitions":"Formula and quantities","worked_example":"Worked example","graph_interpretation":"Read the axes and trend","practical_application":"Apply the method","misconception":"Check the assumption"}
+	_label(str(headings.get(template,"Key idea")),28,text,Color("ffc69d") if template=="misconception" else Color("8dddeb"))
+	var page:=str(pages[page_index])
+	if template=="comparison" and " while " in page:
+		var columns:=HBoxContainer.new();columns.add_theme_constant_override("separation",24);text.add_child(columns)
+		for part in [page.get_slice(" while ",0),page.substr(page.find(" while ")+7)]:
+			var side:=VBoxContainer.new();side.size_flags_horizontal=Control.SIZE_EXPAND_FILL;columns.add_child(side);_label(part,38,side)
+	elif template=="worked_example":
+		for step in page.split(". ",false):_label(step,36,text,Color("ffe1a8"))
+	else:_label(page,38 if slide.get("layout","")=="split" else 44,text)
+	var notation: Variant=slide.get("math",{})
+	if notation is String:
+		var parsed:=Math.parse(notation)
+		notation=parsed.get("ast",{}) if parsed.get("ok",false) else {}
+	if notation is Dictionary and not notation.is_empty():
+		var expression:=ExpressionView.new();text.add_child(expression);expression.set_expression(notation,40)
+	var visual: Variant=slide.get("diagram",{})
+	if visual is Dictionary and not visual.is_empty():
+		var drawing:=VBoxContainer.new();drawing.size_flags_horizontal=Control.SIZE_EXPAND_FILL;drawing.size_flags_stretch_ratio=1.
+		row.add_child(drawing);_visual(drawing,visual)
+	if pages.size()>1:
+		slide_nodes.append(_label("%d / %d"%[page_index+1,pages.size()],25,column,Color("b9cbd5")))
+		if page_index<pages.size()-1:
+			var delay:=maxf(.1,maxf(3.,float(page.length())/24.)-elapsed)
+			get_tree().create_timer(delay).timeout.connect(func():
+				if active and slide_generation==generation and slide_key==key:
+					_static_slide(slide);viewport.render_target_update_mode=SubViewport.UPDATE_ONCE)
 
 func show_animation(key: String,state: Dictionary) -> void:
 	if not active or not is_instance_valid(animation_canvas):return

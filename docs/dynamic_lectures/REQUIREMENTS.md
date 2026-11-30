@@ -30,3 +30,27 @@ This is a working audit. A row is not verified merely because code exists.
 - Native C# build: passed with zero warnings and errors.
 - Live provider credentials: not assumed available; local fixtures are not live OpenAI evidence.
 - Original source files and unrelated changes are preserved. Development uses a dedicated branch with verified remote checkpoints.
+
+## Implementation checkpoint (work in progress)
+
+The current development branch contains the new source-backed topic generator,
+prerequisite validator, actual authored assessment engine, independent C#
+numerical validation, persistent content caches, permanent teacher profiles,
+event registry and executors, structured board documents, and shared lifecycle
+readiness/distribution rules. This checkpoint is **not final acceptance**.
+
+Current evidence includes all 50 lecture weeks across five courses passing
+source coverage and grouping validation; 9,600 seeded teaching choices;
+authored numerical, rubric, privacy, persistence and retry tests; and both
+required menu Play routes through the actual local Worker relay. Both the
+headless menu test and native pointer-input/render test passed without startup
+script errors. Native rendering uses Linux llvmpipe software rendering; the
+repository's three Windows-only CEF extension diagnostics are explicitly
+recorded by the test runner.
+
+The complete two-peer formal and room-started classroom runs are in progress.
+Rendered physical marker reach, classroom paper readability, broad regression
+checks and the final section-by-section acceptance audit are still being
+completed. Model-content fixtures and mocked semantic review are never treated
+as evidence of live OpenAI quality. No real OpenAI credentials were supplied to
+these isolated test profiles.

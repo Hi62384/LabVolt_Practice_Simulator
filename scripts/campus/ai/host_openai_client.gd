@@ -258,6 +258,17 @@ func respond_class_plan(prompt: String,timeout: float) -> Dictionary:
 		return {"ok":false,"error":"Class plan context is too large."}
 	return await _request_text(prompt,model,clampi(max_output_tokens,800,1600),reasoning_effort,true,{},timeout)
 
+func respond_lecture_content(prompt: String,timeout: float=45.0,output_limit: int=7000,purpose: String="curriculum",guard: Callable=Callable()) -> Dictionary:
+	# Complete curriculum/assessment JSON needs a different budget from a
+	# one-line plan. This is teaching work, below active student conversations
+	# and above optional population generation in the shared request queue.
+	if prompt.strip_edges().is_empty() or prompt.length()>64000:
+		return {"ok":false,"error":"Lecture content exceeds the bounded context limit."}
+	if purpose not in ["curriculum","assessment","assessment_review","teaching_content","practice_questions","teaching_prefetch","teaching_review","prefetch_review","event_questions","event_review"]:
+		return {"ok":false,"error":"Unsupported lecture request purpose."}
+	var draft:={"origin":"background" if purpose in ["teaching_prefetch","prefetch_review","event_questions","event_review"] else "teaching","subsystem":"lectures","request_purpose":purpose,"_valid":guard}
+	return await _request_text(prompt,model,clampi(output_limit,800,10000),reasoning_effort,true,draft,clampf(timeout,5.0,90.0))
+
 func plan_visual(prompt: String) -> Dictionary:
 	if prompt.strip_edges().is_empty() or prompt.length()>MAX_INPUT_CHARS:
 		return {"ok":false,"error":"Visual plan context is too large."}

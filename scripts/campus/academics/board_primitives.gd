@@ -1,0 +1,222 @@
+extends RefCounted
+## Developer-authored vector strokes. Generated once per board object, not per frame.
+## Coordinates are local to a 660 x 150 pixel reachable board region.
+const MAX_TEXT := 90
+const GLYPHS := {
+	"A":"062046|1434","B":"00063046433303|0330403000",
+	"C":"4030100006063646","D":"000603063646403000","E":"40000646|0333",
+	"F":"400006|0333","G":"40301000060636464323","H":"0006|4046|0343",
+	"I":"0040|2026|0646","J":"00404046361606","K":"0006|400346",
+	"L":"000646","M":"060022400046","N":"06004640","O":"1030000646364010",
+	"P":"06003040433303","Q":"1030000646364010|2446","R":"06003040433303|2346",
+	"S":"4030100003234346461606","T":"0040|2026","U":"0006364640",
+	"V":"002640","W":"0006234640","X":"0046|4006","Y":"002340|2326",
+	"Z":"00400646","0":"1030000646364010|0541","1":"012026|1646",
+	"2":"0010304042030646","3":"0030404323|2343463606","4":"000343|4046",
+	"5":"4000033343463606","6":"40301000063646433303","7":"004016",
+	"8":"1030404323030010|03434636060603","9":"4340301000033343|40463606",
+	"+":"0323 43|2026","-":"0343","=":"0242|0444","/":"0640","*":"0343|0026|2046",
+	".":"2526",",":"252706",":":"2122|2526",";":"2122|252706","?":"001030404223|2526",
+	"!":"2024|2526","(":"4021032646",
+	")":"0021432606","[":"40000646",
+	"]":"00404606","%":"0046|0010201000|3444544434","^":"032043","_":"0646",
+	"<":"400346",">":"004306","|":"2026","'":"2022","\"":"1012|3032",
+	"Ω":"0646161503304043453646","μ":"0306354340|0308","π":"0040|1016|3036",
+	"θ":"1030000646364010|0343","Δ":"20064620","°":"1012212010"
+}
+
+static func text_paths(value: String) -> Array[PackedVector2Array]:
+	var paths: Array[PackedVector2Array] = []
+	var lines: Array[String] = []
+	var current := ""
+	for word in value.left(MAX_TEXT).replace("\n"," ").split(" ",false):
+		if current.length()+word.length()>30 and not current.is_empty():lines.append(current);current=""
+		current += (" " if not current.is_empty() else "")+word
+	if not current.is_empty():lines.append(current)
+	var line_count := mini(3,lines.size())
+	for row in line_count:
+		var line := lines[row].left(30)
+		if row==2 and lines.size()>3:line=line.left(27)+"..."
+		var origin := Vector2(-float(line.length())*10.6,-float(line_count)*22.+float(row)*44.)
+		for index in line.length():
+			var character := line[index]
+			if character==" ":continue
+			var definition := str(GLYPHS.get(character,GLYPHS.get(character.to_upper(),"001040460600|0323")))
+			for part in definition.split("|",false):
+				var points := PackedVector2Array()
+				var coordinates := part.replace(" ","")
+				for pair in range(0,coordinates.length()-1,2):
+					points.append(origin+Vector2(index*21.2+int(coordinates[pair])*4.4,int(coordinates[pair+1])*5.4))
+				if points.size()>1:paths.append(points)
+	return paths
+
+static func for_action(action: Dictionary) -> Dictionary:
+	var fact: Variant = action.get("fact","")
+	var value := str(fact.get("text","") if fact is Dictionary else fact).strip_edges().left(MAX_TEXT)
+	var paths: Array[PackedVector2Array] = []
+	var trace: Variant = action.get("trace",PackedVector2Array())
+	if trace is PackedVector2Array and trace.size()>=2:
+		paths.append(trace)
+		for extra in action.get("extra_traces",[]):
+			if extra is PackedVector2Array and extra.size()>=2 and paths.size()<256:paths.append(extra)
+		return {"text":"","paths":paths,"kind":"drawing"}
+	if action.has("symbol"):
+		paths = symbol(str(action.symbol))
+		if not paths.is_empty():return {"text":value,"paths":paths,"kind":"drawing"}
+	# Equations retain the mathematical renderer, including fractions and powers.
+	if "=" in value or "^" in value or "/" in value:return {"text":value,"paths":paths,"kind":"equation"}
+	return {"text":value,"paths":text_paths(value),"kind":"text"}
+
+static func symbol(kind: String) -> Array[PackedVector2Array]:
+	var result: Array[PackedVector2Array] = []
+	match kind.to_lower():
+		"r","resistor":
+			var points := PackedVector2Array([Vector2(-145,0),Vector2(-90,0)])
+			for i in 8:points.append(Vector2(-77+i*22,22 if i%2==0 else -22))
+			points.append(Vector2(90,0));points.append(Vector2(145,0));result.append(points)
+		"c","capacitor":
+			result.assign([PackedVector2Array([Vector2(-145,0),Vector2(-13,0)]),PackedVector2Array([Vector2(-13,-45),Vector2(-13,45)]),PackedVector2Array([Vector2(13,-45),Vector2(13,45)]),PackedVector2Array([Vector2(13,0),Vector2(145,0)])])
+		"l","inductor":
+			result.append(PackedVector2Array([Vector2(-145,0),Vector2(-80,0)]))
+			for coil in 4:
+				var arc := PackedVector2Array()
+				for i in 13:arc.append(Vector2(-60+coil*40,0)+Vector2.from_angle(PI+PI*float(i)/12.)*20.)
+				result.append(arc)
+			result.append(PackedVector2Array([Vector2(80,0),Vector2(145,0)]))
+		"ground":
+			result.assign([PackedVector2Array([Vector2(0,-55),Vector2(0,0)]),PackedVector2Array([Vector2(-45,0),Vector2(45,0)]),PackedVector2Array([Vector2(-30,14),Vector2(30,14)]),PackedVector2Array([Vector2(-15,28),Vector2(15,28)])])
+		"source","voltage","v","current","i":
+			result.append(PackedVector2Array([Vector2(-145,0),Vector2(-42,0)]))
+			var circle := PackedVector2Array()
+			for i in 33:circle.append(Vector2.from_angle(TAU*float(i)/32.)*42.)
+			result.append(circle)
+			result.append(PackedVector2Array([Vector2(42,0),Vector2(145,0)]))
+			if kind.to_lower() in ["current","i"]:
+				result.append(PackedVector2Array([Vector2(-18,0),Vector2(18,0),Vector2(7,-9)]))
+				result.append(PackedVector2Array([Vector2(18,0),Vector2(7,9)]))
+			else:
+				result.append(PackedVector2Array([Vector2(-10,-17),Vector2(10,-17)]))
+				result.append(PackedVector2Array([Vector2(0,-27),Vector2(0,-7)]))
+				result.append(PackedVector2Array([Vector2(-10,17),Vector2(10,17)]))
+		"diode":
+			result.assign([PackedVector2Array([Vector2(-145,0),Vector2(-35,0)]),PackedVector2Array([Vector2(-35,-35),Vector2(35,0),Vector2(-35,35),Vector2(-35,-35)]),PackedVector2Array([Vector2(35,-35),Vector2(35,35)]),PackedVector2Array([Vector2(35,0),Vector2(145,0)])])
+		"switch":
+			result.assign([PackedVector2Array([Vector2(-145,0),Vector2(-40,0),Vector2(35,-40)]),PackedVector2Array([Vector2(40,0),Vector2(145,0)])])
+		"arrow":
+			result.assign([PackedVector2Array([Vector2(-145,0),Vector2(145,0),Vector2(115,-20)]),PackedVector2Array([Vector2(145,0),Vector2(115,20)])])
+	return result
+
+## Coordinates are generated from the supplied diagram, never from its label.
+## Unsupported large diagrams keep the ordinary presentation renderer instead.
+static func diagram_paths(diagram: Dictionary) -> Array[PackedVector2Array]:
+	var result: Array[PackedVector2Array]=[]
+	match str(diagram.get("kind",diagram.get("type",""))):
+		"triangle":
+			var source: Dictionary=diagram.get("descriptor",diagram)
+			var vertices: Array=source.get("vertices",[])
+			if vertices.size()!=3:return result
+			var points:=PackedVector2Array()
+			for vertex in vertices:
+				if not vertex is Dictionary or not vertex.has("x") or not vertex.has("y"):return []
+				var point:=Vector2(float(vertex.x),float(vertex.y))
+				if not point.is_finite():return []
+				points.append(point)
+			if absf((points[1]-points[0]).cross(points[2]-points[0]))<.00001:return result
+			var mapped:=_fit(points,Vector2(500,100),true)
+			var outline:=mapped.duplicate();outline.append(mapped[0]);result.append(outline)
+			for index in 3:_label_paths(result,str(vertices[index].get("label",["A","B","C"][index])).left(3),mapped[index]+Vector2(0,-14),.6)
+		"netlist":
+			var parts: Array=diagram.get("parts",[])
+			if parts.is_empty() or parts.size()>4:return result
+			# Node-labelled strips are explicit electrical connectivity, matching
+			# the trusted course renderer; a netlist is not guessed as a series loop.
+			for index in parts.size():
+				var part: Dictionary=parts[index]
+				var paths:=symbol(str(part.get("kind","")))
+				if paths.is_empty() or not part.has("a") or not part.has("b"):return []
+				var y:=-float(parts.size()-1)*18.+float(index)*36.
+				_label_paths(result,str(part.get("id",""))+"  "+str(part.a),Vector2(-210,y),.65)
+				for path in paths:result.append(_transform(path,Vector2(.5,.3),Vector2(0,y)))
+				var label:=str(part.b)
+				if part.has("value"):label+="  "+preload("res://scripts/campus/courses/course_diagram.gd").display_value(part)
+				_label_paths(result,label.left(22),Vector2(210,y),.65)
+		"circuit":
+			var components: Array=diagram.get("components",[])
+			var topology:=str(diagram.get("topology",""))
+			if components.is_empty() or components.size()>3 or topology not in ["series","parallel","series_parallel"]:return result
+			if topology=="series_parallel" and components.size()!=3:return result
+			result.append(_circle(Vector2(-270,0),21.))
+			result.append(PackedVector2Array([Vector2(-270,-21),Vector2(-270,-54)]))
+			result.append(PackedVector2Array([Vector2(-270,21),Vector2(-270,54),Vector2(270,54)]))
+			if topology=="series":
+				var previous:=Vector2(-270,-54)
+				for index in components.size():
+					var center:=Vector2(-140.+float(index)*360./maxi(1,components.size()-1),-54.)
+					result.append(PackedVector2Array([previous,center-Vector2(32,0)]))
+					result.append(_box(center,Vector2(64,24)))
+					_label_paths(result,str(components[index].get("id","Z")),center+Vector2(0,32),.7)
+					previous=center+Vector2(32,0)
+				result.append(PackedVector2Array([previous,Vector2(270,-54),Vector2(270,54)]))
+			else:
+				var left:=-270.
+				var first:=0
+				if topology=="series_parallel":
+					result.append(PackedVector2Array([Vector2(-270,-54),Vector2(-182,-54)]))
+					result.append(_box(Vector2(-150,-54),Vector2(64,24)))
+					_label_paths(result,str(components[0].get("id","Z1")),Vector2(-150,-20),.7)
+					left=-118.;first=1
+				result.append(PackedVector2Array([Vector2(left,-54),Vector2(270,-54)]))
+				for index in range(first,components.size()):
+					var x:=-30.+float(index-first)*240./maxi(1,components.size()-first-1)
+					result.append(PackedVector2Array([Vector2(x,-54),Vector2(x,-18)]))
+					result.append(_box(Vector2(x,0),Vector2(40,36)))
+					result.append(PackedVector2Array([Vector2(x,18),Vector2(x,54)]))
+					_label_paths(result,str(components[index].get("id","Z")),Vector2(x+48,0),.65)
+		"graph":
+			var curves: Array=diagram.get("curves",[])
+			if curves.is_empty() and diagram.get("points") is Array:curves=[{"points":diagram.points}]
+			var domain: Array=diagram.get("domain",[-5,5]);var bounds: Array=diagram.get("range",[-5,5])
+			if domain.size()!=2 or bounds.size()!=2 or float(domain[1])<=float(domain[0]) or float(bounds[1])<=float(bounds[0]):return result
+			var axis_x:=lerpf(-300.,300.,clampf(-float(domain[0])/(float(domain[1])-float(domain[0])),0.,1.))
+			var axis_y:=lerpf(60.,-60.,clampf(-float(bounds[0])/(float(bounds[1])-float(bounds[0])),0.,1.))
+			result.append(PackedVector2Array([Vector2(-300,axis_y),Vector2(300,axis_y)]))
+			result.append(PackedVector2Array([Vector2(axis_x,60),Vector2(axis_x,-60)]))
+			for curve in curves.slice(0,3):
+				if not curve is Dictionary or not curve.get("points") is Array:continue
+				var line:=PackedVector2Array()
+				for sample in curve.points.slice(0,120):
+					if not sample is Dictionary or not sample.has("x") or not sample.has("y"):return []
+					var point:=Vector2(float(sample.x),float(sample.y))
+					if not point.is_finite():return []
+					if point.x<float(domain[0]) or point.x>float(domain[1]) or point.y<float(bounds[0]) or point.y>float(bounds[1]):return []
+					line.append(Vector2(lerpf(-300.,300.,clampf((point.x-float(domain[0]))/(float(domain[1])-float(domain[0])),0.,1.)),lerpf(60.,-60.,clampf((point.y-float(bounds[0]))/(float(bounds[1])-float(bounds[0])),0.,1.))))
+				if line.size()>=2:result.append(line)
+			if result.size()==2:return []
+			_label_paths(result,str(domain[0]),Vector2(-290,80),.5)
+			_label_paths(result,str(domain[1]),Vector2(290,80),.5)
+			_label_paths(result,str(bounds[1]),Vector2(axis_x+20,-65),.5)
+			_label_paths(result,str(diagram.get("x_label","x")).left(12),Vector2(230,axis_y-17),.5)
+	return result if result.size()<=256 else []
+
+static func _transform(path: PackedVector2Array,scale_value: Vector2,offset: Vector2) -> PackedVector2Array:
+	var result:=PackedVector2Array()
+	for point in path:result.append(point*scale_value+offset)
+	return result
+
+static func _label_paths(result: Array[PackedVector2Array],label: String,point: Vector2,scale_value: float) -> void:
+	for path in text_paths(label.left(17)):result.append(_transform(path,Vector2.ONE*scale_value,point))
+
+static func _circle(center: Vector2,radius: float) -> PackedVector2Array:
+	var result:=PackedVector2Array()
+	for index in 25:result.append(center+Vector2.from_angle(TAU*float(index)/24.)*radius)
+	return result
+
+static func _box(center: Vector2,extent: Vector2) -> PackedVector2Array:
+	var half:=extent*.5
+	return PackedVector2Array([center-half,center+Vector2(half.x,-half.y),center+half,center+Vector2(-half.x,half.y),center-half])
+
+static func _fit(points: PackedVector2Array,extent: Vector2,flip_y: bool=false) -> PackedVector2Array:
+	var low:=points[0];var high:=points[0]
+	for point in points:low=low.min(point);high=high.max(point)
+	var scale_value:=minf(extent.x/maxf(.001,high.x-low.x),extent.y/maxf(.001,high.y-low.y))
+	return _transform(points,Vector2(scale_value,-scale_value if flip_y else scale_value),-(high+low)*.5*Vector2(scale_value,-scale_value if flip_y else scale_value))

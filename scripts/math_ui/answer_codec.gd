@@ -2,7 +2,7 @@ extends RefCounted
 ## Optional envelope boundary for the host paper adapter. Does not authorize a peer.
 const Notation = preload("res://scripts/math_ui/math_notation.gd")
 const MAX_BYTES = 65536
-const STATE_KEYS = ["version","question_id","answer","inputs","page","drawing","view","reference_section","complex_form","angle_unit","classification"]
+const STATE_KEYS = ["version","question_id","answer","inputs","page","drawing","view","reference_section","complex_form","angle_unit","classification","empty_set"]
 
 static func encode(state: Dictionary) -> Dictionary:
 	if not Notation.json_safe(state):return {"ok":false,"error":"Invalid mathematics state."}

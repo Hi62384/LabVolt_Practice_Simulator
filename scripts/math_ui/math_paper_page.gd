@@ -65,6 +65,8 @@ func _ready() -> void:
 			_text("%.1f%%"%float(mark.get("score",0)),32)
 			for feedback in mark.get("feedback",[]):
 				_text(str(feedback.get("prompt","Question"))+" · "+str(feedback.get("reason",feedback.get("explanation",""))))
+				if not str(feedback.get("explanation","")).is_empty() and feedback.get("explanation")!=feedback.get("reason"):_text(str(feedback.explanation))
+				if feedback.has("fraction"):_text("Credit: %d%%"%roundi(float(feedback.fraction)*100.))
 				if feedback.has("earned"):_text("Marks: %s / %s"%[feedback.earned,feedback.get("total","?")])
 				if feedback.has("expected"):_solution(feedback.expected)
 				for step in feedback.get("steps",[]):
@@ -99,6 +101,7 @@ func _seed_answer(widget: Control, answer_value: Variant) -> void:
 		for key in answer_value:
 			if widget.fields.has(key):widget.fields[key].set_value(answer_value[key])
 	elif widget.fields.has("answer"):widget.fields.answer.set_value(answer_value)
+	elif widget.fields.has("_text"):widget.fields._text.text=str(answer_value).left(2000)
 
 func sync_math_inputs(states: Dictionary, pending: Dictionary) -> void:
 	if not is_instance_valid(workspace) or pending.has(answer_key):return

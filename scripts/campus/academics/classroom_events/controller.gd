@@ -5,6 +5,9 @@ const CandidateView=preload("res://scripts/campus/academics/classroom_events/vie
 const Projector=preload("res://scripts/campus/academics/classroom_events/projector.gd")
 const Dialogue=preload("res://scripts/campus/academics/teacher_dialogue.gd")
 const Selector=preload("res://scripts/campus/academics/classroom_events/event_selector.gd")
+const TeachingProfiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
+const EventRegistry=preload("res://scripts/campus/academics/classroom_events/event_registry.gd")
+const Characters=preload("res://scripts/campus/academics/class_character_profile.gd")
 const MAX_ACTIVITIES:=3
 const WRAP_SECONDS:=25.0
 const CORE_RESERVE_SECONDS:=75.0
@@ -144,9 +147,10 @@ func step(now: float) -> void:
     continue
    var class_id:=str(activity.get("id",""))
    if class_id.is_empty():continue
+   service.prefetch_content(activity,now)
    if not attempted.has(class_id):attempted[class_id]={"count":0,"tries":0,"next":float(activity.get("deadline",0))-game.lecture_classes.lesson_duration(activity)*.5,"recent":[],"recent_modes":[],"last_step":now,"teaching_seconds":0.0,"event_seconds":0.0,"interruption_seconds":0.0,"offtopic_seconds":0.0}
    var schedule: Dictionary=attempted[class_id]
-   if activity.get("ai_teaching",false):
+   if activity.get("ai_teaching",false) or preload("res://scripts/campus/academics/class_lesson_plan.gd").coverage_driven(activity,activity.get("teaching",{})):
     _step_adaptive_activity(room,activity,schedule,now)
     continue
    # Requests may create a partial schedule before the first timed step.
@@ -273,37 +277,36 @@ func teaching_boundary(room: String,activity: Dictionary,now: float) -> bool:
  if service.rooms.has(room):return true
  var schedule: Dictionary=attempted.get_or_add(str(activity.id),{"count":0,"recent":[],"recent_modes":[]})
  if float(schedule.get("break_until",0.))>now:return true
- if int(schedule.count)>=MAX_ACTIVITIES:return false
  var stage: Dictionary=game.lecture_classes._stage(activity)
  var index:=int(stage.get("index",0))
  if index>=int(stage.get("count",1))-1 or int(schedule.get("last_boundary",-1))==index:return false
  schedule.last_boundary=index
+ schedule.segments_since_event=int(schedule.get("segments_since_event",0))+1
  var count:=_present_count(room,activity)
  if count==0:return false
  var teacher:=str(activity.get("teacher",""))
  var profile: Dictionary=Dialogue.personalities().get(teacher,{})
- var specialty:=preload("res://scripts/campus/academics/class_lesson_plan.gd").teacher_activity(teacher)
+ var character:=Characters.teacher(teacher)
  var rng:=RandomNumberGenerator.new()
  rng.seed=hash([activity.id,index,teacher])
- if rng.randf()>=float(specialty.get("chance",.32)):return false
+ if rng.randf()>=TeachingProfiles.event_probability(character,int(schedule.segments_since_event)):return false
  var recent: Array=schedule.recent_modes
- var preferred:=str(specialty.get("mode",""))
- if preferred=="break" and not schedule.has("break_until"):
-  schedule.break_until=now+20.
-  schedule.count=int(schedule.count)+1
-  game.faculty.present_class_intention(room,teacher,"Announce a brief optional twenty-second class break. Say when teaching resumes.")
-  return true
- var modes:=Selector.rank(activity,profile,count,recent,rng.randi(),now,is_instance_valid(projector.board))
- if preferred=="laps" and preferred not in recent:
-  modes.push_front(preferred)
- if preferred in modes and preferred not in recent and rng.randf()<.65:
-  modes.erase(preferred)
-  modes.push_front(preferred)
- for mode in modes.slice(0,3):
+ var counts: Dictionary=schedule.get_or_add("event_counts",{})
+ var modes:=Selector.rank(activity,profile,count,recent,rng.randi(),now,is_instance_valid(projector) and is_instance_valid(projector.board),counts)
+ for mode in modes:
+  if mode=="break":
+   schedule.break_until=now+float(EventRegistry.get_event(mode).seconds)
+   schedule.count=int(schedule.count)+1;schedule.segments_since_event=0
+   counts[mode]=int(counts.get(mode,0))+1
+   recent.append(mode)
+   if recent.size()>3:recent.pop_front()
+   game.faculty.present_class_intention(room,teacher,"Announce a brief optional twenty-second class break. Say when teaching resumes.")
+   return true
   if not service.start(room,now,schedule.recent,mode,{},true,str(stage.get("title",""))):continue
   schedule.count=int(schedule.count)+1
+  counts[mode]=int(counts.get(mode,0))+1;schedule.segments_since_event=0
   recent.append(mode)
-  if recent.size()>2:recent.pop_front()
+  if recent.size()>3:recent.pop_front()
   var question: int=service.rooms[room].round.question_index
   if question>=0:
    schedule.recent.append(question)
@@ -313,6 +316,17 @@ func teaching_boundary(room: String,activity: Dictionary,now: float) -> bool:
 
 func teaching_break_remaining(class_id: String,now: float) -> float:
  return maxf(0.,float(attempted.get(class_id,{}).get("break_until",0.))-now)
+
+func start_minisegment_demo(room: String,activity: Dictionary,board: Dictionary,action: Dictionary,now: float) -> bool:
+ if not enabled or not multiplayer.is_server() or not is_instance_valid(service) or action.get("type","")!="physical_demo":return false
+ if str(service.activity_in_room(room).get("id",""))!=str(activity.get("id","")) or board.get("class_id",activity.get("id",""))!=activity.get("id",""):return false
+ if not service.demonstration_supported(activity,true):return false
+ # This is one teaching method inside the current segment, not a boundary
+ # event: the caller owns its coverage and interruption checkpoint.
+ return service.start(room,now,[],"demonstration",{},false,str(board.get("title","")),true)
+
+func supported_minisegment_demo(activity: Dictionary,_board: Dictionary) -> bool:
+ return enabled and is_instance_valid(service) and service.demonstration_supported(activity,true)
 
 func _step_adaptive_activity(room: String,activity: Dictionary,schedule: Dictionary,now: float) -> void:
  if activity.get("ai_waiting",false) or service.rooms.has(room) or _present_count(room,activity)==0:return

@@ -1,5 +1,10 @@
 extends RefCounted
-## Re-times the trusted curriculum without altering its content or adding answers.
+## Shared host curriculum and one-action-at-a-time teaching director.
+const CurriculumSources=preload("res://scripts/campus/academics/curriculum_sources.gd")
+const CurriculumValidator=preload("res://scripts/campus/academics/curriculum_validator.gd")
+const CurriculumCache=preload("res://scripts/campus/academics/curriculum_cache.gd")
+const TeachingProfiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
+const BoardPrimitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const MIN_SEGMENT:=22.0
 const MAX_SEGMENT:=90.0
 const TEACHER_ACTIVITIES:={
@@ -31,13 +36,20 @@ const ACTION_PROMPTS:={
 	"static_slide":"Refer to the focused slide. Explain how its equation or illustration supports the highlighted fact.",
 	"check":"Ask one short understanding question and explain the reasoning without answering it for the class.",
 	"prediction":"Explain the relevant principle using the supplied material, then ask students to predict the effect of one concrete change. Leave the outcome open for their response. Use a hypothetical change if the material has no measured example.",
-	"teacher_example":"Use an example from your teaching specialty and state how it applies to this fact."
+	"teacher_example":"Use an example from your teaching specialty and state how it applies to this fact.",
+	"directed_question":"Ask the locally selected student one clear question about the current fact. Leave room for their answer; do not answer it for them.",
+	"erase_board":"Briefly explain which completed board material you are clearing to make space. Do not introduce or claim to teach a new fact.",
+	"physical_demo":"Describe the supported demonstration, invite a prediction, and relate its actual observed result to the supplied fact. Do not invent equipment actions or measurements."
 }
 
 static func build(presentation: Dictionary, personality: Dictionary, variation: int, dynamic := false) -> Dictionary:
 	var original: Array=presentation.get("stages",[])
 	var result:=presentation.duplicate(true)
 	if original.is_empty():return result
+	if dynamic:
+		prepare_curriculum(result)
+		apply_local_curriculum(result,variation)
+		return result
 	var seed_value:=posmod(variation,1619)
 	var talk:=clampf(float(personality.get("talkativeness",.5)),0.,1.)
 	var teaching:=clampf(float(personality.get("teaching",.5)),0.,1.)
@@ -93,100 +105,105 @@ static func _append(stages: Array[Dictionary],stage: Dictionary,key: String,curs
 	return cursor+duration
 
 static func coverage_driven(activity: Dictionary, presentation: Dictionary) -> bool:
-	return bool(activity.get("ai_teaching",false)) and activity.get("kind","")=="lecture" and not presentation.get("stages",[]).is_empty()
+	return activity.get("kind","")=="lecture" and not presentation.get("stages",[]).is_empty() and (presentation.get("dynamic_curriculum",false) or activity.get("ai_teaching",false))
+
+static func prepare_curriculum(presentation: Dictionary, activity: Dictionary={}) -> Dictionary:
+	var source: Dictionary=presentation.get("curriculum_source",{})
+	var course:=str(activity.get("course_id",activity.get("course",presentation.get("course_id",presentation.get("course","")))))
+	if source.is_empty() or int(source.get("version",-1))!=CurriculumSources.VERSION or (not course.is_empty() and source.get("course","")!=course):
+		# Keep the original trusted source available when the activity supplies
+		# missing course metadata after an initial UI preview was built.
+		var trusted: Dictionary=presentation.get("_trusted_presentation",presentation).duplicate(true)
+		trusted.erase("_trusted_presentation");trusted.erase("curriculum_source")
+		presentation._trusted_presentation=trusted
+		source=CurriculumSources.build(trusted,activity)
+		presentation.curriculum_source=source
+	presentation.dynamic_curriculum=true
+	return source
 
 static func curriculum_prompt(activity: Dictionary, presentation: Dictionary, preferences: Dictionary) -> String:
-	var material: Array[Dictionary]=[]
-	for stage: Dictionary in presentation.stages:
-		material.append({"objective":stage.get("title",""),"role":stage.get("class_objective",""),
-			"trusted_text":stage.get("text",stage.get("caption","")),"formulas":stage.get("formulas",[]),
-			"ordered_facts":stage.get("steps",[])})
-	var context:={"course":activity.get("course_id",activity.get("course","")),"week":activity.get("week",0),
-		"difficulty":activity.get("difficulty",0),"objectives":presentation.get("objectives",[]),
-		"teacher":preferences,"specialty":teacher_activity(str(activity.get("teacher",""))).get("lens",""),"trusted_stages":material}
-	if not str(context.course).begins_with("MTH"):
-		context.quiz_statements=preload("res://scripts/campus/academics/ai_assessment_plan.gd").curriculum_evidence(presentation)
-	return """Plan the learning segments for this lecture. Trust the supplied facts and their prerequisite order.
-For every trusted stage, decide at which facts a self-contained teaching segment should end.
-Return only {"segment_ends":[[2,4],[1]]}, one row per trusted stage in order. Each row contains strictly
-increasing one-based end positions and must end at the number of ordered facts, or 1 if there are no
-ordered facts. Use no more than four segments per stage. End segments at meaningful changes of concept,
-such as moving from a definition into application. Keep short explanations and understanding checks intact.
-If the teacher's specialty clearly fits one of the lesson concepts, include "supplement_after" in the
-same object, with the zero-based index of that trusted concept stage. This adds a short illustrative
-application after that concept without changing the required material. Omit it otherwise.
-When quiz_statements are supplied, optionally include up to six distinct quiz drafts as
-"quizzes":[{"source":0,"prompt":"Which unit measures resistance?","blank":"exact phrase","distractors":["wrong phrase","wrong phrase","wrong phrase"]}].
-Use a zero-based statement index and a meaningful exact phrase from the statement. Supply three distinct
-incorrect options that fit the blank but contradict the course material. Write each question so it is
-unambiguously answered by completing its source statement, shares a subject word with it, and does not
-contain the correct phrase. The game includes the source statement with its answer blanked out.
-Illustrated lesson data: %s""" % JSON.stringify(context)
+	var source:=prepare_curriculum(presentation,activity)
+	return CurriculumValidator.prompt(source,preferences,teacher_activity(str(activity.get("teacher",""))))
 
-static func apply_curriculum(presentation: Dictionary, response: String, teacher: String="") -> bool:
-	if response.length()>8192:return false
-	var decoded: Variant=JSON.parse_string(response)
-	var original: Array=presentation.get("stages",[])
-	if not decoded is Dictionary or not decoded.get("segment_ends") is Array:return false
-	var rows: Array=decoded.segment_ends
-	if rows.size()!=original.size() or original.is_empty():return false
-	var segments: Array[Dictionary]=[]
-	var specialty:=teacher_activity(teacher)
-	var supplement: Variant=decoded.get("supplement_after",-1)
-	var supplement_index:=-1
-	if not specialty.is_empty() and (supplement is int or supplement is float) and is_finite(float(supplement)):
-		if supplement>=0 and supplement<original.size() and supplement==floorf(float(supplement)):
-			supplement_index=int(supplement)
-	var cursor:=0.
-	for index in original.size():
-		var stage: Dictionary=original[index]
-		var facts: Array=stage.get("steps",[])
-		var count:=maxi(1,facts.size())
-		var ends: Variant=rows[index]
-		if not ends is Array or ends.is_empty() or ends.size()>4:return false
-		var previous:=0
-		for boundary in ends:
-			if not (boundary is int or boundary is float) or not is_finite(float(boundary)):return false
-			if boundary<=previous or boundary>count or boundary!=floorf(float(boundary)):return false
-			var end:=int(boundary)
-			var segment:=stage.duplicate(true)
-			segment.segment_id="%d:%d-%d"%[index,previous,end]
-			if ends.size()>1:
-				segment.title="%s · %d–%d"%[stage.get("title",""),previous+1,end] if end>previous+1 else "%s · %d"%[stage.get("title",""),end]
-				segment.steps=facts.slice(previous,end)
-			var duration:=float(stage.get("duration_seconds",MIN_SEGMENT))*float(end-previous)/count
-			cursor=_append(segments,segment,str(stage.get("class_objective","concept")),cursor,duration)
-			previous=end
-		if previous!=count:return false
-		if index==supplement_index and str(stage.get("class_objective","")) in ["concept","example"]:
-			var source: Variant=facts[0] if not facts.is_empty() else stage.get("text",stage.get("caption",""))
-			var text_value:=str(source.get("text","") if source is Dictionary else source).strip_edges()
-			if not text_value.is_empty():
-				var extension:={"title":"Application · "+str(stage.get("title","Lesson")),
-					"segment_id":"application:%d"%index,"supplementary":true,"text":text_value,
-					"teaching_lens":specialty.lens}
-				cursor=_append(segments,extension,"example",cursor,MIN_SEGMENT)
-	presentation.stages=segments
-	presentation.duration_seconds=cursor
-	var quiz:=preload("res://scripts/campus/academics/ai_assessment_plan.gd")
-	var quiz_drafts: Variant=decoded.get("quizzes",[])
-	if not quiz_drafts is Array:quiz_drafts=[]
-	if decoded.get("quiz") is Dictionary:quiz_drafts=quiz_drafts+[decoded.quiz]
-	var validated:=quiz.compile_concepts(quiz_drafts,quiz.curriculum_evidence({"stages":original}),6)
+static func validate_curriculum(presentation: Dictionary, response: String) -> Dictionary:
+	return CurriculumValidator.validate(response,prepare_curriculum(presentation))
+
+static func apply_curriculum(presentation: Dictionary, response: String, _teacher: String="") -> bool:
+	var accepted:=validate_curriculum(presentation,response)
+	if not accepted.get("ok",false):
+		presentation.curriculum_error=accepted.get("reason","Invalid curriculum")
+		return false
+	_apply_accepted(presentation,accepted,"generated")
+	return true
+
+static func apply_local_curriculum(presentation: Dictionary, variation: int=0) -> bool:
+	var source:=prepare_curriculum(presentation)
+	var recipe:=CurriculumValidator.local_recipe(source,variation)
+	var accepted:=CurriculumValidator.validate(JSON.stringify(recipe),source)
+	if not accepted.get("ok",false):
+		presentation.curriculum_error=accepted.get("reason","Trusted lesson could not be ordered")
+		return false
+	_apply_accepted(presentation,accepted,"trusted_local")
+	return true
+
+static func apply_cached_curriculum(presentation: Dictionary, teacher: String, variation: int) -> bool:
+	var accepted:=CurriculumCache.lookup(prepare_curriculum(presentation),teacher,variation)
+	if accepted.is_empty():return false
+	_apply_accepted(presentation,accepted,"validated_cache")
+	return true
+
+static func cache_curriculum(presentation: Dictionary, teacher: String, response: String) -> Error:
+	return CurriculumCache.remember(prepare_curriculum(presentation),teacher,response)
+
+static func _apply_accepted(presentation: Dictionary, accepted: Dictionary, provenance: String) -> void:
+	presentation.stages=accepted.stages
+	presentation.curriculum_recipe=accepted.recipe
+	presentation.curriculum_provenance=provenance
+	presentation.curriculum_version=CurriculumValidator.VERSION
+	presentation.duration_seconds=0.0
+	presentation.duration=0.0
+	presentation.erase("curriculum_error")
+	presentation.erase("timeline")
 	presentation.erase("private_classroom_quiz")
 	presentation.erase("private_classroom_quizzes")
-	if not validated.is_empty():
-		presentation.private_classroom_quiz=validated[0]
-		presentation.private_classroom_quizzes=validated
-	return true
+
+static func completed_presentation(presentation: Dictionary, state: Dictionary) -> Dictionary:
+	var result:=presentation.duplicate(true)
+	var taught: Dictionary=state.get("lecture_taught_facts",{})
+	var stages: Array=[]
+	for stage: Dictionary in presentation.get("stages",[]):
+		if stage.get("supplementary",false):continue
+		var copy:=stage.duplicate(true)
+		var ids: Array=[];var steps: Array=[];var facts: Array=[]
+		for index in stage.get("required_fact_ids",[]).size():
+			var id: String=stage.required_fact_ids[index]
+			if not taught.has(id):continue
+			ids.append(id);steps.append(stage.steps[index]);facts.append(stage.trusted_facts[index])
+		if ids.is_empty():continue
+		copy.required_fact_ids=ids;copy.steps=steps;copy.trusted_facts=facts;copy.text="\n".join(steps)
+		var formulas: Array[String]=[]
+		for fact: Dictionary in facts:
+			if fact.kind=="formula":formulas.append(str(fact.text))
+		copy.formulas="; ".join(formulas)
+		copy.completion_requirements=ids.duplicate()
+		copy.taught=true
+		stages.append(copy)
+	result.stages=stages
+	result.taught_fact_ids=taught.keys()
+	result.coverage_complete=not presentation.get("curriculum_source",{}).get("facts",[]).is_empty() and presentation.curriculum_source.facts.all(func(fact):return taught.has(str(fact.id)))
+	result.erase("_trusted_presentation")
+	result.erase("practice");result.erase("worked_examples")
+	return result
 
 static func current_stage(activity: Dictionary, presentation: Dictionary) -> Dictionary:
 	var board:=preload("res://scripts/campus/academics/lesson_board_state.gd").at_index(presentation,int(activity.get("lecture_segment",0)))
 	board["teaching_step"]=step(board,0.,0.)
 	var note: Dictionary=activity.get("lecture_board_note",{})
-	if int(note.get("segment",-1))==int(board.get("index",0)):board["board_note"]=note
+	if not note.is_empty():board["board_note"]=note
 	var slide: Dictionary=activity.get("lecture_focus_slide",{})
 	if int(slide.get("segment",-1))==int(board.get("index",0)):board["focus_slide"]=slide.text
+	var presentation_slide: Dictionary=activity.get("lecture_presentation_slide",{})
+	if int(presentation_slide.get("segment",-1))==int(board.get("index",0)):board["presentation_slide"]=presentation_slide.duplicate(true)
 	if int(activity.get("lecture_answer_until",0))>0:board["awaiting_answer"]=true
 	return board
 
@@ -194,6 +211,14 @@ static func current_stage(activity: Dictionary, presentation: Dictionary) -> Dic
 static func advance_coverage(activity: Dictionary, presentation: Dictionary) -> bool:
 	var index:=int(activity.get("lecture_segment",0))
 	if int(activity.get("lecture_completed_segment",-1))!=index:return false
+	if presentation.get("dynamic_curriculum",false):
+		var stages: Array=presentation.get("stages",[])
+		if index<0 or index>=stages.size():return false
+		var stage: Dictionary=stages[index]
+		var taught: Dictionary=activity.get("lecture_taught_facts",{})
+		if not stage.get("supplementary",false) and not stage.get("required_fact_ids",[]).all(func(id):return taught.has(str(id))):
+			activity.erase("lecture_completed_segment")
+			return false
 	if index+1>=presentation.get("stages",[]).size():return true
 	activity.lecture_segment=index+1
 	return false
@@ -201,57 +226,163 @@ static func advance_coverage(activity: Dictionary, presentation: Dictionary) -> 
 static func next_action(board: Dictionary, state: Dictionary, character: Dictionary, mood: String) -> Dictionary:
 	var segment:=int(board.get("index",0))
 	var covered:=int(state.get("lecture_covered_facts",0)) if int(state.get("lecture_action_segment",-1))==segment else 0
-	var previous:=str(state.get("lecture_previous_action",""))
 	var facts: Array=board.get("steps",[])
+	var ids: Array=board.get("required_fact_ids",[])
+	if not ids.is_empty():
+		covered=0
+		while covered<ids.size() and state.get("lecture_taught_facts",{}).has(str(ids[covered])) and not board.get("supplementary",false):covered+=1
+		if board.get("supplementary",false):covered=int(state.get("lecture_covered_facts",0)) if int(state.get("lecture_action_segment",-1))==segment else 0
+	covered=mini(covered,maxi(0,facts.size()-1))
+	var profile:=TeachingProfiles.for_character(character)
+	var actions: Dictionary=profile.actions.duplicate()
 	var traits: Dictionary=character.get("traits",{})
-	var demonstrations:=float(traits.get("demonstrations",.5))
-	var creativity:=float(traits.get("creativity",.5))
-	var actions:={"explain":1.4,"analogy":.4+creativity,"work_example":.4+demonstrations}
-	if board.get("class_objective","")=="check":
-		return {"type":"check","fact":board.get("text",""),"offset":0,"count":1,"trace":PackedVector2Array(),"teaching_lens":"","question_stage":true}
-	if board.get("class_objective","")=="introduction":actions.erase("work_example")
-	if board.get("class_objective","") in ["concept","example","review"]:
-		actions.comparison=.45+demonstrations*.3
-		actions.misconception=.4+float(character.get("traits",{}).get("teaching_effort",.5))*.45
-		if not str(character.get("id","")).is_empty():actions.personal_story=.25+creativity*.5
-		if not str(board.get("formulas","")).is_empty() or not board.get("diagram",{}).is_empty() or not board.get("problem",{}).is_empty():
-			actions.static_slide=.3+demonstrations*.8
-			if board.get("class_objective","")!="review":actions.prediction=.25+demonstrations*.85
-	if character.get("activities",{}).has("board"):
-		actions.write_board=.35+float(character.activities.board)*1.2
+	var preferences: Dictionary=character.get("activities",{})
+	if preferences.has("board") and actions.has("write_board"):actions.write_board*=lerpf(.35,2.15,clampf(float(preferences.board),0.,1.))
+	var fact: Variant=facts[covered] if covered<facts.size() else board.get("text",board.get("caption",""))
+	var fact_text:=str(fact.get("text","") if fact is Dictionary else fact)
 	var trace:=diagram_trace(board)
 	var extra_traces:=additional_graph_traces(board)
-	if not trace.is_empty():actions.draw_board=.35+demonstrations
-	# The instructor may ask what students already know before explaining.
-	actions["check"]=(.3 if covered==0 else .65) * (.5 if mood=="frustrated" else 1.)
-	# Questions can precede teaching, but repeated questions must not indefinitely
-	# postpone the explanation that actually covers the required fact.
-	if int(state.get("lecture_question_streak",0))>=2:
-		actions.erase("check")
-		actions.erase("prediction")
-	var specialty:=teacher_activity(str(character.get("id","")))
-	if not specialty.is_empty():actions.teacher_example=.5+creativity
-	if previous in actions:actions[previous]=float(actions[previous])*.2
+	var diagram: Variant=board.get("diagram",board.get("problem",{}).get("diagram",{}))
+	if diagram is Dictionary:
+		var paths:=BoardPrimitives.diagram_paths(diagram)
+		if not paths.is_empty():
+			trace=paths[0]
+			extra_traces.clear()
+			for path_index in range(1,paths.size()):extra_traces.append(paths[path_index])
+	var symbol:=""
+	for item in ["capacitor","inductor","resistor","diode","switch","ground"]:
+		if item in fact_text.to_lower():symbol=item;break
+	if trace.is_empty() and symbol.is_empty():actions.erase("draw_board")
+	if board.has("capabilities"):
+		for key in actions.keys():
+			if key not in board.capabilities and key!="erase_board":actions.erase(key)
+	if not board.get("has_board",true):
+		for key in ["write_board","draw_board","erase_board"]:actions.erase(key)
+	if state.get("lecture_board_note",{}).is_empty() and board.get("board_objects",[]).is_empty():actions.erase("erase_board")
+	if int(board.get("participant_count",1))<=0:
+		actions.erase("directed_question");actions.erase("check");actions.erase("prediction")
+	if not board.get("physical_demo_available",false):actions.erase("physical_demo")
+	if board.get("class_objective","")=="introduction":actions.erase("work_example")
+	if board.get("class_objective","")=="check" and ids.is_empty():
+		return {"type":"check","fact":fact,"offset":0,"count":1,"trace":PackedVector2Array(),"teaching_lens":"","question_stage":true}
+	# Context modifiers affect probabilities, never impose an action sequence.
+	if int(board.get("clarification_requests",0))>0:
+		for key in ["explain","analogy","work_example","misconception"]:
+			if actions.has(key):actions[key]*=1.8
+	if mood in ["frustrated","irritated","angry"]:
+		if actions.has("directed_question"):actions.directed_question*=1.3
+		if actions.has("personal_story"):actions.personal_story*=.5
+	if mood in ["tired","bored","uninterested"]:
+		if actions.has("explain"):actions.explain*=1.35
+		if actions.has("physical_demo"):actions.physical_demo*=.4
+	var no_progress:=int(state.get("lecture_nonprogress_actions",0))
+	for key in actions.keys():
+		if key in ["check","prediction","directed_question","erase_board"]:
+			if no_progress>=2:actions.erase(key)
+		else:actions[key]*=1.+float(no_progress)*.8+float(traits.get("teaching_effort",.5))*.2
+	var recent: Array=state.get("lecture_recent_actions",[])
+	for key in actions:
+		var repetitions:=recent.count(key)
+		if key==str(state.get("lecture_previous_action","")):repetitions=maxi(1,repetitions)
+		if repetitions>0:actions[key]*=pow(float(profile.get("repetition_penalty",.25)),repetitions)
+	if actions.is_empty():actions={"explain":1.}
 	var rng:=RandomNumberGenerator.new()
-	if state.has("_lecture_rng_state"):
-		rng.state=int(state._lecture_rng_state)
-	elif state.has("_lecture_rng_seed"):
-		rng.seed=int(state._lecture_rng_seed)
-	else:
-		rng.randomize()
+	if state.has("_lecture_rng_state"):rng.state=int(state._lecture_rng_state)
+	elif state.has("_lecture_rng_seed"):rng.seed=int(state._lecture_rng_seed)
+	else:rng.randomize()
 	var total:=0.
-	for weight in actions.values():total+=float(weight)
+	for weight in actions.values():total+=maxf(0.,float(weight))
 	var draw:=rng.randf()*total
 	state._lecture_rng_state=rng.state
-	var action:="explain"
+	var selected:="explain"
 	for option in actions:
-		draw-=float(actions[option])
-		if draw<=0.:
-			action=option
-			break
-	return {"type":action,"fact":facts[covered] if covered<facts.size() else board.get("text",board.get("caption","")),
-		"offset":covered,"count":maxi(1,facts.size()),"trace":trace if action=="draw_board" else PackedVector2Array(),"extra_traces":extra_traces if action=="draw_board" else [],
-		"teaching_lens":board.get("teaching_lens",specialty.get("lens","") if action=="teacher_example" else "")}
+		draw-=maxf(0.,float(actions[option]))
+		if draw<=0.:selected=option;break
+	var result:={"type":selected,"fact":fact,"offset":covered,"count":maxi(1,facts.size()),
+		"trace":trace if selected=="draw_board" else PackedVector2Array(),"extra_traces":extra_traces if selected=="draw_board" else [],
+		"teaching_lens":str(board.get("teaching_lens","")) if board.get("supplementary",false) else (str(profile.lens) if selected=="teacher_example" else ""),
+		"educational_depth":board.get("educational_depth",[]),"learning_objective":board.get("learning_objective",board.get("title","")),
+		"supplementary":bool(board.get("supplementary",false))}
+	if selected=="draw_board" and trace.is_empty() and not symbol.is_empty():result.symbol=symbol
+	if selected=="static_slide":
+		var templates: Array[String]=["concept_intro","practical_application"]
+		if not str(board.get("formulas","")).is_empty():templates.append("formula_definitions")
+		if board.get("class_objective","")=="example":templates.append("worked_example")
+		if diagram is Dictionary and not diagram.is_empty():templates.append("graph_interpretation" if diagram.get("kind","")=="graph" else "diagram_explanation")
+		if "misconception" in str(board.get("educational_depth",[])):templates.append("misconception")
+		result.slide_template=templates[rng.randi_range(0,templates.size()-1)]
+		state._lecture_rng_state=rng.state
+	if covered<ids.size():
+		result.expected_fact_id=ids[covered]
+		result.curriculum_fact=true
+		result.objective_ids=board.get("objective_ids",[])
+	return result
+
+static func grounded_delivery(board: Dictionary, action: Dictionary, line: String) -> Dictionary:
+	var fact: Variant=action.get("fact","")
+	var trusted:=str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
+	var result:={"text":line.strip_edges(),"fact_ids":[],"validated":false,"fallback":false}
+	if action.get("type","") in ["check","directed_question","prediction","erase_board"]:
+		var related: bool=action.get("type")=="erase_board" or CurriculumSources.keywords(trusted).any(func(word):return word in result.text.to_lower())
+		if result.text.is_empty() or result.text.length()>1800 or not related:
+			result.text="I will clear the completed material so we have space for the next idea." if action.get("type")=="erase_board" else "How would you explain the current idea in your own words, and what part needs clarification?"
+			result.fallback=true
+		result.validated=true
+		return result
+	if trusted.is_empty():return result
+	# New numerical examples cannot be trusted just because they sound plausible.
+	# Reuse source numbers, or fall back to the verified fact without a second API
+	# request. The trusted course engine owns worked examples and calculations.
+	var source_text:=trusted+" "+str(board.get("text",""))+" "+str(board.get("formulas",""))+" "+str(board.get("worked",""))
+	# Reusing known numbers does not prove a new equation. Only exact trusted
+	# relationships (normalizing spacing/operator glyphs) pass here. A different
+	# rearrangement or calculation needs an independently verified course source;
+	# otherwise the bounded fallback speaks the authoritative fact instead.
+	var trusted_equations:=equation_signatures(source_text)
+	for equation in equation_signatures(result.text):
+		if equation=="unsupported" or equation not in trusted_equations:
+			result.text=trusted;result.fallback=true;break
+	var numbers:=RegEx.create_from_string("(?<![A-Za-z0-9])[-+]?[0-9]+(?:\\.[0-9]+)?(?:[eE][-+]?[0-9]+)?")
+	var trusted_numbers:={}
+	for known in numbers.search_all(source_text):trusted_numbers[known.get_string().to_float()]=true
+	for found in numbers.search_all(result.text):
+		if not trusted_numbers.has(found.get_string().to_float()):
+			result.text=trusted;result.fallback=true;break
+	if result.text.is_empty():result.text=trusted;result.fallback=true
+	# A paraphrase cannot prove that every technical qualification was delivered.
+	# Preserve the creative explanation, then actually speak the authoritative
+	# statement. Coverage depends on its playback, never on a model's claim.
+	if trusted not in result.text:result.text+=" "+trusted
+	result.validated=true
+	if action.has("expected_fact_id"):result.fact_ids=[str(action.expected_fact_id)]
+	return result
+
+static func equation_signatures(text: String) -> Array[String]:
+	var result: Array[String]=[]
+	if "=" not in text:return result
+	var tokens:=RegEx.create_from_string("[A-Za-z_][A-Za-z0-9_]*|[0-9]+(?:\\.[0-9]+)?(?:[eE][-+]?[0-9]+)?|\\S").search_all(text.left(16000))
+	for index in tokens.size():
+		if tokens[index].get_string()!="=":continue
+		var left: Array[String]=[];var right: Array[String]=[]
+		var cursor:=index-1
+		while cursor>=0 and _math_token(tokens[cursor].get_string()) and left.size()<48:
+			left.push_front(tokens[cursor].get_string());cursor-=1
+		cursor=index+1
+		while cursor<tokens.size() and _math_token(tokens[cursor].get_string()) and right.size()<48:
+			right.append(tokens[cursor].get_string());cursor+=1
+		while not left.is_empty() and left[0] in [",","+","−","-"]:left.pop_front()
+		while not right.is_empty() and right[-1] in [",","+","−","-"]:right.pop_back()
+		var signature:="unsupported" if left.is_empty() or right.is_empty() else "".join(left)+"="+"".join(right)
+		signature=signature.replace("×","*").replace("·","*").replace("÷","/").replace("−","-").replace("²","^2").replace("³","^3")
+		if signature not in result:result.append(signature)
+	return result
+
+static func _math_token(token: String) -> bool:
+	if token.is_valid_float() or token in ["+","-","−","*","×","·","/","÷","^","(",")","[","]","|","√","π","θ","φ","ω","Ω","Φ","Σ","η","τ","Δ","±","²","³",",","%"]:return true
+	if token.length()==1 and token.to_lower()!=token.to_upper():return true
+	if token.length()<=6 and token.to_upper()==token and RegEx.create_from_string("^[A-Z][A-Z0-9_]*$").search(token):return true
+	if RegEx.create_from_string("^[A-Z][a-z]?[0-9]+$").search(token):return true
+	return token in ["sin","cos","tan","sec","csc","cot","asin","acos","atan","atan2","sqrt","exp","ln","log","log10","det","sum","min","max","abs","theta","phi","omega","tau","ns","nr","Vrms","Vpk","Vpeak","Vphase","Iphase","VL","IL","Rnom","Rmin","Rmax","Req","Rth","Vth","Iload","Vload","Rload","Vin","Vout","Pin","Pout","Pmax","Rtotal","Itotal","Vtotal","Ztotal","Ytotal","Zseries","Zparallel","I_total","Vab","Va","Vb","Rk","Vk","Ik","mA","kΩ","mW","mV","mF","mH"]
 
 static func teacher_activity(teacher: String) -> Dictionary:
 	return TEACHER_ACTIVITIES.get(teacher,{})
@@ -262,7 +393,8 @@ static func diagram_trace(board: Dictionary) -> PackedVector2Array:
 	if not diagram is Dictionary:return PackedVector2Array()
 	var kind:=str(diagram.get("kind",diagram.get("type","")))
 	if kind=="netlist":
-		return resistor_trace(diagram)
+		var paths:=BoardPrimitives.diagram_paths(diagram)
+		return paths[0] if not paths.is_empty() else PackedVector2Array()
 	if kind=="graph":
 		return graph_trace(diagram)
 	if kind!="triangle":return PackedVector2Array()
@@ -373,15 +505,27 @@ static func source_resistor_loop(resistor: PackedVector2Array) -> PackedVector2A
 	return trace
 
 static func complete_action(state: Dictionary, segment: int, action: Dictionary) -> void:
+	if segment!=int(state.get("lecture_segment",segment)):return
 	state.lecture_action_segment=segment
 	state.lecture_previous_action=action.type
 	state.lecture_action_serial=int(state.get("lecture_action_serial",0))+1
-	if action.type in ["check","prediction"] and not action.get("question_stage",false):
+	var recent: Array=state.get_or_add("lecture_recent_actions",[])
+	recent.append(action.type)
+	while recent.size()>3:recent.pop_front()
+	var educational: bool=action.type not in ["check","prediction","directed_question","erase_board"] or action.get("question_stage",false)
+	if action.get("curriculum_fact",false):
+		educational=educational and action.get("delivery_validated",false) and action.get("covered_fact_ids",[])==[str(action.get("expected_fact_id",""))]
+	if not educational:
 		state.lecture_covered_facts=int(action.offset)
 		state.lecture_question_streak=int(state.get("lecture_question_streak",0))+1
+		state.lecture_nonprogress_actions=int(state.get("lecture_nonprogress_actions",0))+1
 		return
 	state.lecture_question_streak=0
+	state.lecture_nonprogress_actions=0
 	state.lecture_covered_facts=int(action.offset)+1
+	if action.get("curriculum_fact",false) and not action.get("supplementary",false):
+		var taught: Dictionary=state.get_or_add("lecture_taught_facts",{})
+		taught[str(action.expected_fact_id)]={"segment":segment,"serial":state.lecture_action_serial}
 	if int(state.lecture_covered_facts)>=int(action.count):state.lecture_completed_segment=segment
 
 ## Commit coverage only for the current cue after its presentation finishes.
@@ -402,4 +546,8 @@ static func step(board: Dictionary,elapsed: float,duration: float) -> Dictionary
 		return preload("res://scripts/campus/academics/adaptive_lesson.gd").window(elapsed,duration)
 	var start:=float(board.get("start_seconds",0.))
 	return {"index":int(board.get("index",0)),"key":key,"title":str(board.get("title","")),
-		"prompt":CORE_PROMPTS[key],"start":start,"end":start+float(board.duration_seconds)}
+		"prompt":CORE_PROMPTS[key]+teaching_guidance(board),"start":start,"end":start+float(board.get("duration_seconds",0.))}
+
+static func teaching_guidance(board: Dictionary) -> String:
+	if not board.has("learning_objective"):return ""
+	return " Learning goal: "+str(board.learning_objective)+". Explain unfamiliar ideas in everyday words first, like teaching a twelve-year-old, then connect to the precise college-level statement. Define every new term; explain why the relationship works rather than only reading a formula. Identify each variable, its unit and domain before substitution. Use only supplied verified worked examples, explain the reason for each operation, and check the result. Keep analogies honest about their limits. Required depth: "+", ".join(board.get("educational_depth",[]))+". Established prerequisites need only a short reminder when useful."

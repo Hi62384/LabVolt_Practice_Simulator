@@ -65,6 +65,19 @@ func configure(data: Dictionary, can_edit: bool, access: Dictionary={}, parse_ca
 	if kind=="complex_roots":kind="roots"
 	if data.get("diagram") is Dictionary and not data.diagram.is_empty(): _diagram(data.diagram)
 	match kind:
+		"text":
+			var prose:=TextEdit.new()
+			prose.editable=editable
+			prose.placeholder_text="Explain your reasoning in your own words." if spec.get("multiline",false) else "Enter the requested term."
+			prose.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
+			prose.custom_minimum_size=Vector2(0,150 if spec.get("multiline",false) else 70)
+			prose.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			var limit:=clampi(int(spec.get("max_length",2000)),16,2000)
+			prose.text_changed.connect(func():
+				if prose.text.length()>limit:prose.text=prose.text.left(limit);prose.set_caret_line(prose.get_line_count()-1)
+				_notify())
+			fields._text=prose
+			add_child(prose)
 		"graph", "complex_plane", "unit_circle":
 			if not is_instance_valid(graph): _diagram({"kind":kind,"domain":[-10,10],"range":[-5,5]})
 			if kind=="graph":_graph_answer_input(spec)
@@ -199,6 +212,9 @@ func _add_triangle() -> void:
 
 func _diagram(data: Dictionary) -> void:
 	var diagram_kind:=str(data.get("kind","graph"))
+	if diagram_kind in ["netlist","legacy_ac"]:
+		preload("res://scripts/campus/academics/assessment_diagram.gd").mount(self,data,str(problem.get("course_id","ELM253")))
+		return
 	if diagram_kind in ["triangle","probability","circuit"]:
 		var d:=Diagram.new();add_child(d);d.configure(data,bool(policy.get("demonstration",false)))
 		d.demonstration_changed.connect(func(updated):demonstration_changed.emit(updated))
@@ -346,6 +362,7 @@ func answer() -> Variant:
 		"matrix", "determinant":return table.rows.duplicate(true)
 		"table", "statistics_table":return {"rows":table.rows.duplicate(true)}
 		"choice":return values.get("choice","")
+		"text":return fields._text.text
 		"multi_choice":return values.get("selections",[]).duplicate() if values.get("selections_touched",false) else ""
 		"structured", "statistics", "division":return result
 		_:return result.get("answer","")
@@ -355,6 +372,7 @@ func snapshot() -> Dictionary:
 	var inputs:Dictionary={}
 	for key in fields:
 		if not str(key).begins_with("_"):inputs[key]=fields[key].tree.duplicate(true)
+	if kind=="text":inputs._text=fields._text.text
 	inputs._graph_parameters={}
 	for key in graph_parameter_entries:inputs._graph_parameters[key]=graph_parameter_entries[key].text
 	inputs._graph_function_kind=graph_function_kind.selected if is_instance_valid(graph_function_kind) else 0
@@ -365,7 +383,8 @@ func restore(state: Dictionary) -> bool:
 	restoring=true
 	page=maxi(0,int(state.get("page",0)));drawing=state.get("drawing",{}).duplicate(true) if state.get("drawing",{}) is Dictionary or state.get("drawing",{}) is Array else state.get("drawing")
 	for key in state.get("inputs",{}):
-		if fields.has(key):fields[key].set_value(state.inputs[key])
+		if fields.has(key) and not str(key).begins_with("_"):fields[key].set_value(state.inputs[key])
+	if kind=="text":fields._text.text=str(state.get("answer",state.get("inputs",{}).get("_text",""))).left(clampi(int(problem.get("input",{}).get("max_length",2000)),16,2000))
 	for key in state.get("inputs",{}).get("_graph_parameters",{}):
 		if graph_parameter_entries.has(key):graph_parameter_entries[key].text=str(state.inputs._graph_parameters[key])
 	if is_instance_valid(graph_function_kind):graph_function_kind.select(clampi(int(state.get("inputs",{}).get("_graph_function_kind",0)),0,1))

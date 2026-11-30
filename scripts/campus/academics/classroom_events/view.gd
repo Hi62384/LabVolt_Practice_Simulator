@@ -57,6 +57,9 @@ func apply(view: Dictionary) -> void:
   _clear();dismissed_key="";return
  if view.get("stage","")=="announcing":
   _clear();announcement.text="Class activity starting · %d s"%ceili(float(view.get("seconds_left",0.0)));announcement.show();return
+ if view.get("preview",false):
+  _clear();announcement.text="Memory challenge · %d s\n%s"%[ceili(float(view.get("preview_left",0.))),str(view.get("study_text","")).left(220)]
+  announcement.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;announcement.show();return
  if view.get("mode","")=="laps":
   _clear()
   var target:=str(view.get("next_checkpoint",""))

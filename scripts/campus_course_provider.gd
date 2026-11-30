@@ -6,8 +6,10 @@ const Network=preload("res://scripts/ac_network.gd")
 const Questions=preload("res://scripts/campus/courses/dc_assignments.gd")
 const Digital=preload("res://scripts/campus/courses/digital_course.gd")
 func grade(assignment: Dictionary,answers: Dictionary) -> Dictionary:
+	if assignment.get("engine","")=="lecture.authored.v2":return preload("res://scripts/campus/academics/authored_assessment.gd").grade(assignment,answers)
 	return MathCourses.grade(assignment,answers) if assignment.get("course_id","") in MathCourses.PATHS else Base.grade(assignment,answers)
 func public_copy(assignment: Dictionary,marked := false) -> Dictionary:
+	if assignment.get("engine","")=="lecture.authored.v2":return preload("res://scripts/campus/academics/authored_assessment.gd").public_copy(assignment,marked)
 	return MathCourses.public_copy(assignment,marked) if assignment.get("course_id","") in MathCourses.PATHS else Base.public_copy(assignment,marked)
 func catalog() -> Array:return Base.catalog()+[Digital.catalog()]+MathCourses.catalog()
 func programs() -> Array:return Programs.catalog()

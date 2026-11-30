@@ -47,7 +47,7 @@ func build(question: Dictionary,course: String="") -> bool:
  timer_label=Label.new();column.add_child(timer_label)
  clue_label=Label.new();clue_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;column.add_child(clue_label);clue_label.hide()
  prompt_label=Label.new();prompt_label.text=str(question.get("prompt",""));prompt_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;column.add_child(prompt_label)
- if course in ["MTH147","MTH255"] and str(question.get("input",{}).get("kind",""))!="choice":
+ if course in ["MTH147","MTH255"] and not question.get("discussion",false) and str(question.get("input",{}).get("kind",""))!="choice":
   math_view=preload("res://scripts/mth255/worksheet_adapter.gd").new() if course=="MTH255" else preload("res://scripts/math_ui/workspace.gd").new()
   var scroll:=ScrollContainer.new();scroll.custom_minimum_size=Vector2(340,220)
   scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
@@ -59,7 +59,7 @@ func build(question: Dictionary,course: String="") -> bool:
   for item in choices:options.add_item(str(item).left(160))
   options.select(-1);column.add_child(options)
  else:
-  entry=LineEdit.new();entry.max_length=256;entry.placeholder_text="Your answer";entry.text_submitted.connect(func(_value: String): _submit());column.add_child(entry)
+  entry=LineEdit.new();entry.max_length=600 if question.get("discussion",false) else 256;entry.placeholder_text="Your explanation" if question.get("discussion",false) else "Your answer";entry.text_submitted.connect(func(_value: String): _submit());column.add_child(entry)
  var row:=HFlowContainer.new();column.add_child(row)
  submit_button=Button.new();submit_button.text="Submit";submit_button.pressed.connect(_submit);row.add_child(submit_button)
  hand_button=Button.new();hand_button.toggle_mode=true;hand_button.text="Raise hand";hand_button.toggled.connect(func(raised: bool):hand_changed.emit(raised));row.add_child(hand_button)
@@ -102,6 +102,7 @@ func update_state(state: Dictionary) -> void:
  if is_instance_valid(title_label) and state.get("mode","")=="pass":title_label.text="Pass the problem · Step %d of %d"%[mini(3,int(state.get("pass_step",0))+1),int(state.get("pass_total",3))]
  if is_instance_valid(title_label) and state.get("mode","")=="race":title_label.text="Fastest answer"
  if is_instance_valid(title_label) and state.get("mode","")=="physical":title_label.text="Live AC station observation"
+ if is_instance_valid(title_label) and state.has("event_title") and state.get("mode","")!="quiz":title_label.text=str(state.event_title)
  if state.get("mode","")=="pass":
   if is_instance_valid(prompt_label):prompt_label.text=str(state.get("question",{}).get("prompt","")).left(500)
   if displayed_step!=int(state.get("pass_step",0)):
@@ -126,6 +127,10 @@ func update_state(state: Dictionary) -> void:
    if author.is_empty():author="Teammate explanation" if note.get("kind","")=="explanation" else "Note"
    notes.append("• %s: %s"%[author,note.get("text","")])
   shared_notes.text="\n".join(notes)
+  if state.get("discussion",false):
+   notes.clear()
+   for contribution in state.get("contributions",[]):notes.append(str(contribution.get("speaker","Student"))+": "+str(contribution.get("text","")))
+   shared_scroll.visible=not notes.is_empty();shared_notes.text="\n".join(notes)
  var can_vote: bool=state.get("mode","")=="group" and not str(shared.get("proposal","")).is_empty() and not str(shared.get("group","")).is_empty()
  if is_instance_valid(vote_label):
   vote_label.visible=can_vote
@@ -142,8 +147,9 @@ func update_state(state: Dictionary) -> void:
   hint_button.visible=state.get("mode","") in ["practice","board","group","teacher"]
   hint_button.disabled=not bool(state.get("can_hint",false))
  if is_instance_valid(decline_button):
-  decline_button.visible=state.get("mode","")=="practice"
-  decline_button.disabled=not bool(state.get("can_submit",false)) or bool(state.get("declined",false))
+  decline_button.visible=state.get("mode","") in ["practice","discussion"]
+  decline_button.text="Pass this turn" if state.get("mode","")=="discussion" else "Skip practice"
+  decline_button.disabled=not bool(state.get("can_decline",state.get("can_submit",false))) or bool(state.get("declined",false))
  if is_instance_valid(hint_label):
   hint_label.visible=state.has("hint")
   hint_label.text="Practice hint · "+str(state.get("hint","")).left(220)
@@ -162,13 +168,16 @@ func update_state(state: Dictionary) -> void:
   if is_instance_valid(hand_label) and not duel.is_empty():hand_label.text="Your turn to solve." if duel.get("selected",false) else ("%d student(s) competing."%int(duel.get("competitors",0)) if duel.get("locked",false) else "Volunteer to compete. The round begins in a few seconds.")
   if is_instance_valid(hand_label) and state.get("mode","")=="board" and hands.get("selected",false):hand_label.text="Your turn: walk to the whiteboard. Put down held items, then use the class marker."
   if is_instance_valid(hand_label) and state.get("mode","")=="board" and state.get("submitted",false):hand_label.text="Solution submitted. Return to your seat."
+  if state.get("discussion",false):
+   hand_button.hide()
+   hand_label.text="Your explanation turn." if state.get("selected",false) and state.get("presentations",false) else ("Listen to the current speaker; your turn follows." if state.get("presentations",false) else "Share a reason, example, or respectful question.")
  if not is_instance_valid(status_label):return
  if state.get("declined",false):status_label.text="You skipped this optional practice. The class continues; no grade is recorded."
  elif state.has("result"):
   var result: Dictionary=state.result
   if result.is_empty():status_label.text="Quiz closed. No answer submitted." if state.get("mode","")=="quiz" else "Practice closed. No answer submitted."
   else:
-   status_label.text=("Correct. " if result.get("correct",false) else "Review your answer. ")+str(result.get("reason",result.get("explanation",""))).left(400)
+   status_label.text=("Contribution received. " if result.get("participated",false) else ("Correct. " if result.get("correct",false) else "Review your answer. "))+str(result.get("reason",result.get("explanation",""))).left(400)
    if state.get("mode","")=="quiz":status_label.text+="  Score: %d points."%int(result.get("points",0))
   if state.has("totals"):status_label.text+="  Class: %d correct of %d answers · %d total points."%[int(state.totals.correct),int(state.totals.answered),int(state.totals.get("total_points",0))]
   if state.get("mode","")=="quiz":

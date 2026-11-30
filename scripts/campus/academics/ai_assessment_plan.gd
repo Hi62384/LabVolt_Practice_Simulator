@@ -8,6 +8,7 @@ const FOCUS := {
 }
 const KEPT_FIELDS := ["assessment_id","official_curriculum_id","official_assessment_title","assessment_policy","course_attempt","gradebook_assessment_id","gradebook_identity_version"]
 const DcQuestions=preload("res://scripts/campus/courses/dc_assignments.gd")
+const Authored=preload("res://scripts/campus/academics/authored_assessment.gd")
 
 static func curriculum_evidence(presentation: Dictionary) -> Array[String]:
 	var evidence: Array[String]=[]
@@ -253,6 +254,7 @@ static func _word_character(value: String) -> bool:
 	return not value.is_empty() and (value.to_lower()!=value.to_upper() or value.is_valid_int() or value=="_")
 
 static func plan(client: Node, state: Dictionary, project: Dictionary, board: Dictionary, current: Callable, presentation: Dictionary={}) -> Dictionary:
+	if Authored.ordinary_lecture(project):return Authored.plan(client,state,project,presentation,current)
 	var accepted: Dictionary=state.get("approved",{})
 	if not accepted.is_empty():return accepted
 	var now:=Time.get_ticks_msec()
@@ -350,6 +352,10 @@ static func _approve(state: Dictionary,accepted: Dictionary) -> Dictionary:
 	return accepted
 
 static func compile(provider: Object, original: Dictionary, plan: Dictionary, salt: String) -> Dictionary:
+	if plan.get("engine","")==Authored.ENGINE:return Authored.compile(original,plan,salt)
+	# An incomplete or legacy AI plan cannot quietly turn an ordinary lecture
+	# into a differently scoped seeded course test. Offline mode is explicit.
+	if Authored.ordinary_lecture(original) and plan.get("source","")!="trusted_offline":return {}
 	for scenario in plan.scenarios:
 		var seed_value := ("%s:%s:%d"%[plan.salt,salt,scenario]).sha256_text().left(7).hex_to_int()
 		var generated: Dictionary=provider.generate(str(original.course_id),int(original.week),str(original.kind),int(original.get("difficulty",0)),seed_value)
@@ -365,6 +371,12 @@ static func compile(provider: Object, original: Dictionary, plan: Dictionary, sa
 			if original.has(field):generated[field]=original[field]
 		if original.has("official_assessment_title"):generated.title=original.official_assessment_title
 		generated.assessment_focus=FOCUS[plan.focus]
+		if plan.get("source","")=="trusted_offline":
+			generated.assessment_source="trusted_offline"
+			generated.ai_authored_assessment=false
+			if Authored.ordinary_lecture(original):
+				generated.assessment_policy=original.get("assessment_policy",{}).duplicate(true)
+				generated.assessment_policy.default_seconds=1200
 		# When the model has provided enough validated material for a
 		# complete lecture paper, use that paper rather than adding it to an
 		# unrelated seeded question set. Other course activities retain their
@@ -382,3 +394,6 @@ static func compile(provider: Object, original: Dictionary, plan: Dictionary, sa
 			generated.questions.append(question)
 		return generated
 	return {}
+
+static func retry(state: Dictionary) -> void:
+	Authored.retry(state)

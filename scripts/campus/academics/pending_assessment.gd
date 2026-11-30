@@ -13,7 +13,7 @@ static func explanation_payload(questions: Array, answers: Dictionary) -> Dictio
 		if not rubric is Array or rubric.is_empty() or str(question.get("prompt","")).strip_edges().is_empty():return {}
 		for criterion in rubric:
 			if not criterion is String or criterion.strip_edges().is_empty():return {}
-		items.append({"index":index,"prompt":str(question.get("prompt","")),"rubric":rubric.duplicate(true),"answer":str(answers.get(str(index),""))})
+		items.append({"index":index,"prompt":str(question.get("prompt","")),"rubric":rubric.duplicate(true),"answer":str(answers.get(str(index),answers.get(str(question.get("id","")),""))).left(2000)})
 	return {"version":1,"items":items} if not items.is_empty() else {}
 
 static func submitted(archive: Dictionary) -> Array[Dictionary]:

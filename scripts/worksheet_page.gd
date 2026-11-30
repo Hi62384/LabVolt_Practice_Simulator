@@ -73,6 +73,7 @@ func _ready() -> void:
 	fit.call_deferred()
 	var lesson: bool=paper.lesson
 	var p: Dictionary=paper.project
+	var authored: bool=p.get("engine","")=="lecture.authored.v2"
 	var course_id := str(p.get("course_id","ELM253"))
 	var course_title := "DIGITAL ELECTRONICS" if course_id=="DGS266" else ("BASIC DC ELECTRICITY" if course_id=="ETY155" else "AC ELECTRICAL SYSTEMS")
 	var notebook := bool(paper.get("notebook",false))
@@ -81,7 +82,7 @@ func _ready() -> void:
 		text(str(paper.owner_name),15)
 	else:
 		text(course_id+"     /     "+course_title,14)
-		text("EQUIPMENT GUIDE" if paper.get("guide",false) else "GUIDED LESSON" if lesson else "LABORATORY ASSIGNMENT",13,Color("547c82"))
+		text("EQUIPMENT GUIDE" if paper.get("guide",false) else "GUIDED LESSON" if lesson else "LECTURE ASSESSMENT" if authored else "LABORATORY ASSIGNMENT",13,Color("547c82"))
 		text(p.title,28)
 		text("Name: "+str(paper.owner_name)+"     •     "+["Beginner","Easy","Normal","Hard","Expert"][clampi(int(p.difficulty),0,4)],15)
 	var rule := HSeparator.new();body.add_child(rule)
@@ -98,8 +99,16 @@ func _ready() -> void:
 		text(str(instruction_pages[page-1]),17)
 	else:
 		var section := page-instruction_pages.size() if page>0 else page
+		if authored and page>=2:section=2 if page<p.questions.size()+2 else 3
 		match section:
 			0:
+				if authored:
+					text("01  /  ASSESSMENT INSTRUCTIONS",20)
+					text(str(p.get("data","Answer each question using the material taught in class.")),19)
+					text("%d questions · approximately %d minutes"%[p.questions.size(),int(p.get("assessment_policy",{}).get("default_seconds",1200))/60],19)
+					text("Enter your answers on page 3. You may submit early when you have checked your work. Your remaining time is shown by the classroom assessment timer.",18)
+					text("Your score and partial credit can be returned when marking finishes. Detailed solutions are available after the assessment closes.",18)
+					_finish_page(p,lesson,notebook,p.questions.size()+3);return
 				text("01  /  "+("UNDERSTAND THE CIRCUIT" if lesson else "OBJECTIVE & GIVEN DATA"),20)
 				text(p.theory if lesson else "Use the circuit and the given quantities below. Show your method, then record your answers on page 3.")
 				var diagram := preload("res://scripts/worksheet_diagram.gd").new();diagram.topic=int(p.get("topic",0));diagram.course_id=course_id;diagram.descriptor=p.get("diagram",{});body.add_child(diagram)
@@ -107,6 +116,13 @@ func _ready() -> void:
 				text("HOW TO USE THE EQUIPMENT" if lesson else "GIVEN QUANTITIES",17)
 				text(("Turn to the following pages for the equipment and wiring instructions." if not instruction_pages.is_empty() else teaching.equipment) if lesson else p.data,17)
 			1:
+				if authored:
+					text("02  /  REASONING AND CHECKS",20)
+					text(str(p.get("assessment_focus","Use the taught ideas and check your calculations.")),19)
+					text("For calculations, identify the given quantities and the unknown. Choose the relevant relationship, keep compatible units, and check the sign and size of your result.",18)
+					text("An answer may be a number with a compatible unit, or a numerical expression. Follow the angle convention stated in the question. Round only at the end.",18)
+					text("For explanations and diagrams, answer every part of the prompt in your own words. Each relevant idea can earn partial credit.",18)
+					_finish_page(p,lesson,notebook,p.questions.size()+3);return
 				text("02  /  "+("WORKED EXAMPLE" if lesson else "METHOD & OBSERVATIONS"),20)
 				if lesson:
 					text("Follow each substitution before trying the practice questions. These example values are separate from your practice data.",16)
@@ -121,16 +137,14 @@ func _ready() -> void:
 					text(p.procedure,18)
 					text("RELATIONSHIPS",18);text(p.theory,18)
 			2:
-				text("03  /  "+("YOUR TURN — PRACTICE" if lesson else "RESULTS & CALCULATIONS"),20)
+				text("QUESTION %d OF %d"%[page-1,p.questions.size()] if authored else "03  /  "+("YOUR TURN — PRACTICE" if lesson else "RESULTS & CALCULATIONS"),20)
 				if lesson:text(p.data,15)
-				for i in p.questions.size():
+				var indices: Array=[page-2] if authored else range(p.questions.size())
+				for i in indices:
 					var q: Dictionary=p.questions[i];var key := str(i)
 					text("%d. %s"%[i+1,q.prompt]+("  ["+q.unit+"]" if q.unit!="" else ""),18)
-					if q.get("diagram",{}).get("kind","")=="netlist":
-						var figure:=preload("res://scripts/worksheet_diagram.gd").new()
-						figure.course_id=course_id
-						figure.descriptor=q.diagram
-						body.add_child(figure)
+					if q.get("diagram") is Dictionary and not q.diagram.is_empty():
+						preload("res://scripts/campus/academics/assessment_diagram.gd").mount(body,q.diagram,course_id)
 					if q.options.is_empty():
 						if q.get("answer_type","")=="explanation":
 							var input:=TextEdit.new()
@@ -148,9 +162,9 @@ func _ready() -> void:
 								answer_changed.emit(key,input.text))
 							body.add_child(input)
 							answer_controls[key]=input
-							continue
-						var input := LineEdit.new();input.text=str(paper.answers.get(key,""));input.placeholder_text="Your answer";input.max_length=160;input.editable=writable;input.text_changed.connect(func(value):answer_changed.emit(key,value));body.add_child(input)
-						answer_controls[key]=input
+						else:
+							var input := LineEdit.new();input.text=str(paper.answers.get(key,""));input.placeholder_text="Your answer";input.max_length=160;input.editable=writable;input.text_changed.connect(func(value):answer_changed.emit(key,value));body.add_child(input)
+							answer_controls[key]=input
 					else:
 						var options := OptionButton.new();options.add_item("Select one answer")
 						for option in q.options:options.add_item(option)
@@ -158,6 +172,12 @@ func _ready() -> void:
 						popup.add_theme_color_override("font_color",Color("f5f7fa"));popup.add_theme_color_override("font_hover_color",Color("ffffff"))
 						options.select(clampi(int(paper.answers[key])+1,0,q.options.size()) if paper.answers.has(key) else 0);options.disabled=not writable;options.item_selected.connect(func(index):answer_changed.emit(key,str(index-1)));body.add_child(options)
 						answer_controls[key]=options
+					if authored and paper.mark.get("feedback",[]).size()>i:
+						var feedback: Dictionary=paper.mark.feedback[i]
+						text("Credit: %d%%"%roundi(float(feedback.get("fraction",1. if feedback.get("correct",false) else 0.))*100.),18)
+						text(str(feedback.get("reason","")),17)
+						if feedback.has("expected"):text("Expected: "+str(feedback.expected),17)
+						if feedback.has("explanation") and feedback.get("explanation")!=feedback.get("reason"):text(str(feedback.explanation),17)
 				text("Working space — use the pencil to show equations and calculations.",14,Color("66716f"))
 			3:
 				text("04  /  "+("PRACTICE FEEDBACK" if lesson else "MARKED WORK"),20)
@@ -166,14 +186,20 @@ func _ready() -> void:
 				else:
 					text("%.1f%%"%paper.mark.score,36,Color("28715c"))
 					text("Practice only — excluded from your average." if lesson else paper.mark.get("reason","Marked by your instructor."),16)
+					if authored:
+						text("Return to each question page to review your answer and the credit awarded. Detailed solutions are released after the assessment closes.",19)
+						_finish_page(p,lesson,notebook,p.questions.size()+3);return
 					for i in paper.mark.feedback.size():
 						var feedback: Dictionary=paper.mark.feedback[i]
 						text("%d. %s"%[i+1,"Correct" if feedback.correct else "Review this answer"],18,Color("28715c") if feedback.correct else Color("ad4741"))
-						text("Your answer: "+str(paper.answers.get(str(i),"—"))+"\nExpected: "+str(feedback.expected)+"\n"+str(feedback.explanation),17)
+						text("Your answer: "+str(paper.answers.get(str(i),"—"))+"\nExpected: "+str(feedback.get("expected","Available after this assessment closes."))+"\n"+str(feedback.get("explanation",feedback.get("reason",""))),17)
+	var total: int=int(p.get("guide_pages",[]).size()) if paper.get("guide",false) else p.questions.size()+3 if authored else 4+instruction_pages.size()
+	_finish_page(p,lesson,notebook,total)
+
+func _finish_page(p: Dictionary,lesson: bool,notebook: bool,total: int) -> void:
 	var space := Control.new();space.size_flags_vertical=Control.SIZE_EXPAND_FILL;space.custom_minimum_size.y=70;body.add_child(space)
-	var source_text := str(p.source)
-	if p.source is Dictionary:source_text=str(p.source.get("document","Course reference"))+" · pages "+str(p.source.get("pages",""))
-	var total := int(p.get("guide_pages",[]).size()) if paper.get("guide",false) else 4+instruction_pages.size()
+	var source_text := str(p.get("source","Completed class curriculum"))
+	if p.get("source") is Dictionary:source_text=str(p.source.get("document","Course reference"))+" · pages "+str(p.source.get("pages",""))
 	if notebook:text("Page %d of %d"%[page+1,total],12,Color("78817e"))
 	else:
 		text("Reference: "+source_text,12,Color("78817e"))

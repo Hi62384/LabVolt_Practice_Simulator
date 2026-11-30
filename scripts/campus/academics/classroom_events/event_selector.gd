@@ -4,6 +4,8 @@ const MODES:=["practice","quiz","board","group","demonstration","mistake","teach
 const Characters=preload("res://scripts/campus/academics/class_character_profile.gd")
 const Faculty=preload("res://scripts/campus/academics/faculty_roster.gd")
 const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+const Profiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
+const Registry=preload("res://scripts/campus/academics/classroom_events/event_registry.gd")
 
 static func stage_focus(activity: Dictionary,now: float) -> String:
  var teaching: Dictionary=activity.get("teaching",{})
@@ -32,10 +34,12 @@ static func lesson_focus(activity: Dictionary,now: float) -> String:
    break
  return text.to_lower().left(1200)
 
-static func rank(activity: Dictionary,personality: Dictionary,student_count: int,recent: Array,seed_value: int,now: float,has_board: bool=true) -> Array:
+static func rank(activity: Dictionary,personality: Dictionary,student_count: int,recent: Array,seed_value: int,now: float,has_board: bool=true,event_counts: Dictionary={}) -> Array:
  var course:=str(activity.get("course",""))
  if activity.get("kind","")=="lab":return ["physical"] if course=="ELM253" and str(activity.get("room","ac_lab"))=="ac_lab" else []
  if student_count<1 or activity.get("kind","")!="lecture":return []
+ if LessonPlan.coverage_driven(activity,activity.get("teaching",{})):
+  return _rank_dynamic(activity,personality,student_count,recent,seed_value,now,has_board,event_counts)
  var focus_text:=lesson_focus(activity,now)
  var electrical:=course in ["ETY155","ELM253"]
  var dc_demonstration:=course=="ETY155" and int(activity.get("week",0)) in range(1,7)
@@ -94,5 +98,35 @@ static func rank(activity: Dictionary,personality: Dictionary,student_count: int
   for mode in choices:
    sample-=float(weights[mode])
    if sample<=0.0:selected=mode;break
+  ordered.append(selected);choices.erase(selected)
+ return ordered
+
+static func _rank_dynamic(activity: Dictionary,personality: Dictionary,student_count: int,recent: Array,seed_value: int,now: float,has_board: bool,event_counts: Dictionary) -> Array[String]:
+ var teacher:=str(activity.get("teacher",""))
+ var character:=Characters.teacher(teacher) if Faculty.has(teacher) else {"id":teacher,"traits":personality.get("traits",{})}
+ var weights: Dictionary=Profiles.for_character(character).events
+ var course:=str(activity.get("course",activity.get("course_id","")))
+ var focus_text:=lesson_focus(activity,now)
+ var supported_demo: bool=(course=="ETY155" and int(activity.get("week",0)) in range(1,7)) or (course=="ELM253" and int(activity.get("week",0)) in [3,4,5]) or (course in ["MTH147","MTH255"] and ("linear" in focus_text or "slope" in focus_text))
+ var choices: Array[String]=[]
+ for mode in Registry.ids():
+  var item:=Registry.get_event(mode)
+  if not Registry.permitted(mode,student_count,has_board,event_counts,teacher):continue
+  if item.get("equipment",false) and not supported_demo:continue
+  if mode in ["mistake","mystery","pass"] and course not in ["ETY155","ELM253"]:continue
+  # Unknown registered activities receive a small weight and use a supported executor.
+  if not weights.has(mode):weights[mode]=1.
+  if mode in recent:weights[mode]=float(weights[mode])*.25
+  if float(weights[mode])>0.:choices.append(mode)
+ var rng:=RandomNumberGenerator.new();rng.seed=seed_value
+ var ordered: Array[String]=[]
+ while not choices.is_empty():
+  var total:=0.
+  for mode in choices:total+=float(weights[mode])
+  var draw:=rng.randf()*total
+  var selected: String=choices.back()
+  for mode in choices:
+   draw-=float(weights[mode])
+   if draw<=0.:selected=mode;break
   ordered.append(selected);choices.erase(selected)
  return ordered

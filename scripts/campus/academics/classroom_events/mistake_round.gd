@@ -6,7 +6,7 @@ func prepare(host: bool,id: String,course: String,week: int,difficulty: int,seed
  for i in public_question.options.size():
   if i!=correct_option:
    wrong=str(public_question.options[i]);break
- var source: Dictionary=private_assignment.demonstration
- public_question.prompt="Find the mistake: a %.0f V source is connected across a %.0f Ω resistor. The teacher writes ‘current = %s’. Which value corrects the worked example?"%[float(source.volts),float(source.changed_ohms),wrong]
+ var setting:=str(public_question.prompt).get_slice("Predict",0).replace("Teacher demonstration:","Find the mistake:").strip_edges()
+ public_question.prompt=setting+" The teacher writes ‘new source current = %s’. Which value corrects the worked example?"%wrong
  mode="mistake"
  return true

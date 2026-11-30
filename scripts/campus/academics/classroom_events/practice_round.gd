@@ -52,18 +52,43 @@ func prepare(host: bool,id: String,course: String,week: int,difficulty: int,seed
  event_id=id;deadline=ends_at;started_at=ends_at-30.0;return true
 
 func use_quiz_question(question: Dictionary, seed_value: int) -> bool:
- if private_assignment.is_empty() or closed or str(private_assignment.get("course_id","")).begins_with("MTH"):return false
+ if private_assignment.is_empty() or closed:return false
  var options: Array=question.get("options",[])
  if options.size()!=4 or int(question.get("answer",-1))!=0:return false
  var draft:=question.duplicate(true)
  var rotations:=posmod(seed_value,options.size())
  for i in rotations:draft.options.push_back(draft.options.pop_front())
  draft.answer=posmod(-rotations,options.size())
- question_index=private_assignment.questions.size()
- private_assignment.questions.append(draft)
- public_question=draft.duplicate(true)
- public_question.erase("answer")
- public_question.erase("explanation")
+ draft.id="classroom.generated";draft.answer_type="choice";draft.unit=""
+ draft.input={"kind":"choice","options":[]}
+ for index in draft.options.size():draft.input.options.append({"id":str(index),"label":draft.options[index]})
+ private_assignment={"engine":"lecture.authored.v2","course_id":private_assignment.get("course_id",""),"questions":[draft]}
+ question_index=0
+ public_question=bridge.public_copy(private_assignment,false).questions[0]
+ return true
+
+func prepare_authored(id: String,course: String,question: Dictionary,seed_value: int,ends_at: float,identities: Array) -> bool:
+ if closed or not private_assignment.is_empty() or id.is_empty() or not is_finite(ends_at) or identities.is_empty() or identities.size()>MAX_STUDENTS:return false
+ var draft:=question.duplicate(true)
+ if not draft.has("answer") or not draft.has("answer_type") or draft.get("answer_type","")=="explanation":return false
+ var choices: Array=draft.get("options",[])
+ if not choices.is_empty():
+  var correct:=int(draft.answer)
+  if correct<0 or correct>=choices.size():return false
+  var answer: String=str(choices[correct])
+  var rng:=RandomNumberGenerator.new();rng.seed=seed_value
+  for i in range(choices.size()-1,0,-1):
+   var j:=rng.randi_range(0,i);var swap: Variant=choices[i];choices[i]=choices[j];choices[j]=swap
+  draft.answer=choices.find(answer);draft.input={"kind":"choice","options":[]}
+  for index in choices.size():draft.input.options.append({"id":str(index),"label":choices[index]})
+ private_assignment={"engine":"lecture.authored.v2","course_id":course,"questions":[draft]}
+ var safe: Dictionary=bridge.public_copy(private_assignment,false)
+ if safe.get("questions",[]).size()!=1 or has_private_fields(safe.questions[0]):private_assignment.clear();return false
+ for identity in identities:
+  if not identity is String or identity.is_empty() or participants.has(identity):participants.clear();private_assignment.clear();return false
+  participants[identity]=true
+ public_question=safe.questions[0];present=participants.duplicate();question_index=0
+ event_id=id;deadline=ends_at;started_at=ends_at-30.
  return true
 
 func focus_question(stage: String,recent_indices: Array=[]) -> void:
@@ -102,7 +127,7 @@ static func _concept_words(value: String) -> Dictionary:
 static func supports_question(question: Dictionary,course: String) -> bool:
  var choices: Variant=question.get("options",[])
  if not choices is Array or choices.size()>16:return false
- if course not in ["MTH147","MTH255"] and choices.is_empty() and (question.get("input",null) is Dictionary or question.get("expected_form","") in ["graph","table","system","frequency_table"]):return false
+ if course not in ["MTH147","MTH255"] and choices.is_empty() and ((question.get("input",null) is Dictionary and str(question.input.get("kind","")) not in ["text","expression"]) or question.get("expected_form","") in ["graph","table","system","frequency_table"]):return false
  return true
 
 static func has_private_fields(value: Variant) -> bool:
@@ -163,7 +188,7 @@ func submit(host: bool,identity: String,id: String,response: Variant,now: float)
  return "accepted"
 
 func simulate_quiz_answer(identity: String,proficiency: float,now: float) -> String:
- if mode!="quiz" or not present.has(identity):return "not_participating"
+ if mode not in ["quiz","practice","board","group","teacher","race","duel","memory"] or not present.has(identity):return "not_participating"
  var roll:=float(posmod(hash([identity,event_id,question_index]),10000))/10000.0
  var correct: Variant=private_assignment.questions[question_index].get("answer")
  var response: Variant=correct
@@ -176,7 +201,7 @@ func simulate_quiz_answer(identity: String,proficiency: float,now: float) -> Str
   if not alternatives.is_empty():response=alternatives[posmod(hash(identity),alternatives.size())]
   elif correct is float or correct is int:response=float(correct)*1.28+1.
   else:response="I am unsure."
- return submit(true,identity,event_id,response,now)
+ return submit(true,identity,event_id,str(response),now)
 
 func decline(host: bool,identity: String,id: String,now: float) -> String:
  if not host or closed or not is_finite(now) or now>=deadline:return "closed"

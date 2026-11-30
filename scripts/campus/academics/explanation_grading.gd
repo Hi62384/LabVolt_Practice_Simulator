@@ -79,7 +79,7 @@ static func combine(objective: Dictionary, payload: Dictionary, judgments: Dicti
 		if judgments.has(index):
 			var judgment: Dictionary=judgments[index]
 			var fraction:=float(judgment.fraction)
-			next.feedback[index]={"correct":fraction>=1.0,"fraction":fraction,"reason":judgment.feedback,"expected":" ".join(rubrics.get(index,[])),"explanation":judgment.feedback}
+			next.feedback[index].merge({"correct":fraction>=1.0,"fraction":fraction,"reason":judgment.feedback,"expected":" ".join(rubrics.get(index,[])),"explanation":judgment.feedback},true)
 			earned+=fraction
 		else:
 			if not feedback[index] is Dictionary:return {}

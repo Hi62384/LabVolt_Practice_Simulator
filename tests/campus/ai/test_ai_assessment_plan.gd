@@ -1,6 +1,7 @@
 extends SceneTree
 const Plan = preload("res://scripts/campus/academics/ai_assessment_plan.gd")
 const Provider = preload("res://scripts/campus/academics/course_bridge.gd")
+const Authored = preload("res://scripts/campus/academics/authored_assessment.gd")
 
 func _initialize() -> void:call_deferred("run")
 
@@ -25,13 +26,20 @@ func run() -> void:
 			original.assessment_id="stable-attempt"
 			original.official_curriculum_id="extra:verified"
 			original.assessment_policy={"formula_allowed":false}
-			var generated:=Plan.compile(bridge,original,valid,"student-a")
+			var selection:=valid.duplicate(true)
+			var ordinary:=Authored.ordinary_lecture(original)
+			if ordinary:
+				assert(Plan.compile(bridge,original,selection,"student-a").is_empty(),"An AI-enabled lecture accepted a seed-only test.")
+				selection.source="trusted_offline"
+			var generated:=Plan.compile(bridge,original,selection,"student-a")
 			assert(not generated.is_empty(),str(case)+" week "+str(week.week))
 			assert(generated.course_id==original.course_id and generated.week==original.week and generated.assessment_id=="stable-attempt")
-			assert(generated.official_curriculum_id=="extra:verified" and generated.assessment_policy==original.assessment_policy)
+			assert(generated.official_curriculum_id=="extra:verified" and not generated.assessment_policy.formula_allowed)
+			if ordinary:assert(generated.assessment_source=="trusted_offline" and not generated.ai_authored_assessment and generated.assessment_policy.default_seconds==1200)
+			else:assert(generated.assessment_policy==original.assessment_policy)
 			assert(generated.get("practical",{}).get("type","")==original.get("practical",{}).get("type",""))
-			assert(generated==Plan.compile(bridge,original,valid,"student-a"))
-			assert(generated!=Plan.compile(bridge,original,valid,"student-b"))
+			assert(generated==Plan.compile(bridge,original,selection,"student-a"))
+			assert(generated!=Plan.compile(bridge,original,selection,"student-b"))
 			assert(not bridge.grade(generated,{}).has("error"))
 			assert(not bridge.public_copy(generated).questions[0].has("answer"))
 	if OS.get_environment("LABVOLT_TEST_OPENAI")=="1":
@@ -130,6 +138,10 @@ func room_assessment() -> void:
 	var final_segment: int=school.presentation.stages.size()-1
 	school.activity.lecture_segment=final_segment
 	school.activity.lecture_completed_segment=final_segment
+	# A completed-evidence fixture isolates the HTTP assessment lifecycle;
+	# actual delivery, interruptions and coverage are tested by native peers.
+	school.activity.lecture_taught_facts={}
+	for fact: Dictionary in school.presentation.curriculum_source.facts:school.activity.lecture_taught_facts[fact.id]=true
 	var old_project: Dictionary=school._individual_project(identity)
 	school.advance(0.0)
 	assert(school.phase=="lesson")
@@ -139,9 +151,14 @@ func room_assessment() -> void:
 		await process_frame
 	assert(school.phase=="assignment")
 	var assigned: Dictionary=school._individual_project(identity)
-	assert(assigned.assessment_focus==Plan.FOCUS.evidence and assigned.assessment_id==old_project.assessment_id)
+	assert(assigned.ai_authored_assessment and assigned.engine==Authored.ENGINE and assigned.assessment_id==old_project.assessment_id)
 	assert(assigned.questions!=old_project.questions)
-	assert(school.course_bridge.grade(assigned,{})["score"]==0.0)
+	assert(assigned.assessment_policy.default_seconds==1200)
+	var payload:=preload("res://scripts/campus/academics/pending_assessment.gd").explanation_payload(assigned.questions,{})
+	var rubric:=preload("res://scripts/campus/academics/explanation_grading.gd")
+	assert(rubric.combine(school._objective_grade(assigned,{}),payload,rubric.blank_answers(payload)).score==0.)
+	for question in school.course_bridge.public_copy(assigned).questions:
+		assert(not question.has("answer") and not question.has("rubric") and not question.has("task"))
 	print("AI_FORMAL_ASSESSMENT PASS")
 	game.queue_free()
 	await process_frame
