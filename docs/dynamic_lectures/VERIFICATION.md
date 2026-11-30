@@ -6,9 +6,8 @@ This is a working verification ledger for the implementation based on
 `7f2113be9978c8041daefb2bd4f4773446741e06`. The native room-started two-peer class
 has completed successfully, as has the formal two-peer class. Final native
 presentation, worked-example, erasure and combined NPC lap checks also pass.
-Failure recovery, corrected CI classroom fixtures and the last menu rerun
-remain in progress. Passing unit
-tests or a successful development checkpoint do not close those gates.
+Full-class failure recovery and the last menu rerun remain in progress. Passing
+unit tests or a successful development checkpoint do not close those gates.
 
 The complete requirements are in [SPECIFICATION.md](SPECIFICATION.md); the
 section-by-section audit is in [REQUIREMENTS.md](REQUIREMENTS.md).
@@ -229,6 +228,7 @@ while rejecting oversized, malformed and incomplete responses.
 | Voice and microphone regressions | PASS with fixtures | Speech player, queued voice, stale targets, provider protocol, catalog, transcription and capture plumbing |
 | Runtime source-write check | PASS | 7,120 tracked files hashed; no tracked/untracked source changes; generated cache written under isolated user data |
 | Cache restart | PASS in two source-runtime processes | Persisted curriculum and three explanation variants survive restart; stale source versions rejected. Actual exported check is wired into Windows CI but remains unrun here. |
+| Existing CI classroom regressions | PASS for available checks | Actual-Main lab arrival/office-hours/departure and all room AC practical evidence, 17 ordinary/30 native assessment cases, clean HTTP assessment fixture, and two real ENet reconnect pairs; local Piper playback is unavailable on Linux |
 
 The 50 assessment contexts include **46 ordinary lecture contexts and four
 native exam topic contexts**. The latter four are schema/source compatibility
@@ -246,6 +246,17 @@ zero without an AI call, preserves partial work while the prose grader is
 unavailable, then records 45.833% after the fixture awards 0.75 explanation credit
 alongside two objective points across six questions. Class completion waits for
 the grade; repeated ticks cannot duplicate grades, rewards or NPC outcomes.
+
+The baseline Windows run `46348171855` stalled after an obsolete adaptive
+classroom assertion: it expected a teacher to depart while Freeplay still made
+that teacher available for office hours. The corrected fixture verifies the
+legitimate handoff, then explicitly ends availability and verifies movement,
+disabled interaction and departure. Existing reconnect fixtures now prepare
+grounded taught questions and use the director-owned event service, preserving
+their real disconnect, identity and paper checks. Watchdogs and prompt peer
+termination turn failures into bounded results. The final local HTTP run drains
+active work before teardown and exits without resource leaks. Exact scopes,
+timings and log hashes are in [ci-regressions.json](evidence/ci-regressions.json).
 
 ## Numerical and rendering measurements
 
@@ -400,7 +411,9 @@ focused presentation checks cover the later changes.
 | Actual ten-lap NPC activity and return to seating | PASS: both NPCs complete all 41 checkpoints, return seated with zero seat-distance error, and leave no pending return jobs; human decline and normal round closure verified in actual Main headless physics |
 | Final isolated menu smoke | Both Play routes passed; rerun after final integration fixes |
 | Final native pointer-input menu check | Pending final code state |
+| Existing classroom CI regressions | Available checks PASS; the original Freeplay departure fixture and obsolete reconnect setup are corrected without changing production policies |
 | Live OpenAI authoring, semantic review, prose grading and natural voices | Unavailable: no live credentials supplied to isolated profiles |
+| Real local Piper synthesis/playback | Unverified here: the actual live-teacher test confirms movement but no audio, and this Linux environment has no Piper engine. The Windows source lookup resolves the packaged engine/models; its fresh run remains pending. |
 | Physical microphone and representative hardware GPU | Unavailable in the execution environment |
 | Exported application persistence and Windows/CEF | Unverified locally: no export templates or Windows runtime. New two-process exported cache test is part of the existing Windows release workflow; its source-runtime run is separate evidence. Windows connector is disconnected. |
 
@@ -443,7 +456,7 @@ retained separately and are not reported as passing runs.
 
 ## Publication
 
-Verified development checkpoints: `38efaa8`, `c3841d9`, `675bfc1`, `fa12122`, `06ae7bf`, `cef532f` on
+Verified development checkpoints: `38efaa8`, `c3841d9`, `675bfc1`, `fa12122`, `06ae7bf`, `cef532f`, `38d03e0` on
 `codex/dynamic-lecture-completion-20261129`. Final integration into
 `windows-launcher` remains gated on the integrated results and final audit.
 No changes are published to `main`.

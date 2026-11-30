@@ -1,6 +1,10 @@
 extends SceneTree
 const Catalog=preload("res://scripts/equipment_catalog.gd")
-func _initialize():call_deferred("run")
+func _initialize():
+ create_timer(90.0).timeout.connect(func():
+  push_error("ROOM_AC_EVIDENCE TIMEOUT")
+  quit(1))
+ call_deferred("run")
 func run():
  var game=load("res://scenes/Main.tscn").instantiate();root.add_child(game)
  for i in 4:await process_frame

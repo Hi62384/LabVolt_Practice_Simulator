@@ -54,8 +54,8 @@ Both native two-peer classroom routes have passed teaching, interruptions,
 assessment distribution, both human submissions, actual NPC submissions,
 grading, official progression and persistence. Final native progressive
 presentation, worked-example, erasure and actual-Main combined lap checks also
-pass. Final-code injected-failure recovery, corrected CI classroom fixtures and
-final menu checks remain open.
+pass. The corrected CI classroom/reconnect fixtures also pass. Final-code
+injected-failure recovery and final menu checks remain open.
 Rendered physical marker reach and classroom paper readability now pass native
 checks; the remaining integrated gates and final acceptance audit remain open.
 Model-content fixtures and mocked semantic review are never treated
@@ -98,11 +98,11 @@ gates below are complete.
 | 24. Variety | Multiple valid curricula/content variants, different teacher/action/event distributions and no fixed sequence cache. | Local variety verified; real creative variation remains a live-provider check. |
 | 25. Reliability/performance | Versioned user caches, interchangeable prefetch, priorities, cancellation, bounded contexts/retries and usage/latency diagnostics. | Full numerical caller comparisons recorded. Duplicate modern-board paths removed, with native pixel/endpoint parity and measured smaller snapshots. Full native request/latency/CPU/RSS/FPS/ENet measurements are recorded; fixture tokens are synthetic. All 50 curricula now fit purpose-scoped transport bounds. |
 | 26. Architecture | Shared formal/room curriculum, coverage, presentation, assessment and readiness modules, with trusted registries. | Common adapters, extensions and both native lifecycle paths pass; final-code recovery remains open. |
-| 27. UI | Existing first-person board/projector teaching, contextual controls and readable assessments. | Actual paper views inspected at 1,280×720 and 1,920×1,080; answer viewport and zoom/pan races fixed. Final classroom/menu captures pending. |
+| 27. UI | Existing first-person board/projector teaching, contextual controls and readable assessments. | Actual paper views inspected at 1,280×720 and 1,920×1,080; answer viewport and zoom/pan races fixed. Final classroom captures pass; final menu rerun pending. |
 | 28. Multiplayer | Host authority, safe current-stage snapshots, private keys/rubrics, clock alignment, identity reconnect and stale rejection. | Privacy/clock/reconnect fixtures and both full native ENet classes pass. Final-code malformed-generation recovery remains open. |
-| 29. Preservation | Existing memory, NPC, voice/microphone, labs, exams, gradebook, retake/replay and freeplay behavior. | Broad regressions pass; room retake metadata and stale replay inheritance fixed. Native exam/extra-slot exclusion and configured exam timers pass actual-Main MTH tests. |
+| 29. Preservation | Existing memory, NPC, voice/microphone, labs, exams, gradebook, retake/replay and freeplay behavior. | Broad regressions pass; retake/replay fixes, native exam/extra-slot exclusions and configured timers verified. Updated actual-Main Freeplay handoff, all room AC lab evidence and real ENet event/paper reconnect pass. Local Piper is absent; fresh Windows playback remains external. |
 | 30. Testing | Automated, actual native, two peers, failures, persistence and performance with honest provider labels. | Ongoing integrated checks; no live OpenAI key or physical microphone available. |
-| 31. Development | Preserve unrelated changes, coherent remote checkpoints, no force push, target-only final integration. | Verified checkpoints `38efaa8`, `c3841d9`, `675bfc1`, `fa12122`, `06ae7bf`, `cef532f`; final target verification pending. |
+| 31. Development | Preserve unrelated changes, coherent remote checkpoints, no force push, target-only final integration. | Verified checkpoints `38efaa8`, `c3841d9`, `675bfc1`, `fa12122`, `06ae7bf`, `cef532f`, `38d03e0`; final target verification pending. |
 | 32. Acceptance/report | No significant disconnected or unverified functionality concealed as complete. | Final acceptance not yet declared; final report must distinguish implementation, fixtures, native gameplay and external limits. |
 
 ### Assessment evidence established
@@ -127,6 +127,11 @@ is unavailable in the execution environment. Generated JSON, semantic reviews
 and short audio tones used by repeatable tests are local fixtures. Real model
 quality, natural speech quality, live token usage/latency and physical
 microphone capture remain external checks.
+
+The real local Piper check also remains unverified on Linux: the engine is not
+installed, and the test reports movement without audio. No substitute audio or
+skip was added. The Windows packaging/source lookup is intact and awaits its
+fresh platform run.
 
 Native graphics use Linux Mesa llvmpipe. Captures establish rendering and action
 integration, not representative hardware GPU performance. The runners enumerate

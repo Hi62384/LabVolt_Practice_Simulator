@@ -8,6 +8,9 @@ const ROOM_COURSES := {
 }
 
 func _initialize() -> void:
+	create_timer(120.0).timeout.connect(func():
+		push_error("LIVE_CLASSROOM_TEACHERS TIMEOUT")
+		quit(1))
 	call_deferred("run")
 
 func run() -> void:

@@ -1,0 +1,164 @@
+{
+  "scope": "Focused source-game CI regression repair; no game production changes in this checkpoint.",
+  "production_checkpoint": "38d03e0a46f280fe1ca7aa7e601461ef625be8e2",
+  "baseline_windows_failure": {
+    "workflow_run": 46348171855,
+    "job": 141615308520,
+    "head": "7f2113be",
+    "url": "https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/46348171855/job/141615308520",
+    "step": "Verify live classroom playback, practical grading and reconnect",
+    "step_started_utc": "03:49:57",
+    "pacing_pass_utc": "03:49:58",
+    "assertion_utc": "03:50:14",
+    "cancelled_utc": "04:12:03",
+    "assertion": "SCRIPT ERROR: Assertion failed: No departure route for ac_lab",
+    "location": "tests/campus/academics/test_adaptive_classroom.gd:45",
+    "behavior": "The assertion aborted its coroutine without exiting Godot; the step remained running until the 35-minute job limit. No later classroom checks ran.",
+    "cause": "The test removed a lab class while still in Freeplay, where the assigned office-hours instructor remains available. Baseline and current _lab_visit/_sync_lab_teachers intentionally preserve that visit."
+  },
+  "repairs": [
+    "Lab travel checks now begin each deliberate arrival with an absent model, verify the legitimate office-hours identity handoff and interaction target, then explicitly end that availability and require real departure motion plus despawn.",
+    "Both actual-Main ENet fixtures use completed_lecture_fixture delivery callbacks and a source-grounded question validated by Authored.validate_question. They use the director-owned event service so a real reservation holds completion and receives unattended clock recovery.",
+    "Paper rejoin retains the explicit trusted_offline source, full 1200-second timer, saved answer, ungraded official enrollment, same paper and unchanged deadline across the second disconnect.",
+    "The assessment plan regression classifies ordinary lectures before applying official-slot metadata, exercises 17 ordinary and 30 native lab/exam cases, and rejects seed-only AI lecture papers.",
+    "The HTTP test cancels stale speech/background generation and drains active character/HTTP work for at most ten seconds before freeing Main.",
+    "Adaptive/reconnect assertions now fail immediately; classroom/assessment scripts have wall-clock watchdogs. The network runner isolates APPDATA and XDG_DATA_HOME per peer and terminates the other peer promptly when one process fails."
+  ],
+  "verified": [
+    {
+      "name": "Adaptive lab arrival, office-hours handoff and departure",
+      "runtime": "Actual Main scene, source Godot Mono, headless",
+      "result": "PASS",
+      "seconds": 21.224,
+      "routes": [
+        "ac_lab",
+        "dc_lab"
+      ],
+      "log": {
+        "path": "verification/ci-classroom-regressions/adaptive-final.log",
+        "sha256": "e50df876109df6464b036aa0024400069ef319e06e5b10f200b98909d0317f10",
+        "script_errors": 0,
+        "other_errors": [],
+        "known_linux_cef_lines": 3
+      }
+    },
+    {
+      "name": "Room-hosted AC practical evidence",
+      "runtime": "Actual Main scene, source Godot Mono, headless",
+      "result": "PASS",
+      "seconds": 21.834,
+      "coverage": "All configured ELM253 lab weeks, actual bench evidence, correct/unsafe/missing/wrong-bench cases",
+      "log": {
+        "path": "verification/ci-classroom-regressions/test_room_ac_evidence.log",
+        "sha256": "aa415690d1dfef5485501e60504587d9ea473b35647a4ed9e8d54c9cda46249c",
+        "script_errors": 0,
+        "other_errors": [],
+        "known_linux_cef_lines": 3
+      }
+    },
+    {
+      "name": "Assessment source classification",
+      "runtime": "Source Godot Mono, no Main scene or provider",
+      "result": "PASS",
+      "seconds": 4.645,
+      "ordinary_cases": 17,
+      "native_cases": 30,
+      "log": {
+        "path": "verification/ci-classroom-regressions/assessment-classification.log",
+        "sha256": "a0046fe83e57ff7e3f94c389dcba61a6daae98ad806f82429ab0375910a8d7cf",
+        "script_errors": 0,
+        "other_errors": [],
+        "known_linux_cef_lines": 3
+      }
+    },
+    {
+      "name": "Formal and room assessment HTTP regression",
+      "runtime": "Actual Main scene, source Godot Mono, headless; local OpenAI-compatible HTTP fixture",
+      "result": "PASS",
+      "seconds": 24.216,
+      "markers": [
+        "AI_ROOM_ASSESSMENT PASS",
+        "AI_ROOM_CURRICULUM PASS",
+        "AI_FORMAL_LECTURER_MOVEMENT PASS",
+        "AI_FORMAL_ASSESSMENT PASS",
+        "AI_ASSESSMENT_PLAN_IDLE PASS",
+        "AI_ASSESSMENT_PLAN PASS"
+      ],
+      "clean_teardown": true,
+      "real_openai": false,
+      "scope_limit": "Uses explicit completed-teaching callbacks for the assessment transition; this is not full live lecture delivery evidence. Group-activity projection remains explicitly skipped in this one-human fixture and is covered separately.",
+      "log": {
+        "path": "verification/ci-classroom-final/assessment-http.log",
+        "sha256": "55cf8f82ee5b26c351a719966fdfae087cfa70dced6f0600662b660b32941ccb",
+        "script_errors": 0,
+        "other_errors": [],
+        "known_linux_cef_lines": 3
+      }
+    },
+    {
+      "name": "Event and paper reconnect",
+      "runtime": "Two sequential pairs of actual Main scenes with real loopback ENet, isolated peer saves",
+      "result": "PASS",
+      "seconds_total": 128.952,
+      "markers": [
+        "EVENT_REJOIN_HOST PASS",
+        "EVENT_REJOIN_CLIENT PASS",
+        "PAPER_REJOIN_HOST PASS",
+        "PAPER_REJOIN_CLIENT PASS"
+      ],
+      "peer_exit_codes": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "scope_limit": "Grounded completed-teaching and practice-question fixtures; no real OpenAI call and no claim of a full lecture playthrough.",
+      "log": {
+        "path": "verification/ci-classroom-final/reconnect-network.log",
+        "sha256": "0098f034b17497c6a0ec89a05506ac6dad7fe0d01cbb25b1ac905b1dcbd1ff1b",
+        "script_errors": 0,
+        "other_errors": [],
+        "known_linux_cef_lines": 12
+      }
+    },
+    {
+      "name": "Network-runner failure termination",
+      "result": "PASS",
+      "scope": "Injected Python peer failure in production CI process runner; no Godot or Main scene",
+      "passed": true,
+      "seconds": 0.204,
+      "runner_result": false,
+      "host_exit": 9,
+      "remaining_client_terminated": true,
+      "log": {
+        "path": "verification/ci-classroom-final/network-fail-fast.log",
+        "sha256": "17c8ac3c126c8a41ec5d6e46178d6a3c8c28830c6cd4fb37d47ee332fa50247f",
+        "script_errors": 0,
+        "other_errors": [],
+        "known_linux_cef_lines": 0
+      }
+    }
+  ],
+  "external_limitation": {
+    "test": "test_live_classroom_teachers.gd",
+    "result": "BLOCKED on this Linux environment; not a pass",
+    "seconds": 36.535,
+    "observed": "elm253_lecture did not move and play a real voice (motion true, audio false)",
+    "inventory": "No piper executable on PATH or in the two available runtime roots; no installed piper/piper-tts package.",
+    "substitution": "None. No fixture audio, skip or relaxed playback gate was added.",
+    "windows_path_review": "package_windows_voices.ps1 extracts .deps/piper-standalone/piper/piper.exe in the source project before copying it into RUNNER_TEMP/game. teacher_speech_synth._start_next checks that development path; teacher_voice_profiles.resolve_model checks the source model/config first. The source CI check can use those same packaged files without a new override.",
+    "unverified": "A fresh actual Windows CI run and real local Piper playback are not verified by these Linux checks.",
+    "log": {
+      "path": "verification/ci-classroom-regressions/test_live_classroom_teachers.log",
+      "sha256": "c2d24cd27714e2853bf0c2cd519b05465aa26be1626428d201e4ccf76a27972f",
+      "script_errors": 0,
+      "other_errors": [
+        "ERROR: elm253_lecture did not move and play a real voice (motion true, audio false)"
+      ],
+      "known_linux_cef_lines": 3
+    }
+  },
+  "production_changes": false,
+  "final_diff_check": "git diff --check passed",
+  "remaining_ci_scope": "The untouched events/voice/gym pair modes were inspected for obsolete lecture assumptions but were not rerun in this focused Main slot."
+}

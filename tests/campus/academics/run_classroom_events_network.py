@@ -53,7 +53,8 @@ def run_pair(godot, fixture):
                     process = subprocess.Popen(
                         [str(godot), "--headless", "--path", str(ROOT), "--script",
                          str(script_path), "--", role, *arguments],
-                        cwd=ROOT, env={**os.environ, "APPDATA": str(appdata)},
+                        cwd=ROOT, env={**os.environ, "APPDATA": str(appdata),
+                                       "XDG_DATA_HOME": str(appdata)},
                         stdout=output, stderr=subprocess.STDOUT,
                     )
                 peers.append((process, log))
@@ -66,8 +67,14 @@ def run_pair(godot, fixture):
                         print(f"{fixture}: host did not become ready", flush=True)
                         return False
             deadline = time.monotonic() + 120
-            for process, _ in peers:
-                process.wait(timeout=max(.1, deadline - time.monotonic()))
+            while any(process.poll() is None for process, _ in peers):
+                if any(process.poll() not in (None, 0) for process, _ in peers):
+                    print(f"{fixture}: a peer failed; stopping the remaining peer", flush=True)
+                    return False
+                if time.monotonic() >= deadline:
+                    print(f"{fixture}: peer timed out", flush=True)
+                    return False
+                time.sleep(.1)
             ok = True
             for (process, log), marker in zip(peers, pass_markers):
                 content = log.read_text(encoding="utf-8", errors="replace")

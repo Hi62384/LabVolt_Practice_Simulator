@@ -1,0 +1,58 @@
+{
+  "scope": "Real Main + ENet remote paper pickup preflight; no teaching or class-completion claim",
+  "live_ai": false,
+  "peers": [
+    {
+      "pass_found": true,
+      "expected_pass": "LECTURE_PICKUP_HOST PASS",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "role": "host",
+      "exit_code_before_cleanup": 0,
+      "exit_code": 0,
+      "cleanup_required": false,
+      "peak_rss_bytes": 1043546112,
+      "cpu_seconds": 30.55
+    },
+    {
+      "pass_found": true,
+      "expected_pass": "LECTURE_PICKUP_GUEST PASS",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "role": "guest",
+      "exit_code_before_cleanup": 0,
+      "exit_code": 0,
+      "cleanup_required": false,
+      "peak_rss_bytes": 1007349760,
+      "cpu_seconds": 22.2
+    }
+  ],
+  "passed": true,
+  "wall_seconds": 50.551441415002046,
+  "source_test": "tests/campus/academics/test_lecture_pickup_network.gd",
+  "shared_helper": "tests/campus/academics/test_dynamic_lecture_network.gd::pickup_assessment",
+  "renderer": "headless",
+  "production_changes": false,
+  "authority": {
+    "initial_host_acknowledged_distance_m": 13.0307722091675,
+    "request_host_acknowledged_distance_m": 2.3396303653717,
+    "acceptance_host_acknowledged_distance_m": 2.12031936645508,
+    "production_max_distance_m": 3.6,
+    "helper_wait_distance_m": 3.2,
+    "pickup_attempts": 1,
+    "uses_ordinary_pose_and_pickup_requests": true
+  },
+  "limitations": [
+    "This preflight verifies only real Main/ENet remote paper pickup and carried-paper stow; it does not prove curriculum, teaching, assessment grading, or class completion.",
+    "No OpenAI or audio fixture was used.",
+    "Three platform-specific Linux CEF loading diagnostics were classified separately; no script or unexpected errors occurred."
+  ]
+}

@@ -3,7 +3,11 @@ const Plan = preload("res://scripts/campus/academics/ai_assessment_plan.gd")
 const Provider = preload("res://scripts/campus/academics/course_bridge.gd")
 const Authored = preload("res://scripts/campus/academics/authored_assessment.gd")
 
-func _initialize() -> void:call_deferred("run")
+func _initialize() -> void:
+	create_timer(120.0).timeout.connect(func():
+		push_error("AI_ASSESSMENT_PLAN TIMEOUT")
+		quit(1))
+	call_deferred("run")
 
 func run() -> void:
 	var valid:=Plan.parse('{"focus":"evidence","scenarios":[37,526,1044]}')
@@ -19,22 +23,26 @@ func run() -> void:
 		assert(Plan.parse(rejected).is_empty())
 	valid.salt="host-private-test-salt"
 	var bridge:=Provider.new()
+	var ordinary_cases:=0
+	var native_cases:=0
 	for case in [["ETY155","lab"],["ELM253","lab"],["DGS266","lab"],["MTH147","lecture"],["MTH255","lecture"]]:
 		for week in bridge.weeks(case[0],case[1]):
 			var original: Dictionary=bridge.generate(case[0],int(week.week),case[1],0,954)
 			assert(not original.is_empty() and not original.has("error"))
+			var ordinary:=Authored.ordinary_lecture(original)
 			original.assessment_id="stable-attempt"
-			original.official_curriculum_id="extra:verified"
+			original.official_curriculum_id="lecture:%d"%int(week.week) if ordinary else "extra:verified"
 			original.assessment_policy={"formula_allowed":false}
 			var selection:=valid.duplicate(true)
-			var ordinary:=Authored.ordinary_lecture(original)
 			if ordinary:
+				ordinary_cases+=1
 				assert(Plan.compile(bridge,original,selection,"student-a").is_empty(),"An AI-enabled lecture accepted a seed-only test.")
 				selection.source="trusted_offline"
+			else:native_cases+=1
 			var generated:=Plan.compile(bridge,original,selection,"student-a")
 			assert(not generated.is_empty(),str(case)+" week "+str(week.week))
 			assert(generated.course_id==original.course_id and generated.week==original.week and generated.assessment_id=="stable-attempt")
-			assert(generated.official_curriculum_id=="extra:verified" and not generated.assessment_policy.formula_allowed)
+			assert(generated.official_curriculum_id==original.official_curriculum_id and not generated.assessment_policy.formula_allowed)
 			if ordinary:assert(generated.assessment_source=="trusted_offline" and not generated.ai_authored_assessment and generated.assessment_policy.default_seconds==1200)
 			else:assert(generated.assessment_policy==original.assessment_policy)
 			assert(generated.get("practical",{}).get("type","")==original.get("practical",{}).get("type",""))
@@ -42,12 +50,14 @@ func run() -> void:
 			assert(generated!=Plan.compile(bridge,original,selection,"student-b"))
 			assert(not bridge.grade(generated,{}).has("error"))
 			assert(not bridge.public_copy(generated).questions[0].has("answer"))
+	assert(ordinary_cases>0 and native_cases>0,"Both ordinary lectures and native labs/exams must be exercised.")
+	print("AI_ASSESSMENT_PLAN_CLASSIFICATION ordinary=",ordinary_cases," native=",native_cases)
 	if OS.get_environment("LABVOLT_TEST_OPENAI")=="1":
-		await room_assessment()
+		if not await room_assessment():quit(1);return
 	print("AI_ASSESSMENT_PLAN PASS")
 	quit()
 
-func room_assessment() -> void:
+func room_assessment() -> bool:
 	var game=load("res://scenes/Main.tscn").instantiate()
 	root.add_child(game)
 	for i in 4:await process_frame
@@ -161,8 +171,23 @@ func room_assessment() -> void:
 	for question in school.course_bridge.public_copy(assigned).questions:
 		assert(not question.has("answer") and not question.has("rubric") and not question.has("task"))
 	print("AI_FORMAL_ASSESSMENT PASS")
+	# Distribution now announces the independent assessment through the normal
+	# character path. Stop test producers, cancel stale speech and let active
+	# local HTTP coroutines settle before destroying the actual Main scene.
+	game.front.in_game=false
+	for node: Node in [game.faculty,classes,school]:node.set_process(false)
+	game.faculty._clear_speech()
+	client.cancel_background_generation()
+	var settle_by:=Time.get_ticks_msec()+10000
+	while (game.faculty.character_jobs>0 or not client.active_requests.is_empty() or client.busy or client.background_busy or client.speech_busy) and Time.get_ticks_msec()<settle_by:
+		await process_frame
+	var settled: bool=game.faculty.character_jobs==0 and client.active_requests.is_empty() and not client.busy and not client.background_busy and not client.speech_busy
+	if not settled:push_error("AI_ASSESSMENT_PLAN could not drain active character/HTTP work before teardown")
+	else:print("AI_ASSESSMENT_PLAN_IDLE PASS")
 	game.queue_free()
 	await process_frame
+	await process_frame
+	return settled
 
 func _prepare_room_event_fixture(lesson: Dictionary) -> void:
 	# This block tests event projection after delivery. It is an explicit local
