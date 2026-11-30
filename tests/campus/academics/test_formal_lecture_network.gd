@@ -54,7 +54,8 @@ func run() -> void:
 		else:
 			if not await until(func():return int(school.activity.get("lecture_segment",0))>=1,"host completes a teaching segment"):return
 			print("FORMAL_LECTURE_FIRST_SEGMENT_COMPLETE")
-		deadline=Time.get_ticks_msec()+int((float(school.teaching_seconds)+90.)*1000.)
+		# The lecture is coverage-driven; its old estimated duration is not a deadline.
+		deadline=Time.get_ticks_msec()+600000
 		if not await until(func():return school.phase=="assignment","curriculum completes"):return
 		if use_provider and (school.activity.get("lecture_curriculum","")!="generated" or school.project.get("assessment_focus","")!=preload("res://scripts/campus/academics/ai_assessment_plan.gd").FOCUS.evidence):
 			fail("The class did not use the generated curriculum and assessment.")
@@ -93,7 +94,7 @@ func run() -> void:
 			return school.phase=="assignment" if assessment_only else school.phase=="lesson" and not school.teaching_stage().is_empty()
 		,"formal lecture stage received"):return
 		if not assessment_only and not await until(func():return int(school.teaching_stage().get("index",-1))>=1,"formal lecture advances"):return
-		deadline=Time.get_ticks_msec()+int((float(school.activity.get("teaching_seconds",420.))+90.)*1000.)
+		deadline=Time.get_ticks_msec()+600000
 		if not await until(func():return school.phase=="assignment" and not assessment_for(game.multiplayer.get_unique_id()).is_empty(),"formal assessment delivered"):return
 		var issued:=assessment_for(game.multiplayer.get_unique_id())
 		if issued.project.questions.is_empty() or issued.project.questions.any(func(question):return question.has("answer") or question.has("rubric")):
