@@ -1,0 +1,48 @@
+{
+  "allotted_seconds": 598.260869565217,
+  "closed": true,
+  "display": "headless native physics/navigation",
+  "elapsed_seconds": 392.437,
+  "human_declined": true,
+  "largest_step_m": 2.6809446811676,
+  "npc": [
+    {
+      "action": "listening",
+      "checkpoints": 41,
+      "completed": true,
+      "declined": false,
+      "distance_walked_m": 507.264727289788,
+      "identity": "campus_student_19",
+      "position": "(20.0, 4.980128, 6.0)",
+      "seat": "(20.0, 4.980128, 6.0)",
+      "seat_distance_m": 0.0,
+      "seated": true,
+      "walk": {}
+    },
+    {
+      "action": "listening",
+      "checkpoints": 41,
+      "completed": true,
+      "declined": false,
+      "distance_walked_m": 534.698896763584,
+      "identity": "campus_student_05",
+      "position": "(28.0, 4.980128, 2.0)",
+      "seat": "(28.0, 4.980128, 2.0)",
+      "seat_distance_m": 0.0,
+      "seated": true,
+      "walk": {}
+    }
+  ],
+  "pending_return_jobs": {},
+  "provider": "none; local population setup",
+  "return_only": false,
+  "scene": "Main.tscn",
+  "timing": "real wall clock",
+  "transient_obstruction_injected": false,
+  "passed": true,
+  "process_exit_code": 0,
+  "process_elapsed_seconds": 418.344,
+  "unexpected_errors": [],
+  "scope": "Actual Main scene, service event and collision-checked NPC navigation in headless mode; two high-energy NPC fixtures, real wall clock, no positions or checkpoints injected after start; not a rendered exercise capture and no OpenAI.",
+  "motion_observation": "Maximum observed per-tick displacement is reported without a fixed frame-duration claim; the delta at that maximum was not separately recorded."
+}

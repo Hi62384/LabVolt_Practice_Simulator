@@ -4,8 +4,10 @@
 
 This is a working verification ledger for the implementation based on
 `7f2113be9978c8041daefb2bd4f4773446741e06`. The native room-started two-peer class
-has completed successfully, as has the formal two-peer class. Failure recovery,
-final native presentation/lap checks and the last menu rerun remain in progress. Passing unit
+has completed successfully, as has the formal two-peer class. Final native
+presentation, worked-example, erasure and combined NPC lap checks also pass.
+Failure recovery, corrected CI classroom fixtures and the last menu rerun
+remain in progress. Passing unit
 tests or a successful development checkpoint do not close those gates.
 
 The complete requirements are in [SPECIFICATION.md](SPECIFICATION.md); the
@@ -90,6 +92,14 @@ action remains a worked example. Host visual clocks survive interruptions and
 late joining; coverage waits for the final page and the narration. Page timing
 is not aligned to individual synthesized words.
 
+Ordinary board writing also checks the complete content before choosing its
+display; it no longer silently truncates a long fact at 90 characters. The host
+and renderer share mathematical-expression recognition and fallback glyph
+geometry, so mixed text, units and punctuation receive the correct stroke time.
+Multi-object erasing and replacement include explicit lifted-tool travel phases
+instead of jumping between separated objects. Accepted board approach routes
+enter their hold state before the marker follows the first stroke.
+
 Failed board approaches and unavailable demonstrations use explicit, complete
 visual alternatives with truthful narration. Selected action history and actual
 delivered method counts are recorded separately. A started demonstration carries
@@ -150,6 +160,12 @@ durably saved; practice/replay work stays queued for the active session.
 Only the host receives the Retry grading control. Existing grade identity,
 retake and replay policies remain authoritative.
 
+NPC-only learner groups pass through the same readiness gate even when an
+unsigned observer is the only human present. Failed generation cannot start
+their timer or silently leave a native paper in place. Their actual submitted
+score and learning persist, while observers receive no paper or official mark.
+Selected native extra exams retain their official slot and configured timer.
+
 Authored client paper copies omit answer keys, private rubrics, numerical
 solution tasks and private source identifiers. Early feedback withholds expected answers and complete solutions
 while the class is still taking the assessment. Filtering also applies to grade
@@ -192,19 +208,21 @@ while rejecting oversized, malformed and incomplete responses.
 | Complete authored question-set sweep | PASS, 684 checks | 50 source contexts, 279 operation examples, 12 diagram contexts |
 | Actual-Main math lifecycle | PASS, 695 checks | Formal MTH147 and room MTH255; simulated identities and delivered-teaching/provider fixtures |
 | Authored automatic expiration | PASS, 421 checks | Both production deadline paths; blank/partial work, late-edit rejection, durable pending work, grading/feedback, NPC submission and official progression; lightweight clock/provider fixtures |
+| NPC-only assessment lifecycle | PASS, 41 checks | Actual room preparation/compiler and NPC due-clock grading; invalid generation, explicit retry, 1,200-second ordinary timer, learning persistence and completion, with local provider/completed-teaching fixtures |
 | Generated event bank | PASS | Generation/review, persistence, reuse, stale replies, malformed replies, cancellation, bounded retries and watchdog |
 | Initial event contract fixtures | PASS, 21 variants | Preparation/start, authorization, private views and cancellation; this alone does not prove every event's full round |
 | Complete event lifecycle sweep | PASS, 715 checks / 21 variants | Real controller/service/rounds, two human identities and NPCs, complete quiz rounds, timers, scoring, completion, cleanup and next-segment resumption; deterministic clock/provider fixtures |
 | Physical board in native Main | PASS | Quantitative marker/eraser tracking, retained objects, selective erasure, readable slide capture |
+| Ten-lap activity in actual Main | PASS, both NPCs | All 41 checkpoints each, human decline, normal round closure and both NPCs seated at their exact destinations; headless physics/navigation, no provider |
 | Native assessment reader | PASS at 1,280 and 1,920 widths | Real Main and widgets; answer entry, diagrams, feedback, page navigation, zoom/pan |
 | Dynamic student feedback | PASS, 16 checks | Both adapters; stale, duplicate and unauthorized requests rejected without changing time/coverage |
 | Weighted participant selection | PASS, 7,253 checks / 7,168 seeded choices | Actual faculty selector and profiles; volunteer/history/clarification/proficiency effects, eligibility, private state and no selection AI calls |
 | Ordinary hand invitation queue | PASS, 34 checks / two bindings | Production queue and authorization; hold/resume, no-response interval, stale/departed identity handling; recorded invitation callback |
 | Ordinary raised-hand rendering | PASS, 11 checks | Actual formal public projection and avatar renderer, room compatibility and identity/departure filters; local roster/position fixtures |
 | Bounded question interruption | PASS, 380 checks | Actual faculty queue, speech player and microphone router; finite drain, original-action resume, two accepted recordings, cancellation/timeout, guest policy and legacy exclusions; local fixtures |
-| Director-selected board clearing | PASS, 1,197 checks / 400 seeded choices | Object/equation, safe-region and full-board execution; relevant work retained, safe replacement, no coverage from erasure; focused native region/full clear remains pending |
+| Director-selected board clearing | PASS, 1,197 checks / 400 seeded choices | Object/equation, safe-region and full-board execution; relevant work retained, safe replacement, no coverage from erasure; focused native region/replacement/full clear now also passes |
 | Per-action interruption matrix | PASS, 324 checks / 16 cases | Eight action types through both host state bindings; production speech and coverage, controlled completion clocks; rendered/network evidence is separate |
-| Progressive presentation integration | PASS, 114 checks plus four ENet cases | Actual faculty execution, complete long examples, pause/resume, skewed late joins, final-page gate and cheap unchanged refresh; focused native capture pending |
+| Progressive presentation integration | PASS, 264 checks plus four ENet cases | Actual faculty execution, complete long examples, pause/resume, skewed late joins, final-page gate and cheap unchanged refresh; final real-Main four-page and physical worked-example capture passes |
 | Structured-response transport | PASS, 19 checks plus all 50 curricula | Purpose-scoped size limits, actual HTTP/SSE, both decode paths and preserved ordinary conversation bounds |
 | NPC background request budget | PASS, 18 checks | Coverage-driven lessons retain audience, priority and request-budget rules |
 | Recovery, retake/replay and privacy | PASS | Paper persistence, identity rebind, official attempt metadata, no stale replay inheritance, private snapshots |
@@ -257,11 +275,31 @@ document comparison on software Mesa, not an equivalent-workload acceleration
 claim. The separate synchronous dispatch measurement excludes deferred stroke
 pose work; the full-frame measurement includes it.
 
+The final focused native run passes all four worked-example pages, exact
+question pause/resume and the complete final calculation. Its short physical
+example has **39 marker samples**, median error 0.000000983 m, p95 0.00000213 m
+and maximum **0.005262 m**. Region erasure retains the other equation; automatic
+replacement preserves its protected neighbor; whole-board erasure clears both
+objects. Across **157 eraser contact samples**, maximum error is **0.001037 m**.
+The separate 113 lifted travel samples have maximum gap 0.027561 m; their tool
+is intentionally off the board. A prior run with a 0.483 m marker gap failed and
+was retained as failure evidence. It led to the shared geometry, route-hold and
+lifted travel fixes; it is not included as a pass.
+
+The final full caller plus rendered frame measured median/p95 75.913/126.987 ms
+for a legacy single note and 61.219/99.064 ms for phased structured erasure,
+90 samples each. The documents differ, and software-rendering variation is
+large; these values are integration measurements, not an equivalent-workload
+speedup claim. Results are in [progressive-native.json](evidence/progressive-native.json)
+and [erasure-native.json](evidence/erasure-native.json), with the
+[complete worked example](evidence/progressive-native.png) and
+[lifted eraser travel](evidence/erasure-native.png).
+
 The public modern-board projection now omits redundant legacy trace aliases.
 Two representative full school snapshots decreased from 30,232 to 27,584 bytes
 and from 33,304 to 29,144 bytes (8.8% and 12.5%). A native ENet regression sent
-six writing/drawing/erasing documents through both class adapters and verified
-identical board pixels, ink fractions and marker/eraser endpoints, saving 8,728
+ten writing/drawing/erasing/replacement documents through both class adapters and verified
+identical board pixels, ink fractions and marker/eraser endpoints, saving 8,936
 serialized bytes across those packets. Host/internal and legacy-format fields
 remain intact. These are sample-payload savings, not measured whole-session
 bandwidth savings. Total ENet traffic includes the unchanged campus-wide chair
@@ -357,8 +395,9 @@ focused presentation checks cover the later changes.
 | Native formal class, two real ENet peers, NPCs, full teaching through grading | PASS: 27 facts, 31 actions, ten action types, four event types, one NPC submission, both human grades and official persistence |
 | Native room-started class, two real ENet peers, NPCs, full teaching through grading | PASS: 27 facts, 31 actions, 10 action types, four event types, six questions, two NPC submissions, both human grades and official persistence |
 | Full-class malformed-generation/manual-retry runs | In progress, local HTTP fixture |
-| Final native worked-example/presentation delivery | Four pages, final calculation and question pause passed; the short-example marker check failed (maximum 0.483 m). The failed run is preserved and is under investigation, not accepted as physical-writing evidence. |
-| Actual ten-lap NPC activity and return to seating | Separate real ten-lap completions and obstructed-return checks established; final combined rerun pending |
+| Final native worked-example/presentation delivery | PASS: four pages, complete final calculation, exact question pause/resume and physical example; marker maximum 5.262 mm. Earlier failed run retained and its causes corrected. |
+| Final native region/replacement/whole-board erasure | PASS: protected equations retained, whole board cleared, lifted travel rendered, eraser contact maximum 1.037 mm |
+| Actual ten-lap NPC activity and return to seating | PASS: both NPCs complete all 41 checkpoints, return seated with zero seat-distance error, and leave no pending return jobs; human decline and normal round closure verified in actual Main headless physics |
 | Final isolated menu smoke | Both Play routes passed; rerun after final integration fixes |
 | Final native pointer-input menu check | Pending final code state |
 | Live OpenAI authoring, semantic review, prose grading and natural voices | Unavailable: no live credentials supplied to isolated profiles |
@@ -404,7 +443,7 @@ retained separately and are not reported as passing runs.
 
 ## Publication
 
-Verified development checkpoints: `38efaa8`, `c3841d9`, `675bfc1`, `fa12122`, `06ae7bf` on
+Verified development checkpoints: `38efaa8`, `c3841d9`, `675bfc1`, `fa12122`, `06ae7bf`, `cef532f` on
 `codex/dynamic-lecture-completion-20261129`. Final integration into
 `windows-launcher` remains gated on the integrated results and final audit.
 No changes are published to `main`.

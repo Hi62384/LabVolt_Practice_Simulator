@@ -91,10 +91,37 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 			erase_seconds=maxf(erase_seconds,_stroke_seconds(item))
 		note.duration=erase_seconds*maxi(1,targets.size())
 		note.kind="erase"
+	if erasing and targets.size()>1:
+		var phases: Array[Dictionary]=[]
+		var previous_object: Dictionary={}
+		for item in objects:
+			if item.id not in targets:continue
+			if not previous_object.is_empty():phases.append(_travel_phase(previous_object,item,1.,"erase_board"))
+			phases.append({"kind":"erase","id":item.id,"seconds":_stroke_seconds(item)})
+			previous_object=item
+		_set_phases(note,phases)
+	elif note.has("replaced_id"):
+		var prior_object: Dictionary=objects.filter(func(item):return item.id==note.replaced_id)[0]
+		var new_object: Dictionary=objects[-1]
+		_set_phases(note,[{"kind":"erase","id":prior_object.id,"seconds":note.erase_seconds},
+			_travel_phase(prior_object,new_object,0.,"write_board"),
+			{"kind":"write","id":new_object.id,"seconds":_stroke_seconds(new_object)}])
 	if previous.has("paused_at"):note.paused_at=now
 	# Reset this after walking. Route time must not consume writing time.
 	note.finish_at=now+float(note.duration)
 	return note
+
+static func _travel_phase(from: Dictionary,to: Dictionary,to_ratio: float,tool: String) -> Dictionary:
+	# The endpoints can be anywhere inside the two bounded objects. This
+	# conservative distance reserves enough ordinary walking time even for
+	# equation widgets whose measured width is known only by the renderer.
+	var distance: float=from.position.distance_to(to.position)+(float(from.size.x)+float(to.size.x))*.5
+	return {"kind":"travel","from":from.id,"to":to.id,"from_ratio":0.,"to_ratio":to_ratio,"tool":tool,"seconds":maxf(.8,distance/200.)}
+
+static func _set_phases(note: Dictionary,phases: Array) -> void:
+	note.phases=phases
+	note.duration=0.
+	for phase: Dictionary in phases:note.duration+=float(phase.seconds)
 
 static func _stroke_seconds(item: Dictionary) -> float:
 	var distance:=0.
@@ -138,16 +165,19 @@ static func focus_offset(note: Dictionary) -> Vector2:
 	var point: Variant=note.get("focus",TRACE_ORIGIN)
 	return point-TRACE_ORIGIN if point is Vector2 and point.is_finite() else Vector2.ZERO
 
-## A worked example retains its selected identity in coverage/history. This
+## A writing action retains its selected identity in coverage/history. This
 ## separate display command chooses a complete, readable representation.
 static func presentation_action(action: Dictionary,has_board: bool=true) -> Dictionary:
 	var result:=action.duplicate(true)
+	result.erase("delivery_fallback")
 	result.type=str(action.get("executor",action.get("type","")))
-	if result.type!="work_example":return result
+	if result.type not in ["work_example","write_board"]:return result
+	var worked: bool=result.type=="work_example"
 	var fact: Variant=action.get("fact","")
 	var text:=str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
 	result.type="write_board" if has_board and Primitives.can_write_text(text) else "static_slide"
-	result.slide_template="worked_example"
+	result.slide_template="worked_example" if worked else "concept_intro"
+	if result.type=="static_slide" and not worked:result.delivery_fallback="board_content_requires_slide" if has_board else "board_unavailable"
 	result.trace=PackedVector2Array();result.extra_traces=[];result.erase("symbol")
 	return result
 

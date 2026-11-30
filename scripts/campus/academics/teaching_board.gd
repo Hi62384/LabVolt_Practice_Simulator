@@ -38,6 +38,7 @@ var note_tween: Tween
 var board_objects: Dictionary={}
 var document_note: Dictionary={}
 var document_target: Control
+var document_travel_point:=Vector2.INF
 var slide_key:=""
 var slide_state: Dictionary={}
 var slide_finish:=0.
@@ -119,7 +120,7 @@ func set_room_active(value: bool) -> void:
 		extra_traces.clear()
 		trace_points.clear()
 		for object in board_objects.values():object.queue_free()
-		board_objects.clear();document_note.clear();document_target=null
+		board_objects.clear();document_note.clear();document_target=null;document_travel_point=Vector2.INF
 		if is_instance_valid(animation_canvas):animation_canvas.hide()
 
 func show_public_content(content: Dictionary) -> void:
@@ -161,7 +162,7 @@ func show_board_note(note: Dictionary) -> void:
 		_show_document(note,remaining,paused)
 		return
 	for object in board_objects.values():object.queue_free()
-	board_objects.clear();document_note.clear();document_target=null
+	board_objects.clear();document_note.clear();document_target=null;document_travel_point=Vector2.INF
 	if key.is_empty():
 		note_tween=create_tween()
 		note_tween.tween_method(_set_note_ratio,written_note.visible_ratio,0.,.45)
@@ -205,6 +206,7 @@ static func trace_local_position(offset: Vector2) -> Vector3:
 
 func stroke_target() -> Vector3:
 	if not active:return Vector3.INF
+	if document_travel_point.is_finite():return to_global(trace_local_position(document_travel_point-TRACE_ORIGIN)+Vector3(0,0,.035))
 	if is_instance_valid(document_target):return to_global(trace_local_position(document_target.marker_pixel()-TRACE_ORIGIN)+Vector3(0,0,.035 if document_target.pen_lifted else 0.))
 	if equation_clip.visible:
 		var edge:=equation_clip.position+Vector2(equation_clip.size.x,equation_clip.size.y*.5)*equation_clip.scale
@@ -233,6 +235,9 @@ func stroke_gesture() -> String:
 		return "erase_board" if note_erasing else "write_board"
 	if not active or note_key.is_empty() or (trace_points.is_empty() and written_note.visible) or not is_instance_valid(note_tween) or not note_tween.is_running():return ""
 	return "erase_board" if note_erasing else "write_board"
+
+func stroke_lifted() -> bool:
+	return document_travel_point.is_finite() or (is_instance_valid(document_target) and document_target.pen_lifted)
 
 func _show_document(note: Dictionary,remaining: float,paused: bool) -> void:
 	document_note=note.duplicate(true)
@@ -269,6 +274,12 @@ func _tick_document(_simulation_progress: float) -> void:
 func _set_document_progress(value: float) -> void:
 	var duration:=maxf(.01,float(document_note.get("duration",1.)))
 	var elapsed:=value*duration
+	document_travel_point=Vector2.INF
+	if not document_note.get("phases",[]).is_empty():
+		_set_document_phases(elapsed)
+		if active:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+		stroke_advanced.emit()
+		return
 	var active_id:=str(document_note.get("active_id",""))
 	var targets: Array=document_note.get("target_ids",[])
 	var erase_seconds:=float(document_note.get("erase_seconds",0.))
@@ -292,6 +303,33 @@ func _set_document_progress(value: float) -> void:
 	note_erasing=bool(document_note.get("erasing",false)) or elapsed<erase_seconds
 	if active:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 	stroke_advanced.emit()
+
+func _set_document_phases(elapsed: float) -> void:
+	var reveals:={}
+	var active_id:=str(document_note.get("active_id",""))
+	for id in board_objects:reveals[id]=0. if id==active_id else 1.
+	var current: Dictionary={}
+	var progress:=0.
+	for phase: Dictionary in document_note.phases:
+		current=phase
+		var seconds:=maxf(.01,float(phase.seconds))
+		progress=clampf(elapsed/seconds,0.,1.)
+		if phase.kind=="write":reveals[str(phase.id)]=progress
+		elif phase.kind=="erase":reveals[str(phase.id)]=1.-progress
+		if elapsed<seconds:break
+		elapsed-=seconds
+	document_target=null
+	for id in board_objects:board_objects[id].set_reveal(float(reveals[id]))
+	if current.is_empty():return
+	note_erasing=current.kind=="erase" or current.get("tool","")=="erase_board"
+	if current.kind=="travel":
+		var from: Control=board_objects.get(str(current.from))
+		var to: Control=board_objects.get(str(current.to))
+		if not is_instance_valid(from) or not is_instance_valid(to):return
+		from.set_reveal(float(current.from_ratio));to.set_reveal(float(current.to_ratio))
+		document_target=from
+		document_travel_point=from.marker_pixel().lerp(to.marker_pixel(),progress)
+	else:document_target=board_objects.get(str(current.get("id","")))
 
 func _set_note_ratio(ratio: float) -> void:
 	written_note.visible_ratio=ratio

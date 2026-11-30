@@ -1550,7 +1550,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  var presentation_action:=LessonBoardState.presentation_action(action,bool(board.get("has_board",true)))
  var visual_executor:=str(presentation_action.get("type",executor))
  var visual_receipt: Dictionary={}
- var visual_fallback:=""
+ var visual_fallback:=str(presentation_action.get("delivery_fallback",""))
  action.erase("delivery_fallback")
  var writing_point:=Vector3.INF
  if visual_executor in ["write_board","draw_board","erase_board"] and state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
@@ -1679,7 +1679,11 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
  state.lecture_board_note=candidate
  state.lecture_board_point=point
  var route: Dictionary=classroom_routes.get(room,{})
- if str(route.get("key",""))=="board:"+key:route.until=0
+ if str(route.get("key",""))=="board:"+key:
+  # Arrival uses a small accepted tolerance. Finish that route immediately:
+  # otherwise its tighter waypoint tolerance can pull the instructor back
+  # toward the old starting point while the marker follows the first stroke.
+  route.phase="hold";route.index=route.get("path",[]).size();route.until=0
  if formal:game.school.broadcast()
  else:game.lecture_classes._publish()
  return point

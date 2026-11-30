@@ -671,7 +671,8 @@ func _advance() -> void:
 			if classes.has(room):game.faculty.present_assessment_intro(room,str(classes[room].teacher),str(classes[room].course))
 
 func _begin_assignment(room: String, activity: Dictionary) -> bool:
-	if (activity.get("ai_teaching",false) or LessonPlan.coverage_driven(activity,activity.get("teaching",{}))) and not activity.students.is_empty() and not _prepare_ai_assessments(room,activity):
+	var learners: bool=not activity.students.is_empty() or activity.get("classmates",{}).values().any(func(member: Dictionary):return not member.get("removed_from_class",false))
+	if (activity.get("ai_teaching",false) or LessonPlan.coverage_driven(activity,activity.get("teaching",{}))) and learners and not _prepare_ai_assessments(room,activity):
 		return false
 	var records: Array[Dictionary]=[]
 	for identity in activity.students:
@@ -727,7 +728,23 @@ func _prepare_ai_assessments(room: String, activity: Dictionary) -> bool:
 	if activity.get("lecture_assessment_prepared",false):return true
 	var state: Dictionary=activity.get_or_add("assessment_plan_state",{})
 	state.allow_offline=not bool(activity.get("ai_teaching",false))
-	var reference: Dictionary=activity.students.values()[0].project
+	var npc_project: Dictionary=activity.get("classmate_assessment",{})
+	var extra: Dictionary=activity.get("extra",{})
+	if not npc_project.is_empty() and not extra.is_empty():
+		# NPCs take the same selected official slot as signed students. The
+		# underlying week's ordinary project must not reclassify an extra exam.
+		npc_project=npc_project.duplicate(true)
+		npc_project.official_curriculum_id=str(extra.id)
+		npc_project.official_assessment_title=str(extra.title)
+		npc_project.title=str(extra.title)
+		activity.classmate_assessment=npc_project
+	# An unsigned observer can keep a lecture attended. NPC classmates still
+	# require the same completed-evidence authoring/readiness gate as humans.
+	var reference: Dictionary=activity.students.values()[0].project if not activity.students.is_empty() else npc_project
+	if reference.is_empty():
+		activity.ai_status="The NPC assessment source is unavailable. The host can retry preparation."
+		activity.preparation_failed=true
+		return false
 	var plan:=AssessmentPlan.plan(game.host_openai,state,reference,_stage(activity),
 		func():return is_same(classes.get(room),activity) and activity.phase=="lesson",LessonPlan.completed_presentation(activity.teaching,activity) if LessonPlan.coverage_driven(activity,activity.teaching) else activity.teaching)
 	activity.ai_status=state.get("status","")
@@ -743,10 +760,12 @@ func _prepare_ai_assessments(room: String, activity: Dictionary) -> bool:
 			return false
 		prepared[identity]=generated
 	for identity in prepared:activity.students[identity].project=prepared[identity]
-	var npc_project: Dictionary=activity.get("classmate_assessment",{})
 	if not npc_project.is_empty() and not npc_project.has("assessment_focus"):
 		var generated: Dictionary=school.compile_ai_assessment(npc_project,plan,"classmates")
-		if generated.is_empty():return false
+		if generated.is_empty():
+			activity.ai_status="An NPC assessment did not pass validation. The host can retry preparation."
+			activity.preparation_failed=true
+			return false
 		activity.classmate_assessment=generated
 	activity.lecture_assessment_prepared=true
 	activity.ai_status=""

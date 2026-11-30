@@ -2,6 +2,7 @@ extends RefCounted
 ## Developer-authored vector strokes. Generated once per board object, not per frame.
 ## Coordinates are local to a 660 x 150 pixel reachable board region.
 const MAX_TEXT := 90
+const Math=preload("res://scripts/mth147/math_core.gd")
 const GLYPHS := {
 	"A":"062046|1434","B":"00063046433303|0330403000",
 	"C":"4030100006063646","D":"000603063646403000","E":"40000646|0333",
@@ -64,7 +65,7 @@ static func text_paths(value: String) -> Array[PackedVector2Array]:
 
 static func for_action(action: Dictionary) -> Dictionary:
 	var fact: Variant = action.get("fact","")
-	var value := str(fact.get("text","") if fact is Dictionary else fact).strip_edges().left(MAX_TEXT)
+	var value := str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
 	var paths: Array[PackedVector2Array] = []
 	var trace: Variant = action.get("trace",PackedVector2Array())
 	if trace is PackedVector2Array and trace.size()>=2:
@@ -75,9 +76,23 @@ static func for_action(action: Dictionary) -> Dictionary:
 	if action.has("symbol"):
 		paths = symbol(str(action.symbol))
 		if not paths.is_empty():return {"text":value,"paths":paths,"kind":"drawing"}
+	if not can_write_text(value):return {"text":"","paths":paths,"kind":"text"}
 	# Equations retain the mathematical renderer, including fractions and powers.
-	if "=" in value or "^" in value or "/" in value:return {"text":value,"paths":paths,"kind":"equation"}
+	# A sentence with units/punctuation may contain '=' without being a complete
+	# mathematical expression. Compile its fallback glyph paths here so host
+	# duration and rendered marker travel use the same actual geometry.
+	if ("=" in value or "^" in value or "/" in value) and not equation_terms(value).is_empty():return {"text":value,"paths":paths,"kind":"equation"}
 	return {"text":value,"paths":text_paths(value),"kind":"text"}
+
+static func equation_terms(value: String) -> Array[Dictionary]:
+	var parts:=value.split("=")
+	var terms: Array[Dictionary]=[]
+	if parts.is_empty() or parts.size()>3:return terms
+	for part in parts:
+		var parsed:=Math.parse(part.strip_edges())
+		if not parsed.get("ok",false):return []
+		terms.append(parsed.ast)
+	return terms
 
 static func symbol(kind: String) -> Array[PackedVector2Array]:
 	var result: Array[PackedVector2Array] = []

@@ -1,0 +1,39 @@
+{
+  "actual_main": false,
+  "author_requests": 4,
+  "checks": 41,
+  "default_seconds": 1200,
+  "live_ai": false,
+  "npc_learning_persisted": true,
+  "npc_score": 58.3333333333333,
+  "observer_official_marks": 0,
+  "passed": true,
+  "review_requests": 1,
+  "scope": "Production room readiness/authoring/compiler and NPC due-clock grading, learning and persistence; local provider/semantic-review, completed-teaching and historical population fixtures. No human enrollment or official mark.",
+  "seconds": 6.207,
+  "test": "tests/campus/academics/test_npc_only_assessment.gd",
+  "network_exchange": false,
+  "historical_npc_population_fixture": true,
+  "controlled_completed_teaching": true,
+  "provider_responses": "Local authoring and semantic-review fixture; real authored schema validation, independent numerical calculation and compilation.",
+  "verified_policy_cases": [
+    "NPC-only pending and invalid authoring cannot start assessment time",
+    "Three invalid authoring attempts pause preparation; explicit retry succeeds",
+    "Unsigned observers receive no paper, official mark, enrollment or reward",
+    "NPC score and course learning are persisted and survive population reload",
+    "Class completes after actual NPC submission",
+    "Explicit offline ordinary assessment retains trusted_offline source and a timer of 1200 seconds",
+    "Selected native extra exam retains midterm official slot/title and a timer of 1800 seconds"
+  ],
+  "pre_fix_reproduction": "Production _begin_assignment entered assessment with no signed humans despite incomplete teaching/authoring; reproduced before correction.",
+  "baseline_log_sha256": "212379b139e8e55a20ff40d0d6967757f6e5384fe6505d1ed2bc5668ca439f24",
+  "log_sha256": "d370e50adcb7dc5ba5ae61d5ecaa96eb5c16e12d837a81bcdaa561b2c9fa9fbc",
+  "regression": {
+    "test": "tests/campus/academics/test_authored_assessment_expiration.gd",
+    "checks": 421,
+    "passed": true,
+    "seconds": 6.156,
+    "log_sha256": "97182ec0696aea6e6fb9122cd0630c7818f1e711761b364e9135c41eeb0635b0"
+  },
+  "environment_notes": "Only the three documented Windows-only CEF extension errors; no script errors in final runs."
+}

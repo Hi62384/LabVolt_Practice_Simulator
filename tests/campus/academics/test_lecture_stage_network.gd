@@ -246,6 +246,10 @@ func verify_compact_documents(host: GameFixture,guest: GameFixture,prior_activit
 	note=BoardState.prepare_note(note,"compact-drawing",0,{"type":"draw_board","symbol":"resistor","fact":"Resistance"},now)
 	notes.append(note)
 	notes.append(BoardState.prepare_note(note,"compact-erasing",0,{"type":"erase_board","object_ids":[text_id]},now))
+	notes.append(BoardState.prepare_note(note,"compact-clearing",0,{"type":"erase_board","erase_all":true},now))
+	notes.append(BoardState.prepare_note(note,"compact-replacing",0,{"type":"write_board","fact":"V = 12","preserve_object_ids":[text_id]},now))
+	for phased: Dictionary in notes.slice(3):
+		if phased.get("phases",[]).size()!=3:fail("The network fixture did not create erase/travel/contact phases.");return false
 	var saved_bytes:=0
 	for formal in [false,true]:
 		var state:=prior_activity.duplicate(true)
@@ -266,6 +270,8 @@ func verify_compact_documents(host: GameFixture,guest: GameFixture,prior_activit
 			var received: Dictionary=stage.board_note
 			if received.has("trace") or received.has("extra_traces") or received.objects!=original.objects:
 				fail("The compact projection duplicates or loses the modern object's paths.");return false
+			if received.get("phases",[])!=original.get("phases",[]):
+				fail("The guest lost authoritative erasure or lifted travel phases.");return false
 			if not original.has("trace") or not original.has("extra_traces"):
 				fail("Public projection mutated the host's legacy aliases.");return false
 			var before:=received.duplicate(true)
@@ -274,10 +280,24 @@ func verify_compact_documents(host: GameFixture,guest: GameFixture,prior_activit
 			host_board.show_board_note(original);guest_board.show_board_note(received)
 			if host_board.initial_stroke_target(original).distance_to(guest_board.initial_stroke_target(received))>.00001:
 				fail("The compact document changes the initial marker or eraser target.");return false
-			for progress in [.25,.5,.85]:
+			if is_instance_valid(host_board.note_tween):host_board.note_tween.kill()
+			if is_instance_valid(guest_board.note_tween):guest_board.note_tween.kill()
+			var samples: Array=[.25,.5,.85]
+			var phase_start:=0.
+			for phase: Dictionary in original.get("phases",[]):
+				samples.append((phase_start+float(phase.seconds)*.5)/float(original.duration))
+				phase_start+=float(phase.seconds)
+			for progress in samples:
+				# Rendering deliberately ignores approximately unchanged reveals.
+				# Clear each viewport's arrival-time cache before requesting the
+				# exact same logical sample; keep the strict endpoint tolerance.
+				for board in [host_board,guest_board]:
+					for ink in board.board_objects.values():ink.set_reveal(1.);ink.set_reveal(0.)
 				host_board._set_document_progress(progress);guest_board._set_document_progress(progress)
 				if not host_board.stroke_target().is_finite() or host_board.stroke_target().distance_to(guest_board.stroke_target())>.00001:
-					fail("The guest's marker or eraser diverged after compact projection.");return false
+					fail("The guest's marker or eraser diverged after compact projection: %s formal=%s progress=%s host=%s guest=%s"%[original.id,formal,progress,host_board.stroke_target(),guest_board.stroke_target()]);return false
+				if host_board.stroke_lifted()!=guest_board.stroke_lifted():
+					fail("The guest's marker or eraser changed surface contact during travel.");return false
 				for id in host_board.board_objects:
 					if not guest_board.board_objects.has(id) or not is_equal_approx(host_board.board_objects[id].reveal,guest_board.board_objects[id].reveal):
 						fail("The compact document changed progressive ink or erasure.");return false
@@ -294,7 +314,7 @@ func verify_compact_documents(host: GameFixture,guest: GameFixture,prior_activit
 	host.school.activity=old_activity;host.classes.classes=old_classes
 	host_board.queue_free();guest_board.queue_free()
 	if saved_bytes<=4000:fail("The representative compact board snapshots did not reduce payload size.");return false
-	print("COMPACT_BOARD_PEERS PASS documents=6 saved_serialized_bytes=",saved_bytes," rendered_pixels=",DisplayServer.get_name()!="headless")
+	print("COMPACT_BOARD_PEERS PASS documents=",notes.size()*2," saved_serialized_bytes=",saved_bytes," rendered_pixels=",DisplayServer.get_name()!="headless")
 	return true
 
 func verify_presentation_clocks(host: GameFixture,guest: GameFixture,prior_activity: Dictionary) -> bool:

@@ -1,0 +1,51 @@
+{
+  "automatic_replacement_retained_protected_equation": true,
+  "eraser_contact": {
+    "max_m": 0.0010368061484769,
+    "median_m": 1.92219204109279e-06,
+    "p95_m": 3.814697265625e-06,
+    "samples": 157
+  },
+  "eraser_travel": {
+    "max_m": 0.0275611542165279,
+    "median_m": 0.0119906617328525,
+    "p95_m": 0.0121178962290287,
+    "samples": 113
+  },
+  "passed": true,
+  "performance": {
+    "legacy_single_note": {
+      "caller_and_render_median_ms": 75.913,
+      "caller_and_render_p95_ms": 126.987,
+      "caller_cpu_median_ms": 0.836,
+      "caller_cpu_p95_ms": 2.104,
+      "samples": 90
+    },
+    "structured_phased_erasure": {
+      "caller_and_render_median_ms": 61.219,
+      "caller_and_render_p95_ms": 99.064,
+      "caller_cpu_median_ms": 0.761,
+      "caller_cpu_p95_ms": 2.518,
+      "samples": 90
+    }
+  },
+  "performance_scope": "Full caller and native render frame for legacy single-note and structured erasure phases; synchronous dispatch is reported separately. Software Mesa, no GPU performance claim.",
+  "provider": "none; controlled classroom board commands",
+  "region_retained_other_equation": true,
+  "renderer": "OpenGL compatibility, software Mesa",
+  "scene": "Main.tscn",
+  "whole_board_empty": true,
+  "writing_contact": {
+    "max_m": 5.72701083001448e-06,
+    "median_m": 1.9073486328125e-06,
+    "p95_m": 3.82214057026431e-06,
+    "samples": 124
+  },
+  "writing_travel": {
+    "max_m": 3.85177008865867e-06,
+    "median_m": 1.92219204109279e-06,
+    "p95_m": 3.82214057026431e-06,
+    "samples": 50
+  },
+  "visual_review": "Native classroom and board surface captures inspected; figures and final clearing match the recorded state."
+}

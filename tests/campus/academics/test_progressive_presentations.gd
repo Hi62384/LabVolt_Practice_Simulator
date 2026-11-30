@@ -82,11 +82,21 @@ func run() -> void:
 	if not check(long_text.length()>1400,"Long fixture must exercise the old clipping boundary"):return
 	if not check(Primitives.can_write_text(short_text) and not Primitives.can_write_text(long_text),"Physical fit detection is wrong"):return
 	if not check(not Primitives.can_write_text("1234567890123456789012345678901"),"An oversized unbroken word can be silently clipped"):return
+	var calculation_note:=State.prepare_note({},"mixed-calculation",0,{"type":"write_board","fact":short_text},1000.)
+	var calculation_ink:=preload("res://scripts/campus/academics/board_ink.gd").new()
+	calculation_ink.configure(calculation_note.objects[0])
+	if not check(calculation_note.objects[0].kind=="text" and not calculation_note.objects[0].paths.is_empty() and calculation_ink.paths==calculation_note.objects[0].paths,"Mixed calculation geometry differs between host and renderer"):return
+	if not check(calculation_ink.total_length/float(calculation_note.duration)<=200.01 and calculation_note.duration>3.5,"A calculation with units outruns physical marker motion"):return
+	calculation_ink.free()
+	if not check(Primitives.for_action({"fact":"I = V / R"}).kind=="equation","Valid mathematical notation lost the equation renderer"):return
+	if not check(State.prepare_note({},"long-direct",0,{"type":"write_board","fact":long_text},1000.).is_empty(),"Direct preparation silently truncates unsupported physical text"):return
 	for route in ["room","formal"]:
 		if not await execute(route,short_text,true,false):return
 		if not await execute(route,long_text,true,false):return
 		if not await execute(route,short_text,false,false):return
 		if not await execute(route,short_text,true,true):return
+		for text in [short_text,long_text,"The derivative is dy/dx = −2x.","1234567890123456789012345678901"]:
+			if not await execute(route,text,true,false,"write_board"):return
 		for kind in ["physical_demo","write_board","draw_board"]:
 			if not await execute_failed_visual(route,kind):return
 		if not await execute_demo_receipt(route,false):return
@@ -121,6 +131,17 @@ func run() -> void:
 		if not check(State.slide_progress(received,host_now+skew+100.)==State.slide_progress(slide,host_now+2.),"A paused late join used its local wall clock"):return
 		State.set_pause(paused_state,"question",false,host_now+3.)
 	if not renderer_checks(long_text):return
+	if not transition_checks():return
+	var presentation:=preload("res://scripts/campus/courses/course_provider.gd").teaching("ETY155","lecture",3)
+	var planned:=preload("res://scripts/campus/academics/class_lesson_plan.gd").build(presentation,{},3,true)
+	var eligible:=0;var total:=0
+	for stage: Dictionary in planned.stages:
+		for fact in stage.get("steps",[]):
+			total+=1
+			if Primitives.can_write_text(str(fact)):eligible+=1
+	if not check(eligible>0,"Complete physical notes became unavailable for the actual ETY155 week 3 curriculum"):return
+	evidence["ety155_week3_full_fact_physical_eligibility"]={"eligible":eligible,"total":total}
+	evidence["mixed_calculation_duration_seconds"]=calculation_note.duration
 	evidence["passed"]=true;evidence["checks"]=checks;evidence["worked_pages"]=slide.pages.size();evidence["retained_characters"]=long_text.length()
 	evidence["scope"]="Lightweight production faculty and board fixtures; controlled speech completion and physical approach, simulated host/client clocks, no Main, network or OpenAI"
 	var output:=OS.get_environment("LABVOLT_PRESENTATION_REPORT")
@@ -131,8 +152,8 @@ func run() -> void:
 	board.queue_free();game.queue_free();await process_frame
 	print("PROGRESSIVE_PRESENTATIONS PASS "+JSON.stringify(evidence));quit(0)
 
-func execute(route: String,text: String,has_board: bool,failed_approach: bool) -> bool:
-	var action:={"type":"work_example","executor":"work_example","fact":text,"offset":0,"count":1,"expected_fact_id":"calculation","curriculum_fact":true,"trace":PackedVector2Array([Vector2.ZERO,Vector2.ONE]),"extra_traces":[],"symbol":"resistor"}
+func execute(route: String,text: String,has_board: bool,failed_approach: bool,kind: String="work_example") -> bool:
+	var action:={"type":kind,"executor":kind,"fact":text,"offset":0,"count":1,"expected_fact_id":"calculation","curriculum_fact":true,"trace":PackedVector2Array([Vector2.ZERO,Vector2.ONE]),"extra_traces":[],"symbol":"resistor"}
 	var state:={"id":"worked-"+route,"kind":"lecture","ordinary_lecture":true,"phase":"lesson","teacher":"mr_phillips","course":"ETY155","room":{"id":ROOM},"lecture_segment":0,"lecture_retry_action":{"segment":0,"action":action},"lecture_retry_line":text,"ai_wait_key":"cue","ai_waiting":true}
 	faculty.state=state;faculty.ai_stage[ROOM]="cue";faculty.write_actions.clear();faculty.fail_approach=failed_approach
 	game.lecture_classes.classes.clear();game.school.activity={};game.school.phase="freeplay"
@@ -140,15 +161,17 @@ func execute(route: String,text: String,has_board: bool,failed_approach: bool) -
 	else:game.lecture_classes.classes[ROOM]=state
 	var stage:={"index":0,"title":"Calculate current","steps":[text],"required_fact_ids":["calculation"],"text":text,"has_board":has_board}
 	await faculty._generate_ai_lesson(ROOM,state,state,"cue",stage,route=="formal")
-	if not check(state.has("lecture_delivery_pending") and state.lecture_delivery_pending.action.type=="work_example","Display routing replaced the selected minisegment identity"):return false
+	if not check(state.has("lecture_delivery_pending") and state.lecture_delivery_pending.action.type==kind,"Display routing replaced the selected minisegment identity"):return false
 	var physical:=has_board and Primitives.can_write_text(text) and not failed_approach
 	if physical:
 		if not check(faculty.write_actions.size()==1 and faculty.write_actions[0].type=="write_board","Short worked example did not use the physical writing executor"):return false
 		if not check(not faculty.write_actions[0].has("symbol") and faculty.write_actions[0].trace.is_empty() and faculty.write_actions[0].extra_traces.is_empty(),"Worked calculation drew unrelated diagram geometry"):return false
 		if not check(state.lecture_board_note.text==text,"Physical worked calculation was clipped"):return false
 	else:
-		if not check(state.has("lecture_presentation_slide") and state.lecture_presentation_slide.progressive,"Long or unreachable example has no progressive display"):return false
+		if not check(state.has("lecture_presentation_slide") and state.lecture_presentation_slide.progressive==(kind=="work_example"),"Long or unreachable writing has no appropriate complete display"):return false
 		if not check(" ".join(state.lecture_presentation_slide.pages)==text,"The executor lost a worked example step"):return false
+		if not check(state.lecture_delivery_pending.action.delivery_method=="static_slide","Actual full-text slide delivery was mislabeled as physical writing"):return false
+		if kind=="write_board" and not check(faculty.last_line==text and state.lecture_delivery_pending.action.get("delivery_fallback","")=="board_content_requires_slide","Long writing narration claims unsupported physical action"):return false
 	if not check(not faculty.lecture_segment_idle(ROOM,state) and not state.has("lecture_taught_facts"),"Finished narration credited an unfinished visual example"):return false
 	faculty.ai_busy[2]=ROOM;faculty._sync_board_interruptions()
 	var display: Dictionary=state.lecture_board_note if physical else state.lecture_presentation_slide
@@ -156,7 +179,7 @@ func execute(route: String,text: String,has_board: bool,failed_approach: bool) -
 	faculty.ai_busy.erase(2);faculty._sync_board_interruptions()
 	if not check(not display.has("paused_at"),"Worked display failed to resume"):return false
 	display.finish_at=Time.get_unix_time_from_system()-1.
-	if not check(faculty.lecture_segment_idle(ROOM,state) and state.lecture_taught_facts.has("calculation") and state.lecture_previous_action=="work_example","Fully shown example was not credited exactly once under its selected identity"):return false
+	if not check(faculty.lecture_segment_idle(ROOM,state) and state.lecture_taught_facts.has("calculation") and state.lecture_previous_action==kind,"Fully shown example was not credited exactly once under its selected identity"):return false
 	if not check(faculty.lecture_segment_idle(ROOM,state) and int(state.lecture_action_serial)==1,"Worked example was credited twice"):return false
 	return true
 
@@ -232,6 +255,41 @@ func renderer_checks(text: String) -> bool:
 	board.show_presentation_slide(local,true)
 	if not check(board.slide_page==slide.pages.size()-1 and board.slide_reveal_text.visible_characters==board.slide_reveal_text.text.length() and board.slide_reveal_text.text.ends_with("I = 12 / 6 = 2 A.") and board.slide_math.visible,"Final calculation was not fully visible at completion"):return false
 	evidence["same_id_pause_resume"]=true;evidence["late_join_clock_skew_seconds"]=[-120,120];evidence["unchanged_refreshes_without_rebuild"]=1000
+	return true
+
+func transition_checks() -> bool:
+	var first:=State.prepare_note({},"transition-first",0,{"type":"write_board","fact":"Voltage is measured in volts."},1000.)
+	var second:=State.prepare_note(first,"transition-second",0,{"type":"write_board","fact":"I = V / R"},1000.)
+	var erase_all:=State.prepare_note(second,"transition-erase-all",1,{"type":"erase_board","erase_all":true},1000.)
+	var replacement:=State.prepare_note(second,"transition-replace",1,{"type":"write_board","fact":"R = V / I"},1000.)
+	for note in [erase_all,replacement]:
+		if not check(note.phases.size()==3 and note.phases[1].kind=="travel" and float(note.phases[1].seconds)>0.,"A multi-object transition has no explicit pen travel"):return false
+		board.show_board_note(note)
+		if is_instance_valid(board.note_tween):board.note_tween.kill()
+		var before:=float(note.phases[0].seconds)
+		var travel:=float(note.phases[1].seconds)
+		board._set_document_progress((before+travel*.001)/float(note.duration))
+		var start: Vector3=board.stroke_target()
+		board._set_document_progress((before+travel*.999)/float(note.duration))
+		var end: Vector3=board.stroke_target()
+		# Equation end points do not lift themselves; the dedicated transfer does.
+		board._set_document_progress((before+travel*.5)/float(note.duration))
+		if not check(board.stroke_lifted() and board.stroke_target().distance_to(start.lerp(end,.5))<.0001,"Inter-object motion jumps instead of interpolating without ink"):return false
+		var visibility:={}
+		for id in board.board_objects:visibility[id]=board.board_objects[id].reveal
+		board._set_document_progress((before+travel*.8)/float(note.duration))
+		for id in board.board_objects:
+			if not check(is_equal_approx(float(visibility[id]),float(board.board_objects[id].reveal)),"Pen travel reveals or erases uncontacted content"):return false
+		var held:={"lecture_board_note":note}
+		var at:=1000.+before+travel*.5
+		State.set_pause(held,"question",true,at)
+		var received:=State.receive_note(State.project_note(note,at+20.),at-120.)
+		if not check(is_equal_approx(State.remaining(received,at+500.),float(note.duration)-before-travel*.5),"A paused late join consumed inter-object travel"):return false
+		State.set_pause(held,"question",false,at+30.)
+		if not check(is_equal_approx(State.remaining(note,at+30.),float(note.duration)-before-travel*.5),"Question resumption skipped pen travel"):return false
+		board._set_document_progress(1.)
+		if not check(not board.stroke_lifted() and not board.document_travel_point.is_finite(),"Completed document retains a moving transfer tool"):return false
+	evidence["pen_lifted_object_transitions"]={"cases":2,"whole_board_erase":true,"automatic_replacement":true,"pause_late_join":true}
 	return true
 
 func check(value: bool,message: String) -> bool:

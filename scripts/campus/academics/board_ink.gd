@@ -2,7 +2,6 @@ extends Control
 ## Small bounded vector document renderer. Geometry is compiled once; animation
 ## changes only the visible path prefix. No network traffic is needed per frame.
 const ExpressionView=preload("res://scripts/math_ui/expression_view.gd")
-const Math=preload("res://scripts/mth147/math_core.gd")
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const INK=Color("ffe1a8")
 var object_id:=""
@@ -42,13 +41,8 @@ func configure(item: Dictionary) -> void:
 		previous=path[-1]
 
 func _configure_equation(value: String) -> bool:
-	var parts:=value.split("=")
-	if parts.is_empty() or parts.size()>3:return false
-	var terms: Array[Dictionary]=[]
-	for part in parts:
-		var parsed:=Math.parse(part.strip_edges())
-		if not parsed.get("ok",false):return false
-		terms.append(parsed.ast)
+	var terms:=Primitives.equation_terms(value)
+	if terms.is_empty():return false
 	equation_clip=Control.new()
 	equation_clip.clip_contents=true
 	equation_clip.mouse_filter=Control.MOUSE_FILTER_IGNORE

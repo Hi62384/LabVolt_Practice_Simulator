@@ -12,7 +12,26 @@
     "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
   ],
   "exit_code": 0,
-  "game_seconds": 7.75486859099874,
+  "game_seconds": 8.733733985998697,
   "passed": true,
-  "total_seconds": 12.96170101899952
+  "total_seconds": 13.185190475000127,
+  "documents": 10,
+  "saved_serialized_bytes": 8936,
+  "adapters": [
+    "formal",
+    "room"
+  ],
+  "rendered_pixels_equal": true,
+  "phase_cases": [
+    "whole_board_erasure",
+    "protected_replacement"
+  ],
+  "strict_marker_tolerance_m": 1e-05,
+  "provider": "none; local material and real ENet projection",
+  "actual_main": false,
+  "network_scope": "Two actual ENet MultiplayerAPI peers in one process, with real board viewports; not a complete classroom lifecycle",
+  "sample_scope": "Tweens stopped and ink caches normalized before exact equal-progress sample; phase equality, lifted/contact state, ink fractions and endpoints checked",
+  "diagnostic": "An earlier comparison retained approximately equal arrival-time reveal ratios. A BoardInk-only reproduction confirmed ~0.301 mm sampling difference; exact-state normalization fixes the fixture without changing production or tolerance.",
+  "final_native_repeats": 2,
+  "log_sha256": "f1a21284aafc889c31c7c639fb5eb1d86b71869141168deffb45bb2ea796b9e7"
 }

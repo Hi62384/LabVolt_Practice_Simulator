@@ -27,10 +27,10 @@ fact. The following fact remains untaught when progression resumes.
 | Verbal explanation | `explain`, both bindings | Real speech-player playback lifecycle; full native room class with concurrent typed questions |
 | Physical writing | `write_board`, both bindings | Native physical board run 9; formal/room ENet board state and endpoint parity |
 | Physical drawing | `draw_board`, both bindings | Native run 9 directly interrupts and resumes drawing |
-| Physical erasing | `erase_board`, both bindings | Native marker/eraser tracking and selective erasure; 1,197 director/board-state checks reach object, region and full clearing while preserving relevant equations; focused native region/full clear pending |
+| Physical erasing | `erase_board`, both bindings | Native marker/eraser tracking and selective erasure; 1,197 director/board-state checks reach object, region and full clearing while preserving relevant equations; final native region, protected replacement and whole-board clearing pass, with lifted travel measured separately from contact |
 | Student questioning | `check` and `directed_question`, both bindings | Bounded answer window and question-scoped ready/clarify fixtures; native room participation |
-| Worked example | `work_example`, both bindings | Corrected physical/paged execution passes actual faculty-path fixtures; focused final rendered validation pending |
-| Presentation | `static_slide`, both bindings | Native readable slide; authoritative paging now passes nested pause and skewed late-join fixtures plus real ENet projection |
+| Worked example | `work_example`, both bindings | 264 actual faculty-path checks; final real-Main short physical calculation and complete four-page example pass; maximum marker error 5.262 mm |
+| Presentation | `static_slide`, both bindings | Native readable slide; authoritative paging passes nested pause and skewed late-join fixtures plus real ENet projection; final native question pause/resume preserves the page and text reveal |
 | Class event | Complete event lifecycle sweep below | Event clocks, nested question/unattended pauses and boundary resumption; native room events |
 
 The component evidence is in [interruption-matrix.json](evidence/interruption-matrix.json).
@@ -91,7 +91,13 @@ The full machine-readable matrix is [event-lifecycle.json](evidence/event-lifecy
 
 Short breaks have separate boundary, duration, pause/resume and occurrence-limit
 checks. The ten-lap activity has actual Main checkpoint/distance tracking, human
-decline, cancellation and collision-aware return checks. Both NPCs have
-previously completed all ten laps, and the obstructed return now passes; the
-combined final run after both fixes remains open. No physical event is considered
+decline, cancellation and collision-aware return checks. Its clean final combined
+run passes: both NPCs complete all 41 checkpoints, return seated at their exact
+destinations, and leave no pending return jobs. The human declines without
+blocking normal round closure. The activity takes 392.437 seconds of its
+598.261-second allowance. Recorded NPC distances are 507.265 m and 534.699 m;
+the largest observed tick displacement is 2.681 m, with that tick's delta not
+separately recorded. This is real Main headless physics/navigation with a local
+NPC setup, not rendered exercise or live-provider evidence. See
+[laps-native.json](evidence/laps-native.json). No physical event is considered
 verified merely because its dialogue played.

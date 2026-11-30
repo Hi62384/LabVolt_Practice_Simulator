@@ -1,0 +1,24 @@
+{
+  "complete_final_page": true,
+  "final_calculation": "Final calculation: I = 12 / 6 = 2 A.",
+  "marker_error_max_m": 0.00526221469044685,
+  "marker_error_median_m": 9.83024960987677e-07,
+  "marker_error_p95_m": 2.13248063118954e-06,
+  "marker_samples": 39,
+  "native_question_pause": true,
+  "observed_pages": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "pages": 4,
+  "passed": true,
+  "pause_page": 0,
+  "pause_visible_characters": 19,
+  "provider": "none; controlled trusted calculation and faculty question reservation",
+  "renderer": "OpenGL compatibility, software Mesa",
+  "scene": "Main.tscn",
+  "teacher": "mr_phillips",
+  "visual_review": "Native classroom and board surface captures inspected; figures and final clearing match the recorded state."
+}
