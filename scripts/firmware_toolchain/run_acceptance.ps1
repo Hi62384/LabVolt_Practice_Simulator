@@ -52,7 +52,8 @@ try {
     $r=Run-Probe 'network' ([string]$port)
     $checks.network=$r.isolated -and $r.code -eq 0 -and $r.output.Trim() -eq 'NETWORK_DENIED' -and -not $listener.Pending()
 } finally {$listener.Stop()}
-try {Run-Probe 'timeout' '' 250 | Out-Null} catch {$checks.timeout=$_.Exception.ToString().Contains('Compiler wall time exceeded')}
+# Check the wrapped timeout type; the shared sandbox's diagnostic label can change.
+try {Run-Probe 'timeout' '' 250 | Out-Null} catch {$checks.timeout=$_.Exception.GetBaseException() -is [System.TimeoutException]}
 try {Run-Probe 'output' '' 5000 | Out-Null} catch {$checks.output=$_.Exception.ToString().Contains('Compiler diagnostic output limit exceeded')}
 $r=Run-Probe 'memory' ''
 $checks.resources=$r.isolated -and $r.code -eq 0 -and $r.output.Trim() -eq 'MEMORY_DENIED'

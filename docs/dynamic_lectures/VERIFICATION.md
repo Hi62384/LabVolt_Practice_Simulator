@@ -12,10 +12,13 @@ assessment status are independently verified. Both final isolated menu routes
 pass headlessly and through native pointer/keyboard input after every game change.
 
 Live OpenAI educational/voice quality, physical microphone capture and
-representative hardware performance remain unverified. The first Windows CI run
+representative hardware performance remain unverified. Windows CI on `af0d2853`
 passes source/exported startup, exported persistence, all eight core lecture
-suites and real exported Piper synthesis. Complete Windows workflows require the
-fixture corrections and rerun described below. Full-class runs retain their
+suites, real exported Piper synthesis, real classroom Piper playback in all five
+rooms, HTTP assessment and reconnect. The complete NPC and circuit workflows
+also pass. Release packaging stopped at a pre-existing firmware acceptance
+assertion, corrected below; its next Windows run is pending at publication.
+Full-class runs retain their
 original source scope; later focused tests cover the final corrections rather
 than retroactively relabelling earlier full cycles.
 
@@ -278,7 +281,7 @@ this token estimate does not measure real provider or reasoning-token usage.
 | Cache restart | PASS in two source-runtime processes and two actual Windows exported processes | Persisted curriculum and three explanation variants survive restart; stale versions rejected. Both exported phases report `exported: true`, ten checks and 27 facts; the PCK remains unchanged. |
 | Formal assessment ready status | PASS, 35 focused native checks plus original full HTTP test | Pending clock/paper gate, fresh 1,200-second deadline, cleared retry text, public privacy and rendered board/campus HUD; local author/review fixtures |
 | Final menu routes | PASS headless and native | Both Singleplayer and Host Game after all game changes, actual local relay; headless signal route and native pointer/keyboard route separately recorded |
-| Existing CI classroom regressions | PASS for available checks | Actual-Main lab arrival/office-hours/departure and all room AC practical evidence, 17 ordinary/30 native assessment cases, clean HTTP assessment fixture, and two real ENet reconnect pairs; local Piper playback is unavailable on Linux |
+| Existing CI classroom regressions | PASS locally and in Windows CI on `af0d2853` | Actual-Main lab arrival/office-hours/departure and all room AC practical evidence, 17 ordinary/30 native assessment cases, clean HTTP assessment fixture, and real ENet reconnect pairs; Windows additionally passes real Piper playback in all five rooms |
 
 The 50 assessment contexts include **46 ordinary lecture contexts and four
 native exam topic contexts**. The latter four are schema/source compatibility
@@ -374,11 +377,49 @@ code, deadlines, strict error handling or workflow triggers:
 
 Local correction results and provenance are in
 [windows-ci-followup.json](evidence/windows-ci-followup.json) and
-[local-piper-fixture.json](evidence/local-piper-fixture.json). The corrected real
-Piper classroom test and complete Windows workflows require the follow-up run;
-its observed outcome belongs to the final handoff, rather than being inferred
-from these local checks. Earlier native menu results still cover the exact game
-code because this follow-up changes only tests and evidence.
+[local-piper-fixture.json](evidence/local-piper-fixture.json). Earlier native menu
+results still cover the exact game code because this follow-up changes only
+verification fixtures and evidence.
+
+### Second Windows run and remaining release assertion
+
+The follow-up published `af0d2853b7e5ed9f4258b44c028ba679eecf9b6d` to both the
+development and target branches. The [NPC workflow](https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/46399748088)
+and [circuit/invention workflow](https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/46399748218)
+both complete successfully. NPC verification includes startup, all 14 targeted
+checks, HTTP/WebSocket protocols, the full 35-case voice suite, three manual ENet
+iterations, networked speech audio, recorded capture and cleanup.
+
+The [Windows release run](https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/46399748110)
+repeats the source/exported menu, exported solver/cache, eight core lecture and
+all-21-profile exported synthesis gates successfully. The corrected classroom
+fixture passes real Piper playback in all five rooms through actual Faculty
+routes: five requests, five completed WAVs, no failures or pending jobs, and no
+network requests. Practical grading, adaptive classroom behavior, HTTP assessment
+including ready-status clearing and request draining, and event/paper/voice ENet
+checks also pass. These results close the previously open Windows lecture and
+Piper integration gates; they do not establish live OpenAI quality or physical
+microphone performance.
+
+That release run then stops in the unchanged firmware acceptance fixture.
+`run_acceptance.ps1` recognizes the old text `Compiler wall time exceeded`, while
+`windows_sandbox.cs` throws `TimeoutException("Process wall time exceeded")`.
+Both sources, the probe and the installer have identical Git blobs at the
+original `7f2113be` baseline and `af0d2853`. Files, network isolation, output limits,
+descendant cleanup and resource limits pass; the timeout assertion reports false.
+The compiler pipeline is skipped because it depends on every boundary probe
+passing, so its false flag is not a separate compiler failure. Archive checksums
+and installation preparation succeed; launcher packaging and the final release
+are not reached.
+
+The correction changes only that acceptance assertion to inspect
+`$_.Exception.GetBaseException() -is [System.TimeoutException]`. It preserves the
+250 ms probe deadline, sandbox implementation and policy, executable, broker,
+receipt checks and actual compiler execution. This workspace has not executed
+the corrected Windows acceptance probe. The next release run remains pending at
+publication; no successful package/release is claimed. Exact run IDs, probe flags,
+baseline blob identities and the single downloaded log hash are recorded in
+[windows-second-verification.json](evidence/windows-second-verification.json).
 
 ## Numerical and rendering measurements
 
@@ -640,11 +681,12 @@ that exact scope; follow-up tests establish the later changes separately.
 | Actual ten-lap NPC activity and return to seating | PASS: both NPCs complete all 41 checkpoints, return seated with zero seat-distance error, and leave no pending return jobs; human decline and normal round closure verified in actual Main headless physics |
 | Final isolated menu smoke | PASS after all game changes: Singleplayer and Host Game, actual Worker/DurableObject relay, 26.352 seconds game runtime, exit zero and no unexpected script errors |
 | Final native pointer-input menu check | PASS after all game changes: actual pointer/keyboard Play routes, leave/reenter, player control, faculty mounting, online mode and room code; 92.270 seconds game runtime, images inspected |
-| Existing classroom CI regressions | Available checks PASS; the original Freeplay departure fixture and obsolete reconnect setup are corrected without changing production policies |
+| Existing classroom CI regressions | PASS locally and in Windows CI on `af0d2853`; corrected Freeplay, reconnect and provider fixtures retain production policies. Complete NPC and circuit/invention workflows also pass. |
 | Live OpenAI authoring, semantic review, prose grading and natural voices | Unavailable: no live credentials supplied to isolated profiles |
-| Real Piper synthesis/playback | Actual exported Windows synthesis passes for all 21 teachers. The old source-classroom fixture assumed unconfigured OpenAI would use Piper; its explicit provider bridge passes local component and five-room controlled-waveform integration. Real classroom Piper playback awaits the follow-up Windows run; natural voice quality still needs listening. |
+| Real Piper synthesis/playback | PASS on Windows `af0d2853`: actual exported synthesis for all 21 teachers and real classroom WAV playback in all five rooms through the explicit test provider bridge. Local component/controlled-waveform checks retain their separate scope; natural voice quality still needs listening. |
 | Physical microphone and representative hardware GPU | Unavailable in the execution environment |
-| Exported application persistence and Windows startup | PASS in the first Windows release run: actual exported write/read processes, stale-version rejection, unchanged PCK and both source/exported menu routes. Interactive CEF browsing and representative Windows GPU performance are separate from headless startup. |
+| Exported application persistence and Windows startup | PASS in both Windows release runs: actual exported write/read processes, stale-version rejection, unchanged PCK and both source/exported menu routes. Interactive CEF browsing and representative Windows GPU performance are separate from headless startup. |
+| Final Windows package/release | Pending rerun after the narrow pre-existing firmware timeout-assertion correction. The second run passes all preceding game/lecture gates but skips compiler execution and packaging when that assertion fails. |
 
 Native gameplay uses actual Main scenes in Godot 4.5.1 mono on Linux, with
 OpenGL compatibility and Mesa software rendering. The runners explicitly
@@ -736,12 +778,13 @@ the three exact documented Windows-only CEF extension diagnostics.
 ## Publication
 
 Verified development checkpoints: `38efaa8`, `c3841d9`, `675bfc1`, `fa12122`,
-`06ae7bf`, `cef532f`, `38d03e0`, `8c741bf`, `914b9cd`, `b20c0e8` and `e962e57` on
+`06ae7bf`, `cef532f`, `38d03e0`, `8c741bf`, `914b9cd`, `b20c0e8`, `e962e57` and `af0d2853` on
 `codex/dynamic-lecture-completion-20261129`. The final local acceptance audit and
 required menu routes pass. Publication first verifies the final development tree
 on GitHub, then advances `windows-launcher` with an expected-SHA lease and no
-force push. The original target was rechecked at `7f2113be` before integration, then `e962e57`
-was verified on both development and target branches; unrelated
+force push. The original target was rechecked at `7f2113be` before integration,
+then `e962e57` and the fixture follow-up `af0d2853` were verified on both
+development and target branches; unrelated
 local files are excluded. The final handoff supplies the resulting commit and
 observed Windows workflow outcomes, which cannot be known before that push.
 No changes are published to `main`.

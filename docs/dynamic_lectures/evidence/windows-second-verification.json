@@ -1,0 +1,141 @@
+{
+  "head_sha": "af0d2853b7e5ed9f4258b44c028ba679eecf9b6d",
+  "baseline_sha": "7f2113be9978c8041daefb2bd4f4773446741e06",
+  "scope": "Second Windows CI on the published fixture correction. Actual Windows lecture/Piper and complete NPC/circuit successes; release fails at an unchanged firmware acceptance assertion. Subsequent type-based assertion correction is not yet Windows-executed.",
+  "live_openai": false,
+  "physical_microphone_verified": false,
+  "runs": {
+    "release": {
+      "id": 46399748110,
+      "job_id": 141782823813,
+      "url": "https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/46399748110",
+      "conclusion": "failure",
+      "updated_at": "2026-11-30T10:44:54Z",
+      "passed": [
+        "Windows CEF LFS and managed build",
+        "source and exported Singleplayer/Host Game startup",
+        "exported C# circuit solver",
+        "two-process exported lecture cache and unchanged PCK",
+        "all eight core lecture cases",
+        "real exported Piper synthesis for all 21 teacher profiles",
+        "real classroom Piper playback in all five lecture rooms",
+        "all room-hosted AC practical evidence and adaptive classroom behavior",
+        "HTTP authored assessment, formal ready-status clearing and request draining",
+        "events, event reconnect, paper reconnect, voice and gym ENet pairs"
+      ],
+      "failed_step": "Bundle and verify offline firmware compilers",
+      "not_reached": [
+        "actual compiler pipeline and exported Uno/Nano/Pico compile tests",
+        "launcher packaging",
+        "final release publication"
+      ]
+    },
+    "npc": {
+      "id": 46399748088,
+      "job_id": 141782823457,
+      "url": "https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/46399748088",
+      "conclusion": "success",
+      "observed_success_at": "2026-11-30T10:42:23Z",
+      "run_updated_at": "2026-11-30T10:40:53Z",
+      "passed": [
+        "startup",
+        "all 14 targeted cases",
+        "HTTP/WebSocket protocols",
+        "all 35 voice cases",
+        "three manual ENet iterations",
+        "networked speech audio",
+        "recorded capture and cleanup"
+      ],
+      "source": "Run/job metadata verified by the parent agent owning this workflow; no duplicate logs fetched."
+    },
+    "circuits": {
+      "id": 46399748218,
+      "job_id": 141782824836,
+      "url": "https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/46399748218",
+      "conclusion": "success",
+      "source": "Run/job metadata verified by the parent agent owning this workflow; no duplicate logs fetched."
+    }
+  },
+  "real_classroom_piper": {
+    "completed_at": "2026-11-30T10:39:03.3062476Z",
+    "provider": "local_real_piper_fixture",
+    "rooms": [
+      "elm253_lecture",
+      "ety155_lecture",
+      "lecture_north_west",
+      "lecture_north_east",
+      "lecture_north_annex"
+    ],
+    "requested": 5,
+    "completed": 5,
+    "failed": 0,
+    "cancelled": 0,
+    "pending": 0,
+    "peak_pending": 1,
+    "network_requests": 0,
+    "synthetic_audio": false,
+    "scope": "Actual production Faculty scheduler, route guards and positional WAV player; test-only explicit local provider delegates to real Piper."
+  },
+  "firmware_failure": {
+    "probe_flags": {
+      "files": true,
+      "resources": true,
+      "output": true,
+      "timeout": false,
+      "compiler_pipeline": false,
+      "descendants": true,
+      "network": true
+    },
+    "packaging_checksums_and_installation_preparation_passed": true,
+    "expected_old_message": "Compiler wall time exceeded",
+    "actual_source_exception": "System.TimeoutException: Process wall time exceeded",
+    "timeout_probe_ms": 250,
+    "probe_sleep_ms": 15000,
+    "compiler_pipeline_skipped_by_failed_prerequisite": true,
+    "caught_exception_printed_in_log": false,
+    "diagnosis": "The unchanged acceptance fixture rejects the sandbox expected TimeoutException because its text check uses a stale label. The false compiler_pipeline flag is a prerequisite skip, not a separately demonstrated compiler failure.",
+    "baseline_blob_comparison": [
+      {
+        "path": "scripts/firmware_toolchain/run_acceptance.ps1",
+        "baseline_blob": "39b013fdc2a6694118910f8291e8d7b7f6591164",
+        "second_ci_blob": "39b013fdc2a6694118910f8291e8d7b7f6591164",
+        "identical": true
+      },
+      {
+        "path": "scripts/firmware_toolchain/windows_sandbox.cs",
+        "baseline_blob": "c468e1307a86e488e2173968096c1564438e7de1",
+        "second_ci_blob": "c468e1307a86e488e2173968096c1564438e7de1",
+        "identical": true
+      },
+      {
+        "path": "scripts/firmware_toolchain/acceptance_probe.c",
+        "baseline_blob": "caad70a9881e773299cd00cc5bc5f259425799b4",
+        "second_ci_blob": "caad70a9881e773299cd00cc5bc5f259425799b4",
+        "identical": true
+      },
+      {
+        "path": "scripts/firmware_toolchain/install_bundled.ps1",
+        "baseline_blob": "fd332e771719bf23ea973c0ce8f1dd56f3702997",
+        "second_ci_blob": "fd332e771719bf23ea973c0ce8f1dd56f3702997",
+        "identical": true
+      }
+    ]
+  },
+  "correction": {
+    "file": "scripts/firmware_toolchain/run_acceptance.ps1",
+    "assertion": "$_.Exception.GetBaseException() -is [System.TimeoutException]",
+    "scope": "One timeout-recognition expression plus a comment. All sandbox policy/timeouts, executable/source, broker, receipt checks and compiler execution are unchanged.",
+    "script_sha256": "0c684a5e23abe14f55f6fedad9eeb3a7847adb3289dcef668cb5102c9ed8d91d",
+    "windows_acceptance_after_correction": "Pending the next release run at publication.",
+    "local_runtime_executed": false,
+    "local_scope_check": "Working script exactly matches the published script with only the authorized expression/comment replacement; every other firmware-toolchain file is unchanged.",
+    "powershell_available": false
+  },
+  "raw_evidence": {
+    "path": "/workspace/scratch/168bb6bfdb9a/verification/windows-release-af0d2853/build.log",
+    "sha256": "a0802c64495d8b979a4a732cb66171e126fd0685c7e444bb497b6414710cf0b4",
+    "bytes": 1133756,
+    "download_count": 1,
+    "line_endings": "Normalized to LF when saved."
+  }
+}
