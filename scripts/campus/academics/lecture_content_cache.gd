@@ -1,7 +1,7 @@
 extends RefCounted
 ## Reusable validated content, never an action sequence or a character's memory.
-const VERSION:=5
-const ROOT:="user://lecture_content/explanations_v5"
+const VERSION:=6
+const ROOT:="user://lecture_content/explanations_v6"
 const MAX_FILES:=128
 const MAX_VARIANTS:=4
 const MAX_BYTES:=60000

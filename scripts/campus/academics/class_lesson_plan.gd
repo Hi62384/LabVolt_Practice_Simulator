@@ -309,7 +309,11 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 	if int(board.get("participant_count",1))<=0:
 		actions.erase("directed_question");actions.erase("check");actions.erase("prediction")
 	if not board.get("physical_demo_available",false):actions.erase("physical_demo")
-	if board.get("class_objective","")=="introduction":actions.erase("work_example")
+	# A worked-example label requires an actual example in the source, not a
+	# random definition passed through the worked-example executor.
+	var technical: Array=board.get("trusted_facts",[])
+	var is_example: bool=board.get("class_objective","")=="example" or (covered<technical.size() and technical[covered].get("kind","")=="example")
+	if not is_example:actions.erase("work_example");actions.erase("derive_formula")
 	if board.get("class_objective","")=="check" and ids.is_empty():
 		return {"type":"check","fact":fact,"offset":0,"count":1,"trace":PackedVector2Array(),"teaching_lens":"","question_stage":true}
 	# Context modifiers affect probabilities, never impose an action sequence.
@@ -400,16 +404,10 @@ static func local_delivery(action: Dictionary) -> String:
 	var teacher:=str(action.get("teacher_id",""))
 	var lead:=""
 	match method:
-		"read_notes":lead="The notes say: "
-		"consult_notes":lead="Let me check the notes. "
 		"independent_reading":lead="Read through this on your own. "
 		"independent_example":lead="Work through this example yourself. "
-	if teacher=="mr_bro":
-		match method:
-			"read_notes":lead="Alright, here's what the notes say. "
-			"consult_notes":lead="Not really my thing, man. The notes say: "
-			"independent_reading","independent_example":lead="Yeah, go through this yourselves for a bit. "
-			_:lead="Alright, here's the point. "
+	# Reference material need not be introduced by a repeated disclaimer.
+	if teacher=="mr_bro" and method in ["independent_reading","independent_example"]:lead="Have a go at this. "
 	elif teacher=="stanley" and method in ["read_notes","independent_reading","independent_example"]:lead="Just go through the following. "
 	elif teacher=="chad" and float(action.get("teaching_effort",.5))<.3:lead="Here's what you need. "
 	return lead+trusted
@@ -450,11 +448,10 @@ static func grounded_delivery(board: Dictionary, action: Dictionary, line: Strin
 		if not trusted_numbers.has(found.get_string().to_float()):
 			result.text=trusted;result.fallback=true;break
 	if result.text.is_empty():result.text=local_delivery(action);result.fallback=true
-	# A paraphrase cannot prove that every technical qualification was delivered.
-	# Preserve the creative explanation, then actually speak the authoritative
-	# statement. Coverage depends on its playback, never on a model's claim.
+	# AI narration is separately reviewed by the host before playback. Do not
+	# append the worksheet verbatim to an approved natural explanation.
+	# Deterministic fallback still delivers the complete authoritative fact.
 	if result.fallback:result.text=local_delivery(action)
-	if trusted not in result.text:result.text+=" "+trusted
 	result.validated=true
 	if action.has("expected_fact_id"):result.fact_ids=[str(action.expected_fact_id)]
 	return result

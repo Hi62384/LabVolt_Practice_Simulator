@@ -36,7 +36,7 @@ const TEACHERS := {
 	"josh_wildes":[{"misconception":2.6,"comparison":2.,"directed_question":1.6},{"mistake":2.7,"mystery":2.,"discussion":1.5,"teacher":1.7},1.05,"test the hidden assumption in a logic argument"],
 	"bradley":[{"draw_board":1.7,"write_board":1.6,"work_example":1.7,"personal_story":.7},{"board":1.8,"practice":1.8,"memory":1.5},.75,"document the connections and troubleshoot one change at a time"],
 	"jeff":[{"work_example":2.,"directed_question":1.8,"misconception":1.6,"physical_demo":1.5},{"practice":2.,"teacher":1.8,"pop_quiz":1.5},.8,"apply a safe maintenance method to a realistic repair"],
-	"mr_bro":[{"analogy":.6,"check":.12,"directed_question":.12,"teacher_example":.7,"read_notes":3.,"brief_explanation":2.6,"consult_notes":2.4,"independent_reading":3.,"detailed_explanation":.05,"derive_formula":.03,"physical_demo":.08},{"laps":4.,"race":2.,"duel":1.6,"group":.4,"quiz":.1,"teacher":.1},.7,"connect the concept to gym equipment or improved training technique"],
+	"mr_bro":[{"analogy":.6,"check":.12,"directed_question":.12,"teacher_example":.7,"read_notes":.35,"brief_explanation":4.5,"consult_notes":.25,"independent_reading":4.5,"write_board":1.4,"write_definition":1.3,"static_slide":.15,"detailed_explanation":.05,"derive_formula":.03,"physical_demo":.08},{"laps":4.,"race":2.,"duel":1.6,"group":.4,"quiz":.1,"teacher":.1},.7,"connect the concept to gym equipment or improved training technique"],
 	"ms_lunch":[{"explain":1.5,"analogy":1.5,"work_example":1.3},{"practice":1.5,"discussion":1.5},.6,"explain a practical food-service process"]
 }
 static var derived_profiles: Dictionary = {}

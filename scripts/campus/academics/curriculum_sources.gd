@@ -1,7 +1,7 @@
 extends RefCounted
 ## Permanent educational requirements. Generated curricula may arrange these
 ## facts, but cannot replace, weaken or invent the authority behind them.
-const VERSION := 5
+const VERSION := 6
 const TeachingAnchors=preload("res://scripts/campus/academics/curriculum_teaching_anchors.gd")
 const MAX_FACTS := 128
 const MAX_SOURCE_BYTES := 96000
@@ -40,6 +40,7 @@ const DEPTH := {
 	"formula":["variable_meanings","units_and_domain","relationship_and_origin"],
 	"example":["givens_and_unknown","reason_for_each_operation","check_result_and_units"],
 	"application":["connect_to_principle","explain_observation"],
+	"procedure":["connect_to_principle","safe_practical_sequence"],
 	"misconception":["identify_error","explain_correction"]
 }
 ## Formula explanations are permanent scientific content, not per-class AI
@@ -94,7 +95,7 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 	var course:=str(activity.get("course_id",activity.get("course",presentation.get("course_id",presentation.get("course","")))))
 	var week:=int(activity.get("week",presentation.get("week",0)))
 	var result:={"version":VERSION,"course":course,"week":week,"title":str(presentation.get("title",course)),
-		"difficulty":int(activity.get("difficulty",presentation.get("difficulty",0))),"facts":[],"objectives":[],"prerequisites":[],"resources":{},"errors":[]}
+		"difficulty":int(activity.get("difficulty",presentation.get("difficulty",0))),"source_reference":presentation.get("source",{}),"facts":[],"objectives":[],"prerequisites":[],"resources":{},"errors":[]}
 	var texts: Array[String]=[]
 	var facts: Array= result.facts
 	var anchor_start:=facts.size()
@@ -205,6 +206,18 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 				if candidate.get("foundation",false):continue
 				if not _related(fact,candidate):continue
 				if candidate.id not in fact.requires:fact.requires.append(candidate.id)
+	# Equipment operations are supporting practical material, never the entry
+	# point to the lesson. Preserve the original step order within each source
+	# section and introduce the week's explanatory anchors before using them.
+	var previous_procedure:={}
+	for fact: Dictionary in facts:
+		if fact.kind!="procedure":continue
+		for anchor: Dictionary in facts:
+			if anchor.get("teaching_anchor",false) or anchor.get("foundation",false):
+				if anchor.id not in fact.requires:fact.requires.append(anchor.id)
+		if previous_procedure.has(fact.topic) and previous_procedure[fact.topic] not in fact.requires:
+			fact.requires.append(previous_procedure[fact.topic])
+		previous_procedure[fact.topic]=fact.id
 	var objectives: Array=presentation.get("objectives",[]).duplicate()
 	if objectives.is_empty():
 		for focus in presentation.get("focuses",[]):
@@ -277,7 +290,13 @@ static func _append_text(facts: Array, seen: Array[String], text_value: String, 
 		# These are presentation instructions, not weekly learning content.
 		if line.begins_with("Pause to ") or line.begins_with("Write the equation on the board") or line.begins_with("Now change one stated") or line.begins_with("Discuss your reasoning") or line.begins_with("Feedback:") or line.begins_with("Your assessment uses") or line.begins_with("The test uses"):continue
 		seen.append(line)
-		facts.append(_fact(line,kind,title,resources))
+		facts.append(_fact(line,"procedure" if kind=="application" and is_procedural_instruction(line) else kind,title,resources))
+
+## Imperative worksheet steps are retained as practical source knowledge, not
+## allowed to become standalone conceptual lesson headings.
+static func is_procedural_instruction(text_value: String) -> bool:
+	var text:=text_value.strip_edges().to_lower()
+	return RegEx.create_from_string("^(?:(?:first|then|next|afterwards|carefully|with power (?:off|isolated))[,:]?\\s+)*(?:turn|set|use|connect|disconnect|plug|unplug|repeat|move|switch|record|click|open|close|join|insert|remove|enable|disable|adjust|select|trace|identify|aim|check)\\b").search(text)!=null
 
 static func _fact(text_value: String,kind: String,title: String,resources: Dictionary) -> Dictionary:
 	return {"id":"fact:"+text_value.sha256_text().left(16),"text":text_value,"kind":kind,"topic":title,"concepts":[],"requires":[],"established":[],"objective_ids":[],"depth":DEPTH.get(kind,DEPTH.concept).duplicate(),"resources":resources.duplicate(true)}
