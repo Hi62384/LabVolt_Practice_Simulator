@@ -1318,80 +1318,111 @@ func _curriculum_ready(room: String,state: Dictionary,presentation: Dictionary,f
  if not state.has("_lecture_rng_seed"):
   var rng:=RandomNumberGenerator.new();rng.randomize()
   state._lecture_rng_seed=rng.randi()
- ClassLessonPlan.prepare_curriculum(presentation,state)
- if not state.get("ai_teaching",false):
-  if not ClassLessonPlan.apply_local_curriculum(presentation,int(state.get("_lecture_rng_seed",0))):
-   state.ai_status="The trusted curriculum is incomplete. Class preparation needs attention."
-   state.preparation_failed=true
-   return false
-  state.lecture_curriculum="trusted_local"
-  return true
+ var source:=ClassLessonPlan.prepare_curriculum(presentation,state)
  var class_id:=str(game.school.assessment_id if formal else state.get("id",""))
  var request_key:="%s:%s"%[room,class_id]
- var client: Node=game.host_openai
- var request: Dictionary=curriculum_requests.get_or_add(request_key,{"sent":false,"attempts":0,"next_retry":0,"failed":false})
- if request.get("failed",false):return false
- if not request.get("cache_checked",false):
-  request.cache_checked=true
-  # Reuse validated variants most sessions, and refresh occasionally so a
-  # teacher/week does not become one permanently cached topic grouping.
-  var refresh: bool=posmod(int(state._lecture_rng_seed),4)==0 and is_instance_valid(client) and client.ready_for_class()
-  if not refresh and ClassLessonPlan.apply_cached_curriculum(presentation,str(state.get("teacher","")),int(state.get("_lecture_rng_seed",0))):
-   state.lecture_curriculum="validated_cache"
+ var request: Dictionary=curriculum_requests.get(request_key,{})
+ if request.is_empty() or not is_same(request.get("state",{}),state):
+  request={"sent":false,"attempts":0,"next_retry":0,"failed":false,"state":state,"source_key":str(source.source_version)}
+  request.valid=func():return is_same(game.school.activity if formal else game.lecture_classes.classes.get(room,{}),state) and (game.school.phase if formal else str(state.get("phase","")))=="lesson"
+  curriculum_requests[request_key]=request
+ if request.get("failed",false) or request.get("sent",false):return false
+ # Prune departed sessions and let the first live request own this context
+ # through its bounded repair attempts. Other rooms reuse its accepted result.
+ for key in curriculum_requests.keys():
+  if key==request_key:continue
+  var other: Dictionary=curriculum_requests[key]
+  var valid: Variant=other.get("valid")
+  if valid is Callable and not valid.call():curriculum_requests.erase(key);continue
+  if other.get("source_key","")==request.source_key and int(other.get("attempts",0))>0 and not other.get("failed",false):
+   if not request.get("shared_wait",false):
+    request.shared_wait=true
+    state.ai_status="Preparing shared course material…"
+    _publish_lecture_display(room,state)
+   return false
+ if not request.get("cache_checked",false) or request.get("shared_wait",false):
+  request.cache_checked=true;request.shared_wait=false
+  if ClassLessonPlan.apply_cached_curriculum(presentation):
    LectureRuntime.metric(state,"curriculum_cache_hits")
-   _publish_lecture_display(room,state)
+   _accept_curriculum(room,state,presentation,request_key)
    return true
- if not is_instance_valid(client) or not client.ready_for_class():
-  state.ai_status="Connect AI in Settings, then retry class preparation."
-  state.preparation_failed=true
-  request.failed=true
-  _publish_lecture_display(room,state)
-  return false
- if request.sent or Time.get_ticks_msec()<int(request.next_retry):return false
- # Active student speech has priority; the request queue also enforces priority.
- if lesson_question_active(room):return false
+ if not source.get("errors",[]).is_empty():
+  _recover_curriculum(room,state,presentation,request_key,"Trusted course material is incomplete: "+", ".join(source.errors))
+  return state.has("lecture_curriculum")
+ var client: Node=game.host_openai
+ if not state.get("ai_teaching",false) or not is_instance_valid(client) or not client.ready_for_class():
+  _recover_curriculum(room,state,presentation,request_key,"AI curriculum generation is unavailable.")
+  return state.has("lecture_curriculum")
+ if Time.get_ticks_msec()<int(request.next_retry):return false
  request.sent=true
  request.attempts=int(request.attempts)+1
- state.ai_status="Preparing the lecture…"
+ state.ai_status="Preparing the lecture…" if int(request.attempts)==1 else "Correcting the lecture outline…"
  _publish_lecture_display(room,state)
  _generate_curriculum(room,state,presentation,formal,request_key)
  return false
 
+func _accept_curriculum(room: String,state: Dictionary,presentation: Dictionary,request_key: String) -> void:
+ state.lecture_curriculum=str(presentation.get("curriculum_provenance","trusted_local"))
+ state.erase("ai_status");state.erase("preparation_failed");state.erase("curriculum_error")
+ curriculum_requests.erase(request_key)
+ _publish_lecture_display(room,state)
+
+func _recover_curriculum(room: String,state: Dictionary,presentation: Dictionary,request_key: String,reason: String) -> void:
+ if ClassLessonPlan.apply_cached_curriculum(presentation):
+  LectureRuntime.metric(state,"curriculum_cache_recoveries")
+  _accept_curriculum(room,state,presentation,request_key)
+  return
+ if ClassLessonPlan.apply_local_curriculum(presentation):
+  ClassLessonPlan.cache_curriculum(presentation,"",JSON.stringify(presentation.curriculum_recipe),{},"trusted_local")
+  LectureRuntime.metric(state,"curriculum_local_recoveries")
+  _accept_curriculum(room,state,presentation,request_key)
+  return
+ var detail:=str(presentation.get("curriculum_error",reason))
+ state.curriculum_error=detail
+ state.ai_status="Class preparation failed: "+detail+" Leave the class or retry after correcting the course material."
+ state.preparation_failed=true
+ var request: Dictionary=curriculum_requests.get(request_key,{})
+ request.failed=true;request.sent=false
+ _publish_lecture_display(room,state)
+
 func _generate_curriculum(room: String,state: Dictionary,presentation: Dictionary,formal: bool,request_key: String) -> void:
- var teacher:=str(state.get("teacher",""))
- var person:=Characters.teacher(teacher)
- var preferences: Dictionary=Dialogue.personalities().get(teacher,{})
- var guard:=func():return is_same(game.school.activity if formal else game.lecture_classes.classes.get(room,{}),state) and (game.school.phase if formal else str(state.get("phase","")))=="lesson"
- var started:=Time.get_ticks_msec()
- LectureRuntime.metric(state,"curriculum_requests")
- var prompt:=ClassLessonPlan.curriculum_prompt(state,presentation,preferences,person)
- var client: Node=game.host_openai
- var result: Dictionary=await client.respond_lecture_content(prompt,45.,ClassLessonPlan.CURRICULUM_OUTPUT_TOKENS,"curriculum",guard) if client.has_method("respond_lecture_content") else await client.respond_class_plan(prompt,45.)
- if not bool(guard.call()):curriculum_requests.erase(request_key);return
- LectureRuntime.metric(state,"curriculum_latency_ms",Time.get_ticks_msec()-started)
  var request: Dictionary=curriculum_requests.get(request_key,{})
  if request.is_empty():return
+ var guard:=func():return is_same(curriculum_requests.get(request_key,{}),request) and is_same(game.school.activity if formal else game.lecture_classes.classes.get(room,{}),state) and (game.school.phase if formal else str(state.get("phase","")))=="lesson"
+ var started:=Time.get_ticks_msec()
+ LectureRuntime.metric(state,"curriculum_requests")
+ var prompt:=ClassLessonPlan.curriculum_prompt(state,presentation)
+ if request.has("reason"):
+  var correction:="Correct the previous outline. Validation error: "+str(request.reason).left(2000)+". Keep valid fact groups and repair only the indicated defects. Return the complete corrected JSON.\n"
+  var previous:=str(request.get("previous",""))
+  if not previous.is_empty():correction+="Previous outline (may be truncated): "+previous.left(maxi(0,63000-prompt.length()-correction.length()))+"\n"
+  prompt=correction+prompt
+ var client: Node=game.host_openai
+ var result: Dictionary=await client.respond_lecture_content(prompt,45.,ClassLessonPlan.CURRICULUM_OUTPUT_TOKENS,"curriculum",guard) if client.has_method("respond_lecture_content") else await client.respond_class_plan(prompt,45.)
+ if not bool(guard.call()):
+  if is_same(curriculum_requests.get(request_key,{}),request):curriculum_requests.erase(request_key)
+  return
+ LectureRuntime.metric(state,"curriculum_latency_ms",Time.get_ticks_msec()-started)
  request.sent=false
- var response:=str(result.get("text",""))
- var applied: bool=result.get("ok",false) and ClassLessonPlan.apply_curriculum(presentation,response,teacher)
+ var response:=str(result.get("text",result.get("partial_text","")))
+ var applied: bool=result.get("ok",false) and ClassLessonPlan.apply_curriculum(presentation,response)
  if applied:
-  ClassLessonPlan.cache_curriculum(presentation,teacher,response,person)
-  state.lecture_curriculum="generated"
-  state.erase("ai_status");state.erase("preparation_failed")
-  curriculum_requests.erase(request_key)
- else:
-  request.next_retry=Time.get_ticks_msec()+mini(12000,2000*int(request.attempts))
-  request.failed=int(request.attempts)>=3
-  if request.failed and ClassLessonPlan.apply_cached_curriculum(presentation,teacher,int(state.get("_lecture_rng_seed",0))):
-   state.lecture_curriculum="validated_cache"
-   state.erase("ai_status");state.erase("preparation_failed")
-   curriculum_requests.erase(request_key)
-   LectureRuntime.metric(state,"curriculum_cache_recoveries")
-   _publish_lecture_display(room,state)
-   return
-  state.preparation_failed=request.failed
-  state.ai_status="The curriculum did not pass validation. The host can retry preparation." if request.failed else "Preparing the lecture again…"
-  LectureRuntime.metric(state,"curriculum_validation_failures")
+  ClassLessonPlan.cache_curriculum(presentation,"",JSON.stringify(presentation.curriculum_recipe))
+  _accept_curriculum(room,state,presentation,request_key)
+  return
+ var reason:=str(presentation.get("curriculum_error","Invalid curriculum schema")) if result.get("ok",false) else str(result.get("code","provider_error"))+": "+str(result.get("error","Provider did not return a complete response."))
+ request.reason=reason
+ request.previous=response.left(16000)
+ state.curriculum_error=reason
+ push_warning("Curriculum preparation "+request_key+": "+reason)
+ LectureRuntime.metric(state,"curriculum_validation_failures" if result.get("ok",false) else "curriculum_provider_failures")
+ # At most one targeted correction. The validated trusted fallback is not
+ # contingent on the provider being online, accepting the schema or responding.
+ if int(request.attempts)>=2 or (not result.get("ok",false) and result.get("retryable",true)==false):
+  _recover_curriculum(room,state,presentation,request_key,reason)
+  return
+ request.next_retry=Time.get_ticks_msec()+1000
+ state.ai_status="Correcting the lecture outline…"
  _publish_lecture_display(room,state)
 
 func _lecture_feedback_context(state: Dictionary,board: Dictionary,class_id: String) -> Dictionary:

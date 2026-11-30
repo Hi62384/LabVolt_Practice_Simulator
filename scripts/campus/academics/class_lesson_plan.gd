@@ -114,7 +114,9 @@ static func coverage_driven(activity: Dictionary, presentation: Dictionary) -> b
 static func prepare_curriculum(presentation: Dictionary, activity: Dictionary={}) -> Dictionary:
 	var source: Dictionary=presentation.get("curriculum_source",{})
 	var course:=str(activity.get("course_id",activity.get("course",presentation.get("course_id",presentation.get("course","")))))
-	if source.is_empty() or int(source.get("version",-1))!=CurriculumSources.VERSION or (not course.is_empty() and source.get("course","")!=course):
+	var week:=int(activity.get("week",source.get("week",presentation.get("week",0))))
+	var difficulty:=int(activity.get("difficulty",source.get("difficulty",presentation.get("difficulty",0))))
+	if source.is_empty() or int(source.get("version",-1))!=CurriculumSources.VERSION or (not course.is_empty() and source.get("course","")!=course) or week!=int(source.get("week",0)) or difficulty!=int(source.get("difficulty",0)):
 		# Keep the original trusted source available when the activity supplies
 		# missing course metadata after an initial UI preview was built.
 		var trusted: Dictionary=presentation.get("_trusted_presentation",presentation).duplicate(true)
@@ -135,19 +137,11 @@ static func curriculum_teacher_context(teacher: String, character: Dictionary={}
 		"worldview":person.get("worldview",""),"profile":{"version":profile.version,
 			"lens":profile.lens,"custom_segment":profile.custom_segment}}.duplicate(true)
 
-static func curriculum_prompt(activity: Dictionary, presentation: Dictionary, preferences: Dictionary, character: Dictionary={}) -> String:
-	var source:=prepare_curriculum(presentation,activity)
-	var teacher:=str(activity.get("teacher",""))
-	var context:=curriculum_teacher_context(teacher,character)
-	var supplied:=preferences.duplicate(true)
-	supplied.merge(context,true)
-	var specialty:=teacher_activity(teacher).duplicate(true)
-	specialty.lens=str(context.profile.get("custom_segment","")).strip_edges()
-	if specialty.lens.is_empty():specialty.lens=str(context.profile.get("lens",""))
-	return CurriculumValidator.prompt(source,supplied,specialty)
+static func curriculum_prompt(activity: Dictionary, presentation: Dictionary, _preferences: Dictionary={}, _character: Dictionary={}) -> String:
+	return CurriculumValidator.prompt(prepare_curriculum(presentation,activity))
 
 static func validate_curriculum(presentation: Dictionary, response: String) -> Dictionary:
-	return CurriculumValidator.validate(response,prepare_curriculum(presentation))
+	return CurriculumValidator.normalize(response,prepare_curriculum(presentation))
 
 static func apply_curriculum(presentation: Dictionary, response: String, _teacher: String="") -> bool:
 	var accepted:=validate_curriculum(presentation,response)
@@ -157,24 +151,24 @@ static func apply_curriculum(presentation: Dictionary, response: String, _teache
 	_apply_accepted(presentation,accepted,"generated")
 	return true
 
-static func apply_local_curriculum(presentation: Dictionary, variation: int=0) -> bool:
+static func apply_local_curriculum(presentation: Dictionary, _variation: int=0) -> bool:
 	var source:=prepare_curriculum(presentation)
-	var recipe:=CurriculumValidator.local_recipe(source,variation)
-	var accepted:=CurriculumValidator.validate(JSON.stringify(recipe),source)
+	var recipe:=CurriculumValidator.local_recipe(source,0)
+	var accepted:=CurriculumValidator.normalize(JSON.stringify(recipe),source)
 	if not accepted.get("ok",false):
 		presentation.curriculum_error=accepted.get("reason","Trusted lesson could not be ordered")
 		return false
 	_apply_accepted(presentation,accepted,"trusted_local")
 	return true
 
-static func apply_cached_curriculum(presentation: Dictionary, teacher: String, variation: int, character: Dictionary={}) -> bool:
-	var accepted:=CurriculumCache.lookup(prepare_curriculum(presentation),teacher,variation,curriculum_teacher_context(teacher,character))
+static func apply_cached_curriculum(presentation: Dictionary, _teacher: String="", _variation: int=0, _character: Dictionary={}) -> bool:
+	var accepted:=CurriculumCache.lookup(prepare_curriculum(presentation))
 	if accepted.is_empty():return false
-	_apply_accepted(presentation,accepted,"validated_cache")
+	_apply_accepted(presentation,accepted,str(accepted.provenance))
 	return true
 
-static func cache_curriculum(presentation: Dictionary, teacher: String, response: String, character: Dictionary={}) -> Error:
-	return CurriculumCache.remember(prepare_curriculum(presentation),teacher,response,curriculum_teacher_context(teacher,character))
+static func cache_curriculum(presentation: Dictionary, _teacher: String, response: String, _character: Dictionary={}, origin: String="generated") -> Error:
+	return CurriculumCache.remember(prepare_curriculum(presentation),"",response,{},origin)
 
 static func _apply_accepted(presentation: Dictionary, accepted: Dictionary, provenance: String) -> void:
 	presentation.stages=accepted.stages
