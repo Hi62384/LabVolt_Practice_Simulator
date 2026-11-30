@@ -860,11 +860,22 @@ func _assessment_step(activity: Dictionary,member: Dictionary,now: float) -> voi
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=hash([activity.id,id])
 	var answers: Dictionary={}
+	var explanation_judgments: Dictionary={}
 	for index in project.get("questions",[]).size():
 		var question: Dictionary=project.questions[index]
 		var expected: Variant=question.get("answer","")
-		var confident:=rng.randf()<skill
 		var key:=str(question.get("id",index)) if course.begins_with("MTH") else str(index)
+		if question.get("answer_type","")=="explanation":
+			var rubric: Variant=question.get("rubric",[])
+			if not rubric is Array or rubric.is_empty():return
+			var understood: Array[String]=[]
+			for criterion in rubric:
+				if not criterion is String or criterion.strip_edges().is_empty():return
+				if rng.randf()<skill:understood.append(criterion)
+			answers[key]=" ".join(understood)
+			explanation_judgments[index]={"fraction":float(understood.size())/float(rubric.size()),"feedback":"The student demonstrated %d of %d required ideas."%[understood.size(),rubric.size()]}
+			continue
+		var confident:=rng.randf()<skill
 		var options: Array=question.get("options",[])
 		if confident and not str(expected).is_empty():
 			answers[key]=expected if course.begins_with("MTH") else str(expected)
@@ -872,7 +883,15 @@ func _assessment_step(activity: Dictionary,member: Dictionary,now: float) -> voi
 			answers[key]=str((int(expected)+rng.randi_range(1,options.size()-1))%options.size())
 		elif expected is float or expected is int:
 			answers[key]=str(float(expected)*[.10,.90,1.25,10.][rng.randi_range(0,3)])
-	var result: Dictionary=game.school.course_bridge.grade(project,answers)
+	var result: Dictionary
+	if explanation_judgments.is_empty():
+		result=game.school.course_bridge.grade(project,answers)
+	else:
+		var pending:=preload("res://scripts/campus/academics/pending_assessment.gd")
+		var grader:=preload("res://scripts/campus/academics/explanation_grading.gd")
+		var payload: Dictionary=pending.explanation_payload(project.questions,answers)
+		if payload.is_empty():return
+		result=grader.combine(game.school._objective_grade(project,answers),payload,explanation_judgments)
 	if not result.has("score"):return
 	member.submitted=true
 	records.set_value(id,"%s.last_score"%course,float(result.score))

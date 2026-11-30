@@ -4,6 +4,33 @@ const MAX_HISTORY:=4
 const MAX_TITLE:=54
 const MAX_FORMULA:=100
 
+## Multiple independent interruptions may overlap. Keep a single wall-clock
+## pause point and resume only after the last reason is cleared.
+static func set_pause(state: Dictionary, reason: String, paused: bool, now: float) -> bool:
+	if reason.is_empty() or not is_finite(now):return false
+	var note: Variant=state.get("lecture_board_note",{})
+	if not note is Dictionary or note.is_empty():
+		state.erase("_board_pause_reasons")
+		return false
+	var reasons: Dictionary=state.get("_board_pause_reasons",{})
+	if paused:
+		if reasons.has(reason):return false
+		if reasons.is_empty():
+			if now>=float(note.get("finish_at",0.)):return false
+			note.paused_at=now
+		reasons[reason]=true
+		state._board_pause_reasons=reasons
+		return true
+	if not reasons.has(reason):return false
+	reasons.erase(reason)
+	if reasons.is_empty():
+		if note.has("paused_at"):
+			note.finish_at=float(note.get("finish_at",now))+maxf(0.,now-float(note.paused_at))
+			note.erase("paused_at")
+		state.erase("_board_pause_reasons")
+	else:state._board_pause_reasons=reasons
+	return true
+
 static func at(teaching: Dictionary,title: String,elapsed: float,duration: float) -> Dictionary:
 	var stages: Array=teaching.get("stages",[])
 	if stages.is_empty():return {"title":title,"text":str(teaching.get("worked",teaching.get("equipment_text",""))).left(900),"index":0,"count":1,"board_history":[]}

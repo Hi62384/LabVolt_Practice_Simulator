@@ -6,6 +6,8 @@ const Plan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 const Events=preload("res://scripts/campus/academics/classroom_events/controller.gd")
 const EventService=preload("res://scripts/campus/academics/classroom_events/service.gd")
 const TeachingBoard=preload("res://scripts/campus/academics/teaching_board.gd")
+const BoardState=preload("res://scripts/campus/academics/lesson_board_state.gd")
+const Assessment=preload("res://scripts/campus/academics/ai_assessment_plan.gd")
 const ROOM="ety155_lecture"
 
 class SessionFixture extends Node:
@@ -104,6 +106,25 @@ func run() -> void:
 	if not verify_joined_stroke(guest,guest.classes.public_classes[ROOM].stage,stroke):
 		fail("The guest could not reconstruct the in-progress room-started board stroke.")
 		return
+	var paused_at:=Time.get_unix_time_from_system()
+	if not BoardState.set_pause(activity,"question",true,paused_at):
+		fail("The active board stroke did not pause.")
+		return
+	host.classes._publish()
+	if not await until(func():return guest.classes.public_classes.get(ROOM,{}).get("stage",{}).get("board_note",{}).has("paused_at")):
+		fail("The board pause did not reach the client.")
+		return
+	var old_end: float=activity.lecture_board_note.finish_at
+	if not BoardState.set_pause(activity,"question",false,paused_at+2.):
+		fail("The board stroke did not resume.")
+		return
+	host.classes._publish()
+	if not await until(func():
+		var note: Dictionary=guest.classes.public_classes.get(ROOM,{}).get("stage",{}).get("board_note",{})
+		return not note.has("paused_at") and is_equal_approx(float(note.get("finish_at",0.)),old_end+2.)
+	):
+		fail("The resumed board timing did not reach the client.")
+		return
 	if not guest.classes.public_classes[ROOM].stage.get("awaiting_answer",false) or guest.classes.public_classes[ROOM].stage.has("lecture_answer_until"):
 		fail("The room guest did not receive the public answer prompt.")
 		return
@@ -136,6 +157,19 @@ func run() -> void:
 		return
 	if not verify_joined_stroke(guest,guest.school.teaching_stage(),stroke):
 		fail("The guest could not reconstruct the in-progress formal board stroke.")
+		return
+	var formal_paused:=Time.get_unix_time_from_system()
+	if not BoardState.set_pause(host.school.activity,"question",true,formal_paused):
+		fail("The formal board stroke did not pause.")
+		return
+	host.school.broadcast()
+	if not await until(func():return guest.school.teaching_stage().get("board_note",{}).has("paused_at")):
+		fail("The formal board pause did not reach the client.")
+		return
+	BoardState.set_pause(host.school.activity,"question",false,formal_paused+2.)
+	host.school.broadcast()
+	if not await until(func():return not guest.school.teaching_stage().get("board_note",{}).has("paused_at")):
+		fail("The formal board resume did not reach the client.")
 		return
 	if guest.school.class_progress_label()!="Teacher is waiting for an answer":
 		fail("The formal guest did not receive the answer prompt.")
@@ -192,6 +226,11 @@ func verify_quizzes(host: GameFixture, guest: GameFixture, prior_activity: Dicti
 		activity.id="quiz-"+teacher
 		activity.teacher=teacher
 		activity.course="DGS266" if teacher=="brian" else "ETY155"
+		var facts: Array[String]=["Electrical resistance is measured in ohms.","Electrical current is measured in amperes."]
+		activity.teaching={"stages":[{"text":facts[0]+"\n"+facts[1]}],"private_classroom_quizzes":Assessment.compile_concepts([
+			{"source":0,"blank":"ohms","distractors":["volts","watts","amperes"]},
+			{"source":1,"blank":"amperes","distractors":["volts","watts","ohms"]}],facts,6)}
+		activity.lecture_segment=0
 		var now:=Time.get_ticks_msec()/1000.0
 		activity.deadline=now+420.
 		host.classes.classes[ROOM]=activity
@@ -199,6 +238,9 @@ func verify_quizzes(host: GameFixture, guest: GameFixture, prior_activity: Dicti
 			fail("Could not start "+teacher+"'s quiz.")
 			return false
 		var state: Dictionary=service.rooms[ROOM]
+		if state.series.get("generated_quiz_ids",[]).size()!=1:
+			fail("The first generated quiz question was not used.")
+			return false
 		var event_id: String=state.round.event_id
 		service.publish(ROOM,now)
 		if not await until(func():return snapshots.get(ROOM,{}).get("event_id","")==event_id):
@@ -225,7 +267,16 @@ func verify_quizzes(host: GameFixture, guest: GameFixture, prior_activity: Dicti
 		if int(snapshots[ROOM].personal_points)<=0:
 			fail("Guest did not receive their points.")
 			return false
+		var series: Dictionary=state.series
 		service._cancel_room(ROOM,state,float(state.round.deadline))
+		if not service.start(ROOM,now+1.,[],"quiz",series):
+			fail("Could not start the next generated quiz question.")
+			return false
+		var next: Dictionary=service.rooms[ROOM]
+		if next.series.get("generated_quiz_ids",[]).size()!=2 or next.series.generated_quiz_ids[0]==next.series.generated_quiz_ids[1]:
+			fail("Generated quiz questions repeated instead of using the remaining source.")
+			return false
+		service._cancel_room(ROOM,next,now+1.)
 	guest.classroom_events.view_received.disconnect(receive_view)
 	guest.classroom_events.action_status_received.disconnect(receive_status)
 	host.classes.classes.clear()

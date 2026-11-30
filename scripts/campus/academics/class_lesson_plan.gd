@@ -34,7 +34,7 @@ const ACTION_PROMPTS:={
 	"teacher_example":"Use an example from your teaching specialty and state how it applies to this fact."
 }
 
-static func build(presentation: Dictionary, personality: Dictionary, variation: int) -> Dictionary:
+static func build(presentation: Dictionary, personality: Dictionary, variation: int, dynamic := false) -> Dictionary:
 	var original: Array=presentation.get("stages",[])
 	var result:=presentation.duplicate(true)
 	if original.is_empty():return result
@@ -59,14 +59,14 @@ static func build(presentation: Dictionary, personality: Dictionary, variation: 
 		var pace:=clampf(24.+words*.28+stage.get("steps",[]).size()*3.+talk*12.+posmod(seed_value+index*19,15),MIN_SEGMENT,MAX_SEGMENT)
 		if key=="practice":pace+=12.
 		cursor=_append(stages,stage,key,cursor,pace)
-		if index+1<original.size() and key in ["concept","example"] and posmod(seed_value+index*37,7)<int(2+teaching*2.):
+		if not dynamic and index+1<original.size() and key in ["concept","example"] and posmod(seed_value+index*37,7)<int(2+teaching*2.):
 			var check:=stage.duplicate(true)
 			check.title="Understanding check"
 			check.text="Explain the main idea in your own words. What would change if one of the quantities changed?"
 			check.review_material=stage.get("text",stage.get("caption",""))
 			check.erase("steps")
 			cursor=_append(stages,check,"check",cursor,24.+talk*6.)
-	if not stages.any(func(step: Dictionary):return step.get("class_objective")=="check"):
+	if not dynamic and not stages.any(func(step: Dictionary):return step.get("class_objective")=="check"):
 		var check: Dictionary=original[-1].duplicate(true)
 		check.title="Before you finish"
 		check.text="Name one idea from this lesson and explain where you would use it."
@@ -115,10 +115,12 @@ such as moving from a definition into application. Keep short explanations and u
 If the teacher's specialty clearly fits one of the lesson concepts, include "supplement_after" in the
 same object, with the zero-based index of that trusted concept stage. This adds a short illustrative
 application after that concept without changing the required material. Omit it otherwise.
-When quiz_statements are supplied, optionally include one quiz draft as
-"quiz":{"source":0,"blank":"exact phrase","distractors":["wrong phrase","wrong phrase","wrong phrase"]}.
+When quiz_statements are supplied, optionally include up to six distinct quiz drafts as
+"quizzes":[{"source":0,"prompt":"Which unit measures resistance?","blank":"exact phrase","distractors":["wrong phrase","wrong phrase","wrong phrase"]}].
 Use a zero-based statement index and a meaningful exact phrase from the statement. Supply three distinct
-incorrect options that fit the blank but contradict the course material.
+incorrect options that fit the blank but contradict the course material. Write each question so it is
+unambiguously answered by completing its source statement, shares a subject word with it, and does not
+contain the correct phrase. The game includes the source statement with its answer blanked out.
 Illustrated lesson data: %s""" % JSON.stringify(context)
 
 static func apply_curriculum(presentation: Dictionary, response: String, teacher: String="") -> bool:
@@ -167,8 +169,15 @@ static func apply_curriculum(presentation: Dictionary, response: String, teacher
 	presentation.stages=segments
 	presentation.duration_seconds=cursor
 	var quiz:=preload("res://scripts/campus/academics/ai_assessment_plan.gd")
-	var validated:=quiz.compile_concepts([decoded.get("quiz",{})],quiz.curriculum_evidence({"stages":original}))
-	if not validated.is_empty():presentation.private_classroom_quiz=validated[0]
+	var quiz_drafts: Variant=decoded.get("quizzes",[])
+	if not quiz_drafts is Array:quiz_drafts=[]
+	if decoded.get("quiz") is Dictionary:quiz_drafts=quiz_drafts+[decoded.quiz]
+	var validated:=quiz.compile_concepts(quiz_drafts,quiz.curriculum_evidence({"stages":original}),6)
+	presentation.erase("private_classroom_quiz")
+	presentation.erase("private_classroom_quizzes")
+	if not validated.is_empty():
+		presentation.private_classroom_quiz=validated[0]
+		presentation.private_classroom_quizzes=validated
 	return true
 
 static func current_stage(activity: Dictionary, presentation: Dictionary) -> Dictionary:
@@ -199,7 +208,7 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 	var creativity:=float(traits.get("creativity",.5))
 	var actions:={"explain":1.4,"analogy":.4+creativity,"work_example":.4+demonstrations}
 	if board.get("class_objective","")=="check":
-		return {"type":"check","fact":board.get("text",""),"offset":0,"count":1,"trace":PackedVector2Array(),"teaching_lens":""}
+		return {"type":"check","fact":board.get("text",""),"offset":0,"count":1,"trace":PackedVector2Array(),"teaching_lens":"","question_stage":true}
 	if board.get("class_objective","")=="introduction":actions.erase("work_example")
 	if board.get("class_objective","") in ["concept","example","review"]:
 		actions.comparison=.45+demonstrations*.3
@@ -213,15 +222,27 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 	var trace:=diagram_trace(board)
 	var extra_traces:=additional_graph_traces(board)
 	if not trace.is_empty():actions.draw_board=.35+demonstrations
-	if covered>0:actions["check"]=.65 if mood!="frustrated" else .3
+	# The instructor may ask what students already know before explaining.
+	actions["check"]=(.3 if covered==0 else .65) * (.5 if mood=="frustrated" else 1.)
+	# Questions can precede teaching, but repeated questions must not indefinitely
+	# postpone the explanation that actually covers the required fact.
+	if int(state.get("lecture_question_streak",0))>=2:
+		actions.erase("check")
+		actions.erase("prediction")
 	var specialty:=teacher_activity(str(character.get("id","")))
 	if not specialty.is_empty():actions.teacher_example=.5+creativity
 	if previous in actions:actions[previous]=float(actions[previous])*.2
 	var rng:=RandomNumberGenerator.new()
-	rng.randomize()
+	if state.has("_lecture_rng_state"):
+		rng.state=int(state._lecture_rng_state)
+	elif state.has("_lecture_rng_seed"):
+		rng.seed=int(state._lecture_rng_seed)
+	else:
+		rng.randomize()
 	var total:=0.
 	for weight in actions.values():total+=float(weight)
 	var draw:=rng.randf()*total
+	state._lecture_rng_state=rng.state
 	var action:="explain"
 	for option in actions:
 		draw-=float(actions[option])
@@ -354,8 +375,26 @@ static func source_resistor_loop(resistor: PackedVector2Array) -> PackedVector2A
 static func complete_action(state: Dictionary, segment: int, action: Dictionary) -> void:
 	state.lecture_action_segment=segment
 	state.lecture_previous_action=action.type
+	state.lecture_action_serial=int(state.get("lecture_action_serial",0))+1
+	if action.type in ["check","prediction"] and not action.get("question_stage",false):
+		state.lecture_covered_facts=int(action.offset)
+		state.lecture_question_streak=int(state.get("lecture_question_streak",0))+1
+		return
+	state.lecture_question_streak=0
 	state.lecture_covered_facts=int(action.offset)+1
 	if int(state.lecture_covered_facts)>=int(action.count):state.lecture_completed_segment=segment
+
+## Commit coverage only for the current cue after its presentation finishes.
+## A cancelled or superseded cue must be retried against the same fact.
+static func finish_delivery(state: Dictionary, serial: int, cancelled: bool) -> bool:
+	var pending: Variant=state.get("lecture_delivery_pending",{})
+	if not pending is Dictionary or pending.is_empty() or int(pending.get("serial",-1))!=serial:return false
+	state.erase("lecture_delivery_pending")
+	if cancelled:return false
+	var action: Variant=pending.get("action")
+	if not action is Dictionary or action.is_empty():return false
+	complete_action(state,int(pending.get("segment",-1)),action)
+	return true
 
 static func step(board: Dictionary,elapsed: float,duration: float) -> Dictionary:
 	var key:=str(board.get("class_objective",""))

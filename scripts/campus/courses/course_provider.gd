@@ -119,6 +119,11 @@ static func generate(course_id: String,week: int,kind: String,difficulty: int,se
 	assignment.generator_schema=3
 	return assignment
 static func grade(assignment: Dictionary,answers: Dictionary) -> Dictionary:
+	# Free-form explanations require rubric-based grading; never silently mark
+	# them as numerical answers or publish an incomplete official score.
+	for question in assignment.get("questions",[]):
+		if question is Dictionary and question.get("answer_type","")=="explanation":
+			return {"error":"This assessment contains an explanation that cannot yet be graded. Your answers have not been marked."}
 	var feedback: Array=[];var earned := 0
 	for i in range(assignment.get("questions",[]).size()):
 		var q: Dictionary=assignment.questions[i];var raw := str(answers.get(str(i),"")).strip_edges()
@@ -138,7 +143,8 @@ static func public_copy(assignment: Dictionary,marked: bool=false) -> Dictionary
 	if copy.has("practical"):copy.practical.erase("variants")
 	if not marked:
 		copy.erase("scenario");copy.erase("extension_scenarios")
-		for q in copy.get("questions",[]):q.erase("answer");q.erase("explanation");q.erase("inputs")
+		for q in copy.get("questions",[]):
+			q.erase("answer");q.erase("explanation");q.erase("inputs");q.erase("rubric")
 	return copy
 static func validate_practical(assignment: Dictionary,evidence: Dictionary) -> Dictionary:
 	return preload("res://scripts/campus/courses/practical_validation.gd").validate(assignment,evidence)

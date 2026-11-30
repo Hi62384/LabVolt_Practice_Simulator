@@ -24,6 +24,15 @@ func run() -> void:
 	check(not fallback.ok and fallback.commands[0].text==invalid,"invalid equation keeps readable source")
 	check(not Annotations.equation_error("(((33)(66)/33+66)^2) + 3)").is_empty(),"malformed grouping reports error")
 	var root := Control.new();root.size=Vector2(800,600);self.root.add_child(root)
+	var explanation_sheet:=Worksheet.new()
+	var explanation:=TextEdit.new()
+	explanation_sheet.answer_controls["0"]=explanation
+	explanation_sheet.sync_answers({"0":"First line\nSecond line"},{})
+	check(explanation.text=="First line\nSecond line","multiline explanation receives remote answer")
+	explanation_sheet.sync_answers({"0":"new value"},{"0":true})
+	check(explanation.text=="First line\nSecond line","pending explanation is not overwritten")
+	explanation.free()
+	explanation_sheet.free()
 	var annotation: Variant=Annotations.new();annotation.size=Vector2(780,1100);annotation.writable=true;root.add_child(annotation)
 	annotation.text_defaults={"font":"Serif","font_size":31,"angle":0.2,"equation":true}
 	annotation.set_tool("text")

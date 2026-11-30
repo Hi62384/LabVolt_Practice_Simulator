@@ -30,6 +30,7 @@ var trace_points:=PackedVector2Array()
 var extra_traces: Array[PackedVector2Array]=[]
 var extra_lines: Array[Line2D]=[]
 var note_key := ""
+var note_signature := ""
 var note_erasing := false
 var note_tween: Tween
 signal diagram_action_requested(action: String, data: Dictionary)
@@ -91,6 +92,7 @@ func set_room_active(value: bool) -> void:
 		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		signature = ""
 		note_key=""
+		note_signature=""
 		if is_instance_valid(note_tween):note_tween.kill()
 		written_note.text=""
 		equation_clip.hide()
@@ -127,11 +129,15 @@ func show_content(course: String, phase: String, heading: String, stage: Diction
 func show_board_note(note: Dictionary) -> void:
 	if not active:return
 	var key:=str(note.get("id",""))
-	if key==note_key:return
+	var next_signature:=JSON.stringify([key,note.get("finish_at",0.),note.get("paused_at",0.),note.get("duration",0.)])
+	if next_signature==note_signature:return
+	note_signature=next_signature
 	note_key=key
 	note_erasing=bool(note.get("erasing",false))
 	if is_instance_valid(note_tween):note_tween.kill()
-	var remaining:=clampf(float(note.get("finish_at",0.))-Time.get_unix_time_from_system(),0.,float(note.get("duration",0.)))
+	var paused:=note.has("paused_at")
+	var now:=float(note.paused_at) if paused else Time.get_unix_time_from_system()
+	var remaining:=clampf(float(note.get("finish_at",0.))-now,0.,float(note.get("duration",0.)))
 	if key.is_empty():
 		note_tween=create_tween()
 		note_tween.tween_method(_set_note_ratio,written_note.visible_ratio,0.,.45)
@@ -151,7 +157,7 @@ func show_board_note(note: Dictionary) -> void:
 	if note.get("erasing",false):
 		var left:=remaining/maxf(float(note.duration),.01)
 		_set_note_ratio(left)
-		if remaining>0.:
+		if remaining>0. and not paused:
 			note_tween=create_tween()
 			note_tween.tween_method(_set_note_ratio,left,0.,remaining)
 		return
@@ -159,6 +165,7 @@ func show_board_note(note: Dictionary) -> void:
 		_set_note_ratio(1.)
 		return
 	_set_note_ratio(1.-remaining/float(note.duration))
+	if paused:return
 	note_tween=create_tween()
 	note_tween.tween_method(_set_note_ratio,written_note.visible_ratio,1.,remaining)
 

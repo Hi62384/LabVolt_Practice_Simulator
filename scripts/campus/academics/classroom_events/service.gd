@@ -165,14 +165,16 @@ func start(room: String,now: float,recent_indices: Array=[],mode: String="practi
  if introduction_seconds==0.:lifecycle.advance(id,"active")
  var target:=clampi(floori((time_left-10.0)/(round_seconds+RESULTS_SECONDS)),1,QUIZ_ROUNDS) if mode=="quiz" else 1
  var series: Dictionary=existing_series if not existing_series.is_empty() else {"completed":0,"target":target,"scores":{},"streaks":{},"teams":{},"labels":{},"recent":[]}
- if mode=="quiz" and not series.get("generated_question_used",false):
+ if mode=="quiz":
   var teaching: Dictionary=activity.get("teaching",{})
-  var draft: Dictionary=teaching.get("private_classroom_quiz",{})
-  if not draft.is_empty():
-   var covered: Array=teaching.get("stages",[]).slice(0,int(activity.get("lecture_segment",0))+1)
-   var evidence:=preload("res://scripts/campus/academics/ai_assessment_plan.gd").curriculum_evidence({"stages":covered})
-   if str(draft.get("explanation","")) in evidence:
-    series.generated_question_used=practice.use_quiz_question(draft,int(game.school.random.randi()))
+  var covered: Array=teaching.get("stages",[]).slice(0,int(activity.get("lecture_segment",0))+1)
+  var evidence:=preload("res://scripts/campus/academics/ai_assessment_plan.gd").curriculum_evidence({"stages":covered})
+  var candidates:=available_generated_quizzes(teaching,evidence,series.get("generated_quiz_ids",[]))
+  if not candidates.is_empty():
+   var draft: Dictionary=candidates[int(game.school.random.randi())%candidates.size()]
+   if practice.use_quiz_question(draft,int(game.school.random.randi())):
+    var used: Array=series.get_or_add("generated_quiz_ids",[])
+    used.append(_quiz_identity(draft))
  rooms[room]={"class_id":str(activity.id),"teacher":str(activity.get("teacher","")),"round":practice,"hands":hands,"shared":shared,"open_at":now+introduction_seconds,"next_call":now+clampf(14.0-6.0*float(personality.get("difficulty",.5)),7.0,14.0),"called_until":0.0,"call_count":0,"called":{},"closed_at":0.0,"series":series,"teacher_seconds":teacher_seconds,"duel_lock_at":now+7.0,"duel_locked":false,"duel_slots":[],"physical_bench":bench,"notice_until":0.0,"notice_cooldown":0.0,"board_strokes":0,"board_feedback_at":0.0,"board_called_at":0.0,"board_strokes_at_call":0,"board_notes_at_call":0,"board_idle_prompted":false}
  rooms[room].decline_reactions=0;rooms[room].last_decline_reaction=-100.0
  rooms[room].group_prompts={};rooms[room].group_notice_at={};rooms[room].group_status={}
@@ -186,6 +188,25 @@ func start(room: String,now: float,recent_indices: Array=[],mode: String="practi
    game.school.broadcast()
  publish(room,now)
  return true
+
+static func _quiz_identity(question: Dictionary) -> String:
+ return JSON.stringify([question.get("prompt",""),question.get("explanation",""),question.get("options",[])]).sha256_text()
+
+static func available_generated_quizzes(teaching: Dictionary,evidence: Array[String],used: Array) -> Array[Dictionary]:
+ var drafts: Variant=teaching.get("private_classroom_quizzes",[])
+ if not drafts is Array:drafts=[]
+ if drafts.is_empty() and teaching.get("private_classroom_quiz") is Dictionary:drafts=[teaching.private_classroom_quiz]
+ var result: Array[Dictionary]=[]
+ var seen: Dictionary={}
+ for draft in drafts:
+  if not draft is Dictionary or not draft.get("options") is Array:continue
+  var answer: Variant=draft.get("answer")
+  if draft.options.size()!=4 or not (answer is int or answer is float) or not is_finite(float(answer)) or float(answer)!=0.:continue
+  var id:=_quiz_identity(draft)
+  if id in used or seen.has(id) or str(draft.get("explanation","")) not in evidence:continue
+  seen[id]=true
+  result.append(draft)
+ return result
 
 func perform(peer: int,room: String,class_id: String,event_id: String,op: String,payload: Variant,now: float) -> String:
  if not multiplayer.is_server() or not is_instance_valid(game) or not game.session.roster.has(peer) or not rooms.has(room) or not is_finite(now):return "denied"

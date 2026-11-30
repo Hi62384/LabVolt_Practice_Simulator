@@ -3,6 +3,7 @@ extends SceneTree
 const ROOM:="ety155_lecture"
 var game: Node
 var deadline: int
+var use_explanations:=false
 
 func _initialize() -> void:call_deferred("run")
 
@@ -12,6 +13,7 @@ func run() -> void:
 	var assessment_only: bool="assessment" in args
 	var use_provider: bool="provider" in args
 	var room_start: bool="room" in args
+	use_explanations="explanations" in args
 	game=load("res://scenes/Main.tscn").instantiate()
 	root.add_child(game)
 	for i in 4:await process_frame
@@ -64,7 +66,11 @@ func run() -> void:
 		var paper:=assessment_for(peer)
 		if not await until(func():return str(paper.answers.get("0",""))=="1","client answer recorded"):return
 		if use_provider and not await verify_diagram_answer(paper):return
-		school._mark(paper,false)
+		if use_explanations:
+			if not await verify_explanation_answer(paper):return
+			if not await until(func():return not paper.mark.is_empty(),"written assessment graded"):return
+			if not verify_explanation_mark(paper):return
+		else:school._mark(paper,false)
 		if paper.mark.is_empty():
 			fail("Formal lecture assessment did not produce a grade.")
 			return
@@ -90,7 +96,7 @@ func run() -> void:
 		deadline=Time.get_ticks_msec()+int((float(school.activity.get("teaching_seconds",420.))+90.)*1000.)
 		if not await until(func():return school.phase=="assignment" and not assessment_for(game.multiplayer.get_unique_id()).is_empty(),"formal assessment delivered"):return
 		var issued:=assessment_for(game.multiplayer.get_unique_id())
-		if issued.project.questions.is_empty() or issued.project.questions.any(func(question):return question.has("answer")):
+		if issued.project.questions.is_empty() or issued.project.questions.any(func(question):return question.has("answer") or question.has("rubric")):
 			fail("Client did not receive a usable assessment without its answer key.")
 			return
 		var chair_index:=nearest_available_chair(issued.position)
@@ -100,7 +106,11 @@ func run() -> void:
 		if not await claim_chair(chair_index):return
 		school.request({"op":"answer","id":issued.id,"key":"0","value":"1"})
 		if use_provider and not submit_diagram_answer(issued):return
+		if use_explanations and not submit_explanation(issued):return
 		if not await until(func():return school.gradebook.values().any(func(record):return str(record.get("assessment_id",""))==school.assessment_id),"formal grade delivered"):return
+		if use_explanations:
+			if not await until(func():return not assessment_for(game.multiplayer.get_unique_id()).get("mark",{}).is_empty(),"graded sheet returned"):return
+			if not verify_explanation_mark(assessment_for(game.multiplayer.get_unique_id())):return
 		print("FORMAL_LECTURE_CLIENT PASS")
 	game.session.leave()
 	game.queue_free()
@@ -138,8 +148,13 @@ func run_room_host(peer: int,desk: Vector3) -> bool:
 	var paper: Dictionary=school.papers[student.paper]
 	if not await until(func():return str(paper.answers.get("0",""))=="1","room client answer accepted"):return false
 	if not await verify_diagram_answer(paper):return false
-	school._mark(paper,false)
-	classes.paper_submitted(paper)
+	if use_explanations:
+		if not await verify_explanation_answer(paper):return false
+		if not await until(func():return not paper.mark.is_empty(),"room written assessment graded"):return false
+		if not verify_explanation_mark(paper):return false
+	else:
+		school._mark(paper,false)
+		classes.paper_submitted(paper)
 	if paper.mark.is_empty():
 		fail("Room assessment did not produce a grade.")
 		return false
@@ -169,7 +184,7 @@ func run_room_client(desk: Vector3) -> bool:
 	var peer: int=game.multiplayer.get_unique_id()
 	if not await until(func():return not find_room_paper(peer,class_id).is_empty(),"client receives room assessment"):return false
 	var paper:=find_room_paper(peer,class_id)
-	if paper.project.questions.is_empty() or paper.project.questions.any(func(question):return question.has("answer")):
+	if paper.project.questions.is_empty() or paper.project.questions.any(func(question):return question.has("answer") or question.has("rubric")):
 		fail("Room assessment exposes answers or has no questions.")
 		return false
 	game.player.global_position=paper.position-Vector3(0.,.85,0.)
@@ -177,7 +192,12 @@ func run_room_client(desk: Vector3) -> bool:
 	await create_timer(.4).timeout
 	school.request({"op":"answer","id":paper.id,"key":"0","value":"1"})
 	if not submit_diagram_answer(paper):return false
-	return await until(func():return school.gradebook.values().any(func(record):return str(record.get("assessment_id",""))==class_id),"client receives room grade")
+	if use_explanations and not submit_explanation(paper):return false
+	if not await until(func():return school.gradebook.values().any(func(record):return str(record.get("assessment_id",""))==class_id),"client receives room grade"):return false
+	if use_explanations:
+		if not await until(func():return not find_room_paper(peer,class_id).get("mark",{}).is_empty(),"room graded sheet returned"):return false
+		if not verify_explanation_mark(find_room_paper(peer,class_id)):return false
+	return true
 
 func diagram_index(paper: Dictionary) -> int:
 	return paper.project.questions.find_custom(func(question: Dictionary):return question.get("diagram",{}).get("kind","")=="netlist")
@@ -196,9 +216,36 @@ func verify_diagram_answer(paper: Dictionary) -> bool:
 		fail("The provider did not add the selected circuit question.")
 		return false
 	if not await until(func():return str(paper.answers.get(str(index),""))=="12 V","circuit answer accepted"):return false
-	var result: Dictionary=game.school.course_bridge.grade(paper.project,paper.answers)
+	var result: Dictionary=game.school._objective_grade(paper.project,paper.answers) if use_explanations else game.school.course_bridge.grade(paper.project,paper.answers)
 	if not result.get("feedback",[])[index].get("correct",false):
 		fail("The host did not mark the verified circuit voltage as correct.")
+		return false
+	return true
+
+func explanation_index(paper: Dictionary) -> int:
+	return paper.project.questions.find_custom(func(question: Dictionary):return question.get("answer_type","")=="explanation")
+
+func submit_explanation(paper: Dictionary) -> bool:
+	var index:=explanation_index(paper)
+	if index<0 or paper.project.questions[index].has("rubric"):
+		fail("The guest did not receive an explanation question with a private rubric.")
+		return false
+	game.school.request({"op":"answer","id":paper.id,"key":str(index),"value":"A fixture explanation."})
+	game.school.request({"op":"submit","id":paper.id})
+	return true
+
+func verify_explanation_answer(paper: Dictionary) -> bool:
+	var index:=explanation_index(paper)
+	if index<0:
+		fail("The provider did not create an explanation question.")
+		return false
+	return await until(func():return str(paper.answers.get(str(index),""))=="A fixture explanation.","written explanation accepted")
+
+func verify_explanation_mark(paper: Dictionary) -> bool:
+	var index:=explanation_index(paper)
+	var feedback: Array=paper.get("mark",{}).get("feedback",[])
+	if index<0 or index>=feedback.size() or not is_equal_approx(float(feedback[index].get("fraction",-1.)),.5):
+		fail("The returned written-answer feedback did not contain the fixture's partial credit.")
 		return false
 	return true
 

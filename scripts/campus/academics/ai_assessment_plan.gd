@@ -45,6 +45,10 @@ will replace it with a blank. Supply three distinct, credible, definitively inco
 grammar of the blank. Avoid synonyms, ambiguous statements, and questions that only test spelling.
 For a blank testing a single standard term, you may instead use "format":"short_answer" and omit
 distractors. Use this only when the wording makes the expected term unambiguous.
+You may also author one concise explanation question in "explanations", with "prompt" and
+"sources" containing one or two zero-based taught statement indices. The question must be
+fully answerable using those exact statements, and ask for an explanation rather than a
+calculation or information outside them. These statements form the grading rubric.
 Use zero-based source indices and reply with only JSON in this format:
 {"focus":"method","scenarios":[37,526,1044],"concepts":[{"source":0,"blank":"exact phrase","distractors":["a","b","c"]}]}
 Use an empty concepts list when no suitable fact is supplied. When ohms_law_application is true,
@@ -64,7 +68,7 @@ static func parse(text: String) -> Dictionary:
 	if not raw is Dictionary or not raw.get("focus") is String or not FOCUS.has(raw.focus):
 		return {}
 	for field in raw:
-		if field not in ["focus","scenarios","concepts","calculation","diagram_target"]:return {}
+		if field not in ["focus","scenarios","concepts","explanations","calculation","diagram_target"]:return {}
 	var scenarios: Variant=raw.get("scenarios")
 	if not scenarios is Array or scenarios.size()!=3:return {}
 	var selected: Array[int]=[]
@@ -72,7 +76,26 @@ static func parse(text: String) -> Dictionary:
 		if not (value is int or value is float) or not is_finite(float(value)) or float(value)!=floorf(float(value)) or value<1 or value>4096 or int(value) in selected:
 			return {}
 		selected.append(int(value))
-	return {"focus":raw.focus,"scenarios":selected,"concepts":raw.get("concepts",[]),"calculation":raw.get("calculation",{}),"diagram_target":raw.get("diagram_target","")}
+	return {"focus":raw.focus,"scenarios":selected,"concepts":raw.get("concepts",[]),"explanations":raw.get("explanations",[]),"calculation":raw.get("calculation",{}),"diagram_target":raw.get("diagram_target","")}
+
+static func compile_explanations(drafts: Variant,evidence: Array[String]) -> Array[Dictionary]:
+	var result: Array[Dictionary]=[]
+	if not drafts is Array:return result
+	for draft in drafts.slice(0,1):
+		if not draft is Dictionary:continue
+		var question: Variant=draft.get("prompt")
+		var sources: Variant=draft.get("sources")
+		if not question is String or question.length()<15 or question.length()>240 or question!=question.strip_edges() or "\n" in question or "\r" in question:continue
+		if not sources is Array or sources.is_empty() or sources.size()>2:continue
+		var rubric: Array[String]=[]
+		for source in sources:
+			if not (source is int or source is float) or not is_finite(float(source)) or float(source)!=floorf(float(source)) or int(source)<0 or int(source)>=evidence.size():break
+			var statement:=evidence[int(source)]
+			if statement in rubric:break
+			rubric.append(statement)
+		if rubric.size()!=sources.size():continue
+		result.append({"prompt":question,"options":[],"answer_type":"explanation","rubric":rubric,"answer":"","unit":"","explanation":" ".join(rubric)})
+	return result
 
 static func diagram_questions(project: Dictionary,presentation: Dictionary) -> Dictionary:
 	if project.get("kind","")!="lecture" or project.get("course_id","")!="ETY155":return {}
@@ -165,11 +188,11 @@ static func compile_ohms_law(draft: Variant) -> Dictionary:
 	return DcQuestions.numeric("An ideal DC source applies %s V across a %s Ω resistor. Calculate the current in amperes."%[voltage_text,resistance_text],
 		current,"A","Apply Ohm’s law: divide the voltage in volts by the resistance in ohms.")
 
-static func compile_concepts(drafts: Variant, evidence: Array[String]) -> Array[Dictionary]:
+static func compile_concepts(drafts: Variant, evidence: Array[String], max_questions: int=2) -> Array[Dictionary]:
 	var questions: Array[Dictionary]=[]
 	if not drafts is Array:return questions
 	var used: Array[int]=[]
-	for draft in drafts.slice(0,2):
+	for draft in drafts.slice(0,clampi(max_questions,0,8)):
 		if not draft is Dictionary:continue
 		var source: Variant=draft.get("source",-1)
 		if not (source is int or source is float) or not is_finite(float(source)) or source!=floorf(float(source)) or source<0 or source>=evidence.size() or int(source) in used:continue
@@ -180,10 +203,16 @@ static func compile_concepts(drafts: Variant, evidence: Array[String]) -> Array[
 		var before:=statement.substr(start-1,1) if start>0 else ""
 		var after:=statement.substr(start+blank.length(),1)
 		if _word_character(before) or _word_character(after):continue
+		var lead:="Complete the statement."
+		if draft.has("prompt"):
+			var authored: Variant=draft.prompt
+			if not authored is String or authored.length()<12 or authored.length()>180 or authored!=authored.strip_edges() or not authored.ends_with("?") or "\n" in authored or "\r" in authored:continue
+			if blank.to_lower() in authored.to_lower() or not _question_matches_statement(authored,statement):continue
+			lead=authored
 		if draft.get("format","")=="short_answer":
 			if blank.contains(" ") or not blank.is_valid_identifier() or blank.is_valid_int():continue
 			used.append(int(source))
-			questions.append({"prompt":"Fill in the missing course term. "+statement.replace(blank,"______"),
+			questions.append({"prompt":lead+" "+statement.replace(blank,"______"),
 				"options":[],"answer":blank,"unit":"","explanation":statement,"answer_type":"course_term"})
 			continue
 		var distractors: Variant=draft.get("distractors",[])
@@ -197,9 +226,18 @@ static func compile_concepts(drafts: Variant, evidence: Array[String]) -> Array[
 			normalized.append(option.to_lower())
 		if options.size()!=4:continue
 		used.append(int(source))
-		questions.append({"prompt":"Complete the statement. "+statement.replace(blank,"______"),"options":options,
+		questions.append({"prompt":lead+" "+statement.replace(blank,"______"),"options":options,
 			"answer":0,"unit":"","explanation":statement})
 	return questions
+
+static func _question_matches_statement(question: String,statement: String) -> bool:
+	var word:=RegEx.create_from_string("[A-Za-z]{5,}")
+	var stop:={"which":true,"what":true,"where":true,"would":true,"could":true,"should":true,"their":true,"these":true,"those":true,"about":true,"using":true,"statement":true,"following":true}
+	var source:=statement.to_lower()
+	for match in word.search_all(question.to_lower()):
+		var token:=match.get_string()
+		if not stop.has(token) and token in source:return true
+	return false
 
 static func _word_character(value: String) -> bool:
 	return not value.is_empty() and (value.to_lower()!=value.to_upper() or value.is_valid_int() or value=="_")
@@ -232,6 +270,8 @@ static func _request(client: Node, state: Dictionary, project: Dictionary, board
 	var accepted:=parse(str(result.get("text",""))) if result.get("ok",false) else {}
 	if not accepted.is_empty():
 		accepted.concepts=compile_concepts(accepted.concepts,evidence)
+		accepted.concepts.append_array(compile_explanations(accepted.explanations,evidence))
+		accepted.erase("explanations")
 		var draft: Variant=accepted.calculation
 		var calculation: Dictionary={}
 		if draft is Dictionary:

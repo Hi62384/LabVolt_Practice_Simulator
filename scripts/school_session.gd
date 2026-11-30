@@ -36,6 +36,7 @@ var document_sequence := 0
 var last_requests := {}
 const GradePolicy = preload("res://scripts/campus/academics/grade_policy.gd")
 const PendingAssessment = preload("res://scripts/campus/academics/pending_assessment.gd")
+const ExplanationGrading = preload("res://scripts/campus/academics/explanation_grading.gd")
 const AssessmentPlan = preload("res://scripts/campus/academics/ai_assessment_plan.gd")
 const CourseProgression = preload("res://scripts/campus/academics/course_progression_adapter.gd")
 const RecordMetadata=preload("res://scripts/campus/academics/record_metadata.gd")
@@ -61,6 +62,10 @@ var teaching_seconds := 300.0
 var assessment_seconds := 1800.0
 var category_weights := {"lecture":1.0,"lab":1.0}
 var recovery_clock := 0.0
+var explanation_grading_busy := false
+var explanation_retry_at := 0
+var explanation_retry_cursor := 0
+var explanation_practice_queue: Array[Dictionary]=[]
 var suspended := false
 var host_departure_in_progress := false
 var random := RandomNumberGenerator.new()
@@ -79,6 +84,7 @@ func build(owner_game: Node) -> void:
 		push_warning("Could not reconcile interrupted class records. The archive will be retried on the next launch.")
 	_identity_changed()
 func _reset_session() -> void:
+	explanation_practice_queue.clear()
 	document_readers.clear()
 	document_sequences.clear()
 	document_sequence=0
@@ -181,8 +187,12 @@ func _identify(peer: int,token: String) -> void:
 			_notice(peer,"Class enrollment could not be saved. Ask the host to retry admission.")
 			return
 	identities[peer]=token
-	if peer==1:_identity_accepted(token,archive.get(token,{}))
-	elif game.session.online:_identity_accepted.rpc_id(peer,token,archive.get(token,{}))
+	var visible_records: Dictionary=archive.get(token,{}).duplicate(true)
+	for record: Variant in visible_records.values():
+		if record is Dictionary:record.erase("submitted_work")
+	if peer==1:_identity_accepted(token,visible_records)
+	elif game.session.online:_identity_accepted.rpc_id(peer,token,visible_records)
+	_restore_submitted_papers(peer,token)
 	if mode=="Class":
 		if class_students.has(token):
 			if phase in ["travel","lesson"]:class_start.arrive(token,Time.get_ticks_usec())
@@ -219,6 +229,17 @@ func _identify(peer: int,token: String) -> void:
 			_give(peer,project,false,false)
 			_notice(peer,"You joined during the lab. This copy is ungraded practice; your first graded round starts after the break.")
 	broadcast()
+
+func _restore_submitted_papers(peer: int,token: String) -> void:
+	# A submitted sheet can finish grading while its owner is disconnected.
+	# Return both pending and already-marked sheets to the authenticated owner.
+	for paper in papers.values():
+		if int(paper.get("owner",0))!=0 or str(paper.get("identity",""))!=token:continue
+		if paper.get("mark",{}).is_empty() and not paper.get("grading_pending",false):continue
+		paper.owner=peer
+		paper.held=false
+		paper.stowed=false
+		paper.revision=int(paper.get("revision",0))+1
 @rpc("authority","call_remote","reliable",4)
 func _identity_accepted(token: String,records: Dictionary) -> void:
 	local_identity=token
@@ -753,7 +774,7 @@ func apply(peer: int,a: Dictionary) -> void:
 			return
 		match op:
 			"procedure":
-				if not paper.mark.is_empty() or not _in_room(peer):return
+				if not paper.mark.is_empty() or paper.get("grading_pending",false) or not _in_room(peer):return
 				var step := str(a.get("step",""))
 				if step.length()>80:return
 				paper.procedure[step]={"time":Time.get_unix_time_from_system(),"student_reported":true}
@@ -823,7 +844,7 @@ func apply(peer: int,a: Dictionary) -> void:
 				paper.project.guide_pages.append({"title":"Notes · %d"%(count+1),"text":""})
 				paper.page=count
 			"answer":
-				if not paper.mark.is_empty():return
+				if not paper.mark.is_empty() or paper.get("grading_pending",false):return
 				var key := str(a.get("key",""))
 				if not key.is_valid_int() or int(key)<0 or int(key)>=paper.project.questions.size():return
 				if paper.project.get("course_id", "") in ["MTH147", "MTH255"]:
@@ -834,7 +855,9 @@ func apply(peer: int,a: Dictionary) -> void:
 					paper.answers[key]=decoded.answer
 					if not paper.has("math_ui"):paper.math_ui={}
 					paper.math_ui[key]=decoded.state
-				else:paper.answers[key]=str(a.get("value","")).left(160)
+				else:
+					var question: Dictionary=paper.project.questions[int(key)]
+					paper.answers[key]=str(a.get("value","")).left(2000 if question.get("answer_type","")=="explanation" else 160)
 			"stroke":
 				if not can_mark_paper(paper):return
 				var points=a.get("points",[])
@@ -953,12 +976,15 @@ func apply(peer: int,a: Dictionary) -> void:
 			"lesson_retry":
 				if paper.lesson:paper.mark={}
 			"erase":
-				if paper.mark.is_empty():
+				if paper.mark.is_empty() and not paper.get("grading_pending",false):
 					var key := str(clampi(int(a.get("page",0)),0,page_count(paper)-1))
 					paper.strokes.erase(key)
 					paper.get("edit_history", {}).erase("stroke:" + key)
 			"trash":
 				if not paper.held or not supply.is_empty() or paper.get("notebook",false) or paper.get("calculator",false):return
+				if paper.get("grading_pending",false):
+					_notice(peer,"Your submitted sheet is awaiting grading; keep it until feedback is returned.")
+					return
 				if not _trash_near(peer):
 					_notice(peer,"Move closer to the paper recycling bin.")
 					return
@@ -969,7 +995,7 @@ func apply(peer: int,a: Dictionary) -> void:
 				papers.erase(id)
 				_notice(peer,"Sheet recycled." if paper.class_round==0 else "Sheet recycled. Your Class deadline still applies; ask the teacher for a replacement.")
 			"measure":
-				if (not room_class and not _in_room(peer)) or not paper.mark.is_empty():return
+				if (not room_class and not _in_room(peer)) or not paper.mark.is_empty() or paper.get("grading_pending",false):return
 				var bench := int(paper.get("room_bench",-1)) if room_class else int(allocation.get(str(paper.identity),{}).get("bench",-1))
 				if equipment_adapter!=null and equipment_adapter.has_method("record_measurement"):
 					var recorded: bool=equipment_adapter.call("record_measurement",peer,bench,paper.project)
@@ -1022,8 +1048,20 @@ func replacement(peer: int) -> void:
 		broadcast()
 func _mark(paper: Dictionary,expired: bool,zero_reason: String="") -> void:
 	if not paper.mark.is_empty():return
-	var result := course_bridge.grade(paper.project,paper.answers)
+	if paper.get("grading_pending",false):return
+	var explanation:=PendingAssessment.explanation_payload(paper.project.get("questions",[]),paper.answers)
+	if not explanation.is_empty() and zero_reason.is_empty():
+		_queue_explanation_grading(paper,explanation,expired)
+		return
+	var result := _objective_grade(paper.project,paper.answers) if not explanation.is_empty() else course_bridge.grade(paper.project,paper.answers)
 	if result.has("error"):_notice(int(paper.get("owner",1)),str(result.error));return
+	if not explanation.is_empty():
+		for item in explanation.items:
+			var feedback: Dictionary=result.feedback[int(item.index)]
+			feedback.correct=false
+			feedback.expected=" ".join(item.rubric)
+			feedback.reason="The assessment was not completed."
+			feedback.explanation=feedback.reason
 	if _class_assessment(paper) and paper.project.get("kind","lab")=="lab" and not paper.project.get("practical",{}).is_empty():
 		var practical := _practical_mark(paper)
 		result.written_score=result.score
@@ -1061,6 +1099,130 @@ func _mark(paper: Dictionary,expired: bool,zero_reason: String="") -> void:
 	elif game.session.online and game.session.roster.has(owner):_receive_grade.rpc_id(owner,record)
 	_finish_class_paper(paper)
 	_notice(owner,"Marked: %.1f%%. Your sheet has been returned."%result.score)
+
+func _objective_grade(assignment: Dictionary,answers: Dictionary) -> Dictionary:
+	var objective:=assignment.duplicate(true)
+	for question in objective.get("questions",[]):
+		if question.get("answer_type","")=="explanation":
+			question.answer_type="course_term"
+			question.answer="\u0001ungradable explanation\u0001"
+			question.options=[]
+			question.unit=""
+			question.explanation="Awaiting rubric grading."
+	return course_bridge.grade(objective,answers)
+
+func _queue_explanation_grading(paper: Dictionary,payload: Dictionary,expired: bool) -> void:
+	var token:=str(paper.get("identity",""))
+	var attempt:=GradePolicy.attempt_id(str(paper.get("assessment_id",assessment_id)),token)
+	var objective:=_objective_grade(paper.project,paper.answers)
+	if objective.has("error"):
+		_notice(int(paper.get("owner",1)),str(objective.error))
+		return
+	var submission:={"version":1,"payload":payload,"objective":objective,"expired":expired}
+	if not _official(paper):
+		explanation_practice_queue.append({"paper":paper,"work":submission})
+		paper.grading_pending=true
+		paper.revision+=1
+		_finish_class_paper(paper)
+		if not str(paper.get("room_class","")).is_empty() and is_instance_valid(game.get("lecture_classes")):
+			game.lecture_classes.paper_submitted(paper)
+		_notice(int(paper.get("owner",1)),"Your replay is awaiting feedback; your original grade is unchanged.")
+		broadcast()
+		return
+	if PendingAssessment.save_submission(archive,token,attempt,submission,_persist_archive)!=OK:
+		_notice(int(paper.get("owner",1)),"Could not save your submission. Please submit again.")
+		return
+	paper.grading_pending=true
+	paper.revision+=1
+	_finish_class_paper(paper)
+	if not str(paper.get("room_class","")).is_empty() and is_instance_valid(game.get("lecture_classes")):
+		game.lecture_classes.paper_submitted(paper)
+	_notice(int(paper.get("owner",1)),"Your answers are saved and awaiting grading.")
+	broadcast()
+
+func _retry_explanation_grading() -> void:
+	if explanation_grading_busy or Time.get_ticks_msec()<explanation_retry_at:return
+	var pending:=PendingAssessment.submitted(archive)
+	if pending.is_empty():
+		if explanation_practice_queue.is_empty():return
+		var client: Node=game.get("host_openai")
+		if not is_instance_valid(client) or not client.ready_for_class() or client.busy:return
+		explanation_grading_busy=true
+		_request_practice_explanation_grade(client,explanation_practice_queue[0])
+		return
+	var entry: Dictionary=pending[posmod(explanation_retry_cursor,pending.size())]
+	explanation_retry_cursor+=1
+	var work: Dictionary=entry.work
+	if work.get("version")!=1 or not work.get("payload") is Dictionary or not work.get("objective") is Dictionary:
+		explanation_retry_at=Time.get_ticks_msec()+30000
+		return
+	var blank:=ExplanationGrading.blank_answers(work.payload)
+	if not blank.is_empty():
+		_complete_explanation_grade(entry,blank)
+		return
+	var client: Node=game.get("host_openai")
+	if not is_instance_valid(client) or not client.ready_for_class() or client.busy:return
+	explanation_grading_busy=true
+	_request_explanation_grade(client,entry)
+
+func _request_practice_explanation_grade(client: Node,entry: Dictionary) -> void:
+	var work: Dictionary=entry.work
+	var response: Dictionary=await client.respond_class_plan(ExplanationGrading.prompt(work.payload),45.0)
+	explanation_grading_busy=false
+	explanation_retry_at=Time.get_ticks_msec()+5000
+	if not is_inside_tree() or not multiplayer.is_server() or entry not in explanation_practice_queue:return
+	var judgments:=ExplanationGrading.parse(str(response.get("text","")),work.payload) if response.get("ok",false) else {}
+	if judgments.is_empty():return
+	var result:=ExplanationGrading.combine(work.objective,work.payload,judgments)
+	if result.is_empty():return
+	explanation_practice_queue.erase(entry)
+	var paper: Dictionary=entry.paper
+	if not paper.get("grading_pending",false):return
+	result.reason="Replay feedback. Your original grade is preserved."
+	paper.mark=result
+	paper.erase("grading_pending")
+	paper.revision+=1
+	_remember_human_assessment(paper)
+	_notice(int(paper.get("owner",1)),"Replay feedback: %.1f%%. Your original grade is preserved."%result.score)
+	broadcast()
+
+func _request_explanation_grade(client: Node,entry: Dictionary) -> void:
+	var work: Dictionary=entry.work
+	var response: Dictionary=await client.respond_class_plan(ExplanationGrading.prompt(work.payload),45.0)
+	explanation_grading_busy=false
+	explanation_retry_at=Time.get_ticks_msec()+5000
+	if not is_inside_tree() or not multiplayer.is_server():return
+	var existing: Dictionary=archive.get(entry.profile,{}).get(entry.id,{})
+	if existing.get("submitted_work",{})!=work:return
+	var judgments:=ExplanationGrading.parse(str(response.get("text","")),work.payload) if response.get("ok",false) else {}
+	if judgments.is_empty():return
+	_complete_explanation_grade(entry,judgments)
+
+func _complete_explanation_grade(entry: Dictionary,judgments: Dictionary) -> void:
+	var work: Dictionary=entry.work
+	var existing: Dictionary=archive.get(entry.profile,{}).get(entry.id,{})
+	if existing.get("submitted_work",{})!=work:return
+	var result:=ExplanationGrading.combine(work.objective,work.payload,judgments)
+	if result.is_empty():return
+	if work.get("expired",false):result.reason="Deadline reached; completed answers marked, unanswered parts receive no credit."
+	var record:=existing.duplicate(true)
+	record.erase("submitted_work")
+	record.score=result.score
+	record.reason=result.get("reason","Submitted")
+	record.written_result=result
+	if PendingAssessment.settle(archive,record,_persist_archive)!=OK:return
+	for paper in papers.values():
+		if str(paper.get("identity",""))==str(entry.profile) and GradePolicy.attempt_id(str(paper.get("assessment_id","")),str(entry.profile))==str(entry.id):
+			paper.mark=result.duplicate(true)
+			paper.erase("grading_pending")
+			paper.revision+=1
+			_remember_human_assessment(paper)
+	for peer in identities:
+		if identities[peer]!=entry.profile:continue
+		if int(peer)==1:_receive_grade(record)
+		elif game.session.online and game.session.roster.has(peer):_receive_grade.rpc_id(int(peer),record)
+		_notice(int(peer),"Marked: %.1f%%. Your sheet has been returned."%result.score)
+	broadcast()
 
 func _remember_human_assessment(paper: Dictionary) -> void:
 	# Marking remains authoritative. This callback only projects an outcome once
@@ -1294,6 +1456,9 @@ func advance(delta: float) -> void:
 			if not found:
 				var lost: Dictionary=class_students[token].get("saved",{"id":-round_id,"identity":token,"owner":0,"project":_individual_project(token),"answers":{},"mark":{},"revision":0,"class_round":round_id,"assessment_id":assessment_id,"lesson":false})
 				_mark(lost,true)
+		# Do not close the class while a submission or its grade failed to save.
+		# The next update retries instead of silently abandoning the student's work.
+		if class_students.values().any(func(student):return not student.done):return
 		phase="complete" if not activity.is_empty() else "break"
 		remaining=0 if not activity.is_empty() else 60
 		activity_completed.emit()
@@ -1310,6 +1475,7 @@ func _process(delta: float) -> void:
 		if revoked:broadcast()
 	if game==null or not multiplayer.has_multiplayer_peer():return
 	if multiplayer.multiplayer_peer.get_connection_status()!=MultiplayerPeer.CONNECTION_CONNECTED or not multiplayer.is_server():return
+	_retry_explanation_grading()
 	if phase=="travel" and not suspended:
 		var now_usec := Time.get_ticks_usec()
 		remaining=class_start.remaining(now_usec)
@@ -1595,6 +1761,7 @@ func start_activity(config: Dictionary) -> Dictionary:
 			project.assessment_policy[permission]=config.get(permission,false) is bool and bool(config.get(permission,false))
 	project.assessment_id=assessment_id
 	activity={"mode":selected,"course_id":course,"kind":kind,"week":week,"difficulty":level,"room":room,"creative":bool(config.get("creative",false)),"teaching_seconds":teaching_seconds,"assessment_seconds":assessment_seconds}
+	activity._lecture_rng_seed=assessment_id.hash()
 	if config.get("ai_teaching",false) and selected=="Course" and is_instance_valid(game.faculty):
 		activity.ai_teaching=true
 		activity.teacher=game.faculty.pick_lecture(course)
@@ -1602,7 +1769,7 @@ func start_activity(config: Dictionary) -> Dictionary:
 	if selected=="Course" and not config.has("teaching_seconds"):
 		const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 		const Teachers=preload("res://scripts/campus/academics/teacher_dialogue.gd")
-		presentation=LessonPlan.build(presentation,Teachers.personalities().get(activity.get("teacher",""),{}),assessment_id.hash())
+		presentation=LessonPlan.build(presentation,Teachers.personalities().get(activity.get("teacher",""),{}),assessment_id.hash(),bool(activity.get("ai_teaching",false)) and kind=="lecture")
 		teaching_seconds=float(presentation.get("duration_seconds",teaching_seconds))
 		activity.teaching_seconds=teaching_seconds
 	teacher_position=room_bridge.point(room.get("teacher_position",Vector3.ZERO))
@@ -1694,7 +1861,7 @@ func teaching_stage() -> Dictionary:
 	return {}
 
 static func can_mark_paper(paper: Dictionary) -> bool:
-	return paper.get("mark",{}).is_empty() or bool(paper.get("lesson",false)) and int(paper.get("class_round",0))==0
+	return not paper.get("grading_pending",false) and (paper.get("mark",{}).is_empty() or bool(paper.get("lesson",false)) and int(paper.get("class_round",0))==0)
 
 func _class_assessment(paper: Dictionary) -> bool:
 	return not bool(paper.get("lesson",true)) and int(paper.get("class_round",0))!=0 and str(paper.get("project",{}).get("practice_scope",""))!="ungraded"

@@ -323,9 +323,18 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(request_input, str) and request_input.startswith("Prepare an assessment based on the supplied class"):
                 plan = {"focus": "evidence", "scenarios": [37, 526, 1044]}
                 context = json.loads(request_input.split("Course context: ", 1)[1])
+                if os.environ.get("LABVOLT_FIXTURE_EXPLANATIONS") == "1" and context.get("taught_statements"):
+                    plan["explanations"] = [{"prompt": "Explain the first idea taught in this lecture.", "sources": [0]}]
                 if context.get("diagram_targets"):
                     plan["diagram_target"] = context["diagram_targets"][0]
                 return self._reply(200, {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(plan)}]}]})
+            if (isinstance(request_input, str) and request_input.startswith("Grade the student's explanations")
+                    and os.environ.get("LABVOLT_FIXTURE_EXPLANATIONS") == "1"):
+                payload = json.loads(request_input.split("Assessment data: ", 1)[1])
+                items = [{"index": item["index"], "criteria": [0.5] * len(item["rubric"]),
+                          "feedback": "A partially correct fixture answer."} for item in payload["items"]]
+                time.sleep(0.5)
+                return self._reply(200, {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps({"items": items})}]}]})
             if isinstance(request_input, str) and request_input.startswith("Plan the learning segments for this lecture."):
                 context = json.loads(request_input.split("Illustrated lesson data: ", 1)[1])
                 rows = []

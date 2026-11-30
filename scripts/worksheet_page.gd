@@ -41,8 +41,8 @@ func _ready() -> void:
 		sheet_size=Vector2(sheet_size.y,sheet_size.x)
 	custom_minimum_size=sheet_size;size=sheet_size
 	var paper_theme := Theme.new();paper_theme.default_font_size=18
-	for type in ["Label","LineEdit","OptionButton","Button"]:paper_theme.set_color("font_color",type,INK)
-	for type in ["LineEdit","OptionButton"]:
+	for type in ["Label","LineEdit","TextEdit","OptionButton","Button"]:paper_theme.set_color("font_color",type,INK)
+	for type in ["LineEdit","TextEdit","OptionButton"]:
 		for state in ["normal","focus","hover","pressed","disabled","read_only"]:
 			var box := StyleBoxFlat.new()
 			box.bg_color=Color("e3e9e7") if state in ["disabled","read_only"] else Color("eef3f4")
@@ -52,7 +52,7 @@ func _ready() -> void:
 			box.set_content_margin_all(8)
 			paper_theme.set_stylebox(state,type,box)
 		paper_theme.set_color("font_disabled_color",type,Color("52636a"));paper_theme.set_color("font_uneditable_color",type,INK)
-	for control_type in ["LineEdit","OptionButton","Button"]:
+	for control_type in ["LineEdit","TextEdit","OptionButton","Button"]:
 		for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color","font_selected_color","font_uneditable_color"]:paper_theme.set_color(state,control_type,INK)
 		paper_theme.set_color("font_placeholder_color",control_type,Color("566773"))
 		paper_theme.set_color("font_disabled_color",control_type,Color("52636a"))
@@ -132,6 +132,23 @@ func _ready() -> void:
 						figure.descriptor=q.diagram
 						body.add_child(figure)
 					if q.options.is_empty():
+						if q.get("answer_type","")=="explanation":
+							var input:=TextEdit.new()
+							input.custom_minimum_size.y=110
+							input.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
+							input.text=str(paper.answers.get(key,""))
+							input.editable=writable
+							input.text_changed.connect(func():
+								if input.text.length()>2000:
+									var line:=input.get_caret_line()
+									var column:=input.get_caret_column()
+									input.text=input.text.left(2000)
+									input.set_caret_line(mini(line,input.get_line_count()-1))
+									input.set_caret_column(mini(column,input.get_line(input.get_caret_line()).length()))
+								answer_changed.emit(key,input.text))
+							body.add_child(input)
+							answer_controls[key]=input
+							continue
 						var input := LineEdit.new();input.text=str(paper.answers.get(key,""));input.placeholder_text="Your answer";input.max_length=160;input.editable=writable;input.text_changed.connect(func(value):answer_changed.emit(key,value));body.add_child(input)
 						answer_controls[key]=input
 					else:
@@ -173,6 +190,8 @@ func sync_answers(answers: Dictionary, pending: Dictionary) -> void:
 		if pending.has(key):continue
 		var control: Control=answer_controls[key]
 		if control is LineEdit and not control.has_focus():
+			control.text=str(answers.get(key,""))
+		elif control is TextEdit and not control.has_focus():
 			control.text=str(answers.get(key,""))
 		elif control is OptionButton:
 			control.select(clampi(int(answers[key])+1,0,control.item_count-1) if answers.has(key) else 0)

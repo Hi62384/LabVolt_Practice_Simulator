@@ -277,7 +277,7 @@ func open_sheet(id: int) -> void:
 	if item.owner!=multiplayer.get_unique_id() and school.shareable_document(item):
 		school.request({"op":"open_document","id":id})
 func _editable(paper: Dictionary) -> bool:
-	return paper.mark.is_empty() and (paper.owner==multiplayer.get_unique_id() or school.shared_document_access(multiplayer.get_unique_id(),paper))
+	return paper.mark.is_empty() and not paper.get("grading_pending",false) and (paper.owner==multiplayer.get_unique_id() or school.shared_document_access(multiplayer.get_unique_id(),paper))
 func _can_mark(paper: Dictionary) -> bool:
 	return (paper.owner==multiplayer.get_unique_id() or school.shared_document_access(multiplayer.get_unique_id(),paper)) and school.can_mark_paper(paper)
 func _page_count(paper: Dictionary) -> int:
@@ -340,7 +340,7 @@ func _build_reader() -> void:
 	document.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	document.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	document.custom_minimum_size.x = 180
-	save_status = _label(toolbar, "Autosaved" if _editable(paper) else "Notes only" if _can_mark(paper) else "Read only", 14)
+	save_status = _label(toolbar, "Awaiting grading" if paper.get("grading_pending",false) else "Autosaved" if _editable(paper) else "Notes only" if _can_mark(paper) else "Read only", 14)
 	save_status.modulate = Color("a9c2cf")
 	if not paper.get("mark",{}).is_empty():
 		var badge := UI.badge("%.1f%%"%float(paper.mark.get("score",0)),"check")
@@ -696,7 +696,7 @@ func _updated() -> void:
 func _process(delta: float) -> void:
 	if reading and screen.visible and is_instance_valid(workspace_view):view_zoom=workspace_view.zoom
 	if reading and screen.visible and is_instance_valid(save_status) and school.papers.has(document_id):
-		save_status.text = ("Autosaved" if pending.is_empty() else "Saving…") if _editable(school.papers[document_id]) else "Notes only" if _can_mark(school.papers[document_id]) else "Read only"
+		save_status.text = "Awaiting grading" if school.papers[document_id].get("grading_pending",false) else ("Autosaved" if pending.is_empty() else "Saving…") if _editable(school.papers[document_id]) else "Notes only" if _can_mark(school.papers[document_id]) else "Read only"
 	var cursor_tool := "answer"
 	if reading and screen.visible and is_instance_valid(tool_case) and is_instance_valid(page_view) and paper_tool in ["pencil","eraser","text","equation"]:
 		var hovered := get_viewport().gui_get_hovered_control()

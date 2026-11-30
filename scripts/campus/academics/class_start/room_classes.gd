@@ -210,8 +210,9 @@ func _start(room: String,config: Dictionary) -> String:
 	var class_id:=Crypto.new().generate_random_bytes(16).hex_encode()
 	const Dialogue=preload("res://scripts/campus/academics/teacher_dialogue.gd")
 	var teaching:=LessonPlan.build(school.course_bridge.lesson_for_assignment(lesson,LessonSeconds),
-		Dialogue.personalities().get(teacher,{}),class_id.hash())
+		Dialogue.personalities().get(teacher,{}),class_id.hash(),kind=="lecture")
 	classes[room]={"id":class_id,"room":room_info,"course":course,"kind":kind,"teacher":teacher,"week":week,"difficulty":level,"extra":extra,"title":str(extra.get("title",lesson.get("title",course))),"phase":"arrival","deadline":_now()+ArrivalSeconds,"teaching":teaching,"students":{}}
+	classes[room]._lecture_rng_seed=class_id.hash()
 	if room=="ac_lab":
 		classes[room].lab_practice={"plan":lesson.get("physical_ac_plan",{}),"leads":lesson.get("physical_wire_steps",[])}
 	elif course=="ETY155":
@@ -649,9 +650,9 @@ func _settle(activity: Dictionary,identity: String,expired: bool,reason: String)
 	var student: Dictionary=activity.students[identity]
 	var paper: Dictionary=school.papers.get(student.paper,{})
 	if paper.is_empty():
-		paper={"identity":identity,"owner":student.peer,"project":student.project,"answers":{},"mark":{},"revision":0,"class_round":-1,"assessment_id":activity.id,"lesson":false,"replay":bool(student.get("replay",false))}
+		paper={"identity":identity,"owner":student.peer,"project":student.project,"answers":{},"mark":{},"revision":0,"class_round":-1,"assessment_id":activity.id,"room_class":activity.room.id,"lesson":false,"replay":bool(student.get("replay",false))}
 	school._mark(paper,expired,reason)
-	if not paper.mark.is_empty():
+	if not paper.mark.is_empty() or paper.get("grading_pending",false):
 		student.done=true
 		if school.papers.has(student.paper):
 			paper.held=false

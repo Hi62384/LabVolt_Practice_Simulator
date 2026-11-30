@@ -5,6 +5,7 @@ const Assessment=preload("res://scripts/campus/academics/ai_assessment_plan.gd")
 const CourseProvider=preload("res://scripts/campus/courses/course_provider.gd")
 const TeachingBoard=preload("res://scripts/campus/academics/teaching_board.gd")
 const PracticeRound=preload("res://scripts/campus/academics/classroom_events/practice_round.gd")
+const EventService=preload("res://scripts/campus/academics/classroom_events/service.gd")
 
 class PowerAssessmentProvider extends Node:
 	var busy:=false
@@ -27,6 +28,11 @@ func run() -> void:
 		{"title":"Current","class_objective":"concept","duration_seconds":30.,"steps":["Definition","Units"]},
 		{"title":"Voltage","class_objective":"concept","duration_seconds":30.,"text":"Potential difference"}]}
 	var course_sections:=Plan.build({"stages":[{"title":"Opening"},{"title":"Theory","text":"Define current.\nState the units."},{"title":"Review"}]}, {}, 0)
+	var dynamic_sections:=Plan.build({"stages":[{"title":"Opening"},{"title":"Theory","text":"Define current.\nState the units."},{"title":"Review"}]}, {}, 0, true)
+	if dynamic_sections.stages.size()!=3 or dynamic_sections.stages.any(func(stage):return stage.get("class_objective")=="check"):
+		push_error("Dynamic lectures must not insert mandatory check segments.")
+		quit(1)
+		return
 	if not verify_action_variety():
 		push_error("Teaching actions did not vary while preserving the current fact.")
 		quit(1)
@@ -51,7 +57,27 @@ func verify_action_variety() -> bool:
 		var action:=Plan.next_action(board,{},teacher,"steady")
 		if action.fact!="Definition" or action.offset!=0:return false
 		actions[action.type]=true
-	return ["teacher_example","write_board","comparison","misconception","personal_story","static_slide","prediction"].all(func(kind: String):return actions.has(kind))
+	if not ["teacher_example","write_board","comparison","misconception","personal_story","static_slide","prediction","check"].all(func(kind: String):return actions.has(kind)):return false
+	var state:={}
+	Plan.complete_action(state,0,{"type":"prediction","offset":0,"count":2})
+	if state.lecture_covered_facts!=0 or state.has("lecture_completed_segment"):return false
+	Plan.complete_action(state,0,{"type":"check","offset":0,"count":2})
+	for attempt in 100:
+		if Plan.next_action(board,state,teacher,"steady").type in ["prediction","check"]:return false
+	var delivery:={"lecture_delivery_pending":{"serial":12,"segment":0,"action":{"type":"explain","offset":0,"count":2}}}
+	if Plan.finish_delivery(delivery,11,false) or not delivery.has("lecture_delivery_pending"):return false
+	if Plan.finish_delivery(delivery,12,true) or delivery.has("lecture_covered_facts"):return false
+	delivery.lecture_delivery_pending={"serial":13,"segment":0,"action":{"type":"explain","offset":0,"count":2}}
+	if not Plan.finish_delivery(delivery,13,false) or delivery.lecture_covered_facts!=1:return false
+	var first:={"_lecture_rng_seed":414}
+	var second:={"_lecture_rng_seed":414}
+	for attempt in 30:
+		var a:=Plan.next_action(board,first,teacher,"steady")
+		var b:=Plan.next_action(board,second,teacher,"steady")
+		if a.type!=b.type:return false
+		Plan.complete_action(first,0,a)
+		Plan.complete_action(second,0,b)
+	return true
 
 func verify(activity: Dictionary,presentation: Dictionary) -> bool:
 	if not Plan.coverage_driven(activity,presentation) or Plan.advance_coverage(activity,presentation):return false
@@ -61,16 +87,28 @@ func verify(activity: Dictionary,presentation: Dictionary) -> bool:
 	var action:=Plan.next_action(first,activity,{},"steady")
 	if action.fact!="Definition":return false
 	Plan.complete_action(activity,0,action)
+	for attempt in 3:
+		if int(activity.get("lecture_covered_facts",0))!=0:break
+		action=Plan.next_action(first,activity,{},"steady")
+		Plan.complete_action(activity,0,action)
 	if Plan.advance_coverage(activity,presentation) or Plan.current_stage(activity,presentation).index!=0:return false
 	action=Plan.next_action(first,activity,{},"steady")
 	if action.fact!="Units":return false
 	Plan.complete_action(activity,0,action)
+	for attempt in 3:
+		if int(activity.get("lecture_covered_facts",0))!=1:break
+		action=Plan.next_action(first,activity,{},"steady")
+		Plan.complete_action(activity,0,action)
 	if Plan.advance_coverage(activity,presentation):return false
 	var second:=Plan.current_stage(activity,presentation)
 	if second.index!=1 or second.board_history.size()!=1 or second.has("focus_slide"):return false
 	action=Plan.next_action(second,activity,{},"steady")
 	if action.fact!="Potential difference" or Plan.advance_coverage(activity,presentation):return false
 	Plan.complete_action(activity,1,action)
+	for attempt in 3:
+		if int(activity.get("lecture_completed_segment",-1))==1:break
+		action=Plan.next_action(second,activity,{},"steady")
+		Plan.complete_action(activity,1,action)
 	return Plan.advance_coverage(activity,presentation)
 
 func verify_generated_boundaries(presentation: Dictionary) -> bool:
@@ -94,13 +132,27 @@ func verify_assessment() -> bool:
 		{"source":1,"blank":"amper","distractors":["grams","joules","tesla"]}]
 	var questions:=Assessment.compile_concepts(drafts,evidence)
 	if evidence.size()!=3 or evidence[2]!="The reference current is 0.25 amperes." or questions.size()!=1 or questions[0].options[questions[0].answer]!="ohms" or "ohms" in questions[0].prompt:return false
+	var explanations:=Assessment.compile_explanations([{"prompt":"Explain how resistance is measured.","sources":[0]}],evidence)
+	if explanations.size()!=1 or explanations[0].rubric!=[evidence[0]]:return false
+	if not Assessment.compile_explanations([{"prompt":"Explain this invented topic.","sources":[99]}],evidence).is_empty():return false
 	var quiz:=PracticeRound.new()
 	quiz.private_assignment={"course_id":"ETY155","questions":[]}
 	if not quiz.use_quiz_question(questions[0],1) or quiz.public_question.has("answer") or quiz.public_question.options[3]!="ohms":return false
 	if CourseProvider.grade(quiz.private_assignment,{"0":"3"}).score!=100.:return false
+	if not CourseProvider.grade({"questions":[{"answer_type":"explanation"}]},{"0":"A reason"}).has("error"):return false
 	var lesson:={"stages":[{"title":"Resistance","class_objective":"concept","text":evidence[0],"duration_seconds":30.}]}
 	if not Plan.apply_curriculum(lesson,'{"segment_ends":[[1]],"quiz":{"source":0,"blank":"ohms","distractors":["volts","watts","amperes"]}}'):return false
 	if not lesson.has("private_classroom_quiz") or Plan.current_stage({},lesson).has("private_classroom_quiz"):return false
+	var quiz_lesson:={"stages":[{"title":"Resistance","class_objective":"concept","text":evidence[0],"duration_seconds":30.},{"title":"Current","class_objective":"concept","text":evidence[1],"duration_seconds":30.}]}
+	var quiz_plan:={"segment_ends":[[1],[1]],"quizzes":[{"source":0,"prompt":"Which unit measures electrical resistance?","blank":"ohms","distractors":["volts","watts","amperes"]},{"source":1,"prompt":"Which unit measures electrical current?","blank":"amperes","distractors":["volts","watts","ohms"]}]}
+	if not Plan.apply_curriculum(quiz_lesson,JSON.stringify(quiz_plan)):return false
+	if quiz_lesson.get("private_classroom_quizzes",[]).size()!=2 or not quiz_lesson.private_classroom_quizzes[0].prompt.begins_with("Which unit"):return false
+	if not Assessment.compile_concepts([{"source":0,"prompt":"Why are ohms used for resistance?","blank":"ohms","distractors":["volts","watts","amperes"]}],evidence).is_empty():return false
+	var eligible:=EventService.available_generated_quizzes(quiz_lesson,[evidence[0]],[])
+	if eligible.size()!=1 or eligible[0].explanation!=evidence[0]:return false
+	var used:=[EventService._quiz_identity(eligible[0])]
+	eligible=EventService.available_generated_quizzes(quiz_lesson,[evidence[0],evidence[1]],used)
+	if eligible.size()!=1 or eligible[0].explanation!=evidence[1]:return false
 	var short_answers:=Assessment.compile_concepts([{"format":"short_answer","source":1,"blank":"amperes"}],evidence)
 	if short_answers.size()!=1 or short_answers[0].answer!="amperes":return false
 	var term_project:={"questions":short_answers}
@@ -114,6 +166,9 @@ func verify_assessment() -> bool:
 	var power_lesson:={"stages":[{"text":"Use P = V × I to calculate DC power."}]}
 	if not Assessment.taught_dc_power({"kind":"lecture","course_id":"ETY155"},power_lesson) or Assessment.taught_dc_power({"kind":"lab","course_id":"ETY155"},power_lesson):return false
 	var power:=Assessment.compile_dc_power({"volts":12,"milliamps":200,"answer":999})
+	var private_question:={"answer_type":"explanation","prompt":"Explain","rubric":["criterion"],"answer":"reference","options":[]}
+	var private_copy:=CourseProvider.public_copy({"questions":[private_question]})
+	if private_copy.questions[0].has("rubric") or not private_question.has("rubric"):return false
 	if power.is_empty() or CourseProvider.grade({"questions":[power]},{"0":"2.4 W"}).score!=100. or not Assessment.compile_dc_power({"volts":12,"milliamps":0}).is_empty():return false
 	var dc_project:={"course_id":"ETY155","kind":"lecture"}
 	var dc_lesson:=CourseProvider.lesson("ETY155",1)
