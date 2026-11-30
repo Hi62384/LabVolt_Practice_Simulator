@@ -4,9 +4,11 @@ const CurriculumSources=preload("res://scripts/campus/academics/curriculum_sourc
 const CurriculumValidator=preload("res://scripts/campus/academics/curriculum_validator.gd")
 const CurriculumCache=preload("res://scripts/campus/academics/curriculum_cache.gd")
 const TeachingProfiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
+const Characters=preload("res://scripts/campus/academics/class_character_profile.gd")
 const BoardPrimitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const BoardState=preload("res://scripts/campus/academics/lesson_board_state.gd")
 const TeachingActions=preload("res://scripts/campus/academics/teaching_actions.gd")
+const CURRICULUM_OUTPUT_TOKENS:=10000
 const MIN_SEGMENT:=22.0
 const MAX_SEGMENT:=90.0
 const TEACHER_ACTIVITIES:={
@@ -123,9 +125,26 @@ static func prepare_curriculum(presentation: Dictionary, activity: Dictionary={}
 	presentation.dynamic_curriculum=true
 	return source
 
-static func curriculum_prompt(activity: Dictionary, presentation: Dictionary, preferences: Dictionary) -> String:
+static func curriculum_teacher_context(teacher: String, character: Dictionary={}) -> Dictionary:
+	var person: Dictionary=character if not character.is_empty() else Characters.teacher(teacher)
+	# Use the full persistent character when deriving a future teacher's profile.
+	# Action/event weights stay local; curriculum generation only needs the lens.
+	var profile:=TeachingProfiles.for_character(person)
+	return {"id":teacher,"name":person.get("name",""),"interest":person.get("interest",""),
+		"traits":person.get("traits",{}).duplicate(true),"style":person.get("style",""),
+		"worldview":person.get("worldview",""),"profile":{"version":profile.version,
+			"lens":profile.lens,"custom_segment":profile.custom_segment}}.duplicate(true)
+
+static func curriculum_prompt(activity: Dictionary, presentation: Dictionary, preferences: Dictionary, character: Dictionary={}) -> String:
 	var source:=prepare_curriculum(presentation,activity)
-	return CurriculumValidator.prompt(source,preferences,teacher_activity(str(activity.get("teacher",""))))
+	var teacher:=str(activity.get("teacher",""))
+	var context:=curriculum_teacher_context(teacher,character)
+	var supplied:=preferences.duplicate(true)
+	supplied.merge(context,true)
+	var specialty:=teacher_activity(teacher).duplicate(true)
+	specialty.lens=str(context.profile.get("custom_segment","")).strip_edges()
+	if specialty.lens.is_empty():specialty.lens=str(context.profile.get("lens",""))
+	return CurriculumValidator.prompt(source,supplied,specialty)
 
 static func validate_curriculum(presentation: Dictionary, response: String) -> Dictionary:
 	return CurriculumValidator.validate(response,prepare_curriculum(presentation))
@@ -148,14 +167,14 @@ static func apply_local_curriculum(presentation: Dictionary, variation: int=0) -
 	_apply_accepted(presentation,accepted,"trusted_local")
 	return true
 
-static func apply_cached_curriculum(presentation: Dictionary, teacher: String, variation: int) -> bool:
-	var accepted:=CurriculumCache.lookup(prepare_curriculum(presentation),teacher,variation)
+static func apply_cached_curriculum(presentation: Dictionary, teacher: String, variation: int, character: Dictionary={}) -> bool:
+	var accepted:=CurriculumCache.lookup(prepare_curriculum(presentation),teacher,variation,curriculum_teacher_context(teacher,character))
 	if accepted.is_empty():return false
 	_apply_accepted(presentation,accepted,"validated_cache")
 	return true
 
-static func cache_curriculum(presentation: Dictionary, teacher: String, response: String) -> Error:
-	return CurriculumCache.remember(prepare_curriculum(presentation),teacher,response)
+static func cache_curriculum(presentation: Dictionary, teacher: String, response: String, character: Dictionary={}) -> Error:
+	return CurriculumCache.remember(prepare_curriculum(presentation),teacher,response,curriculum_teacher_context(teacher,character))
 
 static func _apply_accepted(presentation: Dictionary, accepted: Dictionary, provenance: String) -> void:
 	presentation.stages=accepted.stages
@@ -368,7 +387,11 @@ static func grounded_delivery(board: Dictionary, action: Dictionary, line: Strin
 	if executor in ["check","directed_question","prediction","erase_board"]:
 		var related: bool=executor=="erase_board" or CurriculumSources.keywords(trusted).any(func(word):return word in result.text.to_lower())
 		if result.text.is_empty() or result.text.length()>1800 or not related:
-			result.text="I will clear the completed material so we have space for the next idea." if executor=="erase_board" else "How would you explain the current idea in your own words, and what part needs clarification?"
+			var topic:=str(board.get("title","")).strip_edges().replace("\n"," ")
+			if topic.is_empty() or topic.length()>100 or topic==trusted or "=" in topic:topic="the current topic"
+			if executor=="erase_board":result.text="I will clear the completed material so we have space for the next idea."
+			elif executor=="prediction":result.text="For %s, choose one quantity or condition to change. Before we check it, what do you predict will happen, and why?"%topic
+			else:result.text="How would you explain %s in your own words, and what part needs clarification?"%topic
 			result.fallback=true
 		result.validated=true
 		return result

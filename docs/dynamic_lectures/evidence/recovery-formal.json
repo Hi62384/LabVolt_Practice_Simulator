@@ -52,7 +52,7 @@
     "explanation_grading": 2
   },
   "fixture_requests_total": 84,
-  "scope": "Final-source actual Main/ENet formal class, two humans and NPC classmates, with three invalid curricula and three invalid assessments before real manual retries; full naturally delivered teaching and lifecycle.",
+  "scope": "Integration-checkpoint actual Main/ENet formal class, two humans and NPC classmates, with three invalid curricula and three invalid assessments before real manual retries; full naturally delivered teaching and lifecycle.",
   "live_openai": false,
   "source_test": "tests/campus/academics/test_dynamic_lecture_network.gd",
   "host": {
@@ -308,7 +308,7 @@
       "sent": 4923269
     }
   },
-  "fixture_grading": "Four objective responses are independently keyed; each of two explanation responses receives a fixed 0.5 credit from the local semantic-grading fixture. Expected aggregate scores are asserted exactly.",
+  "fixture_grading": "Four objective responses are graded against the host-private authored answer keys; each of two explanation responses receives a fixed 0.5 credit from the local semantic-grading fixture. Expected aggregate scores are asserted exactly. Independent numerical correctness is covered by the dedicated C# oracle tests.",
   "limitations": [
     "Headless renderer; native graphics proof is supplied separately by the full native routes and focused physical presentation tests.",
     "Local structured-AI fixture and one-second tone exercise transport and lifecycle; natural voice quality, real model judgment, live latency, token usage, and cost are unverified.",
@@ -332,5 +332,6 @@
     "result.json": "205ef4fb398d1fc9dbe16586ebf1f51ce3b460e4ae3d8cec96f62dbabc1af97c",
     "host/host_formal_metrics.json": "a56180d4c46ff1207a1f5df194f855e567454d4e6744377121426ff06d3f926d",
     "guest/guest_formal_metrics.json": "6da219a06adc8464c1d14dab10dca476e25ecbb23a0229e3aed8341b8af361cf"
-  }
+  },
+  "followup_scope": "This full lifecycle run precedes focused final question-fallback, all-profile curriculum/cache, formal status-label and mathematical-stroke corrections. Their dedicated evidence is separate; these logs are not retroactively attributed to later source."
 }

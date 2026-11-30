@@ -7,11 +7,12 @@ const DIRECTORY:="user://lecture_content/curricula_v3"
 const MAX_VARIANTS:=4
 const MAX_FILES:=48
 const MAX_FILE_BYTES:=240000
+const KEY_VERSION:=2
 static var metrics:={"hits":0,"misses":0,"writes":0,"invalid":0}
 static var last_choice:={}
 
-static func lookup(source: Dictionary, teacher: String, seed_value: int) -> Dictionary:
-	var key:=_key(source,teacher)
+static func lookup(source: Dictionary, teacher: String, seed_value: int, teacher_context: Dictionary={}) -> Dictionary:
+	var key:=_key(source,teacher,teacher_context)
 	var saved:=_read(key)
 	var candidates: Array=[]
 	for response in saved.get("variants",[]):
@@ -28,9 +29,9 @@ static func lookup(source: Dictionary, teacher: String, seed_value: int) -> Dict
 	result.provenance="validated_cache"
 	return result
 
-static func remember(source: Dictionary, teacher: String, response: String) -> Error:
+static func remember(source: Dictionary, teacher: String, response: String, teacher_context: Dictionary={}) -> Error:
 	if not Validator.validate(response,source).get("ok",false):return ERR_INVALID_DATA
-	var key:=_key(source,teacher)
+	var key:=_key(source,teacher,teacher_context)
 	var saved:=_read(key)
 	var variants: Array=saved.get("variants",[])
 	if response in variants:return OK
@@ -62,8 +63,10 @@ static func _read(key: String) -> Dictionary:
 	if not value is Dictionary or int(value.get("version",-1))!=Validator.VERSION or not value.get("variants") is Array or value.variants.size()>MAX_VARIANTS:return {}
 	return value
 
-static func _key(source: Dictionary, teacher: String) -> String:
-	return (str(Validator.VERSION)+":"+str(source.get("source_version",""))+":"+teacher).sha256_text()
+static func _key(source: Dictionary, teacher: String, teacher_context: Dictionary={}) -> String:
+	# The recipe schema is unchanged, but an old recipe must not hide a changed
+	# specialty, registered profile or persistent generated-teacher context.
+	return JSON.stringify([KEY_VERSION,Validator.VERSION,source.get("source_version",""),teacher,teacher_context],"",true).sha256_text()
 
 static func _trim(keep: String) -> void:
 	var directory:=DirAccess.open(DIRECTORY)

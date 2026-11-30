@@ -1,0 +1,72 @@
+{
+  "passed": true,
+  "scope": "Godot 4.5.1 Mono lightweight production curriculum prompt/cache and Faculty request path with controlled transport/display; no Main scene, renderer, audio, live provider or exported application.",
+  "checks": 173,
+  "teacher_profiles": 21,
+  "generated_teacher_full_character": true,
+  "source_tests": [
+    "tests/campus/academics/test_curriculum_teacher_profiles.gd",
+    "tests/campus/academics/test_dynamic_curriculum.gd"
+  ],
+  "verified": [
+    "All 21 permanent teacher specialties reach the curriculum prompt, including mr_allu outside the legacy seven-teacher activity map.",
+    "Registered custom_segment overrides are honored independently of the ordinary teaching lens.",
+    "Generated teacher profiles derive locally from the full supplied persistent character; current traits, interest, style and worldview remain available in the prompt.",
+    "Only profile version, lens and custom_segment are sent; minisegment/event weights stay local.",
+    "Legacy cache identity is rejected; unchanged context reuses validated data; custom specialty or persistent-character changes invalidate the key.",
+    "Curriculum response schema remains version 3 and required trusted source fingerprint remains unchanged.",
+    "The actual Faculty request passes 10,000 output tokens, curriculum purpose, 45-second timeout, current-activity guard and compact JSON instruction, then accepts a complete validated recipe."
+  ],
+  "curriculum_regression": {
+    "passed": true,
+    "courses": 5,
+    "weeks": 50,
+    "facts": 1293,
+    "different_structures": 50,
+    "selection_draws": 9600,
+    "full_caller_ms": 3105.732
+  },
+  "output_budget": {
+    "old_tokens": 7500,
+    "requested_tokens": 10000,
+    "client_existing_max_tokens": 10000,
+    "tokenizer": "tiktoken 0.14.0",
+    "model_for_local_encoding": "gpt-5.4-mini",
+    "model_mapping_found": true,
+    "encoding": "o200k_base",
+    "validated_compact_fixture_max_tokens": 6113,
+    "formatted_fixture_max_tokens": 8347,
+    "exact_native_sample": {
+      "path": "/workspace/scratch/168bb6bfdb9a/verification/curriculum-profile-final/user-final/Godot/app_userdata/LabVolt Cooperative Lab/curriculum_token_sample.json",
+      "course": "ELM253",
+      "week": 3,
+      "segments": 34,
+      "chars": 35261,
+      "tokens": 9040,
+      "sha256": "7cd6c5f62a2355486d1d217e4451b5589c4c545368ad0d61dbb734b4d2b4718a"
+    },
+    "maximum_measured_headroom_tokens": 960,
+    "live_provider_usage": false,
+    "fixture_limit_note": "The local HTTP fixture does not tokenize or truncate model replies to the requested output budget. These independent local tokenizer measurements and the actual Faculty request-budget regression cover that previously hidden boundary; they do not measure live provider output or reasoning consumption.",
+    "remaining_limits": "No real-provider response or reasoning consumption was measured. Selected model and reasoning settings are unchanged; the budget remains bounded, and incomplete/invalid replies still fail validation and use bounded retries."
+  },
+  "working_tree_source_sha256": {
+    "scripts/campus/academics/class_lesson_plan.gd": "a46f420c61f20c64b4e59ed474e328666ab56a0962b7e64657d7f0797f8f9871",
+    "scripts/campus/academics/curriculum_cache.gd": "289a6f7d374e915a664366ca08291cd42607f7a415e03ad5e30a92c74e14b57f",
+    "scripts/campus/academics/curriculum_validator.gd": "678883f0063b3d3733d29ce2650b9c2faff12b5fdbc9491c2808aab871786a41",
+    "scripts/campus/academics/faculty.gd": "d79779f3508cb3347896444fc577d9f88c85907d84c91640954cb7d051516dad",
+    "tests/campus/academics/test_curriculum_teacher_profiles.gd": "2e0414184620e301e3e3e8954fe86f8da3a8ea2b6e9d14690f0753259063584a"
+  },
+  "raw_sha256": {
+    "/workspace/scratch/168bb6bfdb9a/verification/curriculum-profile-final/profiles.log": "d7ed274ccabe02ac8435470ac9d81d441ca9bd1441ab807fe8318682be89ac76",
+    "/workspace/scratch/168bb6bfdb9a/verification/curriculum-profile-final/curriculum.log": "d114480c2b5563bcb13ca7bc842b405870e3cc5406cedf449853a5ed5d62d741",
+    "/workspace/scratch/168bb6bfdb9a/verification/transport-boundary/token_report.json": "d902cd1a50e8abfcc8a11e8f27f85c806a08f5a427c64ef56718f17f2f06604b",
+    "/workspace/scratch/168bb6bfdb9a/verification/curriculum-profile-final/user-final/Godot/app_userdata/LabVolt Cooperative Lab/curriculum_token_sample.json": "7cd6c5f62a2355486d1d217e4451b5589c4c545368ad0d61dbb734b4d2b4718a"
+  },
+  "exit_codes": {
+    "profile_regression": 0,
+    "curriculum_regression": 0
+  },
+  "initial_test_note": "The preserved profiles-initial.log contains failed test-only comparisons between pre-JSON and post-JSON float dictionaries. Expected dictionaries were normalized through the same JSON encoding before equality; the corrected 173 checks pass.",
+  "baseline_commit": "914b9cd92f5fd74d2e265443cc1a13d31d3dab59"
+}

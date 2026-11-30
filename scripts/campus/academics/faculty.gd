@@ -1359,13 +1359,14 @@ func _curriculum_ready(room: String,state: Dictionary,presentation: Dictionary,f
 
 func _generate_curriculum(room: String,state: Dictionary,presentation: Dictionary,formal: bool,request_key: String) -> void:
  var teacher:=str(state.get("teacher",""))
+ var person:=Characters.teacher(teacher)
  var preferences: Dictionary=Dialogue.personalities().get(teacher,{})
  var guard:=func():return is_same(game.school.activity if formal else game.lecture_classes.classes.get(room,{}),state) and (game.school.phase if formal else str(state.get("phase","")))=="lesson"
  var started:=Time.get_ticks_msec()
  LectureRuntime.metric(state,"curriculum_requests")
- var prompt:=ClassLessonPlan.curriculum_prompt(state,presentation,preferences)
+ var prompt:=ClassLessonPlan.curriculum_prompt(state,presentation,preferences,person)
  var client: Node=game.host_openai
- var result: Dictionary=await client.respond_lecture_content(prompt,45.,7500,"curriculum",guard) if client.has_method("respond_lecture_content") else await client.respond_class_plan(prompt,45.)
+ var result: Dictionary=await client.respond_lecture_content(prompt,45.,ClassLessonPlan.CURRICULUM_OUTPUT_TOKENS,"curriculum",guard) if client.has_method("respond_lecture_content") else await client.respond_class_plan(prompt,45.)
  if not bool(guard.call()):curriculum_requests.erase(request_key);return
  LectureRuntime.metric(state,"curriculum_latency_ms",Time.get_ticks_msec()-started)
  var request: Dictionary=curriculum_requests.get(request_key,{})
@@ -1374,7 +1375,7 @@ func _generate_curriculum(room: String,state: Dictionary,presentation: Dictionar
  var response:=str(result.get("text",""))
  var applied: bool=result.get("ok",false) and ClassLessonPlan.apply_curriculum(presentation,response,teacher)
  if applied:
-  ClassLessonPlan.cache_curriculum(presentation,teacher,response)
+  ClassLessonPlan.cache_curriculum(presentation,teacher,response,person)
   state.lecture_curriculum="generated"
   state.erase("ai_status");state.erase("preparation_failed")
   curriculum_requests.erase(request_key)
@@ -1498,20 +1499,18 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   return
  var line:=str(result.get("line",""))
  var unavailable: bool=result.get("source","")=="technical_unavailable" or result.get("silent",false)
- if unavailable and not action.is_empty():
-  var fact: Variant=action.fact
-  line=str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
-  if line.is_empty():line=str(board.get("text",board.get("title","")))
- # An otherwise successful but empty model response has taught nothing. Use
- # the trusted fact rather than advancing coverage with a silent cue.
- if line.strip_edges().is_empty() and not action.is_empty():
+ # A failed explanation can read its trusted fact. A question must instead
+ # use the local question fallback; speaking that fact would reveal its answer.
+ if not action.is_empty() and (unavailable or line.strip_edges().is_empty()):
   unavailable=true
-  var fact: Variant=action.get("fact","")
-  line=str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
-  if line.is_empty():line=str(board.get("text",board.get("title",""))).strip_edges()
- if line.strip_edges().is_empty() and not action.is_empty():
-  _release_lesson_wait(room,state,key,true)
-  return
+  line=""
+  if executor not in ["check","prediction","directed_question"]:
+   var fact: Variant=action.get("fact","")
+   line=str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
+   if line.is_empty():line=str(board.get("text",board.get("title",""))).strip_edges()
+   if line.is_empty():
+    _release_lesson_wait(room,state,key,true)
+    return
  if unavailable and action.is_empty():
   _release_lesson_wait(room,state,key)
   if not result.get("silent",false):

@@ -6,8 +6,10 @@ This is a working verification ledger for the implementation based on
 `7f2113be9978c8041daefb2bd4f4773446741e06`. The native room-started two-peer class
 has completed successfully, as has the formal two-peer class. Final native
 presentation, worked-example, erasure and combined NPC lap checks also pass.
-The full formal-class failure/retry lifecycle also passes. Room recovery, a
-formal retry-status label cleanup and the last menu rerun remain in progress.
+Both full formal/room failure-retry lifecycles also pass. Final audit corrections
+for all-profile curriculum specialties, cache identity, output-token limits and
+question fallback are verified. A formal retry-status label cleanup, physical
+fraction/power stroke verification and the last menu rerun remain in progress.
 Passing unit tests or a successful development checkpoint do not close those gates.
 
 The complete requirements are in [SPECIFICATION.md](SPECIFICATION.md); the
@@ -41,6 +43,14 @@ checks, Mr Stone's worked procedures and quizzes, and Ms Bird Heart's peer
 tutoring. These preferences are data in the project; the game does not ask an
 AI to choose weights, roll randomness or move a character.
 
+The final prompt audit found that the curriculum specialty still used the old
+seven-teacher table. It now uses every permanent profile's `custom_segment`,
+including registered overrides and profiles derived from a full generated
+character. Only the relevant specialty fields are sent; activity weights stay
+local. Versioned cache identity includes that current teaching context. The
+173-check production prompt/cache/Faculty-request regression and the repeated
+50-week curriculum sweep pass; see [curriculum-profiles.json](evidence/curriculum-profiles.json).
+
 Supported teaching actions are explanations, board writing, board drawing,
 erasing, open questions, directed questions, worked examples, predictions,
 analogies, personal stories, static presentations, comparisons, misconception
@@ -61,6 +71,15 @@ The existing character voices, speech transport, mouth movement, positional
 audio, conversations and microphone routing remain in use. Questions suspend
 teaching rather than consuming its curriculum. Ready/clarify feedback is tied
 to the active question; it cannot decrement a timer or grant taught coverage.
+
+Provider failure or an empty narration reply previously caused question actions
+to speak their trusted answer as a statement. Open questions, directed questions
+and predictions now use local, topic-relevant fallback questions. Predictions
+still ask for a prediction, and directed questions name the selected student.
+The 462-check/36-case production Faculty regression verifies both adapters,
+failure and valid response states, no answer leakage, the normal eight-second
+answer window, no fact credit and no extra generation calls. See
+[question-fallback.json](evidence/question-fallback.json).
 
 The actual question queue previously accepted 202 continuously replenished
 interruptions while never finishing its current teaching action. Ordinary
@@ -196,6 +215,12 @@ assessment replies up to 32,000, matching their validators; ordinary conversatio
 and review replies retain 16,000. The previous general limit rejected five valid
 current course-week curricula. HTTP/SSE and both decoder paths now accept all 50
 while rejecting oversized, malformed and incomplete responses.
+
+Independent local tokenization also found that the valid 35,261-character
+curriculum sample uses 9,040 `o200k_base` tokens, exceeding the old 7,500-token
+request allowance. Curriculum generation now asks for compact JSON with a
+bounded 10,000-token allowance. The actual Faculty request is regression-tested;
+this token estimate does not measure real provider or reasoning-token usage.
 
 ## Established verification
 
@@ -400,9 +425,9 @@ separately. [native-formal.json](evidence/native-formal.json) preserves original
 host/guest metrics and the fixture limitations. Final-code failure recovery and
 focused presentation checks cover the later changes.
 
-### Final formal failure/retry lifecycle
+### Full formal failure/retry lifecycle
 
-The final-source formal cycle passes through the actual Main scene and two
+The integrated formal recovery cycle passes through the actual Main scene and two
 real ENet peers in **headless mode**, with three NPC submissions. It naturally
 delivers all 27 facts in 17 topics, completes 31 action presentations using nine
 actual delivery methods, and runs five event types. The test injects three
@@ -413,7 +438,8 @@ and human submissions occur with 1,198.969 and 1,197.696 seconds remaining.
 
 The exact expected fixture scores, 83.3333% and 16.6667%, are asserted. Both
 students receive the fixture's fixed half credit on two explanation questions;
-the objective responses are independently keyed. Official progression and
+the four objective responses are checked against host-private keys. Independent
+numerical correctness is established separately by the C# oracle suite. Official progression and
 persistence pass. The guest's 8,961 recursive public-state/paper samples contain
 no private keys, rubrics, numerical tasks or private curriculum; completed own
 feedback remains permitted.
@@ -427,10 +453,38 @@ The local fixture receives 84 requests; its token counts and one-second speech
 tones are not live API usage or voice-quality evidence. Full metrics and hashes
 are in [recovery-formal.json](evidence/recovery-formal.json).
 
-That final-state review also exposed a stale formal `ai_status` string after a
-successful assessment retry. The lifecycle and privacy assertions pass, but the
-HUD can retain the retry message. A focused transition/UI correction is queued
-after the current room recovery run; it is not silently treated as resolved.
+Review of that completed state also exposed a stale formal `ai_status` string
+after a successful assessment retry. The lifecycle and privacy assertions pass,
+but the HUD can retain the retry message. A focused transition/UI correction is
+under verification; it is not silently treated as resolved.
+
+### Full room failure/retry lifecycle
+
+The companion room-started cycle also passes through real Main scenes and two
+ENet processes in headless mode. It delivers all 27 facts across 17 topics,
+completes 31 actions using nine actual delivery methods, and naturally runs
+board, duel and quiz events. Both peers finish 45 audio clips. Three invalid
+curricula and three invalid assessments recover through two ordinary host retry
+actions, retaining taught material and keeping the assessment clock stopped.
+
+Usable papers begin with 1,199.759/1,199.769 seconds for host/guest, and both
+submit early with 1,199.641/1,199.371 seconds remaining. Exact expected fixture
+grades are 83.3333% and 16.6667%; explanation credit is deliberately fixed at
+one half by the fixture. Two NPC submissions, official progression and saved
+progress pass. All 7,566 recursive guest samples omit private keys, rubrics,
+numerical tasks and private curriculum.
+
+Both processes exit zero before cleanup, with no script or unexpected errors.
+Wall time is 979.990 seconds. Host/guest median headless FPS is 59/60; peak RSS
+is 1,045,344,256/1,002,561,536 bytes, and accumulated CPU is 490.92/391.60 seconds.
+Host ENet transmission totals 542,690,883 bytes across the complete campus
+session. Its public classroom projection is 24,688 bytes median and 27,140 bytes
+maximum. The local provider receives 91 requests. Full data and raw-file hashes
+are in [recovery-room.json](evidence/recovery-room.json).
+
+These complete recovery cycles precede the final focused question, curriculum
+profile, status-label and mathematical-stroke corrections. Their logs retain
+that exact scope; follow-up tests establish the later changes separately.
 
 ## Remaining integrated gates and external limits
 

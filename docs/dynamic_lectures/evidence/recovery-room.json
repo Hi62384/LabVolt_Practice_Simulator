@@ -1,0 +1,336 @@
+{
+  "route": "room",
+  "native_rendering": false,
+  "provider": "local HTTP fixture; semantic review mocked; one-second TTS tone",
+  "guest_question_fixture_delay_ms": 1000,
+  "failure_injection": true,
+  "peers": [
+    {
+      "pass_found": true,
+      "expected_pass": "DYNAMIC_LECTURE_HOST PASS",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "role": "host",
+      "exit_code": 0,
+      "exit_code_before_cleanup": 0,
+      "cleanup_required": false,
+      "peak_rss_bytes": 1045344256,
+      "cpu_seconds": 490.92
+    },
+    {
+      "pass_found": true,
+      "expected_pass": "DYNAMIC_LECTURE_GUEST PASS",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "role": "guest",
+      "exit_code": 0,
+      "exit_code_before_cleanup": 0,
+      "cleanup_required": false,
+      "peak_rss_bytes": 1002561536,
+      "cpu_seconds": 391.6
+    }
+  ],
+  "passed": true,
+  "wall_seconds": 979.9895563790014,
+  "fixture_request_counts": {
+    "responses": 24,
+    "speech": 39,
+    "event_questions": 1,
+    "assessment_review": 2,
+    "curriculum": 4,
+    "narration_review": 8,
+    "explanation_prefetch": 7,
+    "assessment": 4,
+    "explanation_grading": 2
+  },
+  "fixture_requests_total": 91,
+  "scope": "Integration-checkpoint actual Main/ENet room-started class, two humans and NPC classmates, with three invalid curricula and three invalid assessments before real manual retries; full naturally delivered teaching and lifecycle.",
+  "live_openai": false,
+  "source_test": "tests/campus/academics/test_dynamic_lecture_network.gd",
+  "host": {
+    "action_types": {
+      "analogy": 3,
+      "check": 3,
+      "comparison": 2,
+      "directed_question": 1,
+      "explain": 2,
+      "misconception": 4,
+      "static_slide": 1,
+      "teacher_example": 1,
+      "work_example": 6,
+      "write_board": 8
+    },
+    "ai_usage": {
+      "accounting": "Synthetic fixture tokens and local estimates; not real OpenAI usage or cost",
+      "recent_subsystem_counts": {
+        "character_generation": {
+          "canceled": 0,
+          "local_estimate_only": 0,
+          "provider_usage_reported": 0,
+          "requests": 2,
+          "successful": 0,
+          "usage_unreported": 2
+        },
+        "lectures": {
+          "canceled": 0,
+          "local_estimate_only": 0,
+          "provider_usage_reported": 26,
+          "requests": 28,
+          "successful": 28,
+          "usage_unreported": 2
+        },
+        "npc_conversation": {
+          "canceled": 0,
+          "local_estimate_only": 0,
+          "provider_usage_reported": 22,
+          "requests": 22,
+          "successful": 22,
+          "usage_unreported": 0
+        },
+        "npc_speech": {
+          "canceled": 0,
+          "local_estimate_only": 39,
+          "provider_usage_reported": 0,
+          "requests": 39,
+          "successful": 39,
+          "usage_unreported": 0
+        }
+      },
+      "session_requests": 91,
+      "session_usage": {
+        "cached": 3776,
+        "characters": 3049,
+        "input": 10458,
+        "output": 3910,
+        "reasoning": 483,
+        "seconds": 39.0
+      }
+    },
+    "assessment_preparation": {
+      "cache_hits": 0,
+      "generation_ms": 169,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "requests": 2,
+      "validation_failures": 0
+    },
+    "board_samples": 7344,
+    "class_id": "4c8f4e8e35b8e41a1f83263fe6541dec",
+    "class_preparation_seconds": 0.737,
+    "completed": true,
+    "concurrent_host_admitted": true,
+    "current_event": "",
+    "delivery_methods": {
+      "analogy": 3,
+      "check": 3,
+      "comparison": 2,
+      "directed_question": 1,
+      "explain": 2,
+      "misconception": 4,
+      "static_slide": 8,
+      "teacher_example": 1,
+      "write_board": 7
+    },
+    "early_submit_seconds": 1199.641,
+    "elapsed_seconds": 971.173,
+    "events": {
+      "board": 1,
+      "duel": 1,
+      "quiz": 1
+    },
+    "expected_guest_score": 16.6666666666667,
+    "expected_host_score": 83.3333333333333,
+    "first_audio_seconds": 0.556,
+    "first_taught_fact_seconds": 46.271,
+    "frames_per_second": {
+      "median": 59.0,
+      "minimum": 1.0,
+      "samples": 850,
+      "scope": "One-second FPS samples while teaching or assessing; full Main scene with headless renderer"
+    },
+    "guest_score": 16.6666666666667,
+    "host_score": 83.3333333333333,
+    "initial_assessment_seconds": 1199.759,
+    "interruptions_verified": true,
+    "last_delivery": {
+      "fallback": "",
+      "method": "analogy",
+      "selected": "analogy",
+      "serial": 31
+    },
+    "live_ai": false,
+    "npc_submissions": 2,
+    "official_progression": true,
+    "pauses": 1,
+    "pending": {
+      "ai_status": "",
+      "ai_waiting": false,
+      "assessment_status": "",
+      "board": {
+        "pause_reasons": [],
+        "paused": false,
+        "remaining_seconds": 0.0,
+        "segment": 14
+      },
+      "delivery": {
+        "action": "",
+        "segment": -1,
+        "serial": 0
+      },
+      "generation": 0,
+      "provider_busy": false,
+      "provider_requests": 0,
+      "questions": {
+        "formal_npc": false,
+        "npc": false,
+        "owners": 0,
+        "queued": 0,
+        "room_owned": false
+      },
+      "route": {
+        "index": 0,
+        "kind": "",
+        "phase": "",
+        "remaining_points": 0
+      },
+      "speech": {
+        "active": false,
+        "awaiting": 0,
+        "presenting": false,
+        "queued": 0,
+        "remaining_ms": 0,
+        "serial": 0,
+        "suspended": 0
+      },
+      "wait_age_ms": 0
+    },
+    "persisted": true,
+    "phase": "complete",
+    "presentation_methods": {
+      "delivered_minisegment_types": 9,
+      "physical_board": true,
+      "selected_minisegment_types": 10,
+      "static_slide": true
+    },
+    "public_samples": 0,
+    "public_snapshot_bytes": {
+      "maximum": 27140,
+      "median": 24688,
+      "samples": 850,
+      "scope": "Serialized current classroom projection"
+    },
+    "questions": 6,
+    "rendering_backend": "headless",
+    "required_facts": 27,
+    "resumes": 0,
+    "retry_count": 2,
+    "runtime": {
+      "audio_presentations": 31.0,
+      "content_latency_ms": 1193.0,
+      "content_requests": 31.0,
+      "curriculum_latency_ms": 97.0,
+      "curriculum_requests": 4.0,
+      "curriculum_validation_failures": 3.0,
+      "delivered_actions": 31.0,
+      "manual_preparation_retries": 2.0,
+      "max_transition_gap_ms": 117912.0,
+      "narration_review_latency_ms": 33.0,
+      "narration_review_requests": 1.0,
+      "prefetch_requests": 7.0,
+      "prefetch_review_requests": 7.0,
+      "prefetch_variants": 14.0,
+      "transition_gap_ms": 291252.0,
+      "visual_fallbacks": 5.0
+    },
+    "segments": 17,
+    "slide_samples": 1475,
+    "speech_cancelled": 0,
+    "speech_finished": 45,
+    "speech_started": 48,
+    "synthetic_audio": true,
+    "teacher": "mr_stone",
+    "waiting_for": "",
+    "wire_bytes": {
+      "received": 4685786,
+      "scope": "Complete ENet peer process, including avatar and classroom traffic",
+      "sent": 542690883
+    }
+  },
+  "guest": {
+    "action_types": {},
+    "board_samples": 7225,
+    "completed": true,
+    "current_event": "",
+    "early_submit_seconds": 1199.371,
+    "elapsed_seconds": 951.694,
+    "events": {},
+    "first_audio_seconds": 0.142,
+    "frames_per_second": {
+      "median": 60.0,
+      "minimum": 1.0,
+      "samples": 854,
+      "scope": "One-second FPS samples while teaching or assessing; full Main scene with headless renderer"
+    },
+    "initial_assessment_seconds": 1199.769,
+    "live_ai": false,
+    "pauses": 1,
+    "phase": "complete",
+    "public_samples": 7566,
+    "public_snapshot_bytes": {
+      "maximum": 27172,
+      "median": 24688,
+      "samples": 854,
+      "scope": "Serialized current classroom projection"
+    },
+    "rendering_backend": "headless",
+    "resumes": 0,
+    "retry_count": 0,
+    "score": 16.6666666666667,
+    "slide_samples": 1504,
+    "speech_cancelled": 0,
+    "speech_finished": 45,
+    "speech_started": 48,
+    "synthetic_audio": true,
+    "unpresented_finished": 1,
+    "waiting_for": "",
+    "wire_bytes": {
+      "received": 539395087,
+      "scope": "Complete ENet peer process, including avatar and classroom traffic",
+      "sent": 4685786
+    }
+  },
+  "fixture_grading": "Four objective responses are graded against the host-private authored answer keys; each of two explanation responses receives a fixed 0.5 credit from the local semantic-grading fixture. Expected aggregate scores are asserted exactly. Independent numerical correctness is covered by the dedicated C# oracle tests.",
+  "injected_invalid_responses": {
+    "curriculum": 3,
+    "assessment": 3
+  },
+  "manual_preparation_retries": 2,
+  "privacy": {
+    "recursive_guest_snapshot_and_paper_checks": true,
+    "guest_public_samples": 7566,
+    "answer_keys_rubrics_tasks_and_private_curriculum_absent": true,
+    "closed_own_feedback_permitted": true
+  },
+  "raw_log_sha256": {
+    "host.log": "d794548fee4d49efb3a15d5362ce7d106af28e31c7c1172722d2d0f0131fcf0a",
+    "guest.log": "a38f1b540f83e4478d5609cb875b548497e298d36699037dd34a7883ee3fb312",
+    "result.json": "5ca29e2b5e8437069ce58acb642d461aa91d7ed409983b65c42ca54d21a23efc",
+    "host/host_room_metrics.json": "d4c5aa9ea3068dcbe31c1f4c4262d229d339766b6f7580ae32b867832b6df1fe",
+    "guest/guest_room_metrics.json": "7f2bfffa598fe95f510a944434e911cf6aa6ac6beea3e090cc3f3aed8f841e2e"
+  },
+  "limitations": [
+    "Headless renderer; native graphics proof is supplied separately by the full native routes and focused physical presentation tests.",
+    "Local structured-AI fixture and one-second tone exercise transport and lifecycle; natural voice quality, real model judgment, live latency, token usage, and cost are unverified.",
+    "ENet bytes cover the complete game peer, including avatars, classroom snapshots, and all other transport.",
+    "Three known Linux CEF loading diagnostics were isolated; no script or unexpected errors were accepted."
+  ],
+  "followup_scope": "This full lifecycle run precedes focused final question-fallback, all-profile curriculum/cache, formal status-label and mathematical-stroke corrections. Their dedicated evidence is separate; these logs are not retroactively attributed to later source."
+}

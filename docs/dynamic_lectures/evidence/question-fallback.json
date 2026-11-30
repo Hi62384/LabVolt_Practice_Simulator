@@ -1,0 +1,34 @@
+{
+  "passed": true,
+  "checks": 462,
+  "cases": 36,
+  "scope": "Production Faculty generation and completion, controlled provider/review responses and speech completion; no Main, real provider, microphone, audio or renderer.",
+  "adapters": [
+    "formal",
+    "room"
+  ],
+  "methods": [
+    "check",
+    "prediction",
+    "directed_question"
+  ],
+  "responses": [
+    "offline",
+    "unavailable",
+    "silent",
+    "empty",
+    "review_rejected",
+    "valid"
+  ],
+  "verified": [
+    "Relevant question without disclosing the trusted answer",
+    "Prediction method asks for a prediction about a changed condition",
+    "Directed question names the selected human",
+    "Valid reviewed wording is preserved",
+    "Question playback precedes its bounded eight-second answer window",
+    "No required fact coverage; nonprogress guard retained",
+    "Nonresponse resumes normally without duplicate completion",
+    "No additional generation or review request for recovery"
+  ],
+  "source_test": "tests/campus/academics/test_lecture_question_fallback.gd"
+}

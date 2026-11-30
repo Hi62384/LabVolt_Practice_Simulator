@@ -54,9 +54,12 @@ Both native two-peer classroom routes have passed teaching, interruptions,
 assessment distribution, both human submissions, actual NPC submissions,
 grading, official progression and persistence. Final native progressive
 presentation, worked-example, erasure and actual-Main combined lap checks also
-pass. The corrected CI classroom/reconnect fixtures and the complete formal
-injected-failure/retry lifecycle also pass. Room recovery, a stale formal retry
-status label correction and final menu checks remain open.
+pass. The corrected CI classroom/reconnect fixtures and both complete
+injected-failure/retry lifecycles also pass. Final audit corrections wire all
+21 curriculum specialties, invalidate changed teacher-profile caches, size the
+curriculum output budget from measured token counts, and preserve real questions
+during narration failure. A stale formal retry-status label correction, physical
+fraction/power stroke verification and final menu checks remain open.
 Rendered physical marker reach and classroom paper readability now pass native
 checks; the remaining integrated gates and final acceptance audit remain open.
 Model-content fixtures and mocked semantic review are never treated
