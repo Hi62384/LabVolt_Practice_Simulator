@@ -4,6 +4,7 @@ const ROOM:="ety155_lecture"
 var game: Node
 var deadline: int
 var use_explanations:=false
+var use_classmates:=false
 
 func _initialize() -> void:call_deferred("run")
 
@@ -14,6 +15,7 @@ func run() -> void:
 	var use_provider: bool="provider" in args
 	var room_start: bool="room" in args
 	use_explanations="explanations" in args
+	use_classmates="classmates" in args
 	game=load("res://scenes/Main.tscn").instantiate()
 	root.add_child(game)
 	for i in 4:await process_frame
@@ -22,6 +24,7 @@ func run() -> void:
 	var desk: Vector3=game.lecture_classes.signs[ROOM].desk
 	deadline=Time.get_ticks_msec()+155000
 	if host:
+		if use_classmates:preload("res://tests/campus/academics/dossier/legacy_population_fixture.gd").seed(game.lecture_classes.classroom_students.population,24)
 		if use_provider and not configure_provider():
 			fail("Local provider fixture configuration failed.")
 			return
@@ -46,8 +49,12 @@ func run() -> void:
 		game.player.global_position=desk
 		school.class_start.deadline_usec=Time.get_ticks_usec()
 		if not await until(func():return school.phase=="lesson","host starts teaching"):return
+		if assessment_only:print("FORMAL_LECTURE_ASSESSMENT_TEST_LESSON")
+		if use_classmates and not await until(func():return not game.lecture_classes.formal_class.get("classmates",{}).is_empty(),"formal NPC roster created"):return
 		if assessment_only:
 			# Exercise the real assessment transition without waiting for narration in this focused run.
+			if use_provider and not await until(func():return school.activity.get("lecture_curriculum","")=="generated","generated curriculum ready"):return
+			print("FORMAL_LECTURE_ASSESSMENT_TEST_CURRICULUM")
 			var final_segment: int=school.presentation.stages.size()-1
 			school.activity.lecture_segment=final_segment
 			school.activity.lecture_completed_segment=final_segment
@@ -55,8 +62,9 @@ func run() -> void:
 			if not await until(func():return int(school.activity.get("lecture_segment",0))>=1,"host completes a teaching segment"):return
 			print("FORMAL_LECTURE_FIRST_SEGMENT_COMPLETE")
 		# The lecture is coverage-driven; its old estimated duration is not a deadline.
-		deadline=Time.get_ticks_msec()+600000
+		deadline=Time.get_ticks_msec()+(90000 if assessment_only else 600000)
 		if not await until(func():return school.phase=="assignment","curriculum completes"):return
+		if assessment_only:print("FORMAL_LECTURE_ASSESSMENT_TEST_STARTED")
 		if use_provider and (school.activity.get("lecture_curriculum","")!="generated" or school.project.get("assessment_focus","")!=preload("res://scripts/campus/academics/ai_assessment_plan.gd").FOCUS.evidence):
 			fail("The class did not use the generated curriculum and assessment.")
 			return
@@ -75,6 +83,7 @@ func run() -> void:
 		if paper.mark.is_empty():
 			fail("Formal lecture assessment did not produce a grade.")
 			return
+		if use_classmates and not await until(func():return not game.lecture_classes.formal_class.get("classmates",{}).is_empty() and game.lecture_classes.classroom_students.assessment_finished(game.lecture_classes.formal_class),"formal NPC assessments submitted"):return
 		print("FORMAL_LECTURE_HOST PASS")
 		await create_timer(3.).timeout
 	else:
@@ -94,8 +103,16 @@ func run() -> void:
 			return school.phase=="assignment" if assessment_only else school.phase=="lesson" and not school.teaching_stage().is_empty()
 		,"formal lecture stage received"):return
 		if not assessment_only and not await until(func():return int(school.teaching_stage().get("index",-1))>=1,"formal lecture advances"):return
-		deadline=Time.get_ticks_msec()+600000
+		if use_classmates:
+			if not await until(func():return not game.lecture_classes.formal_public.get("classmates",[]).is_empty(),"formal NPC roster received"):return
+			if assessment_only:print("FORMAL_LECTURE_ASSESSMENT_TEST_ROSTER")
+			for member in game.lecture_classes.formal_public.classmates:
+				if member.get("public_profile",{}).has("memories") or member.get("public_profile",{}).has("relationships"):
+					fail("The NPC snapshot exposed private character data.")
+					return
+		deadline=Time.get_ticks_msec()+(90000 if assessment_only else 600000)
 		if not await until(func():return school.phase=="assignment" and not assessment_for(game.multiplayer.get_unique_id()).is_empty(),"formal assessment delivered"):return
+		if assessment_only:print("FORMAL_LECTURE_ASSESSMENT_TEST_RECEIVED")
 		var issued:=assessment_for(game.multiplayer.get_unique_id())
 		if issued.project.questions.is_empty() or issued.project.questions.any(func(question):return question.has("answer") or question.has("rubric")):
 			fail("Client did not receive a usable assessment without its answer key.")
@@ -104,7 +121,27 @@ func run() -> void:
 		if chair_index<0:
 			fail("No classroom chair is available for the assessment.")
 			return
+		# Carry the issued paper to the seat. NPC classmates may occupy the
+		# closest chairs, so the remaining seat can be outside desk reach.
+		var peer:=game.multiplayer.get_unique_id()
+		var held_id: int=school.held(peer)
+		if assessment_only:print("FORMAL_LECTURE_PAPER_DEBUG issued=",issued.id," held=",issued.get("held",false)," other=",held_id," position=",issued.position)
+		if held_id!=0 and held_id!=int(issued.id):
+			school.request({"op":"stow","id":held_id})
+			if not await until(func():return school.held(peer)==0,"previous document stowed"):return
+			if assessment_only:print("FORMAL_LECTURE_PAPER_DEBUG stowed")
+		if not issued.get("held",false):
+			var pickup_deadline:=Time.get_ticks_msec()+12000
+			while Time.get_ticks_msec()<pickup_deadline and not assessment_for(peer).get("held",false):
+				game.player.global_position=issued.position-Vector3(0.,.85,0.)
+				game.session.send_pose({"position":game.player.global_position})
+				await create_timer(.4).timeout
+				school.request({"op":"pickup","id":issued.id})
+				await create_timer(.6).timeout
+			if not assessment_for(peer).get("held",false):fail("Could not pick up the assessment");return
+		if assessment_only:print("FORMAL_LECTURE_ASSESSMENT_TEST_PAPER_HELD")
 		if not await claim_chair(chair_index):return
+		if assessment_only:print("FORMAL_LECTURE_ASSESSMENT_TEST_SEATED")
 		school.request({"op":"answer","id":issued.id,"key":"0","value":"1"})
 		if use_provider and not submit_diagram_answer(issued):return
 		if use_explanations and not submit_explanation(issued):return
@@ -159,6 +196,7 @@ func run_room_host(peer: int,desk: Vector3) -> bool:
 	if paper.mark.is_empty():
 		fail("Room assessment did not produce a grade.")
 		return false
+	if use_classmates and not await until(func():return not activity.get("classmates",{}).is_empty() and classes.classroom_students.assessment_finished(activity),"room NPC assessments submitted"):return false
 	return true
 
 func run_room_client(desk: Vector3) -> bool:

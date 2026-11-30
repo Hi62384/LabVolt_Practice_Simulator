@@ -35,6 +35,7 @@ def main():
     assessment_only = "--formal-assessment" in sys.argv[1:]
     room_provider = "--room-provider" in sys.argv[1:]
     explanations = "--explanations" in sys.argv[1:]
+    classmates = "--classmates" in sys.argv[1:]
     fixture_enabled = room_provider or "--formal-provider" in sys.argv[1:]
     formal = assessment_only or fixture_enabled or "--formal" in sys.argv[1:]
     script = "res://tests/campus/academics/test_formal_lecture_network.gd" if formal else SCRIPT
@@ -74,6 +75,8 @@ def main():
                     test_args.append("room")
                 if explanations:
                     test_args.append("explanations")
+                if classmates:
+                    test_args.append("classmates")
                 proc = subprocess.Popen([str(GODOT), "--headless", "--path", str(ROOT), "--script", script, "--", *test_args],
                                         cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
                 processes.append((role, proc))
@@ -90,7 +93,7 @@ def main():
                         print("Host failed to become ready")
                         print(Path(log.name).read_text(encoding="utf-8")[-4500:])
                         return 1
-            deadline = time.monotonic() + (720 if formal and not assessment_only else 150)
+            deadline = time.monotonic() + (720 if formal and not assessment_only else 240 if assessment_only else 150)
             while time.monotonic() < deadline and any(p.poll() is None for _, p in processes):
                 if any(p.poll() not in (None, 0) for _, p in processes):
                     break

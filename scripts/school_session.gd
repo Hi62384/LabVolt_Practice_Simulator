@@ -1480,7 +1480,12 @@ func advance(delta: float) -> void:
 		remaining=0.
 	remaining=maxf(0,remaining-maxf(0,delta))
 	if phase=="assignment":remaining=_assessment_remaining()
-	if phase=="assignment" and not class_students.is_empty() and class_students.values().all(func(student):return student.done):remaining=0
+	if phase=="assignment" and not class_students.is_empty() and class_students.values().all(func(student):return student.done):
+		var rooms: Node=game.get("lecture_classes")
+		var npc_done:=true
+		if is_instance_valid(rooms) and "formal_class" in rooms and str(rooms.formal_class.get("id",""))==assessment_id:
+			npc_done=rooms.classroom_students.assessment_finished(rooms.formal_class)
+		if npc_done:remaining=0
 	if remaining>0:return
 	if phase=="break":
 		_new_round()
@@ -1681,10 +1686,13 @@ func classroom_event_activity(room: String) -> Dictionary:
 		var student: Dictionary=class_students.get(identity,{})
 		if not student.is_empty() and not student.get("done",false):
 			participants[identity]={"peer":peer,"done":false}
-	return {"id":assessment_id,"phase":phase,"course":activity.course_id,"teacher":activity.get("teacher",""),
+	var event_activity:={"id":assessment_id,"phase":phase,"course":activity.course_id,"teacher":activity.get("teacher",""),
 		"kind":activity.kind,"week":activity.week,"difficulty":activity.difficulty,"students":participants,
 		"deadline":game.lecture_classes._now()+600.,"ai_teaching":true,"teaching":presentation,
 		"lecture_segment":activity.get("lecture_segment",0),"lecture_board_note":activity.get("lecture_board_note",{})}
+	if "formal_class" in game.lecture_classes and str(game.lecture_classes.formal_class.get("id",""))==assessment_id:
+		event_activity.classmates=game.lecture_classes.formal_class.get("classmates",{})
+	return event_activity
 
 func formal_active() -> bool:
 	return mode=="Class" and phase in ["travel","lesson","assignment"]

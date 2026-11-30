@@ -473,9 +473,12 @@ func _formal_activity(room: String) -> Dictionary:
   var eligible: Array=Roster.eligible([course])
   if eligible.is_empty():return {}
   instructor=str(eligible[0])
+ var npc_question:=false
+ if "formal_class" in game.lecture_classes:npc_question=bool(game.lecture_classes.formal_class.get("npc_voice_question",false))
  return {"id":school.assessment_id,"teacher":instructor,"phase":school.phase,"course":course,"ai_teaching":school.activity.get("ai_teaching",false),
   "week":school.activity.get("week",0),"title":school.project.get("title",course),"_lecture_generation":int(school.activity.get("_lecture_generation",0)),
-  "deadline":game.lecture_classes._now()+maxf(0.,float(school.remaining)),"teaching_seconds":float(school.activity.get("teaching_seconds",school.teaching_seconds))}
+  "deadline":game.lecture_classes._now()+maxf(0.,float(school.remaining)),"teaching_seconds":float(school.activity.get("teaching_seconds",school.teaching_seconds)),
+  "npc_voice_question":npc_question}
 func _sync_lab_teachers() -> void:
  for room in ["ac_lab","dc_lab"]:
   var activity:=_lab_visit(room)
@@ -2468,7 +2471,7 @@ func _answer_classmate_inner(entry: Dictionary) -> void:
   question=str(transcript.get("text","")).strip_edges()
   _report_voice_stage(peer,voice_context,"transcription_received",question)
  else:question=entry.content
- var activity: Dictionary=game.lecture_classes.classes.get(room,{})
+ var activity: Dictionary=game.lecture_classes.activity_for_room(room)
  if activity.get("id","")!=class_id or question.is_empty() or str(game.school.identities.get(peer,""))!=identity or students.active_member(room,class_id,actor).is_empty():
   return
  var person: Dictionary=member.profile

@@ -9,6 +9,10 @@ var clock:=0.
 func configure(owner_game: Node,owner_students: Node) -> void:
 	game=owner_game;students=owner_students
 
+func _activities() -> Array:
+	var rooms: Node=game.lecture_classes
+	return rooms.authoritative_activities() if rooms.has_method("authoritative_activities") else rooms.classes.values()
+
 func chair_for(id: String) -> Node3D:
 	if id.is_empty() or not is_instance_valid(game) or not "chairs" in game:return null
 	for chair in game.chairs:
@@ -44,7 +48,7 @@ func assign(member: Dictionary,class_id: String) -> bool:
 	return true
 
 func _member(chair: Node3D) -> Dictionary:
-	for activity in game.lecture_classes.classes.values():
+	for activity in _activities():
 		if str(activity.get("id",""))!=str(chair.npc_class):continue
 		var member: Dictionary=activity.get("classmates",{}).get(chair.npc_occupant,{})
 		if member.is_empty() or bool(member.get("removed_from_class",false)):return {}
@@ -99,7 +103,7 @@ func npc_space_clear(point: Vector3,actor: String) -> bool:
 	# NPC interaction bodies use a ray-picking layer. Check their authoritative
 	# floor positions too, including students walking between their chairs.
 	var now: float=game.lecture_classes._now()
-	for activity in game.lecture_classes.classes.values():
+	for activity in _activities():
 		for member in activity.get("classmates",{}).values():
 			if str(member.get("profile",{}).get("id",""))==actor or member.get("removed_from_class",false) or float(member.get("arrival",0.))>now:continue
 			var other: Vector3=member.get("position",Vector3.INF)

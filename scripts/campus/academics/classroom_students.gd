@@ -40,8 +40,16 @@ static func profile_for(id: String) -> Dictionary:
 	# here. Evidence-based migration belongs to Population, never a UI lookup.
 	return {}
 
+func _host_activity(room: String) -> Dictionary:
+	var rooms: Node=game.lecture_classes
+	return rooms.activity_for_room(room) if rooms.has_method("activity_for_room") else rooms.classes.get(room,{})
+
+func _host_activities() -> Array:
+	var rooms: Node=game.lecture_classes
+	return rooms.authoritative_activities() if rooms.has_method("authoritative_activities") else rooms.classes.values()
+
 func nearby_member(peer: int,room: String,class_id: String,id: String,max_range: float=3.8) -> Dictionary:
-	var activity: Dictionary=game.lecture_classes.classes.get(room,{})
+	var activity:=_host_activity(room)
 	if activity.get("id","")!=class_id or not game.lecture_classes._inside(peer,room):return {}
 	var member:=active_member(room,class_id,id)
 	if member.is_empty():return {}
@@ -50,7 +58,7 @@ func nearby_member(peer: int,room: String,class_id: String,id: String,max_range:
 	return member
 
 func active_member(room: String,class_id: String,id: String) -> Dictionary:
-	var activity: Dictionary=game.lecture_classes.classes.get(room,{})
+	var activity:=_host_activity(room)
 	if activity.get("id","")!=class_id:return {}
 	var member: Dictionary=activity.get("classmates",{}).get(id,{})
 	if member.is_empty() or member.get("removed_from_class",false) or member.get("leaving_class",false) or float(member.arrival)>game.lecture_classes._now():return {}
@@ -58,6 +66,8 @@ func active_member(room: String,class_id: String,id: String) -> Dictionary:
 
 func visible_member(room: String,class_id: String,id: String) -> Dictionary:
 	var activity: Dictionary=game.lecture_classes.public_classes.get(room,{})
+	if activity.is_empty() and "formal_public" in game.lecture_classes and str(game.lecture_classes.formal_public.get("room",""))==room:
+		activity=game.lecture_classes.formal_public
 	if activity.get("id","")!=class_id:return {}
 	for member in activity.get("classmates",[]):
 		if member.id==id:return member
@@ -136,7 +146,7 @@ func configure(owner: Node) -> void:
 			learning[id]=scores
 		if migrated:population.save_population()
 
-func start(activity: Dictionary,room: Dictionary,players: Array[Vector3],now: float) -> void:
+func start(activity: Dictionary,room: Dictionary,players: Array[Vector3],now: float,minimum := 0) -> void:
 	if not multiplayer.is_server():return
 	if is_instance_valid(game) and host_profile!=str(game.school.local_identity):configure(game)
 	var seats: Array=room.get("seats",[])
@@ -151,11 +161,12 @@ func start(activity: Dictionary,room: Dictionary,players: Array[Vector3],now: fl
 			var working_point:=bench+Vector3(0,0,1.45)
 			if not players.any(func(point: Vector3):return working_point.distance_to(point)<1.4):options.append(working_point)
 	var capacity:=mini(MAX_PER_CLASS,options.size() if practical else maxi(0,mini(options.size(),seats.size()-players.size()-1)))
-	var count:=rng.randi_range(1 if practical and capacity>0 else 0,capacity)
+	var minimum_count:=mini(capacity,maxi(minimum,1 if practical and capacity>0 else 0))
+	var count:=rng.randi_range(minimum_count,capacity)
 	var classmates: Dictionary={}
 	var occupied: Dictionary={}
-	var active_classes: Dictionary=game.lecture_classes.classes if is_instance_valid(game) else {}
-	for other in active_classes.values():
+	var active_classes: Array=_host_activities() if is_instance_valid(game) else []
+	for other in active_classes:
 		if str(other.get("id",""))==str(activity.id):continue
 		for id in other.get("classmates",{}):
 			if not bool(other.classmates[id].get("removed_from_class",false)):occupied[id]=true
@@ -703,7 +714,7 @@ func _hear_social_reply(activity: Dictionary,listener: Dictionary,speaker: Dicti
 
 func _activity_current(activity: Dictionary,phase: String) -> bool:
 	if not is_instance_valid(game) or game.is_queued_for_deletion() or not is_instance_valid(game.lecture_classes):return false
-	for current in game.lecture_classes.classes.values():
+	for current in _host_activities():
 		if str(current.get("id",""))==str(activity.get("id","")):return str(current.get("phase",""))==phase
 	return false
 
@@ -725,6 +736,8 @@ func _activity_room(activity: Dictionary) -> String:
 	if not is_instance_valid(game) or not is_instance_valid(game.lecture_classes):return ""
 	for room in game.lecture_classes.classes:
 		if str(game.lecture_classes.classes[room].get("id",""))==str(activity.get("id","")):return str(room)
+	if "formal_class" in game.lecture_classes and str(game.lecture_classes.formal_class.get("id",""))==str(activity.get("id","")):
+		return str(game.lecture_classes.formal_class.get("room",{}).get("id",""))
 	return ""
 
 func _background_current(room: String,activity: Dictionary,phase: String) -> bool:
@@ -847,6 +860,11 @@ func begin_assessment(activity: Dictionary,now: float) -> void:
 		member.academic_due=now+9.+float(posmod(hash([activity.id,member.profile.id]),14))
 		member.next=now+3.+float(posmod(hash([activity.id,member.profile.id,"assessment_body"]),4))
 		member.behavior_started=now
+
+static func assessment_finished(activity: Dictionary) -> bool:
+	for member in activity.get("classmates",{}).values():
+		if not member.get("removed_from_class",false) and not member.get("submitted",false):return false
+	return true
 
 func _assessment_step(activity: Dictionary,member: Dictionary,now: float) -> void:
 	if member.get("submitted",false):return
