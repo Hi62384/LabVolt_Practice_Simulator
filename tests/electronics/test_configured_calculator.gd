@@ -53,6 +53,7 @@ func run() -> void:
 	designer.apply_color.pressed.emit()
 	await process_frame
 	assert(dialog._quote().configuration.key_colors=={"7":"b980e8","8":"b980e8"})
+	_assert_key_color(dialog, "7", Color("b980e8"))
 	designer.move_key(0,4)
 	assert(designer.slots[4]=="7" and designer.key_colors["7"]=="b980e8")
 	designer.undo()
@@ -77,6 +78,7 @@ func run() -> void:
 	var overlap:=full_layout.duplicate(true)
 	overlap.keypad=Equipment.Keypad.new_slots(["Convert","1"])
 	assert(Equipment.quote(Equipment.CALCULATOR,10,overlap).is_empty())
+	_assert_key_color(dialog, "7", Color("39596c"))
 	if DisplayServer.get_name()!="headless":
 		for frame in 4:await process_frame
 		var source: Rect2=designer.grid.get_child(0).get_global_rect()
@@ -155,6 +157,7 @@ func run() -> void:
 	var key_material:=Equipment.Materials.defaults()
 	key_material.color="a0b0c0"
 	dialog._set_decoration([],{"keys":key_material})
+	_assert_key_color(dialog, "7", Color("ff8040") * Color(key_material.color))
 	var options: Dictionary=dialog._quote().configuration
 	dialog.confirmed.emit()
 	assert(dialog.stage==3 and dialog.review.text.contains("Missing common keys"))
@@ -183,6 +186,7 @@ func run() -> void:
 	assert(keypad.get_child(63).text=="Convert" and not keypad.get_child(64).visible)
 	await process_frame
 	assert(absf(keypad.get_child(63).size.x-2.0*keypad.get_child(69).size.x-keypad.gap.x)<=2.0)
+	assert(keypad.get_child(options.keypad.find("9")).get_theme_stylebox("normal").bg_color.is_equal_approx(Color("39596c") * Color(key_material.color)))
 	for symbol in options.key_colors:
 		var cap: Button=keypad.get_child(options.keypad.find(symbol))
 		assert(cap.get_theme_stylebox("normal").bg_color.is_equal_approx(Color(options.key_colors[symbol])*Color(key_material.color)))
@@ -296,3 +300,16 @@ func _drag_key(window: Window, start: Vector2, destination: Vector2) -> void:
 	release.button_index=MOUSE_BUTTON_LEFT
 	root.push_input(release,true)
 	await process_frame
+
+
+func _assert_key_color(dialog: ConfirmationDialog, key: String, expected: Color) -> void:
+	var designer = dialog.keypad_designer
+	designer._render_keys()
+	var button: Button = designer.grid.get_child(designer.slots.find(key))
+	assert(button.get_theme_stylebox("normal").bg_color.is_equal_approx(expected))
+	for caption in dialog.rendered_product.find_children("*", "Label3D", true, false):
+		if caption.text != key:continue
+		var cap: MeshInstance3D = caption.get_parent().get_child(caption.get_index() - 1)
+		assert(cap.get_active_material(0).albedo_color.is_equal_approx(expected))
+		return
+	assert(false, "The 3D preview is missing key " + key)

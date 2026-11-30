@@ -1,5 +1,6 @@
 extends Control
 
+signal vertical_edge(direction: int)
 signal text_changed
 signal finish_requested(save: bool)
 
@@ -151,7 +152,9 @@ func move_vertical(direction: int) -> void:
 	var current: Dictionary
 	for stop in stops:
 		if stop.trail == path and stop.index == cursor: current = stop; break
-	if current.is_empty(): return
+	if current.is_empty():
+		vertical_edge.emit(direction)
+		return
 	var sibling:=_vertical_sibling(direction,float(current.pos.x))
 	if not sibling.is_empty():
 		_select_stop(sibling)
@@ -164,6 +167,7 @@ func move_vertical(direction: int) -> void:
 		var cost := absf(difference.y) * 2.0 + absf(difference.x)
 		if cost < distance: nearest = stop; distance = cost
 	if not nearest.is_empty(): _select_stop(nearest)
+	else: vertical_edge.emit(direction)
 
 func _vertical_sibling(direction: int, column: float) -> Dictionary:
 	var row:=expression

@@ -39,7 +39,7 @@ static func prompt(project: Dictionary, board: Dictionary, evidence: Array[Strin
 	context.diagram_targets=diagram_targets
 	return """Prepare an assessment based on the supplied class. Select method, evidence, or comparison for the focus
 and choose three distinct scenario integers from 1 through 4096 for the course engine's applied problems.
-If there are taught statements, author up to two concept questions from different statements.
+If there are enough taught statements, author three or four concept questions from different statements.
 Choose a meaningful exact phrase of 2 to 64 characters that occurs once in each source statement; the game
 can verify that the answer appears in the taught material. You may write a standalone question using "prompt" and
 "standalone":true when the exact phrase directly and unambiguously answers that question. Otherwise the
@@ -48,13 +48,14 @@ definitively incorrect phrases that fit the question. Avoid synonyms, ambiguous 
 that only test spelling. Never include the answer phrase in the question itself.
 For a blank testing a single standard term, you may instead use "format":"short_answer" and omit
 distractors. Use this only when the wording makes the expected term unambiguous.
-You may also author up to three distinct concise explanation questions in "explanations", each
+Also author two or three distinct concise explanation questions in "explanations" when the taught
+material supports them, each
 with "prompt" and "sources" containing one to three zero-based taught statement indices.
 Where appropriate, ask students to connect related concepts or explain a practical scenario.
 Each question must be fully answerable using its cited statements and must not require an
 untaught calculation or outside information. These statements form the grading rubric.
 Use zero-based source indices and reply with only JSON in this format:
-{"focus":"method","scenarios":[37,526,1044],"concepts":[{"source":0,"blank":"exact phrase","distractors":["a","b","c"]}]}
+{"focus":"method","scenarios":[37,526,1044],"concepts":[{"source":0,"prompt":"A specific question about the source?","standalone":true,"blank":"exact phrase","distractors":["a","b","c"]}],"explanations":[{"prompt":"Explain a relationship in the taught material.","sources":[0,1]}]}
 Use an empty concepts list when no suitable fact is supplied. When ohms_law_application is true,
 you may also include "calculation":{"volts":9,"ohms":2200,"find":"current"}. Choose a voltage from
 1 to 24 V and a resistance from 100 to 100000 ohms, and choose current, voltage, or resistance as
@@ -284,7 +285,7 @@ static func _request(client: Node, state: Dictionary, project: Dictionary, board
 		if drafts is Array and drafts.any(func(draft):return draft is Dictionary and draft.get("standalone",false)==true):
 			drafts=await _verify_standalone(client,drafts,evidence)
 			if not current.is_valid() or not current.call() or not state.get("pending",false):return
-		accepted.concepts=compile_concepts(drafts,evidence,2,true)
+		accepted.concepts=compile_concepts(drafts,evidence,4,true)
 		accepted.concepts.append_array(compile_explanations(accepted.explanations,evidence))
 		accepted.erase("explanations")
 		var draft: Variant=accepted.calculation
@@ -310,7 +311,7 @@ static func _request(client: Node, state: Dictionary, project: Dictionary, board
 static func _verify_standalone(client: Node,drafts: Array,evidence: Array[String]) -> Array:
 	var candidates: Array=[]
 	var retained: Array=[]
-	for draft in drafts.slice(0,2):
+	for draft in drafts.slice(0,4):
 		if not draft is Dictionary:continue
 		if draft.get("standalone",false)!=true:
 			retained.append({"_review_index":-1,"draft":draft})
@@ -364,6 +365,13 @@ static func compile(provider: Object, original: Dictionary, plan: Dictionary, sa
 			if original.has(field):generated[field]=original[field]
 		if original.has("official_assessment_title"):generated.title=original.official_assessment_title
 		generated.assessment_focus=FOCUS[plan.focus]
+		# When the model has provided enough validated material for a
+		# complete lecture paper, use that paper rather than adding it to an
+		# unrelated seeded question set. Other course activities retain their
+		# existing course-engine assessment and progression rules.
+		if original.get("kind","")=="lecture" and plan.get("concepts",[]).size()>=5:
+			generated.questions=[]
+			generated.ai_authored_assessment=true
 		for concept: Dictionary in plan.get("concepts",[]):
 			var question:=concept.duplicate(true)
 			if not question.options.is_empty():

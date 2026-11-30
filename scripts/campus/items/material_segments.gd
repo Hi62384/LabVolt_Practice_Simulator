@@ -60,6 +60,10 @@ static func apply(model: Node3D, configuration: Dictionary) -> void:
 			part.material_override=material
 		var patch: Dictionary=choices[segment]
 		var tint:=Color(patch.color)
+		var original: StandardMaterial3D = part.get_meta("material_baseline")
+		if part.has_meta("material_color_multiplier") and original.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+			var has_finish := float(patch.strength) > 0 or not is_equal_approx(float(patch.roughness), original.roughness) or not is_equal_approx(float(patch.metallic), original.metallic)
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL if has_finish else original.shading_mode
 		material.albedo_color=part.get_meta("material_color_multiplier",Color.WHITE)*tint if part.has_meta("material_color_multiplier") else tint
 		material.roughness=patch.roughness
 		material.metallic=patch.metallic

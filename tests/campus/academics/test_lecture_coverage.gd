@@ -183,6 +183,11 @@ func verify_assessment() -> bool:
 	var quiz:=PracticeRound.new()
 	quiz.private_assignment={"course_id":"ETY155","questions":[]}
 	if not quiz.use_quiz_question(questions[0],1) or quiz.public_question.has("answer") or quiz.public_question.options[3]!="ohms":return false
+	quiz.mode="quiz";quiz.event_id="choice-test";quiz.deadline=30.
+	var uncertain:="student"
+	while posmod(hash([uncertain,quiz.event_id,quiz.question_index]),10000)==0:uncertain+="x"
+	quiz.present[uncertain]=true
+	if quiz.simulate_quiz_answer(uncertain,0.0,10.)!="accepted" or quiz.submissions[uncertain].correct:return false
 	if CourseProvider.grade(quiz.private_assignment,{"0":"3"}).score!=100.:return false
 	if not CourseProvider.grade({"questions":[{"answer_type":"explanation"}]},{"0":"A reason"}).has("error"):return false
 	var lesson:={"stages":[{"title":"Resistance","class_objective":"concept","text":evidence[0],"duration_seconds":30.}]}
@@ -252,6 +257,18 @@ func verify_course_power_assessment() -> bool:
 	if generated.is_empty():return false
 	var power: Dictionary=generated.questions[-1]
 	if not is_equal_approx(float(power.answer),2.4) or power.unit!="W" or provider.public_copy(generated).questions[-1].has("answer"):return false
+	var full_plan: Dictionary=approved.duplicate(true)
+	full_plan.concepts=[]
+	for i in 5:
+		var question: Dictionary=Assessment.compile_dc_power({"volts":12.+i,"milliamps":200.})
+		full_plan.concepts.append(question)
+	var authored:=Assessment.compile(provider,assignment,full_plan,"test-student")
+	if not authored.get("ai_authored_assessment",false) or authored.questions.size()!=5 or not is_equal_approx(float(authored.questions[0].answer),2.4):return false
+	if provider.public_copy(authored).questions.any(func(question):return question.has("answer")):return false
+	var sparse_plan: Dictionary=full_plan.duplicate(true)
+	sparse_plan.concepts=sparse_plan.concepts.slice(0,4)
+	var sparse:=Assessment.compile(provider,assignment,sparse_plan,"test-student")
+	if sparse.get("ai_authored_assessment",false) or sparse.questions.size()<=4:return false
 	var energy_client:=PowerAssessmentProvider.new()
 	energy_client.energy=true
 	root.add_child(energy_client)

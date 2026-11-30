@@ -1,6 +1,7 @@
 extends RefCounted
 
 const MODELS := ["calculator_basic","calculator","calculator_financial"]
+const GRAPH_MODE := "Graph Mode"
 const REQUIRED := ["7","8","9","4","5","6","1","2","3","0","RUN","AC"]
 const NUMERIC_PAD := ["7","8","9","4","5","6","1","2","3","0","."]
 const CURSOR_KEYS := ["←","→","↑","↓"]
@@ -35,7 +36,7 @@ static func valid(model: String, layout: Variant) -> bool:
 
 static func available() -> Array:
 	var catalog:=keys("calculator")
-	for key in FINANCIAL+["e","τ","φ","x","y","z","i","%","⁻¹","Equality","∠","Convert","∫","d/dx","Factor"]:
+	for key in FINANCIAL+["e","τ","φ","x","y","z","i","%","⁻¹","Equality","∠","Convert","∫","d/dx","Factor",GRAPH_MODE]:
 		if key not in catalog:catalog.append(key)
 	return catalog
 
@@ -62,7 +63,7 @@ static func updated_keys(layout: Array) -> Array:
 	return updated
 
 static func caption(symbol: String) -> String:
-	return {"Equality":"=","x":"𝑥"}.get(symbol,symbol)
+	return {"Equality":"=","x":"𝑥",GRAPH_MODE:"Graph"}.get(symbol,symbol)
 
 static func clean_colors(raw: Variant, layout: Array) -> Variant:
 	if not raw is Dictionary or raw.size()>SLOTS:return null
@@ -78,10 +79,11 @@ const COLUMNS := 7
 const PREVIOUS_SLOTS := 49
 const LEGACY_SLOTS := 36
 const LEGACY_COLUMNS := 6
-const WIDE_KEYS := ["asin","acos","atan","d/dx","Factor","Convert","%CHG"]
+const WIDE_KEYS := [GRAPH_MODE,"asin","acos","atan","d/dx","Factor","Convert","%CHG"]
 const CATEGORIES := ["Numbers and decimal","Basic arithmetic","Calculation controls","Memory","Powers and roots","Trigonometry","Logarithms","Constants","Algebra and variables","Complex numbers","Financial functions","Other supported functions"]
 # Name, description, example, category index, price, required hardware.
 const BUTTONS := {
+	GRAPH_MODE:["Graph Mode","Cycle through the installed graph modes and normal calculation.","Normal → 2D → Normal",2,5,"graph"],
 	".":["Decimal point","Enter the fractional part of a number.","1.25",0,1,""],
 	"+":["Addition","Add two values.","2 + 3 = 5",1,2,""],
 	"−":["Subtraction","Find the difference between two values.","7 − 4 = 3",1,2,""],
@@ -157,6 +159,20 @@ static func catalog(symbol: String) -> Dictionary:
 	var record: Array=BUTTONS[symbol]
 	return {"name":record[0],"description":record[1],"example":record[2],"category":record[3],"price":record[4],"requires":record[5]}
 
+const KEY_PALETTE := ["39596c","1a6472","79434e","515278","254b65","254b65","254b65","335b59","315568","55466c","61564b","3c5362"]
+
+static func key_color(symbol: String, custom_color := "", base_color := "") -> Color:
+	if not custom_color.is_empty():return Color(custom_color)
+	if symbol == "RUN":return Color("16665e")
+	if not base_color.is_empty() and symbol not in ["AC","DEL"]:
+		var tint := Color(base_color)
+		return tint if symbol.is_valid_int() or symbol == "." else tint.darkened(.18)
+	var category: int = catalog(symbol).get("category", 11)
+	return Color(KEY_PALETTE[category])
+
+static func key_ink(tint: Color) -> Color:
+	return Color("12252f") if tint.get_luminance() > .38 else Color.WHITE
+
 static func unlocked(symbol: String, hardware: Dictionary) -> bool:
 	var requirement: String=catalog(symbol).get("requires","")
 	if requirement.is_empty():return true
@@ -173,8 +189,10 @@ static func design_columns(layout: Array) -> int:
 static func span(symbol: String) -> int:
 	return 2 if symbol in WIDE_KEYS else 1
 
-static func spans_fit(layout: Array, columns: int) -> bool:
+static func spans_fit(layout: Array, columns: int, allow_legacy_graph := false) -> bool:
 	for index in layout.size():
+		if allow_legacy_graph and layout[index] == GRAPH_MODE:
+			continue
 		if layout[index] is String and span(layout[index])==2:
 			if index%columns==columns-1 or index+1>=layout.size() or layout[index+1]!="":return false
 	return true
@@ -193,7 +211,28 @@ static func pack(keys: Array, columns: int) -> Array:
 
 static func display_slots(raw: Array, columns: int, spatial: bool) -> Array:
 	var layout:=updated_keys(raw)
-	return layout if spatial and spans_fit(layout,columns) else pack(layout,columns)
+	if not spatial:
+		return pack(layout, columns)
+	if spans_fit(layout, columns):
+		return layout
+	if GRAPH_MODE in layout and spans_fit(layout, columns, true):
+		return _widen_legacy_graph(layout, columns)
+	return pack(layout, columns)
+
+static func _widen_legacy_graph(layout: Array, columns: int) -> Array:
+	# Preserve the other keys in an existing layout purchased with a one-cell Graph key.
+	var old_index := layout.find(GRAPH_MODE)
+	layout[old_index] = ""
+	for index in range(layout.size() - 1):
+		if index % columns == columns - 1 or continuation(layout, index, columns):
+			continue
+		if layout[index] == "" and layout[index + 1] == "":
+			layout[index] = GRAPH_MODE
+			return layout
+	var occupied := occupied_rows(layout, columns) * columns
+	layout.resize(occupied)
+	layout.append_array([GRAPH_MODE, ""])
+	return layout
 
 static func designer_slots(raw: Array) -> Array:
 	var layout:=updated_keys(raw)
@@ -214,9 +253,9 @@ static func default_slots() -> Array:
 	for index in positions:layout[index]=positions[index]
 	return layout
 
-static func design_price(layout: Variant, hardware: Dictionary) -> int:
+static func design_price(layout: Variant, hardware: Dictionary, owned := false) -> int:
 	if not layout is Array or layout.size() not in [LEGACY_SLOTS,PREVIOUS_SLOTS,SLOTS]:return -1
-	if layout.size()==SLOTS and not spans_fit(layout,COLUMNS):return -1
+	if layout.size()==SLOTS and not spans_fit(layout,COLUMNS,owned):return -1
 	var price:=0
 	var seen:={}
 	for symbol in updated_keys(layout):
@@ -252,5 +291,5 @@ static func preset(name: String) -> Dictionary:
 			hardware.equation=1
 			hardware.algebra=1
 			hardware.graph=2
-			keys.append_array(["(",")","x","y","z","x²","xʸ","ⁿ√","√","±","sin","cos","tan","π","°","Equality","∫","d/dx","Factor"])
+			keys.append_array(["(",")","x","y","z","x²","xʸ","ⁿ√","√","±","sin","cos","tan","π","°","Equality","∫","d/dx","Factor","↑","↓",GRAPH_MODE])
 	return {"keypad":new_slots(pack(keys,COLUMNS)),"hardware":hardware}

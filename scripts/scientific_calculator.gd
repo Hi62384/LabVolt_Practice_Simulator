@@ -8,7 +8,7 @@ const MathEngine=preload("res://scripts/campus/computers/CalculatorMath.cs")
 const Equation=preload("res://scripts/campus/items/calculator_equation_view.gd")
 const EquationEditor=preload("res://scripts/ui/paper_workspace/equations/editor.gd")
 const Parser=preload("res://scripts/ui/paper_workspace/equations/parser.gd")
-const Graph=preload("res://scripts/campus/items/calculator_graph_view.gd")
+const GraphWorkspace=preload("res://scripts/campus/items/calculator_graph_workspace.gd")
 var math_engine: RefCounted
 var performance: Node
 var busy_label: Label
@@ -17,11 +17,14 @@ var advanced_app:=false
 var equation_enabled:=false
 var algebra_enabled:=false
 var complex_enabled:=false
-var graph_level:=0
+var graph_modes: Array[int] = []
+var graph_mode := -1
+var graph_storage_key := "calculator"
+var graph_button: Button
+var normal_lcd: VBoxContainer
+var graph_workspace: VBoxContainer
 var configured:=false
 var result_equation: Control
-var graph: Control
-var functions: VBoxContainer
 var isolate_picker: OptionButton
 var answer_source := "0"
 var pending_number:=0.0
@@ -44,7 +47,10 @@ func _ready() -> void:
 	algebra_enabled=advanced_app or bool(Equipment.value(Equipment.CALCULATOR,equipment_options,"hardware","algebra",false))
 	equation_enabled=equation_enabled or algebra_enabled
 	complex_enabled=advanced_app or bool(Equipment.value(Equipment.CALCULATOR,equipment_options,"hardware","complex",false))
-	graph_level=2 if advanced_app else int(Equipment.value(Equipment.CALCULATOR,equipment_options,"hardware","graph",0))
+	var graph_mask := 7 if advanced_app else Equipment.graph_mask(equipment_options)
+	for mode in Equipment.GRAPH_NAMES.size():
+		if graph_mask & (1 << mode):
+			graph_modes.append(mode)
 	if equation_enabled or algebra_enabled:math_engine=MathEngine.new()
 	var basic := model=="calculator_basic"
 	var financial := model=="calculator_financial"
@@ -68,12 +74,15 @@ func _ready() -> void:
 	if not equipment_options.is_empty():
 		lcd_style.bg_color=Color(Equipment.value(Equipment.CALCULATOR,equipment_options,"appearance","screen_color","d5dfcf"))
 		var display_scale: float=Equipment.value(Equipment.CALCULATOR,equipment_options,"hardware","screen",1.0)
-		lcd.custom_minimum_size.y=72.0*display_scale
+		lcd.custom_minimum_size.y=72.0*display_scale * (2.0 if not graph_modes.is_empty() else 1.0)
+	elif not graph_modes.is_empty():
+		lcd.custom_minimum_size.y = 144.0
 	if campus_style:
 		lcd_style.set_corner_radius_all(10)
 		lcd_style.border_color=Color("358598")
 		lcd_style.set_border_width_all(1)
 	var lines := VBoxContainer.new();lcd.add_child(lines)
+	normal_lcd = lines
 	memory_label=Label.new();memory_label.text="M";memory_label.hide();memory_label.add_theme_color_override("font_color",Color("91d9de") if campus_style else Color("385044"));memory_label.add_theme_font_size_override("font_size",12);lines.add_child(memory_label)
 	var lcd_ink:=Color("e6fbff") if lcd_style.bg_color.get_luminance()<.35 else Color("102218")
 	if equation_enabled:
@@ -119,18 +128,13 @@ func _ready() -> void:
 		result_equation.ink=lcd_ink
 		lines.add_child(result_equation)
 		result_equation.hide()
-	if algebra_enabled or graph_level>0:
-		var tools:=HBoxContainer.new()
-		body.add_child(tools)
-		if algebra_enabled:
-			isolate_picker=OptionButton.new()
-			isolate_picker.accessibility_name="Variable to isolate"
-			isolate_picker.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-			tools.add_child(isolate_picker)
-			isolate_picker.hide()
-			display.text_changed.connect(_refresh_isolation)
-		if graph_level>0:tools.add_child(_action("Graph",func():functions.visible=not functions.visible))
-	if graph_level>0:_build_graph(body)
+	if algebra_enabled:
+		isolate_picker=OptionButton.new()
+		isolate_picker.accessibility_name="Variable to isolate"
+		isolate_picker.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		body.add_child(isolate_picker)
+		isolate_picker.hide()
+		display.text_changed.connect(_refresh_isolation)
 	var grid := KeyGrid.new()
 	grid.name="Keypad"
 	grid.columns=Equipment.value(Equipment.CALCULATOR,equipment_options,"hardware","columns",6 if advanced_app else 4 if basic else 5)
@@ -140,14 +144,13 @@ func _ready() -> void:
 	if basic or financial or campus_style:grid.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var keys: Array=equipment_options.get("keypad",keypad_keys(model)).duplicate()
 	if advanced_app and not configured:
-		keys.append_array(["Equality","x","y","z","i","∠","Convert","∫","d/dx","Factor"])
+		keys.append_array(["Equality","x","y","z","i","∠","Convert","∫","d/dx","Factor",Equipment.Keypad.GRAPH_MODE])
 	var spatial:=configured and int(equipment_options.get("version",1))>=Equipment.DESIGN_VERSION
 	if configured and not spatial:keys=Equipment.Keypad.with_required(keys)
 	keys=Equipment.Keypad.display_slots(keys,grid.columns,spatial)
 	keys=keys.slice(0,Equipment.Keypad.occupied_rows(keys,grid.columns)*grid.columns)
 	var round_keys: bool=Equipment.value(Equipment.CALCULATOR,equipment_options,"appearance","key_style",false)
 	var key_colors: Dictionary=equipment_options.get("key_colors",{})
-	var material_tint:=Color(equipment_options.get("materials",{}).get("keys",{}).get("color","ffffff"))
 	if financial or (configured and keys.any(func(key):return Finance.ARGUMENTS.has(key))):
 		finance_help=Label.new()
 		finance_help.text="Choose a finance key for its inputs"
@@ -175,23 +178,32 @@ func _ready() -> void:
 		var key_info:=Equipment.Keypad.catalog(key)
 		button.accessibility_name=key_info.get("name",key)
 		button.tooltip_text=key_info.get("description",key)
+		if key == Equipment.Keypad.GRAPH_MODE:
+			graph_button = button
+			graph_button.disabled = graph_modes.is_empty()
+			if not graph_button.disabled:
+				graph_workspace = GraphWorkspace.new()
+				graph_workspace.ink = lcd_ink
+				graph_workspace.storage_key = graph_storage_key
+				graph_workspace.hide()
+				lcd.add_child(graph_workspace)
 		if basic or financial or campus_style:button.size_flags_vertical=Control.SIZE_EXPAND_FILL
 		if financial and Finance.ARGUMENTS.has(key):button.tooltip_text=Finance.ARGUMENTS[key]
-		var style := StyleBoxFlat.new();style.bg_color=(Color("2e5267") if campus_style else Color("647781")) if key.is_valid_int() or key=="." else (Color("103c55") if campus_style else Color("3e4b59"))
-		if not equipment_options.is_empty():
-			style.bg_color=Color(Equipment.value(Equipment.CALCULATOR,equipment_options,"appearance","keys","60747e"))
-			if not key.is_valid_int() and key!=".":style.bg_color=style.bg_color.darkened(.18)
-		if key=="RUN":style.bg_color=Color("068f84") if campus_style else Color("408873")
-		if key in ["DEL","AC"]:style.bg_color=Color("a94749") if campus_style else Color("925d52")
-		if key_colors.has(key):style.bg_color=Color(key_colors[key])
-		style.bg_color*=material_tint
+		var style := StyleBoxFlat.new()
+		style.bg_color = Equipment.calculator_key_color(key, equipment_options, key_colors.get(key, ""))
 		if campus_style:
 			style.border_color=style.bg_color.lightened(.14)
 			style.set_border_width_all(1)
 		style.set_corner_radius_all(20 if round_keys else 6);button.add_theme_stylebox_override("normal",style);var hover: StyleBoxFlat=style.duplicate();hover.bg_color=hover.bg_color.lightened(.15);button.add_theme_stylebox_override("hover",hover);button.add_theme_stylebox_override("pressed",hover)
-		if style.bg_color.get_luminance()>.45:
-			for state in ["font_color","font_hover_color","font_pressed_color"]:button.add_theme_color_override(state,Color("192934"))
+		var ink := Equipment.Keypad.key_ink(style.bg_color)
+		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			button.add_theme_color_override(state, ink)
 		button.pressed.connect(func():_schedule(press.bind(key)));grid.add_child(button)
+	if is_instance_valid(graph_workspace):
+		var bounds_bar: HBoxContainer = graph_workspace.build_bound_controls()
+		body.add_child(bounds_bar)
+		body.move_child(bounds_bar, grid.get_index())
+
 func _schedule(action: Callable) -> void:
 	if not is_instance_valid(performance) or performance.quality==performance.MAX:
 		action.call()
@@ -215,6 +227,12 @@ static func keypad_keys(model_id: String) -> Array:
 	return Equipment.Keypad.keys(model_id)
 
 func press(key: String) -> void:
+	if key == Equipment.Keypad.GRAPH_MODE:
+		if is_instance_valid(graph_workspace):_cycle_graph_mode()
+		return
+	if graph_mode >= 0:
+		graph_workspace.press(key)
+		return
 	if (model=="calculator_financial" or configured) and Finance.ARGUMENTS.has(key):
 		pending_operator=""
 		display.text=key+"("
@@ -479,83 +497,19 @@ func _limited_calculate(input: String) -> Dictionary:
 		if character not in allowed:return {"ok":false,"error":"Use +, −, × or ÷"}
 	if text.contains("**"):return {"ok":false,"error":"Use +, −, × or ÷"}
 	return calculate(text)
-func _action(title: String,callback: Callable) -> Button:
-	var button:=Button.new()
-	button.text=title
-	button.pressed.connect(func():_schedule(callback))
-	return button
-
-func _build_graph(body: VBoxContainer) -> void:
-	functions=VBoxContainer.new()
-	body.add_child(functions)
-	functions.hide()
-	var mode_choice:=OptionButton.new()
-	for name_text in ["2D grid","Polar grid","3D graph"].slice(0,3 if graph_level==2 else 2):mode_choice.add_item(name_text)
-	functions.add_child(mode_choice)
-	var expressions:=TextEdit.new()
-	expressions.placeholder_text="Enter one equation per line, up to six."
-	expressions.custom_minimum_size.y=64
-	functions.add_child(expressions)
-	graph=Graph.new()
-	functions.add_child(graph)
-	var measurements:=HBoxContainer.new()
-	functions.add_child(measurements)
-	var a:=SpinBox.new()
-	var b:=SpinBox.new()
-	for value in [a,b]:
-		value.min_value=-100
-		value.max_value=100
-		value.step=.01
-		value.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		measurements.add_child(value)
-	a.prefix="From x "
-	b.prefix="To x "
-	b.value=1.0
-	var selected_curve:=OptionButton.new()
-	selected_curve.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	functions.add_child(selected_curve)
-	var feedback:=Label.new()
-	feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var trees: Array[Dictionary]=[]
-	var plot:=func():
-		trees.clear()
-		selected_curve.clear()
-		graph.kind=mode_choice.selected
-		graph.data.clear()
-		feedback.text=""
-		for line in expressions.text.split("\n",false).slice(0,6):
-			var parsed: Dictionary=Parser.new().parse(line)
-			if not parsed.ok:
-				feedback.text=parsed.error
-				continue
-			var points: PackedVector3Array=math_engine.Curve(parsed.tree,graph.kind,"rad",graph.extent)
-			if points.is_empty() or not Array(points).any(func(point: Vector3):return point.is_finite()):
-				feedback.text="No real values to plot for "+line
-				continue
-			trees.append(parsed.tree)
-			selected_curve.add_item(line)
-			graph.data.append(points)
-		graph.queue_redraw()
-	mode_choice.item_selected.connect(func(_index):plot.call())
-	mode_choice.item_selected.connect(func(index: int):
-		expressions.placeholder_text="Enter one equation per line, up to six. Example: z = x^2 + y^2" if index==2 else "Enter one equation per line, up to six.")
-	var actions:=HBoxContainer.new()
-	functions.add_child(actions)
-	actions.add_child(_action("Plot",plot))
-	actions.add_child(_action("Use entry",func():
-		if not display.text.strip_edges().is_empty():
-			expressions.text+="\n"+display.text if not expressions.text.is_empty() else display.text
-			plot.call()))
-	for measure in ["Slope at x","Area over range"]:
-		var slope: bool=measure.begins_with("Slope")
-		actions.add_child(_action(measure,func():
-			if selected_curve.selected not in range(trees.size()):return
-			if graph.kind!=0:
-				feedback.text="Slope and area use a curve on the 2D grid."
-				return
-			var value: Dictionary=math_engine.Measure(trees[selected_curve.selected],a.value,b.value,"rad",slope)
-			feedback.text=str(value.get("text",value.get("error","Calculation failed.")))))
-	functions.add_child(feedback)
+func _cycle_graph_mode() -> void:
+	var next := graph_modes.find(graph_mode) + 1
+	graph_mode = graph_modes[next] if next < graph_modes.size() else -1
+	var normal := graph_mode < 0
+	normal_lcd.visible = normal
+	if is_instance_valid(isolate_picker):
+		if normal:_refresh_isolation()
+		else:isolate_picker.hide()
+	var mode_name: String = "Normal" if normal else Equipment.GRAPH_NAMES[graph_mode]
+	graph_button.text = Equipment.Keypad.caption(Equipment.Keypad.GRAPH_MODE) if normal else mode_name
+	graph_button.accessibility_name = "Graph Mode · " + mode_name
+	graph_workspace.show_mode(graph_mode)
+	if normal:display.grab_focus()
 
 static func _functions(text: String,angle_system: String) -> String:
 	var output := "";var i := 0

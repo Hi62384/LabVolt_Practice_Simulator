@@ -437,6 +437,7 @@ func _build_reader() -> void:
 	const Supplies = preload("res://scripts/campus/dorms/authority/persistent_dorm.gd")
 	calculator_widget.model=Supplies.Keypad.model_for(carried_calculator) if calculator_carried else "calculator"
 	if calculator_carried:
+		calculator_widget.graph_storage_key=carried_calculator
 		calculator_widget.equipment_options=Supplies.supply_configuration(game.electronics.profile.data.get("dorm",{}),carried_calculator)
 	if calculator_allowed:
 		calculator_drawer=load("res://scripts/ui/paper_workspace/calculator/drawer.gd").new();surface.add_child(calculator_drawer);calculator_drawer.configure(calculator_widget)

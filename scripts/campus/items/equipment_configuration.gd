@@ -68,7 +68,7 @@ const DEFINITIONS := {
 		},
 		"appearance": {
 			"shell":CASE_OPTIONS,
-			"keys":{"label":"Key color","labels":["Slate","Ivory","Jade"],"values":["60747e","d1c6a9","35765f"],"prices":[0,3,3]},
+			"keys":{"label":"Key color","labels":["By key type","Ivory","Jade"],"values":["60747e","d1c6a9","35765f"],"prices":[0,3,3]},
 			"key_style":{"label":"Key shape","labels":["Soft square","Round"],"values":[false,true],"prices":[0,3]},
 			"screen_color":{"label":"Display","labels":["Green LCD","Blue LCD","Amber LCD"],"values":["b0c398","93c9da","e4bd75"],"prices":[0,3,3]},
 			"finish":FINISH_OPTIONS,
@@ -170,9 +170,18 @@ const HARDWARE := {
 		"equation":{"label":"Equation entry","labels":["Off","On"],"values":[false,true],"prices":[0,8]},
 		"algebra":{"label":"Symbolic algebra","labels":["Off","On"],"values":[false,true],"prices":[0,19]},
 		"complex":{"label":"Complex numbers","labels":["Off","On"],"values":[false,true],"prices":[0,12]},
-		"graph":{"label":"Graphing","labels":["Off","2D and polar","2D, polar and 3D"],"values":[0,1,2],"prices":[0,24,42]}
+		"graph":{"label":"Graphing","labels":["Off","2D and polar","2D, polar and 3D","2D","Polar","3D","2D and 3D","Polar and 3D"],"values":[0,1,2,3,4,5,6,7],"prices":[0,24,42,12,12,18,30,30]}
 	}
 }
+
+# Keep the original saved upgrade indices for the two legacy bundles.
+const GRAPH_MASKS := [0, 3, 7, 1, 2, 4, 5, 6]
+const GRAPH_NAMES := ["2D", "Polar", "3D"]
+const GRAPH_PRICES := [12, 12, 18]
+const CALCULATOR_BEZEL_RATIO := .24
+
+static func graph_mask(configuration: Dictionary) -> int:
+	return GRAPH_MASKS[int(value(CALCULATOR, configuration, "hardware", "graph", 0))]
 
 static func latest_version(kind: String) -> int:
 	if kind==CALCULATOR:return DESIGN_VERSION
@@ -209,7 +218,21 @@ static func body_size(configuration: Dictionary) -> Vector3:
 		var columns:=Keypad.design_columns(layout)
 		layout=Keypad.display_slots(layout,columns,true)
 		length=.062+.020*Keypad.occupied_rows(layout,columns)
-	return Vector3(body.width,body.height,length)
+	return Vector3(body.width,body.height,length * calculator_length_scale(configuration))
+
+static func calculator_key_color(symbol: String, configuration: Dictionary, custom_color: String, apply_material := true) -> Color:
+	var palette_override := ""
+	if int(configuration.get("appearance", {}).get("keys", 0)) > 0:
+		palette_override = str(value(CALCULATOR, configuration, "appearance", "keys", ""))
+	var tint := Keypad.key_color(symbol, custom_color, palette_override)
+	if apply_material:
+		tint *= Color(configuration.get("materials", {}).get("keys", {}).get("color", "ffffff"))
+	return tint
+
+static func calculator_length_scale(configuration: Dictionary) -> float:
+	if graph_mask(configuration) == 0:
+		return 1.0
+	return 1.0 + CALCULATOR_BEZEL_RATIO * float(value(CALCULATOR, configuration, "hardware", "screen", 1.0))
 
 static func kit_capacity(configuration: Dictionary, fallback: int) -> int:
 	return int(value(KIT,configuration,"hardware","capacity",fallback))
@@ -257,7 +280,7 @@ static func quote(kind: String,base_price: int,selection: Variant,owned := false
 	if kind==CALCULATOR:
 		if custom_body:
 			if full_design:
-				keypad_cost=Keypad.design_price(selection.get("keypad"),normalized.hardware)
+				keypad_cost=Keypad.design_price(selection.get("keypad"),normalized.hardware,owned)
 				if keypad_cost<0:return {}
 			elif not Keypad.valid_custom(selection.get("keypad")):return {}
 			var picked: Dictionary=normalized.hardware

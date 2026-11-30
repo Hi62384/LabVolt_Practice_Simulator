@@ -168,7 +168,11 @@ func simulate_quiz_answer(identity: String,proficiency: float,now: float) -> Str
  var correct: Variant=private_assignment.questions[question_index].get("answer")
  var response: Variant=correct
  if roll>proficiency:
-  var alternatives: Array=public_question.get("options",[]).filter(func(value):return value!=correct)
+  var options: Array=public_question.get("options",[])
+  var alternatives: Array[int]=[]
+  if str(correct).is_valid_int():
+   for index in options.size():
+    if index!=int(correct):alternatives.append(index)
   if not alternatives.is_empty():response=alternatives[posmod(hash(identity),alternatives.size())]
   elif correct is float or correct is int:response=float(correct)*1.28+1.
   else:response="I am unsure."

@@ -498,6 +498,7 @@ func open_carried_calculator(item := "", equipment_options: Dictionary = {}) -> 
 	var calculator := preload("res://scripts/scientific_calculator.gd").new()
 	calculator.model=model
 	calculator.equipment_options=equipment_options
+	calculator.graph_storage_key=item
 	calculator.show_close=true
 	window.add_child(calculator)
 	var dismiss := func():

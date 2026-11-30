@@ -36,6 +36,7 @@ def main():
     room_provider = "--room-provider" in sys.argv[1:]
     explanations = "--explanations" in sys.argv[1:]
     classmates = "--classmates" in sys.argv[1:]
+    authored = "--authored" in sys.argv[1:]
     fixture_enabled = room_provider or "--formal-provider" in sys.argv[1:]
     formal = assessment_only or fixture_enabled or "--formal" in sys.argv[1:]
     script = "res://tests/campus/academics/test_formal_lecture_network.gd" if formal else SCRIPT
@@ -57,6 +58,8 @@ def main():
                 env["LABVOLT_OPENAI_FIXTURE_PORT"] = "28773"
                 if explanations:
                     env["LABVOLT_FIXTURE_EXPLANATIONS"] = "1"
+                if authored:
+                    env["LABVOLT_FIXTURE_AUTHORED"] = "1"
                 fixture = subprocess.Popen(
                     [sys.executable, str(ROOT / "tests/campus/ai/openai_fixture_server.py")],
                     cwd=ROOT, env=env,
@@ -77,6 +80,8 @@ def main():
                     test_args.append("explanations")
                 if classmates:
                     test_args.append("classmates")
+                if authored:
+                    test_args.append("authored")
                 proc = subprocess.Popen([str(GODOT), "--headless", "--path", str(ROOT), "--script", script, "--", *test_args],
                                         cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
                 processes.append((role, proc))

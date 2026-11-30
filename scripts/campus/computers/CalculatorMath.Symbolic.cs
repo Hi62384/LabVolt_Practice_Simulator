@@ -241,27 +241,27 @@ public partial class CalculatorMath
             Right=node.Right==null ? null : Simplified(node.Right,angle) };
     }
 
-    private static Ast DifferentiateSymbolic(Node node, double angle)
+    private static Ast DifferentiateSymbolic(Node node, double angle, string? axis = null)
     {
         if (node.Operator == "=") throw new ArgumentException("Enter an expression to differentiate.");
         if (!TryTerms(node, angle, out var terms))
             return Success(Simplified(node.Derivative(angle), angle).Display());
 
         var variables = Variables.Where(node.Contains).ToArray();
-        string variable = variables.Length == 1 ? variables[0] : "x";
+        string variable = axis ?? (variables.Length == 1 ? variables[0] : "x");
         return Success(PrintTerms(terms.Where(term => term.Key.Get(variable) > 0)
             .ToDictionary(term => term.Key - Powers.Of(variable, 1),
                 term => term.Value * term.Key.Get(variable))));
     }
 
-    private static Ast IntegrateSymbolic(Node node,double angle)
+    private static Ast IntegrateSymbolic(Node node,double angle, string? axis = null)
     {
         if (node.Operator=="=") throw new ArgumentException("Enter an expression to integrate.");
         if (TryTerms(node,angle,out var terms))
         {
             if (terms.Count==0) return Success("0");
             var variables=Variables.Where(node.Contains).ToArray();
-            string variable=variables.Length==1 ? variables[0] : "x";
+            string variable=axis ?? (variables.Length==1 ? variables[0] : "x");
             var parts=new List<string>();
             foreach (var term in Ordered(terms))
             {

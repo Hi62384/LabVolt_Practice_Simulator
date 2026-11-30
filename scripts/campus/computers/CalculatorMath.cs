@@ -420,6 +420,23 @@ public partial class CalculatorMath : RefCounted
 
         public Node? Integral(double angle)
         {
+            var x = new Node("atom", "x");
+            if (TryTerms(this, angle, out var polynomial))
+            {
+                var power = Powers.Of("x", 1);
+                return TermsNode(polynomial.ToDictionary(term => term.Key + power, term => term.Value / (term.Key.X + 1)));
+            }
+            if (Operator == "*")
+            {
+                if (!Left!.Contains("x") && Right!.Integral(angle) is Node rightIntegral)
+                    return Op("*", Left, rightIntegral);
+                if (!Right!.Contains("x") && Left.Integral(angle) is Node leftIntegral)
+                    return Op("*", leftIntegral, Right);
+            }
+            if (Operator == "/" && !Right!.Contains("x") && Left!.Integral(angle) is Node numerator)
+                return Op("/", numerator, Right);
+            if (Operator == "prefix" && Left!.Integral(angle) is Node child)
+                return this with { Left = child };
             if (Operator is "+" or "-")
             {
                 var a = Left!.Integral(angle);
@@ -438,8 +455,8 @@ public partial class CalculatorMath : RefCounted
                     _ => Op("/", this, Number(slope))
                 };
             }
-            if (Operator == "/" && Left == Number(1) && Right == new Node("atom", "x"))
-                return Function("ln", Function("abs", Right));
+            if (Operator == "/" && Left == Number(1) && Right == x)
+                return Function("ln", Function("abs", x));
             return null;
         }
     }

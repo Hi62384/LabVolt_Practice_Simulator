@@ -2,11 +2,12 @@ extends VBoxContainer
 
 signal design_changed(slots: Array, hardware: Dictionary, colors: Dictionary)
 
+const Equipment = preload("res://scripts/campus/items/equipment_configuration.gd")
+var configuration: Dictionary = {}
 const Catalog=preload("res://scripts/campus/items/calculator_layout.gd")
 const KeyGrid=preload("res://scripts/campus/items/calculator_key_grid.gd")
 const Tokens=preload("res://scripts/ui/design_system/tokens.gd")
 const Widgets=preload("res://scripts/ui/design_system/widgets.gd")
-const TINTS := ["39596c","1a6472","79434e","515278","254b65","254b65","254b65","335b59","315568","55466c","61564b","3c5362"]
 const SWATCHES := {"Ivory":"eae3ce","Coral":"ed827a","Amber":"f4ba64","Mint":"64d6ad","Sky":"75bff5","Lilac":"b699f1"}
 
 var slots: Array=[]
@@ -257,10 +258,7 @@ func _tile(symbol: String, foot: String, selected := false, locked := false, cus
 	tile.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	tile.custom_minimum_size=Vector2(82 if Catalog.span(symbol)==2 else 46,32)
 	tile.add_theme_font_size_override("font_size",16)
-	var data:=Catalog.catalog(symbol)
-	var tint:=Color("1b3848") if symbol.is_empty() else Color(TINTS[data.category])
-	if symbol=="RUN":tint=Color("16665e")
-	if not custom_hex.is_empty():tint=Color(custom_hex)
+	var tint := Color("1b3848") if symbol.is_empty() else Equipment.calculator_key_color(symbol, configuration, custom_hex)
 	if locked:tint=tint.darkened(.58)
 	var skin:=Tokens.surface(tint,Color("8ee5d3") if selected else tint.lightened(.17),0)
 	skin.set_corner_radius_all(5)
@@ -274,8 +272,8 @@ func _tile(symbol: String, foot: String, selected := false, locked := false, cus
 	tile.add_theme_stylebox_override("hover",hover)
 	tile.add_theme_stylebox_override("pressed",hover)
 	tile.add_theme_stylebox_override("hover_pressed",hover)
-	if not custom_hex.is_empty():
-		var ink:=Color("12252f") if tint.get_luminance()>.38 else Color("ffffff")
+	if not symbol.is_empty():
+		var ink := Catalog.key_ink(tint)
 		for state in ["font_color","font_hover_color","font_focus_color","font_pressed_color"]:
 			tile.add_theme_color_override(state,ink)
 	if not foot.is_empty():tile.custom_minimum_size.y=29

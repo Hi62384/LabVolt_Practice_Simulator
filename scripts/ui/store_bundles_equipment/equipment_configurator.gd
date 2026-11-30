@@ -29,6 +29,7 @@ var keypad_designer: VBoxContainer
 var pricing: Dictionary={}
 var screen_demo: ShaderMaterial
 var notebook_cover_view:=false
+var graph_checks: Array[CheckBox] = []
 var feature_selectors: Dictionary={}
 var fields_scroll: ScrollContainer
 var preview_builder: Callable
@@ -104,6 +105,9 @@ func build(owner: RefCounted, purchase_completed: Callable, product: Dictionary,
 		for key in Config.definitions(kind,int(configuration.version))[group]:
 			var option: Dictionary=Config.definitions(kind,int(configuration.version))[group][key]
 			fields.add_child(Widgets.text(option.label))
+			if kind == Config.CALCULATOR and group == "hardware" and key == "graph":
+				_build_graph_choices(fields)
+				continue
 			var selector:=OptionButton.new()
 			selector.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 			selector.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -143,6 +147,7 @@ func build(owner: RefCounted, purchase_completed: Callable, product: Dictionary,
 		keypad_designer=preload("res://scripts/ui/store_bundles_equipment/keypad_designer.gd").new()
 		options.add_child(keypad_designer)
 		keypad_designer.size_flags_vertical=Control.SIZE_EXPAND_FILL
+		keypad_designer.configuration = configuration
 		keypad_designer.build(configuration.keypad,configuration.hardware,configuration.get("key_colors",{}))
 		keypad_designer.design_changed.connect(_keypad_changed)
 		_build_pricing(layout)
@@ -320,6 +325,22 @@ func _show_decoration_surface() -> void:
 func _has_keypad_designer() -> bool:
 	return kind==Config.CALCULATOR and editing_key.is_empty()
 
+func _build_graph_choices(fields: GridContainer) -> void:
+	var choices := VBoxContainer.new()
+	fields.add_child(choices)
+	for mode in Config.GRAPH_NAMES.size():
+		var check := CheckBox.new()
+		check.text = "%s  ·  +$%d" % [Config.GRAPH_NAMES[mode], Config.GRAPH_PRICES[mode]]
+		check.toggled.connect(_toggle_graph_mode.bind(mode))
+		choices.add_child(check)
+		graph_checks.append(check)
+	choices.tooltip_text = "Select at least one mode to enable graphing."
+
+func _toggle_graph_mode(enabled: bool, mode: int) -> void:
+	var mask := Config.graph_mask(configuration)
+	var bit := 1 << mode
+	_select(Config.GRAPH_MASKS.find(mask | bit if enabled else mask & ~bit), "hardware", "graph")
+
 func _select(index: int, group: String, key: String) -> void:
 	configuration[group][key]=index
 	if _has_keypad_designer() and group=="hardware":
@@ -336,7 +357,8 @@ func _keypad_changed(slots: Array, hardware: Dictionary, colors: Dictionary) -> 
 	configuration.hardware=hardware
 	if colors.is_empty():configuration.erase("key_colors")
 	else:configuration.key_colors=colors
-	for key in hardware:feature_selectors[key].select(int(hardware[key]))
+	for key in hardware:
+		if key != "graph":feature_selectors[key].select(int(hardware[key]))
 	_update_quote()
 
 func _build_pricing(layout: VBoxContainer) -> void:
@@ -468,7 +490,10 @@ func _update_quote(rebuild_model := true) -> void:
 		feature_selectors.complex.disabled=configuration.hardware.equation==0
 		feature_selectors.algebra.disabled=configuration.hardware.equation==0
 		feature_selectors.algebra.tooltip_text="Requires Equation entry."
-		feature_selectors.graph.disabled=configuration.hardware.algebra==0
+		var mask := Config.graph_mask(configuration)
+		for mode in graph_checks.size():
+			graph_checks[mode].disabled = configuration.hardware.algebra == 0
+			graph_checks[mode].set_pressed_no_signal(bool(mask & (1 << mode)))
 	if not rebuild_model:return
 	if screen_demo!=null:
 		screen_demo.set_shader_parameter("resolution",float(Config.value(kind,configuration,"hardware","display",1.0)))
@@ -510,7 +535,9 @@ func _show_stage(index: int) -> void:
 	if stage==appearance_stage:surface_editor.refresh_geometry(rendered_product)
 	if is_instance_valid(backlight_controls):backlight_controls.visible=stage==appearance_stage
 	if is_instance_valid(keypad_panel):keypad_panel.visible=stage==0
-	if is_instance_valid(keypad_designer):keypad_designer.visible=stage==1
+	if is_instance_valid(keypad_designer):
+		keypad_designer.visible=stage==1
+		if stage==1:keypad_designer._render()
 	review.visible=stage==review_stage
 	if is_instance_valid(fields_scroll):fields_scroll.set_deferred("scroll_vertical",0)
 	_queue_fit()

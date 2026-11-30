@@ -4,6 +4,7 @@ import io
 import json
 import math
 import os
+import re
 import struct
 import threading
 import time
@@ -325,6 +326,24 @@ class Handler(BaseHTTPRequestHandler):
                 context = json.loads(request_input.split("Course context: ", 1)[1])
                 if os.environ.get("LABVOLT_FIXTURE_EXPLANATIONS") == "1" and context.get("taught_statements"):
                     plan["explanations"] = [{"prompt": "Explain the first idea taught in this lecture.", "sources": [0]}]
+                if os.environ.get("LABVOLT_FIXTURE_AUTHORED") == "1":
+                    evidence = context.get("taught_statements", [])
+                    concepts = []
+                    for index, statement in enumerate(evidence):
+                        for match in re.finditer(r"\b[A-Za-z]{4,}\b", statement):
+                            word = match.group()
+                            if statement.count(word) == 1:
+                                concepts.append({"source": index, "blank": word,
+                                                 "distractors": ["fixturealpha", "fixturebeta", "fixturegamma"]})
+                                break
+                        if len(concepts) == 2:
+                            break
+                    plan["concepts"] = concepts
+                    if len(evidence) >= 3:
+                        plan["explanations"] = [
+                            {"prompt": f"Explain taught idea number {index + 1} in your own words.", "sources": [index]}
+                            for index in range(3)
+                        ]
                 if context.get("diagram_targets"):
                     plan["diagram_target"] = context["diagram_targets"][0]
                 return self._reply(200, {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(plan)}]}]})

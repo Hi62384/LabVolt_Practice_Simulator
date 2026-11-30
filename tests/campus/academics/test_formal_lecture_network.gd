@@ -5,6 +5,7 @@ var game: Node
 var deadline: int
 var use_explanations:=false
 var use_classmates:=false
+var use_authored:=false
 
 func _initialize() -> void:call_deferred("run")
 
@@ -16,6 +17,7 @@ func run() -> void:
 	var room_start: bool="room" in args
 	use_explanations="explanations" in args
 	use_classmates="classmates" in args
+	use_authored="authored" in args
 	game=load("res://scenes/Main.tscn").instantiate()
 	root.add_child(game)
 	for i in 4:await process_frame
@@ -67,6 +69,9 @@ func run() -> void:
 		if assessment_only:print("FORMAL_LECTURE_ASSESSMENT_TEST_STARTED")
 		if use_provider and (school.activity.get("lecture_curriculum","")!="generated" or school.project.get("assessment_focus","")!=preload("res://scripts/campus/academics/ai_assessment_plan.gd").FOCUS.evidence):
 			fail("The class did not use the generated curriculum and assessment.")
+			return
+		if use_authored and (not school.project.get("ai_authored_assessment",false) or school.project.questions.size()<5):
+			fail("The generated lecture assessment did not use the authored question set.")
 			return
 		if absf(float(school.remaining)-1200.)>5.:
 			fail("Formal lecture assessment did not start with twenty minutes.")
@@ -184,6 +189,9 @@ func run_room_host(peer: int,desk: Vector3) -> bool:
 		fail("Room lecture did not use its generated curriculum and deliver a twenty-minute assessment.")
 		return false
 	var paper: Dictionary=school.papers[student.paper]
+	if use_authored and (not paper.project.get("ai_authored_assessment",false) or paper.project.questions.size()<5):
+		fail("The room lecture did not use the authored question set.")
+		return false
 	if not await until(func():return str(paper.answers.get("0",""))=="1","room client answer accepted"):return false
 	if not await verify_diagram_answer(paper):return false
 	if use_explanations:
