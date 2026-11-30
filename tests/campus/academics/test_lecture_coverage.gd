@@ -19,6 +19,19 @@ class PowerAssessmentProvider extends Node:
 		allowed=request.contains('"dc_power_application":true')
 		return {"ok":true,"text":'{"focus":"method","scenarios":[37,526,1044],"calculation":{"type":"dc_power","volts":12,"milliamps":200,"answer":999}}'}
 
+class ConceptReviewer extends Node:
+	var response: String='{"decisions":[{"index":0,"valid":true}]}'
+	func respond_class_plan(_request: String,_timeout: float) -> Dictionary:return {"ok":true,"text":response}
+
+class AuthoredAssessmentProvider extends Node:
+	var busy:=false
+	var calls:=0
+	func ready_for_class() -> bool:return true
+	func respond_class_plan(_request: String,_timeout: float) -> Dictionary:
+		calls+=1
+		if calls==1:return {"ok":true,"text":'{"focus":"method","scenarios":[37,526,1044],"concepts":[{"source":0,"prompt":"What unit measures electrical resistance?","standalone":true,"blank":"ohms","distractors":["volts","watts","amperes"]}]}'}
+		return {"ok":true,"text":'{"decisions":[{"index":0,"valid":true}]}'}
+
 func _initialize() -> void:
 	call_deferred("run")
 
@@ -42,12 +55,38 @@ func run() -> void:
 		push_error("Understanding checks must use their own prompt.")
 		quit(1)
 		return
-	if course_sections.stages[1].steps!=["Define current.","State the units."] or not verify(activity,presentation) or not verify_generated_boundaries(presentation) or not verify_assessment() or not verify_course_power_assessment() or not await verify_board_note():
+	if course_sections.stages[1].steps!=["Define current.","State the units."] or not verify(activity,presentation) or not verify_generated_boundaries(presentation) or not verify_assessment() or not verify_course_power_assessment() or not await verify_standalone_review() or not await verify_board_note():
 		push_error("Lecture coverage or stage release failed")
 		quit(1)
 		return
 	print("LECTURE_COVERAGE PASS")
 	quit()
+
+func verify_standalone_review() -> bool:
+	var evidence: Array[String]=["Electrical resistance is measured in ohms."]
+	var draft:={"source":0,"prompt":"What unit measures electrical resistance?","standalone":true,"blank":"ohms","distractors":["volts","watts","amperes"]}
+	if not Assessment.compile_concepts([draft],evidence).is_empty():return false
+	var reviewer:=ConceptReviewer.new()
+	root.add_child(reviewer)
+	var approved: Array=await Assessment._verify_standalone(reviewer,[draft],evidence)
+	var questions:=Assessment.compile_concepts(approved,evidence,2,true)
+	if questions.size()!=1 or questions[0].prompt!=draft.prompt or questions[0].options[questions[0].answer]!="ohms":
+		reviewer.queue_free();return false
+	reviewer.response='{"decisions":[{"index":0,"valid":false}]}'
+	if not (await Assessment._verify_standalone(reviewer,[draft],evidence)).is_empty():
+		reviewer.queue_free();return false
+	reviewer.response='{"decisions":[{"index":0,"valid":true},{"index":0,"valid":true}]}'
+	var rejected: Array=await Assessment._verify_standalone(reviewer,[draft],evidence)
+	reviewer.queue_free()
+	if not rejected.is_empty():return false
+	var provider:=AuthoredAssessmentProvider.new()
+	root.add_child(provider)
+	var state:={}
+	var lesson:={"stages":[{"text":evidence[0]}]}
+	Assessment.plan(provider,state,{"kind":"lecture","course_id":"ELM253"},{},func():return true,lesson)
+	var approved_plan: Dictionary=state.get("approved",{})
+	provider.queue_free()
+	return provider.calls==2 and approved_plan.get("concepts",[]).size()==1 and approved_plan.concepts[0].prompt==draft.prompt
 
 func verify_action_variety() -> bool:
 	var board:={"class_objective":"concept","index":0,"steps":["Definition","Units"],"formulas":"I = V / R"}
@@ -196,7 +235,14 @@ func verify_course_power_assessment() -> bool:
 	var lesson:=provider.lesson_for_assignment(assignment)
 	var client:=PowerAssessmentProvider.new()
 	root.add_child(client)
-	var state:={}
+	# Waiting behind another request must not consume the assessment request's
+	# timeout or silently replace the authored assessment with a standard one.
+	client.busy=true
+	var state:={"started_at":Time.get_ticks_msec()-60000}
+	if not Assessment.plan(client,state,assignment,lesson.stages[-1],func():return true,lesson).is_empty() or state.has("approved"):
+		client.queue_free()
+		return false
+	client.busy=false
 	Assessment.plan(client,state,assignment,lesson.stages[-1],func():return true,lesson)
 	var approved: Dictionary=state.get("approved",{})
 	var accepted: bool=client.allowed and approved.get("concepts",[]).size()==1

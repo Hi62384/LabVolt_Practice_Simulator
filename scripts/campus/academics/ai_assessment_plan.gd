@@ -41,8 +41,11 @@ static func prompt(project: Dictionary, board: Dictionary, evidence: Array[Strin
 and choose three distinct scenario integers from 1 through 4096 for the course engine's applied problems.
 If there are taught statements, author up to two concept questions from different statements.
 Choose a meaningful exact phrase of 2 to 64 characters that occurs once in each source statement; the game
-will replace it with a blank. Supply three distinct, credible, definitively incorrect phrases that fit the
-grammar of the blank. Avoid synonyms, ambiguous statements, and questions that only test spelling.
+can verify that the answer appears in the taught material. You may write a standalone question using "prompt" and
+"standalone":true when the exact phrase directly and unambiguously answers that question. Otherwise the
+game will replace that phrase with a blank in the source statement. Supply three distinct, credible,
+definitively incorrect phrases that fit the question. Avoid synonyms, ambiguous statements, and questions
+that only test spelling. Never include the answer phrase in the question itself.
 For a blank testing a single standard term, you may instead use "format":"short_answer" and omit
 distractors. Use this only when the wording makes the expected term unambiguous.
 You may also author up to three distinct concise explanation questions in "explanations", each
@@ -191,7 +194,7 @@ static func compile_ohms_law(draft: Variant) -> Dictionary:
 	return DcQuestions.numeric("An ideal DC source applies %s V across a %s Ω resistor. Calculate the current in amperes."%[voltage_text,resistance_text],
 		current,"A","Apply Ohm’s law: divide the voltage in volts by the resistance in ohms.")
 
-static func compile_concepts(drafts: Variant, evidence: Array[String], max_questions: int=2) -> Array[Dictionary]:
+static func compile_concepts(drafts: Variant, evidence: Array[String], max_questions: int=2, allow_standalone: bool=false) -> Array[Dictionary]:
 	var questions: Array[Dictionary]=[]
 	if not drafts is Array:return questions
 	var used: Array[int]=[]
@@ -207,6 +210,9 @@ static func compile_concepts(drafts: Variant, evidence: Array[String], max_quest
 		var after:=statement.substr(start+blank.length(),1)
 		if _word_character(before) or _word_character(after):continue
 		var lead:="Complete the statement."
+		var standalone: bool=draft.get("standalone",false)==true
+		if standalone and not allow_standalone:continue
+		if standalone and not draft.has("prompt"):continue
 		if draft.has("prompt"):
 			var authored: Variant=draft.prompt
 			if not authored is String or authored.length()<12 or authored.length()>180 or authored!=authored.strip_edges() or not authored.ends_with("?") or "\n" in authored or "\r" in authored:continue
@@ -215,7 +221,7 @@ static func compile_concepts(drafts: Variant, evidence: Array[String], max_quest
 		if draft.get("format","")=="short_answer":
 			if blank.contains(" ") or not blank.is_valid_identifier() or blank.is_valid_int():continue
 			used.append(int(source))
-			questions.append({"prompt":lead+" "+statement.replace(blank,"______"),
+			questions.append({"prompt":lead if standalone else lead+" "+statement.replace(blank,"______"),
 				"options":[],"answer":blank,"unit":"","explanation":statement,"answer_type":"course_term"})
 			continue
 		var distractors: Variant=draft.get("distractors",[])
@@ -229,7 +235,7 @@ static func compile_concepts(drafts: Variant, evidence: Array[String], max_quest
 			normalized.append(option.to_lower())
 		if options.size()!=4:continue
 		used.append(int(source))
-		questions.append({"prompt":lead+" "+statement.replace(blank,"______"),"options":options,
+		questions.append({"prompt":lead if standalone else lead+" "+statement.replace(blank,"______"),"options":options,
 			"answer":0,"unit":"","explanation":statement})
 	return questions
 
@@ -249,13 +255,15 @@ static func plan(client: Node, state: Dictionary, project: Dictionary, board: Di
 	var accepted: Dictionary=state.get("approved",{})
 	if not accepted.is_empty():return accepted
 	var now:=Time.get_ticks_msec()
-	var started: int=state.get_or_add("started_at",now)
-	if not is_instance_valid(client) or not client.ready_for_class() or now-started>=22000:
+	if not is_instance_valid(client) or not client.ready_for_class():
 		return _approve(state,_standard_plan(project))
-	if state.get("pending",false):return {}
+	if state.get("pending",false):
+		if now-int(state.get("started_at",now))>=40000:return _approve(state,_standard_plan(project))
+		return {}
 	state.status="Preparing the assessment…"
 	if not client.busy:
 		state.pending=true
+		state.started_at=now
 		var evidence: Array[String]=[]
 		if project.get("kind","")=="lecture" and not str(project.get("course_id","")).begins_with("MTH"):
 			evidence=curriculum_evidence(presentation)
@@ -272,7 +280,11 @@ static func _request(client: Node, state: Dictionary, project: Dictionary, board
 	if not current.is_valid() or not current.call() or not state.get("pending",false):return
 	var accepted:=parse(str(result.get("text",""))) if result.get("ok",false) else {}
 	if not accepted.is_empty():
-		accepted.concepts=compile_concepts(accepted.concepts,evidence)
+		var drafts: Variant=accepted.concepts
+		if drafts is Array and drafts.any(func(draft):return draft is Dictionary and draft.get("standalone",false)==true):
+			drafts=await _verify_standalone(client,drafts,evidence)
+			if not current.is_valid() or not current.call() or not state.get("pending",false):return
+		accepted.concepts=compile_concepts(drafts,evidence,2,true)
 		accepted.concepts.append_array(compile_explanations(accepted.explanations,evidence))
 		accepted.erase("explanations")
 		var draft: Variant=accepted.calculation
@@ -291,6 +303,40 @@ static func _request(client: Node, state: Dictionary, project: Dictionary, board
 		accepted.erase("diagram_target")
 		accepted.erase("calculation")
 	_approve(state,_standard_plan(project) if accepted.is_empty() else accepted)
+
+# A quoted answer alone does not establish that it answers an authored question.
+# Ask a separate review against the trusted statement, and discard standalone
+# questions when the review is unavailable, malformed or identifies ambiguity.
+static func _verify_standalone(client: Node,drafts: Array,evidence: Array[String]) -> Array:
+	var candidates: Array=[]
+	var retained: Array=[]
+	for draft in drafts.slice(0,2):
+		if not draft is Dictionary:continue
+		if draft.get("standalone",false)!=true:
+			retained.append({"_review_index":-1,"draft":draft})
+			continue
+		var compiled:=compile_concepts([draft],evidence,1,true)
+		if compiled.is_empty():continue
+		var source:=int(draft.get("source",-1))
+		candidates.append({"index":candidates.size(),"statement":evidence[source],"question":draft.prompt,"answer":draft.blank,"distractors":draft.get("distractors",[])})
+		retained.append({"_review_index":candidates.size()-1,"draft":draft})
+	if candidates.is_empty():return retained.map(func(item: Dictionary):return item.draft)
+	var review_prompt:="Review each question strictly against its supplied taught statement. Mark valid only if the question is unambiguous, the quoted answer is directly supported and answers it, and every distractor is definitely incorrect. Do not use outside assumptions. Return only JSON: {\"decisions\":[{\"index\":0,\"valid\":true}]}. Review every index. Items: "+JSON.stringify(candidates)
+	var review: Dictionary
+	if client.has_method("respond_class_plan"):review=await client.respond_class_plan(review_prompt,18.0)
+	else:review=await client.respond(review_prompt,18.0)
+	var parsed: Variant=JSON.parse_string(str(review.get("text",""))) if review.get("ok",false) else null
+	var decisions: Dictionary={}
+	if parsed is Dictionary and parsed.get("decisions") is Array and parsed.decisions.size()==candidates.size():
+		for decision in parsed.decisions:
+			if not decision is Dictionary or not (decision.get("index") is int or decision.get("index") is float) or not is_finite(float(decision.index)) or float(decision.index)!=floorf(float(decision.index)) or not decision.get("valid") is bool or decision.index<0 or decision.index>=candidates.size() or decisions.has(int(decision.index)):
+				decisions.clear()
+				break
+			decisions[int(decision.index)]=decision.valid
+	var result: Array=[]
+	for item in retained:
+		if item._review_index<0 or decisions.get(item._review_index,false):result.append(item.draft)
+	return result
 
 static func _standard_plan(project: Dictionary) -> Dictionary:
 	return {"focus":"evidence" if project.get("kind","")=="lab" else "method","scenarios":[37,526,1044]}
