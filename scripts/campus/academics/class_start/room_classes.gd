@@ -483,6 +483,8 @@ func _sync_formal_students(now: float,delta: float) -> void:
 	formal_class.ordinary_lecture=source.get("ordinary_lecture",true)
 	formal_class.deadline=now+maxf(0.,float(school.remaining))
 	formal_class.teaching=school.presentation
+	if source.has("lecture_curriculum"):formal_class.lecture_curriculum=source.lecture_curriculum
+	else:formal_class.erase("lecture_curriculum")
 	formal_class.lecture_segment=int(source.get("lecture_segment",0))
 	formal_class.lecture_board_note=source.get("lecture_board_note",{})
 	formal_class.lecture_focus_slide=source.get("lecture_focus_slide",{})
@@ -610,6 +612,7 @@ func _advance() -> void:
 		var coverage_lesson: bool=activity.phase=="lesson" and LessonPlan.coverage_driven(activity,teaching)
 		if coverage_lesson:
 			activity.deadline=now+lesson_duration(activity)
+			if not activity.has("lecture_curriculum"):continue
 			if now<float(activity.get("enrollment_retry_at",0.)):continue
 			if not game.faculty.lecture_segment_idle(room,activity):continue
 			var previous_segment:=int(activity.get("lecture_segment",0))
@@ -874,6 +877,7 @@ func _reset() -> void:
 
 func _stage(activity: Dictionary) -> Dictionary:
 	if LessonPlan.coverage_driven(activity,activity.teaching):
+		if not activity.has("lecture_curriculum"):return {}
 		return LessonPlan.current_stage(activity,activity.teaching)
 	var duration:=lesson_duration(activity)
 	var effective_now:=float(activity.get("unattended_at",_now()))

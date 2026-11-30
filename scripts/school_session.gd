@@ -1554,6 +1554,7 @@ func advance(delta: float) -> void:
 	if mode!="Class" or suspended or phase in ["travel","complete"]:return
 	const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 	if phase=="lesson" and LessonPlan.coverage_driven(activity,presentation):
+		if not activity.has("lecture_curriculum"):return
 		var previous_segment:=int(activity.get("lecture_segment",0))
 		if not LessonPlan.advance_coverage(activity,presentation):
 			if int(activity.get("lecture_segment",0))!=previous_segment:
@@ -2019,6 +2020,7 @@ func teaching_stage() -> Dictionary:
 	if presentation.get("current_only",false):return presentation.get("stages",[{}])[0] if not presentation.get("stages",[]).is_empty() else {}
 	const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 	if LessonPlan.coverage_driven(activity,presentation):
+		if not activity.has("lecture_curriculum"):return {}
 		return LessonPlan.current_stage(activity,presentation)
 	var stages: Array=presentation.get("stages",[])
 	if stages.is_empty():

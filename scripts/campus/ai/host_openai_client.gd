@@ -54,6 +54,7 @@ var _model_cache_key := ""
 var _model_cache: Array[String] = []
 var _test_base := ""
 var _dialogue_schema_unsupported: Dictionary={}
+var _curriculum_schema_unsupported: Dictionary={}
 var _verified_signature := ""
 var verification_error := ""
 var _lane_active: Dictionary={}
@@ -580,6 +581,17 @@ func generate_image(prompt: String, draft: Dictionary={}) -> Dictionary:
 	var payload:={"model":choice,"prompt":prompt,"size":str(options.get("size","1024x1024")),"output_format":"png","quality":str(options.get("quality","low")),"n":1}
 	return await _call(HTTPClient.METHOD_POST,"/images/generations",payload,draft.is_empty(),draft)
 
+static func curriculum_format() -> Dictionary:
+	return {"type":"json_schema","name":"shared_course_outline_v1","strict":true,"schema":{
+		"type":"object","properties":{
+			"version":{"type":"integer","enum":[3]},
+			"source_version":{"type":"string"},
+			"segments":{"type":"array","items":{"type":"object","properties":{
+				"title":{"type":"string"},"learning_objective":{"type":"string"},
+				"fact_ids":{"type":"array","items":{"type":"string"}}
+			},"required":["title","learning_objective","fact_ids"],"additionalProperties":false}}
+		},"required":["version","source_version","segments"],"additionalProperties":false}}
+
 static func dialogue_format() -> Dictionary:
 	# Non-strict schema mode deliberately preserves optional evolving biography,
 	# interpretation and visual metadata. Local validation remains authoritative.
@@ -625,14 +637,16 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 		payload.stream=true
 		if not effort.is_empty():payload.reasoning={"effort":effort}
 		if mode=="pro":payload.get_or_add("reasoning",{}).mode="pro"
-	var schema_enabled: bool=path=="/responses" and mode=="standard" and bool(draft.get("_dialogue_schema",false)) and Models.supports_dialogue_schema(choice) and not _dialogue_schema_unsupported.has(choice)
-	if schema_enabled:payload.text={"format":dialogue_format()}
+	var curriculum_schema: bool=path=="/responses" and mode=="standard" and draft.get("request_purpose","")=="curriculum" and Models.supports_dialogue_schema(choice) and not _curriculum_schema_unsupported.has(choice)
+	var schema_enabled: bool=curriculum_schema or (path=="/responses" and mode=="standard" and bool(draft.get("_dialogue_schema",false)) and Models.supports_dialogue_schema(choice) and not _dialogue_schema_unsupported.has(choice))
+	if schema_enabled:payload.text={"format":curriculum_format() if curriculum_schema else dialogue_format()}
 	var epoch:=_connection_epoch
 	var response:=await _call(HTTPClient.METHOD_POST,path,payload,needs_enabled,draft,timeout,category)
 	# Only a specific pre-generation format rejection permits a compatibility
 	# retry. Never retry a billed completion, network failure, refusal or cancel.
 	if schema_enabled and response.get("code","")=="dialogue_schema_rejected" and epoch==_connection_epoch and not _guard_cancelled(_request_guard(draft)):
-		_dialogue_schema_unsupported[choice]=true
+		if curriculum_schema:_curriculum_schema_unsupported[choice]=true
+		else:_dialogue_schema_unsupported[choice]=true
 		payload.erase("text")
 		var fallback: Dictionary=draft.duplicate()
 		fallback.request_id=str(response.get("request_id",""))+"-plain"

@@ -1741,7 +1741,7 @@ func _finish_lesson_cue(room: String,activity: Dictionary,state: Dictionary,key:
  if room in classroom_homes and not writing_point.is_finite() and not str(classroom_routes.get(room,{}).get("key","")).begins_with("board:"):
   var teacher_board: Node3D=game.lecture_classes.signs[room].board
   _request_classroom_route(room,id,"ai:"+key,teacher_board.global_position+Vector3(1.1,0,1.7),0.0)
- if not formal and activity.get("ai_teaching",false) and not state.get("visual_attempted",false) and int(board.get("index",0))>=1:
+ if not formal and activity.get("ai_teaching",false) and not ClassLessonPlan.coverage_driven(activity,activity.get("teaching",{})) and not state.get("visual_attempted",false) and int(board.get("index",0))>=1:
   var profile:=Characters.teacher(id)
   if float(profile.traits.demonstrations)>=.65 and float(profile.traits.teaching_effort)>=.45:
    if not game.host_openai.busy and questions.is_empty():
