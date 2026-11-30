@@ -14,7 +14,9 @@ class School:
 	func _near(_peer: int,_point: Vector3) -> bool:return true
 	func broadcast() -> void:pass
 class Students:
+	extends Node
 	var results:=0
+	func act(_room: String,_activity: Dictionary,_member: Dictionary,_action: String,_point: Vector3,_now: float) -> bool:return false
 	func proficiency(_id: String,_course: String,_knowledge: Dictionary) -> float:return 1.
 	func record_practice(_id: String,_course: String,_correct: bool,_week: int,_activity: Dictionary,_event: String,_kind: String) -> void:results+=1
 	func record_quiz_rivals(_activity: Dictionary,_scores: Dictionary) -> void:pass
@@ -40,9 +42,10 @@ func run() -> void:
 	create_timer(35.).timeout.connect(func():quit(1))
 	var game:=Game.new();root.add_child(game)
 	game.faculty=Faculty.new();game.add_child(game.faculty)
+	game.add_child(game.lecture_classes.classroom_students)
 	var service:=Service.new();game.add_child(service);service.configure(game)
 	var question:={"id":"event.q0","kind":"choice","prompt":"Which unit measures current?","options":["amperes","volts","ohms","watts"],"answer":0,"answer_type":"choice","unit":"","explanation":"Current is measured in amperes.","input":{"kind":"choice","options":[]},"source_ids":["f0"]}
-	var activity:={"id":"dynamic-event-fixture","room":{"id":"room"},"phase":"lesson","kind":"lecture","teacher":"mr_bro","course":"ETY155","week":3,"difficulty":0,"deadline":1000.,"ai_teaching":true,"students":{"alice":{"peer":1,"done":false},"bob":{"peer":2,"done":false}},"classmates":{"npc":{"seated":true,"profile":{"id":"npc","name":"NPC Student","knowledge":{},"traits":{"energy":.5}}}},"lecture_segment":0,"lecture_taught_facts":{"f0":true},"teaching":{"dynamic_curriculum":true,"stages":[{"steps":["Ohm's law relates voltage, current, and resistance; current is measured in amperes."],"required_fact_ids":["f0"]}]},"private_event_bank":{"ready":true,"questions":[question]}}
+	var activity:={"id":"dynamic-event-fixture","room":{"id":"room"},"phase":"lesson","kind":"lecture","teacher":"mr_bro","course":"ETY155","week":3,"difficulty":0,"deadline":1000.,"ai_teaching":true,"students":{"alice":{"peer":1,"done":false},"bob":{"peer":2,"done":false}},"classmates":{"npc":{"seated":true,"profile":{"id":"npc","name":"NPC Student","knowledge":{},"traits":{"energy":.5}}}},"lecture_segment":0,"lecture_taught_facts":{"f0":true},"teaching":{"dynamic_curriculum":true,"stages":[{"steps":["Ohm's law is I = V / R; current is measured in amperes."],"required_fact_ids":["f0"]}]},"private_event_bank":{"ready":true,"questions":[question]}}
 	game.lecture_classes.classes.room=activity
 	var modes:=["practice","quiz","pop_quiz","rapid_fire","trivia","board","group","peer_tutoring","entrepreneur","memory","discussion","presentation","teacher","duel","race","demonstration","practical","prediction","mistake","mystery","pass"]
 	for mode in modes:
@@ -143,5 +146,48 @@ func run() -> void:
 	assert(not Service.demonstration_supported(early,true),"A physical method borrowed a later untaught fact in its segment")
 	early.lecture_taught_facts.units=true
 	assert(Service.demonstration_supported(early,true))
+	var gate:={"course":"ETY155","week":3,"kind":"lecture","lecture_segment":0,"lecture_taught_facts":{"f0":true},"teaching":{"dynamic_curriculum":true,"stages":[{"steps":["Resistance is measured in ohms."],"required_fact_ids":["f0"]}]}}
+	assert(not Service.demonstration_supported(gate),"An ohms definition unlocked an untaught calculation")
+	gate.teaching.stages[0].steps[0]="Ohm's law is V = I × R."
+	assert(Service.demonstration_supported(gate))
+	gate.week=4;assert(not Service.demonstration_supported(gate))
+	gate.teaching.stages[0].steps[0]+=" Add series resistances to get the total."
+	assert(Service.demonstration_supported(gate))
+	gate.week=5;assert(not Service.demonstration_supported(gate))
+	gate.teaching.stages[0].steps[0]+=" For parallel branches, add reciprocal resistances then invert."
+	assert(Service.demonstration_supported(gate));gate.week=6;assert(Service.demonstration_supported(gate))
+	gate.course="ELM253";gate.week=3
+	gate.teaching.stages[0].steps[0]="Inductive reactance depends on frequency."
+	assert(not Service.demonstration_supported(gate),"A reactance definition unlocked an untaught AC network")
+	gate.teaching.stages[0].steps[0]+=" XL = 2πfL. Series impedance is Z = R + jX; I = V/Z."
+	assert(Service.demonstration_supported(gate))
+	gate.week=4;assert(not Service.demonstration_supported(gate))
+	gate.teaching.stages[0].steps[0]+=" Parallel branch currents IR = V/R and IL = −jV/XL combine as a vector sum."
+	assert(Service.demonstration_supported(gate))
+	gate.week=5;assert(not Service.demonstration_supported(gate))
+	gate.teaching.stages[0].steps[0]+=" Reduce parallel branches with complex admittance, then add series impedances."
+	assert(Service.demonstration_supported(gate))
+	gate.week=4
+	gate.teaching.stages[0].steps[0]="Parallel branch currents IR = V/R and IL = −jV/XL combine as a vector sum."
+	gate.teaching.curriculum_source={"version":preload("res://scripts/campus/academics/curriculum_sources.gd").VERSION,"course":"ELM253","week":4,"prerequisites":[]}
+	assert(Service.demonstration_supported(gate),"Established prior-week reactance was incorrectly required as new lecture coverage")
+	gate.week=3;gate.teaching.curriculum_source.week=3
+	assert(not Service.demonstration_supported(gate),"A current-week prerequisite was treated as previously established")
+	gate.teaching.erase("curriculum_source")
+	for course in ["MTH147","MTH255"]:
+		gate.course=course;gate.week=3;gate.teaching.stages[0].steps[0]="A linear function has a slope and an intercept."
+		assert(not Service.demonstration_supported(gate),"Function vocabulary unlocked an untaught substitution")
+		gate.teaching.stages[0].steps[0]+=" The relationship is y = m × x + b."
+		assert(Service.demonstration_supported(gate))
+	# Separate temporary crossings must not accumulate across successful laps.
+	# The fixture starts at a checkpoint the actor genuinely reached; the next
+	# route attempt is deliberately blocked, so its consecutive count is one.
+	var laps:=preload("res://scripts/campus/academics/classroom_events/lap_round.gd").new()
+	assert(laps.prepare_laps("lap-recovery",1000.,["npc"],Vector3.ZERO,Vector3(12.,0.,12.)))
+	var lap_actor:={"profile":{"id":"npc","traits":{"energy":.75}},"position":laps.checkpoints[0],"walk":{"index":1,"path":[laps.checkpoints[0]]},"walking":true}
+	var lap_activity:={"classmates":{"npc":lap_actor}}
+	var lap_state:={"round":laps,"npc_lap_routes":{"npc":{"paths":{},"failures":2,"retry_at":0.,"moving":true}}}
+	service._classmate_laps("room",lap_state,lap_activity,600.)
+	assert(laps.checkpoints_passed.npc==1 and lap_state.npc_lap_routes.npc.failures==1 and not laps.declined.has("npc"),"Separate successful checkpoints retained old navigation failures")
 	print("DYNAMIC_CLASSROOM_EVENTS LOCAL_FIXTURE PASS variants=%d peers=2 npc_results=%d interruption_timeline=verified selected_writer=verified"%[modes.size(),game.lecture_classes.classroom_students.results])
 	game.queue_free();await process_frame;quit(0)

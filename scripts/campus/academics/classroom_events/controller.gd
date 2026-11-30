@@ -415,7 +415,7 @@ func disable() -> void:
  enabled=false
  raised_peers.clear()
  next_publish=0.0;attempted.clear();disruption_cooldown.clear();interruption_until.clear();offtopic_until.clear();surprise_shown.clear();wrap_shown.clear();requested_demonstrations.clear();demonstration_cooldown.clear();pending_board_challenges.clear();board_challenge_cooldown.clear();current_room=""
- if is_instance_valid(service):service.rooms.clear();service.lifecycle.clear();service.request_budget.clear()
+ if is_instance_valid(service):service.rooms.clear();service.lifecycle.clear();service.request_budget.clear();service.returning_lap_students.clear()
  if is_instance_valid(presentation):presentation.apply({})
  if is_instance_valid(projector):projector.clear()
 

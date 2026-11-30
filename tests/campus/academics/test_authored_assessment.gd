@@ -158,6 +158,17 @@ func run() -> void:
 	check(provider.grade(angle_paper,{"0":"45 V"}).score==0.,"A dimensionally invalid answer was accepted.")
 	angle_question.answer=1e-12;angle_question.unit="A"
 	check(provider.grade(angle_paper,{"0":"0"}).score==0.,"An absolute tolerance incorrectly awarded zero for a nonzero small result.")
+	var evaluation:=Assessment.validate_question({"kind":"numeric","prompt":"Apply the arithmetic conventions from the lesson.","sources":[0],"task":{"operation":"evaluate","parameters":{"expression":"3*(4+5)^2","angle_unit":"degrees"}}},ctx)
+	var evaluation_paper:={"engine":Assessment.ENGINE,"questions":[evaluation]}
+	check("decimal or scientific notation" in provider.public_copy(evaluation_paper).questions[0].prompt,"The student cannot see the evaluation answer-format requirement.")
+	for copied in ["3*(4+5)^2","3*(4+5)^2+0"]:
+		check(provider.grade(evaluation_paper,{"0":copied}).score==0.,"An unevaluated expression received full credit for an evaluation task.")
+	for number in ["243","243.0","2.43e2"]:
+		check(provider.grade(evaluation_paper,{"0":number}).score==100.,"A correct numerical evaluation was rejected: "+number)
+	evaluation=Assessment.validate_question({"kind":"numeric","prompt":"Apply the division convention from the lesson.","sources":[0],"task":{"operation":"evaluate","parameters":{"expression":"1/3","angle_unit":"degrees"}}},ctx)
+	evaluation_paper.questions=[evaluation]
+	check(provider.grade(evaluation_paper,{"0":"0.333"}).score==100.,"A sensibly rounded decimal evaluation lost credit.")
+	check(provider.grade(evaluation_paper,{"0":"0.33"}).score==0.,"An insufficiently precise decimal evaluation received full credit.")
 	var public:=provider.public_copy(paper)
 	for question in public.questions:
 		for key in ["answer","rubric","task","source_indices","source_ids","explanation"]:check(not question.has(key),"Private key leaked: "+key)

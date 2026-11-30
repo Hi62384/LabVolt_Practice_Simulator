@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -76,6 +77,7 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
     records = []
     result = {"route": route, "native_rendering": args.native,
               "provider": "local HTTP fixture; semantic review mocked; one-second TTS tone",
+              "guest_question_fixture_delay_ms": 1000,
               "failure_injection": args.retry_failures}
     started = time.monotonic()
     try:
@@ -123,24 +125,41 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
                 print(f"{route}: {lines[-1] if lines else 'loading'}", flush=True)
                 last_progress = time.monotonic()
             time.sleep(.2)
+    except (RuntimeError, OSError) as error:
+        result.update(passed=False, failure=str(error))
+    except KeyboardInterrupt:
+        result.update(passed=False, failure="Runner interrupted")
+        raise
+    finally:
+        for record in records:
+            # Capture the process outcome before cleanup sends any signal.
+            # A killed host must not be conflated with a guest we stop afterward.
+            record["exit_code_before_cleanup"] = record["process"].poll()
+            metrics = sample_process(record["process"].pid)
+            record["peak_rss_bytes"] = max(record["peak_rss_bytes"], metrics.get("rss_bytes", 0))
+            record["cpu_seconds"] = max(record["cpu_seconds"], metrics.get("cpu_seconds", 0))
+        for record in records:
+            stop(record["process"])
         result["peers"] = []
         for record in records:
             expected = "DYNAMIC_LECTURE_" + record["role"].upper() + " PASS"
             content = record["log"].read_text(errors="replace")
             checked = inspect(content, expected)
-            # These tests append their measured JSON to the success marker.
-            # The menu helper intentionally expects a whole-line marker.
             checked["pass_found"] = any(line == expected or line.startswith(expected + " ")
                                         for line in content.splitlines())
+            before = record["exit_code_before_cleanup"]
             checked.update(role=record["role"], exit_code=record["process"].returncode,
+                           exit_code_before_cleanup=before, cleanup_required=before is None,
                            peak_rss_bytes=record["peak_rss_bytes"], cpu_seconds=record["cpu_seconds"])
+            if before is not None and before < 0:
+                try:
+                    checked["termination_signal"] = signal.Signals(-before).name
+                except ValueError:
+                    checked["termination_signal"] = str(-before)
             result["peers"].append(checked)
-        result["passed"] = all(peer["exit_code"] == 0 and peer["pass_found"] and not peer["unexpected_errors"] for peer in result["peers"])
-    except (RuntimeError, OSError) as error:
-        result.update(passed=False, failure=str(error))
-    finally:
-        for record in records:
-            stop(record["process"])
+        result["passed"] = ("failure" not in result and len(result["peers"]) == 2
+                            and all(peer["exit_code_before_cleanup"] == 0 and peer["pass_found"]
+                                    and not peer["unexpected_errors"] for peer in result["peers"]))
         result["wall_seconds"] = time.monotonic() - started
         with Handler.request_lock:
             result["fixture_request_counts"] = request_counts(Handler.requests)
@@ -160,20 +179,27 @@ def main() -> int:
     parser.add_argument("--native", action="store_true")
     parser.add_argument("--xorg-display", type=int, default=120)
     parser.add_argument("--retry-failures", action="store_true")
+    parser.add_argument("--network-port", type=int, default=26370)
+    parser.add_argument("--fixture-port", type=int, default=28773)
     args = parser.parse_args()
+    if any(not 1024 <= port <= 65535 for port in (args.network_port, args.fixture_port)):
+        parser.error("Test ports must be between 1024 and 65535")
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "DOTNET_ROOT": str(args.dotnet_root),
            "PATH": str(args.dotnet_root) + os.pathsep + os.environ.get("PATH", ""),
            "LABVOLT_LECTURE_TIMEOUT_SECONDS": str(args.timeout),
+           "LABVOLT_LECTURE_NETWORK_PORT": str(args.network_port),
+           "LABVOLT_LECTURE_FIXTURE_PORT": str(args.fixture_port),
            "LABVOLT_FIXTURE_EXPLANATIONS": "1", "LABVOLT_FIXTURE_FAILURE_RETRIES": "1" if args.retry_failures else "0"}
     os.environ["LABVOLT_FIXTURE_EXPLANATIONS"] = "1"
+    os.environ["LABVOLT_FIXTURE_LECTURE_RENDEZVOUS"] = "1"
     display = None
     class QuietHandler(Handler):
         def log_message(self, *_args):
             pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 28773), QuietHandler)
+    server = ThreadingHTTPServer(("127.0.0.1", args.fixture_port), QuietHandler)
     server.daemon_threads = True
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

@@ -5,6 +5,7 @@ const Registry=preload("res://scripts/campus/academics/classroom_events/event_re
 const Discussion=preload("res://scripts/campus/academics/classroom_events/discussion_round.gd")
 const MemoryRound=preload("res://scripts/campus/academics/classroom_events/memory_round.gd")
 const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+const CurriculumSources=preload("res://scripts/campus/academics/curriculum_sources.gd")
 const Round=preload("res://scripts/campus/academics/classroom_events/practice_round.gd")
 const LapRound=preload("res://scripts/campus/academics/classroom_events/lap_round.gd")
 const Demonstration=preload("res://scripts/campus/academics/classroom_events/demonstration_round.gd")
@@ -30,6 +31,7 @@ const REQUEST_WINDOW:=1.0
 var game: Node
 var rooms:={}
 var request_budget:={}
+var returning_lap_students: Dictionary={}
 var lifecycle:=Lifecycle.new()
 signal view_received(room: String,view: Dictionary)
 signal action_status_received(class_id: String,event_id: String,op: String,status: String)
@@ -176,11 +178,37 @@ static func demonstration_supported(activity: Dictionary,include_current: bool=f
  var course:=str(activity.get("course",""));var week:=int(activity.get("week",0))
  var text:=taught_text(activity,include_current).to_lower()
  if not LessonPlan.coverage_driven(activity,activity.get("teaching",{})):return course=="ETY155" and week in range(1,7) or course=="ELM253" and week in [3,4,5] or course in ["MTH147","MTH255"]
+ var source: Dictionary=activity.get("teaching",{}).get("curriculum_source",{})
+ if int(source.get("version",0))==CurriculumSources.VERSION and source.get("course","")==course and int(source.get("week",0))==week:
+  # This immutable catalogue is authored by the source builder, not the AI
+  # curriculum. Established earlier-course formulas remain legitimate context.
+  for prerequisite in source.get("prerequisites",[]):
+   if prerequisite is Dictionary and str(prerequisite.get("id","")).begins_with("known:"):text+=" "+str(prerequisite.get("text","")).to_lower()
+  # The lesson catalogue keeps only locally relevant formula reminders. A
+  # demonstration may reuse another established earlier-week relationship,
+  # but must never borrow a formula first introduced later in this course.
+  for index in CurriculumSources.FORMULA_FIRST.size():
+   var first: Dictionary=CurriculumSources.FORMULA_FIRST[index]
+   if first.has(course) and int(first[course])<week:text+=" "+str(CurriculumSources.FORMULA_SUPPORT[index].text).to_lower()
+ var compact:=text.replace(" ","").replace("\n","").replace("\t","").replace("×","").replace("*","").replace("_","").replace("−","-").replace("÷","/")
+ # A definition mentioning ohms/reactance/slope is insufficient preparation
+ # for a numerical prediction. These permanent executors require their actual
+ # relationships and combination rules in delivered source facts.
  if course=="ETY155" and week in range(1,7):
-  if not ("ohm" in text or "v = i" in text or "i = v" in text):return false
-  return (week<4 or (week==4 and "series" in text) or (week==5 and "parallel" in text) or (week==6 and "parallel" in text and "series" in text))
- if course=="ELM253" and week in [3,4,5]:return "reactance" in text and "frequency" in text
- return course in ["MTH147","MTH255"] and "slope" in text and ("linear" in text or "intercept" in text)
+  if not _has_relationship(compact,["v=ir","i=v/r","r=v/i","current=voltage/resistance"]):return false
+  var series: bool="series" in text and "resistan" in text and (_has_relationship(text,["sum","add"]) or _has_relationship(compact,["rt=r1+r2","rtotal=r1+r2","req=r1+r2"]))
+  var parallel: bool="parallel" in text and (_has_relationship(text,["reciprocal","conductance"]) or "1/r" in compact or ("branch" in text and "current" in text and _has_relationship(text,["sum","add"])))
+  return week<4 or (week==4 and series) or (week==5 and parallel) or (week==6 and parallel and series)
+ if course=="ELM253" and week in [3,4,5]:
+  if not _has_relationship(compact,["xl=2πfl","xl=2pifl","xl=ωl","reactance=2πfl"]):return false
+  var source_current:=_has_relationship(compact,["i=v/z","i=v/|z","current=voltage/impedance"]) or _has_relationship(text,["complex ratio of ac voltage to current","impedance is voltage divided by current"])
+  if week==3:return source_current and "series" in text and "impedance" in text and _has_relationship(compact,["z=r+j","|z|=","sqrt(r"])
+  if week==4:return "parallel" in text and _has_relationship(compact,["ir=v/r","ir=vr/r"]) and _has_relationship(compact,["il=-jv/xl","il=v/xl"]) and _has_relationship(text,["vector sum","phasor sum","real and imaginary"])
+  return source_current and "series" in text and "parallel" in text and "impedance" in text and "admittance" in text
+ return course in ["MTH147","MTH255"] and "slope" in text and "intercept" in text and _has_relationship(compact,["y=mx+b","y=mx+c","y=ax+b","f(x)=mx+b","f(x)=ax+b"])
+
+static func _has_relationship(text: String,forms: Array) -> bool:
+ return forms.any(func(form):return str(form) in text)
 
 func start(room: String,now: float,recent_indices: Array=[],mode: String="practice",existing_series: Dictionary={},staged: bool=false,stage_focus: String="",minisegment: bool=false) -> bool:
  if not multiplayer.is_server() or not is_instance_valid(game) or not is_finite(now) or rooms.has(room) or rooms.size()>=MAX_ROOMS:return false
@@ -653,6 +681,7 @@ func cancel_for_assessment(room: String,class_id: String,now: float) -> void:
 
 func tick(now: float) -> void:
  if not multiplayer.is_server() or not is_instance_valid(game):return
+ _step_lap_returns(now)
  for peer in request_budget.keys():
   if not game.session.roster.has(peer):request_budget.erase(peer)
  for room in rooms.keys():
@@ -943,7 +972,7 @@ func _classmate_laps(room: String,state: Dictionary,activity: Dictionary,now: fl
    var passed:=int(state.round.checkpoints_passed.get(identity,0))
    state.round.observe_position(identity,actor.position,now,2.35)
    if int(state.round.checkpoints_passed.get(identity,0))==passed:continue
-   actor.erase("walk");actor.walking=false;navigation.moving=false
+   actor.erase("walk");actor.walking=false;navigation.moving=false;navigation.failures=0
    if state.round.submissions.has(identity):continue
   var checkpoint:=int(state.round.checkpoints_passed.get(identity,0))%4
   var target: Vector3=state.round.checkpoints[checkpoint]
@@ -960,19 +989,37 @@ func _classmate_laps(room: String,state: Dictionary,activity: Dictionary,now: fl
    if int(navigation.failures)>=3:state.round.decline(true,identity,state.round.event_id,now)
 
 func _return_lap_students(room: String,state: Dictionary,activity: Dictionary,now: float) -> void:
- var students: Node=game.lecture_classes.classroom_students
  for identity in state.get("npc_lap_routes",{}):
   var actor: Dictionary=activity.get("classmates",{}).get(identity,{})
   if actor.is_empty():continue
   actor.erase("walk");actor.walking=false
-  if students.act(room,activity,actor,"approach",actor.seat,now):
-   # Reuse the existing collision-checked walking controller and own-seat
-   # exclusion; return directly home instead of replaying all ten laps.
-   var path: Array=actor.walk.path
-   var route=preload("res://scripts/campus/academics/classroom_teacher_route.gd")
-   var ignored: Array[RID]=students._own_chair_bodies(actor)
-   if not path.is_empty() and route.clear_step(game,path.back(),actor.seat,Callable(),ignored):path.append(actor.seat)
-   actor.walk.returning=true
+  var key:=str(activity.get("id",""))+":"+str(identity)
+  returning_lap_students[key]={"room":room,"class_id":str(activity.get("id","")),"identity":identity,"started":now,"retry_at":now,"tries":0}
+ _step_lap_returns(now)
+
+func _step_lap_returns(now: float) -> void:
+ if returning_lap_students.is_empty():return
+ var students: Node=game.lecture_classes.classroom_students
+ for key in returning_lap_students.keys():
+  var job: Dictionary=returning_lap_students[key]
+  var room:=str(job.room)
+  var activity:=activity_in_room(room)
+  var actor: Dictionary=activity.get("classmates",{}).get(job.identity,{})
+  if str(activity.get("id",""))!=str(job.class_id) or actor.is_empty() or actor.get("removed_from_class",false) or actor.get("leaving_class",false):returning_lap_students.erase(key);continue
+  if game.lecture_classes.has_method("lecture_paused") and game.lecture_classes.lecture_paused(room):
+   if not job.has("paused_at"):job.paused_at=now
+   continue
+  if job.has("paused_at"):
+   var elapsed:=maxf(0.,now-float(job.paused_at))
+   job.started=float(job.started)+elapsed;job.retry_at=float(job.retry_at)+elapsed;job.erase("paused_at")
+  if actor.get("seated",false) and actor.position.distance_to(actor.seat)<.2:returning_lap_students.erase(key);continue
+  if actor.has("walk") or now<float(job.retry_at):continue
+  if int(job.tries)>=12 or now-float(job.started)>60.:
+   actor.action="waiting for a clear route to the seat";returning_lap_students.erase(key);continue
+  # Another student may temporarily cross the return route. Replan from the
+  # actual stopped position without teleporting or abandoning the seat.
+  job.tries=int(job.tries)+1;job.retry_at=now+minf(4.,.5+float(job.tries)*.5)
+  students.return_to_seat(room,actor)
 
 func _generate_group_contribution(room: String,state: Dictionary,activity: Dictionary,actor: Dictionary,identity: String,explaining: bool=false) -> void:
  var event_id:=str(state.round.event_id)

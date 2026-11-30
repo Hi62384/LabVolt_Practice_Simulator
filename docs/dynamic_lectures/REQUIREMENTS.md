@@ -3,6 +3,8 @@
 Baseline: `7f2113be9978c8041daefb2bd4f4773446741e06` on `windows-launcher`.
 The complete user-supplied specification is preserved in [SPECIFICATION.md](SPECIFICATION.md).
 This is a working audit. A row is not verified merely because code exists.
+Implementation details, evidence scope and measurements are recorded in
+[VERIFICATION.md](VERIFICATION.md).
 
 | Specification sections | Required outcome | Initial finding / verification gate |
 | --- | --- | --- |
@@ -87,22 +89,22 @@ gates below are complete.
 | 20. Interruptions | Preserve action, facts, board and event state; reject stale responses; handle departure/unattended rooms. | Cancellation, pause tokens, clock skew, voice routing and 120-second unattended termination regressions pass. Final combined run pending. |
 | 21. Generated activities | Grounded reviewed question banks, taught-only selection, cache and local scoring. | Async fixture verifies generation+review, reuse, persistence, malformed/cancelled/stale responses, three bounded retries and watchdog. |
 | 22. Coverage completion | Only validated facts with a completed delivered presentation count. | Fact/serial/revision checks; audio, caption, unseen-output and cancellation regressions pass. Native full coverage pending. |
-| 23. Assessments | Actual mixed authored papers, independent math, structured rubrics, partial credit, private keys, 1,200-second ordinary timer and complete lifecycle. | All-course, numerical, privacy and native paper-reader suites pass. Final MTH two-identity/lifecycle and bounded grading-retry checks pending. |
+| 23. Assessments | Actual mixed authored papers, independent math, structured rubrics, partial credit, private keys, 1,200-second ordinary timer and complete lifecycle. | 441 correctness checks, 684 all-context checks and 695 actual-Main MTH lifecycle checks pass. Evaluation-copy bypass fixed; review cache version 3. Full native ENet completion remains open. |
 | 24. Variety | Multiple valid curricula/content variants, different teacher/action/event distributions and no fixed sequence cache. | Local variety verified; real creative variation remains a live-provider check. |
-| 25. Reliability/performance | Versioned user caches, interchangeable prefetch, priorities, cancellation, bounded contexts/retries and usage/latency diagnostics. | Full numerical caller comparisons recorded; final complete-lecture request, latency, FPS and bandwidth report pending. Fixture token counts are synthetic. |
+| 25. Reliability/performance | Versioned user caches, interchangeable prefetch, priorities, cancellation, bounded contexts/retries and usage/latency diagnostics. | Full numerical caller comparisons recorded. Duplicate modern-board paths removed, with native pixel/endpoint parity and measured smaller snapshots. Final full-lecture metrics pending; fixture tokens are synthetic. |
 | 26. Architecture | Shared formal/room curriculum, coverage, presentation, assessment and readiness modules, with trusted registries. | Common adapters and extension tests pass; final lifecycle integration pending. |
 | 27. UI | Existing first-person board/projector teaching, contextual controls and readable assessments. | Actual paper views inspected at 1,280×720 and 1,920×1,080; answer viewport and zoom/pan races fixed. Final classroom/menu captures pending. |
 | 28. Multiplayer | Host authority, safe current-stage snapshots, private keys/rubrics, clock alignment, identity reconnect and stale rejection. | Privacy/clock/reconnect fixtures pass; both full ENet class routes must finish. |
-| 29. Preservation | Existing memory, NPC, voice/microphone, labs, exams, gradebook, retake/replay and freeplay behavior. | Broad regressions pass; room retake metadata bug fixed. Built-in final exams and extra slots now excluded from ordinary lecture classification; final preservation test pending. |
+| 29. Preservation | Existing memory, NPC, voice/microphone, labs, exams, gradebook, retake/replay and freeplay behavior. | Broad regressions pass; room retake metadata and stale replay inheritance fixed. Native exam/extra-slot exclusion and configured exam timers pass actual-Main MTH tests. |
 | 30. Testing | Automated, actual native, two peers, failures, persistence and performance with honest provider labels. | Ongoing integrated checks; no live OpenAI key or physical microphone available. |
-| 31. Development | Preserve unrelated changes, coherent remote checkpoints, no force push, target-only final integration. | Verified checkpoints `38efaa8`, `c3841d9`; next checkpoint and final target verification pending. |
+| 31. Development | Preserve unrelated changes, coherent remote checkpoints, no force push, target-only final integration. | Verified checkpoints `38efaa8`, `c3841d9`, `675bfc1`; final target verification pending. |
 | 32. Acceptance/report | No significant disconnected or unverified functionality concealed as complete. | Final acceptance not yet declared; final report must distinguish implementation, fixtures, native gameplay and external limits. |
 
 ### Assessment evidence established
 
 The authored-paper sweep covers all 50 source weeks, 279 advertised numerical
-operation examples and 12 diagram contexts with 681 assertions. The numerical
-and marking suite has 433 assertions, 51 independent numerical oracle cases
+operation examples and 12 diagram contexts with 684 assertions. The numerical
+and marking suite has 441 assertions, 51 independent numerical oracle cases
 spanning 45 operations and 39 comparisons with existing course/math code.
 Further focused corrections can increase these counts; the final report will
 identify its actual runs.
@@ -124,3 +126,5 @@ Native graphics use Linux Mesa llvmpipe. Captures establish rendering and action
 integration, not representative hardware GPU performance. The runners enumerate
 the repository's three Windows-only CEF diagnostics; other engine/script errors
 fail verification. The Windows launcher/CEF runtime requires a Windows host.
+The connected Windows command tool reports a disconnected tunnel; the
+local-project connector is also unavailable.

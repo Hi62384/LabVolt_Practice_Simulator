@@ -291,6 +291,11 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("store") is not False:
                 return self._reply(400, {"error": {"message": "request stored"}})
             request = character_input["player_dialogue"] if instructions else str(body.get("input", ""))
+            if (os.environ.get("LABVOLT_FIXTURE_LECTURE_RENDEZVOUS") == "1"
+                    and request == "Can you explain why a voltmeter needs two connection points?"):
+                # A bounded provider delay keeps the two-peer interruption
+                # scenario observable while the host queues concurrent input.
+                time.sleep(1.0)
             if "HTTP_FIXTURE_OUTPUT_LIMIT" in request:
                 return self._text('{"speech":"An unfinished answer', "incomplete", incomplete_details={"reason": "max_output_tokens"})
             if "HTTP_FIXTURE_UNFINISHED_RESPONSE" in request:

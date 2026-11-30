@@ -194,6 +194,7 @@ func run() -> void:
 	if not await until(func():return guest.school.class_progress_label()=="Preparing the assessment…"):
 		fail("The client did not display assessment preparation.")
 		return
+	if not await verify_compact_documents(host,guest,activity):return
 	if not verify_break(host,activity):
 		fail("Stanley’s break did not pause and resume the lecture exactly once.")
 		return
@@ -202,6 +203,75 @@ func run() -> void:
 	if "benchmark" in OS.get_cmdline_user_args():benchmark_formal_snapshots(host.school)
 	print("LECTURE_STAGE_NETWORK PASS")
 	quit()
+
+func verify_compact_documents(host: GameFixture,guest: GameFixture,prior_activity: Dictionary) -> bool:
+	var host_board:=TeachingBoard.new();host.add_child(host_board);host_board.set_room_active(true)
+	var guest_board:=TeachingBoard.new();guest.add_child(guest_board);guest_board.set_room_active(true)
+	var blank:=PackedByteArray()
+	if DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+		blank=host_board.viewport.get_texture().get_image().get_data()
+	var old_activity: Dictionary=host.school.activity
+	var old_classes: Dictionary=host.classes.classes
+	var note: Dictionary={}
+	var notes: Array[Dictionary]=[]
+	var now:=Time.get_unix_time_from_system()
+	note=BoardState.prepare_note(note,"compact-writing",0,{"type":"write_board","fact":"Measure source voltage before current and choose the correct meter mode."},now)
+	var text_id:=str(note.active_id)
+	notes.append(note)
+	note=BoardState.prepare_note(note,"compact-drawing",0,{"type":"draw_board","symbol":"resistor","fact":"Resistance"},now)
+	notes.append(note)
+	notes.append(BoardState.prepare_note(note,"compact-erasing",0,{"type":"erase_board","object_ids":[text_id]},now))
+	var saved_bytes:=0
+	for formal in [false,true]:
+		var state:=prior_activity.duplicate(true)
+		state.lecture_segment=0
+		state.erase("assessment_status")
+		if formal:host.school.activity=state;host.classes.classes={}
+		else:host.classes.classes={ROOM:state}
+		for original: Dictionary in notes:
+			original.finish_at=Time.get_unix_time_from_system()+float(original.duration)*.75
+			state.lecture_board_note=original
+			if formal:host.school.broadcast()
+			else:host.classes._publish()
+			if not await until(func():
+				var stage: Dictionary=guest.school.teaching_stage() if formal else guest.classes.public_classes.get(ROOM,{}).get("stage",{})
+				return stage.get("board_note",{}).get("id","")==original.id
+			):fail("The compact board document did not reach its peer.");return false
+			var stage: Dictionary=guest.school.teaching_stage() if formal else guest.classes.public_classes[ROOM].stage
+			var received: Dictionary=stage.board_note
+			if received.has("trace") or received.has("extra_traces") or received.objects!=original.objects:
+				fail("The compact projection duplicates or loses the modern object's paths.");return false
+			if not original.has("trace") or not original.has("extra_traces"):
+				fail("Public projection mutated the host's legacy aliases.");return false
+			var before:=received.duplicate(true)
+			before.trace=original.trace;before.extra_traces=original.extra_traces
+			saved_bytes+=var_to_bytes(before).size()-var_to_bytes(received).size()
+			host_board.show_board_note(original);guest_board.show_board_note(received)
+			if host_board.initial_stroke_target(original).distance_to(guest_board.initial_stroke_target(received))>.00001:
+				fail("The compact document changes the initial marker or eraser target.");return false
+			for progress in [.25,.5,.85]:
+				host_board._set_document_progress(progress);guest_board._set_document_progress(progress)
+				if not host_board.stroke_target().is_finite() or host_board.stroke_target().distance_to(guest_board.stroke_target())>.00001:
+					fail("The guest's marker or eraser diverged after compact projection.");return false
+				for id in host_board.board_objects:
+					if not guest_board.board_objects.has(id) or not is_equal_approx(host_board.board_objects[id].reveal,guest_board.board_objects[id].reveal):
+						fail("The compact document changed progressive ink or erasure.");return false
+			if DisplayServer.get_name()!="headless":
+				# Freeze both real viewports at the same progress before comparing
+				# rendered pixels; network arrival times may differ slightly.
+				if is_instance_valid(host_board.note_tween):host_board.note_tween.kill()
+				if is_instance_valid(guest_board.note_tween):guest_board.note_tween.kill()
+				await RenderingServer.frame_post_draw
+				var rendered:=host_board.viewport.get_texture().get_image().get_data()
+				var remote:=guest_board.viewport.get_texture().get_image().get_data()
+				if rendered.is_empty() or rendered==blank or rendered!=remote:
+					fail("Host and guest rendered pixels differ after compact board projection.");return false
+	host.school.activity=old_activity;host.classes.classes=old_classes
+	host_board.queue_free();guest_board.queue_free()
+	if saved_bytes<=4000:fail("The representative compact board snapshots did not reduce payload size.");return false
+	print("COMPACT_BOARD_PEERS PASS documents=6 saved_serialized_bytes=",saved_bytes," rendered_pixels=",DisplayServer.get_name()!="headless")
+	return true
 
 func verify_joined_stroke(guest: GameFixture,stage: Dictionary,host_stroke: Dictionary) -> bool:
 	if stage.get("focus_slide","")!="Current is charge flowing per second.":return false

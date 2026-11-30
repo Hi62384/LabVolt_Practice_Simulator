@@ -1,0 +1,54 @@
+{
+  "allotted_seconds": 598.260869565217,
+  "closed": true,
+  "display": "headless native physics/navigation",
+  "elapsed_seconds": 13.563,
+  "human_declined": true,
+  "largest_step_m": 0.196679949760437,
+  "npc": [
+    {
+      "action": "returning to seat",
+      "checkpoints": 0,
+      "completed": false,
+      "declined": false,
+      "distance_walked_m": 18.3116248773877,
+      "identity": "campus_student_10",
+      "navigation": {
+
+      },
+      "position": "(32.0, 4.980128, 6.0)",
+      "seat": "(32.0, 4.980128, 6.0)",
+      "seat_distance_m": 0.0,
+      "seated": true,
+      "walk": {
+
+      }
+    },
+    {
+      "action": "returning to seat",
+      "checkpoints": 0,
+      "completed": false,
+      "declined": false,
+      "distance_walked_m": 3.49903088144492,
+      "identity": "campus_student_20",
+      "navigation": {
+
+      },
+      "position": "(20.0, 4.980128, 2.0)",
+      "seat": "(20.0, 4.980128, 2.0)",
+      "seat_distance_m": 0.0,
+      "seated": true,
+      "walk": {
+
+      }
+    }
+  ],
+  "pending_return_jobs": {
+
+  },
+  "provider": "none; local population setup",
+  "return_only": true,
+  "scene": "Main.tscn",
+  "timing": "real wall clock",
+  "transient_obstruction_injected": true
+}

@@ -130,5 +130,18 @@ func run() -> void:
 		var distinct: Dictionary={}
 		for option in demonstration.public_question.options:distinct[option]=true
 		assert(distinct.size()==4 and int(demonstration.public_question.options[demonstration.correct_option])==demonstration.result_value)
+	var panel=preload("res://scripts/campus/academics/classroom_events/practice_panel.gd").new()
+	root.add_child(panel)
+	assert(panel.build({"prompt":"Explain your reasoning.","options":[],"discussion":true},"ETY155"))
+	panel.entry.text="My unfinished explanation stays here."
+	panel.update_state({"mode":"discussion","discussion":true,"can_submit":true,"can_decline":true,"seconds_left":25.,"paused":true})
+	panel._process(10.)
+	assert(panel.seconds_left==25. and panel.submit_button.disabled and panel.decline_button.disabled)
+	assert(panel.entry.text=="My unfinished explanation stays here.")
+	panel.action_status("submit","paused");assert(panel.submit_button.disabled)
+	panel.update_state({"mode":"discussion","discussion":true,"can_submit":true,"can_decline":true,"seconds_left":25.,"paused":false})
+	panel._process(2.)
+	assert(panel.seconds_left==23. and not panel.submit_button.disabled)
+	panel.queue_free()
 	print("TEACHING_PRESENTATION_OVERHAUL LOCAL_FIXTURE PASS objects=2 profiles=%d registered_events=%d snapshot_bytes=%d"%[Profiles.TEACHERS.size(),Registry.ids().size(),var_to_bytes(note).size()])
 	board.queue_free();await process_frame;quit(0)

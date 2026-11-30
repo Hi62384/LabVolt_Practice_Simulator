@@ -514,11 +514,24 @@ func _student_discipline_line(room: String,activity: Dictionary,member: Dictiona
 	var line:=str(response.get("line",""))
 	if not line.is_empty():game.faculty.present_class_reaction(room,str(teacher.id),line,3)
 
+func return_to_seat(room: String,member: Dictionary) -> bool:
+	if not multiplayer.is_server() or member.get("removed_from_class",false) or member.get("leaving_class",false) or member.has("seat_relocation"):return false
+	var destination: Vector3=member.get("seat",Vector3.INF)
+	if not destination.is_finite() or not member.get("has_seat",false):return false
+	var ignored:=_own_chair_bodies(member)
+	var clear: Callable=seating.npc_space_clear.bind(str(member.profile.id)) if is_instance_valid(seating) else Callable()
+	var path:=Route.plan(game,room,member.position,destination,0.,clear,ignored)
+	if path.is_empty() or path.back().distance_to(destination)>.9 or not Route.clear_step(game,path.back(),destination,clear,ignored):return false
+	if not path.back().is_equal_approx(destination):path.append(destination)
+	member.walk={"room":room,"path":path,"visited":[member.position],"index":0,"returning":true,"purpose":"return_to_seat","ignore_own_seat":true}
+	member.seated=false;member.standing=false;member.walking=true;member.action="returning to seat"
+	return true
+
 func _step_walk(activity: Dictionary,member: Dictionary,now: float,delta: float) -> bool:
 	var walk: Dictionary=member.walk
 	var path: Array=walk.path
 	var position: Vector3=member.position
-	if activity.phase=="assignment" and str(walk.get("purpose",""))!="move":
+	if activity.phase=="assignment" and str(walk.get("purpose","")) not in ["move","return_to_seat"]:
 		member.erase("walk")
 		member.walking=false
 		member.leaving_class=false
@@ -544,6 +557,7 @@ func _step_walk(activity: Dictionary,member: Dictionary,now: float,delta: float)
 		if bool(walk.returning):
 			member.erase("walk")
 			member.seated=bool(member.get("has_seat",false)) and not member.standing and position.distance_to(member.seat)<.15
+			if member.seated and str(walk.get("purpose",""))=="return_to_seat":member.action="listening"
 			return false
 		if not walk.has("wait_until"):walk.wait_until=now+2.
 		if now<float(walk.wait_until):return true

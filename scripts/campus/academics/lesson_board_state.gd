@@ -13,6 +13,10 @@ const SLIDE_TEMPLATES:=["concept_intro","diagram_explanation","comparison","form
 static func project_note(note: Dictionary,host_now: float) -> Dictionary:
 	if note.is_empty() or not is_finite(host_now):return {}
 	var result:=note.duplicate(true)
+	# Modern documents render and track the marker from objects[].paths. Keep
+	# legacy aliases on the host, but do not send those same paths twice.
+	if int(result.get("object_version",0))==1:
+		result.erase("trace");result.erase("extra_traces")
 	result.clock_at=host_now;result.erase("_received_at")
 	return result
 

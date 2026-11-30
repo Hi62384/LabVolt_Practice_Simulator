@@ -1,0 +1,18 @@
+{
+  "repository_unchanged": true,
+  "command_exit_code": 0,
+  "timed_out": false,
+  "unexpected_engine_errors": 0,
+  "expected_windows_only_cef_messages": 3,
+  "duration_seconds": 6.007,
+  "tracked_files_checked": 7120,
+  "modified_tracked_paths": [],
+  "new_untracked_paths": [],
+  "new_tracked_paths": [],
+  "isolated_save_files": [
+    "Godot/app_userdata/LabVolt Cooperative Lab/lecture_content/curricula_v3/ea5cc0e076f39bad09eee777b251c00a19009c6a01e536b592c07d78f2bb6a94.json",
+    "Godot/app_userdata/LabVolt Cooperative Lab/logs/godot.log"
+  ],
+  "scope": "Content hashes of tracked files and newly untracked files; ignored engine build/import caches are outside the runtime-data assertion.",
+  "hardware_or_provider_verified": false
+}
