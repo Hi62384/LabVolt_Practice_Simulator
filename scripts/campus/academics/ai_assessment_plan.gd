@@ -82,6 +82,11 @@ static func diagram_questions(project: Dictionary,presentation: Dictionary) -> D
 	if diagram.get("kind","")!="netlist" or parts.size()<2 or parts.size()>5:return {}
 	for part in parts:
 		if not part is Dictionary:return {}
+	var labels: Array[String]=[]
+	for part: Dictionary in parts:
+		var id:=str(part.get("id",""))
+		if id.is_empty() or id in labels:return {}
+		labels.append(id)
 	var sources:=parts.filter(func(part: Dictionary):return part.get("kind","")=="V")
 	if sources.size()!=1:return {}
 	var source: Dictionary=sources[0]
