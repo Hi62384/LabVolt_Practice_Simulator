@@ -379,7 +379,7 @@ func apply_discipline(room: String,activity: Dictionary,id: String,decision: Dic
 	if action in ["ignore","look","remark","warning"]:
 		if action!="ignore":
 			member.look_at=game.faculty._teacher_position(room)
-			member.action="listening"
+			if action!="look":member.action="listening"
 			member.next=maxf(float(member.next),now+4.)
 		return true
 	if action in ["put_away","confiscate"]:
@@ -486,16 +486,17 @@ func _observe_student_behavior(room: String,activity: Dictionary,member: Diction
 	var severity:=.35 if kind=="phone_use" else .55 if member.action=="arguing" else .25
 	var records_by_actor: Dictionary=activity.get_or_add("discipline_records",{})
 	var decision:=Discipline.consider(teacher,{"verified":true,"perceived":true,"kind":kind,"phase":activity.phase,
-		"event_id":event_id,"severity":severity},records_by_actor.get(member.profile.id,{}),Time.get_ticks_msec())
+		"event_id":event_id,"severity":severity,"mood":str(game.faculty.character_mind.context(teacher,Time.get_ticks_msec()).get("emotion","steady"))},records_by_actor.get(member.profile.id,{}),Time.get_ticks_msec())
 	if decision.is_empty():return
 	records_by_actor[member.profile.id]=decision.record
 	var phase_label:="assessment" if activity.phase=="assignment" else "lesson"
 	var description:="%s was visibly using a phone during the %s."%[member.profile.name,phase_label] if kind=="phone_use" else "%s interrupted the %s by speaking to another student."%[member.profile.name,phase_label]
 	var bond: Dictionary=game.faculty.brain.relationship(teacher_id,str(member.profile.id))
-	var turn: Dictionary=game.faculty.character_mind.observe(teacher,bond,description,Time.get_ticks_msec(),str(member.profile.id),"disruption",event_id,
-		{"phase":str(activity.phase),"summary":description,"strength":severity})
+	var turn: Dictionary=game.faculty.character_mind.observe(teacher,bond,description,Time.get_ticks_msec(),str(member.profile.id),"chat" if decision.action in ["ignore","look"] else "disruption",event_id,
+		{"phase":str(activity.phase),"summary":description,"strength":0.0 if decision.action in ["ignore","look"] else severity})
 	game.faculty.brain.remember_event(teacher,str(member.profile.id),turn,description,"",int(Time.get_unix_time_from_system()),event_id)
 	var applied:=apply_discipline(room,activity,str(member.profile.id),decision,now)
+	Discipline.acknowledge(records_by_actor[member.profile.id],decision,applied and decision.action not in ["move","remove"],Time.get_ticks_msec())
 	member.last_discipline={"action":decision.action,"reason":decision.reason,"executed":applied and decision.action not in ["move","remove"],"pending":applied and decision.action in ["move","remove"]}
 	if decision.action in ["ignore","look"] or activity.get("discipline_pending",false):return
 	if game.host_openai.busy or not game.faculty.ai_busy.is_empty():return

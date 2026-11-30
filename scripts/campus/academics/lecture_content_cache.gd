@@ -1,7 +1,7 @@
 extends RefCounted
 ## Reusable validated content, never an action sequence or a character's memory.
-const VERSION:=4
-const ROOT:="user://lecture_content/explanations_v4"
+const VERSION:=5
+const ROOT:="user://lecture_content/explanations_v5"
 const MAX_FILES:=128
 const MAX_VARIANTS:=4
 const MAX_BYTES:=60000
@@ -11,7 +11,7 @@ static func key_for(teacher: String,board: Dictionary,action: Dictionary,mood: S
 	var fact: Variant=action.get("fact","")
 	return JSON.stringify([VERSION,teacher,board.get("course_id",""),board.get("difficulty",0),
 		board.get("source_fingerprint",""),board.get("learning_objective",board.get("title","")),
-		action.get("type",""),fact,action.get("teaching_lens",""),mood]).sha256_text()
+		action.get("type",""),fact,action.get("teaching_lens",""),mood,action.get("teaching_effort",.5),action.get("teaching_competence",.5),action.get("subject_knowledge",.5),action.get("delivery_mode","explained")]).sha256_text()
 
 static func variants(key: String) -> Array:
 	if not _valid_key(key):return []

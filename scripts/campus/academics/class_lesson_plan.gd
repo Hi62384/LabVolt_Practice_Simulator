@@ -205,6 +205,9 @@ static func completed_presentation(presentation: Dictionary, state: Dictionary) 
 		stages.append(copy)
 	result.stages=stages
 	result.taught_fact_ids=taught.keys()
+	result.explained_fact_ids=taught.keys().filter(func(id):return taught[id].get("delivery_mode","explained")=="explained")
+	result.independent_fact_ids=taught.keys().filter(func(id):return taught[id].get("delivery_mode","")=="independent_material")
+	result.read_aloud_fact_ids=taught.keys().filter(func(id):return taught[id].get("delivery_mode","")=="read_aloud")
 	result.coverage_complete=not presentation.get("curriculum_source",{}).get("facts",[]).is_empty() and presentation.curriculum_source.facts.all(func(fact):return taught.has(str(fact.id)))
 	result.erase("_trusted_presentation")
 	result.erase("practice");result.erase("worked_examples")
@@ -388,6 +391,28 @@ static func _select_board_erase(objects: Array[Dictionary],removable: Array[Dict
 		if not protected_overlap:return {"region":region,"erase_mode":"region"}
 	return {"object_ids":[str(target.id)],"erase_mode":"object"}
 
+static func local_delivery(action: Dictionary) -> String:
+	var fact: Variant=action.get("fact","")
+	var trusted:=str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
+	if trusted.is_empty():return ""
+	var method:=str(action.get("type",""))
+	var teacher:=str(action.get("teacher_id",""))
+	var lead:=""
+	match method:
+		"read_notes":lead="The notes say: "
+		"consult_notes":lead="Let me check the notes. "
+		"independent_reading":lead="Read through this on your own. "
+		"independent_example":lead="Work through this example yourself. "
+	if teacher=="mr_bro":
+		match method:
+			"read_notes":lead="Alright, here's what the notes say. "
+			"consult_notes":lead="Not really my thing, man. The notes say: "
+			"independent_reading","independent_example":lead="Yeah, go through this yourselves for a bit. "
+			_:lead="Alright, here's the point. "
+	elif teacher=="stanley" and method in ["read_notes","independent_reading","independent_example"]:lead="Just go through the following. "
+	elif teacher=="chad" and float(action.get("teaching_effort",.5))<.3:lead="Here's what you need. "
+	return lead+trusted
+
 static func grounded_delivery(board: Dictionary, action: Dictionary, line: String) -> Dictionary:
 	var fact: Variant=action.get("fact","")
 	var trusted:=str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
@@ -423,10 +448,11 @@ static func grounded_delivery(board: Dictionary, action: Dictionary, line: Strin
 	for found in numbers.search_all(result.text):
 		if not trusted_numbers.has(found.get_string().to_float()):
 			result.text=trusted;result.fallback=true;break
-	if result.text.is_empty():result.text=trusted;result.fallback=true
+	if result.text.is_empty():result.text=local_delivery(action);result.fallback=true
 	# A paraphrase cannot prove that every technical qualification was delivered.
 	# Preserve the creative explanation, then actually speak the authoritative
 	# statement. Coverage depends on its playback, never on a model's claim.
+	if result.fallback:result.text=local_delivery(action)
 	if trusted not in result.text:result.text+=" "+trusted
 	result.validated=true
 	if action.has("expected_fact_id"):result.fact_ids=[str(action.expected_fact_id)]
@@ -608,7 +634,9 @@ static func complete_action(state: Dictionary, segment: int, action: Dictionary)
 	state.lecture_covered_facts=int(action.offset)+1
 	if action.get("curriculum_fact",false) and not action.get("supplementary",false):
 		var taught: Dictionary=state.get_or_add("lecture_taught_facts",{})
-		taught[str(action.expected_fact_id)]={"segment":segment,"serial":state.lecture_action_serial}
+		var mode:=str(action.get("delivery_mode","explained"))
+		if mode=="independent_material" and str(action.get("delivery_method",""))!="static_slide":mode="read_aloud"
+		taught[str(action.expected_fact_id)]={"segment":segment,"serial":state.lecture_action_serial,"delivery_mode":mode}
 	if int(state.lecture_covered_facts)>=int(action.count):state.lecture_completed_segment=segment
 
 ## Commit coverage only for the current cue after its presentation finishes.
