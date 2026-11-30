@@ -1005,8 +1005,9 @@ func _build_sign(room: String) -> void:
 	marker.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	body.add_child(marker)
 	var board := TeachingBoard.new()
-	board.position=center+Vector3(0,2.18,-5.72)
 	add_child(board)
+	const Layout=preload("res://scripts/campus/academics/classroom_layout.gd")
+	board.mount_on_whiteboard(Layout.whiteboard_position(info),Vector3.BACK,Layout.CLASSROOM_BOARD_SIZE)
 	board.set_room_active(false)
 	signs[room]={"body":body,"marker":marker,"board":board,"desk":desk,"lesson_key":""}
 

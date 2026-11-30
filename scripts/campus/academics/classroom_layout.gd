@@ -1,5 +1,11 @@
 extends RefCounted
 ## Furniture anchors derive from the single registry room, never duplicate room IDs.
+const CLASSROOM_BOARD_SIZE:=Vector2(5.7,2.55)
+
+static func whiteboard_position(room: Dictionary) -> Vector3:
+	var center:=point(room.get("center",room.get("anchor",Vector3.ZERO)))
+	var size:=point(room.get("size",[20.,4.,12.]))
+	return center+Vector3(0,2.18,-size.z*.5+.30)
 static func point(value: Variant) -> Vector3:
 	if value is Vector3:return value
 	if value is Array and value.size()>=3:return Vector3(float(value[0]),float(value[1]),float(value[2]))

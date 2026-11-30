@@ -16,6 +16,7 @@ const BOARD_SIZE := Vector2(5.55,2.43)
 const TRACE_ORIGIN := Vector2(800,565)
 var viewport: SubViewport
 var surface: MeshInstance3D
+var writing_size:=BOARD_SIZE
 var projector_viewport: SubViewport
 var projector_surface: MeshInstance3D
 var projector_root: Node3D
@@ -107,7 +108,7 @@ func _ready() -> void:
 	viewport.add_child(drawn_note)
 	surface = MeshInstance3D.new()
 	var quad := QuadMesh.new()
-	quad.size = BOARD_SIZE
+	quad.size = writing_size
 	surface.mesh = quad
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -195,8 +196,8 @@ func show_content(course: String, phase: String, heading: String, stage: Diction
 			return
 	var key:=JSON.stringify([course,phase,heading,stage,status])
 	if key==signature:return
-	signature=key
 	_clear_projection()
+	signature=key
 	_label(_limited(course,36)+"  ·  "+_limited(heading,90),50 if event_mode else 52,column,Color("8dddeb"))
 	if event_mode:_label(_limited(status,180),36,column,Color("b9cbd5"))
 	if phase=="lesson":_lesson(stage)
@@ -218,6 +219,7 @@ func _clear_projection() -> void:
 	slide_nodes.clear()
 	animation_canvas=null;illustration=null;lesson_row=null;lesson_words=null
 	projection_kind=""
+	signature=""
 
 func show_board_note(note: Dictionary) -> void:
 	if not active:return
@@ -272,22 +274,40 @@ static func trace_endpoint(points: PackedVector2Array,ratio: float) -> Vector2:
 	var previous:=floori(index)
 	return points[previous].lerp(points[mini(previous+1,points.size()-1)],index-previous)
 
+## Compatible ink layer on the actual interactive classroom paper surface.
+## Old saved boards retain their dimensions and normalized player strokes.
+func mount_on_whiteboard(center: Vector3,normal: Vector3,size: Vector2) -> void:
+	if not center.is_finite() or not normal.is_finite() or normal.length_squared()<.5 or size.x<=.15 or size.y<=.15:return
+	var direction:=normal.normalized()
+	var factor:=minf(1.,minf((size.x-.12)/BOARD_SIZE.x,(size.y-.12)/BOARD_SIZE.y))
+	var fitted:=BOARD_SIZE*factor
+	if writing_size!=fitted:
+		writing_size=fitted
+		if is_instance_valid(surface):
+			(surface.mesh as QuadMesh).size=writing_size
+	var placement:=Transform3D(Basis.looking_at(-direction,Vector3.UP),center+direction*.006)
+	if global_transform!=placement:global_transform=placement
+
+func physical_trace_local_position(offset: Vector2) -> Vector3:
+	var uv:=(TRACE_ORIGIN+offset)/Vector2(W,H)-Vector2(.5,.5)
+	return Vector3(uv.x*writing_size.x,-uv.y*writing_size.y,0.)
+
 static func trace_local_position(offset: Vector2) -> Vector3:
 	var uv:=(TRACE_ORIGIN+offset)/Vector2(W,H)-Vector2(.5,.5)
 	return Vector3(uv.x*BOARD_SIZE.x,-uv.y*BOARD_SIZE.y,0.)
 
 func stroke_target() -> Vector3:
 	if not active:return Vector3.INF
-	if document_travel_point.is_finite():return to_global(trace_local_position(document_travel_point-TRACE_ORIGIN)+Vector3(0,0,.035))
-	if is_instance_valid(document_target):return to_global(trace_local_position(document_target.marker_pixel()-TRACE_ORIGIN)+Vector3(0,0,.035 if document_target.pen_lifted else 0.))
+	if document_travel_point.is_finite():return to_global(physical_trace_local_position(document_travel_point-TRACE_ORIGIN)+Vector3(0,0,.035))
+	if is_instance_valid(document_target):return to_global(physical_trace_local_position(document_target.marker_pixel()-TRACE_ORIGIN)+Vector3(0,0,.035 if document_target.pen_lifted else 0.))
 	if equation_clip.visible:
 		var edge:=equation_clip.position+Vector2(equation_clip.size.x,equation_clip.size.y*.5)*equation_clip.scale
-		return to_global(trace_local_position(edge-TRACE_ORIGIN))
+		return to_global(physical_trace_local_position(edge-TRACE_ORIGIN))
 	for index in range(extra_traces.size()-1,-1,-1):
 		var line:=extra_lines[index]
-		if line.get_point_count()>0:return to_global(trace_local_position(line.get_point_position(line.get_point_count()-1)))
+		if line.get_point_count()>0:return to_global(physical_trace_local_position(line.get_point_position(line.get_point_count()-1)))
 	if drawn_note.get_point_count()==0:return Vector3.INF
-	return to_global(trace_local_position(drawn_note.get_point_position(drawn_note.get_point_count()-1)))
+	return to_global(physical_trace_local_position(drawn_note.get_point_position(drawn_note.get_point_count()-1)))
 
 func initial_stroke_target(note: Dictionary) -> Vector3:
 	var id:=str(note.get("active_id",""))
@@ -298,7 +318,7 @@ func initial_stroke_target(note: Dictionary) -> Vector3:
 		if str(item.get("id",""))!=id:continue
 		var ink:=BoardInk.new();ink.configure(item);ink.set_reveal(1. if erased else 0.)
 		var pixel:=ink.marker_pixel();ink.free()
-		return to_global(trace_local_position(pixel-TRACE_ORIGIN))
+		return to_global(physical_trace_local_position(pixel-TRACE_ORIGIN))
 	return Vector3.INF
 
 func stroke_gesture() -> String:
@@ -626,6 +646,7 @@ func _tick_slide_reveal(_ratio: float) -> void:
 
 func show_animation(key: String,state: Dictionary) -> void:
 	if not active or event_mode:return
+	if not slide_key.is_empty():return
 	if state.is_empty():
 		animation_active=false
 		if is_instance_valid(animation_canvas):animation_canvas.hide()

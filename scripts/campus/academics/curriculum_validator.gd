@@ -113,7 +113,8 @@ static func validate(response: String, source: Dictionary) -> Dictionary:
 		var title: Variant=segment.get("title")
 		var objective: Variant=segment.get("learning_objective")
 		if not _label(title,4,110) or not _label(objective,12,360):return _failure("Topic title or learning objective is missing or too long.")
-		if titles.has(title.to_lower()):return _failure("Topics duplicate the same title.")
+		# Titles are presentation labels, not knowledge identities. Distinct
+		# validated facts may have the same truncated source-owned title.
 		titles[title.to_lower()]=true
 		var references: Variant=segment.get("fact_ids")
 		if not _string_set(references,1,MAX_FACTS_PER_SEGMENT):return _failure("A topic needs distinct trusted fact ids within the topic-size limit.")

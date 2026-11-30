@@ -589,11 +589,12 @@ func _ensure_classroom_whiteboards() -> bool:
 		if papers.values().any(func(item):return item.get("classroom_board","")==room_id):continue
 		var room: Dictionary=room_bridge.registry.get_room(room_id)
 		if room.is_empty():continue
-		var position: Vector3=room_bridge.point(room.center)+Vector3(0,2.28,-float(room.size[2])*.5+.30)
+		const Layout=preload("res://scripts/campus/academics/classroom_layout.gd")
+		var position:=Layout.whiteboard_position(room)
 		papers[next_id]={
 			"id":next_id,"owner":0,"owner_name":"","classroom_board":room_id,
 			"project":{"title":"Classroom whiteboard","questions":[],"guide_pages":[]},
-			"supply_id":"whiteboard","board_size":Vector2(5.4,1.62),"wall_normal":Vector3.BACK,
+			"supply_id":"whiteboard","board_size":Layout.CLASSROOM_BOARD_SIZE,"wall_normal":Vector3.BACK,
 			"held":false,"position":position,"lesson":false,"class_round":0,"page":0,
 			"answers":{},"strokes":{},"mark":{},"revision":0
 		}

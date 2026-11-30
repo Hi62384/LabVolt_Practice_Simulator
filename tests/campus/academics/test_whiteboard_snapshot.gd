@@ -51,6 +51,12 @@ func verify_note_reveal() -> bool:
 	if not target.is_equal_approx(expected) or not verify_board_tool(target):
 		board.queue_free()
 		return false
+	# An existing smaller saved physical board uses its actual world geometry.
+	board.mount_on_whiteboard(Vector3(2.,3.,4.),Vector3.BACK,Vector2(5.4,1.62))
+	var fitted:=board.writing_size
+	var physical_expected:=Vector3(2.+drawn[1].x*fitted.x/1600.,3.-215.*fitted.y/700.,4.006)
+	if fitted.x>5.4 or fitted.y>1.62 or not board.stroke_target().is_equal_approx(physical_expected):
+		board.queue_free();return false
 	var ink_signature:=board.note_signature
 	board.show_presentation_slide({"id":"projection-regression","title":"Temporary slide","pages":["A circuit example"],"duration":5.,"finish_at":Time.get_unix_time_from_system()+5.})
 	if not board.projector_root.visible or board.note_signature!=ink_signature or board.drawn_note.points.is_empty():
