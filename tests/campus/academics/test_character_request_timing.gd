@@ -22,6 +22,8 @@ class Provider extends Node:
 class SchoolState extends Node:
 	var local_identity := "timing_host"
 	var identities := {1:"timing_host"}
+	var phase := "freeplay"
+	var activity: Dictionary = {}
 	func formal_active() -> bool:return false
 
 class SessionState extends Node:

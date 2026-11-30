@@ -86,9 +86,10 @@ func run() -> void:
 	check("An authored current conversation reply." in str(faculty.conversation_text.text),"The actual inspector receives spoken text before the held metadata finishes")
 	check(faculty.conversation_text.visible_characters!=0,"A streamed reply reveals spoken words instead of an empty verification placeholder")
 	var first_request:=str(faculty.manual_latest_request)
+	var first_context: Dictionary=faculty.manual_requests[first_request].context.duplicate(true)
 	check(not faculty._manual_question_request(1,first_nonce,1,first_request,"Duplicate typed message."),"A repeated typed request ID is rejected before generation")
 	faculty.close_conversation()
-	check(not faculty.conversation.visible and faculty.manual_detached and faculty.manual_conversation_nonce==first_nonce and faculty._voice_context_valid(1,{"mode":"manual","token":first_nonce,"request_id":first_request,"turn":1,"identity":identity,"room":"ac_lab","class_id":visit.id,"student":"","actor":visit.teacher}),"Hiding the inspector preserves its already submitted turn")
+	check(not faculty.conversation.visible and faculty.manual_detached and faculty.manual_conversation_nonce==first_nonce and faculty._voice_context_valid(1,first_context),"Hiding the inspector preserves its already submitted turn")
 	fixture.released.emit();await settle(faculty)
 	var detached_serial:=int(faculty.speech_serial.get("ac_lab",0))
 	check(detached_serial>0 and not faculty.speech_player.was_cancelled("ac_lab",detached_serial),"Detached reply reaches the ordinary world speech path")
@@ -96,9 +97,13 @@ func run() -> void:
 	faculty.open_conversation("ac_lab")
 	check(faculty.manual_conversation_nonce==first_nonce and "authored current conversation reply" in str(faculty.conversation_text.text),"Reopening a detached teacher preserves its delivered reply and original session")
 	faculty.close_conversation(true);faculty.open_conversation("ac_lab")
+	check(faculty.manual_conversation_nonce==first_nonce and faculty._voice_context_valid(1,first_context),"Goodbye hides the interaction without cancelling an accepted turn")
+	# The accepted request owns its eventual reply independently of the open
+	# inspector. Retiring a selection blocks new uploads for that old nonce.
+	faculty._close_manual_session();faculty.open_conversation("ac_lab")
 	var second_nonce:=str(faculty.manual_conversation_nonce)
 	var fresh_prompt:=str(faculty.conversation_text.text)
-	check(first_nonce!=second_nonce and not faculty._begin_manual_session(1,"ac_lab",visit.id,"",visit.teacher,first_nonce),"Explicit Goodbye retires the previous nonce and rejects a late begin")
+	check(first_nonce!=second_nonce and not faculty._begin_manual_session(1,"ac_lab",visit.id,"",visit.teacher,first_nonce),"Retiring the previous selection rejects a late begin with its old nonce")
 	check(str(faculty.conversation_text.text)==fresh_prompt,"Reopened inspector starts with its own text state")
 
 	var pcm:=PackedByteArray();pcm.resize(6400)
@@ -113,10 +118,18 @@ func run() -> void:
 	faculty.close_conversation();faculty.open_conversation("ac_lab")
 	check(bool(fixture.transcription_metadata._valid.call()),"Hiding and reopening the same teacher retains an in-flight transcription")
 	faculty.close_conversation(true);faculty.open_conversation("ac_lab")
-	check(not bool(fixture.transcription_metadata._valid.call()),"Explicit Goodbye invalidates an in-flight transcription guard immediately")
+	check(bool(fixture.transcription_metadata._valid.call()),"Goodbye does not discard an already submitted microphone question")
+	# Changing the authenticated identity really invalidates the captured turn;
+	# merely closing the interface deliberately does not, since baseline 21c2419.
+	game.school.identities[1]=identity+"_replacement"
+	check(not bool(fixture.transcription_metadata._valid.call()),"Replacing the authenticated identity invalidates an in-flight transcription immediately")
+	faculty._prune_conversation_contexts()
+	game.school.identities[1]=identity
+	check(not bool(fixture.transcription_metadata._valid.call()),"A pruned transcription cannot revive when the prior identity returns")
 	var before_models:=fixture.model_calls
 	fixture.released.emit();await settle(faculty)
 	check(fixture.model_calls==before_models,"A late successful transcript is discarded before model generation")
+	faculty.open_conversation("ac_lab")
 
 	submit(faculty,"A question before switching characters.")
 	check(fixture.model_held,"The switching race starts from an actual held model request")
@@ -139,10 +152,11 @@ func run() -> void:
 	var anchor:=Node3D.new();game.add_child(anchor)
 	faculty.speech_player.accept("independent-peer","Other speaker",1,"An unrelated pending utterance.",3,anchor,null,1.,{"expect_audio":true})
 	faculty.close_conversation(true)
-	check(faculty.speech_player.was_cancelled("dc_lab",spoken_serial) and faculty.speech_player.has_utterance("independent-peer",1),"Explicit Goodbye cancels the exact reply while preserving another utterance")
+	check(not faculty.speech_player.was_cancelled("dc_lab",spoken_serial) and faculty.speech_player.has_utterance("independent-peer",1),"Goodbye preserves accepted world speech and another peer's independent utterance")
+	faculty._close_manual_session()
 	faculty.open_conversation("dc_lab")
-	faculty._manual_speech_started(switched_nonce,1,"late-envelope",41)
-	check(faculty.speech_player.was_cancelled("late-envelope",41),"A stale in-transit speech registration is tombstoned before its envelope arrives")
+	faculty._manual_speech_started(switched_nonce,98,"late-envelope",41)
+	check(faculty.speech_player.was_cancelled("late-envelope",41),"Speech for an unsubmitted turn is tombstoned before its envelope arrives")
 	var fresh_text:=str(faculty.conversation_text.text)
 	faculty._manual_dialogue_reply("dc_lab",dc_visit.teacher,"Stale UI text",switched_nonce,current_request)
 	check(str(faculty.conversation_text.text)==fresh_text,"A delayed reliable status cannot update the next same-NPC session")
@@ -156,12 +170,21 @@ func run() -> void:
 	var guest_nonce:="22222222222222222222222222222222"
 	check(faculty._begin_manual_session(2,"dc_lab",dc_visit.id,"",dc_visit.teacher,guest_nonce),"A second roster identity opens an independent manual conversation")
 	check(faculty._manual_question_request(1,host_nonce,1,host_nonce+":1","Host queued turn.") and faculty._manual_question_request(2,guest_nonce,1,guest_nonce+":1","Guest queued turn."),"Identical per-peer turn numbers are independent and both enter the real queue")
-	var guest_entry: Dictionary=faculty.questions.filter(func(entry):return int(entry.peer)==2)[0]
+	var guest_entries: Array=faculty.questions.filter(func(entry):return int(entry.peer)==2)
+	check(guest_entries.size()==1,"The admitted guest owns exactly one queued turn")
+	if guest_entries.is_empty():game.queue_free();await process_frame;quit(1);return
+	var guest_entry: Dictionary=guest_entries[0]
 	faculty._end_manual_session(1,host_nonce)
-	check(faculty.questions.size()==1 and int(faculty.questions[0].peer)==2 and faculty._voice_context_valid(2,guest_entry.voice_context),"Closing one peer removes only its queued work and leaves the other context valid")
+	check(faculty.questions.size()==2 and faculty._voice_context_valid(2,guest_entry.voice_context),"Closing one selection preserves both peers' accepted queued turns")
+	game.school.identities[1]=identity+"_replacement"
+	faculty._prune_conversation_contexts()
+	check(faculty.questions.size()==1 and int(faculty.questions[0].peer)==2 and faculty._voice_context_valid(2,guest_entry.voice_context),"Invalidating one peer removes only its queued work and leaves the other context valid")
+	game.school.identities[1]=identity
 	game.school.identities[2]="replacement_profile"
 	check(not faculty._voice_context_valid(2,guest_entry.voice_context),"Replacing a connected peer's profile invalidates its old conversation context")
+	faculty._prune_conversation_contexts()
 	game.school.identities[2]="manual_fixture_guest"
+	check(faculty.questions.is_empty() and not faculty._voice_context_valid(2,guest_entry.voice_context),"Pruned guest work cannot reappear after the old identity returns")
 	faculty._end_manual_session(2,guest_nonce)
 	check(not faculty._manual_question_request(2,guest_nonce,2,guest_nonce+":2",wav),"A late upload after host cancellation is rejected without transcription")
 	for index in range(40):
@@ -191,9 +214,11 @@ func run() -> void:
 	check(fixture.model_held,"Student inspector routes through the same guarded manual request path")
 	var student_nonce:=str(faculty.manual_conversation_nonce)
 	faculty.close_conversation(true);faculty.open_conversation("ac_lab",member.profile.id,activity.id)
+	check(student_nonce==str(faculty.manual_conversation_nonce),"Goodbye also preserves an accepted classmate turn when its inspector reopens")
+	faculty._close_manual_session();faculty.open_conversation("ac_lab",member.profile.id,activity.id)
 	var student_prompt:=str(faculty.conversation_text.text)
 	fixture.released.emit();await settle(faculty)
-	check(student_nonce!=str(faculty.manual_conversation_nonce) and str(faculty.conversation_text.text)==student_prompt,"A late classmate response cannot enter a reopened student inspector")
+	check(student_nonce!=str(faculty.manual_conversation_nonce) and str(faculty.conversation_text.text)==student_prompt,"A late accepted classmate response cannot enter a newly selected student session")
 	faculty.close_conversation()
 	game.host_openai=original
 	print("MANUAL_CONVERSATION_LIFECYCLE %s checks=%d failures=%d source=actual UI and character pipeline, held authored completions, no live API or hardware"%["PASS" if failures.is_empty() else "FAIL",checks,failures.size()])

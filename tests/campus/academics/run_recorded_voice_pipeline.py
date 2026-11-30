@@ -21,7 +21,10 @@ def main() -> int:
     parser.add_argument("--output", required=True, type=Path)
     args=parser.parse_args()
     repo=Path(__file__).resolve().parents[3]
-    spec=importlib.util.spec_from_file_location("voice_acceptance_fixture", repo/"tests/campus/ai/openai_fixture_server.py")
+    fixture_path=repo/"tests/campus/ai/openai_fixture_server.py"
+    # importlib does not add the loaded file's directory for sibling modules.
+    sys.path.insert(0,str(fixture_path.parent))
+    spec=importlib.util.spec_from_file_location("voice_acceptance_fixture",fixture_path)
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     manifest=json.loads((Path(__file__).with_name("voice_fixtures")/"manifest.json").read_text())
 

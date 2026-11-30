@@ -96,6 +96,7 @@ func _validation() -> void:
 	check(safe.board.wires.is_empty(),"Restored discard board is a private copy")
 	projects.current_id=""
 	check(projects.discard_board()==Board.empty(),"Discarding an unnamed circuit restores a blank board")
+	projects.free()
 
 func _routing() -> void:
 	var bp: Dictionary=Copper.migrate(_fixture_pcb())

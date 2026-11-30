@@ -1,0 +1,109 @@
+{
+  "scope": "Test-only explicit real-Piper provider bridge; production voice policy, Faculty speech routes and player are unchanged.",
+  "baseline_commit": "e962e577963d0ca0b0be81b57249a86f71a7149e",
+  "motivating_windows_run": "https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/46393455413",
+  "confirmed_failure": "The source classroom fixture expected Piper WAV playback while leaving the normal OpenAI provider unconfigured. Motion passed; audio was false. The existing exported all-21-voice real-Piper test had passed.",
+  "default_release_fixture": {
+    "provider": "local_real_piper_fixture",
+    "renderer": "Production teacher_speech_synth.gd explicitly configured legacy_offline",
+    "synthetic_audio": false,
+    "network_or_credentials": false,
+    "ready_for_class": false,
+    "gameplay_provider_policy_changed": false,
+    "real_synthesis_after_this_fixture_patch": "Pending Windows release CI; no Piper executable is installed in the Linux workspace."
+  },
+  "local_component": {
+    "marker": "LOCAL_PIPER_PROVIDER PASS",
+    "assertions": 64,
+    "exit_code": 0,
+    "elapsed_seconds": 3.854,
+    "actual_main": false,
+    "controlled_waveform": true,
+    "real_speech": false,
+    "live_api": false,
+    "coverage": [
+      "Default renderer is the production Synth, selected explicitly with no process/profile/audio adapters",
+      "Faculty default configured gate remains closed; explicit fixture opens only speech",
+      "Existing outer scheduler request, waveform validation and cancellation",
+      "Exact spoken words and original character IDs",
+      "Distinct concurrent requests, stale serial/key callbacks, duplicate and queue bounds",
+      "Invalid guards, missing model/engine, bad waveform, timeout and late completion rejection",
+      "Explicit shutdown and tree teardown drain every pending request without late audio"
+    ]
+  },
+  "local_actual_main": {
+    "marker": "LIVE_CLASSROOM_TEACHERS PASS",
+    "exit_code": 0,
+    "elapsed_seconds": 34.271,
+    "controlled_waveform": true,
+    "real_speech": false,
+    "live_api": false,
+    "native_rendering": false,
+    "rooms": [
+      "elm253_lecture",
+      "ety155_lecture",
+      "lecture_north_west",
+      "lecture_north_east",
+      "lecture_north_annex"
+    ],
+    "unchanged_assertions": [
+      "Teacher moves more than 0.25 m",
+      "Teacher stays in the room and on its original floor height",
+      "Actual AudioStreamPlayer3D attached to the teacher plays a WAV larger than 20000 bytes",
+      "Teacher and active speech are removed on class teardown"
+    ],
+    "provider_totals": {
+      "requested": 5,
+      "completed": 5,
+      "failed": 0,
+      "cancelled": 0,
+      "peak_pending": 1,
+      "pending": 0,
+      "network_requests": 0
+    }
+  },
+  "diagnostics": {
+    "unexpected_script_or_runtime_errors": [],
+    "known_linux_cef_only": [
+      "No GDExtension library found for current OS and architecture (linux.x86_64)",
+      "GDExtension dynamic library not found: res://cef_artifacts/gdcef.gdextension",
+      "Error loading extension: res://cef_artifacts/gdcef.gdextension"
+    ],
+    "main_processes_remaining": 0
+  },
+  "raw_evidence": [
+    {
+      "path": "/workspace/scratch/168bb6bfdb9a/verification/local-piper-provider/component.log",
+      "sha256": "d2d5be3bd1f5f2e169a6818844b53d4f7976a50000b7bb00aa48550ca881954a",
+      "bytes": 688
+    },
+    {
+      "path": "/workspace/scratch/168bb6bfdb9a/verification/local-piper-classroom-contract/contract.log",
+      "sha256": "4552e2961956853dd21281c16c17a16b2fe68758eae201db447245ed55cd7e41",
+      "bytes": 1171
+    },
+    {
+      "path": "/workspace/scratch/168bb6bfdb9a/verification/local-piper-classroom-contract/result.json",
+      "sha256": "dc099cd859ce99346cdd234fc542ed619c0fa9bdc18c84176bb06a05de082fb6",
+      "bytes": 259
+    }
+  ],
+  "patch_files": [
+    {
+      "path": "tests/campus/academics/local_piper_provider.gd",
+      "sha256": "ad31a71cca514ea3a4ec317180511ccdcc2a027d79147e261a4e9df86ab9626d"
+    },
+    {
+      "path": "tests/campus/academics/test_local_piper_provider.gd",
+      "sha256": "a512ce645361393d21aa5e1d2e4fb3c8cc4e56520003d06bd5d9c6d028f699b3"
+    },
+    {
+      "path": "tests/campus/academics/test_local_piper_classroom_contract.gd",
+      "sha256": "ce2f5d200a6f8b6b620bab7dd4a1c1a5f4cbf90c038e75237757298917148af7"
+    },
+    {
+      "path": "tests/campus/academics/test_live_classroom_teachers.gd",
+      "sha256": "67147175a322133db64645299a5d872773859652d03f9de1a86abf8285d30405"
+    }
+  ]
+}

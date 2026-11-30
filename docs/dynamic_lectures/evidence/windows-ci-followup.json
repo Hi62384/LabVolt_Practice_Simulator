@@ -1,0 +1,218 @@
+{
+  "scope": "Minimal CI fixture corrections following the first published Windows runs; all production game code and assertion deadlines remain unchanged.",
+  "game_code_base": "e962e577963d0ca0b0be81b57249a86f71a7149e",
+  "game_code_diff": [],
+  "electronics_cleanup": {
+    "test": "tests/electronics/test_audit_fixes_20261122.gd",
+    "scope": "Godot 4.5.1 Mono headless component test, fresh isolated user data, no Main scene",
+    "baseline": "7f2113be9978c8041daefb2bd4f4773446741e06",
+    "head_before_cleanup": "e962e577963d0ca0b0be81b57249a86f71a7149e",
+    "baseline_source_closure": {
+      "existing_files": 168,
+      "changed_files": []
+    },
+    "root_cause": "Unparented Projects.new() Node in _validation() was never freed; it retained projects.gd until shutdown.",
+    "fix": "One projects.free() after the final discard_board assertion; every assertion and all production sources preserved.",
+    "before": {
+      "pass_marker": true,
+      "leak_resource": "res://scripts/electronics/circuit_workspace/projects.gd",
+      "leak_reproduced": true,
+      "exit_code_recorded": false,
+      "log_sha256": "b1847d0743027b0af335689faeaf7e644710eee58c392ef1143ecf0af1dbb68d"
+    },
+    "after": {
+      "exit_code": 0,
+      "elapsed_seconds": 3.588,
+      "pass_marker": true,
+      "unexpected_errors": [],
+      "leak_diagnostics": [],
+      "known_linux_cef_diagnostics": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "log_sha256": "38c8e702ca38104850eda3b9ff084462327933c397aef8eba4e6a8909b53fa9a"
+    },
+    "passed": true
+  },
+  "manual_lifecycle": {
+    "baseline": "7f2113be9978c8041daefb2bd4f4773446741e06",
+    "preexisting_behavior_commit": "21c2419e2b95d54c03b81c447534c8c9a94bee36",
+    "preexisting_behavior_title": "Separate NPC microphone capture from submitted conversation turns",
+    "cause": "The actual-Main fixture still expected UI Close/Goodbye to cancel accepted messages, even though the existing production and ENet fixture deliberately preserve accepted turns. Its manually constructed guard context also omitted input_kind, and later stale-session assumptions short-circuited guest admission before an unsafe empty-array index.",
+    "changes": [
+      "Use the complete accepted context captured by production request admission.",
+      "Assert that Close/Goodbye preserves submitted typed, microphone and classmate turns.",
+      "Retire an actual selection before checking old-nonce/new-UI isolation.",
+      "Use authenticated identity invalidation and production pruning to test real transcription cancellation, reservation release, per-peer queue cleanup and no stale resurrection.",
+      "Reject an unsubmitted speech turn before its late envelope; keep accepted world speech separate.",
+      "Report an absent guest queue entry and exit immediately rather than throwing an indexing error and waiting for timeout."
+    ],
+    "production_edits": false,
+    "deadlines_changed": false,
+    "runner_timeout_seconds": 60,
+    "reservation_timeout_milliseconds": 2500,
+    "scope": "Actual Main and production UI/admission/transcription/character pipelines, headless Godot 4.5.1 Mono, fresh isolated profile, held local provider replies; no live AI, real audio or microphone hardware.",
+    "before": {
+      "exit_code": -9,
+      "seconds": 20.323,
+      "stopped_after_fatal_script_error": true,
+      "errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Hiding the inspector preserves its already submitted turn",
+        "ERROR: Explicit Goodbye retires the previous nonce and rejects a late begin",
+        "ERROR: Manual audio cannot silently replace the explicitly captured selected teacher",
+        "ERROR: Explicit Goodbye invalidates an in-flight transcription guard immediately",
+        "ERROR: Guarded asynchronous work releases its original reservation",
+        "ERROR: A late successful transcript is discarded before model generation",
+        "ERROR: Explicit Goodbye cancels the exact reply while preserving another utterance",
+        "ERROR: A stale in-transit speech registration is tombstoned before its envelope arrives",
+        "ERROR: A delayed reliable status cannot update the next same-NPC session",
+        "ERROR: Identical per-peer turn numbers are independent and both enter the real queue",
+        "SCRIPT ERROR: Invalid access of index '0' on a base object of type: 'Array[Dictionary]'."
+      ]
+    },
+    "after": {
+      "passed": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 18.719,
+      "errors": [],
+      "results": [
+        "MANUAL_CONVERSATION_LIFECYCLE PASS checks=49 failures=0 source=actual UI and character pipeline, held authored completions, no live API or hardware"
+      ]
+    },
+    "unchanged_production_functions": [
+      {
+        "function": "close_conversation",
+        "identical_to_baseline": true,
+        "sha256": "7fbe43178a17ae5b1d14c507c477d7b8be70d176419d30b024afbe3ab21b623a"
+      },
+      {
+        "function": "_close_manual_session",
+        "identical_to_baseline": true,
+        "sha256": "91a696b17fc959f6269167915a2a3dfa4ff24b7aa5b0bbcc36946245948b3ad7"
+      },
+      {
+        "function": "_manual_question_request",
+        "identical_to_baseline": true,
+        "sha256": "1916d2a63e3b55d81cfa922b64e36ee44b00e93375e832b952892bf23db055c6"
+      },
+      {
+        "function": "_manual_context_current",
+        "identical_to_baseline": true,
+        "sha256": "092d08a76ae9ce9406e074cf87fed13b8c3bfaeec19b71421cf274fa62b81a57"
+      },
+      {
+        "function": "_end_manual_session",
+        "identical_to_baseline": true,
+        "sha256": "19018b06529146ac489c72628fa681aab05027a11a925a3341589f545862a4ef"
+      },
+      {
+        "function": "_manual_speech_started",
+        "identical_to_baseline": true,
+        "sha256": "47e55d6c78cc79aa14c398a09f0e65fc681ddb1d6316efe6c4e17ca3090a258f"
+      },
+      {
+        "function": "_voice_context_valid",
+        "identical_to_baseline": true,
+        "sha256": "556eb78b4e3d4d2fca5975322f250097499512d86247320c26caaaa809ec02a6"
+      }
+    ],
+    "after_log_sha256": "d5c9e7c7b0c77191fe4b49f7a68b9a289006c1cf79f8f699d17a4a1d31fe771f"
+  },
+  "request_timing": {
+    "passed": true,
+    "exit_code": 0,
+    "seconds": 4.4,
+    "unexpected_errors": [],
+    "markers": [
+      "CHARACTER_REQUEST_TIMING PASS checks=24 measured={\"microphone\":{\"host_to_text_ms\":131.0,\"input_kind\":\"microphone\",\"queue_wait_ms\":0.0,\"transcription_ms\":124.0},\"speech\":{\"host_to_audio_ready_ms\":131.0,\"host_to_playback_started_ms\":132.0},\"typed_queue_ms\":84} source=authored transcript; real scheduling and playback signal, no live API or audio-device claim"
+    ],
+    "scope": "native Godot component Game/School fixture; no Main, real API or microphone device"
+  },
+  "manual_enet": {
+    "transport": "real localhost ENet, two isolated processes",
+    "live_api": false,
+    "hardware_verified": false,
+    "cases": [
+      {
+        "role": "host",
+        "passed": true,
+        "exit_code": 0,
+        "unexpected_errors": []
+      },
+      {
+        "role": "client",
+        "passed": true,
+        "exit_code": 0,
+        "unexpected_errors": []
+      }
+    ]
+  },
+  "fixture_import": {
+    "before": {
+      "reproduced": true,
+      "error": "No module named 'lecture_curriculum_fixture'",
+      "module": "lecture_curriculum_fixture",
+      "scope": "The original importlib bootstrap, before any Godot or HTTP server launch"
+    },
+    "after": {
+      "passed": true,
+      "scope": "Fresh Python processes execute each actual main bootstrap up to the Handler class from an unrelated working directory; no mocked import or server/Godot launch. Full native voice paths are separate gates.",
+      "results": [
+        {
+          "runner": "run_recorded_voice_pipeline.py",
+          "imported_split_helpers": true,
+          "provider_server_started": false,
+          "godot_started": false
+        },
+        {
+          "runner": "run_natural_voice_gameplay.py",
+          "imported_split_helpers": true,
+          "provider_server_started": false,
+          "godot_started": false
+        }
+      ]
+    }
+  },
+  "recorded_capture_actual_main": {
+    "status": "fixture_pipeline_pass",
+    "exit_code": 0,
+    "elapsed_seconds": 35.037,
+    "request_count": 9,
+    "resources_released": true,
+    "physical_microphone": false,
+    "provider_kind": "loopback_fixture",
+    "provider_requests": false,
+    "audible_output_verified": false,
+    "turns": 3,
+    "checks": {
+      "status": true,
+      "one_transcription_per_turn": true,
+      "one_dialogue_request_per_turn": true,
+      "one_synthesis_request_per_turn": true,
+      "prior_nickname_in_actual_context": true,
+      "resources_released": true,
+      "no_live_provider": true
+    }
+  },
+  "natural_voice_actual_main": {
+    "exit_code": 0,
+    "seconds": 21.027,
+    "pass_marker": true,
+    "scope": "Actual Main, synthetic PCM and local HTTP fixture; no physical microphone/live provider.",
+    "assertions": 24
+  },
+  "piper_bridge_evidence": "local-piper-fixture.json",
+  "windows_rerun_at_publication": "Required after this fixture correction checkpoint; see the final handoff for the resulting run URLs and observed conclusions.",
+  "raw_sha256": {
+    "ci-recorded-voice-fixed/result.json": "ff10c6d85817f9d8278c920a1ff11d5cdefde07bc475ad641fd41c72ebfdf142",
+    "ci-recorded-voice-fixed/engine.log": "75a109480a3866e39dab4a1153d1065cd5e910aa0f3ccb47b6c5db989526a343",
+    "ci-natural-voice-fixed/runner.log": "2c7e1b197804947a3a38ae47fd9a1642db593b162d64c0ca62c3229d2a0638c1",
+    "manual-lifecycle-after-1/provenance.json": "7c2fd0ef4259a7861e22d708162459e940192e488b5c99bfe2c94db203d6b157",
+    "electronics-audit-leak/before-after.json": "9d661483da4aea7e7cde53fb5e5b43b8835c07d6641435e5f0666ca61555c30b"
+  }
+}

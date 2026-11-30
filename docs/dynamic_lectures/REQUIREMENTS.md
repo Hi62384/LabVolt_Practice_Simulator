@@ -4,7 +4,7 @@ Baseline: `7f2113be9978c8041daefb2bd4f4773446741e06` on `windows-launcher`.
 The complete user-supplied specification is preserved in [SPECIFICATION.md](SPECIFICATION.md).
 All 32 sections have been audited against the current implementation and the
 available local acceptance gates pass. Live-provider quality, physical microphone,
-representative GPU and Windows/export checks have the explicit limits below.
+representative GPU and final Windows integration checks have the explicit limits below.
 Implementation details, evidence scope and measurements are recorded in
 [VERIFICATION.md](VERIFICATION.md).
 
@@ -92,9 +92,9 @@ as a run of source changes made afterwards.
 | --- | --- | --- |
 | 1. Overall objective | Shared curriculum/director/coverage, event and authored assessment modules integrated with the actual game. | Both complete native cycles, both complete headless recovery cycles and final focused native checks pass. Offline ordinary lectures also build trusted local dynamic curricula; five-course real-build entry regression passes. |
 | 2. Scope | Preserve existing characters, courses, NPCs, voices, microphones and multiplayer through their established adapters. | Actual Main-scene cycles, targeted integration regressions and final menu routes pass. Real voice and microphone limits remain explicit. |
-| 3. Inspection | Latest target/history, relevant dependencies, `AGENTS.md`, menu handoff and full original specification inspected. | Baseline and final prepublication target are `7f2113be`; no newer target changes found. Final ref update uses an expected-SHA lease. |
+| 3. Inspection | Latest target/history, relevant dependencies, `AGENTS.md`, menu handoff and full original specification inspected. | Original integration baseline is `7f2113be`; implementation `e962e57` is verified on the target. Follow-up publication rechecks the ref and uses an expected-SHA lease. |
 | 4. Lifecycle | Valid curriculum → actual delivery → optional boundary event → prepared papers → timer → grading → completion. | Shared readiness/distribution fixtures, actual-Main MTH grading order, 421 automatic-expiry checks, both native cycles and both complete recovery cycles pass. Final ready-transition status and 1,200-second start pass focused native checks. |
-| 5. Permanent configuration | 21 authored teacher profiles, local future-character derivation, trusted facts/formulas, registries, primitives and templates. | Selection, movement and objective/event scoring are local; explanation rubrics use bounded AI review. Source-project runtime write probe passes; exported application persistence remains separate. |
+| 5. Permanent configuration | 21 authored teacher profiles, local future-character derivation, trusted facts/formulas, registries, primitives and templates. | Selection, movement and objective/event scoring are local; explanation rubrics use bounded AI review. Source-project write probe and actual two-process Windows exported persistence pass; generated content leaves the PCK unchanged. |
 | 6. Curriculum | AI authors topic titles, goals, fact groupings, capabilities and educational order. Immutable requirements prevent omissions, invented facts, stale sources and weakened depth. | All 50 weeks, 1,293 facts, alternate groupings and disconnected-topic rejection pass. Another 173 checks cover all-profile specialties, generated characters, cache identity and the actual bounded request. Real model quality requires credentials. |
 | 7. Segments | Stable knowledge topics with objectives, prerequisites, depth, resources and mandatory/supplementary status. | Forged completion flags cannot bypass missing taught facts; both native routes teach all 27 required facts before assessment. |
 | 8. Minisegment selection | Choose only the next action from remaining facts, mood, context, eligibility, weights and recent history. | 9,600 seeded selections plus coverage/randomness suites; no prefetched action sequence. |
@@ -118,9 +118,9 @@ as a run of source changes made afterwards.
 | 26. Architecture | Shared formal/room curriculum, coverage, presentation, assessment and readiness modules, with trusted registries. | Common adapters, extensions, both native lifecycle paths and both headless failure/recovery cycles pass. Focused final corrections retain both state bindings. |
 | 27. UI | Existing first-person board/projector teaching, contextual controls and readable assessments. | Actual paper views inspected at 1,280×720 and 1,920×1,080; answer viewport and zoom/pan races fixed. Final classroom and ready-assessment captures pass. Final headless and native pointer-input menu checks pass both routes. |
 | 28. Multiplayer | Host authority, safe current-stage snapshots, private keys/rubrics, clock alignment, identity reconnect and stale rejection. | Privacy/clock/reconnect fixtures and both full native ENet classes pass. Complete malformed-generation recovery passes 8,961 formal and 7,566 room guest privacy samples. Compact-board parity separately uses two ENet peers in one process. |
-| 29. Preservation | Existing memory, NPC, voice/microphone, labs, exams, gradebook, retake/replay and freeplay behavior. | Broad regressions pass; retake/replay fixes, native exam/extra-slot exclusions and configured timers verified. Updated actual-Main Freeplay handoff, all room AC lab evidence and real ENet event/paper reconnect pass. Local Piper is absent; fresh Windows playback remains external. |
-| 30. Testing | Automated, actual native, two peers, failures, persistence and performance with honest provider labels. | Available local gates pass; final source has both required menu routes verified. Eight core lecture fixtures are wired into the existing Windows release gate. Live OpenAI, physical microphone, hardware GPU and Windows/export limits are explicit. |
-| 31. Development | Preserve unrelated changes, coherent remote checkpoints, no force push, target-only final integration. | Verified checkpoints through `914b9cd` and `b20c0e8` on `codex/dynamic-lecture-completion-20261129`; final publication uses a verified tree and expected-SHA ref updates. No changes to `main`. |
+| 29. Preservation | Existing memory, NPC, voice/microphone, labs, exams, gradebook, retake/replay and freeplay behavior. | Broad regressions pass; retake/replay fixes, native exam/extra-slot exclusions and configured timers verified. Updated actual-Main Freeplay handoff, all room AC lab evidence and real ENet event/paper reconnect pass. Windows exported Piper synthesis passes for all 21 teachers; the classroom provider fixture is corrected and awaits its real-Piper rerun. |
+| 30. Testing | Automated, actual native, two peers, failures, persistence and performance with honest provider labels. | Available local gates pass; final source has both required menu routes verified. Eight core lecture fixtures are wired into the existing Windows release gate. Windows exported persistence/core suites pass; CI fixture corrections pass locally. Live OpenAI, microphone, hardware GPU and final Windows rerun limits are explicit. |
+| 31. Development | Preserve unrelated changes, coherent remote checkpoints, no force push, target-only final integration. | Verified checkpoints through `e962e57` on `codex/dynamic-lecture-completion-20261129`; final publication uses a verified tree and expected-SHA ref updates. No changes to `main`. |
 | 32. Acceptance/report | No significant disconnected or unverified functionality concealed as complete. | All 32 sections audited; no known unaddressed implementation defect within the overhaul remains. Local fixtures, actual native gameplay, earlier full cycles and final focused runs are distinguished. External quality/platform limits remain open and are not called verified. |
 
 ### Assessment evidence established
@@ -146,14 +146,19 @@ and short audio tones used by repeatable tests are local fixtures. Real model
 quality, natural speech quality, live token usage/latency and physical
 microphone capture remain external checks.
 
-The real local Piper check also remains unverified on Linux: the engine is not
-installed, and the test reports movement without audio. No substitute audio or
-skip was added. The Windows packaging/source lookup is intact and awaits its
-fresh platform run.
+The Linux workspace has no Piper engine. The first Windows release run verifies
+actual exported synthesis for all 21 teacher profiles and actual exported cache
+persistence. Its source-classroom fixture exposed an older assumption that an
+unconfigured normal provider would fall back to Piper. A test-only explicit
+provider bridge now preserves the production scheduler and requires real Piper
+by default; a separately labelled controlled-waveform test verifies local
+integration. The corrected real-Piper classroom and complete CI rerun remain
+for the final handoff. See the Windows integration section of VERIFICATION.md.
 
 Native graphics use Linux Mesa llvmpipe. Captures establish rendering and action
 integration, not representative hardware GPU performance. The runners enumerate
 the repository's three Windows-only CEF diagnostics; other engine/script errors
-fail verification. The Windows launcher/CEF runtime requires a Windows host.
-The connected Windows command tool reports a disconnected tunnel; the
-local-project connector is also unavailable.
+fail verification. Windows source/exported startup passes in GitHub Actions. Interactive CEF
+browsing and Windows GPU performance are not implied by those headless checks.
+The direct Windows command tunnel and local-project connector remain unavailable;
+Windows execution uses the repository's existing CI workflows.

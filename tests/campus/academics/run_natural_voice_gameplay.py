@@ -9,6 +9,7 @@ import importlib.util
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import ThreadingHTTPServer
@@ -20,6 +21,8 @@ def main():
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[3]
     path = repo / "tests/campus/ai/openai_fixture_server.py"
+    # Match normal script import behavior for the fixture's sibling modules.
+    sys.path.insert(0, str(path.parent))
     spec = importlib.util.spec_from_file_location("voice_http_fixture", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

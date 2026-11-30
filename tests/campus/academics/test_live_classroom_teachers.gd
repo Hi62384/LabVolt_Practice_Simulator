@@ -1,6 +1,7 @@
 extends SceneTree
 ## Check real faculty movement and local Piper playback in every lecture room.
 const Route = preload("res://scripts/campus/academics/classroom_teacher_route.gd")
+const LocalPiperProvider = preload("res://tests/campus/academics/local_piper_provider.gd")
 const ROOM_COURSES := {
 	"elm253_lecture":"ELM253", "ety155_lecture":"ETY155",
 	"lecture_north_west":"MTH147", "lecture_north_east":"DGS266",
@@ -26,12 +27,29 @@ func run() -> void:
 	if "board-contact" in args or "equation-contact" in args:
 		exercise = await check_board_contact(game,classes,faculty,"equation-contact" in args)
 	else:
+		# This release test explicitly selects real bundled Piper. Gameplay's
+		# normal OpenAI provider must never auto-enable a legacy fallback. Keep
+		# Faculty's provider request, route guards and actual WAV player intact.
+		var original_client: Node=game.host_openai
+		var local_provider: Node=_provider_for_test()
+		local_provider.tts_model=str(original_client.tts_model)
+		game.add_child(local_provider)
+		game.host_openai=local_provider
+		faculty.speech_synth.configure_provider(local_provider)
 		exercise = await check_rooms(game,classes,faculty)
+		faculty.speech_synth.configure_provider(original_client)
+		game.host_openai=original_client
+		local_provider.shutdown()
+		print("LIVE_CLASSROOM_PIPER_FIXTURE ",JSON.stringify(local_provider.request_diagnostics()))
+		local_provider.queue_free()
 	game.queue_free()
 	await process_frame
 	if exercise:
 		print("LIVE_CLASSROOM_TEACHERS PASS")
 	quit(0 if exercise else 1)
+
+func _provider_for_test() -> Node:
+	return LocalPiperProvider.new()
 
 func check_board_contact(game: Node,classes: Node,faculty: Node,equation: bool) -> bool:
 	var room:="ety155_lecture"

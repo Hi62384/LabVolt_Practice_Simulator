@@ -1,0 +1,152 @@
+{
+  "commit": "e962e577963d0ca0b0be81b57249a86f71a7149e",
+  "scope": "First Windows runs after publication; overall runs failed on the test fixtures documented below. Successful individual gates retain their exact scope.",
+  "runs": {
+    "release": {
+      "id": 46393455413,
+      "url": "https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/46393455413",
+      "conclusion": "failure",
+      "passed": [
+        "source and exported Singleplayer/Host Game routes with actual local relay",
+        "exported C# solver",
+        "exported cache restart and unchanged PCK",
+        "all eight core lecture cases",
+        "real exported Piper synthesis for all 21 teacher profiles",
+        "all room AC lab evidence",
+        "adaptive classroom arrival, office hours and departure"
+      ],
+      "failed": "Unconfigured-provider assumption in test_live_classroom_teachers; HTTP assessment/reconnect and final packaging were not reached."
+    },
+    "npc": {
+      "id": 46393455513,
+      "url": "https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/46393455513",
+      "conclusion": "failure",
+      "startup_cases_passed": 2,
+      "targeted_passed": 13,
+      "targeted_total": 14,
+      "voice_passed": 33,
+      "voice_total": 35,
+      "other_passed": [
+        "local WebSocket/HTTP protocol",
+        "speech audio ENet"
+      ],
+      "failed": [
+        "missing School fixture fields in timing and manual ENet",
+        "stale accepted-turn policy in actual-Main manual lifecycle",
+        "recorded-voice fixture sibling import before Godot launch"
+      ]
+    },
+    "circuits": {
+      "id": 46393455854,
+      "url": "https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/46393455854",
+      "conclusion": "failure",
+      "failed": "Only unchanged electronics audit fixture leaked its unparented Projects Node after all assertions passed.",
+      "other_gates": "All other listed circuit/invention tests, class lifecycle and Windows menu routes passed."
+    }
+  },
+  "exported_restart": {
+    "write": {
+      "checks": 10,
+      "curriculum_facts": 27,
+      "exported": true,
+      "live_ai": false,
+      "phase": "write",
+      "variants": 3
+    },
+    "read": {
+      "checks": 10,
+      "curriculum_facts": 27,
+      "exported": true,
+      "live_ai": false,
+      "phase": "read",
+      "variants": 3
+    }
+  },
+  "core_lecture": {
+    "kind": "deterministic core lecture component regression",
+    "live_api": false,
+    "microphone_hardware": false,
+    "voice_listening": false,
+    "cases": [
+      {
+        "case": "test_dynamic_curriculum",
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 4.922,
+        "warnings": []
+      },
+      {
+        "case": "test_curriculum_teacher_profiles",
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 3.64,
+        "warnings": []
+      },
+      {
+        "case": "test_authored_assessment",
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 18.516,
+        "warnings": []
+      },
+      {
+        "case": "test_assessment_curriculum",
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 3.641,
+        "warnings": []
+      },
+      {
+        "case": "test_dynamic_event_lifecycle",
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 4.453,
+        "warnings": []
+      },
+      {
+        "case": "test_lecture_question_fallback",
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 3.265,
+        "warnings": []
+      },
+      {
+        "case": "test_lecture_snapshot_privacy",
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 2.438,
+        "warnings": []
+      },
+      {
+        "case": "test_equation_board_strokes",
+        "passed": true,
+        "exit_code": 0,
+        "elapsed_seconds": 0.687,
+        "warnings": []
+      }
+    ]
+  },
+  "windows_numerical_caller_ms": {
+    "authored_validate_compile_grade_ms": 94.453,
+    "csharp_authoring_math_caller_ms": 56.542,
+    "csharp_scalar_grading_caller_ms": 13.782,
+    "existing_generate_grade_ms": 16807.522,
+    "existing_math_caller_ms": 110.234,
+    "expressions": 1800,
+    "note": "Both include GDScript dispatch. Paper scope differs: authored six mixed questions vs existing eight structured algebra questions. AI latency is excluded.",
+    "papers": 200,
+    "scalar_comparisons": 39
+  },
+  "artifact": {
+    "id": 15366265237,
+    "name": "lecture-regression-evidence",
+    "zip_sha256": "00654d07a0bf099f2fafbfdb2cf71cfcda76864b071b1985b2b3445c9d3b9b23"
+  },
+  "raw_sha256": {
+    "windows-release-e962/build.log": "061146dbf138ba7e986ef20a95d18542c666f87eb87a283e3fb5f090a55adac0",
+    "ci-npc-46393455513/job-141761402021.log": "540aaa312be974d555b270060fc747e4698b155a6e0e62d2f36c344e524feaae",
+    "windows-release-e962/artifact/lecture-core/summary.json": "0b41a08c8814931deb0d3c7327b878c08e3674e0db685c9ee5cd696bdb743619",
+    "windows-release-e962/artifact/exported-lecture-cache-write.log": "5a1f2c5858e66547b930d6d9a7d3d7526c9d0fe4b3c66cd897458012bcf76fcf",
+    "windows-release-e962/artifact/exported-lecture-cache-read.log": "73090117ef8a2ece1a3aa93303f60a315a2251020d726cc12f3ce22ba79ead5e"
+  }
+}

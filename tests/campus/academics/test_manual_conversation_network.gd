@@ -14,6 +14,8 @@ class Session extends Node:
 class School extends Node:
 	var local_identity:="network-host"
 	var identities: Dictionary={}
+	var phase:="freeplay"
+	var activity: Dictionary={}
 	func formal_active() -> bool:return false
 class Classes extends Node:
 	var classes:={ROOM:{"id":CLASS_ID,"phase":"lesson","teacher":ACTOR}}
