@@ -54,8 +54,9 @@ Both native two-peer classroom routes have passed teaching, interruptions,
 assessment distribution, both human submissions, actual NPC submissions,
 grading, official progression and persistence. Final native progressive
 presentation, worked-example, erasure and actual-Main combined lap checks also
-pass. The corrected CI classroom/reconnect fixtures also pass. Final-code
-injected-failure recovery and final menu checks remain open.
+pass. The corrected CI classroom/reconnect fixtures and the complete formal
+injected-failure/retry lifecycle also pass. Room recovery, a stale formal retry
+status label correction and final menu checks remain open.
 Rendered physical marker reach and classroom paper readability now pass native
 checks; the remaining integrated gates and final acceptance audit remain open.
 Model-content fixtures and mocked semantic review are never treated
@@ -80,7 +81,7 @@ gates below are complete.
 | 6. Curriculum | AI authors topic titles, goals, fact groupings, capabilities and educational order. Immutable requirements prevent omissions, invented facts, stale sources and weakened depth. | All 50 weeks, 1,293 facts and alternate groupings pass. Final disconnected-topic rejection added. Real model quality requires credentials. |
 | 7. Segments | Stable knowledge topics with objectives, prerequisites, depth, resources and mandatory/supplementary status. | Forged completion flags cannot bypass missing taught facts; both native routes teach all 27 required facts before assessment. |
 | 8. Minisegment selection | Choose only the next action from remaining facts, mood, context, eligibility, weights and recent history. | 9,600 seeded selections plus coverage/randomness suites; no prefetched action sequence. |
-| 9. Teaching methods | Explanations, board writing/drawing/erasure, open/directed questions, examples, predictions, analogies, stories, slides, comparisons, misconceptions, demos and specialties. | Native marker/eraser and both narration checks pass. Progressive worked-example visuals and interrupted slide paging pass 264 execution checks, four real ENet cases and the final focused native capture. Future procedural actions require a trusted callable and resources. |
+| 9. Teaching methods | Explanations, board writing/drawing/erasure, open/directed questions, examples, predictions, analogies, stories, slides, comparisons, misconceptions, demos and specialties. | Native marker/eraser and both narration checks pass. Progressive worked-example visuals and interrupted slide paging pass 264 integration assertions, four real ENet cases and the final focused native capture. Future procedural actions require a trusted callable and resources. |
 | 10. Probabilities | Permanent teacher-specific weights, context modifiers, resource filters, repetition penalties and bounded nonprogress. | Seeded statistical distributions and variable action counts verified. |
 | 11. Randomized teaching examples | Vary methods and their order while preserving required knowledge. | Seeded variety/coverage tests pass; both full native lectures complete through real presentation. Their common regression seed intentionally tests entry-path parity. |
 | 12. Personalities | All 21 established teachers have individually authored profiles consistent with their dossiers. | Local configuration verified; natural-language recognizability remains a live-provider check. |
@@ -99,10 +100,10 @@ gates below are complete.
 | 25. Reliability/performance | Versioned user caches, interchangeable prefetch, priorities, cancellation, bounded contexts/retries and usage/latency diagnostics. | Full numerical caller comparisons recorded. Duplicate modern-board paths removed, with native pixel/endpoint parity and measured smaller snapshots. Full native request/latency/CPU/RSS/FPS/ENet measurements are recorded; fixture tokens are synthetic. All 50 curricula now fit purpose-scoped transport bounds. |
 | 26. Architecture | Shared formal/room curriculum, coverage, presentation, assessment and readiness modules, with trusted registries. | Common adapters, extensions and both native lifecycle paths pass; final-code recovery remains open. |
 | 27. UI | Existing first-person board/projector teaching, contextual controls and readable assessments. | Actual paper views inspected at 1,280×720 and 1,920×1,080; answer viewport and zoom/pan races fixed. Final classroom captures pass; final menu rerun pending. |
-| 28. Multiplayer | Host authority, safe current-stage snapshots, private keys/rubrics, clock alignment, identity reconnect and stale rejection. | Privacy/clock/reconnect fixtures and both full native ENet classes pass. Final-code malformed-generation recovery remains open. |
+| 28. Multiplayer | Host authority, safe current-stage snapshots, private keys/rubrics, clock alignment, identity reconnect and stale rejection. | Privacy/clock/reconnect fixtures and both full native ENet classes pass. Final-source formal malformed-generation recovery passes with 8,961 guest privacy samples; room recovery remains open. |
 | 29. Preservation | Existing memory, NPC, voice/microphone, labs, exams, gradebook, retake/replay and freeplay behavior. | Broad regressions pass; retake/replay fixes, native exam/extra-slot exclusions and configured timers verified. Updated actual-Main Freeplay handoff, all room AC lab evidence and real ENet event/paper reconnect pass. Local Piper is absent; fresh Windows playback remains external. |
 | 30. Testing | Automated, actual native, two peers, failures, persistence and performance with honest provider labels. | Ongoing integrated checks; no live OpenAI key or physical microphone available. |
-| 31. Development | Preserve unrelated changes, coherent remote checkpoints, no force push, target-only final integration. | Verified checkpoints `38efaa8`, `c3841d9`, `675bfc1`, `fa12122`, `06ae7bf`, `cef532f`, `38d03e0`; final target verification pending. |
+| 31. Development | Preserve unrelated changes, coherent remote checkpoints, no force push, target-only final integration. | Verified checkpoints `38efaa8`, `c3841d9`, `675bfc1`, `fa12122`, `06ae7bf`, `cef532f`, `38d03e0`, `8c741bf`; final target verification pending. |
 | 32. Acceptance/report | No significant disconnected or unverified functionality concealed as complete. | Final acceptance not yet declared; final report must distinguish implementation, fixtures, native gameplay and external limits. |
 
 ### Assessment evidence established

@@ -6,8 +6,9 @@ This is a working verification ledger for the implementation based on
 `7f2113be9978c8041daefb2bd4f4773446741e06`. The native room-started two-peer class
 has completed successfully, as has the formal two-peer class. Final native
 presentation, worked-example, erasure and combined NPC lap checks also pass.
-Full-class failure recovery and the last menu rerun remain in progress. Passing
-unit tests or a successful development checkpoint do not close those gates.
+The full formal-class failure/retry lifecycle also passes. Room recovery, a
+formal retry-status label cleanup and the last menu rerun remain in progress.
+Passing unit tests or a successful development checkpoint do not close those gates.
 
 The complete requirements are in [SPECIFICATION.md](SPECIFICATION.md); the
 section-by-section audit is in [REQUIREMENTS.md](REQUIREMENTS.md).
@@ -174,7 +175,7 @@ RPCs and reconnect records, not only the visible paper widget.
 
 | Responsibility | Main implementation |
 | --- | --- |
-| Trusted requirements and prerequisites | `curriculum_sources.gd`, `teaching_anchors.gd` |
+| Trusted requirements and prerequisites | `curriculum_sources.gd`, `curriculum_teaching_anchors.gd` |
 | Generated topic validation and persistent variants | `curriculum_validator.gd`, `curriculum_cache.gd` |
 | Profiles, action extension and dynamic selection | `teaching_profiles.gd`, `teaching_actions.gd`, `class_lesson_plan.gd` |
 | Actual presentation and coverage integration | `faculty.gd`, `teacher_speech_player.gd`, `lecture_runtime.gd` |
@@ -399,13 +400,46 @@ separately. [native-formal.json](evidence/native-formal.json) preserves original
 host/guest metrics and the fixture limitations. Final-code failure recovery and
 focused presentation checks cover the later changes.
 
+### Final formal failure/retry lifecycle
+
+The final-source formal cycle passes through the actual Main scene and two
+real ENet peers in **headless mode**, with three NPC submissions. It naturally
+delivers all 27 facts in 17 topics, completes 31 action presentations using nine
+actual delivery methods, and runs five event types. The test injects three
+invalid curriculum responses and three invalid assessment responses. Both
+bounded failures preserve coverage and keep assessment time stopped; the real
+host retry action succeeds twice. The usable paper starts at **1,200.0 seconds**,
+and human submissions occur with 1,198.969 and 1,197.696 seconds remaining.
+
+The exact expected fixture scores, 83.3333% and 16.6667%, are asserted. Both
+students receive the fixture's fixed half credit on two explanation questions;
+the objective responses are independently keyed. Official progression and
+persistence pass. The guest's 8,961 recursive public-state/paper samples contain
+no private keys, rubrics, numerical tasks or private curriculum; completed own
+feedback remains permitted.
+
+Both peers exit zero before cleanup with no unexpected errors. Wall time is
+1,096.731 seconds. Median FPS is 60 for both headless peers, with peak RSS
+1,038,639,104 / 1,002,369,024 bytes and cumulative CPU 516.05 / 366.00 seconds.
+Host total ENet transmission is 631,934,948 bytes, including unchanged campus
+traffic, and its classroom projection has median/max size 40,872 / 43,300 bytes.
+The local fixture receives 84 requests; its token counts and one-second speech
+tones are not live API usage or voice-quality evidence. Full metrics and hashes
+are in [recovery-formal.json](evidence/recovery-formal.json).
+
+That final-state review also exposed a stale formal `ai_status` string after a
+successful assessment retry. The lifecycle and privacy assertions pass, but the
+HUD can retain the retry message. A focused transition/UI correction is queued
+after the current room recovery run; it is not silently treated as resolved.
+
 ## Remaining integrated gates and external limits
 
 | Gate | Current state |
 | --- | --- |
 | Native formal class, two real ENet peers, NPCs, full teaching through grading | PASS: 27 facts, 31 actions, ten action types, four event types, one NPC submission, both human grades and official persistence |
 | Native room-started class, two real ENet peers, NPCs, full teaching through grading | PASS: 27 facts, 31 actions, 10 action types, four event types, six questions, two NPC submissions, both human grades and official persistence |
-| Full-class malformed-generation/manual-retry runs | In progress, local HTTP fixture |
+| Full-class malformed-generation/manual-retry runs | Formal PASS: three rejected curricula, three rejected assessments, two host retries, complete teaching/grading/progression; room run in progress, local HTTP fixture |
+| Formal status after successful retry | Stale retry text found in the completed formal state; focused ready-transition/UI cleanup queued after room recovery |
 | Final native worked-example/presentation delivery | PASS: four pages, complete final calculation, exact question pause/resume and physical example; marker maximum 5.262 mm. Earlier failed run retained and its causes corrected. |
 | Final native region/replacement/whole-board erasure | PASS: protected equations retained, whole board cleared, lifted travel rendered, eraser contact maximum 1.037 mm |
 | Actual ten-lap NPC activity and return to seating | PASS: both NPCs complete all 41 checkpoints, return seated with zero seat-distance error, and leave no pending return jobs; human decline and normal round closure verified in actual Main headless physics |
@@ -437,6 +471,12 @@ Use an isolated output directory for each run. The documented menu runner
 starts the actual repository Worker and DurableObject through Wrangler; see
 [the menu handoff](../../tests/menu_startup/HANDOFF.md).
 
+These commands assume an imported project, its built C# assembly and the
+Godot 4.5.1 Mono runtime. Set `GODOT_MONO` and `DOTNET_RUNTIME` to the installed
+paths; set `DOTNET_ROOT` to the latter. On Linux, give each run a new
+`XDG_DATA_HOME`; on Windows, use a new `APPDATA`. Keep test saves separate from
+ordinary gameplay. The full network runner creates isolated host/guest profiles.
+
 ```sh
 python3 tests/campus/academics/run_dynamic_lecture_network.py \
   --godot "$GODOT_MONO" --dotnet-root "$DOTNET_RUNTIME" \
@@ -454,9 +494,43 @@ progress is never granted by its timeout. It fails if the complete lifecycle
 does not finish. Intermediate failed or deliberately aborted investigations are
 retained separately and are not reported as passing runs.
 
+The focused numerical, curriculum, action and lifecycle suites are ordinary
+SceneTree test scripts. For example:
+
+```sh
+XDG_DATA_HOME=/tmp/labvolt-curriculum-profile "$GODOT_MONO" --headless --path . \
+  --script res://tests/campus/academics/test_dynamic_curriculum.gd
+
+XDG_DATA_HOME=/tmp/labvolt-assessment-profile "$GODOT_MONO" --headless --path . \
+  --script res://tests/campus/academics/test_authored_assessment.gd
+
+XDG_DATA_HOME=/tmp/labvolt-event-profile "$GODOT_MONO" --headless --path . \
+  --script res://tests/campus/academics/test_dynamic_event_lifecycle.gd
+```
+
+The same invocation pattern applies to `test_assessment_curriculum.gd`,
+`test_authored_assessment_expiration.gd`, `test_npc_only_assessment.gd`,
+`test_lecture_interruptions.gd`, `test_lecture_question_budget.gd`,
+`test_lecture_student_selection.gd`, `test_lecture_erase_selection.gd` and
+`test_progressive_presentations.gd`. They label their controlled inputs; their
+results do not establish live model quality. The reconnect CI runner is
+`run_classroom_events_network.py live-events assignment`, using the engine
+path configured by that runner.
+
+For rendered physical teaching, set `LABVOLT_TEACHING_OUTPUT` to a fresh absolute
+directory and run `render_physical_teaching.gd` with a real display, the OpenGL
+compatibility renderer and `-- presentation-only`. It writes the progressive
+presentation and physical-erasure results plus full-scene and surface captures.
+`test_live_classroom_laps.gd` runs actual Main physics headlessly; set
+`LABVOLT_LAPS_OUTPUT` to a JSON path inside an existing fresh output directory.
+It must show both NPCs completing all 41 checkpoints, seated return, normal
+closure and human decline. Inspect exit codes, expected PASS markers and every
+error line; a PASS marker alone is insufficient. The Linux runners permit only
+the three exact documented Windows-only CEF extension diagnostics.
+
 ## Publication
 
-Verified development checkpoints: `38efaa8`, `c3841d9`, `675bfc1`, `fa12122`, `06ae7bf`, `cef532f`, `38d03e0` on
+Verified development checkpoints: `38efaa8`, `c3841d9`, `675bfc1`, `fa12122`, `06ae7bf`, `cef532f`, `38d03e0`, `8c741bf` on
 `codex/dynamic-lecture-completion-20261129`. Final integration into
 `windows-launcher` remains gated on the integrated results and final audit.
 No changes are published to `main`.

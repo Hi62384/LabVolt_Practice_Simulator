@@ -29,7 +29,7 @@ fact. The following fact remains untaught when progression resumes.
 | Physical drawing | `draw_board`, both bindings | Native run 9 directly interrupts and resumes drawing |
 | Physical erasing | `erase_board`, both bindings | Native marker/eraser tracking and selective erasure; 1,197 director/board-state checks reach object, region and full clearing while preserving relevant equations; final native region, protected replacement and whole-board clearing pass, with lifted travel measured separately from contact |
 | Student questioning | `check` and `directed_question`, both bindings | Bounded answer window and question-scoped ready/clarify fixtures; native room participation |
-| Worked example | `work_example`, both bindings | 264 actual faculty-path checks; final real-Main short physical calculation and complete four-page example pass; maximum marker error 5.262 mm |
+| Worked example | `work_example`, both bindings | 264 faculty/presentation integration assertions; final real-Main short physical calculation and complete four-page example pass; maximum marker error 5.262 mm |
 | Presentation | `static_slide`, both bindings | Native readable slide; authoritative paging passes nested pause and skewed late-join fixtures plus real ENet projection; final native question pause/resume preserves the page and text reveal |
 | Class event | Complete event lifecycle sweep below | Event clocks, nested question/unattended pauses and boundary resumption; native room events |
 
@@ -70,7 +70,7 @@ separate event-bank tests.
 | `pop_quiz` | 1 | 2 | 2 | speed points, streaks and leaderboard; timer resolution, feedback and resource release |
 | `rapid_fire` | 3 | 6 | 6 | speed points, streaks and leaderboard; timer resolution, feedback and resource release |
 | `trivia` | 2 | 4 | 4 | speed points, streaks and leaderboard; timer resolution, feedback and resource release |
-| `board` | 1 | 2 | 2 | selected writer and visible stroke; wrong answer retry and final incorrect mark; timer resolution, feedback and resource release |
+| `board` | 1 | 2 | 2 | selected writer and recorded board stroke; wrong answer retry and final incorrect mark; timer resolution, feedback and resource release |
 | `group` | 1 | 2 | 2 | team notes, votes and NPC collaboration; wrong answer retry and final incorrect mark; timer resolution, feedback and resource release |
 | `peer_tutoring` | 1 | 2 | 2 | team notes, votes and NPC collaboration; wrong answer retry and final incorrect mark; timer resolution, feedback and resource release |
 | `entrepreneur` | 1 | 2 | 2 | team notes, votes and NPC collaboration; wrong answer retry and final incorrect mark; timer resolution, feedback and resource release |

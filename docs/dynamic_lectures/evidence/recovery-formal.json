@@ -1,0 +1,336 @@
+{
+  "route": "formal",
+  "native_rendering": false,
+  "provider": "local HTTP fixture; semantic review mocked; one-second TTS tone",
+  "guest_question_fixture_delay_ms": 1000,
+  "failure_injection": true,
+  "peers": [
+    {
+      "pass_found": true,
+      "expected_pass": "DYNAMIC_LECTURE_HOST PASS",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "role": "host",
+      "exit_code": 0,
+      "exit_code_before_cleanup": 0,
+      "cleanup_required": false,
+      "peak_rss_bytes": 1038639104,
+      "cpu_seconds": 516.05
+    },
+    {
+      "pass_found": true,
+      "expected_pass": "DYNAMIC_LECTURE_GUEST PASS",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "role": "guest",
+      "exit_code": 0,
+      "exit_code_before_cleanup": 0,
+      "cleanup_required": false,
+      "peak_rss_bytes": 1002369024,
+      "cpu_seconds": 366.0
+    }
+  ],
+  "passed": true,
+  "wall_seconds": 1096.730958326003,
+  "fixture_request_counts": {
+    "curriculum": 4,
+    "responses": 18,
+    "event_questions": 1,
+    "assessment_review": 2,
+    "narration_review": 8,
+    "explanation_prefetch": 7,
+    "speech": 38,
+    "assessment": 4,
+    "explanation_grading": 2
+  },
+  "fixture_requests_total": 84,
+  "scope": "Final-source actual Main/ENet formal class, two humans and NPC classmates, with three invalid curricula and three invalid assessments before real manual retries; full naturally delivered teaching and lifecycle.",
+  "live_openai": false,
+  "source_test": "tests/campus/academics/test_dynamic_lecture_network.gd",
+  "host": {
+    "action_types": {
+      "analogy": 3,
+      "check": 3,
+      "comparison": 2,
+      "directed_question": 1,
+      "explain": 2,
+      "misconception": 4,
+      "static_slide": 1,
+      "teacher_example": 1,
+      "work_example": 6,
+      "write_board": 8
+    },
+    "ai_usage": {
+      "accounting": "Synthetic fixture tokens and local estimates; not real OpenAI usage or cost",
+      "recent_subsystem_counts": {
+        "character_generation": {
+          "canceled": 0,
+          "local_estimate_only": 0,
+          "provider_usage_reported": 0,
+          "requests": 1,
+          "successful": 0,
+          "usage_unreported": 1
+        },
+        "lectures": {
+          "canceled": 0,
+          "local_estimate_only": 0,
+          "provider_usage_reported": 26,
+          "requests": 28,
+          "successful": 28,
+          "usage_unreported": 2
+        },
+        "npc_conversation": {
+          "canceled": 0,
+          "local_estimate_only": 0,
+          "provider_usage_reported": 17,
+          "requests": 17,
+          "successful": 17,
+          "usage_unreported": 0
+        },
+        "npc_speech": {
+          "canceled": 0,
+          "local_estimate_only": 38,
+          "provider_usage_reported": 0,
+          "requests": 38,
+          "successful": 38,
+          "usage_unreported": 0
+        }
+      },
+      "session_requests": 84,
+      "session_usage": {
+        "cached": 3456,
+        "characters": 3186,
+        "input": 9953,
+        "output": 3725,
+        "reasoning": 443,
+        "seconds": 38.0
+      }
+    },
+    "assessment_preparation": {
+      "cache_hits": 0,
+      "generation_ms": 109,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "requests": 2,
+      "validation_failures": 0
+    },
+    "board_samples": 8787,
+    "class_id": "416f9f4732291f1e9b2e43c7fe8fa659",
+    "class_preparation_seconds": 0.569,
+    "completed": true,
+    "concurrent_host_admitted": true,
+    "current_event": "",
+    "delivery_methods": {
+      "analogy": 3,
+      "check": 3,
+      "comparison": 2,
+      "directed_question": 1,
+      "explain": 2,
+      "misconception": 4,
+      "static_slide": 7,
+      "teacher_example": 1,
+      "write_board": 8
+    },
+    "early_submit_seconds": 1198.96870697842,
+    "elapsed_seconds": 1087.52,
+    "events": {
+      "board": 1,
+      "group": 1,
+      "mystery": 1,
+      "pop_quiz": 1,
+      "teacher": 1
+    },
+    "expected_guest_score": 16.6666666666667,
+    "expected_host_score": 83.3333333333333,
+    "first_audio_seconds": 14.144,
+    "first_taught_fact_seconds": 45.075,
+    "frames_per_second": {
+      "median": 60.0,
+      "minimum": 4.0,
+      "samples": 994,
+      "scope": "One-second FPS samples while teaching or assessing; full Main scene with headless renderer"
+    },
+    "guest_score": 16.6666666666667,
+    "host_score": 83.3333333333333,
+    "initial_assessment_seconds": 1200.0,
+    "interruptions_verified": true,
+    "last_delivery": {
+      "fallback": "",
+      "method": "analogy",
+      "selected": "analogy",
+      "serial": 31
+    },
+    "live_ai": false,
+    "npc_submissions": 3,
+    "official_progression": true,
+    "pauses": 1,
+    "pending": {
+      "ai_status": "Retrying class preparation\u2026",
+      "ai_waiting": false,
+      "assessment_status": "",
+      "board": {
+        "pause_reasons": [],
+        "paused": false,
+        "remaining_seconds": 0.0,
+        "segment": 14
+      },
+      "delivery": {
+        "action": "",
+        "segment": -1,
+        "serial": 0
+      },
+      "generation": 0,
+      "provider_busy": false,
+      "provider_requests": 0,
+      "questions": {
+        "formal_npc": false,
+        "npc": false,
+        "owners": 0,
+        "queued": 0,
+        "room_owned": false
+      },
+      "route": {
+        "index": 0,
+        "kind": "",
+        "phase": "",
+        "remaining_points": 0
+      },
+      "speech": {
+        "active": false,
+        "awaiting": 0,
+        "presenting": false,
+        "queued": 0,
+        "remaining_ms": 0,
+        "serial": 0,
+        "suspended": 0
+      },
+      "wait_age_ms": 0
+    },
+    "persisted": true,
+    "phase": "complete",
+    "presentation_methods": {
+      "delivered_minisegment_types": 9,
+      "physical_board": true,
+      "selected_minisegment_types": 10,
+      "static_slide": true
+    },
+    "public_samples": 0,
+    "public_snapshot_bytes": {
+      "maximum": 43300,
+      "median": 40872,
+      "samples": 994,
+      "scope": "Serialized current classroom projection"
+    },
+    "questions": 6,
+    "rendering_backend": "headless",
+    "required_facts": 27,
+    "resumes": 1,
+    "retry_count": 2,
+    "runtime": {
+      "audio_presentations": 31.0,
+      "content_latency_ms": 1155.0,
+      "content_requests": 31.0,
+      "curriculum_latency_ms": 335.0,
+      "curriculum_requests": 4.0,
+      "curriculum_validation_failures": 3.0,
+      "delivered_actions": 31.0,
+      "manual_preparation_retries": 2.0,
+      "max_transition_gap_ms": 78176.0,
+      "narration_review_latency_ms": 25.0,
+      "narration_review_requests": 1.0,
+      "prefetch_requests": 7.0,
+      "prefetch_review_requests": 7.0,
+      "prefetch_variants": 14.0,
+      "transition_gap_ms": 306874.0,
+      "visual_fallbacks": 4.0
+    },
+    "segments": 17,
+    "slide_samples": 364,
+    "speech_cancelled": 0,
+    "speech_finished": 43,
+    "speech_started": 43,
+    "synthetic_audio": true,
+    "teacher": "mr_stone",
+    "waiting_for": "",
+    "wire_bytes": {
+      "received": 4924743,
+      "scope": "Complete ENet peer process, including avatar and classroom traffic",
+      "sent": 631934948
+    }
+  },
+  "guest": {
+    "action_types": {},
+    "board_samples": 8702,
+    "completed": true,
+    "current_event": "",
+    "early_submit_seconds": 1197.69600836144,
+    "elapsed_seconds": 1067.591,
+    "events": {},
+    "first_audio_seconds": 13.757,
+    "frames_per_second": {
+      "median": 60.0,
+      "minimum": 3.0,
+      "samples": 992,
+      "scope": "One-second FPS samples while teaching or assessing; full Main scene with headless renderer"
+    },
+    "initial_assessment_seconds": 1200.0,
+    "live_ai": false,
+    "pauses": 1,
+    "phase": "complete",
+    "public_samples": 8961,
+    "public_snapshot_bytes": {
+      "maximum": 20720,
+      "median": 18236,
+      "samples": 992,
+      "scope": "Serialized current classroom projection"
+    },
+    "rendering_backend": "headless",
+    "resumes": 1,
+    "retry_count": 0,
+    "score": 16.6666666666667,
+    "slide_samples": 391,
+    "speech_cancelled": 0,
+    "speech_finished": 43,
+    "speech_started": 43,
+    "synthetic_audio": true,
+    "waiting_for": "",
+    "wire_bytes": {
+      "received": 630322503,
+      "scope": "Complete ENet peer process, including avatar and classroom traffic",
+      "sent": 4923269
+    }
+  },
+  "fixture_grading": "Four objective responses are independently keyed; each of two explanation responses receives a fixed 0.5 credit from the local semantic-grading fixture. Expected aggregate scores are asserted exactly.",
+  "limitations": [
+    "Headless renderer; native graphics proof is supplied separately by the full native routes and focused physical presentation tests.",
+    "Local structured-AI fixture and one-second tone exercise transport and lifecycle; natural voice quality, real model judgment, live latency, token usage, and cost are unverified.",
+    "ENet bytes cover the complete game peer, including avatars, classroom snapshots, and all other transport.",
+    "Three known Linux CEF loading diagnostics were isolated; no script or unexpected errors were accepted."
+  ],
+  "injected_invalid_responses": {
+    "curriculum": 3,
+    "assessment": 3
+  },
+  "manual_preparation_retries": 2,
+  "privacy": {
+    "recursive_guest_snapshot_and_paper_checks": true,
+    "guest_public_samples": 8961,
+    "answer_keys_rubrics_tasks_and_private_curriculum_absent": true,
+    "closed_own_feedback_permitted": true
+  },
+  "raw_log_sha256": {
+    "host.log": "9cbca29aebdb0d9120b2ac82ae36abce2e5b9bf45f97aba1fffeb105ecb23b8e",
+    "guest.log": "636e7ce454faf4a190447ae9ee2617b048e97a0501df61ff0263e47eefc638f8",
+    "result.json": "205ef4fb398d1fc9dbe16586ebf1f51ce3b460e4ae3d8cec96f62dbabc1af97c",
+    "host/host_formal_metrics.json": "a56180d4c46ff1207a1f5df194f855e567454d4e6744377121426ff06d3f926d",
+    "guest/guest_formal_metrics.json": "6da219a06adc8464c1d14dab10dca476e25ecbb23a0229e3aed8341b8af361cf"
+  }
+}

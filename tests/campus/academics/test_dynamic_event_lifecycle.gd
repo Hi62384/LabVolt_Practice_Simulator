@@ -203,7 +203,7 @@ func exercise_round(event: String,state: Dictionary,row: Dictionary,begin: float
 		if not check(act(1,"contribute","Match current with amperes before doing the calculation.",begin+.5)=="accepted",event+": selected writer could not contribute"):return false
 		service.board_stroke(1,"room",begin+.6)
 		if not check(state.board_strokes==1 and game.school.papers[1].board_notes.size()==1,event+": physical board contribution was not recorded"):return false
-		row.checks.append("selected writer and visible stroke")
+		row.checks.append("selected writer and recorded board stroke")
 	if mode=="duel":
 		if not check(act(1,"hand",true,begin+.4)=="accepted" and state.hands.set_hand(true,round.event_id,"npc_a",true),event+": volunteers could not register"):return false
 		if not check(act(2,"submit","0",begin+.5)=="not_selected",event+": answer accepted before competitors were selected"):return false
