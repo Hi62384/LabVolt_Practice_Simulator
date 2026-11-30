@@ -112,6 +112,7 @@ func test_coverage(presentation: Dictionary) -> void:
 		while int(state.get("lecture_completed_segment",-1))!=index and actions<stage.steps.size()*10:
 			var action:=Plan.next_action(stage,state,person,"neutral")
 			var grounded:=Plan.grounded_delivery(stage,action,"")
+			if action.get("delivery_mode","")=="independent_material":action.delivery_method="static_slide";action.material_presented=true
 			action.delivery_validated=grounded.validated;action.covered_fact_ids=grounded.fact_ids
 			if not grounded.fact_ids.is_empty():
 				check(str(action.fact) in grounded.text,"The validated teaching line did not actually contain its fact")

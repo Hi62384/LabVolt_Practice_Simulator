@@ -438,6 +438,9 @@ func _process(delta: float) -> void:
 		publish_clock+=delta
 		if check_clock>=.2:
 			_sync_formal_students(_now(),check_clock)
+			if school.formal_active() and school.phase=="lesson" and school.activity.has("visual_playback"):
+				var formal_room:=str(school.activity.get("room",{}).get("id",""))
+				Visuals.advance(school.activity,_now(),lecture_paused(formal_room) or game.faculty.lesson_question_active(formal_room),true)
 			for room in classes:
 				if lecture_paused(room):continue
 				classroom_students.step(classes[room],_now(),check_clock,room)
@@ -458,6 +461,7 @@ func _process(delta: float) -> void:
 					Visuals.update_bench(activity,reading)
 			_publish()
 			_publish_formal_students()
+			if school.formal_active() and school.phase=="lesson" and school.activity.has("visual_playback"):school.broadcast()
 	if is_instance_valid(classroom_events):classroom_events.step(_now())
 	if game.front.in_game:
 		var room: String=game.campus.registry.locate(game.player.global_position)

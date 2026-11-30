@@ -81,7 +81,7 @@ static func finish_absent(active: Array[String]) -> void:
 static func export_session(id: String) -> Dictionary:
 	if not sessions.has(id):return {"ok":false,"error":"No session selected."}
 	var folder:="user://classroom_debug"
-	var error:=DirAccess.make_dir_recursive_absolute(folder)
+	var error:=DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	if error!=OK:return {"ok":false,"error":error_string(error)}
 	var name:=id.sha256_text().left(16)+"_"+str(int(Time.get_unix_time_from_system()))
 	var path:=folder+"/"+name

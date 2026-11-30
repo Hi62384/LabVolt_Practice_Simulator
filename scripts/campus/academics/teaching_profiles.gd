@@ -5,7 +5,7 @@ const BASE_ACTIONS := {
 	"explain":30.,"write_board":15.,"draw_board":13.,"erase_board":2.,
 	"check":8.,"directed_question":7.,"work_example":12.,"prediction":5.,
 	"analogy":7.,"personal_story":3.,"static_slide":6.,"comparison":5.,
-	"misconception":5.,"physical_demo":3.,"teacher_example":4.,
+	"misconception":5.,"physical_demo":3.,"teacher_example":4.,"procedural_animation":3.,
 	"detailed_explanation":12.,"brief_explanation":12.,"read_notes":9.,"consult_notes":5.,"independent_reading":6.,"independent_example":5.,"write_definition":6.,"write_formula":7.,"derive_formula":8.
 }
 const BASE_EVENTS := {
@@ -28,7 +28,7 @@ const TEACHERS := {
 	"chad":[{"teacher_example":2.5,"analogy":1.7,"comparison":1.7,"personal_story":1.4},{"entrepreneur":4.,"duel":2.,"race":1.8,"peer_tutoring":.4},1.1,"evaluate a commercial application without replacing the lesson with hustle advice"],
 	"brian":[{"directed_question":2.7,"misconception":2.5,"work_example":1.7,"personal_story":.3},{"rapid_fire":4.,"mistake":2.8,"practice":1.8,"discussion":.3},1.1,"find the common calculation error and fix it directly"],
 	"ms_bird_heart":[{"check":2.,"analogy":1.8,"explain":1.4,"directed_question":.75},{"peer_tutoring":4.,"group":2.2,"discussion":1.8,"duel":.3},1.2,"help a hesitant learner reason through one manageable step"],
-	"dr_volts":[{"physical_demo":3.4,"draw_board":2.3,"prediction":2.5,"teacher_example":2.},{"demonstration":3.2,"prediction":3.2,"trivia":1.8},1.3,"explain an interesting scientific phenomenon using observable evidence"],
+	"dr_volts":[{"physical_demo":3.4,"procedural_animation":3.4,"draw_board":2.3,"prediction":2.5,"teacher_example":2.},{"demonstration":3.2,"prediction":3.2,"trivia":1.8},1.3,"explain an interesting scientific phenomenon using observable evidence"],
 	"stanley":[{"explain":1.7,"personal_story":2.,"write_board":1.5,"physical_demo":.2,"prediction":.4},{"break":4.,"practice":2.,"race":.1,"duel":.1,"quiz":.35},.5,"connect the method to historical mathematics or equipment"],
 	"ms_rivera":[{"work_example":1.5,"static_slide":1.6,"comparison":1.4,"directed_question":.4},{"practice":2.4,"group":1.2,"discussion":.4},.55,"use a practical design decision and clear independent instructions"],
 	"mr_blake":[{"physical_demo":2.6,"prediction":1.8,"analogy":1.7},{"demonstration":2.7,"prediction":2.,"mystery":1.8,"race":1.4},1.25,"get a safe electronic instrument working and explain the result"],
@@ -36,7 +36,7 @@ const TEACHERS := {
 	"josh_wildes":[{"misconception":2.6,"comparison":2.,"directed_question":1.6},{"mistake":2.7,"mystery":2.,"discussion":1.5,"teacher":1.7},1.05,"test the hidden assumption in a logic argument"],
 	"bradley":[{"draw_board":1.7,"write_board":1.6,"work_example":1.7,"personal_story":.7},{"board":1.8,"practice":1.8,"memory":1.5},.75,"document the connections and troubleshoot one change at a time"],
 	"jeff":[{"work_example":2.,"directed_question":1.8,"misconception":1.6,"physical_demo":1.5},{"practice":2.,"teacher":1.8,"pop_quiz":1.5},.8,"apply a safe maintenance method to a realistic repair"],
-	"mr_bro":[{"analogy":.6,"check":.12,"directed_question":.12,"teacher_example":.7,"read_notes":.35,"brief_explanation":4.5,"consult_notes":.25,"independent_reading":4.5,"write_board":1.4,"write_definition":1.3,"static_slide":.15,"detailed_explanation":.05,"derive_formula":.03,"physical_demo":.08},{"laps":4.,"race":2.,"duel":1.6,"group":.4,"quiz":.1,"teacher":.1},.7,"connect the concept to gym equipment or improved training technique"],
+	"mr_bro":[{"analogy":.6,"check":.12,"directed_question":.12,"teacher_example":.7,"read_notes":.35,"brief_explanation":4.5,"consult_notes":.25,"independent_reading":4.5,"write_board":1.4,"write_definition":1.3,"static_slide":.15,"detailed_explanation":.05,"derive_formula":.03,"physical_demo":.08,"procedural_animation":.04},{"laps":4.,"race":2.,"duel":1.6,"group":.4,"quiz":.1,"teacher":.1},.7,"connect the concept to gym equipment or improved training technique"],
 	"ms_lunch":[{"explain":1.5,"analogy":1.5,"work_example":1.3},{"practice":1.5,"discussion":1.5},.6,"explain a practical food-service process"]
 }
 static var derived_profiles: Dictionary = {}

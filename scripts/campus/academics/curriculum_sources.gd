@@ -1,7 +1,7 @@
 extends RefCounted
 ## Permanent educational requirements. Generated curricula may arrange these
 ## facts, but cannot replace, weaken or invent the authority behind them.
-const VERSION := 6
+const VERSION := 7
 const TeachingAnchors=preload("res://scripts/campus/academics/curriculum_teaching_anchors.gd")
 const MAX_FACTS := 128
 const MAX_SOURCE_BYTES := 96000
@@ -102,6 +102,7 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 	_append_text(facts,texts,TeachingAnchors.for_week(course,week),"concept",result.title,{})
 	for anchor_index in range(anchor_start,facts.size()):
 		facts[anchor_index].teaching_anchor=true
+		if anchor_index>anchor_start:facts[anchor_index].requires.append(facts[anchor_index-1].id)
 		facts[anchor_index].depth.append_array(["units_and_domain","relationship_and_origin"])
 	for topic: Dictionary in additional_topics.get(course+":"+str(week),{}).values():
 		var first_added:=facts.size()
@@ -200,7 +201,7 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 				if by_concept.has(dependency) and by_concept[dependency]!=fact.id and by_concept[dependency] not in fact.requires:fact.requires.append(by_concept[dependency])
 		# Formula use follows related definitions; worked calculations follow
 		# related formulas, rather than relying on a model's self-declared order.
-		if fact.kind in ["formula","example","application"]:
+		if fact.kind in ["formula","example","application","procedure"]:
 			for candidate: Dictionary in facts:
 				if candidate.id==fact.id or candidate.kind not in (["concept"] if fact.kind=="formula" else ["concept","formula"]):continue
 				if candidate.get("foundation",false):continue

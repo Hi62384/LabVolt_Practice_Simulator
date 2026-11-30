@@ -1023,6 +1023,15 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   return false
  if state.get("ai_waiting",false) or state.get("npc_voice_question",false):return false
  if LessonBoardState.visual_pending(state,Time.get_unix_time_from_system()):return false
+ if state.has("lecture_animation_pending"):
+  var playback: RefCounted=state.get("visual_playback")
+  if playback!=null and playback.playing:return false
+  var receipt: Dictionary=state.get("lecture_delivery_pending",{})
+  if not receipt.is_empty() and (playback==null or playback.clock<=0.):
+   receipt.action.delivery_method="explain";receipt.action.delivery_fallback="animation_not_presented"
+  _debug_event(room,"visual_animation_finished",{"position":playback.clock if playback!=null else 0.})
+  state.erase("lecture_animation_pending");state.erase("visual_playback")
+  _publish_lecture_display(room,state)
  var panel: Node=game.lecture_classes.classroom_events
  if is_instance_valid(panel) and is_instance_valid(panel.service) and panel.service.rooms.has(room):return false
  if is_instance_valid(speech_player) and (speech_player.active.has(room) or speech_player.presentations.has(room) or speech_player.queued.has(room) or speech_player.awaiting.has(room) or speech_player.has_suspended(room)):return false
@@ -1043,6 +1052,8 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   var visual_receipt: Dictionary=pending.get("visual_receipt",{})
   if not visual_receipt.is_empty() and not bool(visual_receipt.get("presented",false)):cancelled=true
   var unseen: bool=not delivery.get("presented",false)
+  if pending.get("action",{}).get("delivery_mode","")=="independent_material":
+   pending.action.material_presented=not cancelled and not unseen and pending.get("material_started",false)
   var completed:=ClassLessonPlan.finish_delivery(state,serial,cancelled or unseen)
   _debug_event(room,"speech_delivery_result",{"serial":serial,"completed":completed,"cancelled":cancelled,"delivery":delivery,"dialogue":pending.get("line",""),"action":pending.get("action",{})})
   if not completed:
@@ -1232,7 +1243,7 @@ func _prefetch_lesson_content(room: String,state: Dictionary,board: Dictionary,a
  var class_id:=str(_ai_activity(room).get("id",""))
  var slot:="%s:%s:%d"%[room,class_id,int(board.get("index",0))]
  if lecture_prefetches.has(slot) or lesson_question_active(room):return
- var next_offset:=int(action.get("offset",0))+1
+ var next_offset:=int(action.get("offset",0))+maxi(1,int(action.get("fact_span",1)))
  var facts: Array=board.get("steps",[])
  if next_offset>=facts.size():return
  # Cache possible explanations, never choose a future minisegment or advance
@@ -1380,10 +1391,12 @@ func _accept_curriculum(room: String,state: Dictionary,presentation: Dictionary,
 
 func _recover_curriculum(room: String,state: Dictionary,presentation: Dictionary,request_key: String,reason: String) -> void:
  if ClassLessonPlan.apply_cached_curriculum(presentation):
+  ClassDebugLog.record(str(state.get("id",request_key)),"curriculum_fallback",{"source":"cache","reason":reason})
   LectureRuntime.metric(state,"curriculum_cache_recoveries")
   _accept_curriculum(room,state,presentation,request_key)
   return
  if ClassLessonPlan.apply_local_curriculum(presentation):
+  ClassDebugLog.record(str(state.get("id",request_key)),"curriculum_fallback",{"source":"trusted_local","reason":reason})
   ClassLessonPlan.cache_curriculum(presentation,"",JSON.stringify(presentation.curriculum_recipe),{},"trusted_local")
   LectureRuntime.metric(state,"curriculum_local_recoveries")
   _accept_curriculum(room,state,presentation,request_key)
@@ -1419,7 +1432,7 @@ func _generate_curriculum(room: String,state: Dictionary,presentation: Dictionar
   if not previous.is_empty():correction+="Previous outline (may be truncated): "+previous.left(maxi(0,63000-prompt.length()-correction.length()))+"\n"
   prompt=correction+prompt
  var client: Node=game.host_openai
- _debug_event(room,"curriculum_ai_request",{"request_id":request_key,"prompt":prompt,"model":client.model,"attempt":request.get("attempts",0)})
+ ClassDebugLog.record(str(state.get("id",request_key)),"curriculum_ai_request",{"request_id":request_key,"prompt":prompt,"model":client.get("model"),"attempt":request.get("attempts",0)})
  var result: Dictionary=await client.respond_lecture_content(prompt,45.,ClassLessonPlan.CURRICULUM_OUTPUT_TOKENS,"curriculum",guard) if client.has_method("respond_lecture_content") else await client.respond_class_plan(prompt,45.)
  if not bool(guard.call()):
   if is_same(curriculum_requests.get(request_key,{}),request):curriculum_requests.erase(request_key)
@@ -1428,7 +1441,7 @@ func _generate_curriculum(room: String,state: Dictionary,presentation: Dictionar
  request.sent=false
  var response:=str(result.get("text",result.get("partial_text","")))
  var applied: bool=result.get("ok",false) and ClassLessonPlan.apply_curriculum(presentation,response)
- _debug_event(room,"curriculum_validation",{"request_id":request_key,"response":response,"accepted":applied,"error":presentation.get("curriculum_error",result.get("error","")),"elapsed_ms":Time.get_ticks_msec()-started})
+ ClassDebugLog.record(str(state.get("id",request_key)),"curriculum_validation",{"request_id":request_key,"response":response,"accepted":applied,"error":presentation.get("curriculum_error",result.get("error","")),"elapsed_ms":Time.get_ticks_msec()-started})
  if applied:
   ClassLessonPlan.cache_curriculum(presentation,"",JSON.stringify(presentation.curriculum_recipe))
   _accept_curriculum(room,state,presentation,request_key)
@@ -1469,6 +1482,7 @@ func _queue_ai_lesson(room: String,activity: Dictionary,state: Dictionary,board:
  board["difficulty"]=int(state.get("difficulty",0))
  var events: Node=game.lecture_classes.classroom_events
  board["physical_demo_available"]=is_instance_valid(events) and events.supported_minisegment_demo(game.school.classroom_event_activity(room) if formal else state,board)
+ board["procedural_animation_available"]=bool(state.get("ai_teaching",false)) and board.has_board and is_instance_valid(game.host_openai) and game.host_openai.ready_for_class()
  var key:=str(activity.get("id",""))+":"+str(step.get("index",board.get("index",0)))
  if state.get("kind","")=="lecture" and int(state.get("lecture_action_segment",-1))==int(board.get("index",0)):
   key+=":"+str(state.get("lecture_covered_facts",0))+":"+str(state.get("lecture_action_serial",0))
@@ -1543,7 +1557,10 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   result={"line":"","source":"technical_unavailable","silent":false}
  else:
   LectureRuntime.metric(state,"content_requests")
-  result=await generate_character_exchange(person,"classroom:"+str(activity.get("course","")),activity,"",{"initiate":true,"official_communication":true,"defer_record":true,"intention":intention,"teaching_step":board,"_valid":func():return str(ai_stage.get(room,""))==key and not game.lecture_classes.lecture_paused(room)})
+  var visual_method:=executor in ["procedural_animation","draw_board"]
+  if executor=="procedural_animation":intention+=" Create a relevant, non-looping educational animation with a finite duration. Use action op=create with scene."
+  elif executor=="draw_board":intention+=" If useful, propose one validated board drawing using action op=board. Use the actual course facts; keep existing ink visible."
+  result=await generate_character_exchange(person,"classroom:"+str(activity.get("course","")),activity,"",{"initiate":true,"official_communication":true,"defer_record":true,"intention":intention,"teaching_step":board,"wants_visual":visual_method,"current_display":Visuals.description(state),"_valid":func():return str(ai_stage.get(room,""))==key and not game.lecture_classes.lecture_paused(room)})
  LectureRuntime.metric(state,"content_latency_ms",Time.get_ticks_msec()-content_started)
  var latest:=_ai_activity(room)
  # An older cancelled generation must not release a new wait for this step.
@@ -1609,6 +1626,10 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  var visual_receipt: Dictionary={}
  var visual_fallback:=str(presentation_action.get("delivery_fallback",""))
  action.erase("delivery_fallback")
+ var generated_visual: Variant=result.get("plan",{}).get("action")
+ if visual_executor=="draw_board" and not unavailable and result.get("source","")=="ai" and generated_visual is Dictionary and generated_visual.get("op","")=="board":
+  var candidate_command: Variant=generated_visual.get("command")
+  if not LessonBoardState.prepare_note(state.get("lecture_board_note",{}),"preview:"+key,int(board.get("index",0)),{"board_command":candidate_command},0.).is_empty():presentation_action.board_command=candidate_command
  var writing_point:=Vector3.INF
  if visual_executor in ["write_board","draw_board","erase_board"] and state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
  if not lesson_question_active(room) and visual_executor in ["write_board","draw_board","erase_board"]:
@@ -1654,11 +1675,25 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   LectureRuntime.metric(state,"visual_fallbacks")
  if not action.is_empty():action.delivery_method=visual_executor
  if executor=="procedural_animation":
-  var animation_guard:=func():return str(_ai_activity(room).get("id",""))==class_id and _ai_activity(room).get("phase","")=="lesson" and int(_ai_activity(room).get("_lecture_generation",0))==generation and str(ai_stage.get(room,""))==key and not game.lecture_classes.lecture_paused(room)
-  var presented:=await preload("res://scripts/campus/academics/teaching_actions.gd").play(action,{"room":room,"teacher":_model_for_room(room,id),"board":_lecture_stroke_board(room),"stage":board,"valid":animation_guard})
-  if not bool(animation_guard.call()) or not presented:
-   _release_lesson_wait(room,state,key,true)
-   return
+  if action.get("type","")=="procedural_animation":
+   var animation_started:=false
+   if generated_visual is Dictionary and generated_visual.get("op","")=="create" and generated_visual.get("scene") is Dictionary and not unavailable:
+    var animation_action: Dictionary=generated_visual.duplicate(true)
+    animation_action.scene.loop=false
+    animation_started=Visuals.apply(state,animation_action,game.lecture_classes._now(),formal)
+    _debug_event(room,"visual_animation_started",{"action":animation_action,"accepted":animation_started})
+   if animation_started:
+    state.lecture_animation_pending={"key":key,"segment":int(board.get("index",0))}
+    _publish_lecture_display(room,state)
+   else:
+    visual_executor="explain";action.delivery_method="explain";action.delivery_fallback="animation_generation_failed"
+    line=str(ClassLessonPlan.grounded_delivery(board,action,"").text)
+  else:
+   var animation_guard:=func():return str(_ai_activity(room).get("id",""))==class_id and _ai_activity(room).get("phase","")=="lesson" and int(_ai_activity(room).get("_lecture_generation",0))==generation and str(ai_stage.get(room,""))==key and not game.lecture_classes.lecture_paused(room)
+   var presented:=await preload("res://scripts/campus/academics/teaching_actions.gd").play(action,{"room":room,"teacher":_model_for_room(room,id),"board":_lecture_stroke_board(room),"stage":board,"valid":animation_guard})
+   if not bool(animation_guard.call()) or not presented:
+    _release_lesson_wait(room,state,key,true)
+    return
  if visual_executor=="static_slide":
   var slide:=LessonBoardState.slide_for(board,presentation_action)
   slide.id=key
@@ -1675,7 +1710,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   if serial<=0:
    if str(ai_stage.get(room,""))==key:ai_stage.erase(room)
    return
-  state.lecture_delivery_pending={"serial":serial,"segment":int(board.get("index",0)),"key":key,"action":action.duplicate(true),"line":line,"unavailable":unavailable,"cancel_revision":speech_player.cancellation_revision(room)}
+  state.lecture_delivery_pending={"serial":serial,"segment":int(board.get("index",0)),"key":key,"action":action.duplicate(true),"line":line,"unavailable":unavailable,"material_started":visual_executor=="static_slide" and not state.get("lecture_presentation_slide",{}).is_empty(),"cancel_revision":speech_player.cancellation_revision(room)}
   # Keep the host-only receipt by reference: cancellation and the end of the
   # actual results display resolve it after this narration was queued.
   if not visual_receipt.is_empty():state.lecture_delivery_pending.visual_receipt=visual_receipt
@@ -3375,8 +3410,9 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
   var applied:=false
   if permitted and can_show and plan.action is Dictionary and plan.action.get("op","")=="board":
    applied=_queue_question_board(lesson_state,plan.action.get("command"),int(stage.get("index",0)))
-  elif permitted:
-   applied=live.get("id","")==class_id and live.get("phase","")=="lesson" and Visuals.apply(live,plan.action,game.lecture_classes._now())
+  elif permitted and can_show:
+   applied=Visuals.apply(lesson_state,plan.action,game.lecture_classes._now(),is_same(lesson_state,game.school.activity))
+   if applied:_publish_lecture_display(room,lesson_state)
   prepared.extra.executed_action={"action":"visual_plan","succeeded":applied}
   _debug_event(room,"visual_command",{"action":plan.action,"accepted":applied})
   # Visual actions have their own host validation; do not discard spoken dialogue.

@@ -7,7 +7,7 @@ const VERSION:=4
 const MAX_RESPONSE_BYTES:=160000
 const MAX_SEGMENTS:=128
 const MAX_FACTS_PER_SEGMENT:=8
-const CAPABILITIES:=["explain","analogy","write_board","draw_board","work_example","static_slide","comparison","misconception","personal_story","check","directed_question","prediction","teacher_example","physical_demo"]
+const CAPABILITIES:=["explain","analogy","write_board","draw_board","work_example","static_slide","comparison","misconception","personal_story","check","directed_question","prediction","teacher_example","physical_demo","procedural_animation"]
 
 static func prompt(source: Dictionary, _preferences: Dictionary={}, _specialty: Dictionary={}) -> String:
 	var material:=source.duplicate(true)
@@ -240,7 +240,7 @@ static func local_recipe(source: Dictionary, _variation: int=0) -> Dictionary:
 			for id in _ready_facts(remaining,taught):
 				var candidate: Dictionary=remaining[id]
 				if _priority(candidate)!=_priority(first):continue
-				if candidate.topic!=first.topic:continue
+				if candidate.topic!=first.topic and not (first.kind=="example" and candidate.kind=="example" and selected.any(func(prior):return prior.id in candidate.requires)):continue
 				if candidate.kind!=first.kind and candidate.kind!="procedure" and first.kind!="procedure":continue
 				if candidate.get("foundation",false) or first.get("foundation",false):continue
 				next_id=id
@@ -280,6 +280,10 @@ static func _priority(fact: Dictionary) -> int:
 static func _topic_label(fact: Dictionary) -> String:
 	var topic:=str(fact.get("topic","")).strip_edges().replace("\n"," ")
 	if topic.length()<4:topic="Understanding "+topic
+	# Distinguish an actual practical or worked activity from a definition.
+	if fact.kind=="procedure":topic=topic.left(84)+" — practical procedure"
+	elif fact.kind=="example" and "worked step" in topic.to_lower():topic="Worked example"
+	elif fact.kind=="formula":topic=topic.left(90)+" — formulas"
 	return topic.left(110).strip_edges()
 
 static func _instruction_title(title: String,references: Array,facts: Dictionary) -> bool:
@@ -311,7 +315,7 @@ static func _relevant(label: String, source: String) -> bool:
 	if tokens.is_empty():return false
 	if not tokens.any(func(value):return value in source.to_lower()):return false
 	var vocabulary:=Sources.keywords(source)
-	var connective:=["understanding","introduction","fundamentals","basic","basics","meaning","purpose","reason","reasons","relationship","relationships","between","practical","application","applications","example","examples","worked","working","method","methods","step","steps","definition","definitions","interpret","interpretation","identify","describe","demonstrate","recognize","distinguish","relate","determine","express","evaluate","verify","reasoning","build","predict","prediction","comparison","compare","calculate","calculation","calculations","solve","solving","finding","derive","derivation","connect","connecting","check","checking","read","reading","use","using","term","terms","quantity","quantities","unit","units","result","results","simple","explanation"]
+	var connective:=["understanding","introduction","fundamentals","basic","basics","meaning","purpose","reason","reasons","relationship","relationships","between","practical","application","applications","example","examples","worked","working","method","methods","step","steps","definition","definitions","interpret","interpretation","identify","describe","demonstrate","recognize","distinguish","relate","determine","express","evaluate","verify","reasoning","build","predict","prediction","comparison","compare","calculate","calculation","calculations","solve","solving","finding","derive","derivation","connect","connecting","check","checking","read","reading","use","using","term","terms","quantity","quantities","unit","units","result","results","simple","explanation","procedure","procedures","formulas"]
 	for token in tokens:
 		if token in connective:continue
 		if not vocabulary.any(func(word):return _stem(word)==_stem(token)):return false

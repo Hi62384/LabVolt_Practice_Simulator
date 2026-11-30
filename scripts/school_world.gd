@@ -124,6 +124,9 @@ func refresh() -> void:
 		var stage: Dictionary=school.teaching_stage() if school.phase=="lesson" else {"text":value}
 		teaching_board.show_content(str(school.activity.get("course_id","")),school.phase,str(school.project.get("title","")),stage,class_progress)
 		teaching_board.show_presentation_slide(stage.get("presentation_slide",{}))
+		var animation: Dictionary=stage.get("animation",{})
+		if school.phase=="lesson":teaching_board.show_animation("%s:%s:%s"%[school.assessment_id,animation.get("revision",0),animation.get("playing",false)],animation)
+		else:teaching_board.show_animation("",{})
 	if value!=board_text:
 		board_text=value
 		whiteboard.text=value

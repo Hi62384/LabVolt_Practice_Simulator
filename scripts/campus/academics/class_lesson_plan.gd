@@ -306,6 +306,7 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		elif executor=="erase_board" and removable.is_empty():actions.erase(key)
 		elif executor in ["directed_question","check","prediction"] and int(board.get("participant_count",1))<=0:actions.erase(key)
 		elif executor=="physical_demo" and not board.get("physical_demo_available",false):actions.erase(key)
+		elif executor=="procedural_animation" and not board.get("procedural_animation_available",false):actions.erase(key)
 	if not board.get("has_board",true):
 		for key in ["write_board","draw_board","erase_board"]:actions.erase(key)
 	if removable.is_empty():actions.erase("erase_board")
@@ -316,6 +317,11 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 	# random definition passed through the worked-example executor.
 	var technical: Array=board.get("trusted_facts",[])
 	var is_example: bool=board.get("class_objective","")=="example" or (covered<technical.size() and technical[covered].get("kind","")=="example")
+	var practical_instruction: bool=covered<technical.size() and technical[covered].get("kind","")=="procedure"
+	if practical_instruction:
+		# Equipment instructions belong together as a visible procedural guide,
+		# not a series of context-free lecture topics or conversational analogies.
+		actions={"independent_reading":1.}
 	if not is_example:actions.erase("work_example")
 	if not is_example and (covered>=technical.size() or technical[covered].get("kind","")!="formula"):actions.erase("derive_formula")
 	if board.get("class_objective","")=="check" and ids.is_empty():
@@ -355,8 +361,22 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		if draw<=0.:selected=option;break
 	state.lecture_debug_selection={"segment":segment,"fact":fact_text,"selected":selected,"candidates":actions.duplicate(true),"profile":profile.duplicate(true),"mood":mood}
 	var executor:=TeachingActions.executor(selected)
+	var span:=1
+	if selected in ["independent_reading","independent_example"] or (executor=="work_example" and is_example):
+		# Each activity can deliver a complete sequence from the same objective.
+		# Keep different educational roles separate even inside a mixed topic.
+		var kind:=str(technical[covered].get("kind","")) if covered<technical.size() else ""
+		while covered+span<facts.size() and span<8:
+			if covered+span>=technical.size() or str(technical[covered+span].get("kind",""))!=kind:break
+			span+=1
+		if span>1:
+			var material: Array[String]=[]
+			for offset in range(covered,covered+span):
+				var piece: Variant=facts[offset]
+				material.append(str(piece.get("text","") if piece is Dictionary else piece))
+			fact="\n".join(material)
 	var result:={"type":selected,"executor":executor,"fact":fact,"offset":covered,"count":maxi(1,facts.size()),
-		"trace":trace if executor=="draw_board" else PackedVector2Array(),"extra_traces":extra_traces if executor=="draw_board" else [],
+		"fact_span":span,"trace":trace if executor=="draw_board" else PackedVector2Array(),"extra_traces":extra_traces if executor=="draw_board" else [],
 		"teaching_lens":str(board.get("teaching_lens","")) if board.get("supplementary",false) else (str(profile.lens) if executor=="teacher_example" else ""),
 		"educational_depth":board.get("educational_depth",[]),"learning_objective":board.get("learning_objective",board.get("title","")),
 		"supplementary":bool(board.get("supplementary",false)),
@@ -377,6 +397,7 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		state._lecture_rng_state=rng.state
 	if covered<ids.size():
 		result.expected_fact_id=ids[covered]
+		result.expected_fact_ids=ids.slice(covered,mini(ids.size(),covered+span))
 		result.curriculum_fact=true
 		result.objective_ids=board.get("objective_ids",[])
 	return result
@@ -407,6 +428,11 @@ static func local_delivery(action: Dictionary) -> String:
 	if trusted.is_empty():return ""
 	var method:=str(action.get("type",""))
 	var teacher:=str(action.get("teacher_id",""))
+	# The complete source text is on the reading display. Do not recite it.
+	if method in ["independent_reading","independent_example"]:
+		if teacher=="mr_bro":return "Have a go at this. Take a look at the screen."
+		if teacher=="stanley":return "Read through the material on the screen at your own pace."
+		return "Work through the example on the screen." if method=="independent_example" else "Read the material on the screen and check that the steps make sense."
 	var lead:=""
 	match method:
 		"independent_reading":lead="Read through this on your own. "
@@ -434,6 +460,12 @@ static func grounded_delivery(board: Dictionary, action: Dictionary, line: Strin
 		result.validated=true
 		return result
 	if trusted.is_empty():return result
+	if action.get("type","") in ["independent_reading","independent_example"]:
+		result.text=local_delivery(action)
+		result.validated=true
+		result.fallback=true
+		result.fact_ids=action.get("expected_fact_ids",[str(action.get("expected_fact_id",""))]) if action.has("expected_fact_id") else []
+		return result
 	# New numerical examples cannot be trusted just because they sound plausible.
 	# Reuse source numbers, or fall back to the verified fact without a second API
 	# request. The trusted course engine owns worked examples and calculations.
@@ -458,7 +490,7 @@ static func grounded_delivery(board: Dictionary, action: Dictionary, line: Strin
 	# Deterministic fallback still delivers the complete authoritative fact.
 	if result.fallback:result.text=local_delivery(action)
 	result.validated=true
-	if action.has("expected_fact_id"):result.fact_ids=[str(action.expected_fact_id)]
+	if action.has("expected_fact_id"):result.fact_ids=action.get("expected_fact_ids",[str(action.expected_fact_id)])
 	return result
 
 static func equation_signatures(text: String) -> Array[String]:
@@ -626,7 +658,9 @@ static func complete_action(state: Dictionary, segment: int, action: Dictionary)
 	while recent.size()>3:recent.pop_front()
 	var educational: bool=str(action.get("executor",TeachingActions.executor(str(action.type)))) not in ["check","prediction","directed_question","erase_board"] or action.get("question_stage",false)
 	if action.get("curriculum_fact",false):
-		educational=educational and action.get("delivery_validated",false) and action.get("covered_fact_ids",[])==[str(action.get("expected_fact_id",""))]
+		educational=educational and action.get("delivery_validated",false) and action.get("covered_fact_ids",[])==action.get("expected_fact_ids",[str(action.get("expected_fact_id",""))])
+	if action.get("delivery_mode","")=="independent_material":
+		educational=educational and action.get("delivery_method","")=="static_slide" and action.get("material_presented",false)
 	if not educational:
 		state.lecture_covered_facts=int(action.offset)
 		state.lecture_question_streak=int(state.get("lecture_question_streak",0))+1
@@ -634,12 +668,13 @@ static func complete_action(state: Dictionary, segment: int, action: Dictionary)
 		return
 	state.lecture_question_streak=0
 	state.lecture_nonprogress_actions=0
-	state.lecture_covered_facts=int(action.offset)+1
+	state.lecture_covered_facts=int(action.offset)+maxi(1,int(action.get("fact_span",1)))
 	if action.get("curriculum_fact",false) and not action.get("supplementary",false):
 		var taught: Dictionary=state.get_or_add("lecture_taught_facts",{})
 		var mode:=str(action.get("delivery_mode","explained"))
 		if mode=="independent_material" and str(action.get("delivery_method",""))!="static_slide":mode="read_aloud"
-		taught[str(action.expected_fact_id)]={"segment":segment,"serial":state.lecture_action_serial,"delivery_mode":mode}
+		for fact_id in action.get("expected_fact_ids",[str(action.expected_fact_id)]):
+			taught[str(fact_id)]={"segment":segment,"serial":state.lecture_action_serial,"delivery_mode":mode}
 	if int(state.lecture_covered_facts)>=int(action.count):state.lecture_completed_segment=segment
 
 ## Commit coverage only for the current cue after its presentation finishes.

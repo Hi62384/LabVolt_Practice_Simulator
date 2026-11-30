@@ -2022,7 +2022,12 @@ func teaching_stage() -> Dictionary:
 	const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 	if LessonPlan.coverage_driven(activity,presentation):
 		if not activity.has("lecture_curriculum"):return {}
-		return LessonPlan.current_stage(activity,presentation)
+		var stage:=LessonPlan.current_stage(activity,presentation)
+		if activity.has("visual_playback") and is_instance_valid(game):
+			var room:=str(activity.get("room",{}).get("id",""))
+			var suspended: bool=game.lecture_classes.lecture_paused(room) or game.faculty.lesson_question_active(room)
+			stage.animation=preload("res://scripts/campus/academics/classroom_visuals.gd").view(activity,suspended,true)
+		return stage
 	var stages: Array=presentation.get("stages",[])
 	if stages.is_empty():
 		stages=[{"title":"Theory","text":project.get("theory",""),"duration":teaching_seconds/3},{"title":"Worked quantities","text":project.get("data",""),"duration":teaching_seconds/3},{"title":"Procedure","text":project.get("procedure",""),"duration":teaching_seconds/3}]

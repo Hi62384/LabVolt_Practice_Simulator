@@ -37,7 +37,14 @@ static func context(objects: Array) -> Array:
 	for item: Dictionary in objects:
 		var p: Vector2=item.position
 		var size: Vector2=item.size
-		output.append({"id":item.id,"kind":item.get("kind","drawing"),"text":str(item.get("text","")).left(100),"position":[roundi(p.x),roundi(p.y)],"size":[roundi(size.x),roundi(size.y)],"color":item.get("color","#192b39"),"highlighted":item.get("highlighted",false)})
+		var geometry: Array=[]
+		if item.get("kind","")=="drawing":
+			for path: PackedVector2Array in item.get("paths",[]):
+				var points: Array=[]
+				for index in range(0,path.size(),maxi(1,ceili(float(path.size())/12.))):points.append([roundi(p.x+path[index].x),roundi(p.y+path[index].y)])
+				geometry.append(points)
+				if geometry.size()>=12:break
+		output.append({"id":item.id,"kind":item.get("kind","drawing"),"text":str(item.get("text","")).left(100),"position":[roundi(p.x),roundi(p.y)],"size":[roundi(size.x),roundi(size.y)],"color":item.get("color","#192b39"),"highlighted":item.get("highlighted",false),"path_samples":geometry})
 	return output
 
 ## Compile atomically without mutating the existing board or running model code.

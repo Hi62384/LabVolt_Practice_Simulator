@@ -170,8 +170,8 @@ static func description(activity: Dictionary) -> Dictionary:
 		"parameters":model.scene.get("parameters",{}),"live_parameters":model.live_parameters,
 		"data_status":activity.get("visual_data_status",""),"objects":items,"whiteboard":ink}
 
-static func apply(activity: Dictionary,action: Variant,now: float) -> bool:
-	if not action is Dictionary or activity.get("phase","")!="lesson":return false
+static func apply(activity: Dictionary,action: Variant,now: float,formal_lesson:=false) -> bool:
+	if not action is Dictionary or (not formal_lesson and activity.get("phase","")!="lesson"):return false
 	var model: RefCounted=activity.get("visual_playback")
 	if action.get("op","")=="surface":
 		if model==null or model.scene.is_empty() or action.get("value") not in ["board","projector"]:return false
@@ -186,11 +186,11 @@ static func apply(activity: Dictionary,action: Variant,now: float) -> bool:
 	if model.live_parameters.is_empty() and model.live_series.is_empty():update_bench(activity,{})
 	return true
 
-static func advance(activity: Dictionary,now: float,suspended := false) -> void:
+static func advance(activity: Dictionary,now: float,suspended := false,formal_lesson:=false) -> void:
 	var model: RefCounted=activity.get("visual_playback")
 	if model==null:return
 	var last:=float(activity.get("visual_clock",now))
-	if not suspended and activity.get("phase","")=="lesson":model.advance(maxf(0.,now-last))
+	if not suspended and (formal_lesson or activity.get("phase","")=="lesson"):model.advance(maxf(0.,now-last))
 	activity.visual_clock=now
 
 static func uses_bench(activity: Dictionary) -> bool:

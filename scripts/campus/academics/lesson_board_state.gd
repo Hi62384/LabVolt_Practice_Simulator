@@ -211,7 +211,8 @@ static func slide_for(stage: Dictionary,action: Dictionary,now: float=-1.) -> Di
 	var page_seconds: Array[float]=[]
 	var duration:=0.
 	for page: String in slide.pages:
-		var seconds:=maxf(3.,float(page.length())/24.+(1.8 if slide.progressive else 0.))
+		var reading: bool=action.get("delivery_mode","")=="independent_material"
+		var seconds:=maxf(4. if reading else 3.,float(page.length())/(12. if reading else 24.)+(1.8 if slide.progressive else 0.))
 		page_seconds.append(seconds);duration+=seconds
 	slide.page_seconds=page_seconds
 	slide.duration=duration
