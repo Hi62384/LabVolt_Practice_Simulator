@@ -52,7 +52,7 @@ static func migrate(profile: Dictionary) -> Dictionary:
 	var dossier := {"version": VERSION, "revision": 1, "identity": identity, "life_history": sections,
 		"personality": {"description": description, "motivations": [str(profile.get("ambition", ""))], "values": [str(profile.get("values", ""))], "interests": [str(profile.get("interest", ""))], "strengths": profile.get("strengths", []), "weaknesses": profile.get("weaknesses", []), "beliefs": profile.get("beliefs", []).duplicate(true), "habits": [str(profile.get("habits", ""))]},
 		"communication": {"description": speech, "examples": examples}, "traits": profile.get("traits", {}).duplicate(true),
-		"knowledge": {"education": str(profile.get("education", "")), "expertise": profile.get("subjects", []).duplicate(), "ignorance": [], "domains": profile.get("knowledge_domains", {}).duplicate(true)},
+		"knowledge": {"education": str(profile.get("education", "")), "expertise": profile.get("knowledge_domains", {}).keys().filter(func(domain):return float(profile.knowledge_domains[domain])>=.8), "ignorance": [], "domains": profile.get("knowledge_domains", {}).duplicate(true)},
 		"voice": voice,
 		"compact_core": str(identity.name) + ", " + str(identity.role) + ". " + description + " Speaking manner: " + speech + " Personal priority: " + str(profile.get("ambition", "")),
 		"subjects": profile.get("subjects",[]).duplicate(), "design_specification": str(profile.get("design_specification", description)), "trait_constraints": profile.get("trait_constraints", {}).duplicate(true),
@@ -113,6 +113,9 @@ static func project(profile: Dictionary, dossier: Dictionary, include_dossier :=
 				elif belief.get("id","")=="friendship":belief.position=Worldview.FACULTY.chad[4]
 	result.education = str(knowledge.get("education", ""))
 	result.knowledge_domains = knowledge.get("domains", {}).duplicate(true)
+	if result.get("role","")=="teacher" and Personas.DESIGN.has(authored_id):
+		result.traits.merge(Traits.author_overrides(authored_id),true)
+		result.knowledge_domains=Traits.teacher_knowledge(authored_id)
 	result.voice = dossier.get("voice", {}).duplicate(true)
 	# Existing faculty have an authored acoustic design independent of legacy
 	# modulo suggestions or any generated dossier prose. Actual approved IDs

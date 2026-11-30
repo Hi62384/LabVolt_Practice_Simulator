@@ -1,11 +1,12 @@
 extends RefCounted
 ## Permanent teaching choices. These weights select possibilities, never a sequence.
-const VERSION := 1
+const VERSION := 2
 const BASE_ACTIONS := {
 	"explain":30.,"write_board":15.,"draw_board":13.,"erase_board":2.,
 	"check":8.,"directed_question":7.,"work_example":12.,"prediction":5.,
 	"analogy":7.,"personal_story":3.,"static_slide":6.,"comparison":5.,
-	"misconception":5.,"physical_demo":3.,"teacher_example":4.
+	"misconception":5.,"physical_demo":3.,"teacher_example":4.,
+	"detailed_explanation":12.,"brief_explanation":12.,"read_notes":9.,"consult_notes":5.,"independent_reading":6.,"independent_example":5.,"write_definition":6.,"write_formula":7.,"derive_formula":8.
 }
 const BASE_EVENTS := {
 	"practice":12.,"quiz":5.,"board":6.,"group":7.,"demonstration":5.,
@@ -35,7 +36,7 @@ const TEACHERS := {
 	"josh_wildes":[{"misconception":2.6,"comparison":2.,"directed_question":1.6},{"mistake":2.7,"mystery":2.,"discussion":1.5,"teacher":1.7},1.05,"test the hidden assumption in a logic argument"],
 	"bradley":[{"draw_board":1.7,"write_board":1.6,"work_example":1.7,"personal_story":.7},{"board":1.8,"practice":1.8,"memory":1.5},.75,"document the connections and troubleshoot one change at a time"],
 	"jeff":[{"work_example":2.,"directed_question":1.8,"misconception":1.6,"physical_demo":1.5},{"practice":2.,"teacher":1.8,"pop_quiz":1.5},.8,"apply a safe maintenance method to a realistic repair"],
-	"mr_bro":[{"analogy":2.3,"check":1.7,"directed_question":1.8,"teacher_example":1.8},{"laps":4.,"race":2.,"duel":1.6,"group":1.4},1.25,"connect the concept to gym equipment or improved training technique"],
+	"mr_bro":[{"analogy":.6,"check":.12,"directed_question":.12,"teacher_example":.7,"read_notes":3.,"brief_explanation":2.6,"consult_notes":2.4,"independent_reading":3.,"detailed_explanation":.05,"derive_formula":.03,"physical_demo":.08},{"laps":4.,"race":2.,"duel":1.6,"group":.4,"quiz":.1,"teacher":.1},.7,"connect the concept to gym equipment or improved training technique"],
 	"ms_lunch":[{"explain":1.5,"analogy":1.5,"work_example":1.3},{"practice":1.5,"discussion":1.5},.6,"explain a practical food-service process"]
 }
 static var derived_profiles: Dictionary = {}
@@ -78,7 +79,8 @@ static func register(id: String,profile: Dictionary) -> bool:
 
 static func for_character(character: Dictionary) -> Dictionary:
 	var id := str(character.get("id",""))
-	if derived_profiles.has(id) and not id.is_empty():return derived_profiles[id].duplicate(true)
+	var signature:=hash([character.get("traits",{}),character.get("interest","")])
+	if derived_profiles.has(id) and not id.is_empty() and derived_profiles[id].get("_signature",-1)==signature:return derived_profiles[id].duplicate(true)
 	var actions := BASE_ACTIONS.duplicate()
 	var events := BASE_EVENTS.duplicate()
 	var factor := 1.
@@ -106,10 +108,24 @@ static func for_character(character: Dictionary) -> Dictionary:
 		events.break *= 1.7-energy
 		factor = .55+.6*energy
 		lens = str(character.get("interest",lens))
+	var teaching: Dictionary=character.get("traits",{})
+	var effort:=clampf(float(teaching.get("teaching_effort",.5)),0.,1.)
+	var competence:=clampf(float(teaching.get("teaching_competence",.5)),0.,1.)
+	var concern:=clampf(float(teaching.get("interest_in_student_success",.5)),0.,1.)
+	var skill:=effort*competence
+	for key in ["explain","work_example","draw_board","comparison","misconception","detailed_explanation","derive_formula","physical_demo"]:
+		actions[key]*=.08+skill*2.
+	for key in ["brief_explanation","read_notes","consult_notes","independent_reading","independent_example"]:
+		actions[key]*=.3+(1.-skill)*2.4
+	for key in ["check","directed_question","prediction"]:
+		actions[key]*=.07+effort*concern*2.2
+	for key in ["quiz","teacher","peer_tutoring","demonstration","board"]:
+		events[key]*=.15+effort*competence*1.7
+	events.practice*=.5+(1.-effort)
 	var chances: Array[float] = []
 	for chance in [.10,.20,.35,.50,.65]:chances.append(clampf(chance*factor,.03,.82))
 	var custom := {"mr_bro":"laps","mr_hamstrings":"laps","chad":"entrepreneur","dr_volts":"prediction","stanley":"break","brian":"rapid_fire","mr_stone":"pop_quiz","ms_bird_heart":"peer_tutoring"}
-	var result := {"version":VERSION,"actions":actions,"events":events,"event_chance":chances,
+	var result := {"version":VERSION,"_signature":signature,"actions":actions,"events":events,"event_chance":chances,
 		"lens":lens,"custom_minisegment":"teacher_example","custom_event":custom.get(id,""),
 		"custom_segment":lens,"repetition_penalty":.25}
 	var authored: Dictionary=authored_profiles.get(id,{})

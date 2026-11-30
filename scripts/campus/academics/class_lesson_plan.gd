@@ -263,6 +263,19 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 	if preferences.has("board") and actions.has("write_board"):actions.write_board*=lerpf(.35,2.15,clampf(float(preferences.board),0.,1.))
 	var fact: Variant=facts[covered] if covered<facts.size() else board.get("text",board.get("caption",""))
 	var fact_text:=str(fact.get("text","") if fact is Dictionary else fact)
+	var domains: Dictionary=character.get("knowledge_domains",{})
+	var course:=str(board.get("course",board.get("course_id",state.get("course",""))))
+	var domain:="math" if course.begins_with("MTH") else "electronics"
+	var knowledge:=clampf(float(domains.get(domain,.5)),0.,1.)
+	var effort:=clampf(float(traits.get("teaching_effort",.5)),0.,1.)
+	var competence:=clampf(float(traits.get("teaching_competence",.5)),0.,1.)
+	for key in ["detailed_explanation","derive_formula","work_example","physical_demo","comparison","misconception"]:
+		if actions.has(key):actions[key]*=.1+knowledge*1.5
+	for key in ["read_notes","consult_notes","independent_reading"]:
+		if actions.has(key):actions[key]*=.5+(1.-knowledge)*2.
+	if "=" not in fact_text and str(board.get("formulas","")).is_empty():
+		actions.erase("write_formula");actions.erase("derive_formula")
+	if str(board.get("class_objective",""))!="example":actions.erase("independent_example")
 	var trace:=diagram_trace(board)
 	var extra_traces:=additional_graph_traces(board)
 	var diagram: Variant=board.get("diagram",board.get("problem",{}).get("diagram",{}))
@@ -315,7 +328,7 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		var repetitions:=recent.count(key)
 		if key==str(state.get("lecture_previous_action","")):repetitions=maxi(1,repetitions)
 		if repetitions>0:actions[key]*=pow(float(profile.get("repetition_penalty",.25)),repetitions)
-	if actions.is_empty():actions={"explain":1.}
+	if actions.is_empty() or actions.values().all(func(weight):return float(weight)<=0.):actions={"brief_explanation":1.}
 	var rng:=RandomNumberGenerator.new()
 	if state.has("_lecture_rng_state"):rng.state=int(state._lecture_rng_state)
 	elif state.has("_lecture_rng_seed"):rng.seed=int(state._lecture_rng_seed)
@@ -333,7 +346,9 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		"trace":trace if executor=="draw_board" else PackedVector2Array(),"extra_traces":extra_traces if executor=="draw_board" else [],
 		"teaching_lens":str(board.get("teaching_lens","")) if board.get("supplementary",false) else (str(profile.lens) if executor=="teacher_example" else ""),
 		"educational_depth":board.get("educational_depth",[]),"learning_objective":board.get("learning_objective",board.get("title","")),
-		"supplementary":bool(board.get("supplementary",false))}
+		"supplementary":bool(board.get("supplementary",false)),
+		"teacher_id":str(character.get("id","")),"teaching_effort":effort,"teaching_competence":competence,"subject_knowledge":knowledge,
+		"delivery_mode":"independent_material" if selected in ["independent_reading","independent_example"] else ("read_aloud" if selected in ["read_notes","consult_notes"] else "explained")}
 	if executor=="draw_board" and trace.is_empty() and not symbol.is_empty():result.symbol=symbol
 	if executor in ["write_board","draw_board","work_example"]:result.preserve_object_ids=protected
 	if executor=="erase_board":

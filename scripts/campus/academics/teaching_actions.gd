@@ -3,10 +3,20 @@ extends RefCounted
 ## executors, weights or prerequisites. Register once from a project module.
 const EXECUTORS:=["explain","analogy","write_board","draw_board","erase_board","work_example","static_slide","comparison","misconception","personal_story","check","directed_question","prediction","teacher_example","physical_demo","procedural_animation"]
 const RESOURCES:=["board","students","equipment","animation"]
+const BUILTIN={
+	"detailed_explanation":{"executor":"explain","prompt":"Explain the selected fact carefully, using only supported reasoning and your actual knowledge."},
+	"brief_explanation":{"executor":"explain","prompt":"Give a brief accurate statement, without extra explanation or artificial enthusiasm."},
+	"read_notes":{"executor":"explain","prompt":"Read the authoritative fact from the course notes. Do not pretend to have independently understood or derived it."},
+	"consult_notes":{"executor":"explain","prompt":"If uncertain, admit it briefly, consult the supplied notes and state the verified fact."},
+	"independent_reading":{"executor":"static_slide","prompt":"Direct students to read the displayed trusted course material themselves; avoid a full lecture."},
+	"independent_example":{"executor":"static_slide","prompt":"Ask students to work through the supplied example independently, using the displayed trusted material."},
+	"write_definition":{"executor":"write_board","prompt":"Write the selected accurate definition and give only the explanation your character would provide."},
+	"write_formula":{"executor":"write_board","prompt":"Write the verified formula. Do not invent a derivation."},
+	"derive_formula":{"executor":"work_example","prompt":"Work through only the supported steps and assumptions; do not invent a mathematical derivation."}}
 static var registered: Dictionary={}
 
 static func register(id: String,definition: Dictionary) -> bool:
-	if id in EXECUTORS or registered.has(id) or registered.size()>=32 or not RegEx.create_from_string("^[a-z][a-z0-9_]{2,47}$").search(id):return false
+	if id in EXECUTORS or BUILTIN.has(id) or registered.has(id) or registered.size()>=32 or not RegEx.create_from_string("^[a-z][a-z0-9_]{2,47}$").search(id):return false
 	if definition.get("executor","") not in EXECUTORS or not definition.get("prompt") is String or str(definition.prompt).length()<12 or str(definition.prompt).length()>900:return false
 	var weight: Variant=definition.get("base_weight",.15)
 	if not (weight is float or weight is int) or not is_finite(float(weight)) or float(weight)<=0. or float(weight)>10.:return false
@@ -23,13 +33,13 @@ static func register(id: String,definition: Dictionary) -> bool:
 
 static func unregister(id: String) -> void:registered.erase(id)
 
-static func definition(id: String) -> Dictionary:return registered.get(id,{})
+static func definition(id: String) -> Dictionary:return registered.get(id,BUILTIN.get(id,{}))
 
-static func executor(id: String) -> String:return str(registered.get(id,{}).get("executor",id))
+static func executor(id: String) -> String:return str(definition(id).get("executor",id))
 
 static func capabilities(base: Array) -> Array:
 	var result:=base.duplicate()
-	for id in registered:
+	for id in BUILTIN.keys()+registered.keys():
 		if id not in result:result.append(id)
 	return result
 
