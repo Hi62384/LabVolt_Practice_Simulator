@@ -160,7 +160,7 @@ if __name__ == "__main__":
     parser.add_argument("--contexts", required=True)
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
-    contexts = json.loads(Path(args.contexts).read_text())
+    contexts = json.loads(Path(args.contexts).read_text(encoding="utf-8"))
     drafts = {key: authored_assessment(context) for key, context in contexts.items()}
-    Path(args.output).write_text(json.dumps(drafts))
+    Path(args.output).write_text(json.dumps(drafts), encoding="utf-8")
     print(f"LOCAL_ASSESSMENT_FIXTURES {len(drafts)} (no live AI)")

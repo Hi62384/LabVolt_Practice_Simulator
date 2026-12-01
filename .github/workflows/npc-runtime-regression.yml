@@ -11,6 +11,51 @@ concurrency:
   group: npc-regression-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  focused-lecture:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      GODOT_VERSION: 4.5.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Install Godot Mono and compile C#
+        shell: pwsh
+        run: |
+          $engineDir = "$env:RUNNER_TEMP/godot-focused"
+          New-Item -ItemType Directory -Force $engineDir | Out-Null
+          $engine = "Godot_v$env:GODOT_VERSION-stable_mono_win64"
+          $base = "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION-stable"
+          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "$base/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
+          "GODOT=$engineDir/$engine/$($engine)_console.exe" >> $env:GITHUB_ENV
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+      - name: Focused lecture response and transcript tests
+        shell: pwsh
+        run: |
+          python tests/campus/ai/run_character_http_tests.py --godot "$env:GODOT" --output "$env:RUNNER_TEMP/focused-logs/provider" --only-lecture
+          if ($LASTEXITCODE) { throw 'Focused lecture provider regression failed' }
+      - name: Focused native component tests
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/components" --cases test_predefined_curriculum test_predefined_plan_content test_segment_minisegment_plan test_classroom_debug_allocation test_progressive_presentations test_voice_speech_scheduler test_equation_board_strokes test_lecture_interruptions test_chat_network
+          if ($LASTEXITCODE) { throw 'Focused classroom regression failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-lecture-logs
+          path: ${{ runner.temp }}/focused-logs/
+          if-no-files-found: warn
   verify:
     runs-on: windows-latest
     timeout-minutes: 30
