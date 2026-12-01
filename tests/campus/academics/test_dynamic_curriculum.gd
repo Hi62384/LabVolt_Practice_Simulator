@@ -76,7 +76,29 @@ func run() -> void:
 	if failures.is_empty():print("DYNAMIC_CURRICULUM PASS");quit(0)
 	else:print("DYNAMIC_CURRICULUM FAIL ",failures.size());quit(1)
 
+func test_objective_followup() -> void:
+	var board:={"index":0,"title":"Electrical quantities","objective_curriculum":true,"steps":["Voltage is energy transferred per charge."],"required_fact_ids":["v"],"objective_ids":["voltage"]}
+	var state:={"lecture_segment":0,"lecture_taught_facts":{}}
+	var action:={"type":"explain","fact":board.steps[0],"offset":0,"count":1,"curriculum_fact":true,"objective_curriculum":true,"objective_ids":["voltage"],"expected_fact_id":"v","expected_fact_ids":["v"],"covered_fact_ids":["v"],"delivery_validated":true,"schedule_objective_check":true,"check_material":board.steps[0]}
+	Plan.complete_action(state,0,action)
+	check(not state.has("lecture_completed_segment") and state.lecture_taught_facts.has("v"),"Objective check was skipped at the delivery boundary")
+	var followup:=Plan.next_action(board,state,{"id":"mr_bro"},"neutral")
+	check(followup.type=="check" and followup.objective_followup=="check","Director repeated taught material instead of checking understanding")
+	followup.delivery_validated=true
+	Plan.complete_action(state,0,followup)
+	check(state.lecture_completed_segment==0 and state.lecture_objective_understanding.voltage.status=="check_delivered_no_answer","An unanswered check was confused with mastery")
+	var prompt:={"segment":0,"objective_ids":["voltage"],"objective_check":true,"material":board.steps[0]}
+	Plan.record_understanding(state,prompt,["clarify"])
+	check(not state.has("lecture_completed_segment") and state.lecture_objective_followup.mode=="review","Explicit confusion did not schedule a targeted review")
+	var review:=Plan.next_action(board,state,{"id":"mr_bro"},"neutral")
+	review.delivery_validated=true
+	Plan.complete_action(state,0,review)
+	check(state.lecture_completed_segment==0 and state.lecture_taught_facts.size()==1 and state.lecture_objective_understanding.voltage.status=="review_delivered","Targeted clarification altered original coverage")
+	Plan.record_understanding(state,prompt,["clarify"])
+	check(not state.has("lecture_objective_followup"),"Repeated clarification created an unbounded review loop")
+
 func test_measurement_objectives(source: Dictionary,presentation: Dictionary) -> void:
+	test_objective_followup()
 	check(source.get("objective_model",false),"Equipment familiarization did not use the objective curriculum")
 	check(source.objectives.size()>=5 and source.objectives.size()<=8,"Measurement lecture must contain meaningful connected objectives")
 	check(source.facts.any(func(fact):return fact.kind=="formula" and "V = IR" in fact.text and "P = VI" in fact.text),"Week one lost the derivation and power relationship")

@@ -1125,7 +1125,7 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   LectureRuntime.metric(state,"audio_presentations" if delivery.get("audio",false) else "caption_presentations" if delivery.get("caption",false) else "virtual_audio_presentations")
   if str(pending.get("action",{}).get("executor",pending.get("action",{}).get("type",""))) in ["check","prediction","directed_question"]:
    state.lecture_answer_until=0
-   state.lecture_check_prompt={"segment":int(pending.segment),"line":str(pending.get("line","")).left(480)}
+   state.lecture_check_prompt={"segment":int(pending.segment),"line":str(pending.get("line","")).left(480),"objective_ids":pending.action.get("objective_ids",[]),"objective_check":pending.action.get("objective_followup","")=="check","material":str(pending.action.get("fact","")).left(3000)}
   else:state.erase("lecture_check_prompt")
   state.erase("lecture_retry_action")
   LectureRuntime.delivered(state,Time.get_ticks_msec())
@@ -1588,6 +1588,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   _debug_event(room,"activity_selected",{"action":action,"selection":state.get("lecture_debug_selection",{})})
   board["current_action"]=action
   focus="Selected delivery action: "+plan.action_prompt(action)+" Required objective: "+str(board.get("learning_objective",board.get("title","")))+". Teaching effort %.2f, teaching competence %.2f, subject knowledge %.2f. Use those limitations; do not pretend to know a derivation or elaborate beyond the selected method. The verified course fact remains authoritative."%[float(action.get("teaching_effort",.5)),float(action.get("teaching_competence",.5)),float(action.get("subject_knowledge",.5))]
+  if action.get("objective_followup","")=="review":focus+=" The student requested clarification of this already taught objective. Explain it in a different way, without advancing or repeating the full lecture."
   if int(action.get("fact_span",1))>1:focus+=" Deliver every selected fact in order as one connected explanation. Start with what it means, then explain how and why the related ideas fit together, using only the trusted course material. Do not stop after the first definition."
   if action.has("supporting_visual"):focus+=" A trusted source illustration will be drawn while you teach. Explain the concept naturally; do not claim a specific board feature that is not in the source."
   if executor=="directed_question":
@@ -2451,6 +2452,8 @@ func _lesson_feedback(peer: int,room: String,signal_name: String,expected_teache
   understanding[token]=signal_name
   feedback.question_serial=serial;feedback.segment=int(board.get("index",0));feedback.prompt=str(prompt.line)
   feedback.revisit=understanding.values().has("clarify")
+  ClassLessonPlan.record_understanding(state,prompt,understanding.values())
+  _debug_event(room,"objective_feedback",{"objective_ids":prompt.get("objective_ids",[]),"ready":understanding.values().count("ready"),"clarify":understanding.values().count("clarify")})
   board.clarification_prompt=prompt.line
  else:
   if step.get("key")!="check":return
