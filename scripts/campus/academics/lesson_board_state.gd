@@ -227,6 +227,14 @@ static func presentation_action(action: Dictionary,has_board: bool=true) -> Dict
 	var result:=action.duplicate(true)
 	result.erase("delivery_fallback")
 	result.type=str(action.get("executor",action.get("type","")))
+	if has_board and action.get("segment_plan",false):
+		var visual: Dictionary=action.get("visual_action",{})
+		if visual.get("op","")=="board" and visual.get("command") is Dictionary:
+			result.type="draw_board";result.board_command=visual.command
+			return result
+		if result.type not in ["draw_board","static_slide","classroom_event","physical_demo","procedural_animation","check","prediction","directed_question"] and Primitives.can_write_text(str(action.get("board_text",""))):
+			result.type="write_board"
+			return result
 	if has_board and action.get("supporting_visual") is Dictionary:
 		result.merge(action.supporting_visual,true)
 		result.type="draw_board"

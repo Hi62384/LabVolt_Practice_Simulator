@@ -1103,6 +1103,10 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   var visual_receipt: Dictionary=pending.get("visual_receipt",{})
   if not visual_receipt.is_empty() and not bool(visual_receipt.get("presented",false)):cancelled=true
   var unseen: bool=not delivery.get("presented",false)
+  if pending.get("action",{}).get("visual_required",false):
+   pending.action.visual_completed=bool(pending.action.get("visual_started",false)) and not pending.action.has("delivery_fallback")
+  var visual_missing: bool=pending.get("action",{}).get("visual_required",false) and not pending.action.get("visual_completed",false)
+  if visual_missing:cancelled=true
   if pending.get("action",{}).get("delivery_mode","")=="independent_material":
    pending.action.material_presented=not cancelled and not unseen and pending.get("material_started",false)
   if pending.get("action",{}).get("executor","")=="classroom_event":
@@ -1118,20 +1122,20 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   if not completed:
    if (cancelled or unseen) and pending.get("action") is Dictionary:
     state.lecture_retry_action={"segment":int(pending.get("segment",-1)),"action":pending.action.duplicate(true)}
-    state.lecture_retry_line=str(pending.get("line",""))
-   if unseen and not cancelled:
+    state.lecture_retry_line=str(pending.action.get("planned_narration",pending.get("line",""))) if visual_missing else str(pending.get("line",""))
+   if (unseen and not cancelled) or visual_missing:
     state.lecture_delivery_attempts=int(state.get("lecture_delivery_attempts",0))+1
     state.lecture_delivery_retry_at=Time.get_ticks_msec()+mini(6000,int(state.lecture_delivery_attempts)*1500)
     LectureRuntime.metric(state,"unseen_presentations")
     if int(state.lecture_delivery_attempts)>=3:
      state.lecture_delivery_failed=true;state.preparation_failed=true
-     state.ai_status="The narration could not be presented. Enable lecture audio or subtitles, then retry preparation."
+     state.ai_status="The planned whiteboard action could not be completed. Retry preparation." if visual_missing else "The narration could not be presented. Enable lecture audio or subtitles, then retry preparation."
      var failed_plan: Dictionary=state.get("lecture_segment_plans",{}).get(str(pending.get("segment",-1)),{})
      var failed_cursor:=int(failed_plan.get("cursor",-1))
      if failed_cursor>=0 and failed_cursor<failed_plan.get("minisegments",[]).size():
       var failed_item: Dictionary=failed_plan.minisegments[failed_cursor]
       if failed_item.id==pending.get("action",{}).get("minisegment_id",""):
-       failed_item.status="failed";failed_item.failure_reason="No observed narration presentation after three attempts."
+       failed_item.status="failed";failed_item.failure_reason="Required board action failed after three attempts." if visual_missing else "No observed narration presentation after three attempts."
      _publish_lecture_display(room,state)
    if str(ai_stage.get(room,""))==str(pending.get("key","")):ai_stage.erase(room)
    state.erase("lecture_check_prompt")
@@ -1438,6 +1442,16 @@ func _segment_plan_ready(room: String,state: Dictionary,board: Dictionary,formal
  return false
 
 func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,person: Dictionary,formal: bool,request_key: String,request: Dictionary) -> void:
+ board=board.duplicate(true)
+ var surface: Node3D=_lecture_stroke_board(room)
+ var teacher: Node3D=_moving_teacher(room)
+ if is_instance_valid(surface) and is_instance_valid(teacher) and surface.has_method("reachable_ink_region"):
+  var arm:=teacher.get_node_or_null("Body/ArmR") as Node3D
+  if is_instance_valid(arm):
+   var hand:=preload("res://scripts/campus/facilities/arm_bend.gd").hand_for(arm)
+   var reach: float=arm.global_basis.y.length()*((absf(hand.position.y) if is_instance_valid(hand) else .48)+.09)
+   board.planning_board_region=surface.reachable_ink_region(arm.global_position,reach)
+  if surface.has_method("reserve_external_ink"):board.planning_board_obstacles=surface.external_board_objects
  var presentation: Dictionary=game.school.presentation if formal else state.get("teaching",{})
  var guard:=func():return is_inside_tree() and is_instance_valid(game) and is_same(segment_plan_requests.get(request_key,{}),request) and is_same(_lecture_host_state(room),state) and _ai_activity(room).get("phase","")=="lesson" and int(state.get("lecture_segment",0))==int(request.segment) and int(state.get("_lecture_generation",0))==int(request.generation) and presentation.get("curriculum_source",{}).get("source_version","")==board.get("source_fingerprint","")
  var client: Node=game.host_openai
@@ -1698,7 +1712,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  action.erase("delivery_fallback")
  var generated_visual: Variant=result.get("plan",{}).get("action")
  var additional_board_commands: Array=[]
- if visual_executor=="draw_board" and generated_visual_allowed and generated_visual is Dictionary and generated_visual.get("op","")=="board":
+ if visual_executor=="draw_board" and not presentation_action.has("board_command") and generated_visual_allowed and generated_visual is Dictionary and generated_visual.get("op","")=="board":
   var commands: Variant=generated_visual.get("commands",[generated_visual.get("command")])
   if commands is Array and LessonBoardState.validate_batch(state.get("lecture_board_note",{}),commands,int(board.get("index",0))):
    presentation_action.board_command=commands[0]
@@ -1706,8 +1720,11 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  if visual_executor=="draw_board" and not presentation_action.has("board_command") and presentation_action.get("trace",PackedVector2Array()).is_empty() and str(presentation_action.get("symbol","")).is_empty():
   visual_executor="explain";visual_fallback="drawing_generation_failed"
  var writing_point:=Vector3.INF
+ if action.get("visual_required",false) and action.get("visual_started",false) and str(state.get("lecture_board_note",{}).get("id",""))==str(action.get("visual_note_id","")):
+  writing_point=state.get("lecture_board_point",Vector3.INF)
+ action.visual_started=false
  if visual_executor in ["write_board","draw_board","erase_board"] and state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
- if not lesson_question_active(room) and visual_executor in ["write_board","draw_board","erase_board"]:
+ if not writing_point.is_finite() and not lesson_question_active(room) and visual_executor in ["write_board","draw_board","erase_board"]:
   writing_point=await _write_lesson_note(room,id,key,state,int(board.get("index",0)),presentation_action,formal)
  var board_attempts:=1
  while true:
@@ -1723,6 +1740,9 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
    writing_point=await _write_lesson_note(room,id,key,state,int(board.get("index",0)),presentation_action,formal)
    continue
   break
+ if writing_point.is_finite():
+  action.visual_started=true
+  action.visual_note_id=str(state.get("lecture_board_note",{}).get("id",""))
  if writing_point.is_finite() and not additional_board_commands.is_empty():
   if not _queue_question_board(state,additional_board_commands,int(board.get("index",0))):
    _debug_event(room,"board_batch_rejected",{"reason":"Board changed before remaining edits could be scheduled","key":key})
