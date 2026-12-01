@@ -112,7 +112,7 @@ func refresh() -> void:
 	var computer_lecture: bool=not school.activity.is_empty() and str(school.activity.get("room",{}).get("id",""))=="computer"
 	var in_lecture: bool=not school.activity.is_empty() and (str(school.activity.get("kind","lecture"))=="lecture" or bool(school.activity.get("ordinary_lab",false))) and not computer_lecture
 	var board_active: bool=in_lecture and game.front.in_game and school.room_bridge.contains(str(school.activity.room.get("id","")),game.player.global_position)
-	whiteboard_panel.visible=not computer_lecture and not (in_lecture and not formal_physical.is_empty())
+	whiteboard_panel.visible=not computer_lecture and not (in_lecture and (not formal_physical.is_empty() or school.activity.get("ordinary_lab",false)))
 	whiteboard.visible=not in_lecture and not computer_lecture
 	teaching_board.set_room_active(board_active)
 	if in_lecture and not formal_physical.is_empty():

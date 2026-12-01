@@ -1094,7 +1094,7 @@ func _build_sign(room: String) -> void:
 	var board := TeachingBoard.new()
 	add_child(board)
 	const Layout=preload("res://scripts/campus/academics/classroom_layout.gd")
-	board.mount_on_whiteboard(Layout.whiteboard_position(info),Vector3.BACK,Layout.CLASSROOM_BOARD_SIZE)
+	board.mount_on_whiteboard(Layout.whiteboard_position(info),Layout.whiteboard_normal(info),Layout.CLASSROOM_BOARD_SIZE)
 	board.set_room_active(false)
 	signs[room]={"body":body,"marker":marker,"board":board,"desk":desk,"lesson_key":""}
 
@@ -1156,7 +1156,7 @@ func _update_views() -> void:
 		var stage: Dictionary=info.get("stage",{})
 		if info.phase=="lesson" and not stage_ready:
 			text="%s · %s\n%s · Week %d"%[title,info.number,info.course,info.week]
-		elif info.phase=="lesson" and info.get("ai_teaching",false) and str(stage.get("class_objective",""))!="":
+		elif info.phase=="lesson" and (info.get("ai_teaching",false) or info.get("coverage_driven",false)) and str(stage.get("class_objective",""))!="":
 			text="%s · %s\n%s · Week %d   Segment %d / %d" %[title,info.number,info.course,info.week,int(stage.get("index",0))+1,int(stage.get("count",1))]
 		if not str(stage.get("activity_label","")).is_empty():text+="\nActivity: "+str(stage.activity_label)
 		if not str(info.get("ai_status","")).is_empty():text+="\n"+str(info.ai_status)

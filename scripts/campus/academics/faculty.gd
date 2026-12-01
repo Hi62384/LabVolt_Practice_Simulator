@@ -449,6 +449,7 @@ func _hide_lab(room: String) -> void:
  if is_instance_valid(reaction_labels.get(room)):reaction_labels[room].queue_free()
  reaction_labels.erase(room);reaction_until.erase(room)
  lab_routes.erase(room);lab_entries.erase(room)
+ classroom_routes.erase(room);classroom_route_seen.erase(room);classroom_homes.erase(room)
  classroom_remote.erase(room)
  classroom_last_positions.erase(room)
 func _lab_activity(room: String) -> Dictionary:
@@ -684,7 +685,7 @@ func _process(delta: float) -> void:
   var point: Vector3=pose.get("point",Vector3.INF)
   var tracked_stroke:=false
   var tracked_board: Node
-  if gesture in ["write_board","erase_board"] or lecture_models.has(room):
+  if gesture in ["write_board","erase_board"] or lecture_models.has(room) or str(classroom_routes.get(room,{}).get("key","")).begins_with("board:"):
    var board:=_lecture_stroke_board(room)
    if is_instance_valid(board):
     var synchronized_gesture: String=board.stroke_gesture()
@@ -1480,8 +1481,9 @@ func _queue_ai_lesson(room: String,activity: Dictionary,state: Dictionary,board:
  board["clarification_prompt"]=str(feedback.get("prompt","")) if signals.has("clarify") else ""
  board["participant_count"]=_lecture_participants(room,state).size()
  var display_available:=is_instance_valid(_lecture_stroke_board(room))
- # Lab benches are teaching resources; do not promise physical writing on a wall without a verified route.
- board["has_board"]=display_available and room in LECTURE_ROOMS
+ # Both classroom types have physical whiteboards; route validation still
+ # decides whether a particular writing location is reachable.
+ board["has_board"]=display_available and is_instance_valid(_moving_teacher(room))
  board["course_id"]=str(activity.get("course",state.get("course_id","")))
  board["difficulty"]=int(state.get("difficulty",0))
  var events: Node=game.lecture_classes.classroom_events
@@ -1776,7 +1778,7 @@ func _perform_question_board(room: String,state: Dictionary) -> void:
  else:state.erase("question_board_error")
 
 func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,segment: int,action: Dictionary,formal: bool) -> Vector3:
- var model: Node3D=lecture_models.get(room)
+ var model: Node3D=_moving_teacher(room)
  var board: Node3D=game.school_world.teaching_board if formal and is_instance_valid(game.school_world) else game.lecture_classes.signs.get(room,{}).get("board")
  if not is_instance_valid(model) or not is_instance_valid(board):return Vector3.INF
  var prior: Dictionary=state.get("lecture_board_note",{})
@@ -1853,9 +1855,11 @@ func _finish_lesson_cue(room: String,activity: Dictionary,state: Dictionary,key:
   _release_lesson_wait(room,state,key)
   return 0
  _release_lesson_wait(room,state,key)
- var model: Node3D=lecture_models.get(room)
+ var model: Node3D=_moving_teacher(room)
  if writing_point.is_finite() and is_instance_valid(model):
-  _character_gesture(room,model,"steady",false,"erase_board" if state.get("lecture_board_note",{}).get("erasing",false) else "write_board",writing_point)
+  var note: Dictionary=state.get("lecture_board_note",{})
+  var gesture:="point" if note.get("metadata_only",false) else ("erase_board" if note.get("erasing",false) else "write_board")
+  _character_gesture(room,model,"steady",false,gesture,writing_point)
  var position:=_teacher_position(room)
  if not position.is_finite() or not is_instance_valid(speech_player):return 0
  var serial:=_next_speech(room)
@@ -1887,11 +1891,14 @@ func _suggest_visual(room: String,class_id: String,id: String,board: Dictionary)
   present_class_reaction(room,id,str(result.line),2)
 
 func _request_classroom_route(room: String,id: String,key: String,goal: Vector3,stand_off: float,peer: int=0,until: int=0) -> bool:
- if not multiplayer.is_server() or room not in LECTURE_ROOMS or classroom_route_seen.get(room,"")==key:return false
+ if not multiplayer.is_server() or classroom_route_seen.get(room,"")==key:return false
+ var lab_room:=room in ["ac_lab","dc_lab"]
+ if room not in LECTURE_ROOMS and not (lab_room and key.begins_with("board:") and not lab_routes.has(room)):return false
  var activity:=_ai_activity(room)
- var model: Node3D=lecture_models.get(room)
+ var model: Node3D=_moving_teacher(room)
  if not is_instance_valid(model) or activity.get("phase","")!="lesson" or str(activity.get("teacher",""))!=id or not goal.is_finite():return false
  var previous: Dictionary=classroom_routes.get(room,{})
+ if lab_room and previous.is_empty():classroom_homes[room]=model.global_position
  if str(previous.get("key","")).begins_with("conversation:"):return false
  var floor_target:=Vector3(goal.x,model.global_position.y,goal.z)
  var path: Array[Vector3]=ClassroomRoute.plan(game,room,model.global_position,floor_target,stand_off)
@@ -1904,7 +1911,7 @@ func _request_classroom_route(room: String,id: String,key: String,goal: Vector3,
  return true
 
 func _approach_in_lab(room: String,model: Node3D,goal: Vector3) -> bool:
- if room not in ["ac_lab","dc_lab"] or lab_routes.has(room) or not goal.is_finite() or not game.campus.registry.room_contains(room,goal):return false
+ if room not in ["ac_lab","dc_lab"] or lab_routes.has(room) or classroom_routes.has(room) or not goal.is_finite() or not game.campus.registry.room_contains(room,goal):return false
  var home:=model.global_position
  var floor_target:=Vector3(goal.x,home.y,goal.z)
  var path:=ClassroomRoute.plan(game,room,home,floor_target,1.6)
@@ -1916,7 +1923,7 @@ func _approach_in_lab(room: String,model: Node3D,goal: Vector3) -> bool:
  return true
 
 func _return_classroom_teacher(room: String) -> void:
- var model: Node3D=lecture_models.get(room)
+ var model: Node3D=_moving_teacher(room)
  if not is_instance_valid(model) or not classroom_homes.has(room):classroom_routes.erase(room);return
  var path: Array[Vector3]=ClassroomRoute.plan(game,room,model.global_position,classroom_homes[room],0.0)
  if path.is_empty():classroom_routes.erase(room);return
@@ -1960,8 +1967,11 @@ func _step_classroom_routes(delta: float) -> void:
    classroom_motion_seq[room]=int(classroom_motion_seq.get(room,0))+1
    for recipient in game.session.roster:
     if int(recipient)!=multiplayer.get_unique_id() and game.session.peer_connected_now(int(recipient)):_classroom_teacher_motion.rpc_id(int(recipient),room,str(published.get_meta("faculty_id","")),published.global_position,published.rotation.y,int(classroom_motion_seq[room]))
- for room in lecture_models.keys():
-  var model: Node3D=lecture_models[room]
+ var route_rooms: Array=lecture_models.keys()
+ for lab_room in ["ac_lab","dc_lab"]:
+  if classroom_routes.has(lab_room) and not lab_routes.has(lab_room):route_rooms.append(lab_room)
+ for room in route_rooms:
+  var model: Node3D=_moving_teacher(room)
   if not is_instance_valid(model) or game.lecture_classes.lecture_paused(room):continue
   var activity:=_ai_activity(room)
   var state: Dictionary=events.service.rooms.get(room,{}) if events_enabled and is_instance_valid(events.service) else {}
@@ -1988,7 +1998,14 @@ func _step_classroom_routes(delta: float) -> void:
     var lecture_state: Dictionary=game.school.activity if str(game.school.assessment_id)==str(activity.get("id","")) else game.lecture_classes.classes.get(room,{})
     var note: Dictionary=lecture_state.get("lecture_board_note",{})
     if not note.is_empty() and int(note.segment)==int(lecture_state.get("lecture_segment",0)):
-     if not note.get("erasing",false) or Time.get_unix_time_from_system()<float(note.finish_at):continue
+     if note.has("paused_at") or Time.get_unix_time_from_system()<float(note.finish_at):continue
+     # Stay near the explanation instead of walking back and forth after
+     # every object. Face the class once the marker has finished moving.
+     if not attention.has(room):
+      var center: Vector3=game.campus.registry.vector(game.campus.registry.get_room(room).center)
+      var facing:=center-model.global_position
+      model.rotation.y=lerp_angle(model.rotation.y,atan2(facing.x,facing.z),minf(delta*4.,1.))
+     continue
    if str(route.key).begins_with("lecture:") and not attention.has(room):
     var classroom_center: Vector3 = game.campus.registry.vector(game.campus.registry.get_room(room).center)
     var toward_students := classroom_center - model.global_position

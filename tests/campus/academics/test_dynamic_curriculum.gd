@@ -116,6 +116,16 @@ func test_lab_curricula(provider: RefCounted) -> void:
 				check(int(source.get("content_week",0))==int(original.get("topic",number-1))+1,"AC lab schedule used incorrect theory topic")
 	check(not Plan.ordinary_lab({"kind":"lab","week":1,"is_exam":true}),"Lab exam incorrectly enabled instructional coverage")
 	check(not Plan.ordinary_lab({"kind":"lab","week":1,"official_curriculum_id":"extra"}),"Extra lab assessment incorrectly enabled instructional coverage")
+	var material: Dictionary=provider.lesson("ELM253",1,"lecture",420,2,147)
+	var first:=Plan.build(material,{},3,true)
+	var used: Dictionary={}
+	for stage in first.get("stages",[]):
+		var title:=str(stage.title).to_lower()
+		check(not used.has(title),"Duplicate fallback objective title: "+title)
+		used[title]=true
+		check(not Sources.is_procedural_instruction(str(stage.title)),"Instruction masquerades as an objective")
+	var identity:=Plan.build(material,{},999,true)
+	check(first.get("curriculum_recipe",{})==identity.get("curriculum_recipe",{}),"Fallback depends on session or teacher variation")
 
 func test_grouped_material() -> void:
 	var board:={"index":0,"title":"Measure voltage","steps":["Turn off the source.","Connect the voltmeter in parallel.","Set the correct range."],"required_fact_ids":["p1","p2","p3"],"trusted_facts":[{"kind":"procedure"},{"kind":"procedure"},{"kind":"procedure"}]}

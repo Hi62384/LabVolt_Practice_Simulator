@@ -18,7 +18,7 @@ static func requested(question: String,active: bool) -> bool:
 	if ("scope" in text or "waveform" in text) and ("show" in text or "plot" in text):return true
 	if not active:return false
 	if "projector" in text or "full screen" in text or "full board" in text or "cue" in text:return true
-	return ["pause","resume","restart","rewind","replay","highlight","slower","faster","change","compare","that graph","the diagram","the animation","that arrow","that resistor","that equation","move the","group the","select the","connect the"].any(func(term: String):return term in text)
+	return ["pause","resume","restart","rewind","replay","highlight","slower","faster","change","compare","that graph","the diagram","the animation","that arrow","that resistor","that equation","what does that","why did you","where did that","explain the graph","move the","group the","select the","connect the"].any(func(term: String):return term in text)
 
 static func presentation_request(question: String) -> Dictionary:
 	var text:=_normalize_request(question)

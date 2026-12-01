@@ -324,6 +324,9 @@ static func _same_set(value: Variant, expected: Array) -> bool:
 	return _string_set(value,expected.size(),expected.size()) and expected.all(func(item):return item in value)
 
 static func _relevant(label: String, source: String) -> bool:
+	# Continuation numbering is display metadata, not an educational quantity.
+	var continuation:=label.rfind(" — part ")
+	if continuation>=0 and label.substr(continuation+8).is_valid_int():label=label.left(continuation)
 	if label.trim_prefix("Explain and apply: ") in source:return true
 	var tokens:=Sources.keywords(label)
 	if tokens.is_empty():return false

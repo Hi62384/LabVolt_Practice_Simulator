@@ -86,6 +86,17 @@ func run() -> void:
 		check(plan.coverage_driven(activity,activity.teaching), "real lab starts coverage-driven instruction")
 		check(activity.teaching.get("curriculum_source",{}).get("kind","")=="lab","lab source is distinct from lecture")
 		check(activity.teaching.get("curriculum_provenance","")=="trusted_local","real lab has validated fallback curriculum")
+		check(game.school.papers.values().any(func(paper):return paper.get("classroom_board","")==room),"lab has a real physical teaching whiteboard")
+		# Exercise the real host preparation and synchronized room stage, not
+		# just the plan builder. No provider or grading operation is required.
+		activity.phase="lesson"
+		activity.ai_teaching=false
+		activity.ai_waiting=false
+		check(faculty._curriculum_ready(room,activity,activity.teaching,false),"offline lab preparation releases teaching curriculum")
+		classes._publish()
+		classes._update_views()
+		check(not classes._stage(activity).is_empty() and classes.public_classes.get(room,{}).get("coverage_driven",false),"lab releases a coverage-driven teaching stage")
+		check(classes.signs[room].board.active,"real lab teaching display activates")
 		check(not activity.classmates.is_empty(), "class selected persisted NPCs")
 		if not activity.classmates.is_empty():
 			var member: Dictionary = activity.classmates.values()[0]

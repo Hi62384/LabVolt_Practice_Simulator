@@ -1,7 +1,7 @@
 extends RefCounted
 ## Permanent educational requirements. Generated curricula may arrange these
 ## facts, but cannot replace, weaken or invent the authority behind them.
-const VERSION := 9
+const VERSION := 10
 const TeachingAnchors=preload("res://scripts/campus/academics/curriculum_teaching_anchors.gd")
 const MAX_FACTS := 128
 const MAX_SOURCE_BYTES := 96000
@@ -198,7 +198,7 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 			if name in established and "known:"+name not in fact.established:fact.established.append("known:"+name)
 			if by_concept.has(name) and by_concept[name]!=fact.id and by_concept[name] not in fact.requires:fact.requires.append(by_concept[name])
 		if fact.concepts.is_empty():fact.concepts=["topic:"+str(fact.topic).sha256_text().left(12)]
-		fact.focus=_focus(fact)
+		fact.focus=_focus(fact,course)
 	for fact: Dictionary in facts:
 		if fact.get("foundation",false):
 			for dependency in FOUNDATIONS[fact.concepts[0]].requires:
@@ -316,13 +316,13 @@ static func _guide_matches(index_value: int,context: String) -> bool:
 
 ## Derive concise source-owned learning topics, not sentence excerpts.
 ## Preserve the original section and procedure chains separately.
-static func _focus(fact: Dictionary) -> String:
+static func _focus(fact: Dictionary,course: String) -> String:
 	var topic:=str(fact.get("topic",""))
 	if fact.get("foundation",false) or fact.kind in ["procedure","example"]:return topic
 	var content:=str(fact.text).to_lower()
 	var measurement_groups: Array=[["Current measurement",["ammeter","current meter"]],["Voltage measurement",["voltmeter","voltage meter"]],["Measurement ranges and resolution",["range","resolution","scale","accuracy","uncertainty"]],["Electrical measurement",["measurement","measured quantity","instrument"]]]
 	for group in measurement_groups:
-		if group[1].any(func(term):return str(term) in content):return str(group[0])
+		if course in ["ELM253","ETY155","DGS266"] and group[1].any(func(term):return str(term) in content):return str(group[0])
 	# Select the most specific concept introduced by the fact, using only
 	# existing trusted concept vocabulary. Avoid arbitrary generated labels.
 	var best:=""

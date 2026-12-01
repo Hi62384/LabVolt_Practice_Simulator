@@ -585,7 +585,7 @@ func _sync_supply_world() -> bool:
 func _ensure_classroom_whiteboards() -> bool:
 	if room_bridge.registry==null:return false
 	var changed := false
-	for room_id in room_bridge.registry.lecture_rooms()+["study"]:
+	for room_id in room_bridge.registry.lecture_rooms()+["study","ac_lab","dc_lab"]:
 		if papers.values().any(func(item):return item.get("classroom_board","")==room_id):continue
 		var room: Dictionary=room_bridge.registry.get_room(room_id)
 		if room.is_empty():continue
@@ -594,7 +594,7 @@ func _ensure_classroom_whiteboards() -> bool:
 		papers[next_id]={
 			"id":next_id,"owner":0,"owner_name":"","classroom_board":room_id,
 			"project":{"title":"Classroom whiteboard","questions":[],"guide_pages":[]},
-			"supply_id":"whiteboard","board_size":Layout.CLASSROOM_BOARD_SIZE,"wall_normal":Vector3.BACK,
+			"supply_id":"whiteboard","board_size":Layout.CLASSROOM_BOARD_SIZE,"wall_normal":Layout.whiteboard_normal(room),
 			"held":false,"position":position,"lesson":false,"class_round":0,"page":0,
 			"answers":{},"strokes":{},"mark":{},"revision":0
 		}
