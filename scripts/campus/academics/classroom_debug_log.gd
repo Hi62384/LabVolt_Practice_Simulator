@@ -6,6 +6,8 @@ const MAX_EVENTS:=600
 const MAX_BYTES:=4000000
 static var sessions: Dictionary={}
 static var order: Array[String]=[]
+static var secret_pattern: RegEx
+static var identity_pattern: RegEx
 
 static func _secret_field(name: String) -> bool:
 	var key:=name.to_lower().replace("-","_")
@@ -13,8 +15,8 @@ static func _secret_field(name: String) -> bool:
 
 static func _redact(value: String) -> String:
 	var text:=value.left(80000)
-	var secret:=RegEx.create_from_string("(?i)(?:sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{10,}|bearer\\s+[A-Za-z0-9_.-]{12,}|(?:api[_ -]?key|access[_ -]?token|password)\\s*[:=]\\s*[\"']?[^\\s,}\"']+)")
-	return secret.sub(text,"[redacted]",true)
+	if secret_pattern==null:secret_pattern=RegEx.create_from_string("(?i)(?:sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{10,}|bearer\\s+[A-Za-z0-9_.-]{12,}|(?:api[_ -]?key|access[_ -]?token|password)\\s*[:=]\\s*[\"']?[^\\s,}\"']+)")
+	return secret_pattern.sub(text,"[redacted]",true)
 
 static func safe(value: Variant,depth: int=0) -> Variant:
 	if depth>12:return "[depth limit]"
@@ -27,7 +29,9 @@ static func safe(value: Variant,depth: int=0) -> Variant:
 			if _secret_field(name):continue
 			var safe_name:=_redact(name)
 			# Account/identity hashes used as map keys are not useful to diagnostics.
-			if RegEx.create_from_string("^[a-fA-F0-9]{32,128}$").search(safe_name):safe_name="ref:"+safe_name.sha256_text().left(12)
+			if safe_name.length()>=32 and safe_name.length()<=128:
+				if identity_pattern==null:identity_pattern=RegEx.create_from_string("^[a-fA-F0-9]{32,128}$")
+				if identity_pattern.search(safe_name):safe_name="ref:"+safe_name.sha256_text().left(12)
 			result[safe_name]=safe(value[key],depth+1);count+=1
 		return result
 	if value is Array or value is PackedStringArray or value is PackedVector2Array or value is PackedVector3Array:
@@ -55,7 +59,7 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 	if id.is_empty():return
 	var session:=ensure(id)
 	session.next_sequence=int(session.next_sequence)+1
-	var event:={"sequence":session.next_sequence,"at":Time.get_unix_time_from_system(),"type":kind,"data":safe(data)}
+	var event:={"sequence":session.next_sequence,"at":Time.get_unix_time_from_system(),"monotonic_us":Time.get_ticks_usec(),"type":kind,"data":safe(data)}
 	var bytes:=JSON.stringify(event).length()
 	if bytes>MAX_BYTES:
 		event.data={"truncated":true,"original_chars":bytes}
@@ -66,16 +70,23 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 		session.event_bytes=maxi(0,int(session.event_bytes)-JSON.stringify(session.events.pop_front()).length())
 		session.dropped_events=int(session.dropped_events)+1
 
-static func snapshot(id: String,sections: Dictionary) -> void:
+static func snapshot_overview(id: String,current: Dictionary) -> void:
 	var session:=ensure(id)
 	if session.is_empty():return
 	var previous: Dictionary=session.snapshot.get("Overview",{})
-	var current: Dictionary=sections.get("Overview",{})
 	for key in ["phase","segment","objective","selected_activity","paused","generation_status","curriculum_provenance","board_revision"]:
 		if previous.get(key)!=current.get(key):
 			record(id,"state_transition",{"field":key,"from":previous.get(key),"to":current.get(key),"segment":current.get("segment",0)})
-	session.snapshot=safe(sections)
+	session.snapshot["Overview"]=safe(current)
 	session.active=true
+
+static func snapshot(id: String,sections: Dictionary) -> void:
+	snapshot_overview(id,sections.get("Overview",{}))
+	var session:=ensure(id)
+	if session.is_empty():return
+	# Overview was already sanitized by snapshot_overview; do not traverse it twice.
+	for section in sections:
+		if section!="Overview":session.snapshot[section]=safe(sections[section])
 
 static func finish_absent(active: Array[String]) -> void:
 	for id in order:

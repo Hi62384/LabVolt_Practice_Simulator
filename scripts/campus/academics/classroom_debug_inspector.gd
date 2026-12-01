@@ -13,6 +13,7 @@ var status_label: Label
 var close_button: Button
 var selected_id:=""
 var refreshing:=false
+signal capture_requested
 
 func build() -> void:
 	title="Classroom debug inspector (host)"
@@ -51,6 +52,7 @@ func build() -> void:
 		DisplayServer.clipboard_set(view.get_selected_text() if view.has_selection() else view.text))
 	var export:=Button.new();export.text="Export JSON + report";bar.add_child(export)
 	export.pressed.connect(func():
+		capture_requested.emit()
 		var result:=Log.export_session(selected_id)
 		status_label.text="Saved to "+str(result.path) if result.ok else str(result.error))
 	tab_view=TabContainer.new();tab_view.size_flags_vertical=Control.SIZE_EXPAND_FILL;shell.add_child(tab_view)
@@ -59,6 +61,7 @@ func build() -> void:
 		if name=="Whiteboard":
 			board_preview=TextureRect.new();board_preview.custom_minimum_size=Vector2(0,190);board_preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;board_preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;page.add_child(board_preview)
 		var content:=TextEdit.new();content.editable=false;content.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;content.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.add_child(content);views[name]=content
+	tab_view.tab_changed.connect(func(_tab: int):refresh(false))
 	status_label=Label.new();status_label.text="Host-only diagnostics; oldest events may be dropped at retention limit.";status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;shell.add_child(status_label)
 	close_requested.connect(hide)
 	window_input.connect(func(event: InputEvent):handle_dismiss_event(event))
@@ -96,7 +99,7 @@ func _filtered(value: Variant) -> String:
 		if query in line.to_lower():hits.append(line)
 	return "\n".join(hits) if not hits.is_empty() else "No matches."
 
-func refresh() -> void:
+func refresh(all_tabs:=true) -> void:
 	if not is_node_ready() or not is_instance_valid(session_picker) or refreshing:return
 	refreshing=true
 	if selected_id.is_empty() or not Log.sessions.has(selected_id):
@@ -115,6 +118,7 @@ func refresh() -> void:
 	for index in planned.size():segment_filter.add_item("Segment "+str(index+1),index)
 	segment_filter.select(selected_segment+1)
 	for section in TABS:
+		if not all_tabs and section!=TABS[tab_view.current_tab]:continue
 		var value: Variant=selected.get("snapshot",{}).get(section,{})
 		if section in ["History","AI","Validation"]:
 			var events: Array=[]

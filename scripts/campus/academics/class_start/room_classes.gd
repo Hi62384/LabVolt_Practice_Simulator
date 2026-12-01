@@ -435,7 +435,7 @@ func _process(delta: float) -> void:
 		debug_clock+=delta
 		if debug_clock>=1.:
 			debug_clock=0.
-			_capture_classroom_debug()
+			_capture_classroom_debug(false)
 	if debug_open() and (not multiplayer.is_server() or not game.front.in_game or game.front.leaving_game):
 		close_debug(game.front.in_game and not game.front.leaving_game)
 	if is_instance_valid(debug_button):debug_button.visible=multiplayer.is_server() and game.front.in_game and not DebugLog.order.is_empty() and not debug_open()
@@ -928,6 +928,7 @@ func _toggle_debug() -> void:
 		debug_inspector=DebugInspector.new()
 		debug_inspector.hide()
 		add_child(debug_inspector);debug_inspector.build()
+		debug_inspector.capture_requested.connect(func():_capture_classroom_debug())
 		# Native X, in-window Close, Escape/F8, and any external hide all
 		# converge on the same idempotent input restoration.
 		debug_inspector.visibility_changed.connect(func():
@@ -936,33 +937,34 @@ func _toggle_debug() -> void:
 	debug_previous_player_enabled=game.player.enabled
 	debug_owns_controls=true
 	game.release_mouse()
+	# Capture on demand so a closed inspector never needs to rebuild the full report each second.
+	_capture_classroom_debug()
 	debug_inspector.refresh()
 	debug_inspector.popup_centered_clamped(Vector2i(1100,740),.90)
 
-func _capture_classroom_debug() -> void:
+func _capture_classroom_debug(full:=true) -> void:
 	if not multiplayer.is_server() or not is_instance_valid(game.faculty):return
 	var active: Array[String]=[]
 	for room in classes:
 		var state: Dictionary=classes[room]
-		_capture_debug_session(str(state.id),str(room),state,state.get("teaching",{}),str(state.phase),state.get("classmates",{}),state.get("students",{}))
+		_capture_debug_session(str(state.id),str(room),state,state.get("teaching",{}),str(state.phase),state.get("classmates",{}),state.get("students",{}),full)
 		active.append(str(state.id))
 	if school.formal_active() and not str(school.assessment_id).is_empty():
 		var room_id:=str(school.activity.get("room",{}).get("id",""))
-		_capture_debug_session(str(school.assessment_id),room_id,school.activity,school.presentation,str(school.phase),formal_class.get("classmates",{}),school.class_students)
+		_capture_debug_session(str(school.assessment_id),room_id,school.activity,school.presentation,str(school.phase),formal_class.get("classmates",{}),school.class_students,full)
 		active.append(str(school.assessment_id))
 	DebugLog.finish_absent(active)
 	if is_instance_valid(debug_inspector) and debug_inspector.visible:
-		debug_inspector.refresh()
+		debug_inspector.refresh(full)
 		var selected: Dictionary=DebugLog.sessions.get(debug_inspector.selected_id,{})
 		var room:=str(selected.get("snapshot",{}).get("Overview",{}).get("room",""))
 		var board: Node=game.faculty._lecture_stroke_board(room) if selected.get("active",false) else null
 		debug_inspector.board_preview.texture=board.viewport.get_texture() if is_instance_valid(board) and board.active else null
 
-func _capture_debug_session(id: String,room: String,state: Dictionary,presentation: Dictionary,phase: String,classmates: Dictionary,students: Dictionary) -> void:
+func _capture_debug_session(id: String,room: String,state: Dictionary,presentation: Dictionary,phase: String,classmates: Dictionary,students: Dictionary,full:=true) -> void:
 	if id.is_empty():return
 	var faculty: Node=game.faculty
 	var teacher:=str(state.get("teacher",""))
-	var person: Dictionary=preload("res://scripts/campus/academics/class_character_profile.gd").teacher(teacher) if not teacher.is_empty() else {}
 	var segment:=int(state.get("lecture_segment",0))
 	var stages: Array=presentation.get("stages",[])
 	var stage: Dictionary=stages[clampi(segment,0,stages.size()-1)] if not stages.is_empty() else {}
@@ -975,6 +977,13 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	var pending: Dictionary=state.get("lecture_delivery_pending",{})
 	var session:=DebugLog.ensure(id)
 	var overview:={"course":state.get("course",state.get("course_id","")),"week":state.get("week",0),"room":room,"teacher":teacher,"phase":phase,"elapsed_seconds":Time.get_unix_time_from_system()-float(session.started_at),"segment":segment,"objective":stage.get("learning_objective",stage.get("title","")),"selected_activity":pending.get("action",{}).get("type",""),"coverage":{"delivered":taught.size(),"required":source.get("facts",[]).size()},"paused":lecture_paused(room) or faculty.lesson_question_active(room),"generation_status":state.get("ai_status",""),"curriculum_provenance":presentation.get("curriculum_provenance","not generated"),"board_revision":note.get("id",""),"preparation_failed":state.get("preparation_failed",false)}
+	var previous: Dictionary=session.snapshot.get("Overview",{})
+	# Keep transition history and live progress even with the inspector closed.
+	# Full reports are taken on lifecycle changes, explicit capture, or for the selected open session.
+	var changed:=previous.is_empty() or previous.get("phase")!=phase or previous.get("segment")!=segment or previous.get("curriculum_provenance")!=overview.curriculum_provenance
+	if not full and not changed and (not debug_open() or debug_inspector.selected_id!=id):
+		DebugLog.snapshot_overview(id,overview)
+		return
 	var participants: Array=[]
 	var assessments: Array=[]
 	for student: Dictionary in students.values():
@@ -985,6 +994,7 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	for key in state:
 		if str(key).begins_with("lecture_") or str(key).begins_with("question_board_") or key in ["phase","deadline","ai_waiting","ai_status","curriculum_error","preparation_failed","assessment_plan_state","_board_pause_reasons","_lecture_generation"]:
 			runtime[key]=state[key]
+	var person: Dictionary=preload("res://scripts/campus/academics/class_character_profile.gd").teacher(teacher) if not teacher.is_empty() else {}
 	var teacher_runtime: Dictionary={"character":person,"profile":DebugProfiles.for_character(person) if not person.is_empty() else {},"route":faculty.classroom_routes.get(room,{})}
 	if not person.is_empty():teacher_runtime.mind=faculty.character_mind.context(person,Time.get_ticks_msec())
 	var sections:={"Overview":overview,"Curriculum":{"source":source,"recipe":presentation.get("curriculum_recipe",{}),"stages":stages,"provenance":presentation.get("curriculum_provenance",""),"taught_facts":taught,"uncovered":uncovered},"Segments":{"current":stage,"planned":stages,"pending_delivery":pending,"selection":state.get("lecture_debug_selection",{}),"retry":state.get("lecture_retry_action",{}),"note":"Activities are chosen at runtime; only recorded selections have been scheduled."},"Teacher":teacher_runtime,"Students":{"classmates":classmates,"players":participants},"Whiteboard":{"note":note,"settled_objects":LessonBoardState.settled_objects(note),"seconds_remaining":LessonBoardState.remaining(note,Time.get_unix_time_from_system()),"queued_commands":state.get("question_board_queue",[]),"last_error":state.get("question_board_error","")},"Animation":{"description":Visuals.description(state),"checkpoint":Visuals.view(state,false,true) if state.has("visual_playback") else {}},"AI":{"metrics":state.get("lecture_metrics",{}),"model":game.host_openai.model,"status":state.get("ai_status","")},"Validation":{"source_errors":source.get("errors",[]),"curriculum_error":state.get("curriculum_error",presentation.get("curriculum_error","")),"preparation_failed":state.get("preparation_failed",false),"uncovered":uncovered},"Runtime":runtime,"Assessment":{"plan_state":state.get("assessment_plan_state",{}),"required_objectives":source.get("objectives",[]),"covered_facts":taught,"uncovered_facts":uncovered,"classmate_project":state.get("classmate_assessment",{}),"player_assessments":assessments}}
