@@ -299,7 +299,7 @@ func _run_cloud(job: Dictionary) -> void:
 func _failure_status(result: Dictionary,delivery: Dictionary) -> String:
 	var code:=str(result.get("code",""))
 	if not RegEx.create_from_string("^[a-zA-Z0-9_-]{1,64}$").search(code):
-	 code="http_"+str(int(result.status)) if int(result.get("status",0))>0 else ("invalid_audio" if result.get("ok",false) else "speech_provider_error")
+		code="http_"+str(int(result.status)) if int(result.get("status",0))>0 else ("invalid_audio" if result.get("ok",false) else "speech_provider_error")
 	last_failure={"code":code,"error":str(result.get("error","Speech audio unavailable.")).left(240),"request_id":str(delivery.get("request_id","")),"model":str(result.get("model",delivery.get("model",""))),"voice":str(delivery.get("voice",""))}
 	return code
 

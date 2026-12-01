@@ -19,7 +19,7 @@ static func canonical(value: String) -> String:
 	value=value.replace("’","'").replace("‘","'").replace("−","-")
 	# Expand scientific notation before tokenization; retain exponent sign
 	# and value rather than accepting loosely similar spoken numbers.
-	var scientific:=RegEx.create_from_string("(?<![\\\p{L}0-9.])([0-9]+(?:\\\.[0-9]+)?)[eE]([+-]?[0-9]+)(?![\\\p{L}0-9.])")
+	var scientific:=RegEx.create_from_string("(?<![\\p{L}0-9.])([0-9]+(?:\\.[0-9]+)?)[eE]([+-]?[0-9]+)(?![\\p{L}0-9.])")
 	var exponents:=scientific.search_all(value)
 	for index in range(exponents.size()-1,-1,-1):
 		var exponent: RegExMatch=exponents[index]
