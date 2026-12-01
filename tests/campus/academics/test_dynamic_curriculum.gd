@@ -35,9 +35,9 @@ func run() -> void:
 			check(source.facts.any(func(fact):return fact.get("teaching_anchor",false)),"No actual first-principles support for "+code+str(number))
 			check(source.facts.all(func(fact):return not fact.concepts.is_empty()),"An educational requirement has no concept identity")
 			if code=="ELM253" and number==3:
-				check(source.facts.any(func(fact):return fact.id=="foundation:capacitor") and source.facts.any(func(fact):return fact.id=="foundation:inductor"),"Reactance was treated as established before it was introduced")
+				check(source.facts.any(func(fact):return ":capacitor:" in str(fact.id)) and source.facts.any(func(fact):return ":inductor:" in str(fact.id)),"Reactance was treated as established before it was introduced")
 			if code=="ELM253" and number==4:
-				check(not source.facts.any(func(fact):return fact.id=="foundation:capacitor"),"A later lecture unnecessarily reteaches required capacitor fundamentals")
+				check(not source.facts.any(func(fact):return ":capacitor:" in str(fact.id)),"A later lecture unnecessarily reteaches required capacitor fundamentals")
 			if code=="ETY155":
 				check(not source.facts.any(func(fact):return "Inductive reactance is XL" in fact.text or "For an ideal transformer" in fact.text),"DC source acquired an unrelated AC formula")
 			if code=="MTH147" or (code=="ELM253" and number<9):
@@ -66,7 +66,8 @@ func run() -> void:
 			presentation.curriculum_source=source;presentation.dynamic_curriculum=true
 			check(Plan.apply_curriculum(presentation,JSON.stringify(recipe)),"Valid provider fixture could not be integrated")
 			check(Plan.coverage_driven({"kind":"lecture","ai_teaching":false},presentation),"Offline lecture still uses timed advancement")
-			if code=="ETY155" and number==1:test_coverage(presentation)
+			if number==1:test_coverage(presentation)
+			if code=="ELM253" and number==1:test_measurement_objectives(source,presentation)
 	if not first_source.is_empty():test_dependencies(first_source);test_cache(first_source);test_topic_coherence(first_source)
 	check(source_variants==0,"Fallback curriculum ordering must be independent of class seed")
 	test_selection()
@@ -74,6 +75,29 @@ func run() -> void:
 	print("DYNAMIC_CURRICULUM_METRICS ",JSON.stringify({"courses":provider.catalog().size(),"weeks":tested,"facts":fact_total,"different_structures":source_variants,"caller_ms":float(Time.get_ticks_usec()-begin)/1000.,"live_ai":false}))
 	if failures.is_empty():print("DYNAMIC_CURRICULUM PASS");quit(0)
 	else:print("DYNAMIC_CURRICULUM FAIL ",failures.size());quit(1)
+
+func test_measurement_objectives(source: Dictionary,presentation: Dictionary) -> void:
+	check(source.get("objective_model",false),"Equipment familiarization did not use the objective curriculum")
+	check(source.objectives.size()>=5 and source.objectives.size()<=8,"Measurement lecture must contain meaningful connected objectives")
+	check(source.facts.any(func(fact):return fact.kind=="formula" and "V = IR" in fact.text and "P = VI" in fact.text),"Week one lost the derivation and power relationship")
+	check(not source.facts.any(func(fact):return fact.kind=="procedure" or "drawer" in str(fact.text).to_lower() or "click" in str(fact.text).to_lower()),"Equipment UI instructions entered mandatory lecture coverage")
+	var recipe:=Validator.local_recipe(source,0)
+	var split: Dictionary=recipe.duplicate(true)
+	for i in split.segments.size():
+		if split.segments[i].fact_ids.size()<2:continue
+		var fragment: Dictionary=split.segments[i].duplicate(true)
+		fragment.fact_ids=[split.segments[i].fact_ids.pop_back()]
+		split.segments.insert(i+1,fragment)
+		check(not Validator.normalize(JSON.stringify(split),source).get("ok",false),"Fragmented instructional objective was accepted")
+		break
+	var first: Dictionary=presentation.stages[0]
+	var id: String=first.required_fact_ids[0]
+	var state:={"lecture_segment":0}
+	var reading:={"type":"independent_reading","executor":"static_slide","offset":0,"count":first.steps.size(),"curriculum_fact":true,"objective_curriculum":true,"delivery_validated":true,"expected_fact_id":id,"expected_fact_ids":[id],"covered_fact_ids":[id],"delivery_mode":"independent_material","delivery_method":"static_slide","material_presented":true}
+	Plan.complete_action(state,0,reading)
+	check(state.get("lecture_support_material",{}).has(id),"Independent support material was not recorded")
+	check(not state.get("lecture_taught_facts",{}).has(id),"Independent reading falsely completed a core teaching objective")
+	check(not Plan.completed_presentation(presentation,state).coverage_complete,"Independent reading opened the assessment")
 
 func test_offline_build(provider: RefCounted) -> void:
 	# Both real class starters pass ordinary_lecture to build independently of
@@ -267,6 +291,7 @@ func test_cache(source: Dictionary) -> void:
 
 func test_topic_coherence(original: Dictionary) -> void:
 	var source:=original.duplicate(true)
+	source.erase("objective_model") # Exercise legacy source coherence independently.
 	source.objectives=[source.objectives[0]]
 	var objective: String=source.objectives[0].id
 	var first:={"id":"fact:potential","text":"Voltage compares electrical potentials between two nodes.","kind":"concept","topic":"potential difference","concepts":["voltage"],"requires":[],"established":[],"objective_ids":[objective],"depth":["definition"],"resources":{}}
@@ -322,7 +347,7 @@ func test_extensions() -> void:
 	check(Sources.register_required_topic("ETY155",1,{"id":"reference_practice","title":"Reference point consistency","text":"A named voltage reference keeps comparisons between points consistent.","after":["foundation:voltage"]}),"Developer curriculum topic could not be registered")
 	var lesson:=Provider.new().lesson("ETY155",1,"lecture",420,0,147)
 	var source:=Sources.build(lesson)
-	check(source.errors.is_empty() and source.facts.any(func(fact):return str(fact.id).begins_with("extension:ETY155:1:reference_practice:")),"Registered required topic did not enter trusted curriculum coverage")
+	check(source.errors.is_empty() and source.facts.any(func(fact):return str(fact.id).begins_with("objective:ETY155:1:extension-reference_practice:")),"Registered required topic did not enter trusted curriculum coverage")
 	var recipe:=Validator.local_recipe(source,17)
 	check(Validator.validate(JSON.stringify(recipe),source).get("ok",false),"Registered topic cannot participate in validated curriculum generation")
 	Sources.additional_topics.clear()

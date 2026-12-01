@@ -9,11 +9,12 @@ const KEY_VERSION:=5
 static var metrics:={"hits":0,"misses":0,"writes":0,"invalid":0}
 static var memory: Dictionary={}
 
-static func lookup(source: Dictionary, _teacher: String="", _seed_value: int=0, _teacher_context: Dictionary={}) -> Dictionary:
+static func lookup(source: Dictionary, _teacher: String="", _seed_value: int=0, _teacher_context: Dictionary={}, allow_local: bool=true) -> Dictionary:
 	var key:=_key(source)
 	var saved: Dictionary=memory.get(key,{})
 	if saved.is_empty():saved=_read(key)
 	if saved.is_empty():metrics.misses+=1;return {}
+	if not allow_local and saved.get("origin","")=="trusted_local":metrics.misses+=1;return {}
 	# Existing validated layouts can be repaired locally rather than requesting
 	# another provider curriculum or preserving one-fact topic fragmentation.
 	var result:=Validator.normalize(str(saved.get("recipe","")),source)
@@ -31,7 +32,7 @@ static func remember(source: Dictionary, _teacher: String, response: String, _te
 	var key:=_key(source)
 	# Never replace an accepted arrangement simply because a different teacher
 	# or session requested this context.
-	if not lookup(source).is_empty():return OK
+	if not lookup(source,"",0,{},origin=="trusted_local").is_empty():return OK
 	var saved:={"key":key,"version":Validator.VERSION,"source_version":source.get("source_version",""),
 		"origin":"trusted_local" if origin=="trusted_local" else "generated","recipe":JSON.stringify(accepted.recipe)}
 	_retain(key,saved)

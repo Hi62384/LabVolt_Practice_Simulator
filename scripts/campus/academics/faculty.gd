@@ -1403,7 +1403,7 @@ func _curriculum_ready(room: String,state: Dictionary,presentation: Dictionary,f
    return false
  if not request.get("cache_checked",false) or request.get("shared_wait",false):
   request.cache_checked=true;request.shared_wait=false
-  if ClassLessonPlan.apply_cached_curriculum(presentation):
+  if ClassLessonPlan.apply_cached_curriculum(presentation,"",0,{},not bool(state.get("ai_teaching",false))):
    LectureRuntime.metric(state,"curriculum_cache_hits")
    _accept_curriculum(room,state,presentation,request_key)
    return true
@@ -1588,7 +1588,9 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   if not str(action.get("teaching_lens","")).is_empty():
    focus+=" Illustrate the same fact using this teaching lens: %s. Use a hypothetical application when course material supplies no example."%str(action.teaching_lens)
  var intention:="Teach the current point in your own teaching style. Official content must come from the supplied board; do not invent measurements, grade changes, or a different curriculum. "+focus
- if float(person.traits.teaching_effort)<.3:intention+=" Give only the essential point accurately in one or two natural sentences. Do not perform enthusiasm, announce that you are reading notes, or repeatedly disclaim expertise. If you actually do not know something, say so naturally."
+ if board.get("objective_curriculum",false):
+  intention+=" Keep continuity with the previous completed objectives and the existing board. Teach the selected instructional packet in full, connecting its explanation, definitions, and relationships; avoid repeating introductions or asking unrelated questions. A short casual explanation is fine, but do not omit the underlying idea. Reading or practice alone does not complete an objective."
+ if float(person.traits.teaching_effort)<.3:intention+=" Speak briefly and casually, not like an enthusiastic tutor. Use as many short natural sentences as necessary for the selected packet, without omitting required material. Do not repeatedly disclaim expertise. If you actually do not know something, consult the course notes or admit uncertainty naturally."
  var generation:=int(activity.get("_lecture_generation",0))
  var content_started:=Time.get_ticks_msec()
  var cache_key:=LectureContentCache.key_for(id,board,action,str(character_mind.context(person,Time.get_ticks_msec()).get("emotion","steady")))

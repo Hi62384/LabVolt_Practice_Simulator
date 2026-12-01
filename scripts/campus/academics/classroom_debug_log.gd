@@ -100,8 +100,8 @@ static func safe(value: Variant,depth: int=0) -> Variant:
 		var output: Array=[]
 		for i in mini(value.size(),512):output.append(safe(value[i],depth+1))
 		return output
-	if value is Vector2:return [value.x,value.y]
-	if value is Vector3:return [value.x,value.y,value.z]
+	if value is Vector2:return [safe(value.x,depth+1),safe(value.y,depth+1)]
+	if value is Vector3:return [safe(value.x,depth+1),safe(value.y,depth+1),safe(value.z,depth+1)]
 	if value is Rect2:return {"position":safe(value.position),"size":safe(value.size)}
 	if value is Color:return value.to_html()
 	if value is String or value is StringName:return _redact(str(value))

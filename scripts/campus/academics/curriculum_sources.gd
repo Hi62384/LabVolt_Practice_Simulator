@@ -217,15 +217,15 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 	# Equipment operations are supporting practical material, never the entry
 	# point to the lesson. Preserve the original step order within each source
 	# section and introduce the week's explanatory anchors before using them.
-	var previous_procedure:={}
+	var previous_procedure:=""
 	for fact: Dictionary in facts:
 		if fact.kind!="procedure":continue
 		for anchor: Dictionary in facts:
 			if anchor.get("teaching_anchor",false) or anchor.get("foundation",false):
 				if anchor.id not in fact.requires:fact.requires.append(anchor.id)
-		if previous_procedure.has(fact.topic) and previous_procedure[fact.topic] not in fact.requires:
-			fact.requires.append(previous_procedure[fact.topic])
-		previous_procedure[fact.topic]=fact.id
+		if not previous_procedure.is_empty() and previous_procedure not in fact.requires:
+			fact.requires.append(previous_procedure)
+		previous_procedure=fact.id
 	var objectives: Array=presentation.get("objectives",[]).duplicate()
 	if objectives.is_empty():
 		for focus in presentation.get("focuses",[]):

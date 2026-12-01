@@ -87,8 +87,6 @@ static func _worked(presentation: Dictionary) -> Dictionary:
 			lines.append(str(step.get("text","") if step is Dictionary else step))
 		text_value="\n".join(lines).strip_edges()
 		resources.diagram=example.get("diagram",{})
-	elif not presentation.get("worked_examples",[]).is_empty():
-		pass
 	if text_value.is_empty() and not presentation.get("worked_examples",[]).is_empty():
 		var example_data: Dictionary=presentation.worked_examples[0]
 		var lines: Array[String]=[str(example_data.get("prompt",""))]
