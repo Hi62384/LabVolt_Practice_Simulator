@@ -150,13 +150,13 @@ static func _stroke_seconds(item: Dictionary) -> float:
 		if path.size()<2:continue
 		if previous.is_finite():
 			var gap:=previous.distance_to(path[0])
-			distance+=gap*(3. if gap>80. else 1.)
+			distance+=gap*(3. if gap>80. else .55)
 		for index in range(1,path.size()):distance+=path[index-1].distance_to(path[index])
 		previous=path[-1]
-	# 200 board pixels/s is about 0.69 m/s, below ordinary teacher movement.
+	# 300 board pixels/s is about 1.04 m/s; long pen-up moves retain a travel reserve.
 	# Long diagrams therefore create time to reposition instead of outrunning
 	# the authored arm's reach. Duration follows the real strokes, not a slide slot.
-	return clampf(maxf(3.,maxf(2.+float(str(item.get("text","")).length())*.08,distance/200.)),3.,90.)
+	return clampf(maxf(3.,maxf(2.+float(str(item.get("text","")).length())*.08,distance/300.)),3.,90.)
 
 static func settled_objects(note: Dictionary) -> Array[Dictionary]:
 	var result: Array[Dictionary]=[]

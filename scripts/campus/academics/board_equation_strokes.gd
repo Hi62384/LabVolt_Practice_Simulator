@@ -3,11 +3,12 @@ extends RefCounted
 ## This runs once per bounded expression. Clients receive the resulting paths,
 ## so font metrics, stroke timing and pen travel are identical on every peer.
 const ExpressionView=preload("res://scripts/math_ui/expression_view.gd")
+const Handwriting=preload("res://scripts/campus/academics/handwriting_centerlines.gd")
 const FONT_SIZE:=38
 const MAX_OPERATIONS:=64
 const MAX_GLYPHS:=90
 const MAX_PATHS:=256
-const MAX_POINTS:=2048
+const MAX_POINTS:=4096
 const EXTENT:=Vector2(650,142)
 const MIN_FONT_SIZE:=16.
 ## Mathematical variables retain their case. Coordinates use the shared
@@ -81,11 +82,9 @@ static func compile(terms: Array[Dictionary],glyphs: Dictionary) -> Dictionary:
 				var scale_value:=Vector2(advance*.82/4.,float(size)*.74/6.)
 				var origin:=baseline+Vector2(left+advance*.09,-float(size)*.74)
 				var first:=paths.size()
-				for stroke in definition.split("|",false):
-					var coordinates:=stroke.replace(" ","")
+				for stroke in Handwriting.paths(character,definition):
 					var path:=PackedVector2Array()
-					for pair in range(0,coordinates.length()-1,2):
-						path.append(origin+Vector2(int(coordinates[pair]),int(coordinates[pair+1]))*scale_value)
+					for point in stroke:path.append(origin+point*scale_value)
 					if path.size()>1:paths.append(path);points+=path.size()
 				labels.append({"character":character,"first":first,"last":paths.size(),"font_size":size})
 		else:return {}
@@ -113,7 +112,7 @@ static func compile(terms: Array[Dictionary],glyphs: Dictionary) -> Dictionary:
 	var prior:=Vector2.INF
 	for path in paths:
 		if prior.is_finite():
-			var gap:=prior.distance_to(path[0]);distance+=gap*(3. if gap>80. else 1.)
+			var gap:=prior.distance_to(path[0]);distance+=gap*(3. if gap>80. else .55)
 		for index in range(1,path.size()):distance+=path[index-1].distance_to(path[index])
 		prior=path[-1]
 	if distance>18000.:return {}

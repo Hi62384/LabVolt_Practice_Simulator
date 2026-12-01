@@ -4,6 +4,7 @@ extends RefCounted
 const MAX_TEXT := 90
 const Math=preload("res://scripts/mth147/math_core.gd")
 const EquationStrokes=preload("res://scripts/campus/academics/board_equation_strokes.gd")
+const Handwriting=preload("res://scripts/campus/academics/handwriting_centerlines.gd")
 static var _equation_cache: Dictionary={}
 const GLYPHS := {
 	"A":"062046|1434","B":"00063046433303|0330403000",
@@ -54,17 +55,20 @@ static func text_paths(value: String,preserve_case: bool=false) -> Array[PackedV
 	for row in line_count:
 		var line := lines[row].left(30)
 		if row==2 and lines.size()>3:line=line.left(27)+"..."
-		var origin := Vector2(-float(line.length())*10.6,-float(line_count)*22.+float(row)*44.)
+		var width:=0.
+		for character in line:width+=Handwriting.advance(character)*4.4
+		var origin:=Vector2(-width*.5,-float(line_count)*22.+float(row)*44.)
+		var cursor:=0.
 		for index in line.length():
-			var character := line[index]
-			if character==" ":continue
-			var definition := EquationStrokes.glyph(character,GLYPHS) if preserve_case else str(GLYPHS.get(character,GLYPHS.get(character.to_upper(),EquationStrokes.glyph(character,GLYPHS))))
-			for part in definition.split("|",false):
-				var points := PackedVector2Array()
-				var coordinates := part.replace(" ","")
-				for pair in range(0,coordinates.length()-1,2):
-					points.append(origin+Vector2(index*21.2+int(coordinates[pair])*4.4,int(coordinates[pair+1])*5.4))
-				if points.size()>1:paths.append(points)
+			var character:=line[index] if preserve_case else line[index].to_upper()
+			var advance:=Handwriting.advance(character)*4.4
+			if character!=" ":
+				var definition:=EquationStrokes.glyph(character,GLYPHS)
+				for stroke in Handwriting.paths(character,definition):
+					var points:=PackedVector2Array()
+					for point in stroke:points.append(origin+Vector2(cursor+(point.x+(6.-point.y)*.06)*minf(4.4,(advance-2.)/4.),point.y*5.4))
+					if points.size()>1:paths.append(points)
+			cursor+=advance
 	return paths
 
 static func for_action(action: Dictionary) -> Dictionary:

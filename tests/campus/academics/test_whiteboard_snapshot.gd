@@ -90,7 +90,7 @@ func verify_note_reveal() -> bool:
 	var path:=PackedVector2Array([Vector2.ZERO,Vector2(60.,0.),Vector2(60.,60.)])
 	var note:={"id":"voltage-trace","trace":path,"duration":20.,"finish_at":Time.get_unix_time_from_system()+15.}
 	board.show_board_note(note)
-	if not board.viewport.transparent_bg or board.projector_root.visible or board.viewport==board.projector_viewport:
+	if not board.viewport.transparent_bg or board.projector_root.visible or board.viewport!=board.projector_viewport or board.surface!=board.projector_surface:
 		board.queue_free();return false
 	var drawn:=board.drawn_note.points
 	if drawn.size()!=2 or not is_equal_approx(drawn[1].y,0.) or absf(drawn[1].x-30.)>1.:
