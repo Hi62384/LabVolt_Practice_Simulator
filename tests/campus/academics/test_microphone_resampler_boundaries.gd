@@ -21,7 +21,7 @@ func run() -> void:
 			fragmented.append_array(part.get("pcm",PackedByteArray()))
 			offset+=count;cycle+=1
 		fragmented.append_array(streamed.FlushPcm())
-		single.pcm.append_array(whole.FlushPcm())
+		single.pcm=single.pcm+whole.FlushPcm()
 		assert(single.pcm.size()==fragmented.size() and streamed.FlushPcm().is_empty())
 		# Final interpolation can wait for one future sample. Compare all common
 		# samples except the tail, not an implementation-specific flush policy.

@@ -33,6 +33,7 @@ var processed_events: Dictionary={}
 var belief_revisions: Dictionary={}
 var memory_dirty:=false
 var _save_thread: Thread
+var _save_worker: RefCounted
 var _save_started_us:=0
 var last_background_save_us:=0
 var memory_blocked:=false
@@ -64,7 +65,7 @@ func set_host_profile(profile_id: String) -> Error:
 	# Affect can change without a conversation being recorded. Always export the
 	# bound mind before leaving a real profile, even when memory_dirty is false.
 	var needs_cache:=false
-	if not _host_profile.is_empty() or memory_dirty:
+	if not _host_profile.is_empty() or memory_dirty or _save_thread!=null:
 		var saved:=save_memory()
 		if saved!=OK:
 			# A damaged host profile must not prevent using a different character.
@@ -630,7 +631,7 @@ func character_context(person: Dictionary,identity: String,question: String,doma
 
 func diagnostics() -> Dictionary:
 	return {"memory_blocked":memory_blocked,"memory_dirty":memory_dirty or _save_thread!=null,"background_save_pending":_save_thread!=null,"last_background_save_us":last_background_save_us,"last_error":last_memory_error,"last_saved_at":last_save_at,
-		"persistence_state":("blocked_unsaved" if memory_dirty else "blocked") if memory_blocked else ("unsaved" if memory_dirty else "saved"),
+		"persistence_state":("blocked_unsaved" if memory_dirty else "blocked") if memory_blocked else ("saving" if _save_thread!=null else ("unsaved" if memory_dirty else "saved")),
 		"blocked_reason":"existing_save_corrupt" if memory_blocked else "","unsaved_data":memory_dirty or _save_thread!=null,
 		"cached_unsaved_profiles":_unsaved_profiles.size(),"profile_cache_error":last_profile_cache_error,"profile_cache_durable":false,
 		"record":last_record.duplicate(true),"retrieval":last_retrieval.duplicate(true),"belief_update":last_belief_update.duplicate(true),
@@ -858,10 +859,11 @@ func queue_memory_save() -> Error:
 	worker.processed_events=processed_events.duplicate(true)
 	worker.belief_revisions=belief_revisions.duplicate(true)
 	worker.memory_dirty=true
+	_save_worker=worker # Keep the detached target alive until its thread is joined.
 	_save_thread=Thread.new()
 	_save_started_us=Time.get_ticks_usec()
 	var error:=_save_thread.start(worker.save_memory)
-	if error!=OK:_save_thread=null;last_memory_error=error;return error
+	if error!=OK:_save_thread=null;_save_worker=null;last_memory_error=error;return error
 	# Changes made while saving set this flag again. A failed worker also
 	# restores it. No worker can replace the live dictionaries.
 	memory_dirty=false
@@ -871,6 +873,7 @@ func _finish_background_save(wait: bool) -> void:
 	if _save_thread==null or (not wait and _save_thread.is_alive()):return
 	var result: int=int(_save_thread.wait_to_finish())
 	_save_thread=null
+	_save_worker=null
 	last_background_save_us=Time.get_ticks_usec()-_save_started_us
 	last_memory_error=result
 	if result==OK:last_save_at=int(Time.get_unix_time_from_system())
