@@ -7,6 +7,9 @@ signal speech_segment(pcm: PackedByteArray, final: bool, turn_id: int, index: in
 signal state_changed
 const RATE := 16000
 const PACKET_BYTES := 640
+# A bounded ring absorbs the measured ten-second frame stalls while the audio
+# thread continues capture. It is never retained or transmitted without consent.
+const CAPTURE_BUFFER_SECONDS:=16.0
 const BUS := "SharedMicrophoneCapture"
 const SINK := "MicrophoneMonitorSilent"
 const Processor = preload("res://scripts/campus/computers/MicrophoneCaptureProcessor.cs")
@@ -205,8 +208,9 @@ func _sync_device() -> void:
    AudioServer.set_bus_effect_enabled(bus,index,true)
    break
  if capture == null:
-  capture=AudioEffectCapture.new();capture.buffer_length=4.0
+  capture=AudioEffectCapture.new();capture.buffer_length=CAPTURE_BUFFER_SECONDS
   AudioServer.add_bus_effect(bus,capture)
+ capture.buffer_length=CAPTURE_BUFFER_SECONDS
  # AudioStreamMicrophone is a device-backed stream. Do not reuse its old
  # playback after the settings meter or the previous PTT press stopped it.
  if not is_instance_valid(player):
@@ -335,6 +339,9 @@ func _drain_capture(flush_partial:=false) -> void:
  var available:=capture.get_frames_available()
  diagnostic.capture_input_rate=rate
  diagnostic.output_rate=RATE
+ diagnostic.capture_buffer_seconds=CAPTURE_BUFFER_SECONDS
+ diagnostic.peak_queued_input_frames=maxi(int(diagnostic.get("peak_queued_input_frames",0)),available)
+ diagnostic.capture_backlog_seconds=float(available)/maxf(1.,rate)
  diagnostic.sensitivity=float(preferences.get("teacher_mic_sensitivity",1.0))
  diagnostic.sensitivity_changes_vad_threshold=true
  diagnostic.noise_gate_enabled=bool(preferences.get("microphone_noise_gate",true))
@@ -373,6 +380,8 @@ func _drain_capture(flush_partial:=false) -> void:
  diagnostic.queued_input_frames=maxi(0,available)
  diagnostic.capture_processing_us=Time.get_ticks_usec()
  diagnostic.capture_processing_ms=float(int(diagnostic.capture_processing_us)-started_us)/1000.
+ diagnostic.max_capture_processing_ms=maxf(float(diagnostic.get("max_capture_processing_ms",0.)),float(diagnostic.capture_processing_ms))
+ diagnostic.drain_budget_reached=available>=roundi(rate*.02)
  draining=false
 
 func _emit_activity(result: Dictionary) -> void:

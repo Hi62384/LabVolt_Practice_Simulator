@@ -30,6 +30,8 @@ const RELEASE_TAIL_MS:=240
 const RELEASE_DRAIN_LIMIT_MS:=650
 var release_at:=0
 var armed_capture_epoch:=-1
+var ptt_started_for_press:=false
+var ptt_limit_reached:=false
 var interrupt_key_held:=false
 var hearing_label: Label3D
 var hearing_anchor: WeakRef
@@ -103,9 +105,11 @@ func _process(delta: float) -> void:
   diagnostic.release_tail_ms=now_ms-release_at
   _flush_input()
   release_at=0
+  ptt_started_for_press=false;ptt_limit_reached=false
  if capture_requested!=capture_enabled:
   capture_enabled=capture_requested
   armed_capture_epoch=-1
+  ptt_started_for_press=false;ptt_limit_reached=false
   if capture_enabled:microphone.configure(game.client_preferences.values)
   microphone.subscribe("npc_conversation",capture_enabled)
  if not turn.is_empty() and int(turn.get("capture_epoch",microphone.capture_epoch))!=int(microphone.capture_epoch):
@@ -122,6 +126,7 @@ func _process(delta: float) -> void:
   armed_capture_epoch=int(microphone.capture_epoch)
   if turn.is_empty():
    segmenter.Reset()
+   if ptt_mode:_arm_explicit_turn()
  var interrupt_pressed: bool=_ptt_pressed()
  if capture_requested and interrupt_pressed and not interrupt_key_held and turn.is_empty() and game.client_preferences.values.get("microphone_mode","")!="push_to_talk":
   # Speaker protection may already be ignoring an echo-triggered VAD turn.
@@ -198,7 +203,7 @@ func _speech_started(turn_id: int) -> void:
  current=selected.duplicate();local_token+=1
  latest_token="%d:%d:%d"%[multiplayer.get_unique_id(),Time.get_ticks_msec(),local_token]
  var token:=latest_token
- turn={"id":turn_id,"token":token,"target":current.duplicate(),"started":Time.get_ticks_msec(),"speech_ms":0,"interrupted":false,"capture_epoch":microphone.capture_epoch}
+ turn={"id":turn_id,"token":token,"target":current.duplicate(),"started":Time.get_ticks_msec(),"speech_ms":0,"interrupted":false,"capture_epoch":microphone.capture_epoch,"first_input_frames":int(microphone.diagnostic.get("frames_received",0)),"first_discarded_frames":int(microphone.diagnostic.get("discarded_frames",0))}
  if multiplayer.is_server():
   if not _begin_host(multiplayer.get_unique_id(),token,current):
    turn.clear();diagnostic.state="ready";diagnostic.reason="The NPC could not accept this recording. Please try again.";return
@@ -206,6 +211,17 @@ func _speech_started(turn_id: int) -> void:
  diagnostic.state="listening";diagnostic.last_error="";diagnostic.recorded_bytes=0;diagnostic.reason=str(selected.get("reason",""));_show_target()
  show_listening(current)
  if not multiplayer.is_server() and game.session.online:_begin.rpc_id(1,token,current)
+
+func _arm_explicit_turn() -> void:
+ if ptt_started_for_press or ptt_limit_reached or not turn.is_empty() or not _submission_permitted():return
+ var selected:=listener if not listener.is_empty() else _choose()
+ if selected.is_empty():return
+ listener=selected.duplicate()
+ ptt_started_for_press=true
+ # Deliberate PTT starts before VAD classification, preserving quiet first
+ # words and pauses. The existing release-tail boundary still finishes it.
+ _segment_result(segmenter.BeginExplicitTurn())
+ if turn.is_empty():segmenter.Reset()
 
 func _flush_input() -> void:
  microphone.drain_pending()
@@ -217,23 +233,31 @@ func _flush_input() -> void:
 func _segment_result(result: Dictionary) -> void:
  if result.get("onset",false):_speech_started(int(result.turn_id))
  if result.has("audio"):
-  for key in ["captured_samples","submitted_samples","trimmed_samples"]:
+  if result.get("limit_reached",false):ptt_limit_reached=true
+  for key in ["captured_samples","submitted_samples","trimmed_samples","vad_silence_samples","explicit_turn","release_flush","limit_reached"]:
    if result.has(key):diagnostic[key]=result[key]
   _speech_segment(result.audio,not result.continued,int(result.turn_id),int(result.segment))
 
 func _packet(pcm: PackedByteArray, activity: Dictionary) -> void:
  if not _permitted() and not (capture_enabled and _submission_permitted()):return
  var voiced:=usable_input(activity)
+ var manual: bool=game.client_preferences.values.get("microphone_mode","")=="push_to_talk"
+ if manual:
+  if ptt_limit_reached:return
+  if not ptt_started_for_press:_arm_explicit_turn()
  if segmenter.WaitingForSilence():
   segmenter.PushPcm(pcm,voiced)
   return
  var now:=Time.get_ticks_msec()
- if now>=next_search and (voiced or not listener.is_empty()):
+ if now>=next_search:
   next_search=now+150
   if not listener.is_empty() and not faculty.voice_target_valid(multiplayer.get_unique_id(),listener):
    cancel_current()
-  if listener.is_empty() and voiced:listener=_choose()
- if listener.is_empty():return
+  if listener.is_empty():listener=_choose()
+ if listener.is_empty():
+  segmenter.Reset()
+  return
+ if manual and not ptt_started_for_press:return
  _segment_result(segmenter.PushPcm(pcm,voiced))
  if turn.is_empty():return
  if activity.get("speech",false):turn.speech_ms=int(turn.speech_ms)+20
@@ -271,6 +295,13 @@ func _speech_segment(pcm: PackedByteArray, final: bool, turn_id: int, index: int
  diagnostic.state="transcribing";diagnostic.recorded_bytes=pcm.size();diagnostic.recording_completed_ms=Time.get_ticks_msec()
  diagnostic.capture_duration_ms=int(diagnostic.recording_completed_ms)-int(completed.started)
  diagnostic.pcm_duration_ms=float(pcm.size())/32.
+ diagnostic.request_token=str(completed.token)
+ diagnostic.target_id=str(completed.target.get("id",""))
+ diagnostic.target_kind="classmate" if not str(completed.target.get("student","")).is_empty() else "teacher"
+ diagnostic.signal=signal_stats
+ diagnostic.discarded_during_turn=maxi(0,int(microphone.diagnostic.get("discarded_frames",0))-int(completed.get("first_discarded_frames",0)))
+ diagnostic.capture_epoch=completed.get("capture_epoch",-1)
+ diagnostic.pcm_noise_gate_applied=false
  show_hearing(completed.target,"Transcribing…",30000)
  if multiplayer.is_server():_deliver(multiplayer.get_unique_id(),str(completed.token),wav)
  elif game.session.online:_send_recording(str(completed.token),wav)
