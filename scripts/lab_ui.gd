@@ -194,7 +194,7 @@ func build(owner_game: Node) -> void:
 	result = label("",box,15)
 	result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	result.custom_minimum_size.y = 60
-	label("Use your course's real safety procedures. This model does not certify wiring.\nEsc menu • B clipboard • C preflight • E operate • Q unplug • Z undo\n1–4 cable color • G return held cable • T chat • X ping • F8 telemetry",box,14)
+	label("Use your course's real safety procedures. This model does not certify wiring.\nEsc menu • B clipboard • C preflight • E operate • Q unplug • Z undo\n1–4 cable color • G return held cable • T chat • X ping • Ctrl+F8 AC telemetry",box,14)
 	button("Close clipboard",box,func(): sheet.hide(); game.capture())
 	for overlay in [hud, objective, prompt, log_label, fps_label]:
 		overlay.theme = menu.theme
