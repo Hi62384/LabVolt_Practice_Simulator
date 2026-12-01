@@ -50,6 +50,17 @@ func _process(_delta: float) -> void:
 		was_enabled=false
 		return
 	was_enabled=true
+	# These are measured elapsed times from the actual audio processing
+	# callbacks, not network latency or estimates of microphone loudness.
+	if is_instance_valid(game.faculty):
+		var faculty: Node=game.faculty
+		for pair in [["tts_processing",faculty.speech_synth],["speech_playback",faculty.speech_player]]:
+			var worker: Node=pair[1]
+			if is_instance_valid(worker) and int(worker.diagnostic_processing_us)>last_us:
+				pending_costs[pair[0]]=float(worker.diagnostic_processing_ms)
+		var mic: Node=faculty.shared_microphone
+		if is_instance_valid(mic) and int(mic.diagnostic.get("capture_processing_us",0))>last_us:
+			pending_costs["microphone_capture"]=float(mic.diagnostic.get("capture_processing_ms",0.0))
 	latest_costs=pending_costs
 	pending_costs={}
 	var observed_mode: String="tree_paused" if get_tree().paused else mode

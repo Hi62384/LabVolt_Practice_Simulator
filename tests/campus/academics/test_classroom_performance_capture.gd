@@ -55,6 +55,13 @@ func _initialize() -> void:
 	assert(reproduced.ok and reproduced.complete and reproduced.replayed_fact_count==2 and reproduced.session_seed==123)
 	fixture.events[1].data.action.expected_fact_ids=["a","wrong"]
 	assert(not replay.verify(fixture).ok)
+	var students=preload("res://scripts/campus/academics/classroom_students.gd")
+	var pose_clock: Dictionary={}
+	assert(is_equal_approx(students.advance_visual_phase(pose_clock,"wave",1.,.2,.016),.2))
+	assert(is_equal_approx(students.advance_visual_phase(pose_clock,"wave",1.,.2,.016),.216))
+	assert(is_equal_approx(students.advance_visual_phase(pose_clock,"wave",1.,.5,.016),.5))
+	assert(is_equal_approx(students.advance_visual_phase(pose_clock,"wave",1.,.4,.016),.516))
+	assert(is_equal_approx(students.advance_visual_phase(pose_clock,"wave",2.,.01,.016),.01))
 	capture.free()
 	print("CLASSROOM_PERFORMANCE_CAPTURE PASS")
 	quit(0)

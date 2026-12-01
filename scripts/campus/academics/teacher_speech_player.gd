@@ -505,7 +505,16 @@ func _erase_pending(channel: String,serial: int) -> void:
 func _mouth(anchor: Node3D) -> MeshInstance3D:
 	return Face.begin_speech(Face.head_for(anchor))
 
+var diagnostic_processing_ms:=0.0
+var diagnostic_processing_us:=0
+
 func _process(delta: float) -> void:
+	var started:=Time.get_ticks_usec()
+	_process_playback(delta)
+	diagnostic_processing_us=Time.get_ticks_usec()
+	diagnostic_processing_ms=float(diagnostic_processing_us-started)/1000.0
+
+func _process_playback(delta: float) -> void:
 	var now:=Time.get_ticks_msec()
 	for channel in presentations:
 		var presentation: Dictionary=presentations[channel]

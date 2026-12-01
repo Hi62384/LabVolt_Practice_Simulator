@@ -562,7 +562,16 @@ static func _executable_file(path: String) -> bool:
 	if not FileAccess.file_exists(path):return false
 	return OS.get_name()=="Windows" or (FileAccess.get_unix_permissions(path)&73)!=0
 
+var diagnostic_processing_ms:=0.0
+var diagnostic_processing_us:=0
+
 func _process(_delta: float) -> void:
+	var started:=Time.get_ticks_usec()
+	_process_synthesis()
+	diagnostic_processing_us=Time.get_ticks_usec()
+	diagnostic_processing_ms=float(diagnostic_processing_us-started)/1000.0
+
+func _process_synthesis() -> void:
 	_pump_cloud()
 	if not prefetch_turns.is_empty():_pump_prefetch()
 	if active.is_empty():return

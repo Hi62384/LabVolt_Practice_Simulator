@@ -361,7 +361,8 @@ func _drain_capture(flush_partial:=false) -> void:
   if not is_active():break
   available-=count
  diagnostic.queued_input_frames=maxi(0,available)
- diagnostic.capture_processing_ms=float(Time.get_ticks_usec()-started_us)/1000.
+ diagnostic.capture_processing_us=Time.get_ticks_usec()
+ diagnostic.capture_processing_ms=float(int(diagnostic.capture_processing_us)-started_us)/1000.
  draining=false
 
 func _emit_activity(result: Dictionary) -> void:

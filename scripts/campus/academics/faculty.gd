@@ -1281,42 +1281,39 @@ func _prefetch_lesson_content(room: String,state: Dictionary,board: Dictionary,a
  var class_id:=str(_ai_activity(room).get("id",""))
  var slot:="%s:%s:%d"%[room,class_id,int(board.get("index",0))]
  if lecture_prefetches.has(slot) or lesson_question_active(room):return
- var next_offset:=int(action.get("offset",0))+maxi(1,int(action.get("fact_span",1)))
- var facts: Array=board.get("steps",[])
- if next_offset>=facts.size():return
- # Cache possible explanations, never choose a future minisegment or advance
- # the host RNG. The actual next action is still selected after playback.
- var candidate:={"fact":facts[next_offset],"teaching_lens":"","type":"explain","teaching_effort":action.get("teaching_effort",.5),"teaching_competence":action.get("teaching_competence",.5),"subject_knowledge":action.get("subject_knowledge",.5),"delivery_mode":"explained"}
- var ids: Array=board.get("required_fact_ids",[])
- if next_offset<ids.size():candidate.expected_fact_id=ids[next_offset]
- var mood:=str(character_mind.context(Characters.teacher(teacher),Time.get_ticks_msec()).get("emotion","steady"))
- var guard:=func():return is_same(_lecture_host_state(room),state) and _ai_activity(room).get("phase","")=="lesson" and str(_ai_activity(room).get("id",""))==class_id and not game.lecture_classes.lecture_paused(room) and not lesson_question_active(room)
+ var person:=Characters.teacher(teacher)
+ var mood:=str(character_mind.context(person,Time.get_ticks_msec()).get("emotion","steady"))
+ # Forecast on a detached receipt state so grouped explanations, aliases
+ # and their complete cache keys match the actual next eligible choice.
+ var candidate:=ClassLessonPlan.preview_next_action(board,state,person,mood,action)
+ var method:=str(candidate.get("type",""))
+ var executor:=str(candidate.get("executor",""))
+ if method not in ["explain","detailed_explanation","analogy"] or executor not in ["explain","analogy"]:return
+ var cache_key:=LectureContentCache.key_for(teacher,board,candidate,mood)
+ if not LectureContentCache.variants(cache_key).is_empty():return
+ var guard:=func():return is_same(_lecture_host_state(room),state) and _ai_activity(room).get("phase","")=="lesson" and str(_ai_activity(room).get("id",""))==class_id and int(state.get("lecture_segment",0))==int(board.get("index",0)) and not game.lecture_classes.lecture_paused(room) and not lesson_question_active(room)
  lecture_prefetches[slot]=true
  while lecture_prefetches.size()>96:lecture_prefetches.erase(lecture_prefetches.keys()[0])
  LectureRuntime.metric(state,"prefetch_requests")
- var prompt:="Prepare reusable grounded classroom content, not a lesson sequence. Return JSON {\"variants\":[{\"type\":\"explain\",\"text\":\"...\"},{\"type\":\"analogy\",\"text\":\"...\"}]}. Each text is 2–4 concise spoken sentences. Use plain language then accurate technical terms. Use only the supplied quantities and formulas; a hypothetical analogy must state its limits. Do not invent personal history, students, or measurements. Teacher style: "+JSON.stringify(preload("res://scripts/campus/academics/teaching_profiles.gd").for_character(Characters.teacher(teacher)))+". Trusted fact: "+str(candidate.fact)+". Objective: "+str(board.get("learning_objective",board.get("title","")))
- var result: Dictionary=await client.respond_lecture_content(prompt,18.,1100,"teaching_prefetch",guard)
+ var prompt:="Prepare reusable grounded classroom content, not a lesson sequence. Return JSON {\"variants\":[{\"type\":\""+executor+"\",\"text\":\"...\"}]}. Produce only the requested method, covering every selected fact together in order. Use plain language then accurate technical terms, with enough depth to connect the ideas. Use only the supplied quantities and formulas; a hypothetical analogy must state its limits. Do not invent personal history, students, or measurements. Teacher style: "+JSON.stringify(preload("res://scripts/campus/academics/teaching_profiles.gd").for_character(person))+". Trusted fact: "+str(candidate.fact)+". Objective: "+str(board.get("learning_objective",board.get("title","")))
+ var result: Dictionary=await client.respond_lecture_content(prompt,18.,900,"teaching_prefetch",guard)
  if not bool(guard.call()) or not result.get("ok",false):return
  var parsed: Variant=JSON.parse_string(str(result.get("text","")))
  if not parsed is Dictionary or not parsed.get("variants") is Array or parsed.variants.size()>4:return
  var candidates: Array=[]
  for variant in parsed.variants:
-  if not variant is Dictionary or str(variant.get("type","")) not in ["explain","analogy"] or not variant.get("text") is String:continue
+  if not variant is Dictionary or str(variant.get("type",""))!=executor or not variant.get("text") is String:continue
   var item:=candidate.duplicate(true)
-  item.type=str(variant.type)
   var grounded:=ClassLessonPlan.grounded_delivery(board,item,str(variant.text))
   if grounded.get("validated",false) and not grounded.get("fallback",false):
    item.text=grounded.text
    candidates.append(item)
+  if not candidates.is_empty():break
  if candidates.is_empty():return
  LectureRuntime.metric(state,"prefetch_review_requests")
  var reviews:=await preload("res://scripts/campus/academics/lecture_narration_review.gd").review(client,board,candidates,guard,true)
- if not bool(guard.call()):return
- for index in candidates.size():
-  if index>=reviews.size() or not reviews[index]:continue
-  var item: Dictionary=candidates[index]
-  var cache_key:=LectureContentCache.key_for(teacher,board,item,mood)
-  if LectureContentCache.remember(cache_key,{"text":item.text,"validated":true})==OK:LectureRuntime.metric(state,"prefetch_variants")
+ if not bool(guard.call()) or reviews.is_empty() or not reviews[0]:return
+ if LectureContentCache.remember(cache_key,{"text":candidates[0].text,"validated":true})==OK:LectureRuntime.metric(state,"prefetch_variants")
 
 func _sync_board_interruptions() -> void:
  for room in LECTURE_ROOMS+["ac_lab","dc_lab"]:
@@ -1481,7 +1478,9 @@ func _generate_curriculum(room: String,state: Dictionary,presentation: Dictionar
  LectureRuntime.metric(state,"curriculum_latency_ms",Time.get_ticks_msec()-started)
  request.sent=false
  var response:=str(result.get("text",result.get("partial_text","")))
+ var validation_started:=Time.get_ticks_usec()
  var applied: bool=result.get("ok",false) and ClassLessonPlan.apply_curriculum(presentation,response)
+ _record_classroom_cost("curriculum_validation",validation_started)
  ClassDebugLog.record(str(state.get("id",request_key)),"curriculum_validation",{"request_id":request_key,"response":response,"accepted":applied,"error":presentation.get("curriculum_error",result.get("error","")),"elapsed_ms":Time.get_ticks_msec()-started})
  if applied:
   ClassLessonPlan.cache_curriculum(presentation,"",JSON.stringify(presentation.curriculum_recipe))
@@ -1641,7 +1640,9 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   return
  if not action.is_empty():
   if result.get("source","") not in ["ai","validated_cache","presentation_retry","trusted_local_delivery"]:line=""
+  var grounding_started:=Time.get_ticks_usec()
   var grounded:=ClassLessonPlan.grounded_delivery(board,action,line)
+  _record_classroom_cost("lecture_response_grounding",grounding_started)
   if result.get("source","")=="ai" and not unavailable and not grounded.get("fallback",false) and executor!="erase_board":
    var review_started:=Time.get_ticks_msec()
    var review_guard:=func():return str(_ai_activity(room).get("id",""))==class_id and _ai_activity(room).get("phase","")=="lesson" and int(_ai_activity(room).get("_lecture_generation",0))==generation and str(ai_stage.get(room,""))==key and not game.lecture_classes.lecture_paused(room)
@@ -1830,7 +1831,9 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
  if not is_instance_valid(model) or not is_instance_valid(board):return Vector3.INF
  var prior: Dictionary=state.get("lecture_board_note",{})
  if str(prior.get("id",""))==key:return state.get("lecture_board_point",Vector3.INF)
+ var board_started:=Time.get_ticks_usec()
  var candidate:=LessonBoardState.prepare_note(prior,key,segment,action,Time.get_unix_time_from_system())
+ _record_classroom_cost("board_command_geometry",board_started)
  if candidate.is_empty():return Vector3.INF
  if candidate.get("metadata_only",false):
   state.lecture_board_note=candidate

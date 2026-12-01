@@ -437,6 +437,22 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		result.objective_ids=board.get("objective_ids",[])
 	return result
 
+## Forecast a cacheable next turn on a detached copy. It does not reserve
+## that choice, advance the authoritative RNG, or credit any actual facts.
+static func preview_next_action(board: Dictionary,state: Dictionary,character: Dictionary,mood: String,delivered: Dictionary) -> Dictionary:
+	if not delivered.get("curriculum_fact",false) or not delivered.get("delivery_validated",false) or delivered.get("delivery_mode","")=="independent_material":return {}
+	if str(delivered.get("executor",TeachingActions.executor(str(delivered.get("type",""))))) in ["check","prediction","directed_question","erase_board"]:return {}
+	var preview: Dictionary={}
+	for key in ["lecture_segment","lecture_action_segment","lecture_covered_facts","lecture_taught_facts","lecture_previous_action","lecture_action_serial","lecture_recent_actions","lecture_nonprogress_actions","lecture_question_streak","lecture_delivery_methods","lecture_board_note","_lecture_rng_seed","_lecture_rng_state"]:
+		if not state.has(key):continue
+		var value: Variant=state[key]
+		preview[key]=value.duplicate(true) if value is Dictionary or value is Array else value
+	var segment:=int(board.get("index",0))
+	var before: int=preview.get("lecture_taught_facts",{}).size()
+	complete_action(preview,segment,delivered)
+	if int(preview.get("lecture_completed_segment",-1))==segment or preview.get("lecture_taught_facts",{}).size()<=before:return {}
+	return next_action(board,preview,character,mood)
+
 static func _protected_board_objects(board: Dictionary,objects: Array[Dictionary]) -> Array[String]:
 	var protected: Array[String]=[]
 	var needed: Array=board.get("required_fact_ids",[])+board.get("prerequisites",[])

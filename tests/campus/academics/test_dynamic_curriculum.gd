@@ -158,6 +158,20 @@ func test_connected_explanation() -> void:
 	check(receipt.fact_ids==board.required_fact_ids and board.steps.all(func(step):return step in receipt.text),"Multi-fact delivery dropped a required statement")
 	var display:=preload("res://scripts/campus/academics/lesson_board_state.gd").presentation_action(grouped,true)
 	check(display.type=="draw_board" and display.get("symbol","")=="resistor","Concurrent narration lost its source illustration")
+	# A forecast uses a real detached receipt and the same RNG as the director.
+	board.steps.append_array(["A current meter is in series.","A voltmeter is in parallel."])
+	board.required_fact_ids.append_array(["d","e"])
+	board.trusted_facts.append_array([{"kind":"concept"},{"kind":"concept"}])
+	var state:={"lecture_segment":0,"_lecture_rng_seed":19}
+	var delivered:=Plan.next_action(board,state,person,"neutral")
+	delivered.delivery_validated=true;delivered.covered_fact_ids=delivered.expected_fact_ids
+	var before:=JSON.stringify(state)
+	var forecast:=Plan.preview_next_action(board,state,person,"neutral",delivered)
+	check(before==JSON.stringify(state),"Speculative preparation changed authoritative curriculum or RNG")
+	if not forecast.is_empty():
+		Plan.complete_action(state,0,delivered)
+		var actual:=Plan.next_action(board,state,person,"neutral")
+		check(actual.type==forecast.type and actual.fact==forecast.fact and actual.expected_fact_ids==forecast.expected_fact_ids,"Predicted cache key does not match the next teaching action")
 
 func test_debug_export() -> void:
 	var log=preload("res://scripts/campus/academics/classroom_debug_log.gd")

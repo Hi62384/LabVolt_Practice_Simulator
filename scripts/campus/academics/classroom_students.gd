@@ -945,7 +945,8 @@ func snapshot(activity: Dictionary,now: float) -> Array:
 			"look_at":member.get("look_at",Vector3.INF),"class_id":activity.id,"mood":affect.get("emotion",member.get("mood","steady")),"emotions":affect.get("emotions",{}),
 			"public_profile":_public_profile(member.profile),"appearance":member.profile.get("appearance",{}),
 			"behavior_elapsed":clampf(now-float(member.get("behavior_started",now)),0.,120.),
-			"gesture":member.get("gesture",""),"gesture_point":member.get("gesture_point",Vector3.INF),
+			"behavior_revision":float(member.get("behavior_started",0.)),
+			"gesture":member.get("gesture",""),"gesture_point":member.get("gesture_point",Vector3.INF),"gesture_revision":float(member.get("gesture_until",0.)),
 			"gesture_elapsed":clampf(2.2-(float(member.get("gesture_until",0.))-now),0.,2.2)})
 	return result
 
@@ -1028,10 +1029,16 @@ func render(room: String,public: Dictionary,delta: float) -> void:
 		model.rotation.y=lerp_angle(model.rotation.y,facing,1.-exp(-delta*9.))
 		Avatar.animate(model,member.walking,member.seated)
 		if now>=int(model.get_meta("conversation_hand_until",0)):
-			var pose:=str(member.get("gesture",""))
-			if pose.is_empty():pose=_activity_pose(str(member.action))
-			var gesture_phase:=float(member.get("gesture_elapsed",0.))
-			if str(member.get("gesture","")).is_empty():gesture_phase=float(member.get("behavior_elapsed",0.))
+			var explicit_pose:=str(member.get("gesture",""))
+			var pose:=explicit_pose if not explicit_pose.is_empty() else _activity_pose(str(member.action))
+			var reported_phase:=float(member.get("gesture_elapsed",0.)) if not explicit_pose.is_empty() else float(member.get("behavior_elapsed",0.))
+			var revision:=float(member.get("gesture_revision",0.)) if not explicit_pose.is_empty() else float(member.get("behavior_revision",0.))
+			var clock: Dictionary=model.get_meta("classroom_motion_clock",{})
+			var previous_pose:=str(clock.get("pose",""))
+			var gesture_phase:=advance_visual_phase(clock,pose,revision,reported_phase,delta)
+			if not model.has_meta("classroom_motion_clock"):model.set_meta("classroom_motion_clock",clock)
+			if previous_pose!=pose and multiplayer.is_server() and game.faculty.has_method("_debug_event"):
+				game.faculty._debug_event(room,"student_gesture_transition",{"actor":str(member.id),"from":previous_pose,"to":pose})
 			Motion.express(model,str(member.get("mood","steady")),delta,pose,gesture_phase,member.get("gesture_point",Vector3.INF),
 				member.get("emotions",{}),member.get("public_profile",{}).get("traits",{}),target)
 		_render_activity_items(model,str(member.action))
@@ -1045,6 +1052,15 @@ func render(room: String,public: Dictionary,delta: float) -> void:
 		models[key].queue_free()
 		models.erase(key)
 		dialogue_focus.erase(key)
+
+## Render between host publications without changing the authoritative action,
+## position, or gesture start. A late snapshot cannot rewind the same pose.
+static func advance_visual_phase(clock: Dictionary,pose: String,revision: float,reported: float,delta: float) -> float:
+	var phase:=maxf(0.,reported)
+	if clock.get("pose","") == pose and is_equal_approx(float(clock.get("revision",-1.)),revision):
+		phase=maxf(phase,float(clock.get("phase",0.))+maxf(0.,delta))
+	clock.pose=pose;clock.revision=revision;clock.phase=phase
+	return phase
 
 static func _activity_pose(action: String) -> String:
 	return str({"raising hand":"raise_hand","asking for help":"raise_hand","using phone":"phone","taking notes":"write",
