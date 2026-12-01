@@ -92,6 +92,13 @@ func run() -> void:
 	assert(board.projector_root.visible and board.viewport==board.projector_viewport and board.surface==board.projector_surface,"Every ordinary lecture visual must use the physical whiteboard surface")
 	assert(board.projector_root.get_parent()==board.viewport,"Lecture content escaped the unified whiteboard document")
 	for id in ids:assert(board.board_objects.has(id),"Displaying a slide discarded a stable drawing object")
+	board.show_event_content("ETY155","Quiz",{"title":"Measurement","text":"Which unit measures current?"},"30 seconds")
+	assert(board.event_mode and board.projector_root.visible and board.viewport==board.projector_viewport)
+	assert(board.presentation_background.color==Color("f5f6f1"))
+	board.show_content("ETY155","lesson","Circuit quantities",{"title":"Core relationships","index":0,"count":3,"board_note":note},"Teaching")
+	assert(board.event_mode and board.projection_kind=="event" and board.board_objects.size()==2,"Ordinary lesson refresh replaced a live event or erased ink")
+	board.clear_event_content()
+	assert(not board.event_mode and board.board_objects.size()==2,"Event completion erased the persistent whiteboard")
 	var clock_note:=BoardState.prepare_note({},"wall-clock",0,{"type":"write_board","fact":"Voltage is measured in volts."},Time.get_unix_time_from_system())
 	clock_note.finish_at=Time.get_unix_time_from_system()+float(clock_note.duration)*.5
 	board.show_board_note(clock_note);board._tick_document(.01)

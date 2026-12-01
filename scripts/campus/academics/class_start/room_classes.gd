@@ -1236,7 +1236,7 @@ func _update_views() -> void:
 		sign.body.collision_layer=4 if signing else 0
 		sign.marker.text="✓" if info.get("signed",false) else "!"
 		var physical_board_event: bool=is_instance_valid(classroom_events) and classroom_events.enabled and is_instance_valid(classroom_events.service) and classroom_events.service.rooms.has(room) and classroom_events.service.rooms[room].round.mode=="board"
-		var projected_event: bool=is_instance_valid(classroom_events) and is_instance_valid(classroom_events.projector) and classroom_events.projector.active_room==room and classroom_events.projector.board.visible
+		var projected_event: bool=is_instance_valid(classroom_events) and is_instance_valid(classroom_events.projector) and classroom_events.projector.active_room==room and is_instance_valid(classroom_events.projector.board) and classroom_events.projector.board.visible
 		var event_board_active: bool=physical_board_event or projected_event
 		var in_room: bool=game.front.in_game and game.campus.registry.room_contains(room,game.player.global_position)
 		var stage_ready: bool=not info.get("stage",{}).is_empty()
@@ -1246,7 +1246,7 @@ func _update_views() -> void:
 		# A temporary presentation never owns the synchronized physical ink.
 		var use_board: bool=info.get("phase","")=="lesson" and in_room and stage_ready
 		if board.active!=use_board:board.set_room_active(use_board)
-		var lesson_key := "%s:%d:%s:%s" % [info.id,int(info.stage.get("index",0)),str(info.stage.get("presentation_slide",{}).get("id","")),str(info.stage.get("focus_slide",""))] if use_board else ""
+		var lesson_key := "%s:%d:%s:%s:%s" % [info.id,int(info.stage.get("index",0)),str(info.stage.get("presentation_slide",{}).get("id","")),str(info.stage.get("focus_slide","")),str(projected_event)] if use_board else ""
 		if sign.lesson_key!=lesson_key:
 			sign.lesson_key=lesson_key
 			if use_board:board.show_content(info.course,"lesson",info.title,info.stage,"Room "+str(info.number))

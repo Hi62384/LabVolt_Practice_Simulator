@@ -163,9 +163,28 @@ func show_public_content(content: Dictionary) -> void:
 
 ## Ink and projection have independent lifetimes. Ordinary teaching never
 ## puts course headers, source previews or preparation errors on the whiteboard.
+func show_event_content(course: String,heading: String,stage: Dictionary,status: String) -> void:
+	if not event_mode:
+		event_mode=true
+		projection_context.clear()
+		_clear_projection()
+	var page:=stage.duplicate(true)
+	page._event_content=true
+	show_content(course,"lesson",heading,page,status)
+
+func clear_event_content() -> void:
+	if not event_mode:return
+	event_mode=false
+	projection_context.clear()
+	_clear_projection()
+	focus_active=false;animation_active=false
+	_set_projector(false)
+
 func show_content(course: String, phase: String, heading: String, stage: Dictionary, status: String) -> void:
 	if not active:return
-	show_board_note(stage.get("board_note",{}))
+	if not stage.get("_event_content",false):
+		show_board_note(stage.get("board_note",{}))
+		if event_mode:return
 	var context: Array=[course,phase,heading,int(stage.get("index",-1))]
 	if context!=projection_context:
 		projection_context=context
@@ -199,14 +218,14 @@ func _set_projector(value: bool) -> void:
 	var changed:=projector_root.visible!=show_page
 	projector_root.visible=show_page
 	if changed and show_page:_layout_page()
-	presentation_background.color=Color("112431") if dedicated_display or event_mode else Color("f5f6f1")
+	presentation_background.color=Color("112431") if dedicated_display else Color("f5f6f1")
 	# The shared viewport must still update for ink when the page is hidden.
 	if active and changed:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 	elif not active:viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 
 func _layout_page() -> void:
 	var height:=float(H)
-	if not dedicated_display and not event_mode:
+	if not dedicated_display:
 		for item: Dictionary in document_note.get("objects",[]):
 			var center: Vector2=item.get("position",Vector2.ZERO)
 			var extent: Vector2=item.get("size",Vector2.ZERO)
@@ -530,14 +549,14 @@ func _lesson(stage: Dictionary,animation_requested: bool=false) -> void:
 	if notation is Dictionary and not notation.is_empty():
 		var expression := ExpressionView.new()
 		words.add_child(expression)
-		if not event_mode and not dedicated_display:expression.ink=Color("192b39");expression.background.bg_color=Color.TRANSPARENT
+		if not dedicated_display:expression.ink=Color("192b39");expression.background.bg_color=Color.TRANSPARENT
 		expression.set_expression(notation)
 	elif notation is String and not notation.is_empty():
 		var parsed: Dictionary = preload("res://scripts/mth147/math_core.gd").parse(notation)
 		if parsed.get("ok",false):
 			var expression := ExpressionView.new()
 			words.add_child(expression)
-			if not event_mode and not dedicated_display:expression.ink=Color("192b39");expression.background.bg_color=Color.TRANSPARENT
+			if not dedicated_display:expression.ink=Color("192b39");expression.background.bg_color=Color.TRANSPARENT
 			expression.set_expression(parsed.ast)
 		else:_label(_limited(notation,180 if not event_mode else 240),48 if not event_mode else 29,words)
 	var visual: Variant = stage.get("diagram",problem.get("diagram",{}))
@@ -626,7 +645,7 @@ func _static_slide(slide: Dictionary,progress: Dictionary) -> void:
 		notation=parsed.get("ast",{}) if parsed.get("ok",false) else {}
 	if notation is Dictionary and not notation.is_empty():
 		var expression:=ExpressionView.new();text.add_child(expression)
-		if not event_mode and not dedicated_display:expression.ink=Color("192b39");expression.background.bg_color=Color.TRANSPARENT
+		if not dedicated_display:expression.ink=Color("192b39");expression.background.bg_color=Color.TRANSPARENT
 		expression.set_expression(notation,40)
 		if slide.get("progressive",false):
 			slide_math=expression
@@ -742,7 +761,7 @@ func _label(value: String, size: int, parent: Node, color: Color=Color("e7f2fa")
 	label.text = value
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size",size)
-	label.add_theme_color_override("font_color",color if dedicated_display or event_mode else Color("192b39"))
+	label.add_theme_color_override("font_color",color if dedicated_display else Color("192b39"))
 	parent.add_child(label)
 	return label
 
