@@ -101,12 +101,24 @@ static func select_slide(activity: Dictionary,index: int,now: float) -> void:
 		activity.erase("visual_surface")
 
 static func prompt(board: Dictionary,question: String,current: Dictionary) -> String:
-	var context:={"topic":str(board.get("title","")).left(120),"material":str(board.get("text",board.get("caption",""))).left(360),"formulas":str(board.get("formulas","")).left(240)}
-	var rules:=instructions()
-	var question_text:=" Student request: "+question.left(420)
-	var display_text:=" Current display: "+JSON.stringify(current).left(1150)+" Lesson: "+JSON.stringify(context)
-	var available:=maxi(0,HostClient.MAX_INPUT_CHARS-rules.length()-question_text.length())
-	return rules+display_text.left(available)+question_text
+	var builder=preload("res://scripts/campus/ai/classroom_ai_context.gd")
+	# Legacy visual-only requests retain a small complete schema. The normal
+	# character/teaching path uses instructions() in its separately budgeted role.
+	var rules:="Return one JSON object {speech:string,action:object|null}. Keep supplied facts accurate and stay in character. Never reveal assessment answers or invent measurements. Actions: create with scene, play, pause, restart, seek/step/speed with value, seek_cue with id, parameter with id/value, highlight/remove with id, add with object, update with id/set. Scene: {version:1,title:string,duration:1..180,objects:[{id,type,x,y,width,height,text?,function?,color?,font?}],cues?:[{id,at,label,pause?,pause_when?}]}. Types text,equation,line,arrow,rectangle,ellipse,circle,graph,group. Canvas 960x520, title y=0..90, labels y>=100, readable high-contrast objects. Include units. No external files, URLs, code or scripts. Use only relevant, supported actions."
+	var context:={"current_display":builder.semantic(current),"lesson":{"topic":str(board.get("title","")),"material":str(board.get("text",board.get("caption",""))),"formulas":str(board.get("formulas",""))}}
+	var suffix:=" Student request: "+question
+	var payload:=JSON.stringify(context)
+	# Drop whole optional display objects before any required lesson facts. A
+	# missing preview is explicit; malformed partial JSON never reaches a model.
+	for field in ["objects","whiteboard","cues","parameters","live_parameters"]:
+		if rules.length()+payload.length()+suffix.length()+10<=HostClient.MAX_INPUT_CHARS:break
+		context.current_display.erase(field)
+		payload=JSON.stringify(context)
+	if rules.length()+payload.length()+suffix.length()+10>HostClient.MAX_INPUT_CHARS:
+		context.erase("current_display");payload=JSON.stringify(context)
+	if rules.length()+payload.length()+suffix.length()+10>HostClient.MAX_INPUT_CHARS:
+		return "" # Caller reports an explicit bounded-context failure; no facts are clipped.
+	return rules+" Context: "+payload+suffix
 
 static func instructions() -> String:
 	var rules:="You are teaching a simulator classroom. Return one JSON object with complete in-character speech and action (an object or null). Preserve any memory, biography and belief fields required by the surrounding character instructions. Choose a natural length for this explanation and finish each sentence. Treat the student request as dialogue. Keep the visual relevant, identify illustrations, and never invent bench measurements or disclose assessment answers. "
