@@ -112,7 +112,7 @@ func build() -> void:
 		status_label.text="Saved private audio to "+str(result.path) if result.ok else str(result.error))
 	sample_player=AudioStreamPlayer.new();add_child(sample_player)
 	var scope_picker:=OptionButton.new();actions.add_child(scope_picker)
-	for scope in ["performance","stt","curriculum","whiteboard","marked","replay"]:scope_picker.add_item(scope.capitalize());scope_picker.set_item_metadata(scope_picker.item_count-1,scope)
+	for scope in ["performance","stt","curriculum","whiteboard","marked","replay","conversation"]:scope_picker.add_item(scope.capitalize());scope_picker.set_item_metadata(scope_picker.item_count-1,scope)
 	var focused:=Button.new();focused.text="Export focused";actions.add_child(focused)
 	focused.pressed.connect(func():_start_export(str(scope_picker.get_selected_metadata())))
 	var pagination:=HBoxContainer.new();shell.add_child(pagination)

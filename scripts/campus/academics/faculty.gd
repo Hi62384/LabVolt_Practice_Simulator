@@ -1512,7 +1512,11 @@ func _debug_event(room: String,kind: String,data: Dictionary) -> void:
  var activity:=_ai_activity(room)
  if activity.get("phase","") not in ["lesson","assignment","arrival"]:return
  var entry:=data.duplicate()
- entry.segment=int(_lecture_host_state(room).get("lecture_segment",0))
+ var lesson:=_lecture_host_state(room)
+ entry.segment=int(lesson.get("lecture_segment",0))
+ entry.minisegment=str(lesson.get("lecture_current_minisegment",""))
+ entry.teacher=str(activity.get("teacher",""))
+ entry.room=room
  ClassDebugLog.record(str(activity.get("id","")),kind,entry)
 
 func _lecture_feedback_context(state: Dictionary,board: Dictionary,class_id: String) -> Dictionary:
@@ -3667,7 +3671,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
   _context_question_status(peer,room,id,str(result.get("technical_status","Character response unavailable.")),voice_context)
   return
  var reply:=str(result.line)
- _debug_event(room,"student_dialogue",{"question":question,"reply":reply,"source":result.get("source",""),"event_id":result.get("event_id","")})
+ _debug_event(room,"student_dialogue",{"question":question if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","reply":reply if peer==multiplayer.get_unique_id() else "[remote player reply omitted]","speaker":id,"local_speaker":peer==multiplayer.get_unique_id(),"source":result.get("source",""),"event_id":result.get("event_id","")})
  if can_show and SegmentPlan.enabled(stage) and not reply.is_empty():
   _adapt_segment_after_question(lesson_state,stage,question)
  _report_voice_stage(peer,voice_context,"response_generated")

@@ -5,6 +5,8 @@ const MAX_SESSIONS:=6
 const MAX_EVENTS:=600
 const MAX_BYTES:=4000000
 const MAX_EVENT_BYTES:=96000
+const MAX_TIMELINE_BYTES:=16000000
+const MAX_TIMELINE_EVENTS:=20000
 const OMIT_GEOMETRY:=["paths","trace","extra_traces","path_samples","strokes","stroke_points","vertices","indices","glyph_paths"]
 static var sessions: Dictionary={}
 static var order: Array[String]=[]
@@ -117,9 +119,10 @@ static func ensure(id: String) -> Dictionary:
 		while order.size()>=MAX_SESSIONS:
 			var old_id: String=order.pop_front()
 			if audio_session==old_id:set_audio_capture(old_id,false)
+			_remove_timeline(sessions[old_id])
 			sessions.erase(old_id)
 		order.append(id)
-		sessions[id]={"id":id,"started_at":Time.get_unix_time_from_system(),"active":true,"snapshot":{},"events":[],"event_sizes":[],"event_bytes":0,"dropped_events":0,"next_sequence":0,"section_revisions":{}}
+		sessions[id]={"timeline_path":"user://classroom_debug/timeline_"+id.sha256_text().left(16)+"_"+str(Time.get_ticks_usec())+".jsonl","timeline_count":0,"timeline_bytes":0,"timeline_lost":0,"id":id,"started_at":Time.get_unix_time_from_system(),"active":true,"snapshot":{},"events":[],"event_sizes":[],"event_bytes":0,"dropped_events":0,"next_sequence":0,"section_revisions":{}}
 	return sessions[id]
 
 static func record(id: String,kind: String,data: Dictionary) -> void:
@@ -131,6 +134,7 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 	if bytes>MAX_EVENT_BYTES:
 		event.data={"truncated":true,"original_chars":bytes}
 		bytes=JSON.stringify(event).length()
+	if _timeline_kind(kind):_append_timeline(session,event)
 	var sizes: Array=session.get_or_add("event_sizes",[])
 	if sizes.size()!=session.events.size():
 		sizes.clear()
@@ -142,6 +146,53 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 		session.events.pop_front()
 		session.event_bytes=maxi(0,int(session.event_bytes)-int(sizes.pop_front()))
 		session.dropped_events=int(session.dropped_events)+1
+
+## Keep instructional history separate from the small, frequently refreshed
+## technical ring. Only already-sanitized records are written; no audio.
+static func _timeline_kind(kind: String) -> bool:
+	return kind in ["speech_queued","speech_delivery_result","student_dialogue","stt_transcription","stt_classmate_transcription","activity_selected","session_ended","predefined_curriculum_loaded"] or kind.begins_with("board_") or kind.begins_with("segment_plan_") or kind.begins_with("hand_invitation_")
+
+static func _append_timeline(session: Dictionary,event: Dictionary) -> void:
+	var line:=JSON.stringify(safe(event,0,true))+"\n"
+	var bytes:=line.to_utf8_buffer().size()
+	if int(session.timeline_count)>=MAX_TIMELINE_EVENTS or int(session.timeline_bytes)+bytes>MAX_TIMELINE_BYTES:
+		session.timeline_lost=int(session.timeline_lost)+1
+		return
+	var path:=str(session.timeline_path)
+	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))!=OK:
+		session.timeline_lost=int(session.timeline_lost)+1
+		return
+	var file:=FileAccess.open(path,FileAccess.READ_WRITE if FileAccess.file_exists(path) else FileAccess.WRITE)
+	if file==null:
+		session.timeline_lost=int(session.timeline_lost)+1
+		return
+	file.seek_end()
+	file.store_string(line)
+	var ok:=file.get_error()==OK
+	file.close()
+	if ok:
+		session.timeline_count=int(session.timeline_count)+1
+		session.timeline_bytes=int(session.timeline_bytes)+bytes
+	else:session.timeline_lost=int(session.timeline_lost)+1
+
+static func _remove_timeline(session: Dictionary) -> void:
+	var path:=str(session.get("timeline_path",""))
+	if not path.is_empty() and FileAccess.file_exists(path):DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+static func _read_timeline(session: Dictionary) -> Array:
+	var result: Array=[]
+	var path:=str(session.get("timeline_path",""))
+	if path.is_empty() or not FileAccess.file_exists(path):return result
+	var file:=FileAccess.open(path,FileAccess.READ)
+	if file==null:return result
+	if file.get_length()>MAX_TIMELINE_BYTES:file.close();return result
+	while not file.eof_reached() and result.size()<MAX_TIMELINE_EVENTS:
+		var line:=file.get_line()
+		if line.is_empty():continue
+		var event: Variant=JSON.parse_string(line)
+		if event is Dictionary:result.append(event)
+	file.close()
+	return result
 
 static func snapshot_overview(id: String,current: Dictionary) -> void:
 	var session:=ensure(id)
@@ -185,6 +236,9 @@ static func mark_problem(id: String) -> void:
 static func clear_history(id: String) -> void:
 	if not sessions.has(id):return
 	var session: Dictionary=sessions[id]
+	_remove_timeline(session)
+	session.timeline_lost=int(session.get("timeline_lost",0))+int(session.get("timeline_count",0))
+	session.timeline_count=0;session.timeline_bytes=0
 	session.events=[]
 	session.event_sizes=[]
 	session.event_bytes=0
@@ -199,14 +253,21 @@ static func set_detailed(id: String,enabled: bool) -> void:
 
 static func prepare_export(id: String,scope: String="full") -> Dictionary:
 	if not sessions.has(id):return {"ok":false,"error":"No session selected."}
-	if scope not in ["full","performance","stt","curriculum","whiteboard","marked","replay"]:return {"ok":false,"error":"Unknown export scope."}
+	if scope not in ["full","performance","stt","curriculum","whiteboard","marked","replay","conversation"]:return {"ok":false,"error":"Unknown export scope."}
 	var original: Dictionary=sessions[id]
 	var session:=original.duplicate(false)
 	session.erase("event_sizes")
+	session.erase("timeline_path")
 	session.export_scope=scope
+	if scope in ["full","replay","curriculum","conversation"]:
+		session.teaching_timeline=_read_timeline(original)
+		session.timeline_complete=int(original.get("timeline_lost",0))==0 and session.teaching_timeline.size()==int(original.get("timeline_count",-1))
 	var sections: Dictionary=original.snapshot
 	var events: Array=original.events
-	if scope=="marked":
+	if scope=="conversation":
+		sections={"Overview":sections.get("Overview",{})}
+		events=[]
+	elif scope=="marked":
 		if not original.has("last_mark_us"):return {"ok":false,"error":"Mark a problem before exporting the surrounding events."}
 		var mark:=int(original.last_mark_us)
 		var start:=mark-15000000
@@ -256,5 +317,9 @@ static func write_export(session: Dictionary,folder: String) -> Dictionary:
 		file.store_string("\n=== "+str(section)+" ===\n"+JSON.stringify(session.snapshot[section],"\t")+"\n")
 	file.store_string("\n=== EVENT HISTORY ===\n")
 	for event in session.events:file.store_string(JSON.stringify(event)+"\n")
+	if session.has("teaching_timeline"):
+		file.store_string("\n=== TEACHING AND CONVERSATION TIMELINE ===\n")
+		file.store_string("Complete: "+str(session.get("timeline_complete",false))+"; omitted events: "+str(session.get("timeline_lost",0))+"\n")
+		for event in session.teaching_timeline:file.store_string(JSON.stringify(event)+"\n")
 	file.close()
 	return {"ok":true,"path":path}
