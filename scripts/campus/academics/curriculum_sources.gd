@@ -1,7 +1,8 @@
 extends RefCounted
 ## Permanent educational requirements. Generated curricula may arrange these
 ## facts, but cannot replace, weaken or invent the authority behind them.
-const VERSION := 10
+const VERSION := 11
+const ObjectiveSource=preload("res://scripts/campus/academics/curriculum_objective_source.gd")
 const TeachingAnchors=preload("res://scripts/campus/academics/curriculum_teaching_anchors.gd")
 const MAX_FACTS := 128
 const MAX_SOURCE_BYTES := 96000
@@ -95,6 +96,8 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 	var course:=str(activity.get("course_id",activity.get("course",presentation.get("course_id",presentation.get("course","")))))
 	var week:=int(activity.get("week",presentation.get("week",0)))
 	var activity_kind:=str(activity.get("kind",presentation.get("kind","lecture")))
+	if activity_kind=="lecture" and ObjectiveSource.supports(course,week):
+		return ObjectiveSource.build(presentation,course,week,int(activity.get("difficulty",presentation.get("difficulty",0))),VERSION,additional_topics.get(course+":"+str(week),{}))
 	# The AC lab schedule maps practical sessions to theory topics, not to the same-numbered lecture.
 	var content_week:=int(presentation.get("topic",week-1))+1 if activity_kind=="lab" and course=="ELM253" else week
 	var result:={"version":VERSION,"course":course,"week":week,"kind":activity_kind,"content_week":content_week,"title":str(presentation.get("title",course)),
@@ -214,15 +217,15 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 	# Equipment operations are supporting practical material, never the entry
 	# point to the lesson. Preserve the original step order within each source
 	# section and introduce the week's explanatory anchors before using them.
-	var previous_procedure:={}
+	var previous_procedure:=""
 	for fact: Dictionary in facts:
 		if fact.kind!="procedure":continue
 		for anchor: Dictionary in facts:
 			if anchor.get("teaching_anchor",false) or anchor.get("foundation",false):
 				if anchor.id not in fact.requires:fact.requires.append(anchor.id)
-		if previous_procedure.has(fact.topic) and previous_procedure[fact.topic] not in fact.requires:
-			fact.requires.append(previous_procedure[fact.topic])
-		previous_procedure[fact.topic]=fact.id
+		if not previous_procedure.is_empty() and previous_procedure not in fact.requires:
+			fact.requires.append(previous_procedure)
+		previous_procedure=fact.id
 	var objectives: Array=presentation.get("objectives",[]).duplicate()
 	if objectives.is_empty():
 		for focus in presentation.get("focuses",[]):

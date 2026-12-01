@@ -62,6 +62,7 @@ var record_player: AudioStreamPlayer
 var record_samples:=PackedByteArray()
 var recording:=false
 var record_started:=0
+var record_release_at:=0
 var record_phase:=0.0
 var conversation_room:=""
 var conversation_student:=""
@@ -294,12 +295,24 @@ func _clear_speech() -> void:
  seat_watch.clear();seat_watch_clock=0.0
  verified_incidents.clear()
  classroom_routes.clear();classroom_route_seen.clear();classroom_group_visits.clear();classroom_remote.clear();classroom_motion_seq.clear();classroom_remote_seq.clear();classroom_last_positions.clear()
+func _exit_tree() -> void:
+ DossierStore.poll_save(true)
+
 func _save_memory() -> void:
+ _persist_memory(false)
+func _persist_memory(periodic: bool) -> void:
  if not multiplayer.is_server():return
  if brain.memory_blocked and not brain.memory_dirty:
   if brain.retry_memory_load():memory_error=OK
- var error: Error=brain.save_memory()
- if DossierStore.dirty:DossierStore.save()
+ var started:=Time.get_ticks_usec()
+ var error: Error=brain.queue_memory_save() if periodic else brain.save_memory()
+ _record_classroom_cost("faculty_relationship_save_dispatch" if periodic else "faculty_relationship_save_flush",started)
+ started=Time.get_ticks_usec()
+ if periodic:DossierStore.queue_save()
+ else:
+  DossierStore.poll_save(true)
+  if DossierStore.dirty:DossierStore.save()
+ _record_classroom_cost("faculty_dossier_save_dispatch" if periodic else "faculty_dossier_save_flush",started)
  if error!=memory_error:
   if error!=OK:push_warning("Teacher relationship save failed (%d); observations remain in memory for retry."%error)
   memory_error=error
@@ -623,7 +636,7 @@ func _process(delta: float) -> void:
     character_generation.tick(preferred,true,not preferred.is_empty() and occupied_class)
   if not lab_handoffs.is_empty():_finish_lab_handoffs(Time.get_ticks_msec())
   memory_clock+=delta
-  if memory_clock>=10.0:memory_clock=0;_save_memory()
+  if memory_clock>=10.0:memory_clock=0;_persist_memory(true)
   for room in ["ac_lab","dc_lab"]:
    if game.lecture_classes.classes.has(room) or (game.school.formal_active() and str(game.school.activity.get("room",{}).get("id",""))==room):continue
    remaining[room]=float(remaining[room])-delta
@@ -1117,7 +1130,7 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   LectureRuntime.metric(state,"audio_presentations" if delivery.get("audio",false) else "caption_presentations" if delivery.get("caption",false) else "virtual_audio_presentations")
   if str(pending.get("action",{}).get("executor",pending.get("action",{}).get("type",""))) in ["check","prediction","directed_question"]:
    state.lecture_answer_until=0
-   state.lecture_check_prompt={"segment":int(pending.segment),"line":str(pending.get("line","")).left(480)}
+   state.lecture_check_prompt={"segment":int(pending.segment),"line":str(pending.get("line","")).left(480),"objective_ids":pending.action.get("objective_ids",[]),"objective_check":pending.action.get("objective_followup","")=="check","material":str(pending.action.get("fact","")).left(3000)}
   else:state.erase("lecture_check_prompt")
   state.erase("lecture_retry_action")
   LectureRuntime.delivered(state,Time.get_ticks_msec())
@@ -1403,7 +1416,7 @@ func _curriculum_ready(room: String,state: Dictionary,presentation: Dictionary,f
    return false
  if not request.get("cache_checked",false) or request.get("shared_wait",false):
   request.cache_checked=true;request.shared_wait=false
-  if ClassLessonPlan.apply_cached_curriculum(presentation):
+  if ClassLessonPlan.apply_cached_curriculum(presentation,"",0,{},not bool(state.get("ai_teaching",false))):
    LectureRuntime.metric(state,"curriculum_cache_hits")
    _accept_curriculum(room,state,presentation,request_key)
    return true
@@ -1580,6 +1593,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   _debug_event(room,"activity_selected",{"action":action,"selection":state.get("lecture_debug_selection",{})})
   board["current_action"]=action
   focus="Selected delivery action: "+plan.action_prompt(action)+" Required objective: "+str(board.get("learning_objective",board.get("title","")))+". Teaching effort %.2f, teaching competence %.2f, subject knowledge %.2f. Use those limitations; do not pretend to know a derivation or elaborate beyond the selected method. The verified course fact remains authoritative."%[float(action.get("teaching_effort",.5)),float(action.get("teaching_competence",.5)),float(action.get("subject_knowledge",.5))]
+  if action.get("objective_followup","")=="review":focus+=" The student requested clarification of this already taught objective. Explain it in a different way, without advancing or repeating the full lecture."
   if int(action.get("fact_span",1))>1:focus+=" Deliver every selected fact in order as one connected explanation. Start with what it means, then explain how and why the related ideas fit together, using only the trusted course material. Do not stop after the first definition."
   if action.has("supporting_visual"):focus+=" A trusted source illustration will be drawn while you teach. Explain the concept naturally; do not claim a specific board feature that is not in the source."
   if executor=="directed_question":
@@ -1588,7 +1602,9 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   if not str(action.get("teaching_lens","")).is_empty():
    focus+=" Illustrate the same fact using this teaching lens: %s. Use a hypothetical application when course material supplies no example."%str(action.teaching_lens)
  var intention:="Teach the current point in your own teaching style. Official content must come from the supplied board; do not invent measurements, grade changes, or a different curriculum. "+focus
- if float(person.traits.teaching_effort)<.3:intention+=" Give only the essential point accurately in one or two natural sentences. Do not perform enthusiasm, announce that you are reading notes, or repeatedly disclaim expertise. If you actually do not know something, say so naturally."
+ if board.get("objective_curriculum",false):
+  intention+=" Keep continuity with the previous completed objectives and the existing board. Teach the selected instructional packet in full, connecting its explanation, definitions, and relationships; avoid repeating introductions or asking unrelated questions. A short casual explanation is fine, but do not omit the underlying idea. Reading or practice alone does not complete an objective."
+ if float(person.traits.teaching_effort)<.3:intention+=" Speak briefly and casually, not like an enthusiastic tutor. Use as many short natural sentences as necessary for the selected packet, without omitting required material. Do not repeatedly disclaim expertise. If you actually do not know something, consult the course notes or admit uncertainty naturally."
  var generation:=int(activity.get("_lecture_generation",0))
  var content_started:=Time.get_ticks_msec()
  var cache_key:=LectureContentCache.key_for(id,board,action,str(character_mind.context(person,Time.get_ticks_msec()).get("emotion","steady")))
@@ -1675,6 +1691,8 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
    LectureContentCache.remember(cache_key,{"text":line,"validated":true})
  # A registered teaching style keeps its identity in history and caches, while
  # the shared presentation implementations receive their supported operation.
+ action.teacher_id=id
+ action.objective_title=str(board.get("objective_title",board.get("title","")))
  var presentation_action:=LessonBoardState.presentation_action(action,bool(board.get("has_board",true)))
  var visual_executor:=str(presentation_action.get("type",executor))
  var visual_receipt: Dictionary={}
@@ -1715,7 +1733,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  # trusted fact through an explicit alternative and record that actual method.
  if visual_executor in ["write_board","draw_board","erase_board"] and not writing_point.is_finite():
   visual_fallback="board_unreachable"
-  presentation_action.type="explain" if visual_executor=="erase_board" or action.has("supporting_visual") else "static_slide"
+  presentation_action.type="explain" if visual_executor=="erase_board" or action.has("supporting_visual") or action.get("objective_curriculum",false) else "static_slide"
   if executor=="work_example":presentation_action.slide_template="worked_example"
   elif executor=="draw_board" and not board.get("diagram",{}).is_empty():presentation_action.slide_template="diagram_explanation"
   else:presentation_action.slide_template="concept_intro"
@@ -1727,8 +1745,8 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   var started: bool=is_instance_valid(events) and events.start_minisegment_demo(room,demo_activity,board,presentation_action,game.lecture_classes._now())
   if started and is_instance_valid(events.service):visual_receipt=events.service.rooms.get(room,{}).get("delivery_receipt",{})
   if not started or visual_receipt.is_empty():
-   presentation_action.type="static_slide";presentation_action.slide_template="practical_application"
-   visual_executor="static_slide";visual_fallback="demonstration_unavailable"
+   presentation_action.type="explain" if action.get("objective_curriculum",false) else "static_slide";presentation_action.slide_template="practical_application"
+   visual_executor=str(presentation_action.type);visual_fallback="demonstration_unavailable"
  if not visual_fallback.is_empty():
   # A provider's original narration may claim that the proposed operation
   # happened. Speak the verified facts instead of making that false claim.
@@ -2441,6 +2459,8 @@ func _lesson_feedback(peer: int,room: String,signal_name: String,expected_teache
   understanding[token]=signal_name
   feedback.question_serial=serial;feedback.segment=int(board.get("index",0));feedback.prompt=str(prompt.line)
   feedback.revisit=understanding.values().has("clarify")
+  ClassLessonPlan.record_understanding(state,prompt,understanding.values())
+  _debug_event(room,"objective_feedback",{"objective_ids":prompt.get("objective_ids",[]),"ready":understanding.values().count("ready"),"clarify":understanding.values().count("clarify")})
   board.clarification_prompt=prompt.line
  else:
   if step.get("key")!="check":return
@@ -2470,13 +2490,17 @@ func _submit_question() -> void:
  conversation_scroll.set_deferred("scroll_vertical", 100000)
  _send_manual_question(question)
 func _toggle_recording() -> void:
- if recording:_finish_recording();return
+ if recording:
+  if record_release_at==0:
+   record_release_at=Time.get_ticks_msec()
+   record_button.text="Finishing recording…"
+  return
  if conversation_room.is_empty() or not is_instance_valid(shared_microphone):return
  if not _require_selected_conversation():return
  if game.client_preferences.values.get("microphone_muted",false) or game.client_preferences.values.get("microphone_mode","")=="muted":conversation_text.text="Unmute your microphone in Audio settings first.";return
  if is_instance_valid(game.get("smartphones")) and game.smartphones.comm.local_call.get("state","")=="active":conversation_text.text="End your private phone call before recording an NPC question.";return
  shared_microphone.configure(game.client_preferences.values)
- record_samples.clear();recording=true;record_started=Time.get_ticks_msec();manual_mic_signal=false;manual_record_epoch=-1
+ record_samples.clear();recording=true;record_release_at=0;record_started=Time.get_ticks_msec();manual_mic_signal=false;manual_record_epoch=-1
  shared_microphone.subscribe("manual_teacher_question",true)
  if shared_microphone.diagnostic.get("stage","") in ["failed","no_frames"]:shared_microphone.retry_capture()
  if not shared_microphone.is_active() and not shared_microphone.is_starting():
@@ -2500,7 +2524,7 @@ func _manual_capture_packet(pcm: PackedByteArray,_activity: Dictionary) -> void:
   if is_instance_valid(natural_voice):natural_voice.show_listening(_manual_debug_target(),true,true)
 
 func _record_step() -> void:
- if recording and (not conversation.visible or game.client_preferences.values.get("microphone_muted",false)):_cancel_recording()
+ if recording and (not conversation.visible or get_tree().paused or game.front.screen.visible or game.client_preferences.values.get("microphone_muted",false) or game.client_preferences.values.get("microphone_mode","")=="muted"):_cancel_recording()
  if recording and (not is_instance_valid(shared_microphone) or (not shared_microphone.is_active() and not shared_microphone.is_starting())):
   var reason: String=str(shared_microphone.diagnostic.get("reason","Microphone capture stopped. Check the selected input device.")) if is_instance_valid(shared_microphone) else "Microphone capture is unavailable."
   _cancel_recording();conversation_text.text=reason
@@ -2509,9 +2533,12 @@ func _record_step() -> void:
  if recording and is_instance_valid(shared_microphone) and Time.get_ticks_msec()-record_started>2000 and int(shared_microphone.diagnostic.get("frames_received",0))==0:
   conversation_text.text=str(shared_microphone.diagnostic.get("reason","No microphone frames received. Check the selected device and microphone permission."))
 
+ if recording and record_release_at>0 and Time.get_ticks_msec()-record_release_at>=240 and (Time.get_ticks_msec()-record_release_at>=650 or shared_microphone.queued_audio_seconds()<=.08):
+  _finish_recording()
+
 func _cancel_recording() -> void:
  if recording and is_instance_valid(natural_voice):natural_voice.clear_hearing()
- recording=false;record_samples.clear();manual_mic_signal=false
+ recording=false;record_release_at=0;record_samples.clear();manual_mic_signal=false
  if is_instance_valid(shared_microphone):shared_microphone.subscribe("manual_teacher_question",false)
  record_player=null
  if is_instance_valid(record_button):record_button.text="Mic"
@@ -2525,6 +2552,7 @@ func _finish_recording() -> void:
  var capture_status: Dictionary=shared_microphone.diagnostic.duplicate()
  if is_instance_valid(natural_voice):
   natural_voice.diagnostic.capture_duration_ms=Time.get_ticks_msec()-record_started
+  natural_voice.diagnostic.release_tail_ms=Time.get_ticks_msec()-record_release_at if record_release_at>0 else 0
   natural_voice.diagnostic.pcm_duration_ms=float(samples.size())/32.
  _cancel_recording()
  if not _require_selected_conversation():return
@@ -4691,7 +4719,7 @@ func voice_candidates(peer: int) -> Array:
  var teacher:=str(activity.get("teacher",""))
  var teacher_model:=_model_for_room(room,teacher) if Roster.has(teacher) else null
  if is_instance_valid(teacher_model):
-  result.append({"id":teacher,"name":str(Roster.entry(teacher).name),"room":room,"class_id":str(activity.get("id","")),"student":"","position":_voice_head(teacher_model),"visible":_voice_visible(peer,teacher_model),"invited":_voice_invitation_valid(peer,{"room":room,"class_id":str(activity.get("id",""))})})
+  result.append({"id":teacher,"name":str(Roster.entry(teacher).name),"room":room,"class_id":str(activity.get("id","")),"student":"","classroom_teacher":activity.get("phase","")=="lesson","position":_voice_head(teacher_model),"visible":_voice_visible(peer,teacher_model),"invited":_voice_invitation_valid(peer,{"room":room,"class_id":str(activity.get("id",""))})})
  if is_instance_valid(lunch) and lunch.visible and game.campus.registry.locate(lunch.global_position)==room:
   result.append({"id":"ms_lunch","name":"Ms Lunch","room":room,"class_id":"","student":"","position":_voice_head(lunch),"visible":_voice_visible(peer,lunch)})
  var students: Node=game.lecture_classes.classroom_students

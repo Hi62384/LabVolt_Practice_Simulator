@@ -32,6 +32,10 @@ var character_states: Dictionary={}
 var processed_events: Dictionary={}
 var belief_revisions: Dictionary={}
 var memory_dirty:=false
+var _save_thread: Thread
+var _save_worker: RefCounted
+var _save_started_us:=0
+var last_background_save_us:=0
 var memory_blocked:=false
 var memory_path: String=MEMORY_PATH
 var last_memory_error:=OK
@@ -61,7 +65,7 @@ func set_host_profile(profile_id: String) -> Error:
 	# Affect can change without a conversation being recorded. Always export the
 	# bound mind before leaving a real profile, even when memory_dirty is false.
 	var needs_cache:=false
-	if not _host_profile.is_empty() or memory_dirty:
+	if not _host_profile.is_empty() or memory_dirty or _save_thread!=null:
 		var saved:=save_memory()
 		if saved!=OK:
 			# A damaged host profile must not prevent using a different character.
@@ -626,14 +630,15 @@ func character_context(person: Dictionary,identity: String,question: String,doma
 	return result
 
 func diagnostics() -> Dictionary:
-	return {"memory_blocked":memory_blocked,"memory_dirty":memory_dirty,"last_error":last_memory_error,"last_saved_at":last_save_at,
-		"persistence_state":("blocked_unsaved" if memory_dirty else "blocked") if memory_blocked else ("unsaved" if memory_dirty else "saved"),
-		"blocked_reason":"existing_save_corrupt" if memory_blocked else "","unsaved_data":memory_dirty,
+	return {"memory_blocked":memory_blocked,"memory_dirty":memory_dirty or _save_thread!=null,"background_save_pending":_save_thread!=null,"last_background_save_us":last_background_save_us,"last_error":last_memory_error,"last_saved_at":last_save_at,
+		"persistence_state":("blocked_unsaved" if memory_dirty else "blocked") if memory_blocked else ("saving" if _save_thread!=null else ("unsaved" if memory_dirty else "saved")),
+		"blocked_reason":"existing_save_corrupt" if memory_blocked else "","unsaved_data":memory_dirty or _save_thread!=null,
 		"cached_unsaved_profiles":_unsaved_profiles.size(),"profile_cache_error":last_profile_cache_error,"profile_cache_durable":false,
 		"record":last_record.duplicate(true),"retrieval":last_retrieval.duplicate(true),"belief_update":last_belief_update.duplicate(true),
 		"relationships":relationships.size(),"belief_characters":belief_revisions.size(),"profile_scoped":not _host_profile.is_empty()}
 
 func load_memory() -> bool:
+	_finish_background_save(true)
 	if memory_dirty:return false
 	loaded_memory_version=MEMORY_VERSION
 	relationships={};conversations={};biographies={};biography_records={};character_states={};processed_events={};belief_revisions={};memory_dirty=false;memory_blocked=false
@@ -835,10 +840,59 @@ func _valid_character_states(source: Dictionary) -> bool:
 		if decision.has("decision_committed") and not decision.decision_committed is bool:return false
 	return true
 
-func save_memory() -> Error:
+# Periodic saves use a detached RefCounted instance. Only the main thread
+# touches the active character dictionaries and mind. The existing validation,
+# temporary-file, backup and rename path runs unchanged on the worker.
+func queue_memory_save() -> Error:
+	_finish_background_save(false)
+	if _save_thread!=null:return OK
+	_capture_mind()
+	if memory_blocked:return ERR_FILE_CORRUPT
+	if not memory_dirty:return last_memory_error
+	var worker: RefCounted=get_script().new()
+	worker.memory_path=memory_path
+	worker.relationships=relationships.duplicate(true)
+	worker.conversations=conversations.duplicate(true)
+	worker.biographies=biographies.duplicate(true)
+	worker.biography_records=biography_records.duplicate(true)
+	worker.character_states=character_states.duplicate(true)
+	worker.processed_events=processed_events.duplicate(true)
+	worker.belief_revisions=belief_revisions.duplicate(true)
+	worker.memory_dirty=true
+	_save_worker=worker # Keep the detached target alive until its thread is joined.
+	_save_thread=Thread.new()
+	_save_started_us=Time.get_ticks_usec()
+	var error:=_save_thread.start(worker.save_memory)
+	if error!=OK:_save_thread=null;_save_worker=null;last_memory_error=error;return error
+	# Changes made while saving set this flag again. A failed worker also
+	# restores it. No worker can replace the live dictionaries.
+	memory_dirty=false
+	return OK
+
+func _finish_background_save(wait: bool) -> void:
+	if _save_thread==null or (not wait and _save_thread.is_alive()):return
+	var result: int=int(_save_thread.wait_to_finish())
+	_save_thread=null
+	_save_worker=null
+	last_background_save_us=Time.get_ticks_usec()-_save_started_us
+	last_memory_error=result
+	if result==OK:last_save_at=int(Time.get_unix_time_from_system())
+	else:memory_dirty=true
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE and _save_thread!=null:
+		_finish_background_save(true)
+
+func _capture_mind() -> void:
 	if is_instance_valid(_bound_mind):
 		var current: Dictionary=_bound_mind.export_state()
 		if current!=character_states:character_states=current;memory_dirty=true
+
+# Explicit saves (leave, profile switches, tests) join outstanding work and
+# persist newer mutations synchronously before changing the host identity.
+func save_memory() -> Error:
+	_finish_background_save(true)
+	_capture_mind()
 	if memory_blocked:last_memory_error=ERR_FILE_CORRUPT;return last_memory_error
 	if not memory_dirty:return OK
 	var validated:=_validate_relationships(relationships)

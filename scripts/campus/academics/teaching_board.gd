@@ -19,7 +19,9 @@ var surface: MeshInstance3D
 var writing_size:=BOARD_SIZE
 var projector_viewport: SubViewport
 var projector_surface: MeshInstance3D
-var projector_root: Node3D
+# Compatibility names: presentation is a UI layer of the same ink viewport.
+var projector_root: Control
+var presentation_background: ColorRect
 var projection_stage: Dictionary={}
 var projection_context: Array=[]
 var projection_kind:=""
@@ -70,19 +72,24 @@ func _ready() -> void:
 	viewport.disable_3d=true
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(viewport)
-	projector_viewport=SubViewport.new()
-	projector_viewport.size=Vector2i(W,H)
-	projector_viewport.disable_3d=true
-	projector_viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
-	add_child(projector_viewport)
-	var background := ColorRect.new()
-	background.color = Color("112431")
-	background.size = Vector2(W,H)
-	projector_viewport.add_child(background)
+	# One physical surface and render target. A presentation is a temporary
+	# page on that board, not an additional world-space screen.
+	projector_viewport=viewport
+	projector_root=Control.new()
+	projector_root.name="WhiteboardPresentationLayer"
+	projector_root.size=Vector2(W,H)
+	projector_root.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	projector_root.z_index=10
+	viewport.add_child(projector_root)
+	presentation_background=ColorRect.new()
+	presentation_background.color=Color("f5f6f1")
+	presentation_background.size=Vector2(W,H)
+	presentation_background.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	projector_root.add_child(presentation_background)
 	var margin := MarginContainer.new()
-	margin.position = Vector2(42,28)
-	margin.size = Vector2(W-84,H-56)
-	projector_viewport.add_child(margin)
+	margin.position=Vector2(42,28)
+	margin.size=Vector2(W-84,H-56)
+	projector_root.add_child(margin)
 	column = VBoxContainer.new()
 	column.add_theme_constant_override("separation",14)
 	margin.add_child(column)
@@ -119,29 +126,7 @@ func _ready() -> void:
 	surface.material_override = material
 	surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(surface)
-	projector_root=Node3D.new()
-	projector_root.name="RetractableProjector"
-	projector_root.position=Vector3(0,.045,.14)
-	add_child(projector_root)
-	projector_surface=MeshInstance3D.new()
-	var screen:=QuadMesh.new()
-	screen.size=BOARD_SIZE
-	projector_surface.mesh=screen
-	var screen_material:=StandardMaterial3D.new()
-	screen_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	screen_material.albedo_texture=projector_viewport.get_texture()
-	screen_material.cull_mode=BaseMaterial3D.CULL_DISABLED
-	projector_surface.material_override=screen_material
-	projector_surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	projector_root.add_child(projector_surface)
-	for y in [-BOARD_SIZE.y*.5,BOARD_SIZE.y*.5]:
-		var rail:=MeshInstance3D.new()
-		var box:=BoxMesh.new()
-		box.size=Vector3(BOARD_SIZE.x+.12,.07,.08)
-		rail.mesh=box;rail.position=Vector3(0,y,.005)
-		var frame:=StandardMaterial3D.new();frame.albedo_color=Color("455462")
-		rail.material_override=frame
-		projector_root.add_child(rail)
+	projector_surface=surface
 	projector_root.hide()
 	visible=false
 
@@ -178,9 +163,28 @@ func show_public_content(content: Dictionary) -> void:
 
 ## Ink and projection have independent lifetimes. Ordinary teaching never
 ## puts course headers, source previews or preparation errors on the whiteboard.
+func show_event_content(course: String,heading: String,stage: Dictionary,status: String) -> void:
+	if not event_mode:
+		event_mode=true
+		projection_context.clear()
+		_clear_projection()
+	var page:=stage.duplicate(true)
+	page._event_content=true
+	show_content(course,"lesson",heading,page,status)
+
+func clear_event_content() -> void:
+	if not event_mode:return
+	event_mode=false
+	projection_context.clear()
+	_clear_projection()
+	focus_active=false;animation_active=false
+	_set_projector(false)
+
 func show_content(course: String, phase: String, heading: String, stage: Dictionary, status: String) -> void:
 	if not active:return
-	show_board_note(stage.get("board_note",{}))
+	if not stage.get("_event_content",false):
+		show_board_note(stage.get("board_note",{}))
+		if event_mode:return
 	var context: Array=[course,phase,heading,int(stage.get("index",-1))]
 	if context!=projection_context:
 		projection_context=context
@@ -210,10 +214,25 @@ func show_content(course: String, phase: String, heading: String, stage: Diction
 
 func _set_projector(value: bool) -> void:
 	if not is_instance_valid(projector_root):return
-	projector_root.position=Vector3(0,.045,.14) if dedicated_display or event_mode else Vector3(writing_size.x*.5+BOARD_SIZE.x*.32+.15,.045,.14)
-	projector_root.scale=Vector3.ONE if dedicated_display or event_mode else Vector3(.64,.64,.64)
-	projector_root.visible=value and active
-	if not projector_root.visible:projector_viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	var show_page:=value and active
+	var changed:=projector_root.visible!=show_page
+	projector_root.visible=show_page
+	if changed and show_page:_layout_page()
+	presentation_background.color=Color("112431") if dedicated_display else Color("f5f6f1")
+	# The shared viewport must still update for ink when the page is hidden.
+	if active and changed:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+	elif not active:viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+
+func _layout_page() -> void:
+	var height:=float(H)
+	if not dedicated_display:
+		for item: Dictionary in document_note.get("objects",[]):
+			var center: Vector2=item.get("position",Vector2.ZERO)
+			var extent: Vector2=item.get("size",Vector2.ZERO)
+			height=minf(height,center.y-extent.y*.5-16.)
+	var factor:=clampf(height/float(H),.25,1.)
+	projector_root.scale=Vector2.ONE*factor
+	projector_root.position=Vector2(float(W)*(1.-factor)*.5,0.)
 
 func _clear_projection() -> void:
 	_clear_slide_clock()
@@ -337,6 +356,7 @@ func stroke_lifted() -> bool:
 
 func _show_document(note: Dictionary,remaining: float,paused: bool) -> void:
 	document_note=note.duplicate(true)
+	if projector_root.visible:_layout_page()
 	written_note.text="";written_note.hide();equation_clip.hide();drawn_note.clear_points()
 	for line in extra_lines:line.clear_points()
 	var present:={}
@@ -529,12 +549,14 @@ func _lesson(stage: Dictionary,animation_requested: bool=false) -> void:
 	if notation is Dictionary and not notation.is_empty():
 		var expression := ExpressionView.new()
 		words.add_child(expression)
+		if not dedicated_display:expression.ink=Color("192b39");expression.background.bg_color=Color.TRANSPARENT
 		expression.set_expression(notation)
 	elif notation is String and not notation.is_empty():
 		var parsed: Dictionary = preload("res://scripts/mth147/math_core.gd").parse(notation)
 		if parsed.get("ok",false):
 			var expression := ExpressionView.new()
 			words.add_child(expression)
+			if not dedicated_display:expression.ink=Color("192b39");expression.background.bg_color=Color.TRANSPARENT
 			expression.set_expression(parsed.ast)
 		else:_label(_limited(notation,180 if not event_mode else 240),48 if not event_mode else 29,words)
 	var visual: Variant = stage.get("diagram",problem.get("diagram",{}))
@@ -622,7 +644,9 @@ func _static_slide(slide: Dictionary,progress: Dictionary) -> void:
 		var parsed:=Math.parse(notation)
 		notation=parsed.get("ast",{}) if parsed.get("ok",false) else {}
 	if notation is Dictionary and not notation.is_empty():
-		var expression:=ExpressionView.new();text.add_child(expression);expression.set_expression(notation,40)
+		var expression:=ExpressionView.new();text.add_child(expression)
+		if not dedicated_display:expression.ink=Color("192b39");expression.background.bg_color=Color.TRANSPARENT
+		expression.set_expression(notation,40)
 		if slide.get("progressive",false):
 			slide_math=expression
 			slide_math.visible=page_index==pages.size()-1 and float(progress.reveal)>=1.
@@ -737,7 +761,7 @@ func _label(value: String, size: int, parent: Node, color: Color=Color("e7f2fa")
 	label.text = value
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size",size)
-	label.add_theme_color_override("font_color",color)
+	label.add_theme_color_override("font_color",color if dedicated_display else Color("192b39"))
 	parent.add_child(label)
 	return label
 

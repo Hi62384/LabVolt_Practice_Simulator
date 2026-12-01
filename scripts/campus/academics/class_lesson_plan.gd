@@ -173,8 +173,8 @@ static func apply_local_curriculum(presentation: Dictionary, _variation: int=0) 
 	_apply_accepted(presentation,accepted,"trusted_local")
 	return true
 
-static func apply_cached_curriculum(presentation: Dictionary, _teacher: String="", _variation: int=0, _character: Dictionary={}) -> bool:
-	var accepted:=CurriculumCache.lookup(prepare_curriculum(presentation))
+static func apply_cached_curriculum(presentation: Dictionary, _teacher: String="", _variation: int=0, _character: Dictionary={}, allow_local: bool=true) -> bool:
+	var accepted:=CurriculumCache.lookup(prepare_curriculum(presentation),"",0,{},allow_local)
 	if accepted.is_empty():return false
 	_apply_accepted(presentation,accepted,str(accepted.provenance))
 	return true
@@ -202,7 +202,9 @@ static func completed_presentation(presentation: Dictionary, state: Dictionary) 
 		var receipt: Variant=recorded[id]
 		# Earlier checkpoints stored a true completion flag without a delivery
 		# mode. Preserve that coverage without inventing how it was presented.
-		if receipt is Dictionary or (receipt is bool and receipt):taught[id]=receipt
+		if receipt is Dictionary or (receipt is bool and receipt):
+			if presentation.get("curriculum_source",{}).get("objective_model",false) and receipt is Dictionary and receipt.get("delivery_mode","")=="independent_material":continue
+			taught[id]=receipt
 	var stages: Array=[]
 	for stage: Dictionary in presentation.get("stages",[]):
 		if stage.get("supplementary",false):continue
@@ -227,9 +229,23 @@ static func completed_presentation(presentation: Dictionary, state: Dictionary) 
 	result.independent_fact_ids=taught.keys().filter(func(id):return taught[id] is Dictionary and taught[id].get("delivery_mode","")=="independent_material")
 	result.read_aloud_fact_ids=taught.keys().filter(func(id):return taught[id] is Dictionary and taught[id].get("delivery_mode","")=="read_aloud")
 	result.delivery_unspecified_fact_ids=taught.keys().filter(func(id):return not taught[id] is Dictionary)
+	result.objective_progress=objective_progress(presentation,state)
 	result.coverage_complete=not presentation.get("curriculum_source",{}).get("facts",[]).is_empty() and presentation.curriculum_source.facts.all(func(fact):return taught.has(str(fact.id)))
 	result.erase("_trusted_presentation")
 	result.erase("practice");result.erase("worked_examples")
+	return result
+
+## Objective state is derived from actual completed narration receipts, never from a planned activity.
+static func objective_progress(presentation: Dictionary,state: Dictionary) -> Array[Dictionary]:
+	var result: Array[Dictionary]=[]
+	var taught: Dictionary=state.get("lecture_taught_facts",{})
+	var supported: Dictionary=state.get("lecture_support_material",{})
+	for objective: Dictionary in presentation.get("curriculum_source",{}).get("objectives",[]):
+		var ids: Array=objective.get("fact_ids",[])
+		var done: Array=ids.filter(func(id):return taught.has(id) and (taught[id] is Dictionary or taught[id]==true) and not (taught[id] is Dictionary and taught[id].get("delivery_mode","")=="independent_material"))
+		var reading: Array=ids.filter(func(id):return supported.has(id))
+		var understanding: Dictionary=state.get("lecture_objective_understanding",{}).get(str(objective.id),{})
+		result.append({"id":objective.id,"title":objective.get("title",objective.get("text","")),"covered":done.size(),"required":ids.size(),"complete":not ids.is_empty() and done.size()==ids.size(),"support_material":reading.size(),"understanding":understanding.duplicate(true)})
 	return result
 
 static func current_stage(activity: Dictionary, presentation: Dictionary) -> Dictionary:
@@ -249,16 +265,35 @@ static func current_stage(activity: Dictionary, presentation: Dictionary) -> Dic
 		board.activity_label=str(pending.get("action",{}).get("delivery_method",pending.get("action",{}).get("type",""))).replace("_"," ").capitalize()
 	return board
 
+## Explicit learner feedback records readiness/confusion, not mastery or a grade.
+## At most one review of an already-delivered objective is scheduled per check.
+static func record_understanding(state: Dictionary,prompt: Dictionary,signals: Array) -> void:
+	if int(prompt.get("segment",-1))!=int(state.get("lecture_segment",0)):return
+	var objective_ids: Array=prompt.get("objective_ids",[])
+	if objective_ids.is_empty():return
+	var ledger: Dictionary=state.get_or_add("lecture_objective_understanding",{})
+	var ready:=signals.count("ready")
+	var clarify:=signals.count("clarify")
+	for id in objective_ids:
+		var item: Dictionary=ledger.get_or_add(str(id),{})
+		item.merge({"ready":ready,"clarify":clarify,"status":"clarification_requested" if clarify>0 else "self_reported_ready","serial":state.get("lecture_action_serial",0)},true)
+	if clarify<=0 or not prompt.get("objective_check",false):return
+	var reviewed: Dictionary=state.get_or_add("lecture_objective_reviewed",{})
+	if objective_ids.any(func(id):return reviewed.has(str(id))):return
+	for id in objective_ids:reviewed[str(id)]=true
+	state.lecture_objective_followup={"segment":int(prompt.segment),"mode":"review","objective_ids":objective_ids.duplicate(),"material":str(prompt.get("material",""))}
+	state.erase("lecture_completed_segment")
+
 # Called by the host after the segment's narration and interruptions have finished.
 static func advance_coverage(activity: Dictionary, presentation: Dictionary) -> bool:
 	var index:=int(activity.get("lecture_segment",0))
-	if int(activity.get("lecture_completed_segment",-1))!=index:return false
+	if int(activity.get("lecture_completed_segment",-1))!=index or int(activity.get("lecture_objective_followup",{}).get("segment",-1))==index:return false
 	if presentation.get("dynamic_curriculum",false):
 		var stages: Array=presentation.get("stages",[])
 		if index<0 or index>=stages.size():return false
 		var stage: Dictionary=stages[index]
 		var taught: Dictionary=activity.get("lecture_taught_facts",{})
-		if not stage.get("supplementary",false) and not stage.get("required_fact_ids",[]).all(func(id):return taught.has(str(id))):
+		if not stage.get("supplementary",false) and not stage.get("required_fact_ids",[]).all(func(id):return taught.has(str(id)) and (taught[str(id)] is Dictionary or taught[str(id)]==true) and (not stage.get("objective_curriculum",false) or not (taught[str(id)] is Dictionary and taught[str(id)].get("delivery_mode","")=="independent_material"))):
 			activity.erase("lecture_completed_segment")
 			return false
 	if index+1>=presentation.get("stages",[]).size():return true
@@ -270,6 +305,13 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 	var covered:=int(state.get("lecture_covered_facts",0)) if int(state.get("lecture_action_segment",-1))==segment else 0
 	var facts: Array=board.get("steps",[])
 	var ids: Array=board.get("required_fact_ids",[])
+	var followup: Dictionary=state.get("lecture_objective_followup",{})
+	if board.get("objective_curriculum",false) and int(followup.get("segment",-1))==segment:
+		var reviewing: bool=followup.mode=="review"
+		var kind:="explain" if reviewing else "check"
+		var material:=str(followup.get("material",board.get("text","")))
+		state.lecture_debug_selection={"segment":segment,"selected":kind,"reason":"learner clarification" if reviewing else "objective understanding check","objective_ids":followup.objective_ids}
+		return {"type":kind,"executor":kind,"fact":material,"offset":ids.size(),"count":ids.size(),"fact_span":0,"objective_curriculum":true,"objective_followup":followup.mode,"objective_ids":followup.objective_ids.duplicate(),"teacher_id":str(character.get("id","")),"learning_objective":board.get("learning_objective",""),"educational_depth":board.get("educational_depth",[]),"delivery_mode":"explained","teaching_effort":float(character.get("traits",{}).get("teaching_effort",.5)),"teaching_competence":float(character.get("traits",{}).get("teaching_competence",.5)),"subject_knowledge":float(character.get("knowledge_domains",{}).get("math" if str(board.get("course_id","")).begins_with("MTH") else "electronics",.5))}
 	if not ids.is_empty():
 		covered=0
 		while covered<ids.size() and state.get("lecture_taught_facts",{}).has(str(ids[covered])) and not board.get("supplementary",false):covered+=1
@@ -356,6 +398,10 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		if actions.has("explain"):actions.explain*=1.35
 		if actions.has("physical_demo"):actions.physical_demo*=.4
 	var no_progress:=int(state.get("lecture_nonprogress_actions",0))
+	# Reading and practice can support the current objective, but cannot
+	# replace teaching it. After a support turn, choose a teaching method.
+	if board.get("objective_curriculum",false) and (no_progress>=1 or (covered<ids.size() and state.get("lecture_support_material",{}).has(str(ids[covered])))):
+		actions.erase("independent_reading");actions.erase("independent_example")
 	for key in actions.keys():
 		if TeachingActions.executor(str(key)) in ["check","prediction","directed_question","erase_board"]:
 			if no_progress>=2:actions.erase(key)
@@ -396,6 +442,7 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		if technical[covered].get("kind","") in kinds:
 			while covered+span<mini(facts.size(),ids.size()) and span<limit:
 				if covered+span>=technical.size() or technical[covered+span].get("kind","") not in kinds:break
+				if board.get("objective_curriculum",false) and technical[covered+span].get("objective_ids",[])!=technical[covered].get("objective_ids",[]):break
 				span+=1
 	if span>1:
 		var material: Array[String]=[]
@@ -407,7 +454,7 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		"fact_span":span,"delivery_variant":int(state.get("lecture_action_serial",0)),"trace":trace if executor=="draw_board" else PackedVector2Array(),"extra_traces":extra_traces if executor=="draw_board" else [],
 		"teaching_lens":str(board.get("teaching_lens","")) if board.get("supplementary",false) else (str(profile.lens) if executor=="teacher_example" else ""),
 		"educational_depth":board.get("educational_depth",[]),"learning_objective":board.get("learning_objective",board.get("title","")),
-		"supplementary":bool(board.get("supplementary",false)),
+		"supplementary":bool(board.get("supplementary",false)),"objective_curriculum":bool(board.get("objective_curriculum",false)),
 		"teacher_id":str(character.get("id","")),"teaching_effort":effort,"teaching_competence":competence,"subject_knowledge":knowledge,
 		"delivery_mode":"independent_material" if selected in ["independent_reading","independent_example"] else ("read_aloud" if selected in ["read_notes","consult_notes"] else "explained")}
 	if executor=="draw_board" and trace.is_empty() and not symbol.is_empty():result.symbol=symbol
@@ -434,7 +481,13 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		result.expected_fact_id=ids[covered]
 		result.expected_fact_ids=ids.slice(covered,mini(ids.size(),covered+span))
 		result.curriculum_fact=true
-		result.objective_ids=board.get("objective_ids",[])
+		result.objective_ids=technical[covered].get("objective_ids",board.get("objective_ids",[])) if covered<technical.size() else board.get("objective_ids",[])
+		if board.get("objective_curriculum",false) and covered+span>=ids.size() and int(board.get("participant_count",1))>0 and executor not in ["check","prediction","directed_question","erase_board","static_slide"]:
+			# This is a weighted end-of-objective activity, not a fixed slide
+			# schedule. Low-effort teachers may omit optional understanding checks.
+			result.schedule_objective_check=rng.randf()<clampf(.08+.55*effort+.15*float(traits.get("patience",.5)),.05,.8)
+			result.check_material="\n".join(facts).left(3000)
+			state._lecture_rng_state=rng.state
 	return result
 
 ## Forecast a cacheable next turn on a detached copy. It does not reserve
@@ -443,7 +496,7 @@ static func preview_next_action(board: Dictionary,state: Dictionary,character: D
 	if not delivered.get("curriculum_fact",false) or not delivered.get("delivery_validated",false) or delivered.get("delivery_mode","")=="independent_material":return {}
 	if str(delivered.get("executor",TeachingActions.executor(str(delivered.get("type",""))))) in ["check","prediction","directed_question","erase_board"]:return {}
 	var preview: Dictionary={}
-	for key in ["lecture_segment","lecture_action_segment","lecture_covered_facts","lecture_taught_facts","lecture_previous_action","lecture_action_serial","lecture_recent_actions","lecture_nonprogress_actions","lecture_question_streak","lecture_delivery_methods","lecture_board_note","_lecture_rng_seed","_lecture_rng_state"]:
+	for key in ["lecture_segment","lecture_action_segment","lecture_covered_facts","lecture_taught_facts","lecture_previous_action","lecture_action_serial","lecture_recent_actions","lecture_nonprogress_actions","lecture_question_streak","lecture_delivery_methods","lecture_support_material","lecture_objective_followup","lecture_objective_understanding","lecture_objective_reviewed","lecture_board_note","_lecture_rng_seed","_lecture_rng_state"]:
 		if not state.has(key):continue
 		var value: Variant=state[key]
 		preview[key]=value.duplicate(true) if value is Dictionary or value is Array else value
@@ -705,11 +758,27 @@ static func complete_action(state: Dictionary, segment: int, action: Dictionary)
 	var recent: Array=state.get_or_add("lecture_recent_actions",[])
 	recent.append(action.type)
 	while recent.size()>3:recent.pop_front()
+	if action.has("objective_followup"):
+		if not action.get("delivery_validated",false):return
+		var ledger: Dictionary=state.get_or_add("lecture_objective_understanding",{})
+		for id in action.get("objective_ids",[]):
+			var item: Dictionary=ledger.get_or_add(str(id),{})
+			if action.objective_followup=="review":item.status="review_delivered"
+			else:item.merge({"status":"check_delivered_no_answer","ready":0,"clarify":0,"serial":state.lecture_action_serial},true)
+		state.erase("lecture_objective_followup")
+		state.lecture_completed_segment=segment
+		state.lecture_nonprogress_actions=0
+		return
 	var educational: bool=str(action.get("executor",TeachingActions.executor(str(action.type)))) not in ["check","prediction","directed_question","erase_board"] or action.get("question_stage",false)
 	if action.get("curriculum_fact",false):
 		educational=educational and action.get("delivery_validated",false) and action.get("covered_fact_ids",[])==action.get("expected_fact_ids",[str(action.get("expected_fact_id",""))])
 	if action.get("delivery_mode","")=="independent_material":
 		educational=educational and action.get("delivery_method","")=="static_slide" and action.get("material_presented",false)
+		if action.get("objective_curriculum",false):
+			if educational:
+				var supporting: Dictionary=state.get_or_add("lecture_support_material",{})
+				for id in action.get("expected_fact_ids",[]):supporting[str(id)]=true
+			educational=false
 	if not educational:
 		state.lecture_covered_facts=int(action.offset)
 		state.lecture_question_streak=int(state.get("lecture_question_streak",0))+1
@@ -724,7 +793,10 @@ static func complete_action(state: Dictionary, segment: int, action: Dictionary)
 		if mode=="independent_material" and str(action.get("delivery_method",""))!="static_slide":mode="read_aloud"
 		for fact_id in action.get("expected_fact_ids",[str(action.expected_fact_id)]):
 			taught[str(fact_id)]={"segment":segment,"serial":state.lecture_action_serial,"delivery_mode":mode}
-	if int(state.lecture_covered_facts)>=int(action.count):state.lecture_completed_segment=segment
+	if int(state.lecture_covered_facts)>=int(action.count):
+		if action.get("schedule_objective_check",false):
+			state.lecture_objective_followup={"segment":segment,"mode":"check","objective_ids":action.get("objective_ids",[]).duplicate(),"material":str(action.get("check_material",action.fact))}
+		else:state.lecture_completed_segment=segment
 
 ## Commit coverage only for the current cue after its presentation finishes.
 ## A cancelled or superseded cue must be retried against the same fact.
@@ -732,7 +804,9 @@ static func finish_delivery(state: Dictionary, serial: int, cancelled: bool) -> 
 	var pending: Variant=state.get("lecture_delivery_pending",{})
 	if not pending is Dictionary or pending.is_empty() or int(pending.get("serial",-1))!=serial:return false
 	state.erase("lecture_delivery_pending")
-	if cancelled:return false
+	if cancelled:
+		state.lecture_last_failed_delivery={"segment":pending.get("segment",-1),"serial":serial,"reason":"cancelled"}
+		return false
 	var action: Variant=pending.get("action")
 	if not action is Dictionary or action.is_empty():return false
 	complete_action(state,int(pending.get("segment",-1)),action)

@@ -108,5 +108,16 @@ func _initialize() -> void:
 	check(bounded.recall(person.id,"alex")[0].student=="I keep notebook 0." and bounded.diagnostics().cached_unsaved_profiles==Brain.MAX_CACHED_PROFILES,"reopening swaps active and inactive states without an eviction")
 	for path in paths:
 		for suffix in ["",".bak",".tmp"]:DirAccess.remove_absolute(path+suffix)
+	var async_path:="user://async_relationship_"+str(Time.get_ticks_usec())+".json"
+	var queued:=Brain.new()
+	queued.memory_path=async_path
+	queued.remember_conversation(person.id,"alex","Before worker dispatch.","First.",now)
+	check(queued.queue_memory_save()==OK,"Periodic snapshot dispatch succeeds")
+	queued.remember_conversation(person.id,"alex","After worker dispatch.","Second.",now+1)
+	check(queued.save_memory()==OK,"Explicit save joins worker and preserves newer observations")
+	var reopened:=Brain.new()
+	reopened.memory_path=async_path
+	check(reopened.load_memory() and reopened.recall(person.id,"alex").size()==2,"Both pre- and post-dispatch conversations survive reload")
+	for suffix in ["",".bak",".tmp"]:DirAccess.remove_absolute(async_path+suffix)
 	print("CHARACTER_MEMORY_RESILIENCE ","PASS" if failures.is_empty() else "FAIL"," checks=",checks)
 	quit(0 if failures.is_empty() else 1)

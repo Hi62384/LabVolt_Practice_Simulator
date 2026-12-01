@@ -4,6 +4,8 @@ extends SceneTree
 ## local prose provider only supplies NPC discussion/group contributions.
 const Service=preload("res://scripts/campus/academics/classroom_events/service.gd")
 const Controller=preload("res://scripts/campus/academics/classroom_events/controller.gd")
+const Projector=preload("res://scripts/campus/academics/classroom_events/projector.gd")
+const TeachingBoard=preload("res://scripts/campus/academics/teaching_board.gd")
 const Registry=preload("res://scripts/campus/academics/classroom_events/event_registry.gd")
 const Profiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
 const Plan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
@@ -31,6 +33,7 @@ class Students:
 class Classes:
 	extends Node
 	var classes: Dictionary={}
+	var signs: Dictionary={}
 	var clock:=100.
 	var classroom_students:=Students.new()
 	func _inside(_peer: int,_room: String) -> bool:return true
@@ -61,13 +64,11 @@ class Faculty:
 		generated+=1
 		return {"line":"Identify the requested quantity first, then check its unit against the circuit description.","source":"local event lifecycle fixture"}
 	func present_student_speech(_room: String,_class: String,id: String,line: String,_mood: String,_result: Dictionary,_priority: int) -> void:spoken.append({"id":id,"line":line})
-class Projector:
-	extends Node3D
-	var board:=Node3D.new()
 class Game:
 	extends Node
 	var session:=Session.new()
 	var school:=School.new()
+	var school_world: Node
 	var lecture_classes:=Classes.new()
 	var host_openai:=Provider.new()
 	var faculty:=Faculty.new()
@@ -103,7 +104,11 @@ func run() -> void:
 	game.lecture_classes.add_child(game.lecture_classes.classroom_students)
 	service=Service.new();game.add_child(service);service.configure(game)
 	controller=Controller.new();game.add_child(controller);controller.game=game;controller.service=service;controller.enabled=true
-	controller.projector=Projector.new();game.add_child(controller.projector);controller.projector.add_child(controller.projector.board)
+	var board:=TeachingBoard.new();game.lecture_classes.add_child(board)
+	game.lecture_classes.signs.room={"board":board}
+	controller.projector=Projector.new();game.add_child(controller.projector);controller.projector.configure(game)
+	if not check(controller.projector.available("room") and not controller.projector.available("absent"),"Event availability reflects the actual room-owned whiteboard"):return
+	if not check(controller.projector.get_child_count()==0,"Classroom event adapter created a duplicate display"):return
 	service.round_completed.connect(func(_room,_teacher,comment):completed.append(comment))
 	for event in Registry.ids():
 		if event in ["break","laps"]:continue

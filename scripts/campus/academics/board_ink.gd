@@ -37,7 +37,7 @@ func configure(item: Dictionary) -> void:
 	for path in paths:
 		if previous.is_finite() and previous.distance_to(path[0])>1.5:
 			var gap:=previous.distance_to(path[0])
-			var travel:=gap*(3. if gap>80. else 1.)
+			var travel:=gap*(3. if gap>80. else .55)
 			segments.append({"a":previous,"b":path[0],"length":travel,"ink":false});total_length+=travel
 		var length:=0.
 		for index in range(1,path.size()):

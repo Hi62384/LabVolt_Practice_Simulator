@@ -115,7 +115,7 @@ func request_board_challenge(peer: int,room: String,teacher: String,now: float) 
   var called: bool=service.call_disruptive_student(peer,room,teacher,now)
   if called:board_challenge_cooldown[key]=now+90.0
   return called
- if not game.lecture_classes.signs.has(room) or not is_instance_valid(projector) or not is_instance_valid(projector.board):return false
+ if not game.lecture_classes.signs.has(room) or not is_instance_valid(projector) or not projector.available(room):return false
  var schedule: Dictionary=attempted.get(class_id,{"count":0})
  if (not coverage and (int(schedule.count)>=MAX_ACTIVITIES or float(schedule.get("event_seconds",0.0))+EVENT_RESERVATION_SECONDS>MAX_EVENT_SECONDS)) or pending_board_challenges.has(class_id):return false
  pending_board_challenges[class_id]={"room":room,"teacher":teacher,"identity":identity,"peer":peer,"until":now+(180. if coverage else 55.)}
@@ -184,7 +184,7 @@ func step(now: float) -> void:
    if pending_board_challenges.has(class_id):
     var warning: Dictionary=pending_board_challenges[class_id]
     var warning_valid: bool=now<=float(warning.until) and str(warning.teacher)==str(activity.get("teacher","")) and str(game.school.identities.get(int(warning.peer),""))==str(warning.identity) and int(activity.students.get(str(warning.identity),{}).get("peer",0))==int(warning.peer) and game.lecture_classes._inside(int(warning.peer),room)
-    if not warning_valid or int(schedule.count)>=MAX_ACTIVITIES or float(schedule.event_seconds)+EVENT_RESERVATION_SECONDS>MAX_EVENT_SECONDS or float(activity.get("deadline",0.0))-now<CORE_RESERVE_SECONDS or not is_instance_valid(projector.board):pending_board_challenges.erase(class_id)
+    if not warning_valid or int(schedule.count)>=MAX_ACTIVITIES or float(schedule.event_seconds)+EVENT_RESERVATION_SECONDS>MAX_EVENT_SECONDS or float(activity.get("deadline",0.0))-now<CORE_RESERVE_SECONDS or not projector.available(room):pending_board_challenges.erase(class_id)
     elif not service.rooms.has(room):
      pending_board_challenges.erase(class_id)
      if service.start(room,now,schedule.recent,"board",{},false,Selector.stage_focus(activity,now)):
@@ -213,7 +213,7 @@ func step(now: float) -> void:
     var competitiveness:=clampf(float(personality.get("difficulty",.5))*.55+float(personality.get("talkativeness",.5))*.45,0.0,1.0)
     var present_count:=_present_count(room,activity)
     if surprise_roll<int(18.0*competitiveness) and activity.get("kind","")=="lecture" and present_count>1 and int(schedule.count)<MAX_ACTIVITIES and float(schedule.event_seconds)+EVENT_RESERVATION_SECONDS<=MAX_EVENT_SECONDS:
-     var competition_modes: Array=Selector.rank(activity,personality,present_count,schedule.recent_modes,seed,now,is_instance_valid(projector.board))
+     var competition_modes: Array=Selector.rank(activity,personality,present_count,schedule.recent_modes,seed,now,projector.available(room))
      var competition: String="duel" if "duel" in competition_modes and posmod(seed,2)==0 else "race"
      if competition in competition_modes and service.start(room,now,schedule.recent,competition,{},true,Selector.stage_focus(activity,now)):
       schedule.count=int(schedule.count)+1
@@ -232,7 +232,7 @@ func step(now: float) -> void:
     schedule.tries=0;schedule.next=now+45.0;continue
    if float(activity.get("deadline",0))-now<CORE_RESERVE_SECONDS:continue
    schedule.tries=int(schedule.tries)+1
-   var available_board: bool=game.lecture_classes.signs.has(room) and is_instance_valid(projector.board)
+   var available_board: bool=game.lecture_classes.signs.has(room) and projector.available(room)
    var seed_value:=class_id.hash() ^ int(schedule.count)*7919
    var modes: Array=Selector.rank(activity,personality,_present_count(room,activity),schedule.recent_modes,seed_value,now,available_board)
    var started: String=""
@@ -310,7 +310,7 @@ func teaching_boundary(room: String,activity: Dictionary,now: float) -> bool:
  if rng.randf()>=TeachingProfiles.event_probability(character,int(schedule.segments_since_event)):return false
  var recent: Array=schedule.recent_modes
  var counts: Dictionary=schedule.get_or_add("event_counts",{})
- var modes:=Selector.rank(activity,profile,count,recent,rng.randi(),now,is_instance_valid(projector) and is_instance_valid(projector.board),counts)
+ var modes:=Selector.rank(activity,profile,count,recent,rng.randi(),now,is_instance_valid(projector) and projector.available(room),counts)
  for mode in modes:
   if mode=="break":
    if not automatic_break_allowed(activity,counts):continue

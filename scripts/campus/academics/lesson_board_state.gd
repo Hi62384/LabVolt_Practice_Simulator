@@ -80,11 +80,36 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 		var slot:=-1
 		for candidate in SLOTS.size():
 			if not occupied.has(candidate):slot=candidate;break
-		if slot<0 or objects.size()>=MAX_OBJECTS:return {}
+		var position: Vector2=SLOTS[maxi(slot,0)]
+		var size:=OBJECT_SIZE
+		if action.get("objective_curriculum",false):
+			var bounds:=_ink_rect(content.paths)
+			if not bounds.has_area():return {}
+			size=bounds.size
+			position=_place_ink(bounds,objects)
+			if not position.is_finite() or objects.size()>=MAX_OBJECTS:
+				var protected: Array=action.get("preserve_object_ids",[])
+				for old in objects:
+					if int(old.get("segment",segment))>=segment or old.id in protected:continue
+					var replacement:=_place_ink(bounds,objects,str(old.id))
+					if not replacement.is_finite():continue
+					position=replacement
+					note.replaced_id=old.id
+					note.erase_seconds=maxf(1.6,_stroke_seconds(old)*.4)
+					break
+			if not position.is_finite() or (objects.size()>=MAX_OBJECTS and not note.has("replaced_id")):return {}
+			var recentered: Array[PackedVector2Array]=[]
+			for path: PackedVector2Array in content.paths:
+				var shifted:=PackedVector2Array()
+				for point in path:shifted.append(point-bounds.get_center())
+				recentered.append(shifted)
+			content.paths=recentered
+			slot=-1
+		elif slot<0 or objects.size()>=MAX_OBJECTS:return {}
 		var object_id:="board:"+key
 		var order:=1
 		for old in objects:order=maxi(order,int(old.get("creation_order",0))+1)
-		var item:={"id":object_id,"creation_order":order,"segment":segment,"slot":slot,"position":SLOTS[slot],"size":OBJECT_SIZE,
+		var item:={"id":object_id,"creation_order":order,"segment":segment,"slot":slot,"position":position,"size":size,
 			"text":content.text,"kind":content.kind,"paths":content.paths,"fact_id":str(action.get("expected_fact_id",""))}
 		objects.append(item)
 		note.active_id=object_id
@@ -148,15 +173,15 @@ static func _stroke_seconds(item: Dictionary) -> float:
 	var previous:=Vector2.INF
 	for path: PackedVector2Array in item.get("paths",[]):
 		if path.size()<2:continue
-		if previous.is_finite():
+		if previous.is_finite() and previous.distance_to(path[0])>1.5:
 			var gap:=previous.distance_to(path[0])
-			distance+=gap*(3. if gap>80. else 1.)
+			distance+=gap*(3. if gap>80. else .55)
 		for index in range(1,path.size()):distance+=path[index-1].distance_to(path[index])
 		previous=path[-1]
-	# 200 board pixels/s is about 0.69 m/s, below ordinary teacher movement.
+	# Keep the verified 200 board pixels/s physical contact bound. Short pen-up travel and concise notes improve pacing.
 	# Long diagrams therefore create time to reposition instead of outrunning
 	# the authored arm's reach. Duration follows the real strokes, not a slide slot.
-	return clampf(maxf(3.,maxf(2.+float(str(item.get("text","")).length())*.08,distance/200.)),3.,90.)
+	return maxf(3.,maxf(2.+float(str(item.get("text","")).length())*.08,distance/200.))
 
 static func settled_objects(note: Dictionary) -> Array[Dictionary]:
 	var result: Array[Dictionary]=[]
@@ -199,11 +224,54 @@ static func presentation_action(action: Dictionary,has_board: bool=true) -> Dict
 	var worked: bool=result.type=="work_example"
 	var fact: Variant=action.get("fact","")
 	var text:=str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
+	if action.get("objective_curriculum",false):
+		var ink_text:=concise_note(action,text)
+		result.type="write_board" if has_board and not ink_text.is_empty() else "explain"
+		result.board_text=ink_text
+		if result.type=="explain":result.delivery_fallback="board_note_unavailable"
+		result.trace=PackedVector2Array();result.extra_traces=[];result.erase("symbol")
+		return result
 	result.type="write_board" if has_board and Primitives.can_write_text(text) else "static_slide"
 	result.slide_template="worked_example" if worked else "concept_intro"
 	if result.type=="static_slide" and not worked:result.delivery_fallback="board_content_requires_slide" if has_board else "board_unavailable"
 	result.trace=PackedVector2Array();result.extra_traces=[];result.erase("symbol")
 	return result
+
+## Narration keeps the complete fact. Never cut a formula or sentence mid-word.
+static func concise_note(action: Dictionary,value: String) -> String:
+	if Primitives.can_write_text(value):return value
+	var lines:=value.replace("; ","\n").replace(". ",".\n").split("\n",false)
+	for line in lines:
+		var candidate:=line.strip_edges()
+		if "=" in candidate and Primitives.can_write_text(candidate):return candidate
+	for line in lines:
+		var candidate:=line.strip_edges()
+		if Primitives.can_write_text(candidate):return candidate
+	var title:=str(action.get("objective_title","")).strip_edges()
+	return title if Primitives.can_write_text(title) else ""
+
+## Pack measured stroke extents into the reachable area; retain existing ink.
+static func _ink_rect(paths: Array) -> Rect2:
+	var bounds:=Rect2()
+	var found:=false
+	for path: PackedVector2Array in paths:
+		for point in path:
+			if not found:bounds=Rect2(point,Vector2.ZERO);found=true
+			else:bounds=bounds.expand(point)
+	return bounds.grow(12.) if found else Rect2()
+
+static func _place_ink(bounds: Rect2,objects: Array[Dictionary],ignored: String="") -> Vector2:
+	var area:=Rect2(50,470,1500,202)
+	if bounds.size.x>area.size.x or bounds.size.y>area.size.y:return Vector2.INF
+	for y in range(int(area.position.y),int(area.end.y-bounds.size.y)+1,14):
+		for x in range(int(area.position.x),int(area.end.x-bounds.size.x)+1,20):
+			var rect:=Rect2(Vector2(x,y),bounds.size)
+			var free:=true
+			for old in objects:
+				if str(old.id)==ignored:continue
+				if rect.intersects(Rect2(old.position-old.size*.5,old.size)):free=false;break
+			if free:return rect.get_center()
+	return Vector2.INF
 
 static func slide_for(stage: Dictionary,action: Dictionary,now: float=-1.) -> Dictionary:
 	var fact: Variant=action.get("fact","")

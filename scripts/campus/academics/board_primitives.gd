@@ -4,6 +4,7 @@ extends RefCounted
 const MAX_TEXT := 90
 const Math=preload("res://scripts/mth147/math_core.gd")
 const EquationStrokes=preload("res://scripts/campus/academics/board_equation_strokes.gd")
+const Handwriting=preload("res://scripts/campus/academics/handwriting_centerlines.gd")
 static var _equation_cache: Dictionary={}
 const GLYPHS := {
 	"A":"062046|1434","B":"00063046433303|0330403000",
@@ -54,22 +55,25 @@ static func text_paths(value: String,preserve_case: bool=false) -> Array[PackedV
 	for row in line_count:
 		var line := lines[row].left(30)
 		if row==2 and lines.size()>3:line=line.left(27)+"..."
-		var origin := Vector2(-float(line.length())*10.6,-float(line_count)*22.+float(row)*44.)
+		var width:=0.
+		for character in line:width+=Handwriting.advance(character)*4.4
+		var origin:=Vector2(-width*.5,-float(line_count)*22.+float(row)*44.)
+		var cursor:=0.
 		for index in line.length():
-			var character := line[index]
-			if character==" ":continue
-			var definition := EquationStrokes.glyph(character,GLYPHS) if preserve_case else str(GLYPHS.get(character,GLYPHS.get(character.to_upper(),EquationStrokes.glyph(character,GLYPHS))))
-			for part in definition.split("|",false):
-				var points := PackedVector2Array()
-				var coordinates := part.replace(" ","")
-				for pair in range(0,coordinates.length()-1,2):
-					points.append(origin+Vector2(index*21.2+int(coordinates[pair])*4.4,int(coordinates[pair+1])*5.4))
-				if points.size()>1:paths.append(points)
+			var character:=line[index] if preserve_case else line[index].to_upper()
+			var advance:=Handwriting.advance(character)*4.4
+			if character!=" ":
+				var definition:=EquationStrokes.glyph(character,GLYPHS)
+				for stroke in Handwriting.paths(character,definition):
+					var points:=PackedVector2Array()
+					for point in stroke:points.append(origin+Vector2(cursor+(point.x+(6.-point.y)*.06)*minf(4.4,(advance-2.)/4.),point.y*5.4))
+					if points.size()>1:paths.append(points)
+			cursor+=advance
 	return paths
 
 static func for_action(action: Dictionary) -> Dictionary:
 	var fact: Variant = action.get("fact","")
-	var value := str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
+	var value := str(action.get("board_text",fact.get("text","") if fact is Dictionary else fact)).strip_edges()
 	var paths: Array[PackedVector2Array] = []
 	var trace: Variant = action.get("trace",PackedVector2Array())
 	if trace is PackedVector2Array and trace.size()>=2:
@@ -87,7 +91,18 @@ static func for_action(action: Dictionary) -> Dictionary:
 	if notation.get("parsed",false):return {"text":value,"paths":notation.paths.duplicate(),"kind":"equation"}
 	# Preserve ordinary handwritten sentence case as well as mathematical
 	# symbols, and center/scale the complete note in the reachable ink region.
-	return {"text":value,"paths":_fit_note_paths(text_paths(value,true)),"kind":"text"}
+	var ink:=text_paths(value,true)
+	var teacher:=str(action.get("teacher_id",""))
+	if not teacher.is_empty():
+		var slant:=.12 if teacher=="mr_bro" else (.015 if teacher=="mr_stone" else float(posmod(teacher.hash(),11)-5)*.012)
+		var baseline:=3.0 if teacher=="mr_bro" else .5
+		for index in ink.size():
+			var stroke:=ink[index]
+			for j in stroke.size():
+				var q:=stroke[j]
+				stroke[j]=Vector2(q.x-q.y*slant,q.y+sin(q.x*.022)*baseline)
+			ink[index]=stroke
+	return {"text":value,"paths":_fit_note_paths(ink),"kind":"text"}
 
 static func _fit_note_paths(paths: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
 	if paths.is_empty():return paths

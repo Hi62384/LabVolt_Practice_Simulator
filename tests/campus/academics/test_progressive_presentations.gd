@@ -138,9 +138,22 @@ func run() -> void:
 	for stage: Dictionary in planned.stages:
 		for fact in stage.get("steps",[]):
 			total+=1
-			if Primitives.can_write_text(str(fact)):eligible+=1
-	if not check(eligible>0,"Complete physical notes became unavailable for the actual ETY155 week 3 curriculum"):return
-	evidence["ety155_week3_full_fact_physical_eligibility"]={"eligible":eligible,"total":total}
+			var physical_action:=State.presentation_action({"type":"write_board","fact":fact,"objective_curriculum":true,"objective_title":"Circuit concepts"},true)
+			if physical_action.type=="write_board" and Primitives.can_write_text(str(physical_action.board_text)):eligible+=1
+	if not check(eligible>0,"Concise physical notes became unavailable for the actual ETY155 week 3 curriculum"):return
+	evidence["ety155_week3_objective_note_eligibility"]={"eligible":eligible,"total":total}
+	var packed: Dictionary={}
+	for index in 5:
+		var next:=State.prepare_note(packed,"compact-"+str(index),0,{"type":"write_board","fact":"V = IR","objective_curriculum":true},1000.)
+		if not check(not next.is_empty(),"Adaptive layout failed to place five short notes"):return
+		packed=next
+	var items:=State.settled_objects(packed)
+	for i in items.size():
+		for j in range(i+1,items.size()):
+			if not check(not Rect2(items[i].position-items[i].size*.5,items[i].size).intersects(Rect2(items[j].position-items[j].size*.5,items[j].size)),"Adaptive ink objects overlap"):return
+	var bro:=Primitives.for_action({"fact":"Resistance opposes current","teacher_id":"mr_bro"})
+	var stone:=Primitives.for_action({"fact":"Resistance opposes current","teacher_id":"mr_stone"})
+	if not check(bro.paths!=stone.paths,"Handwriting profiles are identical"):return
 	evidence["mixed_calculation_duration_seconds"]=calculation_note.duration
 	evidence["passed"]=true;evidence["checks"]=checks;evidence["worked_pages"]=slide.pages.size();evidence["retained_characters"]=long_text.length()
 	evidence["scope"]="Lightweight production faculty and board fixtures; controlled speech completion and physical approach, simulated host/client clocks, no Main, network or OpenAI"

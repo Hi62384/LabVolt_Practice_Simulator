@@ -582,9 +582,9 @@ func generate_image(prompt: String, draft: Dictionary={}) -> Dictionary:
 	return await _call(HTTPClient.METHOD_POST,"/images/generations",payload,draft.is_empty(),draft)
 
 static func curriculum_format() -> Dictionary:
-	return {"type":"json_schema","name":"shared_course_outline_v1","strict":true,"schema":{
+	return {"type":"json_schema","name":"shared_course_outline_v2","strict":true,"schema":{
 		"type":"object","properties":{
-			"version":{"type":"integer","enum":[4]},
+			"version":{"type":"integer","enum":[5]},
 			"source_version":{"type":"string"},
 			"segments":{"type":"array","items":{"type":"object","properties":{
 				"title":{"type":"string"},"learning_objective":{"type":"string"},

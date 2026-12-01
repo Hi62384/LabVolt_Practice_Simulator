@@ -73,7 +73,7 @@ static func export_local_audio(id: String) -> Dictionary:
 
 static func _secret_field(name: String) -> bool:
 	var key:=name.to_lower().replace("-","_")
-	return key in ["authorization","headers","identity","identities","local_identity","host_profile","profile_id","account","account_id","password","credential","credentials","api_key","apikey","secret","access_token","refresh_token","session_token","cookie","cookies","audio","pcm","wav","_valid","_request_metadata"] or key.ends_with("_key_secret") or key.ends_with("_password") or key.ends_with("_token")
+	return key in ["authorization","headers","identity","identities","local_identity","host_profile","profile_id","account","account_id","password","credential","credentials","api_key","apikey","secret","access_token","refresh_token","session_token","cookie","cookies","dossier","life_history","established_biography","conversation_history","private_notes","answer_key","correct_answer","audio","pcm","wav","_valid","_request_metadata"] or key.ends_with("_key_secret") or key.ends_with("_password") or key.ends_with("_token")
 
 static func _redact(value: String) -> String:
 	var text:=value.left(80000)
@@ -100,8 +100,8 @@ static func safe(value: Variant,depth: int=0) -> Variant:
 		var output: Array=[]
 		for i in mini(value.size(),512):output.append(safe(value[i],depth+1))
 		return output
-	if value is Vector2:return [value.x,value.y]
-	if value is Vector3:return [value.x,value.y,value.z]
+	if value is Vector2:return [safe(value.x,depth+1),safe(value.y,depth+1)]
+	if value is Vector3:return [safe(value.x,depth+1),safe(value.y,depth+1),safe(value.z,depth+1)]
 	if value is Rect2:return {"position":safe(value.position),"size":safe(value.size)}
 	if value is Color:return value.to_html()
 	if value is String or value is StringName:return _redact(str(value))
@@ -191,7 +191,7 @@ static func export_session(id: String,scope: String="full") -> Dictionary:
 	var folder:="user://classroom_debug"
 	var error:=DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	if error!=OK:return {"ok":false,"error":error_string(error)}
-	if scope not in ["full","performance","stt","curriculum","marked","replay"]:return {"ok":false,"error":"Unknown export scope."}
+	if scope not in ["full","performance","stt","curriculum","whiteboard","marked","replay"]:return {"ok":false,"error":"Unknown export scope."}
 	var original: Dictionary=sessions[id]
 	var session:=original.duplicate(false)
 	session.erase("event_sizes")
@@ -207,6 +207,7 @@ static func export_session(id: String,scope: String="full") -> Dictionary:
 		events=events.filter(func(e: Dictionary):return int(e.get("monotonic_us",0))>=start and int(e.get("monotonic_us",0))<=end)
 	elif scope!="full":
 		var names: Array=["Overview","Performance","Animation"] if scope=="performance" else (["Overview","Microphone / STT","Audio","AI"] if scope=="stt" else ["Overview","Curriculum","Segments","Whiteboard","Validation","Assessment","Runtime"])
+		if scope=="whiteboard":names=["Overview","Whiteboard","Animation","Performance"]
 		var filtered: Dictionary={}
 		for section in names:
 			if sections.has(section):filtered[section]=sections[section]
@@ -215,6 +216,7 @@ static func export_session(id: String,scope: String="full") -> Dictionary:
 			var kind:=str(e.get("type",""))
 			if scope=="performance":return "spike" in kind or "gesture" in kind or "transition" in kind or "sample" in kind
 			if scope=="stt":return "speech" in kind or "voice" in kind or "transcri" in kind or "microphone" in kind
+			if scope=="whiteboard":return "board" in kind or "gesture" in kind or "transition" in kind
 			return "curriculum" in kind or "lecture" in kind or "board" in kind or "segment" in kind or "transition" in kind or "speech_delivery" in kind or "speech_queued" in kind or "activity_selected" in kind or "replay_teaching" in kind or "student_dialogue" in kind)
 	session.snapshot=sections
 	session.events=events
