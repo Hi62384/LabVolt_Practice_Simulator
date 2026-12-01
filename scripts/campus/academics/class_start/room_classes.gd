@@ -966,6 +966,7 @@ func _toggle_debug() -> void:
 		debug_inspector.hide()
 		add_child(debug_inspector);debug_inspector.build()
 		debug_inspector.capture_requested.connect(func():_capture_classroom_debug())
+		debug_inspector.section_requested.connect(func():debug_live_snapshot_us=0;_capture_classroom_debug(false))
 		# Native X, in-window Close, Escape/F8, and any external hide all
 		# converge on the same idempotent input restoration.
 		debug_inspector.visibility_changed.connect(func():
@@ -998,10 +999,8 @@ func _capture_classroom_debug(full:=true) -> void:
 		# Include frame history after updating the live session classification.
 		var selected_id: String=debug_inspector.selected_id
 		if DebugLog.sessions.has(selected_id) and DebugLog.sessions[selected_id].active and is_instance_valid(performance_capture):
-			DebugLog.sessions[selected_id].snapshot["Performance"]=DebugLog.safe(performance_capture.snapshot(selected_id))
-			var mic:=get_tree().root.get_node_or_null("MicrophoneCapture")
-			var mic_section: Dictionary=DebugLog.sessions[selected_id].snapshot.get("Microphone / STT",{})
-			if is_instance_valid(mic) and not mic_section.is_empty():mic_section.local_capture=DebugLog.safe(mic.diagnostic)
+			if str(DebugInspector.TABS[debug_inspector.tab_view.current_tab])=="Performance":
+				DebugLog.snapshot(selected_id,{"Overview":DebugLog.sessions[selected_id].snapshot.get("Overview",{}),"Performance":performance_capture.snapshot(selected_id)})
 		debug_inspector.refresh(full)
 		var selected: Dictionary=DebugLog.sessions.get(debug_inspector.selected_id,{})
 		var room:=str(selected.get("snapshot",{}).get("Overview",{}).get("room",""))
@@ -1045,34 +1044,60 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	if not full and not changed and (not refresh_selected or not debug_open() or debug_inspector.selected_id!=id):
 		DebugLog.snapshot_overview(id,overview)
 		return
-	var participants: Array=[]
-	var assessments: Array=[]
-	for student: Dictionary in students.values():
-		participants.append({"peer":student.get("peer",0),"done":student.get("done",false),"signed":student.get("signed",true)})
-		var project: Dictionary=student.get("project",{})
-		if not project.is_empty():assessments.append({"peer":student.get("peer",0),"project":_assessment_debug_metadata(project)})
-	var runtime: Dictionary={}
-	for key in state:
-		if str(key).begins_with("lecture_") or str(key).begins_with("question_board_") or key in ["phase","deadline","ai_waiting","ai_status","curriculum_error","preparation_failed","assessment_plan_state","_board_pause_reasons","_lecture_generation","_lecture_rng_seed","_lecture_rng_state"]:
-			runtime[key]=state[key]
-	var person: Dictionary=preload("res://scripts/campus/academics/class_character_profile.gd").teacher(teacher) if not teacher.is_empty() else {}
-	var teacher_summary: Dictionary={}
-	for field in ["id","name","personality","traits","teaching_style","knowledge_domains"]:
-		if person.has(field):teacher_summary[field]=person[field]
-	var teacher_runtime: Dictionary={"character":teacher_summary,"profile":DebugProfiles.for_character(person) if not person.is_empty() else {},"route":faculty.classroom_routes.get(room,{})}
-	if not person.is_empty():teacher_runtime.mind=faculty.character_mind.context(person,Time.get_ticks_msec())
-	var sections:={"Overview":overview,"Curriculum":{"source":source,"recipe":presentation.get("curriculum_recipe",{}),"stages":stages,"provenance":presentation.get("curriculum_provenance",""),"taught_facts":taught,"uncovered":uncovered,"objective_progress":LessonPlan.objective_progress(presentation,state)},"Segments":{"current":stage,"planned":stages,"pending_delivery":pending,"selection":state.get("lecture_debug_selection",{}),"retry":state.get("lecture_retry_action",{}),"note":"Activities are chosen at runtime; only recorded selections have been scheduled."},"Teacher":teacher_runtime,"Students":{"classmates":classmates,"players":participants},"Whiteboard":{"note":note,"settled_objects":LessonBoardState.settled_objects(note),"seconds_remaining":LessonBoardState.remaining(note,Time.get_unix_time_from_system()),"queued_commands":state.get("question_board_queue",[]),"last_error":state.get("question_board_error","")},"Animation":{"description":Visuals.description(state),"checkpoint":Visuals.view(state,false,true) if state.has("visual_playback") else {}},"AI":{"metrics":state.get("lecture_metrics",{}),"model":game.host_openai.model,"status":state.get("ai_status","")},"Validation":{"source_errors":source.get("errors",[]),"curriculum_error":state.get("curriculum_error",presentation.get("curriculum_error","")),"preparation_failed":state.get("preparation_failed",false),"uncovered":uncovered},"Runtime":runtime,"Assessment":{"plan_state":state.get("assessment_plan_state",{}),"required_objectives":source.get("objectives",[]),"covered_facts":taught,"uncovered_facts":uncovered,"classmate_project":_assessment_debug_metadata(state.get("classmate_assessment",{})),"player_assessments":assessments}}
-	var preferences: Dictionary=game.client_preferences.values
-	var config: Dictionary={}
-	for name in ["teacher_speech","teacher_subtitles","teacher_mic_sensitivity","microphone_mode","microphone_noise_gate","microphone_muted"]:
-		if preferences.has(name):config[name]=preferences[name]
-	sections["Runtime"].local_configuration=config
-	sections["Teacher"].gesture={"active":faculty.reaction_pose.has(room),"requested":faculty.reaction_pose.get(room,{}).get("gesture",""),"mood":faculty.reaction_pose.get(room,{}).get("mood",""),"until_ms":faculty.reaction_pose.get(room,{}).get("until",0)}
-	sections["Performance"]=performance_capture.snapshot(id) if is_instance_valid(performance_capture) else {}
-	var microphone:=get_tree().root.get_node_or_null("MicrophoneCapture")
-	sections["Microphone / STT"]={"local_capture":microphone.diagnostic if is_instance_valid(microphone) else {"active":false},"local_input_device":AudioServer.input_device,"input_mix_rate_hz":AudioServer.get_mix_rate(),"output_pcm":"16 kHz signed PCM16 mono","recognition_model":game.host_openai.stt_model,"local_voice_router":faculty.natural_voice.diagnostic if is_instance_valid(faculty.natural_voice) else {},"scope":"Host-local microphone and NPC router; no raw audio exported."}
-	sections["Audio"]={"tts_model":game.host_openai.tts_model,"synthesis":faculty.speech_synth.diagnostics() if is_instance_valid(faculty.speech_synth) else {},"playback":{"active":faculty.speech_player.active.keys(),"queued":faculty.speech_player.queued.keys(),"suspended":faculty.speech_player.suspended.keys(),"pending_network":faculty.pending_voice.size(),"recent_streams":faculty.speech_player.recent_streaming_diagnostics} if is_instance_valid(faculty.speech_player) else {}}
-	if game.host_openai.has_method("request_diagnostics"):sections["AI"].requests=game.host_openai.request_diagnostics()
+	var visible_section: String=DebugInspector.TABS[debug_inspector.tab_view.current_tab] if debug_open() and debug_inspector.selected_id==id else ""
+	var wanted:=func(section: String):return full or section==visible_section or (changed and section in ["Curriculum","Segments","Validation"])
+	var sections: Dictionary={"Overview":overview}
+	var semantic=preload("res://scripts/campus/ai/classroom_ai_context.gd")
+	if wanted.call("Curriculum"):
+		sections.Curriculum={"source":source,"recipe":presentation.get("curriculum_recipe",{}),"stages":stages,"provenance":presentation.get("curriculum_provenance",""),"taught_facts":taught,"uncovered":uncovered,"objective_progress":LessonPlan.objective_progress(presentation,state)}
+	if wanted.call("Segments"):
+		sections.Segments={"current":stage,"planned":stages,"pending_delivery":semantic.semantic(pending),"selection":state.get("lecture_debug_selection",{}),"retry":semantic.semantic(state.get("lecture_retry_action",{})),"segment_plans":state.get("lecture_segment_plans",state.get("segment_plans",{})),"current_minisegment":state.get("lecture_current_minisegment",{}),"concept_delivery":state.get("lecture_concept_progress",state.get("concept_progress",{})),"generation_status":state.get("lecture_plan_status",""),"note":"Planned content and actual completed delivery are tracked separately. Expanding a plan shows its instructions and completion evidence."}
+	if wanted.call("Students"):
+		var participants: Array=[]
+		for student: Dictionary in students.values():participants.append({"peer":student.get("peer",0),"done":student.get("done",false),"signed":student.get("signed",true)})
+		sections.Students={"classmates":classmates,"players":participants}
+	if wanted.call("Teacher"):
+		var person: Dictionary=preload("res://scripts/campus/academics/class_character_profile.gd").teacher(teacher) if not teacher.is_empty() else {}
+		var teacher_summary: Dictionary={}
+		for field in ["id","name","personality","traits","teaching_style","knowledge_domains"]:
+			if person.has(field):teacher_summary[field]=person[field]
+		sections.Teacher={"character":teacher_summary,"profile":DebugProfiles.for_character(person) if not person.is_empty() else {},"route":faculty.classroom_routes.get(room,{}),"gesture":{"active":faculty.reaction_pose.has(room),"requested":faculty.reaction_pose.get(room,{}).get("gesture",""),"mood":faculty.reaction_pose.get(room,{}).get("mood",""),"until_ms":faculty.reaction_pose.get(room,{}).get("until",0)}}
+		if not person.is_empty():sections.Teacher.mind=faculty.character_mind.context(person,Time.get_ticks_msec())
+	if wanted.call("Whiteboard"):
+		var include_geometry: bool=full or (debug_open() and debug_inspector.raw_json)
+		sections.Whiteboard={"note":note if include_geometry else semantic.board(note),"settled_objects":LessonBoardState.settled_objects(note) if include_geometry else semantic.board(note).get("objects",[]),"seconds_remaining":LessonBoardState.remaining(note,Time.get_unix_time_from_system()),"queued_commands":state.get("question_board_queue",[]) if include_geometry else semantic.semantic(state.get("question_board_queue",[])),"last_error":state.get("question_board_error","")}
+	if wanted.call("Animation"):
+		sections.Animation={"description":Visuals.description(state)}
+		if full or (debug_open() and debug_inspector.raw_json):sections.Animation.checkpoint=Visuals.view(state,false,true) if state.has("visual_playback") else {}
+	if wanted.call("AI"):
+		sections.AI={"metrics":state.get("lecture_metrics",{}),"model":game.host_openai.model,"status":state.get("ai_status","")}
+		if game.host_openai.has_method("request_diagnostics"):sections.AI.requests=game.host_openai.request_diagnostics()
+	if wanted.call("Validation"):
+		sections.Validation={"source_errors":source.get("errors",[]),"curriculum_error":state.get("curriculum_error",presentation.get("curriculum_error","")),"preparation_failed":state.get("preparation_failed",false),"uncovered":uncovered,"plan_validation":state.get("lecture_segment_plans",{}).get(str(segment),{}).get("validation",{})}
+	if wanted.call("Runtime"):
+		var runtime: Dictionary={}
+		for key in state:
+			if key in ["lecture_curriculum","lecture_board_note","lecture_segment_plans","segment_plans"]:continue
+			if str(key).begins_with("lecture_") or str(key).begins_with("question_board_") or key in ["phase","deadline","ai_waiting","ai_status","curriculum_error","preparation_failed","assessment_plan_state","_board_pause_reasons","_lecture_generation","_lecture_rng_seed","_lecture_rng_state"]:
+				runtime[key]=state[key] if full else semantic.semantic(state[key])
+		var preferences: Dictionary=game.client_preferences.values
+		var config: Dictionary={}
+		for name in ["teacher_speech","teacher_subtitles","teacher_mic_sensitivity","microphone_mode","microphone_noise_gate","microphone_muted"]:
+			if preferences.has(name):config[name]=preferences[name]
+		runtime.local_configuration=config
+		sections.Runtime=runtime
+	if wanted.call("Assessment"):
+		var assessments: Array=[]
+		for student: Dictionary in students.values():
+			var project: Dictionary=student.get("project",{})
+			if not project.is_empty():assessments.append({"peer":student.get("peer",0),"project":_assessment_debug_metadata(project)})
+		sections.Assessment={"plan_state":state.get("assessment_plan_state",{}),"required_objectives":source.get("objectives",[]),"covered_facts":taught,"uncovered_facts":uncovered,"classmate_project":_assessment_debug_metadata(state.get("classmate_assessment",{})),"player_assessments":assessments}
+	if wanted.call("Performance"):sections.Performance=performance_capture.snapshot(id) if is_instance_valid(performance_capture) else {}
+	if wanted.call("Microphone / STT"):
+		var microphone:=get_tree().root.get_node_or_null("MicrophoneCapture")
+		sections["Microphone / STT"]={"local_capture":microphone.diagnostic if is_instance_valid(microphone) else {"active":false},"local_input_device":AudioServer.input_device,"input_mix_rate_hz":AudioServer.get_mix_rate(),"output_pcm":"16 kHz signed PCM16 mono","recognition_model":game.host_openai.stt_model,"local_voice_router":faculty.natural_voice.diagnostic if is_instance_valid(faculty.natural_voice) else {},"scope":"Host-local microphone and NPC router; no raw audio exported."}
+	if wanted.call("Audio"):
+		sections.Audio={"tts_model":game.host_openai.tts_model,"synthesis":faculty.speech_synth.diagnostics() if is_instance_valid(faculty.speech_synth) else {},"playback":{"active":faculty.speech_player.active.keys(),"queued":faculty.speech_player.queued.keys(),"suspended":faculty.speech_player.suspended.keys(),"pending_network":faculty.pending_voice.size(),"recent_streams":faculty.speech_player.recent_streaming_diagnostics} if is_instance_valid(faculty.speech_player) else {}}
 	DebugLog.snapshot(id,sections)
 
 func _stage(activity: Dictionary) -> Dictionary:

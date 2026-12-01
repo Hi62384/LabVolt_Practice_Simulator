@@ -18,8 +18,11 @@ func weeks(course: String,kind: String) -> Array:
 	if course=="DGS266":return Digital.weeks(kind)
 	return MathCourses.weeks(course,kind) if course in MathCourses.PATHS else Base.weeks(course,kind)
 func lesson(course: String,week: int,kind: String,duration: int=420,difficulty: int=2,seed_value: int=147) -> Dictionary:
-	if course=="DGS266":return Digital.lesson(week,kind,duration)
-	return MathCourses.lesson(course,week,kind,difficulty,seed_value,duration) if course in MathCourses.PATHS else Base.lesson(course,week,kind,duration)
+	var result: Dictionary=Digital.lesson(week,kind,duration) if course=="DGS266" else MathCourses.lesson(course,week,kind,difficulty,seed_value,duration) if course in MathCourses.PATHS else Base.lesson(course,week,kind,duration)
+	# Every provider must retain the identity needed to load its permanent
+	# curriculum before a classroom activity supplies additional metadata.
+	if not result.has("error"):result.merge({"course_id":course,"week":week,"kind":kind,"difficulty":difficulty},true)
+	return result
 func lesson_for_assignment(assignment: Dictionary,duration: int=420) -> Dictionary:
 	var seed_value:=int(str(assignment.get("seed",147)))
 	# Assessment variation must not alter ordinary curriculum source material.

@@ -20,6 +20,11 @@ import time
 SPAWN_CASES = ("test_faculty", "test_npc_spawn_smoke")
 
 LECTURE_CASES = (
+    "test_predefined_curriculum",
+    "test_predefined_plan_content",
+    "test_segment_minisegment_plan",
+    "test_board_measured_layout",
+    "test_classroom_debug_allocation",
     "test_dynamic_curriculum",
     "test_curriculum_teacher_profiles",
     "test_student_population_and_discipline",
@@ -54,6 +59,8 @@ LECTURE_CASES = (
 )
 
 CASES = (
+    "test_microphone_authorized_capture",
+    "test_microphone_frame_stall",
     "test_voice_meter_input",
     "test_microphone_capture_lifecycle",
     "test_microphone_cold_boot",
@@ -99,6 +106,8 @@ def main() -> int:
     parser.add_argument("--cases", nargs="+", choices=CASES + SPAWN_CASES + LECTURE_CASES, default=CASES)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[3]
+    sys.path.insert(0, str(root / "tests/menu_startup"))
+    from run_menu_routes import inspect
     logs = Path(args.logs).resolve()
     logs.mkdir(parents=True, exist_ok=True)
     results = []
@@ -129,11 +138,13 @@ def main() -> int:
                 output += "\nTEST TIMEOUT\n"
                 code = 124
             (logs / f"{case}.log").write_text(output, encoding="utf-8")
-            failed = code != 0 or not re.search(r"\bPASS\b", output) or any(
-                marker in output for marker in ("SCRIPT ERROR", "Parse Error", "ERROR:", "Assertion failed", "TEST TIMEOUT")
+            checked = inspect(output, "")
+            failed = code != 0 or not re.search(r"\bPASS\b", output) or bool(checked["unexpected_errors"]) or any(
+                marker in output for marker in ("SCRIPT ERROR", "Parse Error", "Assertion failed", "TEST TIMEOUT")
             )
             results.append({"case": case, "passed": not failed, "exit_code": code,
                             "elapsed_seconds": round(time.monotonic() - began, 3),
+                            "known_environment_errors": checked["known_environment_errors"],
                             "warnings": [line for line in output.splitlines() if line.startswith("WARNING:")]})
             print(("FAIL " if failed else "PASS ") + case, flush=True)
             if case in ("test_voice_segment_benchmark", "test_classroom_performance_live"):

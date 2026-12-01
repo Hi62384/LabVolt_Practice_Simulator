@@ -55,7 +55,7 @@ func run() -> void:
 		push_error("Understanding checks must use their own prompt.")
 		quit(1)
 		return
-	if course_sections.stages[1].steps!=["Define current.","State the units."] or not verify(activity,presentation) or not verify_generated_boundaries(presentation) or not verify_assessment() or not await verify_standalone_review() or not await verify_board_note():
+	if course_sections.stages[1].steps!=["Define current.","State the units."] or not verify(activity,presentation) or not verify_curriculum_boundaries(presentation) or not verify_assessment() or not await verify_standalone_review() or not await verify_board_note():
 		push_error("Lecture coverage or stage release failed")
 		quit(1)
 		return
@@ -145,21 +145,19 @@ func verify(activity: Dictionary,presentation: Dictionary) -> bool:
 		Plan.complete_action(activity,1,action)
 	return Plan.advance_coverage(activity,presentation)
 
-func verify_generated_boundaries(presentation: Dictionary) -> bool:
-	var generated:=presentation.duplicate(true)
-	var original_stages: Array=generated.stages.duplicate(true)
-	if Plan.apply_curriculum(generated,'{"segment_ends":[[1,2],[1]]}') or generated.stages!=original_stages:return false
-	var source:=Plan.prepare_curriculum(generated)
+func verify_curriculum_boundaries(presentation: Dictionary) -> bool:
+	var local:=presentation.duplicate(true)
+	var source:=Plan.prepare_curriculum(local)
 	var validator=preload("res://scripts/campus/academics/curriculum_validator.gd")
-	var recipe:=validator.local_recipe(source,17)
-	if not Plan.apply_curriculum(generated,JSON.stringify(recipe)):return false
+	if validator.normalize('{"segment_ends":[[1,2],[1]]}',source).get("ok",false):return false
+	if not Plan.apply_local_curriculum(local):return false
 	var ids: Array=[]
-	for stage: Dictionary in generated.stages:ids.append_array(stage.required_fact_ids)
+	for stage: Dictionary in local.stages:ids.append_array(stage.required_fact_ids)
 	if ids.size()!=source.facts.size():return false
-	var duplicate:=recipe.duplicate(true)
+	var duplicate:=validator.local_recipe(source)
 	duplicate.segments.append(duplicate.segments[0])
-	var accepted_stages: Array=generated.stages.duplicate(true)
-	return not Plan.apply_curriculum(generated,JSON.stringify(duplicate)) and generated.stages==accepted_stages
+	var accepted_stages: Array=local.stages.duplicate(true)
+	return not validator.validate(JSON.stringify(duplicate),source).get("ok",false) and local.stages==accepted_stages
 
 func verify_assessment() -> bool:
 	var evidence:=Assessment.curriculum_evidence({"stages":[

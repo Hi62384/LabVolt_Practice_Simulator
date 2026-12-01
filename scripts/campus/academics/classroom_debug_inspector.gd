@@ -134,6 +134,8 @@ func build() -> void:
 	tab_view.tab_changed.connect(func(_tab: int):page_index=0;rendered_signature="";section_requested.emit();refresh(false))
 	status_label=Label.new();status_label.text="Host-only diagnostics; oldest events may be dropped at retention limit.";status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;shell.add_child(status_label)
 	close_requested.connect(func():sample_player.stop();_release_views();hide())
+	visibility_changed.connect(func():
+		if not visible:sample_player.stop();_release_views())
 	window_input.connect(func(event: InputEvent):handle_dismiss_event(event))
 	set_process(false)
 	hide()
@@ -217,17 +219,34 @@ func _tree_row(tree: Tree,parent: TreeItem,key: String,value: Variant,depth:=0) 
 	row.set_text(0,key.replace("_"," ").capitalize())
 	if value is Dictionary or value is Array:
 		row.set_text(1,str(value.size())+" entries")
+		row.set_metadata(0,{"value":value,"depth":depth,"loaded":false})
 		row.collapsed=depth>0
-		if depth>=6:return
-		if value is Dictionary:
-			for child in value:_tree_row(tree,row,str(child),value[child],depth+1)
+		if depth>=6 or value.is_empty():return
+		if depth==0:_expand_tree_row(tree,row)
 		else:
-			for i in mini(value.size(),PAGE_SIZE):
-				var item: Variant=value[i]
-				var label: String=str(item.get("title",item.get("id",item.get("name",i+1)))) if item is Dictionary else str(i+1)
-				_tree_row(tree,row,label,item,depth+1)
-			if value.size()>PAGE_SIZE:_tree_row(tree,row,"More",str(value.size()-PAGE_SIZE)+" entries; use page controls or export",depth+1)
+			# A collapsed curriculum can contain thousands of authored facts. A
+			# single placeholder keeps its expander without allocating all of its
+			# invisible descendants and shaped text until the user opens it.
+			var placeholder:=tree.create_item(row)
+			placeholder.set_text(0,"Expand to inspect")
 	else:row.set_text(1,str(value).left(1600))
+
+func _expand_tree_row(tree: Tree,row: TreeItem) -> void:
+	var data: Variant=row.get_metadata(0)
+	if not data is Dictionary or data.get("loaded",false) or int(data.get("depth",0))>=6:return
+	data.loaded=true
+	row.set_metadata(0,data)
+	for child in row.get_children():child.free()
+	var value: Variant=data.value
+	var depth:=int(data.depth)+1
+	if value is Dictionary:
+		for child in value:_tree_row(tree,row,str(child),value[child],depth)
+	elif value is Array:
+		for i in mini(value.size(),PAGE_SIZE):
+			var item: Variant=value[i]
+			var label: String=str(item.get("title",item.get("id",item.get("name",i+1)))) if item is Dictionary else str(i+1)
+			_tree_row(tree,row,label,item,depth)
+		if value.size()>PAGE_SIZE:_tree_row(tree,row,"More",str(value.size()-PAGE_SIZE)+" entries; use page controls or export",depth)
 
 func _paginated(value: Variant,depth:=0) -> Variant:
 	if depth>8:return "Expand this material in the exported report."
@@ -337,6 +356,8 @@ func refresh(_all_tabs:=true) -> void:
 	else:
 		if not summaries.has(section):
 			var tree:=Tree.new();tree.columns=2;tree.column_titles_visible=true;tree.set_column_title(0,"Field / activity");tree.set_column_title(1,"Content / status");tree.set_column_expand_ratio(0,1);tree.set_column_expand_ratio(1,3);tree.hide_root=true;tree.size_flags_vertical=Control.SIZE_EXPAND_FILL;pages[section].add_child(tree);summaries[section]=tree
+			tree.item_collapsed.connect(func(row: TreeItem):
+				if not row.collapsed:_expand_tree_row(tree,row))
 		var tree: Tree=summaries[section]
 		var expanded: Dictionary={}
 		_collect_expanded(tree.get_root(),expanded)

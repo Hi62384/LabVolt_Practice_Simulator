@@ -1,8 +1,9 @@
 extends RefCounted
 ## Validated whiteboard edits. Coordinates use the progressive ink canvas.
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
+const Layout=preload("res://scripts/campus/academics/board_layout.gd")
 const LIMIT:=24
-const SCHEMA:="Board action: {op:'board',command:{op:'draw',id:'unique_id',paths:[[[x,y],[x,y],...],...],color:'#192b39',width:3}}. Paths form arbitrary diagrams, graphs or arrows. Coordinates x=20..1580,y=20..680; at most 32 paths and 384 points. For text or equations use {op:'draw',id:'unique_id',text:'I = V/R',position:[800,500]}; for circuit components use symbol instead of text. Edit an existing ID with op:'move' and position, op:'highlight' and enabled, op:'erase', or op:'replace' with new paths/text/symbol. op:'erase_region' with rect:[x1,y1,x2,y2] erases intersecting objects; op:'clear' deliberately erases everything. For contextual questions, commands:[command,...] may replace command with up to four sequential edits. Optional label describes a diagram. For shape use shape:'line'/'arrow'/'rectangle'/'ellipse'/'table' with rect:[x1,y1,x2,y2], or shape:'polygon'/'plot' with points:[[x,y],...]; table takes rows and columns (1..8). Use shape:'connect',from_id,to_id for a line linking existing objects. Use op:'group',group:'name',ids:[...] to group, op:'select',ids:[...] to select or deselect all with empty ids, op:'move_group',group,delta:[dx,dy], op:'highlight_group',group,enabled, op:'erase_group',group. Draw may specify group. Avoid unintentionally overlapping unrelated content. Use only when relevant. Edits wait for any interrupted stroke to finish."
+const SCHEMA:="Board action: {op:'board',command:{op:'draw',id:'unique_id',paths:[[[x,y],[x,y],...],...],color:'#192b39',width:3}}. Paths form arbitrary diagrams, graphs or arrows. Coordinates x=20..1580,y=20..680; at most 32 paths and 384 points. For text or equations use {op:'draw',id:'unique_id',text:'I = V/R',position:[800,500]}; for circuit components use symbol instead of text. Edit an existing ID with op:'move' and position, op:'highlight' and enabled, op:'erase', or op:'replace' with new paths/text/symbol. op:'erase_region' with rect:[x1,y1,x2,y2] erases intersecting objects; op:'clear' deliberately erases everything. For contextual questions, commands:[command,...] may replace command with up to four sequential edits. Optional label describes a diagram. For shape use shape:'line'/'arrow'/'rectangle'/'ellipse'/'table' with rect:[x1,y1,x2,y2], or shape:'polygon'/'plot' with points:[[x,y],...]; table takes rows and columns (1..8). Use shape:'connect',from_id,to_id for a line linking existing objects. Use op:'group',group:'name',ids:[...] to group, op:'select',ids:[...] to select or deselect all with empty ids, op:'move_group',group,delta:[dx,dy], op:'highlight_group',group,enabled, op:'erase_group',group. Draw may specify group. Unrelated content may not overlap. Text/symbol without position is placed automatically. Use the same explicit group for intentionally connected diagram parts. Use only when relevant. Edits wait for any interrupted stroke to finish."
 
 static func _number(value: Variant) -> bool:
 	return (value is float or value is int) and is_finite(float(value))
@@ -37,18 +38,11 @@ static func context(objects: Array) -> Array:
 	for item: Dictionary in objects:
 		var p: Vector2=item.position
 		var size: Vector2=item.size
-		var geometry: Array=[]
-		if item.get("kind","")=="drawing":
-			for path: PackedVector2Array in item.get("paths",[]):
-				var points: Array=[]
-				for index in range(0,path.size(),maxi(1,ceili(float(path.size())/12.))):points.append([roundi(p.x+path[index].x),roundi(p.y+path[index].y)])
-				geometry.append(points)
-				if geometry.size()>=12:break
-		output.append({"id":item.id,"kind":item.get("kind","drawing"),"text":str(item.get("text","")).left(100),"position":[roundi(p.x),roundi(p.y)],"size":[roundi(size.x),roundi(size.y)],"color":item.get("color","#192b39"),"highlighted":item.get("highlighted",false),"label":str(item.get("label","")).left(100),"path_samples":geometry,"group":item.get("group",""),"selected":item.get("selected",false),"creation_order":item.get("creation_order",0)})
+		output.append({"id":item.id,"kind":item.get("kind","drawing"),"text":str(item.get("text","")).left(100),"position":[roundi(p.x),roundi(p.y)],"size":[roundi(size.x),roundi(size.y)],"color":item.get("color","#192b39"),"highlighted":item.get("highlighted",false),"label":str(item.get("label","")).left(120),"group":item.get("group",""),"selected":item.get("selected",false),"creation_order":item.get("creation_order",0)})
 	return output
 
 ## Compile atomically without mutating the existing board or running model code.
-static func compile(objects: Array,command: Variant,segment: int) -> Dictionary:
+static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Layout.CANVAS,blocked: Array=[]) -> Dictionary:
 	if not command is Dictionary or JSON.stringify(command).length()>18000:return {}
 	var op:=str(command.get("op",""))
 	var id:=str(command.get("id",""))
@@ -56,7 +50,7 @@ static func compile(objects: Array,command: Variant,segment: int) -> Dictionary:
 	for item: Dictionary in objects:
 		if str(item.id)==id:existing=item;break
 	if op=="clear":return {"erase_all":true} if not objects.is_empty() else {}
-	if op in ["group","select","move_group","highlight_group","erase_group"]:return _group_edit(objects,command)
+	if op in ["group","select","move_group","highlight_group","erase_group"]:return _group_edit(objects,command,area,blocked)
 	if op=="erase_region":
 		var rect: Variant=command.get("rect")
 		if not rect is Array or rect.size()!=4:return {}
@@ -78,7 +72,8 @@ static func compile(objects: Array,command: Variant,segment: int) -> Dictionary:
 		return {"item":item,"instant":true}
 	if op=="move":
 		var pos:=_point(command.get("position"))
-		if not pos.is_finite() or not _fits(_bounds(item.paths,pos)):return {}
+		if not pos.is_finite() or not _fits(_bounds(item.paths,pos)) or not area.encloses(_bounds(item.paths,pos)):return {}
+		if _overlaps(_bounds(item.paths,pos),objects+blocked,[id],str(item.get("group",""))):return {}
 		item.position=pos;item.slot=-1
 		return {"item":item}
 	var color: Variant=command.get("color",existing.get("color","#192b39"))
@@ -116,7 +111,7 @@ static func compile(objects: Array,command: Variant,segment: int) -> Dictionary:
 			for p in paths[i]:relative.append(p-pos)
 			paths[i]=relative
 	else:
-		pos=_point(command.get("position"))
+		pos=_point(command.get("position")) if command.has("position") else Vector2.ZERO
 		if not pos.is_finite():return {}
 		if command.has("symbol"):
 			if not command.symbol is String:return {}
@@ -128,10 +123,21 @@ static func compile(objects: Array,command: Variant,segment: int) -> Dictionary:
 			kind=content.kind
 			paths=content.paths
 		if paths.is_empty():return {}
+		if not command.has("position"):
+			var local:=Layout.ink_bounds(paths)
+			pos=Layout.place(local.size,objects+blocked,area,[id])
+			if not pos.is_finite():return {}
+			for path_index in paths.size():
+				var recentered:=PackedVector2Array()
+				for point in paths[path_index]:recentered.append(point-local.get_center())
+				paths[path_index]=recentered
 	var bounds:=_bounds(paths,pos)
-	if not _fits(bounds):return {}
+	if not _fits(bounds) or not area.encloses(bounds):return {}
 	var group_name:=str(command.get("group",existing.get("group","")))
 	if not group_name.is_empty() and not _valid_id(group_name):return {}
+	var ignored: Array=[id]
+	if shape=="connect":ignored.append(str(command.get("from_id","")));ignored.append(str(command.get("to_id","")))
+	if _overlaps(bounds,objects+blocked,ignored,group_name):return {}
 	var order:=int(existing.get("creation_order",-1))
 	if order<0:
 		order=1
@@ -204,7 +210,7 @@ static func _coordinates(points: PackedVector2Array) -> Array:
 
 ## Validate the complete group edit before returning a replacement snapshot.
 ## All IDs and offsets are checked before changing any of the original objects.
-static func _group_edit(objects: Array,command: Dictionary) -> Dictionary:
+static func _group_edit(objects: Array,command: Dictionary,area: Rect2=Layout.CANVAS,blocked: Array=[]) -> Dictionary:
 	var op:=str(command.op)
 	var group_name:=str(command.get("group",""))
 	if op!="select" and not _valid_id(group_name):return {}
@@ -237,8 +243,22 @@ static func _group_edit(objects: Array,command: Dictionary) -> Dictionary:
 				"highlight_group":item.highlighted=command.get("enabled",true)
 				"move_group":
 					var target: Vector2=item.position+delta
-					if not _fits(_bounds(item.paths,target)):return {}
+					if not _fits(_bounds(item.paths,target)) or not area.encloses(_bounds(item.paths,target)):return {}
 					item.position=target;item.slot=-1
 		next.append(item)
 	if next.is_empty():return {}
-	return {"items":next,"focus":next[0].position,"instant":true}
+	if op=="move_group":
+		for item in next:
+			if item.id in ids and _overlaps(_bounds(item.paths,item.position),next+blocked,ids):return {}
+	return {"items":next,"focus":next[0].position,"instant":op!="move_group","physical_move":op=="move_group"}
+
+static func _overlaps(bounds: Rect2,objects: Array,ignored: Array=[],group_name: String="") -> bool:
+	for old: Dictionary in objects:
+		if str(old.id) in ignored or (not group_name.is_empty() and old.get("group","")==group_name):continue
+		# Automatic packing leaves generous reading margins. An explicitly
+		# placed adjacent diagram stroke only needs its actual marker clearance;
+		# using those layout margins here rejected a valid 10px connection gap.
+		var occupied:=Layout.ink_bounds(old.get("paths",[]),old.position,maxf(2.,float(old.get("width",2.4))*.5+1.))
+		if not occupied.has_area():occupied=Layout.object_bounds(old)
+		if bounds.grow(6.).intersects(occupied):return true
+	return false

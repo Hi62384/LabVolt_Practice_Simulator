@@ -39,18 +39,20 @@ func _verify_tabs(id: String,state: Dictionary,presentation: Dictionary,room: St
 	classes._capture_classroom_debug();_select(id)
 	var inspector: Window=classes.debug_inspector
 	var snapshot:=_snapshot(id)
-	check(inspector.tab_view.get_tab_count()==Inspector.TABS.size() and inspector.views.size()==Inspector.TABS.size(),"All real inspector tabs exist")
+	inspector.set_raw_json(false)
+	check(inspector.tab_view.get_tab_count()==Inspector.TABS.size() and inspector.views.is_empty(),"All inspector sections exist without allocating hidden raw controls")
 	for index in Inspector.TABS.size():
 		var section: String=Inspector.TABS[index]
-		inspector.tab_view.current_tab=index
+		inspector.tab_view.current_tab=index;inspector.refresh(false)
+		check(inspector.summaries.size()==1 and inspector.summaries.has(section) and inspector.views.is_empty(),section+": only the visible expandable summary exists")
+		check(inspector.summaries[section].get_root()!=null,section+": structured rows are populated")
+		inspector.set_raw_json(true)
 		var raw: Variant=JSON.parse_string(inspector.views[section].text)
-		check(raw is Dictionary,section+": rendered tab contains structured session data")
-		if not raw is Dictionary:continue
-		var shown: Variant=raw.get("snapshot",{}) if section in ["History","AI","Validation"] else raw
-		# JSON numbers are parsed as floats; normalize both sides through the
-		# same serialization boundary before comparing the rendered document.
-		var expected: Variant=JSON.parse_string(JSON.stringify(snapshot.get(section,{})))
-		check(shown==expected,section+": actual control reflects the selected authority snapshot")
+		check(raw is Dictionary and inspector.views.size()==1 and inspector.summaries.is_empty(),section+": requested raw page contains complete JSON in one editor")
+		check(inspector.views[section].text.length()<=Inspector.RAW_CHAR_LIMIT,section+": interactive raw page is bounded; complete data remains exportable")
+		inspector.set_raw_json(false)
+	# Full capture remains explicit and is the source used for exact exported diagnostics.
+	classes._capture_classroom_debug()
 	var overview: Dictionary=snapshot.get("Overview",{})
 	var curriculum: Dictionary=snapshot.get("Curriculum",{})
 	var segments: Dictionary=snapshot.get("Segments",{})
@@ -125,6 +127,7 @@ func _board_and_pause(room: String,state: Dictionary) -> void:
 	_verify_tabs(str(state.id),state,state.teaching,room,"lesson")
 	check(classes.debug_inspector.board_preview.texture!=null,"Whiteboard tab has the actual live board texture")
 	var inspector: Window=classes.debug_inspector
+	inspector.tab_view.current_tab=Inspector.TABS.find("History");inspector.set_raw_json(true)
 	inspector.events_filter.select(2);inspector.events_filter.item_selected.emit(2)
 	var filtered: Variant=JSON.parse_string(inspector.views.History.text)
 	check(filtered is Dictionary and not filtered.get("events",[]).is_empty() and filtered.events.all(func(event):return "board" in str(event.type) or "visual" in str(event.type)),"Board filter operates on real captured events")
@@ -151,6 +154,8 @@ func _verify_export(id: String) -> void:
 		if control.text=="Export JSON + report":export_button=control;break
 	if not check(is_instance_valid(export_button),"The actual export button is available"):return
 	export_button.pressed.emit()
+	var export_deadline:=Time.get_ticks_msec()+15000
+	while inspector.export_thread!=null and Time.get_ticks_msec()<export_deadline:await process_frame
 	var label: String=inspector.status_label.text
 	if not check(label.begins_with("Saved to "),"The inspector export action reports success"):return
 	var path:=label.trim_prefix("Saved to ")
@@ -300,7 +305,7 @@ func run() -> void:
 	check(not _snapshot(id).Animation.checkpoint.is_empty() and not _snapshot(id).Animation.checkpoint.get("playing",true),"Animation tab shows the real paused playback checkpoint")
 	classes._reset();classes._capture_classroom_debug();_publish()
 	check(Log.sessions.has(id) and not Log.sessions[id].active and Log.sessions[id].has("ended_at"),"Ended room class retains its complete captured history")
-	_verify_export(id)
+	await _verify_export(id)
 	_formal_lab()
 	classes._reset()
 	var lecture:=_room_class("ety155_lecture","ETY155","lecture")

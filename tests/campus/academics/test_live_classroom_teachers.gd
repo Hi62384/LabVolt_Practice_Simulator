@@ -75,6 +75,11 @@ func check_board_contact(game: Node,classes: Node,faculty: Node,equation: bool) 
 	game.session.roster[1]={"name":"Board contact fixture"}
 	if not game.school.identities.has(1):game.school._identify(1,game.school.local_identity)
 	assert(classes._sign(1,room)=="")
+	# The fixture disables autonomous lesson clocks. Load the same validated
+	# predefined curriculum that the production entry path would now load.
+	if not faculty._curriculum_ready(room,activity,activity.teaching,false):
+		push_error("The board-contact fixture could not load its curriculum.")
+		return false
 	classes._publish()
 	faculty._sync_lectures()
 	var teacher: Node3D=faculty.lecture_models.get(room)
@@ -116,6 +121,7 @@ func check_board_contact(game: Node,classes: Node,faculty: Node,equation: bool) 
 	var ink: Control=board.board_objects.get(object_id)
 	var drawn: bool=is_instance_valid(ink) and ink.completed_segments.size()>=2 and (not equation or (not ink.paths.is_empty() and activity.lecture_board_note.objects[0].kind=="equation"))
 	gaps.sort()
+	print("BOARD_CONTACT_MEASUREMENT ",JSON.stringify({"equation":equation,"samples":gaps.size(),"p95_m":gaps[floori(gaps.size()*.95)] if not gaps.is_empty() else -1.,"maximum_m":gaps[-1] if not gaps.is_empty() else -1.,"drawn":drawn,"board_active":board.active,"note_id":board.note_key,"expected_note":activity.lecture_board_note.id,"stroke_gesture":board.stroke_gesture(),"object_ids":board.board_objects.keys()}))
 	if gaps.is_empty() or gaps[floori(gaps.size()*.95)]>.06 or not drawn:
 		push_error("The teacher's marker did not reach the visible board object within 6 cm.")
 		return false

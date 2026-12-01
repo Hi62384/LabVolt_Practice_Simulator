@@ -1,7 +1,7 @@
 extends RefCounted
 ## Permanent educational requirements. Generated curricula may arrange these
 ## facts, but cannot replace, weaken or invent the authority behind them.
-const VERSION := 11
+const VERSION := 12
 const ObjectiveSource=preload("res://scripts/campus/academics/curriculum_objective_source.gd")
 const TeachingAnchors=preload("res://scripts/campus/academics/curriculum_teaching_anchors.gd")
 const MAX_FACTS := 128

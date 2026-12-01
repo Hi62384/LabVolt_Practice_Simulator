@@ -11,7 +11,7 @@ import time
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from lecture_curriculum_fixture import curriculum, prefetch_variants
+from lecture_curriculum_fixture import prefetch_variants
 from lecture_fixture_content import authored_assessment, review_decisions, _term_question
 
 
@@ -22,7 +22,7 @@ class Handler(BaseHTTPRequestHandler):
     request_sequence = 0
     request_limit = 256
     request_lock = threading.Lock()
-    lecture_failures = {"curriculum": 0, "assessment": 0}
+    lecture_failures = {"segment_plan": 0, "assessment": 0}
     CHARACTER_USAGE = {"input_tokens": 101, "output_tokens": 37,
                        "input_tokens_details": {"cached_tokens": 64},
                        "output_tokens_details": {"reasoning_tokens": 8}}
@@ -322,16 +322,50 @@ class Handler(BaseHTTPRequestHandler):
             return self._text(answer, usage=self.CHARACTER_USAGE)
         if self.path == "/v1/responses" and body.get("store") is False:
             request_input = body.get("input")
-            if isinstance(request_input, str) and request_input.startswith((
-                "Author an ordered curriculum",
-                "Organize this shared course/week curriculum",
-                "Correct the previous outline.",
-            )):
-                if self.lecture_failures["curriculum"] > 0:
-                    self.lecture_failures["curriculum"] -= 1
-                    return self._text('{"version":4,"segments":[]}', usage=self.BACKGROUND_USAGE)
-                source = json.loads(request_input.rsplit("Trusted source: ", 1)[1])
-                return self._text(json.dumps(curriculum(source, seed=17)), usage=self.BACKGROUND_USAGE)
+            if isinstance(request_input, str) and request_input.startswith("Create the COMPLETE ordered teaching plan"):
+                if self.lecture_failures.get("segment_plan", 0) > 0:
+                    self.lecture_failures["segment_plan"] -= 1
+                    return self._text('{"version":1,"minisegments":[]}', usage=self.BACKGROUND_USAGE)
+                context = json.loads(request_input[request_input.rfind("\n{") + 1:])
+                items = []
+                teacher = context["teacher"]["id"]
+                for fact in context["requirements"]:
+                    method = "consult_notes" if teacher == "mr_bro" else "detailed_explanation"
+                    item = {"id": f"m{len(items)+1}", "method": method,
+                            "purpose": "Explain the meaning and application of " + fact["title"],
+                            "concept_ids": [fact["id"]], "depends_on": [items[-1]["id"]] if items else [],
+                            "narration": fact["text"]}
+                    if teacher == "dr_volts" and "draw_board" in context["available_methods"]:
+                        diagram = {"Current and charge flow": "conductor", "Alternating current": "ac_wave"}.get(fact["title"])
+                        if diagram:
+                            item.update(method="draw_board", diagram=diagram)
+                    items.append(item)
+                    if teacher == "mr_bro" and fact["kind"] == "example":
+                        items.append({"id": f"m{len(items)+1}", "method": "independent_example",
+                                      "purpose": "Work through the supplied example using the course notes.",
+                                      "concept_ids": [fact["id"]], "depends_on": [item["id"]],
+                                      "narration": "Use the notes to work through this example and check the units.",
+                                      "material": fact["text"], "task": "Explain each step in the supplied working and verify the units."})
+                # Actual model-selected practice with an authored question; the
+                # host still validates grounding, delivery and learner inputs.
+                if "individual_practice" in context["available_methods"]:
+                    fact = context["requirements"][-1]
+                    terms = re.findall(r"\b[A-Za-z]{5,}\b", fact["text"])
+                    answer = terms[0] if terms else "concept"
+                    items.append({"id": f"m{len(items)+1}", "method": "individual_practice",
+                                  "purpose": "Apply the final concept to a concrete source-based question.",
+                                  "concept_ids": [fact["id"]], "depends_on": [items[-1]["id"]],
+                                  "narration": "Try the supplied practice question and check your reasoning.",
+                                  "task": "Complete the statement using the term supported by the material.",
+                                  "question": {"prompt": fact["text"].replace(answer, "____", 1), "answer": answer,
+                                               "distractors": ["fixture alpha", "fixture beta", "fixture gamma"]}})
+                plan = {"version": 1, "segment_id": context["segment_id"],
+                        "source_version": context["source_version"], "minisegments": items}
+                return self._text(json.dumps(plan), usage=self.BACKGROUND_USAGE)
+            if isinstance(request_input, str) and request_input.startswith("Check these proposed teaching minisegments"):
+                items = json.loads(request_input[request_input.rfind("\n[") + 1:])
+                return self._text(json.dumps({"decisions": [{"id": item["id"], "valid": True,
+                    "reason": "Explicitly mocked semantic review for transport testing."} for item in items]}), usage=self.BACKGROUND_USAGE)
             if isinstance(request_input, str) and request_input.startswith("Author an actual, complete 20-minute lecture assessment"):
                 if self.lecture_failures["assessment"] > 0:
                     self.lecture_failures["assessment"] -= 1

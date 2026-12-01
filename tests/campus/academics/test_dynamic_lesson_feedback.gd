@@ -48,7 +48,7 @@ func run() -> void:
 	for formal in [false,true]:
 		faculty.lesson_feedback.clear();faculty.generated.clear();faculty.replies.clear()
 		var presentation:=Plan.build(provider.lesson("ETY155",1,"lecture",420,0,147),{},147,true)
-		check(presentation.get("curriculum_provenance","")=="trusted_local","Feedback fixture has a validated released curriculum")
+		check(presentation.get("curriculum_provenance","")=="predefined","Feedback fixture has the permanent course curriculum")
 		var state:={"id":"feedback-"+str(formal),"room":{"id":ROOM},"teacher":"mr_bro","kind":"lecture","ordinary_lecture":true,"phase":"lesson","ai_teaching":true,"teaching":presentation,"students":{"host":{"peer":1},"guest":{"peer":2}},"deadline":0.,"lecture_segment":0,"lecture_action_serial":5,"lecture_covered_facts":0,"lecture_taught_facts":{"earlier-fact":{}},"lecture_answer_until":Time.get_ticks_msec()+60000,"lecture_check_prompt":{"segment":0,"line":"Why does a voltmeter need two connection points?"}}
 		game.school.activity=state;game.school.presentation=presentation
 		game.lecture_classes.classes.clear()

@@ -5,8 +5,7 @@ extends SceneTree
 ## This uses production persistence and trusted local fixtures, never OpenAI.
 const Provider=preload("res://scripts/campus_course_provider.gd")
 const Sources=preload("res://scripts/campus/academics/curriculum_sources.gd")
-const Validator=preload("res://scripts/campus/academics/curriculum_validator.gd")
-const Curriculum=preload("res://scripts/campus/academics/curriculum_cache.gd")
+const Predefined=preload("res://scripts/campus/academics/predefined_curriculum.gd")
 const Content=preload("res://scripts/campus/academics/lecture_content_cache.gd")
 const MARKER:="user://lecture_content/restart_probe.json"
 const TEACHER:="export_cache_fixture"
@@ -27,11 +26,10 @@ func run() -> void:
 	var key:=Content.key_for(TEACHER,board,action,"steady")
 	var user_root:=ProjectSettings.globalize_path("user://")
 	var resource_root:=ProjectSettings.globalize_path("res://")
-	if not check(user_root!=resource_root and Curriculum.DIRECTORY.begins_with("user://") and Content.ROOT.begins_with("user://"),"Runtime content points into packaged resources"):return
+	if not check(user_root!=resource_root and Content.ROOT.begins_with("user://"),"Runtime content points into packaged resources"):return
 	if args[0]=="write":
-		if not check(not FileAccess.file_exists(MARKER) and Curriculum.lookup(source,TEACHER,1).is_empty() and Content.variants(key).is_empty(),"Write phase needs an isolated profile"):return
-		var recipe:=JSON.stringify(Validator.local_recipe(source,104729))
-		if not check(Curriculum.remember(source,TEACHER,recipe)==OK,"Curriculum cache could not persist"):return
+		if not check(not FileAccess.file_exists(MARKER) and Content.variants(key).is_empty(),"Write phase needs an isolated profile"):return
+		if not check(Predefined.from_source(source).get("ok",false),"Packaged permanent curriculum could not load"):return
 		for index in 3:
 			if not check(Content.remember(key,{"text":"Validated restart fixture "+str(index)+": "+str(source.facts[0].text),"validated":true})==OK,"Explanation variant could not persist"):return
 		var file:=FileAccess.open(MARKER,FileAccess.WRITE)
@@ -41,12 +39,12 @@ func run() -> void:
 		if not check(FileAccess.file_exists(MARKER),"First process did not leave persisted content"):return
 		var marker: Variant=JSON.parse_string(FileAccess.get_file_as_string(MARKER))
 		if not check(marker is Dictionary and marker.get("source")==source.source_version and marker.get("key")==key and bool(marker.get("exported",false))==exported,"Restart source or runtime changed"):return
-		var curriculum:=Curriculum.lookup(source,TEACHER,1)
-		if not check(curriculum.get("ok",false) and curriculum.get("provenance")=="validated_cache","Fresh process could not validate persisted curriculum"):return
+		var curriculum:=Predefined.from_source(source)
+		if not check(curriculum.get("ok",false) and curriculum.get("provenance")=="predefined","Fresh process could not load packaged permanent curriculum"):return
 		var variants:=Content.variants(key)
 		if not check(variants.size()==3 and variants[2].text.begins_with("Validated restart fixture 2:"),"Fresh process lost explanation variations"):return
 		var changed:=source.duplicate(true);changed.source_version="changed-course-version"
-		if not check(Curriculum.lookup(changed,TEACHER,1).is_empty(),"Restart admitted obsolete curriculum"):return
+		if not check(Predefined.from_source(changed).get("source_version","")=="changed-course-version","Restart reused a cached obsolete curriculum"):return
 		board.source_fingerprint="changed-course-version"
 		if not check(Content.variants(Content.key_for(TEACHER,board,action,"steady")).is_empty(),"Restart admitted obsolete explanation content"):return
 	print("DYNAMIC_CACHE_RESTART PASS ",JSON.stringify({"phase":args[0],"exported":exported,"checks":checks,"live_ai":false,"variants":3,"curriculum_facts":source.facts.size()}))

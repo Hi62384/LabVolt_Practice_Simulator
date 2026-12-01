@@ -297,6 +297,7 @@ func teaching_boundary(room: String,activity: Dictionary,now: float) -> bool:
  var count:=_present_count(room,activity)
  if count==0:return false
  if _requested_boundary_event(room,activity,schedule,now):return true
+ if stage.get("predefined_curriculum",false):return false # Planned activities own lecture pacing.
  if activity.get("kind","")=="lab" and activity.get("ordinary_lab",false) and not schedule.get("practical_delivered",false) and activity.get("course","")=="ELM253":
   var facts: Array=stage.get("trusted_facts",[])
   if facts.any(func(fact):return fact.get("kind","") in ["application","procedure","example"]) and service.start(room,now,schedule.recent,"physical",{},true,str(stage.get("title",""))):
@@ -342,6 +343,9 @@ func _requested_boundary_event(room: String,activity: Dictionary,schedule: Dicti
   var request: Dictionary=requests[class_id]
   var peer:=int(request.get("peer",0));var identity:=str(request.get("identity",""))
   var valid: bool=now<=float(request.get("until",0.)) and str(request.get("teacher",""))==str(activity.get("teacher","")) and str(game.school.identities.get(peer,""))==identity and int(activity.get("students",{}).get(identity,{}).get("peer",0))==peer and game.lecture_classes._inside(peer,room)
+  if valid and request_kind=="board" and activity.get("teaching",{}).get("curriculum_source",{}).get("predefined_curriculum",false) and not activity.get("private_event_bank",{}).get("ready",false):
+   service.prefetch_content(activity,now)
+   return true # The existing request deadline bounds this preparation wait.
   requests.erase(class_id)
   # Calling the selected student announces a requested board activity. Opening
   # it immediately preserves that selection instead of rejecting it during the
@@ -378,6 +382,18 @@ func start_minisegment_demo(room: String,activity: Dictionary,board: Dictionary,
  # This is one teaching method inside the current segment, not a boundary
  # event: the caller owns its coverage and interruption checkpoint.
  return service.start(room,now,[],"demonstration",{},false,str(board.get("title","")),true)
+
+func start_planned_minisegment(room: String,activity: Dictionary,board: Dictionary,action: Dictionary,now: float) -> bool:
+ if not enabled or not multiplayer.is_server() or not is_instance_valid(service):return false
+ var mode:=str(action.get("classroom_event_kind",""))
+ if mode not in ["practice","group","discussion","quiz"]:return false
+ if str(service.activity_in_room(room).get("id",""))!=str(activity.get("id","")):return false
+ var schedule: Dictionary=attempted.get_or_add(str(activity.id),{"count":0,"recent":[],"recent_modes":[]})
+ var counts: Dictionary=schedule.get_or_add("event_counts",{})
+ if mode=="quiz" and int(counts.get("quiz",0))>=1:return false
+ if not service.start(room,now,[],mode,{},false,str(board.get("title","")),true,action):return false
+ schedule.count=int(schedule.count)+1;counts[mode]=int(counts.get(mode,0))+1
+ return true
 
 func supported_minisegment_demo(activity: Dictionary,_board: Dictionary) -> bool:
  return enabled and is_instance_valid(service) and service.demonstration_supported(activity,true)

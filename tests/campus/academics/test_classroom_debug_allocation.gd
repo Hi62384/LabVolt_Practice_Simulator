@@ -13,7 +13,11 @@ func run() -> void:
 	for i in 100:entries.append({"id":i,"content":"Educational explanation with units, relationship and worked example. ".repeat(10),"trace":range(100)})
 	for tab in Inspector.TABS:snapshot[tab]={"entries":entries}
 	snapshot.Overview={"course":"ELM253","room":"fixture","teacher":"mr_bro"}
-	snapshot.Curriculum.stages=[{"title":"Electrical quantities"}]
+	var concepts: Array=[]
+	for i in 20:concepts.append({"id":"quantity_"+str(i),"description":"Required explanation, relationship, symbol definitions and units.","examples":entries})
+	var stages: Array=[]
+	for i in 12:stages.append({"title":"Electrical quantities "+str(i+1),"concepts":concepts})
+	snapshot.Curriculum.stages=stages
 	Log.snapshot("fixture",snapshot)
 	for i in 650:Log.record("fixture","character_ai_request",{"segment":0,"text":"Classroom narration and timing. ".repeat(12),"prior_turns":["Private conversation"],"paths":[range(500)]})
 	assert(Log.sessions.fixture.events.size()==Log.MAX_EVENTS)
@@ -48,6 +52,22 @@ func run() -> void:
 	assert(inspector.views.size()==1 and not inspector.views.has("History"))
 	inspector.set_raw_json(false)
 	assert(inspector.views.is_empty() and inspector.summaries.size()==1)
+	var tree: Tree=inspector.summaries.Curriculum
+	assert(_rows(tree.get_root())<300,"Collapsed authored curriculum descendants must be created on demand")
+	var stages_row: TreeItem
+	for row in tree.get_root().get_children():
+		if row.get_text(0)=="Stages":stages_row=row
+	assert(stages_row!=null and stages_row.get_child_count()==12)
+	var first_stage:=stages_row.get_first_child()
+	assert(first_stage.collapsed and first_stage.get_child_count()==1)
+	first_stage.collapsed=false
+	await process_frame
+	assert(first_stage.get_child_count()==2 and first_stage.get_metadata(0).loaded,"Expanding a row exposes the real authored fields")
+	inspector.rendered_signature="";inspector.refresh(false)
+	tree=inspector.summaries.Curriculum
+	for row in tree.get_root().get_children():
+		if row.get_text(0)=="Stages":stages_row=row
+	assert(not stages_row.get_first_child().collapsed and stages_row.get_first_child().get_child_count()==2,"Visible expansions survive a refreshed snapshot")
 	inspector._start_export("performance")
 	var deadline:=Time.get_ticks_msec()+10000
 	while inspector.export_thread!=null and Time.get_ticks_msec()<deadline:await process_frame
@@ -67,3 +87,9 @@ func run() -> void:
 	inspector.queue_free();await process_frame
 	print("CLASSROOM_DEBUG_ALLOCATION PASS")
 	quit(0)
+
+func _rows(row: TreeItem) -> int:
+	if row==null:return 0
+	var count:=1
+	for child in row.get_children():count+=_rows(child)
+	return count

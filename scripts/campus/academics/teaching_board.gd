@@ -10,6 +10,8 @@ const Netlist = preload("res://scripts/campus/courses/course_diagram.gd")
 const MotionCanvas=preload("res://scripts/procedural_animation/canvas.gd")
 const BoardInk=preload("res://scripts/campus/academics/board_ink.gd")
 const BoardState=preload("res://scripts/campus/academics/lesson_board_state.gd")
+const Layout=preload("res://scripts/campus/academics/board_layout.gd")
+const OccupiedBounds=preload("res://scripts/campus/computers/WhiteboardOccupiedBounds.cs")
 const W := 1600
 const H := 700
 const BOARD_SIZE := Vector2(5.55,2.43)
@@ -27,6 +29,18 @@ var projection_context: Array=[]
 var projection_kind:=""
 var animation_active:=false
 var focus_active:=false
+var page_margin: MarginContainer
+var measured_root: Control
+var measured_source: Dictionary={}
+var layout_diagnostic: Dictionary={}
+var measured_generation:=0
+var event_page:=0
+var event_paused:=false
+var event_page_deadline_ms:=0
+var event_page_remaining_ms:=10000
+var measured_subpage:=0
+var measured_subpages:=1
+var measured_visual_page:=false
 var column: VBoxContainer
 var signature := ""
 var active := false
@@ -48,7 +62,11 @@ var note_signature := ""
 var note_erasing := false
 var note_tween: Tween
 var board_objects: Dictionary={}
+var external_board_objects: Array[Dictionary]=[]
+var external_board_signature: Array=[]
+var occupied_bounds=OccupiedBounds.new()
 var document_note: Dictionary={}
+var document_finished:=false
 var document_target: Control
 var document_travel_point:=Vector2.INF
 var slide_key:=""
@@ -87,12 +105,18 @@ func _ready() -> void:
 	presentation_background.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	projector_root.add_child(presentation_background)
 	var margin := MarginContainer.new()
+	page_margin=margin
 	margin.position=Vector2(42,28)
 	margin.size=Vector2(W-84,H-56)
 	projector_root.add_child(margin)
 	column = VBoxContainer.new()
 	column.add_theme_constant_override("separation",14)
 	margin.add_child(column)
+	measured_root=Control.new()
+	measured_root.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	projector_root.add_child(measured_root)
+	measured_root.hide()
+	projector_root.clip_contents=true
 	written_note=Label.new()
 	written_note.position=Vector2(42,538)
 	written_note.size=Vector2(W-84,150)
@@ -168,9 +192,23 @@ func show_event_content(course: String,heading: String,stage: Dictionary,status:
 		event_mode=true
 		projection_context.clear()
 		_clear_projection()
-	var page:=stage.duplicate(true)
-	page._event_content=true
-	show_content(course,"lesson",heading,page,status)
+	if not active:return
+	var educational:=stage.duplicate()
+	educational.erase("paused")
+	var key:=JSON.stringify([heading,educational])
+	var paused: bool=stage.get("paused",false)
+	if key==signature:
+		if paused!=event_paused:
+			if paused and event_page_deadline_ms>0:event_page_remaining_ms=maxi(1,event_page_deadline_ms-Time.get_ticks_msec())
+			event_paused=paused;event_page_deadline_ms=0
+			_show_measured_event()
+		return
+	_clear_projection()
+	signature=key
+	projection_kind="event"
+	measured_source={"title":heading,"text":str(stage.get("text","")),"diagram":stage.get("diagram",{})}
+	event_page=0;event_paused=paused
+	_show_measured_event()
 
 func clear_event_content() -> void:
 	if not event_mode:return
@@ -204,6 +242,11 @@ func show_content(course: String, phase: String, heading: String, stage: Diction
 	if key==signature:return
 	_clear_projection()
 	signature=key
+	if not dedicated_display:
+		projection_kind="focus"
+		measured_source={"title":str(stage.get("title",heading)),"text":str(stage.get("focus_slide",stage.get("text",""))),"diagram":stage.get("diagram",{})}
+		_show_measured_event()
+		return
 	_label(_limited(course,36)+"  ·  "+_limited(heading,90),50 if event_mode else 52,column,Color("8dddeb"))
 	if event_mode:_label(_limited(status,180),36,column,Color("b9cbd5"))
 	if phase=="lesson":_lesson(stage)
@@ -218,23 +261,136 @@ func _set_projector(value: bool) -> void:
 	var changed:=projector_root.visible!=show_page
 	projector_root.visible=show_page
 	if changed and show_page:_layout_page()
-	presentation_background.color=Color("112431") if dedicated_display else Color("f5f6f1")
+	presentation_background.color=Color("112431") if dedicated_display else Color.TRANSPARENT
+	presentation_background.visible=dedicated_display
 	# The shared viewport must still update for ink when the page is hidden.
 	if active and changed:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 	elif not active:viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 
 func _layout_page() -> void:
-	var height:=float(H)
-	if not dedicated_display:
-		for item: Dictionary in document_note.get("objects",[]):
-			var center: Vector2=item.get("position",Vector2.ZERO)
-			var extent: Vector2=item.get("size",Vector2.ZERO)
-			height=minf(height,center.y-extent.y*.5-16.)
-	var factor:=clampf(height/float(H),.25,1.)
-	projector_root.scale=Vector2.ONE*factor
-	projector_root.position=Vector2(float(W)*(1.-factor)*.5,0.)
+	projector_root.scale=Vector2.ONE
+	if dedicated_display:
+		projector_root.position=Vector2.ZERO;projector_root.size=Vector2(W,H)
+		presentation_background.size=Vector2(W,H)
+		return
+	var occupied: Array=BoardState.settled_objects(document_note) if document_finished or BoardState.remaining(document_note,Time.get_unix_time_from_system())<=0. else document_note.get("objects",[]).duplicate()
+	occupied.append_array(external_board_objects)
+	# Old saved trace-only boards still reserve the exact visible ink bounds.
+	if document_note.is_empty() and not trace_points.is_empty() and (drawn_note.get_point_count()>0 or extra_lines.any(func(line):return line.get_point_count()>0)):
+		var paths: Array=[trace_points]
+		paths.append_array(extra_traces)
+		occupied.append({"id":"legacy","position":TRACE_ORIGIN,"paths":paths})
+	var region:=Layout.largest_free(occupied,Vector2(360,170))
+	layout_diagnostic={"region":region,"occupied_objects":occupied.size(),"scale":1.0,"reason":"" if region.has_area() else "No readable area remains; erase outdated notes before presenting more material."}
+	if not region.has_area():projector_root.hide();return
+	projector_root.position=region.position;projector_root.size=region.size
+	presentation_background.position=Vector2.ZERO;presentation_background.size=region.size
+	page_margin.position=Vector2(18,14);page_margin.size=region.size-Vector2(36,28)
+	measured_root.size=region.size
+
+## The teaching region follows the actual shoulder/tool reach and board mount.
+## Horizontal walking is allowed; authored limb lengths are never stretched.
+func reachable_ink_region(shoulder_world: Vector3,hand_reach: float) -> Rect2:
+	if not shoulder_world.is_finite() or not is_finite(hand_reach) or hand_reach<=.34:return Rect2()
+	var rise:=sqrt(maxf(0.,hand_reach*hand_reach-.34*.34))
+	var upper:=to_local(shoulder_world+Vector3.UP*rise)
+	var lower:=to_local(shoulder_world-Vector3.UP*rise)
+	var top:=(.5-upper.y/writing_size.y)*H
+	var bottom:=(.5-lower.y/writing_size.y)*H
+	return Rect2(20,minf(top,bottom),1560,absf(bottom-top)).intersection(Layout.CANVAS)
+
+func _clear_measured_nodes() -> void:
+	for child in measured_root.get_children():
+		measured_root.remove_child(child);child.queue_free()
+
+func _measured_text(title: String,text: String,page_index: int=0,notation: Variant={},visual: Dictionary={}) -> Dictionary:
+	_clear_measured_nodes()
+	page_margin.hide();measured_root.show()
+	_set_projector(true);_layout_page()
+	var region: Rect2=layout_diagnostic.get("region",Rect2())
+	if not region.has_area():return {}
+	var font: Font=ThemeDB.fallback_font
+	var body_size:=38
+	var line_height:=ceilf(font.get_height(body_size))+4.
+	var width:=region.size.x-36.
+	var heading_lines:=Layout.text_pages(title,font,42,width,2)
+	var heading_text:=heading_lines[0] if not heading_lines.is_empty() else ""
+	if heading_lines.size()>1:
+		# An unusually long title is still educational content. Keep it intact
+		# in the paginated body instead of silently discarding heading pages.
+		heading_text="Class notes"
+		text=title+"\n\n"+text
+	var heading:=_label(heading_text,42,measured_root)
+	heading.position=Vector2(18,12);heading.size=Vector2(width,84)
+	heading.autowrap_mode=TextServer.AUTOWRAP_OFF
+	var heading_height:=ceilf(font.get_height(42))*float(maxi(1,heading.text.count("\n")+1))+12.
+	var notation_height:=0.
+	slide_math=null
+	var expression: Variant=notation
+	if notation is String:
+		var parsed:=Math.parse(notation)
+		expression=parsed.get("ast",{}) if parsed.get("ok",false) else {}
+	if expression is Dictionary and not expression.is_empty():
+		slide_math=ExpressionView.new();slide_math.ink=Color("192b39");slide_math.background.bg_color=Color.TRANSPARENT
+		measured_root.add_child(slide_math);slide_math.set_expression(expression,32);slide_math.reset_size()
+		var actual: Vector2=slide_math.size
+		var fit:=minf(1.,minf(width/maxf(1.,actual.x),120./maxf(1.,actual.y)))
+		slide_math.scale=Vector2.ONE*fit
+		notation_height=actual.y*fit+12.
+		slide_math.position=Vector2(18,region.size.y-36.-notation_height)
+	var capacity:=floori((region.size.y-heading_height-64.-notation_height)/line_height)
+	if capacity<1:
+		layout_diagnostic.reason="Free region cannot fit a readable heading, content and equation."
+		projector_root.hide();return {}
+	var pages:=Layout.text_pages(text,font,body_size,width,capacity)
+	if pages.is_empty():pages.append("")
+	var visual_holder: Control
+	if not visual.is_empty():
+		visual_holder=VBoxContainer.new()
+		measured_root.add_child(visual_holder)
+		_visual(visual_holder,visual)
+		visual_holder.reset_size()
+		var visual_size: Vector2=visual_holder.get_combined_minimum_size().max(Vector2(700,430))
+		var visual_area:=Vector2(width,region.size.y-heading_height-64.)
+		var fit:=minf(1.,minf(visual_area.x/visual_size.x,visual_area.y/visual_size.y))
+		visual_holder.size=visual_size;visual_holder.scale=Vector2.ONE*fit
+		visual_holder.position=Vector2(18,18+heading_height)+(visual_area-visual_size*fit)*.5
+		pages.append("")
+		layout_diagnostic.diagram_scale=fit
+	var selected:=clampi(page_index,0,pages.size()-1)
+	if is_instance_valid(visual_holder):visual_holder.visible=selected==pages.size()-1
+	if is_instance_valid(visual_holder) and is_instance_valid(slide_math):slide_math.visible=selected!=pages.size()-1
+	var label:=_label(pages[selected],body_size,measured_root)
+	label.autowrap_mode=TextServer.AUTOWRAP_OFF
+	label.add_theme_constant_override("line_spacing",4)
+	label.position=Vector2(18,18+heading_height)
+	label.size=Vector2(width,float(capacity)*line_height)
+	var footer:=_label("%d / %d"%[selected+1,pages.size()] if pages.size()>1 else "",22,measured_root)
+	footer.position=Vector2(18,region.size.y-30.);footer.size=Vector2(width,28)
+	layout_diagnostic.merge({"pages":pages.size(),"page":selected,"body_font_size":body_size,"line_capacity":capacity,"text_height":float(label.text.count("\n")+1)*line_height},true)
+	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+	return {"pages":pages,"label":label,"page":selected}
+
+func _show_measured_event() -> void:
+	if event_page_deadline_ms>0 and not event_paused:event_page_remaining_ms=maxi(1,event_page_deadline_ms-Time.get_ticks_msec())
+	var result:=_measured_text(str(measured_source.get("title","")),str(measured_source.get("text","")),event_page,{},measured_source.get("diagram",{}))
+	if result.is_empty():return
+	measured_generation+=1
+	var generation:=measured_generation
+	if result.pages.size()>1 and not event_paused:
+		event_page_deadline_ms=Time.get_ticks_msec()+event_page_remaining_ms
+		get_tree().create_timer(float(event_page_remaining_ms)/1000.).timeout.connect(func():
+			if active and measured_generation==generation and projection_kind in ["event","focus"]:
+				event_page=(event_page+1)%result.pages.size()
+				event_page_remaining_ms=10000;event_page_deadline_ms=0
+				_show_measured_event())
 
 func _clear_projection() -> void:
+	measured_generation+=1
+	event_paused=false;event_page_deadline_ms=0;event_page_remaining_ms=10000
+	measured_source.clear()
+	if is_instance_valid(measured_root):_clear_measured_nodes();measured_root.hide()
+	if is_instance_valid(page_margin):page_margin.show()
 	_clear_slide_clock()
 	for child in column.get_children():
 		column.remove_child(child)
@@ -311,6 +467,24 @@ func mount_on_whiteboard(center: Vector3,normal: Vector3,size: Vector2) -> void:
 	var placement:=Transform3D(Basis.looking_at(-direction,Vector3.UP),center+direction*.006)
 	if global_transform!=placement:global_transform=placement
 
+## Student marks and activity notes stay on their authoritative paper. Their
+## actual physical bounds participate in the same layout without duplicating
+## geometry into the teaching document or exposing it to the AI.
+func reserve_external_ink(paper: Dictionary) -> void:
+	var physical_size: Vector2=paper.get("board_size",Vector2(5.4,1.62))
+	var stamp: Array=[paper.get("id",0),paper.get("revision",0),physical_size,writing_size]
+	if stamp==external_board_signature:return
+	if not external_board_signature.is_empty() and stamp[0]!=external_board_signature[0]:occupied_bounds=OccupiedBounds.new()
+	external_board_signature=stamp
+	var rects: Array=occupied_bounds.Reservations(paper.get("board_lines",[]),int(paper.get("revision",0)),physical_size,writing_size,not paper.get("board_notes",[]).is_empty())
+	external_board_objects.clear()
+	for rect: Rect2 in rects:
+		external_board_objects.append({"id":"external:"+str(external_board_objects.size()),"kind":"external_ink","position":rect.get_center(),"size":rect.size})
+	if projector_root.visible:
+		_layout_page()
+		if projection_kind in ["event","focus"] and not measured_source.is_empty():_show_measured_event()
+		elif projection_kind=="slide" and not slide_state.is_empty():show_presentation_slide(slide_state,true)
+
 func physical_trace_local_position(offset: Vector2) -> Vector3:
 	var uv:=(TRACE_ORIGIN+offset)/Vector2(W,H)-Vector2(.5,.5)
 	return Vector3(uv.x*writing_size.x,-uv.y*writing_size.y,0.)
@@ -333,8 +507,8 @@ func stroke_target() -> Vector3:
 	return to_global(physical_trace_local_position(drawn_note.get_point_position(drawn_note.get_point_count()-1)))
 
 func initial_stroke_target(note: Dictionary) -> Vector3:
-	var id:=str(note.get("active_id",""))
-	var erased:=bool(note.get("erasing",false)) or note.has("replaced_id")
+	var id:=str(note.get("initial_target_id",note.get("active_id","")))
+	var erased:=bool(note.get("erasing",false)) or note.has("replaced_id") or bool(note.get("initial_erasing",false))
 	if note.has("replaced_id"):id=str(note.replaced_id)
 	elif erased and not note.get("target_ids",[]).is_empty():id=str(note.target_ids[0])
 	for item in note.get("objects",[]):
@@ -356,12 +530,16 @@ func stroke_lifted() -> bool:
 
 func _show_document(note: Dictionary,remaining: float,paused: bool) -> void:
 	document_note=note.duplicate(true)
-	if projector_root.visible:_layout_page()
+	document_finished=false
+	if projector_root.visible:
+		_layout_page()
+		if projection_kind in ["event","focus"] and not measured_source.is_empty():_show_measured_event()
+		elif projection_kind=="slide" and not slide_state.is_empty():_static_slide(slide_state,BoardState.slide_progress(slide_state,Time.get_unix_time_from_system()))
 	written_note.text="";written_note.hide();equation_clip.hide();drawn_note.clear_points()
 	for line in extra_lines:line.clear_points()
 	var present:={}
 	for item in note.get("objects",[]):
-		if not item is Dictionary or present.size()>=BoardState.MAX_OBJECTS+1:continue
+		if not item is Dictionary or present.size()>=BoardState.MAX_OBJECTS*2:continue
 		var id:=str(item.get("id",""))
 		if id.is_empty():continue
 		present[id]=true
@@ -391,6 +569,8 @@ func _tick_document(_simulation_progress: float) -> void:
 	_set_document_progress(1.-BoardState.remaining(document_note,Time.get_unix_time_from_system())/duration)
 
 func _set_document_progress(value: float) -> void:
+	var newly_finished:=value>=1. and not document_finished
+	document_finished=value>=1.
 	var duration:=maxf(.01,float(document_note.get("duration",1.)))
 	var elapsed:=value*duration
 	document_travel_point=Vector2.INF
@@ -398,6 +578,7 @@ func _set_document_progress(value: float) -> void:
 		_set_document_phases(elapsed)
 		if active:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 		stroke_advanced.emit()
+		if newly_finished:_refresh_finished_layout()
 		return
 	var active_id:=str(document_note.get("active_id",""))
 	var targets: Array=document_note.get("target_ids",[])
@@ -422,11 +603,25 @@ func _set_document_progress(value: float) -> void:
 	note_erasing=bool(document_note.get("erasing",false)) or elapsed<erase_seconds
 	if active:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 	stroke_advanced.emit()
+	if newly_finished:_refresh_finished_layout()
+
+func _refresh_finished_layout() -> void:
+	# Erased/retired animation objects are no longer occupied ink. Refresh even
+	# a page hidden for lack of space, so a completed erasure releases it.
+	if not active:return
+	if projection_kind in ["event","focus"] and not measured_source.is_empty():_show_measured_event()
+	elif projection_kind=="slide" and not slide_state.is_empty():show_presentation_slide(slide_state,true)
+	elif projector_root.visible:_layout_page()
 
 func _set_document_phases(elapsed: float) -> void:
+	# Summing/subtracting phase durations can leave the final stroke a few
+	# float ulps short. The authoritative end boundary must settle exactly.
+	if elapsed+.00001>=float(document_note.get("duration",0.)):elapsed+=.001
 	var reveals:={}
 	var active_id:=str(document_note.get("active_id",""))
 	for id in board_objects:reveals[id]=0. if id==active_id else 1.
+	for phase: Dictionary in document_note.phases:
+		if phase.kind=="write":reveals[str(phase.id)]=0.
 	var current: Dictionary={}
 	var progress:=0.
 	for phase: Dictionary in document_note.phases:
@@ -611,6 +806,9 @@ func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
 	projector_viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func _static_slide(slide: Dictionary,progress: Dictionary) -> void:
+	if not dedicated_display:
+		_measured_slide(slide,progress)
+		return
 	for node in slide_nodes:
 		if is_instance_valid(node) and node.get_parent()==column:column.remove_child(node);node.queue_free()
 	slide_nodes.clear()
@@ -665,14 +863,55 @@ func _static_slide(slide: Dictionary,progress: Dictionary) -> void:
 		get_tree().create_timer(maxf(.01,float(progress.delay))).timeout.connect(func():
 			if active and slide_generation==generation and slide_key==key:show_presentation_slide(slide_state,true))
 
+func _measured_slide(slide: Dictionary,progress: Dictionary) -> void:
+	var pages: Array=slide.get("pages",[str(slide.get("text",""))])
+	if pages.is_empty():return
+	slide_page=clampi(int(progress.index),0,pages.size()-1)
+	var page_text:=str(pages[slide_page])
+	var result:=_measured_text(str(slide.get("title","Course material")),page_text,0,slide.get("math",{}),slide.get("diagram",{}))
+	if result.is_empty():return
+	var elapsed:=float(progress.get("elapsed",0.))
+	var seconds:=elapsed+float(progress.get("delay",0.))
+	var subpages: Array=result.pages
+	var fraction:=float(progress.reveal) if slide.get("progressive",false) else elapsed/maxf(.01,seconds)
+	var subpage:=clampi(floori(fraction*subpages.size()),0,subpages.size()-1)
+	measured_subpage=subpage;measured_subpages=subpages.size()
+	measured_visual_page=slide.has("diagram") and subpage==subpages.size()-1
+	if subpage>0:result=_measured_text(str(slide.get("title","Course material")),page_text,subpage,slide.get("math",{}),slide.get("diagram",{}))
+	slide_reveal_text=result.label
+	slide_nodes=[slide_reveal_text]
+	if slide.get("progressive",false):
+		slide_reveal_text.visible_characters=ceili(slide_reveal_text.text.length()*clampf(float(progress.reveal)*subpages.size()-subpage,0.,1.))
+	if is_instance_valid(slide_math):slide_math.visible=(not slide.has("diagram") or subpage<subpages.size()-1) and (not slide.get("progressive",false) or (slide_page==pages.size()-1 and float(progress.reveal)>=1.))
+	if slide.has("paused_at") or progress.complete:return
+	var generation:=slide_generation
+	var key:=slide_key
+	if slide.get("progressive",false) and float(progress.reveal)<1.:
+		slide_tween=create_tween()
+		slide_tween.tween_method(_tick_slide_reveal,0.,1.,maxf(.01,float(progress.delay)-1.8))
+		slide_tween.tween_callback(func():_tick_slide_reveal(1.))
+	var reveal_seconds:=maxf(.1,seconds-1.8) if slide.get("progressive",false) else seconds
+	var next_subpage:=reveal_seconds*float(subpage+1)/subpages.size()-elapsed
+	var delay:=minf(float(progress.delay),next_subpage)
+	if subpage<subpages.size()-1 or slide_page<pages.size()-1:
+		get_tree().create_timer(maxf(.01,delay)).timeout.connect(func():
+			if active and generation==slide_generation and slide_key==key:show_presentation_slide(slide_state,true))
+
 func _tick_slide_reveal(_ratio: float) -> void:
 	if not active or slide_state.is_empty():return
 	var progress:=BoardState.slide_progress(slide_state,Time.get_unix_time_from_system())
 	if int(progress.index)!=slide_page:
 		show_presentation_slide(slide_state,true)
 		return
-	if is_instance_valid(slide_reveal_text):slide_reveal_text.visible_characters=ceili(float(slide_reveal_text.text.length())*float(progress.reveal))
-	if is_instance_valid(slide_math):slide_math.visible=slide_page==slide_state.get("pages",[]).size()-1 and float(progress.reveal)>=1.
+	var reveal:=float(progress.reveal)
+	if not dedicated_display:
+		var subpage:=clampi(floori(reveal*measured_subpages),0,measured_subpages-1)
+		if subpage!=measured_subpage:
+			show_presentation_slide(slide_state,true)
+			return
+		reveal=clampf(reveal*measured_subpages-measured_subpage,0.,1.)
+	if is_instance_valid(slide_reveal_text):slide_reveal_text.visible_characters=ceili(float(slide_reveal_text.text.length())*reveal)
+	if is_instance_valid(slide_math):slide_math.visible=(dedicated_display or not measured_visual_page) and slide_page==slide_state.get("pages",[]).size()-1 and float(progress.reveal)>=1.
 	projector_viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func show_animation(key: String,state: Dictionary) -> void:

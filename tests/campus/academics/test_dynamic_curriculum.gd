@@ -1,9 +1,12 @@
 extends SceneTree
-## Local structured-provider fixtures, not a live model quality evaluation.
+## Permanent lecture data, actual local plan receipts, and retained lab contracts.
+## These are native fixtures, not a live model quality evaluation.
 const Provider=preload("res://scripts/campus_course_provider.gd")
 const Sources=preload("res://scripts/campus/academics/curriculum_sources.gd")
 const Validator=preload("res://scripts/campus/academics/curriculum_validator.gd")
 const Plan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+const Segments=preload("res://scripts/campus/academics/segment_minisegment_plan.gd")
+const Predefined=preload("res://scripts/campus/academics/predefined_curriculum.gd")
 const Profiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
 var failures: Array[String]=[]
 
@@ -64,11 +67,11 @@ func run() -> void:
 			check(JSON.stringify(source)==source_immutable,"Validation mutated trusted requirements")
 			var presentation:=lesson.duplicate(true)
 			presentation.curriculum_source=source;presentation.dynamic_curriculum=true
-			check(Plan.apply_curriculum(presentation,JSON.stringify(recipe)),"Valid provider fixture could not be integrated")
+			check(Plan.apply_predefined_curriculum(presentation),"Permanent curriculum could not be integrated")
 			check(Plan.coverage_driven({"kind":"lecture","ai_teaching":false},presentation),"Offline lecture still uses timed advancement")
 			test_coverage(presentation)
 			if code=="ELM253" and number==1:test_measurement_objectives(source,presentation)
-	if not first_source.is_empty():test_dependencies(first_source);test_cache(first_source);test_topic_coherence(first_source)
+	if not first_source.is_empty():test_dependencies(first_source);test_permanent_reload(first_source);test_topic_coherence(first_source)
 	check(source_variants==0,"Fallback curriculum ordering must be independent of class seed")
 	test_selection()
 	await test_extensions()
@@ -132,7 +135,7 @@ func test_offline_build(provider: RefCounted) -> void:
 		var built:=Plan.build(original,{},147,ordinary)
 		var state:={"kind":"lecture","ordinary_lecture":ordinary,"ai_teaching":false,"teaching_seconds":17.0}
 		check(Plan.coverage_driven(state,built),"Real offline build missed coverage mode: "+str(course.id))
-		check(built.get("curriculum_provenance","")=="trusted_local","Offline build claimed generated provenance")
+		check(built.get("curriculum_provenance","")=="predefined","Offline build did not load permanent curriculum")
 		check(float(built.get("duration_seconds",-1))==0.0 and float(built.get("duration",-1))==0.0,"Explicit legacy duration survived an ordinary lecture build")
 		check(not Plan.advance_coverage(state,built),"An offline lecture advanced without teaching its required facts")
 	# Separately configured native exam, extra and lab policies still use their
@@ -252,6 +255,10 @@ func test_coverage(presentation: Dictionary) -> void:
 	for index in presentation.stages.size():
 		state.lecture_segment=index
 		var stage: Dictionary=presentation.stages[index].duplicate(true);stage.index=index
+		var planned:=Segments.fallback(stage,person,state)
+		check(planned.get("ok",false),"Local segment plan failed: "+str(planned.get("errors",[])))
+		if not planned.get("ok",false):continue
+		Segments.install(state,stage,planned.plan)
 		var actions:=0
 		while int(state.get("lecture_completed_segment",-1))!=index and actions<stage.steps.size()*10:
 			var action:=Plan.next_action(stage,state,person,"neutral")
@@ -282,8 +289,7 @@ func test_coverage(presentation: Dictionary) -> void:
 	var incomplete:=Plan.completed_presentation(presentation,legacy)
 	check(not incomplete.coverage_complete and legacy_id not in incomplete.taught_fact_ids,"An explicitly incomplete legacy flag counted as taught")
 	var first: Dictionary=presentation.stages[0].duplicate(true);first.index=0
-	var action:=Plan.next_action(first,{"_lecture_rng_seed":42},person,"neutral")
-	action.type="explain"
+	var action:={"type":"explain","fact":first.steps[0],"expected_fact_id":first.required_fact_ids[0]}
 	var invalid:=Plan.grounded_delivery(first,action,"The new answer is 987654321 amperes.")
 	check(invalid.fallback and "987654321" not in invalid.text,"Unverified numerical content was credited")
 	var equation_board:={"text":"V = IR and I = V/R. V = 12 V and R = 1000 Ω.","formulas":"V = IR; I = V/R"}
@@ -303,17 +309,17 @@ func test_dependencies(source: Dictionary) -> void:
 	var off_topic:=recipe.duplicate(true);off_topic.segments[0].title="Bananas from Neptune"
 	check(not Validator.validate(JSON.stringify(off_topic),source).get("ok",false),"Unrelated generated topic accepted")
 
-func test_cache(source: Dictionary) -> void:
-	var cache=preload("res://scripts/campus/academics/curriculum_cache.gd")
-	var response:=JSON.stringify(Validator.local_recipe(source,1))
-	check(cache.remember(source,"fixture",response)==OK,"Validated curriculum cache could not persist to user data")
-	check(cache.lookup(source,"fixture",1).get("ok",false),"Persisted curriculum did not validate on reload")
+func test_permanent_reload(source: Dictionary) -> void:
+	var loaded:=Predefined.from_source(source)
+	check(loaded.get("ok",false) and loaded.get("provenance","")=="predefined","Permanent curriculum failed its source validation")
 	var changed:=source.duplicate(true);changed.source_version="changed"
-	check(cache.lookup(changed,"fixture",1).is_empty(),"Outdated curriculum was reused after a source change")
+	var newer:=Predefined.from_source(changed)
+	check(newer.get("ok",false) and newer.get("source_version","")=="changed","Permanent curriculum reused a stale cached source")
 
 func test_topic_coherence(original: Dictionary) -> void:
 	var source:=original.duplicate(true)
-	source.erase("objective_model") # Exercise legacy source coherence independently.
+	source.erase("objective_model") # Exercise legacy lab coherence independently.
+	source.erase("predefined_curriculum")
 	source.objectives=[source.objectives[0]]
 	var objective: String=source.objectives[0].id
 	var first:={"id":"fact:potential","text":"Voltage compares electrical potentials between two nodes.","kind":"concept","topic":"potential difference","concepts":["voltage"],"requires":[],"established":[],"objective_ids":[objective],"depth":["definition"],"resources":{}}

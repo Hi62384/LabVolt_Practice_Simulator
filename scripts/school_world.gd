@@ -84,7 +84,9 @@ func refresh() -> void:
 			if is_instance_valid(game.lecture_classes):
 				var sign: Dictionary=game.lecture_classes.signs.get(classroom_room,{})
 				var ink: Node3D=sign.get("board")
-				if is_instance_valid(ink):ink.mount_on_whiteboard(paper.position,paper.wall_normal,paper.get("board_size",Vector2(5.4,1.62)))
+				if is_instance_valid(ink):
+					ink.mount_on_whiteboard(paper.position,paper.wall_normal,paper.get("board_size",Vector2(5.4,1.62)))
+					ink.reserve_external_ink(paper)
 		if not visuals.has(id):_create(paper)
 		var visual: Dictionary=visuals[id]
 		if visual.revision!=paper.revision:
@@ -124,6 +126,7 @@ func refresh() -> void:
 	teaching_board.set_room_active(board_active)
 	if in_lecture and not formal_physical.is_empty():
 		teaching_board.mount_on_whiteboard(formal_physical.position,formal_physical.wall_normal,formal_physical.get("board_size",Vector2(5.4,1.62)))
+		teaching_board.reserve_external_ink(formal_physical)
 	elif in_lecture and school.activity.get("ordinary_lab",false) and is_instance_valid(game.lecture_classes):
 		var lab_display: Node3D=game.lecture_classes.signs.get(formal_room,{}).get("board")
 		if is_instance_valid(lab_display):teaching_board.global_transform=lab_display.global_transform

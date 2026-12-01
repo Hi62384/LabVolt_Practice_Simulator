@@ -3,7 +3,9 @@ extends SceneTree
 ## fact needs a completed production presentation; this test never sets coverage or
 ## finishes an event/assessment directly. Synthetic one-second audio verifies
 ## transport and playback lifecycle, not natural speech quality or live AI.
-const ROOM:="ety155_lecture"
+var ROOM:="ety155_lecture"
+var course:="ETY155"
+var selected_teacher:="mr_stone"
 var network_port:=26370
 var fixture_port:=28773
 const Plan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
@@ -51,6 +53,8 @@ func run() -> void:
 		push_error("Use -- host|guest formal|room");quit(2);return
 	host=args[0]=="host";room_start=args[1]=="room"
 	failure_injection=OS.get_environment("LABVOLT_FIXTURE_FAILURE_RETRIES")=="1"
+	if OS.get_environment("LABVOLT_LECTURE_COURSE")=="ELM253":course="ELM253";ROOM="elm253_lecture"
+	if not OS.get_environment("LABVOLT_LECTURE_TEACHER").is_empty():selected_teacher=OS.get_environment("LABVOLT_LECTURE_TEACHER")
 	var configured_port:=OS.get_environment("LABVOLT_LECTURE_NETWORK_PORT")
 	if configured_port.is_valid_int():network_port=clampi(configured_port.to_int(),1024,65535)
 	configured_port=OS.get_environment("LABVOLT_LECTURE_FIXTURE_PORT")
@@ -102,7 +106,7 @@ func run() -> void:
 		if not await until(func():return game.lecture_classes._inside(peer,ROOM),"guest reaches classroom"):return
 		class_started_ms=Time.get_ticks_msec()
 		if room_start:
-			game.lecture_classes._send("start",ROOM,{"kind":"lecture","course_id":"ETY155","week":1,"difficulty":0,"teacher_override":"mr_stone"})
+			game.lecture_classes._send("start",ROOM,{"kind":"lecture","course_id":course,"week":1,"difficulty":0,"teacher_override":selected_teacher})
 			if not game.lecture_classes.classes.has(ROOM):fail("Room desk did not start class");return
 			state=game.lecture_classes.classes[ROOM];class_id=str(state.id);teacher=str(state.teacher)
 			# A room may legitimately roll zero classmates. This scenario needs
@@ -111,7 +115,7 @@ func run() -> void:
 				var present: Array[Vector3]=[]
 				for student in game.session.roster:present.append(game.lecture_classes._position(int(student)))
 				game.lecture_classes.classroom_students.start(state,state.room,present,game.lecture_classes._now(),1)
-				state.classmate_assessment=game.school.course_bridge.generate("ETY155",1,"lecture",0,94178)
+				state.classmate_assessment=game.school.course_bridge.generate(course,1,"lecture",0,94178)
 			if not check(not state.get("classmates",{}).is_empty(),"Production allocator could not provide a required test classmate"):return
 			game.lecture_classes._send("sign",ROOM,{})
 			if not await until(func():return state.students.size()==2,"both humans sign classroom attendance"):return
@@ -119,7 +123,7 @@ func run() -> void:
 			# the same narration/coverage/event controller used in ordinary play.
 			state.deadline=game.lecture_classes._now()
 		else:
-			var started: Dictionary=game.school.start_activity({"mode":"Course","course_id":"ETY155","kind":"lecture","week":1,"difficulty":0,"lecture_room":ROOM,"ai_teaching":true})
+			var started: Dictionary=game.school.start_activity({"mode":"Course","course_id":course,"kind":"lecture","week":1,"difficulty":0,"lecture_room":ROOM,"ai_teaching":true})
 			if not started.get("ok",false):fail("Formal class could not start: "+str(started));return
 			state=game.school.activity;class_id=str(game.school.assessment_id);teacher=str(state.teacher)
 			move_to(desk)
@@ -129,15 +133,19 @@ func run() -> void:
 		if not await until(func():return phase()=="lesson" and not classmates().is_empty(),"teaching starts with NPC classmates"):return
 		metrics.class_preparation_seconds=float(Time.get_ticks_msec()-class_started_ms)/1000.
 		if not await take_seat(desk):return
-		var expected_provenance: Array=["trusted_local"] if failure_injection else ["generated","validated_cache"]
-		if not await until(func():return state.get("lecture_curriculum","") in expected_provenance,"validated trusted fallback after rejection" if failure_injection else "validated generated curriculum"):return
+		if not await until(func():return state.get("lecture_curriculum","")=="predefined","permanent weekly curriculum"):return
 		presentation=state.teaching if room_start else game.school.presentation
 		metrics.curriculum_provenance=str(presentation.get("curriculum_provenance",""))
-		if not check(metrics.curriculum_provenance in expected_provenance,"Accepted curriculum provenance does not match the exercised path"):return
+		if not check(int(state.get("lecture_metrics",{}).get("curriculum_requests",0))==0,"Permanent curriculum made a provider request"):return
+		if not await until(func():return state.get("lecture_segment_plans",{}).has("0"),"first complete minisegment plan"):return
+		var first_plan: Dictionary=state.lecture_segment_plans["0"]
+		if not check(state.lecture_segment_plans.size()==1,"Entire lecture was planned at startup"):return
 		if failure_injection:
-			var preparation: Dictionary=state.get("lecture_metrics",{})
-			if not check(int(preparation.get("curriculum_requests",0))==2 and int(preparation.get("curriculum_validation_failures",0))==2 and int(preparation.get("curriculum_local_recoveries",0))==1,"Curriculum did not recover through the bounded two-request trusted fallback"):return
+			if not check(first_plan.origin=="local_fallback" and int(state.get("lecture_metrics",{}).get("segment_plan_requests",0))==2,"Invalid segment plan did not use bounded repair then complete local fallback"):return
 			metrics.curriculum_recovery_verified=true
+		else:
+			if not check(first_plan.origin=="ai" and first_plan.validation.semantic=="reviewed","Complete plan did not pass production structured/semantic validation"):return
+		metrics.course=course
 		metrics.required_facts=presentation.curriculum_source.facts.size()
 		metrics.segments=presentation.stages.size();metrics.teacher=teacher;metrics.class_id=class_id
 		print("DYNAMIC_LECTURE_CURRICULUM ",JSON.stringify({"facts":metrics.required_facts,"segments":metrics.segments,"teacher":teacher}))
@@ -147,6 +155,15 @@ func run() -> void:
 		interruption_verified=true;metrics.interruptions_verified=true
 		print("DYNAMIC_LECTURE_INTERRUPTION_RESUMED")
 		if not await until(func():return phase()=="assignment","all facts taught and usable assessment distributed"):return
+		metrics.segment_plans=[]
+		for completed_plan: Dictionary in state.get("lecture_segment_plans",{}).values():
+			var summary:={"segment_id":completed_plan.segment_id,"origin":completed_plan.origin,"revision":completed_plan.revision,"validation":completed_plan.validation,"minisegments":[]}
+			for mini: Dictionary in completed_plan.minisegments:
+				var entry: Dictionary={}
+				for field in ["id","method","purpose","concept_ids","depends_on","narration","delivered_dialogue","actual_method","status","fallback_reason"]:
+					if mini.has(field):entry[field]=mini[field]
+				summary.minisegments.append(entry)
+			metrics.segment_plans.append(summary)
 		var complete:=Plan.completed_presentation(presentation,state)
 		if not check(complete.coverage_complete and complete.taught_fact_ids.size()==metrics.required_facts,"Assessment began before actual curriculum coverage"):return
 		var timer:=remaining_assessment()
@@ -186,7 +203,7 @@ func run() -> void:
 		if not check(metrics.events.size()>0,"No class event was exercised"):return
 		if not check(interruption_verified,"Interruption and resumption were not exercised"):return
 		if failure_injection:
-			if not check(metrics.get("curriculum_recovery_verified",false) and metrics.retry_count>=1 and int(metrics.get("assessment_failed_attempts",0))>=3 and int(metrics.get("assessment_validation_failures",0))>=3 and int(delivery.get("manual_preparation_retries",0))>=1,"Configured curriculum fallback and exhausted-assessment retry were not both exercised"):return
+			if not check(metrics.get("curriculum_recovery_verified",false) and metrics.retry_count>=1 and int(metrics.get("assessment_failed_attempts",0))>=3 and int(metrics.get("assessment_validation_failures",0))>=3 and int(delivery.get("manual_preparation_retries",0))>=1,"Configured segment-plan fallback and exhausted-assessment retry were not both exercised"):return
 		metrics.elapsed_seconds=float(Time.get_ticks_msec()-started_ms)/1000.
 		metrics.runtime=state.get("lecture_metrics",{}).duplicate(true)
 		metrics.completed=true;metrics.phase=phase();metrics.waiting_for=""
@@ -421,7 +438,7 @@ func verify_progression() -> bool:
 	if not check(enrolled_identities.size()==2,"Both enrolled identities were not retained for progression verification"):return false
 	for identity: String in enrolled_identities:
 		var records: Dictionary=game.school.archive.get(identity,{})
-		var summary:=Progression.summary(records,identity,"ETY155",game.school.course_bridge)
+		var summary:=Progression.summary(records,identity,course,game.school.course_bridge)
 		if not check(summary.current_attempt.get("completed_slots",{}).has("lecture:1"),"Official course slot was not recorded for a human participant"):return false
 	var persisted: Variant=JSON.parse_string(FileAccess.get_file_as_string("user://teacher_records.json"))
 	if not check(persisted is Dictionary and not persisted.is_empty(),"Official results were not persisted"):return false

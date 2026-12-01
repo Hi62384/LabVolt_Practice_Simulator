@@ -105,23 +105,22 @@ func _run() -> void:
 	check(pipeline.record(result) and brain.relationship(chad.id,"http-speaker")==once and brain.recall(chad.id,"http-speaker").size()==1,"replayed HTTP delivery does not repeat relationship consequences")
 	var log: Array=await _request_log()
 	var hostile_wires:=_wires(log,"HTTP_FIXTURE_SEMANTIC_INSULT")
-	check(hostile_wires.size()==2 and _wire(log,"HTTP_FIXTURE_SEMANTIC_INSULT",true).is_empty(),"a rejected coordinated draft receives one bounded repair and no separate semantic request")
-	if hostile_wires.size()==2:
-		var joint: Dictionary=hostile_wires[0];var repair: Dictionary=hostile_wires[1]
-		var before:=_input(joint);var after:=_input(repair)
-		check("ONE JSON object" in _instructions(joint) and not "ONE JSON object" in _instructions(repair),"only the first request jointly interprets and proposes dialogue")
-		check(float(after.context.emotional_state.emotions.irritation)>float(before.context.emotional_state.emotions.irritation),"repair HTTP context contains the already-updated affect")
-		check(after.context.interpretation.event=="insult" and after.context.decision.strategy==prepared.turn.strategy,"repair envelope contains the final resolved event and selected reaction")
-		check(after.context.emotional_state.emotion==prepared.turn.emotion and result.get("delivery",{}).get("emotion","")==prepared.turn.emotion,"spoken delivery reflects final validated host emotion")
-		check(before.player_dialogue==insult and after.player_dialogue==insult and not "TEST_INJECTION" in _instructions(joint) and not "TEST_INJECTION" in _instructions(repair),"untrusted dialogue stays separate from trusted instructions across draft and repair")
+	check(hostile_wires.size()==1 and _wire(log,"HTTP_FIXTURE_SEMANTIC_INSULT",true).is_empty(),"joint interpretation and valid speech use one request even when optional provider emotion conflicts")
+	if hostile_wires.size()==1:
+		var joint: Dictionary=hostile_wires[0]
+		var before:=_input(joint)
+		check("ONE JSON object" in _instructions(joint),"the single request jointly interprets and proposes dialogue")
+		check(result.get("delivery",{}).get("emotion","")==prepared.turn.emotion,"spoken delivery reflects final validated host emotion, not the provider's guessed emotion")
+		check(before.player_dialogue==insult and not "TEST_INJECTION" in _instructions(joint),"untrusted dialogue remains separate from trusted instructions")
 		check("Chad" in _instructions(joint) or "Chad" in str(before.context),"distinctive authoritative identity reaches the actual provider envelope")
-		check(int(joint.body.max_output_tokens)>=1400 and int(repair.body.max_output_tokens)>=1400,"both coordinated dialogue and repair retain the character output budget")
+		check(int(joint.body.max_output_tokens)>=1400,"coordinated dialogue retains the character output budget")
 		check(joint.body.input is Array and joint.body.input[0].role=="developer" and not joint.body.has("instructions"),"stable trusted instructions use a cacheable developer prefix")
-		check(joint.body.store==false and repair.body.store==false and repair.body.reasoning.effort=="low","HTTP character requests disable storage and preserve the configured thinking effort")
-		evidence.coordinated_budget=joint.body.max_output_tokens;evidence.repair_budget=repair.body.max_output_tokens
-	var repaired_trace: Dictionary=pipeline.diagnostics[-1]
-	check(int(repaired_trace.request_count)==4 and repaired_trace.usage=={"input":202,"output":74,"cached":128,"reasoning":16},"repaired turn counts actual draft/repair/moderation requests and sums only provider-reported tokens")
-	check(repaired_trace.duration_ms>=0 and repaired_trace.measurements.size()==4 and repaired_trace.measurements.all(func(row): return row.measurement.has("latency_ms")),"turn and request latency are recorded from actual HTTP timing")
+		check(joint.body.store==false and joint.body.reasoning.effort=="low","HTTP character requests disable storage and preserve configured thinking effort")
+		check(JSON.stringify(joint.body).length()<=Client.MAX_CHARACTER_REQUEST_CHARS,"actual serialized character envelope respects the aggregate budget")
+		evidence.coordinated_budget=joint.body.max_output_tokens
+	var delivered_trace: Dictionary=pipeline.diagnostics[-1]
+	check(int(delivered_trace.request_count)==1 and delivered_trace.usage=={"input":101,"output":37,"cached":64,"reasoning":8},"one delivered turn counts its actual request and exact provider-reported tokens")
+	check(delivered_trace.duration_ms>=0 and delivered_trace.measurements.size()==1 and delivered_trace.measurements.all(func(row): return row.measurement.has("latency_ms")),"turn and request latency are recorded from actual HTTP timing")
 
 	var ordinary:=await pipeline.prepare(client,Profiles.teacher("bill_nye"),"ordinary-speaker",activity,"HTTP_FIXTURE_ROUTINE Let's talk for a moment.")
 	var ordinary_reply:=await pipeline.generate(client,ordinary)
@@ -130,8 +129,8 @@ func _run() -> void:
 	var routine_wires:=_wires(log,"HTTP_FIXTURE_ROUTINE")
 	check(routine_wires.size()==1 and "ONE JSON object" in _instructions(routine_wires[0]),"ordinary interaction uses one text generation request including interpretation")
 	var routine_trace: Dictionary=pipeline.diagnostics[-1]
-	check(int(routine_trace.request_count)==3 and routine_trace.usage=={"input":101,"output":37,"cached":64,"reasoning":8},"ordinary turn preserves both moderation requests and records exact HTTP usage without estimates")
-	check(routine_trace.measurements.filter(func(row): return row.purpose in ["input_moderation","output_moderation"]).all(func(row): return row.measurement.usage.is_empty()),"missing moderation usage remains unknown rather than fabricated zero tokens")
+	check(int(routine_trace.request_count)==1 and routine_trace.usage=={"input":101,"output":37,"cached":64,"reasoning":8},"ordinary turn records exactly its single provider request and reported usage")
+	check(routine_trace.measurements.all(func(row):return row.purpose=="character_turn"),"ordinary turns have no fabricated moderation or speculative generation measurements")
 	evidence.routine_text_requests=routine_wires.size();evidence.routine_total_requests=routine_trace.request_count
 	evidence.fixture_reported_routine_tokens=routine_trace.usage;evidence.routine_http_turn_ms=routine_trace.duration_ms
 
@@ -149,7 +148,7 @@ func _run() -> void:
 		check(not "COPIED_PROBLEM_MARKER" in str(assessment_wires[1].body.input) and not "347*991" in str(assessment_wires[1].body.input) and _input(assessment_wires[1]).context.get("assessment_help_blocked",false),"actual speech-generation HTTP input contains only the bounded assessment intention")
 		check(not "PRIVATE_ANSWER_MARKER" in JSON.stringify(assessment_wires) and not "PRIVATE_TEACHING_MARKER" in JSON.stringify(assessment_wires) and not "PRIVATE_READING_MARKER" in JSON.stringify(assessment_wires) and not "PRIVATE_DISPLAY_MARKER" in JSON.stringify(assessment_wires),"neither assessment stage receives private host answers, released teaching content or instrument hints")
 		check(int(assessment_wires[0].body.max_output_tokens)>=900 and int(assessment_wires[1].body.max_output_tokens)>=1400,"assessment stages preserve their distinct semantic and dialogue budgets")
-	check(int(pipeline.diagnostics[-1].request_count)==4,"assessment telemetry includes both model stages and both safety checks")
+	check(int(pipeline.diagnostics[-1].request_count)==2 and pipeline.diagnostics[-1].usage=={"input":202,"output":74,"cached":128,"reasoning":16},"assessment telemetry counts both actual model stages and exact provider usage")
 	evidence.assessment_text_requests=assessment_wires.size()
 
 	var spacious:=_large_context(false)
@@ -202,9 +201,9 @@ func _run() -> void:
 	check(_wires(log,"HTTP_FIXTURE_BAD_DIALOGUE_JSON").size()==1,"invalid joint meaning is not used to launch another speculative generation")
 	var rejected_turn:=await pipeline.prepare(client,Profiles.teacher("bill_nye"),"rejected-speaker",activity,"HTTP_FIXTURE_BAD_DELIVERY Tell me more.")
 	var rejected:=await pipeline.generate(client,rejected_turn)
-	check(rejected.source=="technical_unavailable" and str(rejected.line).is_empty() and rejected.fallback_reason=="delivery_conflicts_with_host","persistently invalid delivery never reaches spoken output")
+	check(rejected.source=="ai" and not str(rejected.line).is_empty() and rejected.delivery.emotion==rejected_turn.turn.emotion and rejected.delivery.emotion!="invalid_fixture_emotion","invalid optional provider emotion cannot replace host emotion or discard otherwise valid speech")
 	log=await _request_log()
-	check(_wires(log,"HTTP_FIXTURE_BAD_DELIVERY").size()==2,"a valid interpretation with invalid delivery has one bounded dialogue repair")
+	check(_wires(log,"HTTP_FIXTURE_BAD_DELIVERY").size()==1,"host-owned emotion does not require a redundant dialogue repair")
 
 	var long_turn:=await pipeline.prepare(client,Profiles.teacher("bill_nye"),"long-speaker",activity,"HTTP_FIXTURE_LONG_SPEECH Please explain the idea.")
 	var long_reply:=await pipeline.generate(client,long_turn)

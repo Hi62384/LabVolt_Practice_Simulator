@@ -12,7 +12,7 @@ const MAX_CHARACTER_REQUEST_CHARS := MAX_CHARACTER_INPUT_CHARS + MAX_CHARACTER_I
 const CharacterContext=preload("res://scripts/campus/ai/classroom_ai_context.gd")
 const MAX_RESPONSE_BYTES := 262144
 const MAX_TEXT_RESPONSE_CHARS := 16000
-const LECTURE_RESPONSE_CHARS := {"curriculum":48000,"assessment":32000,"segment_plan":64000,"segment_review":16000}
+const LECTURE_RESPONSE_CHARS := {"assessment":32000,"segment_plan":64000,"segment_review":16000}
 const MAX_IMAGE_RESPONSE_BYTES := 8 * 1024 * 1024
 const TRANSCRIPTION_MODEL := "gpt-transcribe"
 const SPEECH_MODEL := "gpt-realtime-2.1-mini"
@@ -56,7 +56,6 @@ var _model_cache_key := ""
 var _model_cache: Array[String] = []
 var _test_base := ""
 var _dialogue_schema_unsupported: Dictionary={}
-var _curriculum_schema_unsupported: Dictionary={}
 var _verified_signature := ""
 var verification_error := ""
 var _lane_active: Dictionary={}
@@ -263,13 +262,13 @@ func respond_class_plan(prompt: String,timeout: float) -> Dictionary:
 		return {"ok":false,"error":"Class plan context is too large."}
 	return await _request_text(prompt,model,clampi(max_output_tokens,800,1600),reasoning_effort,true,{},timeout)
 
-func respond_lecture_content(prompt: String,timeout: float=45.0,output_limit: int=7000,purpose: String="curriculum",guard: Callable=Callable()) -> Dictionary:
-	# Complete curriculum/assessment JSON needs a different budget from a
+func respond_lecture_content(prompt: String,timeout: float=45.0,output_limit: int=7000,purpose: String="segment_plan",guard: Callable=Callable()) -> Dictionary:
+	# Complete segment/assessment JSON needs a different budget from a
 	# one-line plan. This is teaching work, below active student conversations
 	# and above optional population generation in the shared request queue.
 	if prompt.strip_edges().is_empty() or prompt.length()>64000:
 		return {"ok":false,"error":"Lecture content exceeds the bounded context limit."}
-	if purpose not in ["segment_plan","segment_review","curriculum","assessment","assessment_review","assessment_grade","teaching_content","practice_questions","teaching_prefetch","teaching_review","prefetch_review","event_questions","event_review"]:
+	if purpose not in ["segment_plan","segment_review","assessment","assessment_review","assessment_grade","teaching_content","practice_questions","teaching_prefetch","teaching_review","prefetch_review","event_questions","event_review"]:
 		return {"ok":false,"error":"Unsupported lecture request purpose."}
 	if purpose in ["segment_plan","segment_review"] and prompt.length()>23000:
 		return {"ok":false,"error":"Segment planning exceeds its reserved context budget."}
@@ -571,17 +570,6 @@ func generate_image(prompt: String, draft: Dictionary={}) -> Dictionary:
 	var payload:={"model":choice,"prompt":prompt,"size":str(options.get("size","1024x1024")),"output_format":"png","quality":str(options.get("quality","low")),"n":1}
 	return await _call(HTTPClient.METHOD_POST,"/images/generations",payload,draft.is_empty(),draft)
 
-static func curriculum_format() -> Dictionary:
-	return {"type":"json_schema","name":"shared_course_outline_v2","strict":true,"schema":{
-		"type":"object","properties":{
-			"version":{"type":"integer","enum":[5]},
-			"source_version":{"type":"string"},
-			"segments":{"type":"array","items":{"type":"object","properties":{
-				"title":{"type":"string"},"learning_objective":{"type":"string"},
-				"fact_ids":{"type":"array","items":{"type":"string"}}
-			},"required":["title","learning_objective","fact_ids"],"additionalProperties":false}}
-		},"required":["version","source_version","segments"],"additionalProperties":false}}
-
 static func dialogue_format() -> Dictionary:
 	# Non-strict schema mode deliberately preserves optional evolving biography,
 	# interpretation and visual metadata. Local validation remains authoritative.
@@ -627,9 +615,8 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 		payload.stream=true
 		if not effort.is_empty():payload.reasoning={"effort":effort}
 		if mode=="pro":payload.get_or_add("reasoning",{}).mode="pro"
-	var curriculum_schema: bool=path=="/responses" and mode=="standard" and draft.get("request_purpose","")=="curriculum" and Models.supports_dialogue_schema(choice) and not _curriculum_schema_unsupported.has(choice)
-	var schema_enabled: bool=curriculum_schema or (path=="/responses" and mode=="standard" and bool(draft.get("_dialogue_schema",false)) and Models.supports_dialogue_schema(choice) and not _dialogue_schema_unsupported.has(choice))
-	if schema_enabled:payload.text={"format":curriculum_format() if curriculum_schema else dialogue_format()}
+	var schema_enabled: bool=path=="/responses" and mode=="standard" and bool(draft.get("_dialogue_schema",false)) and Models.supports_dialogue_schema(choice) and not _dialogue_schema_unsupported.has(choice)
+	if schema_enabled:payload.text={"format":dialogue_format()}
 	# Check the actual serialized wire envelope, including instruction escaping
 	# and the response schema. Context and instruction limits are not additive
 	# permission to send an unmeasured oversized provider request.
@@ -662,8 +649,7 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 	# Only a specific pre-generation format rejection permits a compatibility
 	# retry. Never retry a billed completion, network failure, refusal or cancel.
 	if schema_enabled and response.get("code","")=="dialogue_schema_rejected" and epoch==_connection_epoch and not _guard_cancelled(_request_guard(draft)):
-		if curriculum_schema:_curriculum_schema_unsupported[choice]=true
-		else:_dialogue_schema_unsupported[choice]=true
+		_dialogue_schema_unsupported[choice]=true
 		payload.erase("text")
 		var fallback: Dictionary=draft.duplicate()
 		fallback.request_id=str(response.get("request_id",""))+"-plain"
@@ -673,6 +659,11 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 		response.schema_fallback=true
 		response.prior_measurements=[first.measurement] if first.get("measurement") is Dictionary else []
 		response.prior_attempts=1
+		if wire_budget>0:
+			response.request_chars=JSON.stringify(payload).length();response.request_budget_chars=wire_budget
+			if not wire_reduction.is_empty() and wire_reduction.get("ok",false):
+				response.context_chars=wire_reduction.context_chars
+				response.reduced_fields=wire_reduction.reduced_fields
 	return response
 
 func moderate(input: String) -> Dictionary:

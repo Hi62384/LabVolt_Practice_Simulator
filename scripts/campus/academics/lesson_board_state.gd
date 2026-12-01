@@ -5,6 +5,7 @@ const MAX_TITLE:=54
 const MAX_FORMULA:=100
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const Commands=preload("res://scripts/campus/academics/board_commands.gd")
+const Layout=preload("res://scripts/campus/academics/board_layout.gd")
 const MAX_OBJECTS:=Commands.LIMIT
 const SLOTS:=[Vector2(420,600),Vector2(1180,600),Vector2(420,425),Vector2(1180,425)]
 const OBJECT_SIZE:=Vector2(700,150)
@@ -48,13 +49,22 @@ static func remaining(note: Dictionary,local_now: float) -> float:
 static func prepare_note(previous: Dictionary,key: String,segment: int,action: Dictionary,now: float) -> Dictionary:
 	if key.is_empty() or not is_finite(now):return {}
 	var objects:=settled_objects(previous)
+	var external: Array=action.get("external_board_objects",[])
+	var obstacles: Array[Dictionary]=objects.duplicate()
+	for item: Dictionary in external:obstacles.append(item)
 	if action.has("board_command"):
-		var compiled:=Commands.compile(objects,action.board_command,segment)
+		var compiled:=Commands.compile(objects,action.board_command,segment,action.get("board_region",Layout.CANVAS),external)
 		if compiled.is_empty():return {}
+		if compiled.has("items") and compiled.get("physical_move",false):
+			return _physical_edit(objects,compiled.items,key,segment,now)
 		if compiled.has("items"):
 			return {"id":key,"segment":segment,"objects":compiled.items,"target_ids":[],"active_id":"","erasing":false,"duration":.01,"finish_at":now+.01,"focus":compiled.focus,"object_version":1,"metadata_only":true,"text":"","trace":PackedVector2Array(),"extra_traces":[]}
 		if compiled.has("item"):
 			var item: Dictionary=compiled.item
+			if not compiled.get("instant",false) and objects.any(func(old):return old.id==item.id):
+				var edited: Array[Dictionary]=[]
+				for old in objects:edited.append(item if old.id==item.id else old)
+				return _physical_edit(objects,edited,key,segment,now)
 			var retained: Array[Dictionary]=[]
 			for old in objects:
 				if old.id!=item.id:retained.append(old)
@@ -82,16 +92,17 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 			if not occupied.has(candidate):slot=candidate;break
 		var position: Vector2=SLOTS[maxi(slot,0)]
 		var size:=OBJECT_SIZE
-		if action.get("objective_curriculum",false):
+		if action.has("board_region") or action.get("objective_curriculum",false):
 			var bounds:=_ink_rect(content.paths)
+			var area: Rect2=action.get("board_region",Layout.CANVAS)
 			if not bounds.has_area():return {}
 			size=bounds.size
-			position=_place_ink(bounds,objects)
+			position=_place_ink(bounds,obstacles,"",area)
 			if not position.is_finite() or objects.size()>=MAX_OBJECTS:
 				var protected: Array=action.get("preserve_object_ids",[])
 				for old in objects:
 					if int(old.get("segment",segment))>=segment or old.id in protected:continue
-					var replacement:=_place_ink(bounds,objects,str(old.id))
+					var replacement:=_place_ink(bounds,obstacles,str(old.id),area)
 					if not replacement.is_finite():continue
 					position=replacement
 					note.replaced_id=old.id
@@ -189,7 +200,7 @@ static func settled_objects(note: Dictionary) -> Array[Dictionary]:
 	var replaced:=str(note.get("replaced_id",""))
 	for source in note.get("objects",[]):
 		if not source is Dictionary or str(source.get("id","")).is_empty():continue
-		if source.id==replaced or (note.get("erasing",false) and source.id in targets):continue
+		if source.id==replaced or source.id in note.get("retired_ids",[]) or (note.get("erasing",false) and source.id in targets):continue
 		result.append(source.duplicate(true))
 	return result
 
@@ -252,26 +263,45 @@ static func concise_note(action: Dictionary,value: String) -> String:
 
 ## Pack measured stroke extents into the reachable area; retain existing ink.
 static func _ink_rect(paths: Array) -> Rect2:
-	var bounds:=Rect2()
-	var found:=false
-	for path: PackedVector2Array in paths:
-		for point in path:
-			if not found:bounds=Rect2(point,Vector2.ZERO);found=true
-			else:bounds=bounds.expand(point)
-	return bounds.grow(12.) if found else Rect2()
+	return Layout.ink_bounds(paths)
 
-static func _place_ink(bounds: Rect2,objects: Array[Dictionary],ignored: String="") -> Vector2:
-	var area:=Rect2(50,470,1500,202)
-	if bounds.size.x>area.size.x or bounds.size.y>area.size.y:return Vector2.INF
-	for y in range(int(area.position.y),int(area.end.y-bounds.size.y)+1,14):
-		for x in range(int(area.position.x),int(area.end.x-bounds.size.x)+1,20):
-			var rect:=Rect2(Vector2(x,y),bounds.size)
-			var free:=true
-			for old in objects:
-				if str(old.id)==ignored:continue
-				if rect.intersects(Rect2(old.position-old.size*.5,old.size)):free=false;break
-			if free:return rect.get_center()
-	return Vector2.INF
+static func _place_ink(bounds: Rect2,objects: Array[Dictionary],ignored: String="",area: Rect2=Layout.CANVAS) -> Vector2:
+	return Layout.place(bounds.size,objects,area,[ignored] if not ignored.is_empty() else [])
+
+## A move/replace physically erases the old strokes before writing their new
+## position/content. Retired IDs exist only for the animated transition.
+static func _physical_edit(previous: Array[Dictionary],updated: Array,key: String,segment: int,now: float) -> Dictionary:
+	var objects: Array[Dictionary]=[]
+	var retired: Array[String]=[]
+	var phases: Array[Dictionary]=[]
+	var changes: Array[Dictionary]=[]
+	for item: Dictionary in updated:
+		var old: Dictionary={}
+		for source in previous:
+			if source.id==item.id:old=source;break
+		objects.append(item)
+		if old.is_empty() or (old.position==item.position and old.get("paths",[])==item.get("paths",[])):continue
+		var ghost:=old.duplicate(true)
+		ghost.id="retired:"+key+":"+str(item.id)
+		objects.append(ghost);retired.append(ghost.id)
+		changes.append({"old":ghost,"new":item})
+	if changes.is_empty():return {}
+	var prior: Dictionary={}
+	for change in changes:
+		var old: Dictionary=change.old
+		var item: Dictionary=change.new
+		if not prior.is_empty():
+			var travel:=_travel_phase(prior,old,1.,"erase_board")
+			travel.from_ratio=1.
+			phases.append(travel)
+		phases.append({"kind":"erase","id":old.id,"seconds":_stroke_seconds(old)})
+		phases.append(_travel_phase(old,item,0.,"write_board"))
+		phases.append({"kind":"write","id":item.id,"seconds":_stroke_seconds(item)})
+		prior=item
+	var note:={"id":key,"segment":segment,"objects":objects,"object_version":1,"target_ids":[],"active_id":prior.id,"initial_target_id":changes[0].old.id,"initial_erasing":true,"retired_ids":retired,"erasing":false,"focus":changes[0].old.position,"text":prior.get("text","")}
+	_set_phases(note,phases)
+	note.finish_at=now+float(note.duration)
+	return note
 
 static func slide_for(stage: Dictionary,action: Dictionary,now: float=-1.) -> Dictionary:
 	var fact: Variant=action.get("fact","")

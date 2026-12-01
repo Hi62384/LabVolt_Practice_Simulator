@@ -50,6 +50,14 @@ func run() -> void:
 	assert(not rejected.ok and client.sent.size()==1 and "Required" in rejected.error)
 	var oversized_instruction: Dictionary=await client.respond_character("x".repeat(Client.MAX_CHARACTER_INSTRUCTION_CHARS+1),context,question)
 	assert(not oversized_instruction.ok and client.sent.size()==1)
+	# Escaping expands the wire body. Reducing optional retrieval must be based
+	# on that final envelope, not just the decoded input strings.
+	var escaped: Dictionary=await client.respond_character("\"".repeat(14000),context,question)
+	assert(escaped.ok and client.sent.size()==2)
+	assert(escaped.request_chars==JSON.stringify(client.sent[-1]).length() and escaped.request_chars<=Client.MAX_CHARACTER_REQUEST_CHARS)
+	assert(escaped.context_chars<response.context_chars)
+	var too_large: Dictionary=await client.respond_lecture_content("\"".repeat(22000),10.,7000,"segment_plan")
+	assert(not too_large.ok and too_large.request_chars>24000 and client.sent.size()==2,"Structured planning also measures actual wire escaping before sending")
 	print("SEMANTIC_CONTEXT_BUDGET_DATA "+JSON.stringify({"before_chars":reduced.before_chars,"after_chars":reduced.context_chars,"wire_chars":response.request_chars,"build_ms":reduced.build_ms,"removed_categories":reduced.reduced_fields,"source":"synthetic mature memory and 24-object board; not live provider usage"}))
 	client.queue_free();await process_frame
 	print("SEMANTIC_CONTEXT_BUDGET PASS")

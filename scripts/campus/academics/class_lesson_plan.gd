@@ -2,13 +2,13 @@ extends RefCounted
 ## Shared host curriculum and one-action-at-a-time teaching director.
 const CurriculumSources=preload("res://scripts/campus/academics/curriculum_sources.gd")
 const CurriculumValidator=preload("res://scripts/campus/academics/curriculum_validator.gd")
-const CurriculumCache=preload("res://scripts/campus/academics/curriculum_cache.gd")
+const PredefinedCurriculum=preload("res://scripts/campus/academics/predefined_curriculum.gd")
+const SegmentPlan=preload("res://scripts/campus/academics/segment_minisegment_plan.gd")
 const TeachingProfiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
 const Characters=preload("res://scripts/campus/academics/class_character_profile.gd")
 const BoardPrimitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const BoardState=preload("res://scripts/campus/academics/lesson_board_state.gd")
 const TeachingActions=preload("res://scripts/campus/academics/teaching_actions.gd")
-const CURRICULUM_OUTPUT_TOKENS:=10000
 const MIN_SEGMENT:=22.0
 const MAX_SEGMENT:=90.0
 const TEACHER_ACTIVITIES:={
@@ -139,32 +139,9 @@ static func prepare_curriculum(presentation: Dictionary, activity: Dictionary={}
 	presentation.dynamic_curriculum=true
 	return source
 
-static func curriculum_teacher_context(teacher: String, character: Dictionary={}) -> Dictionary:
-	var person: Dictionary=character if not character.is_empty() else Characters.teacher(teacher)
-	# Use the full persistent character when deriving a future teacher's profile.
-	# Action/event weights stay local; curriculum generation only needs the lens.
-	var profile:=TeachingProfiles.for_character(person)
-	return {"id":teacher,"name":person.get("name",""),"interest":person.get("interest",""),
-		"traits":person.get("traits",{}).duplicate(true),"style":person.get("style",""),
-		"worldview":person.get("worldview",""),"profile":{"version":profile.version,
-			"lens":profile.lens,"custom_segment":profile.custom_segment}}.duplicate(true)
-
-static func curriculum_prompt(activity: Dictionary, presentation: Dictionary, _preferences: Dictionary={}, _character: Dictionary={}) -> String:
-	return CurriculumValidator.prompt(prepare_curriculum(presentation,activity))
-
-static func validate_curriculum(presentation: Dictionary, response: String) -> Dictionary:
-	return CurriculumValidator.normalize(response,prepare_curriculum(presentation))
-
-static func apply_curriculum(presentation: Dictionary, response: String, _teacher: String="") -> bool:
-	var accepted:=validate_curriculum(presentation,response)
-	if not accepted.get("ok",false):
-		presentation.curriculum_error=accepted.get("reason","Invalid curriculum")
-		return false
-	_apply_accepted(presentation,accepted,"generated")
-	return true
-
 static func apply_local_curriculum(presentation: Dictionary, _variation: int=0) -> bool:
 	var source:=prepare_curriculum(presentation)
+	if source.get("predefined_curriculum",false):return apply_predefined_curriculum(presentation)
 	var recipe:=CurriculumValidator.local_recipe(source,0)
 	var accepted:=CurriculumValidator.normalize(JSON.stringify(recipe),source)
 	if not accepted.get("ok",false):
@@ -173,14 +150,15 @@ static func apply_local_curriculum(presentation: Dictionary, _variation: int=0) 
 	_apply_accepted(presentation,accepted,"trusted_local")
 	return true
 
-static func apply_cached_curriculum(presentation: Dictionary, _teacher: String="", _variation: int=0, _character: Dictionary={}, allow_local: bool=true) -> bool:
-	var accepted:=CurriculumCache.lookup(prepare_curriculum(presentation),"",0,{},allow_local)
-	if accepted.is_empty():return false
-	_apply_accepted(presentation,accepted,str(accepted.provenance))
+static func apply_predefined_curriculum(presentation: Dictionary,activity: Dictionary={}) -> bool:
+	var source:=prepare_curriculum(presentation,activity)
+	var accepted:=PredefinedCurriculum.from_source(source)
+	if not accepted.get("ok",false):
+		presentation.curriculum_error=accepted.get("reason",accepted.get("error","Invalid permanent curriculum"))
+		return false
+	_apply_accepted(presentation,accepted,"predefined")
+	presentation.predefined_curriculum=true
 	return true
-
-static func cache_curriculum(presentation: Dictionary, _teacher: String, response: String, _character: Dictionary={}, origin: String="generated") -> Error:
-	return CurriculumCache.remember(prepare_curriculum(presentation),"",response,{},origin)
 
 static func _apply_accepted(presentation: Dictionary, accepted: Dictionary, provenance: String) -> void:
 	presentation.stages=accepted.stages
@@ -269,6 +247,18 @@ static func current_stage(activity: Dictionary, presentation: Dictionary) -> Dic
 ## At most one review of an already-delivered objective is scheduled per check.
 static func record_understanding(state: Dictionary,prompt: Dictionary,signals: Array) -> void:
 	if int(prompt.get("segment",-1))!=int(state.get("lecture_segment",0)):return
+	if prompt.get("segment_plan",false):
+		var plan: Dictionary=state.get("lecture_segment_plans",{}).get(str(prompt.segment),{})
+		if plan.is_empty():return
+		var concepts: Array=prompt.get("concept_ids",[])
+		for id in concepts:
+			var progress: Dictionary=state.get_or_add("lecture_concept_progress",{}).get_or_add(str(id),{})
+			progress.understanding="clarification_requested" if signals.has("clarify") else "self_reported_ready"
+		# The live host owns the stage and inserts the bounded review there.
+		if signals.has("clarify"):
+			state.lecture_requested_clarification=concepts.duplicate()
+			state.erase("lecture_completed_segment");plan.completed=false
+		return
 	var objective_ids: Array=prompt.get("objective_ids",[])
 	if objective_ids.is_empty():return
 	var ledger: Dictionary=state.get_or_add("lecture_objective_understanding",{})
@@ -292,6 +282,11 @@ static func advance_coverage(activity: Dictionary, presentation: Dictionary) -> 
 		var stages: Array=presentation.get("stages",[])
 		if index<0 or index>=stages.size():return false
 		var stage: Dictionary=stages[index]
+		if SegmentPlan.enabled(stage):
+			var plan: Dictionary=activity.get("lecture_segment_plans",{}).get(str(index),{})
+			if not plan.get("completed",false) or int(plan.get("cursor",0))!=plan.get("minisegments",[]).size():
+				activity.erase("lecture_completed_segment")
+				return false
 		var taught: Dictionary=activity.get("lecture_taught_facts",{})
 		if not stage.get("supplementary",false) and not stage.get("required_fact_ids",[]).all(func(id):return taught.has(str(id)) and (taught[str(id)] is Dictionary or taught[str(id)]==true) and (not stage.get("objective_curriculum",false) or not (taught[str(id)] is Dictionary and taught[str(id)].get("delivery_mode","")=="independent_material"))):
 			activity.erase("lecture_completed_segment")
@@ -301,6 +296,14 @@ static func advance_coverage(activity: Dictionary, presentation: Dictionary) -> 
 	return false
 
 static func next_action(board: Dictionary, state: Dictionary, character: Dictionary, mood: String) -> Dictionary:
+	if SegmentPlan.enabled(board):
+		# Runtime enters through the asynchronous segment readiness gate. Direct
+		# offline callers receive a complete validated local plan before step one.
+		if SegmentPlan.current(state,board).is_empty():
+			var local:=SegmentPlan.fallback(board,character,state)
+			if not local.get("ok",false):return {}
+			SegmentPlan.install(state,board,local.plan)
+		return SegmentPlan.next_action(board,state,character)
 	var segment:=int(board.get("index",0))
 	var covered:=int(state.get("lecture_covered_facts",0)) if int(state.get("lecture_action_segment",-1))==segment else 0
 	var facts: Array=board.get("steps",[])
@@ -549,6 +552,12 @@ static func grounded_delivery(board: Dictionary, action: Dictionary, line: Strin
 	var fact: Variant=action.get("fact","")
 	var trusted:=str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
 	var result:={"text":line.strip_edges(),"fact_ids":[],"validated":false,"fallback":false}
+	if action.get("segment_plan",false) and action.get("plan_validated",false) and not line.is_empty() and line==str(action.get("planned_narration","")):
+		# The entire plan was checked before its first action; reuse that exact
+		# narration rather than issuing another generation/review per concept.
+		result.validated=true
+		result.fact_ids=action.get("expected_fact_ids",[]).duplicate()
+		return result
 	var executor:=str(action.get("executor",TeachingActions.executor(str(action.get("type","")))))
 	if executor in ["check","directed_question","prediction","erase_board"]:
 		var related: bool=executor=="erase_board" or CurriculumSources.keywords(trusted).any(func(word):return word in result.text.to_lower())
@@ -758,6 +767,9 @@ static func complete_action(state: Dictionary, segment: int, action: Dictionary)
 	var recent: Array=state.get_or_add("lecture_recent_actions",[])
 	recent.append(action.type)
 	while recent.size()>3:recent.pop_front()
+	if action.get("segment_plan",false):
+		SegmentPlan.finish(state,segment,action,true)
+		return
 	if action.has("objective_followup"):
 		if not action.get("delivery_validated",false):return
 		var ledger: Dictionary=state.get_or_add("lecture_objective_understanding",{})
@@ -806,10 +818,14 @@ static func finish_delivery(state: Dictionary, serial: int, cancelled: bool) -> 
 	state.erase("lecture_delivery_pending")
 	if cancelled:
 		state.lecture_last_failed_delivery={"segment":pending.get("segment",-1),"serial":serial,"reason":"cancelled"}
+		if pending.get("action",{}).get("segment_plan",false):SegmentPlan.finish(state,int(pending.get("segment",-1)),pending.action,false)
 		return false
 	var action: Variant=pending.get("action")
 	if not action is Dictionary or action.is_empty():return false
 	complete_action(state,int(pending.get("segment",-1)),action)
+	if action.get("segment_plan",false):
+		var plan: Dictionary=state.get("lecture_segment_plans",{}).get(str(pending.get("segment",-1)),{})
+		return plan.get("minisegments",[]).any(func(item):return item.id==action.get("minisegment_id","") and item.status=="completed")
 	return true
 
 static func step(board: Dictionary,elapsed: float,duration: float) -> Dictionary:

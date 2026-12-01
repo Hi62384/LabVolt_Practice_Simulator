@@ -56,6 +56,7 @@ static func semantic(value: Variant,depth: int=0) -> Variant:
 			if selected!=null:result.append(selected)
 		return result
 	if value is Vector2:return [snappedf(value.x,.1),snappedf(value.y,.1)]
+	if value is Vector3:return [snappedf(value.x,.1),snappedf(value.y,.1),snappedf(value.z,.1)]
 	if value is Rect2:return {"position":semantic(value.position),"size":semantic(value.size)}
 	if value is Color:return value.to_html()
 	if value is String or value is StringName:return str(value)
