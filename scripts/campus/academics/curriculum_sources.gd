@@ -1,7 +1,7 @@
 extends RefCounted
 ## Permanent educational requirements. Generated curricula may arrange these
 ## facts, but cannot replace, weaken or invent the authority behind them.
-const VERSION := 8
+const VERSION := 9
 const TeachingAnchors=preload("res://scripts/campus/academics/curriculum_teaching_anchors.gd")
 const MAX_FACTS := 128
 const MAX_SOURCE_BYTES := 96000
@@ -94,10 +94,10 @@ const FORMULA_FIRST := [
 static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictionary:
 	var course:=str(activity.get("course_id",activity.get("course",presentation.get("course_id",presentation.get("course","")))))
 	var week:=int(activity.get("week",presentation.get("week",0)))
-	var kind:=str(activity.get("kind",presentation.get("kind","lecture")))
+	var activity_kind:=str(activity.get("kind",presentation.get("kind","lecture")))
 	# The AC lab schedule maps practical sessions to theory topics, not to the same-numbered lecture.
-	var content_week:=int(presentation.get("topic",week-1))+1 if kind=="lab" and course=="ELM253" else week
-	var result:={"version":VERSION,"course":course,"week":week,"kind":kind,"content_week":content_week,"title":str(presentation.get("title",course)),
+	var content_week:=int(presentation.get("topic",week-1))+1 if activity_kind=="lab" and course=="ELM253" else week
+	var result:={"version":VERSION,"course":course,"week":week,"kind":activity_kind,"content_week":content_week,"title":str(presentation.get("title",course)),
 		"difficulty":int(activity.get("difficulty",presentation.get("difficulty",0))),"source_reference":presentation.get("source",{}),"facts":[],"objectives":[],"prerequisites":[],"resources":{},"errors":[]}
 	var texts: Array[String]=[]
 	var facts: Array= result.facts
@@ -198,6 +198,7 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 			if name in established and "known:"+name not in fact.established:fact.established.append("known:"+name)
 			if by_concept.has(name) and by_concept[name]!=fact.id and by_concept[name] not in fact.requires:fact.requires.append(by_concept[name])
 		if fact.concepts.is_empty():fact.concepts=["topic:"+str(fact.topic).sha256_text().left(12)]
+		fact.focus=_focus(fact)
 	for fact: Dictionary in facts:
 		if fact.get("foundation",false):
 			for dependency in FOUNDATIONS[fact.concepts[0]].requires:
@@ -255,7 +256,7 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 				break
 			for id in available:ready[id]=true;pending.erase(id)
 	if JSON.stringify(result).length()>MAX_SOURCE_BYTES:result.errors.append("The trusted lecture exceeds the curriculum context limit.")
-	result.source_version=JSON.stringify({"version":VERSION,"course":course,"week":week,"kind":kind,"content_week":content_week,"difficulty":result.difficulty,"facts":facts,"objectives":result.objectives,"prerequisites":result.prerequisites},"",true).sha256_text()
+	result.source_version=JSON.stringify({"version":VERSION,"course":course,"week":week,"kind":activity_kind,"content_week":content_week,"difficulty":result.difficulty,"facts":facts,"objectives":result.objectives,"prerequisites":result.prerequisites},"",true).sha256_text()
 	return result
 
 static func _administrative(title: String) -> bool:
@@ -312,6 +313,29 @@ static func _guide_matches(index_value: int,context: String) -> bool:
 	# An ordinary squared algebraic variable does not introduce transformers.
 	if index_value==9:return "transformer" in context.to_lower() or "Np/Ns" in context
 	return FORMULA_SUPPORT[index_value].matches.any(func(pattern):return str(pattern).to_lower() in context.to_lower())
+
+## Derive concise source-owned learning topics, not sentence excerpts.
+## Preserve the original section and procedure chains separately.
+static func _focus(fact: Dictionary) -> String:
+	var topic:=str(fact.get("topic",""))
+	if fact.get("foundation",false) or fact.kind in ["procedure","example"]:return topic
+	var content:=str(fact.text).to_lower()
+	var measurement_groups: Array=[["Current measurement",["ammeter","current meter"]],["Voltage measurement",["voltmeter","voltage meter"]],["Measurement ranges and resolution",["range","resolution","scale","accuracy","uncertainty"]],["Electrical measurement",["measurement","measured quantity","instrument"]]]
+	for group in measurement_groups:
+		if group[1].any(func(term):return str(term) in content):return str(group[0])
+	# Select the most specific concept introduced by the fact, using only
+	# existing trusted concept vocabulary. Avoid arbitrary generated labels.
+	var best:=""
+	var best_position:=100000
+	var best_length:=0
+	for name in fact.get("concepts",[]):
+		if not FOUNDATIONS.has(name):continue
+		for term in FOUNDATIONS[name].terms:
+			var at:=content.find(str(term))
+			if at<0:continue
+			if str(term).length()>best_length or (str(term).length()==best_length and at<best_position):
+				best=str(name).capitalize();best_length=str(term).length();best_position=at
+	return best if not best.is_empty() else topic
 
 static func _related(a: Dictionary,b: Dictionary) -> bool:
 	if not a.concepts.is_empty() and a.concepts.any(func(value):return value in b.concepts):return true

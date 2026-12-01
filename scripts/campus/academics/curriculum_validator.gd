@@ -59,7 +59,7 @@ static func normalize(response: String, source: Dictionary) -> Dictionary:
 			if mandatory and seen.has(id):return _failure("Required material is duplicated: "+id)
 			if not mandatory and not seen.has(id):return _failure("Supplementary material precedes its required explanation.")
 			var fact: Dictionary=facts[id]
-			available_text+=" "+str(fact.text)+" "+str(fact.topic)
+			available_text+=" "+str(fact.text)+" "+str(fact.topic)+" "+str(fact.get("focus",""))
 			for objective in fact.objective_ids:
 				if objective not in objectives:objectives.append(objective)
 			for tag in fact.depth:
@@ -71,8 +71,9 @@ static func normalize(response: String, source: Dictionary) -> Dictionary:
 		var goal:=str(value.get("learning_objective","")).strip_edges()
 		if not _label(title,4,110) or not _relevant(title,available_text) or _instruction_title(title,references,facts):
 			title=_topic_label(first)
+		title=_unique_title(title,titles)
 		if not _label(goal,12,360) or not _relevant(goal,available_text) or Sources.is_procedural_instruction(goal):
-			goal="Explain and apply: "+str(first.topic).strip_edges().left(320)
+			goal="Explain and apply: "+str(first.get("focus",first.topic)).strip_edges().left(320)
 		titles[title.to_lower()]=true
 		for id in references:seen[id]=true
 		segments.append({"id":"topic-"+str(segments.size())+"-"+str(references[0]).sha256_text().left(8),
@@ -115,6 +116,7 @@ static func validate(response: String, source: Dictionary) -> Dictionary:
 		var objective: Variant=segment.get("learning_objective")
 		if not _label(title,4,110) or not _label(objective,12,360):return _failure("Topic title or learning objective is missing or too long.")
 		# Labels describe objectives rather than copying worksheet instructions.
+		if titles.has(title.to_lower()):return _failure("Duplicate topic title: "+str(title))
 		titles[title.to_lower()]=true
 		var references: Variant=segment.get("fact_ids")
 		if not _string_set(references,1,MAX_FACTS_PER_SEGMENT):return _failure("A topic needs distinct trusted fact ids within the topic-size limit.")
@@ -140,7 +142,7 @@ static func validate(response: String, source: Dictionary) -> Dictionary:
 				if not known.has(prerequisite):return _failure("A source prerequisite is not established: "+prerequisite)
 				if prerequisite not in required_prerequisites:required_prerequisites.append(prerequisite)
 			local_seen[reference]=true
-			available_text+=" "+str(fact.text)+" "+str(fact.topic)
+			available_text+=" "+str(fact.text)+" "+str(fact.topic)+" "+str(fact.get("focus",""))
 			for depth in fact.depth:
 				if depth not in required_depth:required_depth.append(depth)
 			for objective_id in fact.objective_ids:
@@ -188,7 +190,8 @@ static func _coherent(references: Array,facts: Dictionary) -> bool:
 			var fact: Dictionary=facts[reference]
 			for known: String in connected.keys():
 				var prior: Dictionary=facts[known]
-				var same_topic: bool=not str(fact.get("topic","")).is_empty() and fact.topic==prior.get("topic","")
+				var focus:=str(fact.get("focus",fact.get("topic","")))
+				var same_topic: bool=not focus.is_empty() and focus==str(prior.get("focus",prior.get("topic","")))
 				var shared_concept: bool=fact.get("concepts",[]).any(func(concept):return concept in prior.get("concepts",[]))
 				var prerequisite: bool=known in fact.get("requires",[]) or reference in prior.get("requires",[])
 				if same_topic or shared_concept or prerequisite:connected[reference]=true;break
@@ -228,6 +231,7 @@ static func local_recipe(source: Dictionary, _variation: int=0) -> Dictionary:
 	var remaining:=Sources.index(source)
 	var taught:={}
 	var segments: Array=[]
+	var titles: Dictionary={}
 	while not remaining.is_empty():
 		var choices:=_ready_facts(remaining,taught)
 		if choices.is_empty():return {}
@@ -240,7 +244,7 @@ static func local_recipe(source: Dictionary, _variation: int=0) -> Dictionary:
 			for id in _ready_facts(remaining,taught):
 				var candidate: Dictionary=remaining[id]
 				if _priority(candidate)!=_priority(first):continue
-				if candidate.topic!=first.topic and not (first.kind=="example" and candidate.kind=="example" and selected.any(func(prior):return prior.id in candidate.requires)):continue
+				if candidate.get("focus",candidate.topic)!=first.get("focus",first.topic) and not (first.kind=="example" and candidate.kind=="example" and selected.any(func(prior):return prior.id in candidate.requires)):continue
 				if candidate.kind!=first.kind and candidate.kind!="procedure" and first.kind!="procedure":continue
 				if candidate.get("foundation",false) or first.get("foundation",false):continue
 				next_id=id
@@ -254,9 +258,10 @@ static func local_recipe(source: Dictionary, _variation: int=0) -> Dictionary:
 				if value not in objectives:objectives.append(value)
 			for value in fact.depth:
 				if value not in depth:depth.append(value)
-		var title:=_topic_label(first)
+		var title:=_unique_title(_topic_label(first),titles)
+		titles[title.to_lower()]=true
 		segments.append({"id":"local-"+str(segments.size())+"-"+str(first.id).sha256_text().left(8),"title":title,
-			"learning_objective":"Explain and apply: "+str(first.topic).strip_edges().left(320),"fact_ids":ids,"objectives":objectives,"prerequisites":[],"educational_depth":depth,
+			"learning_objective":"Explain and apply: "+str(first.get("focus",first.topic)).strip_edges().left(320),"fact_ids":ids,"objectives":objectives,"prerequisites":[],"educational_depth":depth,
 			"completion_requirements":ids.duplicate(),"capabilities":TeachingActions.capabilities(CAPABILITIES),"mandatory":true})
 	return {"version":VERSION,"source_version":source.get("source_version",""),"segments":segments}
 
@@ -278,13 +283,22 @@ static func _priority(fact: Dictionary) -> int:
 	return int({"concept":2,"formula":3,"misconception":4,"example":5,"application":6,"procedure":7}.get(fact.kind,6))
 
 static func _topic_label(fact: Dictionary) -> String:
-	var topic:=str(fact.get("topic","")).strip_edges().replace("\n"," ")
+	var topic:=str(fact.get("focus",fact.get("topic",""))).strip_edges().replace("\n"," ")
 	if topic.length()<4:topic="Understanding "+topic
 	# Distinguish an actual practical or worked activity from a definition.
 	if fact.kind=="procedure":topic=topic.left(84)+" — practical procedure"
 	elif fact.kind=="example" and "worked step" in topic.to_lower():topic="Worked example"
 	elif fact.kind=="formula":topic=topic.left(90)+" — formulas"
 	return topic.left(110).strip_edges()
+
+static func _unique_title(value: String,used: Dictionary) -> String:
+	var title:=value.left(96).strip_edges()
+	var base:=title
+	var part:=1
+	while used.has(title.to_lower()):
+		part+=1
+		title=base+" — part "+str(part)
+	return title
 
 static func _instruction_title(title: String,references: Array,facts: Dictionary) -> bool:
 	# "Use Ohm's law" is a reasonable learning goal; exact procedural steps
@@ -315,7 +329,7 @@ static func _relevant(label: String, source: String) -> bool:
 	if tokens.is_empty():return false
 	if not tokens.any(func(value):return value in source.to_lower()):return false
 	var vocabulary:=Sources.keywords(source)
-	var connective:=["understanding","introduction","fundamentals","basic","basics","meaning","purpose","reason","reasons","relationship","relationships","between","practical","application","applications","example","examples","worked","working","method","methods","step","steps","definition","definitions","interpret","interpretation","identify","describe","demonstrate","recognize","distinguish","relate","determine","express","evaluate","verify","reasoning","build","predict","prediction","comparison","compare","calculate","calculation","calculations","solve","solving","finding","derive","derivation","connect","connecting","check","checking","read","reading","use","using","term","terms","quantity","quantities","unit","units","result","results","simple","explanation","procedure","procedures","formulas"]
+	var connective:=["understanding","introduction","fundamentals","basic","basics","meaning","purpose","reason","reasons","relationship","relationships","between","practical","application","applications","example","examples","worked","working","method","methods","step","steps","definition","definitions","interpret","interpretation","identify","describe","demonstrate","recognize","distinguish","relate","determine","express","evaluate","verify","reasoning","build","predict","prediction","comparison","compare","calculate","calculation","calculations","solve","solving","finding","derive","derivation","connect","connecting","check","checking","read","reading","use","using","term","terms","quantity","quantities","unit","units","result","results","simple","explanation","procedure","procedures","formulas","part"]
 	for token in tokens:
 		if token in connective:continue
 		if not vocabulary.any(func(word):return _stem(word)==_stem(token)):return false

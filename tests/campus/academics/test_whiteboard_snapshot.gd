@@ -24,6 +24,27 @@ func run() -> void:
 	assert(state.settled_objects(region).size()==4)
 	var cleared: Dictionary=state.prepare_note(region,"clear",0,{"board_command":{"op":"clear"}},0.)
 	assert(state.settled_objects(cleared).is_empty())
+	var shapes: Array=[{"op":"draw","id":"source","shape":"ellipse","rect":[100,100,200,200],"label":"Source"},{"op":"draw","id":"load","shape":"rectangle","rect":[400,100,500,200]},{"op":"draw","id":"wire","shape":"connect","from_id":"source","to_id":"load"},{"op":"group","group":"circuit","ids":["source","load","wire"]}]
+	assert(state.validate_batch({},shapes,1))
+	assert(not state.validate_batch({},[shapes[0],{"op":"draw","id":"invalid","shape":"connect","from_id":"source","to_id":"missing"}],1))
+	var document: Dictionary={}
+	for index in shapes.size():
+		document=state.prepare_note(document,"shape"+str(index),1,{"board_command":shapes[index]},0.)
+		assert(not document.is_empty())
+	var grouped: Array=state.settled_objects(document)
+	assert(grouped.size()==3 and grouped.all(func(item):return item.group=="circuit"))
+	var selected: Dictionary=state.prepare_note(document,"select",1,{"board_command":{"op":"select","ids":["load"]}},0.)
+	assert(state.settled_objects(selected).filter(func(item):return item.selected).size()==1)
+	var shifted: Dictionary=state.prepare_note(selected,"shift",1,{"board_command":{"op":"move_group","group":"circuit","delta":[0,100]}},0.)
+	assert(state.settled_objects(shifted).any(func(item):return item.id=="source" and item.position==Vector2(150,250)))
+	assert(state.prepare_note(shifted,"invalid_move",1,{"board_command":{"op":"move_group","group":"circuit","delta":[0,600]}},0.).is_empty())
+	assert(state.settled_objects(shifted).size()==3)
+	var marked: Dictionary=state.prepare_note(shifted,"highlight",1,{"board_command":{"op":"highlight_group","group":"circuit","enabled":true}},0.)
+	assert(state.settled_objects(marked).all(func(item):return item.highlighted))
+	var grid: Dictionary=state.prepare_note(marked,"table",1,{"board_command":{"op":"draw","id":"table","shape":"table","rect":[700,100,1000,350],"rows":4,"columns":3}},0.)
+	assert(state.settled_objects(grid).size()==4)
+	var group_erased: Dictionary=state.prepare_note(grid,"group_erase",1,{"board_command":{"op":"erase_group","group":"circuit"}},0.)
+	assert(state.settled_objects(group_erased).size()==1 and state.settled_objects(group_erased)[0].id=="table")
 	var host:=School.new()
 	root.add_child(host)
 	host.project={"title":"Lesson","questions":[]}

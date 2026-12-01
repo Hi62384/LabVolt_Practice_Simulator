@@ -9,7 +9,7 @@ static var order: Array[String]=[]
 
 static func _secret_field(name: String) -> bool:
 	var key:=name.to_lower().replace("-","_")
-	return key in ["authorization","headers","identity","identities","local_identity","account","account_id","password","credential","credentials","api_key","apikey","secret","access_token","refresh_token","session_token","cookie","cookies","audio","pcm","wav","_valid","_request_metadata"] or key.ends_with("_key_secret") or key.ends_with("_password") or key.ends_with("_token")
+	return key in ["authorization","headers","identity","identities","local_identity","host_profile","profile_id","account","account_id","password","credential","credentials","api_key","apikey","secret","access_token","refresh_token","session_token","cookie","cookies","audio","pcm","wav","_valid","_request_metadata"] or key.ends_with("_key_secret") or key.ends_with("_password") or key.ends_with("_token")
 
 static func _redact(value: String) -> String:
 	var text:=value.left(80000)
@@ -25,7 +25,10 @@ static func safe(value: Variant,depth: int=0) -> Variant:
 			if count>=512:break
 			var name:=str(key)
 			if _secret_field(name):continue
-			result[_redact(name)]=safe(value[key],depth+1);count+=1
+			var safe_name:=_redact(name)
+			# Account/identity hashes used as map keys are not useful to diagnostics.
+			if RegEx.create_from_string("^[a-fA-F0-9]{32,128}$").search(safe_name):safe_name="ref:"+safe_name.sha256_text().left(12)
+			result[safe_name]=safe(value[key],depth+1);count+=1
 		return result
 	if value is Array or value is PackedStringArray or value is PackedVector2Array or value is PackedVector3Array:
 		var output: Array=[]

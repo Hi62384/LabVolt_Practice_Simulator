@@ -4,6 +4,8 @@ const TABS:=["Overview","Curriculum","Segments","History","Teacher","Students","
 var session_picker: OptionButton
 var search_box: LineEdit
 var events_filter: OptionButton
+var segment_filter: OptionButton
+var selected_segment:=-1
 var tab_view: TabContainer
 var views: Dictionary={}
 var board_preview: TextureRect
@@ -28,10 +30,14 @@ func build() -> void:
 	events_filter=OptionButton.new();bar.add_child(events_filter)
 	for name in ["All events","AI","Board","Speech","State","Warnings/errors"]:events_filter.add_item(name)
 	events_filter.item_selected.connect(func(_index: int):refresh())
-	var copy:=Button.new();copy.text="Copy tab";bar.add_child(copy)
+	segment_filter=OptionButton.new();bar.add_child(segment_filter)
+	segment_filter.add_item("All segments",-1)
+	segment_filter.item_selected.connect(func(index: int):selected_segment=segment_filter.get_item_id(index) if index>0 else -1;refresh())
+	var copy:=Button.new();copy.text="Copy selection / tab";bar.add_child(copy)
 	copy.pressed.connect(func():
 		var current: String=TABS[tab_view.current_tab]
-		DisplayServer.clipboard_set(views[current].text))
+		var view: TextEdit=views[current]
+		DisplayServer.clipboard_set(view.get_selected_text() if view.has_selection() else view.text))
 	var export:=Button.new();export.text="Export JSON + report";bar.add_child(export)
 	export.pressed.connect(func():
 		var result:=Log.export_session(selected_id)
@@ -80,12 +86,18 @@ func refresh() -> void:
 		session_picker.set_item_metadata(session_picker.item_count-1,id)
 		if id==selected_id:session_picker.select(session_picker.item_count-1)
 	var selected: Dictionary=Log.sessions.get(selected_id,{})
+	var planned: Array=selected.get("snapshot",{}).get("Curriculum",{}).get("stages",[])
+	if selected_segment>=planned.size():selected_segment=-1
+	segment_filter.clear();segment_filter.add_item("All segments")
+	for index in planned.size():segment_filter.add_item("Segment "+str(index+1),index)
+	segment_filter.select(selected_segment+1)
 	for section in TABS:
 		var value: Variant=selected.get("snapshot",{}).get(section,{})
 		if section in ["History","AI","Validation"]:
 			var events: Array=[]
 			for event: Dictionary in selected.get("events",[]):
 				if not _matches_event(event):continue
+				if selected_segment>=0 and int(event.get("data",{}).get("segment",-1))!=selected_segment:continue
 				if section=="AI" and not ("ai" in str(event.type) or "curriculum" in str(event.type)):continue
 				if section=="Validation" and not ("validation" in str(event.type) or "curriculum" in str(event.type) or "board" in str(event.type)):continue
 				if not search_box.text.is_empty() and search_box.text.to_lower() not in JSON.stringify(event).to_lower():continue

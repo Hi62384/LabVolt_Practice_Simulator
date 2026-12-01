@@ -51,6 +51,8 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 	if action.has("board_command"):
 		var compiled:=Commands.compile(objects,action.board_command,segment)
 		if compiled.is_empty():return {}
+		if compiled.has("items"):
+			return {"id":key,"segment":segment,"objects":compiled.items,"target_ids":[],"active_id":"","erasing":false,"duration":.01,"finish_at":now+.01,"focus":compiled.focus,"object_version":1,"metadata_only":true,"text":"","trace":PackedVector2Array(),"extra_traces":[]}
 		if compiled.has("item"):
 			var item: Dictionary=compiled.item
 			var retained: Array[Dictionary]=[]
@@ -59,7 +61,7 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 			objects=retained
 			objects.append(item)
 			var duration:=.01 if compiled.get("instant",false) else _stroke_seconds(item)
-			return {"id":key,"segment":segment,"objects":objects,"target_ids":[],"active_id":item.id,"erasing":false,"duration":duration,"finish_at":now+duration,"focus":item.position,"object_version":1,"text":item.text,"trace":PackedVector2Array(),"extra_traces":[]}
+			return {"id":key,"segment":segment,"objects":objects,"target_ids":[],"active_id":item.id if not compiled.get("instant",false) else "","metadata_only":compiled.get("instant",false),"erasing":false,"duration":duration,"finish_at":now+duration,"focus":item.position,"object_version":1,"text":item.text,"trace":PackedVector2Array(),"extra_traces":[]}
 		action=compiled.merged({"type":"erase_board"})
 	var erasing:=str(action.get("type",""))=="erase_board"
 	var targets: Array[String]=[]
@@ -80,7 +82,9 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 			if not occupied.has(candidate):slot=candidate;break
 		if slot<0 or objects.size()>=MAX_OBJECTS:return {}
 		var object_id:="board:"+key
-		var item:={"id":object_id,"segment":segment,"slot":slot,"position":SLOTS[slot],"size":OBJECT_SIZE,
+		var order:=1
+		for old in objects:order=maxi(order,int(old.get("creation_order",0))+1)
+		var item:={"id":object_id,"creation_order":order,"segment":segment,"slot":slot,"position":SLOTS[slot],"size":OBJECT_SIZE,
 			"text":content.text,"kind":content.kind,"paths":content.paths,"fact_id":str(action.get("expected_fact_id",""))}
 		objects.append(item)
 		note.active_id=object_id
@@ -129,6 +133,15 @@ static func _set_phases(note: Dictionary,phases: Array) -> void:
 	note.phases=phases
 	note.duration=0.
 	for phase: Dictionary in phases:note.duration+=float(phase.seconds)
+
+## Preview an entire declarative batch without mutating the live canvas.
+static func validate_batch(previous: Dictionary,commands: Array,segment: int) -> bool:
+	if commands.is_empty() or commands.size()>4:return false
+	var note:=previous.duplicate(true)
+	for index in commands.size():
+		note=prepare_note(note,"preview:"+str(index),segment,{"board_command":commands[index]},0.)
+		if note.is_empty():return false
+	return true
 
 static func _stroke_seconds(item: Dictionary) -> float:
 	var distance:=0.

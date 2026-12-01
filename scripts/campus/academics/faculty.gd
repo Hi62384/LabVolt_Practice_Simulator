@@ -1027,10 +1027,12 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   var playback: RefCounted=state.get("visual_playback")
   if playback!=null and playback.playing and playback.clock<float(playback.scene.get("duration",0.))-.01:return false
   var receipt: Dictionary=state.get("lecture_delivery_pending",{})
-  if not receipt.is_empty() and (playback==null or playback.clock<=0.):
-   receipt.action.delivery_method="explain";receipt.action.delivery_fallback="animation_not_presented"
+  if not receipt.is_empty() and (playback==null or playback.clock<float(playback.scene.get("duration",0.))-.01):
+   receipt.action.delivery_method="explain";receipt.action.delivery_fallback="animation_not_completed"
   _debug_event(room,"visual_animation_finished",{"position":playback.clock if playback!=null else 0.})
-  state.erase("lecture_animation_pending");state.erase("visual_playback")
+  state.erase("lecture_animation_pending")
+  # Preserve the last scene for follow-up questions and parameter edits.
+  if playback!=null:playback.playing=false
   _publish_lecture_display(room,state)
  var panel: Node=game.lecture_classes.classroom_events
  if is_instance_valid(panel) and is_instance_valid(panel.service) and panel.service.rooms.has(room):return false
@@ -1632,9 +1634,12 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  var visual_fallback:=str(presentation_action.get("delivery_fallback",""))
  action.erase("delivery_fallback")
  var generated_visual: Variant=result.get("plan",{}).get("action")
+ var additional_board_commands: Array=[]
  if visual_executor=="draw_board" and generated_visual_allowed and generated_visual is Dictionary and generated_visual.get("op","")=="board":
-  var candidate_command: Variant=generated_visual.get("command")
-  if not LessonBoardState.prepare_note(state.get("lecture_board_note",{}),"preview:"+key,int(board.get("index",0)),{"board_command":candidate_command},0.).is_empty():presentation_action.board_command=candidate_command
+  var commands: Variant=generated_visual.get("commands",[generated_visual.get("command")])
+  if commands is Array and LessonBoardState.validate_batch(state.get("lecture_board_note",{}),commands,int(board.get("index",0))):
+   presentation_action.board_command=commands[0]
+   additional_board_commands=commands.slice(1)
  if visual_executor=="draw_board" and not presentation_action.has("board_command") and presentation_action.get("trace",PackedVector2Array()).is_empty() and str(presentation_action.get("symbol","")).is_empty():
   visual_executor="explain";visual_fallback="drawing_generation_failed"
  var writing_point:=Vector3.INF
@@ -1655,6 +1660,9 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
    writing_point=await _write_lesson_note(room,id,key,state,int(board.get("index",0)),presentation_action,formal)
    continue
   break
+ if writing_point.is_finite() and not additional_board_commands.is_empty():
+  if not _queue_question_board(state,additional_board_commands,int(board.get("index",0))):
+   _debug_event(room,"board_batch_rejected",{"reason":"Board changed before remaining edits could be scheduled","key":key})
  # A failed physical approach must not masquerade as delivered board work.
  # Keep the selected method for the director's history, but present the whole
  # trusted fact through an explicit alternative and record that actual method.
@@ -1775,6 +1783,13 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
  if str(prior.get("id",""))==key:return state.get("lecture_board_point",Vector3.INF)
  var candidate:=LessonBoardState.prepare_note(prior,key,segment,action,Time.get_unix_time_from_system())
  if candidate.is_empty():return Vector3.INF
+ if candidate.get("metadata_only",false):
+  state.lecture_board_note=candidate
+  var focus: Vector3=board.to_global(preload("res://scripts/campus/academics/teaching_board.gd").trace_local_position(LessonBoardState.focus_offset(candidate)))
+  state.lecture_board_point=focus
+  _debug_event(room,"board_metadata_edit",{"command":action,"note":candidate})
+  _publish_lecture_display(room,state)
+  return focus
  var point: Vector3=board.initial_stroke_target(candidate) if board.has_method("initial_stroke_target") else board.to_global(preload("res://scripts/campus/academics/teaching_board.gd").trace_local_position(LessonBoardState.focus_offset(candidate)))
  if not point.is_finite():return Vector3.INF
  var room_data: Dictionary=game.campus.registry.get_room(room)

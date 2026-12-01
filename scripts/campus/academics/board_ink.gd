@@ -21,7 +21,7 @@ func configure(item: Dictionary) -> void:
 	object_id=str(item.id)
 	ink_color=Color.from_string(str(item.get("color","#192b39")),INK)
 	ink_width=clampf(float(item.get("width",2.4)),1.,10.)
-	highlighted=bool(item.get("highlighted",false))
+	highlighted=bool(item.get("highlighted",false)) or bool(item.get("selected",false))
 	position=item.position
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	for path in item.get("paths",[]):
