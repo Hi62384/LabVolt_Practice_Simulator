@@ -191,6 +191,10 @@ static func presentation_action(action: Dictionary,has_board: bool=true) -> Dict
 	var result:=action.duplicate(true)
 	result.erase("delivery_fallback")
 	result.type=str(action.get("executor",action.get("type","")))
+	if has_board and action.get("supporting_visual") is Dictionary:
+		result.merge(action.supporting_visual,true)
+		result.type="draw_board"
+		return result
 	if result.type not in ["work_example","write_board"]:return result
 	var worked: bool=result.type=="work_example"
 	var fact: Variant=action.get("fact","")

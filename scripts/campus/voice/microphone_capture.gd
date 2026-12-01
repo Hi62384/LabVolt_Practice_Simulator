@@ -217,7 +217,7 @@ func _sync_device() -> void:
  player.bus=BUS;player.volume_db=0.0
  capture.clear_buffer();pending.clear();processor.Reset();activity.Reset();capture_epoch+=1
  started_at=Time.get_ticks_msec();last_frame_at=0
- diagnostic.merge({"frames_received":0,"pcm_bytes":0,"discarded_frames":0,"speech":false,"rms":0.0,"peak":0.0,"stage":"starting","reason":"Starting microphone capture…","input_device":AudioServer.input_device,"requested_input_device":str(preferences.get("microphone_device","Default")),"audio_driver":AudioServer.get_driver_name(),"capture_epoch":capture_epoch,"initialization_ms":0,"first_frame_ms":-1},true)
+ diagnostic.merge({"frames_received":0,"pcm_bytes":0,"discarded_frames":0,"speech":false,"rms":0.0,"peak":0.0,"stage":"starting","reason":"Starting microphone capture…","input_device":AudioServer.input_device,"requested_input_device":str(preferences.get("microphone_device","Default")),"audio_driver":AudioServer.get_driver_name(),"capture_epoch":capture_epoch,"initialization_ms":0,"first_frame_ms":-1,"clipped_samples_total":0,"capture_processing_ms":0.0,"queued_input_frames":0},true)
  player.play()
  diagnostic.active=is_active()
  if not diagnostic.active:
@@ -236,7 +236,7 @@ func _stop_device(flush: bool) -> void:
 func drain_pending() -> void:
  # Used before a manual stop/PTT release: consume the final queued device frames
  # and partial PCM packet while the recording consumer is still subscribed.
- _drain_capture()
+ _drain_capture(true)
  if not pending.is_empty():
   var tail:=pending;pending=PackedByteArray()
   packet_ready.emit(tail,diagnostic.duplicate())
@@ -295,7 +295,12 @@ func _process(delta: float) -> void:
  elif _has_recording_consumer() and diagnostic.get("frames_received",0)>0 and diagnostic.get("peak",0.0)<.00001:
   diagnostic.reason="Audio frames are arriving, but the input is silent. Check the microphone's hardware mute and input level."
 
-func _drain_capture() -> void:
+static func capture_chunk_size(available: int,rate: float,flush_partial: bool=false) -> int:
+ var block:=maxi(1,roundi(rate*.02))
+ if available>=block:return block
+ return maxi(0,available) if flush_partial else 0
+
+func _drain_capture(flush_partial:=false) -> void:
  if draining or not is_active() or capture == null:return
  if not _has_recording_consumer():
   # Keep the OS stream warm for instant push-to-talk without retaining idle
@@ -314,14 +319,22 @@ func _drain_capture() -> void:
    diagnostic.reason="Microphone frames received. Awaiting an authorized recording."
   return
  draining=true
+ var started_us:=Time.get_ticks_usec()
  var rate:=AudioServer.get_mix_rate()
- # Work in 20 ms blocks so VAD is not one average for a long render frame.
- # The one-second capture ring bounds work while allowing slow frames to catch up.
- var block:=maxi(1,int(rate*.02))
+ # Leave incomplete input blocks in the capture ring until they reach 20 ms.
+ # Previously a high-FPS render could classify several short chunks but give
+ # the complete PCM packet only the last chunk's VAD decision. Flush the
+ # final partial block explicitly before stopping a manual/PTT recording.
  var available:=capture.get_frames_available()
+ diagnostic.capture_input_rate=rate
+ diagnostic.output_rate=RATE
+ diagnostic.sensitivity=float(preferences.get("teacher_mic_sensitivity",1.0))
+ diagnostic.sensitivity_changes_vad_threshold=true
+ diagnostic.noise_gate_enabled=bool(preferences.get("microphone_noise_gate",true))
  diagnostic.discarded_frames=capture.get_discarded_frames()
  while available>0:
-  var count:=mini(available,block)
+  var count:=capture_chunk_size(available,rate,flush_partial)
+  if count<=0:break
   var frames:=capture.get_buffer(count)
   if frames.is_empty():break
   last_frame_at=Time.get_ticks_msec()
@@ -335,6 +348,7 @@ func _drain_capture() -> void:
   var processed: Dictionary=processor.Process(frames,rate,float(preferences.get("teacher_mic_sensitivity",1.0)),bool(preferences.get("microphone_noise_gate",true)))
   if processed.has("pcm"):
    diagnostic.merge(processed,true);diagnostic.erase("pcm")
+   diagnostic.clipped_samples_total=int(diagnostic.get("clipped_samples_total",0))+int(processed.get("clipped_samples",0))
    diagnostic.stage="speech_detected" if processed.get("speech",false) else "frames_received"
    diagnostic.reason="Speech detected locally." if processed.get("speech",false) else "Receiving microphone audio locally."
    diagnostic.pcm_bytes=int(diagnostic.pcm_bytes)+processed.pcm.size()
@@ -346,6 +360,9 @@ func _drain_capture() -> void:
   # Signals may close a consumer or stop the last active device.
   if not is_active():break
   available-=count
+ diagnostic.queued_input_frames=maxi(0,available)
+ diagnostic.capture_processing_us=Time.get_ticks_usec()
+ diagnostic.capture_processing_ms=float(int(diagnostic.capture_processing_us)-started_us)/1000.
  draining=false
 
 func _emit_activity(result: Dictionary) -> void:

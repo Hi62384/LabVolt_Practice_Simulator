@@ -14,11 +14,14 @@ static func lookup(source: Dictionary, _teacher: String="", _seed_value: int=0, 
 	var saved: Dictionary=memory.get(key,{})
 	if saved.is_empty():saved=_read(key)
 	if saved.is_empty():metrics.misses+=1;return {}
-	var result:=Validator.validate(str(saved.get("recipe","")),source)
+	# Existing validated layouts can be repaired locally rather than requesting
+	# another provider curriculum or preserving one-fact topic fragmentation.
+	var result:=Validator.normalize(str(saved.get("recipe","")),source)
 	if not result.get("ok",false) or result.stages.any(func(stage):return stage.get("supplementary",false)):
 		metrics.invalid+=1;memory.erase(key);return {}
 	metrics.hits+=1
 	result.provenance="trusted_local" if saved.get("origin","")=="trusted_local" else "validated_cache"
+	saved.recipe=JSON.stringify(result.recipe)
 	_retain(key,saved)
 	return result
 

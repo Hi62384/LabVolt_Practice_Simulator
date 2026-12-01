@@ -6,6 +6,70 @@ const MAX_EVENTS:=600
 const MAX_BYTES:=4000000
 static var sessions: Dictionary={}
 static var order: Array[String]=[]
+static var secret_pattern: RegEx
+static var identity_pattern: RegEx
+# Raw audio is deliberately outside sessions/snapshots and never included in
+# text/JSON exports. One explicitly armed, host-local sample at a time.
+static var audio_session:=""
+static var audio_sample:=PackedByteArray()
+static var audio_armed:=false
+static var build_metadata: Dictionary={}
+
+static func build_info() -> Dictionary:
+	if not build_metadata.is_empty():return build_metadata
+	var revision:=str(ProjectSettings.get_setting("application/config/git_commit",""))
+	if revision.is_empty():revision=OS.get_environment("LABVOLT_GIT_COMMIT")
+	if revision.is_empty() and OS.has_feature("editor"):
+		var head_path:="res://.git/HEAD"
+		if FileAccess.file_exists(head_path):
+			var head:=FileAccess.get_file_as_string(head_path).strip_edges()
+			if head.begins_with("ref: "):
+				var ref:=head.trim_prefix("ref: ")
+				if ref.begins_with("refs/") and not ".." in ref and not "\\" in ref:
+					var path:="res://.git/"+ref
+					if FileAccess.file_exists(path):revision=FileAccess.get_file_as_string(path).strip_edges()
+			else:revision=head
+	var valid_sha:=RegEx.create_from_string("^[a-fA-F0-9]{40,64}$")
+	build_metadata={"game_version":str(ProjectSettings.get_setting("application/config/version","not configured")),"git_commit":revision if valid_sha.search(revision)!=null else "unavailable","engine_version":Engine.get_version_info().get("string","unknown")}
+	return build_metadata
+
+static func set_audio_capture(id: String,enabled: bool) -> void:
+	if enabled and sessions.has(id):
+		audio_session=id
+		audio_sample=PackedByteArray()
+		audio_armed=true
+	elif audio_session==id:
+		audio_session=""
+		audio_sample=PackedByteArray()
+		audio_armed=false
+
+static func remember_local_audio(id: String,wav: PackedByteArray) -> void:
+	if not audio_armed or id!=audio_session or id.is_empty() or not sessions.has(id):return
+	if wav.size()<4844 or wav.size()>5760044 or wav.size()%2!=0:return
+	if wav.slice(0,4).get_string_from_ascii()!="RIFF" or wav.slice(8,16).get_string_from_ascii()!="WAVEfmt " or wav.slice(36,40).get_string_from_ascii()!="data":return
+	if wav.decode_u32(4)!=wav.size()-8 or wav.decode_u32(16)!=16 or wav.decode_u16(20)!=1 or wav.decode_u16(22)!=1 or wav.decode_u32(24)!=16000 or wav.decode_u32(28)!=32000 or wav.decode_u16(32)!=2 or wav.decode_u16(34)!=16 or wav.decode_u32(40)!=wav.size()-44:return
+	audio_sample=wav.duplicate()
+	audio_armed=false
+
+static func local_audio_stream(id: String) -> AudioStreamWAV:
+	if id!=audio_session or audio_sample.is_empty():return null
+	var stream:=AudioStreamWAV.new()
+	stream.format=AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate=16000
+	stream.stereo=false
+	stream.data=audio_sample.slice(44)
+	return stream
+
+static func export_local_audio(id: String) -> Dictionary:
+	if id!=audio_session or audio_sample.is_empty():return {"ok":false,"error":"No opted-in local recording."}
+	var folder:="user://classroom_debug"
+	var error:=DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
+	if error!=OK:return {"ok":false,"error":error_string(error)}
+	var path:=folder+"/"+id.sha256_text().left(16)+"_"+str(Time.get_ticks_usec())+"_private_mic.wav"
+	var file:=FileAccess.open(path,FileAccess.WRITE)
+	if file==null:return {"ok":false,"error":error_string(FileAccess.get_open_error())}
+	file.store_buffer(audio_sample);file.close()
+	return {"ok":true,"path":ProjectSettings.globalize_path(path)}
 
 static func _secret_field(name: String) -> bool:
 	var key:=name.to_lower().replace("-","_")
@@ -13,8 +77,8 @@ static func _secret_field(name: String) -> bool:
 
 static func _redact(value: String) -> String:
 	var text:=value.left(80000)
-	var secret:=RegEx.create_from_string("(?i)(?:sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{10,}|bearer\\s+[A-Za-z0-9_.-]{12,}|(?:api[_ -]?key|access[_ -]?token|password)\\s*[:=]\\s*[\"']?[^\\s,}\"']+)")
-	return secret.sub(text,"[redacted]",true)
+	if secret_pattern==null:secret_pattern=RegEx.create_from_string("(?i)(?:sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{10,}|bearer\\s+[A-Za-z0-9_.-]{12,}|(?:api[_ -]?key|access[_ -]?token|password)\\s*[:=]\\s*[\"']?[^\\s,}\"']+)")
+	return secret_pattern.sub(text,"[redacted]",true)
 
 static func safe(value: Variant,depth: int=0) -> Variant:
 	if depth>12:return "[depth limit]"
@@ -27,7 +91,9 @@ static func safe(value: Variant,depth: int=0) -> Variant:
 			if _secret_field(name):continue
 			var safe_name:=_redact(name)
 			# Account/identity hashes used as map keys are not useful to diagnostics.
-			if RegEx.create_from_string("^[a-fA-F0-9]{32,128}$").search(safe_name):safe_name="ref:"+safe_name.sha256_text().left(12)
+			if safe_name.length()>=32 and safe_name.length()<=128:
+				if identity_pattern==null:identity_pattern=RegEx.create_from_string("^[a-fA-F0-9]{32,128}$")
+				if identity_pattern.search(safe_name):safe_name="ref:"+safe_name.sha256_text().left(12)
 			result[safe_name]=safe(value[key],depth+1);count+=1
 		return result
 	if value is Array or value is PackedStringArray or value is PackedVector2Array or value is PackedVector3Array:
@@ -46,36 +112,52 @@ static func safe(value: Variant,depth: int=0) -> Variant:
 static func ensure(id: String) -> Dictionary:
 	if id.is_empty():return {}
 	if not sessions.has(id):
-		while order.size()>=MAX_SESSIONS:sessions.erase(order.pop_front())
+		while order.size()>=MAX_SESSIONS:
+			var old_id: String=order.pop_front()
+			if audio_session==old_id:set_audio_capture(old_id,false)
+			sessions.erase(old_id)
 		order.append(id)
-		sessions[id]={"id":id,"started_at":Time.get_unix_time_from_system(),"active":true,"snapshot":{},"events":[],"event_bytes":0,"dropped_events":0,"next_sequence":0}
+		sessions[id]={"id":id,"started_at":Time.get_unix_time_from_system(),"active":true,"snapshot":{},"events":[],"event_sizes":[],"event_bytes":0,"dropped_events":0,"next_sequence":0}
 	return sessions[id]
 
 static func record(id: String,kind: String,data: Dictionary) -> void:
 	if id.is_empty():return
 	var session:=ensure(id)
 	session.next_sequence=int(session.next_sequence)+1
-	var event:={"sequence":session.next_sequence,"at":Time.get_unix_time_from_system(),"type":kind,"data":safe(data)}
+	var event:={"sequence":session.next_sequence,"at":Time.get_unix_time_from_system(),"monotonic_us":Time.get_ticks_usec(),"type":kind,"data":safe(data)}
 	var bytes:=JSON.stringify(event).length()
 	if bytes>MAX_BYTES:
 		event.data={"truncated":true,"original_chars":bytes}
 		bytes=JSON.stringify(event).length()
+	var sizes: Array=session.get_or_add("event_sizes",[])
+	if sizes.size()!=session.events.size():
+		sizes.clear()
+		for old in session.events:sizes.append(JSON.stringify(old).length())
 	session.events.append(event)
+	sizes.append(bytes)
 	session.event_bytes=int(session.event_bytes)+bytes
 	while session.events.size()>MAX_EVENTS or (int(session.event_bytes)>MAX_BYTES and session.events.size()>1):
-		session.event_bytes=maxi(0,int(session.event_bytes)-JSON.stringify(session.events.pop_front()).length())
+		session.events.pop_front()
+		session.event_bytes=maxi(0,int(session.event_bytes)-int(sizes.pop_front()))
 		session.dropped_events=int(session.dropped_events)+1
 
-static func snapshot(id: String,sections: Dictionary) -> void:
+static func snapshot_overview(id: String,current: Dictionary) -> void:
 	var session:=ensure(id)
 	if session.is_empty():return
 	var previous: Dictionary=session.snapshot.get("Overview",{})
-	var current: Dictionary=sections.get("Overview",{})
-	for key in ["phase","segment","objective","selected_activity","paused","generation_status","curriculum_provenance","board_revision"]:
+	for key in ["phase","segment","objective","selected_activity","paused","generation_status","curriculum_provenance","board_revision","pause_reason"]:
 		if previous.get(key)!=current.get(key):
 			record(id,"state_transition",{"field":key,"from":previous.get(key),"to":current.get(key),"segment":current.get("segment",0)})
-	session.snapshot=safe(sections)
+	session.snapshot["Overview"]=safe(current)
 	session.active=true
+
+static func snapshot(id: String,sections: Dictionary) -> void:
+	snapshot_overview(id,sections.get("Overview",{}))
+	var session:=ensure(id)
+	if session.is_empty():return
+	# Overview was already sanitized by snapshot_overview; do not traverse it twice.
+	for section in sections:
+		if section!="Overview":session.snapshot[section]=safe(sections[section])
 
 static func finish_absent(active: Array[String]) -> void:
 	for id in order:
@@ -84,14 +166,62 @@ static func finish_absent(active: Array[String]) -> void:
 			sessions[id].ended_at=Time.get_unix_time_from_system()
 			record(id,"session_ended",{})
 
-static func export_session(id: String) -> Dictionary:
+static func mark_problem(id: String) -> void:
+	if not sessions.has(id):return
+	sessions[id].last_mark_us=Time.get_ticks_usec()
+	record(id,"problem_marked",{"note":"Player marked a problem."})
+
+static func clear_history(id: String) -> void:
+	if not sessions.has(id):return
+	var session: Dictionary=sessions[id]
+	session.events=[]
+	session.event_sizes=[]
+	session.event_bytes=0
+	session.dropped_events=0
+	session.erase("last_mark_us")
+	if audio_session==id:set_audio_capture(id,false)
+
+static func set_detailed(id: String,enabled: bool) -> void:
+	if not sessions.has(id):return
+	sessions[id].detailed_recording=enabled
+	record(id,"diagnostic_recording",{"enabled":enabled})
+
+static func export_session(id: String,scope: String="full") -> Dictionary:
 	if not sessions.has(id):return {"ok":false,"error":"No session selected."}
 	var folder:="user://classroom_debug"
 	var error:=DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	if error!=OK:return {"ok":false,"error":error_string(error)}
-	var name:=id.sha256_text().left(16)+"_"+str(int(Time.get_unix_time_from_system()))
+	if scope not in ["full","performance","stt","curriculum","marked","replay"]:return {"ok":false,"error":"Unknown export scope."}
+	var original: Dictionary=sessions[id]
+	var session:=original.duplicate(false)
+	session.erase("event_sizes")
+	session.export_scope=scope
+	var sections: Dictionary=original.snapshot
+	var events: Array=original.events
+	if scope=="marked":
+		if not original.has("last_mark_us"):return {"ok":false,"error":"Mark a problem before exporting the surrounding events."}
+		var mark:=int(original.last_mark_us)
+		var start:=mark-15000000
+		var end:=mark+10000000
+		session.mark_window={"from_us":start,"to_us":end,"captured_through_us":Time.get_ticks_usec(),"note":"Retained events only; post-mark events may still be arriving."}
+		events=events.filter(func(e: Dictionary):return int(e.get("monotonic_us",0))>=start and int(e.get("monotonic_us",0))<=end)
+	elif scope!="full":
+		var names: Array=["Overview","Performance","Animation"] if scope=="performance" else (["Overview","Microphone / STT","Audio","AI"] if scope=="stt" else ["Overview","Curriculum","Segments","Whiteboard","Validation","Assessment","Runtime"])
+		var filtered: Dictionary={}
+		for section in names:
+			if sections.has(section):filtered[section]=sections[section]
+		sections=filtered
+		events=events.filter(func(e: Dictionary):
+			var kind:=str(e.get("type",""))
+			if scope=="performance":return "spike" in kind or "gesture" in kind or "transition" in kind or "sample" in kind
+			if scope=="stt":return "speech" in kind or "voice" in kind or "transcri" in kind or "microphone" in kind
+			return "curriculum" in kind or "lecture" in kind or "board" in kind or "segment" in kind or "transition" in kind or "speech_delivery" in kind or "speech_queued" in kind or "activity_selected" in kind or "replay_teaching" in kind or "student_dialogue" in kind)
+	session.snapshot=sections
+	session.events=events
+	if scope in ["full","replay","curriculum"]:
+		session.reproduction=preload("res://scripts/campus/academics/classroom_report_replay.gd").verify(session)
+	var name:=id.sha256_text().left(16)+"_"+str(int(Time.get_unix_time_from_system()))+"_"+str(Time.get_ticks_usec())+"_"+scope
 	var path:=folder+"/"+name
-	var session: Dictionary=sessions[id]
 	var file:=FileAccess.open(path+".json",FileAccess.WRITE)
 	if file==null:return {"ok":false,"error":error_string(FileAccess.get_open_error())}
 	file.store_string(JSON.stringify(session,"\t"));file.close()

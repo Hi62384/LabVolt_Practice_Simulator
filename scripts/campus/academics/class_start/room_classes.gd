@@ -48,7 +48,8 @@ var lesson_projector: Node3D
 var projector_room: String=""
 var debug_inspector: Window
 var debug_button: Button
-var debug_clock:=0.
+var performance_capture: Node
+var debug_live_snapshot_us:=0
 var debug_owns_controls:=false
 var debug_previous_mouse_mode:=Input.MOUSE_MODE_VISIBLE
 var debug_previous_player_enabled:=false
@@ -57,6 +58,17 @@ var lab_practice := preload("res://scripts/campus/academics/classroom_lab_practi
 func build(owner: Node) -> void:
 	game=owner
 	school=game.school
+	performance_capture=preload("res://scripts/campus/academics/classroom_performance_capture.gd").new()
+	performance_capture.name="ClassroomPerformanceCapture"
+	add_child(performance_capture);performance_capture.configure(game)
+	# The inspector and frame monitor must remain live when the scene tree is
+	# paused. This timer replaces the ordinary process-loop debug rebuild.
+	var debug_timer:=Timer.new()
+	debug_timer.name="ClassroomDiagnosticTimer"
+	debug_timer.process_mode=Node.PROCESS_MODE_ALWAYS
+	debug_timer.wait_time=1.0
+	debug_timer.timeout.connect(_diagnostic_tick)
+	add_child(debug_timer);debug_timer.start()
 	classroom_students=preload("res://scripts/campus/academics/classroom_students.gd").new()
 	add_child(classroom_students)
 	classroom_students.configure(game)
@@ -428,14 +440,19 @@ func _check_students() -> void:
 			elif int(student.paper)==0 and _inside(peer,room) and _now()>=float(student.get("retry_at",0.0)):
 				if _issue_assessment(room,activity,student):school.broadcast()
 
+func _diagnostic_tick() -> void:
+	if not is_processing() or not is_instance_valid(game) or not multiplayer.is_server() or not game.front.in_game:return
+	var started:=Time.get_ticks_usec()
+	_capture_classroom_debug(false)
+	record_classroom_cost("debug_capture",started)
+
+func record_classroom_cost(label: String,started_us: int) -> void:
+	if is_instance_valid(performance_capture):performance_capture.record_cost(label,started_us)
+
 func _process(delta: float) -> void:
 	if not is_instance_valid(game):return
-	if multiplayer.is_server():
-		update_unattended()
-		debug_clock+=delta
-		if debug_clock>=1.:
-			debug_clock=0.
-			_capture_classroom_debug()
+	var process_started:=Time.get_ticks_usec()
+	if multiplayer.is_server():update_unattended()
 	if debug_open() and (not multiplayer.is_server() or not game.front.in_game or game.front.leaving_game):
 		close_debug(game.front.in_game and not game.front.leaving_game)
 	if is_instance_valid(debug_button):debug_button.visible=multiplayer.is_server() and game.front.in_game and not DebugLog.order.is_empty() and not debug_open()
@@ -443,6 +460,7 @@ func _process(delta: float) -> void:
 		check_clock+=delta
 		publish_clock+=delta
 		if check_clock>=.2:
+			var simulation_started:=Time.get_ticks_usec()
 			_sync_formal_students(_now(),check_clock)
 			if school.formal_active() and school.phase=="lesson" and school.activity.has("visual_playback"):
 				var formal_room:=str(school.activity.get("room",{}).get("id",""))
@@ -459,8 +477,10 @@ func _process(delta: float) -> void:
 			check_clock=0.0
 			_check_students()
 			_advance()
+			record_classroom_cost("classroom_simulation",simulation_started)
 		if publish_clock>=1.0:
 			publish_clock=0.0
+			var publish_started:=Time.get_ticks_usec()
 			for activity in classes.values():
 				if Visuals.uses_bench(activity):
 					var reading:=lab_practice.live_readings(str(activity.id),Visuals.uses_scope_trace(activity)) if activity.phase=="lesson" else {}
@@ -468,15 +488,24 @@ func _process(delta: float) -> void:
 			_publish()
 			_publish_formal_students()
 			if school.formal_active() and school.phase=="lesson" and school.activity.has("visual_playback"):school.broadcast()
-	if is_instance_valid(classroom_events):classroom_events.step(_now())
+			record_classroom_cost("classroom_publish",publish_started)
+	if is_instance_valid(classroom_events):
+		var events_started:=Time.get_ticks_usec()
+		classroom_events.step(_now())
+		record_classroom_cost("classroom_events",events_started)
 	if game.front.in_game:
 		var room: String=game.campus.registry.locate(game.player.global_position)
 		var visible:=public_classes
 		if str(formal_public.get("room",""))==room and not public_classes.has(room):
 			visible=public_classes.duplicate()
 			visible[room]=formal_public
+		var render_started:=Time.get_ticks_usec()
 		classroom_students.render(room,visible,delta)
+		record_classroom_cost("student_render_and_pose",render_started)
+	var views_started:=Time.get_ticks_usec()
 	_update_views()
+	record_classroom_cost("classroom_views",views_started)
+	record_classroom_cost("room_classes_total",process_started)
 
 func activity_for_room(room: String) -> Dictionary:
 	if classes.has(room):return classes[room]
@@ -535,12 +564,17 @@ func _sync_formal_students(now: float,delta: float) -> void:
 func _publish_formal_students() -> void:
 	if not multiplayer.is_server():return
 	var room:=str(formal_class.get("room",{}).get("id",""))
+	var student_view: Array=[]
+	var prepared:=false
 	for peer in game.session.roster:
 		if int(peer)!=multiplayer.get_unique_id() and (not game.session.online or not game.session.peer_connected_now(int(peer))):continue
 		var view: Dictionary={}
 		if not room.is_empty() and _inside(int(peer),room):
 			var identity:=str(school.identities.get(peer,""))
-			view={"room":room,"id":str(formal_class.id),"phase":str(formal_class.phase),"signed":formal_class.students.has(identity),"classmates":classroom_students.snapshot(formal_class,_now())}
+			if not prepared:
+				student_view=classroom_students.snapshot(formal_class,_now())
+				prepared=true
+			view={"room":room,"id":str(formal_class.id),"phase":str(formal_class.phase),"signed":formal_class.students.has(identity),"classmates":student_view}
 			view.raised_peers=_raised_lecture_peers(formal_class,room)
 		if int(peer)==multiplayer.get_unique_id():_receive_formal_students(view)
 		elif game.session.online:_receive_formal_students.rpc_id(int(peer),view)
@@ -879,6 +913,7 @@ func paper_submitted(paper: Dictionary) -> void:
 
 func _session_leaving() -> void:
 	close_debug(false)
+	if not DebugLog.audio_session.is_empty():DebugLog.set_audio_capture(DebugLog.audio_session,false)
 	if is_instance_valid(classroom_events):classroom_events.disable()
 	if not multiplayer.is_server():return
 	lab_practice.finish()
@@ -914,7 +949,9 @@ func close_debug(restore_controls:=true) -> bool:
 	if not opened and not owned:return false
 	# Clear ownership before hiding: visibility_changed may fire synchronously.
 	debug_owns_controls=false
-	if opened:debug_inspector.hide()
+	if opened:
+		if is_instance_valid(debug_inspector.sample_player):debug_inspector.sample_player.stop()
+		debug_inspector.hide()
 	if owned and restore_controls and is_instance_valid(game) and game.front.in_game and not game.front.leaving_game:
 		# Do not call capture(): it dismisses unrelated menus and unpauses sessions.
 		Input.mouse_mode=debug_previous_mouse_mode
@@ -928,6 +965,7 @@ func _toggle_debug() -> void:
 		debug_inspector=DebugInspector.new()
 		debug_inspector.hide()
 		add_child(debug_inspector);debug_inspector.build()
+		debug_inspector.capture_requested.connect(func():_capture_classroom_debug())
 		# Native X, in-window Close, Escape/F8, and any external hide all
 		# converge on the same idempotent input restoration.
 		debug_inspector.visibility_changed.connect(func():
@@ -936,33 +974,44 @@ func _toggle_debug() -> void:
 	debug_previous_player_enabled=game.player.enabled
 	debug_owns_controls=true
 	game.release_mouse()
+	# Capture on demand so a closed inspector never needs to rebuild the full report each second.
+	_capture_classroom_debug()
 	debug_inspector.refresh()
 	debug_inspector.popup_centered_clamped(Vector2i(1100,740),.90)
 
-func _capture_classroom_debug() -> void:
+func _capture_classroom_debug(full:=true) -> void:
 	if not multiplayer.is_server() or not is_instance_valid(game.faculty):return
 	var active: Array[String]=[]
+	var refresh_selected: bool=full or (debug_open() and Time.get_ticks_usec()>=debug_live_snapshot_us)
+	if refresh_selected:debug_live_snapshot_us=Time.get_ticks_usec()+3000000
 	for room in classes:
 		var state: Dictionary=classes[room]
-		_capture_debug_session(str(state.id),str(room),state,state.get("teaching",{}),str(state.phase),state.get("classmates",{}),state.get("students",{}))
+		_capture_debug_session(str(state.id),str(room),state,state.get("teaching",{}),str(state.phase),state.get("classmates",{}),state.get("students",{}),full,refresh_selected)
 		active.append(str(state.id))
 	if school.formal_active() and not str(school.assessment_id).is_empty():
 		var room_id:=str(school.activity.get("room",{}).get("id",""))
-		_capture_debug_session(str(school.assessment_id),room_id,school.activity,school.presentation,str(school.phase),formal_class.get("classmates",{}),school.class_students)
+		_capture_debug_session(str(school.assessment_id),room_id,school.activity,school.presentation,str(school.phase),formal_class.get("classmates",{}),school.class_students,full,refresh_selected)
 		active.append(str(school.assessment_id))
 	DebugLog.finish_absent(active)
+	if is_instance_valid(performance_capture):performance_capture.set_sessions(active)
 	if is_instance_valid(debug_inspector) and debug_inspector.visible:
-		debug_inspector.refresh()
+		# Include frame history after updating the live session classification.
+		var selected_id: String=debug_inspector.selected_id
+		if DebugLog.sessions.has(selected_id) and DebugLog.sessions[selected_id].active and is_instance_valid(performance_capture):
+			DebugLog.sessions[selected_id].snapshot["Performance"]=DebugLog.safe(performance_capture.snapshot(selected_id))
+			var mic:=get_tree().root.get_node_or_null("MicrophoneCapture")
+			var mic_section: Dictionary=DebugLog.sessions[selected_id].snapshot.get("Microphone / STT",{})
+			if is_instance_valid(mic) and not mic_section.is_empty():mic_section.local_capture=DebugLog.safe(mic.diagnostic)
+		debug_inspector.refresh(full)
 		var selected: Dictionary=DebugLog.sessions.get(debug_inspector.selected_id,{})
 		var room:=str(selected.get("snapshot",{}).get("Overview",{}).get("room",""))
 		var board: Node=game.faculty._lecture_stroke_board(room) if selected.get("active",false) else null
 		debug_inspector.board_preview.texture=board.viewport.get_texture() if is_instance_valid(board) and board.active else null
 
-func _capture_debug_session(id: String,room: String,state: Dictionary,presentation: Dictionary,phase: String,classmates: Dictionary,students: Dictionary) -> void:
+func _capture_debug_session(id: String,room: String,state: Dictionary,presentation: Dictionary,phase: String,classmates: Dictionary,students: Dictionary,full:=true,refresh_selected:=true) -> void:
 	if id.is_empty():return
 	var faculty: Node=game.faculty
 	var teacher:=str(state.get("teacher",""))
-	var person: Dictionary=preload("res://scripts/campus/academics/class_character_profile.gd").teacher(teacher) if not teacher.is_empty() else {}
 	var segment:=int(state.get("lecture_segment",0))
 	var stages: Array=presentation.get("stages",[])
 	var stage: Dictionary=stages[clampi(segment,0,stages.size()-1)] if not stages.is_empty() else {}
@@ -974,7 +1023,21 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	var note: Dictionary=state.get("lecture_board_note",{})
 	var pending: Dictionary=state.get("lecture_delivery_pending",{})
 	var session:=DebugLog.ensure(id)
-	var overview:={"course":state.get("course",state.get("course_id","")),"week":state.get("week",0),"room":room,"teacher":teacher,"phase":phase,"elapsed_seconds":Time.get_unix_time_from_system()-float(session.started_at),"segment":segment,"objective":stage.get("learning_objective",stage.get("title","")),"selected_activity":pending.get("action",{}).get("type",""),"coverage":{"delivered":taught.size(),"required":source.get("facts",[]).size()},"paused":lecture_paused(room) or faculty.lesson_question_active(room),"generation_status":state.get("ai_status",""),"curriculum_provenance":presentation.get("curriculum_provenance","not generated"),"board_revision":note.get("id",""),"preparation_failed":state.get("preparation_failed",false)}
+	var overview:={"course":state.get("course",state.get("course_id","")),"week":state.get("week",0),"room":room,"teacher":teacher,"phase":phase,"elapsed_seconds":Time.get_unix_time_from_system()-float(session.started_at),"segment":segment,"objective":stage.get("learning_objective",stage.get("title","")),"selected_activity":pending.get("action",{}).get("type",""),"coverage":{"delivered":taught.size(),"required":source.get("facts",[]).size()},"paused":lecture_paused(room) or faculty.lesson_question_active(room) or get_tree().paused,"generation_status":state.get("ai_status",""),"curriculum_provenance":presentation.get("curriculum_provenance","not generated"),"board_revision":note.get("id",""),"preparation_failed":state.get("preparation_failed",false)}
+	overview.merge(DebugLog.build_info(),true)
+	overview.session_id=id
+	overview.player_count=game.session.roster.size()
+	overview.npc_student_count=classmates.size()
+	overview.pause_reason="unattended" if lecture_paused(room) else ("question" if faculty.lesson_question_active(room) else ("tree_paused" if get_tree().paused else "none"))
+	var previous: Dictionary=session.snapshot.get("Overview",{})
+	# Keep transition history and live progress even with the inspector closed.
+	# Full reports are taken on lifecycle changes, explicit capture, or for the selected open session.
+	var changed: bool=previous.is_empty() or previous.get("phase")!=phase or previous.get("segment")!=segment or previous.get("curriculum_provenance")!=overview.curriculum_provenance
+	if bool(session.get("detailed_recording",false)):
+		DebugLog.record(id,"diagnostic_sample",{"overview":overview,"cost_ms":performance_capture.latest_costs if is_instance_valid(performance_capture) else {}})
+	if not full and not changed and (not refresh_selected or not debug_open() or debug_inspector.selected_id!=id):
+		DebugLog.snapshot_overview(id,overview)
+		return
 	var participants: Array=[]
 	var assessments: Array=[]
 	for student: Dictionary in students.values():
@@ -983,11 +1046,23 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 		if not project.is_empty():assessments.append({"peer":student.get("peer",0),"project":project})
 	var runtime: Dictionary={}
 	for key in state:
-		if str(key).begins_with("lecture_") or str(key).begins_with("question_board_") or key in ["phase","deadline","ai_waiting","ai_status","curriculum_error","preparation_failed","assessment_plan_state","_board_pause_reasons","_lecture_generation"]:
+		if str(key).begins_with("lecture_") or str(key).begins_with("question_board_") or key in ["phase","deadline","ai_waiting","ai_status","curriculum_error","preparation_failed","assessment_plan_state","_board_pause_reasons","_lecture_generation","_lecture_rng_seed","_lecture_rng_state"]:
 			runtime[key]=state[key]
+	var person: Dictionary=preload("res://scripts/campus/academics/class_character_profile.gd").teacher(teacher) if not teacher.is_empty() else {}
 	var teacher_runtime: Dictionary={"character":person,"profile":DebugProfiles.for_character(person) if not person.is_empty() else {},"route":faculty.classroom_routes.get(room,{})}
 	if not person.is_empty():teacher_runtime.mind=faculty.character_mind.context(person,Time.get_ticks_msec())
 	var sections:={"Overview":overview,"Curriculum":{"source":source,"recipe":presentation.get("curriculum_recipe",{}),"stages":stages,"provenance":presentation.get("curriculum_provenance",""),"taught_facts":taught,"uncovered":uncovered},"Segments":{"current":stage,"planned":stages,"pending_delivery":pending,"selection":state.get("lecture_debug_selection",{}),"retry":state.get("lecture_retry_action",{}),"note":"Activities are chosen at runtime; only recorded selections have been scheduled."},"Teacher":teacher_runtime,"Students":{"classmates":classmates,"players":participants},"Whiteboard":{"note":note,"settled_objects":LessonBoardState.settled_objects(note),"seconds_remaining":LessonBoardState.remaining(note,Time.get_unix_time_from_system()),"queued_commands":state.get("question_board_queue",[]),"last_error":state.get("question_board_error","")},"Animation":{"description":Visuals.description(state),"checkpoint":Visuals.view(state,false,true) if state.has("visual_playback") else {}},"AI":{"metrics":state.get("lecture_metrics",{}),"model":game.host_openai.model,"status":state.get("ai_status","")},"Validation":{"source_errors":source.get("errors",[]),"curriculum_error":state.get("curriculum_error",presentation.get("curriculum_error","")),"preparation_failed":state.get("preparation_failed",false),"uncovered":uncovered},"Runtime":runtime,"Assessment":{"plan_state":state.get("assessment_plan_state",{}),"required_objectives":source.get("objectives",[]),"covered_facts":taught,"uncovered_facts":uncovered,"classmate_project":state.get("classmate_assessment",{}),"player_assessments":assessments}}
+	var preferences: Dictionary=game.client_preferences.values
+	var config: Dictionary={}
+	for name in ["teacher_speech","teacher_subtitles","teacher_mic_sensitivity","microphone_mode","microphone_noise_gate","microphone_muted"]:
+		if preferences.has(name):config[name]=preferences[name]
+	sections["Runtime"].local_configuration=config
+	sections["Teacher"].gesture={"active":faculty.reaction_pose.has(room),"requested":faculty.reaction_pose.get(room,{}).get("gesture",""),"mood":faculty.reaction_pose.get(room,{}).get("mood",""),"until_ms":faculty.reaction_pose.get(room,{}).get("until",0)}
+	sections["Performance"]=performance_capture.snapshot(id) if is_instance_valid(performance_capture) else {}
+	var microphone:=get_tree().root.get_node_or_null("MicrophoneCapture")
+	sections["Microphone / STT"]={"local_capture":microphone.diagnostic if is_instance_valid(microphone) else {"active":false},"local_input_device":AudioServer.input_device,"input_mix_rate_hz":AudioServer.get_mix_rate(),"output_pcm":"16 kHz signed PCM16 mono","recognition_model":game.host_openai.stt_model,"local_voice_router":faculty.natural_voice.diagnostic if is_instance_valid(faculty.natural_voice) else {},"scope":"Host-local microphone and NPC router; no raw audio exported."}
+	sections["Audio"]={"tts_model":game.host_openai.tts_model,"synthesis":faculty.speech_synth.diagnostics() if is_instance_valid(faculty.speech_synth) else {},"playback":{"active":faculty.speech_player.active.keys(),"queued":faculty.speech_player.queued.keys(),"suspended":faculty.speech_player.suspended.keys(),"pending_network":faculty.pending_voice.size(),"recent_streams":faculty.speech_player.recent_streaming_diagnostics} if is_instance_valid(faculty.speech_player) else {}}
+	if game.host_openai.has_method("request_diagnostics"):sections["AI"].requests=game.host_openai.request_diagnostics()
 	DebugLog.snapshot(id,sections)
 
 func _stage(activity: Dictionary) -> Dictionary:
@@ -1008,6 +1083,7 @@ static func lesson_duration(activity: Dictionary) -> float:
 func _publish() -> void:
 	var next_sent: Dictionary={}
 	var stages: Dictionary={}
+	var classmate_views: Dictionary={}
 	for room in classes:
 		var activity: Dictionary=classes[room]
 		if activity.phase!="lesson" or not activity.has("visual_slides"):continue
@@ -1032,7 +1108,11 @@ func _publish() -> void:
 			public[room].coverage_driven=LessonPlan.coverage_driven(activity,activity.get("teaching",{}))
 			if activity.phase=="lesson" and is_instance_valid(classroom_events) and classroom_events.teaching_break_remaining(str(activity.id),_now())>0.:
 				public[room].ai_status="Short lecture break"
-			if in_room:public[room].classmates=classroom_students.snapshot(activity,_now())
+			if in_room:
+				# Shared public student projection is identical for every viewer
+				# in this room; do not recompute it once per connected peer.
+				if not classmate_views.has(room):classmate_views[room]=classroom_students.snapshot(activity,_now())
+				public[room].classmates=classmate_views[room]
 			if in_room and activity.phase=="lesson":
 				if activity.has("visual_playback"):
 					var revision: int=activity.visual_playback.revision

@@ -1,6 +1,6 @@
 extends Window
 const Log=preload("res://scripts/campus/academics/classroom_debug_log.gd")
-const TABS:=["Overview","Curriculum","Segments","History","Teacher","Students","Whiteboard","Animation","AI","Validation","Runtime","Assessment"]
+const TABS:=["Overview","Curriculum","Segments","History","Teacher","Students","Whiteboard","Animation","AI","Audio","Microphone / STT","Performance","Validation","Runtime","Assessment"]
 var session_picker: OptionButton
 var search_box: LineEdit
 var events_filter: OptionButton
@@ -9,10 +9,13 @@ var selected_segment:=-1
 var tab_view: TabContainer
 var views: Dictionary={}
 var board_preview: TextureRect
+var frame_graph: Control
+var sample_player: AudioStreamPlayer
 var status_label: Label
 var close_button: Button
 var selected_id:=""
 var refreshing:=false
+signal capture_requested
 
 func build() -> void:
 	title="Classroom debug inspector (host)"
@@ -35,11 +38,11 @@ func build() -> void:
 	var bar:=HFlowContainer.new()
 	shell.add_child(bar)
 	session_picker=OptionButton.new();session_picker.custom_minimum_size.x=180;session_picker.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bar.add_child(session_picker)
-	session_picker.item_selected.connect(func(index: int):selected_id=str(session_picker.get_item_metadata(index));refresh())
+	session_picker.item_selected.connect(func(index: int):sample_player.stop();selected_id=str(session_picker.get_item_metadata(index));selected_segment=-1;refresh())
 	search_box=LineEdit.new();search_box.placeholder_text="Filter text, ID, segment or subsystem";search_box.custom_minimum_size.x=180;search_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bar.add_child(search_box)
 	search_box.text_changed.connect(func(_value: String):refresh())
 	events_filter=OptionButton.new();bar.add_child(events_filter)
-	for name in ["All events","AI","Board","Speech","State","Warnings/errors"]:events_filter.add_item(name)
+	for name in ["All events","AI","Board","Speech","State","Warnings/errors","Performance","STT","Animation"]:events_filter.add_item(name)
 	events_filter.item_selected.connect(func(_index: int):refresh())
 	segment_filter=OptionButton.new();bar.add_child(segment_filter)
 	segment_filter.add_item("All segments",-1)
@@ -51,16 +54,63 @@ func build() -> void:
 		DisplayServer.clipboard_set(view.get_selected_text() if view.has_selection() else view.text))
 	var export:=Button.new();export.text="Export JSON + report";bar.add_child(export)
 	export.pressed.connect(func():
+		capture_requested.emit()
 		var result:=Log.export_session(selected_id)
+		status_label.text="Saved to "+str(result.path) if result.ok else str(result.error))
+	var actions:=HFlowContainer.new();shell.add_child(actions)
+	var summary:=Button.new();summary.text="Copy summary";actions.add_child(summary)
+	summary.pressed.connect(func():
+		capture_requested.emit()
+		var snap: Dictionary=Log.sessions.get(selected_id,{}).get("snapshot",{})
+		DisplayServer.clipboard_set(JSON.stringify({"overview":snap.get("Overview",{}),"performance":snap.get("Performance",{}).get("current",{}),"validation":snap.get("Validation",{})},"\t"))
+		status_label.text="Diagnostic summary copied.")
+	var mark:=Button.new();mark.text="Mark problem";actions.add_child(mark)
+	mark.pressed.connect(func():Log.mark_problem(selected_id);status_label.text="Problem marked. Export marked window after reproducing.";refresh(false))
+	var detail:=Button.new();detail.text="Toggle detailed recording";actions.add_child(detail)
+	detail.pressed.connect(func():
+		if not Log.sessions.has(selected_id):return
+		var enabled:=not bool(Log.sessions[selected_id].get("detailed_recording",false))
+		Log.set_detailed(selected_id,enabled)
+		status_label.text="Detailed recording "+("enabled" if enabled else "disabled"))
+	var clear:=Button.new();clear.text="Clear events";actions.add_child(clear)
+	clear.pressed.connect(func():Log.clear_history(selected_id);refresh();status_label.text="Event history cleared.")
+	var sample:=Button.new();sample.text="Toggle local mic sample";actions.add_child(sample)
+	sample.pressed.connect(func():
+		if not Log.sessions.has(selected_id):return
+		var enabled:=Log.audio_session!=selected_id
+		Log.set_audio_capture(selected_id,enabled)
+		if not enabled:sample_player.stop()
+		status_label.text="Local microphone sample armed; only the next submitted host recording is kept in memory. Reports omit audio." if enabled else "Local recording discarded.")
+	var playback:=Button.new();playback.text="Play local sample";actions.add_child(playback)
+	playback.pressed.connect(func():
+		var stream:=Log.local_audio_stream(selected_id)
+		if stream==null:status_label.text="No opted-in local recording.";return
+		sample_player.stream=stream;sample_player.play()
+		status_label.text="Playing the captured local microphone sample.")
+	var wav_export:=Button.new();wav_export.text="Export private WAV";actions.add_child(wav_export)
+	wav_export.pressed.connect(func():
+		var result:=Log.export_local_audio(selected_id)
+		status_label.text="Saved private audio to "+str(result.path) if result.ok else str(result.error))
+	sample_player=AudioStreamPlayer.new();add_child(sample_player)
+	var scope_picker:=OptionButton.new();actions.add_child(scope_picker)
+	for scope in ["performance","stt","curriculum","marked","replay"]:scope_picker.add_item(scope.capitalize());scope_picker.set_item_metadata(scope_picker.item_count-1,scope)
+	var focused:=Button.new();focused.text="Export focused";actions.add_child(focused)
+	focused.pressed.connect(func():
+		capture_requested.emit()
+		var result:=Log.export_session(selected_id,str(scope_picker.get_selected_metadata()))
 		status_label.text="Saved to "+str(result.path) if result.ok else str(result.error))
 	tab_view=TabContainer.new();tab_view.size_flags_vertical=Control.SIZE_EXPAND_FILL;shell.add_child(tab_view)
 	for name in TABS:
 		var page:=VBoxContainer.new();page.name=name;tab_view.add_child(page)
 		if name=="Whiteboard":
 			board_preview=TextureRect.new();board_preview.custom_minimum_size=Vector2(0,190);board_preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;board_preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;page.add_child(board_preview)
+		if name=="Performance":
+			var legend:=Label.new();legend.text="Frame intervals (higher = slower). Reference lines: 16.67, 33.33, 50 ms.";page.add_child(legend)
+			frame_graph=preload("res://scripts/campus/academics/classroom_frame_graph.gd").new();frame_graph.custom_minimum_size.y=140;page.add_child(frame_graph)
 		var content:=TextEdit.new();content.editable=false;content.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;content.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.add_child(content);views[name]=content
+	tab_view.tab_changed.connect(func(_tab: int):refresh(false))
 	status_label=Label.new();status_label.text="Host-only diagnostics; oldest events may be dropped at retention limit.";status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;shell.add_child(status_label)
-	close_requested.connect(hide)
+	close_requested.connect(func():sample_player.stop();hide())
 	window_input.connect(func(event: InputEvent):handle_dismiss_event(event))
 	hide()
 
@@ -85,6 +135,9 @@ func _matches_event(event: Dictionary) -> bool:
 	if category==5:
 		var text:=JSON.stringify(event).to_lower()
 		return "error" in text or "fail" in text or "reject" in text or "cancel" in text or "fallback" in text
+	if category==6:return "spike" in name or "sample" in name or "problem_marked"==name
+	if category==7:return "transcri" in name or "microphone" in name or "voice" in name
+	if category==8:return "gesture" in name or "animation" in name
 	return true
 
 func _filtered(value: Variant) -> String:
@@ -96,7 +149,7 @@ func _filtered(value: Variant) -> String:
 		if query in line.to_lower():hits.append(line)
 	return "\n".join(hits) if not hits.is_empty() else "No matches."
 
-func refresh() -> void:
+func refresh(all_tabs:=true) -> void:
 	if not is_node_ready() or not is_instance_valid(session_picker) or refreshing:return
 	refreshing=true
 	if selected_id.is_empty() or not Log.sessions.has(selected_id):
@@ -115,6 +168,7 @@ func refresh() -> void:
 	for index in planned.size():segment_filter.add_item("Segment "+str(index+1),index)
 	segment_filter.select(selected_segment+1)
 	for section in TABS:
+		if not all_tabs and section!=TABS[tab_view.current_tab]:continue
 		var value: Variant=selected.get("snapshot",{}).get(section,{})
 		if section in ["History","AI","Validation"]:
 			var events: Array=[]
@@ -126,6 +180,7 @@ func refresh() -> void:
 				if not search_box.text.is_empty() and search_box.text.to_lower() not in JSON.stringify(event).to_lower():continue
 				events.append(event)
 			value={"snapshot":value,"dropped_events":selected.get("dropped_events",0),"events":events}
+		if section=="Performance" and is_instance_valid(frame_graph):frame_graph.set_samples(value.get("recent_frame_ms",[]) if value is Dictionary else [])
 		var next:=_filtered(value) if section not in ["History","AI","Validation"] else JSON.stringify(value,"\t")
 		var view: TextEdit=views[section]
 		if view.text!=next:

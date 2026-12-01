@@ -8,6 +8,14 @@ var pcm_bytes:=0
 var peak_rms:=0.0
 func _initialize() -> void:run.call_deferred()
 func run() -> void:
+ # Capture classification must use full 20ms source blocks regardless of
+ # render cadence, while explicit release retains the last partial block.
+ assert(Capture.capture_chunk_size(800,48000)==0)
+ assert(Capture.capture_chunk_size(960,48000)==960)
+ assert(Capture.capture_chunk_size(1200,48000)==960)
+ assert(Capture.capture_chunk_size(800,48000,true)==800)
+ assert(Capture.capture_chunk_size(881,44100)==0)
+ assert(Capture.capture_chunk_size(882,44100)==882)
  var mic: Node=Capture.shared(root)
  mic.configure({"microphone_device":"Default","microphone_mode":"manual","microphone_muted":false,"teacher_mic_sensitivity":1.0})
  assert(mic._device_available("Default"))

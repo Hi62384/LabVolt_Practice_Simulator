@@ -24,7 +24,7 @@ const EVENTS := {
 	"memory":{"executor":"memory","title":"Memory challenge","seconds":40.,"preview_seconds":7.,"minimum":1},
 	"discussion":{"executor":"discussion","title":"Class discussion","seconds":60.,"minimum":1},
 	"presentation":{"executor":"discussion","title":"Student explanations","seconds":65.,"minimum":1,"turns":true},
-	"break":{"executor":"break","title":"Short break","seconds":20.,"minimum":1,"limit":2},
+	"break":{"executor":"break","title":"Short break","seconds":20.,"minimum":1,"limit":1},
 	"laps":{"executor":"laps","title":"Ten classroom laps","seconds":150.,"minimum":1,"limit":1}
 }
 static var additions: Dictionary={}

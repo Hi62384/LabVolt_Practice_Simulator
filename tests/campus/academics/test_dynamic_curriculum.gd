@@ -22,6 +22,7 @@ func run() -> void:
 	test_offline_build(provider)
 	test_lab_curricula(provider)
 	test_grouped_material()
+	test_connected_explanation()
 	test_debug_export()
 	for course: Dictionary in provider.catalog():
 		var code:=str(course.id)
@@ -142,6 +143,35 @@ func test_grouped_material() -> void:
 	action.material_presented=true
 	Plan.complete_action(state,0,action)
 	check(state.get("lecture_taught_facts",{}).size()==3,"Presented grouped material did not credit every source requirement")
+
+func test_connected_explanation() -> void:
+	var board:={"index":0,"title":"Resistor measurements","course_id":"ELM253","steps":["A resistor limits current.","Voltage is measured between two points.","Resistance is expressed in ohms."],"required_fact_ids":["a","b","c"],"trusted_facts":[{"kind":"concept"},{"kind":"concept"},{"kind":"concept"}],"capabilities":["explain"],"has_board":true,"participant_count":0}
+	var person:={"id":"dr_volts","traits":{"teaching_effort":.9,"teaching_competence":.9},"knowledge_domains":{"electronics":.9},"activities":{"board":.9}}
+	var grouped: Dictionary={}
+	for seed in 64:
+		var action:=Plan.next_action(board,{"lecture_segment":0,"_lecture_rng_seed":seed},person,"neutral")
+		if int(action.get("fact_span",1))==3 and action.has("supporting_visual"):
+			grouped=action;break
+	check(not grouped.is_empty(),"A skilled teacher never combined a connected explanation and a source-backed drawing")
+	if grouped.is_empty():return
+	var receipt:=Plan.grounded_delivery(board,grouped,"")
+	check(receipt.fact_ids==board.required_fact_ids and board.steps.all(func(step):return step in receipt.text),"Multi-fact delivery dropped a required statement")
+	var display:=preload("res://scripts/campus/academics/lesson_board_state.gd").presentation_action(grouped,true)
+	check(display.type=="draw_board" and display.get("symbol","")=="resistor","Concurrent narration lost its source illustration")
+	# A forecast uses a real detached receipt and the same RNG as the director.
+	board.steps.append_array(["A current meter is in series.","A voltmeter is in parallel."])
+	board.required_fact_ids.append_array(["d","e"])
+	board.trusted_facts.append_array([{"kind":"concept"},{"kind":"concept"}])
+	var state:={"lecture_segment":0,"_lecture_rng_seed":19}
+	var delivered:=Plan.next_action(board,state,person,"neutral")
+	delivered.delivery_validated=true;delivered.covered_fact_ids=delivered.expected_fact_ids
+	var before:=JSON.stringify(state)
+	var forecast:=Plan.preview_next_action(board,state,person,"neutral",delivered)
+	check(before==JSON.stringify(state),"Speculative preparation changed authoritative curriculum or RNG")
+	if not forecast.is_empty():
+		Plan.complete_action(state,0,delivered)
+		var actual:=Plan.next_action(board,state,person,"neutral")
+		check(actual.type==forecast.type and actual.fact==forecast.fact and actual.expected_fact_ids==forecast.expected_fact_ids,"Predicted cache key does not match the next teaching action")
 
 func test_debug_export() -> void:
 	var log=preload("res://scripts/campus/academics/classroom_debug_log.gd")

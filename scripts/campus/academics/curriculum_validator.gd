@@ -81,7 +81,40 @@ static func normalize(response: String, source: Dictionary) -> Dictionary:
 			"prerequisites":[],"educational_depth":depth,"completion_requirements":references.duplicate(),
 			"capabilities":TeachingActions.capabilities(CAPABILITIES),"mandatory":true})
 	var recipe:={"version":VERSION,"source_version":source.get("source_version",""),"segments":segments}
-	return validate(JSON.stringify(recipe),source)
+	var accepted:=validate(JSON.stringify(recipe),source)
+	if not accepted.get("ok",false):return accepted
+	# Repair fragmented provider plans without an additional API request.
+	# Keep the already-validated fact order, never combine unrelated focuses,
+	# and revalidate the complete result before using it.
+	var grouped:=_merge_adjacent_topics(recipe,facts)
+	if grouped.segments.size()==segments.size():return accepted
+	var verified:=validate(JSON.stringify(grouped),source)
+	return verified if verified.get("ok",false) else accepted
+
+static func _merge_adjacent_topics(recipe: Dictionary,facts: Dictionary) -> Dictionary:
+	var output:=recipe.duplicate(true)
+	var merged: Array=[]
+	var conceptual_kinds:=["concept","formula","misconception","application"]
+	for topic: Dictionary in output.segments:
+		if merged.is_empty():
+			merged.append(topic);continue
+		var previous: Dictionary=merged.back()
+		var combined: Array=previous.fact_ids+topic.fact_ids
+		var focus:=str(facts[combined[0]].get("focus",facts[combined[0]].get("topic","")))
+		var connected: bool=not focus.is_empty() and combined.size()<=MAX_FACTS_PER_SEGMENT and combined.all(func(id):
+			var fact: Dictionary=facts[id]
+			return str(fact.get("focus",fact.get("topic","")))==focus and fact.get("kind","") in conceptual_kinds)
+		if not connected:
+			merged.append(topic);continue
+		previous.fact_ids=combined
+		previous.completion_requirements=combined.duplicate()
+		for field in ["objectives","educational_depth"]:
+			for value in topic[field]:
+				if value not in previous[field]:previous[field].append(value)
+		# External prerequisites are reconstructed by validate().
+		previous.prerequisites=[]
+	output.segments=merged
+	return output
 
 static func validate(response: String, source: Dictionary) -> Dictionary:
 	if not source.get("errors",[]).is_empty():return _failure("Trusted source is incomplete: "+" ".join(source.errors))
@@ -243,10 +276,17 @@ static func local_recipe(source: Dictionary, _variation: int=0) -> Dictionary:
 			var next_id:=""
 			for id in _ready_facts(remaining,taught):
 				var candidate: Dictionary=remaining[id]
-				if _priority(candidate)!=_priority(first):continue
-				if candidate.get("focus",candidate.topic)!=first.get("focus",first.topic) and not (first.kind=="example" and candidate.kind=="example" and selected.any(func(prior):return prior.id in candidate.requires)):continue
-				if candidate.kind!=first.kind and candidate.kind!="procedure" and first.kind!="procedure":continue
-				if candidate.get("foundation",false) or first.get("foundation",false):continue
+				var same_focus: bool=candidate.get("focus",candidate.topic)==first.get("focus",first.topic)
+				var follows: bool=selected.any(func(prior):return prior.id in candidate.get("requires",[]))
+				var examples: bool=first.kind=="example" and candidate.kind=="example" and follows
+				if not same_focus and not examples:continue
+				# A topic can include its concept, prerequisite-ready formula and
+				# application rather than splitting each educational role apart.
+				# Preserve procedure/example chains and the order of foundations.
+				if first.kind in ["procedure","example"] or candidate.kind in ["procedure","example"]:
+					if first.kind!=candidate.kind:continue
+				elif candidate.get("foundation",false) and not first.get("foundation",false):continue
+				elif not same_focus:continue
 				next_id=id
 				break
 			if next_id.is_empty():break

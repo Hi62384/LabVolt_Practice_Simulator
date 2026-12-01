@@ -13,6 +13,14 @@ const WRAP_SECONDS:=25.0
 const CORE_RESERVE_SECONDS:=75.0
 const MAX_EVENT_SECONDS:=165.0
 const EVENT_RESERVATION_SECONDS:=40.0
+const MIN_DELIVERED_ACTIONS_BEFORE_BREAK:=12
+const MIN_DELIVERED_WORDS_BEFORE_BREAK:=650
+
+static func automatic_break_allowed(activity: Dictionary,counts: Dictionary) -> bool:
+ # A break is an optional teacher-specific interlude, not a way to fill
+ # latency or a reward for ticking through tiny curriculum segments.
+ var metrics: Dictionary=activity.get("lecture_metrics",{})
+ return int(counts.get("break",0))==0 and int(metrics.get("delivered_actions",0))>=MIN_DELIVERED_ACTIONS_BEFORE_BREAK and int(metrics.get("delivered_instruction_words",0))>=MIN_DELIVERED_WORDS_BEFORE_BREAK
 var enabled:=false
 var game: Node
 var service: Node
@@ -305,6 +313,7 @@ func teaching_boundary(room: String,activity: Dictionary,now: float) -> bool:
  var modes:=Selector.rank(activity,profile,count,recent,rng.randi(),now,is_instance_valid(projector) and is_instance_valid(projector.board),counts)
  for mode in modes:
   if mode=="break":
+   if not automatic_break_allowed(activity,counts):continue
    schedule.break_until=now+float(EventRegistry.get_event(mode).seconds)
    schedule.break_room=room
    schedule.count=int(schedule.count)+1;schedule.segments_since_event=0

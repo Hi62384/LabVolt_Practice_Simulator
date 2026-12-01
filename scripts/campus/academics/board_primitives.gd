@@ -85,7 +85,23 @@ static func for_action(action: Dictionary) -> Dictionary:
 	# Unsupported complexity returns through the complete-slide routing above.
 	var notation:=equation_geometry(value)
 	if notation.get("parsed",false):return {"text":value,"paths":notation.paths.duplicate(),"kind":"equation"}
-	return {"text":value,"paths":text_paths(value,_math_syntax(value)),"kind":"text"}
+	# Preserve ordinary handwritten sentence case as well as mathematical
+	# symbols, and center/scale the complete note in the reachable ink region.
+	return {"text":value,"paths":_fit_note_paths(text_paths(value,true)),"kind":"text"}
+
+static func _fit_note_paths(paths: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
+	if paths.is_empty():return paths
+	var low:=paths[0][0]
+	var high:=low
+	for path in paths:
+		for point in path:
+			low=low.min(point);high=high.max(point)
+	var extent:=high-low
+	var scale_value:=minf(1.45,minf(650.0/maxf(1.,extent.x),138.0/maxf(1.,extent.y)))
+	var center:=(low+high)*.5
+	var result: Array[PackedVector2Array]=[]
+	for path in paths:result.append(_transform(path,Vector2.ONE*scale_value,-center*scale_value))
+	return result
 
 static func _math_syntax(value: String) -> bool:
 	return "=" in value or "^" in value or "/" in value or ("(" in value and ")" in value)

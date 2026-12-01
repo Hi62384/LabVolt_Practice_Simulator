@@ -16,6 +16,10 @@ var reveal:=0.
 var endpoint:=Vector2.ZERO
 var completed_segments:=PackedVector2Array()
 var partial_segment:=PackedVector2Array()
+var cumulative_lengths: Array[float]=[]
+var ink_prefix_counts: Array[int]=[0]
+var all_ink_points:=PackedVector2Array()
+var has_reveal:=false
 
 func configure(item: Dictionary) -> void:
 	object_id=str(item.id)
@@ -42,33 +46,43 @@ func configure(item: Dictionary) -> void:
 		distances.append(length)
 		total_length+=length
 		previous=path[-1]
+	# Cache cumulative distance and the already compiled ink path. Revealing
+	# or erasing now locates the current stroke by binary search; no per-frame
+	# traversal of hundreds of already-completed glyph segments.
+	var accumulated:=0.0
+	for segment in segments:
+		accumulated+=float(segment.length)
+		cumulative_lengths.append(accumulated)
+		if segment.ink:all_ink_points.append(segment.a);all_ink_points.append(segment.b)
+		ink_prefix_counts.append(all_ink_points.size())
 
 func set_reveal(value: float) -> void:
 	value=clampf(value,0.,1.)
 	# Approximate interior updates may be redundant, but exact endpoints must
 	# finish the last glyph (or remove all ink), even after a near-end frame.
-	if not completed_segments.is_empty() and (reveal==value or (value>0. and value<1. and is_equal_approx(reveal,value))):return
+	if has_reveal and (reveal==value or (value>0. and value<1. and reveal>0. and reveal<1. and is_equal_approx(reveal,value))):return
+	has_reveal=true
 	reveal=value
 	pen_lifted=false
-	completed_segments.clear();partial_segment.clear()
+	completed_segments=PackedVector2Array();partial_segment=PackedVector2Array()
 	endpoint=paths[0][0] if not paths.is_empty() else Vector2.ZERO
 	if value==0. or paths.is_empty():queue_redraw();return
 	if value==1.:
-		for segment in segments:
-			if segment.ink:completed_segments.append(segment.a);completed_segments.append(segment.b)
+		completed_segments=all_ink_points
 		endpoint=paths[-1][-1]
 		queue_redraw();return
-	var remaining:=total_length*value
-	for segment in segments:
-		var distance:=float(segment.length)
-		if remaining>=distance:
-			if segment.ink:completed_segments.append(segment.a);completed_segments.append(segment.b)
-			remaining-=distance;endpoint=segment.b
-		else:
-			endpoint=segment.a.lerp(segment.b,remaining/maxf(distance,.001))
-			pen_lifted=not bool(segment.ink)
-			if segment.ink:partial_segment=PackedVector2Array([segment.a,endpoint])
-			queue_redraw();return
+	var target:=total_length*value
+	var index:=cumulative_lengths.bsearch(target,false)
+	completed_segments=all_ink_points.slice(0,ink_prefix_counts[index])
+	if index>=segments.size():
+		endpoint=paths[-1][-1]
+		queue_redraw();return
+	var segment: Dictionary=segments[index]
+	var prior:=cumulative_lengths[index-1] if index>0 else 0.0
+	var ratio:=clampf((target-prior)/maxf(float(segment.length),.001),0.,1.)
+	endpoint=segment.a.lerp(segment.b,ratio)
+	pen_lifted=not bool(segment.ink)
+	if segment.ink:partial_segment=PackedVector2Array([segment.a,endpoint])
 	queue_redraw()
 
 func marker_pixel() -> Vector2:
