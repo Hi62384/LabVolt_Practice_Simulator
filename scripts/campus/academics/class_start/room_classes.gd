@@ -978,6 +978,10 @@ func _capture_classroom_debug(full:=true) -> void:
 	DebugLog.finish_absent(active)
 	if is_instance_valid(performance_capture):performance_capture.set_sessions(active)
 	if is_instance_valid(debug_inspector) and debug_inspector.visible:
+		# Include frame history after updating the live session classification.
+		var selected_id: String=debug_inspector.selected_id
+		if DebugLog.sessions.has(selected_id) and DebugLog.sessions[selected_id].active and is_instance_valid(performance_capture):
+			DebugLog.sessions[selected_id].snapshot["Performance"]=DebugLog.safe(performance_capture.snapshot(selected_id))
 		debug_inspector.refresh(full)
 		var selected: Dictionary=DebugLog.sessions.get(debug_inspector.selected_id,{})
 		var room:=str(selected.get("snapshot",{}).get("Overview",{}).get("room",""))
@@ -1004,6 +1008,8 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	# Keep transition history and live progress even with the inspector closed.
 	# Full reports are taken on lifecycle changes, explicit capture, or for the selected open session.
 	var changed:=previous.is_empty() or previous.get("phase")!=phase or previous.get("segment")!=segment or previous.get("curriculum_provenance")!=overview.curriculum_provenance
+	if bool(session.get("detailed_recording",false)):
+		DebugLog.record(id,"diagnostic_sample",{"overview":overview,"cost_ms":performance_capture.latest_costs if is_instance_valid(performance_capture) else {}})
 	if not full and not changed and (not debug_open() or debug_inspector.selected_id!=id):
 		DebugLog.snapshot_overview(id,overview)
 		return

@@ -95,14 +95,57 @@ static func finish_absent(active: Array[String]) -> void:
 			sessions[id].ended_at=Time.get_unix_time_from_system()
 			record(id,"session_ended",{})
 
-static func export_session(id: String) -> Dictionary:
+static func mark_problem(id: String) -> void:
+	if not sessions.has(id):return
+	sessions[id].last_mark_us=Time.get_ticks_usec()
+	record(id,"problem_marked",{"note":"Player marked a problem."})
+
+static func clear_history(id: String) -> void:
+	if not sessions.has(id):return
+	var session: Dictionary=sessions[id]
+	session.events=[]
+	session.event_bytes=0
+	session.dropped_events=0
+	session.erase("last_mark_us")
+
+static func set_detailed(id: String,enabled: bool) -> void:
+	if not sessions.has(id):return
+	sessions[id].detailed_recording=enabled
+	record(id,"diagnostic_recording",{"enabled":enabled})
+
+static func export_session(id: String,scope: String="full") -> Dictionary:
 	if not sessions.has(id):return {"ok":false,"error":"No session selected."}
 	var folder:="user://classroom_debug"
 	var error:=DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	if error!=OK:return {"ok":false,"error":error_string(error)}
-	var name:=id.sha256_text().left(16)+"_"+str(int(Time.get_unix_time_from_system()))
+	if scope not in ["full","performance","stt","curriculum","marked"]:return {"ok":false,"error":"Unknown export scope."}
+	var original: Dictionary=sessions[id]
+	var session:=original.duplicate(false)
+	session.export_scope=scope
+	var sections: Dictionary=original.snapshot
+	var events: Array=original.events
+	if scope=="marked":
+		if not original.has("last_mark_us"):return {"ok":false,"error":"Mark a problem before exporting the surrounding events."}
+		var mark:=int(original.last_mark_us)
+		var start:=mark-15000000
+		var end:=mark+10000000
+		session.mark_window={"from_us":start,"to_us":end,"captured_through_us":Time.get_ticks_usec(),"note":"Retained events only; post-mark events may still be arriving."}
+		events=events.filter(func(e: Dictionary):return int(e.get("monotonic_us",0))>=start and int(e.get("monotonic_us",0))<=end)
+	elif scope!="full":
+		var names: Array=["Overview","Performance","Animation"] if scope=="performance" else (["Overview","Microphone / STT","Audio","AI"] if scope=="stt" else ["Overview","Curriculum","Segments","Whiteboard","Validation","Assessment"])
+		var filtered: Dictionary={}
+		for section in names:
+			if sections.has(section):filtered[section]=sections[section]
+		sections=filtered
+		events=events.filter(func(e: Dictionary):
+			var kind:=str(e.get("type",""))
+			if scope=="performance":return "spike" in kind or "gesture" in kind or "transition" in kind or "sample" in kind
+			if scope=="stt":return "speech" in kind or "voice" in kind or "transcri" in kind or "microphone" in kind
+			return "curriculum" in kind or "lecture" in kind or "board" in kind or "segment" in kind or "transition" in kind)
+	session.snapshot=sections
+	session.events=events
+	var name:=id.sha256_text().left(16)+"_"+str(int(Time.get_unix_time_from_system()))+"_"+str(Time.get_ticks_usec())+"_"+scope
 	var path:=folder+"/"+name
-	var session: Dictionary=sessions[id]
 	var file:=FileAccess.open(path+".json",FileAccess.WRITE)
 	if file==null:return {"ok":false,"error":error_string(FileAccess.get_open_error())}
 	file.store_string(JSON.stringify(session,"\t"));file.close()

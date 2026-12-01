@@ -971,7 +971,7 @@ func render(room: String,public: Dictionary,delta: float) -> void:
 	for member in public.get(room,{}).get("classmates",[]):
 		if not multiplayer.is_server() and member.get("public_profile") is Dictionary:
 			var presented: Dictionary=member.public_profile
-			if str(presented.get("id",""))==str(member.id):
+			if str(presented.get("id",""))==str(member.id) and (not known_profiles.has(member.id) or known_profiles[member.id]!=presented):
 				known_profiles[member.id]=presented.duplicate(true)
 				# Older hosts may omit the marker. Receiving an authenticated public
 				# snapshot still cannot authorize hydration from local private saves.

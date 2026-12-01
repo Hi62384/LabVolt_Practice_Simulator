@@ -669,12 +669,21 @@ func _process(delta: float) -> void:
   var now:=Time.get_ticks_msec()
   var active:=now<int(pose.get("until",0))
   var person_id:=str(pose.get("person_id",model.get_meta("faculty_id","")))
-  var person:=Characters.teacher(person_id) if Roster.has(person_id) else Classmates.profile_for(person_id)
+  # Render-only context: do not hydrate/copy persistent character dossiers
+  # or emotional histories on every animation frame. Decisions still use live state.
+  var refresh_motion:=now>=int(pose.get("motion_refresh_ms",0))
+  if refresh_motion:
+   var profile:=Characters.teacher(person_id) if Roster.has(person_id) else Classmates.profile_for(person_id)
+   pose.motion_profile={"traits":profile.get("traits",{}),"id":person_id} if not profile.is_empty() else {}
+   pose.motion_refresh_ms=now+200
+   if multiplayer.is_server() and not profile.is_empty():
+    var state:=character_mind.context(profile,now)
+    pose.mood=state.emotion;pose.affect=state.emotions
+  var person: Dictionary=pose.get("motion_profile",{})
   var emotion:=str(pose.get("mood","steady"))
   var affect: Dictionary=pose.get("affect",{})
   if multiplayer.is_server() and not person.is_empty():
-   var state:=character_mind.context(person,Time.get_ticks_msec())
-   emotion=str(state.emotion);affect=state.emotions
+   pass
   elif not person.is_empty() and not affect.is_empty():
    CharacterAffect.recover(affect,person.traits,delta)
    emotion=CharacterAffect.dominant(affect,person.traits)
@@ -2108,6 +2117,7 @@ func _clear_reaction_pose(room: String) -> void:
  if is_instance_valid(model):
   if model.has_meta("conversation_hand_until"):model.remove_meta("conversation_hand_until")
   CharacterMotion.express(model,"steady",1.)
+ if room in LECTURE_ROOMS+["ac_lab","dc_lab"]:_debug_event(room,"gesture_reset",{"previous":reaction_pose[room].get("gesture",""),"reason":"pose_cleared"})
  reaction_pose.erase(room)
 
 var character_inspection_exchange=preload("res://scripts/campus/ui/character_inspector_transport.gd").new()
@@ -4253,8 +4263,15 @@ func _character_pitch(mood: String) -> float:
  return CharacterMotion.pitch(mood)
 
 func _character_gesture(key: String,model: Node3D,mood: String,raised: bool,gesture := "",point := Vector3.INF) -> void:
- _clear_reaction_pose(key)
+ var previous: Dictionary=reaction_pose.get(key,{})
+ # Switching gestures on the same actor must not force a rest pose in between.
+ if previous.get("model")==model:
+  if model.has_meta("conversation_hand_until"):model.remove_meta("conversation_hand_until")
+  reaction_pose.erase(key)
+ else:
+  _clear_reaction_pose(key)
  var pose:=gesture if gesture in CharacterMotion.POSES else ("raise_hand" if raised else "")
+ if key in LECTURE_ROOMS+["ac_lab","dc_lab"]:_debug_event(key,"gesture_transition",{"from":previous.get("gesture",""),"to":pose,"actor":str(model.get_meta("faculty_id",""))})
  reaction_pose[key]={"model":model,"until":Time.get_ticks_msec()+3200,"mood_until":Time.get_ticks_msec()+90000,"started":Time.get_ticks_msec(),"person_id":str(model.get_meta("faculty_id",key.trim_prefix("classmate:") if key.begins_with("classmate:") else "")),"mood":mood,"gesture":pose,"requested":raised,"requested_pose":gesture,"point":point}
  if key.begins_with("classmate:") and raised:model.set_meta("conversation_hand_until",reaction_pose[key].until)
 

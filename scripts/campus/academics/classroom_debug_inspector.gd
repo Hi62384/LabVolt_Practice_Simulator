@@ -41,7 +41,7 @@ func build() -> void:
 	search_box=LineEdit.new();search_box.placeholder_text="Filter text, ID, segment or subsystem";search_box.custom_minimum_size.x=180;search_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bar.add_child(search_box)
 	search_box.text_changed.connect(func(_value: String):refresh())
 	events_filter=OptionButton.new();bar.add_child(events_filter)
-	for name in ["All events","AI","Board","Speech","State","Warnings/errors"]:events_filter.add_item(name)
+	for name in ["All events","AI","Board","Speech","State","Warnings/errors","Performance","STT","Animation"]:events_filter.add_item(name)
 	events_filter.item_selected.connect(func(_index: int):refresh())
 	segment_filter=OptionButton.new();bar.add_child(segment_filter)
 	segment_filter.add_item("All segments",-1)
@@ -55,6 +55,30 @@ func build() -> void:
 	export.pressed.connect(func():
 		capture_requested.emit()
 		var result:=Log.export_session(selected_id)
+		status_label.text="Saved to "+str(result.path) if result.ok else str(result.error))
+	var actions:=HFlowContainer.new();shell.add_child(actions)
+	var summary:=Button.new();summary.text="Copy summary";actions.add_child(summary)
+	summary.pressed.connect(func():
+		capture_requested.emit()
+		var snap: Dictionary=Log.sessions.get(selected_id,{}).get("snapshot",{})
+		DisplayServer.clipboard_set(JSON.stringify({"overview":snap.get("Overview",{}),"performance":snap.get("Performance",{}).get("current",{}),"validation":snap.get("Validation",{})},"\t"))
+		status_label.text="Diagnostic summary copied.")
+	var mark:=Button.new();mark.text="Mark problem";actions.add_child(mark)
+	mark.pressed.connect(func():Log.mark_problem(selected_id);status_label.text="Problem marked. Export marked window after reproducing.";refresh(false))
+	var detail:=Button.new();detail.text="Toggle detailed recording";actions.add_child(detail)
+	detail.pressed.connect(func():
+		if not Log.sessions.has(selected_id):return
+		var enabled:=not bool(Log.sessions[selected_id].get("detailed_recording",false))
+		Log.set_detailed(selected_id,enabled)
+		status_label.text="Detailed recording "+("enabled" if enabled else "disabled"))
+	var clear:=Button.new();clear.text="Clear events";actions.add_child(clear)
+	clear.pressed.connect(func():Log.clear_history(selected_id);refresh();status_label.text="Event history cleared.")
+	var scope_picker:=OptionButton.new();actions.add_child(scope_picker)
+	for scope in ["performance","stt","curriculum","marked"]:scope_picker.add_item(scope.capitalize());scope_picker.set_item_metadata(scope_picker.item_count-1,scope)
+	var focused:=Button.new();focused.text="Export focused";actions.add_child(focused)
+	focused.pressed.connect(func():
+		capture_requested.emit()
+		var result:=Log.export_session(selected_id,str(scope_picker.get_selected_metadata()))
 		status_label.text="Saved to "+str(result.path) if result.ok else str(result.error))
 	tab_view=TabContainer.new();tab_view.size_flags_vertical=Control.SIZE_EXPAND_FILL;shell.add_child(tab_view)
 	for name in TABS:
@@ -92,6 +116,9 @@ func _matches_event(event: Dictionary) -> bool:
 	if category==5:
 		var text:=JSON.stringify(event).to_lower()
 		return "error" in text or "fail" in text or "reject" in text or "cancel" in text or "fallback" in text
+	if category==6:return "spike" in name or "sample" in name or "problem_marked"==name
+	if category==7:return "transcri" in name or "microphone" in name or "voice" in name
+	if category==8:return "gesture" in name or "animation" in name
 	return true
 
 func _filtered(value: Variant) -> String:

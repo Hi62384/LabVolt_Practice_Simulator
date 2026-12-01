@@ -91,7 +91,7 @@ static func summarize(values: Array) -> Dictionary:
 	var low_count:=maxi(1,ceili(float(count)*.01))
 	var slowest:=0.0
 	for index in range(count-low_count,count):slowest+=float(sorted[index])
-	var median: float=(float(sorted[(count-1)/2])+float(sorted[count/2]))*.5
+	var median: float=(float(sorted[floori(float(count-1)*.5)])+float(sorted[floori(float(count)*.5)]))*.5
 	return {"sample_count":count,"window_seconds":total/1000.0,"average_fps":1000.0*float(count)/total,"one_percent_low_fps":1000.0*float(low_count)/slowest,"median_frame_ms":median,"p95_frame_ms":sorted[ceili(float(count)*.95)-1],"p99_frame_ms":sorted[ceili(float(count)*.99)-1],"max_frame_ms":sorted.back()}
 
 func _engine_metrics() -> Dictionary:

@@ -113,16 +113,21 @@ static func project(profile: Dictionary) -> Dictionary:
 	var id := str(profile.get("id",""))
 	if not dossiers.has(id): ensure(profile)
 	if not dossiers.has(id): return {} if profile.get("dossier_ref",false) else _voice_scoped(profile.duplicate(true))
-	var d:=get_dossier(id)
-	if d.is_empty():return {}
-	var content_revision := int(d.get("revision",1))
+	# Hydrate once, and only deep-copy a dossier when rebuilding its projection.
+	# Cached projections are still copied before returning to callers.
+	var entry: Dictionary=dossiers.get(id,{})
+	if entry.has("_blob"):
+		if get_dossier(id).is_empty():return {}
+		entry=dossiers.get(id,{})
+	if entry.is_empty():return {}
+	var content_revision := int(entry.get("revision",1))
 	if not _projection_cache.has(id) or int(_projection_cache[id].revision)!=content_revision:
-		_projection_cache[id]={"revision":content_revision,"profile":Dossier.project(profile,d)}
+		_projection_cache[id]={"revision":content_revision,"profile":Dossier.project(profile,entry.duplicate(true))}
 	var result: Dictionary=_projection_cache[id].profile.duplicate(true)
 	# Attendance and origin are runtime index metadata, not biography revisions.
 	for field in ["origin_population","persistent_id","attendance","newly_generated","enrollment","learning","learning_weeks"]:
 		if profile.has(field):result[field]=profile[field].duplicate(true) if profile[field] is Dictionary or profile[field] is Array else profile[field]
-	if not result.has("origin_population") and d.get("identity",{}).has("origin_population"):result.origin_population=d.identity.origin_population
+	if not result.has("origin_population") and entry.get("identity",{}).has("origin_population"):result.origin_population=entry.identity.origin_population
 	return _voice_scoped(result)
 
 static func _voice_scoped(profile: Dictionary) -> Dictionary:
