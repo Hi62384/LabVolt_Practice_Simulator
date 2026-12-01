@@ -10,22 +10,33 @@ var tab_view: TabContainer
 var views: Dictionary={}
 var board_preview: TextureRect
 var status_label: Label
+var close_button: Button
 var selected_id:=""
 var refreshing:=false
 
 func build() -> void:
 	title="Classroom debug inspector (host)"
 	size=Vector2i(1100,740)
-	min_size=Vector2i(650,440)
+	min_size=Vector2i(550,380)
 	unresizable=false
+	# A modal child owns its input even when the offline game is paused.
+	process_mode=Node.PROCESS_MODE_ALWAYS
+	transient=true
+	exclusive=true
 	var shell:=VBoxContainer.new()
 	add_child(shell)
 	shell.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,10)
-	var bar:=HBoxContainer.new()
+	# Keep the exit control separate from filters so it cannot be pushed offscreen.
+	var header:=HBoxContainer.new();shell.add_child(header)
+	close_button=Button.new();close_button.text="Close [Esc / F8]";header.add_child(close_button)
+	close_button.custom_minimum_size.y=36
+	close_button.pressed.connect(func():close_requested.emit())
+	var heading:=Label.new();heading.text="Classroom diagnostics";header.add_child(heading)
+	var bar:=HFlowContainer.new()
 	shell.add_child(bar)
-	session_picker=OptionButton.new();session_picker.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bar.add_child(session_picker)
+	session_picker=OptionButton.new();session_picker.custom_minimum_size.x=180;session_picker.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bar.add_child(session_picker)
 	session_picker.item_selected.connect(func(index: int):selected_id=str(session_picker.get_item_metadata(index));refresh())
-	search_box=LineEdit.new();search_box.placeholder_text="Filter text, ID, segment or subsystem";search_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bar.add_child(search_box)
+	search_box=LineEdit.new();search_box.placeholder_text="Filter text, ID, segment or subsystem";search_box.custom_minimum_size.x=180;search_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bar.add_child(search_box)
 	search_box.text_changed.connect(func(_value: String):refresh())
 	events_filter=OptionButton.new();bar.add_child(events_filter)
 	for name in ["All events","AI","Board","Speech","State","Warnings/errors"]:events_filter.add_item(name)
@@ -50,7 +61,19 @@ func build() -> void:
 		var content:=TextEdit.new();content.editable=false;content.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;content.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.add_child(content);views[name]=content
 	status_label=Label.new();status_label.text="Host-only diagnostics; oldest events may be dropped at retention limit.";status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;shell.add_child(status_label)
 	close_requested.connect(hide)
+	window_input.connect(func(event: InputEvent):handle_dismiss_event(event))
 	hide()
+
+## Embedded and native windows receive their own focused keyboard events.
+## The main viewport also calls this when a platform routes input to it.
+func handle_dismiss_event(event: InputEvent) -> bool:
+	if not visible or not event is InputEventKey or not event.pressed or event.echo:return false
+	var escape: bool=event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE
+	var shortcut: bool=(event.keycode==KEY_F8 or event.physical_keycode==KEY_F8) and not event.ctrl_pressed
+	if not escape and not shortcut:return false
+	set_input_as_handled()
+	close_requested.emit()
+	return true
 
 func _matches_event(event: Dictionary) -> bool:
 	var category:=events_filter.selected

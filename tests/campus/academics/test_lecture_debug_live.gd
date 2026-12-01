@@ -190,6 +190,70 @@ func _formal_lab() -> void:
 	check("ended" in classes.debug_inspector.session_picker.get_item_text(classes.debug_inspector.session_picker.selected),"The completed formal session stays selectable")
 	check(classes.debug_inspector.board_preview.texture==null,"An ended session does not show another room's live board preview")
 
+func _debug_key(key: Key, ctrl:=false) -> InputEventKey:
+	var event:=InputEventKey.new()
+	event.keycode=key;event.physical_keycode=key;event.pressed=true;event.ctrl_pressed=ctrl
+	return event
+
+func _verify_debug_input() -> void:
+	# Exercise the real Main input dispatcher and focused Window signal, not
+	# merely the data/inspector builder. Every exit must return exactly the
+	# input state held when opening and must not open the pause menu.
+	classes.close_debug()
+	game.capture()
+	game.telemetry=false
+	var original_mouse:=Input.mouse_mode
+	var f8:=_debug_key(KEY_F8)
+	var escape:=_debug_key(KEY_ESCAPE)
+	var telemetry_key:=_debug_key(KEY_F8,true)
+	game._input(f8)
+	check(classes.debug_open() and not game.player.enabled and not game.telemetry,"Main F8 opens only classroom debug")
+	var inspector: Window=classes.debug_inspector
+	check(inspector.close_button.is_visible_in_tree(),"An always-visible in-window Close control exists")
+	inspector.search_box.grab_focus()
+	inspector.window_input.emit(escape)
+	check(not classes.debug_open() and game.player.enabled and Input.mouse_mode==original_mouse,"Focused-window Escape restores gameplay input")
+	check(not game.front.screen.visible,"Debug Escape does not open the main pause menu")
+	game._input(f8)
+	inspector.window_input.emit(f8)
+	check(not classes.debug_open() and game.player.enabled and not game.telemetry,"Focused-window F8 closes without toggling telemetry")
+	game._input(f8);game._input(escape)
+	check(not classes.debug_open() and game.player.enabled and not game.front.screen.visible,"Main-viewport Escape also closes without opening pause")
+	game._input(f8);game._input(f8)
+	check(not classes.debug_open() and game.player.enabled and not game.telemetry,"Main-viewport F8 toggles only the inspector")
+	game._input(f8);inspector.close_button.pressed.emit()
+	check(not classes.debug_open() and game.player.enabled and Input.mouse_mode==original_mouse,"Visible Close button restores gameplay")
+	game._input(f8);inspector.close_requested.emit()
+	check(not classes.debug_open() and game.player.enabled and Input.mouse_mode==original_mouse,"Native window X restores gameplay")
+	game.release_mouse()
+	var released_mode:=Input.mouse_mode
+	classes._toggle_debug();inspector.close_button.pressed.emit()
+	check(not classes.debug_open() and not game.player.enabled and Input.mouse_mode==released_mode,"Closing preserves a previously released cursor")
+	game.capture()
+	game.client_preferences.values.hud=true
+	game.player.global_position=game.campus.registry.vector(game.campus.registry.get_room("ac_lab").center)
+	game.campus.set_viewer_position(game.player.global_position)
+	game._input(telemetry_key)
+	check(game.telemetry and not classes.debug_open(),"Ctrl+F8 still toggles AC telemetry inside the lab")
+	await physics_frame;await process_frame
+	check(game.ui.hud.visible and game.ui.objective.visible,"AC telemetry HUD remains available in the actual AC lab")
+	game._input(f8)
+	await physics_frame;await process_frame
+	check(classes.debug_open() and game.telemetry and not game.ui.hud.visible,"Inspector opening hides AC HUD without changing telemetry state")
+	inspector.window_input.emit(telemetry_key)
+	check(classes.debug_open() and game.telemetry,"Ctrl+F8 inside inspector cannot toggle world telemetry")
+	inspector.close_button.pressed.emit()
+	game.player.global_position=game.campus.registry.vector(game.campus.registry.get_room("ety155_lecture").center)
+	game.campus.set_viewer_position(game.player.global_position)
+	await physics_frame;await process_frame
+	check(not game.ui.hud.visible and not game.ui.objective.visible,"Leaving AC lab hides the legacy power indicator even with telemetry enabled")
+	game._input(telemetry_key)
+	check(game.telemetry and not classes.debug_open(),"Ctrl+F8 outside AC lab cannot change telemetry or open debug")
+	game._input(f8)
+	check(classes.debug_open() and game.telemetry,"Classroom F8 never toggles lab telemetry")
+	# Leave the inspector open so the existing guest authority test also
+	# exercises forced closure of the real input-owning modal.
+
 func _guest_guard() -> void:
 	var inspector: Window=classes.debug_inspector
 	var before:=JSON.stringify(Log.sessions)
@@ -241,6 +305,7 @@ func run() -> void:
 	var lecture:=_room_class("ety155_lecture","ETY155","lecture")
 	if not lecture.is_empty():_verify_tabs(str(lecture.id),lecture,lecture.teaching,"ety155_lecture","lesson")
 	classes._reset();classes._capture_classroom_debug()
+	await _verify_debug_input()
 	_guest_guard()
 	game.queue_free();await process_frame
 	Log.sessions.clear();Log.order.clear()

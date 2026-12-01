@@ -49,6 +49,9 @@ var projector_room: String=""
 var debug_inspector: Window
 var debug_button: Button
 var debug_clock:=0.
+var debug_owns_controls:=false
+var debug_previous_mouse_mode:=Input.MOUSE_MODE_VISIBLE
+var debug_previous_player_enabled:=false
 var lab_practice := preload("res://scripts/campus/academics/classroom_lab_practice.gd").new()
 
 func build(owner: Node) -> void:
@@ -433,8 +436,9 @@ func _process(delta: float) -> void:
 		if debug_clock>=1.:
 			debug_clock=0.
 			_capture_classroom_debug()
-	if is_instance_valid(debug_button):debug_button.visible=multiplayer.is_server() and game.front.in_game and not DebugLog.order.is_empty()
-	if not multiplayer.is_server() and is_instance_valid(debug_inspector):debug_inspector.hide()
+	if debug_open() and (not multiplayer.is_server() or not game.front.in_game or game.front.leaving_game):
+		close_debug(game.front.in_game and not game.front.leaving_game)
+	if is_instance_valid(debug_button):debug_button.visible=multiplayer.is_server() and game.front.in_game and not DebugLog.order.is_empty() and not debug_open()
 	if multiplayer.is_server() and (not classes.is_empty() or not formal_class.is_empty() or school.formal_active() or not lab_practice.work.is_empty()):
 		check_clock+=delta
 		publish_clock+=delta
@@ -556,8 +560,6 @@ func _raised_lecture_peers(activity: Dictionary,room: String) -> Array[int]:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo or not is_instance_valid(game):return
-	if game.front.in_game and multiplayer.is_server() and event.physical_keycode==KEY_F8 and not DebugLog.order.is_empty():
-		_toggle_debug();get_viewport().set_input_as_handled();return
 	if not game.front.in_game or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or event.physical_keycode!=game.player.keys.raise_hand:return
 	var room: String=game.campus.registry.locate(game.player.global_position)
 	var info: Dictionary=public_classes.get(room,{})
@@ -876,6 +878,7 @@ func paper_submitted(paper: Dictionary) -> void:
 	if not student.is_empty() and activity.id==paper.assessment_id:student.done=true
 
 func _session_leaving() -> void:
+	close_debug(false)
 	if is_instance_valid(classroom_events):classroom_events.disable()
 	if not multiplayer.is_server():return
 	lab_practice.finish()
@@ -902,16 +905,39 @@ func _reset() -> void:
 		picker.queue_free()
 		picker=null
 
+func debug_open() -> bool:
+	return is_instance_valid(debug_inspector) and debug_inspector.visible
+
+func close_debug(restore_controls:=true) -> bool:
+	var opened:=debug_open()
+	var owned:=debug_owns_controls
+	if not opened and not owned:return false
+	# Clear ownership before hiding: visibility_changed may fire synchronously.
+	debug_owns_controls=false
+	if opened:debug_inspector.hide()
+	if owned and restore_controls and is_instance_valid(game) and game.front.in_game and not game.front.leaving_game:
+		# Do not call capture(): it dismisses unrelated menus and unpauses sessions.
+		Input.mouse_mode=debug_previous_mouse_mode
+		game.player.enabled=debug_previous_player_enabled
+	return true
+
 func _toggle_debug() -> void:
-	if not multiplayer.is_server() or DebugLog.order.is_empty():return
-	if is_instance_valid(debug_inspector) and debug_inspector.visible:
-		debug_inspector.hide();game.capture();return
+	if close_debug():return
+	if not multiplayer.is_server() or DebugLog.order.is_empty() or not game.front.in_game or game.front.leaving_game:return
 	if not is_instance_valid(debug_inspector):
-		debug_inspector=DebugInspector.new();add_child(debug_inspector);debug_inspector.build()
-		debug_inspector.close_requested.connect(func():game.capture())
+		debug_inspector=DebugInspector.new()
+		debug_inspector.hide()
+		add_child(debug_inspector);debug_inspector.build()
+		# Native X, in-window Close, Escape/F8, and any external hide all
+		# converge on the same idempotent input restoration.
+		debug_inspector.visibility_changed.connect(func():
+			if not debug_inspector.visible:close_debug())
+	debug_previous_mouse_mode=Input.mouse_mode
+	debug_previous_player_enabled=game.player.enabled
+	debug_owns_controls=true
 	game.release_mouse()
 	debug_inspector.refresh()
-	debug_inspector.popup_centered()
+	debug_inspector.popup_centered_clamped(Vector2i(1100,740),.90)
 
 func _capture_classroom_debug() -> void:
 	if not multiplayer.is_server() or not is_instance_valid(game.faculty):return

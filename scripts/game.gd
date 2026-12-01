@@ -541,6 +541,11 @@ func open_carried_calculator(item := "", equipment_options: Dictionary = {}) -> 
 	window.popup(Rect2i(window.position,window.size))
 
 func _input(event: InputEvent) -> void:
+	# The inspector is a separate Window. Also handle main-viewport forwarding
+	# before Escape, text chat, movement, or equipment shortcuts can see it.
+	if is_instance_valid(lecture_classes) and lecture_classes.debug_open():
+		if lecture_classes.debug_inspector.handle_dismiss_event(event):get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(smartphones) and smartphones.route(event):return
 	if is_instance_valid(text_chat):
 		if text_chat.route_event(event):get_viewport().set_input_as_handled();return
@@ -569,6 +574,14 @@ func _input(event: InputEvent) -> void:
 	if measuring_station>=0 and ((event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed) or (event is InputEventKey and event.physical_keycode==player.keys.interact and not event.pressed)):
 		session.request({"op":"dyn_measure","pressed":false,"station":measuring_station});measuring_station=-1
 	if is_instance_valid(characters) and characters.is_editing():return
+	# Plain F8 is reserved for classroom diagnostics. Ctrl+F8 is the legacy
+	# AC telemetry toggle, and it has no effect outside that laboratory.
+	if event is InputEventKey and event.pressed and not event.echo and (event.keycode==KEY_F8 or event.physical_keycode==KEY_F8):
+		if is_instance_valid(front) and front.in_game and player.enabled and not front.leaving_game:
+			if event.ctrl_pressed:_toggle_ac_telemetry()
+			elif is_instance_valid(lecture_classes):lecture_classes._toggle_debug()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_F11 or (event.keycode == KEY_ENTER and event.alt_pressed)):
 		toggle_fullscreen()
 		get_viewport().set_input_as_handled()
@@ -717,12 +730,6 @@ func _input(event: InputEvent) -> void:
 					_request({"op":"power"})
 				KEY_C:
 					_request({"op":"check"})
-				KEY_F8:
-					telemetry = not telemetry
-					for label in physical_readouts.values():
-						label.visible=telemetry
-					motor_label.visible=telemetry
-					ui.refresh(_target_state())
 				KEY_R:
 					if dc_lab.held_board()>=0:dc_lab.request(dc_lab.held_board(),{"op":"rotate_board"})
 					else:_request({"op":"reset"})
@@ -915,10 +922,20 @@ func _set_highlighted_target(target: StaticBody3D) -> void:
 		highlighted_scale = highlighted.scale
 		highlighted.scale *= 1.08
 
+func _in_ac_lab() -> bool:
+	return is_instance_valid(campus) and campus.registry!=null and campus.registry.room_contains("ac_lab",player.global_position)
+
+func _toggle_ac_telemetry() -> void:
+	if not _in_ac_lab():return
+	telemetry=not telemetry
+	for label in physical_readouts.values():label.visible=telemetry
+	motor_label.visible=telemetry
+	ui.refresh(_target_state())
+
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(ui):
 		return
-	ui.hud.visible = front.in_game and client_preferences.values.hud and telemetry and snapshot.get("mode","") != "Practical Exam" and not ui.menu.visible and not ui.sheet.visible
+	ui.hud.visible = front.in_game and player.enabled and client_preferences.values.hud and telemetry and _in_ac_lab() and snapshot.get("mode","") != "Practical Exam" and not ui.menu.visible and not ui.sheet.visible
 	ui.objective.visible = ui.hud.visible
 	ui.log_label.visible = player.enabled and client_preferences.values.notifications
 	ui.crosshair.visible=player.enabled
