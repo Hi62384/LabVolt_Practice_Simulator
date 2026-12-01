@@ -20,6 +20,9 @@ func run() -> void:
 			var part: Dictionary=streamed.Process(frames.slice(offset,offset+count),float(rate),1.,false)
 			fragmented.append_array(part.get("pcm",PackedByteArray()))
 			offset+=count;cycle+=1
+		fragmented.append_array(streamed.FlushPcm())
+		single.pcm.append_array(whole.FlushPcm())
+		assert(single.pcm.size()==fragmented.size() and streamed.FlushPcm().is_empty())
 		# Final interpolation can wait for one future sample. Compare all common
 		# samples except the tail, not an implementation-specific flush policy.
 		var compared:=mini(single.pcm.size(),fragmented.size())/2-2

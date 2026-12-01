@@ -50,7 +50,8 @@ public partial class MicrophoneCaptureProcessor : RefCounted
             filtered = Math.Clamp(filtered, -1, 1);
             energy += filtered * filtered; peak = Math.Max(peak, Math.Abs(filtered));
             if (filtered * last < 0) crossings++;
-            last = filtered; samples.Add((short)MathF.Round(filtered * 32767)); position += stride;
+            // VAD filtering must not erase low-energy phonemes from STT PCM.
+            last = filtered; samples.Add((short)MathF.Round(Math.Clamp(sample, -1, 1) * 32767)); position += stride;
         }
         receivedFrames += frames.Length;
         previousFrame = Mono(frames[^1]); hasPreviousFrame = true;
@@ -60,12 +61,13 @@ public partial class MicrophoneCaptureProcessor : RefCounted
         float zcr = (float)crossings / samples.Count;
         bool speech = rms >= threshold && zcr > .003f && zcr < .48f;
         if (!speech && rms < threshold * 1.2f) noiseFloor = Math.Clamp(noiseFloor * .98f + rms * .02f, .0004f, .025f);
-        // Local noise gate, not acoustic echo cancellation or a neural VAD.
-        float gain = noiseGate && !speech && rms < noiseFloor * 1.4f ? .2f : 1f;
+        // Report the monitoring gate decision without attenuating captured speech.
+        result["noise_gate_would_attenuate"] = noiseGate && !speech && rms < noiseFloor * 1.4f;
+        result["pcm_noise_gate_applied"] = false;
         var pcm = new byte[samples.Count * 2];
         for (int i = 0; i < samples.Count; i++)
         {
-            short value = (short)(samples[i] * gain);
+            short value = samples[i];
             pcm[2 * i] = (byte)value; pcm[2 * i + 1] = (byte)(value >> 8);
         }
         result["pcm"] = pcm; result["rms"] = rms; result["peak"] = peak;
@@ -73,6 +75,21 @@ public partial class MicrophoneCaptureProcessor : RefCounted
         result["speech"] = speech; result["clipped_samples"] = clipped;
         result["vad"] = "adaptive_energy_and_zero_crossing";
         return result;
+    }
+    /// <summary>Finish the fractional endpoint once, holding the last physical sample.</summary>
+    public byte[] FlushPcm()
+    {
+        if (!hasPreviousFrame || sourceRate <= 0) return Array.Empty<byte>();
+        var output = new List<byte>(4);
+        short sample = (short)MathF.Round(Math.Clamp(previousFrame, -1, 1) * 32767);
+        double stride = sourceRate / 16000d;
+        while (position < receivedFrames - 1e-7)
+        {
+            output.Add((byte)sample);
+            output.Add((byte)(sample >> 8));
+            position += stride;
+        }
+        return output.ToArray();
     }
     private static float Mono(Vector2 frame)
     {

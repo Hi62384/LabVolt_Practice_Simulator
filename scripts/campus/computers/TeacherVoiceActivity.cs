@@ -9,6 +9,7 @@ public partial class TeacherVoiceActivity : RefCounted
     private const int PreRoll = Rate / 5;
     private const int SegmentSamples = Rate * 30;
     private const int MinimumSpeech = Rate / 8;
+    private const int TrailingAudio = Rate / 2;
     private const int SilenceSamples = Rate * 2;
     private readonly Queue<short> preRoll = new();
     private readonly List<short> turn = new(SegmentSamples);
@@ -81,10 +82,18 @@ public partial class TeacherVoiceActivity : RefCounted
     {
         return speaking ? Finish(new Godot.Collections.Dictionary()) : new Godot.Collections.Dictionary();
     }
-    public bool WaitingForSilence() => awaitingSilence;
-    private Godot.Collections.Dictionary Finish(Godot.Collections.Dictionary result)
+    // A deliberate release is an authorization boundary, not a VAD trim.
+    public Godot.Collections.Dictionary FlushAuthorized()
     {
-        int count = explicitTurn ? turn.Count : Math.Max(0, turn.Count - Math.Max(0, silence - Rate / 8));
+        return speaking ? Finish(new Godot.Collections.Dictionary(), true) : new Godot.Collections.Dictionary();
+    }
+    public bool WaitingForSilence() => awaitingSilence;
+    private Godot.Collections.Dictionary Finish(Godot.Collections.Dictionary result, bool preserveTail = false)
+    {
+        int count = explicitTurn || preserveTail ? turn.Count : Math.Max(0, turn.Count - Math.Max(0, silence - TrailingAudio));
+        result["captured_samples"] = turn.Count;
+        result["submitted_samples"] = count;
+        result["trimmed_samples"] = turn.Count - count;
         var pcm = Bytes(count);
         bool validExplicit = explicitTurn && processor.InspectPcm16(pcm)["has_signal"].AsBool();
         if (validExplicit || (!explicitTurn && spokenSamples >= MinimumSpeech) || segment > 0)

@@ -205,7 +205,7 @@ func _sync_device() -> void:
    AudioServer.set_bus_effect_enabled(bus,index,true)
    break
  if capture == null:
-  capture=AudioEffectCapture.new();capture.buffer_length=1.0
+  capture=AudioEffectCapture.new();capture.buffer_length=4.0
   AudioServer.add_bus_effect(bus,capture)
  # AudioStreamMicrophone is a device-backed stream. Do not reuse its old
  # playback after the settings meter or the previous PTT press stopped it.
@@ -233,10 +233,17 @@ func _stop_device(flush: bool) -> void:
  diagnostic.active=false;diagnostic.rms=0.0;diagnostic.peak=0.0;diagnostic.speech=false;diagnostic.last_frame_ms=-1
  state_changed.emit()
 
+func queued_audio_seconds() -> float:
+ return float(capture.get_frames_available())/maxf(1.,AudioServer.get_mix_rate()) if capture!=null and is_active() else 0.
+
 func drain_pending() -> void:
  # Used before a manual stop/PTT release: consume the final queued device frames
  # and partial PCM packet while the recording consumer is still subscribed.
  _drain_capture(true)
+ if not is_active() or not can_capture() or not _has_recording_consumer():return
+ var endpoint: PackedByteArray=processor.FlushPcm()
+ pending.append_array(endpoint)
+ diagnostic.pcm_bytes=int(diagnostic.get("pcm_bytes",0))+endpoint.size()
  if not pending.is_empty():
   var tail:=pending;pending=PackedByteArray()
   packet_ready.emit(tail,diagnostic.duplicate())
@@ -332,7 +339,10 @@ func _drain_capture(flush_partial:=false) -> void:
  diagnostic.sensitivity_changes_vad_threshold=true
  diagnostic.noise_gate_enabled=bool(preferences.get("microphone_noise_gate",true))
  diagnostic.discarded_frames=capture.get_discarded_frames()
+ var blocks:=0
  while available>0:
+  if not flush_partial and (blocks>=12 or (blocks>0 and Time.get_ticks_usec()-started_us>3500)):break
+  blocks+=1
   var count:=capture_chunk_size(available,rate,flush_partial)
   if count<=0:break
   var frames:=capture.get_buffer(count)
