@@ -1686,6 +1686,8 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
    LectureContentCache.remember(cache_key,{"text":line,"validated":true})
  # A registered teaching style keeps its identity in history and caches, while
  # the shared presentation implementations receive their supported operation.
+ action.teacher_id=id
+ action.objective_title=str(board.get("objective_title",board.get("title","")))
  var presentation_action:=LessonBoardState.presentation_action(action,bool(board.get("has_board",true)))
  var visual_executor:=str(presentation_action.get("type",executor))
  var visual_receipt: Dictionary={}
@@ -1726,7 +1728,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  # trusted fact through an explicit alternative and record that actual method.
  if visual_executor in ["write_board","draw_board","erase_board"] and not writing_point.is_finite():
   visual_fallback="board_unreachable"
-  presentation_action.type="explain" if visual_executor=="erase_board" or action.has("supporting_visual") else "static_slide"
+  presentation_action.type="explain" if visual_executor=="erase_board" or action.has("supporting_visual") or action.get("objective_curriculum",false) else "static_slide"
   if executor=="work_example":presentation_action.slide_template="worked_example"
   elif executor=="draw_board" and not board.get("diagram",{}).is_empty():presentation_action.slide_template="diagram_explanation"
   else:presentation_action.slide_template="concept_intro"
@@ -1738,8 +1740,8 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   var started: bool=is_instance_valid(events) and events.start_minisegment_demo(room,demo_activity,board,presentation_action,game.lecture_classes._now())
   if started and is_instance_valid(events.service):visual_receipt=events.service.rooms.get(room,{}).get("delivery_receipt",{})
   if not started or visual_receipt.is_empty():
-   presentation_action.type="static_slide";presentation_action.slide_template="practical_application"
-   visual_executor="static_slide";visual_fallback="demonstration_unavailable"
+   presentation_action.type="explain" if action.get("objective_curriculum",false) else "static_slide";presentation_action.slide_template="practical_application"
+   visual_executor=str(presentation_action.type);visual_fallback="demonstration_unavailable"
  if not visual_fallback.is_empty():
   # A provider's original narration may claim that the proposed operation
   # happened. Speak the verified facts instead of making that false claim.

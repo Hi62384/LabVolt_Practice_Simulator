@@ -198,10 +198,22 @@ func _set_projector(value: bool) -> void:
 	var show_page:=value and active
 	var changed:=projector_root.visible!=show_page
 	projector_root.visible=show_page
+	if changed and show_page:_layout_page()
 	presentation_background.color=Color("112431") if dedicated_display or event_mode else Color("f5f6f1")
 	# The shared viewport must still update for ink when the page is hidden.
 	if active and changed:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 	elif not active:viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+
+func _layout_page() -> void:
+	var height:=float(H)
+	if not dedicated_display and not event_mode:
+		for item: Dictionary in document_note.get("objects",[]):
+			var center: Vector2=item.get("position",Vector2.ZERO)
+			var extent: Vector2=item.get("size",Vector2.ZERO)
+			height=minf(height,center.y-extent.y*.5-16.)
+	var factor:=clampf(height/float(H),.25,1.)
+	projector_root.scale=Vector2.ONE*factor
+	projector_root.position=Vector2(float(W)*(1.-factor)*.5,0.)
 
 func _clear_projection() -> void:
 	_clear_slide_clock()
@@ -325,6 +337,7 @@ func stroke_lifted() -> bool:
 
 func _show_document(note: Dictionary,remaining: float,paused: bool) -> void:
 	document_note=note.duplicate(true)
+	if projector_root.visible:_layout_page()
 	written_note.text="";written_note.hide();equation_clip.hide();drawn_note.clear_points()
 	for line in extra_lines:line.clear_points()
 	var present:={}

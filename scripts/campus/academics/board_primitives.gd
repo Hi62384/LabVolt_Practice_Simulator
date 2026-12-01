@@ -73,7 +73,7 @@ static func text_paths(value: String,preserve_case: bool=false) -> Array[PackedV
 
 static func for_action(action: Dictionary) -> Dictionary:
 	var fact: Variant = action.get("fact","")
-	var value := str(fact.get("text","") if fact is Dictionary else fact).strip_edges()
+	var value := str(action.get("board_text",fact.get("text","") if fact is Dictionary else fact)).strip_edges()
 	var paths: Array[PackedVector2Array] = []
 	var trace: Variant = action.get("trace",PackedVector2Array())
 	if trace is PackedVector2Array and trace.size()>=2:
@@ -91,7 +91,18 @@ static func for_action(action: Dictionary) -> Dictionary:
 	if notation.get("parsed",false):return {"text":value,"paths":notation.paths.duplicate(),"kind":"equation"}
 	# Preserve ordinary handwritten sentence case as well as mathematical
 	# symbols, and center/scale the complete note in the reachable ink region.
-	return {"text":value,"paths":_fit_note_paths(text_paths(value,true)),"kind":"text"}
+	var ink:=text_paths(value,true)
+	var teacher:=str(action.get("teacher_id",""))
+	if not teacher.is_empty():
+		var slant:=.12 if teacher=="mr_bro" else (.015 if teacher=="mr_stone" else float(posmod(teacher.hash(),11)-5)*.012)
+		var baseline:=3.0 if teacher=="mr_bro" else .5
+		for index in ink.size():
+			var stroke:=ink[index]
+			for j in stroke.size():
+				var q:=stroke[j]
+				stroke[j]=Vector2(q.x-q.y*slant,q.y+sin(q.x*.022)*baseline)
+			ink[index]=stroke
+	return {"text":value,"paths":_fit_note_paths(ink),"kind":"text"}
 
 static func _fit_note_paths(paths: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
 	if paths.is_empty():return paths
