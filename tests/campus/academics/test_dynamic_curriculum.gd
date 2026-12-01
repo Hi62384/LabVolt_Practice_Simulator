@@ -20,6 +20,9 @@ func run() -> void:
 	var first_source: Dictionary={}
 	var begin:=Time.get_ticks_usec()
 	test_offline_build(provider)
+	test_lab_curricula(provider)
+	test_grouped_material()
+	test_debug_export()
 	for course: Dictionary in provider.catalog():
 		var code:=str(course.id)
 		for week: Dictionary in provider.weeks(code,"lecture"):
@@ -64,7 +67,7 @@ func run() -> void:
 			check(Plan.coverage_driven({"kind":"lecture","ai_teaching":false},presentation),"Offline lecture still uses timed advancement")
 			if code=="ETY155" and number==1:test_coverage(presentation)
 	if not first_source.is_empty():test_dependencies(first_source);test_cache(first_source);test_topic_coherence(first_source)
-	check(source_variants>tested/2,"Different seeds did not yield meaningfully different valid groupings")
+	check(source_variants==0,"Fallback curriculum ordering must be independent of class seed")
 	test_selection()
 	await test_extensions()
 	print("DYNAMIC_CURRICULUM_METRICS ",JSON.stringify({"courses":provider.catalog().size(),"weeks":tested,"facts":fact_total,"different_structures":source_variants,"caller_ms":float(Time.get_ticks_usec()-begin)/1000.,"live_ai":false}))
@@ -95,6 +98,71 @@ func test_offline_build(provider: RefCounted) -> void:
 		check(not ordinary and not Plan.coverage_driven({"kind":policy.kind,"ordinary_lecture":ordinary,"ai_teaching":false},built),"Exam, extra or laboratory entered ordinary lecture coverage mode")
 		check(not built.get("dynamic_curriculum",false) and float(built.get("duration_seconds",0))>0.,"Native exam/lab duration policy was removed")
 
+func test_lab_curricula(provider: RefCounted) -> void:
+	for course: Dictionary in provider.catalog():
+		var code:=str(course.id)
+		for week: Dictionary in provider.weeks(code,"lab"):
+			var number:=int(week.week)
+			var original: Dictionary=provider.lesson(code,number,"lab",420,2,147)
+			original.kind="lab"
+			var built:=Plan.build(original,{},147,true)
+			var source: Dictionary=built.get("curriculum_source",{})
+			var state:={"kind":"lab","ordinary_lab":true,"ai_teaching":false,"lecture_segment":0}
+			check(Plan.coverage_driven(state,built),"Lab curriculum disabled %s:%d"%[code,number])
+			check(built.get("curriculum_provenance","")=="trusted_local","Invalid lab curriculum %s:%d: %s"%[code,number,built.get("curriculum_error","")])
+			check(source.get("kind","")=="lab","Lab source identity not preserved")
+			check(not Plan.advance_coverage(state,built),"Untaught lab advanced to practical assessment")
+			if code=="ELM253":
+				check(int(source.get("content_week",0))==int(original.get("topic",number-1))+1,"AC lab schedule used incorrect theory topic")
+	check(not Plan.ordinary_lab({"kind":"lab","week":1,"is_exam":true}),"Lab exam incorrectly enabled instructional coverage")
+	check(not Plan.ordinary_lab({"kind":"lab","week":1,"official_curriculum_id":"extra"}),"Extra lab assessment incorrectly enabled instructional coverage")
+	var material: Dictionary=provider.lesson("ELM253",1,"lecture",420,2,147)
+	var first:=Plan.build(material,{},3,true)
+	var used: Dictionary={}
+	for stage in first.get("stages",[]):
+		var title:=str(stage.title).to_lower()
+		check(not used.has(title),"Duplicate fallback objective title: "+title)
+		used[title]=true
+		check(not Sources.is_procedural_instruction(str(stage.title)),"Instruction masquerades as an objective")
+	var identity:=Plan.build(material,{},999,true)
+	check(first.get("curriculum_recipe",{})==identity.get("curriculum_recipe",{}),"Fallback depends on session or teacher variation")
+
+func test_grouped_material() -> void:
+	var board:={"index":0,"title":"Measure voltage","steps":["Turn off the source.","Connect the voltmeter in parallel.","Set the correct range."],"required_fact_ids":["p1","p2","p3"],"trusted_facts":[{"kind":"procedure"},{"kind":"procedure"},{"kind":"procedure"}]}
+	var state:={"lecture_segment":0,"_lecture_rng_seed":19}
+	var action:=Plan.next_action(board,state,{"id":"mr_bro","traits":{}},"neutral")
+	check(action.type=="independent_reading" and int(action.get("fact_span",0))==3,"Procedure steps were not grouped into independent material")
+	var grounded:=Plan.grounded_delivery(board,action,"")
+	var slide:=preload("res://scripts/campus/academics/lesson_board_state.gd").slide_for(board,action,0.)
+	check(not slide.is_empty() and board.steps.all(func(step):return step in slide.text),"Grouped material lost source instructions")
+	check(not str(board.steps[0]) in grounded.text,"Independent reading spoke the whole procedure")
+	action.delivery_validated=grounded.validated;action.covered_fact_ids=grounded.fact_ids;action.delivery_method="static_slide"
+	Plan.complete_action(state,0,action)
+	check(state.get("lecture_taught_facts",{}).is_empty(),"Unpresented independent material was credited")
+	action.material_presented=true
+	Plan.complete_action(state,0,action)
+	check(state.get("lecture_taught_facts",{}).size()==3,"Presented grouped material did not credit every source requirement")
+
+func test_debug_export() -> void:
+	var log=preload("res://scripts/campus/academics/classroom_debug_log.gd")
+	var id:="test-debug-export"
+	log.record(id,"dialogue",{"api_key":"fixture_secret","text":"Bearer fixturesecret123456789","nested":{"access_token":"private_fixture"}})
+	log.snapshot(id,{"Overview":{"phase":"lesson","segment":0},"Curriculum":{"title":"Test"}})
+	log.finish_absent([])
+	var exported: Dictionary=log.export_session(id)
+	check(exported.get("ok",false),"Debug export failed")
+	if exported.get("ok",false):
+		var file:=FileAccess.open(str(exported.path)+".json",FileAccess.READ)
+		check(file!=null,"JSON debug export was not created")
+		if file!=null:
+			var json:=file.get_as_text()
+			file.close()
+			check("dialogue" in json and "session_ended" in json,"Debug history was not retained")
+			check(not "fixture_secret" in json and not "fixturesecret123456789" in json and not "private_fixture" in json,"Debug export leaked a credential fixture")
+		DirAccess.remove_absolute(str(exported.path)+".json")
+		DirAccess.remove_absolute(str(exported.path)+".txt")
+	log.sessions.erase(id);log.order.erase(id)
+
 func test_coverage(presentation: Dictionary) -> void:
 	check(not Plan.coverage_driven({"kind":"lecture","ai_teaching":true,"ordinary_lecture":false},presentation),"Official exam/extra slot acquired ordinary lecture coverage rules")
 	check(not Plan.coverage_driven({"kind":"lab","ai_teaching":true},presentation),"Laboratory acquired ordinary lecture coverage rules")
@@ -111,9 +179,10 @@ func test_coverage(presentation: Dictionary) -> void:
 		var actions:=0
 		while int(state.get("lecture_completed_segment",-1))!=index and actions<stage.steps.size()*10:
 			var action:=Plan.next_action(stage,state,person,"neutral")
-			var grounded:=Plan.grounded_delivery(stage,action,"Let's connect this to an everyday situation.")
+			var grounded:=Plan.grounded_delivery(stage,action,"")
+			if action.get("delivery_mode","")=="independent_material":action.delivery_method="static_slide";action.material_presented=true
 			action.delivery_validated=grounded.validated;action.covered_fact_ids=grounded.fact_ids
-			if not grounded.fact_ids.is_empty():
+			if not grounded.fact_ids.is_empty() and action.get("delivery_mode","")!="independent_material":
 				check(str(action.fact) in grounded.text,"The validated teaching line did not actually contain its fact")
 			if not cancelled_tested and not grounded.fact_ids.is_empty():
 				state.lecture_delivery_pending={"serial":1,"segment":index,"action":action}
@@ -127,6 +196,15 @@ func test_coverage(presentation: Dictionary) -> void:
 	var completed:=Plan.completed_presentation(presentation,state)
 	check(completed.coverage_complete,"Delivered required material was missing from assessment coverage")
 	check(completed.taught_fact_ids.size()==presentation.curriculum_source.facts.size(),"Coverage did not preserve every trusted fact exactly once")
+	var legacy:=state.duplicate(true)
+	var legacy_id: String=presentation.curriculum_source.facts[0].id
+	legacy.lecture_taught_facts[legacy_id]=true
+	var migrated:=Plan.completed_presentation(presentation,legacy)
+	check(migrated.coverage_complete and legacy_id in migrated.delivery_unspecified_fact_ids,"Legacy completion flag lost its delivered coverage")
+	check(legacy_id not in migrated.explained_fact_ids and legacy_id not in migrated.independent_fact_ids and legacy_id not in migrated.read_aloud_fact_ids,"Legacy completion invented an unrecorded teaching method")
+	legacy.lecture_taught_facts[legacy_id]=false
+	var incomplete:=Plan.completed_presentation(presentation,legacy)
+	check(not incomplete.coverage_complete and legacy_id not in incomplete.taught_fact_ids,"An explicitly incomplete legacy flag counted as taught")
 	var first: Dictionary=presentation.stages[0].duplicate(true);first.index=0
 	var action:=Plan.next_action(first,{"_lecture_rng_seed":42},person,"neutral")
 	action.type="explain"

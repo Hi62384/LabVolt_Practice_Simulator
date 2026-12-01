@@ -289,6 +289,11 @@ func teaching_boundary(room: String,activity: Dictionary,now: float) -> bool:
  var count:=_present_count(room,activity)
  if count==0:return false
  if _requested_boundary_event(room,activity,schedule,now):return true
+ if activity.get("kind","")=="lab" and activity.get("ordinary_lab",false) and not schedule.get("practical_delivered",false) and activity.get("course","")=="ELM253":
+  var facts: Array=stage.get("trusted_facts",[])
+  if facts.any(func(fact):return fact.get("kind","") in ["application","procedure","example"]) and service.start(room,now,schedule.recent,"physical",{},true,str(stage.get("title",""))):
+   schedule.practical_delivered=true;schedule.count=int(schedule.count)+1;schedule.segments_since_event=0
+   return true
  var teacher:=str(activity.get("teacher",""))
  var profile: Dictionary=Dialogue.personalities().get(teacher,{})
  var character:=Characters.teacher(teacher)

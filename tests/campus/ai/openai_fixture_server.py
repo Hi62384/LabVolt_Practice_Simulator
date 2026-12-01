@@ -322,11 +322,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._text(answer, usage=self.CHARACTER_USAGE)
         if self.path == "/v1/responses" and body.get("store") is False:
             request_input = body.get("input")
-            if isinstance(request_input, str) and request_input.startswith("Author an ordered curriculum"):
+            if isinstance(request_input, str) and request_input.startswith((
+                "Author an ordered curriculum",
+                "Organize this shared course/week curriculum",
+                "Correct the previous outline.",
+            )):
                 if self.lecture_failures["curriculum"] > 0:
                     self.lecture_failures["curriculum"] -= 1
-                    return self._text('{"version":3,"segments":[]}', usage=self.BACKGROUND_USAGE)
-                source = json.loads(request_input.split("Trusted source: ", 1)[1])
+                    return self._text('{"version":4,"segments":[]}', usage=self.BACKGROUND_USAGE)
+                source = json.loads(request_input.rsplit("Trusted source: ", 1)[1])
                 return self._text(json.dumps(curriculum(source, seed=17)), usage=self.BACKGROUND_USAGE)
             if isinstance(request_input, str) and request_input.startswith("Author an actual, complete 20-minute lecture assessment"):
                 if self.lecture_failures["assessment"] > 0:

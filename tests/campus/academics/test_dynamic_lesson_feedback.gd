@@ -1,6 +1,7 @@
 extends SceneTree
 ## Counted character-generation boundary; no network or live-provider claim.
 const Plan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+const Provider=preload("res://scripts/campus_course_provider.gd")
 const ROOM:="ety155_lecture"
 class Session extends Node:
 	var roster: Dictionary={1:{},2:{},3:{}}
@@ -42,9 +43,11 @@ func check(value: bool,message: String) -> void:
 func run() -> void:
 	var game:=Game.new();root.add_child(game)
 	var faculty:=Faculty.new();faculty.game=game;game.add_child(faculty)
+	var provider:=Provider.new()
 	for formal in [false,true]:
 		faculty.lesson_feedback.clear();faculty.generated.clear();faculty.replies.clear()
-		var presentation:={"dynamic_curriculum":true,"stages":[{"title":"Voltage reference","class_objective":"concept","text":"Voltage compares two connection points.","steps":["Voltage compares two connection points."]}]}
+		var presentation:=Plan.build(provider.lesson("ETY155",1,"lecture",420,0,147),{},147,true)
+		check(presentation.get("curriculum_provenance","")=="trusted_local","Feedback fixture has a validated released curriculum")
 		var state:={"id":"feedback-"+str(formal),"teacher":"mr_bro","kind":"lecture","ordinary_lecture":true,"phase":"lesson","ai_teaching":true,"teaching":presentation,"students":{"host":{"peer":1},"guest":{"peer":2}},"deadline":0.,"lecture_segment":0,"lecture_action_serial":5,"lecture_covered_facts":0,"lecture_taught_facts":{"earlier-fact":{}},"lecture_answer_until":Time.get_ticks_msec()+60000,"lecture_check_prompt":{"segment":0,"line":"Why does a voltmeter need two connection points?"}}
 		game.school.activity=state;game.school.presentation=presentation
 		game.lecture_classes.classes.clear()
@@ -74,7 +77,8 @@ func run() -> void:
 		state.lecture_check_prompt.segment=0;state.lecture_action_serial=6
 		check(faculty._lecture_feedback_context(state,Plan.current_stage(state,presentation),id).is_empty(),"An earlier question changed the next action's feedback context")
 		await faculty._lesson_feedback(1,ROOM,"ready","mr_bro",id)
-		check(faculty.lesson_feedback[id].understanding.size()==1 and not faculty.lesson_feedback[id].revisit,"New prompt inherited an old clarification")
+		var latest_feedback: Dictionary=faculty.lesson_feedback.get(id,{})
+		check(latest_feedback.get("understanding",{}).size()==1 and not latest_feedback.get("revisit",true),"New prompt inherited an old clarification")
 		var replies:=faculty.replies.size();state.lecture_action_serial=7;faculty.invalidate_reply=true
 		await faculty._lesson_feedback(1,ROOM,"clarify","mr_bro",id)
 		faculty.invalidate_reply=false

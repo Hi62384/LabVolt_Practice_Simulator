@@ -8,15 +8,17 @@ const Storage=preload("res://scripts/procedural_animation/storage.gd")
 const HostClient=preload("res://scripts/campus/ai/host_openai_client.gd")
 const BENCH_PARAMETERS:=["bench_hz","bench_voltage_v","bench_current_a","bench_power_w","bench_scope_vpp"]
 const MAX_SLIDE_VISUALS:=8
+const BoardState=preload("res://scripts/campus/academics/lesson_board_state.gd")
+const BoardCommands=preload("res://scripts/campus/academics/board_commands.gd")
 const SCHEMA:="Scene: {version:1,title:string,subtitle?:string,duration:1..180,loop?:bool,parameters?:{id:[initial,min,max]},objects:[object,...]}. Canvas 960x520. Reserve y=0..90 for scene title, leave margins, place labels at y>=100. Objects: {id,type,x?,y?,width?,height?,radius?,rotation?,scale?,alpha?,color?,fill?,stroke?,font?,layer?,progress?,bind...}. Types rectangle, ellipse, circle, polygon, path, line, arrow, text, equation, graph, particles, group. x/y are origin, width/height are signed displacement for line/arrow. Text baseline at origin, needs width and font. Colors are hex RGB/RGBA. For polygon/path set points:[[x,y],...]. For graph set function with u as horizontal variable and x_min,x_max,y_min,y_max. Optional parent is group id. Optional bindings is {property: formula} with numeric parameters and t (seconds), u, pi, tau, functions sin,cos,pow,sqrt,exp,lerpf,clampf. Optional tracks is {property:[[time,value],...]}; smooth or linear easing. A label can show a parameter as {name}. Use 3–12 well spaced objects with legible high-contrast colors. No resources, code, scripts, URLs, or external data."
 
 static func requested(question: String,active: bool) -> bool:
 	var text:=question.to_lower()
-	if "animat" in text or "visualiz" in text or "visualis" in text:return true
+	if ["animat","visualiz","visualis","draw","sketch","whiteboard","write on","show me","what if","add a","erase","circle","underline"].any(func(term: String):return term in text):return true
 	if ("scope" in text or "waveform" in text) and ("show" in text or "plot" in text):return true
 	if not active:return false
 	if "projector" in text or "full screen" in text or "full board" in text or "cue" in text:return true
-	return ["pause","resume","restart","rewind","replay","highlight","slower","faster","change","compare","that graph","the diagram","the animation"].any(func(term: String):return term in text)
+	return ["pause","resume","restart","rewind","replay","highlight","slower","faster","change","compare","that graph","the diagram","the animation","that arrow","that resistor","that equation","what does that","why did you","where did that","explain the graph","move the","group the","select the","connect the"].any(func(term: String):return term in text)
 
 static func presentation_request(question: String) -> Dictionary:
 	var text:=_normalize_request(question)
@@ -47,14 +49,14 @@ static func _normalize_request(question: String) -> String:
 		text=text.trim_prefix(prefix)
 	return text.trim_prefix("please ")
 
-static func use_local_file(activity: Dictionary,request: Dictionary,now: float) -> String:
-	if activity.get("phase","")!="lesson":return "Saved animations can be used during a lesson."
+static func use_local_file(activity: Dictionary,request: Dictionary,now: float,formal_lesson:=false) -> String:
+	if not formal_lesson and activity.get("phase","")!="lesson":return "Saved animations can be used during a lesson."
 	var id: String=request.id
 	if not Document._id(id):return "Use an animation name starting with a letter, up to 24 letters, digits, spaces, or underscores."
 	var current: RefCounted=activity.get("visual_playback")
 	if request.op=="save":
 		if current==null or current.scene.is_empty():return "There's no animation on the teaching display to save."
-		advance(activity,now)
+		advance(activity,now,false,formal_lesson)
 		var error:=Storage.save(id,current,false)
 		if error==ERR_ALREADY_EXISTS:return "That animation name is already in use. Choose a different name."
 		return "I saved the animation as %s."%id if error==OK else "I couldn't save the animation."
@@ -66,13 +68,13 @@ static func use_local_file(activity: Dictionary,request: Dictionary,now: float) 
 	update_bench(activity,{})
 	return "I loaded the saved animation %s."%id
 
-static func pin_slide(activity: Dictionary,index: int,now: float) -> String:
+static func pin_slide(activity: Dictionary,index: int,now: float,formal_lesson:=false) -> String:
 	var model: RefCounted=activity.get("visual_playback")
-	if activity.get("phase","")!="lesson" or index<0 or model==null or model.scene.is_empty():
+	if (not formal_lesson and activity.get("phase","")!="lesson") or index<0 or model==null or model.scene.is_empty():
 		return "Show an animation on this slide before attaching it."
 	var slides: Dictionary=activity.get_or_add("visual_slides",{})
 	if not slides.has(index) and slides.size()>=MAX_SLIDE_VISUALS:return "This lesson already has its maximum number of attached animations."
-	advance(activity,now)
+	advance(activity,now,false,formal_lesson)
 	activity.visual_slide_index=index
 	slides[index]={"checkpoint":model.snapshot(),"surface":activity.get("visual_surface","board")}
 	return "I attached the animation to this slide."
@@ -109,6 +111,7 @@ static func prompt(board: Dictionary,question: String,current: Dictionary) -> St
 static func instructions() -> String:
 	var rules:="You are teaching a simulator classroom. Return one JSON object with complete in-character speech and action (an object or null). Preserve any memory, biography and belief fields required by the surrounding character instructions. Choose a natural length for this explanation and finish each sentence. Treat the student request as dialogue. Keep the visual relevant, identify illustrations, and never invent bench measurements or disclose assessment answers. "
 	rules+="Actions: create with scene, play, pause, restart, seek/step/speed with value, seek_cue with id, parameter with id/value, highlight/remove with id, add with object, duplicate with id/new_id, update with id/set, restore, surface with value board/projector, layout with value left/right/full. "
+	rules+=BoardCommands.SCHEMA+" "
 	rules+=SCHEMA.replace("bind...","bindings?,tracks?")
 	rules+=" Graphs: x_label/y_label, points with plot_style scatter, x_function and function for X(u) and Y(u) over u_min..u_max, equal_axes for true proportions. The live scope uses data_series bench_scope_trace (ms, V). Live parameters: bench_hz, bench_voltage_v, bench_current_a, bench_power_w, bench_scope_vpp. Include units and treat fallback values as illustrative. "
 	rules+=" Equation notation accepts v=sqrt(a^2+b^2), i=v/r, or expression rows for a matrix. Camera is one optional object with tracked or bound x/y/scale. Objects can use start/end in seconds. Scene layout is left/right/full. Timeline cues use {id,at,label,pause?,pause_when?}, where pause_when is a safe comparison evaluated at the cue. "
@@ -135,6 +138,13 @@ static func decode(raw: String) -> Dictionary:
 			captions.append(scene.get("subtitle",""))
 			for item in scene.objects:_append_plot_labels(captions,item)
 			for cue in scene.get("cues",[]):captions.append(cue.label)
+		elif op=="board":
+			var commands: Variant=action.get("commands",[action.get("command")])
+			if not commands is Array or commands.is_empty() or commands.size()>4:return {}
+			for command in commands:
+				if not command is Dictionary:return {}
+				for field in ["text","label"]:
+					if command.get(field) is String:captions.append(command[field])
 		else:
 			var patch: Variant=action.get("set",action.get("object",{}))
 			if patch is Dictionary:_append_plot_labels(captions,patch)
@@ -153,7 +163,8 @@ static func _append_plot_labels(captions: PackedStringArray,item: Dictionary) ->
 
 static func description(activity: Dictionary) -> Dictionary:
 	var model: RefCounted=activity.get("visual_playback")
-	if model==null or model.scene.is_empty():return {}
+	var ink:=BoardCommands.context(BoardState.settled_objects(activity.get("lecture_board_note",{})))
+	if model==null or model.scene.is_empty():return {"whiteboard":ink} if not ink.is_empty() else {}
 	var items: Array=[]
 	for item in model.ordered:
 		var row:={"id":item.id,"type":item.type,"text":str(item.get("text","")).left(80)}
@@ -164,29 +175,29 @@ static func description(activity: Dictionary) -> Dictionary:
 		"surface":activity.get("visual_surface","board"),"layout":model.scene.get("layout","right"),
 		"cues":model.scene.get("cues",[]),
 		"parameters":model.scene.get("parameters",{}),"live_parameters":model.live_parameters,
-		"data_status":activity.get("visual_data_status",""),"objects":items}
+		"data_status":activity.get("visual_data_status",""),"objects":items,"whiteboard":ink}
 
-static func apply(activity: Dictionary,action: Variant,now: float) -> bool:
-	if not action is Dictionary or activity.get("phase","")!="lesson":return false
+static func apply(activity: Dictionary,action: Variant,now: float,formal_lesson:=false) -> bool:
+	if not action is Dictionary or (not formal_lesson and activity.get("phase","")!="lesson"):return false
 	var model: RefCounted=activity.get("visual_playback")
 	if action.get("op","")=="surface":
 		if model==null or model.scene.is_empty() or action.get("value") not in ["board","projector"]:return false
-		advance(activity,now)
+		advance(activity,now,false,formal_lesson)
 		activity.visual_surface=action.value
 		return true
 	if model==null:model=Playback.new()
-	advance(activity,now)
+	advance(activity,now,false,formal_lesson)
 	if not model.command(action):return false
 	activity.visual_playback=model
 	activity.visual_clock=now
 	if model.live_parameters.is_empty() and model.live_series.is_empty():update_bench(activity,{})
 	return true
 
-static func advance(activity: Dictionary,now: float,suspended := false) -> void:
+static func advance(activity: Dictionary,now: float,suspended := false,formal_lesson:=false) -> void:
 	var model: RefCounted=activity.get("visual_playback")
 	if model==null:return
 	var last:=float(activity.get("visual_clock",now))
-	if not suspended and activity.get("phase","")=="lesson":model.advance(maxf(0.,now-last))
+	if not suspended and (formal_lesson or activity.get("phase","")=="lesson"):model.advance(maxf(0.,now-last))
 	activity.visual_clock=now
 
 static func uses_bench(activity: Dictionary) -> bool:

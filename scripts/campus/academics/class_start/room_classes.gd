@@ -9,6 +9,9 @@ const LessonBoardState = preload("res://scripts/campus/academics/lesson_board_st
 const LessonPlan = preload("res://scripts/campus/academics/class_lesson_plan.gd")
 const LectureRuntime = preload("res://scripts/campus/academics/lecture_runtime.gd")
 const Visuals = preload("res://scripts/campus/academics/classroom_visuals.gd")
+const DebugLog=preload("res://scripts/campus/academics/classroom_debug_log.gd")
+const DebugInspector=preload("res://scripts/campus/academics/classroom_debug_inspector.gd")
+const DebugProfiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
 const UI = preload("res://scripts/ui/design_system/widgets.gd")
 const Tokens = preload("res://scripts/ui/design_system/tokens.gd")
 const ArrivalSeconds := 120.0
@@ -43,6 +46,9 @@ var classroom_events: Node
 var classroom_students: Node3D
 var lesson_projector: Node3D
 var projector_room: String=""
+var debug_inspector: Window
+var debug_button: Button
+var debug_clock:=0.
 var lab_practice := preload("res://scripts/campus/academics/classroom_lab_practice.gd").new()
 
 func build(owner: Node) -> void:
@@ -58,6 +64,10 @@ func build(owner: Node) -> void:
 	announcements=VBoxContainer.new()
 	announcements.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(announcements)
+	debug_button=Button.new();debug_button.text="Classroom debug [F8]";overlay.add_child(debug_button)
+	debug_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	debug_button.offset_left=-245;debug_button.offset_right=-24;debug_button.offset_top=78;debug_button.offset_bottom=112
+	debug_button.hide();debug_button.pressed.connect(_toggle_debug)
 	announcements.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	announcements.offset_left=22
 	announcements.offset_right=294
@@ -215,10 +225,12 @@ func _start(room: String,config: Dictionary) -> String:
 	var class_id:=Crypto.new().generate_random_bytes(16).hex_encode()
 	const Dialogue=preload("res://scripts/campus/academics/teacher_dialogue.gd")
 	var ordinary_lecture:=extra.is_empty() and preload("res://scripts/campus/academics/authored_assessment.gd").ordinary_lecture(lesson)
+	var ordinary_lab:=extra.is_empty() and LessonPlan.ordinary_lab(lesson)
 	var teaching:=LessonPlan.build(school.course_bridge.lesson_for_assignment(lesson,LessonSeconds),
-		Dialogue.personalities().get(teacher,{}),class_id.hash(),ordinary_lecture)
+		Dialogue.personalities().get(teacher,{}),class_id.hash(),ordinary_lecture or ordinary_lab)
 	classes[room]={"id":class_id,"room":room_info,"course":course,"kind":kind,"teacher":teacher,"week":week,"difficulty":level,"extra":extra,"title":str(extra.get("title",lesson.get("title",course))),"phase":"arrival","deadline":_now()+ArrivalSeconds,"teaching":teaching,"students":{}}
 	classes[room].ordinary_lecture=ordinary_lecture
+	classes[room].ordinary_lab=ordinary_lab
 	classes[room].assessment_seconds=LectureAssignmentSeconds if ordinary_lecture else float(lesson.get("assessment_policy",{}).get("default_seconds",AssignmentSeconds))
 	classes[room]._lecture_rng_seed=class_id.hash()
 	if room=="ac_lab":
@@ -306,8 +318,8 @@ func update_unattended() -> void:
 	var active: Dictionary={}
 	for room in classes:
 		var activity: Dictionary=classes[room]
-		if activity.get("phase","")=="lesson" and activity.get("kind","lecture")=="lecture":active[room]={"id":str(activity.id),"formal":false,"activity":activity}
-	if school.mode=="Class" and school.phase=="lesson" and school.activity.get("kind","lecture")=="lecture":
+		if activity.get("phase","")=="lesson" and (activity.get("kind","lecture")=="lecture" or activity.get("ordinary_lab",false)):active[room]={"id":str(activity.id),"formal":false,"activity":activity}
+	if school.mode=="Class" and school.phase=="lesson" and (school.activity.get("kind","lecture")=="lecture" or school.activity.get("ordinary_lab",false)):
 		var room:=str(school.activity.get("room",{}).get("id",""))
 		if not room.is_empty() and not active.has(room):
 			active[room]={"id":str(school.assessment_id),"formal":true,"activity":school.activity}
@@ -415,12 +427,22 @@ func _check_students() -> void:
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(game):return
-	if multiplayer.is_server():update_unattended()
+	if multiplayer.is_server():
+		update_unattended()
+		debug_clock+=delta
+		if debug_clock>=1.:
+			debug_clock=0.
+			_capture_classroom_debug()
+	if is_instance_valid(debug_button):debug_button.visible=multiplayer.is_server() and game.front.in_game and not DebugLog.order.is_empty()
+	if not multiplayer.is_server() and is_instance_valid(debug_inspector):debug_inspector.hide()
 	if multiplayer.is_server() and (not classes.is_empty() or not formal_class.is_empty() or school.formal_active() or not lab_practice.work.is_empty()):
 		check_clock+=delta
 		publish_clock+=delta
 		if check_clock>=.2:
 			_sync_formal_students(_now(),check_clock)
+			if school.formal_active() and school.phase=="lesson" and school.activity.has("visual_playback"):
+				var formal_room:=str(school.activity.get("room",{}).get("id",""))
+				Visuals.advance(school.activity,_now(),lecture_paused(formal_room) or game.faculty.lesson_question_active(formal_room),true)
 			for room in classes:
 				if lecture_paused(room):continue
 				classroom_students.step(classes[room],_now(),check_clock,room)
@@ -441,6 +463,7 @@ func _process(delta: float) -> void:
 					Visuals.update_bench(activity,reading)
 			_publish()
 			_publish_formal_students()
+			if school.formal_active() and school.phase=="lesson" and school.activity.has("visual_playback"):school.broadcast()
 	if is_instance_valid(classroom_events):classroom_events.step(_now())
 	if game.front.in_game:
 		var room: String=game.campus.registry.locate(game.player.global_position)
@@ -464,14 +487,15 @@ func _sync_formal_students(now: float,delta: float) -> void:
 	var source: Dictionary=school.activity
 	var room: Dictionary=source.get("room",{})
 	var room_id:=str(room.get("id",""))
-	if not school.formal_active() or source.get("kind","")!="lecture" or room_id.is_empty():
+	var classroom: bool=source.get("kind","")=="lecture" or (source.get("kind","")=="lab" and source.get("ordinary_lab",false))
+	if not school.formal_active() or not classroom or room_id.is_empty():
 		if not formal_class.is_empty():
 			formal_class={}
 			_publish_formal_students()
 		return
 	var id:=str(school.assessment_id)
 	if str(formal_class.get("id",""))!=id:
-		formal_class={"id":id,"room":room,"course":source.get("course_id",""),"kind":"lecture","teacher":source.get("teacher",""),"week":source.get("week",0),"difficulty":source.get("difficulty",0),"students":{},"phase":"arrival","deadline":now+120.,"ai_teaching":source.get("ai_teaching",false)}
+		formal_class={"id":id,"room":room,"course":source.get("course_id",""),"kind":source.get("kind","lecture"),"teacher":source.get("teacher",""),"week":source.get("week",0),"difficulty":source.get("difficulty",0),"students":{},"phase":"arrival","deadline":now+120.,"ai_teaching":source.get("ai_teaching",false)}
 		var players: Array[Vector3]=[]
 		for peer in game.session.roster:
 			if _inside(int(peer),room_id):players.append(_position(int(peer)))
@@ -481,6 +505,7 @@ func _sync_formal_students(now: float,delta: float) -> void:
 	formal_class.phase=next_phase
 	formal_class.teacher=source.get("teacher",formal_class.get("teacher",""))
 	formal_class.ordinary_lecture=source.get("ordinary_lecture",true)
+	formal_class.ordinary_lab=source.get("ordinary_lab",false)
 	formal_class.deadline=now+maxf(0.,float(school.remaining))
 	formal_class.teaching=school.presentation
 	if source.has("lecture_curriculum"):formal_class.lecture_curriculum=source.lecture_curriculum
@@ -531,6 +556,8 @@ func _raised_lecture_peers(activity: Dictionary,room: String) -> Array[int]:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo or not is_instance_valid(game):return
+	if game.front.in_game and multiplayer.is_server() and event.physical_keycode==KEY_F8 and not DebugLog.order.is_empty():
+		_toggle_debug();get_viewport().set_input_as_handled();return
 	if not game.front.in_game or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or event.physical_keycode!=game.player.keys.raise_hand:return
 	var room: String=game.campus.registry.locate(game.player.global_position)
 	var info: Dictionary=public_classes.get(room,{})
@@ -564,7 +591,7 @@ func _hand_turn(room: String,activity: Dictionary,now: float) -> void:
 		game.faculty.invite_question(room,str(activity.teacher),peer,str(activity.id))
 		return
 	var elapsed:=now-float(activity.teaching_started_at) if activity.has("teaching_started_at") else lesson_duration(activity)-maxf(0.,float(activity.deadline)-now)
-	if activity.kind!="lecture" or elapsed<40.:return
+	if (activity.kind!="lecture" and not activity.get("ordinary_lab",false)) or elapsed<40.:return
 	var stage:=_stage(activity)
 	var topic:=str(stage.get("title",""))
 	if topic.is_empty() or activity.get("npc_question_topic","")==topic:return
@@ -675,7 +702,7 @@ func _advance() -> void:
 
 func _begin_assignment(room: String, activity: Dictionary) -> bool:
 	var learners: bool=not activity.students.is_empty() or activity.get("classmates",{}).values().any(func(member: Dictionary):return not member.get("removed_from_class",false))
-	if (activity.get("ai_teaching",false) or LessonPlan.coverage_driven(activity,activity.get("teaching",{}))) and learners and not _prepare_ai_assessments(room,activity):
+	if (activity.get("ai_teaching",false) or (activity.get("kind","")=="lecture" and LessonPlan.coverage_driven(activity,activity.get("teaching",{})))) and learners and not _prepare_ai_assessments(room,activity):
 		return false
 	var records: Array[Dictionary]=[]
 	for identity in activity.students:
@@ -702,7 +729,7 @@ func _begin_assignment(room: String, activity: Dictionary) -> bool:
 		if not student.get("replay",false):
 			var record: Dictionary=records.filter(func(candidate: Dictionary):return candidate.profile==identity)[0]
 			student.project.merge(Metadata.from_project(record),true)
-	if LessonPlan.coverage_driven(activity,activity.get("teaching",{})):
+	if activity.get("kind","")=="lecture" and LessonPlan.coverage_driven(activity,activity.get("teaching",{})):
 		var participants: Array=[]
 		for identity in activity.students:
 			var student: Dictionary=activity.students[identity]
@@ -875,6 +902,68 @@ func _reset() -> void:
 		picker.queue_free()
 		picker=null
 
+func _toggle_debug() -> void:
+	if not multiplayer.is_server() or DebugLog.order.is_empty():return
+	if is_instance_valid(debug_inspector) and debug_inspector.visible:
+		debug_inspector.hide();game.capture();return
+	if not is_instance_valid(debug_inspector):
+		debug_inspector=DebugInspector.new();add_child(debug_inspector);debug_inspector.build()
+		debug_inspector.close_requested.connect(func():game.capture())
+	game.release_mouse()
+	debug_inspector.refresh()
+	debug_inspector.popup_centered()
+
+func _capture_classroom_debug() -> void:
+	if not multiplayer.is_server() or not is_instance_valid(game.faculty):return
+	var active: Array[String]=[]
+	for room in classes:
+		var state: Dictionary=classes[room]
+		_capture_debug_session(str(state.id),str(room),state,state.get("teaching",{}),str(state.phase),state.get("classmates",{}),state.get("students",{}))
+		active.append(str(state.id))
+	if school.formal_active() and not str(school.assessment_id).is_empty():
+		var room_id:=str(school.activity.get("room",{}).get("id",""))
+		_capture_debug_session(str(school.assessment_id),room_id,school.activity,school.presentation,str(school.phase),formal_class.get("classmates",{}),school.class_students)
+		active.append(str(school.assessment_id))
+	DebugLog.finish_absent(active)
+	if is_instance_valid(debug_inspector) and debug_inspector.visible:
+		debug_inspector.refresh()
+		var selected: Dictionary=DebugLog.sessions.get(debug_inspector.selected_id,{})
+		var room:=str(selected.get("snapshot",{}).get("Overview",{}).get("room",""))
+		var board: Node=game.faculty._lecture_stroke_board(room) if selected.get("active",false) else null
+		debug_inspector.board_preview.texture=board.viewport.get_texture() if is_instance_valid(board) and board.active else null
+
+func _capture_debug_session(id: String,room: String,state: Dictionary,presentation: Dictionary,phase: String,classmates: Dictionary,students: Dictionary) -> void:
+	if id.is_empty():return
+	var faculty: Node=game.faculty
+	var teacher:=str(state.get("teacher",""))
+	var person: Dictionary=preload("res://scripts/campus/academics/class_character_profile.gd").teacher(teacher) if not teacher.is_empty() else {}
+	var segment:=int(state.get("lecture_segment",0))
+	var stages: Array=presentation.get("stages",[])
+	var stage: Dictionary=stages[clampi(segment,0,stages.size()-1)] if not stages.is_empty() else {}
+	var taught: Dictionary=state.get("lecture_taught_facts",{})
+	var source: Dictionary=presentation.get("curriculum_source",{})
+	var uncovered: Array=[]
+	for fact: Dictionary in source.get("facts",[]):
+		if not taught.has(fact.id):uncovered.append(fact.id)
+	var note: Dictionary=state.get("lecture_board_note",{})
+	var pending: Dictionary=state.get("lecture_delivery_pending",{})
+	var session:=DebugLog.ensure(id)
+	var overview:={"course":state.get("course",state.get("course_id","")),"week":state.get("week",0),"room":room,"teacher":teacher,"phase":phase,"elapsed_seconds":Time.get_unix_time_from_system()-float(session.started_at),"segment":segment,"objective":stage.get("learning_objective",stage.get("title","")),"selected_activity":pending.get("action",{}).get("type",""),"coverage":{"delivered":taught.size(),"required":source.get("facts",[]).size()},"paused":lecture_paused(room) or faculty.lesson_question_active(room),"generation_status":state.get("ai_status",""),"curriculum_provenance":presentation.get("curriculum_provenance","not generated"),"board_revision":note.get("id",""),"preparation_failed":state.get("preparation_failed",false)}
+	var participants: Array=[]
+	var assessments: Array=[]
+	for student: Dictionary in students.values():
+		participants.append({"peer":student.get("peer",0),"done":student.get("done",false),"signed":student.get("signed",true)})
+		var project: Dictionary=student.get("project",{})
+		if not project.is_empty():assessments.append({"peer":student.get("peer",0),"project":project})
+	var runtime: Dictionary={}
+	for key in state:
+		if str(key).begins_with("lecture_") or str(key).begins_with("question_board_") or key in ["phase","deadline","ai_waiting","ai_status","curriculum_error","preparation_failed","assessment_plan_state","_board_pause_reasons","_lecture_generation"]:
+			runtime[key]=state[key]
+	var teacher_runtime: Dictionary={"character":person,"profile":DebugProfiles.for_character(person) if not person.is_empty() else {},"route":faculty.classroom_routes.get(room,{})}
+	if not person.is_empty():teacher_runtime.mind=faculty.character_mind.context(person,Time.get_ticks_msec())
+	var sections:={"Overview":overview,"Curriculum":{"source":source,"recipe":presentation.get("curriculum_recipe",{}),"stages":stages,"provenance":presentation.get("curriculum_provenance",""),"taught_facts":taught,"uncovered":uncovered},"Segments":{"current":stage,"planned":stages,"pending_delivery":pending,"selection":state.get("lecture_debug_selection",{}),"retry":state.get("lecture_retry_action",{}),"note":"Activities are chosen at runtime; only recorded selections have been scheduled."},"Teacher":teacher_runtime,"Students":{"classmates":classmates,"players":participants},"Whiteboard":{"note":note,"settled_objects":LessonBoardState.settled_objects(note),"seconds_remaining":LessonBoardState.remaining(note,Time.get_unix_time_from_system()),"queued_commands":state.get("question_board_queue",[]),"last_error":state.get("question_board_error","")},"Animation":{"description":Visuals.description(state),"checkpoint":Visuals.view(state,false,true) if state.has("visual_playback") else {}},"AI":{"metrics":state.get("lecture_metrics",{}),"model":game.host_openai.model,"status":state.get("ai_status","")},"Validation":{"source_errors":source.get("errors",[]),"curriculum_error":state.get("curriculum_error",presentation.get("curriculum_error","")),"preparation_failed":state.get("preparation_failed",false),"uncovered":uncovered},"Runtime":runtime,"Assessment":{"plan_state":state.get("assessment_plan_state",{}),"required_objectives":source.get("objectives",[]),"covered_facts":taught,"uncovered_facts":uncovered,"classmate_project":state.get("classmate_assessment",{}),"player_assessments":assessments}}
+	DebugLog.snapshot(id,sections)
+
 func _stage(activity: Dictionary) -> Dictionary:
 	if LessonPlan.coverage_driven(activity,activity.teaching):
 		if not activity.has("lecture_curriculum"):return {}
@@ -960,7 +1049,11 @@ func _build_sign(room: String) -> void:
 	if room in ["ac_lab", "dc_lab"]:
 		# M101 racks line the south wall. M103 benches occupy the north end.
 		var wall_side := 1.0 if room == "ac_lab" else -1.0
-		desk = Vector3(center.x, floor_y, center.z + wall_side * (room_size.z * .5 - .64))
+		# Keep the signup table beside the physical teaching surface. M101's
+		# right-hand cabinet also needs clearance behind the table.
+		var side_offset := 3.8 if room == "ac_lab" else -4.45
+		var wall_inset := 1.7 if room == "ac_lab" else .64
+		desk = Vector3(center.x + side_offset, floor_y, center.z + wall_side * (room_size.z * .5 - wall_inset))
 	if room in ["ac_lab", "dc_lab"]:
 		var class_table:=StaticBody3D.new()
 		class_table.position=desk
@@ -1007,7 +1100,7 @@ func _build_sign(room: String) -> void:
 	var board := TeachingBoard.new()
 	add_child(board)
 	const Layout=preload("res://scripts/campus/academics/classroom_layout.gd")
-	board.mount_on_whiteboard(Layout.whiteboard_position(info),Vector3.BACK,Layout.CLASSROOM_BOARD_SIZE)
+	board.mount_on_whiteboard(Layout.whiteboard_position(info),Layout.whiteboard_normal(info),Layout.CLASSROOM_BOARD_SIZE)
 	board.set_room_active(false)
 	signs[room]={"body":body,"marker":marker,"board":board,"desk":desk,"lesson_key":""}
 
@@ -1058,6 +1151,7 @@ func _update_views() -> void:
 			panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 			panel.add_theme_stylebox_override("panel",Tokens.surface(Tokens.SURFACE,Tokens.BORDER,8))
 			var label := UI.text("")
+			label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.custom_minimum_size.x=250.
 			panel.add_child(label)
 			announcements.add_child(panel)
 			cards[room]=panel
@@ -1068,8 +1162,9 @@ func _update_views() -> void:
 		var stage: Dictionary=info.get("stage",{})
 		if info.phase=="lesson" and not stage_ready:
 			text="%s · %s\n%s · Week %d"%[title,info.number,info.course,info.week]
-		elif info.phase=="lesson" and info.get("ai_teaching",false) and str(stage.get("class_objective",""))!="":
+		elif info.phase=="lesson" and (info.get("ai_teaching",false) or info.get("coverage_driven",false)) and str(stage.get("class_objective",""))!="":
 			text="%s · %s\n%s · Week %d   Segment %d / %d" %[title,info.number,info.course,info.week,int(stage.get("index",0))+1,int(stage.get("count",1))]
+		if not str(stage.get("activity_label","")).is_empty():text+="\nActivity: "+str(stage.activity_label)
 		if not str(info.get("ai_status","")).is_empty():text+="\n"+str(info.ai_status)
 		if teaching and not info.get("unattended",false) and stage.get("awaiting_answer",false):text+="\nTeacher is waiting for an answer"
 		if teaching and info.signed:text+="\n[%s] %s"%[OS.get_keycode_string(game.player.keys.raise_hand),"Lower hand" if multiplayer.get_unique_id() in info.get("raised_peers",[]) else "Raise hand"]

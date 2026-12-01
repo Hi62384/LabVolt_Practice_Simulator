@@ -584,7 +584,7 @@ func generate_image(prompt: String, draft: Dictionary={}) -> Dictionary:
 static func curriculum_format() -> Dictionary:
 	return {"type":"json_schema","name":"shared_course_outline_v1","strict":true,"schema":{
 		"type":"object","properties":{
-			"version":{"type":"integer","enum":[3]},
+			"version":{"type":"integer","enum":[4]},
 			"source_version":{"type":"string"},
 			"segments":{"type":"array","items":{"type":"object","properties":{
 				"title":{"type":"string"},"learning_objective":{"type":"string"},

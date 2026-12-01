@@ -249,6 +249,11 @@ func exercise_round(event: String,state: Dictionary,row: Dictionary,begin: float
 			if not check(service.view(1,"room",now).clues.size()==2,event+": progressive clues missing"):return false
 			row.checks.append("progressive clues")
 		var sufficient: bool=round.step_index==3 if mode=="pass" else (round.submissions.size()>=2 if mode=="duel" else round.submissions.size()==round.participants.size())
+		# Answer delays can finish before the first group-contribution tick.
+		# Keep the real round open until the collaboration being tested occurs.
+		if mode=="group":
+			sufficient=sufficient and state.shared.entries.any(func(entry):return str(entry.author).begins_with("npc_"))
+			if state.configuration.get("require_explanation",false):sufficient=sufficient and state.shared.explanations.size()==round.participants.size()
 		if sufficient and (mode!="mystery" or now>=begin+20.):break
 		now+=1.
 	if mode in ["practice","board","group","teacher"]:

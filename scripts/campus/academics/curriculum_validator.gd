@@ -3,11 +3,11 @@ extends RefCounted
 ## is reconstructed from host-owned sources, never accepted as an AI assertion.
 const Sources=preload("res://scripts/campus/academics/curriculum_sources.gd")
 const TeachingActions=preload("res://scripts/campus/academics/teaching_actions.gd")
-const VERSION:=3
+const VERSION:=4
 const MAX_RESPONSE_BYTES:=160000
 const MAX_SEGMENTS:=128
 const MAX_FACTS_PER_SEGMENT:=8
-const CAPABILITIES:=["explain","analogy","write_board","draw_board","work_example","static_slide","comparison","misconception","personal_story","check","directed_question","prediction","teacher_example","physical_demo"]
+const CAPABILITIES:=["explain","analogy","write_board","draw_board","work_example","static_slide","comparison","misconception","personal_story","check","directed_question","prediction","teacher_example","physical_demo","procedural_animation"]
 
 static func prompt(source: Dictionary, _preferences: Dictionary={}, _specialty: Dictionary={}) -> String:
 	var material:=source.duplicate(true)
@@ -15,8 +15,8 @@ static func prompt(source: Dictionary, _preferences: Dictionary={}, _specialty: 
 	material.erase("errors")
 	for fact: Dictionary in material.get("facts",[]):
 		fact.erase("resources")
-	return """Organize this shared course/week curriculum into small coherent topics, from foundational concepts to technical applications. Include every required fact exactly once, in prerequisite order, including within a topic. Use 1–8 connected facts per topic; do not combine unrelated topics. Do not add new facts or teacher-specific topics. Titles and learning goals are descriptive labels only; never introduce equations, numbers, or technical claims not present in the selected facts.
-Return compact JSON: {"version":3,"source_version":"exact supplied source_version","segments":[{"title":"A concise topic title","learning_objective":"Describe the selected facts","fact_ids":["fact:..."]}]}
+	return """Organize this shared course/week curriculum into small coherent topics, from foundational concepts to technical applications. Include every required fact exactly once, in prerequisite order, including within a topic. Use up to 8 connected facts per topic, grouping related concepts into a meaningful objective rather than making each sentence its own lesson. Introduce foundations and explanatory anchors before practical instructions. Put equipment-specific commands under practical applications with a concise conceptual or practical topic title, never title a topic with a worksheet instruction. Preserve procedure order. Do not combine unrelated topics or add teacher-specific topics. Titles and learning goals are descriptive labels only; never introduce equations, numbers, or technical claims not present in the selected facts.
+Return compact JSON: {"version":4,"source_version":"exact supplied source_version","segments":[{"title":"A concise topic title","learning_objective":"Describe the selected facts","fact_ids":["fact:..."]}]}
 The host calculates topic IDs, objectives, depth, prerequisites, completion requirements and available teaching capabilities. Do not repeat this metadata.
 Trusted source: %s"""%JSON.stringify(material)
 
@@ -59,7 +59,7 @@ static func normalize(response: String, source: Dictionary) -> Dictionary:
 			if mandatory and seen.has(id):return _failure("Required material is duplicated: "+id)
 			if not mandatory and not seen.has(id):return _failure("Supplementary material precedes its required explanation.")
 			var fact: Dictionary=facts[id]
-			available_text+=" "+str(fact.text)+" "+str(fact.topic)
+			available_text+=" "+str(fact.text)+" "+str(fact.topic)+" "+str(fact.get("focus",""))
 			for objective in fact.objective_ids:
 				if objective not in objectives:objectives.append(objective)
 			for tag in fact.depth:
@@ -69,9 +69,11 @@ static func normalize(response: String, source: Dictionary) -> Dictionary:
 		var first: Dictionary=facts[references[0]]
 		var title:=str(value.get("title","")).strip_edges()
 		var goal:=str(value.get("learning_objective","")).strip_edges()
-		if not _label(title,4,110) or not _relevant(title,available_text) or titles.has(title.to_lower()):title=str(first.text).left(110).strip_edges()
-		if titles.has(title.to_lower()):title=str(first.text).right(110).strip_edges()
-		if not _label(goal,12,360) or not _relevant(goal,available_text):goal="Explain and apply: "+str(first.text).left(320).strip_edges()
+		if not _label(title,4,110) or not _relevant(title,available_text) or _instruction_title(title,references,facts):
+			title=_topic_label(first)
+		title=_unique_title(title,titles)
+		if not _label(goal,12,360) or not _relevant(goal,available_text) or Sources.is_procedural_instruction(goal):
+			goal="Explain and apply: "+str(first.get("focus",first.topic)).strip_edges().left(320)
 		titles[title.to_lower()]=true
 		for id in references:seen[id]=true
 		segments.append({"id":"topic-"+str(segments.size())+"-"+str(references[0]).sha256_text().left(8),
@@ -113,8 +115,8 @@ static func validate(response: String, source: Dictionary) -> Dictionary:
 		var title: Variant=segment.get("title")
 		var objective: Variant=segment.get("learning_objective")
 		if not _label(title,4,110) or not _label(objective,12,360):return _failure("Topic title or learning objective is missing or too long.")
-		# Titles are presentation labels, not knowledge identities. Distinct
-		# validated facts may have the same truncated source-owned title.
+		# Labels describe objectives rather than copying worksheet instructions.
+		if titles.has(title.to_lower()):return _failure("Duplicate topic title: "+str(title))
 		titles[title.to_lower()]=true
 		var references: Variant=segment.get("fact_ids")
 		if not _string_set(references,1,MAX_FACTS_PER_SEGMENT):return _failure("A topic needs distinct trusted fact ids within the topic-size limit.")
@@ -140,11 +142,12 @@ static func validate(response: String, source: Dictionary) -> Dictionary:
 				if not known.has(prerequisite):return _failure("A source prerequisite is not established: "+prerequisite)
 				if prerequisite not in required_prerequisites:required_prerequisites.append(prerequisite)
 			local_seen[reference]=true
-			available_text+=" "+str(fact.text)+" "+str(fact.topic)
+			available_text+=" "+str(fact.text)+" "+str(fact.topic)+" "+str(fact.get("focus",""))
 			for depth in fact.depth:
 				if depth not in required_depth:required_depth.append(depth)
 			for objective_id in fact.objective_ids:
 				if objective_id not in required_objectives:required_objectives.append(objective_id)
+		if _instruction_title(title,references,facts):return _failure("A worksheet instruction is not a learning-objective title.")
 		if not _coherent(references,facts):return _failure("A topic combines disconnected concepts without a trusted relationship.")
 		if not _relevant(title,available_text) or not _relevant(objective,available_text):return _failure("A topic title or goal is not grounded in its selected material.")
 		if not _same_set(segment.get("completion_requirements"),references):return _failure("Completion requirements must retain every selected fact.")
@@ -187,7 +190,8 @@ static func _coherent(references: Array,facts: Dictionary) -> bool:
 			var fact: Dictionary=facts[reference]
 			for known: String in connected.keys():
 				var prior: Dictionary=facts[known]
-				var same_topic: bool=not str(fact.get("topic","")).is_empty() and fact.topic==prior.get("topic","")
+				var focus:=str(fact.get("focus",fact.get("topic","")))
+				var same_topic: bool=not focus.is_empty() and focus==str(prior.get("focus",prior.get("topic","")))
 				var shared_concept: bool=fact.get("concepts",[]).any(func(concept):return concept in prior.get("concepts",[]))
 				var prerequisite: bool=known in fact.get("requires",[]) or reference in prior.get("requires",[])
 				if same_topic or shared_concept or prerequisite:connected[reference]=true;break
@@ -219,30 +223,34 @@ static func _stage(segment: Dictionary, facts: Dictionary, prerequisites: Array,
 	stage.merge(resources,false)
 	return stage
 
-static func local_recipe(source: Dictionary, variation: int=0) -> Dictionary:
-	# Offline recovery uses the same dependency graph and validator. This is
-	# explicitly local provenance, never reported as a generated AI curriculum.
+## Deterministic prerequisite-aware recovery. Source order is the tie-breaker,
+## not an RNG; related ready facts from the same source section are bundled.
+## The provider may choose different valid groupings but the local route never
+## starts a lecture with a randomly chosen equipment command.
+static func local_recipe(source: Dictionary, _variation: int=0) -> Dictionary:
 	var remaining:=Sources.index(source)
 	var taught:={}
-	var ordered: Array=[]
-	var rng:=RandomNumberGenerator.new();rng.seed=variation
-	while not remaining.is_empty():
-		var choices: Array=[]
-		for id in remaining:
-			if remaining[id].requires.all(func(value):return taught.has(value)):choices.append(id)
-		if choices.is_empty():return {}
-		var chosen: String=choices[rng.randi_range(0,choices.size()-1)]
-		ordered.append(remaining[chosen]);taught[chosen]=true;remaining.erase(chosen)
 	var segments: Array=[]
-	var cursor:=0
-	while cursor<ordered.size():
-		var first: Dictionary=ordered[cursor]
+	var titles: Dictionary={}
+	while not remaining.is_empty():
+		var choices:=_ready_facts(remaining,taught)
+		if choices.is_empty():return {}
+		var first: Dictionary=remaining[choices[0]]
 		var selected: Array=[first]
-		cursor+=1
-		while cursor<ordered.size() and selected.size()<3:
-			var next: Dictionary=ordered[cursor]
-			if first.topic!=next.topic or first.kind!=next.kind or first.get("foundation",false) or next.get("foundation",false):break
-			selected.append(next);cursor+=1
+		taught[first.id]=true
+		remaining.erase(first.id)
+		while selected.size()<MAX_FACTS_PER_SEGMENT:
+			var next_id:=""
+			for id in _ready_facts(remaining,taught):
+				var candidate: Dictionary=remaining[id]
+				if _priority(candidate)!=_priority(first):continue
+				if candidate.get("focus",candidate.topic)!=first.get("focus",first.topic) and not (first.kind=="example" and candidate.kind=="example" and selected.any(func(prior):return prior.id in candidate.requires)):continue
+				if candidate.kind!=first.kind and candidate.kind!="procedure" and first.kind!="procedure":continue
+				if candidate.get("foundation",false) or first.get("foundation",false):continue
+				next_id=id
+				break
+			if next_id.is_empty():break
+			selected.append(remaining[next_id]);taught[next_id]=true;remaining.erase(next_id)
 		var ids: Array=[];var objectives: Array=[];var depth: Array=[]
 		for fact: Dictionary in selected:
 			ids.append(fact.id)
@@ -250,11 +258,56 @@ static func local_recipe(source: Dictionary, variation: int=0) -> Dictionary:
 				if value not in objectives:objectives.append(value)
 			for value in fact.depth:
 				if value not in depth:depth.append(value)
-		var title:=str(first.text).left(110).strip_edges()
+		var title:=_unique_title(_topic_label(first),titles)
+		titles[title.to_lower()]=true
 		segments.append({"id":"local-"+str(segments.size())+"-"+str(first.id).sha256_text().left(8),"title":title,
-			"learning_objective":"Explain and apply: "+str(first.text).left(320),"fact_ids":ids,"objectives":objectives,"prerequisites":[],"educational_depth":depth,
-			"completion_requirements":ids.duplicate(),"capabilities":["explain","write_board","work_example","analogy","check","directed_question","static_slide","misconception","comparison","personal_story","teacher_example","prediction","draw_board","physical_demo"],"mandatory":true})
+			"learning_objective":"Explain and apply: "+str(first.get("focus",first.topic)).strip_edges().left(320),"fact_ids":ids,"objectives":objectives,"prerequisites":[],"educational_depth":depth,
+			"completion_requirements":ids.duplicate(),"capabilities":TeachingActions.capabilities(CAPABILITIES),"mandatory":true})
 	return {"version":VERSION,"source_version":source.get("source_version",""),"segments":segments}
+
+static func _ready_facts(remaining: Dictionary,taught: Dictionary) -> Array:
+	var choices: Array=[]
+	for id in remaining:
+		if remaining[id].requires.all(func(value):return taught.has(value)):choices.append(id)
+	# Stable insertion by educational role retains source order on equal ranks.
+	var ordered: Array=[]
+	for id in choices:
+		var at:=ordered.size()
+		while at>0 and _priority(remaining[id])<_priority(remaining[ordered[at-1]]):at-=1
+		ordered.insert(at,id)
+	return ordered
+
+static func _priority(fact: Dictionary) -> int:
+	if fact.get("foundation",false):return 0
+	if fact.get("teaching_anchor",false):return 1
+	return int({"concept":2,"formula":3,"misconception":4,"example":5,"application":6,"procedure":7}.get(fact.kind,6))
+
+static func _topic_label(fact: Dictionary) -> String:
+	var topic:=str(fact.get("focus",fact.get("topic",""))).strip_edges().replace("\n"," ")
+	if topic.length()<4:topic="Understanding "+topic
+	# Distinguish an actual practical or worked activity from a definition.
+	if fact.kind=="procedure":topic=topic.left(84)+" — practical procedure"
+	elif fact.kind=="example" and "worked step" in topic.to_lower():topic="Worked example"
+	elif fact.kind=="formula":topic=topic.left(90)+" — formulas"
+	return topic.left(110).strip_edges()
+
+static func _unique_title(value: String,used: Dictionary) -> String:
+	var title:=value.left(96).strip_edges()
+	var base:=title
+	var part:=1
+	while used.has(title.to_lower()):
+		part+=1
+		title=base+" — part "+str(part)
+	return title
+
+static func _instruction_title(title: String,references: Array,facts: Dictionary) -> bool:
+	# "Use Ohm's law" is a reasonable learning goal; exact procedural steps
+	# are not. Require a different title for any imperative source excerpt.
+	for id in references:
+		var fact: Dictionary=facts[id]
+		var source_text:=str(fact.text).strip_edges()
+		if Sources.is_procedural_instruction(source_text) and (title==source_text or source_text.begins_with(title) and title.length()>=20):return true
+	return false
 
 static func _label(value: Variant, minimum: int, maximum: int) -> bool:
 	return value is String and value==value.strip_edges() and value.length()>=minimum and value.length()<=maximum and "\n" not in value and "\r" not in value
@@ -271,12 +324,15 @@ static func _same_set(value: Variant, expected: Array) -> bool:
 	return _string_set(value,expected.size(),expected.size()) and expected.all(func(item):return item in value)
 
 static func _relevant(label: String, source: String) -> bool:
+	# Continuation numbering is display metadata, not an educational quantity.
+	var continuation:=label.rfind(" — part ")
+	if continuation>=0 and label.substr(continuation+8).is_valid_int():label=label.left(continuation)
 	if label.trim_prefix("Explain and apply: ") in source:return true
 	var tokens:=Sources.keywords(label)
 	if tokens.is_empty():return false
 	if not tokens.any(func(value):return value in source.to_lower()):return false
 	var vocabulary:=Sources.keywords(source)
-	var connective:=["understanding","introduction","fundamentals","basic","basics","meaning","purpose","reason","reasons","relationship","relationships","between","practical","application","applications","example","examples","worked","working","method","methods","step","steps","definition","definitions","interpret","interpretation","identify","describe","demonstrate","recognize","distinguish","relate","determine","express","evaluate","verify","reasoning","build","predict","prediction","comparison","compare","calculate","calculation","calculations","solve","solving","finding","derive","derivation","connect","connecting","check","checking","read","reading","use","using","term","terms","quantity","quantities","unit","units","result","results","simple","explanation"]
+	var connective:=["understanding","introduction","fundamentals","basic","basics","meaning","purpose","reason","reasons","relationship","relationships","between","practical","application","applications","example","examples","worked","working","method","methods","step","steps","definition","definitions","interpret","interpretation","identify","describe","demonstrate","recognize","distinguish","relate","determine","express","evaluate","verify","reasoning","build","predict","prediction","comparison","compare","calculate","calculation","calculations","solve","solving","finding","derive","derivation","connect","connecting","check","checking","read","reading","use","using","term","terms","quantity","quantities","unit","units","result","results","simple","explanation","procedure","procedures","formulas","part"]
 	for token in tokens:
 		if token in connective:continue
 		if not vocabulary.any(func(word):return _stem(word)==_stem(token)):return false

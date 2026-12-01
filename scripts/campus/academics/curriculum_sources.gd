@@ -1,7 +1,7 @@
 extends RefCounted
 ## Permanent educational requirements. Generated curricula may arrange these
 ## facts, but cannot replace, weaken or invent the authority behind them.
-const VERSION := 5
+const VERSION := 10
 const TeachingAnchors=preload("res://scripts/campus/academics/curriculum_teaching_anchors.gd")
 const MAX_FACTS := 128
 const MAX_SOURCE_BYTES := 96000
@@ -40,6 +40,7 @@ const DEPTH := {
 	"formula":["variable_meanings","units_and_domain","relationship_and_origin"],
 	"example":["givens_and_unknown","reason_for_each_operation","check_result_and_units"],
 	"application":["connect_to_principle","explain_observation"],
+	"procedure":["connect_to_principle","safe_practical_sequence"],
 	"misconception":["identify_error","explain_correction"]
 }
 ## Formula explanations are permanent scientific content, not per-class AI
@@ -93,14 +94,18 @@ const FORMULA_FIRST := [
 static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictionary:
 	var course:=str(activity.get("course_id",activity.get("course",presentation.get("course_id",presentation.get("course","")))))
 	var week:=int(activity.get("week",presentation.get("week",0)))
-	var result:={"version":VERSION,"course":course,"week":week,"title":str(presentation.get("title",course)),
-		"difficulty":int(activity.get("difficulty",presentation.get("difficulty",0))),"facts":[],"objectives":[],"prerequisites":[],"resources":{},"errors":[]}
+	var activity_kind:=str(activity.get("kind",presentation.get("kind","lecture")))
+	# The AC lab schedule maps practical sessions to theory topics, not to the same-numbered lecture.
+	var content_week:=int(presentation.get("topic",week-1))+1 if activity_kind=="lab" and course=="ELM253" else week
+	var result:={"version":VERSION,"course":course,"week":week,"kind":activity_kind,"content_week":content_week,"title":str(presentation.get("title",course)),
+		"difficulty":int(activity.get("difficulty",presentation.get("difficulty",0))),"source_reference":presentation.get("source",{}),"facts":[],"objectives":[],"prerequisites":[],"resources":{},"errors":[]}
 	var texts: Array[String]=[]
 	var facts: Array= result.facts
 	var anchor_start:=facts.size()
-	_append_text(facts,texts,TeachingAnchors.for_week(course,week),"concept",result.title,{})
+	_append_text(facts,texts,TeachingAnchors.for_week(course,content_week),"concept",result.title,{})
 	for anchor_index in range(anchor_start,facts.size()):
 		facts[anchor_index].teaching_anchor=true
+		if anchor_index>anchor_start:facts[anchor_index].requires.append(facts[anchor_index-1].id)
 		facts[anchor_index].depth.append_array(["units_and_domain","relationship_and_origin"])
 	for topic: Dictionary in additional_topics.get(course+":"+str(week),{}).values():
 		var first_added:=facts.size()
@@ -111,7 +116,7 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 	var established: Array=ENTRY.get(course,[]).duplicate()
 	for name: String in FOUNDATIONS:
 		var first: int=int(FOUNDATIONS[name].first.get(course,1000))
-		if first<week and name not in established:established.append(name)
+		if first<content_week and name not in established:established.append(name)
 	for name: String in established:
 		result.prerequisites.append({"id":"known:"+name,"text":FOUNDATIONS[name].text})
 	for term in presentation.get("prerequisites",presentation.get("progression",{}).get("requires",[])):
@@ -149,12 +154,12 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 	for guide_index in FORMULA_SUPPORT.size():
 		var guide: Dictionary=FORMULA_SUPPORT[guide_index]
 		if guide.has("courses") and course not in guide.courses:continue
-		if guide.has("weeks") and week not in guide.weeks:continue
+		if guide.has("weeks") and content_week not in guide.weeks:continue
 		if not course.is_empty() and not FORMULA_FIRST[guide_index].has(course):continue
-		var first_week:=int(FORMULA_FIRST[guide_index].get(course,week))
-		if week<first_week:continue
+		var first_week:=int(FORMULA_FIRST[guide_index].get(course,content_week))
+		if content_week<first_week:continue
 		if _guide_matches(guide_index,formula_context):
-			if first_week<week:
+			if first_week<content_week:
 				result.prerequisites.append({"id":"known:formula:"+str(guide_index),"text":guide.text})
 			else:_append_text(facts,texts,guide.text,"formula",result.title,{})
 	# Add first-principles anchors once when a concept is first introduced.
@@ -164,7 +169,7 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 	var introduced: Array=[]
 	for name: String in FOUNDATIONS:
 		var descriptor: Dictionary=FOUNDATIONS[name]
-		if name in established or int(descriptor.first.get(course,1000))>week:continue
+		if name in established or int(descriptor.first.get(course,1000))>content_week:continue
 		if descriptor.terms.any(func(term):return str(term) in all_text):introduced.append(name)
 	# Close prerequisite dependencies using permanent definitions, so a topic
 	# such as impedance cannot silently omit reactance merely because that word
@@ -193,18 +198,31 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 			if name in established and "known:"+name not in fact.established:fact.established.append("known:"+name)
 			if by_concept.has(name) and by_concept[name]!=fact.id and by_concept[name] not in fact.requires:fact.requires.append(by_concept[name])
 		if fact.concepts.is_empty():fact.concepts=["topic:"+str(fact.topic).sha256_text().left(12)]
+		fact.focus=_focus(fact,course)
 	for fact: Dictionary in facts:
 		if fact.get("foundation",false):
 			for dependency in FOUNDATIONS[fact.concepts[0]].requires:
 				if by_concept.has(dependency) and by_concept[dependency]!=fact.id and by_concept[dependency] not in fact.requires:fact.requires.append(by_concept[dependency])
 		# Formula use follows related definitions; worked calculations follow
 		# related formulas, rather than relying on a model's self-declared order.
-		if fact.kind in ["formula","example","application"]:
+		if fact.kind in ["formula","example","application","procedure"]:
 			for candidate: Dictionary in facts:
 				if candidate.id==fact.id or candidate.kind not in (["concept"] if fact.kind=="formula" else ["concept","formula"]):continue
 				if candidate.get("foundation",false):continue
 				if not _related(fact,candidate):continue
 				if candidate.id not in fact.requires:fact.requires.append(candidate.id)
+	# Equipment operations are supporting practical material, never the entry
+	# point to the lesson. Preserve the original step order within each source
+	# section and introduce the week's explanatory anchors before using them.
+	var previous_procedure:={}
+	for fact: Dictionary in facts:
+		if fact.kind!="procedure":continue
+		for anchor: Dictionary in facts:
+			if anchor.get("teaching_anchor",false) or anchor.get("foundation",false):
+				if anchor.id not in fact.requires:fact.requires.append(anchor.id)
+		if previous_procedure.has(fact.topic) and previous_procedure[fact.topic] not in fact.requires:
+			fact.requires.append(previous_procedure[fact.topic])
+		previous_procedure[fact.topic]=fact.id
 	var objectives: Array=presentation.get("objectives",[]).duplicate()
 	if objectives.is_empty():
 		for focus in presentation.get("focuses",[]):
@@ -238,7 +256,7 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 				break
 			for id in available:ready[id]=true;pending.erase(id)
 	if JSON.stringify(result).length()>MAX_SOURCE_BYTES:result.errors.append("The trusted lecture exceeds the curriculum context limit.")
-	result.source_version=JSON.stringify({"version":VERSION,"course":course,"week":week,"difficulty":result.difficulty,"facts":facts,"objectives":result.objectives,"prerequisites":result.prerequisites},"",true).sha256_text()
+	result.source_version=JSON.stringify({"version":VERSION,"course":course,"week":week,"kind":activity_kind,"content_week":content_week,"difficulty":result.difficulty,"facts":facts,"objectives":result.objectives,"prerequisites":result.prerequisites},"",true).sha256_text()
 	return result
 
 static func _administrative(title: String) -> bool:
@@ -277,7 +295,13 @@ static func _append_text(facts: Array, seen: Array[String], text_value: String, 
 		# These are presentation instructions, not weekly learning content.
 		if line.begins_with("Pause to ") or line.begins_with("Write the equation on the board") or line.begins_with("Now change one stated") or line.begins_with("Discuss your reasoning") or line.begins_with("Feedback:") or line.begins_with("Your assessment uses") or line.begins_with("The test uses"):continue
 		seen.append(line)
-		facts.append(_fact(line,kind,title,resources))
+		facts.append(_fact(line,"procedure" if kind=="application" and is_procedural_instruction(line) else kind,title,resources))
+
+## Imperative worksheet steps are retained as practical source knowledge, not
+## allowed to become standalone conceptual lesson headings.
+static func is_procedural_instruction(text_value: String) -> bool:
+	var text:=text_value.strip_edges().to_lower()
+	return RegEx.create_from_string("^(?:(?:first|then|next|afterwards|carefully|with power (?:off|isolated))[,:]?\\s+)*(?:turn|set|use|connect|disconnect|plug|unplug|repeat|move|switch|record|click|open|close|join|insert|remove|enable|disable|adjust|select|trace|identify|aim|check)\\b").search(text)!=null
 
 static func _fact(text_value: String,kind: String,title: String,resources: Dictionary) -> Dictionary:
 	return {"id":"fact:"+text_value.sha256_text().left(16),"text":text_value,"kind":kind,"topic":title,"concepts":[],"requires":[],"established":[],"objective_ids":[],"depth":DEPTH.get(kind,DEPTH.concept).duplicate(),"resources":resources.duplicate(true)}
@@ -289,6 +313,29 @@ static func _guide_matches(index_value: int,context: String) -> bool:
 	# An ordinary squared algebraic variable does not introduce transformers.
 	if index_value==9:return "transformer" in context.to_lower() or "Np/Ns" in context
 	return FORMULA_SUPPORT[index_value].matches.any(func(pattern):return str(pattern).to_lower() in context.to_lower())
+
+## Derive concise source-owned learning topics, not sentence excerpts.
+## Preserve the original section and procedure chains separately.
+static func _focus(fact: Dictionary,course: String) -> String:
+	var topic:=str(fact.get("topic",""))
+	if fact.get("foundation",false) or fact.kind in ["procedure","example"]:return topic
+	var content:=str(fact.text).to_lower()
+	var measurement_groups: Array=[["Current measurement",["ammeter","current meter"]],["Voltage measurement",["voltmeter","voltage meter"]],["Measurement ranges and resolution",["range","resolution","scale","accuracy","uncertainty"]],["Electrical measurement",["measurement","measured quantity","instrument"]]]
+	for group in measurement_groups:
+		if course in ["ELM253","ETY155","DGS266"] and group[1].any(func(term):return str(term) in content):return str(group[0])
+	# Select the most specific concept introduced by the fact, using only
+	# existing trusted concept vocabulary. Avoid arbitrary generated labels.
+	var best:=""
+	var best_position:=100000
+	var best_length:=0
+	for name in fact.get("concepts",[]):
+		if not FOUNDATIONS.has(name):continue
+		for term in FOUNDATIONS[name].terms:
+			var at:=content.find(str(term))
+			if at<0:continue
+			if str(term).length()>best_length or (str(term).length()==best_length and at<best_position):
+				best=str(name).capitalize();best_length=str(term).length();best_position=at
+	return best if not best.is_empty() else topic
 
 static func _related(a: Dictionary,b: Dictionary) -> bool:
 	if not a.concepts.is_empty() and a.concepts.any(func(value):return value in b.concepts):return true

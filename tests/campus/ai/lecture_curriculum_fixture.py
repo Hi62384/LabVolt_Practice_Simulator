@@ -28,7 +28,7 @@ def curriculum(source: dict, seed: int = 0, supplementary: bool = False) -> dict
         while len(selected) < limit and not first.get("foundation"):
             ready = [fact for fact in remaining.values()
                      if set(fact["requires"]) <= taught
-                     and fact.get("topic") == first.get("topic")
+                     and fact.get("focus", fact.get("topic")) == first.get("focus", first.get("topic"))
                      and fact.get("kind") == first.get("kind")
                      and not fact.get("foundation")]
             if not ready:
@@ -64,7 +64,7 @@ def curriculum(source: dict, seed: int = 0, supplementary: bool = False) -> dict
                      mandatory=False, teaching_lens="Connect the taught relationship to a practical decision")
         extra["prerequisites"] = extra["fact_ids"][:]
         segments.append(extra)
-    return {"version": 3, "source_version": source["source_version"], "segments": segments}
+    return {"version": 4, "source_version": source["source_version"], "segments": segments}
 
 
 def prefetch_variants(prompt_or_fact: str, seed: int = 0) -> dict:

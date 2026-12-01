@@ -6,8 +6,8 @@ const RESOURCES:=["board","students","equipment","animation"]
 const BUILTIN={
 	"detailed_explanation":{"executor":"explain","prompt":"Explain the selected fact carefully, using only supported reasoning and your actual knowledge."},
 	"brief_explanation":{"executor":"explain","prompt":"Give a brief accurate statement, without extra explanation or artificial enthusiasm."},
-	"read_notes":{"executor":"explain","prompt":"Read the authoritative fact from the course notes. Do not pretend to have independently understood or derived it."},
-	"consult_notes":{"executor":"explain","prompt":"If uncertain, admit it briefly, consult the supplied notes and state the verified fact."},
+	"read_notes":{"executor":"explain","prompt":"Use the course notes as reference. State the useful point naturally and briefly without narrating that you are reading notes."},
+	"consult_notes":{"executor":"explain","prompt":"Consult the supplied notes and state the verified point. Only admit uncertainty when actually relevant, never as a catchphrase."},
 	"independent_reading":{"executor":"static_slide","prompt":"Direct students to read the displayed trusted course material themselves; avoid a full lecture."},
 	"independent_example":{"executor":"static_slide","prompt":"Ask students to work through the supplied example independently, using the displayed trusted material."},
 	"write_definition":{"executor":"write_board","prompt":"Write the selected accurate definition and give only the explanation your character would provide."},

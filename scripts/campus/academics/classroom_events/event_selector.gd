@@ -36,7 +36,10 @@ static func lesson_focus(activity: Dictionary,now: float) -> String:
 
 static func rank(activity: Dictionary,personality: Dictionary,student_count: int,recent: Array,seed_value: int,now: float,has_board: bool=true,event_counts: Dictionary={}) -> Array:
  var course:=str(activity.get("course",""))
- if activity.get("kind","")=="lab":return ["physical"] if course=="ELM253" and str(activity.get("room","ac_lab"))=="ac_lab" else []
+ if activity.get("kind","")=="lab":
+  var room_value: Variant=activity.get("room","ac_lab")
+  var room_id:=str(room_value.get("id","") if room_value is Dictionary else room_value)
+  return ["physical"] if course=="ELM253" and room_id=="ac_lab" else []
  if student_count<1 or activity.get("kind","")!="lecture":return []
  if LessonPlan.coverage_driven(activity,activity.get("teaching",{})):
   return _rank_dynamic(activity,personality,student_count,recent,seed_value,now,has_board,event_counts)

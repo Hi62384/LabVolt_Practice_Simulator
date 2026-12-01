@@ -1,0 +1,112 @@
+extends Window
+const Log=preload("res://scripts/campus/academics/classroom_debug_log.gd")
+const TABS:=["Overview","Curriculum","Segments","History","Teacher","Students","Whiteboard","Animation","AI","Validation","Runtime","Assessment"]
+var session_picker: OptionButton
+var search_box: LineEdit
+var events_filter: OptionButton
+var segment_filter: OptionButton
+var selected_segment:=-1
+var tab_view: TabContainer
+var views: Dictionary={}
+var board_preview: TextureRect
+var status_label: Label
+var selected_id:=""
+var refreshing:=false
+
+func build() -> void:
+	title="Classroom debug inspector (host)"
+	size=Vector2i(1100,740)
+	min_size=Vector2i(650,440)
+	unresizable=false
+	var shell:=VBoxContainer.new()
+	add_child(shell)
+	shell.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,10)
+	var bar:=HBoxContainer.new()
+	shell.add_child(bar)
+	session_picker=OptionButton.new();session_picker.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bar.add_child(session_picker)
+	session_picker.item_selected.connect(func(index: int):selected_id=str(session_picker.get_item_metadata(index));refresh())
+	search_box=LineEdit.new();search_box.placeholder_text="Filter text, ID, segment or subsystem";search_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bar.add_child(search_box)
+	search_box.text_changed.connect(func(_value: String):refresh())
+	events_filter=OptionButton.new();bar.add_child(events_filter)
+	for name in ["All events","AI","Board","Speech","State","Warnings/errors"]:events_filter.add_item(name)
+	events_filter.item_selected.connect(func(_index: int):refresh())
+	segment_filter=OptionButton.new();bar.add_child(segment_filter)
+	segment_filter.add_item("All segments",-1)
+	segment_filter.item_selected.connect(func(index: int):selected_segment=segment_filter.get_item_id(index) if index>0 else -1;refresh())
+	var copy:=Button.new();copy.text="Copy selection / tab";bar.add_child(copy)
+	copy.pressed.connect(func():
+		var current: String=TABS[tab_view.current_tab]
+		var view: TextEdit=views[current]
+		DisplayServer.clipboard_set(view.get_selected_text() if view.has_selection() else view.text))
+	var export:=Button.new();export.text="Export JSON + report";bar.add_child(export)
+	export.pressed.connect(func():
+		var result:=Log.export_session(selected_id)
+		status_label.text="Saved to "+str(result.path) if result.ok else str(result.error))
+	tab_view=TabContainer.new();tab_view.size_flags_vertical=Control.SIZE_EXPAND_FILL;shell.add_child(tab_view)
+	for name in TABS:
+		var page:=VBoxContainer.new();page.name=name;tab_view.add_child(page)
+		if name=="Whiteboard":
+			board_preview=TextureRect.new();board_preview.custom_minimum_size=Vector2(0,190);board_preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;board_preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;page.add_child(board_preview)
+		var content:=TextEdit.new();content.editable=false;content.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;content.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.add_child(content);views[name]=content
+	status_label=Label.new();status_label.text="Host-only diagnostics; oldest events may be dropped at retention limit.";status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;shell.add_child(status_label)
+	close_requested.connect(hide)
+	hide()
+
+func _matches_event(event: Dictionary) -> bool:
+	var category:=events_filter.selected
+	var name:=str(event.type).to_lower()
+	if category==1:return "ai" in name or "curriculum" in name
+	if category==2:return "board" in name or "visual" in name
+	if category==3:return "speech" in name or "dialogue" in name
+	if category==4:return "transition" in name or "interrupt" in name
+	if category==5:
+		var text:=JSON.stringify(event).to_lower()
+		return "error" in text or "fail" in text or "reject" in text or "cancel" in text or "fallback" in text
+	return true
+
+func _filtered(value: Variant) -> String:
+	var body:=JSON.stringify(value,"\t")
+	var query:=search_box.text.strip_edges().to_lower()
+	if query.is_empty():return body
+	var hits: Array[String]=[]
+	for line in body.split("\n"):
+		if query in line.to_lower():hits.append(line)
+	return "\n".join(hits) if not hits.is_empty() else "No matches."
+
+func refresh() -> void:
+	if not is_node_ready() or not is_instance_valid(session_picker) or refreshing:return
+	refreshing=true
+	if selected_id.is_empty() or not Log.sessions.has(selected_id):
+		selected_id=Log.order.back() if not Log.order.is_empty() else ""
+	session_picker.clear()
+	for id in Log.order:
+		var session: Dictionary=Log.sessions[id]
+		var overview: Dictionary=session.snapshot.get("Overview",{})
+		session_picker.add_item("%s · %s · %s"%[overview.get("course","Class"),overview.get("room",""),"live" if session.active else "ended"])
+		session_picker.set_item_metadata(session_picker.item_count-1,id)
+		if id==selected_id:session_picker.select(session_picker.item_count-1)
+	var selected: Dictionary=Log.sessions.get(selected_id,{})
+	var planned: Array=selected.get("snapshot",{}).get("Curriculum",{}).get("stages",[])
+	if selected_segment>=planned.size():selected_segment=-1
+	segment_filter.clear();segment_filter.add_item("All segments")
+	for index in planned.size():segment_filter.add_item("Segment "+str(index+1),index)
+	segment_filter.select(selected_segment+1)
+	for section in TABS:
+		var value: Variant=selected.get("snapshot",{}).get(section,{})
+		if section in ["History","AI","Validation"]:
+			var events: Array=[]
+			for event: Dictionary in selected.get("events",[]):
+				if not _matches_event(event):continue
+				if selected_segment>=0 and int(event.get("data",{}).get("segment",-1))!=selected_segment:continue
+				if section=="AI" and not ("ai" in str(event.type) or "curriculum" in str(event.type)):continue
+				if section=="Validation" and not ("validation" in str(event.type) or "curriculum" in str(event.type) or "board" in str(event.type)):continue
+				if not search_box.text.is_empty() and search_box.text.to_lower() not in JSON.stringify(event).to_lower():continue
+				events.append(event)
+			value={"snapshot":value,"dropped_events":selected.get("dropped_events",0),"events":events}
+		var next:=_filtered(value) if section not in ["History","AI","Validation"] else JSON.stringify(value,"\t")
+		var view: TextEdit=views[section]
+		if view.text!=next:
+			var offset:=view.scroll_vertical
+			view.text=next
+			view.scroll_vertical=offset
+	refreshing=false

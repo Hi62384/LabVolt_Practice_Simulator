@@ -17,6 +17,16 @@ var ink_contact_errors: Array[float]=[]
 
 func _initialize() -> void:call_deferred("run")
 
+func _physical_board_ready() -> bool:
+	for paper: Dictionary in game.school.papers.values():
+		if paper.get("classroom_board","")!=room:continue
+		var visual: Dictionary=game.school_world.visuals.get(paper.id,{})
+		var body: Node3D=visual.get("root")
+		var mesh: MeshInstance3D=visual.get("mesh")
+		var hit: CollisionShape3D=visual.get("hit")
+		return is_instance_valid(body) and body.is_inside_tree() and is_instance_valid(mesh) and mesh.is_inside_tree() and is_instance_valid(hit) and hit.shape!=null and not hit.disabled
+	return false
+
 func _save(name: String,board: Node) -> void:
 	for index in 3:await process_frame
 	await RenderingServer.frame_post_draw
@@ -56,7 +66,7 @@ func _sample(board: Node,model: Node3D,seconds: float) -> void:
 				var shown: PackedVector2Array=ink.partial_segment if not ink.partial_segment.is_empty() else ink.completed_segments
 				if not shown.is_empty():
 					var pixel: Vector2=ink.position+shown[-1]
-					var visible_end: Vector3=board.to_global(board.trace_local_position(pixel-State.TRACE_ORIGIN))
+					var visible_end: Vector3=board.to_global(board.physical_trace_local_position(pixel-State.TRACE_ORIGIN))
 					ink_contact_errors.append(tip.distance_to(visible_end))
 		if measurements.size()<8 or errors.size()%25==0 or tip.distance_to(point)>.06:
 			var arm:=marker.get_parent_node_3d()
@@ -75,6 +85,11 @@ func run() -> void:
 	game=load("res://scenes/Main.tscn").instantiate();root.add_child(game)
 	for index in 4:await process_frame
 	game.front.entered()
+	# The world authority creates classroom paper and colliders on its normal
+	# supply tick after gameplay entry; wait before freezing the school clock.
+	var board_deadline:=Time.get_ticks_msec()+5000
+	while not _physical_board_ready() and Time.get_ticks_msec()<board_deadline:await process_frame
+	assert(_physical_board_ready(),"The physical classroom whiteboard did not mount")
 	game.ui.graphics_controller.preset("Low")
 	game.session.roster[1]={"name":"Native verification"}
 	if not game.school.identities.has(1):game.school._identify(1,game.school.local_identity)
@@ -90,8 +105,14 @@ func run() -> void:
 	assert(classes._sign(1,room)=="")
 	var activity: Dictionary=classes.classes[room]
 	activity.teacher="mr_phillips"
-	activity.phase="lesson";activity.deadline=classes._now()+1000.;activity.ai_waiting=true
-	activity.lecture_segment=0;activity.lecture_completed_segment=0
+	activity.phase="lesson";activity.deadline=classes._now()+1000.;activity.ai_teaching=false
+	activity.lecture_segment=0
+	# Release the validated source curriculum through the real host boundary.
+	# Disabling the automatic director keeps these physical actions controlled;
+	# it must not fabricate completed instruction to make the display visible.
+	assert(game.faculty._curriculum_ready(room,activity,activity.teaching,false))
+	assert(activity.has("lecture_curriculum") and not classes._stage(activity).is_empty())
+	activity.ai_waiting=true
 	classes._publish();classes._update_views();game.faculty._sync_lectures()
 	var board: Node3D=classes.signs[room].board
 	var teacher: Node3D=game.faculty.lecture_models[room]

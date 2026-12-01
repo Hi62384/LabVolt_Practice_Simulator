@@ -585,16 +585,27 @@ func _sync_supply_world() -> bool:
 func _ensure_classroom_whiteboards() -> bool:
 	if room_bridge.registry==null:return false
 	var changed := false
-	for room_id in room_bridge.registry.lecture_rooms()+["study"]:
-		if papers.values().any(func(item):return item.get("classroom_board","")==room_id):continue
+	for room_id in room_bridge.registry.lecture_rooms()+["study","ac_lab","dc_lab"]:
 		var room: Dictionary=room_bridge.registry.get_room(room_id)
 		if room.is_empty():continue
 		const Layout=preload("res://scripts/campus/academics/classroom_layout.gd")
 		var position:=Layout.whiteboard_position(room)
+		var normal:=Layout.whiteboard_normal(room)
+		var existing: Dictionary={}
+		for item: Dictionary in papers.values():
+			if item.get("classroom_board","")==room_id:existing=item;break
+		if not existing.is_empty():
+			# Migrate the fixed lab anchor without replacing the shared board,
+			# its dimensions, user ink, object IDs, or revision history.
+			if room_id in ["ac_lab","dc_lab"] and (existing.get("position")!=position or existing.get("wall_normal")!=normal):
+				existing.position=position;existing.wall_normal=normal
+				existing.revision=int(existing.get("revision",0))+1
+				changed=true
+			continue
 		papers[next_id]={
 			"id":next_id,"owner":0,"owner_name":"","classroom_board":room_id,
 			"project":{"title":"Classroom whiteboard","questions":[],"guide_pages":[]},
-			"supply_id":"whiteboard","board_size":Layout.CLASSROOM_BOARD_SIZE,"wall_normal":Vector3.BACK,
+			"supply_id":"whiteboard","board_size":Layout.CLASSROOM_BOARD_SIZE,"wall_normal":normal,
 			"held":false,"position":position,"lesson":false,"class_round":0,"page":0,
 			"answers":{},"strokes":{},"mark":{},"revision":0
 		}
@@ -1575,8 +1586,8 @@ func advance(delta: float) -> void:
 	if phase=="break":
 		_new_round()
 	elif phase=="lesson":
-		if (activity.get("ai_teaching",false) or LecturePlan.coverage_driven(activity,presentation)) and not _prepare_formal_ai_assessments():return
-		if LecturePlan.coverage_driven(activity,presentation) and not _distribute_formal_assessment():return
+		if (activity.get("ai_teaching",false) or (activity.get("kind","")=="lecture" and LecturePlan.coverage_driven(activity,presentation))) and not _prepare_formal_ai_assessments():return
+		if activity.get("kind","")=="lecture" and LecturePlan.coverage_driven(activity,presentation) and not _distribute_formal_assessment():return
 		phase="assignment"
 		remaining=assessment_seconds
 		assessment_deadline=_academic_now()+remaining
@@ -1806,10 +1817,14 @@ func classroom_event_activity(room: String) -> Dictionary:
 	# guards must address the same host-owned object on every tick.
 	var event_activity: Dictionary=activity.get_or_add("_classroom_event_context",{})
 	event_activity.merge({"id":assessment_id,"phase":phase,"room":room,"course":activity.course_id,"teacher":activity.get("teacher",""),
-		"kind":activity.kind,"week":activity.week,"difficulty":activity.difficulty,"students":participants,
+		"kind":activity.kind,"ordinary_lab":activity.get("ordinary_lab",false),"ordinary_lecture":activity.get("ordinary_lecture",true),"week":activity.week,"difficulty":activity.difficulty,"students":participants,
 		"deadline":game.lecture_classes._now()+600.,"ai_teaching":activity.get("ai_teaching",false),"teaching":presentation,
 		"lecture_segment":activity.get("lecture_segment",0),"lecture_taught_facts":activity.get_or_add("lecture_taught_facts",{}),
 		"lecture_board_note":activity.get("lecture_board_note",{}),"lecture_completed_segment":activity.get("lecture_completed_segment",-1)},true)
+	# The event director consumes the same accepted curriculum as teaching.
+	# Preserve its release gate: a pending or withdrawn curriculum has no stage.
+	if activity.has("lecture_curriculum"):event_activity.lecture_curriculum=activity.lecture_curriculum
+	else:event_activity.erase("lecture_curriculum")
 	if "formal_class" in game.lecture_classes and str(game.lecture_classes.formal_class.get("id",""))==assessment_id:
 		event_activity.classmates=game.lecture_classes.formal_class.get("classmates",{})
 	return event_activity
@@ -1873,6 +1888,7 @@ func start_activity(config: Dictionary) -> Dictionary:
 	var assignment: Dictionary=course_bridge.generate(course,week,kind,level,random.randi())
 	if assignment.is_empty() or assignment.has("error"):return {"ok":false,"error":str(assignment.get("error","Course content is unavailable."))}
 	var ordinary_lecture := selected=="Course" and extra.is_empty() and preload("res://scripts/campus/academics/authored_assessment.gd").ordinary_lecture(assignment)
+	var ordinary_lab:=selected=="Course" and extra.is_empty() and LecturePlan.ordinary_lab(assignment)
 	var default_seconds: float=1200.0 if ordinary_lecture else float(assignment.get("assessment_policy",{}).get("default_seconds",1800.0))
 	var test_time := float(config.get("assessment_seconds",default_seconds))
 	if not is_finite(lesson_time) or not is_finite(test_time):return {"ok":false,"error":"Invalid class duration."}
@@ -1937,15 +1953,16 @@ func start_activity(config: Dictionary) -> Dictionary:
 	project.assessment_id=assessment_id
 	activity={"mode":selected,"course_id":course,"kind":kind,"week":week,"difficulty":level,"room":room,"creative":bool(config.get("creative",false)),"teaching_seconds":teaching_seconds,"assessment_seconds":assessment_seconds}
 	activity.ordinary_lecture=ordinary_lecture
+	activity.ordinary_lab=ordinary_lab
 	activity._lecture_rng_seed=assessment_id.hash()
 	if selected=="Course" and is_instance_valid(game.faculty):
 		activity.ai_teaching=bool(config.get("ai_teaching",false))
 		activity.teacher=game.faculty.pick_lecture(course)
 	presentation=course_bridge.lesson_for_assignment(assignment,teaching_seconds)
-	if selected=="Course" and (ordinary_lecture or not config.has("teaching_seconds")):
+	if selected=="Course" and (ordinary_lecture or ordinary_lab or not config.has("teaching_seconds")):
 		const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 		const Teachers=preload("res://scripts/campus/academics/teacher_dialogue.gd")
-		presentation=LessonPlan.build(presentation,Teachers.personalities().get(activity.get("teacher",""),{}),assessment_id.hash(),ordinary_lecture)
+		presentation=LessonPlan.build(presentation,Teachers.personalities().get(activity.get("teacher",""),{}),assessment_id.hash(),ordinary_lecture or ordinary_lab)
 		teaching_seconds=float(presentation.get("duration_seconds",teaching_seconds))
 		activity.teaching_seconds=teaching_seconds
 	teacher_position=room_bridge.point(room.get("teacher_position",Vector3.ZERO))
@@ -2022,7 +2039,12 @@ func teaching_stage() -> Dictionary:
 	const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 	if LessonPlan.coverage_driven(activity,presentation):
 		if not activity.has("lecture_curriculum"):return {}
-		return LessonPlan.current_stage(activity,presentation)
+		var stage:=LessonPlan.current_stage(activity,presentation)
+		if activity.has("visual_playback") and is_instance_valid(game) and is_instance_valid(game.get("lecture_classes")) and is_instance_valid(game.get("faculty")):
+			var room:=str(activity.get("room",{}).get("id",""))
+			var suspended: bool=game.lecture_classes.lecture_paused(room) or game.faculty.lesson_question_active(room)
+			stage.animation=preload("res://scripts/campus/academics/classroom_visuals.gd").view(activity,suspended,true)
+		return stage
 	var stages: Array=presentation.get("stages",[])
 	if stages.is_empty():
 		stages=[{"title":"Theory","text":project.get("theory",""),"duration":teaching_seconds/3},{"title":"Worked quantities","text":project.get("data",""),"duration":teaching_seconds/3},{"title":"Procedure","text":project.get("procedure",""),"duration":teaching_seconds/3}]

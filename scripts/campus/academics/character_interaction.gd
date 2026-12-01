@@ -66,7 +66,7 @@ func context(person: Dictionary, identity: String, activity: Dictionary, questio
 	data.activity = {"phase": str(activity.get("phase", "freeplay")), "course": str(activity.get("course", "")), "title": str(activity.get("title", "")), "week": int(activity.get("week", 0))}
 	for field in ["observations", "interlocutor", "intention", "topic", "initiate", "available_actions", "executed_action", "teaching_step", "station_readings", "current_display", "discipline", "observed_event", "classroom", "administrative_rules"]:
 		if extra.has(field): data[field] = extra[field]
-	var academic: bool = semantic_domain in ["math","electronics","science","programming"] or Knowledge.domain_of(question) in ["math","electronics","science","programming"] or bool(extra.get("initiate",false)) or not extra.get("executed_action",{}).is_empty()
+	var academic: bool = semantic_domain in ["math","electronics","science","programming"] or Knowledge.domain_of(question) in ["math","electronics","science","programming"] or bool(extra.get("initiate",false)) or bool(extra.get("wants_visual",false)) or not extra.get("executed_action",{}).is_empty()
 	if not academic:
 		for field in ["teaching_step","current_display","station_readings"]:data.erase(field)
 		var learning_interest := Life.terms(question).any(func(term):return term in ["course","class","education","assessment","exam","practice","progress","learning","school","result","grade"])
@@ -421,6 +421,11 @@ func _respond_turn(client: Node,instructions: String,data: Dictionary,prepared: 
 	if discard is Callable and discard.is_valid():discard.call(str(prepared.event_id))
 	var done:=_begin_thinking(prepared)
 	var response: Dictionary=await client.respond_character(instructions,payload,question,visual)
+	if prepared.activity.get("phase","") in ["lesson","assignment","arrival"]:
+		var diagnostic_response: Dictionary={}
+		for field in ["ok","text","partial_text","code","error","model","usage","request_id","duration_ms","provider","reasoning_effort"]:
+			if response.has(field):diagnostic_response[field]=response[field]
+		preload("res://scripts/campus/academics/classroom_debug_log.gd").record(str(prepared.activity.get("id","")),"character_ai_request",{"request_id":prepared.event_id,"purpose":purpose,"instructions":instructions,"context":payload,"question":question,"response":diagnostic_response,"visual":visual})
 	if done.is_valid():done.call()
 	if not response.get("ok",false) and response.get("code","")=="output_token_limit" and _current(prepared):
 		var recovered: Variant=Speech.leading_speech(str(response.get("partial_text","")))

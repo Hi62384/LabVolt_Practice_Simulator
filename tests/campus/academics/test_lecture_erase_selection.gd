@@ -49,17 +49,24 @@ func _initialize() -> void:
 	for index in 30:
 		var action:=Plan.next_action(board,protected_state,teacher,"steady")
 		check(action.type!="erase_board","A fully relevant board remained eligible for erasure")
-	# Replacement must choose the unrelated object, even when a prerequisite is
-	# older; if both slots remain relevant, the faculty uses its complete slide.
+	# Writing fills free space without erasing even unrelated explanations.
+	# A full canvas requires an explicit erase/edit or a complete slide fallback.
 	weights.erase_board=0.;weights.write_board=100.
 	Profiles.register("write_fixture",{"actions":weights});teacher.id="write_fixture"
 	board.prerequisites=["needed"]
 	var write:=Plan.next_action(board,protected_state,teacher,"steady")
-	var replaced:=State.prepare_note(both,"next",3,write,20.)
-	check(replaced.get("replaced_id","")=="board:old-definition","Automatic replacement erased the older prerequisite equation")
+	var added:=State.prepare_note(both,"next",3,write,20.)
+	check(State.settled_objects(added).size()==3 and added.objects[0]==both.objects[0] and added.objects[1]==both.objects[1] and not added.has("replaced_id"),"Writing silently changed retained board content")
 	board.prerequisites=["needed","old"]
 	write=Plan.next_action(board,protected_state,teacher,"steady")
-	check(State.prepare_note(both,"blocked",3,write,20.).is_empty(),"Writing overwrote a fully relevant board instead of requesting the visual fallback")
+	var full:=State.prepare_note(added,"last-free-space",3,write,20.)
+	check(State.settled_objects(full).size()==4,"Writing failed to use the remaining nonoverlapping board space")
+	var preserved:=State.settled_objects(full)
+	check(State.prepare_note(full,"blocked",3,write,20.).is_empty(),"Writing overwrote a full board instead of requesting the visual fallback")
+	check(State.settled_objects(full)==preserved,"Rejected writing mutated the persistent canvas")
+	var freed:=State.prepare_note(full,"explicit-old-erase",3,{"type":"erase_board","object_ids":["board:old-definition"]},20.)
+	var reused:=State.prepare_note(freed,"reuse-free-space",3,write,30.)
+	check(State.settled_objects(reused).size()==4 and State.settled_objects(reused).any(func(item):return item.id=="board:needed-equation") and not State.settled_objects(reused).any(func(item):return item.id=="board:old-definition"),"Explicit selective erasure did not free space while preserving the prerequisite")
 	board.prerequisites=[];board.index=1
 	var current:=Plan._protected_board_objects(board,State.settled_objects(both))
 	check(current==["board:old-definition"],"Current-topic writing was not protected")

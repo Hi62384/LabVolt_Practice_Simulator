@@ -10,6 +10,7 @@ const Cache=preload("res://scripts/campus/academics/curriculum_cache.gd")
 const ClientScript=preload("res://scripts/campus/ai/host_openai_client.gd")
 
 class Client extends Node:
+	var model:="fixture"
 	var captured: Array=[]
 	var response: Dictionary={}
 	var on_request: Callable

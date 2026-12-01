@@ -4,8 +4,9 @@ const MAX_HISTORY:=4
 const MAX_TITLE:=54
 const MAX_FORMULA:=100
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
-const MAX_OBJECTS:=2
-const SLOTS:=[Vector2(420,600),Vector2(1180,600)]
+const Commands=preload("res://scripts/campus/academics/board_commands.gd")
+const MAX_OBJECTS:=Commands.LIMIT
+const SLOTS:=[Vector2(420,600),Vector2(1180,600),Vector2(420,425),Vector2(1180,425)]
 const OBJECT_SIZE:=Vector2(700,150)
 const TRACE_ORIGIN:=Vector2(800,565)
 const SLIDE_TEMPLATES:=["concept_intro","diagram_explanation","comparison","formula_definitions","worked_example","graph_interpretation","practical_application","misconception"]
@@ -47,6 +48,21 @@ static func remaining(note: Dictionary,local_now: float) -> float:
 static func prepare_note(previous: Dictionary,key: String,segment: int,action: Dictionary,now: float) -> Dictionary:
 	if key.is_empty() or not is_finite(now):return {}
 	var objects:=settled_objects(previous)
+	if action.has("board_command"):
+		var compiled:=Commands.compile(objects,action.board_command,segment)
+		if compiled.is_empty():return {}
+		if compiled.has("items"):
+			return {"id":key,"segment":segment,"objects":compiled.items,"target_ids":[],"active_id":"","erasing":false,"duration":.01,"finish_at":now+.01,"focus":compiled.focus,"object_version":1,"metadata_only":true,"text":"","trace":PackedVector2Array(),"extra_traces":[]}
+		if compiled.has("item"):
+			var item: Dictionary=compiled.item
+			var retained: Array[Dictionary]=[]
+			for old in objects:
+				if old.id!=item.id:retained.append(old)
+			objects=retained
+			objects.append(item)
+			var duration:=.01 if compiled.get("instant",false) else _stroke_seconds(item)
+			return {"id":key,"segment":segment,"objects":objects,"target_ids":[],"active_id":item.id if not compiled.get("instant",false) else "","metadata_only":compiled.get("instant",false),"erasing":false,"duration":duration,"finish_at":now+duration,"focus":item.position,"object_version":1,"text":item.text,"trace":PackedVector2Array(),"extra_traces":[]}
+		action=compiled.merged({"type":"erase_board"})
 	var erasing:=str(action.get("type",""))=="erase_board"
 	var targets: Array[String]=[]
 	if erasing:targets=erase_targets(previous,action)
@@ -57,23 +73,18 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 		var content:=Primitives.for_action(action)
 		if str(content.text).is_empty() and content.paths.is_empty():return {}
 		var occupied:={}
-		for item in objects:occupied[int(item.get("slot",0))]=true
+		for item in objects:
+			occupied[int(item.get("slot",-1))]=true
+			for i in SLOTS.size():
+				if Rect2(item.position-item.size*.5,item.size).intersects(Rect2(SLOTS[i]-OBJECT_SIZE*.5,OBJECT_SIZE)):occupied[i]=true
 		var slot:=-1
-		for candidate in MAX_OBJECTS:
+		for candidate in SLOTS.size():
 			if not occupied.has(candidate):slot=candidate;break
-		if slot<0:
-			# A full board needs an actual erase pass before new strokes are drawn.
-			var protected: Array=action.get("preserve_object_ids",[])
-			var replaceable: Array=objects.filter(func(item):return str(item.id) not in protected)
-			# The existing explicit visual fallback can show the next fact without
-			# deleting an equation that the current topic still needs.
-			if replaceable.is_empty():return {}
-			var oldest: Dictionary=replaceable[0]
-			slot=int(oldest.slot)
-			note.replaced_id=str(oldest.id)
-			note.erase_seconds=_stroke_seconds(oldest)
+		if slot<0 or objects.size()>=MAX_OBJECTS:return {}
 		var object_id:="board:"+key
-		var item:={"id":object_id,"segment":segment,"slot":slot,"position":SLOTS[slot],"size":OBJECT_SIZE,
+		var order:=1
+		for old in objects:order=maxi(order,int(old.get("creation_order",0))+1)
+		var item:={"id":object_id,"creation_order":order,"segment":segment,"slot":slot,"position":SLOTS[slot],"size":OBJECT_SIZE,
 			"text":content.text,"kind":content.kind,"paths":content.paths,"fact_id":str(action.get("expected_fact_id",""))}
 		objects.append(item)
 		note.active_id=object_id
@@ -123,6 +134,15 @@ static func _set_phases(note: Dictionary,phases: Array) -> void:
 	note.duration=0.
 	for phase: Dictionary in phases:note.duration+=float(phase.seconds)
 
+## Preview an entire declarative batch without mutating the live canvas.
+static func validate_batch(previous: Dictionary,commands: Array,segment: int) -> bool:
+	if commands.is_empty() or commands.size()>4:return false
+	var note:=previous.duplicate(true)
+	for index in commands.size():
+		note=prepare_note(note,"preview:"+str(index),segment,{"board_command":commands[index]},0.)
+		if note.is_empty():return false
+	return true
+
 static func _stroke_seconds(item: Dictionary) -> float:
 	var distance:=0.
 	var previous:=Vector2.INF
@@ -146,7 +166,7 @@ static func settled_objects(note: Dictionary) -> Array[Dictionary]:
 		if not source is Dictionary or str(source.get("id","")).is_empty():continue
 		if source.id==replaced or (note.get("erasing",false) and source.id in targets):continue
 		result.append(source.duplicate(true))
-	return result.slice(maxi(0,result.size()-MAX_OBJECTS))
+	return result
 
 static func erase_targets(note: Dictionary,action: Dictionary) -> Array[String]:
 	var result: Array[String]=[]
@@ -204,7 +224,8 @@ static func slide_for(stage: Dictionary,action: Dictionary,now: float=-1.) -> Di
 	var page_seconds: Array[float]=[]
 	var duration:=0.
 	for page: String in slide.pages:
-		var seconds:=maxf(3.,float(page.length())/24.+(1.8 if slide.progressive else 0.))
+		var reading: bool=action.get("delivery_mode","")=="independent_material"
+		var seconds:=maxf(4. if reading else 3.,float(page.length())/(12. if reading else 24.)+(1.8 if slide.progressive else 0.))
 		page_seconds.append(seconds);duration+=seconds
 	slide.page_seconds=page_seconds
 	slide.duration=duration
