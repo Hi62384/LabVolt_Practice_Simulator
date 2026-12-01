@@ -651,12 +651,7 @@ func _process(delta: float) -> void:
   model.rotation.y=lerp_angle(model.rotation.y,target,minf(1.0,delta*5.0))
   if Time.get_ticks_msec()>=int(state.get("until",0)) and absf(angle_difference(model.rotation.y,target))<.01:
    model.rotation.y=target;attention.erase(room)
- if not multiplayer.is_server():
-  for room in lecture_models:
-   if reaction_pose.has(room):continue
-   var board:=_lecture_stroke_board(room)
-   if is_instance_valid(board) and not board.stroke_gesture().is_empty():
-    _character_gesture(room,lecture_models[room],"steady",false)
+ _sync_board_stroke_poses()
  for room in reaction_pose.keys():
   var pose: Dictionary=reaction_pose[room]
   var model: Node3D=pose.get("model") as Node3D
@@ -685,7 +680,7 @@ func _process(delta: float) -> void:
   var point: Vector3=pose.get("point",Vector3.INF)
   var tracked_stroke:=false
   var tracked_board: Node
-  if gesture in ["write_board","erase_board"] or lecture_models.has(room) or str(classroom_routes.get(room,{}).get("key","")).begins_with("board:"):
+  if gesture in ["write_board","erase_board"] or room in LECTURE_ROOMS+["ac_lab","dc_lab"]:
    var board:=_lecture_stroke_board(room)
    if is_instance_valid(board):
     var synchronized_gesture: String=board.stroke_gesture()
@@ -739,6 +734,17 @@ func _process(delta: float) -> void:
   # Gestures finish, but expression/posture continue reflecting actual mood.
   if not active and emotion=="steady" and Time.get_ticks_msec()>=int(pose.get("mood_until",0)):_clear_reaction_pose(room)
  _update_food_patrol(delta)
+
+func _sync_board_stroke_poses() -> void:
+ # Board snapshots can arrive after the original spoken gesture, including
+ # when a student enters a lab halfway through an existing stroke.
+ for room in lecture_models.keys()+["ac_lab","dc_lab"]:
+  if reaction_pose.has(room):continue
+  var model:=_moving_teacher(room)
+  if not is_instance_valid(model):continue
+  var board:=_lecture_stroke_board(room)
+  if is_instance_valid(board) and not board.stroke_gesture().is_empty():
+   _character_gesture(room,model,"steady",false)
 
 func _lecture_stroke_board(room: String) -> Node:
  if game.school.activity.get("room",{}).get("id","")==room and is_instance_valid(game.school_world) and is_instance_valid(game.school_world.teaching_board) and game.school_world.teaching_board.active:
@@ -820,7 +826,7 @@ func suspend_unattended_lecture(room: String,class_id: String) -> void:
  questions=questions.filter(func(entry: Dictionary):return str(entry.get("room",""))!=room)
  if is_instance_valid(natural_voice):natural_voice.invalidate_stale_contexts()
  _cancel_room_speech(room)
- classroom_routes.erase(room);classroom_group_visits.erase(room);attention.erase(room)
+ classroom_routes.erase(room);classroom_route_seen.erase(room);classroom_group_visits.erase(room);attention.erase(room)
  for peer in game.session.roster:
   if int(peer)!=multiplayer.get_unique_id() and game.session.peer_connected_now(int(peer)):_stop_unattended_audio.rpc_id(int(peer),room)
 
@@ -1415,6 +1421,9 @@ func _recover_curriculum(room: String,state: Dictionary,presentation: Dictionary
 const ClassDebugLog=preload("res://scripts/campus/academics/classroom_debug_log.gd")
 
 func _debug_event(room: String,kind: String,data: Dictionary) -> void:
+ # Delivery callbacks can finish while a classroom is being detached. The
+ # optional diagnostic history must not require a vanished scene authority.
+ if not is_inside_tree() or not is_instance_valid(game):return
  if not multiplayer.is_server():return
  var activity:=_ai_activity(room)
  if activity.get("phase","") not in ["lesson","assignment","arrival"]:return
@@ -1787,7 +1796,7 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
  if candidate.is_empty():return Vector3.INF
  if candidate.get("metadata_only",false):
   state.lecture_board_note=candidate
-  var focus: Vector3=board.to_global(preload("res://scripts/campus/academics/teaching_board.gd").trace_local_position(LessonBoardState.focus_offset(candidate)))
+  var focus: Vector3=board.to_global(board.physical_trace_local_position(LessonBoardState.focus_offset(candidate)))
   state.lecture_board_point=focus
   _debug_event(room,"board_metadata_edit",{"command":action,"note":candidate})
   _publish_lecture_display(room,state)
@@ -1822,10 +1831,20 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
   var hard_deadline:=Time.get_ticks_msec()+clampi(ceili((route_distance/maxf(.1,float(model.get_meta("classroom_walk_speed",.8)))+3.)*4000.),15000,90000)
   var progress_at:=Time.get_ticks_msec()
   var progress_position:=model.global_position
+  var route_tick:=Time.get_ticks_msec()
   while model.global_position.distance_to(goal)>.12:
    await get_tree().create_timer(.15).timeout
-   if not is_instance_valid(model) or str(ai_stage.get(room,""))!=key or game.lecture_classes.lecture_paused(room) or lesson_question_active(room) or str(classroom_routes.get(room,{}).get("key",""))!="board:"+key:return Vector3.INF
+   if not is_instance_valid(model) or str(ai_stage.get(room,""))!=key or game.lecture_classes.lecture_paused(room) or str(classroom_routes.get(room,{}).get("key",""))!="board:"+key:return Vector3.INF
    var current_tick:=Time.get_ticks_msec()
+   var elapsed:=maxi(0,current_tick-route_tick)
+   route_tick=current_tick
+   if lesson_question_active(room):
+    # Keep the same approach and selected board operation while answering.
+    # A question must not exhaust the route timeout or turn the resumed
+    # operation into a duplicate request rejected by classroom_route_seen.
+    deadline+=elapsed;hard_deadline+=elapsed;progress_at=current_tick
+    planned.until=deadline+3500
+    continue
    if model.global_position.distance_to(progress_position)>.015:progress_at=current_tick;progress_position=model.global_position
    if current_tick>=deadline:
     # Slow rendering can cap simulation delta. Permit continuing physical
@@ -1979,6 +1998,7 @@ func _step_classroom_routes(delta: float) -> void:
   var event_key: String=str(activity.get("id",""))+":"+str(round.event_id) if round!=null and is_instance_valid(round) and not round.closed else ""
   if classroom_group_visits.has(room) and str(classroom_group_visits[room].get("event",""))!=event_key:classroom_group_visits.erase(room)
   var route: Dictionary=classroom_routes.get(room,{})
+  if str(route.get("key","")).begins_with("board:") and lesson_question_active(room):continue
   var valid: bool=activity.get("phase","")=="lesson" and str(activity.get("teacher",""))==str(model.get_meta("faculty_id",""))
   if not route.is_empty() and str(route.get("phase",""))!="return":
    var peer:=int(route.get("peer",0))
@@ -2040,7 +2060,11 @@ func _step_classroom_routes(delta: float) -> void:
 
 func _animate_lecture_movement() -> void:
  for room in lecture_models.keys()+["ac_lab","dc_lab"]:
-  if room in ["ac_lab","dc_lab"] and (multiplayer.is_server() or lab_routes.get(room,{}).get("departing",false) or not classroom_remote.has(room)):continue
+  if room in ["ac_lab","dc_lab"]:
+   # Entry/exit routes animate themselves. Board routes use this shared
+   # motion pass on the host as well as on remote classroom snapshots.
+   if multiplayer.is_server() and lab_routes.has(room):continue
+   if not multiplayer.is_server() and (lab_routes.get(room,{}).get("departing",false) or not classroom_remote.has(room)):continue
   var model:=_moving_teacher(room)
   if not is_instance_valid(model):continue
   var previous: Vector3=classroom_last_positions.get(room,model.global_position)
@@ -3394,7 +3418,6 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  var model:=_model_for_room(room,id)
  var observations:=_character_observations(peer,model,activity)
  var lab_evidence:=_ac_measurement_context(peer,activity) if room=="ac_lab" else ""
- var active_room: Dictionary=game.lecture_classes.classes.get(room,{})
  var lesson_state:=_lecture_host_state(room)
  var can_show: bool=not lesson_state.is_empty() and activity.get("phase","")=="lesson"
  var visual:=Visuals.description(lesson_state) if can_show else {}
@@ -3440,11 +3463,13 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  elif permitted and can_show:
   var presentation:=Visuals.presentation_request(question)
   var visual_file:=Visuals.file_request(question)
+  var formal_lesson:=is_same(lesson_state,game.school.activity)
   var outcome:=""
-  if not visual_file.is_empty():outcome=Visuals.use_local_file(active_room,visual_file,game.lecture_classes._now()) if peer==multiplayer.get_unique_id() else "The session host manages saved animations."
-  elif presentation.get("op","")=="pin_slide":outcome=Visuals.pin_slide(active_room,int(stage.get("index",-1)),game.lecture_classes._now()) if peer==multiplayer.get_unique_id() else "The session host manages slide attachments."
-  elif not presentation.is_empty() and Visuals.apply(active_room,presentation,game.lecture_classes._now()):outcome=str(presentation.reply)
+  if not visual_file.is_empty():outcome=Visuals.use_local_file(lesson_state,visual_file,game.lecture_classes._now(),formal_lesson) if peer==multiplayer.get_unique_id() else "The session host manages saved animations."
+  elif presentation.get("op","")=="pin_slide":outcome=Visuals.pin_slide(lesson_state,int(stage.get("index",-1)),game.lecture_classes._now(),formal_lesson) if peer==multiplayer.get_unique_id() else "The session host manages slide attachments."
+  elif not presentation.is_empty() and Visuals.apply(lesson_state,presentation,game.lecture_classes._now(),formal_lesson):outcome=str(presentation.reply)
   if not outcome.is_empty():
+   _publish_lecture_display(room,lesson_state)
    prepared.context.executed_action={"action":"presentation_control","result":outcome}
    prepared.extra.executed_action=prepared.context.executed_action
    prepared.extra.wants_visual=false
@@ -4259,7 +4284,7 @@ func _show_reaction(room: String,id: String,text: String,point: Vector3,serial: 
   var stream: AudioStreamWAV=speech_player.stream_for(key) if use_openai or not provider else null
   if stream!=null:_character_audio_ready(room,serial)
   if provider:delivery=audio_delivery.duplicate(true)
-  var lecture_caption: bool=priority==2 and local_room==room and _ai_activity(room).get("kind","")=="lecture" and _ai_activity(room).get("phase","")=="lesson"
+  var lecture_caption:=_lesson_caption_fallback(room,priority,local_room)
   if not speech_player.accept(room,str(Roster.entry(id).name),serial,text,priority,root,stream,1.0,{"expect_audio":provider or use_openai,"authoritative_audio":multiplayer.is_server(),"character_id":id,"conversation_id":str(_ai_activity(room).get("id","")),"delivery":delivery,"lecture_caption_fallback":lecture_caption}):return
   if provider:
    pending_voice[_voice_key(room,serial)]={"serial":serial,"teacher":id,"text":text,"priority":priority,"at":Time.get_ticks_msec(),"room":room}
@@ -4268,6 +4293,17 @@ func _show_reaction(room: String,id: String,text: String,point: Vector3,serial: 
    speech_routes[_voice_key(room,serial)]=_new_speech_route(room,serial,room,id,_voice_recipients(room),_model_for_room(room,id),str(_ai_activity(room).get("id","")))
    speech_routes[_voice_key(room,serial)].audio_delivery={"projection":delivery.get("projection","normal"),"intensity":delivery.get("intensity",.5)}
    _request_reaction_audio(room,serial,id,text,key,priority+(10 if local_room==room else 0),delivery)
+
+func _lesson_caption_fallback(room: String,priority: int,local_room: String) -> bool:
+ if priority!=2 or local_room!=room:return false
+ var activity:=_ai_activity(room)
+ if activity.get("phase","")!="lesson":return false
+ if activity.get("kind","")=="lecture" or activity.get("coverage_driven",false):return true
+ # Ordinary labs now use the same verified delivery receipts as lectures.
+ # Their offline narration must remain visible when no audio is available.
+ var state:=_lecture_host_state(room)
+ var presentation: Dictionary=game.school.presentation if is_same(state,game.school.activity) else state.get("teaching",{})
+ return ClassLessonPlan.coverage_driven(state,presentation)
 
 static func _voice_key(channel: String,serial: int) -> String:
  return channel+"|"+str(serial)

@@ -487,14 +487,15 @@ func _sync_formal_students(now: float,delta: float) -> void:
 	var source: Dictionary=school.activity
 	var room: Dictionary=source.get("room",{})
 	var room_id:=str(room.get("id",""))
-	if not school.formal_active() or source.get("kind","")!="lecture" or room_id.is_empty():
+	var classroom: bool=source.get("kind","")=="lecture" or (source.get("kind","")=="lab" and source.get("ordinary_lab",false))
+	if not school.formal_active() or not classroom or room_id.is_empty():
 		if not formal_class.is_empty():
 			formal_class={}
 			_publish_formal_students()
 		return
 	var id:=str(school.assessment_id)
 	if str(formal_class.get("id",""))!=id:
-		formal_class={"id":id,"room":room,"course":source.get("course_id",""),"kind":"lecture","teacher":source.get("teacher",""),"week":source.get("week",0),"difficulty":source.get("difficulty",0),"students":{},"phase":"arrival","deadline":now+120.,"ai_teaching":source.get("ai_teaching",false)}
+		formal_class={"id":id,"room":room,"course":source.get("course_id",""),"kind":source.get("kind","lecture"),"teacher":source.get("teacher",""),"week":source.get("week",0),"difficulty":source.get("difficulty",0),"students":{},"phase":"arrival","deadline":now+120.,"ai_teaching":source.get("ai_teaching",false)}
 		var players: Array[Vector3]=[]
 		for peer in game.session.roster:
 			if _inside(int(peer),room_id):players.append(_position(int(peer)))
@@ -504,6 +505,7 @@ func _sync_formal_students(now: float,delta: float) -> void:
 	formal_class.phase=next_phase
 	formal_class.teacher=source.get("teacher",formal_class.get("teacher",""))
 	formal_class.ordinary_lecture=source.get("ordinary_lecture",true)
+	formal_class.ordinary_lab=source.get("ordinary_lab",false)
 	formal_class.deadline=now+maxf(0.,float(school.remaining))
 	formal_class.teaching=school.presentation
 	if source.has("lecture_curriculum"):formal_class.lecture_curriculum=source.lecture_curriculum
@@ -589,7 +591,7 @@ func _hand_turn(room: String,activity: Dictionary,now: float) -> void:
 		game.faculty.invite_question(room,str(activity.teacher),peer,str(activity.id))
 		return
 	var elapsed:=now-float(activity.teaching_started_at) if activity.has("teaching_started_at") else lesson_duration(activity)-maxf(0.,float(activity.deadline)-now)
-	if activity.kind!="lecture" or elapsed<40.:return
+	if (activity.kind!="lecture" and not activity.get("ordinary_lab",false)) or elapsed<40.:return
 	var stage:=_stage(activity)
 	var topic:=str(stage.get("title",""))
 	if topic.is_empty() or activity.get("npc_question_topic","")==topic:return

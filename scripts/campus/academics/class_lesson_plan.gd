@@ -196,7 +196,13 @@ static func _apply_accepted(presentation: Dictionary, accepted: Dictionary, prov
 
 static func completed_presentation(presentation: Dictionary, state: Dictionary) -> Dictionary:
 	var result:=presentation.duplicate(true)
-	var taught: Dictionary=state.get("lecture_taught_facts",{})
+	var recorded: Dictionary=state.get("lecture_taught_facts",{})
+	var taught: Dictionary={}
+	for id in recorded:
+		var receipt: Variant=recorded[id]
+		# Earlier checkpoints stored a true completion flag without a delivery
+		# mode. Preserve that coverage without inventing how it was presented.
+		if receipt is Dictionary or (receipt is bool and receipt):taught[id]=receipt
 	var stages: Array=[]
 	for stage: Dictionary in presentation.get("stages",[]):
 		if stage.get("supplementary",false):continue
@@ -217,9 +223,10 @@ static func completed_presentation(presentation: Dictionary, state: Dictionary) 
 		stages.append(copy)
 	result.stages=stages
 	result.taught_fact_ids=taught.keys()
-	result.explained_fact_ids=taught.keys().filter(func(id):return taught[id].get("delivery_mode","explained")=="explained")
-	result.independent_fact_ids=taught.keys().filter(func(id):return taught[id].get("delivery_mode","")=="independent_material")
-	result.read_aloud_fact_ids=taught.keys().filter(func(id):return taught[id].get("delivery_mode","")=="read_aloud")
+	result.explained_fact_ids=taught.keys().filter(func(id):return taught[id] is Dictionary and taught[id].get("delivery_mode","explained")=="explained")
+	result.independent_fact_ids=taught.keys().filter(func(id):return taught[id] is Dictionary and taught[id].get("delivery_mode","")=="independent_material")
+	result.read_aloud_fact_ids=taught.keys().filter(func(id):return taught[id] is Dictionary and taught[id].get("delivery_mode","")=="read_aloud")
+	result.delivery_unspecified_fact_ids=taught.keys().filter(func(id):return not taught[id] is Dictionary)
 	result.coverage_complete=not presentation.get("curriculum_source",{}).get("facts",[]).is_empty() and presentation.curriculum_source.facts.all(func(fact):return taught.has(str(fact.id)))
 	result.erase("_trusted_presentation")
 	result.erase("practice");result.erase("worked_examples")

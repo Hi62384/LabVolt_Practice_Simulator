@@ -196,6 +196,15 @@ func test_coverage(presentation: Dictionary) -> void:
 	var completed:=Plan.completed_presentation(presentation,state)
 	check(completed.coverage_complete,"Delivered required material was missing from assessment coverage")
 	check(completed.taught_fact_ids.size()==presentation.curriculum_source.facts.size(),"Coverage did not preserve every trusted fact exactly once")
+	var legacy:=state.duplicate(true)
+	var legacy_id: String=presentation.curriculum_source.facts[0].id
+	legacy.lecture_taught_facts[legacy_id]=true
+	var migrated:=Plan.completed_presentation(presentation,legacy)
+	check(migrated.coverage_complete and legacy_id in migrated.delivery_unspecified_fact_ids,"Legacy completion flag lost its delivered coverage")
+	check(legacy_id not in migrated.explained_fact_ids and legacy_id not in migrated.independent_fact_ids and legacy_id not in migrated.read_aloud_fact_ids,"Legacy completion invented an unrecorded teaching method")
+	legacy.lecture_taught_facts[legacy_id]=false
+	var incomplete:=Plan.completed_presentation(presentation,legacy)
+	check(not incomplete.coverage_complete and legacy_id not in incomplete.taught_fact_ids,"An explicitly incomplete legacy flag counted as taught")
 	var first: Dictionary=presentation.stages[0].duplicate(true);first.index=0
 	var action:=Plan.next_action(first,{"_lecture_rng_seed":42},person,"neutral")
 	action.type="explain"

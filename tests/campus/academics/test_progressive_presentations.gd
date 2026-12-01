@@ -186,6 +186,9 @@ func execute(route: String,text: String,has_board: bool,failed_approach: bool,ki
 func visual_state(route: String,kind: String) -> Dictionary:
 	var fact:="Ohm's law is I = V / R."
 	var action:={"type":kind,"executor":kind,"fact":fact,"offset":0,"count":1,"expected_fact_id":"visual-fact","curriculum_fact":true}
+	# Exercise an unreachable real drawing. A geometry-free draw request is a
+	# different generation-failure path that truthfully falls back to explanation.
+	if kind=="draw_board":action.symbol="resistor"
 	var state:={"id":"visual-"+route,"kind":"lecture","ordinary_lecture":true,"phase":"lesson","teacher":"mr_phillips","course":"ETY155","room":{"id":ROOM},"lecture_segment":0,"lecture_retry_action":{"segment":0,"action":action},"lecture_retry_line":"Observe this demonstration. "+fact,"ai_wait_key":"visual-cue","ai_waiting":true}
 	faculty.state=state;faculty.ai_stage[ROOM]="visual-cue";faculty.write_actions.clear()
 	game.lecture_classes.classes.clear();game.school.activity={};game.school.phase="freeplay"
@@ -261,8 +264,11 @@ func transition_checks() -> bool:
 	var first:=State.prepare_note({},"transition-first",0,{"type":"write_board","fact":"Voltage is measured in volts."},1000.)
 	var second:=State.prepare_note(first,"transition-second",0,{"type":"write_board","fact":"I = V / R"},1000.)
 	var erase_all:=State.prepare_note(second,"transition-erase-all",1,{"type":"erase_board","erase_all":true},1000.)
-	var replacement:=State.prepare_note(second,"transition-replace",1,{"type":"write_board","fact":"R = V / I"},1000.)
-	for note in [erase_all,replacement]:
+	var additional:=State.prepare_note(second,"transition-add",1,{"type":"write_board","fact":"R = V / I"},1000.)
+	if not check(State.settled_objects(additional).size()==3 and additional.objects[0]==second.objects[0] and additional.objects[1]==second.objects[1] and not additional.has("replaced_id"),"New writing automatically replaced persistent explanations"):return false
+	var selected:=State.prepare_note(additional,"transition-erase-selected",1,{"type":"erase_board","object_ids":[first.active_id,additional.active_id]},1000.)
+	if not check(State.settled_objects(selected).size()==1 and State.settled_objects(selected)[0].id==second.active_id,"Explicit erasure removed an unselected equation"):return false
+	for note in [erase_all,selected]:
 		if not check(note.phases.size()==3 and note.phases[1].kind=="travel" and float(note.phases[1].seconds)>0.,"A multi-object transition has no explicit pen travel"):return false
 		board.show_board_note(note)
 		if is_instance_valid(board.note_tween):board.note_tween.kill()
@@ -289,7 +295,7 @@ func transition_checks() -> bool:
 		if not check(is_equal_approx(State.remaining(note,at+30.),float(note.duration)-before-travel*.5),"Question resumption skipped pen travel"):return false
 		board._set_document_progress(1.)
 		if not check(not board.stroke_lifted() and not board.document_travel_point.is_finite(),"Completed document retains a moving transfer tool"):return false
-	evidence["pen_lifted_object_transitions"]={"cases":2,"whole_board_erase":true,"automatic_replacement":true,"pause_late_join":true}
+	evidence["pen_lifted_object_transitions"]={"cases":2,"whole_board_erase":true,"selected_objects_erase":true,"new_writing_preserves_prior_objects":true,"pause_late_join":true}
 	return true
 
 func check(value: bool,message: String) -> bool:

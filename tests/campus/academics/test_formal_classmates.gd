@@ -2,6 +2,13 @@ extends SceneTree
 const Legacy=preload("res://tests/campus/academics/dossier/legacy_population_fixture.gd")
 const ROOM:="ety155_lecture"
 
+class SilentFaculty extends Node3D:
+	var questions:=0
+	func lesson_question_active(_room: String) -> bool:return false
+	func generate_character_exchange(_person: Dictionary,_identity: String,_activity: Dictionary,_question: String,_extra: Dictionary) -> Dictionary:
+		questions+=1
+		return {"line":""}
+
 func _initialize() -> void:call_deferred("run")
 
 func run() -> void:
@@ -53,7 +60,62 @@ func run() -> void:
 	students.seating._process(.2)
 	assert(rooms.formal_class.is_empty())
 	assert(game.chairs.all(func(chair):return str(chair.npc_class)!=str(activity.id)))
+	_test_formal_lab(game,"ELM253","ac_lab")
+	_test_formal_lab(game,"ETY155","dc_lab")
 	game.queue_free()
 	await process_frame
 	print("FORMAL_CLASSMATES PASS")
 	quit()
+
+func _test_formal_lab(game: Node,course: String,room: String) -> void:
+	var school: Node=game.school
+	var rooms: Node=game.lecture_classes
+	var students: Node=rooms.classroom_students
+	var started: Dictionary=school.start_activity({"mode":"Course","course_id":course,"kind":"lab","week":1,"difficulty":0,"ai_teaching":false})
+	assert(started.get("ok",false),"Formal lab could not start: "+str(started))
+	assert(school.activity.get("ordinary_lab",false) and not school.activity.get("ordinary_lecture",true))
+	var practical: Dictionary=school.project.get("practical",{}).duplicate(true)
+	var center: Vector3=game.campus.registry.vector(school.activity.room.center)
+	game.player.global_position=center
+	game.session.poses[1]={"position":center}
+	var now: float=rooms._now()
+	rooms._sync_formal_students(now,.2)
+	var activity: Dictionary=rooms.formal_class
+	assert(activity.get("id","")==school.assessment_id and activity.get("kind","")=="lab")
+	assert(activity.get("ordinary_lab",false) and not activity.get("ordinary_lecture",true))
+	assert(not activity.get("classmates",{}).is_empty(),"Formal lab omitted persisted NPC students")
+	assert(activity.classmates.values().all(func(member):return member.get("standing",false)),"Lab students lost practical-room placement")
+	var member: Dictionary=activity.classmates.values()[0]
+	member.arrival=now-1.;member.arrived=true;member.seated=true;member.position=member.seat
+	school.phase="lesson"
+	rooms._sync_formal_students(now+1.,.2)
+	rooms._publish_formal_students()
+	assert(rooms.activity_for_room(room)==activity and rooms.formal_public.get("room","")==room)
+	assert(not students.visible_member(room,str(activity.id),str(member.profile.id)).is_empty())
+	students.render(room,{room:rooms.formal_public},.1)
+	assert(students.models.has(str(activity.id)+":"+str(member.profile.id)),"Formal lab NPC has no model")
+	var participants: Array=game.faculty._lecture_participants(room,school.activity)
+	assert(participants.any(func(person):return person.get("npc",false) and person.id==member.profile.id),"Formal lab NPC cannot participate in teaching")
+	var event_activity: Dictionary=school.classroom_event_activity(room)
+	assert(event_activity.get("kind","")=="lab" and event_activity.get("classmates",{}).has(member.profile.id),"Lab event context lost classroom students")
+	assert(game.faculty._curriculum_ready(room,school.activity,school.presentation,true))
+	rooms._sync_formal_students(now+2.,.2)
+	var actual_faculty: Node=game.faculty
+	var silent:=SilentFaculty.new()
+	member.action="raising hand"
+	game.faculty=silent
+	rooms._hand_turn(room,activity,now+45.)
+	game.faculty=actual_faculty
+	assert(silent.questions==1 and not activity.get("npc_voice_question",false),"Lab hand raise never reached the character question path or failed to release silence")
+	silent.free()
+	school.advance(0.)
+	assert(school.phase=="lesson","Uncovered lab instruction advanced to assessment")
+	assert(school.project.get("practical",{})==practical,"NPC participation changed the practical grading contract")
+	# Exams and extra practical slots do not opt into ordinary lab teaching.
+	# The same authoritative policy flag must remove the instructional roster.
+	school.activity.ordinary_lab=false
+	rooms._sync_formal_students(now+2.,.2)
+	students.seating._process(.2)
+	assert(rooms.formal_class.is_empty(),"Non-instructional lab acquired an ordinary classroom roster")
+	assert(game.chairs.all(func(chair):return str(chair.npc_class)!=str(activity.id)))
+	school.phase="complete"

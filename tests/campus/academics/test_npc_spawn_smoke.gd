@@ -15,6 +15,22 @@ func check(condition: bool, message: String) -> void:
 		failures.append(message)
 		printerr("FAIL: " + message)
 
+func physical_lab_board_ready(game: Node, room: String) -> bool:
+	for paper: Dictionary in game.school.papers.values():
+		if paper.get("classroom_board", "") != room:continue
+		if not paper.has("wall_normal"):return false
+		var visual: Dictionary = game.school_world.visuals.get(paper.id, {})
+		var body: Node3D = visual.get("root")
+		var mesh: MeshInstance3D = visual.get("mesh")
+		var hit: CollisionShape3D = visual.get("hit")
+		var ink: Node3D = game.lecture_classes.signs.get(room, {}).get("board")
+		if not is_instance_valid(body) or not body.is_inside_tree():return false
+		if not is_instance_valid(mesh) or not mesh.is_inside_tree():return false
+		if not is_instance_valid(hit) or hit.shape == null or hit.disabled:return false
+		if not is_instance_valid(ink) or not ink.is_inside_tree():return false
+		return body.global_position.is_equal_approx(paper.position) and body.global_basis.z.dot(paper.wall_normal) > .999 and ink.global_position.distance_to(paper.position) < .01 and ink.global_basis.z.dot(paper.wall_normal) > .999
+	return false
+
 func run() -> void:
 	create_timer(45.0).timeout.connect(func(): quit(1))
 	# Verify the constraint projection compiles and retains its intended behavior.
@@ -45,6 +61,14 @@ func run() -> void:
 	game.client_preferences.values.teacher_speech = false
 	game.front.entered()
 	game.player.set_physics_process(false)
+	# The supply authority starts its quarter-second sync only after gameplay
+	# entry. Wait for that real update and the physical view's following frame;
+	# a paper dictionary alone does not prove that the board was mounted.
+	var board_deadline := Time.get_ticks_msec() + 5000
+	while Time.get_ticks_msec() < board_deadline and not (physical_lab_board_ready(game, "ac_lab") and physical_lab_board_ready(game, "dc_lab")):
+		await process_frame
+	for lab_room in ["ac_lab", "dc_lab"]:
+		check(physical_lab_board_ready(game, lab_room), "physical lab whiteboard mounts after gameplay entry: " + lab_room)
 	var faculty: Node = game.faculty
 	var classes: Node = game.lecture_classes
 	var students: Node = classes.classroom_students
@@ -86,7 +110,7 @@ func run() -> void:
 		check(plan.coverage_driven(activity,activity.teaching), "real lab starts coverage-driven instruction")
 		check(activity.teaching.get("curriculum_source",{}).get("kind","")=="lab","lab source is distinct from lecture")
 		check(activity.teaching.get("curriculum_provenance","")=="trusted_local","real lab has validated fallback curriculum")
-		check(game.school.papers.values().any(func(paper):return paper.get("classroom_board","")==room),"lab has a real physical teaching whiteboard")
+		check(physical_lab_board_ready(game, room), "lab retains its mounted physical teaching whiteboard")
 		# Exercise the real host preparation and synchronized room stage, not
 		# just the plan builder. No provider or grading operation is required.
 		activity.phase="lesson"

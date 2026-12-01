@@ -49,14 +49,14 @@ static func _normalize_request(question: String) -> String:
 		text=text.trim_prefix(prefix)
 	return text.trim_prefix("please ")
 
-static func use_local_file(activity: Dictionary,request: Dictionary,now: float) -> String:
-	if activity.get("phase","")!="lesson":return "Saved animations can be used during a lesson."
+static func use_local_file(activity: Dictionary,request: Dictionary,now: float,formal_lesson:=false) -> String:
+	if not formal_lesson and activity.get("phase","")!="lesson":return "Saved animations can be used during a lesson."
 	var id: String=request.id
 	if not Document._id(id):return "Use an animation name starting with a letter, up to 24 letters, digits, spaces, or underscores."
 	var current: RefCounted=activity.get("visual_playback")
 	if request.op=="save":
 		if current==null or current.scene.is_empty():return "There's no animation on the teaching display to save."
-		advance(activity,now)
+		advance(activity,now,false,formal_lesson)
 		var error:=Storage.save(id,current,false)
 		if error==ERR_ALREADY_EXISTS:return "That animation name is already in use. Choose a different name."
 		return "I saved the animation as %s."%id if error==OK else "I couldn't save the animation."
@@ -68,13 +68,13 @@ static func use_local_file(activity: Dictionary,request: Dictionary,now: float) 
 	update_bench(activity,{})
 	return "I loaded the saved animation %s."%id
 
-static func pin_slide(activity: Dictionary,index: int,now: float) -> String:
+static func pin_slide(activity: Dictionary,index: int,now: float,formal_lesson:=false) -> String:
 	var model: RefCounted=activity.get("visual_playback")
-	if activity.get("phase","")!="lesson" or index<0 or model==null or model.scene.is_empty():
+	if (not formal_lesson and activity.get("phase","")!="lesson") or index<0 or model==null or model.scene.is_empty():
 		return "Show an animation on this slide before attaching it."
 	var slides: Dictionary=activity.get_or_add("visual_slides",{})
 	if not slides.has(index) and slides.size()>=MAX_SLIDE_VISUALS:return "This lesson already has its maximum number of attached animations."
-	advance(activity,now)
+	advance(activity,now,false,formal_lesson)
 	activity.visual_slide_index=index
 	slides[index]={"checkpoint":model.snapshot(),"surface":activity.get("visual_surface","board")}
 	return "I attached the animation to this slide."
