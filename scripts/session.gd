@@ -19,6 +19,8 @@ var appearance_incoming := {}
 var appearance_queue: Array = []
 var appearance_sent := false
 signal chat_received(peer: int,sender: String,message: String)
+signal chat_accepted(peer: int,message: String)
+const CHAT_RADIUS:=20.0
 signal leaving
 signal graceful_leave_finished(completed: bool)
 signal restarted
@@ -515,8 +517,18 @@ func accept_chat(id: int,value: String) -> void:
 	var message := value.replace("\n"," ").replace("\r"," ").replace("\t"," ").strip_edges().left(100)
 	if message=="":return
 	last_chat[id] = Time.get_ticks_msec()
-	chat_received.emit(id,str(roster[id].name),message)
-	if online:_send_connected("_player_chat",[id,str(roster[id].name),message])
+	var sender:=str(roster[id].name)
+	for peer in roster:
+		if not chat_in_range(id,int(peer)):continue
+		if int(peer)==multiplayer.get_unique_id():chat_received.emit(id,sender,message)
+		elif online and peer_connected_now(int(peer)):_player_chat.rpc_id(int(peer),id,sender,message)
+	chat_accepted.emit(id,message)
+
+func chat_in_range(sender: int,recipient: int) -> bool:
+	if sender==recipient:return true
+	var origin: Vector3=poses.get(sender,{}).get("position",Vector3.INF)
+	var target: Vector3=poses.get(recipient,{}).get("position",Vector3.INF)
+	return origin.is_finite() and target.is_finite() and origin.distance_squared_to(target)<=CHAT_RADIUS*CHAT_RADIUS
 
 @rpc("authority","call_remote","reliable")
 func _player_chat(peer: int,_sender: String,message: String) -> void:

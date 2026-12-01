@@ -17,6 +17,7 @@ func run():
  var client=Session.new();client.name="Session";c.add_child(client)
  host.online=true;client.online=true
  host.roster={1:{"name":"Host"},id:{"name":"Student"}};client.roster=host.roster.duplicate(true)
+ host.poses={1:{"position":Vector3.ZERO},id:{"position":Vector3(19.9,0,0)}}
  var got:={"host":"","client":"","sender":"","count":0}
  host.chat_received.connect(func(_id,_name,msg):got.host=msg)
  client.chat_received.connect(func(_id,name,msg):got.client=msg;got.sender=name;got.count+=1)
@@ -37,6 +38,17 @@ func run():
   if got.client==got.host:break
   await process_frame
  assert(got.client==got.host)
+ host.poses[id].position=Vector3(20.1,0,0)
+ host.last_chat[id]=-1000
+ host.accept_chat(id,"Out of range")
+ for i in 180:
+  if got.client=="Out of range":break
+  await process_frame
+ assert(got.client=="Out of range" and got.host=="A".repeat(100))
+ host.poses[id].position=Vector3(20,0,0)
+ assert(host.chat_in_range(id,1))
+ host.poses.erase(id)
+ assert(not host.chat_in_range(id,1) and host.chat_in_range(id,id))
  var before_count: int=got.count
  client._player_chat(id,"Impostor","From the host")
  assert(got.sender=="Student" and got.count==before_count+1)

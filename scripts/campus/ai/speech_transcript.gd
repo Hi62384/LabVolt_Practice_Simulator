@@ -17,16 +17,26 @@ static func matches(expected: String,actual: String) -> bool:
 static func canonical(value: String) -> String:
 	if value.length()>24000:return "oversized:"+value.sha256_text()
 	value=value.replace("’","'").replace("‘","'").replace("−","-")
+	# Expand scientific notation before tokenization; retain exponent sign
+	# and value rather than accepting loosely similar spoken numbers.
+	var scientific:=RegEx.create_from_string("(?<![\\\p{L}0-9.])([0-9]+(?:\\\.[0-9]+)?)[eE]([+-]?[0-9]+)(?![\\\p{L}0-9.])")
+	var exponents:=scientific.search_all(value)
+	for index in range(exponents.size()-1,-1,-1):
+		var exponent: RegExMatch=exponents[index]
+		value=value.substr(0,exponent.get_start())+exponent.get_string(1)+" times 10 to the power of "+exponent.get_string(2).trim_prefix("+")+value.substr(exponent.get_end())
+	value=value.replace("²"," to the power of 2 ").replace("³"," to the power of 3 ")
 	# Unit symbols are case-sensitive: mW/MW, mF/MF and mHz/MHz must
 	# never become equal just because surrounding speech is case-insensitive.
 	value=_expand_si(value).replace("Ω"," ohm ")
 	value=value.to_lower()
 	for key: String in CONTRACTIONS:value=RegEx.create_from_string("\\b"+key+"\\b").sub(value,CONTRACTIONS[key],true)
-	for pair: Array in [["dr.","doctor"],["mr.","mister"],["mrs.","missus"],["ms.","ms"],["a.c.","ac"],["d.c.","dc"]]:value=value.replace(str(pair[0]),str(pair[1]))
+	for pair: Array in [["dr.","doctor"],["mr.","mister"],["mrs.","missus"],["ms.","ms"],["a.c.","ac"],["d.c.","dc"],["r.m.s.","rms"],["l.e.d.","led"]]:value=value.replace(str(pair[0]),str(pair[1]))
 	for pair: Array in [["a c","ac"],["d c","dc"],["l e d","led"],["r m s","rms"]]:value=RegEx.create_from_string("\\b"+str(pair[0])+"\\b").sub(value,str(pair[1]),true)
 	value=value.replace("="," equals ").replace("+"," plus ").replace("×"," times ").replace("*"," times ").replace("/"," divided by ").replace("%"," percent ").replace("^"," to the power of ")
 	value=RegEx.create_from_string("\\b(equal to|is equal to)\\b").sub(value,"equals",true)
 	value=RegEx.create_from_string("\\b(multiplied by)\\b").sub(value,"times",true)
+	value=RegEx.create_from_string("\\bsquared\\b").sub(value,"to the power of 2",true)
+	value=RegEx.create_from_string("\\bcubed\\b").sub(value,"to the power of 3",true)
 	for pair: Array in [["(?:open|left) parenthes(?:is|es)","("],["(?:close|right) parenthes(?:is|es)",")"],["(?:open|left) (?:square )?bracket","["],["(?:close|right) (?:square )?bracket","]"]]:
 		value=RegEx.create_from_string("\\b"+str(pair[0])+"\\b").sub(value,str(pair[1]),true)
 	# Remove thousands separators only within valid grouped numeric tokens.

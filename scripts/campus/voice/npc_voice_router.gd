@@ -519,10 +519,8 @@ func _receive_stage(token: String,stage: String,message: String) -> void:
 static func stage_rank(stage: String) -> int:
  return int({"recording_submitted":1,"transcription_received":2,"response_generating":3,"response_generated":4,"tts_generating":5,"tts_ready":6,"playback_started":7,"playback_completed":8,"intentional_silence":8,"transcription_failed":8,"response_failed":8,"tts_failed":8}.get(stage,0))
 
-static func stage_message(stage: String,message: String="",transcript: String="") -> String:
- var label: String=str({"recording_submitted":"Transcribing…","transcription_received":"Heard: "+message.left(420),"response_generating":"Generating response…","response_generated":"Response received","tts_generating":"Preparing voice…","tts_ready":"Voice ready","playback_started":"Speaking…","playback_completed":"Finished speaking","intentional_silence":"Chose not to respond","transcription_failed":"Speech not recognized","response_failed":"Response unavailable","tts_failed":"Voice unavailable"}.get(stage,""))
- if stage in ["transcription_failed","response_failed","tts_failed"] and not message.is_empty():label+=": "+message.left(140)
- if stage not in ["recording_submitted","transcription_received","transcription_failed"] and not transcript.is_empty():label+="\nHeard: "+transcript.left(200)
+static func stage_message(stage: String,_message: String="",_transcript: String="") -> String:
+ var label: String=str({"recording_submitted":"Transcribing…","transcription_received":"Heard you","response_generating":"Generating response…","response_generated":"Response received","tts_generating":"Preparing voice…","tts_ready":"Voice ready","playback_started":"Speaking…","playback_completed":"Finished speaking","intentional_silence":"Chose not to respond","transcription_failed":"Speech not recognized","response_failed":"Response unavailable","tts_failed":"Voice unavailable"}.get(stage,""))
  return label
 
 func show_stage(target: Dictionary,stage: String,message: String="",transcript: String="",manual: bool=false) -> void:
@@ -543,15 +541,15 @@ func show_hearing(target: Dictionary,message: String,duration_ms: int=5000,manua
  if not is_instance_valid(hearing_label):
   hearing_label=Label3D.new();hearing_label.name="LocalHearingDebug"
   hearing_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-  hearing_label.font_size=36;hearing_label.outline_size=10;hearing_label.pixel_size=.004
-  hearing_label.no_depth_test=true
+  hearing_label.font_size=24;hearing_label.outline_size=4;hearing_label.pixel_size=.002
+  hearing_label.no_depth_test=false
   hearing_label.modulate=Color("b5f0d7");hearing_label.outline_modulate=Color("10222b")
-  hearing_label.width=550;hearing_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  hearing_label.width=250;hearing_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   faculty.add_child(hearing_label)
  hearing_anchor=weakref(anchor)
  hearing_target=target.duplicate();hearing_manual=manual;hearing_visibility_at=0
  hearing_until=Time.get_ticks_msec()+clampi(duration_ms,1000,180000)
- hearing_label.text=message.left(500)
+ hearing_label.text=message.left(60)
  _step_hearing()
 
 func _step_hearing() -> void:

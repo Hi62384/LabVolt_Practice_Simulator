@@ -50,6 +50,7 @@ func run() -> void:
 	check(not lesson.has("lecture_segment_plans") and not state.has("lecture_segment_plans"),"Creating curricula pre-generated the whole lecture plan")
 	test_invalid_plans(stage,local_bro.plan)
 	test_grouped_concepts(stage,local_bro.plan)
+	test_authored_board(stage,bro,local_bro.plan)
 	test_receipts_and_adaptation(stage,bro,local_bro.plan)
 	test_activity_receipts(stage,bro,local_bro.plan)
 	await test_review(stage,local_bro.plan)
@@ -113,6 +114,33 @@ func test_invalid_plans(stage: Dictionary,plan: Dictionary) -> void:
 	var read:=valid.duplicate(true);read.minisegments[0].method="independent_reading"
 	read.minisegments[0].material="Read something";read.minisegments[0].task="Wait"
 	check(not Plans.validate(JSON.stringify(read),stage).ok,"Timer-only independent study accepted")
+
+func test_authored_board(stage: Dictionary,teacher: Dictionary,plan: Dictionary) -> void:
+	var authored:=payload(stage,plan)
+	for index in 2:
+		authored.minisegments[index].erase("board_text")
+		authored.minisegments[index].erase("diagram")
+	authored.minisegments[0].visual_action={"op":"board","command":{"op":"draw","id":"conductor","shape":"rectangle","rect":[300,200,550,280],"label":"Conductor"}}
+	authored.minisegments[1].visual_action={"op":"board","command":{"op":"highlight","id":"conductor"}}
+	var validated:=Plans.validate(JSON.stringify(authored),stage)
+	check(validated.ok,"Connected authored physical board plan rejected: "+str(validated.get("errors",[])))
+	if not validated.ok:return
+	var state:={"lecture_segment":0}
+	validated.plan.validation.semantic="reviewed"
+	Plans.install(state,stage,validated.plan)
+	var action:=Plans.next_action(stage,state,teacher)
+	var presented:=preload("res://scripts/campus/academics/lesson_board_state.gd").presentation_action(action,true)
+	check(presented.get("board_command",{}).get("id","")=="conductor","Ordinary narration discarded its authored diagram")
+	action.delivery_validated=true
+	action.covered_fact_ids=action.expected_fact_ids.duplicate()
+	check(not Plans.finish(state,0,action,true),"Missing physical diagram was falsely credited")
+	action.visual_completed=true
+	check(Plans.finish(state,0,action,true),"Completed physical diagram and narration were not credited")
+	authored.minisegments[1].visual_action.command.id="missing"
+	check(not Plans.validate(JSON.stringify(authored),stage).ok,"Accepted a reference to nonexistent board ink")
+	authored.minisegments[1].visual_action.command.id="conductor"
+	authored.minisegments[0].visual_action.command.rect=[-500,200,550,280]
+	check(not Plans.validate(JSON.stringify(authored),stage).ok,"Accepted off-board geometry")
 
 func test_grouped_concepts(stage: Dictionary,plan: Dictionary) -> void:
 	var grouped:=payload(stage,plan)

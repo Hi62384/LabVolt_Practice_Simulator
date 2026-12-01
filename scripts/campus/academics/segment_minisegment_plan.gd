@@ -7,6 +7,7 @@ const Sources=preload("res://scripts/campus/academics/curriculum_sources.gd")
 const BoardState=preload("res://scripts/campus/academics/lesson_board_state.gd")
 const BoardCommands=preload("res://scripts/campus/academics/board_commands.gd")
 const BoardLayout=preload("res://scripts/campus/academics/board_layout.gd")
+const BoardPrimitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const VERSION:=1
 const MAX_MINISEGMENTS:=96
 const MAX_RESPONSE_CHARS:=64000
@@ -139,8 +140,8 @@ static func validate(response: String,stage: Dictionary,state: Dictionary={}) ->
 		elif entry.has("visual_action") and executor!="procedural_animation":error="Unsupported visual action."
 		if executor=="procedural_animation" and not entry.get("visual_action") is Dictionary:error="Animation needs a declarative visual action."
 		if executor=="procedural_animation" and entry.get("visual_action") is Dictionary:
-			var visual: Dictionary=entry.visual_action
-			if visual.get("op","")!="create" or not preload("res://scripts/procedural_animation/document.gd").compile(visual.get("scene",{})).get("ok",false):error="Invalid declarative animation scene."
+			var animation: Dictionary=entry.visual_action
+			if animation.get("op","")!="create" or not preload("res://scripts/procedural_animation/document.gd").compile(animation.get("scene",{})).get("ok",false):error="Invalid declarative animation scene."
 		if executor=="classroom_event":
 			if str(entry.get("task","")).length()<12:error="Classroom activity needs a concrete student task."
 			if method=="classroom_quiz":
@@ -210,7 +211,7 @@ static func fallback(stage: Dictionary,person: Dictionary,state: Dictionary={},r
 		if low_effort and entries.is_empty():entry.narration="Okay, the notes put it like this. "+entry.narration
 		if board and (method in ["write_formula","derive_formula"] or kind=="formula"):
 			var note:=_short_note(fact)
-			if BoardState.Primitives.can_write_text(note):entry.board_text=note
+			if BoardPrimitives.can_write_text(note):entry.board_text=note
 		if detailed and board:
 			var semantic:=_diagram_for(fact)
 			if not semantic.is_empty():entry.method="draw_board";entry.diagram=semantic

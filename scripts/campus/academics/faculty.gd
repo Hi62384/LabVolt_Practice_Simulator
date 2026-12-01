@@ -2383,21 +2383,28 @@ func _receive_character_inspection(packet: Dictionary) -> void:
 
 func invite_question(room: String,id: String,peer: int,class_id: String) -> void:
  if not multiplayer.is_server() or not game.lecture_classes._inside(peer,room):return
- voice_invitations[peer]={"room":room,"class_id":class_id,"until":Time.get_ticks_msec()+45000}
  var target: Vector3=game.lecture_classes._position(peer)
  _publish_attention(room,id,target)
  var activity:=_ai_activity(room)
  var identity:=str(game.school.identities.get(peer,""))
  if str(activity.get("id",""))!=class_id or str(activity.get("teacher",""))!=id or identity.is_empty():return
- _announce_character(room,id,activity,identity,"You have noticed this student raising their hand. Invite their question in your own manner.","",3,{"official_communication":true})
+ var invitation:={"room":room,"class_id":class_id,"identity":identity,"until":Time.get_ticks_msec()+45000,"waiting":true}
+ voice_invitations[peer]=invitation
+ _debug_event(room,"hand_invitation_started",{"peer":peer,"class_id":class_id})
+ # Keep the lecture paused for the invited student, not just the short greeting.
+ # The generation itself is bounded; the response window starts after it queues.
+ await _announce_character(room,id,activity,identity,"You have noticed this student raising their hand. Invite their question in your own manner.","",3,{"official_communication":true,"_valid":func():return is_same(voice_invitations.get(peer,{}),invitation) and int(invitation.until)>Time.get_ticks_msec()})
+ if not is_same(voice_invitations.get(peer,{}),invitation) or int(invitation.until)<=Time.get_ticks_msec() or not invitation.waiting:return
+ invitation.until=Time.get_ticks_msec()+30000
  if peer==multiplayer.get_unique_id():_question_invited(room,class_id)
  elif game.session.online and game.session.peer_connected_now(peer):_question_invited.rpc_id(peer,room,class_id)
 
 @rpc("authority","call_remote","reliable")
 func _question_invited(room: String,class_id: String) -> void:
  if str(_ai_activity(room).get("id",""))!=class_id:return
- voice_invitations[multiplayer.get_unique_id()]={"room":room,"class_id":class_id,"until":Time.get_ticks_msec()+45000}
- if not _start_voice_conversation(room,true):open_conversation(room)
+ if not multiplayer.is_server():voice_invitations[multiplayer.get_unique_id()]={"room":room,"class_id":class_id,"until":Time.get_ticks_msec()+30000}
+ # Normal chat is also available during this invitation; do not force a modal.
+ _start_voice_conversation(room,true)
 
 func _start_voice_conversation(room: String,invited: bool,student := "",class_id := "") -> bool:
  if not is_instance_valid(natural_voice) or recording or not game.client_preferences.values.teacher_automatic_conversation:return false
@@ -3465,6 +3472,8 @@ func _queue_question(peer: int,room: String,content: Variant,expected_teacher: S
  if admission=="duplicate":
   _context_question_status(peer,room,teacher,"This question has already been accepted.",voice_context)
   return
+ var invitation: Dictionary=voice_invitations.get(peer,{})
+ if invitation.get("room","")==room and invitation.get("class_id","")==activity.get("id",""):invitation.waiting=false
  questions.append({"peer":peer,"room":room,"teacher":teacher,"class":str(activity.get("id","")),"content":content,"voice_context":voice_context,"stamp":voice_context_stamp(peer,room),"_timing":{"host_received_ms":received_ms,"input_kind":"microphone" if content is PackedByteArray else "typed"}})
  if game.host_openai.busy or not ai_busy.is_empty() or questions.size()>1:
   _context_question_status(peer,room,teacher,"Question queued. Position %d."%questions.size(),voice_context)
@@ -3509,8 +3518,24 @@ func _next_question() -> void:
  if entry.content is PackedByteArray:_transcribe_question(peer,room,teacher,entry.class,entry.content,pos,entry.get("voice_context",{}),timing)
  else:_answer_question(peer,room,teacher,entry.class,entry.content,pos,entry.get("voice_context",{}),timing)
 
+func cancel_hand_invitation(peer: int,room: String,class_id: String) -> void:
+ var invitation: Dictionary=voice_invitations.get(peer,{})
+ if invitation.get("room","")!=room or invitation.get("class_id","")!=class_id:return
+ voice_invitations.erase(peer)
+ _debug_event(room,"hand_invitation_cancelled",{"peer":peer,"class_id":class_id})
+
 func lesson_question_active(room: String) -> bool:
- if bool(_ai_activity(room).get("npc_voice_question",false)):return true
+ var activity:=_ai_activity(room)
+ if bool(activity.get("npc_voice_question",false)):return true
+ if multiplayer.is_server():
+  for peer in voice_invitations.keys():
+   var invitation: Dictionary=voice_invitations[peer]
+   if invitation.get("room","")!=room or not invitation.get("waiting",false):continue
+   if int(invitation.get("until",0))<=Time.get_ticks_msec() or activity.get("phase","")!="lesson" or invitation.get("class_id","")!=activity.get("id","") or invitation.get("identity","")!=str(game.school.identities.get(peer,"")) or not game.lecture_classes._inside(int(peer),room):
+    voice_invitations.erase(peer)
+    _debug_event(room,"hand_invitation_expired",{"peer":peer})
+    continue
+   return true
  if is_instance_valid(speech_player) and speech_player.has_suspended(room):return true
  return room in ai_busy.values() or questions.any(func(entry: Dictionary):return entry.get("room")==room and not entry.has("student"))
 
@@ -4852,6 +4877,31 @@ func _voice_pause(channel: String,pause: bool) -> void:
 
 func any_voice_playing() -> bool:
  return is_instance_valid(speech_player) and not speech_player.active.is_empty()
+
+# Chat targets are selected from the same host-visible candidates as speech.
+# Require explicit addressing, or a live invitation, so ordinary player chat
+# never makes every nearby NPC generate a reply.
+func accept_text_chat(peer: int,message: String) -> void:
+ if not multiplayer.is_server() or not game.session.roster.has(peer):return
+ var addressed:=message.begins_with("@")
+ var colon:=message.find(":") if addressed else -1
+ if addressed and colon<2:return
+ var name:=message.substr(1,colon-1).strip_edges().to_lower() if addressed else ""
+ var content:=message.substr(colon+1).strip_edges() if addressed else message.strip_edges()
+ if content.is_empty():return
+ var matches: Array=[]
+ for target: Dictionary in voice_candidates(peer):
+  if not voice_target_valid(peer,target):continue
+  if addressed:
+   if name!=str(target.get("name","")).to_lower() and name!=str(target.get("id","")).to_lower():continue
+  elif not target.get("classroom_teacher",false) or not target.get("invited",false) or not voice_invitations.get(peer,{}).get("waiting",false):continue
+  matches.append(target)
+ if matches.size()!=1:return
+ var target: Dictionary=matches[0]
+ attend_voice_target(peer,target)
+ if not str(target.get("student","")).is_empty():_classmate_question(peer,str(target.room),str(target.class_id),str(target.student),content)
+ elif str(target.get("id",""))=="ms_lunch":_answer_ambient_turn(peer,target,content,{})
+ else:_queue_question(peer,str(target.room),content,str(target.id),str(target.class_id))
 
 func accept_voice_turn(peer: int,target: Dictionary,wav: PackedByteArray,context: Dictionary) -> void:
  if not multiplayer.is_server() or not _voice_context_valid(peer,context):return

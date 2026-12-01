@@ -40,6 +40,7 @@ var cloud_keys: Dictionary={}
 var session_epoch:=0
 var request_serial:=0
 var last_error:=""
+var last_failure: Dictionary={}
 var instance_id:=Crypto.new().generate_random_bytes(8).hex_encode()
 var prefetch_turns: Dictionary={}
 var prefetch_running: Dictionary={}
@@ -58,7 +59,7 @@ func diagnostics() -> Dictionary:
 	var jobs: Array=[]
 	for job in cloud_active.values():jobs.append({"character_id":job.id,"request_id":job.request_id,"age_ms":Time.get_ticks_msec()-int(job.created),"attempt":job.attempts,"state":"generating"})
 	for job in cloud_pending:jobs.append({"character_id":job.id,"request_id":job.request_id,"age_ms":Time.get_ticks_msec()-int(job.created),"attempt":job.attempts,"state":"queued"})
-	return {"provider":"legacy_offline" if legacy_enabled else "openai","active":cloud_active.size(),"queued":cloud_pending.size(),"jobs":jobs,"last_error":last_error,"last_synthesis_ms":last_synthesis_ms,"prefetch_active":prefetch_running.size(),"prefetch_turns":prefetch_turns.size(),"prefetch_hits":prefetch_hits,"part_cache_hits":part_cache_hits}
+	return {"provider":"legacy_offline" if legacy_enabled else "openai","active":cloud_active.size(),"queued":cloud_pending.size(),"jobs":jobs,"last_error":last_error,"last_failure":last_failure.duplicate(true),"last_synthesis_ms":last_synthesis_ms,"prefetch_active":prefetch_running.size(),"prefetch_turns":prefetch_turns.size(),"prefetch_hits":prefetch_hits,"part_cache_hits":part_cache_hits}
 
 
 # Match the actual provider inputs, not transient job IDs, timestamps or
@@ -290,8 +291,17 @@ func _run_cloud(job: Dictionary) -> void:
 			cloud_pending.append(job)
 		else:
 			last_error=reason.left(240)
-			_complete_cloud(job,null,"unavailable")
+			_complete_cloud(job,null,_failure_status(result,job.delivery))
 	_pump_cloud.call_deferred()
+
+# Expose only bounded error identifiers to peers; provider prose stays in
+# the local diagnostic record and is redacted by the debug exporter.
+func _failure_status(result: Dictionary,delivery: Dictionary) -> String:
+	var code:=str(result.get("code",""))
+	if not RegEx.create_from_string("^[a-zA-Z0-9_-]{1,64}$").search(code):
+	 code="http_"+str(int(result.status)) if int(result.get("status",0))>0 else ("invalid_audio" if result.get("ok",false) else "speech_provider_error")
+	last_failure={"code":code,"error":str(result.get("error","Speech audio unavailable.")).left(240),"request_id":str(delivery.get("request_id","")),"model":str(result.get("model",delivery.get("model",""))),"voice":str(delivery.get("voice",""))}
+	return code
 
 static func _safe_to_retry(result: Dictionary) -> bool:
 	# A timeout, lost response or transcript mismatch may already be billable.
@@ -341,7 +351,7 @@ static func speech_parts(text: String) -> Array[String]:
 
 func _run_segmented(job: Dictionary) -> void:
 	job.attempts=int(job.attempts)+1
-	job.part_streams={};job.started_parts={};job.finished_parts={};job.part_failures={}
+	job.part_streams={};job.started_parts={};job.finished_parts={};job.part_failures={};job.failure_status="speech_provider_error"
 	_start_part(job,0)
 	while is_inside_tree() and int(job.epoch)==session_epoch and cloud_active.has(job.request_id) and job.finished_parts.size()<job.parts.size():await get_tree().process_frame
 	if not is_inside_tree() or int(job.epoch)!=session_epoch or not cloud_active.has(job.request_id):return
@@ -352,8 +362,7 @@ func _run_segmented(job: Dictionary) -> void:
 		# need not fit into one cacheable WAV to count as successful playback.
 		_complete_cloud(job,combined,"ok" if combined!=null else "segments_ok")
 	else:
-		last_error="Part of the voice response was unavailable. The written response is preserved."
-		_complete_cloud(job,null,"unavailable")
+		_complete_cloud(job,null,str(job.failure_status))
 	_pump_cloud.call_deferred()
 
 func _start_part(job: Dictionary,index: int) -> void:
@@ -367,7 +376,9 @@ func _start_part(job: Dictionary,index: int) -> void:
 	if not job.part_streams.has(index):_part_audio_ready(result,job,index)
 	if not job.part_streams.has(index):
 		job.part_failures[index]=true
-		for listener: Dictionary in cloud_keys.get(job.key,[]):segment_completed.emit(str(listener.room),int(listener.serial),str(job.key),null,"unavailable",index,job.parts.size(),str(job.parts[index]))
+		job.failure_status=_failure_status(result,details)
+		last_error=str(last_failure.error)
+		for listener: Dictionary in cloud_keys.get(job.key,[]):segment_completed.emit(str(listener.room),int(listener.serial),str(job.key),null,str(job.failure_status),index,job.parts.size(),str(job.parts[index]))
 		# Do not spend another request generating a tail after the first part
 		# already failed; the written response remains the recovery path.
 		for remaining in range(index+1,job.parts.size()):job.part_failures[remaining]=true;job.finished_parts[remaining]=true

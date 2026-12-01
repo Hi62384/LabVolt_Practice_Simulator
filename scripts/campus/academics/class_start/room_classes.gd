@@ -608,7 +608,9 @@ func _toggle_hand(peer: int,room: String,class_id: String) -> void:
 	if activity.get("phase")!="lesson" or activity.get("id")!=class_id or not _inside(peer,room) or not activity.students.has(identity):return
 	var hands: Array=activity.get_or_add("hands",[])
 	if identity in hands:hands.erase(identity)
-	elif hands.size()<24 and activity.get("hand_identity","")!=identity:hands.append(identity)
+	elif activity.get("hand_identity","")==identity:
+		if game.faculty.has_method("cancel_hand_invitation"):game.faculty.cancel_hand_invitation(peer,room,class_id)
+	elif hands.size()<24:hands.append(identity)
 	_publish()
 	if is_same(activity,formal_class):_publish_formal_students()
 
@@ -616,8 +618,8 @@ func _hand_turn(room: String,activity: Dictionary,now: float) -> void:
 	if activity.phase!="lesson" or lecture_paused(room) or activity.get("npc_voice_question",false):return
 	var hands: Array=activity.get("hands",[])
 	if now<float(activity.get("next_hand",0.)):return
-	activity.erase("hand_identity")
 	if game.faculty.lesson_question_active(room) or classroom_events.service.rooms.has(room):return
+	activity.erase("hand_identity")
 	while not hands.is_empty():
 		var identity: String=hands.pop_front()
 		var peer:=int(activity.students.get(identity,{}).get("peer",0))

@@ -23,13 +23,14 @@ func build(owner_game: Node) -> void:
  panel.mouse_entered.connect(func():hovering=true;_wake())
  panel.mouse_exited.connect(func():hovering=false)
  log=VBoxContainer.new();log.add_theme_constant_override("separation",3);log.mouse_filter=Control.MOUSE_FILTER_IGNORE;panel.add_child(log)
- entry=LineEdit.new();entry.placeholder_text="Press / to chat";entry.max_length=MAX_LENGTH;entry.custom_minimum_size=Vector2(350,34)
+ entry=LineEdit.new();entry.placeholder_text="Local chat / @NPC: question";entry.max_length=MAX_LENGTH;entry.custom_minimum_size=Vector2(350,34)
  entry.add_theme_font_size_override("font_size",15);entry.add_theme_color_override("font_color",Color("eef7f5"));entry.add_theme_color_override("font_placeholder_color",Color("a8bbc2"))
  var style:=StyleBoxFlat.new();style.bg_color=Color(.035,.105,.14,.88);style.border_color=Color("79bbae");style.set_border_width_all(1);style.set_corner_radius_all(8);style.set_content_margin_all(8)
  entry.add_theme_stylebox_override("normal",style);entry.add_theme_stylebox_override("focus",style.duplicate());panel.add_child(entry)
  entry.text_submitted.connect(_submit)
  entry.focus_entered.connect(_focus)
  game.session.chat_received.connect(_received)
+ game.session.chat_accepted.connect(_accepted)
  game.session.roster_changed.connect(_roster)
  game.session.restarted.connect(_reset_session)
  _roster()
@@ -73,6 +74,9 @@ func _line(value: String, system := false) -> void:
  log.add_child(label)
  while log.get_child_count()>6:log.get_child(0).free()
  _wake()
+func _accepted(peer: int,message: String) -> void:
+ if multiplayer.is_server() and is_instance_valid(game.faculty):game.faculty.accept_text_chat(peer,message)
+
 func _received(peer: int,sender: String,message: String) -> void:
  _line(sender+": "+message)
  _bubble(peer,message)
