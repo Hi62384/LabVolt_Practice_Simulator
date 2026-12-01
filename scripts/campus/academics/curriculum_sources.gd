@@ -1,7 +1,8 @@
 extends RefCounted
 ## Permanent educational requirements. Generated curricula may arrange these
 ## facts, but cannot replace, weaken or invent the authority behind them.
-const VERSION := 10
+const VERSION := 11
+const ObjectiveSource=preload("res://scripts/campus/academics/curriculum_objective_source.gd")
 const TeachingAnchors=preload("res://scripts/campus/academics/curriculum_teaching_anchors.gd")
 const MAX_FACTS := 128
 const MAX_SOURCE_BYTES := 96000
@@ -95,6 +96,8 @@ static func build(presentation: Dictionary, activity: Dictionary={}) -> Dictiona
 	var course:=str(activity.get("course_id",activity.get("course",presentation.get("course_id",presentation.get("course","")))))
 	var week:=int(activity.get("week",presentation.get("week",0)))
 	var activity_kind:=str(activity.get("kind",presentation.get("kind","lecture")))
+	if activity_kind=="lecture" and ObjectiveSource.supports(course,week):
+		return ObjectiveSource.build(presentation,course,week,int(activity.get("difficulty",presentation.get("difficulty",0))),VERSION,additional_topics.get(course+":"+str(week),{}))
 	# The AC lab schedule maps practical sessions to theory topics, not to the same-numbered lecture.
 	var content_week:=int(presentation.get("topic",week-1))+1 if activity_kind=="lab" and course=="ELM253" else week
 	var result:={"version":VERSION,"course":course,"week":week,"kind":activity_kind,"content_week":content_week,"title":str(presentation.get("title",course)),

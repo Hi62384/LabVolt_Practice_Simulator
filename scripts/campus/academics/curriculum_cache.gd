@@ -2,10 +2,10 @@ extends RefCounted
 ## One authoritative arrangement per host-owned course context. Old
 ## teacher-specific caches are deliberately not read. No project-directory writes.
 const Validator=preload("res://scripts/campus/academics/curriculum_validator.gd")
-const DIRECTORY:="user://lecture_content/curricula_shared_v1"
+const DIRECTORY:="user://lecture_content/curricula_objectives_v2"
 const MAX_FILES:=48
 const MAX_FILE_BYTES:=500000
-const KEY_VERSION:=4
+const KEY_VERSION:=5
 static var metrics:={"hits":0,"misses":0,"writes":0,"invalid":0}
 static var memory: Dictionary={}
 

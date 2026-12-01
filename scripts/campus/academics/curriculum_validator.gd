@@ -3,20 +3,26 @@ extends RefCounted
 ## is reconstructed from host-owned sources, never accepted as an AI assertion.
 const Sources=preload("res://scripts/campus/academics/curriculum_sources.gd")
 const TeachingActions=preload("res://scripts/campus/academics/teaching_actions.gd")
-const VERSION:=4
+const VERSION:=5
 const MAX_RESPONSE_BYTES:=160000
 const MAX_SEGMENTS:=128
 const MAX_FACTS_PER_SEGMENT:=8
 const CAPABILITIES:=["explain","analogy","write_board","draw_board","work_example","static_slide","comparison","misconception","personal_story","check","directed_question","prediction","teacher_example","physical_demo","procedural_animation"]
 
 static func prompt(source: Dictionary, _preferences: Dictionary={}, _specialty: Dictionary={}) -> String:
+	if source.get("objective_model",false):
+		var material:=source.duplicate(true)
+		material.erase("resources");material.erase("errors")
+		material.reference_material.erase("practical_context")
+		for fact: Dictionary in material.facts:fact.erase("resources")
+		return """Plan a coherent first-principles lecture around the supplied learning objectives, not isolated statements. Each objective has an authoritative group of instructional packet IDs (fact_ids). Keep each objective intact, including its formulas and explanations; adjacent dependent objectives can be joined when they form one educational subject, but do not split an objective into miniature topics. Preserve prerequisite order. Worked applications must follow the theory. Supporting course material is evidence, not additional mandatory steps. No equipment operating instructions belong in a lecture. Return JSON: {"version":5,"source_version":"exact supplied source_version","segments":[{"title":"Meaningful educational topic","learning_objective":"What students will understand","fact_ids":["objective:...:concept:0"]}]}. Use every required packet exactly once. Do not add unverified equations or facts.\nTrusted learning objectives and materials: %s"""%JSON.stringify(material)
 	var material:=source.duplicate(true)
 	material.erase("resources")
 	material.erase("errors")
 	for fact: Dictionary in material.get("facts",[]):
 		fact.erase("resources")
 	return """Organize this shared course/week curriculum into small coherent topics, from foundational concepts to technical applications. Include every required fact exactly once, in prerequisite order, including within a topic. Use up to 8 connected facts per topic, grouping related concepts into a meaningful objective rather than making each sentence its own lesson. Introduce foundations and explanatory anchors before practical instructions. Put equipment-specific commands under practical applications with a concise conceptual or practical topic title, never title a topic with a worksheet instruction. Preserve procedure order. Do not combine unrelated topics or add teacher-specific topics. Titles and learning goals are descriptive labels only; never introduce equations, numbers, or technical claims not present in the selected facts.
-Return compact JSON: {"version":4,"source_version":"exact supplied source_version","segments":[{"title":"A concise topic title","learning_objective":"Describe the selected facts","fact_ids":["fact:..."]}]}
+Return compact JSON: {"version":5,"source_version":"exact supplied source_version","segments":[{"title":"A concise topic title","learning_objective":"Describe the selected facts","fact_ids":["fact:..."]}]}
 The host calculates topic IDs, objectives, depth, prerequisites, completion requirements and available teaching capabilities. Do not repeat this metadata.
 Trusted source: %s"""%JSON.stringify(material)
 
@@ -83,6 +89,7 @@ static func normalize(response: String, source: Dictionary) -> Dictionary:
 	var recipe:={"version":VERSION,"source_version":source.get("source_version",""),"segments":segments}
 	var accepted:=validate(JSON.stringify(recipe),source)
 	if not accepted.get("ok",false):return accepted
+	if source.get("objective_model",false):return accepted
 	# Repair fragmented provider plans without an additional API request.
 	# Keep the already-validated fact order, never combine unrelated focuses,
 	# and revalidate the complete result before using it.
@@ -127,6 +134,9 @@ static func validate(response: String, source: Dictionary) -> Dictionary:
 	var segments: Variant=raw.get("segments")
 	if not segments is Array or segments.is_empty() or segments.size()>MAX_SEGMENTS:return _failure("Curriculum must contain a bounded, nonempty topic list.")
 	var facts:=Sources.index(source)
+	if source.get("objective_model",false):
+		var objective_error:=_validate_objective_groups(segments,source)
+		if not objective_error.is_empty():return _failure(objective_error)
 	var known:={}
 	for item: Dictionary in source.get("prerequisites",[]):known[item.id]=true
 	var seen:={}
@@ -204,13 +214,36 @@ static func validate(response: String, source: Dictionary) -> Dictionary:
 		if mandatory:
 			for reference: String in references:seen[reference]=true
 			for objective_id in required_objectives:covered[objective_id]=true
-		result.append(_stage(segment,facts,required_prerequisites,required_objectives,required_depth,index))
+		var stage:=_stage(segment,facts,required_prerequisites,required_objectives,required_depth,index)
+		if source.get("objective_model",false):
+			stage.objective_curriculum=true
+			stage.learning_objectives=source.objectives.filter(func(item):return item.id in required_objectives).duplicate(true)
+			stage.completion_criteria=["Complete each objective's explanation and application; reading-only material does not satisfy core delivery."]
+		result.append(stage)
 	if seen.size()!=facts.size():
 		var missing: Array=facts.keys().filter(func(id):return not seen.has(id))
 		return _failure("The curriculum omits required facts: "+", ".join(missing))
 	if covered.size()!=source.objectives.size():return _failure("The curriculum omits a weekly learning objective.")
 	if supplemental>maxi(1,floori(float(result.size()-supplemental)/5.)):return _failure("Supplementary material dominates the curriculum.")
 	return {"ok":true,"stages":result,"recipe":raw,"source_version":source.source_version,"required_fact_count":facts.size(),"objective_count":source.objectives.size()}
+
+## Objectives are atomic educational planning units; a model may combine
+## adjacent, prerequisite-connected objectives but may never fragment them.
+static func _validate_objective_groups(segments: Array,source: Dictionary) -> String:
+	var expected: Array=[]
+	for objective: Dictionary in source.objectives:expected.append_array(objective.fact_ids)
+	var actual: Array=[]
+	for segment in segments:
+		if not segment is Dictionary or not segment.get("fact_ids") is Array:return "Invalid objective group."
+		var refs: Array=segment.fact_ids
+		if refs.is_empty():return "Empty educational objective."
+		for objective: Dictionary in source.objectives:
+			var intersection: Array=objective.fact_ids.filter(func(id):return id in refs)
+			if not intersection.is_empty() and intersection.size()!=objective.fact_ids.size():
+				return "An educational objective was fragmented: "+str(objective.title)
+		actual.append_array(refs)
+	if actual!=expected:return "Educational objectives must retain all instructional packets in prerequisite order."
+	return ""
 
 static func _coherent(references: Array,facts: Dictionary) -> bool:
 	# A label matching just one member cannot justify an arbitrary bundle.
@@ -261,6 +294,7 @@ static func _stage(segment: Dictionary, facts: Dictionary, prerequisites: Array,
 ## The provider may choose different valid groupings but the local route never
 ## starts a lecture with a randomly chosen equipment command.
 static func local_recipe(source: Dictionary, _variation: int=0) -> Dictionary:
+	if source.get("objective_model",false):return _objective_recipe(source)
 	var remaining:=Sources.index(source)
 	var taught:={}
 	var segments: Array=[]
@@ -304,6 +338,20 @@ static func local_recipe(source: Dictionary, _variation: int=0) -> Dictionary:
 			"learning_objective":"Explain and apply: "+str(first.get("focus",first.topic)).strip_edges().left(320),"fact_ids":ids,"objectives":objectives,"prerequisites":[],"educational_depth":depth,
 			"completion_requirements":ids.duplicate(),"capabilities":TeachingActions.capabilities(CAPABILITIES),"mandatory":true})
 	return {"version":VERSION,"source_version":source.get("source_version",""),"segments":segments}
+
+static func _objective_recipe(source: Dictionary) -> Dictionary:
+	var facts:=Sources.index(source)
+	var segments: Array=[]
+	for objective: Dictionary in source.objectives:
+		var depth: Array=[]
+		for id in objective.fact_ids:
+			for tag in facts[id].depth:
+				if tag not in depth:depth.append(tag)
+		segments.append({"id":"topic-"+str(objective.id).sha256_text().left(16),"title":objective.title,
+			"learning_objective":objective.text,"fact_ids":objective.fact_ids.duplicate(),"objectives":[objective.id],
+			"prerequisites":[],"educational_depth":depth,"completion_requirements":objective.fact_ids.duplicate(),
+			"capabilities":TeachingActions.capabilities(CAPABILITIES),"mandatory":true})
+	return {"version":VERSION,"source_version":source.source_version,"segments":segments}
 
 static func _ready_facts(remaining: Dictionary,taught: Dictionary) -> Array:
 	var choices: Array=[]
