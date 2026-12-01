@@ -165,6 +165,7 @@ func _verify_export(id: String) -> void:
 		if not forbidden.is_empty():check(forbidden not in json and forbidden not in report,"Both exports redact private fixture fields and account identity")
 	check("[redacted]" in json and "[redacted]" in report,"Exports retain an explicit redaction marker")
 	check("board_write_started" in json and "session_ended" in json and "debug-loop" in report,"Export preserves board history across session completion")
+	check(parsed.get("reproduction",{}).get("ok",false) and int(parsed.get("reproduction",{}).get("replayed_fact_count",0))>=1,"Offline receipt replay reproduces the actual delivered teaching action")
 	DirAccess.remove_absolute(path+".json");DirAccess.remove_absolute(path+".txt")
 
 func _formal_lab() -> void:

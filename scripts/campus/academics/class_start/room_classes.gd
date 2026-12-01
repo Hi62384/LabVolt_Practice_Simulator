@@ -48,7 +48,6 @@ var lesson_projector: Node3D
 var projector_room: String=""
 var debug_inspector: Window
 var debug_button: Button
-var debug_clock:=0.
 var performance_capture: Node
 var debug_live_snapshot_us:=0
 var debug_owns_controls:=false
@@ -453,9 +452,7 @@ func record_classroom_cost(label: String,started_us: int) -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(game):return
 	var process_started:=Time.get_ticks_usec()
-	if multiplayer.is_server():
-		update_unattended()
-		pass
+	if multiplayer.is_server():update_unattended()
 	if debug_open() and (not multiplayer.is_server() or not game.front.in_game or game.front.leaving_game):
 		close_debug(game.front.in_game and not game.front.leaving_game)
 	if is_instance_valid(debug_button):debug_button.visible=multiplayer.is_server() and game.front.in_game and not DebugLog.order.is_empty() and not debug_open()
@@ -916,6 +913,7 @@ func paper_submitted(paper: Dictionary) -> void:
 
 func _session_leaving() -> void:
 	close_debug(false)
+	if not DebugLog.audio_session.is_empty():DebugLog.set_audio_capture(DebugLog.audio_session,false)
 	if is_instance_valid(classroom_events):classroom_events.disable()
 	if not multiplayer.is_server():return
 	lab_practice.finish()
@@ -951,7 +949,9 @@ func close_debug(restore_controls:=true) -> bool:
 	if not opened and not owned:return false
 	# Clear ownership before hiding: visibility_changed may fire synchronously.
 	debug_owns_controls=false
-	if opened:debug_inspector.hide()
+	if opened:
+		if is_instance_valid(debug_inspector.sample_player):debug_inspector.sample_player.stop()
+		debug_inspector.hide()
 	if owned and restore_controls and is_instance_valid(game) and game.front.in_game and not game.front.leaving_game:
 		# Do not call capture(): it dismisses unrelated menus and unpauses sessions.
 		Input.mouse_mode=debug_previous_mouse_mode

@@ -27,6 +27,7 @@ LECTURE_CASES = (
     "test_lab_teaching_runtime",
     "test_lecture_debug_live",
     "test_classroom_performance_capture",
+    "test_classroom_performance_live",
     "test_formal_classmates",
     "test_lecture_question_budget",
     "test_lecture_student_selection",
@@ -135,9 +136,9 @@ def main() -> int:
                             "elapsed_seconds": round(time.monotonic() - began, 3),
                             "warnings": [line for line in output.splitlines() if line.startswith("WARNING:")]})
             print(("FAIL " if failed else "PASS ") + case, flush=True)
-            if case == "test_voice_segment_benchmark":
+            if case in ("test_voice_segment_benchmark", "test_classroom_performance_live"):
                 for line in output.splitlines():
-                    if line.startswith("VOICE_SEGMENT_BENCHMARK_DATA "):
+                    if line.startswith(("VOICE_SEGMENT_BENCHMARK_DATA ", "CLASSROOM_PERFORMANCE_LIVE_DATA ", "CLASSROOM_PERFORMANCE_LIVE_COSTS ")):
                         print(line, flush=True)
             if failed:
                 # Make actionable errors visible immediately in CI, not only in

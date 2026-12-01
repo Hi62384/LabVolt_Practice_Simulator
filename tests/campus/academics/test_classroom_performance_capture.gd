@@ -48,6 +48,13 @@ func _initialize() -> void:
 	DirAccess.remove_absolute(str(audio_export.path))
 	log.clear_history(id)
 	assert(log.sessions[id].events.is_empty() and not log.sessions[id].has("last_mark_us") and log.local_audio_stream(id)==null)
+	var replay=preload("res://scripts/campus/academics/classroom_report_replay.gd")
+	var action:={"type":"explain","executor":"explain","curriculum_fact":true,"fact_span":2,"offset":0,"count":2,"expected_fact_id":"a","expected_fact_ids":["a","b"],"covered_fact_ids":["a","b"],"delivery_validated":true}
+	var fixture:={"snapshot":{"Curriculum":{"stages":[{"required_fact_ids":["a","b"]}],"taught_facts":{"a":true,"b":true}},"Runtime":{"_lecture_rng_seed":123}},"events":[{"sequence":1,"type":"speech_delivery_result","data":{"segment":0,"completed":false,"cancelled":true,"action":action}},{"sequence":2,"type":"speech_delivery_result","data":{"segment":0,"completed":true,"coverage_before":0,"coverage_after":2,"action":action}}]}
+	var reproduced: Dictionary=replay.verify(fixture)
+	assert(reproduced.ok and reproduced.complete and reproduced.replayed_fact_count==2 and reproduced.session_seed==123)
+	fixture.events[1].data.action.expected_fact_ids=["a","wrong"]
+	assert(not replay.verify(fixture).ok)
 	capture.free()
 	print("CLASSROOM_PERFORMANCE_CAPTURE PASS")
 	quit(0)

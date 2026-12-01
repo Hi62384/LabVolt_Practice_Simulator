@@ -191,7 +191,7 @@ static func export_session(id: String,scope: String="full") -> Dictionary:
 	var folder:="user://classroom_debug"
 	var error:=DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	if error!=OK:return {"ok":false,"error":error_string(error)}
-	if scope not in ["full","performance","stt","curriculum","marked"]:return {"ok":false,"error":"Unknown export scope."}
+	if scope not in ["full","performance","stt","curriculum","marked","replay"]:return {"ok":false,"error":"Unknown export scope."}
 	var original: Dictionary=sessions[id]
 	var session:=original.duplicate(false)
 	session.erase("event_sizes")
@@ -206,7 +206,7 @@ static func export_session(id: String,scope: String="full") -> Dictionary:
 		session.mark_window={"from_us":start,"to_us":end,"captured_through_us":Time.get_ticks_usec(),"note":"Retained events only; post-mark events may still be arriving."}
 		events=events.filter(func(e: Dictionary):return int(e.get("monotonic_us",0))>=start and int(e.get("monotonic_us",0))<=end)
 	elif scope!="full":
-		var names: Array=["Overview","Performance","Animation"] if scope=="performance" else (["Overview","Microphone / STT","Audio","AI"] if scope=="stt" else ["Overview","Curriculum","Segments","Whiteboard","Validation","Assessment"])
+		var names: Array=["Overview","Performance","Animation"] if scope=="performance" else (["Overview","Microphone / STT","Audio","AI"] if scope=="stt" else ["Overview","Curriculum","Segments","Whiteboard","Validation","Assessment","Runtime"])
 		var filtered: Dictionary={}
 		for section in names:
 			if sections.has(section):filtered[section]=sections[section]
@@ -215,9 +215,11 @@ static func export_session(id: String,scope: String="full") -> Dictionary:
 			var kind:=str(e.get("type",""))
 			if scope=="performance":return "spike" in kind or "gesture" in kind or "transition" in kind or "sample" in kind
 			if scope=="stt":return "speech" in kind or "voice" in kind or "transcri" in kind or "microphone" in kind
-			return "curriculum" in kind or "lecture" in kind or "board" in kind or "segment" in kind or "transition" in kind)
+			return "curriculum" in kind or "lecture" in kind or "board" in kind or "segment" in kind or "transition" in kind or "speech_delivery" in kind or "speech_queued" in kind or "activity_selected" in kind or "replay_teaching" in kind or "student_dialogue" in kind)
 	session.snapshot=sections
 	session.events=events
+	if scope in ["full","replay","curriculum"]:
+		session.reproduction=preload("res://scripts/campus/academics/classroom_report_replay.gd").verify(session)
 	var name:=id.sha256_text().left(16)+"_"+str(int(Time.get_unix_time_from_system()))+"_"+str(Time.get_ticks_usec())+"_"+scope
 	var path:=folder+"/"+name
 	var file:=FileAccess.open(path+".json",FileAccess.WRITE)
