@@ -722,9 +722,10 @@ func transcribe_wav(wav: PackedByteArray,draft: Dictionary={}) -> Dictionary:
 		var parsed: Variant=JSON.parse_string((raw.body as PackedByteArray).get_string_from_utf8())
 		if not parsed is Dictionary:result={"ok":false,"error":"Speech recognition returned an unreadable transcript.","retryable":false}
 		else:
-			var words:=str(parsed.get("text","")).strip_edges()
-			if words.length()>8000:result={"ok":false,"error":"The recognized utterance exceeds the conversation limit; no partial question was sent.","retryable":false}
-			else:result={"ok":true,"text":words,"_api_metadata":parsed} if not words.is_empty() else {"ok":false,"error":"No speech was recognized.","retryable":false}
+			var raw_words:=str(parsed.get("text",""))
+			var words:=raw_words.strip_edges()
+			if raw_words.length()>8000:result={"ok":false,"error":"The recognized utterance exceeds the conversation limit; no partial question was sent.","retryable":false}
+			else:result={"ok":true,"text":words,"raw_text":raw_words,"_api_metadata":parsed} if not words.is_empty() else {"ok":false,"error":"No speech was recognized.","retryable":false}
 	if raw.ok:
 		result.status=int(raw.code)
 		result.retryable=int(raw.code)==429
