@@ -757,7 +757,11 @@ func _process(delta: float) -> void:
  _record_classroom_cost("faculty_total",process_started)
 
 func _record_classroom_cost(label: String,started_us: int) -> void:
- if is_instance_valid(game.lecture_classes) and game.lecture_classes.has_method("record_classroom_cost"):game.lecture_classes.record_classroom_cost(label,started_us)
+ # Diagnostics must remain optional during isolated curriculum generation
+ # and when the classroom authority is absent or has been detached.
+ if not is_instance_valid(game):return
+ var classes:=game.get("lecture_classes") as Node
+ if is_instance_valid(classes) and classes.has_method("record_classroom_cost"):classes.record_classroom_cost(label,started_us)
 
 func _sync_board_stroke_poses() -> void:
  # Board snapshots can arrive after the original spoken gesture, including
@@ -2836,6 +2840,13 @@ func _manual_dialogue_reply(room: String,actor: String,message: String,nonce: St
  else:_reset_manual_reveal();conversation_text.text=SpeechMath.display(message)
  if conversation.visible:conversation_scroll.set_deferred("scroll_vertical",0)
 
+func _diagnostic_stt_model() -> String:
+ if not is_instance_valid(game):return "unknown"
+ var provider:=game.get("host_openai") as Node
+ if not is_instance_valid(provider):return "unknown"
+ var configured: Variant=provider.get("stt_model")
+ return str(configured) if configured is String and not configured.is_empty() else "unknown"
+
 func _transcribe_context(peer: int,wav: PackedByteArray,context: Dictionary,guard: Callable,room: String="",class_id: String="") -> Dictionary:
  if not guard.is_valid() or not bool(guard.call()):return {"ok":false,"cancelled":true}
  _report_voice_stage(peer,context,"recording_submitted")
@@ -2880,7 +2891,7 @@ func _transcribe_question(peer: int,room: String,id: String,class_id: String,wav
   if _release_question(peer,epoch,owner):resume_voice_channel(room,room)
   return
  var adapter_text:=str(result.get("text",""))
- _debug_event(room,"stt_transcription",{"local_speaker":peer==multiplayer.get_unique_id(),"model":game.host_openai.stt_model,"audio_bytes":wav.size(),"pcm_samples":maxi(0,(wav.size()-44)>>1),"recorded_seconds":float(maxi(0,wav.size()-44))/32000.0,"latency_ms":timing.transcription_ms,"ok":bool(result.get("ok",false)),"raw_provider_text":str(result.get("raw_text","[not provided by adapter]")) if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","adapter_text":adapter_text if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","error":str(result.get("error","")).left(1000),"note":"HTTP transcription includes provider text before trimming; streaming may supply only final adapter text. No audio retained."})
+ _debug_event(room,"stt_transcription",{"local_speaker":peer==multiplayer.get_unique_id(),"model":_diagnostic_stt_model(),"audio_bytes":wav.size(),"pcm_samples":maxi(0,(wav.size()-44)>>1),"recorded_seconds":float(maxi(0,wav.size()-44))/32000.0,"latency_ms":timing.transcription_ms,"ok":bool(result.get("ok",false)),"raw_provider_text":str(result.get("raw_text","[not provided by adapter]")) if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","adapter_text":adapter_text if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","error":str(result.get("error","")).left(1000),"note":"HTTP transcription includes provider text before trimming; streaming may supply only final adapter text. No audio retained."})
  if not result.get("ok",false):
   var released:=_release_question(peer,epoch,owner)
   _report_voice_stage(peer,voice_context,"transcription_failed",str(result.get("error","Speech was not recognized.")))
@@ -3152,7 +3163,7 @@ func _answer_classmate_inner(entry: Dictionary) -> void:
   timing.transcription_finished_ms=Time.get_ticks_msec()
   timing.transcription_ms=int(timing.transcription_finished_ms)-int(timing.transcription_started_ms)
   if not _question_owned(peer,epoch,owner) or not _voice_context_valid(peer,voice_context):return
-  _debug_event(room,"stt_classmate_transcription",{"local_speaker":peer==multiplayer.get_unique_id(),"model":game.host_openai.stt_model,"latency_ms":timing.transcription_ms,"ok":bool(transcript.get("ok",false)),"raw_provider_text":str(transcript.get("raw_text","[not provided by adapter]")) if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","adapter_text":str(transcript.get("text","")) if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","error":str(transcript.get("error","")).left(1000)})
+  _debug_event(room,"stt_classmate_transcription",{"local_speaker":peer==multiplayer.get_unique_id(),"model":_diagnostic_stt_model(),"latency_ms":timing.transcription_ms,"ok":bool(transcript.get("ok",false)),"raw_provider_text":str(transcript.get("raw_text","[not provided by adapter]")) if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","adapter_text":str(transcript.get("text","")) if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","error":str(transcript.get("error","")).left(1000)})
   if not transcript.get("ok",false):
    _report_voice_stage(peer,voice_context,"transcription_failed",str(transcript.get("error","Speech was not recognized.")))
    _notify_classmate(peer,room,class_id,actor,str(transcript.get("error","Speech was not recognized.")),false,"steady",false,"",{},"",{},voice_context)

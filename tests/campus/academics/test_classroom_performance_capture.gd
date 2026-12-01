@@ -62,6 +62,10 @@ func _initialize() -> void:
 	assert(is_equal_approx(students.advance_visual_phase(pose_clock,"wave",1.,.5,.016),.5))
 	assert(is_equal_approx(students.advance_visual_phase(pose_clock,"wave",1.,.4,.016),.516))
 	assert(is_equal_approx(students.advance_visual_phase(pose_clock,"wave",2.,.01,.016),.01))
+	# The production revisions are Unix timestamps. Relative epsilon tests
+	# would mistake distinct gestures hours apart for the same revision.
+	assert(is_equal_approx(students.advance_visual_phase(pose_clock,"wave",1700000000.,.6,.016),.6))
+	assert(is_equal_approx(students.advance_visual_phase(pose_clock,"wave",1700000001.,.02,.016),.02))
 	capture.free()
 	print("CLASSROOM_PERFORMANCE_CAPTURE PASS")
 	quit(0)

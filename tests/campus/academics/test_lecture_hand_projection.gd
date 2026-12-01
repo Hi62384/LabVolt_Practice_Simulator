@@ -10,7 +10,7 @@ class Session extends Node:
 class School extends Node:
 	var identities:={1:"alice",2:"bob",3:"outsider"}
 class Students extends Node3D:
-	func snapshot(_activity: Dictionary,_now: float) -> Dictionary:return {}
+	func snapshot(_activity: Dictionary,_now: float) -> Array:return []
 class Registry extends RefCounted:
 	var room:=ROOM
 	func locate(_point: Vector3) -> String:return room

@@ -1057,7 +1057,7 @@ func render(room: String,public: Dictionary,delta: float) -> void:
 ## position, or gesture start. A late snapshot cannot rewind the same pose.
 static func advance_visual_phase(clock: Dictionary,pose: String,revision: float,reported: float,delta: float) -> float:
 	var phase:=maxf(0.,reported)
-	if clock.get("pose","") == pose and is_equal_approx(float(clock.get("revision",-1.)),revision):
+	if clock.get("pose","") == pose and float(clock.get("revision",-1.))==revision:
 		phase=maxf(phase,float(clock.get("phase",0.))+maxf(0.,delta))
 	clock.pose=pose;clock.revision=revision;clock.phase=phase
 	return phase
