@@ -7,13 +7,13 @@
         {
           "slug": "charge",
           "title": "Charge",
-          "text": "Electric charge is a property carried by particles. We count an amount of charge in coulombs, written C; charge can move through a conductor without being used up.",
+          "text": "Electric charge is a property of particles: electrons carry negative charge and protons positive charge. In a metal, some electrons can move through the material. Charge is measured in coulombs (C). The circuit moves charge rather than using it up.",
           "requires": []
         },
         {
           "slug": "current-and-charge-flow",
           "title": "Current and charge flow",
-          "text": "Current measures how much charge crosses one point in a given time. A closed conducting path lets charge circulate; a source transfers energy to that charge.",
+          "text": "Imagine drawing a line across a wire and counting how much charge crosses it each second. That rate is current, not the speed of an individual electron. A closed conducting path allows charge to circulate, and a source supplies energy.",
           "requires": [
             "charge"
           ]
@@ -30,7 +30,7 @@
         {
           "slug": "voltage-and-energy",
           "title": "Voltage and energy",
-          "text": "Voltage compares the electrical energy per unit charge between two points. A 1 V difference means 1 J of energy per coulomb; the reference order determines the sign.",
+          "text": "Current tells us how much charge moves each second; voltage tells us how much electrical energy is transferred per unit charge between two points. A 1 V difference means 1 J per coulomb. Reversing the order of the two reference points reverses the voltage sign.",
           "requires": [
             "charge"
           ]
@@ -57,7 +57,7 @@
         {
           "slug": "alternating-current",
           "title": "Alternating current",
-          "text": "In AC a voltage can reverse polarity and a current can reverse direction over time. An instantaneous reading describes one moment; it is different from a whole-cycle summary.",
+          "text": "In AC, voltage can reverse polarity and current can reverse direction. On a graph of current against time, the positive and negative portions indicate opposite current directions. One instantaneous reading describes only that moment, not the whole cycle.",
           "requires": [
             "current-and-charge-flow",
             "voltage-and-energy"
@@ -66,7 +66,7 @@
         {
           "slug": "rms-meaning",
           "title": "RMS meaning",
-          "text": "Root mean square, or RMS, measures equivalent heating in a fixed resistor. Square the instantaneous values, average over a cycle, then take the square root; this avoids positive and negative values cancelling. A signed AC average can be zero while heating is not.",
+          "text": "An alternating current can average to zero even though it heats a resistor. Both current directions produce heat. RMS (root mean square) is the DC-equivalent heating value for the same fixed resistance: square the instantaneous values, average over one cycle, then take the square root. Squaring prevents opposite signs from cancelling.",
           "requires": [
             "resistance",
             "alternating-current"

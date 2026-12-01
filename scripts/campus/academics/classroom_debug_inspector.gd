@@ -156,7 +156,7 @@ func _matches_event(event: Dictionary) -> bool:
 	var name:=str(event.type).to_lower()
 	if category==1:return "ai" in name or "curriculum" in name
 	if category==2:return "board" in name or "visual" in name
-	if category==3:return "speech" in name or "dialogue" in name
+	if category==3:return "speech" in name or "dialogue" in name or name.begins_with("utterance_")
 	if category==4:return "transition" in name or "interrupt" in name
 	if category==5:
 		var text:=JSON.stringify(event).to_lower()

@@ -92,7 +92,7 @@ static func safe(value: Variant,depth: int=0,compact: bool=false) -> Variant:
 		for key in value:
 			if count>=512:break
 			var name:=str(key)
-			if _secret_field(name) or (compact and name in OMIT_GEOMETRY):continue
+			if (_secret_field(name) and not (name=="audio" and value[key] is bool)) or (compact and name in OMIT_GEOMETRY):continue
 			var safe_name:=_redact(name)
 			# Account/identity hashes used as map keys are not useful to diagnostics.
 			if safe_name.length()>=32 and safe_name.length()<=128:

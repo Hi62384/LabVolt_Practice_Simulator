@@ -3043,7 +3043,7 @@ func _send_classmate_question(room: String,class_id: String,student: String,cont
 func _ask_classmate(room: String,class_id: String,student: String,content: Variant) -> void:
  if multiplayer.is_server():_classmate_question(multiplayer.get_remote_sender_id(),room,class_id,student,content)
 
-func _classmate_question(peer: int,room: String,class_id: String,student: String,content: Variant,voice_context: Dictionary={}) -> void:
+func _classmate_question(peer: int,room: String,class_id: String,student: String,content: Variant,voice_context: Dictionary={},text_chat_range: float=0.) -> void:
  var received_ms:=Time.get_ticks_msec()
  if content is String:
   if content.strip_edges().is_empty() or content.length()>8000:return
@@ -3051,7 +3051,7 @@ func _classmate_question(peer: int,room: String,class_id: String,student: String
   if content.size()<4844 or content.size()>5760044:return
  else:return
  if not _voice_context_valid(peer,voice_context):return
- if game.lecture_classes.classroom_students.nearby_member(peer,room,class_id,student,7.0 if _natural_voice_context(voice_context) else 3.8).is_empty():return
+ if game.lecture_classes.classroom_students.nearby_member(peer,room,class_id,student,maxf(7.0 if _natural_voice_context(voice_context) else 3.8,clampf(text_chat_range,0.,7.))).is_empty():return
  if questions.size()>=32 or questions.filter(func(entry):return entry.peer==peer).size()>=4:
   _report_voice_stage(peer,voice_context,"response_failed","The conversation queue is full.")
   _notify_classmate(peer,room,class_id,student,"The conversation queue is full.",false,"steady",false,"",{},"",{},voice_context)
@@ -3581,7 +3581,7 @@ func _hand_hold_active(room: String) -> bool:
   if invitation.get("room","")!=room or not invitation.has("phase"):continue
   var valid: bool=activity.get("phase","")=="lesson" and invitation.get("class_id","")==activity.get("id","") and invitation.get("identity","")==str(game.school.identities.get(peer,"")) and game.lecture_classes._inside(int(peer),room)
   if valid and invitation.phase=="answering":
-   if ai_busy.has(peer) or questions.any(func(entry):return int(entry.peer)==int(peer)) or (is_instance_valid(speech_player) and (speech_player.active.has(room) or speech_player.presentations.has(room) or speech_player.awaiting.has(room))):
+   if ai_busy.has(peer) or questions.any(func(entry):return int(entry.peer)==int(peer)) or (is_instance_valid(speech_player) and (speech_player.active.has(room) or speech_player.presentations.has(room))):
     if now<int(invitation.until):return true
    else:
     invitation.phase="followup";invitation.waiting=true;invitation.until=now+12000
@@ -5017,7 +5017,7 @@ func accept_text_chat(peer: int,message: String) -> void:
  var target: Dictionary=matches[0]
  chat_targets[peer]={"actor":str(target.id),"until":Time.get_ticks_msec()+30000}
  attend_voice_target(peer,target)
- if not str(target.get("student","")).is_empty():_classmate_question(peer,str(target.room),str(target.class_id),str(target.student),content)
+ if not str(target.get("student","")).is_empty():_classmate_question(peer,str(target.room),str(target.class_id),str(target.student),content,{},7.)
  elif str(target.get("id",""))=="ms_lunch":_answer_ambient_turn(peer,target,content,{})
  else:_queue_question(peer,str(target.room),content,str(target.id),str(target.class_id))
 
