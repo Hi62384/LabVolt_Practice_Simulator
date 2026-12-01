@@ -1007,7 +1007,7 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	var previous: Dictionary=session.snapshot.get("Overview",{})
 	# Keep transition history and live progress even with the inspector closed.
 	# Full reports are taken on lifecycle changes, explicit capture, or for the selected open session.
-	var changed:=previous.is_empty() or previous.get("phase")!=phase or previous.get("segment")!=segment or previous.get("curriculum_provenance")!=overview.curriculum_provenance
+	var changed: bool=previous.is_empty() or previous.get("phase")!=phase or previous.get("segment")!=segment or previous.get("curriculum_provenance")!=overview.curriculum_provenance
 	if bool(session.get("detailed_recording",false)):
 		DebugLog.record(id,"diagnostic_sample",{"overview":overview,"cost_ms":performance_capture.latest_costs if is_instance_valid(performance_capture) else {}})
 	if not full and not changed and (not debug_open() or debug_inspector.selected_id!=id):
