@@ -46,6 +46,8 @@ var local_name := "Student"
 var last_actions := {}
 var last_pose := {}
 var last_chat := {}
+var chat_typing_until: Dictionary={}
+var chat_room_guard: Callable
 var port := PORT
 var internet_port := 0
 var internet_worker: Thread
@@ -244,7 +246,7 @@ func leave(authority_lost := false) -> void:
 		state.release(-1)
 	last_actions.clear()
 	last_pose.clear()
-	last_chat.clear()
+	last_chat.clear();chat_typing_until.clear()
 	roster_changed.emit()
 	changed.emit(world_snapshot())
 	restarted.emit()
@@ -273,7 +275,7 @@ func _left(id: int) -> void:
 		return
 	if online and was_host and multiplayer.multiplayer_peer.get_connection_status()==MultiplayerPeer.CONNECTION_DISCONNECTED:return
 	roster.erase(id)
-	last_chat.erase(id)
+	last_chat.erase(id);chat_typing_until.erase(id)
 	poses.erase(id);shop_returns.erase(id)
 	appearances.erase(id)
 	appearance_incoming.erase(id)
@@ -524,11 +526,27 @@ func accept_chat(id: int,value: String) -> void:
 		elif online and peer_connected_now(int(peer)):_player_chat.rpc_id(int(peer),id,sender,message)
 	chat_accepted.emit(id,message)
 
+func set_chat_typing(value: bool) -> void:
+	if multiplayer.is_server():_accept_chat_typing(multiplayer.get_unique_id(),value)
+	elif online and multiplayer.multiplayer_peer.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED:_chat_typing.rpc_id(1,value)
+
+@rpc("any_peer","call_remote","reliable")
+func _chat_typing(value: bool) -> void:
+	if multiplayer.is_server():_accept_chat_typing(multiplayer.get_remote_sender_id(),value)
+
+func _accept_chat_typing(peer: int,value: bool) -> void:
+	if not roster.has(peer):return
+	if value:chat_typing_until[peer]=Time.get_ticks_msec()+8000
+	else:chat_typing_until.erase(peer)
+
+func chat_typing_active(peer: int) -> bool:
+	return int(chat_typing_until.get(peer,0))>Time.get_ticks_msec()
+
 func chat_in_range(sender: int,recipient: int) -> bool:
 	if sender==recipient:return true
 	var origin: Vector3=poses.get(sender,{}).get("position",Vector3.INF)
 	var target: Vector3=poses.get(recipient,{}).get("position",Vector3.INF)
-	return origin.is_finite() and target.is_finite() and origin.distance_squared_to(target)<=CHAT_RADIUS*CHAT_RADIUS
+	return origin.is_finite() and target.is_finite() and origin.distance_squared_to(target)<=CHAT_RADIUS*CHAT_RADIUS and (not chat_room_guard.is_valid() or bool(chat_room_guard.call(origin,target)))
 
 @rpc("authority","call_remote","reliable")
 func _player_chat(peer: int,_sender: String,message: String) -> void:

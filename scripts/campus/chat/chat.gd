@@ -15,6 +15,7 @@ var dead := {}
 var bubbles := {}
 var hovering := false
 var typing := false
+var typing_ping_at:=0
 
 func build(owner_game: Node) -> void:
  game=owner_game
@@ -29,8 +30,14 @@ func build(owner_game: Node) -> void:
  entry.add_theme_stylebox_override("normal",style);entry.add_theme_stylebox_override("focus",style.duplicate());panel.add_child(entry)
  entry.text_submitted.connect(_submit)
  entry.focus_entered.connect(_focus)
+ entry.text_changed.connect(func(_value: String):
+  var now:=Time.get_ticks_msec()
+  if typing and now>=typing_ping_at:typing_ping_at=now+750;game.session.set_chat_typing(true))
  game.session.chat_received.connect(_received)
  game.session.chat_accepted.connect(_accepted)
+ game.session.chat_room_guard=func(a: Vector3,b: Vector3):
+  if not is_instance_valid(game.campus) or game.campus.registry==null:return true
+  return game.campus.registry.locate(a)==game.campus.registry.locate(b)
  game.session.roster_changed.connect(_roster)
  game.session.restarted.connect(_reset_session)
  _roster()
@@ -56,9 +63,9 @@ func route_event(event: InputEvent) -> bool:
 
 func _focus() -> void:
  if typing:return
- typing=true;game.player.chat_typing=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE;_wake()
+ typing=true;game.player.chat_typing=true;game.session.set_chat_typing(true);Input.mouse_mode=Input.MOUSE_MODE_VISIBLE;_wake()
 func _unfocus() -> void:
- typing=false;game.player.chat_typing=false;entry.release_focus();last_message=clock
+ typing=false;game.player.chat_typing=false;game.session.set_chat_typing(false);entry.release_focus();last_message=clock
  if game.front.in_game and not game.front.screen.visible:Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 func _submit(value: String) -> void:
  var text:=value.strip_edges().replace("\n"," ").left(MAX_LENGTH)

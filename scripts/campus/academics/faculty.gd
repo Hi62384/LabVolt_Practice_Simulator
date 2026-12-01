@@ -102,6 +102,9 @@ var manual_reveal_request:=""
 var manual_reveal_final:=false
 var manual_reveal_budget:=0.0
 var voice_invitations: Dictionary={}
+var chat_targets: Dictionary={}
+var diagnostic_utterances: Dictionary={}
+var campus_timeline_id:=""
 var voice_room_contexts: Dictionary={}
 var voice_channel_rooms: Dictionary={}
 var questions: Array[Dictionary]=[]
@@ -166,6 +169,7 @@ func build(owner: Node) -> void:
  speech_player.process_mode=Node.PROCESS_MODE_ALWAYS
  speech_player.playback_started.connect(_character_audio_started)
  speech_player.utterance_finished.connect(_character_audio_finished)
+ speech_player.utterance_lifecycle.connect(_record_speech_lifecycle)
  speech_synth=SpeechSynth.new();speech_synth.name="TeacherSpeechSynth";add_child(speech_synth)
  speech_synth.process_mode=Node.PROCESS_MODE_ALWAYS
  speech_synth.completed.connect(_speech_completed)
@@ -271,6 +275,7 @@ func _clear_speech() -> void:
  manual_stream_sent.clear()
  manual_conversations.clear();manual_requests.clear();sent_manual_turns.clear();manual_retired_nonces.clear();manual_speech.clear();manual_local_speech.clear();natural_speech.clear()
  voice_reply_contexts.clear();local_voice_replies.clear();manual_voice_stage.clear()
+ chat_targets.clear()
  ai_stage.clear()
  character_epoch+=1
  _save_memory()
@@ -281,6 +286,8 @@ func _clear_speech() -> void:
  lab_routes.clear();lab_entries.clear();lab_handoffs.clear()
  ai_busy.clear();question_channels.clear();question_owners.clear();voice_invitations.clear();voice_room_contexts.clear();voice_channel_rooms.clear();questions.clear();ai_stage.clear()
  if is_instance_valid(speech_player):speech_player.clear_session()
+ diagnostic_utterances.clear()
+ if not campus_timeline_id.is_empty():ClassDebugLog.finish_conversation_session(campus_timeline_id);campus_timeline_id=""
  if is_instance_valid(speech_synth):speech_synth.clear_session()
  speech_serial.clear()
  speech_turn_timings.clear()
@@ -2401,28 +2408,43 @@ func _receive_character_inspection(packet: Dictionary) -> void:
 
 func invite_question(room: String,id: String,peer: int,class_id: String) -> void:
  if not multiplayer.is_server() or not game.lecture_classes._inside(peer,room):return
- var target: Vector3=game.lecture_classes._position(peer)
- _publish_attention(room,id,target)
  var activity:=_ai_activity(room)
  var identity:=str(game.school.identities.get(peer,""))
  if str(activity.get("id",""))!=class_id or str(activity.get("teacher",""))!=id or identity.is_empty():return
- var invitation:={"room":room,"class_id":class_id,"identity":identity,"until":Time.get_ticks_msec()+45000,"waiting":true}
+ var now:=Time.get_ticks_msec()
+ var invitation:={"room":room,"class_id":class_id,"identity":identity,"until":now+90000,"hard_until":now+180000,"waiting":true,"phase":"acknowledging"}
  voice_invitations[peer]=invitation
+ _set_hand_hold(room,true)
+ _publish_attention(room,id,game.lecture_classes._position(peer))
  _debug_event(room,"hand_invitation_started",{"peer":peer,"class_id":class_id})
- # Keep the lecture paused for the invited student, not just the short greeting.
- # The generation itself is bounded; the response window starts after it queues.
- await _announce_character(room,id,activity,identity,"You have noticed this student raising their hand. Invite their question in your own manner.","",3,{"official_communication":true,"_valid":func():return is_same(voice_invitations.get(peer,{}),invitation) and int(invitation.until)>Time.get_ticks_msec()})
- if not is_same(voice_invitations.get(peer,{}),invitation) or int(invitation.until)<=Time.get_ticks_msec() or not invitation.waiting:return
+ var guard:=func():return is_same(voice_invitations.get(peer,{}),invitation) and int(invitation.until)>Time.get_ticks_msec() and str(_ai_activity(room).get("id",""))==class_id
+ var fallback:="Yeah, what's up?" if id=="mr_bro" else "Go ahead. What's your question?"
+ var serial: int=await _announce_character(room,id,activity,identity,"You have noticed this student raising their hand. Invite their question in your own manner.",fallback,3,{"official_communication":true,"_valid":guard})
+ while guard.call() and invitation.phase=="acknowledging" and serial>0 and is_instance_valid(speech_player) and speech_player.has_utterance(room,serial):
+  await get_tree().create_timer(.1).timeout
+ if not guard.call() or invitation.phase!="acknowledging":return
+ invitation.phase="waiting"
  invitation.until=Time.get_ticks_msec()+30000
+ _debug_event(room,"hand_invitation_waiting",{"peer":peer,"class_id":class_id,"timeout_ms":30000})
  if peer==multiplayer.get_unique_id():_question_invited(room,class_id)
  elif game.session.online and game.session.peer_connected_now(peer):_question_invited.rpc_id(peer,room,class_id)
+
+func _set_hand_hold(room: String,held: bool) -> void:
+ if is_instance_valid(speech_player):speech_player.set_interruption_hold(room,held)
+ if game.session.online and multiplayer.is_server():
+  for peer in _voice_recipients(room):_voice_hand_hold.rpc_id(peer,room,held)
+
+@rpc("authority","call_remote","reliable")
+func _voice_hand_hold(room: String,held: bool) -> void:
+ if is_instance_valid(speech_player):speech_player.set_interruption_hold(room,held)
 
 @rpc("authority","call_remote","reliable")
 func _question_invited(room: String,class_id: String) -> void:
  if str(_ai_activity(room).get("id",""))!=class_id:return
  if not multiplayer.is_server():voice_invitations[multiplayer.get_unique_id()]={"room":room,"class_id":class_id,"until":Time.get_ticks_msec()+30000}
  # Normal chat is also available during this invitation; do not force a modal.
- _start_voice_conversation(room,true)
+ if not _start_voice_conversation(room,true) and is_instance_valid(voice_hint):
+  voice_hint.text="Your turn: use the microphone or local chat. Press J to cancel.";voice_hint.show()
 
 func _start_voice_conversation(room: String,invited: bool,student := "",class_id := "") -> bool:
  if not is_instance_valid(natural_voice) or recording or not game.client_preferences.values.teacher_automatic_conversation:return false
@@ -3095,27 +3117,30 @@ func _character_context_current(epoch: int,activity: Dictionary) -> bool:
    return not game.lecture_classes.lecture_paused(room) and int(current_activity.get("_lecture_generation",0))==int(activity.get("_lecture_generation",0)) and current_activity.get("phase","")==activity.get("phase","") and str(current_activity.get("teacher",""))==str(activity.get("teacher",""))
  return false
 
-func _announce_character(room: String,id: String,activity: Dictionary,identity: String,intention: String,_fallback: String,priority: int=2,extensions: Dictionary={}) -> void:
- if game.lecture_classes.lecture_paused(room):return
- if not bool(extensions.get("official_communication",false)) and _voice_recipients(room).is_empty() and not game.lecture_classes._inside(multiplayer.get_unique_id(),room):return
+func _announce_character(room: String,id: String,activity: Dictionary,identity: String,intention: String,fallback: String,priority: int=2,extensions: Dictionary={}) -> int:
+ if game.lecture_classes.lecture_paused(room):return 0
+ if not bool(extensions.get("official_communication",false)) and _voice_recipients(room).is_empty() and not game.lecture_classes._inside(multiplayer.get_unique_id(),room):return 0
  var extra:=extensions.duplicate(true)
  extra.initiate=true;extra.intention=intention;extra.defer_record=true
  var result:=await generate_character_exchange(Characters.teacher(id),identity,activity,"",extra)
- if result.is_empty() or result.get("cancelled",false):return
+ if result.is_empty() or result.get("cancelled",false):return 0
  var point:=_teacher_position(room)
  if not point.is_finite():
   character_interaction.record(result,false)
-  return
+  return 0
  var pose:=str(extra.get("_presentation_pose",result.turn.get("pose","")))
  if pose.is_empty():pose=str(result.turn.get("pose",""))
  if pose in CharacterMotion.POSES and is_instance_valid(_model_for_room(room,id)):_character_gesture(room,_model_for_room(room,id),str(result.emotion),false,pose,extra.get("_presentation_point",Vector3.INF))
- if str(result.get("line","")).is_empty():
+ var line:=str(result.get("line",""))
+ if line.is_empty():
   character_interaction.record(result,bool(result.get("silent",false)))
-  return
+  if fallback.is_empty():return 0
+  line=fallback
  var serial:=_next_speech(room)
- _show_reaction(room,id,str(result.line),point,serial,priority,false,str(result.emotion))
- _broadcast_reaction(room,id,str(result.line),point,serial,priority)
- character_interaction.record(result,true)
+ _show_reaction(room,id,line,point,serial,priority,false,str(result.get("emotion","steady")))
+ _broadcast_reaction(room,id,line,point,serial,priority)
+ if not str(result.get("line","")).is_empty():character_interaction.record(result,true)
+ return serial
 
 func character_debug_snapshot() -> Dictionary:
  # No global conversation dump. This checks host authority at data access and
@@ -3275,7 +3300,7 @@ func _answer_classmate_inner(entry: Dictionary) -> void:
  observations.character_posture="seated" if member.get("seated",false) else "standing"
  observations.current_activity=str(member.get("action","working"))
  var stage: Dictionary=game.lecture_classes._stage(activity) if activity.phase=="lesson" else {}
- var extra:={"observations":observations,"available_actions":CharacterInteraction.ACTIONS}
+ var extra:={"observations":observations,"available_actions":CharacterInteraction.ACTIONS,"diagnostic_local":peer==multiplayer.get_unique_id()}
  extra._timing=timing
  if voice_context.get("mode")=="manual":extra._text_progress=func(spoken: String):_context_stream_status(peer,room,actor,spoken,voice_context)
  var captured_activity:=_character_activity_stamp(activity)
@@ -3305,6 +3330,9 @@ func _answer_classmate_inner(entry: Dictionary) -> void:
  var valid: bool=not result.get("cancelled",false) and bool(extra._valid.call())
  if valid:_mark_character_response_ready(result,timing)
  character_interaction.record(result,valid)
+ if peer==multiplayer.get_unique_id():
+  var event:={"room":room,"speaker":actor,"question":question,"reply":str(result.get("line","")) if valid else "","source":result.get("source",""),"event_id":result.get("event_id",""),"valid":valid}
+  _debug_event(room,"student_dialogue",event);_record_campus_conversation("student_dialogue",event)
  if not valid:return
  if result.silent:
   _report_voice_stage(peer,voice_context,"intentional_silence")
@@ -3491,7 +3519,8 @@ func _queue_question(peer: int,room: String,content: Variant,expected_teacher: S
   _context_question_status(peer,room,teacher,"This question has already been accepted.",voice_context)
   return
  var invitation: Dictionary=voice_invitations.get(peer,{})
- if invitation.get("room","")==room and invitation.get("class_id","")==activity.get("id",""):invitation.waiting=false
+ if invitation.get("room","")==room and invitation.get("class_id","")==activity.get("id",""):
+  invitation.waiting=false;invitation.phase="answering";invitation.until=Time.get_ticks_msec()+120000
  questions.append({"peer":peer,"room":room,"teacher":teacher,"class":str(activity.get("id","")),"content":content,"voice_context":voice_context,"stamp":voice_context_stamp(peer,room),"_timing":{"host_received_ms":received_ms,"input_kind":"microphone" if content is PackedByteArray else "typed"}})
  if game.host_openai.busy or not ai_busy.is_empty() or questions.size()>1:
   _context_question_status(peer,room,teacher,"Question queued. Position %d."%questions.size(),voice_context)
@@ -3540,20 +3569,39 @@ func cancel_hand_invitation(peer: int,room: String,class_id: String) -> void:
  var invitation: Dictionary=voice_invitations.get(peer,{})
  if invitation.get("room","")!=room or invitation.get("class_id","")!=class_id:return
  voice_invitations.erase(peer)
+ _set_hand_hold(room,false)
  _debug_event(room,"hand_invitation_cancelled",{"peer":peer,"class_id":class_id})
 
-func lesson_question_active(room: String) -> bool:
+func _hand_hold_active(room: String) -> bool:
+ if not multiplayer.is_server():return false
  var activity:=_ai_activity(room)
- if bool(activity.get("npc_voice_question",false)):return true
- if multiplayer.is_server():
-  for peer in voice_invitations.keys():
-   var invitation: Dictionary=voice_invitations[peer]
-   if invitation.get("room","")!=room or not invitation.get("waiting",false):continue
-   if int(invitation.get("until",0))<=Time.get_ticks_msec() or activity.get("phase","")!="lesson" or invitation.get("class_id","")!=activity.get("id","") or invitation.get("identity","")!=str(game.school.identities.get(peer,"")) or not game.lecture_classes._inside(int(peer),room):
-    voice_invitations.erase(peer)
-    _debug_event(room,"hand_invitation_expired",{"peer":peer})
-    continue
-   return true
+ var now:=Time.get_ticks_msec()
+ for peer in voice_invitations.keys():
+  var invitation: Dictionary=voice_invitations[peer]
+  if invitation.get("room","")!=room or not invitation.has("phase"):continue
+  var valid: bool=activity.get("phase","")=="lesson" and invitation.get("class_id","")==activity.get("id","") and invitation.get("identity","")==str(game.school.identities.get(peer,"")) and game.lecture_classes._inside(int(peer),room)
+  if valid and invitation.phase=="answering":
+   if ai_busy.has(peer) or questions.any(func(entry):return int(entry.peer)==int(peer)) or (is_instance_valid(speech_player) and (speech_player.active.has(room) or speech_player.presentations.has(room) or speech_player.awaiting.has(room))):
+    if now<int(invitation.until):return true
+   else:
+    invitation.phase="followup";invitation.waiting=true;invitation.until=now+12000
+    invitation.hard_until=now+180000
+    _debug_event(room,"hand_invitation_followup",{"peer":peer})
+  if valid and invitation.phase in ["waiting","followup"]:
+   var recording_now: bool=is_instance_valid(natural_voice) and natural_voice.addressed_speech_active(int(peer))
+   var typing_now: bool=game.session.has_method("chat_typing_active") and game.session.chat_typing_active(int(peer))
+   if recording_now or typing_now:invitation.until=mini(int(invitation.hard_until),maxi(int(invitation.until),now+8000))
+  if not valid or now>=int(invitation.until):
+   voice_invitations.erase(peer)
+   _set_hand_hold(room,false)
+   _debug_event(room,"hand_invitation_expired",{"peer":peer})
+   continue
+  return true
+ return false
+
+func lesson_question_active(room: String) -> bool:
+ if bool(_ai_activity(room).get("npc_voice_question",false)):return true
+ if _hand_hold_active(room):return true
  if is_instance_valid(speech_player) and speech_player.has_suspended(room):return true
  return room in ai_busy.values() or questions.any(func(entry: Dictionary):return entry.get("room")==room and not entry.has("student"))
 
@@ -3602,7 +3650,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  var can_show: bool=not lesson_state.is_empty() and activity.get("phase","")=="lesson"
  var visual:=Visuals.description(lesson_state) if can_show else {}
  var wants_visual:=can_show and Visuals.requested(question,not visual.is_empty())
- var extra:={"observations":observations,"teaching_step":stage,"station_readings":lab_evidence,"current_display":visual,"wants_visual":wants_visual,"available_actions":CharacterInteraction.ACTIONS}
+ var extra:={"observations":observations,"teaching_step":stage,"station_readings":lab_evidence,"current_display":visual,"wants_visual":wants_visual,"available_actions":CharacterInteraction.ACTIONS,"diagnostic_local":peer==multiplayer.get_unique_id()}
  var check_prompt:=_current_lecture_check(room,stage)
  if not check_prompt.is_empty():
   extra.intention="The following was your most recent classroom question. If the student is answering it, give direct feedback using the current teaching material. If they are asking something else, answer their actual question. Your previous prompt: "+check_prompt
@@ -3686,6 +3734,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
   return
  var reply:=str(result.line)
  _debug_event(room,"student_dialogue",{"question":question if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","reply":reply if peer==multiplayer.get_unique_id() else "[remote player reply omitted]","speaker":id,"local_speaker":peer==multiplayer.get_unique_id(),"source":result.get("source",""),"event_id":result.get("event_id","")})
+ if peer==multiplayer.get_unique_id():_record_campus_conversation("student_dialogue",{"room":room,"speaker":id,"question":question,"reply":reply,"source":result.get("source",""),"event_id":result.get("event_id","")})
  if can_show and SegmentPlan.enabled(stage) and not reply.is_empty():
   _adapt_segment_after_question(lesson_state,stage,question)
  _report_voice_stage(peer,voice_context,"response_generated")
@@ -4302,6 +4351,36 @@ func _local_reply_stage(channel: String,serial: int,stage: String) -> void:
  if tracked.manual:_manual_hearing_status(str(tracked.token),str(tracked.request_id),stage,"")
  elif is_instance_valid(natural_voice):natural_voice._receive_stage(str(tracked.token),stage,"")
 
+func _record_speech_lifecycle(channel: String,serial: int,stage: String,details: Dictionary) -> void:
+ if not multiplayer.is_server() or not is_instance_valid(game):return
+ var key:=_voice_key(channel,serial)
+ if stage=="accepted":
+  if details.get("tracking_only",false):return
+  var room:=str(voice_channel_rooms.get(channel,channel))
+  if channel.begins_with("reaction:"):room=channel.trim_prefix("reaction:")
+  if channel.begins_with("npc:"):
+   var model:=_model_for_room(game.campus.registry.locate(game.player.global_position),str(details.get("actor","")))
+   room=game.campus.registry.locate(model.global_position) if is_instance_valid(model) else game.campus.registry.locate(game.player.global_position)
+  var activity:=_ai_activity(room)
+  var class_id:=str(activity.get("id",""))
+  var lesson:=_lecture_host_state(room)
+  diagnostic_utterances[key]={"room":room,"class_id":class_id,"course":activity.get("course",""),"week":activity.get("week",0),"segment":int(lesson.get("lecture_segment",-1)),"minisegment":lesson.get("lecture_current_minisegment",""),"speaker":details.get("speaker",""),"actor":details.get("actor",""),"dialogue":details.get("dialogue",""),"conversation_id":details.get("conversation_id","")}
+  while diagnostic_utterances.size()>512:diagnostic_utterances.erase(diagnostic_utterances.keys()[0])
+ var item: Dictionary=diagnostic_utterances.get(key,{})
+ if item.is_empty():return
+ var event:=item.duplicate()
+ event.merge(details,true);event.serial=serial;event.channel=channel;event.stage=stage
+ var class_id:=str(item.class_id)
+ if not class_id.is_empty():ClassDebugLog.record(class_id,"utterance_"+stage,event)
+ _record_campus_conversation("utterance_"+stage,event)
+ if stage in ["completed","cancelled"]:diagnostic_utterances.erase(key)
+
+func _record_campus_conversation(kind: String,data: Dictionary) -> void:
+ if not multiplayer.is_server():return
+ if campus_timeline_id.is_empty():campus_timeline_id="campus_"+Crypto.new().generate_random_bytes(12).hex_encode()
+ ClassDebugLog.conversation_session(campus_timeline_id)
+ ClassDebugLog.record(campus_timeline_id,kind,data)
+
 func _character_audio_finished(channel: String,serial: int,delivered: bool) -> void:
  var key:=_voice_key(channel,serial)
  if pending_discipline_warnings.has(key):
@@ -4322,11 +4401,13 @@ func _character_audio_finished(channel: String,serial: int,delivered: bool) -> v
  voice_reply_contexts.erase(key)
 
 func _character_audio_ready(room: String,serial: int) -> void:
+ _record_speech_lifecycle(room,serial,"audio_ready",{})
  _report_reply_stage(room,serial,"tts_ready")
  _note_character_audio(room,serial,"audio_ready",Time.get_ticks_msec())
 
 func _character_audio_started(room: String,serial: int,at_ms: int) -> void:
  if multiplayer.is_server():
+  _record_speech_lifecycle(room,serial,"playback_started",{"at_ms":at_ms})
   var state:=_lecture_host_state(room)
   if not state.is_empty() and int(state.get("lecture_delivery_pending",{}).get("serial",0))==serial:LectureRuntime.speaking(state,at_ms)
  _local_reply_stage(room,serial,"playback_started")
@@ -4882,7 +4963,7 @@ func resume_voice_target(target: Dictionary,peer: int=0,context: Dictionary={}) 
  resume_voice_channel(_voice_channel(target),str(target.get("room","")))
 
 func resume_voice_channel(channel: String,room: String) -> void:
- if channel==room and _lecture_recording_pending(room):return
+ if channel==room and (_lecture_recording_pending(room) or _hand_hold_active(room)):return
  if is_instance_valid(speech_player):speech_player.resume_suspended(channel)
  if multiplayer.is_server() and game.session.online:
   for peer in _voice_recipients(room):_voice_pause.rpc_id(peer,channel,false)
@@ -4907,15 +4988,34 @@ func accept_text_chat(peer: int,message: String) -> void:
  var name:=message.substr(1,colon-1).strip_edges().to_lower() if addressed else ""
  var content:=message.substr(colon+1).strip_edges() if addressed else message.strip_edges()
  if content.is_empty():return
+ var candidates: Array=[]
+ for candidate: Dictionary in voice_candidates(peer):
+  if voice_target_valid(peer,candidate):candidates.append(candidate)
+ var humans: Array=[]
+ var position: Vector3=game.lecture_classes._position(peer)
+ for other in game.session.roster:
+  if int(other)==peer:continue
+  if addressed and name==str(game.session.roster[other].get("name","")).to_lower():return
+  var point: Vector3=game.lecture_classes._position(int(other))
+  if point.is_finite() and position.distance_to(point)<=20. and game.campus.registry.locate(position)==game.campus.registry.locate(point):humans.append(point+Vector3.UP*1.5)
  var matches: Array=[]
- for target: Dictionary in voice_candidates(peer):
-  if not voice_target_valid(peer,target):continue
-  if addressed:
-   if name!=str(target.get("name","")).to_lower() and name!=str(target.get("id","")).to_lower():continue
-  elif not target.get("classroom_teacher",false) or not target.get("invited",false) or not voice_invitations.get(peer,{}).get("waiting",false):continue
-  matches.append(target)
+ if addressed:
+  for target: Dictionary in candidates:
+   if name==str(target.get("name","")).to_lower() or name==str(target.get("id","")).to_lower():matches.append(target)
+ else:
+  for target: Dictionary in candidates:
+   if target.get("classroom_teacher",false) and target.get("invited",false) and voice_invitations.get(peer,{}).get("waiting",false):matches.append(target)
+  if matches.is_empty() and humans.is_empty():
+   var previous: Dictionary=chat_targets.get(peer,{})
+   var current:=str(previous.get("actor","")) if int(previous.get("until",0))>Time.get_ticks_msec() else ""
+   var yaw: float=float(game.session.poses.get(peer,{}).get("yaw",0.))
+   var facing:=Vector3.FORWARD.rotated(Vector3.UP,yaw)
+   if peer==multiplayer.get_unique_id() and is_instance_valid(game.player.eyes):facing=-game.player.eyes.global_basis.z
+   var target:=preload("res://scripts/campus/voice/conversation_targeting.gd").select(candidates,_voice_ear(peer),facing,current,humans)
+   if not target.is_empty():matches.append(target)
  if matches.size()!=1:return
  var target: Dictionary=matches[0]
+ chat_targets[peer]={"actor":str(target.id),"until":Time.get_ticks_msec()+30000}
  attend_voice_target(peer,target)
  if not str(target.get("student","")).is_empty():_classmate_question(peer,str(target.room),str(target.class_id),str(target.student),content)
  elif str(target.get("id",""))=="ms_lunch":_answer_ambient_turn(peer,target,content,{})
@@ -4979,6 +5079,7 @@ func _answer_ambient_turn(peer: int,target: Dictionary,content: Variant,context:
  var valid: bool=not response.is_empty() and not bool(response.get("cancelled",false)) and bool(guard.call())
  var released:=_release_question(peer,epoch,owner)
  if released and valid:
+  if peer==multiplayer.get_unique_id():_record_campus_conversation("student_dialogue",{"room":target.room,"speaker":actor,"question":question,"reply":str(response.get("line","")),"source":response.get("source",""),"event_id":response.get("event_id","")})
   _report_voice_stage(peer,context,"intentional_silence" if response.get("silent",false) else ("response_failed" if response.get("source","")=="technical_unavailable" else "response_generated"),str(response.get("technical_status","")))
   var answer:=str(response.get("line","")) if response.get("source","")!="technical_unavailable" else str(response.get("technical_status","Character response unavailable."))
   _context_question_status(peer,str(target.room),actor,answer,context,response.get("source","")=="ai")

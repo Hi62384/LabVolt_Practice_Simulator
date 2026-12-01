@@ -29,6 +29,8 @@ var active: Dictionary={}
 var queued: Dictionary={}
 var awaiting: Dictionary={}
 var suspended: Dictionary={}
+var interruption_holds: Dictionary={}
+signal utterance_lifecycle(channel: String,serial: int,stage: String,details: Dictionary)
 var subtitles: Dictionary={}
 var presentations: Dictionary={}
 var cached: Dictionary={}
@@ -136,6 +138,7 @@ func accept(channel: String,teacher: String,serial: int,text: String,priority: i
 		awaiting[channel].items[serial]=item
 		awaiting[channel].item=item
 		awaiting[channel].until=Time.get_ticks_msec()+WAIT_MS
+	utterance_lifecycle.emit(channel,serial,"accepted",{"speaker":teacher,"actor":str(options.get("character_id",teacher)),"dialogue":text,"conversation_id":str(options.get("conversation_id","")),"tracking_only":bool(options.get("muted",false)),"expects_audio":item.expect_audio})
 	var current: Dictionary=presentations.get(channel,{})
 	if not current.is_empty() and priority>int(current.get("priority",0)):
 		pause_for_interruption(channel)
@@ -177,6 +180,7 @@ func _remember_presentation(channel: String,item: Dictionary,cancelled: bool=fal
 	var modes: Array=item.get("presentation_modes",[])
 	presentation_results[channel+"|"+str(item.serial)]={"presented":not cancelled and not item.get("presentation_failed",false) and not modes.is_empty(),"audio":modes==["audio"] and not item.get("presentation_failed",false),"caption":"caption" in modes,"virtual_audio":"virtual_audio" in modes,"cancelled":cancelled,"modes":modes.duplicate()}
 	while presentation_results.size()>512:presentation_results.erase(presentation_results.keys()[0])
+	utterance_lifecycle.emit(channel,int(item.serial),"cancelled" if cancelled else "completed",presentation_results[channel+"|"+str(item.serial)])
 
 func cancel_utterance(channel: String,serial: int) -> void:
 	_remember_presentation(channel,{"serial":serial},true)
@@ -198,6 +202,14 @@ func cancel_utterance(channel: String,serial: int) -> void:
 	if current:_advance_queue(channel)
 
 func cancel(channel: String) -> void:
+	interruption_holds.erase(channel)
+	var serials: Dictionary={}
+	if presentations.has(channel):serials[int(presentations[channel].serial)]=true
+	for item in queued.get(channel,[]):serials[int(item.serial)]=true
+	for snapshot in suspended.get(channel,[]):
+		if not snapshot.presentation.is_empty():serials[int(snapshot.presentation.serial)]=true
+		for item in snapshot.queued:serials[int(item.serial)]=true
+	for serial in serials:_remember_presentation(channel,{"serial":serial},true)
 	for key in live_buffers.keys():
 		if str(key).begins_with(channel+"|"):live_buffers.erase(key)
 	cancel_revisions[channel]=cancellation_revision(channel)+1
@@ -234,14 +246,25 @@ func pause_for_interruption(channel: String) -> bool:
 	var stack: Array=suspended.get(channel,[]);stack.append(snapshot);suspended[channel]=stack
 	active.erase(channel);presentations.erase(channel);queued.erase(channel);subtitles.erase(channel)
 	_layout_subtitles();channel_paused.emit(channel)
+	if not snapshot.presentation.is_empty():utterance_lifecycle.emit(channel,int(snapshot.presentation.serial),"paused",{"playback_seconds":snapshot.get("playback_position",0.)})
 	return true
 
 func pause_channel(channel: String) -> bool:return pause_for_interruption(channel)
 func resume_channel(channel: String) -> bool:return resume_suspended(channel)
 func has_suspended(channel: String) -> bool:return not suspended.get(channel,[]).is_empty()
 
+func set_interruption_hold(channel: String,held: bool) -> void:
+	if held:
+		if interruption_holds.has(channel):return
+		interruption_holds[channel]=true
+		pause_for_interruption(channel)
+	else:
+		interruption_holds.erase(channel)
+		resume_suspended(channel)
+
 func resume_suspended(channel: String) -> bool:
 	if not has_suspended(channel):return false
+	if interruption_holds.has(channel):return false
 	var snapshot: Dictionary=suspended[channel].back()
 	snapshot.resume_requested=true
 	if active.has(channel) or presentations.has(channel) or not queued.get(channel,[]).is_empty():return false
@@ -277,6 +300,7 @@ func resume_suspended(channel: String) -> bool:
 		elif not item.expect_audio and not subtitles.has(channel):_start(channel,item)
 	if subtitles_enabled and not subtitles.has(channel):_caption_current(channel)
 	_layout_subtitles();channel_resumed.emit(channel)
+	if not snapshot.presentation.is_empty():utterance_lifecycle.emit(channel,int(snapshot.presentation.serial),"resumed",{"playback_seconds":snapshot.get("playback_position",0.)})
 	if not active.has(channel) and not presentations.has(channel):_advance_queue(channel)
 	return true
 
@@ -482,6 +506,7 @@ func deliver_stream(channel: String,serial: int,stream: AudioStreamWAV) -> bool:
 	return true
 
 func fail_stream(channel: String,serial: int,_reason: String="unavailable") -> bool:
+	if has_pending(channel,serial):utterance_lifecycle.emit(channel,serial,"audio_failed",{"code":_reason})
 	if not has_pending(channel,serial):return false
 	var item: Dictionary=awaiting[channel].items[serial]
 	if item.has("live_buffer"):return finish_live_pcm(channel,serial,false)

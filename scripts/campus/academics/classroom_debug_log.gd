@@ -122,7 +122,7 @@ static func ensure(id: String) -> Dictionary:
 			_remove_timeline(sessions[old_id])
 			sessions.erase(old_id)
 		order.append(id)
-		sessions[id]={"timeline_path":"user://classroom_debug/timeline_"+id.sha256_text().left(16)+"_"+str(Time.get_ticks_usec())+".jsonl","timeline_count":0,"timeline_bytes":0,"timeline_lost":0,"id":id,"started_at":Time.get_unix_time_from_system(),"active":true,"snapshot":{},"events":[],"event_sizes":[],"event_bytes":0,"dropped_events":0,"next_sequence":0,"section_revisions":{}}
+		sessions[id]={"timeline_offsets":[],"timeline_path":"user://classroom_debug/timeline_"+id.sha256_text().left(16)+"_"+str(Time.get_ticks_usec())+".jsonl","timeline_count":0,"timeline_bytes":0,"timeline_lost":0,"id":id,"started_at":Time.get_unix_time_from_system(),"active":true,"snapshot":{},"events":[],"event_sizes":[],"event_bytes":0,"dropped_events":0,"next_sequence":0,"section_revisions":{}}
 	return sessions[id]
 
 static func record(id: String,kind: String,data: Dictionary) -> void:
@@ -134,7 +134,10 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 	if bytes>MAX_EVENT_BYTES:
 		event.data={"truncated":true,"original_chars":bytes}
 		bytes=JSON.stringify(event).length()
-	if _timeline_kind(kind):_append_timeline(session,event)
+	if _timeline_kind(kind):
+		var archive:=event.duplicate(false)
+		archive.data=safe(data,0,true)
+		_append_timeline(session,archive)
 	var sizes: Array=session.get_or_add("event_sizes",[])
 	if sizes.size()!=session.events.size():
 		sizes.clear()
@@ -150,7 +153,7 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 ## Keep instructional history separate from the small, frequently refreshed
 ## technical ring. Only already-sanitized records are written; no audio.
 static func _timeline_kind(kind: String) -> bool:
-	return kind in ["speech_queued","speech_delivery_result","student_dialogue","stt_transcription","stt_classmate_transcription","activity_selected","session_ended","predefined_curriculum_loaded"] or kind.begins_with("board_") or kind.begins_with("segment_plan_") or kind.begins_with("hand_invitation_")
+	return kind.begins_with("utterance_") or kind in ["speech_queued","speech_delivery_result","student_dialogue","stt_transcription","stt_classmate_transcription","activity_selected","session_ended","predefined_curriculum_loaded"] or kind.begins_with("board_") or kind.begins_with("segment_plan_") or kind.begins_with("hand_invitation_")
 
 static func _append_timeline(session: Dictionary,event: Dictionary) -> void:
 	var line:=JSON.stringify(safe(event,0,true))+"\n"
@@ -167,10 +170,12 @@ static func _append_timeline(session: Dictionary,event: Dictionary) -> void:
 		session.timeline_lost=int(session.timeline_lost)+1
 		return
 	file.seek_end()
+	var offset:=file.get_position()
 	file.store_string(line)
 	var ok:=file.get_error()==OK
 	file.close()
 	if ok:
+		session.timeline_offsets.append(offset)
 		session.timeline_count=int(session.timeline_count)+1
 		session.timeline_bytes=int(session.timeline_bytes)+bytes
 	else:session.timeline_lost=int(session.timeline_lost)+1
@@ -193,6 +198,43 @@ static func _read_timeline(session: Dictionary) -> Array:
 		if event is Dictionary:result.append(event)
 	file.close()
 	return result
+
+## Paging uses the append-only index rather than loading every historic
+## transcript on each refresh. Search may scan the bounded archive on demand.
+static func timeline_page(session: Dictionary,page: int,page_size: int,matcher: Callable=Callable()) -> Dictionary:
+	var offsets: Array=session.get("timeline_offsets",[])
+	var path:=str(session.get("timeline_path",""))
+	if offsets.is_empty() or not FileAccess.file_exists(path):return {"events":[],"matching_events":0,"page":1,"timeline_lost":session.get("timeline_lost",0)}
+	var file:=FileAccess.open(path,FileAccess.READ)
+	if file==null:return {"events":[],"matching_events":0,"page":1,"timeline_lost":int(session.get("timeline_count",0))}
+	var matches: Array=[]
+	if matcher.is_valid():
+		for offset in offsets:
+			file.seek(int(offset))
+			var item: Variant=JSON.parse_string(file.get_line())
+			if item is Dictionary and matcher.call(item):matches.append(offset)
+	else:matches=offsets
+	var count:=matches.size()
+	page=clampi(page,0,maxi(0,ceili(float(count)/page_size)-1))
+	var end:=maxi(0,count-page*page_size)
+	var events: Array=[]
+	for offset in matches.slice(maxi(0,end-page_size),end):
+		file.seek(int(offset))
+		var item: Variant=JSON.parse_string(file.get_line())
+		if item is Dictionary:events.append(item)
+	file.close()
+	return {"events":events,"matching_events":count,"page":page+1,"timeline_lost":session.get("timeline_lost",0)}
+
+static func conversation_session(id: String) -> void:
+	var session:=ensure(id)
+	session.conversation_session=true
+	if not session.snapshot.has("Overview"):session.snapshot.Overview={"course":"Campus conversations","room":"All local rooms"}
+
+static func finish_conversation_session(id: String) -> void:
+	if not sessions.has(id):return
+	sessions[id].active=false
+	sessions[id].ended_at=Time.get_unix_time_from_system()
+	record(id,"session_ended",{})
 
 static func snapshot_overview(id: String,current: Dictionary) -> void:
 	var session:=ensure(id)
@@ -223,7 +265,7 @@ static func snapshot(id: String,sections: Dictionary) -> void:
 
 static func finish_absent(active: Array[String]) -> void:
 	for id in order:
-		if sessions[id].active and id not in active:
+		if sessions[id].active and not sessions[id].get("conversation_session",false) and id not in active:
 			sessions[id].active=false
 			sessions[id].ended_at=Time.get_unix_time_from_system()
 			record(id,"session_ended",{})
@@ -238,7 +280,7 @@ static func clear_history(id: String) -> void:
 	var session: Dictionary=sessions[id]
 	_remove_timeline(session)
 	session.timeline_lost=int(session.get("timeline_lost",0))+int(session.get("timeline_count",0))
-	session.timeline_count=0;session.timeline_bytes=0
+	session.timeline_count=0;session.timeline_bytes=0;session.timeline_offsets=[]
 	session.events=[]
 	session.event_sizes=[]
 	session.event_bytes=0
@@ -257,7 +299,7 @@ static func prepare_export(id: String,scope: String="full") -> Dictionary:
 	var original: Dictionary=sessions[id]
 	var session:=original.duplicate(false)
 	session.erase("event_sizes")
-	session.erase("timeline_path")
+	session.erase("timeline_path");session.erase("timeline_offsets")
 	session.export_scope=scope
 	if scope in ["full","replay","curriculum","conversation"]:
 		session.teaching_timeline=_read_timeline(original)

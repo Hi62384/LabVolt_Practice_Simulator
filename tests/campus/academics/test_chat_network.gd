@@ -47,6 +47,11 @@ func run():
  assert(got.client=="Out of range" and got.host=="A".repeat(100))
  host.poses[id].position=Vector3(20,0,0)
  assert(host.chat_in_range(id,1))
+ host.chat_room_guard=func(_a: Vector3,_b: Vector3):return false
+ assert(not host.chat_in_range(id,1) and host.chat_in_range(id,id))
+ host.chat_room_guard=Callable()
+ host._accept_chat_typing(id,true);assert(host.chat_typing_active(id))
+ host._accept_chat_typing(id,false);assert(not host.chat_typing_active(id))
  host.poses.erase(id)
  assert(not host.chat_in_range(id,1) and host.chat_in_range(id,id))
  var before_count: int=got.count
