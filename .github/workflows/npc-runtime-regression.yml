@@ -11,6 +11,51 @@ concurrency:
   group: npc-regression-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  focused-lecture:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      GODOT_VERSION: 4.5.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Install Godot Mono and compile C#
+        shell: pwsh
+        run: |
+          $engineDir = "$env:RUNNER_TEMP/godot-focused"
+          New-Item -ItemType Directory -Force $engineDir | Out-Null
+          $engine = "Godot_v$env:GODOT_VERSION-stable_mono_win64"
+          $base = "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION-stable"
+          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "$base/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
+          "GODOT=$engineDir/$engine/$($engine)_console.exe" >> $env:GITHUB_ENV
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+      - name: Focused lecture response and transcript tests
+        shell: pwsh
+        run: |
+          python tests/campus/ai/run_character_http_tests.py --godot "$env:GODOT" --output "$env:RUNNER_TEMP/focused-logs/provider" --only-lecture
+          if ($LASTEXITCODE) { throw 'Focused lecture provider regression failed' }
+      - name: Focused native component tests
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/components" --cases test_predefined_curriculum test_predefined_plan_content test_segment_minisegment_plan test_classroom_debug_allocation test_progressive_presentations test_voice_speech_scheduler test_equation_board_strokes test_lecture_interruptions test_chat_network
+          if ($LASTEXITCODE) { throw 'Focused classroom regression failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-lecture-logs
+          path: ${{ runner.temp }}/focused-logs/
+          if-no-files-found: warn
   verify:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -64,11 +109,17 @@ jobs:
             if ($LASTEXITCODE) { throw "Godot syntax check failed: $path" }
           }
           if (Select-String -Path "$env:RUNNER_TEMP/npc-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Godot import logged a script compilation failure' }
+      - name: Lecture provider envelope and academic context regressions
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          python tests/campus/ai/run_character_http_tests.py --godot "$env:GODOT" --output "$env:RUNNER_TEMP/npc-logs/lecture-provider" --only-lecture
+          if ($LASTEXITCODE) { throw 'Lecture provider regression failure' }
       - name: Targeted native curriculum, discipline and board regressions
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: |
-          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/npc-logs/lecture" --cases test_dynamic_curriculum test_curriculum_teacher_profiles test_student_population_and_discipline test_whiteboard_snapshot test_lab_teaching_runtime test_lecture_debug_live test_classroom_performance_capture test_classroom_performance_live test_lecture_interruptions test_lecture_delivery test_progressive_presentations test_lecture_erase_selection test_lecture_presentation_delivery test_lecture_coverage test_lecture_runtime test_lecture_randomness test_dynamic_classroom_events test_dynamic_lesson_feedback test_teaching_presentation_overhaul test_lecture_narration_review test_lecture_hand_invitation test_lecture_hand_projection test_lecture_student_selection test_lecture_question_budget test_formal_classmates test_dynamic_event_lifecycle test_lecture_question_fallback test_lecture_snapshot_privacy test_equation_board_strokes test_authored_assessment test_assessment_curriculum
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/npc-logs/lecture" --cases test_predefined_curriculum test_predefined_plan_content test_segment_minisegment_plan test_board_measured_layout test_classroom_debug_allocation test_chat_network test_text_chat test_dynamic_curriculum test_curriculum_teacher_profiles test_student_population_and_discipline test_whiteboard_snapshot test_lab_teaching_runtime test_lecture_debug_live test_classroom_performance_capture test_classroom_performance_live test_lecture_interruptions test_lecture_delivery test_progressive_presentations test_lecture_erase_selection test_lecture_presentation_delivery test_lecture_coverage test_lecture_runtime test_lecture_randomness test_dynamic_classroom_events test_dynamic_lesson_feedback test_teaching_presentation_overhaul test_lecture_narration_review test_lecture_hand_invitation test_lecture_hand_projection test_lecture_student_selection test_lecture_question_budget test_formal_classmates test_dynamic_event_lifecycle test_lecture_question_fallback test_lecture_snapshot_privacy test_equation_board_strokes test_authored_assessment test_assessment_curriculum
           if ($LASTEXITCODE) { throw 'Lecture regression failure' }
       - name: Required isolated Singleplayer and Host Game menu routes
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

@@ -85,6 +85,17 @@ func run() -> void:
 	measurements.reopen_object_counts=retained
 	print("CLASSROOM_DEBUG_ALLOCATION_DATA "+JSON.stringify(measurements))
 	inspector.queue_free();await process_frame
+	# Retention of instructional receipts is independent of the 600-event ring.
+	for i in 1200:Log.record("timeline-fixture","speech_delivery_result",{"completed":true,"dialogue":"Teaching turn "+str(i),"segment":0})
+	var timeline:=Log.prepare_export("timeline-fixture","conversation")
+	assert(timeline.ok and timeline.session.timeline_complete and timeline.session.teaching_timeline.size()==1200)
+	assert(timeline.session.teaching_timeline[0].sequence==1 and timeline.session.teaching_timeline[-1].sequence==1200)
+	assert(Log.sessions["timeline-fixture"].events.size()==Log.MAX_EVENTS and not timeline.session.has("timeline_path"))
+	var oldest_page:=Log.timeline_page(Log.sessions["timeline-fixture"],29,40)
+	assert(oldest_page.events.size()==40 and oldest_page.events[0].sequence==1)
+	var filtered:=Log.timeline_page(Log.sessions["timeline-fixture"],0,40,func(event):return int(event.sequence)%100==0)
+	assert(filtered.matching_events==12 and filtered.events[-1].sequence==1200)
+	Log.clear_history("timeline-fixture")
 	print("CLASSROOM_DEBUG_ALLOCATION PASS")
 	quit(0)
 

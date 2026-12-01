@@ -3,7 +3,7 @@ extends RefCounted
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const Layout=preload("res://scripts/campus/academics/board_layout.gd")
 const LIMIT:=24
-const SCHEMA:="Board action: {op:'board',command:{op:'draw',id:'unique_id',paths:[[[x,y],[x,y],...],...],color:'#192b39',width:3}}. Paths form arbitrary diagrams, graphs or arrows. Coordinates x=20..1580,y=20..680; at most 32 paths and 384 points. For text or equations use {op:'draw',id:'unique_id',text:'I = V/R',position:[800,500]}; for circuit components use symbol instead of text. Edit an existing ID with op:'move' and position, op:'highlight' and enabled, op:'erase', or op:'replace' with new paths/text/symbol. op:'erase_region' with rect:[x1,y1,x2,y2] erases intersecting objects; op:'clear' deliberately erases everything. For contextual questions, commands:[command,...] may replace command with up to four sequential edits. Optional label describes a diagram. For shape use shape:'line'/'arrow'/'rectangle'/'ellipse'/'table' with rect:[x1,y1,x2,y2], or shape:'polygon'/'plot' with points:[[x,y],...]; table takes rows and columns (1..8). Use shape:'connect',from_id,to_id for a line linking existing objects. Use op:'group',group:'name',ids:[...] to group, op:'select',ids:[...] to select or deselect all with empty ids, op:'move_group',group,delta:[dx,dy], op:'highlight_group',group,enabled, op:'erase_group',group. Draw may specify group. Unrelated content may not overlap. Text/symbol without position is placed automatically. Use the same explicit group for intentionally connected diagram parts. Use only when relevant. Edits wait for any interrupted stroke to finish."
+const SCHEMA:="Board action: {op:'board',command:{op:'draw',id:'unique_id',paths:[[[x,y],[x,y],...],...],color:'#192b39',width:3}}. Paths form arbitrary diagrams, graphs or arrows. Coordinates x=20..1580,y=20..680; at most 32 paths and 384 points. For text or equations use {op:'draw',id:'unique_id',text:'I = V/R',position:[800,500]}; for circuit components use symbol instead of text. Edit an existing ID with op:'move' and position, op:'highlight' and enabled, op:'point' for a referenced object, op:'erase', or op:'replace' with new paths/text/symbol. op:'erase_region' with rect:[x1,y1,x2,y2] erases intersecting objects; op:'clear' deliberately erases everything. For contextual questions, commands:[command,...] may replace command with up to four sequential edits. Optional label describes a diagram. For shape use shape:'line'/'arrow'/'rectangle'/'ellipse'/'table' with rect:[x1,y1,x2,y2], or shape:'polygon'/'plot' with points:[[x,y],...]; table takes rows and columns (1..8). Use shape:'connect',from_id,to_id for a line linking existing objects. Use op:'group',group:'name',ids:[...] to group, op:'select',ids:[...] to select or deselect all with empty ids, op:'move_group',group,delta:[dx,dy], op:'highlight_group',group,enabled, op:'erase_group',group. Draw may specify group. Unrelated content may not overlap. Text/symbol without position is placed automatically. Use the same explicit group for intentionally connected diagram parts. Use only when relevant. Edits wait for any interrupted stroke to finish."
 
 static func _number(value: Variant) -> bool:
 	return (value is float or value is int) and is_finite(float(value))
@@ -63,9 +63,10 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 	if not _valid_id(id):return {}
 	if op=="erase":return {"object_ids":[id]} if not existing.is_empty() else {}
 	if op=="draw" and (not existing.is_empty() or objects.size()>=LIMIT):return {}
-	if op in ["replace","move","highlight"] and existing.is_empty():return {}
-	if op not in ["draw","replace","move","highlight"]:return {}
+	if op in ["replace","move","highlight","point"] and existing.is_empty():return {}
+	if op not in ["draw","replace","move","highlight","point"]:return {}
 	var item:=existing.duplicate(true)
+	if op=="point":return {"item":item,"instant":true}
 	if op=="highlight":
 		if not command.get("enabled",true) is bool:return {}
 		item.highlighted=command.get("enabled",true)

@@ -33,7 +33,9 @@ def main() -> int:
     parser.add_argument("--project", type=Path, default=Path(__file__).resolve().parents[3])
     parser.add_argument("--output", type=Path)
     parser.add_argument("--port", type=int, default=0, help="0 chooses an unused loopback port")
-    parser.add_argument("--only-character", action="store_true")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--only-character", action="store_true")
+    selection.add_argument("--only-lecture", action="store_true")
     args = parser.parse_args()
     if not args.godot:
         parser.error("Pass --godot or set GODOT_BIN")
@@ -44,6 +46,8 @@ def main() -> int:
     thread.start()
     tests = [] if args.only_character else ["test_host_openai_client", "test_teacher_ai", "test_openai_evaluation"]
     tests.extend(["test_character_http_transport", "test_character_background_http", "test_text_stream_http"])
+    if args.only_lecture:
+        tests = ["test_lecture_response_limits", "test_semantic_context_budget", "test_speech_transcript"]
     summary = {"source": "actual loopback HTTP, authored provider fixture; not live AI", "tests": []}
     try:
         for test in tests:
@@ -52,10 +56,10 @@ def main() -> int:
             env.pop("LABVOLT_TEST_OPENAI_TLS", None)
             env["LABVOLT_OPENAI_FIXTURE_PORT"] = str(server.server_port)
             with tempfile.TemporaryDirectory(prefix=test + "-", dir=output) as userdata:
-                env["XDG_DATA_HOME"] = userdata
+                env.update(XDG_DATA_HOME=userdata, APPDATA=userdata, LOCALAPPDATA=userdata)
                 command = [args.godot, "--headless", "--path", str(args.project), "--script", f"res://tests/campus/ai/{test}.gd"]
                 try:
-                    result = subprocess.run(command, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90, check=False)
+                    result = subprocess.run(command, env=env, encoding="utf-8", errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90, check=False)
                     text, code = result.stdout, result.returncode
                 except subprocess.TimeoutExpired as exc:
                     text = exc.stdout or ""
@@ -64,9 +68,9 @@ def main() -> int:
                     text += "\nHARNESS_TIMEOUT\n"
                     code = 124
             log_path = output / (test + ".log")
-            log_path.write_text(text)
+            log_path.write_text(text, encoding="utf-8")
             script_errors = bool(re.search(r"SCRIPT ERROR:|Parse Error:|Compile Error:|Parse JSON failed", text))
-            passed = code == 0 and not script_errors
+            passed = code == 0 and not script_errors and (not args.only_lecture or bool(re.search(r"\bPASS\b", text)))
             summary["tests"].append({"test": test, "exit_code": code, "passed": passed, "script_errors": script_errors, "log": str(log_path)})
             print(f"{test}: {'PASS' if passed else 'FAIL'} (exit={code}, script_errors={script_errors})", flush=True)
             if not passed:

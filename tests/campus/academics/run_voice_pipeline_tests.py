@@ -25,6 +25,8 @@ LECTURE_CASES = (
     "test_segment_minisegment_plan",
     "test_board_measured_layout",
     "test_classroom_debug_allocation",
+    "test_chat_network",
+    "test_text_chat",
     "test_dynamic_curriculum",
     "test_curriculum_teacher_profiles",
     "test_student_population_and_discipline",

@@ -1,6 +1,6 @@
 extends Window
 const Log=preload("res://scripts/campus/academics/classroom_debug_log.gd")
-const TABS:=["Overview","Curriculum","Segments","History","Teacher","Students","Whiteboard","Animation","AI","Audio","Microphone / STT","Performance","Validation","Runtime","Assessment"]
+const TABS:=["Overview","Curriculum","Segments","Conversation Timeline","History","Teacher","Students","Whiteboard","Animation","AI","Audio","Microphone / STT","Performance","Validation","Runtime","Assessment"]
 var session_picker: OptionButton
 var search_box: LineEdit
 var events_filter: OptionButton
@@ -112,7 +112,7 @@ func build() -> void:
 		status_label.text="Saved private audio to "+str(result.path) if result.ok else str(result.error))
 	sample_player=AudioStreamPlayer.new();add_child(sample_player)
 	var scope_picker:=OptionButton.new();actions.add_child(scope_picker)
-	for scope in ["performance","stt","curriculum","whiteboard","marked","replay"]:scope_picker.add_item(scope.capitalize());scope_picker.set_item_metadata(scope_picker.item_count-1,scope)
+	for scope in ["performance","stt","curriculum","whiteboard","marked","replay","conversation"]:scope_picker.add_item(scope.capitalize());scope_picker.set_item_metadata(scope_picker.item_count-1,scope)
 	var focused:=Button.new();focused.text="Export focused";actions.add_child(focused)
 	focused.pressed.connect(func():_start_export(str(scope_picker.get_selected_metadata())))
 	var pagination:=HBoxContainer.new();shell.add_child(pagination)
@@ -156,7 +156,7 @@ func _matches_event(event: Dictionary) -> bool:
 	var name:=str(event.type).to_lower()
 	if category==1:return "ai" in name or "curriculum" in name
 	if category==2:return "board" in name or "visual" in name
-	if category==3:return "speech" in name or "dialogue" in name
+	if category==3:return "speech" in name or "dialogue" in name or name.begins_with("utterance_")
 	if category==4:return "transition" in name or "interrupt" in name
 	if category==5:
 		var text:=JSON.stringify(event).to_lower()
@@ -272,6 +272,15 @@ func _largest_array(value: Variant,depth:=0) -> int:
 	return count
 
 func _event_value(selected: Dictionary,section: String,value: Variant) -> Dictionary:
+	if section=="Conversation Timeline":
+		var matcher:=Callable()
+		var search:=search_box.text.strip_edges().to_lower()
+		if events_filter.selected!=0 or selected_segment>=0 or not search.is_empty():
+			matcher=func(event: Dictionary):return _matches_event(event) and (selected_segment<0 or int(event.get("data",{}).get("segment",-1))==selected_segment) and (search.is_empty() or _contains(event,search))
+		var page:=Log.timeline_page(selected,page_index,PAGE_SIZE,matcher)
+		page_index=int(page.page)-1
+		page.snapshot={}
+		return page
 	var matches: Array=[]
 	var query:=search_box.text.strip_edges().to_lower()
 	for event: Dictionary in selected.get("events",[]):
@@ -324,19 +333,19 @@ func refresh(_all_tabs:=true) -> void:
 		segment_filter.select(selected_segment+1)
 	var section: String=TABS[tab_view.current_tab]
 	var revision: int=int(selected.get("section_revisions",{}).get(section,0))
-	var signature:=str([selected_id,section,raw_json,revision,selected.get("next_sequence",0) if section in ["History","AI","Validation"] else 0,page_index,selected_segment,events_filter.selected,search_box.text])
+	var signature:=str([selected_id,section,raw_json,revision,selected.get("next_sequence",0) if section in ["History","AI","Validation","Conversation Timeline"] else 0,page_index,selected_segment,events_filter.selected,search_box.text])
 	if signature==rendered_signature:
 		refreshing=false
 		return
 	var value: Variant=selected.get("snapshot",{}).get(section,{})
-	if section in ["History","AI","Validation"]:value=_event_value(selected,section,value)
-	var count:=int(value.get("matching_events",0)) if section in ["History","AI","Validation"] else _largest_array(value)
+	if section in ["History","AI","Validation","Conversation Timeline"]:value=_event_value(selected,section,value)
+	var count:=int(value.get("matching_events",0)) if section in ["History","AI","Validation","Conversation Timeline"] else _largest_array(value)
 	var page_count:=maxi(1,ceili(float(count)/PAGE_SIZE))
 	page_index=clampi(page_index,0,page_count-1)
 	previous_page.disabled=page_index==0;next_page.disabled=page_index>=page_count-1
 	page_label.text="Page %d / %d · %d entries · expand rows for details"%[page_index+1,page_count,count]
 	if section=="Performance" and is_instance_valid(frame_graph):frame_graph.set_samples(value.get("recent_frame_ms",[]) if value is Dictionary else [])
-	if section not in ["History","AI","Validation"]:value=_paginated(value)
+	if section not in ["History","AI","Validation","Conversation Timeline"]:value=_paginated(value)
 	if rendered_section!=section or (raw_json and views.is_empty()) or (not raw_json and summaries.is_empty()):_release_views()
 	rendered_section=section;rendered_value=value
 	if raw_json:
@@ -364,7 +373,17 @@ func refresh(_all_tabs:=true) -> void:
 		tree.clear()
 		var root:=tree.create_item()
 		var query:=search_box.text.strip_edges().to_lower()
-		if value is Dictionary:
+		if section=="Conversation Timeline":
+			for event: Dictionary in value.get("events",[]):
+				var data: Dictionary=event.get("data",{})
+				var row:=tree.create_item(root)
+				row.set_text(0,"#%d · %s"%[int(event.sequence),Time.get_time_string_from_unix_time(int(event.at))])
+				var line:=str(data.get("dialogue",data.get("reply",data.get("question",event.type))))
+				row.set_text(1,str(data.get("speaker",data.get("teacher","")))+": "+line.replace("\n"," "))
+				row.set_tooltip_text(1,line)
+				_tree_row(tree,row,"Details",event)
+				row.collapsed=true
+		elif value is Dictionary:
 			for key in value:
 				if query.is_empty() or _contains({key:value[key]},query):_tree_row(tree,root,str(key),value[key])
 		else:_tree_row(tree,root,section,value)

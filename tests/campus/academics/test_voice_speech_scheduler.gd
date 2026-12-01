@@ -79,7 +79,8 @@ func run() -> void:
 	assert(events.size()==1 and events[0].status=="cancelled","A canceled retry cannot publish late audio.")
 	assert(synth.request("bad",4,"bro","invalid voice","bad",1,{"voice":{"id":"voice_fixed"},"voice_type":"prompt"})=="queued")
 	for frame in 8:await process_frame
-	assert(events[-1].status=="unavailable" and int(provider.attempts["invalid voice"])==1)
+	assert(events[-1].status=="http_400" and int(provider.attempts["invalid voice"])==1,"Permanent provider rejection retains its exact failure class and is not retried.")
+	assert(synth.last_failure.code=="http_400" and synth.last_failure.error=="invalid custom voice" and not str(synth.last_failure.request_id).is_empty(),"Provider failure diagnostics lost the reason or request identity.")
 	assert(synth.active.is_empty(),"A failed OpenAI request must never activate the legacy process path.")
 	events.clear();provider.held=true
 	assert(synth.request("cancel",5,"bro","late","cancel",1,{"voice":"onyx"})=="queued")

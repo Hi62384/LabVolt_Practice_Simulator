@@ -45,6 +45,7 @@ func run() -> void:
 	for route in ["formal","room"]:
 		for action in ACTIONS:
 			if not exercise(route,action):return
+	if not exercise_hand_hold():return
 	var report:={"passed":true,"checks":checks,"provider":"No provider; controlled speech completion and two question reservations","scope":"Production faculty/speech/coverage action fixtures; not native full-game or hardware audio","actions":matrix}
 	var output:=OS.get_environment("LABVOLT_INTERRUPTION_REPORT")
 	if not output.is_empty():
@@ -120,6 +121,24 @@ func exercise(route: String,kind: String) -> bool:
 	if not check(state.lecture_segment==(2 if educational else 1) and not state.lecture_taught_facts.has("next"),"Resumption skipped a required segment: "+kind):return false
 	matrix.append({"route":route,"action":kind,"pending_speech_preserved":true,"two_question_hold":true,"board_and_slide_preserved":true,"completion_once":true,"required_fact_credited":educational,"next_fact_untaught":true})
 	speech.clear_session();return true
+
+func exercise_hand_hold() -> bool:
+	serial+=10
+	if not check(speech.accept(ROOM,"Teacher",serial,"Continue the original lesson.",1,anchor,wav),"Hand-hold narration rejected"):return false
+	var original: AudioStreamPlayer3D=speech.active[ROOM].player
+	speech.set_interruption_hold(ROOM,true)
+	if not check(speech.has_suspended(ROOM) and not speech.active.has(ROOM),"Raised hand did not suspend narration"):return false
+	if not check(speech.accept(ROOM,"Teacher",serial+1,"Yes, what is your question?",3,anchor,wav),"Acknowledgment rejected"):return false
+	speech._finished(ROOM,serial+1)
+	if not check(speech.has_suspended(ROOM) and not speech.active.has(ROOM),"Acknowledgment resumed narration before the question"):return false
+	if not check(not speech.resume_suspended(ROOM),"Question hold was bypassed"):return false
+	if not check(speech.accept(ROOM,"Teacher",serial+2,"Current is charge per second.",3,anchor,wav),"Answer rejected during the hold"):return false
+	speech._finished(ROOM,serial+2)
+	if not check(speech.has_suspended(ROOM) and not speech.active.has(ROOM),"Answer resumed narration before follow-up window"):return false
+	speech.set_interruption_hold(ROOM,false)
+	if not check(speech.active.has(ROOM) and speech.active[ROOM].player==original and int(speech.active[ROOM].serial)==serial,"Releasing the question hold did not resume the original narration"):return false
+	speech.clear_session()
+	return true
 
 func check(value: bool,message: String) -> bool:
 	checks+=1

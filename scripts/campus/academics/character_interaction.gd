@@ -423,7 +423,10 @@ func _respond_turn(client: Node,instructions: String,data: Dictionary,prepared: 
 		var diagnostic_response: Dictionary={}
 		for field in ["ok","text","partial_text","code","error","model","usage","request_id","duration_ms","provider","reasoning_effort","context_purpose","context_before_chars","context_chars","instruction_chars","request_chars","request_budget_chars","reduced_fields","context_build_ms"]:
 			if response.has(field):diagnostic_response[field]=response[field]
-		preload("res://scripts/campus/academics/classroom_debug_log.gd").record(str(prepared.activity.get("id","")),"character_ai_request",{"request_id":prepared.event_id,"purpose":purpose,"instructions":instructions,"context":payload,"question":question,"response":diagnostic_response,"visual":visual})
+		var local: bool=prepared.extra.get("diagnostic_local",true)
+		if not local:
+			for field in ["text","partial_text"]:diagnostic_response.erase(field)
+		preload("res://scripts/campus/academics/classroom_debug_log.gd").record(str(prepared.activity.get("id","")),"character_ai_request",{"request_id":prepared.event_id,"purpose":purpose,"instructions":instructions if local else "[remote conversation omitted]","context":payload if local else {},"question":question if local else "[remote player transcript omitted]","response":diagnostic_response,"visual":visual})
 	if done.is_valid():done.call()
 	if not response.get("ok",false) and response.get("code","")=="output_token_limit" and _current(prepared):
 		var recovered: Variant=Speech.leading_speech(str(response.get("partial_text","")))

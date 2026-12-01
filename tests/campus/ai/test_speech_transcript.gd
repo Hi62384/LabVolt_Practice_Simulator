@@ -21,7 +21,12 @@ func _initialize() -> void:
 		["2 * (3 + 4) = 14.","Two times open parenthesis three plus four close parenthesis equals fourteen."],
 		["Ask Mr. Bro (our teacher).","Ask Mister Bro, our teacher."],
 		["I am here as a student.","I am here as a student."],
-		["The signal is DC.","The signal is D C."]
+		["The signal is DC.","The signal is D C."],
+		["The RMS value.","The R.M.S. value."],
+		["The value is 2.5e-3.","The value is two point five times ten to the power of negative three."],
+		["The result is 3².","The result is three squared."],
+		["Use 1e+3 V.","Use one times ten to the power of three volts."],
+		["Compare 2.5e-3, then 2.5e-2.","Compare two point five times ten to the power of negative three, then two point five times ten to the power of negative two."]
 	]:
 		if not Transcript.matches(pair[0],pair[1]):failures.append("Equivalent: "+str(pair)+" => "+Transcript.canonical(pair[0])+" / "+Transcript.canonical(pair[1]))
 	for pair: Array in [
@@ -42,6 +47,10 @@ func _initialize() -> void:
 		["My record is 315 pounds.","My record is three hundred fifty pounds."],
 		["The value is 12.05.","The value is twelve point five."],
 		["Say one two.","Say three."],
+		["The value is 2.5e-3.","The value is two point five times ten to the power of three."],
+		["The result is 3².","The result is three cubed."],
+		["Use 2.5e-3.4.","Use two point five times ten to the power of negative three."],
+		["Use 1e+3 V.","Use one times ten to the power of negative three volts."],
 		["Yes.","Yes. I promise."],
 		["...","!"],
 		["A line.",""]

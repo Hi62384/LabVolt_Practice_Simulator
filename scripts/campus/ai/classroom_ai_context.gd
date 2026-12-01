@@ -24,7 +24,7 @@ static func build(request_purpose: String, source: Dictionary) -> Dictionary:
 		if source.has(field):result[field]=semantic(source[field])
 	if request_purpose!="conversation":
 		for field in EDUCATION:
-			if source.has(field):result[field]=semantic(source[field])
+			if source.has(field):result[field]=teaching_context(source[field]) if field=="teaching_step" and source[field] is Dictionary else semantic(source[field])
 	if request_purpose in ["minisegment_planning","instructional_delivery","academic_question","visual_generation"] and source.has("current_display"):
 		result.current_display=semantic(source.current_display)
 	# Authored faculty identity is canonical; do not send it a second time inside
@@ -35,6 +35,29 @@ static func build(request_purpose: String, source: Dictionary) -> Dictionary:
 		if not str(identity.get("personality","")).is_empty() and str(identity.personality) in core:result.erase("character_core")
 		if result.get("identity_drivers") is Dictionary and result.identity_drivers.get("manner")==identity.get("speech_style"):
 			result.identity_drivers.erase("manner")
+	return result
+
+## Production stages contain multiple identical concept arrays plus complete
+## presentation pages. Retain one authoritative packet, not every projection.
+static func teaching_context(stage: Dictionary) -> Dictionary:
+	if not stage.get("predefined_curriculum",false) and not stage.get("trusted_facts") is Array:return semantic(stage)
+	var result: Dictionary={}
+	for field in ["id","index","title","learning_objective","objective_title","objective_ids","source_fingerprint","predefined_curriculum","required_fact_ids","prerequisites","prerequisite_material","educational_depth","board_note","awaiting_answer","activity_label","teaching_step","current_action","clarification_prompt","focus_slide","board_history","previously_established_concept_ids"]:
+		if stage.has(field):result[field]=board(stage[field]) if field=="board_note" and stage[field] is Dictionary else semantic(stage[field])
+	var concepts: Array=stage.get("concept_requirements",stage.get("trusted_facts",[]))
+	var selected: Array=[]
+	for concept in concepts:
+		if not concept is Dictionary:continue
+		var fact: Dictionary={}
+		for field in ["id","kind","title","text","explanation","formula","variables","requires","technical_terms","completion_criteria"]:
+			if concept.has(field):fact[field]=semantic(concept[field])
+		selected.append(fact)
+	result.concept_requirements=selected
+	if result.get("current_action") is Dictionary:
+		var action: Dictionary={}
+		for field in ["type","minisegment_id","purpose","concept_ids","planned_narration","actual_narration","expected_fact_ids"]:
+			if result.current_action.has(field):action[field]=result.current_action[field]
+		result.current_action=action
 	return result
 
 static func semantic(value: Variant,depth: int=0) -> Variant:
@@ -110,6 +133,11 @@ static func budget(instructions: String, source: Dictionary, dialogue: String, m
 	for field in OPTIONAL_ORDER:
 		if input.length()<=max_chars:break
 		if field in ["prior_turns","memories","personal_records"]:continue
+		if context.has(field):context.erase(field);reduced.append(field);input=JSON.stringify(request)
+	# A single very long anecdote or history entry is optional too. Preserve
+	# character identity, current state, the player message and required facts.
+	for field in ["personal_records","memories","prior_turns"]:
+		if input.length()<=max_chars:break
 		if context.has(field):context.erase(field);reduced.append(field);input=JSON.stringify(request)
 	var ok:=input.length()<=max_chars
 	return {"ok":ok,"input":input,"context":context,"request_purpose":request_purpose,"before_chars":before_chars,"context_chars":input.length(),"instruction_chars":instructions.length(),"reduced_fields":reduced,"build_ms":float(Time.get_ticks_usec()-started)/1000.0,"error":"" if ok else "Required character and teaching context exceeds the bounded budget; no required content was truncated."}

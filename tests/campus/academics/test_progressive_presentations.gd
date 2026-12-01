@@ -86,7 +86,17 @@ func run() -> void:
 	var calculation_ink:=preload("res://scripts/campus/academics/board_ink.gd").new()
 	calculation_ink.configure(calculation_note.objects[0])
 	if not check(calculation_note.objects[0].kind=="text" and not calculation_note.objects[0].paths.is_empty() and calculation_ink.paths==calculation_note.objects[0].paths,"Mixed calculation geometry differs between host and renderer"):return
-	if not check(calculation_ink.total_length/float(calculation_note.duration)<=200.01 and calculation_note.duration>3.5,"A calculation with units outruns physical marker motion"):return
+	# The old weighted-length/200 test treated every pen lift as an ink
+	# stroke. The renderer now uses separate timed strokes and keeps long
+	# horizontal movement at the teacher's walking speed.
+	var calculation_seconds:=float(calculation_note.duration)
+	if not check(is_equal_approx(calculation_seconds,maxf(1.2,calculation_ink.total_seconds)) and calculation_seconds<=maxf(1.2,calculation_ink.total_length/200.),"The timed calculation does not match the faster host ink clock"):return
+	for stroke: Dictionary in calculation_ink.segments:
+		var displacement: Vector2=stroke.b-stroke.a
+		var seconds:=float(stroke.seconds)
+		if displacement.length_squared()<.000001:continue
+		var max_tip_speed:=650. if stroke.ink else (850. if displacement.length()<=80. else 290.)
+		if not check(seconds>0. and absf(displacement.x)/seconds<=225.01 and displacement.length()/seconds<=max_tip_speed+.01,"Marker travel exceeds its bounded physical speed"):return
 	calculation_ink.free()
 	if not check(Primitives.for_action({"fact":"I = V / R"}).kind=="equation","Valid mathematical notation lost the equation renderer"):return
 	if not check(State.prepare_note({},"long-direct",0,{"type":"write_board","fact":long_text},1000.).is_empty(),"Direct preparation silently truncates unsupported physical text"):return

@@ -362,6 +362,14 @@ class Handler(BaseHTTPRequestHandler):
                                                "distractors": ["fixture alpha", "fixture beta", "fixture gamma"]}})
                 plan = {"version": 1, "segment_id": context["segment_id"],
                         "source_version": context["source_version"], "minisegments": items}
+                if "HTTP_FIXTURE_LARGE_PLAN_WIRE" in request_input:
+                    # Artificial size-boundary test, not a claim about live model output.
+                    # This structured request must not pay SSE event overhead.
+                    if self.streaming_response:
+                        return self._reply(400, {"error": {"message": "segment plans must be buffered"}})
+                    authored = json.dumps(plan)
+                    authored = "{" + " " * max(0, 50000 - len(authored)) + authored[1:]
+                    return self._text(authored, usage=self.BACKGROUND_USAGE, fixture_envelope_padding="x" * 280000)
                 return self._text(json.dumps(plan), usage=self.BACKGROUND_USAGE)
             if isinstance(request_input, str) and request_input.startswith("Check these proposed teaching minisegments"):
                 items = json.loads(request_input[request_input.rfind("\n[") + 1:])

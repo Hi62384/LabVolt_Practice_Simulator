@@ -29,6 +29,23 @@ const GLYPHS := {
 	"θ":"1030000646364010|0343","Δ":"20064620","°":"1012212010"
 }
 
+## Marker contact speed is limited by short hand strokes; horizontal travel
+## across the board remains close to the teacher's walking speed.
+static func stroke_travel_seconds(a: Vector2,b: Vector2,pen_down: bool) -> float:
+	var distance:=a.distance_to(b)
+	var speed:=650. if pen_down else (850. if distance<=80. else 290.)
+	return maxf(distance/speed,absf(b.x-a.x)/225.)
+
+static func writing_seconds(paths: Array) -> float:
+	var elapsed:=0.
+	var previous:=Vector2.INF
+	for path: PackedVector2Array in paths:
+		if path.size()<2:continue
+		if previous.is_finite() and previous.distance_to(path[0])>1.5:elapsed+=stroke_travel_seconds(previous,path[0],false)
+		for index in range(1,path.size()):elapsed+=stroke_travel_seconds(path[index-1],path[index],true)
+		previous=path[-1]
+	return elapsed
+
 static func text_lines(value: String) -> Array[String]:
 	var lines: Array[String] = []
 	var current := ""
