@@ -1,0 +1,9 @@
+ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)
+ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:738)
+ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:321)
+Godot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org
+
+LECTURE_STUDENT_SELECTION PASS checks=7253 draws=7168 live_ai=false actual_main=false {"impatient_clarify":{"alice":322,"bob":203,"casey":238,"npc":261},"neutral":{"alice":246,"bob":219,"casey":265,"npc":294},"npc_needs_help":{"alice":173,"bob":157,"casey":164,"npc":530},"observed_difficulty":{"alice":446,"bob":184,"casey":181,"npc":213},"participation":{"alice":139,"bob":250,"casey":311,"npc":324},"patient_clarify":{"alice":426,"bob":192,"casey":184,"npc":222},"volunteer":{"alice":446,"bob":184,"casey":181,"npc":213}}

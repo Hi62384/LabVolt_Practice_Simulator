@@ -1,0 +1,23 @@
+[
+  {
+    "name": "lecture_debug_live",
+    "passed": true,
+    "exit_code": 0,
+    "seconds": 44.79,
+    "log": "/tmp/labvolt-final-context-regressions/lecture_debug_live.log"
+  },
+  {
+    "name": "natural_voice_gameplay",
+    "passed": true,
+    "exit_code": 0,
+    "seconds": 21.467,
+    "log": "/tmp/labvolt-final-context-regressions/natural_voice_gameplay.log"
+  },
+  {
+    "name": "speech_audio_network",
+    "passed": true,
+    "exit_code": 0,
+    "seconds": 7.85,
+    "log": "/tmp/labvolt-final-context-regressions/speech_audio_network.log"
+  }
+]

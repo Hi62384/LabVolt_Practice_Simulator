@@ -150,6 +150,12 @@ func activity_in_room(room: String) -> Dictionary:
 
 func prefetch_content(activity: Dictionary,_now: float) -> void:
  if not multiplayer.is_server() or not is_instance_valid(game) or activity.get("phase","")!="lesson" or not LessonPlan.coverage_driven(activity,activity.get("teaching",{})):return
+ # Planned minisegments already contain their reviewed practice questions.
+ # Prepare a separate question bank only for an explicitly requested board
+ # challenge; do not author a second activity plan at lecture startup.
+ if activity.get("teaching",{}).get("curriculum_source",{}).get("predefined_curriculum",false):
+  var controller: Node=game.lecture_classes.classroom_events
+  if not is_instance_valid(controller) or not controller.pending_board_challenges.has(str(activity.get("id",""))):return
  var room_value: Variant=activity.get("room","")
  var room:=str(room_value.get("id","") if room_value is Dictionary else room_value)
  var class_id:=str(activity.get("id",""))
@@ -210,7 +216,7 @@ static func demonstration_supported(activity: Dictionary,include_current: bool=f
 static func _has_relationship(text: String,forms: Array) -> bool:
  return forms.any(func(form):return str(form) in text)
 
-func start(room: String,now: float,recent_indices: Array=[],mode: String="practice",existing_series: Dictionary={},staged: bool=false,stage_focus: String="",minisegment: bool=false) -> bool:
+func start(room: String,now: float,recent_indices: Array=[],mode: String="practice",existing_series: Dictionary={},staged: bool=false,stage_focus: String="",minisegment: bool=false,instruction: Dictionary={}) -> bool:
  if not multiplayer.is_server() or not is_instance_valid(game) or not is_finite(now) or rooms.has(room) or rooms.size()>=MAX_ROOMS:return false
  var event_kind:=mode
  var configuration:=Registry.get_event(event_kind)
@@ -266,7 +272,7 @@ func start(room: String,now: float,recent_indices: Array=[],mode: String="practi
  var teacher_seconds:=clampf(25.0-10.0*competency-7.0*focus+minf(3.0,maxi(0,members.size()-1)*.5),8.0,24.0)
  var introduction_seconds:=3.0 if staged and event_kind!="pop_quiz" else 0.0
  var round_end:=now+introduction_seconds+(teacher_seconds if mode=="teacher" else round_seconds)
- var target:=int(configuration.get("rounds",1))
+ var target:=1 if not instruction.is_empty() else int(configuration.get("rounds",1))
  if not dynamic:target=mini(target,clampi(floori((time_left-10.0)/(round_seconds+RESULTS_SECONDS)),1,QUIZ_ROUNDS))
  var series: Dictionary=existing_series if not existing_series.is_empty() else {"completed":0,"target":target,"scores":{},"streaks":{},"teams":{},"labels":{},"recent":[],"event_kind":event_kind,"generated_quiz_ids":[]}
  var prepared:=false
@@ -279,8 +285,13 @@ func start(room: String,now: float,recent_indices: Array=[],mode: String="practi
    var perimeter:=2.*((high.x-low.x-2.7)+(high.z-low.z-2.7))
    practice.deadline=now+introduction_seconds+clampf(perimeter*10./.92+20.,150.,600.)
  elif mode=="discussion":
-  var topic:=taught_text(activity)
+  var topic:=str(instruction.get("practice_task","")) if not instruction.is_empty() else taught_text(activity)
   if not topic.is_empty():prepared=practice.prepare_discussion(id,round_end,members,topic.right(450),bool(configuration.get("turns",false)))
+ elif minisegment and not instruction.is_empty() and mode in ["practice","quiz","group"]:
+  var planned_question: Dictionary=instruction.get("authored_question",{})
+  var taught: Dictionary=activity.get("lecture_taught_facts",{})
+  if not planned_question.is_empty() and planned_question.get("source_ids",[]).all(func(source_id):return taught.has(str(source_id))):
+   prepared=practice.prepare_authored(id,str(activity.course),planned_question,int(game.school.random.randi()),round_end,members)
  elif dynamic and mode in ["practice","quiz","board","group","teacher","duel","race","memory"]:
   var used: Array=series.get("generated_quiz_ids",[]) if mode=="quiz" else activity.get("private_event_used",[])
   var candidates:=Bank.available(activity,used)
@@ -754,7 +765,11 @@ func tick(now: float) -> void:
     series.recent=recent
     if not start(room,now,recent,str(series.get("event_kind","quiz")),series):publish(room,now)
     continue
-   if state.has("delivery_receipt"):state.delivery_receipt.resolved=true;state.delivery_receipt.presented=true
+   if state.has("delivery_receipt"):
+    state.delivery_receipt.resolved=true;state.delivery_receipt.presented=true
+    state.delivery_receipt.attempts=state.round.submissions.size()
+    state.delivery_receipt.correct=state.round.submissions.values().filter(func(answer):return answer.get("correct",false)).size()
+    state.delivery_receipt.declined=state.round.declined.size()
    lifecycle.states.erase(state.round.event_id)
    rooms.erase(room);publish(room,now)
   elif not state.round.closed:

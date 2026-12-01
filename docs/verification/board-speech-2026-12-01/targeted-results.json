@@ -1,0 +1,256 @@
+{
+  "schema": "labvolt_board_speech_verification_v1",
+  "base_commit": "ffe482029be8fe3813fa039ea227469b600a153a",
+  "speech_checkpoint": "17a5fbbd795123e60c6633baa99a70e31d43eca8",
+  "core_source_checkpoint": "48df1265ba4e9a4de0bd591cf340469275ad0af7",
+  "engine": "Godot 4.5.1 Mono on Linux, .NET 8",
+  "targeted_cases": [
+    {
+      "case": "test_equation_board_strokes",
+      "passed": true,
+      "exit_code": 0,
+      "unexpected_errors": [],
+      "pass_lines": [
+        "EQUATION_BOARD_STROKES PASS {\"checks\":4604,\"examples\":49,\"sampled_reveal_states\":2009}"
+      ],
+      "log": "targeted/test_equation_board_strokes.log"
+    },
+    {
+      "case": "test_whiteboard_snapshot",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 3.177,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "pass_lines": [
+        "WHITEBOARD_SNAPSHOT PASS"
+      ],
+      "log": "targeted/test_whiteboard_snapshot.log"
+    },
+    {
+      "case": "test_microphone_turn_reliability",
+      "passed": true,
+      "exit_code": 0,
+      "unexpected_errors": [],
+      "pass_lines": [
+        "MICROPHONE_TURN_RELIABILITY PASS (quiet PTT, long pause, silence, worker PCM, cancellation and per-peer duplicate protection)"
+      ],
+      "log": "targeted/test_microphone_turn_reliability.log"
+    },
+    {
+      "case": "test_microphone_resampler_boundaries",
+      "passed": true,
+      "exit_code": 0,
+      "unexpected_errors": [],
+      "pass_lines": [
+        "MICROPHONE_RESAMPLER_BOUNDARIES PASS"
+      ],
+      "log": "targeted/test_microphone_resampler_boundaries.log"
+    },
+    {
+      "case": "test_microphone_capture_lifecycle",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.963,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "pass_lines": [
+        "MICROPHONE_CAPTURE_LIFECYCLE PASS (synthetic audio through real bus, independent consumers, two-second silence and short-onset recovery)"
+      ],
+      "log": "targeted/test_microphone_capture_lifecycle.log"
+    },
+    {
+      "case": "test_voice_target_privacy",
+      "passed": true,
+      "exit_code": 0,
+      "unexpected_errors": [],
+      "pass_lines": [
+        "VOICE_TARGET_PRIVACY PASS (nearby human occlusion, explicit follow-up, invitations and ambiguous targets)"
+      ],
+      "log": "targeted/test_voice_target_privacy.log"
+    },
+    {
+      "case": "test_shared_microphone",
+      "passed": true,
+      "exit_code": 0,
+      "unexpected_errors": [],
+      "pass_lines": [
+        "SHARED_MICROPHONE PASS: native resampling, 62-second continuous turn, targeting and acknowledgements"
+      ],
+      "log": "targeted/test_shared_microphone.log"
+    },
+    {
+      "case": "test_microphone_local_sample",
+      "passed": true,
+      "exit_code": 0,
+      "unexpected_errors": [],
+      "pass_lines": [
+        "MICROPHONE_LOCAL_SAMPLE PASS (local record/replay, quiet input, one selected-sample upload and cancellation; synthetic PCM and fixture STT)"
+      ],
+      "log": "targeted/test_microphone_local_sample.log"
+    },
+    {
+      "case": "test_board_measured_layout",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.497,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "pass_lines": [
+        "BOARD_MEASURED_LAYOUT PASS checks=227 objects=16 text_pages=7 unchanged_font=38 exact_reach=true physical_edit=true shared_player_ink=true"
+      ],
+      "log": "targeted/test_board_measured_layout.log"
+    },
+    {
+      "case": "test_progressive_presentations",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 4.516,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "pass_lines": [
+        "PROGRESSIVE_PRESENTATIONS PASS {\"checks\":280,\"ety155_week3_objective_note_eligibility\":{\"eligible\":12,\"total\":12},\"late_join_clock_skew_seconds\":[-120,120],\"mixed_calculation_duration_seconds\":4.85540901899338,\"passed\":true,\"pen_lifted_object_transitions\":{\"cases\":2,\"new_writing_preserves_prior_objects\":true,\"pause_late_join\":true,\"selected_objects_erase\":true,\"whole_board_erase\":true},\"retained_characters\":1812,\"same_id_pause_resume\":true,\"scope\":\"Lightweight production faculty and board fixtures; controlled speech completion and physical approach, simulated host/client clocks, no Main, network or OpenAI\",\"unchanged_refreshes_without_rebuild\":1000,\"worked_pages\":23}"
+      ],
+      "log": "targeted/test_progressive_presentations.log"
+    },
+    {
+      "case": "test_teaching_presentation_overhaul",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 2.412,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "pass_lines": [
+        "TEACHING_PRESENTATION_OVERHAUL LOCAL_FIXTURE PASS objects=2 profiles=21 registered_events=24 snapshot_bytes=20388"
+      ],
+      "log": "targeted/test_teaching_presentation_overhaul.log"
+    },
+    {
+      "case": "test_microphone_authorized_capture",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.203,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "pass_lines": [
+        "MICROPHONE_AUTHORIZED_CAPTURE PASS checks=14 quiet_ptt=true complete_natural_tail=true cap=30 teacher_and_classmate=true fixture_pcm_only=true"
+      ],
+      "log": "voice-full/test_microphone_authorized_capture.log"
+    },
+    {
+      "case": "test_microphone_frame_stall",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 11.184,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "pass_lines": [
+        "MICROPHONE_FRAME_STALL PASS {\"buffer_seconds\":16.0,\"delivered_pcm_bytes\":335854,\"discarded_frames\":0,\"drain_ms\":110.039,\"input_rate\":44100.0,\"queued_frames\":462848,\"scope\":\"Synthetic generator through real AudioServer; no microphone/model accuracy claim\",\"stalled_ms\":10523}"
+      ],
+      "log": "voice-full/test_microphone_frame_stall.log"
+    },
+    {
+      "case": "test_voice_segment_benchmark",
+      "passed": true,
+      "exit_code": null,
+      "exit_code_note": "Follow-up evidence is the saved verbose engine log; it contains the PASS marker and normal module shutdown.",
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "remaining_verbose_diagnostics": [
+        "Orphan StringName: correlation_id (static: 0, total: 10)",
+        "Orphan StringName: request_id (static: 0, total: 10)",
+        "Orphan StringName: _audio_ready (static: 0, total: 10)",
+        "Orphan StringName: _cloud_audio_ready (static: 0, total: 10)",
+        "Orphan StringName: delivered (static: 0, total: 5)",
+        "Orphan StringName: retry_count (static: 0, total: 10)",
+        "StringName: 6 unclaimed string names at exit."
+      ],
+      "pass_lines": [
+        "VOICE_SEGMENT_BENCHMARK PASS (controlled waits only; no real-provider speed claim)"
+      ],
+      "log": "targeted/test_voice_segment_benchmark.log"
+    }
+  ],
+  "targeted_assertions_all_passed": true,
+  "default_voice_suite": {
+    "cases": 37,
+    "passed": 37,
+    "exit_code": 0,
+    "initial_teardown_warnings": [
+      {
+        "case": "test_microphone_capture_lifecycle",
+        "warnings": [
+          "WARNING: ObjectDB instances leaked at exit (run with --verbose for details)."
+        ]
+      },
+      {
+        "case": "test_voice_segment_benchmark",
+        "warnings": [
+          "WARNING: ObjectDB instances leaked at exit (run with --verbose for details)."
+        ]
+      }
+    ],
+    "warning_followups": [
+      "test_microphone_capture_lifecycle",
+      "test_voice_segment_benchmark"
+    ],
+    "summary": "voice-full-summary.json"
+  },
+  "audio_stall": {
+    "buffer_seconds": 16.0,
+    "delivered_pcm_bytes": 335854,
+    "discarded_frames": 0,
+    "drain_ms": 110.039,
+    "input_rate": 44100.0,
+    "queued_frames": 462848,
+    "scope": "Synthetic generator through real AudioServer; no microphone/model accuracy claim",
+    "stalled_ms": 10523
+  },
+  "remaining_verbose_diagnostics": [
+    "Orphan StringName: correlation_id (static: 0, total: 10)",
+    "Orphan StringName: request_id (static: 0, total: 10)",
+    "Orphan StringName: _audio_ready (static: 0, total: 10)",
+    "Orphan StringName: _cloud_audio_ready (static: 0, total: 10)",
+    "Orphan StringName: delivered (static: 0, total: 5)",
+    "Orphan StringName: retry_count (static: 0, total: 10)",
+    "StringName: 6 unclaimed string names at exit."
+  ],
+  "limits": [
+    "Synthetic device data and controlled provider/target fixtures; no physical microphone or live transcription accuracy claim.",
+    "Native board images use Linux software OpenGL; no Windows GPU frame-rate claim.",
+    "Main AC/DC fixture uses deterministic local drawing commands and singleplayer; no live AI drawing-quality claim.",
+    "The full default suite was not rerun after test-only teardown fixes; the two affected cases were rerun individually."
+  ]
+}

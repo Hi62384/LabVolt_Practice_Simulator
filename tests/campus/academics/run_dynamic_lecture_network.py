@@ -50,6 +50,8 @@ def request_counts(requests: list[dict]) -> dict:
         purpose = path.rsplit("/", 1)[-1]
         if isinstance(value, str):
             for prefix, label in (
+                ("Create the COMPLETE ordered teaching plan", "segment_plan"),
+                ("Check these proposed teaching minisegments", "segment_review"),
                 ("Author an ordered curriculum", "curriculum"),
                 ("Organize this shared course/week curriculum", "curriculum"),
                 ("Correct the previous outline.", "curriculum"),
@@ -81,13 +83,13 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
     Handler.requests.clear()
     Handler.request_sequence = 0
     Handler.request_limit = 4096
-    Handler.lecture_failures = {"curriculum": 2 if args.retry_failures else 0,
+    Handler.lecture_failures = {"segment_plan": 2 if args.retry_failures else 0,
                                 "assessment": 3 if args.retry_failures else 0}
     records = []
     result = {"route": route, "native_rendering": args.native,
               "provider": "local HTTP fixture; semantic review mocked; one-second TTS tone",
               "guest_question_fixture_delay_ms": 1000,
-              "failure_injection": args.retry_failures}
+              "failure_injection": args.retry_failures, "course": args.course, "requested_teacher": args.teacher}
     started = time.monotonic()
     try:
         for role in ("host", "guest"):
@@ -191,6 +193,8 @@ def main() -> int:
     parser.add_argument("--native", action="store_true")
     parser.add_argument("--xorg-display", type=int, default=120)
     parser.add_argument("--retry-failures", action="store_true")
+    parser.add_argument("--course", choices=("ETY155", "ELM253"), default="ETY155")
+    parser.add_argument("--teacher", default="mr_stone", help="Teacher selected through the ordinary classroom desk route")
     parser.add_argument("--network-port", type=int, default=26370)
     parser.add_argument("--fixture-port", type=int, default=28773)
     args = parser.parse_args()
@@ -202,6 +206,7 @@ def main() -> int:
            "PATH": str(args.dotnet_root) + os.pathsep + os.environ.get("PATH", ""),
            "LABVOLT_LECTURE_TIMEOUT_SECONDS": str(args.timeout),
            "LABVOLT_LECTURE_NETWORK_PORT": str(args.network_port),
+           "LABVOLT_LECTURE_COURSE": args.course, "LABVOLT_LECTURE_TEACHER": args.teacher,
            "LABVOLT_LECTURE_FIXTURE_PORT": str(args.fixture_port),
            "LABVOLT_FIXTURE_EXPLANATIONS": "1", "LABVOLT_FIXTURE_FAILURE_RETRIES": "1" if args.retry_failures else "0"}
     os.environ["LABVOLT_FIXTURE_EXPLANATIONS"] = "1"

@@ -1,0 +1,340 @@
+{
+  "checks": 73,
+  "failures": [],
+  "limitations": [
+    "Deterministic local drawing commands; no live AI response quality measured.",
+    "Singleplayer scene; multiplayer transport is tested separately.",
+    "No performance optimization or benchmark performed."
+  ],
+  "passed": true,
+  "renderer": "Native OpenGL compatibility",
+  "rooms": [
+    {
+      "board_normal": "(0.0, 0.0, 1.0)",
+      "collision_samples": 0,
+      "course": "ETY155",
+      "marker": {
+        "max_m": 0.00000102026717740955,
+        "median_m": 0.000000238418579101562,
+        "p95_m": 0.000000983137965704373,
+        "samples": 109
+      },
+      "moving_route_samples": 115,
+      "passed": true,
+      "persistent_objects": 2,
+      "question_pause_resume": true,
+      "queued_contextual_edit": true,
+      "render_completion": {
+        "final_render_wait_ms": 0,
+        "reveal_when_host_clock_finished": 1.0
+      },
+      "rendered_ink": {
+        "max_m": 0.00000102026717740955,
+        "median_m": 0.000000238418579101562,
+        "p95_m": 0.000000983137965704373,
+        "samples": 109
+      },
+      "resume_continuity": {
+        "frozen_reveal": 0.241577943166097,
+        "paused_remaining": 2.27526617050171,
+        "resume_call_seconds": 0.000919103622436523,
+        "resumed_remaining": 2.27441215515137,
+        "resumed_reveal": 0.241780598958333
+      },
+      "room": "dc_lab",
+      "samples": [
+        {
+          "error_m": 0.000000961096020546393,
+          "ink_target": "(-0.371002, 1.485714, 13.306)",
+          "object": "native_loop",
+          "room": "dc_lab",
+          "teacher": "(-0.116002, 0.0, 13.82032)",
+          "tip": "(-0.371002, 1.485715, 13.306)"
+        },
+        {
+          "error_m": 0.000000119209289550781,
+          "ink_target": "(-0.354138, 1.485714, 13.306)",
+          "object": "native_loop",
+          "room": "dc_lab",
+          "teacher": "(-0.099144, 0.0, 13.83256)",
+          "tip": "(-0.354138, 1.485715, 13.306)"
+        },
+        {
+          "error_m": 0.00000102026717740955,
+          "ink_target": "(-0.344245, 1.485714, 13.306)",
+          "object": "native_loop",
+          "room": "dc_lab",
+          "teacher": "(-0.089354, 0.0, 13.84319)",
+          "tip": "(-0.344245, 1.485715, 13.306)"
+        },
+        {
+          "error_m": 0.00000012287812012346,
+          "ink_target": "(-0.333677, 1.485714, 13.306)",
+          "object": "native_loop",
+          "room": "dc_lab",
+          "teacher": "(-0.078873, 0.0, 13.84756)",
+          "tip": "(-0.333677, 1.485715, 13.306)"
+        },
+        {
+          "error_m": 0.00000095367431640625,
+          "ink_target": "(-0.322747, 1.485714, 13.306)",
+          "object": "native_loop",
+          "room": "dc_lab",
+          "teacher": "(-0.068027, 0.0, 13.84977)",
+          "tip": "(-0.322747, 1.485714, 13.306)"
+        },
+        {
+          "error_m": 0.000000358867481509151,
+          "ink_target": "(-0.311806, 1.485714, 13.306)",
+          "object": "native_loop",
+          "room": "dc_lab",
+          "teacher": "(-0.057195, 0.0, 13.85147)",
+          "tip": "(-0.311806, 1.485715, 13.306)"
+        },
+        {
+          "error_m": 0.000000119209289550781,
+          "ink_target": "(-0.301363, 1.485714, 13.306)",
+          "object": "native_loop",
+          "room": "dc_lab",
+          "teacher": "(-0.046852, 0.0, 13.85243)",
+          "tip": "(-0.301363, 1.485715, 13.306)"
+        },
+        {
+          "error_m": 0.000000238418579101562,
+          "ink_target": "(-0.290522, 1.485714, 13.306)",
+          "object": "native_loop",
+          "room": "dc_lab",
+          "teacher": "(-0.036102, 0.0, 13.853)",
+          "tip": "(-0.290522, 1.485715, 13.306)"
+        },
+        {
+          "error_m": 0.000000238883785641519,
+          "ink_target": "(-0.204733, 1.485714, 13.306)",
+          "object": "native_loop",
+          "room": "dc_lab",
+          "teacher": "(0.050432, 0.0, 13.85393)",
+          "tip": "(-0.204733, 1.485715, 13.306)"
+        },
+        {
+          "error_m": 0.000000238418579101562,
+          "ink_target": "(-0.199196, 1.381572, 13.306)",
+          "object": "native_loop",
+          "room": "dc_lab",
+          "teacher": "(0.056666, 0.0, 13.89182)",
+          "tip": "(-0.199196, 1.381572, 13.306)"
+        },
+        {
+          "error_m": 0.0,
+          "ink_target": "(-0.353517, 1.381572, 13.306)",
+          "object": "native_loop",
+          "room": "dc_lab",
+          "teacher": "(-0.099178, 0.0, 13.89191)",
+          "tip": "(-0.353517, 1.381572, 13.306)"
+        },
+        {
+          "error_m": 0.000000983024960987677,
+          "ink_target": "(-0.105602, 1.433643, 13.306)",
+          "object": "native_connection",
+          "room": "dc_lab",
+          "teacher": "(0.150136, 0.0, 13.87572)",
+          "tip": "(-0.105602, 1.433643, 13.306)"
+        },
+        {
+          "error_m": 0.00000013412338262242,
+          "ink_target": "(0.027322, 1.433643, 13.306)",
+          "object": "native_connection",
+          "room": "dc_lab",
+          "teacher": "(0.282753, 0.0, 13.87575)",
+          "tip": "(0.027322, 1.433643, 13.306)"
+        },
+        {
+          "error_m": 0.000000238883785641519,
+          "ink_target": "(0.15765, 1.433643, 13.306)",
+          "object": "native_connection",
+          "room": "dc_lab",
+          "teacher": "(0.411696, 0.0, 13.87586)",
+          "tip": "(0.15765, 1.433643, 13.306)"
+        },
+        {
+          "error_m": 0.000000961211526373518,
+          "ink_target": "(0.144551, 1.41785, 13.306)",
+          "object": "native_connection",
+          "room": "dc_lab",
+          "teacher": "(0.400119, 0.0, 13.8812)",
+          "tip": "(0.144551, 1.41785, 13.306)"
+        }
+      ],
+      "stroke_samples": {
+        "native_connection": 53,
+        "native_loop": 56
+      },
+      "teacher": "mr_phillips",
+      "walk_samples": 115
+    },
+    {
+      "board_normal": "(0.0, 0.0, -1.0)",
+      "collision_samples": 0,
+      "course": "ELM253",
+      "marker": {
+        "max_m": 0.00000191130266102846,
+        "median_m": 0.00000012287812012346,
+        "p95_m": 0.000000983024960987677,
+        "samples": 107
+      },
+      "moving_route_samples": 194,
+      "passed": true,
+      "persistent_objects": 2,
+      "question_pause_resume": true,
+      "queued_contextual_edit": true,
+      "render_completion": {
+        "final_render_wait_ms": 0,
+        "reveal_when_host_clock_finished": 1.0
+      },
+      "rendered_ink": {
+        "max_m": 0.00000191130266102846,
+        "median_m": 0.00000012287812012346,
+        "p95_m": 0.000000983024960987677,
+        "samples": 107
+      },
+      "resume_continuity": {
+        "frozen_reveal": 0.251928011576335,
+        "paused_remaining": 2.244215965271,
+        "resume_call_seconds": 0.000841140747070312,
+        "resumed_remaining": 2.24339890480042,
+        "resumed_reveal": 0.252112706502279
+      },
+      "room": "ac_lab",
+      "samples": [
+        {
+          "error_m": 0.00000012287812012346,
+          "ink_target": "(0.367485, 1.485714, 9.694)",
+          "object": "native_loop",
+          "room": "ac_lab",
+          "teacher": "(0.112486, 0.0, 9.179681)",
+          "tip": "(0.367485, 1.485715, 9.694)"
+        },
+        {
+          "error_m": 0.000000962942522164667,
+          "ink_target": "(0.356101, 1.485714, 9.694)",
+          "object": "native_loop",
+          "room": "ac_lab",
+          "teacher": "(0.101114, 0.0, 9.180984)",
+          "tip": "(0.356101, 1.485714, 9.694001)"
+        },
+        {
+          "error_m": 0.00000095413986400672,
+          "ink_target": "(0.34625, 1.485714, 9.694)",
+          "object": "native_loop",
+          "room": "ac_lab",
+          "teacher": "(0.091342, 0.0, 9.181602)",
+          "tip": "(0.34625, 1.485714, 9.694001)"
+        },
+        {
+          "error_m": 0.000000240274005136598,
+          "ink_target": "(0.335469, 1.485714, 9.694)",
+          "object": "native_loop",
+          "room": "ac_lab",
+          "teacher": "(0.080669, 0.0, 9.181962)",
+          "tip": "(0.335469, 1.485715, 9.694)"
+        },
+        {
+          "error_m": 0.000000961096020546393,
+          "ink_target": "(0.324973, 1.485714, 9.694)",
+          "object": "native_loop",
+          "room": "ac_lab",
+          "teacher": "(0.070297, 0.0, 9.182158)",
+          "tip": "(0.324973, 1.485715, 9.693999)"
+        },
+        {
+          "error_m": 0.00000095367431640625,
+          "ink_target": "(0.314756, 1.485714, 9.694)",
+          "object": "native_loop",
+          "room": "ac_lab",
+          "teacher": "(0.060202, 0.0, 9.182264)",
+          "tip": "(0.314756, 1.485714, 9.694001)"
+        },
+        {
+          "error_m": 0.000000961096020546393,
+          "ink_target": "(0.303014, 1.485714, 9.694)",
+          "object": "native_loop",
+          "room": "ac_lab",
+          "teacher": "(0.048592, 0.0, 9.182328)",
+          "tip": "(0.303014, 1.485715, 9.694001)"
+        },
+        {
+          "error_m": 0.00000012287812012346,
+          "ink_target": "(0.293292, 1.485714, 9.694)",
+          "object": "native_loop",
+          "room": "ac_lab",
+          "teacher": "(0.03901, 0.0, 9.182365)",
+          "tip": "(0.293292, 1.485715, 9.694)"
+        },
+        {
+          "error_m": 0.000000983137965704373,
+          "ink_target": "(0.204405, 1.485714, 9.694)",
+          "object": "native_loop",
+          "room": "ac_lab",
+          "teacher": "(-0.051018, 0.0, 9.182559)",
+          "tip": "(0.204405, 1.485715, 9.693999)"
+        },
+        {
+          "error_m": 0.0000000149011611938477,
+          "ink_target": "(0.198587, 1.381572, 9.694)",
+          "object": "native_loop",
+          "room": "ac_lab",
+          "teacher": "(-0.057495, 0.0, 9.144754)",
+          "tip": "(0.198587, 1.381572, 9.694)"
+        },
+        {
+          "error_m": 0.00000012287812012346,
+          "ink_target": "(0.3528, 1.381572, 9.694)",
+          "object": "native_loop",
+          "room": "ac_lab",
+          "teacher": "(0.098739, 0.0, 9.144649)",
+          "tip": "(0.3528, 1.381571, 9.694)"
+        },
+        {
+          "error_m": 0.00000023853496600168,
+          "ink_target": "(0.113638, 1.433643, 9.694)",
+          "object": "native_connection",
+          "room": "ac_lab",
+          "teacher": "(-0.142185, 0.0, 9.160799)",
+          "tip": "(0.113638, 1.433643, 9.694)"
+        },
+        {
+          "error_m": 0.00000095413986400672,
+          "ink_target": "(-0.039428, 1.433643, 9.694)",
+          "object": "native_connection",
+          "room": "ac_lab",
+          "teacher": "(-0.295006, 0.0, 9.160781)",
+          "tip": "(-0.039428, 1.433643, 9.694001)"
+        },
+        {
+          "error_m": 0.00000012287812012346,
+          "ink_target": "(-0.172756, 1.433643, 9.694)",
+          "object": "native_connection",
+          "room": "ac_lab",
+          "teacher": "(-0.426447, 0.0, 9.160642)",
+          "tip": "(-0.172756, 1.433643, 9.694)"
+        },
+        {
+          "error_m": 0.000000044703483581543,
+          "ink_target": "(-0.129898, 1.409839, 9.694)",
+          "object": "native_connection",
+          "room": "ac_lab",
+          "teacher": "(-0.385824, 0.0, 9.152787)",
+          "tip": "(-0.129898, 1.409839, 9.694)"
+        }
+      ],
+      "stroke_samples": {
+        "native_connection": 50,
+        "native_loop": 57
+      },
+      "teacher": "mr_gusto",
+      "walk_samples": 194
+    }
+  ],
+  "route_diagnostics": [],
+  "scene": "Main.tscn",
+  "scope": "Actual lab startup, mounted board and collisions, instructor walking, progressive marker/ink alignment, question pause/resume and contextual queue execution."
+}

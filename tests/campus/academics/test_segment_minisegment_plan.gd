@@ -1,0 +1,207 @@
+extends SceneTree
+## Deterministic course/provider and presentation-receipt simulation, not live AI.
+const Provider=preload("res://scripts/campus_course_provider.gd")
+const Lesson=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+const Plans=preload("res://scripts/campus/academics/segment_minisegment_plan.gd")
+const Characters=preload("res://scripts/campus/academics/class_character_profile.gd")
+var failures: Array[String]=[]
+var delivered:=0
+
+class Reviewer extends Node:
+	var reject_first:=true
+	var requests:=0
+	func respond_lecture_content(text: String,_timeout: float,_limit: int,purpose: String,_guard: Callable) -> Dictionary:
+		requests+=1
+		if purpose!="segment_review":return {"ok":false,"error":"Unexpected request purpose"}
+		var entries: Array=JSON.parse_string(text.substr(text.rfind("\n[")+1))
+		var decisions: Array=[]
+		for entry: Dictionary in entries:
+			decisions.append({"id":entry.id,"valid":not reject_first or not decisions.is_empty(),"reason":"Missing explanation of the selected meaning." if reject_first and decisions.is_empty() else "Synthetic approval."})
+		return {"ok":true,"text":JSON.stringify({"decisions":decisions})}
+
+func _initialize() -> void:call_deferred("run")
+func check(value: bool,message: String) -> void:
+	if not value:failures.append(message);printerr(message)
+
+func presentation(provider: RefCounted,code: String,week: int) -> Dictionary:
+	var value: Dictionary=provider.lesson(code,week,"lecture",420,2,147)
+	Lesson.prepare_curriculum(value,{"course_id":code,"week":week,"difficulty":2,"kind":"lecture"})
+	check(Lesson.apply_predefined_curriculum(value),"Permanent curriculum failed: %s:%d %s"%[code,week,str(value.get("curriculum_error",""))])
+	return value
+
+func run() -> void:
+	var provider:=Provider.new()
+	var lesson:=presentation(provider,"ELM253",1)
+	if lesson.get("curriculum_provenance","")!="predefined":quit(1);return
+	var state:={"lecture_segment":0}
+	var stage:=Lesson.current_stage(state,lesson)
+	stage.has_board=true;stage.participant_count=3
+	var bro:=Characters.teacher("mr_bro")
+	var volts:=Characters.teacher("dr_volts")
+	var local_bro:=Plans.fallback(stage,bro,state)
+	var local_volts:=Plans.fallback(stage,volts,state)
+	check(local_bro.get("ok",false),"Mr Bro fallback invalid: "+str(local_bro.get("errors",[])))
+	check(local_volts.get("ok",false),"Dr Volts fallback invalid: "+str(local_volts.get("errors",[])))
+	if not local_bro.get("ok",false) or not local_volts.get("ok",false):quit(1);return
+	check(local_bro.plan.minisegments.size()>=stage.required_fact_ids.size(),"Multiple concepts collapsed into a superficial paragraph")
+	var bro_methods: Array=local_bro.plan.minisegments.map(func(item):return item.method)
+	var volts_methods: Array=local_volts.plan.minisegments.map(func(item):return item.method)
+	check(bro_methods!=volts_methods and "consult_notes" in bro_methods and "draw_board" in volts_methods,"Teacher competence did not change actual teaching methods")
+	check(not lesson.has("lecture_segment_plans") and not state.has("lecture_segment_plans"),"Creating curricula pre-generated the whole lecture plan")
+	test_invalid_plans(stage,local_bro.plan)
+	test_grouped_concepts(stage,local_bro.plan)
+	test_receipts_and_adaptation(stage,bro,local_bro.plan)
+	test_activity_receipts(stage,bro,local_bro.plan)
+	await test_review(stage,local_bro.plan)
+	var segment_counts: Array=[]
+	for teacher: Dictionary in [bro,volts]:
+		var execution:={"lecture_segment":0}
+		var actions:=0
+		for index in lesson.stages.size():
+			check(int(execution.lecture_segment)==index,"Segment order changed")
+			var active:=Lesson.current_stage(execution,lesson)
+			active.has_board=true;active.participant_count=3
+			check(Plans.current(execution,active).is_empty(),"Next segment was planned prematurely")
+			var ready:=Plans.fallback(active,teacher,execution)
+			check(ready.get("ok",false),"Segment fallback failed: "+str(ready.get("errors",[])))
+			if not ready.get("ok",false):continue
+			Plans.install(execution,active,ready.plan)
+			var budget:=Plans.prompt(active,execution,teacher)
+			check(budget.ok and budget.chars<=Plans.MAX_PROMPT_CHARS,"Required planning context exceeds budget")
+			while int(ready.plan.cursor)<ready.plan.minisegments.size():
+				var action:=Lesson.next_action(active,execution,teacher,"neutral")
+				check(not action.is_empty(),"Lost current minisegment")
+				if action.is_empty():break
+				deliver(execution,index,action)
+				actions+=1
+			check(ready.plan.get("completed",false),"Segment did not finish after complete valid delivery")
+			var done:=Lesson.advance_coverage(execution,lesson)
+			check(done==(index==lesson.stages.size()-1),"Assessment transition did not match actual full coverage")
+		var completed:=Lesson.completed_presentation(lesson,execution)
+		check(completed.coverage_complete,"Assessment material lost taught concepts")
+		check(execution.lecture_concept_progress.values().all(func(item):return item.understanding=="unassessed"),"Teaching was falsely credited as student mastery")
+		check(execution.lecture_concept_progress.values().all(func(item):return not item.practice),"Assigning an independent exercise was falsely credited as attempted practice")
+		segment_counts.append({"teacher":teacher.id,"segments":execution.lecture_segment_plans.size(),"minisegments":actions,"concepts":execution.lecture_taught_facts.size()})
+	print("SEGMENT_PLAN_METRICS ",JSON.stringify({"course":"ELM253","week":1,"teachers":segment_counts,"first_segment_methods":{"mr_bro":bro_methods,"dr_volts":volts_methods},"live_ai":false,"real_audio":false,"delivered_receipts":delivered}))
+	if failures.is_empty():print("SEGMENT_MINISEGMENT_PLAN PASS");quit(0)
+	else:print("SEGMENT_MINISEGMENT_PLAN FAIL ",failures.size());quit(1)
+
+func payload(stage: Dictionary,plan: Dictionary) -> Dictionary:
+	return {"version":Plans.VERSION,"segment_id":stage.id,"source_version":stage.source_fingerprint,"minisegments":plan.minisegments.duplicate(true)}
+
+func test_invalid_plans(stage: Dictionary,plan: Dictionary) -> void:
+	var valid:=payload(stage,plan)
+	check(Plans.validate(JSON.stringify(valid),stage).ok,"Complete plan rejected")
+	var missing:=valid.duplicate(true);missing.minisegments.pop_back()
+	check(not Plans.validate(JSON.stringify(missing),stage).ok,"Missing required concept accepted")
+	var shallow:=valid.duplicate(true)
+	shallow.minisegments=[{"id":"all","method":"brief_explanation","purpose":"Explain all electrical quantities.","concept_ids":stage.required_fact_ids,"depends_on":[],"narration":"Voltage, current, resistance and RMS are important electrical quantities with different units."}]
+	check(not Plans.validate(JSON.stringify(shallow),stage).ok,"One shallow explanation received whole-segment credit")
+	var order:=valid.duplicate(true);order.minisegments.reverse()
+	check(not Plans.validate(JSON.stringify(order),stage).ok,"Reversed prerequisites accepted")
+	var method:=valid.duplicate(true);method.minisegments[0].method="execute_arbitrary_code"
+	check(not Plans.validate(JSON.stringify(method),stage).ok,"Unsupported executor accepted")
+	var stale:=valid.duplicate(true);stale.source_version="outdated"
+	check(not Plans.validate(JSON.stringify(stale),stage).ok,"Stale source accepted")
+	var repeated:=valid.duplicate(true);repeated.minisegments[1].narration=repeated.minisegments[0].narration
+	check(not Plans.validate(JSON.stringify(repeated),stage).ok,"Duplicate explanation accepted")
+	var dependency:=valid.duplicate(true);dependency.minisegments[0].depends_on=["future"]
+	check(not Plans.validate(JSON.stringify(dependency),stage).ok,"Future dependency accepted")
+	var unavailable:=stage.duplicate(true);unavailable.has_board=false
+	var invalid_visual:=valid.duplicate(true);invalid_visual.minisegments[0].method="draw_board";invalid_visual.minisegments[0].diagram="conductor"
+	check(not Plans.validate(JSON.stringify(invalid_visual),unavailable).ok,"Unavailable board executor accepted")
+	var read:=valid.duplicate(true);read.minisegments[0].method="independent_reading"
+	read.minisegments[0].material="Read something";read.minisegments[0].task="Wait"
+	check(not Plans.validate(JSON.stringify(read),stage).ok,"Timer-only independent study accepted")
+
+func test_grouped_concepts(stage: Dictionary,plan: Dictionary) -> void:
+	var grouped:=payload(stage,plan)
+	var first: Dictionary=grouped.minisegments[0]
+	var second: Dictionary=grouped.minisegments[1]
+	first.concept_ids.append_array(second.concept_ids)
+	first.narration+="\n"+str(second.narration)
+	grouped.minisegments.remove_at(1)
+	for item: Dictionary in grouped.minisegments:
+		item.depends_on=item.depends_on.map(func(id):return first.id if id==second.id else id)
+	var accepted:=Plans.validate(JSON.stringify(grouped),stage)
+	check(accepted.ok,"Coherent grouped explanation rejected: "+str(accepted.get("errors",[])))
+	check(grouped.minisegments.size()<plan.minisegments.size(),"Different valid minisegment counts were not exercised")
+	first.concept_ids.reverse()
+	check(not Plans.validate(JSON.stringify(grouped),stage).ok,"Internal prerequisite order was ignored")
+
+func test_activity_receipts(stage: Dictionary,person: Dictionary,plan: Dictionary) -> void:
+	var available:=stage.duplicate(true);available.classroom_events_available=true
+	var payload_with_event:=payload(available,plan)
+	var concept:=str(available.trusted_facts[0].id)
+	payload_with_event.minisegments.append({"id":"practice-end","method":"individual_practice","purpose":"Identify the quantity carried by electrons after its explanation.","concept_ids":[concept],"depends_on":[plan.minisegments.back().id],"narration":"Try this question and check the meaning against your notes.","task":"Identify the quantity carried by electrons in the supplied explanation.","question":{"prompt":"Which quantity is carried by electrons?","answer":"charge","distractors":["distance","area","time"]}})
+	for attempted in [false,true]:
+		var result:=Plans.validate(JSON.stringify(payload_with_event),available)
+		check(result.ok,"Supported planned activity rejected: "+str(result.get("errors",[])))
+		if not result.ok:return
+		result.plan.validation.semantic="authoritative_local_material"
+		var state:={"lecture_segment":0}
+		Plans.install(state,available,result.plan)
+		while int(result.plan.cursor)<result.plan.minisegments.size():
+			var action:=Plans.next_action(available,state,person)
+			if action.executor=="classroom_event":
+				action.activity_presented=attempted
+				action.practice_outcome={"attempts":1 if attempted else 0,"correct":0,"declined":0}
+				action.delivery_fallback="" if attempted else "classroom_activity_unavailable"
+			deliver(state,0,action)
+		check(state.lecture_concept_progress[concept].practice==attempted,"Unavailable or unattempted activity received practice credit")
+		check(state.lecture_concept_progress[concept].understanding=="unassessed","Practice was mistaken for demonstrated understanding")
+
+func test_review(stage: Dictionary,plan: Dictionary) -> void:
+	var reviewer:=Reviewer.new();root.add_child(reviewer)
+	var result:=await Plans.review(reviewer,stage,plan.duplicate(true),func():return true)
+	check(not result.ok and not result.errors.is_empty() and result.valid_minisegments.size()==plan.minisegments.size()-1,"Semantic rejection did not preserve valid repair material")
+	reviewer.reject_first=false
+	result=await Plans.review(reviewer,stage,plan.duplicate(true),func():return true)
+	check(result.ok and result.plan.validation.semantic=="reviewed","Complete semantic approval was not recorded")
+	var before:=reviewer.requests
+	result=await Plans.review(reviewer,stage,plan.duplicate(true),func():return false)
+	check(result.get("cancelled",false) and reviewer.requests==before,"Cancelled plan sent a stale review request")
+	reviewer.queue_free()
+
+func test_receipts_and_adaptation(stage: Dictionary,person: Dictionary,source_plan: Dictionary) -> void:
+	var state:={"lecture_segment":0}
+	var plan:=source_plan.duplicate(true)
+	Plans.install(state,stage,plan)
+	var action:=Lesson.next_action(stage,state,person,"neutral")
+	state.lecture_delivery_pending={"serial":1,"segment":0,"action":action}
+	check(not Lesson.finish_delivery(state,1,true),"Cancelled narration received credit")
+	check(int(plan.cursor)==0 and state.get("lecture_taught_facts",{}).is_empty(),"Cancelled action advanced concepts")
+	check(not Lesson.finish_delivery(state,99,false),"Stale serial received credit")
+	check(not Plans.insert_clarification(state,stage,[stage.trusted_facts[-1].id],"Please explain a later concept before its foundations."),"Clarification jumped ahead of prerequisite instruction")
+	var current_id:=str(action.minisegment_id)
+	var original_next:=str(plan.minisegments[1].id)
+	check(Plans.insert_clarification(state,stage,action.concept_ids,"Please clarify the current idea."),"Clarification could not be inserted")
+	check(plan.minisegments[0].id==current_id and plan.minisegments[2].id==original_next,"Clarification replaced suspended or upcoming original content")
+	check(plan.revisions.size()==1 and plan.minisegments[1].get("inserted",false),"Plan revision history missing")
+	deliver(state,0,action)
+	check(int(plan.cursor)==1 and plan.minisegments[0].status=="completed","Resumed receipt did not finish exact original minisegment")
+	var clarification:=Lesson.next_action(stage,state,person,"neutral")
+	check(clarification.minisegment_id.begins_with("clarification-"),"Inserted explanation did not execute next")
+	deliver(state,0,clarification)
+	check(state.lecture_taught_facts.size()==1,"Clarification double-counted taught concepts")
+	check(not state.has("lecture_completed_segment"),"Partial plan completed a segment")
+	var invalid:=action.duplicate(true);invalid.minisegment_id="stale-id"
+	check(not Plans.finish(state,0,invalid,true),"Stale action id advanced current plan")
+	var replacement_state:={"lecture_segment":0}
+	Plans.install(replacement_state,stage,source_plan.duplicate(true))
+	var superseded:=Plans.next_action(stage,replacement_state,person)
+	superseded.delivery_validated=true;superseded.covered_fact_ids=superseded.expected_fact_ids.duplicate()
+	Plans.install(replacement_state,stage,source_plan.duplicate(true))
+	check(not Plans.finish(replacement_state,0,superseded,true),"A replaced plan accepted an old receipt with the same minisegment id")
+	for _i in 5:Plans.insert_clarification(state,stage,action.concept_ids,"Repeated confusion")
+	check(int(plan.clarification_counts[action.concept_ids[0]])<=Plans.MAX_CLARIFICATIONS,"Clarifications can repeat forever")
+
+func deliver(state: Dictionary,segment: int,action: Dictionary) -> void:
+	var serial:=int(state.get("lecture_action_serial",0))+1
+	action.delivery_validated=true
+	action.covered_fact_ids=action.expected_fact_ids.duplicate()
+	action.delivery_method=action.executor
+	if action.delivery_mode=="independent_material":action.material_presented=true
+	state.lecture_delivery_pending={"serial":serial,"segment":segment,"action":action}
+	check(Lesson.finish_delivery(state,serial,false),"Valid presentation receipt failed: "+str(action.minisegment_id))
+	delivered+=1

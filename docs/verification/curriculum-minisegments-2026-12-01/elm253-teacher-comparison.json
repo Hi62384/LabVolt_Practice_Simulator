@@ -1,0 +1,94 @@
+{
+  "provenance": "Actual production Main scene and ENet host/guest with authored local HTTP responses; semantic review mocked; synthetic tone TTS. This is execution and transport evidence, not live model quality.",
+  "same_main_segment_ids": true,
+  "same_required_concept_ids": true,
+  "segments": [
+    "topic-86ef7ad6eefbe017",
+    "topic-9737e9194180536e",
+    "topic-5ae5ff6ff5d9f743",
+    "topic-b241cfc7b774d693",
+    "topic-300590bfabdda43b",
+    "topic-497b59996ee8e433"
+  ],
+  "requirements": [
+    "objective:ELM253:1:application:example:0",
+    "objective:ELM253:1:meters:concept:current-measurement",
+    "objective:ELM253:1:meters:concept:loading-and-short-circuits",
+    "objective:ELM253:1:meters:concept:safe-measurement-sequence",
+    "objective:ELM253:1:meters:concept:voltage-measurement",
+    "objective:ELM253:1:meters:example:application",
+    "objective:ELM253:1:meters:misconception:misconception",
+    "objective:ELM253:1:nodes:concept:connections-in-a-drawing",
+    "objective:ELM253:1:nodes:concept:electrical-node",
+    "objective:ELM253:1:nodes:concept:parallel-endpoints",
+    "objective:ELM253:1:nodes:concept:series-path",
+    "objective:ELM253:1:nodes:example:application",
+    "objective:ELM253:1:nodes:misconception:misconception",
+    "objective:ELM253:1:predict:concept:electrical-power",
+    "objective:ELM253:1:predict:concept:equivalent-resistance",
+    "objective:ELM253:1:predict:concept:ohmic-relationship",
+    "objective:ELM253:1:predict:concept:parallel-branch-prediction",
+    "objective:ELM253:1:predict:example:application",
+    "objective:ELM253:1:predict:formula:relationships",
+    "objective:ELM253:1:predict:misconception:misconception",
+    "objective:ELM253:1:quantities:concept:alternating-current",
+    "objective:ELM253:1:quantities:concept:ampere",
+    "objective:ELM253:1:quantities:concept:charge",
+    "objective:ELM253:1:quantities:concept:current-and-charge-flow",
+    "objective:ELM253:1:quantities:concept:measurement-and-units",
+    "objective:ELM253:1:quantities:concept:resistance",
+    "objective:ELM253:1:quantities:concept:rms-meaning",
+    "objective:ELM253:1:quantities:concept:voltage-and-energy",
+    "objective:ELM253:1:quantities:example:application",
+    "objective:ELM253:1:quantities:misconception:misconception",
+    "objective:ELM253:1:range:concept:accuracy-and-uncertainty",
+    "objective:ELM253:1:range:concept:predicted-magnitude-and-range",
+    "objective:ELM253:1:range:concept:resolution",
+    "objective:ELM253:1:range:example:application",
+    "objective:ELM253:1:range:misconception:misconception"
+  ],
+  "teachers": {
+    "mr_bro": {
+      "action_types": {
+        "consult_notes": 35,
+        "independent_example": 6,
+        "individual_practice": 1
+      },
+      "delivery_methods": {
+        "classroom_event": 1,
+        "explain": 35,
+        "static_slide": 6
+      },
+      "completed_minisegments": 42,
+      "receipts": 35,
+      "interruptions_verified": true,
+      "completed": true,
+      "persisted": true,
+      "official_progression": true,
+      "npc_submissions": 1,
+      "assessment_questions": 6,
+      "native_rendering": false
+    },
+    "dr_volts": {
+      "action_types": {
+        "detailed_explanation": 34,
+        "draw_board": 2,
+        "individual_practice": 1
+      },
+      "delivery_methods": {
+        "classroom_event": 1,
+        "draw_board": 2,
+        "explain": 34
+      },
+      "completed_minisegments": 37,
+      "receipts": 35,
+      "interruptions_verified": true,
+      "completed": true,
+      "persisted": true,
+      "official_progression": true,
+      "npc_submissions": 4,
+      "assessment_questions": 6,
+      "native_rendering": true
+    }
+  }
+}

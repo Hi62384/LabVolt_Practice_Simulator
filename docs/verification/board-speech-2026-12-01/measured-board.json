@@ -1,0 +1,20 @@
+{
+	"layout": {
+		"body_font_size": 38,
+		"line_capacity": 4,
+		"occupied_objects": 4,
+		"page": 0,
+		"pages": 1,
+		"reason": "",
+		"region": "[P: (20.0, 20.0), S: (1560.0, 380.0)]",
+		"scale": 1.0,
+		"text_height": 171.0
+	},
+	"objects": 4,
+	"renderer": "OpenGL software",
+	"scope": "Native isolated physical board renderer, seated eye height 1.35m; not Main or live AI",
+	"view_distances_m": [
+		6.5,
+		9.5
+	]
+}

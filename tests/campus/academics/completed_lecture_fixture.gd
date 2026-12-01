@@ -12,7 +12,21 @@ static func deliver(activity: Dictionary) -> bool:
 	var serial:=0
 	for segment in presentation.stages.size():
 		activity.lecture_segment=segment
-		var stage: Dictionary=presentation.stages[segment]
+		var stage: Dictionary=Plan.current_stage(activity,presentation)
+		if Plan.SegmentPlan.enabled(stage):
+			var person: Dictionary=preload("res://scripts/campus/academics/class_character_profile.gd").teacher(str(activity.get("teacher","mr_bro")))
+			var local:=Plan.SegmentPlan.fallback(stage,person,activity)
+			if not local.get("ok",false):return false
+			Plan.SegmentPlan.install(activity,stage,local.plan)
+			while int(local.plan.cursor)<local.plan.minisegments.size():
+				var action:=Plan.next_action(stage,activity,person,"neutral")
+				if action.is_empty():return false
+				serial+=1
+				action.delivery_validated=true;action.covered_fact_ids=action.expected_fact_ids.duplicate()
+				action.delivery_method=action.executor;action.material_presented=true
+				activity.lecture_delivery_pending={"serial":serial,"segment":segment,"action":action}
+				if not Plan.finish_delivery(activity,serial,false):return false
+			continue
 		for offset in stage.required_fact_ids.size():
 			serial+=1
 			var action:={"type":"explain","offset":offset,"count":stage.required_fact_ids.size(),"fact":stage.steps[offset],"expected_fact_id":stage.required_fact_ids[offset],"curriculum_fact":true,"supplementary":stage.get("supplementary",false)}

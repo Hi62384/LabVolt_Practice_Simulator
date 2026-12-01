@@ -1,0 +1,118 @@
+[
+  {
+    "test": "test_character_background_http",
+    "passed": true,
+    "markers": [
+      "CHARACTER_BACKGROUND_HTTP PASS checks=45 (loopback fixture, not live AI)"
+    ],
+    "unexpected_script_errors": [],
+    "source": "synthetic fixtures; no live provider"
+  },
+  {
+    "test": "test_character_http_transport",
+    "passed": true,
+    "markers": [
+      "CHARACTER_HTTP_TRANSPORT PASS checks=59 (loopback fixture, not live AI)"
+    ],
+    "unexpected_script_errors": [],
+    "source": "synthetic fixtures; no live provider"
+  },
+  {
+    "test": "test_host_openai_client",
+    "passed": true,
+    "markers": [
+      "HOST_OPENAI PASS"
+    ],
+    "unexpected_script_errors": [],
+    "source": "synthetic fixtures; no live provider"
+  },
+  {
+    "test": "test_openai_evaluation",
+    "passed": true,
+    "markers": [
+      "OPENAI_EVALUATION_FIXTURE PASS"
+    ],
+    "unexpected_script_errors": [],
+    "source": "synthetic fixtures; no live provider"
+  },
+  {
+    "test": "test_teacher_ai",
+    "passed": true,
+    "markers": [
+      "TEACHER_AI PASS"
+    ],
+    "unexpected_script_errors": [],
+    "source": "synthetic fixtures; no live provider"
+  },
+  {
+    "test": "test_text_stream_http",
+    "passed": true,
+    "markers": [
+      "TEXT_STREAM_HTTP PASS checks=13 first_text_ms=3 total_ms=155 source=loopback fixture with 150ms authored completion delay; not live provider performance"
+    ],
+    "unexpected_script_errors": [],
+    "source": "synthetic fixtures; no live provider"
+  },
+  {
+    "test": "test_character_dossier_pipeline",
+    "passed": true,
+    "markers": [
+      "CHARACTER_DOSSIER_PIPELINE PASS checks=43 source=synthetic provider contract; no live language-quality or token-performance claim"
+    ],
+    "unexpected_script_errors": [],
+    "source": "synthetic fixtures; no live provider"
+  },
+  {
+    "test": "test_character_interaction_pipeline",
+    "passed": true,
+    "markers": [
+      "CHARACTER_PIPELINE PASS checks=72 failures=0 (deterministic fixture, not live AI)"
+    ],
+    "unexpected_script_errors": [],
+    "source": "synthetic fixtures; no live provider"
+  },
+  {
+    "test": "test_character_memory_summaries",
+    "passed": true,
+    "markers": [
+      "CHARACTER_MEMORY_SUMMARIES PASS checks=35"
+    ],
+    "unexpected_script_errors": [],
+    "source": "synthetic fixtures; no live provider"
+  },
+  {
+    "test": "test_character_request_accounting",
+    "passed": true,
+    "markers": [
+      "CHARACTER_REQUEST_ACCOUNTING PASS"
+    ],
+    "unexpected_script_errors": [],
+    "source": "synthetic fixtures; no live provider"
+  },
+  {
+    "test": "test_character_stream_progress",
+    "passed": true,
+    "markers": [
+      "CHARACTER_STREAM_PROGRESS PASS (partial JSON, surrogate pairs, metadata isolation, one request)"
+    ],
+    "unexpected_script_errors": [],
+    "source": "synthetic fixtures; no live provider"
+  },
+  {
+    "test": "test_teacher_hearing_context",
+    "passed": true,
+    "markers": [
+      "TEACHER_HEARING_CONTEXT PASS"
+    ],
+    "unexpected_script_errors": [],
+    "source": "synthetic fixtures; no live provider"
+  },
+  {
+    "test": "test_semantic_context_budget",
+    "passed": true,
+    "markers": [
+      "SEMANTIC_CONTEXT_BUDGET PASS"
+    ],
+    "source": "Final working source; 238376 original / 22152 reduced / 23166 final wire characters; synthetic fixture, no provider"
+  }
+]

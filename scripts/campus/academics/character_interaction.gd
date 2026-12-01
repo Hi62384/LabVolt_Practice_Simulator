@@ -3,6 +3,7 @@ extends RefCounted
 ## speech and memory. Spoken dialogue is independent of optional metadata.
 ## Game-state and memory updates remain host-owned.
 ## The model proposes language and bounded intentions, never changes game state.
+const AIContext=preload("res://scripts/campus/ai/classroom_ai_context.gd")
 const Mind = preload("res://scripts/campus/academics/character_mind.gd")
 const Personas = preload("res://scripts/campus/academics/character_personas.gd")
 const Behavior = preload("res://scripts/campus/academics/character_behavior.gd")
@@ -80,26 +81,23 @@ func context(person: Dictionary, identity: String, activity: Dictionary, questio
 				if assessment_memory_safe(entry): safe.append(entry)
 			data[field] = safe
 		data.assessment_rules = "Individual work. No answers, solutions, numerical hints, answer checking or private marks. Social conversation and administrative rules are allowed."
-	# Remove whole low-priority entries, never slice serialized JSON or cut the
-	# defining identity in half. Limits are character budgets, not token claims.
-	var budget := 13500 if complex else 9000
-	for field in ["topic_summaries","memories","reported_facts","prior_turns","dialogue_examples"]:
-		var entries: Variant = data.get(field)
-		if not entries is Array:continue
-		var keep := 2 if field=="prior_turns" else 1
-		while JSON.stringify(data).length()>budget and entries.size()>keep:
-			if field=="prior_turns":entries.pop_front()
-			else:entries.pop_back()
+	# Reduce the semantic document once, before retaining a prepared turn. Raw
+	# handwriting and whole classroom internals never enter dialogue history.
+	var selected_purpose:="instructional_delivery" if data.official_communication else ("visual_generation" if extra.get("wants_visual",false) else ("academic_question" if academic else "conversation"))
+	var before_chars:=JSON.stringify(data).length()
+	data=AIContext.build(selected_purpose,data)
+	data._context_before_chars=before_chars
+	data._context_purpose=selected_purpose
 	data._retrieval={"duration_ms":float(Time.get_ticks_usec()-started)/1000.0,"dossier":selected.get("diagnostics",{}),"memory":brain.last_retrieval.duplicate(true)}
 	return data
 
 func prepare(client: Node, person: Dictionary, identity: String, activity: Dictionary, question: String, extra: Dictionary = {}) -> Dictionary:
-	activity = activity.duplicate(true)
+	activity = _activity_context(activity)
 	person = person.duplicate(true)
 	person.beliefs = brain.character_beliefs(person)
 	sequence += 1
 	var event_id := "%s:%d" % [session_id, sequence]
-	var prepared := {"person": person, "identity": identity, "activity": activity.duplicate(true), "question": question, "safe_question": question, "event_id": event_id, "extra": extra.duplicate(true), "source": "technical_unavailable", "fallback_reason": "", "interpretation_source": "local", "started": Time.get_ticks_msec(), "host_profile": brain.host_profile(),"measurements":[],"request_attempts":0,"request_count":0}
+	var prepared := {"person": person, "identity": identity, "activity": activity, "question": question, "safe_question": question, "event_id": event_id, "extra": _extra_context(extra), "source": "technical_unavailable", "fallback_reason": "", "interpretation_source": "local", "started": Time.get_ticks_msec(), "host_profile": brain.host_profile(),"measurements":[],"request_attempts":0,"request_count":0}
 	# Recover expired/constructively reopened boundaries BEFORE generating the
 	# single provider response; never prompt it with a stale "ignore" state.
 	mind.refresh_withdrawal(person,identity,question)
@@ -423,7 +421,7 @@ func _respond_turn(client: Node,instructions: String,data: Dictionary,prepared: 
 	var response: Dictionary=await client.respond_character(instructions,payload,question,visual)
 	if prepared.activity.get("phase","") in ["lesson","assignment","arrival"]:
 		var diagnostic_response: Dictionary={}
-		for field in ["ok","text","partial_text","code","error","model","usage","request_id","duration_ms","provider","reasoning_effort"]:
+		for field in ["ok","text","partial_text","code","error","model","usage","request_id","duration_ms","provider","reasoning_effort","context_purpose","context_before_chars","context_chars","instruction_chars","request_chars","request_budget_chars","reduced_fields","context_build_ms"]:
 			if response.has(field):diagnostic_response[field]=response[field]
 		preload("res://scripts/campus/academics/classroom_debug_log.gd").record(str(prepared.activity.get("id","")),"character_ai_request",{"request_id":prepared.event_id,"purpose":purpose,"instructions":instructions,"context":payload,"question":question,"response":diagnostic_response,"visual":visual})
 	if done.is_valid():done.call()
@@ -440,9 +438,24 @@ static func _begin_thinking(prepared: Dictionary) -> Callable:
 	var begin: Variant=prepared.extra.get("_begin_thinking")
 	return begin.call() if begin is Callable and begin.is_valid() else Callable()
 
+static func _activity_context(activity: Dictionary) -> Dictionary:
+	var result: Dictionary={}
+	for field in ["id","phase","course","course_id","title","week","kind","teacher","room"]:
+		if activity.has(field):result[field]=AIContext.semantic(activity[field])
+	return result
+
+static func _extra_context(extra: Dictionary) -> Dictionary:
+	var result: Dictionary={}
+	for field in extra:
+		# Callbacks are host-only cancellation/streaming capabilities. Retain them
+		# in the local prepared object, never in provider-facing data.
+		result[field]=extra[field] if extra[field] is Callable else AIContext.semantic(extra[field])
+	return result
+
 func _provider_context(data: Dictionary,prepared: Dictionary={},purpose: String="character_turn") -> Dictionary:
-	var safe := data.duplicate(true)
-	safe.erase("_retrieval")
+	var safe:=AIContext.build(str(data.get("_context_purpose",AIContext.purpose(data))),data)
+	safe._context_before_chars=int(data.get("_context_before_chars",JSON.stringify(data).length()))
+	safe._context_purpose=str(data.get("_context_purpose",AIContext.purpose(data)))
 	if not prepared.is_empty():safe._request_metadata=_request_metadata(prepared,purpose)
 	return safe
 

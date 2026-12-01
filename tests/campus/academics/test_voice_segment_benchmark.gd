@@ -11,10 +11,12 @@ class BaselineSynth extends Synth:
 
 class Provider extends Node:
 	var requests:=0
+	var pending:=0
 	func configured() -> bool:return true
 	func cancel_speech_request(_id: String) -> void:pass
 	func speak(text: String,_draft: Dictionary,_voice: Variant,delivery: Dictionary) -> Dictionary:
 		requests+=1
+		pending+=1
 		await get_tree().create_timer(.03+text.length()*.0001).timeout
 		var stream:=AudioStreamWAV.new();stream.format=AudioStreamWAV.FORMAT_16_BITS;stream.mix_rate=16000
 		var data:=PackedByteArray();data.resize(9600);data.fill(20);stream.data=data
@@ -22,6 +24,7 @@ class Provider extends Node:
 		var callback: Callable=delivery.get("_audio_ready",Callable())
 		if callback.is_valid():callback.call(result)
 		await get_tree().create_timer(.15).timeout
+		pending-=1
 		return result
 
 var report:={"kind":"controlled_synthetic_provider","physical_audio_verified":false,"live_provider_verified":false,
@@ -70,6 +73,10 @@ func measure(mode: String,index: int,text: String) -> Dictionary:
 	while sample.complete_ms<0.:await process_frame
 	assert(sample.first_playback_ms>=0.)
 	sample.requests=provider.requests
+	# Early playable audio intentionally precedes the fake provider's final
+	# accounting response. Preserve the measured latency, then let that response
+	# finish before freeing its coroutine owner and retained WAV/timer objects.
+	while provider.pending>0:await process_frame
 	player.clear_session();synth.clear_session()
 	player.queue_free();synth.queue_free();provider.queue_free();anchor.queue_free()
 	await process_frame

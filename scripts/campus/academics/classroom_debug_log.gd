@@ -4,6 +4,8 @@ extends RefCounted
 const MAX_SESSIONS:=6
 const MAX_EVENTS:=600
 const MAX_BYTES:=4000000
+const MAX_EVENT_BYTES:=96000
+const OMIT_GEOMETRY:=["paths","trace","extra_traces","path_samples","strokes","stroke_points","vertices","indices","glyph_paths"]
 static var sessions: Dictionary={}
 static var order: Array[String]=[]
 static var secret_pattern: RegEx
@@ -73,14 +75,14 @@ static func export_local_audio(id: String) -> Dictionary:
 
 static func _secret_field(name: String) -> bool:
 	var key:=name.to_lower().replace("-","_")
-	return key in ["authorization","headers","identity","identities","local_identity","host_profile","profile_id","account","account_id","password","credential","credentials","api_key","apikey","secret","access_token","refresh_token","session_token","cookie","cookies","dossier","life_history","established_biography","conversation_history","private_notes","answer_key","correct_answer","audio","pcm","wav","_valid","_request_metadata"] or key.ends_with("_key_secret") or key.ends_with("_password") or key.ends_with("_token")
+	return key in ["authorization","headers","identity","identities","local_identity","host_profile","profile_id","account","account_id","password","credential","credentials","api_key","apikey","secret","access_token","refresh_token","session_token","cookie","cookies","dossier","life_history","established_biography","conversation_history","prior_turns","earlier_turns","personal_records","memories","reported_facts","topic_summaries","reconsideration_evidence","private_notes","answer_key","correct_answer","audio","pcm","wav","_valid","_request_metadata"] or key.ends_with("_key_secret") or key.ends_with("_password") or key.ends_with("_token")
 
 static func _redact(value: String) -> String:
 	var text:=value.left(80000)
 	if secret_pattern==null:secret_pattern=RegEx.create_from_string("(?i)(?:sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{10,}|bearer\\s+[A-Za-z0-9_.-]{12,}|(?:api[_ -]?key|access[_ -]?token|password)\\s*[:=]\\s*[\"']?[^\\s,}\"']+)")
 	return secret_pattern.sub(text,"[redacted]",true)
 
-static func safe(value: Variant,depth: int=0) -> Variant:
+static func safe(value: Variant,depth: int=0,compact: bool=false) -> Variant:
 	if depth>12:return "[depth limit]"
 	if value is Dictionary:
 		var result: Dictionary={}
@@ -88,17 +90,17 @@ static func safe(value: Variant,depth: int=0) -> Variant:
 		for key in value:
 			if count>=512:break
 			var name:=str(key)
-			if _secret_field(name):continue
+			if _secret_field(name) or (compact and name in OMIT_GEOMETRY):continue
 			var safe_name:=_redact(name)
 			# Account/identity hashes used as map keys are not useful to diagnostics.
 			if safe_name.length()>=32 and safe_name.length()<=128:
 				if identity_pattern==null:identity_pattern=RegEx.create_from_string("^[a-fA-F0-9]{32,128}$")
 				if identity_pattern.search(safe_name):safe_name="ref:"+safe_name.sha256_text().left(12)
-			result[safe_name]=safe(value[key],depth+1);count+=1
+			result[safe_name]=safe(value[key],depth+1,compact);count+=1
 		return result
 	if value is Array or value is PackedStringArray or value is PackedVector2Array or value is PackedVector3Array:
 		var output: Array=[]
-		for i in mini(value.size(),512):output.append(safe(value[i],depth+1))
+		for i in mini(value.size(),512):output.append(safe(value[i],depth+1,compact))
 		return output
 	if value is Vector2:return [safe(value.x,depth+1),safe(value.y,depth+1)]
 	if value is Vector3:return [safe(value.x,depth+1),safe(value.y,depth+1),safe(value.z,depth+1)]
@@ -117,16 +119,16 @@ static func ensure(id: String) -> Dictionary:
 			if audio_session==old_id:set_audio_capture(old_id,false)
 			sessions.erase(old_id)
 		order.append(id)
-		sessions[id]={"id":id,"started_at":Time.get_unix_time_from_system(),"active":true,"snapshot":{},"events":[],"event_sizes":[],"event_bytes":0,"dropped_events":0,"next_sequence":0}
+		sessions[id]={"id":id,"started_at":Time.get_unix_time_from_system(),"active":true,"snapshot":{},"events":[],"event_sizes":[],"event_bytes":0,"dropped_events":0,"next_sequence":0,"section_revisions":{}}
 	return sessions[id]
 
 static func record(id: String,kind: String,data: Dictionary) -> void:
 	if id.is_empty():return
 	var session:=ensure(id)
 	session.next_sequence=int(session.next_sequence)+1
-	var event:={"sequence":session.next_sequence,"at":Time.get_unix_time_from_system(),"monotonic_us":Time.get_ticks_usec(),"type":kind,"data":safe(data)}
+	var event:={"sequence":session.next_sequence,"at":Time.get_unix_time_from_system(),"monotonic_us":Time.get_ticks_usec(),"type":kind,"data":safe(data,0,not bool(session.get("detailed_recording",false)))}
 	var bytes:=JSON.stringify(event).length()
-	if bytes>MAX_BYTES:
+	if bytes>MAX_EVENT_BYTES:
 		event.data={"truncated":true,"original_chars":bytes}
 		bytes=JSON.stringify(event).length()
 	var sizes: Array=session.get_or_add("event_sizes",[])
@@ -148,7 +150,11 @@ static func snapshot_overview(id: String,current: Dictionary) -> void:
 	for key in ["phase","segment","objective","selected_activity","paused","generation_status","curriculum_provenance","board_revision","pause_reason"]:
 		if previous.get(key)!=current.get(key):
 			record(id,"state_transition",{"field":key,"from":previous.get(key),"to":current.get(key),"segment":current.get("segment",0)})
-	session.snapshot["Overview"]=safe(current)
+	var sanitized: Dictionary=safe(current)
+	if session.snapshot.get("Overview",{})!=sanitized:
+		session.snapshot["Overview"]=sanitized
+		var revisions: Dictionary=session.get_or_add("section_revisions",{})
+		revisions["Overview"]=int(revisions.get("Overview",0))+1
 	session.active=true
 
 static func snapshot(id: String,sections: Dictionary) -> void:
@@ -157,7 +163,12 @@ static func snapshot(id: String,sections: Dictionary) -> void:
 	if session.is_empty():return
 	# Overview was already sanitized by snapshot_overview; do not traverse it twice.
 	for section in sections:
-		if section!="Overview":session.snapshot[section]=safe(sections[section])
+		if section=="Overview":continue
+		var sanitized: Variant=safe(sections[section])
+		if session.snapshot.get(section)!=sanitized:
+			session.snapshot[section]=sanitized
+			var revisions: Dictionary=session.get_or_add("section_revisions",{})
+			revisions[section]=int(revisions.get(section,0))+1
 
 static func finish_absent(active: Array[String]) -> void:
 	for id in order:
@@ -186,11 +197,8 @@ static func set_detailed(id: String,enabled: bool) -> void:
 	sessions[id].detailed_recording=enabled
 	record(id,"diagnostic_recording",{"enabled":enabled})
 
-static func export_session(id: String,scope: String="full") -> Dictionary:
+static func prepare_export(id: String,scope: String="full") -> Dictionary:
 	if not sessions.has(id):return {"ok":false,"error":"No session selected."}
-	var folder:="user://classroom_debug"
-	var error:=DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
-	if error!=OK:return {"ok":false,"error":error_string(error)}
 	if scope not in ["full","performance","stt","curriculum","whiteboard","marked","replay"]:return {"ok":false,"error":"Unknown export scope."}
 	var original: Dictionary=sessions[id]
 	var session:=original.duplicate(false)
@@ -220,6 +228,20 @@ static func export_session(id: String,scope: String="full") -> Dictionary:
 			return "curriculum" in kind or "lecture" in kind or "board" in kind or "segment" in kind or "transition" in kind or "speech_delivery" in kind or "speech_queued" in kind or "activity_selected" in kind or "replay_teaching" in kind or "student_dialogue" in kind)
 	session.snapshot=sections
 	session.events=events
+	# Detach the bounded, already sanitized document on the main thread. The
+	# worker owns this copy, and never reads live session dictionaries or Nodes.
+	return {"ok":true,"session":session.duplicate(true)}
+
+static func export_session(id: String,scope: String="full") -> Dictionary:
+	var prepared:=prepare_export(id,scope)
+	if not prepared.ok:return prepared
+	return write_export(prepared.session,ProjectSettings.globalize_path("user://classroom_debug"))
+
+static func write_export(session: Dictionary,folder: String) -> Dictionary:
+	var error:=DirAccess.make_dir_recursive_absolute(folder)
+	if error!=OK:return {"ok":false,"error":error_string(error)}
+	var scope:=str(session.get("export_scope","full"))
+	var id:=str(session.get("id",""))
 	if scope in ["full","replay","curriculum"]:
 		session.reproduction=preload("res://scripts/campus/academics/classroom_report_replay.gd").verify(session)
 	var name:=id.sha256_text().left(16)+"_"+str(int(Time.get_unix_time_from_system()))+"_"+str(Time.get_ticks_usec())+"_"+scope
@@ -235,4 +257,4 @@ static func export_session(id: String,scope: String="full") -> Dictionary:
 	file.store_string("\n=== EVENT HISTORY ===\n")
 	for event in session.events:file.store_string(JSON.stringify(event)+"\n")
 	file.close()
-	return {"ok":true,"path":ProjectSettings.globalize_path(path)}
+	return {"ok":true,"path":path}

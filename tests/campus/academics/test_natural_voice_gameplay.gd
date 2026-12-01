@@ -87,7 +87,10 @@ func run() -> void:
 	await physics_frame
 	inject_utterance()
 	check(game.faculty.natural_voice.current.get("id","")==TEACHER,"Speech onset naturally selects the approached NPC without E or an internal conversation-start call")
-	check(game.faculty.natural_voice.diagnostic.recorded_bytes<30000,"Speech outside NPC range is excluded from the submitted audio")
+	# End-of-turn VAD silence remains intact, because it may contain quiet
+	# final phonemes. Bound by the actual authorized onset, 200ms pre-roll
+	# and 1500ms natural end window, excluding the earlier out-of-range turn.
+	check(game.faculty.natural_voice.diagnostic.recorded_bytes<=(32+10+75)*640,"Only the authorized utterance, bounded onset pre-roll and complete release window reach STT")
 	game.front.pause_menu()
 	if not await wait_for(func():return game.faculty.brain.recall(TEACHER,identity).size()>=1,10.,"Recognized speech reaches the actual character memory pipeline"):
 		print("NATURAL_VOICE_DIAGNOSTIC ",game.faculty.natural_voice.diagnostic)

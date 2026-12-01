@@ -9,7 +9,6 @@ public partial class TeacherVoiceActivity : RefCounted
     private const int PreRoll = Rate / 5;
     private const int SegmentSamples = Rate * 30;
     private const int MinimumSpeech = Rate / 8;
-    private const int TrailingAudio = Rate / 2;
     private const int SilenceSamples = Rate * 2;
     private readonly Queue<short> preRoll = new();
     private readonly List<short> turn = new(SegmentSamples);
@@ -69,6 +68,7 @@ public partial class TeacherVoiceActivity : RefCounted
                 if (natural)
                 {
                     Finish(result);
+                    result["limit_reached"] = true;
                     awaitingSilence = true;
                     return result;
                 }
@@ -90,10 +90,16 @@ public partial class TeacherVoiceActivity : RefCounted
     public bool WaitingForSilence() => awaitingSilence;
     private Godot.Collections.Dictionary Finish(Godot.Collections.Dictionary result, bool preserveTail = false)
     {
-        int count = explicitTurn || preserveTail ? turn.Count : Math.Max(0, turn.Count - Math.Max(0, silence - TrailingAudio));
+        // VAD controls when a turn ends; it is not reliable enough to erase
+        // low-energy syllables from the submitted recording. Preserve every
+        // authorized sample, including the already-captured silence window.
+        int count = turn.Count;
         result["captured_samples"] = turn.Count;
         result["submitted_samples"] = count;
         result["trimmed_samples"] = turn.Count - count;
+        result["vad_silence_samples"] = silence;
+        result["explicit_turn"] = explicitTurn;
+        result["release_flush"] = preserveTail;
         var pcm = Bytes(count);
         bool validExplicit = explicitTurn && processor.InspectPcm16(pcm)["has_signal"].AsBool();
         if (validExplicit || (!explicitTurn && spokenSamples >= MinimumSpeech) || segment > 0)

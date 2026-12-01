@@ -1,0 +1,10 @@
+ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)
+ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:738)
+ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:321)
+Godot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org
+
+ASSESSMENT_PERFORMANCE {"authored_validate_compile_grade_ms":93.682,"csharp_authoring_math_caller_ms":90.832,"csharp_scalar_grading_caller_ms":28.784,"existing_generate_grade_ms":19411.897,"existing_math_caller_ms":105.503,"expressions":1800,"note":"Both include GDScript dispatch. Paper scope differs: authored six mixed questions vs existing eight structured algebra questions. AI latency is excluded.","papers":200,"scalar_comparisons":39}
+AUTHORED_ASSESSMENT PASS checks=441 numeric_cases=51 full_caller_200_ms=93.682 elapsed_ms=19815.46

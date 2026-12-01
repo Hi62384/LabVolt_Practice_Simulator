@@ -195,8 +195,12 @@ func run() -> void:
 	var request:="Please keep the final instruction. "+("x".repeat(500))
 	var prompt:=Visuals.prompt({"title":"Topic".repeat(110),"text":"\"\\".repeat(400),"formulas":"x = y".repeat(200)},
 		request,{"objects":[{"text":"Long scene".repeat(400)}]})
-	assert(prompt.length()<=Visuals.HostClient.MAX_INPUT_CHARS)
-	assert(prompt.ends_with(" Student request: "+request.left(420)) and "pause_when" in prompt)
+	assert(prompt.is_empty(),"Irreducible required visual context is rejected without slicing JSON or lesson facts")
+	prompt=Visuals.prompt({"title":"Current","text":"Current is charge per second.","formulas":"I=Q/t"},request,{"objects":[{"text":"Long scene".repeat(400)}]})
+	assert(prompt.length()<=Visuals.HostClient.MAX_INPUT_CHARS and not prompt.is_empty())
+	assert(prompt.ends_with(" Student request: "+request) and "pause_when" in prompt)
+	var context_text:=prompt.get_slice(" Context: ",1).trim_suffix(" Student request: "+request)
+	assert(JSON.parse_string(context_text) is Dictionary,"Optional visual reduction must leave a complete JSON document")
 	var geometry:={"version":1,"title":"Morphing shapes and shaded regions","duration":8.,"objects":[
 		{"id":"shape","type":"polygon","x":70.,"y":220.,"fill":"285f70","color":"79e4dd","easing":"linear",
 			"points":[[0,-105],[105,-105],[105,105],[0,105]],

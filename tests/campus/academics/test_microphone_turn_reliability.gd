@@ -70,7 +70,7 @@ func run() -> void:
  for index in 20:auto.PushPcm(pcm,false)
  for index in 54:auto.PushPcm(silence,false)
  var ended: Dictionary=auto.PushPcm(silence,false)
- assert(ended.audio.size()==50*640 and ended.trimmed_samples==50*320)
+ assert(ended.audio.size()==100*640 and ended.trimmed_samples==0)
  assert(ended.audio.slice(25*640,45*640)==released.audio.slice(25*640)+pcm+pcm+pcm+pcm+pcm+pcm+pcm+pcm)
  var frames:=Processor.new().ToFrames(pcm)
  var gated: Dictionary=Processor.new().Process(frames,16000.,1.,true)

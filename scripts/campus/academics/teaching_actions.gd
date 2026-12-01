@@ -1,9 +1,13 @@
 extends RefCounted
 ## Trusted developer extension points. A model response cannot register code,
 ## executors, weights or prerequisites. Register once from a project module.
-const EXECUTORS:=["explain","analogy","write_board","draw_board","erase_board","work_example","static_slide","comparison","misconception","personal_story","check","directed_question","prediction","teacher_example","physical_demo","procedural_animation"]
+const EXECUTORS:=["explain","analogy","write_board","draw_board","erase_board","work_example","static_slide","comparison","misconception","personal_story","check","directed_question","prediction","teacher_example","physical_demo","procedural_animation","classroom_event"]
 const RESOURCES:=["board","students","equipment","animation"]
 const BUILTIN={
+	"individual_practice":{"executor":"classroom_event","prompt":"Let students attempt the validated question independently, then review the result."},
+	"group_practice":{"executor":"classroom_event","prompt":"Have students work together on the validated task and explain their reasoning."},
+	"discussion":{"executor":"classroom_event","prompt":"Invite contributions on the specific supplied task; allow students to pass."},
+	"classroom_quiz":{"executor":"classroom_event","prompt":"Run the validated classroom quiz; do not disclose its answer before students respond."},
 	"detailed_explanation":{"executor":"explain","prompt":"Explain the selected fact carefully, using only supported reasoning and your actual knowledge."},
 	"brief_explanation":{"executor":"explain","prompt":"Give a brief accurate statement, without extra explanation or artificial enthusiasm."},
 	"read_notes":{"executor":"explain","prompt":"Use the course notes as reference. State the useful point naturally and briefly without narrating that you are reading notes."},
