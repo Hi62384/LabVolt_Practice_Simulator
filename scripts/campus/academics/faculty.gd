@@ -593,6 +593,8 @@ func receive(value: Dictionary,generated: Dictionary={}) -> void:
  _sync_lab_teachers()
 func _process(delta: float) -> void:
  if not is_instance_valid(game):return
+ var process_started:=Time.get_ticks_usec()
+ var phase_started:=process_started
  _record_step()
  _voice_conversation_step()
  _step_manual_reveal(delta)
@@ -602,6 +604,8 @@ func _process(delta: float) -> void:
   if Time.get_ticks_msec()-int(waiting.get("at",0))>125000:
    var channel:=str(token).rsplit("|",true,1)[0]
    _voice_fallback(channel,int(waiting.serial))
+ _record_classroom_cost("faculty_voice_and_transfer",phase_started)
+ phase_started=Time.get_ticks_usec()
  _sync_lab_teachers()
  _step_lab_routes(delta)
  if multiplayer.is_server():
@@ -626,11 +630,15 @@ func _process(delta: float) -> void:
    if remaining[room]<=0:_rotate(room)
   publish_time+=delta
   if publish_time>=5.0:publish_time=0;_publish()
+ _record_classroom_cost("faculty_host_housekeeping",phase_started)
+ phase_started=Time.get_ticks_usec()
  _sync_lectures()
  lecture_clock += delta
  if multiplayer.is_server() and lecture_clock >= 0.5:
   lecture_clock = 0.0
   _direct_lectures()
+ _record_classroom_cost("faculty_lecture_director",phase_started)
+ phase_started=Time.get_ticks_usec()
  _step_classroom_routes(delta)
  _animate_lecture_movement()
  if multiplayer.is_server():
@@ -651,6 +659,8 @@ func _process(delta: float) -> void:
   model.rotation.y=lerp_angle(model.rotation.y,target,minf(1.0,delta*5.0))
   if Time.get_ticks_msec()>=int(state.get("until",0)) and absf(angle_difference(model.rotation.y,target))<.01:
    model.rotation.y=target;attention.erase(room)
+ _record_classroom_cost("faculty_routes_and_seats",phase_started)
+ phase_started=Time.get_ticks_usec()
  _sync_board_stroke_poses()
  for room in reaction_pose.keys():
   var pose: Dictionary=reaction_pose[room]
@@ -733,7 +743,12 @@ func _process(delta: float) -> void:
   else:CharacterMotion.express(model,emotion,delta,gesture,float(now-int(pose.get("started",now)))*.001,point,affect,person.get("traits",{}),Vector3.INF,false)
   # Gestures finish, but expression/posture continue reflecting actual mood.
   if not active and emotion=="steady" and Time.get_ticks_msec()>=int(pose.get("mood_until",0)):_clear_reaction_pose(room)
+ _record_classroom_cost("faculty_expression_and_board_pose",phase_started)
  _update_food_patrol(delta)
+ _record_classroom_cost("faculty_total",process_started)
+
+func _record_classroom_cost(label: String,started_us: int) -> void:
+ if is_instance_valid(game.lecture_classes) and game.lecture_classes.has_method("record_classroom_cost"):game.lecture_classes.record_classroom_cost(label,started_us)
 
 func _sync_board_stroke_poses() -> void:
  # Board snapshots can arrive after the original spoken gesture, including

@@ -1,6 +1,6 @@
 extends Window
 const Log=preload("res://scripts/campus/academics/classroom_debug_log.gd")
-const TABS:=["Overview","Curriculum","Segments","History","Teacher","Students","Whiteboard","Animation","AI","Validation","Runtime","Assessment"]
+const TABS:=["Overview","Curriculum","Segments","History","Teacher","Students","Whiteboard","Animation","AI","Audio","Microphone / STT","Performance","Validation","Runtime","Assessment"]
 var session_picker: OptionButton
 var search_box: LineEdit
 var events_filter: OptionButton
@@ -9,6 +9,7 @@ var selected_segment:=-1
 var tab_view: TabContainer
 var views: Dictionary={}
 var board_preview: TextureRect
+var frame_graph: Control
 var status_label: Label
 var close_button: Button
 var selected_id:=""
@@ -60,6 +61,9 @@ func build() -> void:
 		var page:=VBoxContainer.new();page.name=name;tab_view.add_child(page)
 		if name=="Whiteboard":
 			board_preview=TextureRect.new();board_preview.custom_minimum_size=Vector2(0,190);board_preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;board_preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;page.add_child(board_preview)
+		if name=="Performance":
+			var legend:=Label.new();legend.text="Frame intervals (higher = slower). Reference lines: 16.67, 33.33, 50 ms.";page.add_child(legend)
+			frame_graph=preload("res://scripts/campus/academics/classroom_frame_graph.gd").new();frame_graph.custom_minimum_size.y=140;page.add_child(frame_graph)
 		var content:=TextEdit.new();content.editable=false;content.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;content.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.add_child(content);views[name]=content
 	tab_view.tab_changed.connect(func(_tab: int):refresh(false))
 	status_label=Label.new();status_label.text="Host-only diagnostics; oldest events may be dropped at retention limit.";status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;shell.add_child(status_label)
@@ -130,6 +134,7 @@ func refresh(all_tabs:=true) -> void:
 				if not search_box.text.is_empty() and search_box.text.to_lower() not in JSON.stringify(event).to_lower():continue
 				events.append(event)
 			value={"snapshot":value,"dropped_events":selected.get("dropped_events",0),"events":events}
+		if section=="Performance" and is_instance_valid(frame_graph):frame_graph.set_samples(value.get("recent_frame_ms",[]) if value is Dictionary else [])
 		var next:=_filtered(value) if section not in ["History","AI","Validation"] else JSON.stringify(value,"\t")
 		var view: TextEdit=views[section]
 		if view.text!=next:

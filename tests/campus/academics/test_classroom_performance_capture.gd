@@ -1,0 +1,18 @@
+extends SceneTree
+const Capture=preload("res://scripts/campus/academics/classroom_performance_capture.gd")
+func _initialize() -> void:
+	var capture:=Capture.new()
+	for index in 500:capture.add_frame("active_lecture",float(index+1))
+	var values:=capture.frames("active_lecture")
+	assert(values.size()==Capture.MAX_FRAMES)
+	assert(values.front()==21.0 and values.back()==500.0)
+	assert(capture.frames("paused_lecture").is_empty())
+	var stats:=Capture.summarize([10.0,10.0,10.0,50.0])
+	assert(is_equal_approx(stats.average_fps,50.0))
+	assert(is_equal_approx(stats.one_percent_low_fps,20.0))
+	assert(is_equal_approx(stats.median_frame_ms,10.0))
+	assert(stats.p95_frame_ms==50.0 and stats.p99_frame_ms==50.0 and stats.max_frame_ms==50.0)
+	assert(Capture.summarize([]).sample_count==0)
+	capture.free()
+	print("CLASSROOM_PERFORMANCE_CAPTURE PASS")
+	quit(0)
