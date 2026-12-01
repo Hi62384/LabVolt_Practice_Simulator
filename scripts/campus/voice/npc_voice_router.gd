@@ -26,6 +26,9 @@ var accepted_tokens: Dictionary={}
 var cooldown_until:=0
 var refresh:=0.0
 var capture_enabled:=false
+const RELEASE_TAIL_MS:=240
+const RELEASE_DRAIN_LIMIT_MS:=650
+var release_at:=0
 var armed_capture_epoch:=-1
 var interrupt_key_held:=false
 var hearing_label: Label3D
@@ -79,8 +82,28 @@ func _process(delta: float) -> void:
   _hint("")
  if not is_instance_valid(microphone) or not is_instance_valid(game) or not is_instance_valid(faculty):return
  var capture_requested:=_permitted()
+ var now_ms:=Time.get_ticks_msec()
+ var authorized:=_submission_permitted()
+ var ptt_mode: bool=game.client_preferences.values.get("microphone_mode","")=="push_to_talk"
+ if not authorized or not ptt_mode:
+  if release_at>0:
+   release_at=0
+   if not authorized:cancel_current()
+ elif capture_enabled and not capture_requested and armed_capture_epoch==int(microphone.capture_epoch):
+  if release_at==0:release_at=now_ms
+  # Let the OS deliver the last consonants while the original turn is authorized.
+  if now_ms-release_at<RELEASE_TAIL_MS or (now_ms-release_at<RELEASE_DRAIN_LIMIT_MS and microphone.queued_audio_seconds()>.08):
+   capture_requested=true
+  else:
+   diagnostic.release_tail_ms=now_ms-release_at
+   _flush_input()
+   release_at=0
+ elif capture_requested and release_at>0:
+  # Rapid re-press finalizes the old turn before a new one can start.
+  diagnostic.release_tail_ms=now_ms-release_at
+  _flush_input()
+  release_at=0
  if capture_requested!=capture_enabled:
-  if capture_enabled and not capture_requested and _submission_permitted() and game.client_preferences.values.get("microphone_mode","")=="push_to_talk" and armed_capture_epoch==int(microphone.capture_epoch):_flush_input()
   capture_enabled=capture_requested
   armed_capture_epoch=-1
   if capture_enabled:microphone.configure(game.client_preferences.values)
@@ -161,7 +184,7 @@ func force_target(target: Dictionary) -> bool:
  return true
 
 func _speech_started(turn_id: int) -> void:
- if not _permitted() or faculty.recording or Time.get_ticks_msec()<cooldown_until:return
+ if (not _permitted() and not (release_at>0 and capture_enabled and _submission_permitted())) or faculty.recording or Time.get_ticks_msec()<cooldown_until:return
  if not turn.is_empty():return
  var prefs: Dictionary=game.client_preferences.values
  if prefs.get("microphone_mode","")=="voice_activation" and prefs.get("microphone_echo_mode","speaker_protection")=="speaker_protection" and faculty.any_voice_playing() and not _ptt_pressed():
@@ -186,14 +209,17 @@ func _speech_started(turn_id: int) -> void:
 
 func _flush_input() -> void:
  microphone.drain_pending()
- _segment_result(segmenter.Flush())
+ _segment_result(segmenter.FlushAuthorized())
  segmenter.Reset()
  listener.clear()
  next_search=0
 
 func _segment_result(result: Dictionary) -> void:
  if result.get("onset",false):_speech_started(int(result.turn_id))
- if result.has("audio"):_speech_segment(result.audio,not result.continued,int(result.turn_id),int(result.segment))
+ if result.has("audio"):
+  for key in ["captured_samples","submitted_samples","trimmed_samples"]:
+   if result.has(key):diagnostic[key]=result[key]
+  _speech_segment(result.audio,not result.continued,int(result.turn_id),int(result.segment))
 
 func _packet(pcm: PackedByteArray, activity: Dictionary) -> void:
  if not _permitted() and not (capture_enabled and _submission_permitted()):return
@@ -273,6 +299,7 @@ func _show_target() -> void:
  _hint("Speaking with "+str(current.get("name","")))
 
 func cancel_current(reset_segment: bool=true) -> void:
+ release_at=0
  if not hearing_manual:clear_hearing()
  var peer:=multiplayer.get_unique_id()
  var state: Dictionary=remote_turns.get(peer,{})
@@ -537,7 +564,7 @@ func clear_session() -> void:
  if is_instance_valid(microphone):
   microphone.subscribe("npc_conversation",false)
   segmenter.Reset()
- capture_enabled=false;interrupt_key_held=false;armed_capture_epoch=-1
+ capture_enabled=false;interrupt_key_held=false;armed_capture_epoch=-1;release_at=0
 
 func _exit_tree() -> void:
  clear_session()

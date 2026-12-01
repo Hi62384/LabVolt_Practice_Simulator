@@ -62,6 +62,7 @@ var record_player: AudioStreamPlayer
 var record_samples:=PackedByteArray()
 var recording:=false
 var record_started:=0
+var record_release_at:=0
 var record_phase:=0.0
 var conversation_room:=""
 var conversation_student:=""
@@ -2472,13 +2473,17 @@ func _submit_question() -> void:
  conversation_scroll.set_deferred("scroll_vertical", 100000)
  _send_manual_question(question)
 func _toggle_recording() -> void:
- if recording:_finish_recording();return
+ if recording:
+  if record_release_at==0:
+   record_release_at=Time.get_ticks_msec()
+   record_button.text="Finishing recording…"
+  return
  if conversation_room.is_empty() or not is_instance_valid(shared_microphone):return
  if not _require_selected_conversation():return
  if game.client_preferences.values.get("microphone_muted",false) or game.client_preferences.values.get("microphone_mode","")=="muted":conversation_text.text="Unmute your microphone in Audio settings first.";return
  if is_instance_valid(game.get("smartphones")) and game.smartphones.comm.local_call.get("state","")=="active":conversation_text.text="End your private phone call before recording an NPC question.";return
  shared_microphone.configure(game.client_preferences.values)
- record_samples.clear();recording=true;record_started=Time.get_ticks_msec();manual_mic_signal=false;manual_record_epoch=-1
+ record_samples.clear();recording=true;record_release_at=0;record_started=Time.get_ticks_msec();manual_mic_signal=false;manual_record_epoch=-1
  shared_microphone.subscribe("manual_teacher_question",true)
  if shared_microphone.diagnostic.get("stage","") in ["failed","no_frames"]:shared_microphone.retry_capture()
  if not shared_microphone.is_active() and not shared_microphone.is_starting():
@@ -2502,7 +2507,7 @@ func _manual_capture_packet(pcm: PackedByteArray,_activity: Dictionary) -> void:
   if is_instance_valid(natural_voice):natural_voice.show_listening(_manual_debug_target(),true,true)
 
 func _record_step() -> void:
- if recording and (not conversation.visible or game.client_preferences.values.get("microphone_muted",false)):_cancel_recording()
+ if recording and (not conversation.visible or get_tree().paused or game.front.screen.visible or game.client_preferences.values.get("microphone_muted",false) or game.client_preferences.values.get("microphone_mode","")=="muted"):_cancel_recording()
  if recording and (not is_instance_valid(shared_microphone) or (not shared_microphone.is_active() and not shared_microphone.is_starting())):
   var reason: String=str(shared_microphone.diagnostic.get("reason","Microphone capture stopped. Check the selected input device.")) if is_instance_valid(shared_microphone) else "Microphone capture is unavailable."
   _cancel_recording();conversation_text.text=reason
@@ -2511,9 +2516,12 @@ func _record_step() -> void:
  if recording and is_instance_valid(shared_microphone) and Time.get_ticks_msec()-record_started>2000 and int(shared_microphone.diagnostic.get("frames_received",0))==0:
   conversation_text.text=str(shared_microphone.diagnostic.get("reason","No microphone frames received. Check the selected device and microphone permission."))
 
+ if recording and record_release_at>0 and Time.get_ticks_msec()-record_release_at>=240 and (Time.get_ticks_msec()-record_release_at>=650 or shared_microphone.queued_audio_seconds()<=.08):
+  _finish_recording()
+
 func _cancel_recording() -> void:
  if recording and is_instance_valid(natural_voice):natural_voice.clear_hearing()
- recording=false;record_samples.clear();manual_mic_signal=false
+ recording=false;record_release_at=0;record_samples.clear();manual_mic_signal=false
  if is_instance_valid(shared_microphone):shared_microphone.subscribe("manual_teacher_question",false)
  record_player=null
  if is_instance_valid(record_button):record_button.text="Mic"
@@ -2527,6 +2535,7 @@ func _finish_recording() -> void:
  var capture_status: Dictionary=shared_microphone.diagnostic.duplicate()
  if is_instance_valid(natural_voice):
   natural_voice.diagnostic.capture_duration_ms=Time.get_ticks_msec()-record_started
+  natural_voice.diagnostic.release_tail_ms=Time.get_ticks_msec()-record_release_at if record_release_at>0 else 0
   natural_voice.diagnostic.pcm_duration_ms=float(samples.size())/32.
  _cancel_recording()
  if not _require_selected_conversation():return
