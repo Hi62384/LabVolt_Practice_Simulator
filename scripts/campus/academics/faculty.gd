@@ -1000,7 +1000,7 @@ func _maybe_ai_lesson(room: String) -> void:
  if activity.get("phase","")!="lesson":return
  if not ClassLessonPlan.coverage_driven(activity,activity.get("teaching",{})) and not activity.get("ai_teaching",false):return
  if not _curriculum_ready(room,activity,activity.teaching,false):return
- if activity.get("kind","")=="lecture" and not activity.get("ai_waiting",false) and not lecture_segment_idle(room,activity):return
+ if (activity.get("kind","")=="lecture" or ClassLessonPlan.coverage_driven(activity,activity.teaching)) and not activity.get("ai_waiting",false) and not lecture_segment_idle(room,activity):return
  var board: Dictionary=game.lecture_classes._stage(activity)
  _queue_ai_lesson(room,activity,activity,board,false)
 
@@ -1281,7 +1281,7 @@ func _prefetch_lesson_content(room: String,state: Dictionary,board: Dictionary,a
   if LectureContentCache.remember(cache_key,{"text":item.text,"validated":true})==OK:LectureRuntime.metric(state,"prefetch_variants")
 
 func _sync_board_interruptions() -> void:
- for room in LECTURE_ROOMS:
+ for room in LECTURE_ROOMS+["ac_lab","dc_lab"]:
   var state: Dictionary=game.lecture_classes.classes.get(room,{})
   if state.is_empty() and game.school.phase=="lesson" and str(game.school.activity.get("room",{}).get("id",""))==room:
    state=game.school.activity
@@ -1317,7 +1317,7 @@ func formal_lesson_ready() -> bool:
  var board: Dictionary=school.teaching_stage()
  var panel: Node=game.lecture_classes.classroom_events
  if is_instance_valid(panel) and is_instance_valid(panel.service):panel.service.prefetch_content(school.classroom_event_activity(room),game.lecture_classes._now())
- if state.get("kind","")!="lecture" or lecture_segment_idle(room,state) or state.get("ai_waiting",false):
+ if (state.get("kind","")!="lecture" and not ClassLessonPlan.coverage_driven(state,school.presentation)) or lecture_segment_idle(room,state) or state.get("ai_waiting",false):
   _queue_ai_lesson(room,activity,state,board,true)
  if ClassLessonPlan.coverage_driven(state,school.presentation):
   if not lecture_segment_idle(room,state):return false
@@ -1477,14 +1477,16 @@ func _queue_ai_lesson(room: String,activity: Dictionary,state: Dictionary,board:
  board["clarification_requests"]=signals.count("clarify")
  board["clarification_prompt"]=str(feedback.get("prompt","")) if signals.has("clarify") else ""
  board["participant_count"]=_lecture_participants(room,state).size()
- board["has_board"]=is_instance_valid(_lecture_stroke_board(room))
+ var display_available:=is_instance_valid(_lecture_stroke_board(room))
+ # Lab benches are teaching resources; do not promise physical writing on a wall without a verified route.
+ board["has_board"]=display_available and room in LECTURE_ROOMS
  board["course_id"]=str(activity.get("course",state.get("course_id","")))
  board["difficulty"]=int(state.get("difficulty",0))
  var events: Node=game.lecture_classes.classroom_events
  board["physical_demo_available"]=is_instance_valid(events) and events.supported_minisegment_demo(game.school.classroom_event_activity(room) if formal else state,board)
- board["procedural_animation_available"]=bool(state.get("ai_teaching",false)) and board.has_board and is_instance_valid(game.host_openai) and game.host_openai.ready_for_class()
+ board["procedural_animation_available"]=bool(state.get("ai_teaching",false)) and display_available and is_instance_valid(game.host_openai) and game.host_openai.ready_for_class()
  var key:=str(activity.get("id",""))+":"+str(step.get("index",board.get("index",0)))
- if state.get("kind","")=="lecture" and int(state.get("lecture_action_segment",-1))==int(board.get("index",0)):
+ if board.has("required_fact_ids") and int(state.get("lecture_action_segment",-1))==int(board.get("index",0)):
   key+=":"+str(state.get("lecture_covered_facts",0))+":"+str(state.get("lecture_action_serial",0))
  if step.get("key","")=="check" and feedback.get("revisit",false):key+=":clarify"
  if str(ai_stage.get(room,""))==key:return
@@ -1520,7 +1522,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  var action: Dictionary={}
  var executor:=""
  var retry_line:=""
- if state.get("kind","")=="lecture" and state.get("ordinary_lecture",true):
+ if board.has("required_fact_ids"):
   var mood:=str(character_mind.context(person,Time.get_ticks_msec()).get("emotion","steady"))
   var retry: Dictionary=state.get("lecture_retry_action",{})
   if int(retry.get("segment",-1))==int(board.get("index",0)) and retry.get("action") is Dictionary:
@@ -3176,7 +3178,7 @@ func lecture_voice_requires_host(target: Dictionary) -> bool:
  var formal: Dictionary=game.school.activity
  # The formal public presentation deliberately omits its private curriculum.
  # Its released-source marker also identifies explicit offline curricula.
- return formal.get("room",{}).get("id","")==room and formal.get("kind","")=="lecture" and formal.get("ordinary_lecture",true) and (formal.has("lecture_curriculum") or ClassLessonPlan.coverage_driven(formal,game.school.presentation))
+ return formal.get("room",{}).get("id","")==room and ((formal.get("kind","")=="lecture" and formal.get("ordinary_lecture",true)) or formal.get("ordinary_lab",false)) and (formal.has("lecture_curriculum") or ClassLessonPlan.coverage_driven(formal,game.school.presentation))
 
 func _lecture_question_admission(peer: int,room: String,context: Dictionary={},onset: bool=false) -> String:
  var state:=_lecture_question_state(room)

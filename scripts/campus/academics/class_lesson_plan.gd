@@ -108,15 +108,27 @@ static func _append(stages: Array[Dictionary],stage: Dictionary,key: String,curs
 	stages.append(stage)
 	return cursor+duration
 
+## Ordinary instructional labs use coverage-driven delivery but keep their native practical assessments.
+static func ordinary_lab(project: Dictionary) -> bool:
+	if project.get("kind","")!="lab" or project.get("is_exam",false) or project.get("assessment_type","assignment")=="exam":return false
+	var standard:="lab:"+str(int(project.get("week",0)))
+	for field in ["official_curriculum_id","gradebook_assessment_id"]:
+		var selected:=str(project.get(field,""))
+		if not selected.is_empty() and selected!=standard:return false
+	return true
+
 static func coverage_driven(activity: Dictionary, presentation: Dictionary) -> bool:
-	return activity.get("kind","")=="lecture" and activity.get("ordinary_lecture",true) and not presentation.get("stages",[]).is_empty() and (presentation.get("dynamic_curriculum",false) or activity.get("ai_teaching",false))
+	var kind:=str(activity.get("kind",""))
+	var eligible: bool=(kind=="lecture" and activity.get("ordinary_lecture",true)) or (kind=="lab" and activity.get("ordinary_lab",false))
+	return eligible and not presentation.get("stages",[]).is_empty() and (presentation.get("dynamic_curriculum",false) or activity.get("ai_teaching",false))
 
 static func prepare_curriculum(presentation: Dictionary, activity: Dictionary={}) -> Dictionary:
 	var source: Dictionary=presentation.get("curriculum_source",{})
 	var course:=str(activity.get("course_id",activity.get("course",presentation.get("course_id",presentation.get("course","")))))
 	var week:=int(activity.get("week",source.get("week",presentation.get("week",0))))
 	var difficulty:=int(activity.get("difficulty",source.get("difficulty",presentation.get("difficulty",0))))
-	if source.is_empty() or int(source.get("version",-1))!=CurriculumSources.VERSION or (not course.is_empty() and source.get("course","")!=course) or week!=int(source.get("week",0)) or difficulty!=int(source.get("difficulty",0)):
+	var kind:=str(activity.get("kind",presentation.get("kind",source.get("kind","lecture"))))
+	if source.get("kind","")!=kind or source.is_empty() or int(source.get("version",-1))!=CurriculumSources.VERSION or (not course.is_empty() and source.get("course","")!=course) or week!=int(source.get("week",0)) or difficulty!=int(source.get("difficulty",0)):
 		# Keep the original trusted source available when the activity supplies
 		# missing course metadata after an initial UI preview was built.
 		var trusted: Dictionary=presentation.get("_trusted_presentation",presentation).duplicate(true)
@@ -376,7 +388,7 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 				material.append(str(piece.get("text","") if piece is Dictionary else piece))
 			fact="\n".join(material)
 	var result:={"type":selected,"executor":executor,"fact":fact,"offset":covered,"count":maxi(1,facts.size()),
-		"fact_span":span,"trace":trace if executor=="draw_board" else PackedVector2Array(),"extra_traces":extra_traces if executor=="draw_board" else [],
+		"fact_span":span,"delivery_variant":int(state.get("lecture_action_serial",0)),"trace":trace if executor=="draw_board" else PackedVector2Array(),"extra_traces":extra_traces if executor=="draw_board" else [],
 		"teaching_lens":str(board.get("teaching_lens","")) if board.get("supplementary",false) else (str(profile.lens) if executor=="teacher_example" else ""),
 		"educational_depth":board.get("educational_depth",[]),"learning_objective":board.get("learning_objective",board.get("title","")),
 		"supplementary":bool(board.get("supplementary",false)),
@@ -428,20 +440,18 @@ static func local_delivery(action: Dictionary) -> String:
 	if trusted.is_empty():return ""
 	var method:=str(action.get("type",""))
 	var teacher:=str(action.get("teacher_id",""))
-	# The complete source text is on the reading display. Do not recite it.
+	# The complete source text is on the reading display. Avoid repeating a
+	# canned introduction or reading the instructions aloud a second time.
 	if method in ["independent_reading","independent_example"]:
-		if teacher=="mr_bro":return "Have a go at this. Take a look at the screen."
-		if teacher=="stanley":return "Read through the material on the screen at your own pace."
-		return "Work through the example on the screen." if method=="independent_example" else "Read the material on the screen and check that the steps make sense."
-	var lead:=""
-	match method:
-		"independent_reading":lead="Read through this on your own. "
-		"independent_example":lead="Work through this example yourself. "
-	# Reference material need not be introduced by a repeated disclaimer.
-	if teacher=="mr_bro" and method in ["independent_reading","independent_example"]:lead="Have a go at this. "
-	elif teacher=="stanley" and method in ["read_notes","independent_reading","independent_example"]:lead="Just go through the following. "
-	elif teacher=="chad" and float(action.get("teaching_effort",.5))<.3:lead="Here's what you need. "
-	return lead+trusted
+		var options: Array[String]=[]
+		if teacher=="mr_bro":
+			options.assign(["Try this one.","You guys got this. Give it a shot.","Your turn. Work through that.","Okay, have a go."] if method=="independent_example" else ["Take a look at that.","Go through this part yourselves.","Give that a read.","Alright, check the material up there."])
+		elif teacher=="stanley":
+			options.assign(["Work at your own pace.","Take a moment with the material.","Read through the next part."])
+		else:
+			options.assign(["Try the example before we continue.","Work through the steps and check your result.","Take a moment to solve this."] if method=="independent_example" else ["Read the displayed material.","Take a moment to review the steps.","Check how each step follows from the previous one."])
+		return options[posmod(int(action.get("delivery_variant",0)),options.size())]
+	return trusted
 
 static func grounded_delivery(board: Dictionary, action: Dictionary, line: String) -> Dictionary:
 	var fact: Variant=action.get("fact","")

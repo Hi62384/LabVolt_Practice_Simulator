@@ -20,11 +20,15 @@ func run() -> void:
 	# Verify the constraint projection compiles and retains its intended behavior.
 	var seed: Dictionary = Profiles.teacher("chad")
 	var dossier: Dictionary = Dossier.migrate(seed)
-	seed.trait_constraints = {"arrogance": [0.8, 1.0]}
+	seed.trait_constraints = {"arrogance": [0.8, 0.9], "focus": [0.4, 0.6]}
+	dossier.traits.focus = 0.1
 	dossier.traits.arrogance = 0.1
 	var projected: Dictionary = Dossier.project(seed, dossier)
-	check(is_equal_approx(float(projected.traits.arrogance), 0.8), "faculty trait constraints remain authoritative")
+	check(is_equal_approx(float(projected.traits.arrogance), 0.9), "faculty trait constraints remain authoritative")
+	check(is_equal_approx(float(projected.traits.focus), 0.4), "non-authored trait is clamped from saved dossier")
 	check(is_equal_approx(float(dossier.traits.arrogance), 0.1), "projection does not mutate saved dossier")
+	seed.trait_constraints = {"arrogance": [0.8, 1.0]}
+	check(is_equal_approx(float(Dossier.project(seed,dossier).traits.arrogance),0.96), "valid authored arrogance survives projection")
 
 	var packed: PackedScene = load("res://scenes/Main.tscn")
 	if packed == null:
@@ -78,6 +82,10 @@ func run() -> void:
 	check(result.is_empty(), "start actual lab class: " + result)
 	if result.is_empty():
 		var activity: Dictionary = classes.classes[room]
+		var plan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+		check(plan.coverage_driven(activity,activity.teaching), "real lab starts coverage-driven instruction")
+		check(activity.teaching.get("curriculum_source",{}).get("kind","")=="lab","lab source is distinct from lecture")
+		check(activity.teaching.get("curriculum_provenance","")=="trusted_local","real lab has validated fallback curriculum")
 		check(not activity.classmates.is_empty(), "class selected persisted NPCs")
 		if not activity.classmates.is_empty():
 			var member: Dictionary = activity.classmates.values()[0]

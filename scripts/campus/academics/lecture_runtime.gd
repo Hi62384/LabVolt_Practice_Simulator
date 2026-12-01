@@ -2,7 +2,7 @@ extends RefCounted
 ## Shared host-owned readiness, telemetry and public projections for both entry routes.
 const PUBLIC_ACTIVITY_FIELDS:=["mode","course_id","kind","week","difficulty","room","creative","teacher",
 	"ai_teaching","teaching_seconds","assessment_seconds","ai_status","assessment_status","lecture_break",
-	"lecture_segment","lecture_curriculum","unattended","preparation_failed","ordinary_lecture"]
+	"lecture_segment","lecture_curriculum","unattended","preparation_failed","ordinary_lecture","ordinary_lab"]
 const DISTRIBUTION_ATTEMPTS:=3
 
 static func public_activity(activity: Dictionary) -> Dictionary:

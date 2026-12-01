@@ -25,6 +25,7 @@ func lesson_for_assignment(assignment: Dictionary,duration: int=420) -> Dictiona
 	# Assessment variation must not alter ordinary curriculum source material.
 	if preload("res://scripts/campus/academics/authored_assessment.gd").ordinary_lecture(assignment):seed_value=147
 	var result:Dictionary=lesson(str(assignment.get("course_id","ELM253")),int(assignment.get("week",1)),str(assignment.get("kind","lecture")),duration,int(assignment.get("difficulty",2)),seed_value)
+	result.kind=str(assignment.get("kind","lecture"))
 	if assignment.get("physical_wire_steps") is Array and not assignment.physical_wire_steps.is_empty():
 		result.equipment_text=str(assignment.get("procedure",""))
 	return result

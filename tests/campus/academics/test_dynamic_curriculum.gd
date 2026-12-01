@@ -20,6 +20,7 @@ func run() -> void:
 	var first_source: Dictionary={}
 	var begin:=Time.get_ticks_usec()
 	test_offline_build(provider)
+	test_lab_curricula(provider)
 	test_grouped_material()
 	test_debug_export()
 	for course: Dictionary in provider.catalog():
@@ -96,6 +97,25 @@ func test_offline_build(provider: RefCounted) -> void:
 		var built:=Plan.build(provider.lesson_for_assignment(project,17),{},147,ordinary)
 		check(not ordinary and not Plan.coverage_driven({"kind":policy.kind,"ordinary_lecture":ordinary,"ai_teaching":false},built),"Exam, extra or laboratory entered ordinary lecture coverage mode")
 		check(not built.get("dynamic_curriculum",false) and float(built.get("duration_seconds",0))>0.,"Native exam/lab duration policy was removed")
+
+func test_lab_curricula(provider: RefCounted) -> void:
+	for course: Dictionary in provider.catalog():
+		var code:=str(course.id)
+		for week: Dictionary in provider.weeks(code,"lab"):
+			var number:=int(week.week)
+			var original: Dictionary=provider.lesson(code,number,"lab",420,2,147)
+			original.kind="lab"
+			var built:=Plan.build(original,{},147,true)
+			var source: Dictionary=built.get("curriculum_source",{})
+			var state:={"kind":"lab","ordinary_lab":true,"ai_teaching":false,"lecture_segment":0}
+			check(Plan.coverage_driven(state,built),"Lab curriculum disabled %s:%d"%[code,number])
+			check(built.get("curriculum_provenance","")=="trusted_local","Invalid lab curriculum %s:%d: %s"%[code,number,built.get("curriculum_error","")])
+			check(source.get("kind","")=="lab","Lab source identity not preserved")
+			check(not Plan.advance_coverage(state,built),"Untaught lab advanced to practical assessment")
+			if code=="ELM253":
+				check(int(source.get("content_week",0))==int(original.get("topic",number-1))+1,"AC lab schedule used incorrect theory topic")
+	check(not Plan.ordinary_lab({"kind":"lab","week":1,"is_exam":true}),"Lab exam incorrectly enabled instructional coverage")
+	check(not Plan.ordinary_lab({"kind":"lab","week":1,"official_curriculum_id":"extra"}),"Extra lab assessment incorrectly enabled instructional coverage")
 
 func test_grouped_material() -> void:
 	var board:={"index":0,"title":"Measure voltage","steps":["Turn off the source.","Connect the voltmeter in parallel.","Set the correct range."],"required_fact_ids":["p1","p2","p3"],"trusted_facts":[{"kind":"procedure"},{"kind":"procedure"},{"kind":"procedure"}]}

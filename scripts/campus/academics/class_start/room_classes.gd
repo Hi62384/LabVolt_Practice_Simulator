@@ -225,10 +225,12 @@ func _start(room: String,config: Dictionary) -> String:
 	var class_id:=Crypto.new().generate_random_bytes(16).hex_encode()
 	const Dialogue=preload("res://scripts/campus/academics/teacher_dialogue.gd")
 	var ordinary_lecture:=extra.is_empty() and preload("res://scripts/campus/academics/authored_assessment.gd").ordinary_lecture(lesson)
+	var ordinary_lab:=extra.is_empty() and LessonPlan.ordinary_lab(lesson)
 	var teaching:=LessonPlan.build(school.course_bridge.lesson_for_assignment(lesson,LessonSeconds),
-		Dialogue.personalities().get(teacher,{}),class_id.hash(),ordinary_lecture)
+		Dialogue.personalities().get(teacher,{}),class_id.hash(),ordinary_lecture or ordinary_lab)
 	classes[room]={"id":class_id,"room":room_info,"course":course,"kind":kind,"teacher":teacher,"week":week,"difficulty":level,"extra":extra,"title":str(extra.get("title",lesson.get("title",course))),"phase":"arrival","deadline":_now()+ArrivalSeconds,"teaching":teaching,"students":{}}
 	classes[room].ordinary_lecture=ordinary_lecture
+	classes[room].ordinary_lab=ordinary_lab
 	classes[room].assessment_seconds=LectureAssignmentSeconds if ordinary_lecture else float(lesson.get("assessment_policy",{}).get("default_seconds",AssignmentSeconds))
 	classes[room]._lecture_rng_seed=class_id.hash()
 	if room=="ac_lab":
@@ -316,8 +318,8 @@ func update_unattended() -> void:
 	var active: Dictionary={}
 	for room in classes:
 		var activity: Dictionary=classes[room]
-		if activity.get("phase","")=="lesson" and activity.get("kind","lecture")=="lecture":active[room]={"id":str(activity.id),"formal":false,"activity":activity}
-	if school.mode=="Class" and school.phase=="lesson" and school.activity.get("kind","lecture")=="lecture":
+		if activity.get("phase","")=="lesson" and (activity.get("kind","lecture")=="lecture" or activity.get("ordinary_lab",false)):active[room]={"id":str(activity.id),"formal":false,"activity":activity}
+	if school.mode=="Class" and school.phase=="lesson" and (school.activity.get("kind","lecture")=="lecture" or school.activity.get("ordinary_lab",false)):
 		var room:=str(school.activity.get("room",{}).get("id",""))
 		if not room.is_empty() and not active.has(room):
 			active[room]={"id":str(school.assessment_id),"formal":true,"activity":school.activity}
@@ -698,7 +700,7 @@ func _advance() -> void:
 
 func _begin_assignment(room: String, activity: Dictionary) -> bool:
 	var learners: bool=not activity.students.is_empty() or activity.get("classmates",{}).values().any(func(member: Dictionary):return not member.get("removed_from_class",false))
-	if (activity.get("ai_teaching",false) or LessonPlan.coverage_driven(activity,activity.get("teaching",{}))) and learners and not _prepare_ai_assessments(room,activity):
+	if (activity.get("ai_teaching",false) or (activity.get("kind","")=="lecture" and LessonPlan.coverage_driven(activity,activity.get("teaching",{})))) and learners and not _prepare_ai_assessments(room,activity):
 		return false
 	var records: Array[Dictionary]=[]
 	for identity in activity.students:
@@ -725,7 +727,7 @@ func _begin_assignment(room: String, activity: Dictionary) -> bool:
 		if not student.get("replay",false):
 			var record: Dictionary=records.filter(func(candidate: Dictionary):return candidate.profile==identity)[0]
 			student.project.merge(Metadata.from_project(record),true)
-	if LessonPlan.coverage_driven(activity,activity.get("teaching",{})):
+	if activity.get("kind","")=="lecture" and LessonPlan.coverage_driven(activity,activity.get("teaching",{})):
 		var participants: Array=[]
 		for identity in activity.students:
 			var student: Dictionary=activity.students[identity]
