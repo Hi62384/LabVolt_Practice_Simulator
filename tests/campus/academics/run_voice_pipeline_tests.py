@@ -26,6 +26,7 @@ LECTURE_CASES = (
     "test_whiteboard_snapshot",
     "test_lab_teaching_runtime",
     "test_lecture_debug_live",
+    "test_classroom_performance_capture",
     "test_formal_classmates",
     "test_lecture_question_budget",
     "test_lecture_student_selection",

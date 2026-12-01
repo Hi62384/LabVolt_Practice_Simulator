@@ -243,10 +243,17 @@ static func local_recipe(source: Dictionary, _variation: int=0) -> Dictionary:
 			var next_id:=""
 			for id in _ready_facts(remaining,taught):
 				var candidate: Dictionary=remaining[id]
-				if _priority(candidate)!=_priority(first):continue
-				if candidate.get("focus",candidate.topic)!=first.get("focus",first.topic) and not (first.kind=="example" and candidate.kind=="example" and selected.any(func(prior):return prior.id in candidate.requires)):continue
-				if candidate.kind!=first.kind and candidate.kind!="procedure" and first.kind!="procedure":continue
-				if candidate.get("foundation",false) or first.get("foundation",false):continue
+				var same_focus: bool=candidate.get("focus",candidate.topic)==first.get("focus",first.topic)
+				var follows: bool=selected.any(func(prior):return prior.id in candidate.get("requires",[]))
+				var examples: bool=first.kind=="example" and candidate.kind=="example" and follows
+				if not same_focus and not examples:continue
+				# A topic can include its concept, prerequisite-ready formula and
+				# application rather than splitting each educational role apart.
+				# Preserve procedure/example chains and the order of foundations.
+				if first.kind in ["procedure","example"] or candidate.kind in ["procedure","example"]:
+					if first.kind!=candidate.kind:continue
+				elif candidate.get("foundation",false) and not first.get("foundation",false):continue
+				elif not same_focus:continue
 				next_id=id
 				break
 			if next_id.is_empty():break

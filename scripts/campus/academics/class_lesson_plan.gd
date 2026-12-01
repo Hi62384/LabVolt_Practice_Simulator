@@ -388,12 +388,21 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		while covered+span<facts.size() and span<8:
 			if covered+span>=technical.size() or str(technical[covered+span].get("kind",""))!=kind:break
 			span+=1
-		if span>1:
-			var material: Array[String]=[]
-			for offset in range(covered,covered+span):
-				var piece: Variant=facts[offset]
-				material.append(str(piece.get("text","") if piece is Dictionary else piece))
-			fact="\n".join(material)
+	elif executor in ["explain","analogy","comparison"] and selected not in ["brief_explanation","read_notes","consult_notes"] and effort>=.4 and competence>=.45 and not ids.is_empty() and covered<technical.size():
+		# An instructional turn can deliver several connected, ordered facts
+		# from the same topic; the existing receipt validates the whole span.
+		var limit:=3 if effort>=.65 and competence>=.65 else 2
+		var kinds: Array=["concept","formula","misconception","application"]
+		if technical[covered].get("kind","") in kinds:
+			while covered+span<mini(facts.size(),ids.size()) and span<limit:
+				if covered+span>=technical.size() or technical[covered+span].get("kind","") not in kinds:break
+				span+=1
+	if span>1:
+		var material: Array[String]=[]
+		for offset in range(covered,covered+span):
+			var piece: Variant=facts[offset]
+			material.append(str(piece.get("text","") if piece is Dictionary else piece))
+		fact="\n".join(material)
 	var result:={"type":selected,"executor":executor,"fact":fact,"offset":covered,"count":maxi(1,facts.size()),
 		"fact_span":span,"delivery_variant":int(state.get("lecture_action_serial",0)),"trace":trace if executor=="draw_board" else PackedVector2Array(),"extra_traces":extra_traces if executor=="draw_board" else [],
 		"teaching_lens":str(board.get("teaching_lens","")) if board.get("supplementary",false) else (str(profile.lens) if executor=="teacher_example" else ""),
@@ -403,6 +412,13 @@ static func next_action(board: Dictionary, state: Dictionary, character: Diction
 		"delivery_mode":"independent_material" if selected in ["independent_reading","independent_example"] else ("read_aloud" if selected in ["read_notes","consult_notes"] else "explained")}
 	if executor=="draw_board" and trace.is_empty() and not symbol.is_empty():result.symbol=symbol
 	if executor in ["write_board","draw_board","work_example"]:result.preserve_object_ids=protected
+	# Supporting visuals are independent of the speaking method. Use an
+	# actual source diagram/symbol, not invented geometry or arbitrary slides.
+	# Do not force a teacher with low board preference to draw every concept.
+	var board_preference:=float(preferences.get("board",.5))
+	var already_illustrated: bool=objects.any(func(item):return int(item.get("segment",-1))==segment and item.get("kind","")!="text")
+	if executor in ["explain","analogy","comparison"] and selected not in ["read_notes","consult_notes","brief_explanation"] and board.get("has_board",true) and effort>=.5 and competence>=.55 and board_preference>=.5 and not already_illustrated and (not trace.is_empty() or not symbol.is_empty()):
+		result.supporting_visual={"trace":trace,"extra_traces":extra_traces,"symbol":symbol,"preserve_object_ids":protected}
 	if executor=="erase_board":
 		result.merge(_select_board_erase(objects,removable,rng))
 		state._lecture_rng_state=rng.state

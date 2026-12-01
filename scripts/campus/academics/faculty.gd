@@ -1572,6 +1572,8 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   _debug_event(room,"activity_selected",{"action":action,"selection":state.get("lecture_debug_selection",{})})
   board["current_action"]=action
   focus="Selected delivery action: "+plan.action_prompt(action)+" Required objective: "+str(board.get("learning_objective",board.get("title","")))+". Teaching effort %.2f, teaching competence %.2f, subject knowledge %.2f. Use those limitations; do not pretend to know a derivation or elaborate beyond the selected method. The verified course fact remains authoritative."%[float(action.get("teaching_effort",.5)),float(action.get("teaching_competence",.5)),float(action.get("subject_knowledge",.5))]
+  if int(action.get("fact_span",1))>1:focus+=" Deliver every selected fact in order as one connected explanation. Start with what it means, then explain how and why the related ideas fit together, using only the trusted course material. Do not stop after the first definition."
+  if action.has("supporting_visual"):focus+=" A trusted source illustration will be drawn while you teach. Explain the concept naturally; do not claim a specific board feature that is not in the source."
   if executor=="directed_question":
    action.selected_student=_select_lecture_student(room,state)
    if not action.selected_student.is_empty():focus+=" Address "+str(action.selected_student.name)+" by name. Ask one relevant question, then listen; do not supply the answer yourself."
@@ -1703,7 +1705,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  # trusted fact through an explicit alternative and record that actual method.
  if visual_executor in ["write_board","draw_board","erase_board"] and not writing_point.is_finite():
   visual_fallback="board_unreachable"
-  presentation_action.type="explain" if visual_executor=="erase_board" else "static_slide"
+  presentation_action.type="explain" if visual_executor=="erase_board" or action.has("supporting_visual") else "static_slide"
   if executor=="work_example":presentation_action.slide_template="worked_example"
   elif executor=="draw_board" and not board.get("diagram",{}).is_empty():presentation_action.slide_template="diagram_explanation"
   else:presentation_action.slide_template="concept_intro"
@@ -1719,7 +1721,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
    visual_executor="static_slide";visual_fallback="demonstration_unavailable"
  if not visual_fallback.is_empty():
   # A provider's original narration may claim that the proposed operation
-  # happened. Speak the verified fact instead of making that false claim.
+  # happened. Speak the verified facts instead of making that false claim.
   line="We can continue using the material already on the board." if executor=="erase_board" else str(ClassLessonPlan.grounded_delivery(board,action,"").text)
   action.delivery_fallback=visual_fallback
   LectureRuntime.metric(state,"visual_fallbacks")
@@ -2853,6 +2855,8 @@ func _transcribe_question(peer: int,room: String,id: String,class_id: String,wav
  if not _question_owned(peer,epoch,owner) or str(_ai_activity(room).get("id",""))!=class_id or str(_ai_activity(room).get("teacher",""))!=id or not _voice_context_valid(peer,voice_context):
   if _release_question(peer,epoch,owner):resume_voice_channel(room,room)
   return
+ var adapter_text:=str(result.get("text",""))
+ _debug_event(room,"stt_transcription",{"local_speaker":peer==multiplayer.get_unique_id(),"model":game.host_openai.stt_model,"audio_bytes":wav.size(),"latency_ms":timing.transcription_ms,"ok":bool(result.get("ok",false)),"adapter_text":adapter_text if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","error":str(result.get("error","")).left(1000),"note":"Text returned by the STT adapter, not raw HTTP response. No audio retained."})
  if not result.get("ok",false):
   var released:=_release_question(peer,epoch,owner)
   _report_voice_stage(peer,voice_context,"transcription_failed",str(result.get("error","Speech was not recognized.")))
