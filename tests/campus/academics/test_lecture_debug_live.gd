@@ -39,7 +39,7 @@ func _verify_tabs(id: String,state: Dictionary,presentation: Dictionary,room: St
 	classes._capture_classroom_debug();_select(id)
 	var inspector: Window=classes.debug_inspector
 	var snapshot:=_snapshot(id)
-	check(inspector.tab_view.get_tab_count()==12 and inspector.views.size()==12,"All twelve real inspector tabs exist")
+	check(inspector.tab_view.get_tab_count()==Inspector.TABS.size() and inspector.views.size()==Inspector.TABS.size(),"All real inspector tabs exist")
 	for index in Inspector.TABS.size():
 		var section: String=Inspector.TABS[index]
 		inspector.tab_view.current_tab=index

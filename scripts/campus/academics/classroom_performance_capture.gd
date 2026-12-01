@@ -12,6 +12,9 @@ var histories: Dictionary={}
 var spikes: Array[Dictionary]=[]
 var pending_costs: Dictionary={}
 var latest_costs: Dictionary={}
+var cost_peaks: Dictionary={}
+var cost_totals: Dictionary={}
+var cost_counts: Dictionary={}
 var last_us:=0
 var last_spike_log_us:=0
 var total_spikes:=0
@@ -43,18 +46,31 @@ func _process(_delta: float) -> void:
 		last_us=0;pending_costs.clear()
 		if was_enabled:
 			histories.clear();spikes.clear();total_spikes=0;last_spike_log_us=0;latest_costs.clear()
+			cost_peaks.clear();cost_totals.clear();cost_counts.clear()
 		was_enabled=false
 		return
 	was_enabled=true
 	latest_costs=pending_costs
 	pending_costs={}
 	var observed_mode: String="tree_paused" if get_tree().paused else mode
+	for label in latest_costs:
+		var key:=observed_mode+":"+str(label)
+		var cost:=float(latest_costs[label])
+		cost_peaks[key]=maxf(float(cost_peaks.get(key,0.0)),cost)
+		cost_totals[key]=float(cost_totals.get(key,0.0))+cost
+		cost_counts[key]=int(cost_counts.get(key,0))+1
 	if last_us>0:
 		var elapsed_ms:=float(now-last_us)/1000.0
 		add_frame(observed_mode,elapsed_ms)
 		if elapsed_ms>=SPIKE_MS and not sessions.is_empty():
 			total_spikes+=1
 			var spike:={"monotonic_us":now,"frame_ms":elapsed_ms,"mode":observed_mode,"session_ids":sessions.duplicate(),"nearby_measured_cost_ms":latest_costs.duplicate(),"engine":_engine_metrics()}
+			var nearby: Array=[]
+			for id in sessions:
+				var events: Array=Log.sessions.get(id,{}).get("events",[])
+				for entry: Dictionary in events.slice(maxi(0,events.size()-5)):
+					if now-int(entry.get("monotonic_us",0))<=1000000:nearby.append({"session":id,"sequence":entry.sequence,"type":entry.type,"monotonic_us":entry.monotonic_us})
+			spike.nearby_events=nearby
 			spikes.append(spike)
 			if spikes.size()>MAX_SPIKES:spikes.pop_front()
 			# The capture retains every recent spike, but avoid flooding the
@@ -102,6 +118,9 @@ func snapshot(id: String) -> Dictionary:
 	var comparison: Dictionary={}
 	for label in histories:comparison[label]=summarize(frames(label))
 	var retained: Array=[]
+	var subsystem_costs: Dictionary={}
+	for key in cost_counts:
+		subsystem_costs[key]={"samples":cost_counts[key],"mean_ms_when_called":float(cost_totals[key])/float(cost_counts[key]),"max_ms":cost_peaks[key]}
 	for spike in spikes:
 		if id in spike.session_ids:retained.append(spike)
-	return {"mode":selected_mode,"current":summarize(frames(selected_mode)),"recent_frame_ms":frames(selected_mode),"comparison":comparison,"spike_threshold_ms":SPIKE_MS,"recent_spikes":retained,"total_spikes_all_sessions":total_spikes,"engine":_engine_metrics(),"latest_measured_cost_ms":latest_costs,"measurement_notes":"Wall-clock intervals between process callbacks, machine-local. Subsystem costs are inclusive CPU elapsed times and may overlap; adjacent events are correlation, not proven causality. Engine monitors may lag a frame. GPU time and allocation counts are unavailable here. Rolling samples are not a controlled before/after benchmark."}
+	return {"mode":selected_mode,"current":summarize(frames(selected_mode)),"recent_frame_ms":frames(selected_mode),"comparison":comparison,"spike_threshold_ms":SPIKE_MS,"recent_spikes":retained,"total_spikes_all_sessions":total_spikes,"engine":_engine_metrics(),"latest_measured_cost_ms":latest_costs,"subsystem_costs_by_mode":subsystem_costs,"measurement_notes":"Wall-clock intervals between process callbacks, machine-local. Subsystem costs are inclusive CPU elapsed times and may overlap; adjacent events are correlation, not proven causality. Engine monitors may lag a frame. GPU time and allocation counts are unavailable here. Rolling samples are not a controlled before/after benchmark."}

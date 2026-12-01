@@ -29,11 +29,20 @@ func _initialize() -> void:
 	assert(report.snapshot.has("Performance") and not report.snapshot.has("Curriculum"))
 	# Opt-in audio is separate from JSON and cannot be retained by default.
 	var wav:=PackedByteArray();wav.resize(4844)
-	for index in 4:wav[index]="RIFF".to_ascii_buffer()[index];wav[8+index]="WAVE".to_ascii_buffer()[index]
+	for index in 4:
+		wav[index]="RIFF".to_ascii_buffer()[index]
+		wav[8+index]="WAVE".to_ascii_buffer()[index]
+		wav[12+index]="fmt ".to_ascii_buffer()[index]
+		wav[36+index]="data".to_ascii_buffer()[index]
+	wav.encode_u32(4,wav.size()-8);wav.encode_u32(16,16);wav.encode_u16(20,1);wav.encode_u16(22,1)
+	wav.encode_u32(24,16000);wav.encode_u32(28,32000);wav.encode_u16(32,2);wav.encode_u16(34,16);wav.encode_u32(40,wav.size()-44)
 	log.remember_local_audio(id,wav)
 	assert(log.local_audio_stream(id)==null)
 	log.set_audio_capture(id,true);log.remember_local_audio(id,wav)
-	assert(log.local_audio_stream(id)!=null)
+	assert(log.local_audio_stream(id)!=null and not log.audio_armed)
+	var second:=wav.duplicate();second[44]=1
+	log.remember_local_audio(id,second)
+	assert(log.local_audio_stream(id).data[0]==wav[44],"Opt-in sample must retain only the next submitted recording")
 	var audio_export: Dictionary=log.export_local_audio(id)
 	assert(audio_export.ok and FileAccess.get_file_as_bytes(str(audio_export.path))==wav)
 	DirAccess.remove_absolute(str(audio_export.path))

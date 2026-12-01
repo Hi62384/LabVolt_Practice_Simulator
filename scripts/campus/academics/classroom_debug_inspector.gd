@@ -38,7 +38,7 @@ func build() -> void:
 	var bar:=HFlowContainer.new()
 	shell.add_child(bar)
 	session_picker=OptionButton.new();session_picker.custom_minimum_size.x=180;session_picker.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bar.add_child(session_picker)
-	session_picker.item_selected.connect(func(index: int):selected_id=str(session_picker.get_item_metadata(index));refresh())
+	session_picker.item_selected.connect(func(index: int):sample_player.stop();selected_id=str(session_picker.get_item_metadata(index));selected_segment=-1;refresh())
 	search_box=LineEdit.new();search_box.placeholder_text="Filter text, ID, segment or subsystem";search_box.custom_minimum_size.x=180;search_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bar.add_child(search_box)
 	search_box.text_changed.connect(func(_value: String):refresh())
 	events_filter=OptionButton.new();bar.add_child(events_filter)

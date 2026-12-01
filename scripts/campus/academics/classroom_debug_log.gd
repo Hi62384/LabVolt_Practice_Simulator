@@ -12,6 +12,7 @@ static var identity_pattern: RegEx
 # text/JSON exports. One explicitly armed, host-local sample at a time.
 static var audio_session:=""
 static var audio_sample:=PackedByteArray()
+static var audio_armed:=false
 static var build_metadata: Dictionary={}
 
 static func build_info() -> Dictionary:
@@ -36,14 +37,19 @@ static func set_audio_capture(id: String,enabled: bool) -> void:
 	if enabled and sessions.has(id):
 		audio_session=id
 		audio_sample=PackedByteArray()
+		audio_armed=true
 	elif audio_session==id:
 		audio_session=""
 		audio_sample=PackedByteArray()
+		audio_armed=false
 
 static func remember_local_audio(id: String,wav: PackedByteArray) -> void:
-	if id!=audio_session or id.is_empty() or not sessions.has(id):return
-	if wav.size()<4844 or wav.size()>5760044 or wav.slice(0,4).get_string_from_ascii()!="RIFF" or wav.slice(8,12).get_string_from_ascii()!="WAVE":return
+	if not audio_armed or id!=audio_session or id.is_empty() or not sessions.has(id):return
+	if wav.size()<4844 or wav.size()>5760044 or wav.size()%2!=0:return
+	if wav.slice(0,4).get_string_from_ascii()!="RIFF" or wav.slice(8,16).get_string_from_ascii()!="WAVEfmt " or wav.slice(36,40).get_string_from_ascii()!="data":return
+	if wav.decode_u32(4)!=wav.size()-8 or wav.decode_u32(16)!=16 or wav.decode_u16(20)!=1 or wav.decode_u16(22)!=1 or wav.decode_u32(24)!=16000 or wav.decode_u32(28)!=32000 or wav.decode_u16(32)!=2 or wav.decode_u16(34)!=16 or wav.decode_u32(40)!=wav.size()-44:return
 	audio_sample=wav.duplicate()
+	audio_armed=false
 
 static func local_audio_stream(id: String) -> AudioStreamWAV:
 	if id!=audio_session or audio_sample.is_empty():return null
@@ -111,7 +117,7 @@ static func ensure(id: String) -> Dictionary:
 			if audio_session==old_id:set_audio_capture(old_id,false)
 			sessions.erase(old_id)
 		order.append(id)
-		sessions[id]={"id":id,"started_at":Time.get_unix_time_from_system(),"active":true,"snapshot":{},"events":[],"event_bytes":0,"dropped_events":0,"next_sequence":0}
+		sessions[id]={"id":id,"started_at":Time.get_unix_time_from_system(),"active":true,"snapshot":{},"events":[],"event_sizes":[],"event_bytes":0,"dropped_events":0,"next_sequence":0}
 	return sessions[id]
 
 static func record(id: String,kind: String,data: Dictionary) -> void:
@@ -123,17 +129,23 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 	if bytes>MAX_BYTES:
 		event.data={"truncated":true,"original_chars":bytes}
 		bytes=JSON.stringify(event).length()
+	var sizes: Array=session.get_or_add("event_sizes",[])
+	if sizes.size()!=session.events.size():
+		sizes.clear()
+		for old in session.events:sizes.append(JSON.stringify(old).length())
 	session.events.append(event)
+	sizes.append(bytes)
 	session.event_bytes=int(session.event_bytes)+bytes
 	while session.events.size()>MAX_EVENTS or (int(session.event_bytes)>MAX_BYTES and session.events.size()>1):
-		session.event_bytes=maxi(0,int(session.event_bytes)-JSON.stringify(session.events.pop_front()).length())
+		session.events.pop_front()
+		session.event_bytes=maxi(0,int(session.event_bytes)-int(sizes.pop_front()))
 		session.dropped_events=int(session.dropped_events)+1
 
 static func snapshot_overview(id: String,current: Dictionary) -> void:
 	var session:=ensure(id)
 	if session.is_empty():return
 	var previous: Dictionary=session.snapshot.get("Overview",{})
-	for key in ["phase","segment","objective","selected_activity","paused","generation_status","curriculum_provenance","board_revision"]:
+	for key in ["phase","segment","objective","selected_activity","paused","generation_status","curriculum_provenance","board_revision","pause_reason"]:
 		if previous.get(key)!=current.get(key):
 			record(id,"state_transition",{"field":key,"from":previous.get(key),"to":current.get(key),"segment":current.get("segment",0)})
 	session.snapshot["Overview"]=safe(current)
@@ -163,6 +175,7 @@ static func clear_history(id: String) -> void:
 	if not sessions.has(id):return
 	var session: Dictionary=sessions[id]
 	session.events=[]
+	session.event_sizes=[]
 	session.event_bytes=0
 	session.dropped_events=0
 	session.erase("last_mark_us")
@@ -181,6 +194,7 @@ static func export_session(id: String,scope: String="full") -> Dictionary:
 	if scope not in ["full","performance","stt","curriculum","marked"]:return {"ok":false,"error":"Unknown export scope."}
 	var original: Dictionary=sessions[id]
 	var session:=original.duplicate(false)
+	session.erase("event_sizes")
 	session.export_scope=scope
 	var sections: Dictionary=original.snapshot
 	var events: Array=original.events

@@ -148,6 +148,9 @@ func run() -> void:
 	controller.resume_room("room",activity.id,10.)
 	game.faculty.questioning=false
 	assert(controller.teaching_break_remaining(activity.id,482.)==18.)
+	assert(not Controller.automatic_break_allowed({"lecture_metrics":{"delivered_actions":12,"delivered_instruction_words":649}},{}))
+	assert(Controller.automatic_break_allowed({"lecture_metrics":{"delivered_actions":12,"delivered_instruction_words":650}},{}))
+	assert(not Controller.automatic_break_allowed({"lecture_metrics":{"delivered_actions":50,"delivered_instruction_words":4000}},{"break":1}))
 	# Legacy timed classes retain their deadline authority.
 	activity.phase="lesson";activity.private_event_used=[];activity.deadline=1000.
 	assert(service.start("room",500.,[],"board"))
