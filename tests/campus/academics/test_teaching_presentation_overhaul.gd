@@ -89,8 +89,8 @@ func run() -> void:
 	assert(is_equal_approx(board.board_objects[ids[0]].reveal,1.))
 	board.show_content("ETY155","lesson","Circuit quantities",{"title":"Core relationships","index":0,"count":3,"board_note":note,"presentation_slide":slide},"Teaching")
 	assert(board.board_objects.size()==2 and board.board_objects.values().all(func(ink):return ink.visible),"Projection hides persistent whiteboard ink")
-	assert(board.projector_root.visible and board.viewport!=board.projector_viewport,"A legitimate slide must use the separate projection surface")
-	assert(board.projector_root.position.x>board.writing_size.x*.5,"Ordinary projection covers the physical writing surface")
+	assert(board.projector_root.visible and board.viewport==board.projector_viewport and board.surface==board.projector_surface,"Every ordinary lecture visual must use the physical whiteboard surface")
+	assert(board.projector_root.get_parent()==board.viewport,"Lecture content escaped the unified whiteboard document")
 	for id in ids:assert(board.board_objects.has(id),"Displaying a slide discarded a stable drawing object")
 	var clock_note:=BoardState.prepare_note({},"wall-clock",0,{"type":"write_board","fact":"Voltage is measured in volts."},Time.get_unix_time_from_system())
 	clock_note.finish_at=Time.get_unix_time_from_system()+float(clock_note.duration)*.5

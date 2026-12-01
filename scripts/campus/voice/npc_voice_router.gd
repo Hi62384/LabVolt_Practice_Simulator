@@ -84,7 +84,7 @@ func _process(delta: float) -> void:
  var capture_requested:=_permitted()
  var now_ms:=Time.get_ticks_msec()
  var authorized:=_submission_permitted()
- var ptt_mode: bool=game.client_preferences.values.get("microphone_mode","")=="push_to_talk"
+ var ptt_mode: bool=authorized and game.client_preferences.values.get("microphone_mode","")=="push_to_talk"
  if not authorized or not ptt_mode:
   if release_at>0:
    release_at=0

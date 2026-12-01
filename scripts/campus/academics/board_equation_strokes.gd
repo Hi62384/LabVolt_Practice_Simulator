@@ -111,7 +111,7 @@ static func compile(terms: Array[Dictionary],glyphs: Dictionary) -> Dictionary:
 	var distance:=0.
 	var prior:=Vector2.INF
 	for path in paths:
-		if prior.is_finite():
+		if prior.is_finite() and prior.distance_to(path[0])>1.5:
 			var gap:=prior.distance_to(path[0]);distance+=gap*(3. if gap>80. else .55)
 		for index in range(1,path.size()):distance+=path[index-1].distance_to(path[index])
 		prior=path[-1]
