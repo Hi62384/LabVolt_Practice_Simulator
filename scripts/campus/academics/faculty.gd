@@ -295,6 +295,9 @@ func _clear_speech() -> void:
  seat_watch.clear();seat_watch_clock=0.0
  verified_incidents.clear()
  classroom_routes.clear();classroom_route_seen.clear();classroom_group_visits.clear();classroom_remote.clear();classroom_motion_seq.clear();classroom_remote_seq.clear();classroom_last_positions.clear()
+func _exit_tree() -> void:
+ DossierStore.poll_save(true)
+
 func _save_memory() -> void:
  _persist_memory(false)
 func _persist_memory(periodic: bool) -> void:
@@ -304,10 +307,12 @@ func _persist_memory(periodic: bool) -> void:
  var started:=Time.get_ticks_usec()
  var error: Error=brain.queue_memory_save() if periodic else brain.save_memory()
  _record_classroom_cost("faculty_relationship_save_dispatch" if periodic else "faculty_relationship_save_flush",started)
- if DossierStore.dirty:
-  started=Time.get_ticks_usec()
-  DossierStore.save()
-  _record_classroom_cost("faculty_dossier_save",started)
+ started=Time.get_ticks_usec()
+ if periodic:DossierStore.queue_save()
+ else:
+  DossierStore.poll_save(true)
+  if DossierStore.dirty:DossierStore.save()
+ _record_classroom_cost("faculty_dossier_save_dispatch" if periodic else "faculty_dossier_save_flush",started)
  if error!=memory_error:
   if error!=OK:push_warning("Teacher relationship save failed (%d); observations remain in memory for retry."%error)
   memory_error=error

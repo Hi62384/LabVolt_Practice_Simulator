@@ -15,6 +15,8 @@ var status_label: Label
 var close_button: Button
 var selected_id:=""
 var refreshing:=false
+var raw_json:=false
+var summaries: Dictionary={}
 signal capture_requested
 
 func build() -> void:
@@ -47,10 +49,12 @@ func build() -> void:
 	segment_filter=OptionButton.new();bar.add_child(segment_filter)
 	segment_filter.add_item("All segments",-1)
 	segment_filter.item_selected.connect(func(index: int):selected_segment=segment_filter.get_item_id(index) if index>0 else -1;refresh())
+	var raw:=CheckButton.new();raw.text="Raw JSON";bar.add_child(raw)
+	raw.toggled.connect(func(enabled: bool):raw_json=enabled;refresh())
 	var copy:=Button.new();copy.text="Copy selection / tab";bar.add_child(copy)
 	copy.pressed.connect(func():
 		var current: String=TABS[tab_view.current_tab]
-		var view: TextEdit=views[current]
+		var view: TextEdit=views[current] if raw_json else summaries[current]
 		DisplayServer.clipboard_set(view.get_selected_text() if view.has_selection() else view.text))
 	var export:=Button.new();export.text="Export JSON + report";bar.add_child(export)
 	export.pressed.connect(func():
@@ -107,6 +111,7 @@ func build() -> void:
 		if name=="Performance":
 			var legend:=Label.new();legend.text="Frame intervals (higher = slower). Reference lines: 16.67, 33.33, 50 ms.";page.add_child(legend)
 			frame_graph=preload("res://scripts/campus/academics/classroom_frame_graph.gd").new();frame_graph.custom_minimum_size.y=140;page.add_child(frame_graph)
+		var summary_view:=TextEdit.new();summary_view.editable=false;summary_view.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;summary_view.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.add_child(summary_view);summaries[name]=summary_view
 		var content:=TextEdit.new();content.editable=false;content.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;content.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.add_child(content);views[name]=content
 	tab_view.tab_changed.connect(func(_tab: int):refresh(false))
 	status_label=Label.new();status_label.text="Host-only diagnostics; oldest events may be dropped at retention limit.";status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;shell.add_child(status_label)
@@ -149,6 +154,27 @@ func _filtered(value: Variant) -> String:
 		if query in line.to_lower():hits.append(line)
 	return "\n".join(hits) if not hits.is_empty() else "No matches."
 
+## Compact, readable summaries are separate from the exact raw JSON controls.
+## Keep detailed fields available through Raw JSON and the exported report.
+func _summary(value: Variant,depth:=0) -> String:
+	if depth>3:return "…"
+	var lines: Array[String]=[]
+	if value is Dictionary:
+		for key in value:
+			var child: Variant=value[key]
+			if child is Dictionary or child is Array:
+				lines.append("  ".repeat(depth)+str(key).replace("_"," ").capitalize()+" ("+str(child.size())+")")
+				if depth<3:lines.append(_summary(child,depth+1))
+			else:lines.append("  ".repeat(depth)+str(key).replace("_"," ").capitalize()+": "+str(child).left(500))
+	elif value is Array:
+		for index in mini(value.size(),40):
+			var child: Variant=value[index]
+			if child is Dictionary or child is Array:lines.append(_summary(child,depth+1))
+			else:lines.append("  ".repeat(depth)+"• "+str(child).left(400))
+		if value.size()>40:lines.append("  ".repeat(depth)+"… "+str(value.size()-40)+" more entries; see Raw JSON.")
+	else:return str(value).left(500)
+	return "\n".join(lines).left(18000)
+
 func refresh(all_tabs:=true) -> void:
 	if not is_node_ready() or not is_instance_valid(session_picker) or refreshing:return
 	refreshing=true
@@ -183,6 +209,10 @@ func refresh(all_tabs:=true) -> void:
 		if section=="Performance" and is_instance_valid(frame_graph):frame_graph.set_samples(value.get("recent_frame_ms",[]) if value is Dictionary else [])
 		var next:=_filtered(value) if section not in ["History","AI","Validation"] else JSON.stringify(value,"\t")
 		var view: TextEdit=views[section]
+		view.visible=raw_json
+		var readable: TextEdit=summaries[section]
+		readable.visible=not raw_json
+		if not raw_json and section==TABS[tab_view.current_tab]:readable.text=_summary(value)
 		if view.text!=next:
 			var offset:=view.scroll_vertical
 			view.text=next

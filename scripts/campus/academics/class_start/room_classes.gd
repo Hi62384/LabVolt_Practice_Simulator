@@ -994,7 +994,7 @@ func _capture_classroom_debug(full:=true) -> void:
 		active.append(str(school.assessment_id))
 	DebugLog.finish_absent(active)
 	if is_instance_valid(performance_capture):performance_capture.set_sessions(active)
-	if is_instance_valid(debug_inspector) and debug_inspector.visible:
+	if refresh_selected and is_instance_valid(debug_inspector) and debug_inspector.visible:
 		# Include frame history after updating the live session classification.
 		var selected_id: String=debug_inspector.selected_id
 		if DebugLog.sessions.has(selected_id) and DebugLog.sessions[selected_id].active and is_instance_valid(performance_capture):
@@ -1007,6 +1007,13 @@ func _capture_classroom_debug(full:=true) -> void:
 		var room:=str(selected.get("snapshot",{}).get("Overview",{}).get("room",""))
 		var board: Node=game.faculty._lecture_stroke_board(room) if selected.get("active",false) else null
 		debug_inspector.board_preview.texture=board.viewport.get_texture() if is_instance_valid(board) and board.active else null
+
+func _assessment_debug_metadata(project: Dictionary) -> Dictionary:
+	var metadata:={}
+	for field in ["id","course","course_id","week","kind","difficulty","title","status","duration_seconds"]:
+		if project.has(field):metadata[field]=project[field]
+	metadata.question_count=project.get("questions",[]).size() if project.get("questions",[]) is Array else 0
+	return metadata
 
 func _capture_debug_session(id: String,room: String,state: Dictionary,presentation: Dictionary,phase: String,classmates: Dictionary,students: Dictionary,full:=true,refresh_selected:=true) -> void:
 	if id.is_empty():return
@@ -1043,15 +1050,18 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	for student: Dictionary in students.values():
 		participants.append({"peer":student.get("peer",0),"done":student.get("done",false),"signed":student.get("signed",true)})
 		var project: Dictionary=student.get("project",{})
-		if not project.is_empty():assessments.append({"peer":student.get("peer",0),"project":project})
+		if not project.is_empty():assessments.append({"peer":student.get("peer",0),"project":_assessment_debug_metadata(project)})
 	var runtime: Dictionary={}
 	for key in state:
 		if str(key).begins_with("lecture_") or str(key).begins_with("question_board_") or key in ["phase","deadline","ai_waiting","ai_status","curriculum_error","preparation_failed","assessment_plan_state","_board_pause_reasons","_lecture_generation","_lecture_rng_seed","_lecture_rng_state"]:
 			runtime[key]=state[key]
 	var person: Dictionary=preload("res://scripts/campus/academics/class_character_profile.gd").teacher(teacher) if not teacher.is_empty() else {}
-	var teacher_runtime: Dictionary={"character":person,"profile":DebugProfiles.for_character(person) if not person.is_empty() else {},"route":faculty.classroom_routes.get(room,{})}
+	var teacher_summary: Dictionary={}
+	for field in ["id","name","personality","traits","teaching_style","knowledge_domains"]:
+		if person.has(field):teacher_summary[field]=person[field]
+	var teacher_runtime: Dictionary={"character":teacher_summary,"profile":DebugProfiles.for_character(person) if not person.is_empty() else {},"route":faculty.classroom_routes.get(room,{})}
 	if not person.is_empty():teacher_runtime.mind=faculty.character_mind.context(person,Time.get_ticks_msec())
-	var sections:={"Overview":overview,"Curriculum":{"source":source,"recipe":presentation.get("curriculum_recipe",{}),"stages":stages,"provenance":presentation.get("curriculum_provenance",""),"taught_facts":taught,"uncovered":uncovered},"Segments":{"current":stage,"planned":stages,"pending_delivery":pending,"selection":state.get("lecture_debug_selection",{}),"retry":state.get("lecture_retry_action",{}),"note":"Activities are chosen at runtime; only recorded selections have been scheduled."},"Teacher":teacher_runtime,"Students":{"classmates":classmates,"players":participants},"Whiteboard":{"note":note,"settled_objects":LessonBoardState.settled_objects(note),"seconds_remaining":LessonBoardState.remaining(note,Time.get_unix_time_from_system()),"queued_commands":state.get("question_board_queue",[]),"last_error":state.get("question_board_error","")},"Animation":{"description":Visuals.description(state),"checkpoint":Visuals.view(state,false,true) if state.has("visual_playback") else {}},"AI":{"metrics":state.get("lecture_metrics",{}),"model":game.host_openai.model,"status":state.get("ai_status","")},"Validation":{"source_errors":source.get("errors",[]),"curriculum_error":state.get("curriculum_error",presentation.get("curriculum_error","")),"preparation_failed":state.get("preparation_failed",false),"uncovered":uncovered},"Runtime":runtime,"Assessment":{"plan_state":state.get("assessment_plan_state",{}),"required_objectives":source.get("objectives",[]),"covered_facts":taught,"uncovered_facts":uncovered,"classmate_project":state.get("classmate_assessment",{}),"player_assessments":assessments}}
+	var sections:={"Overview":overview,"Curriculum":{"source":source,"recipe":presentation.get("curriculum_recipe",{}),"stages":stages,"provenance":presentation.get("curriculum_provenance",""),"taught_facts":taught,"uncovered":uncovered,"objective_progress":LessonPlan.objective_progress(presentation,state)},"Segments":{"current":stage,"planned":stages,"pending_delivery":pending,"selection":state.get("lecture_debug_selection",{}),"retry":state.get("lecture_retry_action",{}),"note":"Activities are chosen at runtime; only recorded selections have been scheduled."},"Teacher":teacher_runtime,"Students":{"classmates":classmates,"players":participants},"Whiteboard":{"note":note,"settled_objects":LessonBoardState.settled_objects(note),"seconds_remaining":LessonBoardState.remaining(note,Time.get_unix_time_from_system()),"queued_commands":state.get("question_board_queue",[]),"last_error":state.get("question_board_error","")},"Animation":{"description":Visuals.description(state),"checkpoint":Visuals.view(state,false,true) if state.has("visual_playback") else {}},"AI":{"metrics":state.get("lecture_metrics",{}),"model":game.host_openai.model,"status":state.get("ai_status","")},"Validation":{"source_errors":source.get("errors",[]),"curriculum_error":state.get("curriculum_error",presentation.get("curriculum_error","")),"preparation_failed":state.get("preparation_failed",false),"uncovered":uncovered},"Runtime":runtime,"Assessment":{"plan_state":state.get("assessment_plan_state",{}),"required_objectives":source.get("objectives",[]),"covered_facts":taught,"uncovered_facts":uncovered,"classmate_project":_assessment_debug_metadata(state.get("classmate_assessment",{})),"player_assessments":assessments}}
 	var preferences: Dictionary=game.client_preferences.values
 	var config: Dictionary={}
 	for name in ["teacher_speech","teacher_subtitles","teacher_mic_sensitivity","microphone_mode","microphone_noise_gate","microphone_muted"]:

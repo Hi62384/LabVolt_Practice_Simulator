@@ -73,7 +73,7 @@ static func export_local_audio(id: String) -> Dictionary:
 
 static func _secret_field(name: String) -> bool:
 	var key:=name.to_lower().replace("-","_")
-	return key in ["authorization","headers","identity","identities","local_identity","host_profile","profile_id","account","account_id","password","credential","credentials","api_key","apikey","secret","access_token","refresh_token","session_token","cookie","cookies","audio","pcm","wav","_valid","_request_metadata"] or key.ends_with("_key_secret") or key.ends_with("_password") or key.ends_with("_token")
+	return key in ["authorization","headers","identity","identities","local_identity","host_profile","profile_id","account","account_id","password","credential","credentials","api_key","apikey","secret","access_token","refresh_token","session_token","cookie","cookies","dossier","life_history","established_biography","conversation_history","private_notes","answer_key","correct_answer","audio","pcm","wav","_valid","_request_metadata"] or key.ends_with("_key_secret") or key.ends_with("_password") or key.ends_with("_token")
 
 static func _redact(value: String) -> String:
 	var text:=value.left(80000)

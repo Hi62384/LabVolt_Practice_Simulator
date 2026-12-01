@@ -20,9 +20,12 @@ static var _session_cache: Dictionary = {}
 static var _projection_cache: Dictionary = {}
 static var hydrated_count := 0
 static var unavailable: Dictionary = {}
+static var _save_thread: Thread
 
 static func set_host_profile(identity: String) -> Error:
 	if identity.is_empty() or identity.length() > 128: return ERR_INVALID_PARAMETER
+	if identity != host_identity:poll_save(true)
+	else:poll_save()
 	if identity == host_identity and not path.is_empty():
 		if dirty and last_save_error!=OK:
 			var before:=_read(path)
@@ -248,63 +251,98 @@ static func publish(candidate: Dictionary, seed: Dictionary = {}, telemetry: Dic
 		return {"ok": false, "error": "Validated identity could not be saved.", "save_error": saved}
 	return {"ok": true, "id": id, "dossier": d.duplicate(true)}
 
+## Only the immutable, detached snapshot crosses the thread boundary. Mutations
+## made after dispatch stay dirty until the next successful save.
+static func poll_save(wait:=false) -> void:
+	if _save_thread==null:return
+	if not wait and _save_thread.is_alive():return
+	var result: Dictionary=_save_thread.wait_to_finish()
+	_save_thread=null
+	last_save_error=int(result.get("error",ERR_FILE_CANT_WRITE))
+	blocked=bool(result.get("blocked",blocked))
+	if last_save_error!=OK:dirty=true
+
+static func queue_save() -> Error:
+	poll_save()
+	if _save_thread!=null or not dirty:return OK
+	if blocked:return ERR_FILE_CORRUPT
+	if path.is_empty():return ERR_UNCONFIGURED
+	var save_path:=path
+	var saved_dossiers:=dossiers.duplicate(true)
+	var saved_jobs:=jobs.duplicate(true)
+	var prior_blocked:=blocked
+	_save_thread=Thread.new()
+	var error:=_save_thread.start(func():return _save_snapshot(save_path,saved_dossiers,saved_jobs,prior_blocked))
+	if error!=OK:_save_thread=null;last_save_error=error;return error
+	dirty=false
+	return OK
+
+## Explicit publication, migration and host switches require durable success.
 static func save() -> Error:
-	if blocked:
-		last_save_error = ERR_FILE_CORRUPT
-		return last_save_error
-	if path.is_empty():
-		last_save_error = ERR_UNCONFIGURED
-		return last_save_error
-	var old := _read(path)
-	var backup := _read(path + ".bak")
-	if old.is_empty() and backup.is_empty() and (FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak")):
-		blocked = true
-		last_save_error = ERR_FILE_CORRUPT
-		return last_save_error
-	for source in [path, path + ".bak"]:
-		if FileAccess.file_exists(source) and (old.is_empty() if source == path else backup.is_empty()):
+	poll_save(true)
+	var result:=_save_snapshot(path,dossiers,jobs,blocked)
+	last_save_error=int(result.error)
+	blocked=bool(result.blocked)
+	if last_save_error==OK:dirty=false
+	return last_save_error
+
+static func _save_snapshot(save_path: String,saved_dossiers: Dictionary,saved_jobs: Dictionary,prior_blocked: bool) -> Dictionary:
+	var result:={"error":OK,"blocked":prior_blocked}
+	if prior_blocked:
+		result.error = ERR_FILE_CORRUPT
+		return result
+	if save_path.is_empty():
+		result.error = ERR_UNCONFIGURED
+		return result
+	var old := _read(save_path)
+	var backup := _read(save_path + ".bak")
+	if old.is_empty() and backup.is_empty() and (FileAccess.file_exists(save_path) or FileAccess.file_exists(save_path + ".bak")):
+		result.blocked = true
+		result.error = ERR_FILE_CORRUPT
+		return result
+	for source in [save_path, save_path + ".bak"]:
+		if FileAccess.file_exists(source) and (old.is_empty() if source == save_path else backup.is_empty()):
 			var destination: String = source + ".corrupt-" + FileAccess.get_sha256(source)
 			if not FileAccess.file_exists(destination):
-				last_save_error = DirAccess.copy_absolute(source, destination)
-				if last_save_error != OK: return last_save_error
+				result.error = DirAccess.copy_absolute(source, destination)
+				if result.error != OK: return result
 	var entries:={}
 	var total_bytes:=0
-	for id in dossiers:
-		var d: Dictionary=dossiers[id]
+	for id in saved_dossiers:
+		var d: Dictionary=saved_dossiers[id]
 		if d.has("_blob"):
-			if not _valid_entry(str(id),d):last_save_error=ERR_INVALID_DATA;return last_save_error
+			if not _valid_entry(str(id),d):result.error=ERR_INVALID_DATA;return result
 			entries[id]=d.duplicate(true)
 		else:
-			var stored:=_store_blob(str(id),d)
-			if stored.is_empty():return last_save_error
+			var stored:=_store_blob(str(id),d,save_path,result)
+			if stored.is_empty():return result
 			entries[id]=stored
 		total_bytes+=int(entries[id].get("_bytes",0))
-	if total_bytes>MAX_BYTES:last_save_error=ERR_OUT_OF_MEMORY;return last_save_error
-	var serialized := JSON.stringify({"version": STORAGE_VERSION, "dossiers": entries, "jobs": jobs})
+	if total_bytes>MAX_BYTES:result.error=ERR_OUT_OF_MEMORY;return result
+	var serialized := JSON.stringify({"version": STORAGE_VERSION, "dossiers": entries, "jobs": saved_jobs})
 	if serialized.to_utf8_buffer().size() > MAX_BYTES:
-		last_save_error = ERR_OUT_OF_MEMORY
-		return last_save_error
-	var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)
+		result.error = ERR_OUT_OF_MEMORY
+		return result
+	var file := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
 	if file == null:
-		last_save_error = FileAccess.get_open_error()
-		return last_save_error
+		result.error = FileAccess.get_open_error()
+		return result
 	file.store_string(serialized)
 	file.flush()
-	last_save_error = file.get_error()
+	result.error = file.get_error()
 	file.close()
-	if last_save_error != OK: return last_save_error
-	if _read(path + ".tmp").is_empty():
-		last_save_error = ERR_INVALID_DATA
-		return last_save_error
+	if result.error != OK: return result
+	if _read(save_path + ".tmp").is_empty():
+		result.error = ERR_INVALID_DATA
+		return result
 	if not old.is_empty():
-		if int(old.get("version",0))==VERSION and not FileAccess.file_exists(path+".legacy-v1.json"):
-			last_save_error=DirAccess.copy_absolute(path,path+".legacy-v1.json")
-			if last_save_error!=OK:return last_save_error
-		last_save_error = DirAccess.copy_absolute(path, path + ".bak")
-		if last_save_error != OK: return last_save_error
-	last_save_error = DirAccess.rename_absolute(path + ".tmp", path)
-	if last_save_error == OK: dirty = false
-	return last_save_error
+		if int(old.get("version",0))==VERSION and not FileAccess.file_exists(save_path+".legacy-v1.json"):
+			result.error=DirAccess.copy_absolute(save_path,save_path+".legacy-v1.json")
+			if result.error!=OK:return result
+		result.error = DirAccess.copy_absolute(save_path, save_path + ".bak")
+		if result.error != OK: return result
+	result.error = DirAccess.rename_absolute(save_path + ".tmp", save_path)
+	return result
 
 static func _read(source: String) -> Dictionary:
 	var file := FileAccess.open(source, FileAccess.READ)
@@ -446,6 +484,8 @@ static func _load_blob(id: String,entry: Dictionary) -> Dictionary:
 	if loaded.is_empty():return {}
 	# A backup is validated before repairing a corrupt primary. Its damaged
 	# bytes remain available for recovery/debugging and are never silently lost.
+	# Serialize repair against any in-flight writer of this immutable blob.
+	poll_save(true)
 	var error:=_preserve_blob(source)
 	if error==OK:error=DirAccess.copy_absolute(source+".bak",source+".tmp")
 	if error==OK:error=DirAccess.rename_absolute(source+".tmp",source)
@@ -453,29 +493,29 @@ static func _load_blob(id: String,entry: Dictionary) -> Dictionary:
 	recovered_backup=true
 	return loaded
 
-static func _store_blob(id: String,dossier: Dictionary) -> Dictionary:
-	if not _valid_storage_metadata(dossier) or not dossier.get("identity") is Dictionary or dossier.identity.get("id")!=id or not Dossier.validate(dossier,{},false).get("ok",false):last_save_error=ERR_INVALID_DATA;return {}
+static func _store_blob(id: String,dossier: Dictionary,save_path: String,result: Dictionary) -> Dictionary:
+	if not _valid_storage_metadata(dossier) or not dossier.get("identity") is Dictionary or dossier.identity.get("id")!=id or not Dossier.validate(dossier,{},false).get("ok",false):result.error=ERR_INVALID_DATA;return {}
 	var serialized:=JSON.stringify(dossier,"",true)
 	var digest:=serialized.sha256_text()
-	var source:=_blob_path(digest)
+	var source:=save_path+".records/"+digest+".json"
 	var entry:=_entry(dossier,digest,serialized.to_utf8_buffer().size())
-	if not _valid_entry(id,entry):last_save_error=ERR_INVALID_DATA;return {}
+	if not _valid_entry(id,entry):result.error=ERR_INVALID_DATA;return {}
 	if not _read_blob(source,id,digest).is_empty() and not _read_blob(source+".bak",id,digest).is_empty():return entry
-	last_save_error=DirAccess.make_dir_recursive_absolute(source.get_base_dir())
-	if last_save_error!=OK:return {}
+	result.error=DirAccess.make_dir_recursive_absolute(source.get_base_dir())
+	if result.error!=OK:return {}
 	for existing in [source,source+".bak"]:
 		if FileAccess.file_exists(existing) and _read_blob(existing,id,digest).is_empty():
-			last_save_error=_preserve_blob(existing)
-			if last_save_error!=OK:return {}
+			result.error=_preserve_blob(existing)
+			if result.error!=OK:return {}
 	var file:=FileAccess.open(source+".tmp",FileAccess.WRITE)
-	if file==null:last_save_error=FileAccess.get_open_error();return {}
-	file.store_string(serialized);file.flush();last_save_error=file.get_error();file.close()
-	if last_save_error!=OK:return {}
-	if _read_blob(source+".tmp",id,digest).is_empty():last_save_error=ERR_INVALID_DATA;return {}
-	last_save_error=DirAccess.rename_absolute(source+".tmp",source)
-	if last_save_error!=OK:return {}
-	last_save_error=DirAccess.copy_absolute(source,source+".bak")
-	return entry if last_save_error==OK else {}
+	if file==null:result.error=FileAccess.get_open_error();return {}
+	file.store_string(serialized);file.flush();result.error=file.get_error();file.close()
+	if result.error!=OK:return {}
+	if _read_blob(source+".tmp",id,digest).is_empty():result.error=ERR_INVALID_DATA;return {}
+	result.error=DirAccess.rename_absolute(source+".tmp",source)
+	if result.error!=OK:return {}
+	result.error=DirAccess.copy_absolute(source,source+".bak")
+	return entry if result.error==OK else {}
 
 static func _valid_storage_metadata(dossier: Dictionary) -> bool:
 	# Dossier.validate covers fictional identity content. Storage/projection
