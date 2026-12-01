@@ -1,0 +1,10 @@
+ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)
+ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:738)
+ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:321)
+Godot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org
+
+ASSESSMENT_CURRICULUM_METRICS {"advertised_operations":150,"authored_fixture_papers":50,"caller_ms":1559.082,"context_path":"/workspace/scratch/d085013962c5/lecture-suite-final/test_assessment_curriculum-2zjvkx65/Godot/app_userdata/LabVolt Cooperative Lab/assessment_contexts.json","live_ai":false,"max_request_chars":16543,"native_exam_contexts":4,"ordinary_lecture_contexts":46,"scope":"Question-schema validation; native exams excluded from runtime authored-paper routing.","supported_diagrams":14,"weeks":50}
+ASSESSMENT_CURRICULUM PASS checks=555

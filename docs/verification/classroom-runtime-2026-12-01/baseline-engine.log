@@ -1,0 +1,52 @@
+ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)
+ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:738)
+ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:321)
+Godot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:364)
+OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)
+
+WARNING: Screen-space reflections (SSR) can only be enabled when using the Forward+ renderer.
+     at: environment_set_ssr (servers/rendering/storage/environment_storage.cpp:539)
+     GDScript backtrace (most recent call first):
+         [0] run (res://tests/campus/academics/test_classroom_runtime_benchmark.gd:179)
+WARNING: Screen-space ambient occlusion (SSAO) can only be enabled when using the Forward+ renderer.
+     at: environment_set_ssao (servers/rendering/storage/environment_storage.cpp:586)
+     GDScript backtrace (most recent call first):
+         [0] run (res://tests/campus/academics/test_classroom_runtime_benchmark.gd:179)
+WARNING: Screen-space indirect lighting (SSIL) can only be enabled when using the Forward+ renderer.
+     at: environment_set_ssil (servers/rendering/storage/environment_storage.cpp:661)
+     GDScript backtrace (most recent call first):
+         [0] run (res://tests/campus/academics/test_classroom_runtime_benchmark.gd:179)
+WARNING: SDFGI can only be enabled when using the Forward+ renderer.
+     at: environment_set_sdfgi (servers/rendering/storage/environment_storage.cpp:708)
+     GDScript backtrace (most recent call first):
+         [0] run (res://tests/campus/academics/test_classroom_runtime_benchmark.gd:179)
+WARNING: Volumetric fog can only be enabled when using the Forward+ renderer.
+     at: environment_set_volumetric_fog (servers/rendering/storage/environment_storage.cpp:344)
+     GDScript backtrace (most recent call first):
+         [0] run (res://tests/campus/academics/test_classroom_runtime_benchmark.gd:179)
+BENCH_WINDOW {"frames":97,"name":"no_lecture","objects":75647,"static_bytes":577226745,"timing":{"average_fps":24.0266482776113,"max_frame_ms":60.805,"median_frame_ms":40.971,"one_percent_low_fps":16.4460159526355,"p95_frame_ms":50.674,"p99_frame_ms":60.805,"sample_count":97,"window_seconds":4.037184},"workload":{"pcm_blocks":201,"pcm_bytes":128640}}
+BENCH_WINDOW {"frames":54,"name":"active_closed","objects":77795,"static_bytes":601975645,"timing":{"average_fps":13.2769015842294,"max_frame_ms":300.693,"median_frame_ms":70.136,"one_percent_low_fps":3.32565107934006,"p95_frame_ms":94.743,"p99_frame_ms":300.693,"sample_count":54,"window_seconds":4.067214},"workload":{"board_updates":2,"captions":3,"context_cpu_ms":15.908,"context_max_chars":27182,"context_requests":2,"pcm_blocks":204,"pcm_bytes":130560}}
+BENCH_WINDOW {"frames":75,"name":"paused_closed","objects":77795,"static_bytes":600792005,"timing":{"average_fps":18.5032362160142,"max_frame_ms":89.946,"median_frame_ms":52.407,"one_percent_low_fps":11.1177817801792,"p95_frame_ms":67.207,"p99_frame_ms":89.946,"sample_count":75,"window_seconds":4.053345},"workload":{"pcm_blocks":202,"pcm_bytes":129280}}
+BENCH_WINDOW {"frames":0,"name":"active_summary","objects":243852,"static_bytes":2027937117,"timing":{"sample_count":0},"workload":{}}
+BENCH_WINDOW {"frames":44,"name":"active_summary_steady","objects":243852,"static_bytes":2029786085,"timing":{"average_fps":10.8742716709406,"max_frame_ms":174.855,"median_frame_ms":85.975,"one_percent_low_fps":5.71902433444854,"p95_frame_ms":113.971,"p99_frame_ms":174.855,"sample_count":44,"window_seconds":4.046248},"workload":{"board_updates":2,"captions":3,"context_cpu_ms":16.972,"context_max_chars":27168,"context_requests":2,"pcm_blocks":203,"pcm_bytes":129920}}
+BENCH_WINDOW {"frames":66,"name":"paused_summary","objects":243852,"static_bytes":2030688465,"timing":{"average_fps":16.3835620246905,"max_frame_ms":137.607,"median_frame_ms":58.7195,"one_percent_low_fps":7.26707216929371,"p95_frame_ms":66.352,"p99_frame_ms":137.607,"sample_count":66,"window_seconds":4.028428},"workload":{"pcm_blocks":201,"pcm_bytes":128640}}
+BENCH_WINDOW {"frames":0,"name":"active_raw","objects":256181,"static_bytes":2187441401,"timing":{"sample_count":0},"workload":{}}
+BENCH_WINDOW {"frames":3,"name":"active_raw_steady","objects":259116,"static_bytes":2230176233,"timing":{"average_fps":0.714948062597992,"max_frame_ms":2214.794,"median_frame_ms":1877.108,"one_percent_low_fps":0.451509260003413,"p95_frame_ms":2214.794,"p99_frame_ms":2214.794,"sample_count":3,"window_seconds":4.196109},"workload":{"board_updates":1,"captions":2,"context_cpu_ms":14.571,"context_max_chars":27168,"context_requests":2,"pcm_blocks":30,"pcm_bytes":19200}}
+BENCH_WINDOW {"frames":28,"name":"paused_raw","objects":261979,"static_bytes":2269411601,"timing":{"average_fps":6.92436858413973,"max_frame_ms":2342.712,"median_frame_ms":59.943,"one_percent_low_fps":0.42685571252463,"p95_frame_ms":84.368,"p99_frame_ms":2342.712,"sample_count":28,"window_seconds":4.04369},"workload":{"pcm_blocks":280,"pcm_bytes":179200}}
+BENCH_WINDOW {"frames":0,"name":"export","objects":266982,"static_bytes":2352408169,"timing":{"sample_count":0},"workload":{}}
+BENCH_WINDOW {"frames":29,"name":"closed_after_export","objects":266982,"static_bytes":2353874217,"timing":{"average_fps":7.12971809094668,"max_frame_ms":1963.642,"median_frame_ms":70.776,"one_percent_low_fps":0.509257797500766,"p95_frame_ms":128.673,"p99_frame_ms":1963.642,"sample_count":29,"window_seconds":4.067482},"workload":{"board_updates":1,"captions":2,"context_cpu_ms":8.304,"context_max_chars":26986,"context_requests":1,"pcm_blocks":290,"pcm_bytes":185600}}
+BENCH_CLEANUP {"cycle":1,"draw_calls":259,"milliseconds":5658.067,"nodes":30110,"objects":271500,"orphan_nodes":0,"physics_ms":1.238,"primitives":10534,"process_ms":38.252,"render_cpu_ms":26.5359992980957,"render_gpu_ms":29.5540008544922,"render_objects":307,"resources":1095,"retained_sessions":2,"static_bytes":2453163505}
+BENCH_CLEANUP {"cycle":2,"draw_calls":259,"milliseconds":1603.223,"nodes":30110,"objects":271591,"orphan_nodes":0,"physics_ms":3.423,"primitives":10534,"process_ms":1239.757,"render_cpu_ms":29.6809997558594,"render_gpu_ms":29.363000869751,"render_objects":307,"resources":1095,"retained_sessions":3,"static_bytes":2460844461}
+BENCH_CLEANUP {"cycle":3,"draw_calls":259,"milliseconds":1495.794,"nodes":30110,"objects":271682,"orphan_nodes":0,"physics_ms":1.222,"primitives":10534,"process_ms":1164.583,"render_cpu_ms":28.4799995422363,"render_gpu_ms":28.7490005493164,"render_objects":307,"resources":1095,"retained_sessions":4,"static_bytes":2468527541}
+BENCH_CLEANUP {"cycle":4,"draw_calls":259,"milliseconds":1473.556,"nodes":30110,"objects":271773,"orphan_nodes":0,"physics_ms":3.464,"primitives":10540,"process_ms":44.72,"render_cpu_ms":30.0349998474121,"render_gpu_ms":30.8040008544922,"render_objects":310,"resources":1095,"retained_sessions":5,"static_bytes":2476289029}
+BENCH_CLEANUP {"cycle":5,"draw_calls":259,"milliseconds":1443.917,"nodes":30110,"objects":271864,"orphan_nodes":0,"physics_ms":4.211,"primitives":10534,"process_ms":1105.774,"render_cpu_ms":28.4950008392334,"render_gpu_ms":28.0610008239746,"render_objects":307,"resources":1095,"retained_sessions":6,"static_bytes":2483992761}
+BENCH_CLEANUP {"cycle":6,"draw_calls":259,"milliseconds":5356.219,"nodes":30110,"objects":227029,"orphan_nodes":0,"physics_ms":3.428,"primitives":10534,"process_ms":36.05,"render_cpu_ms":25.367000579834,"render_gpu_ms":28.746000289917,"render_objects":307,"resources":1095,"retained_sessions":6,"static_bytes":2146953553}
+BENCH_CLEANUP {"cycle":7,"draw_calls":259,"milliseconds":3253.043,"nodes":30110,"objects":227181,"orphan_nodes":0,"physics_ms":3.177,"primitives":10534,"process_ms":2925.862,"render_cpu_ms":24.9220008850098,"render_gpu_ms":28.4260005950928,"render_objects":307,"resources":1095,"retained_sessions":6,"static_bytes":2164710497}
+BENCH_CLEANUP {"cycle":8,"draw_calls":259,"milliseconds":1425.34,"nodes":30110,"objects":227270,"orphan_nodes":0,"physics_ms":3.938,"primitives":10540,"process_ms":38.41,"render_cpu_ms":23.8050003051758,"render_gpu_ms":26.9790000915527,"render_objects":310,"resources":1095,"retained_sessions":6,"static_bytes":2165188221}
+BENCH_WINDOW {"frames":74,"name":"after_class_cleanup","objects":227271,"static_bytes":2163674949,"timing":{"average_fps":24.4221843201656,"max_frame_ms":74.224,"median_frame_ms":39.537,"one_percent_low_fps":13.4727311920673,"p95_frame_ms":49.286,"p99_frame_ms":74.224,"sample_count":74,"window_seconds":3.030032},"workload":{"pcm_blocks":167,"pcm_bytes":106880}}
+CLASSROOM_RUNTIME_BENCHMARK PASS /tmp/labvolt-main-comparison-final/baseline/result.json

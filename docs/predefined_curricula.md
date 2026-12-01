@@ -95,7 +95,7 @@ Verified with Godot **4.5.1 stable Mono** and the repository's built .NET projec
 | Test | Verified result |
 | --- | --- |
 | `test_predefined_curriculum.gd` | **2,746 checks passed** across all 50 weeks, 189 stages, 802 requirements, and 400 concepts; includes teacher-seed invariance, prerequisite text, malformed data, unknown dependencies, cycles, future-week references, omitted requirements, and lab separation. |
-| `test_predefined_plan_content.gd` | **378 complete plans passed**: every stage with Mr Bro and Dr Volts; planning prompts at most **14,792 characters**; local plans have 1–11 minisegments according to the segment's content. |
+| `test_predefined_plan_content.gd` | **378 complete plans passed**: every stage with Mr Bro and Dr Volts; final-source planning prompts at most **14,823 characters** including completed activity counts; local plans have 1–11 minisegments according to the segment's content. |
 | `test_dynamic_curriculum.gd` | **50 weeks passed**, covering actual local-plan receipts, cancellation, complete taught evidence, fixed structure, lab compatibility, and source validation. |
 | `test_curriculum_teacher_profiles.gd` | **196 checks passed** across all **21 profiles**; identical main curriculum, no curriculum-generation request, one current segment plan, no credit merely for installing a plan, contrasting teacher methods. |
 | `test_assessment_curriculum.gd` | **555 checks passed**: **50 authored fixture papers**, **150 independently solved advertised operations**, and **14 diagram contexts**; all source requirements and objectives retained; maximum assessment-generation prompt **16,543 characters**. |
@@ -113,4 +113,35 @@ DOTNET_ROOT=/path/to/dotnet XDG_DATA_HOME=/path/to/isolated-profile \
 
 For assessment fixtures, append `-- author_fixture_python=/path/to/python`. Run the restart fixture twice, with `-- write` and `-- read`, in the same fresh isolated profile. The response-limit test uses the local OpenAI fixture server when `LABVOLT_OPENAI_FIXTURE_PORT` is supplied.
 
-The broader lecture component suite is selected through `tests/campus/academics/run_voice_pipeline_tests.py --cases ...`. Its current run and real Main/network checks are reported separately from the all-week content contract above. These local fixtures verify data integrity, supported operations, transport, planning, and receipt behavior; they do not establish live-provider instructional quality, audible delivery quality, or student understanding.
+### Broader lecture regression
+
+All **35 selected lecture component cases passed**. The first complete run passed 33 cases and exposed two stale test expectations. `test_dynamic_lesson_feedback` still expected the removed `trusted_local` lecture provenance; it now requires `predefined`, and its targeted rerun passed all 20 checks. `test_teaching_presentation_overhaul` still expected an opaque beige physical-board background; it now checks the intended transparent, hidden background plus visible measured educational content, and its targeted rerun passed. These corrections changed test expectations, not production behavior. The broad run and both follow-ups had no warnings or unexpected engine errors after the assertions were corrected.
+
+The selection was every entry in `LECTURE_CASES` from `tests/campus/academics/run_voice_pipeline_tests.py` except `test_lecture_debug_live`, which was assigned its own current-state run. Coverage includes permanent curricula, minisegment validation, measured boards, student state and discipline, whiteboard snapshots, lab teaching, classroom performance capture, formal classmates, question selection and budgets, narration review, feedback, classroom events, delivery, interruptions, progression, assessments, privacy, and equation strokes. Real Main/network tests and the debug-inspector result are reported separately.
+
+The runner was invoked with the Mono binary, an isolated logs directory, and that explicit case list. It generated a per-case JSON summary. The feedback correction was rerun through the same runner; the board correction was rerun by the board verification owner.
+
+### Full formal-class recovery
+
+The final formal-route Main-scene ENet run passed with a host, a guest, and three NPC classmates. It used the actual formal-class scheduling route, which selected Bill for ETY155 week one. Rendering was headless; HTTP content and semantic judgments came from the local fixture, and TTS used its synthetic one-second tone.
+
+The host loaded the permanent four-segment, 18-requirement curriculum. Two deliberately failed initial segment-plan responses produced one validated local fallback; the remaining three segment plans passed their normal review path. Across the lecture, five segment-plan requests and three segment reviews were recorded. All **18 of 18 requirements** received actual completed presentation receipts. A student interruption and one classroom practice completed without losing coverage.
+
+Three injected assessment-authoring failures were rejected. The explicit preparation retry then produced a valid paper: four assessment draft requests, one successful assessment review, and one manual retry were recorded. The host scored the expected **83.3333%**, the guest scored the expected **16.6667%**, all three NPCs submitted their work, and official progression was persisted. The final state had no pending teaching, question, speech, or provider work.
+
+Both peers emitted their pass markers and exited with code **0 before runner cleanup**. Neither required termination. The saved result reported `passed: true`, no unexpected engine errors, and **173.393 seconds** total wall time. This is a conclusive completion record, not a partial pass line from an interrupted runner.
+
+The exact run used:
+
+```sh
+python tests/campus/academics/run_dynamic_lecture_network.py \
+  --godot /path/to/Godot_v4.5.1-stable_mono_linux.x86_64 \
+  --dotnet-root /path/to/dotnet \
+  --route formal --retry-failures --timeout 900 \
+  --network-port 26373 --fixture-port 28776 \
+  --output /path/to/verification/network-formal-recovery
+```
+
+Its authoritative result is the runner's `formal/result.json`; host and guest logs retain the delivery ledger, action methods, grades, interruption evidence, and pass summaries. Native rendered ELM253 teacher comparisons, menus, and the isolated final performance measurement are covered by their separate verification reports.
+
+These local fixtures verify data integrity, supported operations, transport, planning, and receipt behavior; they do not establish live-provider instructional quality, audible delivery quality, or student understanding.

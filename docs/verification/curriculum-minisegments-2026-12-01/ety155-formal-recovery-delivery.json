@@ -1,0 +1,556 @@
+{
+  "action_types": {
+    "detailed_explanation": 18,
+    "individual_practice": 1,
+    "work_example": 1
+  },
+  "ai_usage": {
+    "accounting": "Synthetic fixture tokens and local estimates; not real OpenAI usage or cost",
+    "recent_subsystem_counts": {
+      "character_generation": {
+        "canceled": 0,
+        "local_estimate_only": 0,
+        "provider_usage_reported": 0,
+        "requests": 1,
+        "successful": 0,
+        "usage_unreported": 1
+      },
+      "lectures": {
+        "canceled": 0,
+        "local_estimate_only": 0,
+        "provider_usage_reported": 13,
+        "requests": 15,
+        "successful": 15,
+        "usage_unreported": 2
+      },
+      "npc_conversation": {
+        "canceled": 0,
+        "local_estimate_only": 0,
+        "provider_usage_reported": 3,
+        "requests": 3,
+        "successful": 3,
+        "usage_unreported": 0
+      },
+      "npc_speech": {
+        "canceled": 0,
+        "local_estimate_only": 22,
+        "provider_usage_reported": 0,
+        "requests": 22,
+        "successful": 22,
+        "usage_unreported": 0
+      }
+    },
+    "session_requests": 41,
+    "session_usage": {
+      "cached": 1856,
+      "characters": 2573,
+      "input": 8246,
+      "output": 3114,
+      "reasoning": 245,
+      "seconds": 22.0
+    }
+  },
+  "assessment_failed_attempts": 3,
+  "assessment_preparation": {
+    "cache_hits": 0,
+    "generation_ms": 106,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "requests": 2,
+    "validation_failures": 0
+  },
+  "assessment_validation_failures": 3,
+  "board_samples": 1008,
+  "class_id": "4edf97e72e462c0b33ba838094c19d4f",
+  "class_preparation_seconds": 0.555,
+  "completed": true,
+  "concurrent_host_admitted": true,
+  "course": "ETY155",
+  "current_event": "",
+  "curriculum_provenance": "predefined",
+  "curriculum_recovery_verified": true,
+  "delivery_methods": {
+    "classroom_event": 1,
+    "explain": 18,
+    "write_board": 1
+  },
+  "early_submit_seconds": 1199.10142488889,
+  "elapsed_seconds": 165.159,
+  "events": {
+    "practice": 1
+  },
+  "expected_guest_score": 16.6666666666667,
+  "expected_host_score": 83.3333333333333,
+  "fact_presentations": 18,
+  "fact_receipts": 18,
+  "first_audio_seconds": 0.722,
+  "first_taught_fact_seconds": 2.009,
+  "frames_per_second": {
+    "median": 60.0,
+    "minimum": 30.0,
+    "samples": 122,
+    "scope": "One-second FPS samples while teaching or assessing; full Main scene with headless renderer"
+  },
+  "guest_score": 16.6666666666667,
+  "host_score": 83.3333333333333,
+  "initial_assessment_seconds": 1200.0,
+  "interruptions_verified": true,
+  "last_delivery": {
+    "fallback": "",
+    "method": "explain",
+    "selected": "detailed_explanation",
+    "serial": 20
+  },
+  "live_ai": false,
+  "npc_submissions": 3,
+  "official_progression": true,
+  "pauses": 0,
+  "pending": {
+    "ai_status": "",
+    "ai_waiting": false,
+    "assessment_status": "",
+    "board": {
+      "pause_reasons": [],
+      "paused": false,
+      "remaining_seconds": 0.0,
+      "segment": 0
+    },
+    "delivery": {
+      "action": "",
+      "segment": -1,
+      "serial": 0
+    },
+    "generation": 0,
+    "provider_busy": false,
+    "provider_requests": 0,
+    "questions": {
+      "formal_npc": false,
+      "npc": false,
+      "owners": 0,
+      "queued": 0,
+      "room_owned": false
+    },
+    "route": {
+      "index": 0,
+      "kind": "",
+      "phase": "",
+      "remaining_points": 0
+    },
+    "speech": {
+      "active": false,
+      "awaiting": 0,
+      "presenting": false,
+      "queued": 0,
+      "remaining_ms": 0,
+      "serial": 0,
+      "suspended": 0
+    },
+    "wait_age_ms": 0
+  },
+  "persisted": true,
+  "phase": "complete",
+  "presentation_methods": {
+    "delivered_minisegment_types": 3,
+    "physical_board": true,
+    "selected_minisegment_types": 3,
+    "static_slide": false
+  },
+  "public_samples": 0,
+  "public_snapshot_bytes": {
+    "maximum": 78724,
+    "median": 76948,
+    "samples": 122,
+    "scope": "Serialized current classroom projection"
+  },
+  "questions": 6,
+  "rendering_backend": "headless",
+  "required_facts": 18,
+  "resumes": 0,
+  "retry_count": 1,
+  "runtime": {
+    "audio_presentations": 20.0,
+    "content_latency_ms": 30.0,
+    "delivered_actions": 20.0,
+    "delivered_instruction_words": 413.0,
+    "manual_preparation_retries": 1.0,
+    "max_transition_gap_ms": 7164.0,
+    "segment_plan_fallbacks": 1.0,
+    "segment_plan_requests": 5.0,
+    "transition_gap_ms": 9312.0
+  },
+  "segment_plans": [
+    {
+      "minisegments": [
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:quantities:concept:charge-and-complete-paths"
+          ],
+          "delivered_dialogue": "Electric charge is carried by particles and measured in coulombs. A steady circuit current needs a complete conducting path; charge circulates while the source transfers energy.",
+          "depends_on": [],
+          "fallback_reason": "",
+          "id": "m1",
+          "method": "detailed_explanation",
+          "narration": "Electric charge is carried by particles and measured in coulombs. A steady circuit current needs a complete conducting path; charge circulates while the source transfers energy.",
+          "purpose": "Explain Charge and complete paths using the verified course material.",
+          "status": "completed"
+        },
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:quantities:concept:current-and-amperes"
+          ],
+          "delivered_dialogue": "Current is charge passing a point per second. One ampere is one coulomb per second, so I = ΔQ/Δt describes average current over an interval.",
+          "depends_on": [
+            "m1"
+          ],
+          "fallback_reason": "",
+          "id": "m2",
+          "method": "detailed_explanation",
+          "narration": "Current is charge passing a point per second. One ampere is one coulomb per second, so I = ΔQ/Δt describes average current over an interval.",
+          "purpose": "Explain Current and amperes using the verified course material.",
+          "status": "completed"
+        },
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:quantities:concept:voltage-and-reference-points"
+          ],
+          "delivered_dialogue": "Voltage is transferred energy per charge between two points. Its unit is the volt, equal to a joule per coulomb, and its sign depends on the reference order.",
+          "depends_on": [
+            "m2"
+          ],
+          "fallback_reason": "",
+          "id": "m3",
+          "method": "detailed_explanation",
+          "narration": "Voltage is transferred energy per charge between two points. Its unit is the volt, equal to a joule per coulomb, and its sign depends on the reference order.",
+          "purpose": "Explain Voltage and reference points using the verified course material.",
+          "status": "completed"
+        },
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:quantities:concept:resistance-and-heat"
+          ],
+          "delivered_dialogue": "An ordinary resistor opposes current and converts electrical energy into heat. Resistance is measured in ohms; it relates voltage and current for an ohmic component.",
+          "depends_on": [
+            "m3"
+          ],
+          "fallback_reason": "",
+          "id": "m4",
+          "method": "detailed_explanation",
+          "narration": "An ordinary resistor opposes current and converts electrical energy into heat. Resistance is measured in ohms; it relates voltage and current for an ohmic component.",
+          "purpose": "Explain Resistance and heat using the verified course material.",
+          "status": "completed"
+        },
+        {
+          "actual_method": "write_board",
+          "concept_ids": [
+            "objective:ETY155:1:quantities:example:application"
+          ],
+          "delivered_dialogue": "A path carrying 3 C in 2 s has 1.5 A average current. A 6 V potential difference transfers 6 J per coulomb.",
+          "depends_on": [
+            "m4"
+          ],
+          "fallback_reason": "",
+          "id": "m5",
+          "method": "work_example",
+          "narration": "A path carrying 3 C in 2 s has 1.5 A average current. A 6 V potential difference transfers 6 J per coulomb.",
+          "purpose": "Explain Applying charge, voltage, current and resistance using the verified course material.",
+          "status": "completed"
+        },
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:quantities:misconception:misconception"
+          ],
+          "delivered_dialogue": "Current and voltage are not interchangeable: one measures charge flow rate and the other energy per charge.",
+          "depends_on": [
+            "m5"
+          ],
+          "fallback_reason": "",
+          "id": "m6",
+          "method": "detailed_explanation",
+          "narration": "Current and voltage are not interchangeable: one measures charge flow rate and the other energy per charge.",
+          "purpose": "Explain A common error and its correction using the verified course material.",
+          "status": "completed"
+        }
+      ],
+      "origin": "local_fallback",
+      "revision": 1,
+      "segment_id": "topic-fcea60b71f9e4cf4",
+      "validation": {
+        "semantic": "authoritative_local_material",
+        "structural": true
+      }
+    },
+    {
+      "minisegments": [
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:ohm:concept:proportional-behavior"
+          ],
+          "delivered_dialogue": "An ohmic resistor at constant temperature has current proportional to its applied voltage. The ratio V/I is resistance, so rearranging gives V = IR.",
+          "depends_on": [],
+          "fallback_reason": "",
+          "id": "m1",
+          "method": "detailed_explanation",
+          "narration": "An ohmic resistor at constant temperature has current proportional to its applied voltage. The ratio V/I is resistance, so rearranging gives V = IR.",
+          "purpose": "Explain the meaning and application of Proportional behavior",
+          "status": "completed"
+        },
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:ohm:concept:proportional-behavior"
+          ],
+          "delivered_dialogue": "An ohmic resistor at constant temperature has current proportional to its applied voltage. The ratio V/I is resistance, so rearranging gives V = IR.",
+          "depends_on": [
+            "m1"
+          ],
+          "fallback_reason": "",
+          "id": "clarification-2",
+          "method": "detailed_explanation",
+          "narration": "An ohmic resistor at constant temperature has current proportional to its applied voltage. The ratio V/I is resistance, so rearranging gives V = IR.",
+          "purpose": "Clarify the requested concept using its verified explanation.",
+          "status": "completed"
+        },
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:ohm:concept:engineering-prefixes"
+          ],
+          "delivered_dialogue": "A prefix scales the written unit. Kilo means one thousand and milli means one thousandth; converting changes the numerical expression, not the physical quantity.",
+          "depends_on": [
+            "m1"
+          ],
+          "fallback_reason": "",
+          "id": "m2",
+          "method": "detailed_explanation",
+          "narration": "A prefix scales the written unit. Kilo means one thousand and milli means one thousandth; converting changes the numerical expression, not the physical quantity.",
+          "purpose": "Explain the meaning and application of Engineering prefixes",
+          "status": "completed"
+        },
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:ohm:concept:calculation-and-checking"
+          ],
+          "delivered_dialogue": "Convert compatible units before substitution, keep the chosen current direction and voltage polarity, then check whether the sign and size are plausible.",
+          "depends_on": [
+            "m2"
+          ],
+          "fallback_reason": "",
+          "id": "m3",
+          "method": "detailed_explanation",
+          "narration": "Convert compatible units before substitution, keep the chosen current direction and voltage polarity, then check whether the sign and size are plausible.",
+          "purpose": "Explain the meaning and application of Calculation and checking",
+          "status": "completed"
+        },
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:ohm:formula:relationships"
+          ],
+          "delivered_dialogue": "V = IR follows from R = V/I; I = V/R. Convert kilo-ohms to ohms, milliamperes to amperes, and label the sign and unit.\nVariables, units and domain: V: V; I: A; R: Ω; 1 kΩ = 1000 Ω; 1 mA = 0.001 A.",
+          "depends_on": [
+            "m3"
+          ],
+          "fallback_reason": "",
+          "id": "m4",
+          "method": "detailed_explanation",
+          "narration": "V = IR follows from R = V/I; I = V/R. Convert kilo-ohms to ohms, milliamperes to amperes, and label the sign and unit.\nVariables, units and domain: V: V; I: A; R: Ω; 1 kΩ = 1000 Ω; 1 mA = 0.001 A.",
+          "purpose": "Explain the meaning and application of Relationships, derivation and units",
+          "status": "completed"
+        },
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:ohm:example:application"
+          ],
+          "delivered_dialogue": "For 12 V across 15 kΩ, use 15000 Ω: I = 12/15000 = 0.0008 A = 0.8 mA.",
+          "depends_on": [
+            "m4"
+          ],
+          "fallback_reason": "",
+          "id": "m5",
+          "method": "detailed_explanation",
+          "narration": "For 12 V across 15 kΩ, use 15000 Ω: I = 12/15000 = 0.0008 A = 0.8 mA.",
+          "purpose": "Explain the meaning and application of Applying ohm's law and engineering units",
+          "status": "completed"
+        },
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:ohm:misconception:misconception"
+          ],
+          "delivered_dialogue": "Using 15 rather than 15000 with volts changes the current by a factor of one thousand.",
+          "depends_on": [
+            "m5"
+          ],
+          "fallback_reason": "",
+          "id": "m6",
+          "method": "detailed_explanation",
+          "narration": "Using 15 rather than 15000 with volts changes the current by a factor of one thousand.",
+          "purpose": "Explain the meaning and application of A common error and its correction",
+          "status": "completed"
+        },
+        {
+          "actual_method": "classroom_event",
+          "concept_ids": [
+            "objective:ETY155:1:ohm:misconception:misconception"
+          ],
+          "delivered_dialogue": "Try the supplied practice question and check your reasoning.",
+          "depends_on": [
+            "m6"
+          ],
+          "fallback_reason": "",
+          "id": "m7",
+          "method": "individual_practice",
+          "narration": "Try the supplied practice question and check your reasoning.",
+          "purpose": "Apply the final concept to a concrete source-based question.",
+          "status": "completed"
+        }
+      ],
+      "origin": "ai",
+      "revision": 2,
+      "segment_id": "topic-16ceaa19e0f59ab1",
+      "validation": {
+        "review_batches": 1,
+        "semantic": "reviewed",
+        "structural": true
+      }
+    },
+    {
+      "minisegments": [
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:measure:concept:node-potentials"
+          ],
+          "delivered_dialogue": "An ideal connected conductor forms a node of equal potential. Voltage measurement always compares two nodes.",
+          "depends_on": [],
+          "fallback_reason": "",
+          "id": "m1",
+          "method": "detailed_explanation",
+          "narration": "An ideal connected conductor forms a node of equal potential. Voltage measurement always compares two nodes.",
+          "purpose": "Explain the meaning and application of Node potentials",
+          "status": "completed"
+        },
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:measure:concept:meter-paths"
+          ],
+          "delivered_dialogue": "A high-resistance voltmeter connects in parallel. A low-resistance ammeter belongs in series with the current path being measured.",
+          "depends_on": [
+            "m1"
+          ],
+          "fallback_reason": "",
+          "id": "m2",
+          "method": "detailed_explanation",
+          "narration": "A high-resistance voltmeter connects in parallel. A low-resistance ammeter belongs in series with the current path being measured.",
+          "purpose": "Explain the meaning and application of Meter paths",
+          "status": "completed"
+        },
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:measure:concept:safe-mode-and-range"
+          ],
+          "delivered_dialogue": "Choose a mode and range appropriate to the predicted quantity. Isolate power before changing circuit connections or measuring a disconnected resistance.",
+          "depends_on": [
+            "m2"
+          ],
+          "fallback_reason": "",
+          "id": "m3",
+          "method": "detailed_explanation",
+          "narration": "Choose a mode and range appropriate to the predicted quantity. Isolate power before changing circuit connections or measuring a disconnected resistance.",
+          "purpose": "Explain the meaning and application of Safe mode and range",
+          "status": "completed"
+        },
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:measure:example:application"
+          ],
+          "delivered_dialogue": "Measure the voltage of a resistor across its ends and its current through a series connection; predict both before reading the meters.",
+          "depends_on": [
+            "m3"
+          ],
+          "fallback_reason": "",
+          "id": "m4",
+          "method": "detailed_explanation",
+          "narration": "Measure the voltage of a resistor across its ends and its current through a series connection; predict both before reading the meters.",
+          "purpose": "Explain the meaning and application of Applying nodes, meter connections and safe measurement",
+          "status": "completed"
+        },
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:measure:misconception:misconception"
+          ],
+          "delivered_dialogue": "A current meter placed across a voltage source can short it instead of measuring its normal load current.",
+          "depends_on": [
+            "m4"
+          ],
+          "fallback_reason": "",
+          "id": "m5",
+          "method": "detailed_explanation",
+          "narration": "A current meter placed across a voltage source can short it instead of measuring its normal load current.",
+          "purpose": "Explain the meaning and application of A common error and its correction",
+          "status": "completed"
+        }
+      ],
+      "origin": "ai",
+      "revision": 1,
+      "segment_id": "topic-d76d922c86d6e15f",
+      "validation": {
+        "review_batches": 1,
+        "semantic": "reviewed",
+        "structural": true
+      }
+    },
+    {
+      "minisegments": [
+        {
+          "actual_method": "explain",
+          "concept_ids": [
+            "objective:ETY155:1:application:example:0"
+          ],
+          "delivered_dialogue": "For 12 V across 15 kΩ, I = 12/15000 = 0.0008 A = 0.8 mA = 800 µA. The prefix changes the number, never the physical quantity.",
+          "depends_on": [],
+          "fallback_reason": "",
+          "id": "m1",
+          "method": "detailed_explanation",
+          "narration": "For 12 V across 15 kΩ, I = 12/15000 = 0.0008 A = 0.8 mA = 800 µA. The prefix changes the number, never the physical quantity.",
+          "purpose": "Explain the meaning and application of Worked application and interpretation",
+          "status": "completed"
+        }
+      ],
+      "origin": "ai",
+      "revision": 1,
+      "segment_id": "topic-e5e1a6d58e99b53b",
+      "validation": {
+        "review_batches": 1,
+        "semantic": "reviewed",
+        "structural": true
+      }
+    }
+  ],
+  "segments": 4,
+  "slide_samples": 0,
+  "speech_cancelled": 0,
+  "speech_finished": 23,
+  "speech_started": 23,
+  "successful_presentations": 20,
+  "synthetic_audio": true,
+  "teacher": "bill",
+  "waiting_for": "",
+  "wire_bytes": {
+    "received": 647250,
+    "scope": "Complete ENet peer process, including avatar and classroom traffic",
+    "sent": 79543419
+  }
+}

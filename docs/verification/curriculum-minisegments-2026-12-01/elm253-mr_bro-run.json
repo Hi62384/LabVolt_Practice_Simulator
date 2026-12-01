@@ -1,0 +1,55 @@
+{
+  "route": "room",
+  "native_rendering": false,
+  "provider": "local HTTP fixture; semantic review mocked; one-second TTS tone",
+  "guest_question_fixture_delay_ms": 1000,
+  "failure_injection": false,
+  "course": "ELM253",
+  "requested_teacher": "mr_bro",
+  "peers": [
+    {
+      "pass_found": true,
+      "expected_pass": "DYNAMIC_LECTURE_HOST PASS",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "role": "host",
+      "exit_code": 0,
+      "exit_code_before_cleanup": 0,
+      "cleanup_required": false,
+      "peak_rss_bytes": 1060319232,
+      "cpu_seconds": 156.94
+    },
+    {
+      "pass_found": true,
+      "expected_pass": "DYNAMIC_LECTURE_GUEST PASS",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "role": "guest",
+      "exit_code": 0,
+      "exit_code_before_cleanup": 0,
+      "cleanup_required": false,
+      "peak_rss_bytes": 1024159744,
+      "cpu_seconds": 116.31
+    }
+  ],
+  "passed": true,
+  "wall_seconds": 302.3264014460001,
+  "fixture_request_counts": {
+    "responses": 7,
+    "speech": 41,
+    "segment_plan": 6,
+    "segment_review": 6,
+    "assessment": 1,
+    "assessment_review": 1,
+    "explanation_grading": 2
+  },
+  "fixture_requests_total": 64
+}

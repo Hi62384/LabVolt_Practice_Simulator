@@ -1,0 +1,428 @@
+{
+  "kind": "deterministic core lecture component regression",
+  "live_api": false,
+  "microphone_hardware": false,
+  "voice_listening": false,
+  "cases": [
+    {
+      "case": "test_predefined_curriculum",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 2.355,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_predefined_plan_content",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 2.778,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_segment_minisegment_plan",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.853,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_board_measured_layout",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.108,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_classroom_debug_allocation",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 8.469,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_dynamic_curriculum",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 6.687,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_curriculum_teacher_profiles",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 4.552,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_student_population_and_discipline",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.683,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_whiteboard_snapshot",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 2.604,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_lab_teaching_runtime",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 11.358,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_classroom_performance_capture",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.85,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_classroom_performance_live",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 24.063,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_formal_classmates",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 17.27,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_lecture_question_budget",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 3.753,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_lecture_student_selection",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 4.374,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_lecture_hand_projection",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 2.98,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_lecture_hand_invitation",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 3.92,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_lecture_narration_review",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.461,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_teaching_presentation_overhaul",
+      "passed": false,
+      "exit_code": 1,
+      "elapsed_seconds": 47.278,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_dynamic_lesson_feedback",
+      "passed": false,
+      "exit_code": 1,
+      "elapsed_seconds": 3.812,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_dynamic_classroom_events",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 2.533,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_lecture_randomness",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 2.684,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_lecture_runtime",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.447,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_lecture_coverage",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 3.62,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_lecture_presentation_delivery",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 6.1,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_lecture_erase_selection",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.289,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_progressive_presentations",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 3.732,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_lecture_delivery",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 3.838,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_lecture_interruptions",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 4.004,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_authored_assessment",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 20.934,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_assessment_curriculum",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 3.535,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_dynamic_event_lifecycle",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 4.471,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_lecture_question_fallback",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 3.27,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_lecture_snapshot_privacy",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 2.424,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    },
+    {
+      "case": "test_equation_board_strokes",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.54,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "base_revision": "a5e1ced07dfc1f0fe76b0d75c881f40228f92009",
+  "changed_files": [
+    {
+      "path": "assets/campus/curricula/lecture_requirements.json",
+      "sha256": "384fe2ff33cfb32c6a0227d78d1d4515d6043f748c8de478cc2fc72265738ab7"
+    },
+    {
+      "path": "scripts/campus/academics/board_commands.gd",
+      "sha256": "c9d9e3bff9f592ea3f235c324cfcbe2bd04c893e6263b41934c3eefab85734d8"
+    },
+    {
+      "path": "scripts/campus/academics/board_layout.gd",
+      "sha256": "c6d6d388dbcdee4f20072cab0b883462f73c86bb33e85bd770c0a87e6dbeec37"
+    },
+    {
+      "path": "scripts/campus/academics/class_lesson_plan.gd",
+      "sha256": "3692b46a37fe1a2b58ca36b13df37756f8c3455c8bdcade54c3a9d2a8a904943"
+    },
+    {
+      "path": "scripts/campus/academics/class_start/room_classes.gd",
+      "sha256": "302db3436061daba6d0fb299876819514cc9461b6bd7be8827e0aacfdab080c9"
+    },
+    {
+      "path": "scripts/campus/academics/classroom_debug_inspector.gd",
+      "sha256": "3932cc69fa973b23154215bab14e01af21bf03fe82243eac1e363eb52e2c4bf4"
+    },
+    {
+      "path": "scripts/campus/academics/classroom_events/controller.gd",
+      "sha256": "546f0746ac9da5836725e5944b32205bfcdd67b1a7a3e7d13a9fdc51587074ad"
+    },
+    {
+      "path": "scripts/campus/academics/classroom_events/projector.gd",
+      "sha256": "be2527651ab752fa27a80a75c89b72e9d086258c40ac987902e4634acf2de8a9"
+    },
+    {
+      "path": "scripts/campus/academics/classroom_events/service.gd",
+      "sha256": "2d230f653bcf86ffc6b84de27ca1bb7bfb1f36294288542483b43fc82a9f137b"
+    },
+    {
+      "path": "scripts/campus/academics/curriculum_concept_catalog.gd",
+      "sha256": "9ca7dd7af43e55a3748f927802022d70ec198106670da2cb03094b0c42124592"
+    },
+    {
+      "path": "scripts/campus/academics/curriculum_objective_source.gd",
+      "sha256": "87d3eb46c69e309fef0d25cd8bec016f24b047051272fcf48a71a074ffb2452e"
+    },
+    {
+      "path": "scripts/campus/academics/curriculum_sources.gd",
+      "sha256": "8566bb7e6a3563c8046c6b4b2b72a4311f434f697dde8192ed5ed9f17b48608a"
+    },
+    {
+      "path": "scripts/campus/academics/curriculum_validator.gd",
+      "sha256": "97edd85b7a4f1b6ebe91891c281382a8a905f938b7f8a07232150169dcc72438"
+    },
+    {
+      "path": "scripts/campus/academics/faculty.gd",
+      "sha256": "ffc399a738fbc9e7f5878c66359fa484e12be0beeaa1039622d5ea952ba8bbff"
+    },
+    {
+      "path": "scripts/campus/academics/lesson_board_state.gd",
+      "sha256": "4fb1f4eba4fa3100cf698133e5e5abab020f5717ab987681a7af545b11d0b689"
+    },
+    {
+      "path": "scripts/campus/academics/predefined_curriculum.gd",
+      "sha256": "ba5e418f06ee918dc37351ce1855d542eb058d89ffc6757f8edb7ac94781d152"
+    },
+    {
+      "path": "scripts/campus/academics/segment_minisegment_plan.gd",
+      "sha256": "98c69529d847b67a8cc5d563a559c884f0662727265d0bc62eaee40e38f1d6a6"
+    },
+    {
+      "path": "scripts/campus/academics/teaching_actions.gd",
+      "sha256": "246dbd10126eab54cf022836707331d69e27b9cda757752941816acc77ec5d88"
+    },
+    {
+      "path": "scripts/campus/academics/teaching_board.gd",
+      "sha256": "7d9e5f9f9a6c4b371971c782d7012f15075e54f50f166f822b23f00dde3d8e20"
+    },
+    {
+      "path": "scripts/campus/ai/classroom_ai_context.gd",
+      "sha256": "403978e2b6b1ee5af6e7a18527a1f5d789b6b36c81a653a8ff87f04698ae2440"
+    },
+    {
+      "path": "scripts/campus/ai/host_openai_client.gd",
+      "sha256": "a1e78a58d839bb453032ee9de8396d5dfafd9de1e4f525f1cddc92c7ff77637d"
+    },
+    {
+      "path": "scripts/campus/computers/TeacherVoiceActivity.cs",
+      "sha256": "1bd282e70e8c9f37e086368c7926b57b4e3ba4dcddb7659159f5b714981597f6"
+    },
+    {
+      "path": "scripts/campus/computers/WhiteboardOccupiedBounds.cs",
+      "sha256": "bbabb81fcef58752538b74eb795a6fce402d652da606bc4908901e84bd291b91"
+    },
+    {
+      "path": "scripts/campus/voice/microphone_capture.gd",
+      "sha256": "c6b0821845c5e5db74901cd640f4c536145a8cdd336dad67657214959c2a422f"
+    },
+    {
+      "path": "scripts/campus/voice/npc_voice_router.gd",
+      "sha256": "7730cd4ff16e2be4c5138d4b98832740bd1345863bd1157500d1b2dc4e8fe39a"
+    },
+    {
+      "path": "scripts/school_world.gd",
+      "sha256": "be906a57456b8044dbf694a57e28e1b3175349e8304539988f7aa51949bf0d98"
+    }
+  ],
+  "measurement_note": "Frozen source snapshot on a5e1ced; only inspector lazy-child fix and identical benchmark fixture updated after initial diagnostic run. Baseline is full ffe4820 with identical test fixture."
+}

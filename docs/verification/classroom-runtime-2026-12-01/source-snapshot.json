@@ -1,0 +1,134 @@
+{
+  "base_revision": "48df1265ba4e9a4de0bd591cf340469275ad0af7",
+  "changed_files": [
+    {
+      "path": "assets/campus/curricula/lecture_requirements.json",
+      "sha256": "c897252fb0a5a2d76033b85b3d10db5db2c0f744e2968f88978d6ed20f693846"
+    },
+    {
+      "path": "scripts/campus/academics/board_commands.gd",
+      "sha256": "c9d9e3bff9f592ea3f235c324cfcbe2bd04c893e6263b41934c3eefab85734d8"
+    },
+    {
+      "path": "scripts/campus/academics/board_layout.gd",
+      "sha256": "c6d6d388dbcdee4f20072cab0b883462f73c86bb33e85bd770c0a87e6dbeec37"
+    },
+    {
+      "path": "scripts/campus/academics/board_layout.gd.uid",
+      "sha256": "4ea0d059612186139e9e318c3de5b3afb37bee110842fc9fa732ca8577dd876a"
+    },
+    {
+      "path": "scripts/campus/academics/character_interaction.gd",
+      "sha256": "dc8b7a5e419cd7603e4528c35c6cfb8afbae5d77c090b2aa73cd90a63004a4f5"
+    },
+    {
+      "path": "scripts/campus/academics/class_lesson_plan.gd",
+      "sha256": "be85e1bf67edcd2f941677506a7bc100da9bcf88af9ef17d5c38578e19f38370"
+    },
+    {
+      "path": "scripts/campus/academics/class_start/room_classes.gd",
+      "sha256": "302db3436061daba6d0fb299876819514cc9461b6bd7be8827e0aacfdab080c9"
+    },
+    {
+      "path": "scripts/campus/academics/classroom_debug_inspector.gd",
+      "sha256": "3932cc69fa973b23154215bab14e01af21bf03fe82243eac1e363eb52e2c4bf4"
+    },
+    {
+      "path": "scripts/campus/academics/classroom_debug_log.gd",
+      "sha256": "6654bc3969e7bf3b193b2b15e26165d43bbe2f1e86678019f9b67513702cf47d"
+    },
+    {
+      "path": "scripts/campus/academics/classroom_events/controller.gd",
+      "sha256": "f232fac1248de276595bc9890150e47d7648b15d3089b09b1b13f170a251aa13"
+    },
+    {
+      "path": "scripts/campus/academics/classroom_events/projector.gd",
+      "sha256": "be2527651ab752fa27a80a75c89b72e9d086258c40ac987902e4634acf2de8a9"
+    },
+    {
+      "path": "scripts/campus/academics/classroom_events/service.gd",
+      "sha256": "2d230f653bcf86ffc6b84de27ca1bb7bfb1f36294288542483b43fc82a9f137b"
+    },
+    {
+      "path": "scripts/campus/academics/classroom_visuals.gd",
+      "sha256": "1c0af99b7dc0b12ca54236bdc2d1b0d3e95fb72b61bf0955a10072bd7618f387"
+    },
+    {
+      "path": "scripts/campus/academics/curriculum_concept_catalog.gd",
+      "sha256": "f5c5dab1ef666bb64343b99c069cd73564d7a38d97613769dea0923d411680ba"
+    },
+    {
+      "path": "scripts/campus/academics/curriculum_objective_source.gd",
+      "sha256": "f5781af1c8820521f09424cec01532ae0fe49322c686651fb83adbb61c84dd88"
+    },
+    {
+      "path": "scripts/campus/academics/curriculum_sources.gd",
+      "sha256": "8566bb7e6a3563c8046c6b4b2b72a4311f434f697dde8192ed5ed9f17b48608a"
+    },
+    {
+      "path": "scripts/campus/academics/curriculum_validator.gd",
+      "sha256": "1789661870a5c9b5081c19e6c3de13f48907391137e08d7ae73942461391c8db"
+    },
+    {
+      "path": "scripts/campus/academics/faculty.gd",
+      "sha256": "9ad9d91e95afcf3e98e67c1c44dedada81bf007e69d1ecf858f38dea1f2050ec"
+    },
+    {
+      "path": "scripts/campus/academics/lesson_board_state.gd",
+      "sha256": "4fb1f4eba4fa3100cf698133e5e5abab020f5717ab987681a7af545b11d0b689"
+    },
+    {
+      "path": "scripts/campus/academics/predefined_curriculum.gd",
+      "sha256": "ba5e418f06ee918dc37351ce1855d542eb058d89ffc6757f8edb7ac94781d152"
+    },
+    {
+      "path": "scripts/campus/academics/segment_minisegment_plan.gd",
+      "sha256": "b5492ed6572006e932b36e5cebf459d523e1097473929b2859022f2e0691dc41"
+    },
+    {
+      "path": "scripts/campus/academics/teaching_actions.gd",
+      "sha256": "246dbd10126eab54cf022836707331d69e27b9cda757752941816acc77ec5d88"
+    },
+    {
+      "path": "scripts/campus/academics/teaching_board.gd",
+      "sha256": "386ba32cbfc30cd8a8972da2c77297bbfbd082d32b1e964c8d2c14f71bee4e2d"
+    },
+    {
+      "path": "scripts/campus/ai/classroom_ai_context.gd",
+      "sha256": "403978e2b6b1ee5af6e7a18527a1f5d789b6b36c81a653a8ff87f04698ae2440"
+    },
+    {
+      "path": "scripts/campus/ai/classroom_ai_context.gd.uid",
+      "sha256": "eeaca551a91406ef51dc3c77fb33bde8c5fd6f9f161aaaefd97e16fe43d2cede"
+    },
+    {
+      "path": "scripts/campus/ai/host_openai_client.gd",
+      "sha256": "a1e78a58d839bb453032ee9de8396d5dfafd9de1e4f525f1cddc92c7ff77637d"
+    },
+    {
+      "path": "scripts/campus/computers/TeacherVoiceActivity.cs",
+      "sha256": "1bd282e70e8c9f37e086368c7926b57b4e3ba4dcddb7659159f5b714981597f6"
+    },
+    {
+      "path": "scripts/campus/computers/WhiteboardOccupiedBounds.cs",
+      "sha256": "6cc6311e8501a5f412b49c80fd24e5f96026155f2a13791e72e7608f28bed114"
+    },
+    {
+      "path": "scripts/campus/voice/microphone_capture.gd",
+      "sha256": "c6b0821845c5e5db74901cd640f4c536145a8cdd336dad67657214959c2a422f"
+    },
+    {
+      "path": "scripts/campus/voice/npc_voice_router.gd",
+      "sha256": "7730cd4ff16e2be4c5138d4b98832740bd1345863bd1157500d1b2dc4e8fe39a"
+    },
+    {
+      "path": "scripts/campus_course_provider.gd",
+      "sha256": "24e4539b4d0923b0b5aade964fbb7790f6f669d7be8e163ff616ad1cdccb0735"
+    },
+    {
+      "path": "scripts/school_world.gd",
+      "sha256": "be906a57456b8044dbf694a57e28e1b3175349e8304539988f7aa51949bf0d98"
+    }
+  ],
+  "measurement_note": "Isolated snapshot of checkpoint48df126 plus the final completed_activity_counts field in the segment planning prompt. All listed runtime-file hashes matched the implementation worktree at snapshot creation; exact benchmark fixture is identified in comparison.json."
+}

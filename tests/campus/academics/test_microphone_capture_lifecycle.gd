@@ -106,6 +106,11 @@ func run() -> void:
  for index in 99:assert(not vad.PushPcm(packet,false).has("audio"))
  var ended: Dictionary=vad.PushPcm(packet,false)
  assert(ended.has("audio") and not ended.continued and not ended.audio.is_empty())
- mic.queue_free();await process_frame
+ # The final retry intentionally starts/stops a device within one frame.
+ # Release synthetic playback and let AudioServer retire stopped streams
+ # while the capture bus still exists before destroying the fixture.
+ device.stream=null;generator=null;stream=null
+ await create_timer(.1).timeout
+ mic.queue_free();await process_frame;await create_timer(.1).timeout
  print("MICROPHONE_CAPTURE_LIFECYCLE PASS (synthetic audio through real bus, independent consumers, two-second silence and short-onset recovery)")
  quit(0)

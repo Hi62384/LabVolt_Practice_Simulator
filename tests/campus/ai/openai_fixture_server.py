@@ -348,7 +348,8 @@ class Handler(BaseHTTPRequestHandler):
                                       "material": fact["text"], "task": "Explain each step in the supplied working and verify the units."})
                 # Actual model-selected practice with an authored question; the
                 # host still validates grounding, delivery and learner inputs.
-                if "individual_practice" in context["available_methods"]:
+                if ("individual_practice" in context["available_methods"]
+                        and not context["classroom"].get("completed_activity_counts", {}).get("classroom_event", 0)):
                     fact = context["requirements"][-1]
                     terms = re.findall(r"\b[A-Za-z]{5,}\b", fact["text"])
                     answer = terms[0] if terms else "concept"
