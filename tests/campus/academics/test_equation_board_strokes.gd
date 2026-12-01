@@ -69,7 +69,7 @@ func verify(value: String) -> bool:
 	if not check(not note.is_empty() and note.objects[0].kind=="equation" and note.objects[0].text==value and note.objects[0].paths==geometry.paths,"Host note did not retain the complete mathematical geometry"):return false
 	var ink:=Ink.new();ink.configure(note.objects[0])
 	if not check(ink.get_child_count()==0 and ink.paths==note.objects[0].paths and not ink.segments.is_empty(),"Equation renderer still uses an untraced widget/clip"):ink.free();return false
-	if not check(ink.total_length/float(note.duration)<=200.01 and absf(ink.total_length-float(geometry.travel_length))<1.5,"Host duration and rendered pen travel disagree"):ink.free();return false
+	if not check(is_equal_approx(float(note.duration),maxf(1.2,ink.total_seconds)) and absf(ink.total_length-float(geometry.travel_length))<1.5 and float(note.duration)<=maxf(1.2,ink.total_length/200.),"Host duration and rendered pen travel disagree"):ink.free();return false
 	var snapshot: Dictionary=bytes_to_var(var_to_bytes(State.project_note(note,1001.)))
 	var received:=State.receive_note(snapshot,881.)
 	var remote:=Ink.new();remote.configure(received.objects[0])

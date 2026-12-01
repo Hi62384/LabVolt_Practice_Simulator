@@ -37,6 +37,13 @@ func run() -> void:
 		var built:=Context.build(purpose,context)
 		assert(built.request_purpose==purpose and not "paths" in JSON.stringify(built))
 		assert(built.has("teaching_step")== (purpose!="conversation"))
+	var production:=context.duplicate(true)
+	production.teaching_step.predefined_curriculum=true
+	production.teaching_step.trusted_facts=production.teaching_step.concept_requirements.duplicate(true)
+	production.teaching_step.presentation_slide={"pages":["Duplicate prose. ".repeat(5000)]}
+	var projected:=Context.budget("Teach accurately.",production,question)
+	assert(projected.ok and not "presentation_slide" in projected.input and not "trusted_facts" in projected.input)
+	assert(projected.context.teaching_step.concept_requirements==context.teaching_step.concept_requirements)
 	var client:=EnvelopeClient.new();root.add_child(client)
 	var response: Dictionary=await client.respond_character("Teach accurately in character.",context,question)
 	assert(response.ok and client.sent.size()==1)

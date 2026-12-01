@@ -180,19 +180,7 @@ static func validate_batch(previous: Dictionary,commands: Array,segment: int) ->
 	return true
 
 static func _stroke_seconds(item: Dictionary) -> float:
-	var distance:=0.
-	var previous:=Vector2.INF
-	for path: PackedVector2Array in item.get("paths",[]):
-		if path.size()<2:continue
-		if previous.is_finite() and previous.distance_to(path[0])>1.5:
-			var gap:=previous.distance_to(path[0])
-			distance+=gap*(3. if gap>80. else .55)
-		for index in range(1,path.size()):distance+=path[index-1].distance_to(path[index])
-		previous=path[-1]
-	# Keep the verified 200 board pixels/s physical contact bound. Short pen-up travel and concise notes improve pacing.
-	# Long diagrams therefore create time to reposition instead of outrunning
-	# the authored arm's reach. Duration follows the real strokes, not a slide slot.
-	return maxf(3.,maxf(2.+float(str(item.get("text","")).length())*.08,distance/200.))
+	return maxf(1.2,Primitives.writing_seconds(item.get("paths",[])))
 
 static func settled_objects(note: Dictionary) -> Array[Dictionary]:
 	var result: Array[Dictionary]=[]
@@ -231,6 +219,9 @@ static func presentation_action(action: Dictionary,has_board: bool=true) -> Dict
 		var visual: Dictionary=action.get("visual_action",{})
 		if visual.get("op","")=="board" and visual.get("command") is Dictionary:
 			result.type="draw_board";result.board_command=visual.command
+			return result
+		if result.type in ["explain","analogy","comparison","misconception","personal_story"] and (not result.get("trace",PackedVector2Array()).is_empty() or not str(result.get("symbol","")).is_empty()):
+			result.type="draw_board"
 			return result
 		if result.type not in ["draw_board","static_slide","classroom_event","physical_demo","procedural_animation","check","prediction","directed_question"] and Primitives.can_write_text(str(action.get("board_text",""))):
 			result.type="write_board"

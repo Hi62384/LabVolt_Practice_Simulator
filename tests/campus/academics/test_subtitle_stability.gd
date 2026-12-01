@@ -3,6 +3,9 @@ extends SceneTree
 ## This does not substitute for spatial playback/listening hardware tests.
 const SpeechPlayer=preload("res://scripts/campus/academics/teacher_speech_player.gd")
 func _initialize() -> void:
+	assert(is_equal_approx(SpeechPlayer.buffered_progress(5.,10.,.01,.11),.49))
+	assert(SpeechPlayer.buffered_progress(0.,10.,0.,.1)==0.)
+	assert(is_equal_approx(SpeechPlayer.buffered_progress(5.,10.,.01,.11,2.),.48))
 	var player:=SpeechPlayer.new()
 	# No scene/physics needed: only real production selection state is tested.
 	assert(player._stable_subtitle({"near":-30.},100).is_empty())

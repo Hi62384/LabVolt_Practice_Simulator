@@ -17,6 +17,8 @@ var endpoint:=Vector2.ZERO
 var completed_segments:=PackedVector2Array()
 var partial_segment:=PackedVector2Array()
 var cumulative_lengths: Array[float]=[]
+var cumulative_times: Array[float]=[]
+var total_seconds:=0.
 var ink_prefix_counts: Array[int]=[0]
 var all_ink_points:=PackedVector2Array()
 var has_reveal:=false
@@ -38,11 +40,11 @@ func configure(item: Dictionary) -> void:
 		if previous.is_finite() and previous.distance_to(path[0])>1.5:
 			var gap:=previous.distance_to(path[0])
 			var travel:=gap*(3. if gap>80. else .55)
-			segments.append({"a":previous,"b":path[0],"length":travel,"ink":false});total_length+=travel
+			segments.append({"a":previous,"b":path[0],"length":travel,"seconds":Primitives.stroke_travel_seconds(previous,path[0],false),"ink":false});total_length+=travel
 		var length:=0.
 		for index in range(1,path.size()):
 			var distance:=path[index-1].distance_to(path[index])
-			segments.append({"a":path[index-1],"b":path[index],"length":distance,"ink":true});length+=distance
+			segments.append({"a":path[index-1],"b":path[index],"length":distance,"seconds":Primitives.stroke_travel_seconds(path[index-1],path[index],true),"ink":true});length+=distance
 		distances.append(length)
 		total_length+=length
 		previous=path[-1]
@@ -53,6 +55,8 @@ func configure(item: Dictionary) -> void:
 	for segment in segments:
 		accumulated+=float(segment.length)
 		cumulative_lengths.append(accumulated)
+		total_seconds+=float(segment.seconds)
+		cumulative_times.append(total_seconds)
 		if segment.ink:all_ink_points.append(segment.a);all_ink_points.append(segment.b)
 		ink_prefix_counts.append(all_ink_points.size())
 
@@ -71,15 +75,15 @@ func set_reveal(value: float) -> void:
 		completed_segments=all_ink_points
 		endpoint=paths[-1][-1]
 		queue_redraw();return
-	var target:=total_length*value
-	var index:=cumulative_lengths.bsearch(target,false)
+	var target:=total_seconds*value
+	var index:=cumulative_times.bsearch(target,false)
 	completed_segments=all_ink_points.slice(0,ink_prefix_counts[index])
 	if index>=segments.size():
 		endpoint=paths[-1][-1]
 		queue_redraw();return
 	var segment: Dictionary=segments[index]
-	var prior:=cumulative_lengths[index-1] if index>0 else 0.0
-	var ratio:=clampf((target-prior)/maxf(float(segment.length),.001),0.,1.)
+	var prior:=cumulative_times[index-1] if index>0 else 0.0
+	var ratio:=clampf((target-prior)/maxf(float(segment.seconds),.000001),0.,1.)
 	endpoint=segment.a.lerp(segment.b,ratio)
 	pen_lifted=not bool(segment.ink)
 	if segment.ink:partial_segment=PackedVector2Array([segment.a,endpoint])

@@ -1436,7 +1436,7 @@ func _segment_plan_ready(room: String,state: Dictionary,board: Dictionary,formal
  var request:={"state":state,"segment":int(board.get("index",0)),"generation":int(state.get("_lecture_generation",0)),"started_ms":Time.get_ticks_msec()}
  segment_plan_requests[request_key]=request
  state.lecture_plan_status="generating"
- state.ai_status="Preparing activities for "+str(board.get("title","this segment"))+"…"
+ state.ai_status="Preparing the lesson for "+str(board.get("title","this segment"))+"…"
  _publish_lecture_display(room,state)
  _generate_segment_plan(room,state,board,person,formal,request_key,request)
  return false
@@ -1464,14 +1464,26 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
    if not guard.call():break
    var mood:=str(character_mind.context(person,Time.get_ticks_msec()).get("emotion","neutral"))
    var prepared:=SegmentPlan.prompt(board,state,person,mood,feedback)
-   if not prepared.ok:reason=prepared.error;break
+   if not prepared.ok:
+    reason=prepared.error
+    result=await SegmentPlan.generate_parts(client,board,state,person,mood,guard)
+    for part in result.get("part_requests",[]):_debug_event(room,"segment_plan_part",part)
+    if result.get("ok",false):result=await SegmentPlan.review(client,board,result.plan,guard)
+    if result.get("ok",false):result.plan.origin="ai";result.plan.teacher=SegmentPlan.teacher_context(person,mood)
+    else:reason=str(result.get("error",reason))
+    break
    LectureRuntime.metric(state,"segment_plan_requests")
    _debug_event(room,"segment_plan_request",{"request_id":request_key,"segment_id":board.get("id",""),"attempt":attempt+1,"input_chars":prepared.chars,"removed_categories":prepared.removed_categories})
    var response: Dictionary=await client.respond_lecture_content(prepared.text,45.,10000,"segment_plan",guard)
    if not guard.call():break
    _debug_event(room,"segment_plan_response",{"request_id":request_key,"provider_request_id":response.get("request_id",""),"attempt":attempt+1,"accepted_by_transport":response.get("ok",false),"error":response.get("error",""),"error_code":response.get("code",""),"request_chars":response.get("request_chars",0),"request_budget_chars":response.get("request_budget_chars",0),"timing":response.get("timing",{})})
-   if not response.get("ok",false):reason=str(response.get("error","Provider unavailable"));break
-   result=SegmentPlan.validate(str(response.get("text","")),board,state)
+   if not response.get("ok",false):
+    reason=str(response.get("error","Provider unavailable"))
+    if response.get("code","") in ["response_size","response_text_size","output_token_limit"] or int(response.get("request_chars",0))>int(response.get("request_budget_chars",0)):
+     result=await SegmentPlan.generate_parts(client,board,state,person,mood,guard)
+     for part in result.get("part_requests",[]):_debug_event(room,"segment_plan_part",part)
+    else:break
+   else:result=SegmentPlan.validate(str(response.get("text","")),board,state)
    if result.get("ok",false):
     result=await SegmentPlan.review(client,board,result.plan,guard)
    if not guard.call():break
@@ -1481,7 +1493,7 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
     break
    feedback=result
    reason=str(result.get("error","Plan did not satisfy its educational requirements."))
-   state.ai_status="Correcting the activities for "+str(board.get("title","this segment"))+"…"
+   state.ai_status="Correcting the teaching plan for "+str(board.get("title","this segment"))+"…"
  if not guard.call():
   if is_same(segment_plan_requests.get(request_key,{}),request):segment_plan_requests.erase(request_key)
   return
@@ -1985,6 +1997,8 @@ func _finish_lesson_cue(room: String,activity: Dictionary,state: Dictionary,key:
   var note: Dictionary=state.get("lecture_board_note",{})
   var gesture:="point" if note.get("metadata_only",false) else ("erase_board" if note.get("erasing",false) else "write_board")
   _character_gesture(room,model,"steady",false,gesture,writing_point)
+  reaction_pose[room].requested_pose=gesture
+  reaction_pose[room].point=writing_point
  var position:=_teacher_position(room)
  if not position.is_finite() or not is_instance_valid(speech_player):return 0
  var serial:=_next_speech(room)

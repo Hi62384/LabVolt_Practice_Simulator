@@ -19,6 +19,17 @@ class Reviewer extends Node:
 			decisions.append({"id":entry.id,"valid":not reject_first or not decisions.is_empty(),"reason":"Missing explanation of the selected meaning." if reject_first and decisions.is_empty() else "Synthetic approval."})
 		return {"ok":true,"text":JSON.stringify({"decisions":decisions})}
 
+class PartProvider extends Node:
+	var requests:=0
+	func respond_lecture_content(text: String,_timeout: float,_limit: int,purpose: String,_guard: Callable) -> Dictionary:
+		requests+=1
+		if purpose!="segment_plan":return {"ok":false,"error":"Unexpected part request"}
+		var data: Dictionary=JSON.parse_string(text.substr(text.rfind("\n{")+1))
+		var items: Array=[]
+		for fact in data.requirements:
+			items.append({"id":"m"+str(items.size()+1),"method":"brief_explanation","purpose":"Explain "+str(fact.title)+" using the verified material.","concept_ids":[fact.id],"depends_on":[] if items.is_empty() else [items.back().id],"narration":fact.text})
+		return {"ok":true,"text":JSON.stringify({"version":1,"segment_id":data.segment_id,"source_version":data.source_version,"minisegments":items})}
+
 func _initialize() -> void:call_deferred("run")
 func check(value: bool,message: String) -> void:
 	if not value:failures.append(message);printerr(message)
@@ -54,6 +65,12 @@ func run() -> void:
 	test_receipts_and_adaptation(stage,bro,local_bro.plan)
 	test_activity_receipts(stage,bro,local_bro.plan)
 	await test_review(stage,local_bro.plan)
+	var parts:=PartProvider.new();root.add_child(parts)
+	var assembled:=await Plans.generate_parts(parts,stage,state,bro,"neutral",func():return true)
+	check(assembled.ok and parts.requests>1,"Bounded segment assembly failed: "+str(assembled.get("error","")))
+	if assembled.ok:check(assembled.plan.required_concepts==stage.required_fact_ids and assembled.plan.validation.planning_parts==parts.requests,"Part assembly lost curriculum or provenance")
+	check(not state.has("lecture_taught_facts") and not state.has("lecture_segment_plans"),"Preview credited undelivered teaching")
+	parts.queue_free()
 	var segment_counts: Array=[]
 	for teacher: Dictionary in [bro,volts]:
 		var execution:={"lecture_segment":0}

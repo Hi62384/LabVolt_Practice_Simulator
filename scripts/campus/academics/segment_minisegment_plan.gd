@@ -11,6 +11,9 @@ const BoardPrimitives=preload("res://scripts/campus/academics/board_primitives.g
 const VERSION:=1
 const MAX_MINISEGMENTS:=96
 const MAX_RESPONSE_CHARS:=64000
+const MAX_ASSEMBLED_CHARS:=192000
+const MAX_PARTS:=8
+const PART_FACTS:=4
 const MAX_PROMPT_CHARS:=23000
 # Reserve provider-envelope headroom, including JSON string escaping.
 const MAX_PROMPT_ENCODED_CHARS:=22000
@@ -53,7 +56,7 @@ static func available_methods(stage: Dictionary) -> Array[String]:
 static func _fits_prompt(text: String) -> bool:
 	return text.length()<=MAX_PROMPT_CHARS and JSON.stringify(text).length()<=MAX_PROMPT_ENCODED_CHARS
 
-static func prompt(stage: Dictionary,state: Dictionary,person: Dictionary,mood: String="neutral",feedback: Dictionary={}) -> Dictionary:
+static func prompt(stage: Dictionary,state: Dictionary,person: Dictionary,mood: String="neutral",feedback: Dictionary={},part: Dictionary={}) -> Dictionary:
 	var requirements: Array=[]
 	for fact: Dictionary in stage.get("trusted_facts",[]):
 		requirements.append({"id":fact.id,"title":fact.get("title",fact.get("focus",fact.get("topic",""))),"text":fact.text,"kind":fact.get("kind","concept"),"requires":fact.get("requires",[]),"terms":fact.get("technical_terms",fact.get("concepts",[])),"completion":fact.get("completion_criteria",[])})
@@ -65,6 +68,9 @@ Return JSON only: {"version":1,"segment_id":"supplied id","source_version":"supp
 		var region: Rect2=stage.get("planning_board_region",BoardLayout.CANVAS)
 		context.physical_board={"region":[region.position.x,region.position.y,region.end.x,region.end.y],"objects":BoardCommands.context(BoardState.settled_objects(state.get("lecture_board_note",{})))}
 		instructions+="For ordinary teaching or questions, use visual_action with op=board and exactly ONE command per minisegment. Draw connected diagrams progressively across consecutive minisegments, not on a separate slide. "+BoardCommands.SCHEMA+" Use the supplied reachable region, keep strokes short and readable, give objects descriptive labels and globally unique IDs, and use existing IDs for edits/highlights. For clarity do not combine visual_action with legacy board_text or diagram in one minisegment. Prefer drawings relevant to the explanation, not decorative drawings. Explain the drawing as it appears, not as though it had already been completed. Keep plans compact by using shape helpers rather than dense path coordinates.\n"
+	if not part.is_empty():
+		context.plan_part=part
+		instructions+="This is one contiguous portion of the same segment, not a new lesson. Use the prior portion summary and established concepts to continue naturally. Author only the supplied requirements. Prefix NEW board object IDs with the supplied part namespace; keep existing IDs for edits. Do not finish the whole segment or repeat its introduction unless this is the last portion. Return the same complete JSON envelope for this portion.\n"
 	if not feedback.is_empty():
 		context.validation_feedback=feedback.get("errors",[])
 		context.previous_valid_minisegments=feedback.get("valid_minisegments",[])
@@ -80,10 +86,16 @@ Return JSON only: {"version":1,"segment_id":"supplied id","source_version":"supp
 		context.classroom.erase("previous_topics");context.teacher.erase("activity_preferences")
 		removed.append("optional_history_and_activity_weights")
 		text=instructions+JSON.stringify(context)
+	if not _fits_prompt(text):
+		for requirement: Dictionary in requirements:
+			# The teaching instructions already specify these generic criteria by kind.
+			requirement.erase("completion")
+		removed.append("duplicate_generic_completion_criteria")
+		text=instructions+JSON.stringify(context)
 	return {"ok":_fits_prompt(text),"text":text,"chars":text.length(),"encoded_chars":JSON.stringify(text).length(),"removed_categories":removed,"error":"Required segment material exceeds the planning budget." if not _fits_prompt(text) else ""}
 
-static func validate(response: String,stage: Dictionary,state: Dictionary={}) -> Dictionary:
-	if response.length()>MAX_RESPONSE_CHARS:return _failure("Plan exceeds the response size limit.")
+static func validate(response: String,stage: Dictionary,state: Dictionary={},maximum_chars: int=MAX_RESPONSE_CHARS) -> Dictionary:
+	if response.length()>clampi(maximum_chars,MAX_RESPONSE_CHARS,MAX_ASSEMBLED_CHARS):return _failure("Plan exceeds the response size limit.")
 	var cleaned:=response.strip_edges()
 	if cleaned.begins_with("```") and cleaned.ends_with("```"):
 		var line:=cleaned.find("\n")
@@ -190,7 +202,57 @@ static func validate(response: String,stage: Dictionary,state: Dictionary={}) ->
 		if not covered.has(str(concept)):missing.append(concept)
 	if not missing.is_empty():errors.append("Missing meaningful instructional delivery: "+", ".join(missing))
 	if not errors.is_empty():return {"ok":false,"error":errors[0],"errors":errors,"valid_minisegments":accepted,"missing_concepts":missing}
-	return {"ok":true,"plan":{"version":VERSION,"segment_id":stage.get("id",""),"source_version":stage.get("source_fingerprint",""),"minisegments":accepted,"cursor":0,"revision":1,"revisions":[],"required_concepts":stage.get("required_fact_ids",[]).duplicate(),"validation":{"structural":true,"semantic":"pending"}}}
+	return {"ok":true,"preview_board":preview,"plan":{"version":VERSION,"segment_id":stage.get("id",""),"source_version":stage.get("source_fingerprint",""),"minisegments":accepted,"cursor":0,"revision":1,"revisions":[],"required_concepts":stage.get("required_fact_ids",[]).duplicate(),"validation":{"structural":true,"semantic":"pending"}}}
+
+## A complete segment is assembled off-screen. No simulated prerequisite or
+## board receipt is written into the live classroom until normal execution.
+static func generate_parts(client: Node,stage: Dictionary,state: Dictionary,person: Dictionary,mood: String,guard: Callable) -> Dictionary:
+	var facts: Array=stage.get("trusted_facts",[])
+	if facts.size()<2 or facts.size()>MAX_PARTS*PART_FACTS:return _failure("Segment cannot be split within bounded part count.")
+	var chunk_size:=mini(PART_FACTS,ceili(float(facts.size())/2.))
+	var total:=ceili(float(facts.size())/chunk_size)
+	var simulated: Dictionary={"lecture_taught_facts":state.get("lecture_taught_facts",{}).duplicate(true),"lecture_board_note":state.get("lecture_board_note",{}).duplicate(true),"lecture_classroom_quizzes":int(state.get("lecture_classroom_quizzes",0)),"lecture_delivery_methods":state.get("lecture_delivery_methods",{}).duplicate(true)}
+	var assembled: Array=[]
+	var diagnostics: Array=[]
+	var earlier: Array=[]
+	for index in total:
+		if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"part_requests":diagnostics}
+		var portion:=stage.duplicate(true)
+		portion.trusted_facts=facts.slice(index*chunk_size,(index+1)*chunk_size)
+		portion.required_fact_ids=portion.trusted_facts.map(func(fact):return fact.id)
+		portion.prerequisite_material=stage.get("prerequisite_material",[]).duplicate(true)
+		for fact: Dictionary in earlier:
+			portion.prerequisite_material.append({"id":fact.id,"text":fact.text,"kind":fact.get("kind","concept"),"status":"planned_in_preceding_portion"})
+		var part_info:={"index":index+1,"count":total,"namespace":"s%d_p%d_"%[int(stage.get("index",0)),index+1],"previous_purpose":str(assembled.back().purpose) if not assembled.is_empty() else "","previous_narration_end":str(assembled.back().narration).right(400) if not assembled.is_empty() else ""}
+		var prepared:=prompt(portion,simulated,person,mood,{},part_info)
+		if not prepared.ok:return _failure(str(prepared.error)).merged({"part_requests":diagnostics})
+		var response: Dictionary=await client.respond_lecture_content(prepared.text,60.,10000,"segment_plan",guard)
+		diagnostics.append({"part":index+1,"request_id":response.get("request_id",""),"ok":response.get("ok",false),"code":response.get("code",""),"error":response.get("error",""),"input_chars":prepared.chars,"encoded_chars":prepared.encoded_chars,"timing":response.get("timing",{})})
+		if not guard.call():return {"ok":false,"cancelled":true,"part_requests":diagnostics}
+		if not response.get("ok",false):return _failure(str(response.get("error","Part generation failed."))).merged({"part_requests":diagnostics})
+		var validated:=validate(str(response.get("text","")),portion,simulated)
+		if not validated.ok:
+			validated.part_requests=diagnostics
+			return validated
+		var prefix: String="p%d-"%(index+1)
+		var previous_id: String=str(assembled.back().id) if not assembled.is_empty() else ""
+		for item: Dictionary in validated.plan.minisegments:
+			var next:=item.duplicate(true)
+			next.id=prefix+str(item.id)
+			next.depends_on=item.get("depends_on",[]).map(func(id):return prefix+str(id))
+			if next.depends_on.is_empty() and not previous_id.is_empty():next.depends_on.append(previous_id)
+			for field in ["executor","status","index","completion_requirements"]:next.erase(field)
+			assembled.append(next)
+			if next.method=="classroom_quiz":simulated.lecture_classroom_quizzes+=1
+		for fact: Dictionary in portion.trusted_facts:
+			simulated.lecture_taught_facts[fact.id]=true
+			earlier.append(fact)
+		simulated.lecture_board_note=validated.preview_board
+	var joined:={"version":VERSION,"segment_id":stage.get("id",""),"source_version":stage.get("source_fingerprint",""),"minisegments":assembled}
+	var result:=validate(JSON.stringify(joined),stage,state,MAX_ASSEMBLED_CHARS)
+	result.part_requests=diagnostics
+	if result.ok:result.plan.validation.planning_parts=total
+	return result
 
 static func fallback(stage: Dictionary,person: Dictionary,state: Dictionary={},reason: String="provider_unavailable") -> Dictionary:
 	var entries: Array=[]
@@ -200,7 +262,7 @@ static func fallback(stage: Dictionary,person: Dictionary,state: Dictionary={},r
 	var board: bool=stage.get("has_board",true)
 	for fact: Dictionary in stage.get("trusted_facts",[]):
 		var previous:=[] if entries.is_empty() else [str(entries.back().id)]
-		var method:="consult_notes" if low_effort else "detailed_explanation" if detailed else "explain"
+		var method:="consult_notes" if low_effort and entries.is_empty() else "brief_explanation" if low_effort else "detailed_explanation" if detailed else "explain"
 		var kind:=str(fact.get("kind","concept"))
 		if detailed and kind=="formula" and board:method="derive_formula"
 		elif detailed and kind=="example":method="work_example"
@@ -208,13 +270,19 @@ static func fallback(stage: Dictionary,person: Dictionary,state: Dictionary={},r
 		elif id=="mr_stone" and kind=="formula" and board:method="write_formula"
 		var title:=str(fact.get("title",fact.get("focus",stage.get("title","this idea"))))
 		var entry:={"id":"m%d"%(entries.size()+1),"method":method,"purpose":"Explain "+title+" using the verified course material.","concept_ids":[str(fact.id)],"depends_on":previous,"narration":str(fact.text)}
-		if low_effort and entries.is_empty():entry.narration="Okay, the notes put it like this. "+entry.narration
-		if board and (method in ["write_formula","derive_formula"] or kind=="formula"):
+		if low_effort and entries.is_empty():entry.narration="Okay, here's the idea. "+entry.narration
+		elif not entries.is_empty():
+			if kind=="formula":entry.narration=("Here's the relationship. " if low_effort else "Now we can put those quantities into a relationship. ")+entry.narration
+			elif kind=="example":entry.narration=("Try these numbers. " if low_effort else "Let's apply what we have established to a concrete example. ")+entry.narration
+			elif kind=="misconception":entry.narration=("Don't mix these up. " if low_effort else "Here is an important distinction to keep in mind. ")+entry.narration
+		if board and (method in ["write_formula","derive_formula"] or kind=="formula" or kind=="concept" or kind=="example"):
 			var note:=_short_note(fact)
 			if BoardPrimitives.can_write_text(note):entry.board_text=note
-		if detailed and board:
+		if board:
 			var semantic:=_diagram_for(fact)
-			if not semantic.is_empty():entry.method="draw_board";entry.diagram=semantic
+			if not semantic.is_empty():
+				if detailed:entry.method="draw_board"
+				entry.erase("board_text");entry.diagram=semantic
 		entries.append(entry)
 		if low_effort and kind=="example":
 			entries.append({"id":"m%d"%(entries.size()+1),"method":"independent_example","purpose":"Work independently through the supplied application.","concept_ids":[str(fact.id)],"depends_on":[str(entry.id)],"narration":"Give this example a try. Use the notes to check each step.","material":_independent_material(fact,stage),"task":"Work through the example, explaining each operation and checking the units before comparing with the supplied working."})
@@ -254,12 +322,12 @@ static func _short_note(fact: Dictionary) -> String:
 	return str(fact.get("title",fact.get("focus",fact.get("topic","")))).left(140)
 
 static func _diagram_for(fact: Dictionary) -> String:
-	var text:=str(fact.text).to_lower()
-	if "alternating current" in text or "sinusoid" in text:return "ac_wave"
+	var text:=str(fact.get("title",fact.get("focus",""))).to_lower()
+	if "alternating current" in text or "sinusoid" in text or "rms" in text:return "ac_wave"
 	if "capacitor" in text:return "capacitor"
 	if "inductor" in text:return "inductor"
 	if "resistance" in text:return "resistor"
-	if "charge" in text and "current" in text:return "conductor"
+	if "current and charge" in text or text=="charge":return "conductor"
 	return ""
 
 static func install(state: Dictionary,stage: Dictionary,plan: Dictionary) -> void:

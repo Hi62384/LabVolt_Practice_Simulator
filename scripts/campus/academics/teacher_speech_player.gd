@@ -345,7 +345,7 @@ func _start(channel: String,item: Dictionary) -> void:
 	presentations[channel].started=now-int(offset_seconds*1000./float(item.pitch))
 	presentations[channel].waiting=false
 	if caption:
-		_show_subtitle(channel,item,now,maxi(1,duration))
+		_show_subtitle(channel,item,int(presentations[channel].started),maxi(1,duration))
 		subtitles[channel].until=presentations[channel].until
 	_erase_completed_pending(channel,item)
 	player.finished.connect(func():_finished(channel,int(item.serial)))
@@ -554,7 +554,9 @@ func _process_playback(delta: float) -> void:
 		var progress:=clampf(float(now-int(subtitle.started))/maxf(1.,float(subtitle.duration)),0.,.9999)
 		if has_audio:
 			var player: AudioStreamPlayer3D=active[channel].player
-			progress=active[channel].live_buffer.progress(maxf(2.,str(subtitle.item.text).length()*.065)) if active[channel].has("live_buffer") else clampf(player.get_playback_position()/maxf(.1,player.stream.get_length()),0.,.9999)
+			progress=active[channel].live_buffer.progress(maxf(2.,str(subtitle.item.text).length()*.065)) if active[channel].has("live_buffer") else buffered_progress(player.get_playback_position(),player.stream.get_length(),AudioServer.get_time_since_last_mix(),AudioServer.get_output_latency(),player.pitch_scale)
+			subtitle.audio_progress=maxf(float(subtitle.get("audio_progress",0.)),progress)
+			progress=subtitle.audio_progress
 		if pages.size()>1:
 			var page_index:=maxi(int(subtitle.get("page",0)),_page_at(pages,progress))
 			if page_index!=int(subtitle.get("page",0)):
@@ -594,6 +596,12 @@ func _is_suspended(channel: String,serial: int) -> bool:
 		for item in snapshot.queued:
 			if int(item.serial)==serial:return true
 	return false
+
+## Godot reports the last mixed position; the audible cursor also includes
+## time since mixing and the output device's latency. Only actual playback
+## advances this clock, never a speech generation timer.
+static func buffered_progress(playhead: float,length: float,since_mix: float,output_latency: float,pitch: float=1.) -> float:
+	return clampf((playhead+(maxf(0.,since_mix)-maxf(0.,output_latency))*pitch)/maxf(.1,length),0.,.9999)
 
 static func _page_at(pages: Array,progress: float) -> int:
 	var total:=0
@@ -695,7 +703,7 @@ func _caption_current(channel: String) -> void:
 	var progress:=clampf(float(Time.get_ticks_msec()-int(presentation.started))/duration,0.,.9999)
 	if active.has(channel):
 		var player: AudioStreamPlayer3D=active[channel].player
-		progress=active[channel].live_buffer.progress(maxf(2.,str(item.text).length()*.065)) if active[channel].has("live_buffer") else clampf(player.get_playback_position()/maxf(.1,player.stream.get_length()),0.,.9999)
+		progress=active[channel].live_buffer.progress(maxf(2.,str(item.text).length()*.065)) if active[channel].has("live_buffer") else buffered_progress(player.get_playback_position(),player.stream.get_length(),AudioServer.get_time_since_last_mix(),AudioServer.get_output_latency(),player.pitch_scale)
 	var page:=_page_at(subtitles[channel].pages,progress)
 	subtitles[channel].page=page
 	subtitles[channel].label.text=str(item.teacher)+": "+str(subtitles[channel].pages[page])
