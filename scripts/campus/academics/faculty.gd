@@ -2069,7 +2069,8 @@ func _animate_lecture_movement() -> void:
   if not is_instance_valid(model):continue
   var previous: Vector3=classroom_last_positions.get(room,model.global_position)
   classroom_last_positions[room]=model.global_position
-  if reaction_pose.has(room) and Time.get_ticks_msec()<int(reaction_pose[room].get("until",0)):continue
+  # Expressions layer over locomotion later in _process. They must not keep
+  # the approach's Walk animation running after the instructor stops.
   preload("res://scripts/avatar_model.gd").animate(model,previous.distance_squared_to(model.global_position)>.000009)
 
 func _moving_teacher(room: String) -> Node3D:

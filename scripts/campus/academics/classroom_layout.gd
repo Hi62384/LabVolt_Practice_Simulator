@@ -9,8 +9,9 @@ static func whiteboard_position(room: Dictionary) -> Vector3:
 	return center+Vector3(0,2.18,normal.z*(-size.z*.5+.30))
 
 static func whiteboard_normal(room: Dictionary) -> Vector3:
-	# Keep the DC teaching board away from the north-end bench equipment.
-	return Vector3.FORWARD if str(room.get("id",""))=="dc_lab" else Vector3.BACK
+	# AC racks occupy the low-Z wall; DC benches occupy the high-Z wall.
+	# Mount each teaching surface at the opposite, accessible end of its lab.
+	return Vector3.FORWARD if str(room.get("id",""))=="ac_lab" else Vector3.BACK
 static func point(value: Variant) -> Vector3:
 	if value is Vector3:return value
 	if value is Array and value.size()>=3:return Vector3(float(value[0]),float(value[1]),float(value[2]))

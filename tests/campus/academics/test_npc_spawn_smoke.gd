@@ -31,6 +31,34 @@ func physical_lab_board_ready(game: Node, room: String) -> bool:
 		return body.global_position.is_equal_approx(paper.position) and body.global_basis.z.dot(paper.wall_normal) > .999 and ink.global_position.distance_to(paper.position) < .01 and ink.global_basis.z.dot(paper.wall_normal) > .999
 	return false
 
+func verify_saved_lab_board_migration(game: Node) -> void:
+	const Layout = preload("res://scripts/campus/academics/classroom_layout.gd")
+	for room_id in ["ac_lab", "dc_lab"]:
+		var matches: Array = game.school.papers.values().filter(func(paper):return paper.get("classroom_board", "") == room_id)
+		check(matches.size() == 1, "one persistent board per lab before migration: " + room_id)
+		if matches.size() != 1:continue
+		var paper: Dictionary = matches[0]
+		var original: Dictionary = paper.duplicate(true)
+		var room: Dictionary = game.campus.registry.get_room(room_id)
+		var canonical: Vector3 = Layout.whiteboard_position(room)
+		# Simulate an existing saved board at the old, obstructed wall. No
+		# frame is rendered with this fixture; restore its user ink afterward.
+		paper.position = canonical + Vector3(0., 0., -3.)
+		paper.wall_normal = -Layout.whiteboard_normal(room)
+		paper.board_size = Vector2(5.4, 1.62)
+		paper.board_lines = [[Vector2(.1, .2), Vector2(.4, .3)]]
+		paper.board_notes = [{"id":"saved-equation", "text":"V = IR"}]
+		paper.revision = 17
+		var retained: Dictionary = paper.duplicate(true)
+		check(game.school._ensure_classroom_whiteboards(), "saved lab board anchor migrates: " + room_id)
+		check(paper.position == canonical and paper.wall_normal == Layout.whiteboard_normal(room), "saved lab board reaches the clear wall: " + room_id)
+		check(paper.revision == 18 and game.school.papers.get(paper.id) == paper, "migration retains board identity and increments revision once: " + room_id)
+		for field in retained:
+			if field not in ["position", "wall_normal", "revision"]:
+				check(paper.get(field) == retained[field], "migration preserves saved field " + str(field) + ": " + room_id)
+		check(not game.school._ensure_classroom_whiteboards() and paper.revision == 18, "saved board migration is idempotent: " + room_id)
+		paper.clear();paper.merge(original, true)
+
 func run() -> void:
 	create_timer(45.0).timeout.connect(func(): quit(1))
 	# Verify the constraint projection compiles and retains its intended behavior.
@@ -69,6 +97,7 @@ func run() -> void:
 		await process_frame
 	for lab_room in ["ac_lab", "dc_lab"]:
 		check(physical_lab_board_ready(game, lab_room), "physical lab whiteboard mounts after gameplay entry: " + lab_room)
+	verify_saved_lab_board_migration(game)
 	var faculty: Node = game.faculty
 	var classes: Node = game.lecture_classes
 	var students: Node = classes.classroom_students

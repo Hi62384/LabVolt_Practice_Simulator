@@ -586,15 +586,26 @@ func _ensure_classroom_whiteboards() -> bool:
 	if room_bridge.registry==null:return false
 	var changed := false
 	for room_id in room_bridge.registry.lecture_rooms()+["study","ac_lab","dc_lab"]:
-		if papers.values().any(func(item):return item.get("classroom_board","")==room_id):continue
 		var room: Dictionary=room_bridge.registry.get_room(room_id)
 		if room.is_empty():continue
 		const Layout=preload("res://scripts/campus/academics/classroom_layout.gd")
 		var position:=Layout.whiteboard_position(room)
+		var normal:=Layout.whiteboard_normal(room)
+		var existing: Dictionary={}
+		for item: Dictionary in papers.values():
+			if item.get("classroom_board","")==room_id:existing=item;break
+		if not existing.is_empty():
+			# Migrate the fixed lab anchor without replacing the shared board,
+			# its dimensions, user ink, object IDs, or revision history.
+			if room_id in ["ac_lab","dc_lab"] and (existing.get("position")!=position or existing.get("wall_normal")!=normal):
+				existing.position=position;existing.wall_normal=normal
+				existing.revision=int(existing.get("revision",0))+1
+				changed=true
+			continue
 		papers[next_id]={
 			"id":next_id,"owner":0,"owner_name":"","classroom_board":room_id,
 			"project":{"title":"Classroom whiteboard","questions":[],"guide_pages":[]},
-			"supply_id":"whiteboard","board_size":Layout.CLASSROOM_BOARD_SIZE,"wall_normal":Layout.whiteboard_normal(room),
+			"supply_id":"whiteboard","board_size":Layout.CLASSROOM_BOARD_SIZE,"wall_normal":normal,
 			"held":false,"position":position,"lesson":false,"class_round":0,"page":0,
 			"answers":{},"strokes":{},"mark":{},"revision":0
 		}
@@ -1810,6 +1821,10 @@ func classroom_event_activity(room: String) -> Dictionary:
 		"deadline":game.lecture_classes._now()+600.,"ai_teaching":activity.get("ai_teaching",false),"teaching":presentation,
 		"lecture_segment":activity.get("lecture_segment",0),"lecture_taught_facts":activity.get_or_add("lecture_taught_facts",{}),
 		"lecture_board_note":activity.get("lecture_board_note",{}),"lecture_completed_segment":activity.get("lecture_completed_segment",-1)},true)
+	# The event director consumes the same accepted curriculum as teaching.
+	# Preserve its release gate: a pending or withdrawn curriculum has no stage.
+	if activity.has("lecture_curriculum"):event_activity.lecture_curriculum=activity.lecture_curriculum
+	else:event_activity.erase("lecture_curriculum")
 	if "formal_class" in game.lecture_classes and str(game.lecture_classes.formal_class.get("id",""))==assessment_id:
 		event_activity.classmates=game.lecture_classes.formal_class.get("classmates",{})
 	return event_activity

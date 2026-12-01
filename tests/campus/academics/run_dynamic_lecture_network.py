@@ -51,6 +51,8 @@ def request_counts(requests: list[dict]) -> dict:
         if isinstance(value, str):
             for prefix, label in (
                 ("Author an ordered curriculum", "curriculum"),
+                ("Organize this shared course/week curriculum", "curriculum"),
+                ("Correct the previous outline.", "curriculum"),
                 ("Author an actual, complete 20-minute lecture assessment", "assessment"),
                 ("Review this assessment against only", "assessment_review"),
                 ("Prepare reusable grounded classroom content", "explanation_prefetch"),
@@ -79,7 +81,7 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
     Handler.requests.clear()
     Handler.request_sequence = 0
     Handler.request_limit = 4096
-    Handler.lecture_failures = {"curriculum": 3 if args.retry_failures else 0,
+    Handler.lecture_failures = {"curriculum": 2 if args.retry_failures else 0,
                                 "assessment": 3 if args.retry_failures else 0}
     records = []
     result = {"route": route, "native_rendering": args.native,

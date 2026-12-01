@@ -1049,7 +1049,11 @@ func _build_sign(room: String) -> void:
 	if room in ["ac_lab", "dc_lab"]:
 		# M101 racks line the south wall. M103 benches occupy the north end.
 		var wall_side := 1.0 if room == "ac_lab" else -1.0
-		desk = Vector3(center.x, floor_y, center.z + wall_side * (room_size.z * .5 - .64))
+		# Keep the signup table beside the physical teaching surface. M101's
+		# right-hand cabinet also needs clearance behind the table.
+		var side_offset := 3.8 if room == "ac_lab" else -4.45
+		var wall_inset := 1.7 if room == "ac_lab" else .64
+		desk = Vector3(center.x + side_offset, floor_y, center.z + wall_side * (room_size.z * .5 - wall_inset))
 	if room in ["ac_lab", "dc_lab"]:
 		var class_table:=StaticBody3D.new()
 		class_table.position=desk

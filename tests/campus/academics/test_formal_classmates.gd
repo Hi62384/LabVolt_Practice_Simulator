@@ -98,7 +98,21 @@ func _test_formal_lab(game: Node,course: String,room: String) -> void:
 	assert(participants.any(func(person):return person.get("npc",false) and person.id==member.profile.id),"Formal lab NPC cannot participate in teaching")
 	var event_activity: Dictionary=school.classroom_event_activity(room)
 	assert(event_activity.get("kind","")=="lab" and event_activity.get("classmates",{}).has(member.profile.id),"Lab event context lost classroom students")
+	assert(rooms._stage(event_activity).is_empty(),"Formal events bypassed the curriculum release gate")
 	assert(game.faculty._curriculum_ready(room,school.activity,school.presentation,true))
+	event_activity=school.classroom_event_activity(room)
+	var event_stage: Dictionary=rooms._stage(event_activity)
+	var lesson_stage: Dictionary=school.teaching_stage()
+	assert(not event_stage.is_empty() and int(event_stage.get("count",0))>1,"Formal event director lost the accepted curriculum and suppressed every boundary event")
+	assert(event_stage.get("required_fact_ids",[])==lesson_stage.get("required_fact_ids",[]) and event_stage.get("count",0)==lesson_stage.get("count",0),"Formal event director and teacher disagree on the current curriculum")
+	school.activity.lecture_segment=1
+	assert(int(rooms._stage(school.classroom_event_activity(room)).get("index",-1))==1,"Formal event context kept a stale segment")
+	school.activity.lecture_segment=0
+	var accepted_curriculum: Variant=school.activity.lecture_curriculum
+	school.activity.erase("lecture_curriculum")
+	assert(rooms._stage(school.classroom_event_activity(room)).is_empty(),"Formal event context retained a withdrawn curriculum")
+	school.activity.lecture_curriculum=accepted_curriculum
+	school.classroom_event_activity(room)
 	rooms._sync_formal_students(now+2.,.2)
 	var actual_faculty: Node=game.faculty
 	var silent:=SilentFaculty.new()

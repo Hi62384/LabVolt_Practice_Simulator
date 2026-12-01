@@ -112,8 +112,15 @@ func refresh() -> void:
 	var computer_lecture: bool=not school.activity.is_empty() and str(school.activity.get("room",{}).get("id",""))=="computer"
 	var in_lecture: bool=not school.activity.is_empty() and (str(school.activity.get("kind","lecture"))=="lecture" or bool(school.activity.get("ordinary_lab",false))) and not computer_lecture
 	var board_active: bool=in_lecture and game.front.in_game and school.room_bridge.contains(str(school.activity.room.get("id","")),game.player.global_position)
-	whiteboard_panel.visible=not computer_lecture and not (in_lecture and (not formal_physical.is_empty() or school.activity.get("ordinary_lab",false)))
-	whiteboard.visible=not in_lecture and not computer_lecture
+	# A room-started class owns the same physical surface as the legacy lab
+	# display. Its live ink must not show through the old PLAY/status label.
+	var room_display: Node3D
+	if is_instance_valid(game.lecture_classes):
+		var legacy_room:=str(school.activity.get("room",{}).get("id","ac_lab"))
+		room_display=game.lecture_classes.signs.get(legacy_room,{}).get("board")
+	var room_teaching: bool=is_instance_valid(room_display) and room_display.active
+	whiteboard_panel.visible=not computer_lecture and not room_teaching and not (in_lecture and (not formal_physical.is_empty() or school.activity.get("ordinary_lab",false)))
+	whiteboard.visible=not in_lecture and not computer_lecture and not room_teaching
 	teaching_board.set_room_active(board_active)
 	if in_lecture and not formal_physical.is_empty():
 		teaching_board.mount_on_whiteboard(formal_physical.position,formal_physical.wall_normal,formal_physical.get("board_size",Vector2(5.4,1.62)))
@@ -459,7 +466,14 @@ func _process(delta: float) -> void:
 	teacher.position=teacher.position.lerp(school.teacher_position,1-exp(-10*delta))
 	teacher.rotation.y=lerp_angle(teacher.rotation.y,school.teacher_yaw,1-exp(-10*delta))
 	var model=teacher.get_node_or_null("InstructorModel")
-	if model!=null:preload("res://scripts/avatar_model.gd").animate(model,moving)
+	if model!=null:
+		var faculty: Node=game.get("faculty")
+		# Faculty animates the child model for lab routes, synchronized motion
+		# and expressive board poses. A stationary parent must not reset that
+		# walking animation later in the frame. Legacy root travel still uses
+		# this animator whenever no faculty operation owns the model.
+		var faculty_motion: bool=is_instance_valid(faculty) and (faculty.lab_routes.has("ac_lab") or faculty.classroom_routes.has("ac_lab") or faculty.classroom_remote.has("ac_lab") or faculty.reaction_pose.has("ac_lab"))
+		if not faculty_motion:preload("res://scripts/avatar_model.gd").animate(model,moving)
 	for id in visuals:
 		if not school.papers.has(id):continue
 		var p: Dictionary=school.papers[id]
