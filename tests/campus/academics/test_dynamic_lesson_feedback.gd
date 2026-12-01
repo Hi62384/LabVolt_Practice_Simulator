@@ -12,6 +12,7 @@ class Classes extends Node:
 	func _inside(peer: int,_room: String) -> bool:return present.get(peer,false)
 	func _stage(activity: Dictionary) -> Dictionary:return Plan.current_stage(activity,activity.teaching)
 class School extends Node:
+	var phase: String="lesson"
 	var identities: Dictionary={1:"host",2:"guest",3:"unenrolled"}
 	var activity: Dictionary={}
 	var class_students: Dictionary={"host":{},"guest":{}}
@@ -48,7 +49,7 @@ func run() -> void:
 		faculty.lesson_feedback.clear();faculty.generated.clear();faculty.replies.clear()
 		var presentation:=Plan.build(provider.lesson("ETY155",1,"lecture",420,0,147),{},147,true)
 		check(presentation.get("curriculum_provenance","")=="trusted_local","Feedback fixture has a validated released curriculum")
-		var state:={"id":"feedback-"+str(formal),"teacher":"mr_bro","kind":"lecture","ordinary_lecture":true,"phase":"lesson","ai_teaching":true,"teaching":presentation,"students":{"host":{"peer":1},"guest":{"peer":2}},"deadline":0.,"lecture_segment":0,"lecture_action_serial":5,"lecture_covered_facts":0,"lecture_taught_facts":{"earlier-fact":{}},"lecture_answer_until":Time.get_ticks_msec()+60000,"lecture_check_prompt":{"segment":0,"line":"Why does a voltmeter need two connection points?"}}
+		var state:={"id":"feedback-"+str(formal),"room":{"id":ROOM},"teacher":"mr_bro","kind":"lecture","ordinary_lecture":true,"phase":"lesson","ai_teaching":true,"teaching":presentation,"students":{"host":{"peer":1},"guest":{"peer":2}},"deadline":0.,"lecture_segment":0,"lecture_action_serial":5,"lecture_covered_facts":0,"lecture_taught_facts":{"earlier-fact":{}},"lecture_answer_until":Time.get_ticks_msec()+60000,"lecture_check_prompt":{"segment":0,"line":"Why does a voltmeter need two connection points?"}}
 		game.school.activity=state;game.school.presentation=presentation
 		game.lecture_classes.classes.clear()
 		if not formal:game.lecture_classes.classes[ROOM]=state
@@ -61,6 +62,8 @@ func run() -> void:
 		await faculty._lesson_feedback(2,ROOM,"clarify","mr_bro",id)
 		var context: Dictionary=faculty._lecture_feedback_context(state,Plan.current_stage(state,presentation),id)
 		check(context.get("understanding",{}).get("guest","")=="clarify" and context.get("prompt","")==state.lecture_check_prompt.line,"Clarification was not connected to its actual question")
+		var events: Array=preload("res://scripts/campus/academics/classroom_debug_log.gd").sessions.get(id,{}).get("events",[])
+		check(events.any(func(entry):return entry.type=="objective_feedback" and int(entry.data.get("segment",-1))==0 and int(entry.data.get("clarify",0))==1),"Objective feedback is captured against the real segment")
 		check(state.deadline==0. and state.lecture_answer_until==question_until and game.school.remaining==172.5 and state.lecture_segment==0 and state.lecture_covered_facts==0 and state.lecture_taught_facts.keys()==["earlier-fact"] and not state.has("lecture_completed_segment"),"Dynamic feedback altered time or curriculum coverage")
 		var requests:=faculty.generated.size()
 		await faculty._lesson_feedback(3,ROOM,"clarify","mr_bro",id)
