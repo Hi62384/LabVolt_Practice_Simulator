@@ -8,6 +8,8 @@ const VERSION:=1
 const MAX_MINISEGMENTS:=96
 const MAX_RESPONSE_CHARS:=64000
 const MAX_PROMPT_CHARS:=23000
+# Reserve provider-envelope headroom, including JSON string escaping.
+const MAX_PROMPT_ENCODED_CHARS:=22000
 const MAX_REVISIONS:=12
 const MAX_CLARIFICATIONS:=2
 const NON_TEACHING:=["check","prediction","directed_question","erase_board","classroom_event"]
@@ -44,6 +46,9 @@ static func available_methods(stage: Dictionary) -> Array[String]:
 		result.append(str(method))
 	return result
 
+static func _fits_prompt(text: String) -> bool:
+	return text.length()<=MAX_PROMPT_CHARS and JSON.stringify(text).length()<=MAX_PROMPT_ENCODED_CHARS
+
 static func prompt(stage: Dictionary,state: Dictionary,person: Dictionary,mood: String="neutral",feedback: Dictionary={}) -> Dictionary:
 	var requirements: Array=[]
 	for fact: Dictionary in stage.get("trusted_facts",[]):
@@ -60,14 +65,14 @@ Return JSON only: {"version":1,"segment_id":"supplied id","source_version":"supp
 	instructions+="For discussion supply a concrete task. For individual_practice, group_practice or classroom_quiz supply task plus question:{prompt,answer,distractors:[three distinct incorrect choices]}; the answer must be an exact phrase from the selected trusted material. These activities must follow explanation of their selected concepts and do not supply teaching credit themselves. At most one classroom_quiz is allowed in the whole lecture.\n"
 	text=instructions+JSON.stringify(context)
 	var removed: Array[String]=[]
-	if text.length()>MAX_PROMPT_CHARS and context.has("previous_valid_minisegments"):
+	if not _fits_prompt(text) and context.has("previous_valid_minisegments"):
 		context.erase("previous_valid_minisegments");removed.append("previous_valid_minisegments")
 		text=instructions+JSON.stringify(context)
-	if text.length()>MAX_PROMPT_CHARS:
+	if not _fits_prompt(text):
 		context.classroom.erase("previous_topics");context.teacher.erase("activity_preferences")
 		removed.append("optional_history_and_activity_weights")
 		text=instructions+JSON.stringify(context)
-	return {"ok":text.length()<=MAX_PROMPT_CHARS,"text":text,"chars":text.length(),"removed_categories":removed,"error":"Required segment material exceeds the planning budget." if text.length()>MAX_PROMPT_CHARS else ""}
+	return {"ok":_fits_prompt(text),"text":text,"chars":text.length(),"encoded_chars":JSON.stringify(text).length(),"removed_categories":removed,"error":"Required segment material exceeds the planning budget." if not _fits_prompt(text) else ""}
 
 static func validate(response: String,stage: Dictionary,state: Dictionary={}) -> Dictionary:
 	if response.length()>MAX_RESPONSE_CHARS:return _failure("Plan exceeds the response size limit.")
@@ -260,8 +265,8 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		var candidate:={"id":item.id,"method":item.method,"narration":item.narration,"trusted_material":evidence}
 		for field in ["board_text","diagram","material","task","visual_action","question"]:
 			if item.has(field):candidate[field]=item[field]
-		if instruction.length()+JSON.stringify([candidate]).length()>MAX_PROMPT_CHARS:return _failure("One minisegment exceeds the semantic review budget.")
-		if instruction.length()+JSON.stringify(batch+[candidate]).length()>MAX_PROMPT_CHARS:
+		if not _fits_prompt(instruction+JSON.stringify([candidate])):return _failure("One minisegment exceeds the semantic review budget.")
+		if not _fits_prompt(instruction+JSON.stringify(batch+[candidate])):
 			batches.append(batch);batch=[]
 		batch.append(candidate)
 	if not batch.is_empty():batches.append(batch)

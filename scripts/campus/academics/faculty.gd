@@ -1455,6 +1455,7 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
    _debug_event(room,"segment_plan_request",{"request_id":request_key,"segment_id":board.get("id",""),"attempt":attempt+1,"input_chars":prepared.chars,"removed_categories":prepared.removed_categories})
    var response: Dictionary=await client.respond_lecture_content(prepared.text,45.,10000,"segment_plan",guard)
    if not guard.call():break
+   _debug_event(room,"segment_plan_response",{"request_id":request_key,"provider_request_id":response.get("request_id",""),"attempt":attempt+1,"accepted_by_transport":response.get("ok",false),"error":response.get("error",""),"error_code":response.get("code",""),"request_chars":response.get("request_chars",0),"request_budget_chars":response.get("request_budget_chars",0),"timing":response.get("timing",{})})
    if not response.get("ok",false):reason=str(response.get("error","Provider unavailable"));break
    result=SegmentPlan.validate(str(response.get("text","")),board,state)
    if result.get("ok",false):

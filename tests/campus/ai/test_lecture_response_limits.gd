@@ -26,6 +26,8 @@ func run() -> void:
 	check(not obsolete.get("ok",false) and obsolete.get("error","")=="Unsupported lecture request purpose.","Obsolete whole-week curriculum generation remains callable")
 	var plan_limit:=Client._text_response_limit({"subsystem":"lectures","request_purpose":"segment_plan"})
 	var assessment_limit:=Client._text_response_limit({"subsystem":"lectures","request_purpose":"assessment"})
+	check(Client._transport_response_limit("/responses",false,{"subsystem":"lectures","request_purpose":"segment_plan"})==1048576,"Segment envelope does not have a dedicated bounded budget")
+	check(Client._transport_response_limit("/responses",false,{"subsystem":"lectures","request_purpose":"assessment"})==262144 and Client._transport_response_limit("/responses",false,{"request_purpose":"segment_plan"})==262144,"Unrelated requests acquired a larger transport budget")
 	check(plan_limit==Segments.MAX_RESPONSE_CHARS and assessment_limit==32000,"Structured response bounds disagree with their validators")
 	check(Client._text_response_limit({"request_purpose":"segment_plan"})==16000 and Client._text_response_limit({"subsystem":"lectures","request_purpose":"assessment_review"})==16000,"Ordinary requests or small review replies acquired a larger budget")
 	var source:=Sources.build(Provider.new().lesson("ELM253",1,"lecture",420,2,147),{"course_id":"ELM253","week":1,"difficulty":2})
@@ -38,8 +40,8 @@ func run() -> void:
 	# Legal whitespace exercises the decoder boundary without fabricating new
 	# educational claims or pretending this is a measured live-model reply.
 	var long_text:=JSON.stringify(payload,"        ")
-	if long_text.length()<=16000:long_text="{"+" ".repeat(16001-long_text.length())+long_text.substr(1)
-	check(long_text.length()>16000 and long_text.length()<plan_limit,"Complete segment fixture did not exercise the former response boundary")
+	if long_text.length()<50000:long_text="{"+" ".repeat(50000-long_text.length())+long_text.substr(1)
+	check(long_text.length()>48000 and long_text.length()<plan_limit,"Complete segment fixture did not exercise the former response boundary")
 	check(Segments.validate(long_text,stage).get("ok",false),"Long fixture is not a valid complete minisegment plan")
 	for path in ["/responses","/chat/completions"]:
 		var decoded:=client._read_response(HTTPRequest.RESULT_SUCCESS,200,JSON.stringify(envelope(long_text,path)).to_utf8_buffer(),path,client.model,plan_limit)
@@ -62,8 +64,10 @@ func run() -> void:
 		check(client.configure("gpt-5.4-mini",384,"low",true)==OK,"Could not configure fixture model")
 		var prepared:=Segments.prompt(stage,{},Characters.teacher("dr_volts"))
 		check(prepared.get("ok",false),"Segment request fixture exceeded its context budget")
-		var result: Dictionary=await client.respond_lecture_content(prepared.text,10.,10000,"segment_plan",func():return true)
+		var large_prompt: String=prepared.text.insert(prepared.text.rfind("\n{"),"\nHTTP_FIXTURE_LARGE_PLAN_WIRE")
+		var result: Dictionary=await client.respond_lecture_content(large_prompt,10.,10000,"segment_plan",func():return true)
 		http_chars=str(result.get("text","")).length()
+		check(http_chars>48000 and int(result.get("timing",{}).get("response_bytes",0))>262144,"Large structured fixture did not exercise the old decoder and wire limits")
 		check(result.get("ok",false) and Segments.validate(str(result.get("text","")),stage).get("ok",false),"Complete HTTP/SSE request rejected a valid segment plan: "+str(result.get("error","")))
 	print("LECTURE_RESPONSE_LIMITS ","PASS" if failures.is_empty() else "FAIL"," checks=",checks," segment_plan_chars=",long_text.length()," http_segment_plan_chars=",http_chars," live_ai=false")
 	client.queue_free();await process_frame;quit(0 if failures.is_empty() else 1)

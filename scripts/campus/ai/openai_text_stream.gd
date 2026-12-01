@@ -177,12 +177,16 @@ func cancel() -> void:
 	if not done:_fail("The request was canceled or its conversation ended.", "canceled", false)
 
 func _complete(body: PackedByteArray) -> void:
+	timing.response_bytes=_received
+	timing.response_limit_bytes=_limit
 	timing.total_ms = Time.get_ticks_msec() - _started
 	result = {"ok":true,"code":_status,"body":body,"retry_after_ms":_retry_after_ms,"timing":timing.duplicate(),"streamed":_sse}
 	done = true
 	http.close()
 
 func _fail(message: String, code: String, retryable: bool) -> void:
+	timing.response_bytes=_received
+	timing.response_limit_bytes=_limit
 	timing.total_ms = Time.get_ticks_msec() - _started
 	result = {"ok":false,"error":message,"code":code,"retryable":retryable,"request_sent":_sent,"canceled":code == "canceled","timing":timing.duplicate(),"retry_after_ms":1000 if retryable else 0}
 	done = true

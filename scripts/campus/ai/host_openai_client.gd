@@ -11,6 +11,8 @@ const MAX_CHARACTER_INSTRUCTION_CHARS := 20000
 const MAX_CHARACTER_REQUEST_CHARS := MAX_CHARACTER_INPUT_CHARS + MAX_CHARACTER_INSTRUCTION_CHARS
 const CharacterContext=preload("res://scripts/campus/ai/classroom_ai_context.gd")
 const MAX_RESPONSE_BYTES := 262144
+# A complete structured segment is consumed once, not as thousands of SSE envelopes.
+const MAX_SEGMENT_PLAN_RESPONSE_BYTES := 1024 * 1024
 const MAX_TEXT_RESPONSE_CHARS := 16000
 const LECTURE_RESPONSE_CHARS := {"assessment":32000,"segment_plan":64000,"segment_review":16000}
 const MAX_IMAGE_RESPONSE_BYTES := 8 * 1024 * 1024
@@ -280,6 +282,16 @@ static func _text_response_limit(draft: Dictionary) -> int:
 	# Keep character dialogue and small review decisions at their existing cap.
 	if draft.get("subsystem","")=="lectures":return int(LECTURE_RESPONSE_CHARS.get(str(draft.get("request_purpose","")),MAX_TEXT_RESPONSE_CHARS))
 	return MAX_TEXT_RESPONSE_CHARS
+
+static func _is_segment_plan(draft: Dictionary) -> bool:
+	return draft.get("subsystem","")=="lectures" and draft.get("request_purpose","")=="segment_plan"
+
+static func _transport_response_limit(path: String,speech: bool,draft: Dictionary) -> int:
+	if speech:return 8388608
+	if path=="/models":return 2097152
+	if path=="/images/generations":return MAX_IMAGE_RESPONSE_BYTES
+	if path in ["/responses","/chat/completions"] and _is_segment_plan(draft):return MAX_SEGMENT_PLAN_RESPONSE_BYTES
+	return MAX_RESPONSE_BYTES
 
 func plan_visual(prompt: String) -> Dictionary:
 	if prompt.strip_edges().is_empty() or prompt.length()>MAX_INPUT_CHARS:
@@ -596,8 +608,8 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 		payload.messages=[{"role":"user","content":content}]
 		if not trusted_instructions.is_empty():payload.messages.push_front({"role":"system","content":trusted_instructions})
 		payload.max_completion_tokens=output
-		payload.stream=true
-		payload.stream_options={"include_usage":true}
+		payload.stream=not _is_segment_plan(draft)
+		if payload.stream:payload.stream_options={"include_usage":true}
 	else:
 		payload.input=input if input is String else [{"role":"user","content":input}]
 		if not trusted_instructions.is_empty():
@@ -612,7 +624,8 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 				payload.prompt_cache_options={"mode":"explicit","ttl":"30m"}
 		payload.max_output_tokens=output
 		payload.store=false
-		payload.stream=true
+		# Nothing may execute before the complete segment has passed validation.
+		payload.stream=not _is_segment_plan(draft)
 		if not effort.is_empty():payload.reasoning={"effort":effort}
 		if mode=="pro":payload.get_or_add("reasoning",{}).mode="pro"
 	var schema_enabled: bool=path=="/responses" and mode=="standard" and bool(draft.get("_dialogue_schema",false)) and Models.supports_dialogue_schema(choice) and not _dialogue_schema_unsupported.has(choice)
@@ -865,6 +878,8 @@ func _http_exchange(url: String,headers: PackedStringArray,method: HTTPClient.Me
 		await get_tree().process_frame
 	_http_requests.erase(id);request.queue_free()
 	if _cancelled_requests.has(id) or epoch!=_connection_epoch or _guard_cancelled(guard):return {"ok":false,"error":"The request was canceled or the host connection changed.","canceled":true,"retryable":false}
+	if not completed.is_empty() and int(completed[0][0])==HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED:
+		return {"ok":false,"error":"The AI response exceeded its bounded transport size.","code":"response_size","retryable":false,"timing":{"response_limit_bytes":limit,"response_bytes":-1}}
 	if completed.is_empty() or int(completed[0][0])!=HTTPRequest.RESULT_SUCCESS:
 		return {"ok":false,"error":"OpenAI could not be reached or timed out.","retryable":true,"retry_after_ms":1000}
 	var retry_after:=1000
@@ -894,7 +909,7 @@ func _call(method: HTTPClient.Method,path: String,payload: Dictionary,needs_enab
 	_begin_request_diagnostics(draft,id,request_model,purpose if not purpose.is_empty() else lane,queued_at)
 	var headers:=PackedStringArray(["Authorization: Bearer "+str(access.key),"Content-Type: application/json"])
 	var base:=_test_base if not _test_base.is_empty() else API_BASE
-	var limit:=8388608 if speech else 2097152 if path=="/models" else MAX_IMAGE_RESPONSE_BYTES if path=="/images/generations" else MAX_RESPONSE_BYTES
+	var limit:=_transport_response_limit(path,speech,draft)
 	var raw: Dictionary
 	if bool(payload.get("stream",false)) and not speech and path in ["/responses","/chat/completions"]:
 		raw=await _stream_text_exchange(base+path,headers,payload,timeout,limit,id,draft)
@@ -907,6 +922,12 @@ func _call(method: HTTPClient.Method,path: String,payload: Dictionary,needs_enab
 	response.request_id=id
 	response.timing=raw.get("timing",{}).duplicate()
 	response.timing.queue_ms=draft.queue_ms
+	response.timing.response_limit_bytes=limit
+	response.timing.text_limit_chars=_text_response_limit(draft)
+	response.timing.response_text_chars=int(response.get("response_text_chars",str(response.get("text",response.get("partial_text",""))).length()))
+	response.timing.output_token_limit=int(payload.get("max_output_tokens",payload.get("max_completion_tokens",0)))
+	if not response.timing.has("response_bytes"):
+		response.timing.response_bytes=raw.body.size() if raw.get("ok",false) else -1
 	if speech and path=="/chat/completions" and response.get("ok",false):
 		if not VoiceSession.transcript_matches(str(draft.get("expected_spoken_text","")),str(response.get("transcript",""))):
 			response.erase("stream");response.ok=false;response.error="Generated speech did not match the validated dialogue. No mismatched audio was played.";response.code="speech_transcript_mismatch";response.retryable=true
@@ -1059,7 +1080,7 @@ func _decode_body(path: String, parsed: Dictionary,text_limit: int=MAX_TEXT_RESP
 
 func _text_result(value: String,text_limit: int=MAX_TEXT_RESPONSE_CHARS) -> Dictionary:
 	var answer:=value.strip_edges()
-	if answer.length()>clampi(text_limit,MAX_TEXT_RESPONSE_CHARS,48000):return {"ok":false,"error":"The response exceeds the bounded text budget. No partial response was accepted."}
+	if answer.length()>clampi(text_limit,MAX_TEXT_RESPONSE_CHARS,int(LECTURE_RESPONSE_CHARS.segment_plan)):return {"ok":false,"error":"The response exceeds the bounded text budget. No partial response was accepted.","code":"response_text_size","response_text_chars":answer.length()}
 	return {"ok":true,"text":answer} if not answer.is_empty() else {"ok":false,"error":"OpenAI returned no text."}
 
 func _mode_allowed(choice: String, mode: String) -> bool:
