@@ -296,11 +296,18 @@ func _clear_speech() -> void:
  verified_incidents.clear()
  classroom_routes.clear();classroom_route_seen.clear();classroom_group_visits.clear();classroom_remote.clear();classroom_motion_seq.clear();classroom_remote_seq.clear();classroom_last_positions.clear()
 func _save_memory() -> void:
+ _persist_memory(false)
+func _persist_memory(periodic: bool) -> void:
  if not multiplayer.is_server():return
  if brain.memory_blocked and not brain.memory_dirty:
   if brain.retry_memory_load():memory_error=OK
- var error: Error=brain.save_memory()
- if DossierStore.dirty:DossierStore.save()
+ var started:=Time.get_ticks_usec()
+ var error: Error=brain.queue_memory_save() if periodic else brain.save_memory()
+ _record_classroom_cost("faculty_relationship_save_dispatch" if periodic else "faculty_relationship_save_flush",started)
+ if DossierStore.dirty:
+  started=Time.get_ticks_usec()
+  DossierStore.save()
+  _record_classroom_cost("faculty_dossier_save",started)
  if error!=memory_error:
   if error!=OK:push_warning("Teacher relationship save failed (%d); observations remain in memory for retry."%error)
   memory_error=error
@@ -624,7 +631,7 @@ func _process(delta: float) -> void:
     character_generation.tick(preferred,true,not preferred.is_empty() and occupied_class)
   if not lab_handoffs.is_empty():_finish_lab_handoffs(Time.get_ticks_msec())
   memory_clock+=delta
-  if memory_clock>=10.0:memory_clock=0;_save_memory()
+  if memory_clock>=10.0:memory_clock=0;_persist_memory(true)
   for room in ["ac_lab","dc_lab"]:
    if game.lecture_classes.classes.has(room) or (game.school.formal_active() and str(game.school.activity.get("room",{}).get("id",""))==room):continue
    remaining[room]=float(remaining[room])-delta
@@ -4702,7 +4709,7 @@ func voice_candidates(peer: int) -> Array:
  var teacher:=str(activity.get("teacher",""))
  var teacher_model:=_model_for_room(room,teacher) if Roster.has(teacher) else null
  if is_instance_valid(teacher_model):
-  result.append({"id":teacher,"name":str(Roster.entry(teacher).name),"room":room,"class_id":str(activity.get("id","")),"student":"","position":_voice_head(teacher_model),"visible":_voice_visible(peer,teacher_model),"invited":_voice_invitation_valid(peer,{"room":room,"class_id":str(activity.get("id",""))})})
+  result.append({"id":teacher,"name":str(Roster.entry(teacher).name),"room":room,"class_id":str(activity.get("id","")),"student":"","classroom_teacher":activity.get("phase","")=="lesson","position":_voice_head(teacher_model),"visible":_voice_visible(peer,teacher_model),"invited":_voice_invitation_valid(peer,{"room":room,"class_id":str(activity.get("id",""))})})
  if is_instance_valid(lunch) and lunch.visible and game.campus.registry.locate(lunch.global_position)==room:
   result.append({"id":"ms_lunch","name":"Ms Lunch","room":room,"class_id":"","student":"","position":_voice_head(lunch),"visible":_voice_visible(peer,lunch)})
  var students: Node=game.lecture_classes.classroom_students

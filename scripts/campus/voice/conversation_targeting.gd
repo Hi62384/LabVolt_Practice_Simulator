@@ -22,7 +22,8 @@ static func select(candidates: Array, eye: Vector3, forward: Vector3, current: S
   var distance:=eye.distance_to(position)
   var continuing:=id==current
   var invited:=bool(candidate.get("invited",false))
-  if distance>(FOLLOWUP_RANGE if continuing else (16.0 if invited else RANGE)):continue
+  var teaching:=bool(candidate.get("classroom_teacher",false))
+  if distance>(FOLLOWUP_RANGE if continuing or teaching else (16.0 if invited else RANGE)) and not (invited and distance<=16.):continue
   var gaze:=forward.normalized().dot((position-eye).normalized())
   if gaze<(.1 if continuing else (.0 if invited else .62)):continue
   if human_dot>.94 and human_dot>gaze+.06 and not invited:continue
@@ -36,12 +37,15 @@ static func select(candidates: Array, eye: Vector3, forward: Vector3, current: S
      addressing_human=true;break
    if addressing_human:continue
   var score:=gaze*3.0-distance*.16+(1.1 if continuing else 0.0)+(.9 if invited else 0.0)
+  # Only favor a current instructor when the player's view actually addresses
+  # them. Never override an explicit follow-up or a blocking nearby human.
+  if teaching and gaze>=.90:score+=.45
   if score>best_score:
    second_score=best_score;best_score=score;best=candidate.duplicate()
   else:second_score=maxf(second_score,score)
  if best.is_empty():return {}
  if best_score-second_score<.15 and str(best.get("id",""))!=current and not best.get("invited",false):return {}
- best.reason="continuing conversation" if str(best.id)==current else ("teacher invitation" if best.get("invited",false) else "nearby, visible and facing")
+ best.reason="continuing conversation" if str(best.id)==current else ("teacher invitation" if best.get("invited",false) else ("facing active classroom teacher" if best.get("classroom_teacher",false) else "nearby, visible and facing"))
  best.score=best_score
  return best
 
@@ -61,7 +65,7 @@ static func rejection_reason(candidates: Array, eye: Vector3, forward: Vector3, 
   visible=true
   var continued:=str(candidate.get("id",""))==current
   var invited:=bool(candidate.get("invited",false))
-  if eye.distance_to(point)>(FOLLOWUP_RANGE if continued else (16.0 if invited else RANGE)):continue
+  if eye.distance_to(point)>(16.0 if invited else (FOLLOWUP_RANGE if continued or candidate.get("classroom_teacher",false) else RANGE)):continue
   in_range=true
   var gaze:=forward.normalized().dot((point-eye).normalized())
   if gaze>=(.1 if continued else (0.0 if invited else .62)):return "The intended listener is ambiguous, or you are facing another player."
