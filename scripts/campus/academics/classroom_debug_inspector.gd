@@ -10,6 +10,7 @@ var tab_view: TabContainer
 var views: Dictionary={}
 var board_preview: TextureRect
 var frame_graph: Control
+var sample_player: AudioStreamPlayer
 var status_label: Label
 var close_button: Button
 var selected_id:=""
@@ -73,6 +74,24 @@ func build() -> void:
 		status_label.text="Detailed recording "+("enabled" if enabled else "disabled"))
 	var clear:=Button.new();clear.text="Clear events";actions.add_child(clear)
 	clear.pressed.connect(func():Log.clear_history(selected_id);refresh();status_label.text="Event history cleared.")
+	var sample:=Button.new();sample.text="Toggle local mic sample";actions.add_child(sample)
+	sample.pressed.connect(func():
+		if not Log.sessions.has(selected_id):return
+		var enabled:=Log.audio_session!=selected_id
+		Log.set_audio_capture(selected_id,enabled)
+		if not enabled:sample_player.stop()
+		status_label.text="Local microphone sample armed; only the next submitted host recording is kept in memory. Reports omit audio." if enabled else "Local recording discarded.")
+	var playback:=Button.new();playback.text="Play local sample";actions.add_child(playback)
+	playback.pressed.connect(func():
+		var stream:=Log.local_audio_stream(selected_id)
+		if stream==null:status_label.text="No opted-in local recording.";return
+		sample_player.stream=stream;sample_player.play()
+		status_label.text="Playing the captured local microphone sample.")
+	var wav_export:=Button.new();wav_export.text="Export private WAV";actions.add_child(wav_export)
+	wav_export.pressed.connect(func():
+		var result:=Log.export_local_audio(selected_id)
+		status_label.text="Saved private audio to "+str(result.path) if result.ok else str(result.error))
+	sample_player=AudioStreamPlayer.new();add_child(sample_player)
 	var scope_picker:=OptionButton.new();actions.add_child(scope_picker)
 	for scope in ["performance","stt","curriculum","marked"]:scope_picker.add_item(scope.capitalize());scope_picker.set_item_metadata(scope_picker.item_count-1,scope)
 	var focused:=Button.new();focused.text="Export focused";actions.add_child(focused)
@@ -91,7 +110,7 @@ func build() -> void:
 		var content:=TextEdit.new();content.editable=false;content.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;content.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.add_child(content);views[name]=content
 	tab_view.tab_changed.connect(func(_tab: int):refresh(false))
 	status_label=Label.new();status_label.text="Host-only diagnostics; oldest events may be dropped at retention limit.";status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;shell.add_child(status_label)
-	close_requested.connect(hide)
+	close_requested.connect(func():sample_player.stop();hide())
 	window_input.connect(func(event: InputEvent):handle_dismiss_event(event))
 	hide()
 

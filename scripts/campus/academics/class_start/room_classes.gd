@@ -557,12 +557,17 @@ func _sync_formal_students(now: float,delta: float) -> void:
 func _publish_formal_students() -> void:
 	if not multiplayer.is_server():return
 	var room:=str(formal_class.get("room",{}).get("id",""))
+	var student_view: Array=[]
+	var prepared:=false
 	for peer in game.session.roster:
 		if int(peer)!=multiplayer.get_unique_id() and (not game.session.online or not game.session.peer_connected_now(int(peer))):continue
 		var view: Dictionary={}
 		if not room.is_empty() and _inside(int(peer),room):
 			var identity:=str(school.identities.get(peer,""))
-			view={"room":room,"id":str(formal_class.id),"phase":str(formal_class.phase),"signed":formal_class.students.has(identity),"classmates":classroom_students.snapshot(formal_class,_now())}
+			if not prepared:
+				student_view=classroom_students.snapshot(formal_class,_now())
+				prepared=true
+			view={"room":room,"id":str(formal_class.id),"phase":str(formal_class.phase),"signed":formal_class.students.has(identity),"classmates":student_view}
 			view.raised_peers=_raised_lecture_peers(formal_class,room)
 		if int(peer)==multiplayer.get_unique_id():_receive_formal_students(view)
 		elif game.session.online:_receive_formal_students.rpc_id(int(peer),view)
@@ -1004,6 +1009,11 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	var pending: Dictionary=state.get("lecture_delivery_pending",{})
 	var session:=DebugLog.ensure(id)
 	var overview:={"course":state.get("course",state.get("course_id","")),"week":state.get("week",0),"room":room,"teacher":teacher,"phase":phase,"elapsed_seconds":Time.get_unix_time_from_system()-float(session.started_at),"segment":segment,"objective":stage.get("learning_objective",stage.get("title","")),"selected_activity":pending.get("action",{}).get("type",""),"coverage":{"delivered":taught.size(),"required":source.get("facts",[]).size()},"paused":lecture_paused(room) or faculty.lesson_question_active(room),"generation_status":state.get("ai_status",""),"curriculum_provenance":presentation.get("curriculum_provenance","not generated"),"board_revision":note.get("id",""),"preparation_failed":state.get("preparation_failed",false)}
+	overview.merge(DebugLog.build_info(),true)
+	overview.session_id=id
+	overview.player_count=game.session.roster.size()
+	overview.npc_student_count=classmates.size()
+	overview.pause_reason="unattended" if lecture_paused(room) else ("question" if faculty.lesson_question_active(room) else ("tree_paused" if get_tree().paused else "none"))
 	var previous: Dictionary=session.snapshot.get("Overview",{})
 	# Keep transition history and live progress even with the inspector closed.
 	# Full reports are taken on lifecycle changes, explicit capture, or for the selected open session.
@@ -1021,12 +1031,18 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 		if not project.is_empty():assessments.append({"peer":student.get("peer",0),"project":project})
 	var runtime: Dictionary={}
 	for key in state:
-		if str(key).begins_with("lecture_") or str(key).begins_with("question_board_") or key in ["phase","deadline","ai_waiting","ai_status","curriculum_error","preparation_failed","assessment_plan_state","_board_pause_reasons","_lecture_generation"]:
+		if str(key).begins_with("lecture_") or str(key).begins_with("question_board_") or key in ["phase","deadline","ai_waiting","ai_status","curriculum_error","preparation_failed","assessment_plan_state","_board_pause_reasons","_lecture_generation","_lecture_rng_seed","_lecture_rng_state"]:
 			runtime[key]=state[key]
 	var person: Dictionary=preload("res://scripts/campus/academics/class_character_profile.gd").teacher(teacher) if not teacher.is_empty() else {}
 	var teacher_runtime: Dictionary={"character":person,"profile":DebugProfiles.for_character(person) if not person.is_empty() else {},"route":faculty.classroom_routes.get(room,{})}
 	if not person.is_empty():teacher_runtime.mind=faculty.character_mind.context(person,Time.get_ticks_msec())
 	var sections:={"Overview":overview,"Curriculum":{"source":source,"recipe":presentation.get("curriculum_recipe",{}),"stages":stages,"provenance":presentation.get("curriculum_provenance",""),"taught_facts":taught,"uncovered":uncovered},"Segments":{"current":stage,"planned":stages,"pending_delivery":pending,"selection":state.get("lecture_debug_selection",{}),"retry":state.get("lecture_retry_action",{}),"note":"Activities are chosen at runtime; only recorded selections have been scheduled."},"Teacher":teacher_runtime,"Students":{"classmates":classmates,"players":participants},"Whiteboard":{"note":note,"settled_objects":LessonBoardState.settled_objects(note),"seconds_remaining":LessonBoardState.remaining(note,Time.get_unix_time_from_system()),"queued_commands":state.get("question_board_queue",[]),"last_error":state.get("question_board_error","")},"Animation":{"description":Visuals.description(state),"checkpoint":Visuals.view(state,false,true) if state.has("visual_playback") else {}},"AI":{"metrics":state.get("lecture_metrics",{}),"model":game.host_openai.model,"status":state.get("ai_status","")},"Validation":{"source_errors":source.get("errors",[]),"curriculum_error":state.get("curriculum_error",presentation.get("curriculum_error","")),"preparation_failed":state.get("preparation_failed",false),"uncovered":uncovered},"Runtime":runtime,"Assessment":{"plan_state":state.get("assessment_plan_state",{}),"required_objectives":source.get("objectives",[]),"covered_facts":taught,"uncovered_facts":uncovered,"classmate_project":state.get("classmate_assessment",{}),"player_assessments":assessments}}
+	var preferences: Dictionary=game.client_preferences.values
+	var config: Dictionary={}
+	for name in ["teacher_speech","teacher_subtitles","teacher_mic_sensitivity","microphone_mode","microphone_noise_gate","microphone_muted"]:
+		if preferences.has(name):config[name]=preferences[name]
+	sections["Runtime"].local_configuration=config
+	sections["Teacher"].gesture={"active":faculty.reaction_pose.has(room),"requested":faculty.reaction_pose.get(room,{}).get("gesture",""),"mood":faculty.reaction_pose.get(room,{}).get("mood",""),"until_ms":faculty.reaction_pose.get(room,{}).get("until",0)}
 	sections["Performance"]=performance_capture.snapshot(id) if is_instance_valid(performance_capture) else {}
 	var microphone:=get_tree().root.get_node_or_null("MicrophoneCapture")
 	sections["Microphone / STT"]={"local_capture":microphone.diagnostic if is_instance_valid(microphone) else {"active":false},"local_input_device":AudioServer.input_device,"input_mix_rate_hz":AudioServer.get_mix_rate(),"output_pcm":"16 kHz signed PCM16 mono","recognition_model":game.host_openai.stt_model,"local_voice_router":faculty.natural_voice.diagnostic if is_instance_valid(faculty.natural_voice) else {},"scope":"Host-local microphone and NPC router; no raw audio exported."}
@@ -1052,6 +1068,7 @@ static func lesson_duration(activity: Dictionary) -> float:
 func _publish() -> void:
 	var next_sent: Dictionary={}
 	var stages: Dictionary={}
+	var classmate_views: Dictionary={}
 	for room in classes:
 		var activity: Dictionary=classes[room]
 		if activity.phase!="lesson" or not activity.has("visual_slides"):continue
@@ -1076,7 +1093,11 @@ func _publish() -> void:
 			public[room].coverage_driven=LessonPlan.coverage_driven(activity,activity.get("teaching",{}))
 			if activity.phase=="lesson" and is_instance_valid(classroom_events) and classroom_events.teaching_break_remaining(str(activity.id),_now())>0.:
 				public[room].ai_status="Short lecture break"
-			if in_room:public[room].classmates=classroom_students.snapshot(activity,_now())
+			if in_room:
+				# Shared public student projection is identical for every viewer
+				# in this room; do not recompute it once per connected peer.
+				if not classmate_views.has(room):classmate_views[room]=classroom_students.snapshot(activity,_now())
+				public[room].classmates=classmate_views[room]
 			if in_room and activity.phase=="lesson":
 				if activity.has("visual_playback"):
 					var revision: int=activity.visual_playback.revision

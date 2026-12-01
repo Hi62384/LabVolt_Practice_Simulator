@@ -2849,6 +2849,7 @@ func _transcribe_question(peer: int,room: String,id: String,class_id: String,wav
  timing=timing.duplicate(true)
  timing.transcription_started_ms=Time.get_ticks_msec()
  var guard:=func():return _question_owned(peer,epoch,owner) and str(_ai_activity(room).get("id",""))==class_id and str(_ai_activity(room).get("teacher",""))==id and _voice_context_valid(peer,voice_context)
+ if peer==multiplayer.get_unique_id() and bool(guard.call()):ClassDebugLog.remember_local_audio(class_id,wav)
  var result: Dictionary=await _transcribe_context(peer,wav,voice_context,guard)
  timing.transcription_finished_ms=Time.get_ticks_msec()
  timing.transcription_ms=int(timing.transcription_finished_ms)-int(timing.transcription_started_ms)
@@ -2856,7 +2857,7 @@ func _transcribe_question(peer: int,room: String,id: String,class_id: String,wav
   if _release_question(peer,epoch,owner):resume_voice_channel(room,room)
   return
  var adapter_text:=str(result.get("text",""))
- _debug_event(room,"stt_transcription",{"local_speaker":peer==multiplayer.get_unique_id(),"model":game.host_openai.stt_model,"audio_bytes":wav.size(),"latency_ms":timing.transcription_ms,"ok":bool(result.get("ok",false)),"raw_provider_text":str(result.get("raw_text","[not provided by adapter]")) if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","adapter_text":adapter_text if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","error":str(result.get("error","")).left(1000),"note":"HTTP transcription includes provider text before trimming; streaming may supply only final adapter text. No audio retained."})
+ _debug_event(room,"stt_transcription",{"local_speaker":peer==multiplayer.get_unique_id(),"model":game.host_openai.stt_model,"audio_bytes":wav.size(),"pcm_samples":maxi(0,(wav.size()-44)>>1),"recorded_seconds":float(maxi(0,wav.size()-44))/32000.0,"latency_ms":timing.transcription_ms,"ok":bool(result.get("ok",false)),"raw_provider_text":str(result.get("raw_text","[not provided by adapter]")) if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","adapter_text":adapter_text if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","error":str(result.get("error","")).left(1000),"note":"HTTP transcription includes provider text before trimming; streaming may supply only final adapter text. No audio retained."})
  if not result.get("ok",false):
   var released:=_release_question(peer,epoch,owner)
   _report_voice_stage(peer,voice_context,"transcription_failed",str(result.get("error","Speech was not recognized.")))

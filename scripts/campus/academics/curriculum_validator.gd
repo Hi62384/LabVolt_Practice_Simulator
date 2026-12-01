@@ -81,7 +81,40 @@ static func normalize(response: String, source: Dictionary) -> Dictionary:
 			"prerequisites":[],"educational_depth":depth,"completion_requirements":references.duplicate(),
 			"capabilities":TeachingActions.capabilities(CAPABILITIES),"mandatory":true})
 	var recipe:={"version":VERSION,"source_version":source.get("source_version",""),"segments":segments}
-	return validate(JSON.stringify(recipe),source)
+	var accepted:=validate(JSON.stringify(recipe),source)
+	if not accepted.get("ok",false):return accepted
+	# Repair fragmented provider plans without an additional API request.
+	# Keep the already-validated fact order, never combine unrelated focuses,
+	# and revalidate the complete result before using it.
+	var grouped:=_merge_adjacent_topics(recipe,facts)
+	if grouped.segments.size()==segments.size():return accepted
+	var verified:=validate(JSON.stringify(grouped),source)
+	return verified if verified.get("ok",false) else accepted
+
+static func _merge_adjacent_topics(recipe: Dictionary,facts: Dictionary) -> Dictionary:
+	var output:=recipe.duplicate(true)
+	var merged: Array=[]
+	var conceptual_kinds:=["concept","formula","misconception","application"]
+	for topic: Dictionary in output.segments:
+		if merged.is_empty():
+			merged.append(topic);continue
+		var previous: Dictionary=merged.back()
+		var combined: Array=previous.fact_ids+topic.fact_ids
+		var focus:=str(facts[combined[0]].get("focus",facts[combined[0]].get("topic","")))
+		var connected: bool=not focus.is_empty() and combined.size()<=MAX_FACTS_PER_SEGMENT and combined.all(func(id):
+			var fact: Dictionary=facts[id]
+			return str(fact.get("focus",fact.get("topic","")))==focus and fact.get("kind","") in conceptual_kinds)
+		if not connected:
+			merged.append(topic);continue
+		previous.fact_ids=combined
+		previous.completion_requirements=combined.duplicate()
+		for field in ["objectives","educational_depth"]:
+			for value in topic[field]:
+				if value not in previous[field]:previous[field].append(value)
+		# External prerequisites are reconstructed by validate().
+		previous.prerequisites=[]
+	output.segments=merged
+	return output
 
 static func validate(response: String, source: Dictionary) -> Dictionary:
 	if not source.get("errors",[]).is_empty():return _failure("Trusted source is incomplete: "+" ".join(source.errors))

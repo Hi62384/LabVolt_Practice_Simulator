@@ -8,6 +8,62 @@ static var sessions: Dictionary={}
 static var order: Array[String]=[]
 static var secret_pattern: RegEx
 static var identity_pattern: RegEx
+# Raw audio is deliberately outside sessions/snapshots and never included in
+# text/JSON exports. One explicitly armed, host-local sample at a time.
+static var audio_session:=""
+static var audio_sample:=PackedByteArray()
+static var build_metadata: Dictionary={}
+
+static func build_info() -> Dictionary:
+	if not build_metadata.is_empty():return build_metadata
+	var revision:=str(ProjectSettings.get_setting("application/config/git_commit",""))
+	if revision.is_empty():revision=OS.get_environment("LABVOLT_GIT_COMMIT")
+	if revision.is_empty() and OS.has_feature("editor"):
+		var head_path:="res://.git/HEAD"
+		if FileAccess.file_exists(head_path):
+			var head:=FileAccess.get_file_as_string(head_path).strip_edges()
+			if head.begins_with("ref: "):
+				var ref:=head.trim_prefix("ref: ")
+				if ref.begins_with("refs/") and not ".." in ref and not "\\" in ref:
+					var path:="res://.git/"+ref
+					if FileAccess.file_exists(path):revision=FileAccess.get_file_as_string(path).strip_edges()
+			else:revision=head
+	var valid_sha:=RegEx.create_from_string("^[a-fA-F0-9]{40,64}$")
+	build_metadata={"game_version":str(ProjectSettings.get_setting("application/config/version","not configured")),"git_commit":revision if valid_sha.search(revision)!=null else "unavailable","engine_version":Engine.get_version_info().get("string","unknown")}
+	return build_metadata
+
+static func set_audio_capture(id: String,enabled: bool) -> void:
+	if enabled and sessions.has(id):
+		audio_session=id
+		audio_sample=PackedByteArray()
+	elif audio_session==id:
+		audio_session=""
+		audio_sample=PackedByteArray()
+
+static func remember_local_audio(id: String,wav: PackedByteArray) -> void:
+	if id!=audio_session or id.is_empty() or not sessions.has(id):return
+	if wav.size()<4844 or wav.size()>5760044 or wav.slice(0,4).get_string_from_ascii()!="RIFF" or wav.slice(8,12).get_string_from_ascii()!="WAVE":return
+	audio_sample=wav.duplicate()
+
+static func local_audio_stream(id: String) -> AudioStreamWAV:
+	if id!=audio_session or audio_sample.is_empty():return null
+	var stream:=AudioStreamWAV.new()
+	stream.format=AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate=16000
+	stream.stereo=false
+	stream.data=audio_sample.slice(44)
+	return stream
+
+static func export_local_audio(id: String) -> Dictionary:
+	if id!=audio_session or audio_sample.is_empty():return {"ok":false,"error":"No opted-in local recording."}
+	var folder:="user://classroom_debug"
+	var error:=DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
+	if error!=OK:return {"ok":false,"error":error_string(error)}
+	var path:=folder+"/"+id.sha256_text().left(16)+"_"+str(Time.get_ticks_usec())+"_private_mic.wav"
+	var file:=FileAccess.open(path,FileAccess.WRITE)
+	if file==null:return {"ok":false,"error":error_string(FileAccess.get_open_error())}
+	file.store_buffer(audio_sample);file.close()
+	return {"ok":true,"path":ProjectSettings.globalize_path(path)}
 
 static func _secret_field(name: String) -> bool:
 	var key:=name.to_lower().replace("-","_")
@@ -50,7 +106,10 @@ static func safe(value: Variant,depth: int=0) -> Variant:
 static func ensure(id: String) -> Dictionary:
 	if id.is_empty():return {}
 	if not sessions.has(id):
-		while order.size()>=MAX_SESSIONS:sessions.erase(order.pop_front())
+		while order.size()>=MAX_SESSIONS:
+			var old_id: String=order.pop_front()
+			if audio_session==old_id:set_audio_capture(old_id,false)
+			sessions.erase(old_id)
 		order.append(id)
 		sessions[id]={"id":id,"started_at":Time.get_unix_time_from_system(),"active":true,"snapshot":{},"events":[],"event_bytes":0,"dropped_events":0,"next_sequence":0}
 	return sessions[id]
@@ -107,6 +166,7 @@ static func clear_history(id: String) -> void:
 	session.event_bytes=0
 	session.dropped_events=0
 	session.erase("last_mark_us")
+	if audio_session==id:set_audio_capture(id,false)
 
 static func set_detailed(id: String,enabled: bool) -> void:
 	if not sessions.has(id):return
