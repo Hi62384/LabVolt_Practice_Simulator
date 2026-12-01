@@ -66,7 +66,7 @@ func run() -> void:
 			presentation.curriculum_source=source;presentation.dynamic_curriculum=true
 			check(Plan.apply_curriculum(presentation,JSON.stringify(recipe)),"Valid provider fixture could not be integrated")
 			check(Plan.coverage_driven({"kind":"lecture","ai_teaching":false},presentation),"Offline lecture still uses timed advancement")
-			if number==1:test_coverage(presentation)
+			test_coverage(presentation)
 			if code=="ELM253" and number==1:test_measurement_objectives(source,presentation)
 	if not first_source.is_empty():test_dependencies(first_source);test_cache(first_source);test_topic_coherence(first_source)
 	check(source_variants==0,"Fallback curriculum ordering must be independent of class seed")
