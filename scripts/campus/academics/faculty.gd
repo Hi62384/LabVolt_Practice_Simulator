@@ -3167,13 +3167,14 @@ func _transcribe_context(peer: int,wav: PackedByteArray,context: Dictionary,guar
   if str(activity.get("id",""))==class_id and activity.get("phase","")=="lesson":
    var course:=str(activity.get("course",""))
    var terms:=""
-   if course in ["ETY155","ELM253","DGS266"]:terms="voltage, current, resistance, ohms, amperes, impedance, reactance, multimeter, oscilloscope, series, parallel"
-   elif course.begins_with("MTH"):terms="equation, variable, coefficient, exponent, derivative, integral, logarithm, radians"
+   if course in ["ETY155","ELM253","DGS266"]:terms="voltage, current, resistance, ohms, amperes, RMS, impedance, reactance, capacitance, inductance, phasor, multimeter, oscilloscope, series, parallel, node, hertz"
+   elif course.begins_with("MTH"):terms="equation, variable, coefficient, exponent, derivative, integral, logarithm, radians, sine, cosine, tangent, imaginary, determinant, polynomial, denominator"
    if not terms.is_empty():
     var lecture_state:=_lecture_host_state(room)
     var presentation: Dictionary=lecture_state.get("teaching",game.school.presentation)
     var stages: Array=presentation.get("stages",[])
     var current_index:=int(lecture_state.get("lecture_segment",0))
+    metadata.transcription_keywords=Array(terms.split(", ",false))
     if current_index>=0 and current_index<stages.size():
      var current_stage: Dictionary=stages[current_index]
      terms+="; "+str(current_stage.get("title","")).left(100)

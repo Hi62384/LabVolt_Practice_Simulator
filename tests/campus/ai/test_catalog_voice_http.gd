@@ -19,7 +19,7 @@ func _run() -> void:
 	var wav:=TeacherAI.wav_16k(pcm)
 	for model in ["gpt-live-transcribe","gpt-realtime-whisper"]:
 		var request_id: String="diagnostic_"+model
-		var transcript: Dictionary=await client.transcribe_wav(wav,{"request_id":request_id,"stt_enabled":true,"modalities":{"stt":model},"_valid":func():return true,"_transcription_progress":func(_partial: String):pass})
+		var transcript: Dictionary=await client.transcribe_wav(wav,{"request_id":request_id,"stt_enabled":true,"modalities":{"stt":model},"_valid":func():return true,"transcription_prompt":"Electrical classroom conversation.","transcription_keywords":["RMS","ohms"],"_transcription_progress":func(_partial: String):pass})
 		assert(transcript.get("ok",false) and transcript.get("text")=="What is voltage?")
 		assert(transcript.get("request_id")==request_id)
 		var journal: Dictionary=client.request_journal[-1]

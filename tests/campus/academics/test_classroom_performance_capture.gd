@@ -10,12 +10,24 @@ func _initialize() -> void:
 	var stats:=Capture.summarize([10.0,10.0,10.0,50.0])
 	assert(is_equal_approx(stats.average_fps,50.0))
 	assert(is_equal_approx(stats.one_percent_low_fps,20.0))
+	assert(is_equal_approx(stats.point_one_percent_low_fps,20.0) and stats.point_one_percent_sample_count==1)
 	assert(is_equal_approx(stats.median_frame_ms,10.0))
 	assert(stats.p95_frame_ms==50.0 and stats.p99_frame_ms==50.0 and stats.max_frame_ms==50.0)
 	assert(Capture.summarize([]).sample_count==0)
 	var log=preload("res://scripts/campus/academics/classroom_debug_log.gd")
 	var id:="performance-fixture"
 	log.snapshot(id,{"Overview":{"phase":"lesson"},"Performance":{"test":1},"Curriculum":{"test":2}})
+	var source:={"source_version":"v1","facts":[{"text":"Current is charge per second.","api_key":"must be omitted"}]}
+	log.snapshot("cache-fixture",{"Overview":{},"Curriculum":{"source":source,"taught_facts":{}}},true)
+	var sanitized: Dictionary=log.sessions["cache-fixture"].snapshot.Curriculum.source
+	assert(not sanitized.facts[0].has("api_key"))
+	log.snapshot("cache-fixture",{"Overview":{},"Curriculum":{"source":source,"taught_facts":{"one":true}}},true)
+	assert(is_same(sanitized,log.sessions["cache-fixture"].snapshot.Curriculum.source))
+	assert(log.sessions["cache-fixture"].snapshot.Curriculum.taught_facts.has("one"))
+	source={"source_version":"v2","facts":[{"text":"Voltage is energy per charge."}]}
+	log.snapshot("cache-fixture",{"Overview":{},"Curriculum":{"source":source,"taught_facts":{}}},true)
+	assert(not is_same(sanitized,log.sessions["cache-fixture"].snapshot.Curriculum.source))
+	assert(log.sessions["cache-fixture"].snapshot.Curriculum.source.facts[0].text=="Voltage is energy per charge.")
 	log.record(id,"test_event",{"password":"secret-fixture"})
 	log.mark_problem(id)
 	var exported: Dictionary=log.export_session(id,"marked")

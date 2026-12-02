@@ -250,14 +250,28 @@ static func snapshot_overview(id: String,current: Dictionary) -> void:
 		revisions["Overview"]=int(revisions.get("Overview",0))+1
 	session.active=true
 
-static func snapshot(id: String,sections: Dictionary) -> void:
+static func snapshot(id: String,sections: Dictionary,immutable_curriculum:=false) -> void:
 	snapshot_overview(id,sections.get("Overview",{}))
 	var session:=ensure(id)
 	if session.is_empty():return
 	# Overview was already sanitized by snapshot_overview; do not traverse it twice.
 	for section in sections:
 		if section=="Overview":continue
-		var sanitized: Variant=safe(sections[section])
+		var sanitized: Variant
+		var raw: Variant=sections[section]
+		# The trusted catalogue's source_version hashes the complete authored
+		# source graph. Reuse only its already redacted immutable view; progress,
+		# recipe, minisegments and other changing sections are sanitized afresh.
+		if immutable_curriculum and section=="Curriculum" and raw is Dictionary and raw.get("source") is Dictionary:
+			var rest: Dictionary=raw.duplicate(false)
+			var source: Dictionary=rest.source
+			rest.erase("source")
+			sanitized=safe(rest)
+			var previous: Dictionary=session.snapshot.get("Curriculum",{}).get("source",{})
+			var version:=str(source.get("source_version",""))
+			if not version.is_empty() and version==previous.get("source_version",""):sanitized.source=previous
+			else:sanitized.source=safe(source,1)
+		else:sanitized=safe(raw)
 		if session.snapshot.get(section)!=sanitized:
 			session.snapshot[section]=sanitized
 			var revisions: Dictionary=session.get_or_add("section_revisions",{})
