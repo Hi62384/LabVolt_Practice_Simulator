@@ -91,7 +91,19 @@ func run() -> void:
 	if not check(state.presentation_beats_seen.size()==3 and faculty.gestures.size()==3,"A delivered narration beat lost its visual/teacher action"):return
 	var pending: Dictionary=state.lecture_delivery_pending.duplicate(true)
 	faculty.lecture_segment_idle(ROOM,state)
+	if not check(not state.lecture_taught_facts.has("worked-current") and state.has("lecture_delivery_pending"),"Coverage advanced before final inspection"):return
+	faculty.ai_busy[2]=ROOM
+	faculty.lecture_segment_idle(ROOM,state)
+	var remaining:=int(state.get("lecture_processing_remaining_ms",0))
+	await create_timer(.15).timeout
+	faculty.lecture_segment_idle(ROOM,state)
+	if not check(remaining>0 and state.get("lecture_processing_remaining_ms",0)==remaining and not state.lecture_taught_facts.has("worked-current"),"A question consumed final inspection or granted early coverage"):return
+	faculty.ai_busy.clear()
+	var inspection_deadline:=Time.get_ticks_msec()+7000
+	while state.has("lecture_delivery_pending") and Time.get_ticks_msec()<inspection_deadline:
+		await create_timer(.04).timeout;faculty.lecture_segment_idle(ROOM,state)
 	if not check(state.lecture_taught_facts.has("worked-current") and int(state.lecture_action_serial)==1,"Complete interactive teaching did not receive exactly one completion"):return
+	if not check(state.lecture_metrics.planned_processing_ms==2500. and not state.has("lecture_processing_until"),"Final inspection was credited or scheduled more than once"):return
 	# A completed voice/caption alone must not grant coverage if a visual beat was lost.
 	state.lecture_delivery_pending=pending;state.presentation_beats_seen.erase(1)
 	state.lecture_delivery_pending.action.expected_fact_id="missing-visual"

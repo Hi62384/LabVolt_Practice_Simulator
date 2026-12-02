@@ -301,7 +301,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._reply(400, {"error": {"message": "request stored"}})
             request = character_input["player_dialogue"] if instructions else str(body.get("input", ""))
             if (os.environ.get("LABVOLT_FIXTURE_LECTURE_RENDEZVOUS") == "1"
-                    and request == "Can you explain why a voltmeter needs two connection points?"):
+                    and request in ("Can you explain why a voltmeter needs two connection points?", "Can you explain how the displayed equation relates to its graph?")):
                 # A bounded provider delay keeps the two-peer interruption
                 # scenario observable while the host queues concurrent input.
                 time.sleep(1.0)
@@ -316,6 +316,10 @@ class Handler(BaseHTTPRequestHandler):
             if "HTTP_FIXTURE_BAD_DIALOGUE_JSON" in request:
                 return self._text('{"speech":"This JSON never closes')
             answer = "The board shows a current path."
+            if request == "Can you explain how the displayed equation relates to its graph?":
+                answer = "Each point pairs an input with the output obtained by substituting that input into the equation. Check the axis labels and the allowed input values when interpreting the graph."
+            elif request == "Why is it important to check the units or domain before using the displayed relationship?":
+                answer = "The domain states which inputs are allowed. Units identify the quantities, so the same numerical value can mean different things on differently labeled axes."
             if instructions and character_input["context"].get("activity", {}).get("phase") == "assignment":
                 answer = "That part is yours to work out."
             if "HTTP_FIXTURE_LONG_SPEECH" in request:

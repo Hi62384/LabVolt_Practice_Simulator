@@ -114,7 +114,7 @@ func run() -> void:
 	# Retention of instructional receipts is independent of the 600-event ring.
 	for i in 1200:Log.record("timeline-fixture","speech_delivery_result",{"completed":true,"dialogue":"Teaching turn "+str(i),"segment":0})
 	var timeline:=Log.prepare_export("timeline-fixture","conversation")
-	assert(timeline.ok and timeline.session.timeline_complete and timeline.session.teaching_timeline.size()==1200)
+	assert(timeline.ok and timeline.session.timeline_complete and timeline.session.teaching_timeline.size()==1200,"Journal burst: "+JSON.stringify({"count":timeline.get("session",{}).get("timeline_count",0),"retained":timeline.get("session",{}).get("teaching_timeline",[]).size(),"lost":timeline.get("session",{}).get("timeline_lost",0),"error":timeline.get("session",{}).get("timeline_error","")}))
 	assert(timeline.session.teaching_timeline[0].sequence==1 and timeline.session.teaching_timeline[-1].sequence==1200)
 	assert(Log.sessions["timeline-fixture"].events.size()==Log.MAX_EVENTS and not timeline.session.has("timeline_path"))
 	var oldest_page:=Log.timeline_page(Log.sessions["timeline-fixture"],29,40)

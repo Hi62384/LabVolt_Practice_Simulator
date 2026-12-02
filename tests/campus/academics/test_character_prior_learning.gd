@@ -105,10 +105,16 @@ func _run() -> void:
 	check(not _contains_private_assessment_data(assessment.context),"coarse practice summaries do not introduce marks, questions or answer payloads into assessment dialogue")
 	var refusal: Dictionary=await pipeline.generate(null,assessment)
 	check(Pipeline.assessment_output_safe(str(refusal.line)) and not "SECRET_ANSWER" in str(refusal.line),"actual offline generation retains assessment safety after learning")
-	var math_teacher:=Profiles.teacher("chad")
+	# Chad now has independently authored electronics familiarity (.64).
+	# Mr Apple retains a narrow math profile for this no-cross-domain-boost case.
+	var math_teacher:=Profiles.teacher("mr_apple")
 	var ordinary_math:=Knowledge.assess(math_teacher,{"phase":"lesson","course":"MTH147"},"Explain a quadratic equation.",{"domain":"math","difficulty":.6})
 	var misplaced_electronics:=Knowledge.assess(math_teacher,{"phase":"lesson","course":"MTH147"},"Explain an alternating current circuit.",{"domain":"electronics","difficulty":.6})
 	check(ordinary_math.allowed and not misplaced_electronics.allowed,"teaching an official math lesson preserves math expertise without granting unrelated electronics expertise")
+	var chad:=Profiles.teacher("chad")
+	var authored_electronics:=Knowledge.assess(chad,{"phase":"freeplay"},"Explain an alternating current circuit.",{"domain":"electronics","difficulty":.6})
+	var teaching_electronics:=Knowledge.assess(chad,{"phase":"lesson","course":"MTH147"},"Explain an alternating current circuit.",{"domain":"electronics","difficulty":.6})
+	check(authored_electronics.allowed==teaching_electronics.allowed and is_equal_approx(float(teaching_electronics.proficiency),float(chad.knowledge_domains.electronics)),"an independently authored secondary subject is neither removed nor boosted by teaching mathematics")
 	var electrical_teacher:=Profiles.teacher("mr_stone")
 	var official:=Knowledge.assess(electrical_teacher,{"phase":"lesson","course":"ELM253"},"Explain circuit voltage safely.",{"domain":"electronics","difficulty":.8})
 	check(official.allowed and float(official.proficiency)>=.8,"official trained subject expertise and accurate teaching remain available")

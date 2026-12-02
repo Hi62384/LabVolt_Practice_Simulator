@@ -54,7 +54,7 @@ func run() -> void:
 	var actor:={"profile":{"id":"a_npc","name":"Fixture Student"},"seated":true,"next":0.0}
 	var activity:={"id":"class-fixture","phase":"lesson","classmates":{"a_npc":actor}}
 	var shared:=shared_fixture()
-	var state:={"round":Practice.new(),"shared":shared}
+	var state:={"round":Practice.new(),"shared":shared,"configuration":{"require_explanation":false}}
 	service.rooms.room=state
 	check(not state.round.present.has("a_npc") and shared.present.has("a_npc"),"an NPC helper participates in shared work without becoming a graded human participant")
 	check(service._classmate_group("room",state,activity,10.0),"a meaningful group contribution starts one bounded generation")
@@ -65,7 +65,7 @@ func run() -> void:
 	check(not "PRIVATE_RESULT" in JSON.stringify(game.faculty.captured.teaching_step),"only released practice information reaches the request")
 	check(not service._classmate_group("room",state,activity,40.0) and game.faculty.calls==1,"completed contributions are never generated again")
 	shared=shared_fixture()
-	state={"round":Practice.new(),"shared":shared};service.rooms.room=state
+	state={"round":Practice.new(),"shared":shared,"configuration":{"require_explanation":false}};service.rooms.room=state
 	game.host_openai.online=false
 	check(not service._classmate_group("room",state,activity,50.0) and shared.entries.is_empty(),"offline group work does not fabricate a generic personality note")
 	game.host_openai.online=true
@@ -78,7 +78,7 @@ func run() -> void:
 		actor={"profile":{"id":"a_npc","name":"Fixture Student"},"seated":true,"next":0.0}
 		activity.classmates={"a_npc":actor}
 		shared=shared_fixture()
-		state={"round":Practice.new(),"shared":shared};service.rooms.room=state
+		state={"round":Practice.new(),"shared":shared,"configuration":{"require_explanation":false}};service.rooms.room=state
 		check(service._classmate_group("room",state,activity,80.0),"start pending contribution before "+interruption)
 		if interruption=="leaving":
 			# Production discipline marks the route in progress before the student

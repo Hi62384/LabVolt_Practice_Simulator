@@ -1,0 +1,10 @@
+ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)
+ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:738)
+ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:321)
+Godot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org
+
+CLASSROOM_JOURNAL_EXPORT_DATA {"budget_scope":"Waiting queue serialized-size estimate; one additional detached writer batch and container overhead may coexist.","bytes_per_large_event":19740,"capture_events":1200,"dispatch_ms":1325.162,"events":1241,"oversized_geometry_compacted":true,"pending_budget_bytes":16777216,"queued_source_mutation_isolated":true,"worker_stall_receipts":1200}
+CLASSROOM_JOURNAL_EXPORT PASS

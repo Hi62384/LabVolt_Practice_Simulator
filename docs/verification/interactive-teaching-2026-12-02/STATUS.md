@@ -1,10 +1,13 @@
-# Interactive classroom implementation — recovery checkpoint 2
+# Interactive classroom implementation — recovery checkpoint 3
 
 Base: `e7a637ece55c83eb6170cb3481c272cbaf40bae3` (`windows-launcher`).
 Development branch: `codex/interactive-teaching-2026-12-02`.
 First published checkpoint: `4de5a4eaf2c37e9cb5db3daafaddd0e81ee7af28`.
 
+Second published checkpoint: `a1198e48f549e9fa047366c7635187d1b3283c90`.
+
 This is an intermediate implementation checkpoint. Completion and merge remain pending.
+The detailed working report is `REPORT.md`; its pending gates are intentional.
 
 ## Implemented
 
@@ -57,3 +60,21 @@ not successful Windows CEF verification. Synthetic speech cannot establish voice
    full-Main baseline/updated performance comparison with separated activity windows.
 5. Publish the final report, verify the final development commit and merge into
    `windows-launcher` after the outstanding gates pass.
+
+## Checkpoint 3 progress
+
+- Mr Bro completed actual Main ELM253 host/guest: six segments, 35 facts,
+  concurrent questions and fixture-authored/reviewed/graded assessment.
+- Final inspection, physical-action generation ownership, native speech
+  completion after a main-thread stall, multi-object highlights, signed-arrow
+  bounds and shared graph overlays have focused regressions.
+- The journal now survives a deterministic 1,200-receipt writer stall and
+  retains bounded pending memory, with compacted-event sizing and source
+  mutation isolation checked.
+- Actual Provider.lesson first-week preparation passed 178 presentations;
+  broader real-lesson applications are receiving additional worked steps.
+- The first native controlled Main comparison passed both revisions. Its
+  software-rendered frame times are mixed; no general FPS gain is claimed.
+- A two-native-peer Dr Volts run disconnected under very slow software
+  rendering. A lighter native host/headless guest route and final actual
+  annotation rendering remain pending, as do final DC/math routes and merge.

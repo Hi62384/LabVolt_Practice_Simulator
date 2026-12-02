@@ -1,0 +1,175 @@
+extends RefCounted
+## Bounded, source-derived working for generated mathematics lessons. These
+## preparation-time patterns use the existing expression parser, never code.
+## The caller appends the complete authoritative source as the closing beat.
+const Math=preload("res://scripts/campus/academics/educational_math_support.gd")
+
+static func _step(text: String,narration: String) -> Dictionary:
+	return {"text":text,"narration":narration}
+
+static func _number(text: String) -> Variant:
+	var value: Variant=Math.number(text)
+	return value if value!=null and is_finite(float(value)) and absf(float(value))<=100000000. else null
+
+static func _format(value: float,digits: int=6) -> String:
+	if absf(value-round(value))<.000000001:return str(roundi(value))
+	return (("%."+str(digits)+"f")%value).rstrip("0").rstrip(".")
+
+static func _fraction(numerator: int,denominator: int) -> String:
+	if denominator==0:return ""
+	if denominator<0:numerator=-numerator;denominator=-denominator
+	var a:=absi(numerator);var b:=denominator
+	while b!=0:
+		var remainder:=a%b;a=b;b=remainder
+	var divisor:=maxi(1,a)
+	numerator=int(numerator/divisor);denominator=int(denominator/divisor)
+	return str(numerator) if denominator==1 else "%d/%d"%[numerator,denominator]
+
+static func _root(value: String) -> String:
+	var evaluated: Variant=_number(value)
+	if evaluated==null or float(evaluated)<0.:return ""
+	var root:=sqrt(float(evaluated))
+	if absf(root-round(root))<.000000001:return str(roundi(root))
+	return "√("+value+")"
+
+static func steps(source: String,_resources: Dictionary={}) -> Array:
+	if source.length()>16000:return []
+	if source.begins_with("Solve this system") and "The coefficient determinant is D=" in source:return _determinants(source)
+	if source.begins_with("Find ALL x in "):return _trigonometric_solutions(source)
+	if source.begins_with("Complete the square to solve "):return _complete_square(source)
+	if source.begins_with("Given theta=") and "half-angle identity" in source:return _half_angle(source)
+	if source.begins_with("v(t)=") and "phase shift s" in source:return _waveform(source)
+	if source.begins_with("Solve ") and "Take logarithms:" in source:return _exponential(source)
+	if source.begins_with("Draw one card from a standard 52-card deck, no jokers."):return _card_probability(source)
+	return []
+
+static func _determinants(source: String) -> Array:
+	var determinant:=RegEx.create_from_string("The coefficient determinant is D=([^\\n]+?)[.](?:\\n|$)").search(source)
+	if determinant==null:return []
+	var d_text:=determinant.get_string(1)
+	var d: Variant=_number(d_text)
+	if d==null or is_zero_approx(float(d)):return []
+	var replacements:=RegEx.create_from_string("Replace column ([123]) with b[.] The replacement determinant is ([^,]+), so ([xyz])=([^\\n]+)[.]").search_all(source)
+	if replacements.size()<2 or replacements.size()>3:return []
+	var result: Array=[_step("D = "+d_text+" ≠ 0","Use the supplied coefficient determinant; because it is nonzero, the system has one solution."),_step("xᵢ = Dᵢ / D","For Cramer's rule, divide each supplied replacement determinant by the same coefficient determinant.")]
+	var columns: Array=[]
+	for replacement: RegExMatch in replacements:
+		var column:=int(replacement.get_string(1));var variable:=replacement.get_string(3)
+		if column in columns or variable!=["x","y","z"][column-1]:return []
+		columns.append(column)
+		var numerator:=replacement.get_string(2).strip_edges()
+		var answer:=replacement.get_string(4).get_slice("=",replacement.get_string(4).get_slice_count("=")-1).strip_edges().trim_suffix(".")
+		var n: Variant=_number(numerator);var expected: Variant=_number(answer)
+		if n==null or expected==null or not is_equal_approx(float(n)/float(d),float(expected)):return []
+		result.append(_step("%s = (%s) / (%s)\n= %s"%[variable,numerator,d_text,answer],"For "+variable+", substitute the supplied replacement determinant and divide, keeping the fractions exact."))
+	return result
+
+static func _trigonometric_solutions(source: String) -> Array:
+	var match_value:=RegEx.create_from_string("Find ALL x in \\[([^,]+),([^\\]]+)\\] degrees satisfying (sin|cos|tan)\\(([^\\n]+?)\\) = ([+−0-9.eE-]+)[.]").search(source)
+	if match_value==null:return []
+	var low: Variant=_number(match_value.get_string(1));var high: Variant=_number(match_value.get_string(2));var target: Variant=_number(match_value.get_string(5))
+	var phase:=RegEx.create_from_string("^([+−0-9.eE-]+)\\*x\\+\\(([^)]+)\\)$").search(match_value.get_string(4))
+	if low==null or high==null or target==null or phase==null or float(low)>float(high):return []
+	var a: Variant=_number(phase.get_string(1));var b: Variant=_number(phase.get_string(2))
+	if a==null or b==null or is_zero_approx(float(a)):return []
+	var kind:=match_value.get_string(3)
+	if kind!="tan" and absf(float(target))>1.:return []
+	var reference:=rad_to_deg(atan(float(target)) if kind=="tan" else asin(float(target)) if kind=="sin" else acos(float(target)))
+	var period:=180. if kind=="tan" else 360.
+	var branches: Array[float]=[reference]
+	if kind=="sin" and not is_equal_approx(reference,180.-reference):branches.append(180.-reference)
+	elif kind=="cos" and not is_zero_approx(reference):branches.append(-reference)
+	var phase_low:=minf(float(a)*float(low)+float(b),float(a)*float(high)+float(b))
+	var phase_high:=maxf(float(a)*float(low)+float(b),float(a)*float(high)+float(b))
+	var answers: Array[float]=[]
+	for branch: float in branches:
+		var start:=ceili((phase_low-branch)/period-.00000001)
+		var finish:=floori((phase_high-branch)/period+.00000001)
+		if finish-start>48:return []
+		for turn in range(start,finish+1):
+			var x:=(branch+period*turn-float(b))/float(a)
+			if x<float(low)-.00000001 or x>float(high)+.00000001:continue
+			var angle:=deg_to_rad(float(a)*x+float(b))
+			var checked:=tan(angle) if kind=="tan" else sin(angle) if kind=="sin" else cos(angle)
+			if not is_equal_approx(checked,float(target)):return []
+			if not answers.any(func(previous):return absf(previous-x)<.000001):answers.append(x)
+	if answers.is_empty() or answers.size()>16:return []
+	answers.sort()
+	var families: Array[String]=[]
+	for branch: float in branches:families.append("θ ≈ %s° + %s°k"%[_format(branch),_format(period)])
+	var answer_text: Array[String]=[]
+	for value: float in answers:answer_text.append(_format(value)+"°")
+	return [_step("%s(θ) = %s\nθ = %s"%[kind,match_value.get_string(5),match_value.get_string(4)],"Solve for the whole phase angle first; the interval in the question applies to x."),_step("α = %s⁻¹(%s) ≈ %s°"%[kind,match_value.get_string(5),_format(reference)],"The inverse function gives one reference angle in degrees, not the complete solution set."),_step("\n".join(families),"Tangent repeats after one hundred eighty degrees; include every admissible integer turn." if kind=="tan" else "Include both distinct angle branches and add complete turns of three hundred sixty degrees."),_step("x = (θ − (%s)) / (%s)"%[phase.get_string(2),phase.get_string(1)],"Undo the shift and scale in the phase for every admissible angle."),_step("x ≈ "+", ".join(answer_text),"Keep all solutions in the closed requested interval, including valid endpoints, and substitute back to check them.")]
+
+static func _complete_square(source: String) -> Array:
+	var found:=RegEx.create_from_string("Complete the square to solve x²\\+\\((-?[0-9]+)\\)\\*x\\+\\((-?[0-9]+)\\)=0").search(source)
+	if found==null:return []
+	var b:=int(found.get_string(1));var c:=int(found.get_string(2))
+	if absi(b)>10000 or absi(c)>1000000:return []
+	var h:=_fraction(-b,2);var k:=_fraction(b*b-4*c,4)
+	var value:=float(b*b-4*c)/4.
+	var radical:=_root(_fraction(absi(b*b-4*c),4))
+	var roots:="x = %s ± %s%s"%[h,"j" if value<0. else "",radical]
+	if is_zero_approx(value):roots="x = "+h
+	return [_step("x² + (%d)x + (%d) = 0"%[b,c],"Start from the supplied equation with leading coefficient one."),_step("x² + (%d)x = %d\nAdd (%s)² to both sides"%[b,-c,_fraction(b,2)],"Move the constant, halve the coefficient of x, and add the square of that half to preserve equality."),_step("(x − (%s))² = %s\nh = %s; k = %s"%[h,k,h,k],"The left side is now one perfect square; read the center and the squared-side value from this form."),_step(roots,"Take both square-root signs."+(" A negative squared-side value requires the imaginary unit j." if value<0. else " Keep a non-square radical exact.")),_step("2(%s) + (%d) = 0\n(%s)² + (%d)(%s) + (%d) + (%s) = 0"%[h,b,h,b,h,c,k],"Check the center and constant terms: substituting either root cancels the cross term and gives zero in the original equation.")]
+
+static func _half_angle(source: String) -> Array:
+	var found:=RegEx.create_from_string("Given theta=(-?[0-9]+) degrees, evaluate (sin|cos)\\(theta/2\\)").search(source)
+	if found==null:return []
+	var theta:=int(found.get_string(1));var kind:=found.get_string(2)
+	if absi(theta)>720:return []
+	var cosines:={0:[1,1],60:[1,2],90:[0,1],120:[-1,2],180:[-1,1],240:[-1,2],270:[0,1],300:[1,2]}
+	var normalized:=posmod(theta,360)
+	if not cosines.has(normalized):return []
+	var pair: Array=cosines[normalized]
+	var cosine:=_fraction(int(pair[0]),int(pair[1]))
+	var numerator:=int(pair[1])+int(pair[0])*(1 if kind=="cos" else -1)
+	var squared:=_fraction(numerator,2*int(pair[1]))
+	var half:=float(theta)/2.
+	var actual:=cos(deg_to_rad(half)) if kind=="cos" else sin(deg_to_rad(half))
+	var sign_value:=-1 if actual<-.000000001 else 1
+	var sign_text:="−" if sign_value<0 else "+"
+	var operation:="+" if kind=="cos" else "−"
+	if not is_equal_approx(actual*actual,float(_number(squared))):return []
+	return [_step("θ / 2 = %s°\nSign = %s1"%[_format(half),sign_text],"Locate the half angle on the unit circle to choose the sign before taking a square root."),_step("%s²(θ/2) = (1 %s cos θ) / 2"%[kind,operation],"Use the half-angle identity for the requested function; this equation first gives its squared magnitude."),_step("cos(%d°) = %s\n(1 %s (%s)) / 2 = %s"%[theta,cosine,operation,cosine,squared],"Substitute the exact cosine of the original angle and simplify the fraction."),_step("%s(%s°) = %s%s"%[kind,_format(half),"−" if sign_value<0 else "",_root(squared)],"Take the exact square root and apply the sign determined from the half-angle quadrant.")]
+
+static func waveform_parameters(source: String) -> Dictionary:
+	var found:=RegEx.create_from_string("^v\\(t\\)=([0-9.]+)\\*sin\\(2\\*pi\\*([0-9.]+)\\*t\\+\\((-?[0-9]+)\\*pi/6\\)\\) V").search(source)
+	if found==null:return {}
+	var amplitude: Variant=_number(found.get_string(1));var frequency: Variant=_number(found.get_string(2))
+	var phase_index:=int(found.get_string(3))
+	if amplitude==null or frequency==null or float(amplitude)<=0. or float(frequency)<=0. or float(frequency)>100000. or absi(phase_index)>120:return {}
+	var phase:=float(phase_index)*PI/6.
+	return {"amplitude":float(amplitude),"frequency":float(frequency),"phase":phase,"period":1./float(frequency),"shift":-phase/(TAU*float(frequency)),"phase_index":phase_index}
+
+static func _waveform(source: String) -> Array:
+	var parameters:=waveform_parameters(source)
+	var at:=RegEx.create_from_string("and v\\(([0-9]+)/([0-9]+)\\) V").search(source)
+	if parameters.is_empty() or at==null:return []
+	var amplitude:=float(parameters.amplitude);var frequency:=float(parameters.frequency)
+	var phase_index:=int(parameters.phase_index);var numerator:=int(at.get_string(1));var denominator:=int(at.get_string(2))
+	if denominator<=0 or denominator>100000 or numerator>100000:return []
+	if not is_equal_approx(float(frequency),round(float(frequency))):return []
+	var f:=roundi(float(frequency));var sample:=_fraction(numerator,denominator)
+	var phase_coefficient:=_fraction(12*f*numerator+phase_index*denominator,6*denominator)
+	var argument:=float(_number(phase_coefficient))*PI
+	var result:=float(amplitude)*sin(argument)
+	var shift:=_fraction(-phase_index,12*f)
+	return [_step("A = %s V; f = %d Hz\nφ = %dπ/6 rad"%[_format(float(amplitude)),f,phase_index],"Compare the supplied waveform with amplitude times sine of angular frequency times time plus phase; the angle is in radians."),_step("ω = 2πf = %dπ rad/s\nT = 1/%d s ≈ %s s"%[2*f,f,_format(1./float(f))],"One cycle is two pi radians; frequency determines both angular frequency and the reciprocal period."),_step("h = −φ/ω\n= %s s"%shift,"Set the complete phase to zero to find the horizontal shift; its unit is seconds, not radians."),_step("t = %s s\nωt + φ = (%s)π rad"%[sample,phase_coefficient],"Substitute the requested time into the complete angle before applying sine."),_step("v(%s) = %s sin((%s)π)\n≈ %s V"%[sample,_format(float(amplitude)),phase_coefficient,_format(result)],"Evaluate sine in radians and multiply by the amplitude; the sign gives the instantaneous voltage polarity.")]
+
+static func _exponential(source: String) -> Array:
+	var found:=RegEx.create_from_string("^Solve ([0-9.]+)\\^\\(([+−0-9.eE-]+)\\*x\\+\\(([+−0-9.eE-]+)\\)\\)=([0-9.]+)[.] Give x to ([1-8]) decimal places[.]").search(source)
+	if found==null:return []
+	var base: Variant=_number(found.get_string(1));var coefficient: Variant=_number(found.get_string(2));var shift: Variant=_number(found.get_string(3));var target: Variant=_number(found.get_string(4))
+	if base==null or coefficient==null or shift==null or target==null or float(base)<=0. or is_equal_approx(float(base),1.) or is_zero_approx(float(coefficient)) or float(target)<=0.:return []
+	var value:=(log(float(target))/log(float(base))-float(shift))/float(coefficient)
+	if not is_finite(value) or not is_equal_approx(pow(float(base),float(coefficient)*value+float(shift)),float(target)):return []
+	var answer:=("%."+found.get_string(5)+"f")%value
+	return [_step("%s^(%sx + (%s)) = %s"%[found.get_string(1),found.get_string(2),found.get_string(3),found.get_string(4)],"Both sides are positive; the given base is positive and different from one."),_step("(%sx + (%s)) ln(%s) = ln(%s)"%[found.get_string(2),found.get_string(3),found.get_string(1),found.get_string(4)],"Take natural logarithms of both sides, bringing the complete exponent down as a multiplier."),_step("%sx + (%s) = ln(%s) / ln(%s)"%[found.get_string(2),found.get_string(3),found.get_string(4),found.get_string(1)],"Divide by the nonzero logarithm of the base."),_step("x = (ln(%s)/ln(%s) − (%s)) / %s\n≈ %s"%[found.get_string(4),found.get_string(1),found.get_string(3),found.get_string(2),answer],"Subtract the shift, divide by the coefficient, and round only the final answer to the requested decimal places.")]
+
+static func _card_probability(source: String) -> Array:
+	var found:=RegEx.create_from_string("Find P\\(card is suit (hearts|diamonds|clubs|spades) (AND|OR) rank (ace|[2-9]|10|jack|queen|king)\\)").search(source)
+	if found==null:return []
+	var intersection:=found.get_string(2)=="AND"
+	var count:=1 if intersection else 16
+	return [_step("N = 52 equally likely cards","The standard deck has fifty-two cards and no jokers; every single card is equally likely."),_step("Suit: 13 cards\nRank: 4 cards\nBoth: 1 card","Exactly one card has both the named suit and the named rank."),_step("F = 1" if intersection else "F = 13 + 4 − 1 = 16","For AND, count only the intersection." if intersection else "For inclusive OR, add both counts and subtract their one shared card so it is counted once."),_step("P = F / N\n= %d/52 = %s"%[count,_fraction(count,52)],"Divide favorable cards by all fifty-two equally likely cards and reduce the exact fraction.")]

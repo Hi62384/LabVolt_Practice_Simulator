@@ -132,7 +132,7 @@ func build() -> void:
 	# One view is created for the visible section. Hidden raw JSON editors are
 	# neither allocated nor populated. Their text buffers are released on exit.
 	tab_view.tab_changed.connect(func(_tab: int):page_index=0;rendered_signature="";section_requested.emit();refresh(false))
-	status_label=Label.new();status_label.text="Host-only diagnostics; oldest events may be dropped at retention limit.";status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;shell.add_child(status_label)
+	status_label=Label.new();status_label.text="Host-only diagnostics. The inspector shows recent events; full exports read the recorded class history.";status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;shell.add_child(status_label)
 	close_requested.connect(func():sample_player.stop();_release_views();hide())
 	visibility_changed.connect(func():
 		if not visible:sample_player.stop();_release_views())

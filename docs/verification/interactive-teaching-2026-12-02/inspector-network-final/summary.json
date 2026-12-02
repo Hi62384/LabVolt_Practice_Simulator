@@ -1,0 +1,13 @@
+[
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 11.26,
+    "markers": [
+      "CHARACTER_INSPECTOR_NETWORK PASS \u2014 real ENet, production RPCs, authenticated guest history, selected-target transit guards, text/mic queue validation, range refresh, no model call"
+    ],
+    "test": "test_character_inspector_network"
+  }
+]

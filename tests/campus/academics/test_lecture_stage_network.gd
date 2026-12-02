@@ -529,6 +529,17 @@ func verify_break(host: GameFixture, prior_activity: Dictionary) -> bool:
 	var activity:=prior_activity.duplicate(true)
 	activity.teacher="stanley"
 	activity.lecture_segment=0
+	activity.phase="lesson"
+	activity.kind="lecture"
+	# This tests the legacy boundary scheduler. Prepared curricula own their
+	# activity schedule and must never receive an extra random interlude.
+	activity.teaching={"stages":[{"title":"Current","text":"Current is charge passing a point.","duration_seconds":30.},{"title":"Voltage","text":"Voltage compares two points.","duration_seconds":30.}]}
+	activity.lecture_metrics={"delivered_actions":Events.MIN_DELIVERED_ACTIONS_BEFORE_BREAK,"delivered_instruction_words":Events.MIN_DELIVERED_WORDS_BEFORE_BREAK}
+	var announcements_before:=host.faculty.announcements
+	var predefined:=activity.duplicate(true)
+	predefined.id="prepared-boundary-fixture"
+	predefined.teaching.stages[0].predefined_curriculum=true
+	if events.teaching_boundary(ROOM,predefined,100.) or host.faculty.announcements!=announcements_before:return false
 	var rng:=RandomNumberGenerator.new()
 	var profiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
 	var characters=preload("res://scripts/campus/academics/class_character_profile.gd")
@@ -547,7 +558,7 @@ func verify_break(host: GameFixture, prior_activity: Dictionary) -> bool:
 	var started:=events.teaching_boundary(ROOM,activity,100.)
 	var holding:=events.teaching_boundary(ROOM,activity,119.9)
 	var resumed:=not events.teaching_boundary(ROOM,activity,120.)
-	return started and holding and resumed and host.faculty.announcements==1 and events.teaching_break_remaining(str(activity.id),120.)==0.
+	return started and holding and resumed and host.faculty.announcements==announcements_before+1 and events.teaching_break_remaining(str(activity.id),120.)==0.
 
 func until(check: Callable) -> bool:
 	var deadline:=Time.get_ticks_msec()+5000

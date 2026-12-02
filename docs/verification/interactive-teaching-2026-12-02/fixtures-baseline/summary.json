@@ -1,0 +1,27 @@
+[
+  {
+    "test": "test_character_prior_learning",
+    "exit_code": 1,
+    "markers": [
+      "PRIOR LEARNING FAIL: teaching an official math lesson preserves math expertise without granting unrelated electronics expertise",
+      "CHARACTER_PRIOR_LEARNING FAIL checks=69 source=persisted_host_outcomes_to_real_prepare student=campus_student_00"
+    ]
+  },
+  {
+    "test": "test_teacher_class_call_prompt",
+    "exit_code": 1,
+    "markers": [
+      "SCRIPT ERROR: Invalid call. Nonexistent function 'activity_in_room' in base 'Node (EventService)'.",
+      "SCRIPT ERROR: Invalid call. Nonexistent function 'activity_in_room' in base 'Node (EventService)'.",
+      "SCRIPT ERROR: Invalid call. Nonexistent function 'activity_in_room' in base 'Node (EventService)'.",
+      "SCRIPT ERROR: Assertion failed: A selected student stays selected without an invented offline utterance"
+    ]
+  },
+  {
+    "test": "test_lesson_board_progression",
+    "exit_code": 124,
+    "markers": [
+      "SCRIPT ERROR: Invalid access to property or key 'key' on a base object of type 'Dictionary'."
+    ]
+  }
+]

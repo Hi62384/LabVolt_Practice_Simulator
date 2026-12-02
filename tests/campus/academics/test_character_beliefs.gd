@@ -98,7 +98,9 @@ func _initialize() -> void:
 	var context_owner:=preload("res://scripts/campus/academics/character_interaction.gd").new()
 	context_owner.bind(Mind.new(),brain)
 	var supplied:=context_owner.context(nye,"new_listener",{},"What is education for?")
-	check(supplied.beliefs[0].position==withheld and supplied.has("character_core"),"actual generated-response context carries the saved current position alongside canonical identity")
+	var canonical:=preload("res://scripts/campus/academics/character_personas.gd")
+	check(supplied.beliefs[0].position==withheld and supplied.get("authored_identity",{}).get("personality","")==canonical.DESIGN.bill_nye,"actual generated-response context carries the saved current position alongside canonical identity")
+	check(not supplied.has("character_core"),"canonical faculty identity is sent once, without a duplicate core paragraph")
 
 	check(Beliefs.valid_snapshot(brain.belief_revisions),"complete belief histories pass strict persistence validation")
 	var damaged:=brain.belief_revisions.duplicate(true)

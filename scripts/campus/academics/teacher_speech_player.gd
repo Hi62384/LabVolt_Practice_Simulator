@@ -20,6 +20,7 @@ const MAX_CACHE_BYTES:=64_000_000
 const MAX_WAV_BYTES:=16_000_000
 const MAX_UTTERANCE_SEGMENT_BYTES:=64_000_000
 const WAIT_MS:=120000
+const COMPLETION_DISPATCH_GRACE_MS:=750
 const GAIN_META:="teacher_speech_gain"
 var last_serial: Dictionary={}
 var cancel_revisions: Dictionary={}
@@ -381,6 +382,7 @@ func resume_suspended(channel: String) -> bool:
 		var player: AudioStreamPlayer3D=snapshot.active.get("player")
 		if is_instance_valid(player):
 			active[channel]=snapshot.active;player.stream_paused=false
+			if active[channel].has("completion_deadline_observed_ms"):active[channel].completion_deadline_observed_ms=int(active[channel].completion_deadline_observed_ms)+elapsed
 			if not active[channel].has("live_buffer"):player.play(float(snapshot.get("playback_position",0.)))
 			active[channel].mouth=_mouth(active[channel].item.anchor)
 		else:presentations.erase(channel)
@@ -480,7 +482,8 @@ func _start(channel: String,item: Dictionary) -> void:
 		_show_subtitle(channel,item,int(presentations[channel].started),maxi(1,duration))
 		subtitles[channel].until=presentations[channel].until
 	_erase_completed_pending(channel,item)
-	player.finished.connect(func():_finished(channel,int(item.serial)))
+	player.finished.connect(func():
+		if active.get(channel,{}).get("player")==player:_finished(channel,int(item.serial)))
 	player.play(offset_seconds)
 	if int(item.get("segment_count",0))>1:
 		utterance_lifecycle.emit(channel,int(item.serial),"part_started",{"index":int(item.get("segment_index",0)),"spoken_text":str(item.text),"mode":"audio","duration_ms":duration})
@@ -709,7 +712,13 @@ func _process_playback(delta: float) -> void:
 		var player: AudioStreamPlayer3D=state.get("player")
 		if not is_instance_valid(player):_finished(channel,int(state.serial),false);continue
 		if presentations.has(channel) and now>=int(presentations[channel].until):
-			_finished(channel,int(state.serial),false);continue
+			# A blocked game/render frame can resume after the nominal WAV end
+			# before Godot dispatches AudioStreamPlayer.finished. Give that native
+			# signal a bounded opportunity to run; elapsed time never earns credit.
+			if not state.has("completion_deadline_observed_ms"):
+				state.completion_deadline_observed_ms=now
+			elif now-int(state.completion_deadline_observed_ms)>=COMPLETION_DISPATCH_GRACE_MS:
+				_finished(channel,int(state.serial),false);continue
 		var mouth=state.get("mouth")
 		if state.has("live_buffer"):
 			var buffer: LiveBuffer=state.live_buffer
@@ -819,6 +828,8 @@ func _finished(channel: String,serial: int,delivered: bool=true) -> void:
 		while recent_streaming_diagnostics.size()>32:recent_streaming_diagnostics.pop_front()
 	live_buffers.erase(channel+"|"+str(serial))
 	var playback_ms: float=maxf(0.,float(_playback_clock_ms()-int(presentations.get(channel,{}).get("started",_playback_clock_ms()))))
+	if not item.has("live_buffer") and item.get("stream") is AudioStreamWAV:
+		playback_ms=minf(playback_ms,item.stream.get_length()*1000./float(item.pitch))
 	_stop(channel);_clear_subtitle(channel)
 	if not delivered:item.segment_failure=true
 	_presentation_part(item,"audio",delivered,playback_ms)

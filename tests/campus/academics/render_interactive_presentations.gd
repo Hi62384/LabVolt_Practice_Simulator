@@ -6,11 +6,19 @@ const Slides=preload("res://scripts/campus/academics/educational_slide.gd")
 const Content=preload("res://scripts/campus/academics/educational_presentation_content.gd")
 const Visuals=preload("res://scripts/campus/academics/classroom_visuals.gd")
 const State=preload("res://scripts/campus/academics/lesson_board_state.gd")
+const Sources=preload("res://scripts/campus/academics/curriculum_sources.gd")
 var output:=""
 var board: Node3D
 var activity: Dictionary={"phase":"lesson"}
 var manifest: Array=[]
 func _initialize() -> void:run.call_deferred()
+func source_case(course: String,week: int,title: String) -> Dictionary:
+	var source:=Sources.build({"title":course,"kind":"lecture"},{"course_id":course,"week":week,"kind":"lecture"})
+	for fact: Dictionary in source.facts:
+		if str(fact.get("title",""))!=title:continue
+		return Slides.build({"index":0,"title":title,"trusted_facts":[fact]},{"concept_ids":[fact.id],"method":"explain","narration":fact.text})
+	assert(false,"Native source fixture not found: "+course+" "+str(week)+" "+title)
+	return {}
 func box(parent: Node,position: Vector3,size: Vector3,color: Color) -> void:
 	var mesh:=MeshInstance3D.new();var shape:=BoxMesh.new();shape.size=size;mesh.mesh=shape
 	var material:=StandardMaterial3D.new();material.albedo_color=color;material.roughness=.95
@@ -48,7 +56,10 @@ func run() -> void:
 	var camera:=Camera3D.new();camera.fov=60.;world.add_child(camera);camera.current=true
 	camera.position=Vector3(.7,1.35,6.5);camera.look_at(Vector3(0,2.05,0))
 	await capture("current-flow",Slides.compile(Content.authored({"id":"current","title":"Current and charge flow","text":"Count charge per second."}),0),3,3.)
+	await capture("voltage",Slides.compile(Content.authored({"id":"voltage","title":"Voltage and energy","text":"Energy transferred per coulomb between two points."}),0),3)
 	await capture("sine-wave",Slides.compile(Content.authored({"id":"ac","title":"Alternating current","text":"Sinusoidal AC changes direction."}),0),1,2.)
+	var phase:=Slides.compile({"title":"Phase comparison","elements":[{"id":"demo","kind":"animation","scene":Content.sine_scene("phase")},{"id":"meaning","kind":"text","text":"Green: reference wave\nAmber: quarter-cycle lead\nSame amplitude and period"}],"beats":[{"id":"compare","narration":"The amber wave is one quarter of a cycle ahead of the green reference wave.","focus_ids":["demo.wave","demo.second_wave"],"reveal_ids":["demo","meaning"]}]},0)
+	await capture("phase-comparison",phase,0,7.5)
 	await capture("rms-average",Slides.compile(Content.authored({"id":"rms","title":"RMS meaning","text":"Heating in both directions."}),0),1)
 	await capture("rms-working",Slides.compile(Content.authored({"id":"rms","title":"RMS meaning","text":"Heating in both directions."}),0),4)
 	await capture("rms-result",Slides.compile(Content.authored({"id":"rms","title":"RMS meaning","text":"Heating in both directions."}),0),5)
@@ -56,6 +67,9 @@ func run() -> void:
 	var math_fact:={"id":"line","title":"Linear function","text":"A straight line follows y = mx + b. The slope m tells how much y changes for each step in x."}
 	var math:=Slides.build({"index":0,"title":"Linear functions","trusted_facts":[math_fact]},{"concept_ids":["line"],"method":"explain","narration":math_fact.text})
 	await capture("linear-function",math,math.beats.size()-1)
+	for fixture in [["offset-wave","MTH147",9,"Applying graphing, critical points and zeros"],["triangle-ratios","MTH147",8,"Applying triangle ratios, angles and quadrants"],["power-triangle","ELM253",7,"Power triangle"]]:
+		var prepared:=source_case(str(fixture[1]),int(fixture[2]),str(fixture[3]))
+		await capture(str(fixture[0]),prepared,prepared.beats.size()-1)
 	var file:=FileAccess.open(output+"/render-manifest.json",FileAccess.WRITE)
 	file.store_string(JSON.stringify({"scope":"Production physical board renderer in isolated native scene; software OpenGL; 6.5 m seated camera","cases":manifest},"\t"));file.close()
 	print("INTERACTIVE_PRESENTATION_RENDER PASS")

@@ -1,0 +1,85 @@
+extends SceneTree
+## Numerical examples are parsed from the actual generated lesson wording.
+## These checks do not replace course preparation or rendered Main verification.
+const Examples = preload("res://scripts/campus/academics/educational_generated_math_examples.gd")
+var failures: Array[String] = []
+var checked := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(value: bool, message: String) -> void:
+	checked += 1
+	if not value:
+		failures.append(message)
+		printerr(message)
+
+func text_of(steps: Array) -> String:
+	var pieces: Array[String] = []
+	for step: Dictionary in steps:
+		pieces.append(str(step.get("text", "")))
+	return "\n".join(pieces)
+
+func example(source: String, label: String) -> Array:
+	var result := Examples.steps(source)
+	check(not result.is_empty() and result.size() <= 5, label + " has bounded worked steps")
+	for step: Dictionary in result:
+		check(not str(step.get("text", "")).is_empty() and not str(step.get("narration", "")).is_empty(), label + " has visible working and narration")
+	return result
+
+func run() -> void:
+	var determinants := "Solve this system using elimination.\nArrange coefficients in consistent variable order.\nThe coefficient determinant is D=847/9.\nReplace column 1 with b. The replacement determinant is -1694/9, so x=-1694/9/(847/9)=-2.\nReplace column 2 with b. The replacement determinant is -847/9, so y=-847/9/(847/9)=-1.\nReplace column 3 with b. The replacement determinant is 3388/9, so z=3388/9/(847/9)=4."
+	var determinant_steps := example(determinants, "Cramer supplied determinants")
+	var determinant_text := text_of(determinant_steps)
+	check("x = (-1694/9) / (847/9)\n= -2" in determinant_text and "z = (3388/9) / (847/9)\n= 4" in determinant_text, "Actual rational determinants produce the supplied solutions")
+	check("supplied" in str(determinant_steps[0].get("narration", "")) if not determinant_steps.is_empty() else false, "No claim to recompute an unavailable matrix")
+	check(Examples.steps(determinants.replace("D=847/9.", "D=0.")).is_empty(), "Zero determinant is rejected")
+	check(Examples.steps(determinants.replace("=-2.", "=-3.")).is_empty(), "Incorrect supplied determinant answer is rejected")
+	check(Examples.steps(determinants.replace("column 2", "column 1")).is_empty(), "Repeated replacement columns are rejected")
+
+	var trig := "Find ALL x in [0.0,360.0] degrees satisfying tan(2*x+(60)) = 1.73205080756888.\nFind a reference angle and filter to the closed requested interval."
+	var trig_text := text_of(example(trig, "Tangent generated interval"))
+	check("0°, 90°, 180°, 270°, 360°" in trig_text, "Tangent solution includes both valid closed endpoints and all periods")
+	var sine_text := text_of(example("Find ALL x in [0,360] degrees satisfying sin(1*x+(0)) = 0.5.", "Sine two branches"))
+	check("30°, 150°" in sine_text, "Both sine branches are retained")
+	var cosine_text := text_of(example("Find ALL x in [0,360] degrees satisfying cos(-1*x+(0)) = -1.", "Cosine negative coefficient"))
+	check(cosine_text.ends_with("x ≈ 180°"), "Coincident cosine branches are deduplicated after undoing a negative coefficient")
+	check(Examples.steps("Find ALL x in [0,360] degrees satisfying sin(1*x+(0)) = 2.").is_empty(), "Out of domain inverse sine is rejected")
+	check(Examples.steps("Find ALL x in [0,3600000] degrees satisfying tan(1*x+(0)) = 1.").is_empty(), "Unbounded enumeration is rejected")
+
+	var square_text := text_of(example("Complete the square to solve x²+(0)*x+(-6)=0. Enter square center h in (x-h)²=k, k, and every exact root.", "Complete square real roots"))
+	check("h = 0; k = 6" in square_text and "x = 0 ± √(6)" in square_text, "Original generated quadratic retains exact radical roots")
+	var imaginary_text := text_of(example("Complete the square to solve x²+(-4)*x+(13)=0.", "Complete square complex roots"))
+	check("h = 2; k = -9" in imaginary_text and "x = 2 ± j3" in imaginary_text, "Negative completed square value yields both complex roots")
+	var rational_text := text_of(example("Complete the square to solve x²+(3)*x+(1)=0.", "Complete square rational center"))
+	check("h = -3/2; k = 5/4" in rational_text, "Rational center and radicand remain exact")
+	check(text_of(example("Complete the square to solve x²+(-6)*x+(9)=0.", "Repeated quadratic root")).contains("x = 3"), "Repeated zero-radical root is supported")
+
+	var half_text := text_of(example("Given theta=240 degrees, evaluate sin(theta/2) exactly using a half-angle identity.", "Sine half angle"))
+	check("θ / 2 = 120°" in half_text and "cos(240°) = -1/2" in half_text and "sin(120°) = √(3/4)" in half_text, "Half angle uses the actual quadrant and exact squared magnitude")
+	var cosine_half := text_of(example("Given theta=240 degrees, evaluate cos(theta/2) exactly using a half-angle identity.", "Cosine half angle"))
+	check("Sign = −1" in cosine_half and "cos(120°) = −√(1/4)" in cosine_half, "Cosine half angle retains the negative sign")
+	check(Examples.steps("Given theta=17 degrees, evaluate sin(theta/2) exactly using a half-angle identity.").is_empty(), "Unsupported exact angle does not invent a rational cosine")
+
+	var waveform := "v(t)=4.0*sin(2*pi*51*t+(-4*pi/6)) V, t in seconds and angle in radians.\nFind amplitude V, period s, angular frequency rad/s, phase shift s, and v(1/612) V.\nCompare A*sin(omega*t+phi)."
+	var waveform_text := text_of(example(waveform, "Generated voltage waveform"))
+	check("A = 4 V; f = 51 Hz" in waveform_text and "ω = 2πf = 102π rad/s" in waveform_text and "T = 1/51 s" in waveform_text, "Waveform derives its actual amplitude, frequency, angular frequency and period")
+	check("= 1/153 s" in waveform_text and "ωt + φ = (-1/2)π rad" in waveform_text and waveform_text.ends_with("≈ -4 V"), "Waveform uses actual phase shift and requested sample, in radians")
+	var waveform_parameters := Examples.waveform_parameters(waveform)
+	check(is_equal_approx(float(waveform_parameters.get("phase", 0)), -2.0*PI/3.0) and is_equal_approx(float(waveform_parameters.get("shift", 0)), 1.0/153.0), "Graph parser and worked example share the actual phase and shift")
+	check(Examples.steps(waveform.replace("2*pi*51", "2*pi*0")).is_empty(), "Zero frequency is rejected")
+	check(Examples.steps(waveform.replace("v(1/612)", "v(1/0)")).is_empty(), "Invalid sample denominator is rejected")
+
+	var exponential := "Solve 5^(5*x+(-4))=18. Give x to 5 decimal places.\nTake logarithms: (coefficient*x+shift)*ln(base)=ln(target)."
+	check(text_of(example(exponential, "Generated exponential equation")).ends_with("≈ 1.15918"), "Logarithmic isolation rounds only the final actual solution")
+	check(text_of(example(exponential.replace("5^(5*x+(-4))=18", "2^(3*x+(-1))=8"), "Alternate exponential equation")).ends_with("≈ 1.33333"), "Exponential calculation is not tied to a single generated example")
+	check(Examples.steps(exponential.replace("5^(", "1^(")).is_empty(), "Unit exponential base is rejected")
+
+	var card := "Draw one card from a standard 52-card deck, no jokers.\nFind P(card is suit diamonds AND rank 5). Here OR is inclusive."
+	check(text_of(example(card, "Card intersection")).ends_with("= 1/52 = 1/52"), "Card intersection is one actual card out of fifty-two")
+	var union_text := text_of(example(card.replace("AND", "OR"), "Card inclusive union"))
+	check("13 + 4 − 1 = 16" in union_text and union_text.ends_with("= 16/52 = 4/13"), "Inclusive card union subtracts exactly one overlap and reduces")
+	check(Examples.steps(card.replace("rank 5", "rank 22")).is_empty(), "Invalid card rank is rejected")
+	check(Examples.steps("Do an unspecified example.").is_empty(), "Unsupported wording does not fabricate working")
+	print("GENERATED_MATH_TEACHING ", "PASS" if failures.is_empty() else "FAIL", " checks=", checked, " failures=", failures.size())
+	quit(0 if failures.is_empty() else 1)

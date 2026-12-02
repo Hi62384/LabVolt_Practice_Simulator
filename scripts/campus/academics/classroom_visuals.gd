@@ -262,7 +262,7 @@ static func apply(activity: Dictionary,action: Variant,now: float,formal_lesson:
 
 static func advance(activity: Dictionary,now: float,suspended := false,formal_lesson:=false) -> void:
 	var last_presentation:=float(activity.get("presentation_clock",now))
-	var presentation_suspended:=suspended or activity.has("question_visual_transaction") or bool(activity.get("lecture_presentation_slide",{}).get("hidden",false))
+	var presentation_suspended:=suspended or activity.has("question_visual_transaction") or bool(activity.get("presentation_annotation_busy",false)) or bool(activity.get("lecture_presentation_slide",{}).get("hidden",false))
 	activity.presentation_suspended=presentation_suspended
 	for embedded: RefCounted in activity.get("presentation_playbacks",{}).values():
 		if not presentation_suspended and (formal_lesson or activity.get("phase","")=="lesson"):
@@ -308,6 +308,8 @@ static func apply_presentation_beat(activity: Dictionary,index: int,now: float) 
 			for previous: String in checkpoints:activity.presentation_playbacks[previous].restore_checkpoint(checkpoints[previous])
 			return false
 	# Static references and animation subobjects share the same precise IDs.
+	for player: RefCounted in activity.get("presentation_playbacks",{}).values():
+		if not player.highlight.is_empty():player.command({"op":"highlight","id":""})
 	for reference: String in next.get("highlight_ids",[]):
 		var parts:=reference.split(".",false,1)
 		if parts.size()==2 and activity.get("presentation_playbacks",{}).has(parts[0]):

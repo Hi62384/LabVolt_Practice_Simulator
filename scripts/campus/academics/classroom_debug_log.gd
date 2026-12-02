@@ -138,13 +138,21 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 	session.next_sequence=int(session.next_sequence)+1
 	var event:={"sequence":session.next_sequence,"at":Time.get_unix_time_from_system(),"monotonic_us":Time.get_ticks_usec(),"type":kind,"class_id":id,"data":safe(data,0,not bool(session.get("detailed_recording",false)))}
 	var bytes:=JSON.stringify(event).length()
+	# Budget the detached archive by conservative UTF-8 size, not only event
+	# count. A burst of small receipts must not exhaust a 512-item queue while
+	# its worker is briefly descheduled by rendering.
+	var archive_bytes:=bytes*4+256
 	if bytes>MAX_EVENT_BYTES:
 		event.data={"truncated":true,"original_chars":bytes}
 		bytes=JSON.stringify(event).length()
 	if _timeline_kind(kind):
 		var archive:=event.duplicate(false)
-		if bool(event.data.get("truncated",false)):archive.data=safe(data,0,true)
-		_append_timeline(session,archive)
+		if bool(event.data.get("truncated",false)):
+			archive.data=safe(data,0,true)
+			# Detailed geometry may dwarf the compact archived event. Charge the
+			# final payload, not the discarded geometry, to the waiting queue.
+			archive_bytes=JSON.stringify(archive).length()*4+256
+		_append_timeline(session,archive,archive_bytes)
 	var sizes: Array=session.get_or_add("event_sizes",[])
 	if sizes.size()!=session.events.size():
 		sizes.clear()
@@ -164,7 +172,7 @@ static func _timeline_kind(kind: String) -> bool:
 	# to the durable class history. The inspector still retains only a ring.
 	return not kind.is_empty()
 
-static func _append_timeline(session: Dictionary,event: Dictionary) -> void:
+static func _append_timeline(session: Dictionary,event: Dictionary,estimated_bytes: int) -> void:
 	var journal: RefCounted=session.get("_journal")
 	if journal==null:
 		journal=Journal.new()
@@ -174,7 +182,7 @@ static func _append_timeline(session: Dictionary,event: Dictionary) -> void:
 			session.timeline_error=error_string(error)
 			return
 		session._journal=journal
-	if journal.append(event):session.timeline_count=int(session.timeline_count)+1
+	if journal.append(event,estimated_bytes):session.timeline_count=int(session.timeline_count)+1
 	else:
 		session.timeline_lost=int(session.timeline_lost)+1
 		session.timeline_error=journal.state().get("error","Journal unavailable.")

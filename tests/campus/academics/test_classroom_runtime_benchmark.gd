@@ -1,5 +1,5 @@
 extends SceneTree
-## Controlled real-Main CPU/render benchmark, compatible with ffe4820 and the
+## Controlled real-Main CPU/render benchmark, compatible with e7a637e and the
 ## updated classroom. All external AI and hardware microphone access are off.
 ## The scene, NPC simulation, board compilation/rendering, captions, context
 ## retrieval, PCM processor, inspector and export use their production paths.

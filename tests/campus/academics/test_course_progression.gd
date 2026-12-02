@@ -65,4 +65,6 @@ func _initialize() -> void:
 	check(attended.created and not replay.created and ledger.size()==1,"same authoritative class join records attendance exactly once")
 	check(not Attendance.record_authoritative(ledger,false,"class-8","student","TEST","lecture",1,"2026-07-02T10:00:00",["TEST"]).ok,"client cannot author attendance")
 	check(Attendance.private_for_profile(ledger,"other").is_empty(),"attendance query preserves profile privacy")
-	print("COURSE_PROGRESSION_RESULT failures=%d"%failures);quit(0 if failures==0 else 1)
+	print("COURSE_PROGRESSION_RESULT failures=%d"%failures)
+	print("COURSE_PROGRESSION "+("PASS" if failures==0 else "FAIL"))
+	quit(0 if failures==0 else 1)

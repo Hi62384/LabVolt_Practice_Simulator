@@ -1,11 +1,13 @@
 extends RefCounted
 ## Reusable, reviewed illustrations. These are concept building blocks, not a
 ## course schedule: the permanent curriculum still selects and orders facts.
+const ConceptVisuals=preload("res://scripts/campus/academics/educational_concept_visuals.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 
 static func family(title: String,text: String="") -> String:
 	var name:=title.to_lower()
 	if "rms meaning" in name or "root mean square" in name:return "rms"
+	if "series and parallel" in name or "series-parallel" in name:return ""
 	if "parallel" in name or "electrical node" in name or "node potential" in name or "connections in a drawing" in name:return "parallel"
 	if "series path" in name:return "series"
 	if "voltage and" in name or name=="voltage":return "voltage"
@@ -14,12 +16,13 @@ static func family(title: String,text: String="") -> String:
 	if name=="charge":return "charge"
 	if name=="resistance" or "resistance and heat" in name or "ohm's law" in name or "ohmic" in name or "proportional behavior" in name:return "resistance"
 	if "alternating current" in name or "sinusoid" in name:return "sine"
+	if "midline" in name or "waveform" in name or "amplitude" in name:return "wave"
 	if "capacitor" in name and "reactance" not in name:return "capacitor"
 	if "inductor" in name and "reactance" not in name:return "inductor"
 	if "phase" in name and "three" not in name:return "phase"
 	if "complex number" in name or "complex plane" in name or "rectangular" in name or name in ["perpendicular components","imaginary unit","magnitude","projections","quadrant and zero","radians and equivalent angles","exponential form"]:return "complex"
 	if "quadratic" in name or "parabola" in name:return "quadratic"
-	if "unit circle" in name or "trigonometric" in name or "sine and cosine" in name:return "trigonometry"
+	if "unit circle" in name or "unit-circle" in name or "trigonometric" in name or "sine and cosine" in name:return "trigonometry"
 	if "linear function" in name or "straight line" in name or "slope" in name:return "linear"
 	if "voltage measurement" in name or "voltmeter" in name:return "voltmeter"
 	if "current measurement" in name or "ammeter" in name:return "ammeter"
@@ -35,9 +38,10 @@ static func family(title: String,text: String="") -> String:
 	return ""
 
 static func simple_language(text: String) -> String:
-	var replacements:={"per unit charge":"for each coulomb of charge","DC-equivalent heating value":"steady DC value that gives the same heating","Squaring prevents opposite signs from cancelling.":"Squaring makes both the positive and negative values positive.","instantaneous values":"values at each moment","instantaneous reading":"reading at one moment","electrical potential":"voltage relative to a reference","proportional":"changes by the same factor","ambiguous":"unclear","magnitude":"size","energizing":"switching on","Finite":"Limited","finite":"limited","dissipates":"transfers","dissipation":"transfer to heat"}
+	var replacements:={"per unit charge":"for each coulomb of charge","DC-equivalent heating value":"steady DC value that gives the same heating","Squaring prevents opposite signs from cancelling.":"Squaring makes both the positive and negative values positive.","instantaneous values":"values at each moment","instantaneous reading":"reading at one moment","electrical potential":"voltage relative to a reference","ambiguous":"unclear","magnitude":"size","energizing":"switching on","Finite":"Limited","finite":"limited","dissipates":"transfers","dissipation":"transfer to heat"}
 	var result:=text
-	for before: String in replacements:result=result.replace(before,replacements[before])
+	for before: String in replacements:
+		result=RegEx.create_from_string("\\b"+before.replace(".","\\.")+"\\b" if before[-1].to_lower()!=before[-1].to_upper() else "\\b"+before.replace(".","\\.")).sub(result,replacements[before],true)
 	return result
 
 static func _scene(title: String,objects: Array,parameters: Dictionary={},duration: float=8.) -> Dictionary:
@@ -56,7 +60,7 @@ static func charge_scene() -> Dictionary:
 	return _scene("Charge belongs to particles",[_circle("electron",240,225,40,"82c8dc"),_label("minus","−",222,237,48),_label("electron_label","Electron: negative charge",80,325),_circle("proton",690,225,40,"ffc671"),_label("plus","+",672,237,48),_label("proton_label","Proton: positive charge",520,325),_label("unit","Charge Q is measured in coulombs (C)",100,420)])
 
 static func flow_scene() -> Dictionary:
-	var objects: Array=[{"id":"wire","type":"path","points":[[100,255],[100,175],[830,175],[830,400],[100,400],[100,280]],"color":"82c8dc","stroke":5.},_line("counting_point",470,135,0,75,"line","ffc671"),_label("count_label","Count charge crossing here",275,110,32,"ffc671"),_line("current_direction",550,225,170,0,"arrow","46dfc1"),_label("current_label","Current →",550,278,32),_line("electron_direction",350,225,-170,0,"arrow","82c8dc"),_label("electron_label","Electron drift ←",150,278,32),{"id":"source","type":"path","points":[[60,255],[140,255]],"color":"ffc671","stroke":5.},_line("source_negative",75,280,50,0,"line","ffc671"),_label("positive","+",145,263,30,"ffc671"),_label("negative","−",140,290,30,"ffc671"),_label("source_label","Battery supplies energy",40,465,32),_label("direction_note","Opposite directions in this same top wire",200,340,30)]
+	var objects: Array=[{"id":"wire","type":"path","points":[[100,255],[100,175],[830,175],[830,400],[555,400]],"color":"82c8dc","stroke":5.},{"id":"wire_return","type":"path","points":[[425,400],[100,400],[100,280]],"color":"82c8dc","stroke":5.},{"id":"load","type":"path","points":[[555,400],[540,380],[520,420],[500,380],[480,420],[460,380],[440,420],[425,400]],"color":"ffc671","stroke":5.},_label("load_label","Resistive load",455,465,32),_line("counting_point",470,135,0,75,"line","ffc671"),_label("count_label","Count charge crossing here",275,110,32,"ffc671"),_line("current_direction",550,225,170,0,"arrow","46dfc1"),_label("current_label","Current →",550,278,32),_line("electron_direction",350,225,-170,0,"arrow","82c8dc"),_label("electron_label","Electron drift ←",210,278,32),{"id":"source","type":"path","points":[[60,255],[140,255]],"color":"ffc671","stroke":5.},_line("source_negative",75,280,50,0,"line","ffc671"),_label("positive","+",145,263,30,"ffc671"),_label("negative","−",140,290,30,"ffc671"),_label("source_label","Battery supplies energy",40,465,32),_label("direction_note","Opposite directions in this same top wire",200,340,30)]
 	for i in 7:
 		var carrier:=_circle("carrier_"+str(i),0,175,8,"82c8dc")
 		carrier.bindings={"x":"830 - fmod(t * 65 + %d, 730)"%(i*104)}
@@ -64,7 +68,7 @@ static func flow_scene() -> Dictionary:
 	return _scene("Charge flow in a complete path",objects)
 
 static func voltage_scene() -> Dictionary:
-	return _scene("Voltage compares two points",[_line("wire",150,250,660),_circle("point_a",210,250,12,"ffc671"),_circle("point_b",750,250,12,"46dfc1"),_label("a","A",195,205,38,"ffc671"),_label("b","B",735,205,38,"46dfc1"),_line("reference",230,320,500,0,"arrow"),_label("voltage","VAB = +3 V     VBA = −3 V",200,385,32),_label("energy","3 joules transferred for each coulomb",145,450,28)])
+	return _scene("Voltage compares two points",[_line("wire_a",150,250,180),{"id":"resistor","type":"path","points":[[330,250],[350,220],[380,280],[410,220],[440,280],[470,220],[500,280],[530,250]],"color":"ffc671","stroke":5.},_line("wire_b",530,250,280),_label("component","Resistor transfers energy",255,135,30),_circle("point_a",210,250,12,"ffc671"),_circle("point_b",750,250,12,"46dfc1"),_label("a","A",195,205,38,"ffc671"),_label("b","B",735,205,38,"46dfc1"),_line("reference",230,320,500,0,"arrow"),_label("voltage","VAB = VA − VB = +3 V",190,385,32),_label("energy","3 joules transferred for each coulomb",145,450,28)])
 
 static func ampere_scene() -> Dictionary:
 	var objects: Array=[{"id":"wire","type":"rectangle","x":80,"y":185,"width":820,"height":90,"color":"82c8dc"},_line("counting_point",600,145,0,170,"line","ffc671"),_label("count_label","Counting point",485,125,28,"ffc671"),_label("unit_packets","Each dot represents 1 C of positive charge",90,355,28),_label("example","Illustrative charge packets, not individual electrons",75,465,25)]
@@ -84,16 +88,20 @@ static func resistor_scene() -> Dictionary:
 	return _scene("Same current enters and leaves",[_line("wire_in",100,240,230),{"id":"resistor","type":"path","points":[[330,240],[350,210],[380,270],[410,210],[440,270],[470,210],[500,270],[530,240]],"color":"ffc671","stroke":5.},_line("wire_out",530,240,320),_line("current_in",150,180,150,0,"arrow","46dfc1"),_line("current_out",620,180,150,0,"arrow","46dfc1"),_label("current","Current in = current out",220,135,32),_line("voltage",330,320,200,0,"arrow"),_label("voltage_label","Voltage across R",300,365,28),_label("heat","Electrical energy → heat",250,440,30,"ffc671"),{"id":"heating","type":"circle","x":430,"y":240,"radius":50,"color":"ff8184","bindings":{"alpha":"0.15 + 0.25 * (1 + sin(t * 2))"}}])
 
 static func sine_scene(kind: String="sine") -> Dictionary:
-	var objects: Array=[{"id":"circle","type":"circle","x":185,"y":270,"radius":105,"color":"82c8dc"},_line("vector",185,270,105,0,"arrow","ffc671"),{"id":"wave","type":"graph","x":355,"y":140,"width":540,"height":280,"x_min":0.,"x_max":8.,"y_min":-1.3,"y_max":1.3,"function":"sin(tau*u/8)","x_label":"time (s)","y_label":"current (A)","color":"46dfc1","bindings":{"progress":"fmod(t, 8) / 8"}},_label("angle","One turn = one cycle",60,455,27),_label("projection","Vertical position gives the current",355,470,26),_circle("projection_point",185,270,9,"ffc671")]
+	var objects: Array=[{"id":"circle","type":"circle","x":185,"y":270,"radius":105,"color":"82c8dc"},_line("vector",185,270,105,0,"arrow","ffc671"),{"id":"wave","type":"graph","x":355,"y":140,"width":540,"height":280,"x_min":0.,"x_max":8.,"y_min":-1.3,"y_max":1.3,"function":"sin(tau*u/8)","x_label":"time (s)","y_label":"current (A)","color":"46dfc1","bindings":{"progress":"fmod(t, 8) / 8"}},_label("angle","One turn = one cycle",60,455,27),_label("projection","Vertical position gives the current",355,495,30),_circle("projection_point",185,270,9,"ffc671")]
 	objects[1].bindings={"rotation":"-t * 360 / 8"}
 	objects[-1].bindings={"x":"185 + 105 * cos(t * tau / 8)","y":"270 - 105 * sin(t * tau / 8)"}
 	if kind=="phase":
+		objects[2].y_label="relative value"
 		objects.append({"id":"second_wave","type":"graph","x":355,"y":140,"width":540,"height":280,"x_min":0.,"x_max":8.,"y_min":-1.3,"y_max":1.3,"function":"sin(tau*u/8 + phase)","x_label":"time (s)","y_label":"relative value","color":"ffc671","bindings":{"progress":"fmod(t, 8) / 8"}})
 		return _scene("Compare where two waves are in their cycles",objects,{"phase":[1.570796,-3.141593,3.141593]})
 	return _scene("A rotating vector traces a sine wave",objects)
 
 static func rms_scene() -> Dictionary:
 	return _scene("Equal time forward and backward",[{"id":"wave","type":"graph","x":100,"y":140,"width":750,"height":250,"x_min":0.,"x_max":2.,"y_min":-2.5,"y_max":2.5,"points":[[0,2],[1,2],[1,-2],[2,-2]],"x_label":"time (s)","y_label":"current (A)","color":"46dfc1"},_label("forward","+2 A: resistor heats",120,430,28,"ffc671"),_label("backward","−2 A: resistor heats",520,430,28,"ffc671")],{},2.)
+
+static func wave_scene() -> Dictionary:
+	return _scene("Amplitude and midline are separate",[{"id":"wave","type":"graph","x":100,"y":140,"width":750,"height":260,"x_min":0.,"x_max":8.,"y_min":-2.,"y_max":6.,"function":"offset+amplitude*sin(tau*(u-shift)/period)","x_label":"input t","y_label":"output y","color":"46dfc1"},{"id":"midline","type":"graph","x":100,"y":140,"width":750,"height":260,"x_min":0.,"x_max":8.,"y_min":-2.,"y_max":6.,"function":"offset","x_label":"input t","y_label":"output y","color":"ffc671"},_label("meaning","Example: midline {offset}; amplitude {amplitude}",110,470,32)],{"offset":[2.,-2.,2.],"amplitude":[3.,-3.,3.],"shift":[1.,-2.,2.],"period":[4.,1.,8.]})
 
 static func storage_scene(kind: String) -> Dictionary:
 	var capacitor:=kind=="capacitor"
@@ -180,7 +188,7 @@ static func authored(fact: Dictionary,teacher: String="") -> Dictionary:
 			beats=[_beat("unit","One ampere means one coulomb of charge passes this line each second.",["demo.counting_point","formula"],["demo","formula"],0,[_command("pause")]),_beat("relationship","For average current over an interval, divide the charge that passed by the time it took.",["formula"],[]),_beat("given","Here six coulombs pass in two seconds; Q is charge in coulombs and t is time in seconds.",["given","demo.counting_point"],["given"],0,[_command("restart")]),_beat("calculation","Six divided by two gives three amperes of average current.",["result"],["result"],1)]
 		"voltage":
 			elements=[_element("demo","animation",voltage_scene()),_element("formula","equation","V = energy / charge\n1 V = 1 J/C"),_element("reference","text","VAB = +3 V\nVBA = −3 V\nSame points, reversed reference")]
-			beats=[_beat("points","Voltage compares two points, labelled A and B on this wire.",["demo.point_a","demo.point_b"],["demo"]),_beat("energy","Current counts charge per second; voltage tells us how much energy transfers for each coulomb between these points.",["formula","demo.energy"],["formula"]),_beat("unit","One volt means one joule for each coulomb, so three joules per coulomb gives three volts.",["formula","demo.energy"],[]),_beat("sign","Swap which point you measure from and the same voltage changes sign.",["reference","demo.reference"],["reference"])]
+			beats=[_beat("points","Voltage compares two points, labelled A and B on opposite sides of this resistor.",["demo.point_a","demo.point_b"],["demo"]),_beat("energy","Current counts charge per second; voltage tells us how much energy transfers for each coulomb between these points.",["formula","demo.energy"],["formula"]),_beat("unit","One volt means one joule for each coulomb, so three joules per coulomb gives three volts.",["formula","demo.energy"],[]),_beat("sign","Swap which point you measure from and the same voltage changes sign.",["reference","demo.reference"],["reference"])]
 		"resistance":
 			elements=[_element("demo","animation",resistor_scene()),_element("formula","equation","R = V / I\nUnit: ohm (Ω)"),_element("comparison","text","Same voltage, more resistance → less current\nFor an ohmic resistor at fixed temperature")]
 			beats=[_beat("resistor","This resistor needs a voltage across it to make current flow, and it transfers electrical energy into heat.",["demo.resistor","demo.heat"],["demo"]),_beat("ratio","Resistance compares that voltage with the current through an ohmic component; we measure it in ohms.",["formula","demo.voltage"],["formula"]),_beat("conservation","The same current enters and leaves: the resistor uses electrical energy, not charge.",["demo.current_in","demo.current_out"],[]),_beat("change","With the same voltage and temperature, increasing the resistance reduces the current.",["comparison"],["comparison"])]
@@ -210,19 +218,32 @@ static func generic_visual(fact: Dictionary,diagram: String="") -> Dictionary:
 	var kind:=family(str(fact.get("title",fact.get("focus",""))))
 	var text:=str(fact.get("text","")).to_lower()
 	if kind.is_empty():
-		if "parallel" in text or "same two nodes" in text:kind="parallel"
+		if "crossing" in text and "junction" in text:return _element("demo","animation",crossing_scene())
+		if "digits" in text and ("accuracy" in text or "precise" in text):return _element("demo","animation",measurement_scene())
+		if "15 rather than 15000" in text:
+			var conversion:=scaling_scene()
+			conversion.objects[0].text="15 kΩ";conversion.objects[2].text="15000 Ω";conversion.objects[-1].text="The same resistance; 15 Ω is 1000 times smaller"
+			return _element("demo","animation",conversion)
+		var related:=ConceptVisuals.build(fact)
+		if not related.is_empty():return _element("demo","animation",related)
+		if "capacitor" in text and ("time constant" in text or "electric field" in text):kind="capacitor"
+		elif "inductor" in text and ("time constant" in text or "magnetic field" in text):kind="inductor"
+		elif "phasor" in text or "imaginary" in text or "reactive" in text or "impedance" in text or "admittance" in text or "reactance" in text:kind="complex"
+		elif "unit-circle" in text or "unit circle" in text or "angle families" in text:kind="trigonometry"
+		elif "parallel" in text or "same two nodes" in text or ("junction" in text and "current" in text):kind="parallel"
 		elif "primary" in text and "secondary" in text:kind="transformer"
 		elif "magnetic" in text or "flux" in text:kind="magnetic"
 		elif "torque" in text or "rotor" in text or "rpm" in text:kind="motor"
 		elif "voltmeter" in text or "voltage measurement" in text:kind="voltmeter"
 		elif "ammeter" in text or "current meter" in text:kind="ammeter"
 		elif "coulomb" in text and "second" in text:kind="ampere"
-		elif "resistor" in text or "ω" in text or "watts" in text:kind="resistance"
+		elif "resistor" in text or "Ω" in str(fact.get("text","")) or "watts" in text:kind="resistance"
 		elif "voltage" in text:kind="voltage"
 		elif "perpendicular" in text or "quadrant" in text or "polar" in text or "j²" in text:kind="complex"
 		elif "exponent" in text or "significant" in text or "prefix" in text or "decimal" in text:kind="scaling"
 	if kind in ["current","ampere"]:return _element("demo","animation",flow_scene())
 	if kind=="sine":return _element("demo","animation",sine_scene())
+	if kind=="wave":return _element("demo","animation",ConceptVisuals.waveform(str(fact.get("text",""))))
 	if kind=="rms":return _element("demo","animation",rms_scene())
 	if kind=="voltage":return _element("demo","animation",voltage_scene())
 	if kind=="resistance":return _element("demo","animation",resistor_scene())

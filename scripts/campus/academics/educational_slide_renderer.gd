@@ -59,6 +59,13 @@ func _sync_animations() -> void:
 		var state: Dictionary=states.get(id,{"scene":element.get("scene",{}),"time":0.,"playing":false,"speed":1.,"highlight":"","revision":0,"scene_revision":0})
 		var revision:=str(state.get("scene_revision",state.get("revision",0)))
 		view.show_checkpoint(geometry_key+":"+id+":"+revision,state)
+		var focus: Array=[]
+		for reference_id in document.get("highlight_ids",[]):
+			var reference: Dictionary=document.get("references",{}).get(reference_id,{})
+			if reference.get("element_id","")==id and reference.has("object_id"):focus.append(str(reference.object_id))
+		# A direct interactive highlight may replace the prepared beat's focus.
+		# Otherwise retain every referenced component in the current beat.
+		view.set_focus_ids(focus if str(state.get("highlight","")) in focus else [])
 
 func _draw() -> void:
 	if document.is_empty():return

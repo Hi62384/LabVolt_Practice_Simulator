@@ -1,13 +1,18 @@
 extends RefCounted
 ## Detached append-only writer. The bounded inspector ring is never the source
 ## of a complete export. Only already sanitized event dictionaries enter here.
-const MAX_PENDING:=512
+const MAX_PENDING:=4096
+# Conservative serialized-size estimate for the waiting queue. The writer may
+# simultaneously own one detached batch of at most this size; Variant/container
+# allocation overhead is separate from this budget.
+const MAX_PENDING_BYTES:=16*1024*1024
 var path:=""
 var index_path:=""
 var _thread: Thread
 var _mutex:=Mutex.new()
 var _wake:=Semaphore.new()
 var _pending: Array[Dictionary]=[]
+var _pending_bytes:=0
 var _submitted:=0
 var _written:=0
 var _failed:=0
@@ -27,21 +32,23 @@ func start(file_path: String,existing_count: int=0) -> Error:
 	if error!=OK:_thread=null
 	return error
 
-func append(event: Dictionary) -> bool:
+func append(event: Dictionary,estimated_bytes: int) -> bool:
 	_mutex.lock()
-	if _stopping or _thread==null or _pending.size()>=MAX_PENDING:
+	if _stopping or _thread==null or _pending.size()>=MAX_PENDING or estimated_bytes<0 or _pending_bytes+estimated_bytes>MAX_PENDING_BYTES:
 		_error="Event journal queue unavailable or full."
 		_mutex.unlock()
 		return false
+	var notify:=_pending.is_empty()
 	_pending.append(event)
+	_pending_bytes+=estimated_bytes
 	_submitted+=1
 	_mutex.unlock()
-	_wake.post()
+	if notify:_wake.post()
 	return true
 
 func state() -> Dictionary:
 	_mutex.lock()
-	var value:={"submitted":_submitted,"written":_written,"failed":_failed,"bytes":_bytes,"error":_error}
+	var value:={"submitted":_submitted,"written":_written,"failed":_failed,"bytes":_bytes,"pending":_pending.size(),"pending_bytes":_pending_bytes,"error":_error}
 	_mutex.unlock()
 	return value
 
@@ -76,6 +83,7 @@ func _run() -> void:
 		_mutex.lock()
 		var batch:=_pending
 		_pending=[]
+		_pending_bytes=0
 		var stopping:=_stopping
 		_mutex.unlock()
 		var written:=0

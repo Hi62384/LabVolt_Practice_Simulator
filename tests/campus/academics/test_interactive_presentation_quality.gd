@@ -6,6 +6,7 @@ const Content=preload("res://scripts/campus/academics/educational_presentation_c
 const Plan=preload("res://scripts/campus/academics/educational_presentation_plan.gd")
 const Playback=preload("res://scripts/procedural_animation/playback.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
+const MathSupport=preload("res://scripts/campus/academics/educational_math_support.gd")
 var failures: Array[String]=[]
 
 func check(condition: bool,message: String) -> void:
@@ -55,6 +56,37 @@ func run() -> void:
 		if object.id=="wave":object.y_label="current (V)"
 	var inconsistent:=Slides.compile(sine_spec,0)
 	check(not Slides.validate_education(inconsistent,{"trusted_facts":[{"id":"ac","title":"Alternating current"}]},{"concept_ids":["ac"]}).ok,"Graph quantity/unit inconsistency accepted")
+	# Inspect actual rendered graph values without trusting an optional claims
+	# field supplied by the same author who wrote the narration.
+	var claimed_peak:=Content.authored({"id":"ac","title":"Alternating current","text":"Current reverses direction."})
+	claimed_peak.beats[0].narration="The peak current is 2 amperes."
+	claimed_peak.beats[0].focus_ids=["demo.wave"]
+	var bad_peak:=Slides.compile(claimed_peak,0)
+	check(bad_peak.ok and not bad_peak.has("claims"),"Peak contradiction fixture was not structurally independent of authored claims")
+	check(not Slides.validate_education(bad_peak,{"trusted_facts":[{"id":"ac","title":"Alternating current"}]},{"concept_ids":["ac"]}).ok,"Narrated two-ampere peak was accepted for an actual one-ampere plot")
+	claimed_peak.beats[0].narration="The peak current is 1 ampere."
+	check(Slides.validate_education(Slides.compile(claimed_peak,0),{"trusted_facts":[{"id":"ac","title":"Alternating current"}]},{"concept_ids":["ac"]}).ok,"Correct plotted peak was rejected")
+	claimed_peak.beats[0].narration="The peak voltage is 1 volt."
+	check(not Slides.validate_education(Slides.compile(claimed_peak,0),{"trusted_facts":[{"id":"ac","title":"Alternating current"}]},{"concept_ids":["ac"]}).ok,"Narrated voltage was accepted for a current axis")
+	var series:=Content.circuit("series")
+	check(Plan._topology_supports(series,"series"),"Real single-path series circuit was rejected")
+	series.circuit.branches.append({"parts":[{"kind":"resistor","label":"Bypass"}]})
+	check(not Plan._topology_supports(series,"series"),"Two resistors with a parallel bypass were accepted as one series path")
+	series.lesson_diagram="series"
+	check(not Plan._topology_supports(series,"series"),"A series label overrode the actual parallel topology")
+	var volt:=Content.authored({"id":"v","title":"Voltage and energy","text":"Energy transferred for each coulomb."})
+	var component: Array=volt.elements[0].scene.objects.filter(func(object):return object.id=="resistor")
+	check(component.size()==1 and component[0].type=="path" and "opposite sides of this resistor" in str(volt.beats[0].narration),"Voltage difference was illustrated across an uninterrupted ideal wire")
+	var flow:=Slides.compile(Content.authored({"id":"i","title":"Current and charge flow","text":"Charge crossing a marked section."}),0)
+	var arrow_rect: Rect2=flow.references["demo.electron_direction"].rect
+	var demo_rect: Rect2=flow.elements.filter(func(element):return element.id=="demo")[0].rect
+	var scale_value:=minf(demo_rect.size.x/960.,demo_rect.size.y/520.)
+	var origin:=demo_rect.get_center()-Vector2(960,520)*scale_value*.5
+	check(arrow_rect.has_point(origin+Vector2(185,225)*scale_value) and arrow_rect.size.x>160.*scale_value,"Leftward arrow reference did not include its actual tip and shaft")
+	for pair in [["change of base gives ln 8/ln 2 = 3.","ln 8/ln 2 = 3"],["The wave y = 3 + sin t never reaches zero.","y = 3 + sin t"],["The angle gives sin θ = 3/5 and cos θ = 4/5.","sin θ = 3/5"],["Angular frequency is given by ω = 2πf.","ω = 2πf"]]:
+		check(MathSupport.formula(pair[0])==pair[1],"Formula excerpt changed the mathematical expression: "+str(pair))
+	check(MathSupport.formulas("V = 12 V\nR = 15000 Ω\nFind current I")==["V = 12 V","R = 15000 Ω"],"A worked-example given quantity disappeared during excerpting")
+	check("infinitely" in Content.simple_language("There are infinitely many solutions."),"Plain-language wording changed a mathematical qualifier")
 	var rms:=Slides.compile(Content.authored({"id":"rms","title":"RMS meaning","text":"Both directions heat a fixed resistor."}),0)
 	if rms.get("ok",false):
 		check("root" not in Slides.apply_beat(rms,0).visible_ids,"RMS answer revealed before working")
