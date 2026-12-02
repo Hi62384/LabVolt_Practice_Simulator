@@ -112,3 +112,15 @@ static func shift_class_timers(state: Dictionary,seconds: float,pause_started: f
 		if float(student.get("retry_at",0.))>0.:student.retry_at=float(student.retry_at)+seconds
 	# The visual playback delta is sampled on the next simulated frame.
 	if state.has("visual_last_tick"):state.visual_last_tick=pause_started+seconds
+
+## Host-clock slide inspection: no SceneTreeTimer or captured coroutine ownership.
+static func advance_slide_inspection(inspection: Dictionary,now_ms: int,visible: bool,paused: bool) -> String:
+	var elapsed:=clampi(now_ms-int(inspection.get("sample_ms",now_ms)),0,200)
+	inspection.sample_ms=now_ms
+	if paused:return "waiting"
+	if not visible:
+		inspection.unready_ms=int(inspection.get("unready_ms",0))+elapsed
+		return "unavailable" if int(inspection.unready_ms)>=6000 else "waiting"
+	inspection.unready_ms=0
+	inspection.remaining_ms=maxi(0,int(inspection.get("remaining_ms",2500))-elapsed)
+	return "ready" if int(inspection.remaining_ms)==0 else "waiting"

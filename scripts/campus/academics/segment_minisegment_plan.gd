@@ -478,6 +478,31 @@ static func prepared_origins(presentation: Dictionary,state: Dictionary) -> Dict
 		if counts.has(origin):counts[origin]+=1
 	return counts
 
+## Diagnostic projection of all plans, preserving authored specs and receipts
+## without repeatedly serializing every compiled diagram's vector paths.
+static func diagnostic_plans(plans: Dictionary) -> Dictionary:
+	var output: Dictionary={}
+	for key in plans:
+		var source: Dictionary=plans[key]
+		var projected:=source.duplicate(false)
+		var items: Array=[]
+		for item: Dictionary in source.get("minisegments",[]):
+			var view:=item.duplicate(false)
+			if item.has("prepared_slide"):
+				var slide: Dictionary=item.prepared_slide
+				var layout:=slide.duplicate(false)
+				var elements: Array=[]
+				for element: Dictionary in slide.get("elements",[]):
+					var block:=element.duplicate(false)
+					block.erase("paths")
+					elements.append(block)
+				layout.elements=elements
+				view.prepared_slide=layout
+			items.append(view)
+		projected.minisegments=items
+		output[key]=projected
+	return output
+
 static func install(state: Dictionary,stage: Dictionary,plan: Dictionary) -> void:
 	var commands: Dictionary={}
 	for item: Dictionary in plan.get("minisegments",[]):
