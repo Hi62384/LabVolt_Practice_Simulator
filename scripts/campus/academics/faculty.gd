@@ -2068,6 +2068,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   if automatic:
    # Store only plain host state. The director polls it; no suspended timer
    # survives a scene/class teardown, or consumes inspection time during Q&A.
+   _stand_beside_slide(room,id,str(slide.id))
    state.lecture_slide_inspection={"slide_id":str(slide.id),"class_id":class_id,"generation":generation,"segment":int(board.get("index",0)),"key":key,"sample_ms":Time.get_ticks_msec(),"started_ms":Time.get_ticks_msec(),"remaining_ms":2500,"unready_ms":0,"action":action,"line":line,"source":str(result.get("source","")),"unavailable":unavailable}
    return
  elif not state.get("lecture_presentation_slide",{}).get("automatic",false) and state.erase("lecture_presentation_slide"):
@@ -2083,6 +2084,9 @@ func _advance_automatic_slide(room: String,activity: Dictionary,state: Dictionar
   state.erase("lecture_slide_inspection")
   _release_lesson_wait(room,state,key,true)
   return
+ if slide.get("hidden",false) and not lesson_question_active(room):
+  slide.hidden=false
+  _publish_lecture_display(room,state)
  var surface: Node=_lecture_stroke_board(room)
  var visible:=is_instance_valid(surface) and (not bool(surface.get("active")) or (surface.has_method("automatic_slide_ready") and surface.automatic_slide_ready(str(slide.id))))
  var status:=LectureRuntime.advance_slide_inspection(inspection,Time.get_ticks_msec(),visible,get_tree().paused or game.lecture_classes.lecture_paused(room) or lesson_question_active(room))
@@ -2316,6 +2320,32 @@ func _suggest_visual(room: String,class_id: String,id: String,board: Dictionary)
   game.lecture_classes._publish()
   present_class_reaction(room,id,str(result.line),2)
 
+## Prefer standing beyond the slide's horizontal edge. Use normal walking
+## routes; a blocked candidate must never teleport or claim movement.
+func _stand_beside_slide(room: String,id: String,key: String) -> bool:
+ var surface: Node3D=_lecture_stroke_board(room) as Node3D
+ var model: Node3D=_moving_teacher(room)
+ if room not in LECTURE_ROOMS or not is_instance_valid(surface) or not is_instance_valid(model):return false
+ var half_width: float=float(surface.writing_size.x)*.5
+ var local:=surface.to_local(model.global_position)
+ if absf(local.x)>=half_width+.18:return true
+ var current: Dictionary=classroom_routes.get(room,{})
+ if str(current.get("key","")).begins_with("lecture:slide-side:") and current.get("phase","") in ["out","hold"]:return true
+ var center: Vector3=game.campus.registry.vector(game.campus.registry.get_room(room).center)
+ var right:=surface.global_basis.x.normalized()
+ var toward:=surface.global_basis.z.normalized()
+ if toward.dot(center-surface.global_position)<0.:toward=-toward
+ var nearest:=1. if local.x>=0. else -1.
+ for side in [nearest,-nearest]:
+  var goal:=surface.global_position+right*float(side)*(half_width+.42)+toward*.95
+  goal.y=model.global_position.y
+  if not game.campus.registry.room_contains(room,goal):continue
+  if _request_classroom_route(room,id,"lecture:slide-side:"+key,goal,0.):
+   _debug_event(room,"slide_teacher_route",{"goal":goal,"slide_id":key,"accepted":true})
+   return true
+ _debug_event(room,"slide_teacher_route",{"slide_id":key,"accepted":false,"reason":"No collision-free standing position beside the slide."})
+ return false
+
 func _request_classroom_route(room: String,id: String,key: String,goal: Vector3,stand_off: float,peer: int=0,until: int=0) -> bool:
  if not multiplayer.is_server() or classroom_route_seen.get(room,"")==key:return false
  var lab_room:=room in ["ac_lab","dc_lab"]
@@ -2445,6 +2475,7 @@ func _step_classroom_routes(delta: float) -> void:
      _return_classroom_teacher(room);continue
     else:continue
    if not event_key.is_empty() and str(route.key).begins_with("event:"+event_key):continue
+   if str(route.key).begins_with("lecture:slide-side:") and _lecture_host_state(room).get("lecture_presentation_slide",{}).get("automatic",false):continue
    if int(route.get("until",0))>Time.get_ticks_msec():continue
    _return_classroom_teacher(room);route=classroom_routes.get(room,{})
    if route.is_empty():continue
@@ -3964,6 +3995,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  var turn: Dictionary=prepared.turn
  var action:=str(turn.interpretation.get("requested_action",""))
  if action.is_empty():action=_character_action(question)
+ if can_show and Visuals.presentation_request(question).get("op","") in ["move_aside","slide_visibility"]:action=""
  var willingness:=CharacterBehavior.action_willingness(person,action,turn.relationship,str(prepared.activity.get("phase","")),turn.decision,turn.get("emotions",{}))
  prepared.context.action_willingness=willingness
  var permitted: bool=(action.is_empty() or bool(willingness.accepted)) and not turn.get("closed",false) and not turn.get("quiet",false) and turn.get("strategy","") not in ["refuse","refuse_help","return_to_work","ignore","walk_away","dismiss"]
@@ -3986,7 +4018,10 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
   var visual_file:=Visuals.file_request(question)
   var formal_lesson:=is_same(lesson_state,game.school.activity)
   var outcome:=""
-  if not visual_file.is_empty():outcome=Visuals.use_local_file(lesson_state,visual_file,game.lecture_classes._now(),formal_lesson) if peer==multiplayer.get_unique_id() else "The session host manages saved animations."
+  if presentation.get("op","")=="move_aside":
+   var moved:=_stand_beside_slide(room,id,"question-"+str(Time.get_ticks_msec()))
+   outcome="The instructor is moving to an unobstructed position beside the board." if moved else "No unobstructed standing route beside the board is available."
+  elif not visual_file.is_empty():outcome=Visuals.use_local_file(lesson_state,visual_file,game.lecture_classes._now(),formal_lesson) if peer==multiplayer.get_unique_id() else "The session host manages saved animations."
   elif presentation.get("op","")=="pin_slide":outcome=Visuals.pin_slide(lesson_state,int(stage.get("index",-1)),game.lecture_classes._now(),formal_lesson) if peer==multiplayer.get_unique_id() else "The session host manages slide attachments."
   elif not presentation.is_empty() and Visuals.apply(lesson_state,presentation,game.lecture_classes._now(),formal_lesson):outcome=str(presentation.reply)
   if not outcome.is_empty():

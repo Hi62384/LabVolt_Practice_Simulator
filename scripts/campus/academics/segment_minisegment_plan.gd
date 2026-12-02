@@ -393,7 +393,7 @@ static func fallback(stage: Dictionary,person: Dictionary,state: Dictionary={},r
 				entry.erase("board_text");entry.diagram=semantic
 		entries.append(entry)
 		if low_effort and kind=="example":
-			entries.append({"id":"m%d"%(entries.size()+1),"method":"independent_example","purpose":"Work independently through the supplied application.","concept_ids":[str(fact.id)],"depends_on":[str(entry.id)],"narration":"Review the worked solution in your notes. Explain why each calculation step is valid.","material":_independent_material(fact,stage),"task":"Work through the example, explaining each operation and checking the units before comparing with the supplied working."})
+			entries.append({"id":"m%d"%(entries.size()+1),"method":"independent_example","purpose":"Work independently through the supplied application.","concept_ids":[str(fact.id)],"depends_on":[str(entry.id)],"narration":"Use the worked solution displayed here. Follow each calculation and check the units.","material":_independent_material(fact,stage),"task":"Work through the example, explaining each operation and checking the units before comparing with the supplied working."})
 		elif detailed and kind=="application" and int(stage.get("participant_count",1))>0:
 			entries.append({"id":"m%d"%(entries.size()+1),"method":"check","purpose":"Check the reasoning for the preceding application.","concept_ids":[str(fact.id)],"depends_on":[str(entry.id)],"narration":"For "+title+", what does the result mean, and which assumption would you check first?"})
 	var payload:={"version":VERSION,"segment_id":stage.get("id",""),"source_version":stage.get("source_fingerprint",""),"minisegments":entries}

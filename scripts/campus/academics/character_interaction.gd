@@ -155,6 +155,11 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 			_measure(prepared,response,"character_turn")
 			if not _current(prepared): return _cancel(prepared)
 			var draft := Mind.decode_dialogue(str(response.get("text",""))) if response.get("ok",false) else {}
+			if activity.get("phase","")=="lesson" and not extra.get("official_communication",false) and not question.is_empty() and _retry_classroom_reply(response,draft):
+				response=await _respond_turn(client,rules+" Return one valid JSON object with a complete concise speech field. Answer the student's actual question; do not restart the lecture.",initial_context,prepared,question,wants_visual,"character_turn_recovery")
+				_measure(prepared,response,"character_turn_recovery")
+				if not _current(prepared):return _cancel(prepared)
+				draft=Mind.decode_dialogue(str(response.get("text",""))) if response.get("ok",false) else {}
 			var decoded := decode_interpretation(JSON.stringify(draft.get("interpretation",{})), question) if response.get("ok", false) else {}
 			if not response.get("ok",false):
 				prepared.fallback_reason=str(response.get("error","generation_failed"));online=false
@@ -181,6 +186,14 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 	turn.interpretation = interpretation
 	prepared.turn = turn
 	return _complete_preparation(prepared,online)
+
+## Retry only an explicit transient rejection or a response with no usable
+## dialogue. Never retry a valid reply, a deliberate silence, or a stale turn.
+static func _retry_classroom_reply(response: Dictionary,draft: Dictionary) -> bool:
+	if response.get("cancelled",false) or response.get("canceled",false):return false
+	if response.get("ok",false):
+		return draft.is_empty() or (str(draft.get("speech","")).strip_edges().is_empty() and str(draft.get("behavior",{}).get("mode","")) not in ["silence","disengage","permanent_silence"])
+	return int(response.get("status",0)) in [429,503] or str(response.get("code","")) in ["429","503","rate_limit_exceeded","queue_full","service_unavailable","invalid_dialogue_format","invalid_json"]
 
 func _complete_preparation(prepared: Dictionary,online: bool) -> Dictionary:
 	# Reusing a perception avoids a second emotional/relationship update, but

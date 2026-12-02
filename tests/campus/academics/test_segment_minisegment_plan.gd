@@ -82,6 +82,9 @@ func run() -> void:
 		var local:=Plans.fallback(prepared_stage,bro,preview)
 		check(local.get("ok",false),"Preclass fallback failed: "+str(local.get("errors",[])))
 		if local.get("ok",false):Plans.install(preflight,prepared_stage,local.plan)
+	for prepared: Dictionary in preflight.get("lecture_segment_plans",{}).values():
+		for item: Dictionary in prepared.minisegments:
+			if not item.completion_requirements.is_empty():check(item.get("prepared_slide",{}).get("ok",false),"Instructional fallback slide invalid: "+str(item.id)+" "+str(item.get("prepared_slide",{}).get("errors",[])))
 	check(Plans.prepared_count(lesson,preflight)==lesson.stages.size(),"Not every segment is prepared before delivery")
 	check(Plans.prepared_origins(lesson,preflight).local_fallback==lesson.stages.size(),"Local preparation provenance count lost")
 	var provider_preflight: Dictionary={"lecture_segment":0}

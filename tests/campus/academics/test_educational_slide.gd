@@ -5,6 +5,8 @@ const Board=preload("res://scripts/campus/academics/teaching_board.gd")
 const State=preload("res://scripts/campus/academics/lesson_board_state.gd")
 const Runtime=preload("res://scripts/campus/academics/lecture_runtime.gd")
 const Log=preload("res://scripts/campus/academics/classroom_debug_log.gd")
+const Interaction=preload("res://scripts/campus/academics/character_interaction.gd")
+const Visuals=preload("res://scripts/campus/academics/classroom_visuals.gd")
 var errors: Array[String]=[]
 
 func check(condition: bool,message: String) -> void:
@@ -14,6 +16,12 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	check(Interaction._retry_classroom_reply({"ok":false,"code":"queue_full"},{}),"Transient request was not recoverable")
+	check(Interaction._retry_classroom_reply({"ok":true},{}),"Malformed reply was not recoverable")
+	check(not Interaction._retry_classroom_reply({"ok":true},{"speech":"A valid reply."}),"Valid reply would be duplicated")
+	check(not Interaction._retry_classroom_reply({"ok":true},{"speech":"","behavior":{"mode":"silence"}}),"Intentional silence would be retried")
+	check(not Interaction._retry_classroom_reply({"ok":false,"cancelled":true,"code":"queue_full"},{}),"Cancelled turn would be retried")
+	check(Visuals.presentation_request("Could you move aside?").get("op","")=="move_aside","Board visibility request not recognized")
 	var inspection:={"sample_ms":0,"remaining_ms":2500}
 	for index in range(1,11):check(Runtime.advance_slide_inspection(inspection,index*100,true,false)=="waiting","Slide advanced too early")
 	check(int(inspection.remaining_ms)==1500,"Inspection did not count elapsed visible time")

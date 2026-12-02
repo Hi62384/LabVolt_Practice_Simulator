@@ -87,7 +87,7 @@ static func compile(spec: Variant,segment: int) -> Dictionary:
 									var points:=PackedVector2Array()
 									for point in path:points.append((point-bounds.get_center())*scale_value+cell.get_center())
 									scaled.append(points)
-								block={"rect":cell,"paths":scaled,"color":item.get("color","#192b39"),"width":clampf(float(item.get("width",2.4))*scale_value,3.,6.)}
+								block={"rect":cell,"paths":scaled,"color":item.get("color","#192b39"),"width":clampf(float(item.get("width",2.4))*scale_value,3.,6.),"semantic_spec":item.get("semantic_spec",{}),"label":str(item.get("label",""))}
 		if block.is_empty():errors.append("Element "+id+" is invalid or would not fit at a readable size.");continue
 		block.id=id;block.kind=kind
 		ids[id]=true;rendered.append(block);accepted.append(raw)

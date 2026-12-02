@@ -32,6 +32,8 @@ static func presentation_request(question: String) -> Dictionary:
 		"put the animation on the left","put the animation on the right":
 			var side:="left" if text.ends_with("left") else "right"
 			return {"op":"layout","value":side,"reply":"I'll move the animation beside the notes."}
+		"move aside","move out of the way","move away from the board","stand beside the board","stand beside the slide","i cannot see the board","i can't see the board":
+			return {"op":"move_aside"}
 		"hide the slide","hide this slide","clear the presentation":
 			return {"op":"slide_visibility","visible":false,"reply":"The slide is temporarily hidden."}
 		"restore the slide","show the slide","bring back the slide":
@@ -185,7 +187,7 @@ static func description(activity: Dictionary) -> Dictionary:
 	if slide.get("automatic",false):
 		var elements: Array=[]
 		for element: Dictionary in slide.get("elements",[]):
-			elements.append({"id":element.id,"kind":element.kind,"text":element.get("text","")})
+			elements.append({"id":element.id,"kind":element.kind,"text":element.get("text",""),"semantic_spec":element.get("semantic_spec",{}),"label":element.get("label","")})
 		slide_summary={"id":slide.get("id",""),"title":slide.get("title",""),"elements":elements,"highlight_id":slide.get("highlight_id",""),"hidden":slide.get("hidden",false)}
 	if model==null or model.scene.is_empty():return {"whiteboard":ink,"educational_slide":slide_summary} if not ink.is_empty() or not slide_summary.is_empty() else {}
 	var items: Array=[]

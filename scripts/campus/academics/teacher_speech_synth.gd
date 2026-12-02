@@ -398,10 +398,18 @@ func _start_part(job: Dictionary,index: int) -> void:
 	var details:=_part_details(job,index)
 	details._audio_ready=_part_audio_ready.bind(job,index)
 	var result: Dictionary=await _take_prefetched(job,index,str(job.parts[index]),details)
-	if result.is_empty():result=await provider.speak(str(job.parts[index]),{},details.get("voice","alloy"),details)
+	if result.is_empty():
+		var spoken:=Transcript.spoken_form(str(job.parts[index])) if job.delivery.get("lecture_parts",false) else str(job.parts[index])
+		result=await provider.speak(spoken,{},details.get("voice","alloy"),details)
+	if job.delivery.get("lecture_parts",false) and not job.part_streams.has(index) and _safe_to_retry(result) and is_inside_tree() and int(job.epoch)==session_epoch and cloud_active.has(job.request_id) and Time.get_ticks_msec()-int(job.created)<CLOUD_TIMEOUT_MS:
+		details.request_id=str(job.request_id)+"-part-"+str(index)+"-queue-retry"
+		details.retry_count=1
+		job.get_or_add("part_repair_ids",{})[index]=details.request_id
+		result=await provider.speak(Transcript.spoken_form(str(job.parts[index])),{},details.get("voice","alloy"),details)
 	if not job.part_streams.has(index) and _can_repair_transcript(job,result,str(job.parts[index])):
 		details.request_id=str(job.request_id)+"-part-"+str(index)+"-transcript-repair"
-		details.retry_count=1
+		details.retry_count=int(details.get("retry_count",0))+1
+		details.instructions=str(details.get("instructions",""))+" Pronounce the supplied math-friendly words literally. Do not add, omit, or change any number, operator, unit, or qualification."
 		job.get_or_add("part_repair_ids",{})[index]=details.request_id
 		result=await provider.speak(Transcript.spoken_form(str(job.parts[index])),{},details.get("voice","alloy"),details)
 	if not is_inside_tree() or int(job.epoch)!=session_epoch or not cloud_active.has(job.request_id):return
