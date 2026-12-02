@@ -9,6 +9,7 @@ var selected_teacher:="mr_stone"
 var network_port:=26370
 var fixture_port:=28773
 const Plan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+const Segments=preload("res://scripts/campus/academics/segment_minisegment_plan.gd")
 const Progression=preload("res://scripts/campus/academics/course_progression_adapter.gd")
 var game: Node
 var host:=false
@@ -139,9 +140,12 @@ func run() -> void:
 		if not check(int(state.get("lecture_metrics",{}).get("curriculum_requests",0))==0,"Permanent curriculum made a provider request"):return
 		if not await until(func():return state.get("lecture_segment_plans",{}).has("0"),"first complete minisegment plan"):return
 		var first_plan: Dictionary=state.lecture_segment_plans["0"]
-		if not check(state.lecture_segment_plans.size()==1,"Entire lecture was planned at startup"):return
+		if not check(Segments.prepared_count(presentation,state)==presentation.stages.size(),"All curriculum segments must be prepared before class"):return
+		for prepared_plan: Dictionary in state.lecture_segment_plans.values():
+			for mini: Dictionary in prepared_plan.minisegments:
+				if not mini.get("completion_requirements",[]).is_empty() and not check(mini.get("prepared_slide",{}).get("ok",false),"Instructional minisegment lacks a valid slide: "+str(mini.id)):return
 		if failure_injection:
-			if not check(first_plan.origin=="local_fallback" and int(state.get("lecture_metrics",{}).get("segment_plan_requests",0))==2,"Invalid segment plan did not use bounded repair then complete local fallback"):return
+			if not check(first_plan.origin=="local_fallback" and int(state.get("lecture_metrics",{}).get("segment_plan_requests",0))>=2,"Invalid segment plan did not use bounded repair then complete local fallback"):return
 			metrics.curriculum_recovery_verified=true
 		else:
 			if not check(first_plan.origin=="ai" and first_plan.validation.semantic=="reviewed","Complete plan did not pass production structured/semantic validation"):return
@@ -197,8 +201,9 @@ func run() -> void:
 		if not verify_delivery_receipts(presentations):return
 		var executed: Dictionary=state.get("lecture_delivery_methods",{})
 		if not check(executed.size()>=2,"Completed teaching did not vary across actual delivery methods"):return
-		# Different teachers may finish without slides or board writing. Record
-		# this run's observed methods; dedicated physical tests cover each method.
+		# Automatic slides are required for instructional delivery; supplemental
+		# physical board interaction is covered by the dedicated physical tests.
+		if not check(metrics.slide_samples>0 and float(delivery.get("slide_inspection_ms",0.))>=2500.,"No automatic slide inspection was observed in the production lecture"):return
 		metrics.presentation_methods={"selected_minisegment_types":metrics.action_types.size(),"delivered_minisegment_types":executed.size(),"physical_board":executed.has("write_board") or executed.has("draw_board") or executed.has("erase_board") or executed.has("work_example"),"static_slide":executed.has("static_slide")}
 		if not check(metrics.events.size()>0,"No class event was exercised"):return
 		if not check(interruption_verified,"Interruption and resumption were not exercised"):return

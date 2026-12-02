@@ -23,6 +23,7 @@ LECTURE_CASES = (
     "test_predefined_curriculum",
     "test_predefined_plan_content",
     "test_segment_minisegment_plan",
+    "test_educational_slide",
     "test_board_measured_layout",
     "test_classroom_debug_allocation",
     "test_chat_network",

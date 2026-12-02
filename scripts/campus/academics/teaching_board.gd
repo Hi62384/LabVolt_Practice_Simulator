@@ -9,6 +9,8 @@ const Table = preload("res://scripts/math_ui/table_editor.gd")
 const Netlist = preload("res://scripts/campus/courses/course_diagram.gd")
 const MotionCanvas=preload("res://scripts/procedural_animation/canvas.gd")
 const BoardInk=preload("res://scripts/campus/academics/board_ink.gd")
+const SlideRenderer=preload("res://scripts/campus/academics/educational_slide_renderer.gd")
+var automatic_slide_view: Control
 const BoardState=preload("res://scripts/campus/academics/lesson_board_state.gd")
 const Eraser=preload("res://scripts/campus/academics/board_eraser.gd")
 const Layout=preload("res://scripts/campus/academics/board_layout.gd")
@@ -164,6 +166,7 @@ func set_room_active(value: bool) -> void:
 		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		_set_projector(false)
 		projection_context.clear();projection_stage.clear();projection_kind="";animation_active=false;focus_active=false
+		if is_instance_valid(automatic_slide_view):_clear_projection()
 		signature = ""
 		note_key=""
 		note_signature=""
@@ -270,6 +273,11 @@ func _set_projector(value: bool) -> void:
 
 func _layout_page() -> void:
 	projector_root.scale=Vector2.ONE
+	if projection_kind=="slide" and slide_state.get("automatic",false):
+		projector_root.position=Vector2.ZERO;projector_root.size=Vector2(W,H)
+		measured_root.position=Vector2.ZERO;measured_root.size=Vector2(W,H)
+		layout_diagnostic={"region":Rect2(0,0,W,H),"automatic_slide":true,"reason":""}
+		return
 	if dedicated_display:
 		projector_root.position=Vector2.ZERO;projector_root.size=Vector2(W,H)
 		presentation_background.size=Vector2(W,H)
@@ -387,6 +395,8 @@ func _show_measured_event() -> void:
 				_show_measured_event())
 
 func _clear_projection() -> void:
+	automatic_slide_view=null
+	projector_root.z_index=10
 	measured_generation+=1
 	event_paused=false;event_page_deadline_ms=0;event_page_remaining_ms=10000
 	measured_source.clear()
@@ -484,7 +494,7 @@ func reserve_external_ink(paper: Dictionary) -> void:
 	if projector_root.visible:
 		_layout_page()
 		if projection_kind in ["event","focus"] and not measured_source.is_empty():_show_measured_event()
-		elif projection_kind=="slide" and not slide_state.is_empty():show_presentation_slide(slide_state,true)
+		elif projection_kind=="slide" and not slide_state.is_empty() and not slide_state.get("automatic",false):show_presentation_slide(slide_state,true)
 
 func physical_trace_local_position(offset: Vector2) -> Vector3:
 	var uv:=(TRACE_ORIGIN+offset)/Vector2(W,H)-Vector2(.5,.5)
@@ -536,7 +546,7 @@ func stroke_lifted() -> bool:
 func _show_document(note: Dictionary,remaining: float,paused: bool) -> void:
 	document_note=note.duplicate(true)
 	document_finished=false
-	if projector_root.visible:
+	if projector_root.visible and not slide_state.get("automatic",false):
 		_layout_page()
 		if projection_kind in ["event","focus"] and not measured_source.is_empty():_show_measured_event()
 		elif projection_kind=="slide" and not slide_state.is_empty():_static_slide(slide_state,BoardState.slide_progress(slide_state,Time.get_unix_time_from_system()))
@@ -615,7 +625,7 @@ func _refresh_finished_layout() -> void:
 	# a page hidden for lack of space, so a completed erasure releases it.
 	if not active:return
 	if projection_kind in ["event","focus"] and not measured_source.is_empty():_show_measured_event()
-	elif projection_kind=="slide" and not slide_state.is_empty():show_presentation_slide(slide_state,true)
+	elif projection_kind=="slide" and not slide_state.is_empty() and not slide_state.get("automatic",false):show_presentation_slide(slide_state,true)
 	elif projector_root.visible:_layout_page()
 
 func _set_document_phases(elapsed: float) -> void:
@@ -806,6 +816,25 @@ func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
 		if not animation_active and not focus_active:_set_projector(false)
 		return
 	var key:=str(slide.get("id",""))
+	if slide.get("automatic",false):
+		if projection_kind!="slide" or slide_key!=key or not is_instance_valid(automatic_slide_view):
+			_clear_projection()
+			projection_kind="slide";animation_active=false
+			slide_state=slide;slide_key=key
+			projector_root.z_index=-1
+			page_margin.hide();measured_root.show()
+			automatic_slide_view=SlideRenderer.new()
+			measured_root.add_child(automatic_slide_view)
+			automatic_slide_view.configure(slide)
+			_set_projector(true);_layout_page()
+			viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+		elif str(slide_state.get("highlight_id",""))!=str(slide.get("highlight_id","")):
+			slide_state=slide
+			automatic_slide_view.configure(slide)
+			viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+		slide_state=slide
+		_set_projector(not bool(slide.get("hidden",false)))
+		return
 	if projection_kind!="slide" or slide_key!=key:
 		_clear_projection()
 		projection_kind="slide";animation_active=false
@@ -821,6 +850,9 @@ func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
 	if is_instance_valid(slide_tween):slide_tween.kill()
 	_static_slide(slide,BoardState.slide_progress(slide,Time.get_unix_time_from_system()))
 	projector_viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func automatic_slide_ready(id: String) -> bool:
+	return active and projector_root.visible and projection_kind=="slide" and slide_key==id and is_instance_valid(automatic_slide_view)
 
 func _static_slide(slide: Dictionary,progress: Dictionary) -> void:
 	if not dedicated_display:

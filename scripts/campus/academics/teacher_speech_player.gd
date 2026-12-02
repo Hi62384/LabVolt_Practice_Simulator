@@ -186,7 +186,7 @@ func accept(channel: String,teacher: String,serial: int,text: String,priority: i
 		awaiting[channel].items[serial]=item
 		awaiting[channel].item=item
 		awaiting[channel].until=_playback_clock_ms()+WAIT_MS
-	utterance_lifecycle.emit(channel,serial,"accepted",{"speaker":teacher,"actor":str(options.get("character_id",teacher)),"dialogue":text,"conversation_id":str(options.get("conversation_id","")),"tracking_only":bool(options.get("muted",false)),"expects_audio":item.expect_audio})
+	utterance_lifecycle.emit(channel,serial,"accepted",{"speaker":teacher,"priority":priority,"actor":str(options.get("character_id",teacher)),"dialogue":text,"conversation_id":str(options.get("conversation_id","")),"tracking_only":bool(options.get("muted",false)),"expects_audio":item.expect_audio})
 	var current: Dictionary=presentations.get(channel,{})
 	if not current.is_empty() and priority>int(current.get("priority",0)) and simulation_paused_at<0:
 		pause_for_interruption(channel)
@@ -389,8 +389,9 @@ func _start(channel: String,item: Dictionary) -> void:
 		presentations[channel].started=now-offset_ms;presentations[channel].until=now+maxi(1,duration-offset_ms)
 		if caption:
 			_show_subtitle(channel,item,now-offset_ms,duration)
-			subtitles[channel].until=presentations[channel].until
+			if subtitles.has(channel):subtitles[channel].until=presentations[channel].until
 		_erase_completed_pending(channel,item)
+		if int(item.get("segment_count",0))>1:utterance_lifecycle.emit(channel,int(item.serial),"part_started",{"index":int(item.get("segment_index",0)),"spoken_text":str(item.text),"mode":"virtual_audio","duration_ms":duration})
 		return
 	if stream==null:
 		if can_play and item.has("live_buffer") and item.live_buffer.ready():
@@ -432,6 +433,8 @@ func _start(channel: String,item: Dictionary) -> void:
 	_erase_completed_pending(channel,item)
 	player.finished.connect(func():_finished(channel,int(item.serial)))
 	player.play(offset_seconds)
+	if int(item.get("segment_count",0))>1:
+		utterance_lifecycle.emit(channel,int(item.serial),"part_started",{"index":int(item.get("segment_index",0)),"spoken_text":str(item.text),"mode":"audio","duration_ms":duration})
 	if int(item.get("segment_count",0))==0 or not bool(item.get("segment_started",false)):
 		item.segment_started=true
 		utterance_started.emit(channel,int(item.serial))

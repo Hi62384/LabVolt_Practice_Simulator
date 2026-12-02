@@ -7,6 +7,7 @@ const TeachingBoard = preload("res://scripts/campus/academics/teaching_board.gd"
 const Practice = preload("res://scripts/campus/academics/open_lab/practice/practice_service.gd")
 const LessonBoardState = preload("res://scripts/campus/academics/lesson_board_state.gd")
 const LessonPlan = preload("res://scripts/campus/academics/class_lesson_plan.gd")
+const SegmentPlan=preload("res://scripts/campus/academics/segment_minisegment_plan.gd")
 const LectureRuntime = preload("res://scripts/campus/academics/lecture_runtime.gd")
 const Visuals = preload("res://scripts/campus/academics/classroom_visuals.gd")
 const DebugLog=preload("res://scripts/campus/academics/classroom_debug_log.gd")
@@ -1028,6 +1029,9 @@ func _toggle_debug() -> void:
 	game.release_mouse()
 	# Capture on demand so a closed inspector never needs to rebuild the full report each second.
 	_capture_classroom_debug()
+	var local_room: String=game.campus.registry.locate(game.player.global_position)
+	debug_inspector.selected_id=DebugLog.preferred_session(local_room)
+	debug_inspector.rendered_signature=""
 	debug_inspector.refresh()
 	debug_inspector.popup_centered_clamped(Vector2i(1100,740),.90)
 
@@ -1088,7 +1092,7 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	overview.pause_reason="unattended" if lecture_paused(room) else ("question" if faculty.lesson_question_active(room) else ("tree_paused" if get_tree().paused else "none"))
 	overview.preparation=state.get("lecture_preparation",{})
 	overview.processing=state.has("lecture_processing_until") or state.has("lecture_processing_remaining_ms")
-	overview.activity_mode="question" if overview.pause_reason=="question" else "paused" if overview.paused else "erasing" if LessonBoardState.remaining(note,Time.get_unix_time_from_system())>0. and note.get("erasing",false) else "drawing" if LessonBoardState.remaining(note,Time.get_unix_time_from_system())>0. else "reflection" if overview.processing else "instruction"
+	overview.activity_mode="question" if overview.pause_reason=="question" else "paused" if overview.paused else "erasing" if LessonBoardState.remaining(note,Time.get_unix_time_from_system())>0. and note.get("erasing",false) else "drawing" if LessonBoardState.remaining(note,Time.get_unix_time_from_system())>0. else "slide_inspection" if state.has("lecture_slide_inspection") else "reflection" if overview.processing else "instruction"
 	var previous: Dictionary=session.snapshot.get("Overview",{})
 	# Keep transition history and live progress even with the inspector closed.
 	# Full reports are taken on lifecycle changes, explicit capture, or for the selected open session.
@@ -1105,7 +1109,7 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	if wanted.call("Curriculum"):
 		sections.Curriculum={"source":source,"recipe":presentation.get("curriculum_recipe",{}),"stages":stages,"provenance":presentation.get("curriculum_provenance",""),"taught_facts":taught,"uncovered":uncovered,"objective_progress":LessonPlan.objective_progress(presentation,state)}
 	if wanted.call("Segments"):
-		sections.Segments={"current":stage,"planned":stages,"pending_delivery":semantic.semantic(pending),"selection":state.get("lecture_debug_selection",{}),"retry":semantic.semantic(state.get("lecture_retry_action",{})),"segment_plans":state.get("lecture_segment_plans",state.get("segment_plans",{})),"current_minisegment":state.get("lecture_current_minisegment",{}),"concept_delivery":state.get("lecture_concept_progress",state.get("concept_progress",{})),"generation_status":state.get("lecture_plan_status",""),"note":"Planned content and actual completed delivery are tracked separately. Expanding a plan shows its instructions and completion evidence."}
+		sections.Segments={"current":stage,"planned":stages,"pending_delivery":semantic.semantic(pending),"selection":state.get("lecture_debug_selection",{}),"retry":semantic.semantic(state.get("lecture_retry_action",{})),"segment_plans":SegmentPlan.diagnostic_plans(state.get("lecture_segment_plans",state.get("segment_plans",{}))),"current_minisegment":state.get("lecture_current_minisegment",{}),"concept_delivery":state.get("lecture_concept_progress",state.get("concept_progress",{})),"generation_status":state.get("lecture_plan_status",""),"note":"Planned content and actual completed delivery are tracked separately. Expanding a plan shows its instructions and completion evidence."}
 	if wanted.call("Students"):
 		var participants: Array=[]
 		for student: Dictionary in students.values():participants.append({"peer":student.get("peer",0),"done":student.get("done",false),"signed":student.get("signed",true)})
@@ -1120,6 +1124,10 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	if wanted.call("Whiteboard"):
 		var include_geometry: bool=full or (debug_open() and debug_inspector.raw_json)
 		sections.Whiteboard={"note":note if include_geometry else semantic.board(note),"settled_objects":LessonBoardState.settled_objects(note) if include_geometry else semantic.board(note).get("objects",[]),"seconds_remaining":LessonBoardState.remaining(note,Time.get_unix_time_from_system()),"queued_commands":state.get("question_board_queue",[]) if include_geometry else semantic.semantic(state.get("question_board_queue",[])),"last_error":state.get("question_board_error","")}
+		var current_slide: Dictionary=state.get("lecture_presentation_slide",{})
+		sections.Whiteboard.slide=current_slide if include_geometry else semantic.semantic(current_slide)
+		sections.Whiteboard.slide_annotations=state.get("lecture_slide_annotations",{}) if include_geometry else semantic.semantic(state.get("lecture_slide_annotations",{}))
+		sections.Whiteboard.slide_inspection=semantic.semantic(state.get("lecture_slide_inspection",{}))
 	if wanted.call("Animation"):
 		sections.Animation={"description":Visuals.description(state)}
 		if full or (debug_open() and debug_inspector.raw_json):sections.Animation.checkpoint=Visuals.view(state,false,true) if state.has("visual_playback") else {}

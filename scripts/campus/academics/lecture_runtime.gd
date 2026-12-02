@@ -61,9 +61,9 @@ static func delivered(state: Dictionary,now_ms: int) -> void:
 ## A short review interval follows completed instructional beats; it is
 ## deliberately separate from stalls and provider latency.
 static func begin_processing(state: Dictionary,action: Dictionary,now_ms: int) -> void:
-	if not action.get("segment_plan",false) or not action.get("curriculum_fact",false):return
+	if not action.get("segment_plan",false) or (not action.get("curriculum_fact",false) and not action.get("clarification_review",false)):return
 	if action.get("delivery_mode","")=="independent_material":return
-	var duration:=1400 if action.get("visual_completed",false) else 700
+	var duration:=2500 if action.get("automatic_slide",false) else 1400 if action.get("visual_completed",false) else 700
 	state.lecture_processing_until=now_ms+duration
 	metric(state,"planned_processing_ms",duration)
 
@@ -101,6 +101,8 @@ static func shift_class_timers(state: Dictionary,seconds: float,pause_started: f
 	for key in ["deadline","teaching_started_at","lesson_tick","next_hand","social_next","last_social_at","player_greeting_next","enrollment_retry_at","unattended_at"]:
 		if state.has(key) and float(state[key])>0.:state[key]=float(state[key])+seconds
 	var ms:=roundi(seconds*1000.)
+	var inspection: Dictionary=state.get("lecture_slide_inspection",{})
+	if inspection.has("sample_ms"):inspection.sample_ms=int(inspection.sample_ms)+ms
 	for key in ["lecture_answer_until","lecture_processing_until","lecture_delivery_retry_at","question_pause_sample","lecture_last_delivery_ms"]:
 		if int(state.get(key,0))>0:state[key]=int(state[key])+ms
 	for member: Dictionary in state.get("classmates",{}).values():
@@ -112,3 +114,18 @@ static func shift_class_timers(state: Dictionary,seconds: float,pause_started: f
 		if float(student.get("retry_at",0.))>0.:student.retry_at=float(student.retry_at)+seconds
 	# The visual playback delta is sampled on the next simulated frame.
 	if state.has("visual_last_tick"):state.visual_last_tick=pause_started+seconds
+
+## Host-clock slide inspection: no SceneTreeTimer or captured coroutine ownership.
+static func advance_slide_inspection(inspection: Dictionary,now_ms: int,visible: bool,paused: bool) -> String:
+	# The classroom director normally samples at 500 ms. Discard a long
+	# unsampled gap instead of crediting a simulation pause or stalled frame.
+	var elapsed:=now_ms-int(inspection.get("sample_ms",now_ms))
+	if elapsed<0 or elapsed>1000:elapsed=0
+	inspection.sample_ms=now_ms
+	if paused:return "waiting"
+	if not visible:
+		inspection.unready_ms=int(inspection.get("unready_ms",0))+elapsed
+		return "unavailable" if int(inspection.unready_ms)>=6000 else "waiting"
+	inspection.unready_ms=0
+	inspection.remaining_ms=maxi(0,int(inspection.get("remaining_ms",2500))-elapsed)
+	return "ready" if int(inspection.remaining_ms)==0 else "waiting"

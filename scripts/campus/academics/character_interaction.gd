@@ -155,6 +155,11 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 			_measure(prepared,response,"character_turn")
 			if not _current(prepared): return _cancel(prepared)
 			var draft := Mind.decode_dialogue(str(response.get("text",""))) if response.get("ok",false) else {}
+			if activity.get("phase","")=="lesson" and not extra.get("official_communication",false) and not question.is_empty() and _retry_classroom_reply(response,draft):
+				response=await _respond_turn(client,rules+" Return one valid JSON object with a complete concise speech field. Answer the student's actual question; do not restart the lecture.",initial_context,prepared,question,wants_visual,"character_turn_recovery")
+				_measure(prepared,response,"character_turn_recovery")
+				if not _current(prepared):return _cancel(prepared)
+				draft=Mind.decode_dialogue(str(response.get("text",""))) if response.get("ok",false) else {}
 			var decoded := decode_interpretation(JSON.stringify(draft.get("interpretation",{})), question) if response.get("ok", false) else {}
 			if not response.get("ok",false):
 				prepared.fallback_reason=str(response.get("error","generation_failed"));online=false
@@ -181,6 +186,28 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 	turn.interpretation = interpretation
 	prepared.turn = turn
 	return _complete_preparation(prepared,online)
+
+## Recover one explicit transient rejection or complete unusable envelope.
+## An incomplete streamed JSON reply may already have incurred generation
+## costs. Do not automatically regenerate it, or replay a valid closed speech
+## field recovered by the existing decoder.
+static func _retry_classroom_reply(response: Dictionary,draft: Dictionary) -> bool:
+	if response.get("cancelled",false) or response.get("canceled",false):return false
+	if str(response.get("code",""))=="output_token_limit" or not str(response.get("partial_text","")).is_empty():return false
+	if response.get("ok",false):
+		if not draft.is_empty():
+			return str(draft.get("speech","")).strip_edges().is_empty() and not draft.get("silence",false) and str(draft.get("behavior",{}).get("mode","")) not in ["silence","disengage","permanent_silence"]
+		var raw:=str(response.get("text","")).strip_edges()
+		if raw.is_empty():return true
+		if raw.begins_with("```"):
+			if not raw.ends_with("```") or not raw.contains("\n"):return false
+			raw=raw.substr(raw.find("\n")+1).trim_suffix("```").strip_edges()
+		var parser:=JSON.new()
+		# Complete but semantically invalid envelopes may be repaired once;
+		# truncated syntax is not a terminal, empty reply.
+		return parser.parse(raw)==OK
+	if not str(response.get("text","")).strip_edges().is_empty():return false
+	return int(response.get("status",0)) in [429,503] or str(response.get("code","")) in ["429","503","rate_limit_exceeded","queue_full","service_unavailable","invalid_dialogue_format","invalid_json"]
 
 func _complete_preparation(prepared: Dictionary,online: bool) -> Dictionary:
 	# Reusing a perception avoids a second emotional/relationship update, but

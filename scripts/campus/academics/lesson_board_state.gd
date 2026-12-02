@@ -29,6 +29,15 @@ static func receive_note(note: Dictionary,local_now: float) -> Dictionary:
 	if result.has("clock_at"):result._received_at=local_now
 	return result
 
+## Only the active presentation is replicated; temporary visual demonstrations
+## never discard the educational slide or its independent annotation state.
+static func visible_slide(activity: Dictionary,segment: int) -> Dictionary:
+	var slide: Dictionary=activity.get("lecture_presentation_slide",{})
+	if slide.is_empty() or int(slide.get("segment",-1))!=segment:return {}
+	var id:=str(slide.get("id",""))
+	if slide.get("automatic",false) and not id.is_empty() and activity.get("visual_replaces_slide_id","")==id:return {}
+	return slide.duplicate(true)
+
 static func project_slide(slide: Dictionary,host_now: float) -> Dictionary:
 	if slide.is_empty() or not is_finite(host_now):return {}
 	var result:=slide.duplicate(true)

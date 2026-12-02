@@ -30,6 +30,13 @@ func _initialize() -> void:
 		["The RMS value.","The R.M.S. value."],
 		["The value is 2.5e-3.","The value is two point five times ten to the power of negative three."],
 		["The result is 3².","The result is three squared."],
+		["Divide by √2.","Divide by the square root of two."],
+		["Use I = ΔQ / Δt.","Use current equals the change in charge divided by the change in time."],
+		["V_rms = V_peak / √2.","RMS voltage equals peak voltage divided by the square root of two."],
+		["2 × 3 = 6.","Two times three equals six."],
+		["6 ÷ 2 = 3.","Six divided by two equals three."],
+		["The result is R₁.","The result is R subscript one."],
+		["The RMS value.","The root mean square value."],
 		["Use 1e+3 V.","Use one times ten to the power of three volts."],
 		["Compare 2.5e-3, then 2.5e-2.","Compare two point five times ten to the power of negative three, then two point five times ten to the power of negative two."]
 	]:
@@ -58,6 +65,10 @@ func _initialize() -> void:
 		["Say one two.","Say three."],
 		["The value is 2.5e-3.","The value is two point five times ten to the power of three."],
 		["The result is 3².","The result is three cubed."],
+		["Divide by √2.","Divide by the square root of three."],
+		["Use I = ΔQ / Δt.","Use current equals the change in time divided by the change in charge."],
+		["V_rms = V_peak / √2.","RMS voltage equals peak voltage times the square root of two."],
+		["The result is R₁.","The result is R subscript two."],
 		["Use 2.5e-3.4.","Use two point five times ten to the power of negative three."],
 		["Use 1e+3 V.","Use one times ten to the power of negative three volts."],
 		["Yes.","Yes. I promise."],
@@ -65,7 +76,7 @@ func _initialize() -> void:
 		["A line.",""]
 	]:
 		if Transcript.matches(pair[0],pair[1]):failures.append("Mismatch accepted: "+str(pair))
-	for original in ["Use V = IR.","Apply I = V/R.","The value is 5 kΩ.","The angle is θ."]:
+	for original in ["Use V = IR.","Apply I = V/R.","The value is 5 kΩ.","The angle is θ.","Divide by √2.","Use I = ΔQ / Δt.","V_rms = V_peak / √2.","2 × 3 = 6.","6 ÷ 2 = 3.","The result is R₁.","The RMS value.","The value is 2.5e-3."]:
 		var spoken:=Transcript.spoken_form(original)
 		if spoken==original or not Transcript.matches(original,spoken):failures.append("Unsafe or missing spoken-form conversion: "+original)
 	for failure: String in failures:push_error(failure)

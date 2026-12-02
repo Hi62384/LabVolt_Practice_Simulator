@@ -82,6 +82,9 @@ func run() -> void:
 		var local:=Plans.fallback(prepared_stage,bro,preview)
 		check(local.get("ok",false),"Preclass fallback failed: "+str(local.get("errors",[])))
 		if local.get("ok",false):Plans.install(preflight,prepared_stage,local.plan)
+	for prepared: Dictionary in preflight.get("lecture_segment_plans",{}).values():
+		for item: Dictionary in prepared.minisegments:
+			if not item.completion_requirements.is_empty():check(item.get("prepared_slide",{}).get("ok",false),"Instructional fallback slide invalid: "+str(item.id)+" "+str(item.get("prepared_slide",{}).get("errors",[])))
 	check(Plans.prepared_count(lesson,preflight)==lesson.stages.size(),"Not every segment is prepared before delivery")
 	check(Plans.prepared_origins(lesson,preflight).local_fallback==lesson.stages.size(),"Local preparation provenance count lost")
 	var provider_preflight: Dictionary={"lecture_segment":0}
@@ -316,12 +319,14 @@ func test_receipts_and_adaptation(stage: Dictionary,person: Dictionary,source_pl
 	check(Plans.insert_clarification(state,stage,action.concept_ids,"Please clarify the current idea."),"Clarification could not be inserted")
 	check(plan.minisegments[0].id==current_id and plan.minisegments[2].id==original_next,"Clarification replaced suspended or upcoming original content")
 	check(plan.revisions.size()==1 and plan.minisegments[1].get("inserted",false),"Plan revision history missing")
+	check(plan.minisegments[1].narration!=plan.minisegments[0].narration and plan.minisegments[1].get("prepared_slide",{}).get("ok",false),"Clarification merely repeated the original explanation or lacked its own valid slide")
 	deliver(state,0,action)
 	check(int(plan.cursor)==1 and plan.minisegments[0].status=="completed","Resumed receipt did not finish exact original minisegment")
 	var clarification:=Lesson.next_action(stage,state,person,"neutral")
 	check(clarification.minisegment_id.begins_with("clarification-"),"Inserted explanation did not execute next")
+	var original_receipt: Dictionary=state.lecture_taught_facts[action.concept_ids[0]].duplicate(true)
 	deliver(state,0,clarification)
-	check(state.lecture_taught_facts.size()==1,"Clarification double-counted taught concepts")
+	check(state.lecture_taught_facts.size()==1 and state.lecture_taught_facts[action.concept_ids[0]]==original_receipt,"Clarification double-counted or rewrote the original teaching receipt")
 	check(not state.has("lecture_completed_segment"),"Partial plan completed a segment")
 	var invalid:=action.duplicate(true);invalid.minisegment_id="stale-id"
 	check(not Plans.finish(state,0,invalid,true),"Stale action id advanced current plan")

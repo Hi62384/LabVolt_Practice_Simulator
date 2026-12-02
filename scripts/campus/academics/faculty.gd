@@ -894,6 +894,7 @@ func suspend_unattended_lecture(room: String,class_id: String) -> void:
   _release_lesson_wait(room,state,key,true)
   ai_stage.erase(room)
  state.erase("lecture_canvas_reset_pending")
+ state.erase("lecture_slide_inspection")
  _prune_conversation_contexts()
  questions=questions.filter(func(entry: Dictionary):return str(entry.get("room",""))!=room)
  if is_instance_valid(natural_voice):natural_voice.invalidate_stale_contexts()
@@ -1097,6 +1098,7 @@ func _character_lecture_cue(activity: Dictionary,board: Dictionary,now: float,id
 func lecture_segment_idle(room: String,state: Dictionary) -> bool:
  if simulation_paused_at_ms>=0 or (is_inside_tree() and get_tree().paused):return false
  if lesson_question_active(room):
+  if state.has("lecture_slide_inspection"):state.lecture_slide_inspection.sample_ms=Time.get_ticks_msec()
   LectureRuntime.processing(state,Time.get_ticks_msec(),true)
   var answering:=int(state.get("lecture_answer_until",0))>0
   state.erase("lecture_answer_until")
@@ -1123,7 +1125,7 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
  if not state.get("question_board_queue",[]).is_empty():
   _perform_question_board(room,state)
   return false
- if state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
+ if not state.get("lecture_presentation_slide",{}).get("automatic",false) and state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
  var pending: Dictionary=state.get("lecture_delivery_pending",{})
  if not pending.is_empty():
   var serial:=int(pending.get("serial",0))
@@ -1350,6 +1352,12 @@ func retry_lecture_preparation(room: String,expected_class: String) -> bool:
 
 # Speculate on only one reviewed, straightforward explanation. The exact
 # performance key and unchanged plan are required before its audio is used.
+# Keep the voice and emotion; only adjust the delivery of course content.
+func _educational_voice_delivery(delivery: Dictionary) -> void:
+ delivery.projection="lecture"
+ delivery.instructions=str(delivery.get("instructions",""))+" Teach at a clear, unhurried pace of approximately 120 words per minute. Pause naturally between ideas. Speak every word and mathematical quantity exactly; never invent, omit, or paraphrase the supplied narration."
+ delivery.speed=minf(float(delivery.get("speed",1.0)),.88)
+
 func _prefetch_prepared_speech(room: String,state: Dictionary,board: Dictionary,teacher: String) -> void:
  if not _uses_class_voice() or not is_instance_valid(speech_synth) or not is_instance_valid(speech_player) or lesson_question_active(room) or game.lecture_classes.lecture_paused(room):return
  var plan:=SegmentPlan.current(state,board)
@@ -1358,7 +1366,9 @@ func _prefetch_prepared_speech(room: String,state: Dictionary,board: Dictionary,
  var items: Array=plan.minisegments
  if index>=items.size():return
  var item: Dictionary=items[index]
- if str(item.get("executor","")) not in ["explain","analogy","comparison","misconception","personal_story"] or not str(item.get("board_text","")).is_empty() or not str(item.get("diagram","")).is_empty() or item.has("visual_action"):return
+ if item.get("prepared_slide",{}).get("ok",false):
+  if str(item.get("executor","")) in ["classroom_event","physical_demo","procedural_animation","directed_question"]:return
+ elif str(item.get("executor","")) not in ["explain","analogy","comparison","misconception","personal_story"] or not str(item.get("board_text","")).is_empty() or not str(item.get("diagram","")).is_empty() or item.has("visual_action"):return
  var line:=CharacterSpeech.complete(SpeechMath.display(str(item.narration)))
  if line.is_empty() or line.length()>CharacterSpeech.MAX_PART_TEXT:return
  var class_id:=str(_ai_activity(room).get("id",""))
@@ -1373,7 +1383,7 @@ func _prefetch_prepared_speech(room: String,state: Dictionary,board: Dictionary,
  var emotion:=character_mind.context(Characters.teacher(teacher),Time.get_ticks_msec())
  var delivery:=Characters.speech(Characters.teacher(teacher),str(game.host_openai.tts_model),2,str(emotion.emotion),emotion.emotions)
  if not delivery.get("ok",false):return
- delivery.projection="lecture"
+ _educational_voice_delivery(delivery)
  var key:=_provider_speech_key(teacher,line,delivery)
  if speech_player.stream_for(key)!=null:return
  var narration:=str(item.narration)
@@ -1438,8 +1448,10 @@ func _sync_board_interruptions() -> void:
   if state.is_empty() and game.school.phase=="lesson" and str(game.school.activity.get("room",{}).get("id",""))==room:
    state=game.school.activity
   if state.is_empty() or (not state.has("lecture_board_note") and not state.has("lecture_presentation_slide")):continue
-  if LessonBoardState.set_pause(state,"question",lesson_question_active(room),Time.get_unix_time_from_system()):
-   _debug_event(room,"board_interruption",{"paused":lesson_question_active(room),"remaining":LessonBoardState.remaining(state.get("lecture_board_note",{}),Time.get_unix_time_from_system())})
+  var question_active:=lesson_question_active(room)
+  if question_active and state.has("lecture_slide_inspection"):state.lecture_slide_inspection.sample_ms=Time.get_ticks_msec()
+  if LessonBoardState.set_pause(state,"question",question_active,Time.get_unix_time_from_system()):
+   _debug_event(room,"board_interruption",{"paused":question_active,"remaining":LessonBoardState.remaining(state.get("lecture_board_note",{}),Time.get_unix_time_from_system())})
    _publish_lecture_display(room,state)
 
 @rpc("authority","call_remote","reliable")
@@ -1710,6 +1722,9 @@ func _lecture_feedback_context(state: Dictionary,board: Dictionary,class_id: Str
  return feedback
 
 func _queue_ai_lesson(room: String,activity: Dictionary,state: Dictionary,board: Dictionary,formal: bool) -> void:
+ if state.has("lecture_slide_inspection"):
+  _advance_automatic_slide(room,activity,state,board,formal)
+  return
  if get_tree().paused or game.lecture_classes.lecture_paused(room):return
  if state.get("lecture_delivery_failed",false) or Time.get_ticks_msec()<int(state.get("lecture_delivery_retry_at",0)):return
  if int(state.get("lecture_completed_segment",-1))==int(board.get("index",0)):return
@@ -1760,6 +1775,9 @@ func _queue_ai_lesson(room: String,activity: Dictionary,state: Dictionary,board:
 # before executing commands addressed to the next segment's canvas.
 func _prepared_canvas_ready(room: String,state: Dictionary,board: Dictionary,activity: Dictionary,formal: bool) -> bool:
  var plan:=SegmentPlan.current(state,board)
+ var cursor:=int(plan.get("cursor",-1))
+ var items: Array=plan.get("minisegments",[])
+ if cursor>=0 and cursor<items.size() and items[cursor].get("prepared_slide",{}).get("ok",false):return true
  if not plan.get("prepared_before_class",false):return true
  var index:=int(board.get("index",0))
  if int(state.get("lecture_canvas_segment",-1))==index:return true
@@ -1931,6 +1949,10 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  action.actual_narration=line
  var presentation_action:=LessonBoardState.presentation_action(action,bool(board.get("has_board",true)))
  var visual_executor:=str(presentation_action.get("type",executor))
+ var automatic: bool=action.get("prepared_slide",{}).get("ok",false) and is_instance_valid(_lecture_stroke_board(room)) and executor not in ["classroom_event","physical_demo","procedural_animation"]
+ if automatic:
+  presentation_action.type="static_slide";presentation_action.erase("delivery_fallback")
+  visual_executor="static_slide"
  var visual_receipt: Dictionary={}
  var visual_fallback:=str(presentation_action.get("delivery_fallback",""))
  action.erase("delivery_fallback")
@@ -1947,7 +1969,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  if action.get("visual_required",false) and action.get("visual_started",false) and str(state.get("lecture_board_note",{}).get("id",""))==str(action.get("visual_note_id","")):
   writing_point=state.get("lecture_board_point",Vector3.INF)
  action.visual_started=false
- if visual_executor in ["write_board","draw_board","erase_board"] and state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
+ if visual_executor in ["write_board","draw_board","erase_board"] and not state.get("lecture_presentation_slide",{}).get("automatic",false) and state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
  if not writing_point.is_finite() and not lesson_question_active(room) and visual_executor in ["write_board","draw_board","erase_board"]:
   writing_point=await _write_lesson_note(room,id,key,state,int(board.get("index",0)),presentation_action,formal)
  var board_attempts:=1
@@ -2029,15 +2051,76 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
     _release_lesson_wait(room,state,key,true)
     return
  if visual_executor=="static_slide":
-  var slide:=LessonBoardState.slide_for(board,presentation_action)
-  slide.id=key
+  var slide: Dictionary=action.prepared_slide.duplicate(true) if automatic else LessonBoardState.slide_for(board,presentation_action)
+  if automatic:
+   slide.id="%s:%d:%d:%s"%[class_id,int(board.get("index",0)),int(action.get("plan_instance",0)),str(action.get("minisegment_id",""))]
+   state.erase("visual_replaces_slide_id")
+   slide.highlight_id=preload("res://scripts/campus/academics/educational_slide.gd").focus_for(slide,0)
+   slide.erase("accepted")
+   slide.duration=0.;slide.finish_at=Time.get_unix_time_from_system()
+   var old: Dictionary=state.get("lecture_presentation_slide",{})
+   if str(old.get("id",""))!=str(slide.id):
+    var annotation_history: Dictionary=state.get_or_add("lecture_slide_annotations",{})
+    if old.get("automatic",false):annotation_history[str(old.id)]=state.get("lecture_board_note",{}).duplicate(true)
+    while annotation_history.size()>8:annotation_history.erase(annotation_history.keys()[0])
+    state.lecture_board_note=annotation_history.get(str(slide.id),{"id":"annotations:"+str(slide.id),"segment":int(board.get("index",0)),"objects":[],"target_ids":[],"active_id":"","duration":0.,"finish_at":Time.get_unix_time_from_system(),"object_version":1}).duplicate(true)
+  else:slide.id=key
   slide.segment=int(board.get("index",0))
   state.lecture_presentation_slide=slide
-  if formal:game.school.broadcast()
-  else:game.lecture_classes._publish()
- elif state.erase("lecture_presentation_slide"):
-  if formal:game.school.broadcast()
-  else:game.lecture_classes._publish()
+  _publish_lecture_display(room,state)
+  if automatic:
+   # Store only plain host state. The director polls it; no suspended timer
+   # survives a scene/class teardown, or consumes inspection time during Q&A.
+   _stand_beside_slide(room,id,str(slide.id))
+   state.lecture_slide_inspection={"slide_id":str(slide.id),"class_id":class_id,"generation":generation,"segment":int(board.get("index",0)),"key":key,"sample_ms":Time.get_ticks_msec(),"started_ms":Time.get_ticks_msec(),"remaining_ms":2500,"unready_ms":0,"action":action,"line":line,"source":str(result.get("source","")),"unavailable":unavailable}
+   return
+ elif not state.get("lecture_presentation_slide",{}).get("automatic",false) and state.erase("lecture_presentation_slide"):
+  _publish_lecture_display(room,state)
+ _complete_lesson_presentation(room,activity,state,key,board,formal,line,writing_point,action,result,unavailable,visual_fallback,visual_executor,visual_receipt)
+
+func _advance_automatic_slide(room: String,activity: Dictionary,state: Dictionary,board: Dictionary,formal: bool) -> void:
+ var inspection: Dictionary=state.get("lecture_slide_inspection",{})
+ if inspection.is_empty():return
+ var key:=str(inspection.key)
+ var slide: Dictionary=state.get("lecture_presentation_slide",{})
+ if str(activity.get("id",""))!=str(inspection.class_id) or int(activity.get("_lecture_generation",0))!=int(inspection.generation) or activity.get("phase","")!="lesson" or int(board.get("index",0))!=int(inspection.segment) or str(state.get("ai_wait_key",""))!=key or str(ai_stage.get(room,""))!=key or str(slide.get("id",""))!=str(inspection.slide_id):
+  state.erase("lecture_slide_inspection")
+  _release_lesson_wait(room,state,key,true)
+  return
+ if not lesson_question_active(room) and Visuals.restore_educational_slide(state):_publish_lecture_display(room,state)
+ var surface: Node=_lecture_stroke_board(room)
+ # Match the room renderer's local-viewer predicate. An inactive board is
+ # legitimate for a host outside the classroom, not for a seated local viewer.
+ var local_viewer: bool=game.front.in_game and game.campus.registry.room_contains(room,game.player.global_position)
+ var visible: bool=is_instance_valid(surface) and (not local_viewer or (bool(surface.get("active")) and surface.has_method("automatic_slide_ready") and bool(surface.automatic_slide_ready(str(slide.id)))))
+ var now_ms:=Time.get_ticks_msec()
+ var paused: bool=get_tree().paused or game.lecture_classes.lecture_paused(room) or lesson_question_active(room)
+ # Credit inspection only after a readiness observation; the first render
+ # may occur one frame after publishing the authoritative slide snapshot.
+ if not visible or paused:inspection.erase("visible_observed")
+ elif not inspection.get("visible_observed",false):
+  inspection.visible_observed=true
+  inspection.sample_ms=now_ms
+  _debug_event(room,"slide_visible",{"slide_id":slide.id,"local_viewer":local_viewer,"elapsed_ms":now_ms-int(inspection.started_ms)})
+ var status:=LectureRuntime.advance_slide_inspection(inspection,now_ms,visible,paused)
+ if status=="waiting":return
+ state.erase("lecture_slide_inspection")
+ if status=="unavailable":
+  _debug_event(room,"slide_readiness_failed",{"slide_id":slide.id,"reason":"The local board did not publish the requested slide."})
+  _release_lesson_wait(room,state,key,true)
+  state.lecture_delivery_failed=true;state.preparation_failed=true
+  state.ai_status="The educational slide could not be shown. Retry preparation."
+  _publish_lecture_display(room,state)
+  return
+ var action: Dictionary=inspection.action
+ action.visual_required=true;action.visual_started=true;action.automatic_slide=true;action.visual_note_id=""
+ LectureRuntime.metric(state,"slide_inspection_ms",2500.)
+ _debug_event(room,"slide_ready",{"slide_id":slide.id,"elapsed_ms":Time.get_ticks_msec()-int(inspection.started_ms),"layout":slide.layout,"origin":slide.origin,"elements":slide.elements,"title":slide.title,"repair_errors":slide.get("repair_errors",[]),"authored_errors":slide.get("authored_errors",[])})
+ _complete_lesson_presentation(room,activity,state,key,board,formal,str(inspection.line),Vector3.INF,action,{"source":inspection.source,"line":inspection.line},bool(inspection.unavailable),"","static_slide",{})
+
+func _complete_lesson_presentation(room: String,activity: Dictionary,state: Dictionary,key: String,board: Dictionary,formal: bool,line: String,writing_point: Vector3,action: Dictionary,result: Dictionary,unavailable: bool,visual_fallback: String,visual_executor: String,visual_receipt: Dictionary) -> void:
+ var id:=str(activity.get("teacher",""))
+ var class_id:=str(activity.get("id",""))
  action.actual_narration=line
  var serial:=_finish_lesson_cue(room,activity,state,key,board,formal,line,writing_point)
  _debug_event(room,"speech_queued",{"request_id":key,"serial":serial,"dialogue":line,"source":result.get("source",""),"action":action,"unavailable":unavailable,"visual_fallback":visual_fallback})
@@ -2250,6 +2333,32 @@ func _suggest_visual(room: String,class_id: String,id: String,board: Dictionary)
   game.lecture_classes._publish()
   present_class_reaction(room,id,str(result.line),2)
 
+## Prefer standing beyond the slide's horizontal edge. Use normal walking
+## routes; a blocked candidate must never teleport or claim movement.
+func _stand_beside_slide(room: String,id: String,key: String) -> bool:
+ var surface: Node3D=_lecture_stroke_board(room) as Node3D
+ var model: Node3D=_moving_teacher(room)
+ if room not in LECTURE_ROOMS or not is_instance_valid(surface) or not is_instance_valid(model):return false
+ var half_width: float=float(surface.writing_size.x)*.5
+ var local:=surface.to_local(model.global_position)
+ if absf(local.x)>=half_width+.18:return true
+ var current: Dictionary=classroom_routes.get(room,{})
+ if str(current.get("key","")).begins_with("lecture:slide-side:") and current.get("phase","") in ["out","hold"]:return true
+ var center: Vector3=game.campus.registry.vector(game.campus.registry.get_room(room).center)
+ var right:=surface.global_basis.x.normalized()
+ var toward:=surface.global_basis.z.normalized()
+ if toward.dot(center-surface.global_position)<0.:toward=-toward
+ var nearest:=1. if local.x>=0. else -1.
+ for side in [nearest,-nearest]:
+  var goal:=surface.global_position+right*float(side)*(half_width+.42)+toward*.95
+  goal.y=model.global_position.y
+  if not game.campus.registry.room_contains(room,goal):continue
+  if _request_classroom_route(room,id,"lecture:slide-side:"+key,goal,0.):
+   _debug_event(room,"slide_teacher_route",{"goal":goal,"slide_id":key,"accepted":true})
+   return true
+ _debug_event(room,"slide_teacher_route",{"slide_id":key,"accepted":false,"reason":"No collision-free standing position beside the slide."})
+ return false
+
 func _request_classroom_route(room: String,id: String,key: String,goal: Vector3,stand_off: float,peer: int=0,until: int=0) -> bool:
  if not multiplayer.is_server() or classroom_route_seen.get(room,"")==key:return false
  var lab_room:=room in ["ac_lab","dc_lab"]
@@ -2379,6 +2488,7 @@ func _step_classroom_routes(delta: float) -> void:
      _return_classroom_teacher(room);continue
     else:continue
    if not event_key.is_empty() and str(route.key).begins_with("event:"+event_key):continue
+   if str(route.key).begins_with("lecture:slide-side:") and _lecture_host_state(room).get("lecture_presentation_slide",{}).get("automatic",false):continue
    if int(route.get("until",0))>Time.get_ticks_msec():continue
    _return_classroom_teacher(room);route=classroom_routes.get(room,{})
    if route.is_empty():continue
@@ -2776,7 +2886,7 @@ func _lesson_feedback(peer: int,room: String,signal_name: String,expected_teache
  var teacher:=str(activity.get("teacher",""))
  var question_serial:=int(state.get("lecture_action_serial",0))
  var valid:=func():return str(game.school.identities.get(peer,""))==token and _ai_activity(room).get("id","")==class_id and _ai_activity(room).get("teacher","")==teacher and _ai_activity(room).get("phase","")=="lesson" and (not dynamic or int(state.get("lecture_action_serial",0))==question_serial)
- var result:=await generate_character_exchange(Characters.teacher(teacher),token,activity,"I'm still confused by that step." if signal_name=="clarify" else "I'm ready for the next step.",{"teaching_step":board,"executed_action":{"action":"lesson_feedback","signal":signal_name,"received":true},"intention":"Acknowledge this verified feedback in your own voice. The lesson progression remains host controlled.","_valid":valid})
+ var result:=await generate_character_exchange(Characters.teacher(teacher),token,activity,"I'm still confused by that step." if signal_name=="clarify" else "I'm ready for the next step.",{"teaching_step":board,"executed_action":{"action":"lesson_feedback","signal":signal_name,"received":true},"intention":"Acknowledge this verified feedback in your own voice. If clarification is requested, address the actual confusing idea with a concise different explanation or ask which part is unclear. Do not repeat the preceding narration or restart the lecture. The lesson progression remains host controlled.","_valid":valid})
  if result.is_empty() or result.get("cancelled",false) or not bool(valid.call()):return
  response=str(result.line)
  if peer==multiplayer.get_unique_id():_dialogue_reply(room,teacher,response)
@@ -3183,9 +3293,9 @@ func _transcribe_context(peer: int,wav: PackedByteArray,context: Dictionary,guar
  if not room.is_empty() and not class_id.is_empty():
   var activity:=_ai_activity(room)
   if str(activity.get("id",""))==class_id and activity.get("phase","")=="lesson":
-   var course:=str(activity.get("course",""))
+   var course:=str(activity.get("course",activity.get("course_id","")))
    var terms:=""
-   if course in ["ETY155","ELM253","DGS266"]:terms="voltage, current, resistance, ohms, amperes, RMS, impedance, reactance, capacitance, inductance, phasor, multimeter, oscilloscope, series, parallel, node, hertz"
+   if course in ["ETY155","ELM253","DGS266"]:terms="voltage, current, resistance, ohms, amperes, RMS, impedance, reactance, capacitance, inductance, conductance, siemens, phasor, multimeter, oscilloscope, series, parallel, node, hertz, coulomb, watt, peak, sinusoid"
    elif course.begins_with("MTH"):terms="equation, variable, coefficient, exponent, derivative, integral, logarithm, radians, sine, cosine, tangent, imaginary, determinant, polynomial, denominator"
    if not terms.is_empty():
     var lecture_state:=_lecture_host_state(room)
@@ -3196,6 +3306,8 @@ func _transcribe_context(peer: int,wav: PackedByteArray,context: Dictionary,guar
     if current_index>=0 and current_index<stages.size():
      var current_stage: Dictionary=stages[current_index]
      terms+="; "+str(current_stage.get("title","")).left(100)
+    var visible_slide: Dictionary=lecture_state.get("lecture_presentation_slide",{})
+    if visible_slide.get("automatic",false):terms=str(visible_slide.get("title","")).left(100)+"; "+terms
     metadata.transcription_prompt="Classroom conversation in "+course+". Possible terminology, only if actually spoken: "+terms.left(350)+". Transcribe the spoken words verbatim; do not add terminology."
  if not context.is_empty():
   metadata.request_id="npc_stt:"+str(peer)+":"+str(context.get("request_id",context.get("token","")))
@@ -3879,6 +3991,8 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
   extra.intention="The following was your most recent classroom question. If the student is answering it, give direct feedback using the current teaching material. If they are asking something else, answer their actual question. Your previous prompt: "+check_prompt
  extra._timing=timing.duplicate(true)
  if voice_context.get("mode")=="manual":extra._text_progress=func(spoken: String):_context_stream_status(peer,room,id,spoken,voice_context)
+ if can_show:
+  extra.intention=str(extra.get("intention",""))+" Answer the actual question first. For another explanation, use a different concise analogy, example or diagram instead of repeating the lecture. Unrelated conversation and physical action requests are not curriculum clarification requests."
  var captured_activity:=_character_activity_stamp(activity)
  extra._valid=func():return _question_owned(peer,epoch,int(timing.get("owner",0))) and _character_context_current(epoch,captured_activity) and str(game.school.identities.get(peer,""))==identity and _voice_context_valid(peer,voice_context)
  _attach_thinking(extra,{"id":id,"room":room,"class_id":class_id})
@@ -3894,6 +4008,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  var turn: Dictionary=prepared.turn
  var action:=str(turn.interpretation.get("requested_action",""))
  if action.is_empty():action=_character_action(question)
+ if can_show and Visuals.presentation_request(question).get("op","") in ["move_aside","slide_visibility"]:action=""
  var willingness:=CharacterBehavior.action_willingness(person,action,turn.relationship,str(prepared.activity.get("phase","")),turn.decision,turn.get("emotions",{}))
  prepared.context.action_willingness=willingness
  var permitted: bool=(action.is_empty() or bool(willingness.accepted)) and not turn.get("closed",false) and not turn.get("quiet",false) and turn.get("strategy","") not in ["refuse","refuse_help","return_to_work","ignore","walk_away","dismiss"]
@@ -3916,7 +4031,10 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
   var visual_file:=Visuals.file_request(question)
   var formal_lesson:=is_same(lesson_state,game.school.activity)
   var outcome:=""
-  if not visual_file.is_empty():outcome=Visuals.use_local_file(lesson_state,visual_file,game.lecture_classes._now(),formal_lesson) if peer==multiplayer.get_unique_id() else "The session host manages saved animations."
+  if presentation.get("op","")=="move_aside":
+   var moved:=_stand_beside_slide(room,id,"question-"+str(Time.get_ticks_msec()))
+   outcome="The instructor is moving to an unobstructed position beside the board." if moved else "No unobstructed standing route beside the board is available."
+  elif not visual_file.is_empty():outcome=Visuals.use_local_file(lesson_state,visual_file,game.lecture_classes._now(),formal_lesson) if peer==multiplayer.get_unique_id() else "The session host manages saved animations."
   elif presentation.get("op","")=="pin_slide":outcome=Visuals.pin_slide(lesson_state,int(stage.get("index",-1)),game.lecture_classes._now(),formal_lesson) if peer==multiplayer.get_unique_id() else "The session host manages slide attachments."
   elif not presentation.is_empty() and Visuals.apply(lesson_state,presentation,game.lecture_classes._now(),formal_lesson):outcome=str(presentation.reply)
   if not outcome.is_empty():
@@ -3958,8 +4076,8 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  var reply:=str(result.line)
  _debug_event(room,"student_dialogue",{"question":question if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","reply":reply if peer==multiplayer.get_unique_id() else "[remote player reply omitted]","speaker":id,"local_speaker":peer==multiplayer.get_unique_id(),"source":result.get("source",""),"event_id":result.get("event_id","")})
  if peer==multiplayer.get_unique_id():_record_campus_conversation("student_dialogue",{"room":room,"speaker":id,"question":question,"reply":reply,"source":result.get("source",""),"event_id":result.get("event_id","")})
- if can_show and SegmentPlan.enabled(stage) and not reply.is_empty():
-  _adapt_segment_after_question(lesson_state,stage,question)
+ # Ordinary conversation already answered the question. Only explicit
+ # understanding-check feedback can request a structured curriculum review.
  _report_voice_stage(peer,voice_context,"response_generated")
  _context_question_status(peer,room,id,reply,voice_context,true)
  if not reply.is_empty():
@@ -3972,16 +4090,6 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
    _show_reaction(room,id,reply,pos,serial,3,false,str(result.emotion))
    _broadcast_reaction(room,id,reply,pos,serial,3)
  if reaction_pose.has(room):reaction_pose[room].erase("requested_pose")
-func _adapt_segment_after_question(state: Dictionary,stage: Dictionary,question: String) -> void:
- var lower:=question.to_lower()
- if not ["confus","understand","explain again","another example","why ","how ","what is","what does"].any(func(word):return word in lower):return
- var matches: Array=[]
- for fact: Dictionary in stage.get("trusted_facts",[]):
-  if preload("res://scripts/campus/academics/curriculum_sources.gd").keywords(str(fact.get("title",fact.text))).any(func(term):return str(term) in lower):matches.append(str(fact.id))
- if matches.is_empty():
-  var plan:=SegmentPlan.current(state,stage)
-  if not plan.is_empty() and int(plan.cursor)<plan.minisegments.size():matches=plan.minisegments[int(plan.cursor)].concept_ids.duplicate()
- if not matches.is_empty():SegmentPlan.insert_clarification(state,stage,matches,"Question about the current material; bounded follow-up after the suspended activity.")
 
 @rpc("any_peer","call_remote","reliable")
 func _ask(room: String,intent: String,phone_id: String,expected_teacher: String,expected_class: String) -> void:
@@ -4587,7 +4695,7 @@ func _record_speech_lifecycle(channel: String,serial: int,stage: String,details:
   var activity:=_ai_activity(room)
   var class_id:=str(activity.get("id",""))
   var lesson:=_lecture_host_state(room)
-  diagnostic_utterances[key]={"room":room,"class_id":class_id,"course":activity.get("course",""),"week":activity.get("week",0),"segment":int(lesson.get("lecture_segment",-1)),"minisegment":lesson.get("lecture_current_minisegment",""),"speaker":details.get("speaker",""),"actor":details.get("actor",""),"dialogue":details.get("dialogue",""),"conversation_id":details.get("conversation_id","")}
+  diagnostic_utterances[key]={"room":room,"class_id":class_id,"course":activity.get("course",""),"week":activity.get("week",0),"segment":int(lesson.get("lecture_segment",activity.get("lecture_segment",0))) if not class_id.is_empty() else -1,"priority":int(details.get("priority",0)),"minisegment":lesson.get("lecture_current_minisegment",""),"speaker":details.get("speaker",""),"actor":details.get("actor",""),"dialogue":details.get("dialogue",""),"conversation_id":details.get("conversation_id","")}
   while diagnostic_utterances.size()>512:diagnostic_utterances.erase(diagnostic_utterances.keys()[0])
  var item: Dictionary=diagnostic_utterances.get(key,{})
  if item.is_empty():return
@@ -4595,7 +4703,23 @@ func _record_speech_lifecycle(channel: String,serial: int,stage: String,details:
  event.merge(details,true);event.serial=serial;event.channel=channel;event.stage=stage
  var class_id:=str(item.class_id)
  if not class_id.is_empty():ClassDebugLog.record(class_id,"utterance_"+stage,event)
- _record_campus_conversation("utterance_"+stage,event)
+ if class_id.is_empty() or int(item.get("priority",0))!=2:_record_campus_conversation("utterance_"+stage,event)
+ if stage=="resumed" and channel==str(item.room):
+  var resumed_lesson:=_lecture_host_state(str(item.room))
+  var resumed_delivery: Dictionary=resumed_lesson.get("lecture_delivery_pending",{})
+  if int(resumed_delivery.get("serial",-1))==serial and resumed_delivery.get("action",{}).get("automatic_slide",false) and Visuals.restore_educational_slide(resumed_lesson):
+   _publish_lecture_display(str(item.room),resumed_lesson)
+   _debug_event(str(item.room),"slide_restored",{"serial":serial,"slide_id":resumed_lesson.get("lecture_presentation_slide",{}).get("id","")})
+ if stage=="part_started":
+  var lesson:=_lecture_host_state(str(item.room))
+  var delivery: Dictionary=lesson.get("lecture_delivery_pending",{})
+  var slide: Dictionary=lesson.get("lecture_presentation_slide",{})
+  if int(delivery.get("serial",-1))==serial and delivery.get("action",{}).get("automatic_slide",false) and slide.get("automatic",false):
+   var focus:=preload("res://scripts/campus/academics/educational_slide.gd").focus_for(slide,int(details.get("index",0)))
+   if not focus.is_empty() and slide.get("highlight_id","")!=focus:
+    slide.highlight_id=focus
+    _publish_lecture_display(str(item.room),lesson)
+    _debug_event(str(item.room),"slide_highlight",{"slide_id":slide.id,"element_id":focus,"serial":serial,"part":details.get("index",0)})
  if stage in ["completed","cancelled"]:diagnostic_utterances.erase(key)
 
 func _record_campus_conversation(kind: String,data: Dictionary) -> void:
@@ -4783,7 +4907,7 @@ func _show_reaction(room: String,id: String,text: String,point: Vector3,serial: 
   var use_openai: bool=multiplayer.is_server() and _uses_class_voice() and (local_room==room or not _voice_recipients(room).is_empty())
   var delivery:=Characters.speech(Characters.teacher(id),str(game.host_openai.tts_model),priority,mood,affect) if use_openai else {}
   if use_openai and not bool(delivery.get("ok",false)):use_openai=false
-  if priority==2 and _ai_activity(room).get("phase","")=="lesson" and bool(delivery.get("ok",false)):delivery.projection="lecture"
+  if priority==2 and _ai_activity(room).get("phase","")=="lesson" and bool(delivery.get("ok",false)):_educational_voice_delivery(delivery)
   var key:=_provider_speech_key(id,text,delivery) if use_openai else speech_cache_key(id,text)
   var stream: AudioStreamWAV=speech_player.stream_for(key) if use_openai or not provider else null
   if stream!=null:_character_audio_ready(room,serial)
