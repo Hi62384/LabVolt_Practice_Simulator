@@ -153,11 +153,11 @@ func exercise_simulation_pause() -> bool:
 	var original: AudioStreamPlayer3D=speech.active[channel].player
 	speech.set_simulation_paused(true)
 	var frozen: int=speech._playback_clock_ms()
-	if not check(original.stream_paused,"Pause did not freeze current audio"):return false
+	if not check(not original.playing and speech.active[channel].has("simulation_position"),"Pause did not stop pending/active audio and save its position"):return false
 	if not check(speech.accept(channel,"Teacher",serial+1,"Do not play this while paused.",2,anchor,wav),"Paused incoming speech was lost"):return false
 	await create_timer(.04).timeout
 	if not check(speech._playback_clock_ms()==frozen and speech.active[channel].player==original,"Paused clock or utterance changed"):return false
 	speech.set_simulation_paused(false)
-	if not check(not original.stream_paused and speech.active[channel].player==original and speech.queued[channel].size()==1,"Resume lost the original audio or queued result"):return false
+	if not check(not speech.active[channel].has("simulation_position") and speech.active[channel].player==original and speech.queued[channel].size()==1,"Resume lost the original audio or queued result"):return false
 	speech.cancel(channel)
 	return true

@@ -9,6 +9,7 @@ const Profiles=preload("res://scripts/campus/academics/teacher_voice_profiles.gd
 const Mixer=preload("res://scripts/campus/voice/audio_voice_mixer.gd")
 const Delivery=preload("res://scripts/campus/academics/character_voice_delivery.gd")
 const SpeechPlayer=preload("res://scripts/campus/academics/teacher_speech_player.gd")
+const Transcript=preload("res://scripts/campus/ai/speech_transcript.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 const Models=preload("res://scripts/campus/ai/openai_models.gd")
 const MAX_PREFETCH_ACTIVE:=2
@@ -272,6 +273,13 @@ func _run_cloud(job: Dictionary) -> void:
 		job.delivery._timing_ready=_cloud_timing_ready.bind(job)
 	var result: Dictionary=await _take_prefetched(job,0,str(job.text),job.delivery)
 	if result.is_empty():result=await provider.speak(str(job.text),{},voice,job.delivery)
+	if _can_repair_transcript(job,result,str(job.text)) and not job.get("transcript_retried",false):
+		job.transcript_retried=true
+		job.delivery.request_id=str(job.request_id)+"-transcript-repair"
+		job.delivery.retry_count=int(job.attempts)
+		job.delivery.early_stream=false
+		job.delivery.erase("_pcm_ready");job.delivery.erase("_timing_ready")
+		result=await provider.speak(Transcript.spoken_form(str(job.text)),{},voice,job.delivery)
 	if not is_inside_tree() or int(job.epoch)!=session_epoch or not cloud_active.has(job.request_id):return
 	cloud_active.erase(job.request_id)
 	if bool(job.get("delivered",false)):
@@ -302,6 +310,9 @@ func _failure_status(result: Dictionary,delivery: Dictionary) -> String:
 		code="http_"+str(int(result.status)) if int(result.get("status",0))>0 else ("invalid_audio" if result.get("ok",false) else "speech_provider_error")
 	last_failure={"code":code,"error":str(result.get("error","Speech audio unavailable.")).left(240),"request_id":str(delivery.get("request_id","")),"model":str(result.get("model",delivery.get("model",""))),"voice":str(delivery.get("voice",""))}
 	return code
+
+func _can_repair_transcript(job: Dictionary,result: Dictionary,original: String) -> bool:
+	return result.get("code","")=="speech_transcript_mismatch" and not result.get("canceled",false) and is_inside_tree() and int(job.epoch)==session_epoch and cloud_active.has(job.request_id) and cloud_keys.has(job.key) and not job.get("delivered",false) and not job.get("published_pcm",false) and Time.get_ticks_msec()-int(job.created)<CLOUD_TIMEOUT_MS and Transcript.spoken_form(original)!=original
 
 static func _safe_to_retry(result: Dictionary) -> bool:
 	# A timeout, lost response or transcript mismatch may already be billable.
@@ -372,6 +383,11 @@ func _start_part(job: Dictionary,index: int) -> void:
 	details._audio_ready=_part_audio_ready.bind(job,index)
 	var result: Dictionary=await _take_prefetched(job,index,str(job.parts[index]),details)
 	if result.is_empty():result=await provider.speak(str(job.parts[index]),{},details.get("voice","alloy"),details)
+	if not job.part_streams.has(index) and _can_repair_transcript(job,result,str(job.parts[index])):
+		details.request_id=str(job.request_id)+"-part-"+str(index)+"-transcript-repair"
+		details.retry_count=1
+		job.get_or_add("part_repair_ids",{})[index]=details.request_id
+		result=await provider.speak(Transcript.spoken_form(str(job.parts[index])),{},details.get("voice","alloy"),details)
 	if not is_inside_tree() or int(job.epoch)!=session_epoch or not cloud_active.has(job.request_id):return
 	if not job.part_streams.has(index):_part_audio_ready(result,job,index)
 	if not job.part_streams.has(index):
@@ -435,6 +451,7 @@ func _cancel_provider_job(job: Dictionary) -> void:
 	if not is_instance_valid(provider) or not provider.has_method("cancel_speech_request"):return
 	provider.cancel_speech_request(str(job.delivery.get("request_id",job.request_id)))
 	for index in job.get("started_parts",{}):provider.cancel_speech_request(str(job.request_id)+"-part-"+str(index))
+	for request_id in job.get("part_repair_ids",{}).values():provider.cancel_speech_request(str(request_id))
 
 func _complete_cloud(job: Dictionary,stream: AudioStreamWAV,status: String) -> void:
 	discard_prefetch(str(job.delivery.get("prefetch_turn","")))

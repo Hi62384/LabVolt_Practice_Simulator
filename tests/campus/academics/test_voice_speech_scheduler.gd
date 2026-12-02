@@ -18,6 +18,7 @@ class Provider extends Node:
 		while held:await get_tree().process_frame
 		running-=1
 		if text in ["retry","retry cancel"] and int(attempts[text])<2:return {"ok":false,"status":429,"retryable":true,"error":"rate limited"}
+		if text=="Use V = IR.":return {"ok":false,"code":"speech_transcript_mismatch","error":"incorrect formula"}
 		if text=="invalid voice":return {"ok":false,"status":400,"error":"invalid custom voice","retryable":false}
 		var wav:=AudioStreamWAV.new();wav.format=AudioStreamWAV.FORMAT_16_BITS;wav.mix_rate=16000;wav.data=PackedByteArray([0,0,100,0])
 		return {"ok":true,"stream":wav}
@@ -82,6 +83,10 @@ func run() -> void:
 	assert(events[-1].status=="http_400" and int(provider.attempts["invalid voice"])==1,"Permanent provider rejection retains its exact failure class and is not retried.")
 	assert(synth.last_failure.code=="http_400" and synth.last_failure.error=="invalid custom voice" and not str(synth.last_failure.request_id).is_empty(),"Provider failure diagnostics lost the reason or request identity.")
 	assert(synth.active.is_empty(),"A failed OpenAI request must never activate the legacy process path.")
+	events.clear()
+	assert(synth.request("math-repair",6,"bro","Use V = IR.","math-repair",2,{"voice":"onyx"})=="queued")
+	for frame in 16:await process_frame
+	assert(events.size()==1 and events[0].status=="ok" and int(provider.attempts.get("Use V = IR.",0))==1 and int(provider.attempts.get("Use voltage equals current times resistance.",0))==1,"A rejected formula may be retried once in equivalent spoken form.")
 	events.clear();provider.held=true
 	assert(synth.request("cancel",5,"bro","late","cancel",1,{"voice":"onyx"})=="queued")
 	await process_frame;synth.cancel("cancel")

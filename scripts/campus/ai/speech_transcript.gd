@@ -14,6 +14,23 @@ static func matches(expected: String,actual: String) -> bool:
 	var supplied:=canonical(expected)
 	return not supplied.is_empty() and supplied==canonical(actual)
 
+## Spell out unambiguous math fragments only when the strict verifier agrees.
+static func spoken_form(value: String) -> String:
+	var spoken:=value
+	for rule: Array in [
+		["\\bV\\s*=\\s*I\\s*\\*?\\s*R\\b","voltage equals current times resistance"],
+		["\\bI\\s*=\\s*V\\s*/\\s*R\\b","current equals voltage divided by resistance"],
+		["\\bR\\s*=\\s*V\\s*/\\s*I\\b","resistance equals voltage divided by current"],
+		["\\bP\\s*=\\s*V\\s*\\*?\\s*I\\b","power equals voltage times current"]
+	]:
+		spoken=RegEx.create_from_string(str(rule[0])).sub(spoken,str(rule[1]),true)
+	spoken=_expand_si(spoken)
+	for pair: Array in [["Ω"," ohm "],["π"," pi "],["θ"," theta "],["φ"," phi "],["λ"," lambda "],["ω"," omega "],["Δ"," delta "],["δ"," delta "],["²"," to the power of 2 "],["³"," to the power of 3 "]]:
+		spoken=spoken.replace(str(pair[0]),str(pair[1]))
+	spoken=RegEx.create_from_string("[ \\t]+").sub(spoken," ",true)
+	spoken=RegEx.create_from_string(" +([.,!?;:])").sub(spoken,"$1",true)
+	return spoken if matches(value,spoken) else value
+
 static func canonical(value: String) -> String:
 	if value.length()>24000:return "oversized:"+value.sha256_text()
 	value=value.replace("’","'").replace("‘","'").replace("−","-")

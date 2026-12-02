@@ -1138,7 +1138,7 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 		for student: Dictionary in students.values():
 			var project: Dictionary=student.get("project",{})
 			if not project.is_empty():assessments.append({"peer":student.get("peer",0),"project":_assessment_debug_metadata(project)})
-		sections.Assessment={"plan_state":state.get("assessment_plan_state",{}),"required_objectives":source.get("objectives",[]),"covered_facts":taught,"uncovered_facts":uncovered,"classmate_project":_assessment_debug_metadata(state.get("classmate_assessment",{})),"player_assessments":assessments}
+		sections.Assessment={"plan_state":game.school.formal_assessment_plan if is_same(state,game.school.activity) else state.get("assessment_plan_state",{}),"required_objectives":source.get("objectives",[]),"covered_facts":taught,"uncovered_facts":uncovered,"classmate_project":_assessment_debug_metadata(state.get("classmate_assessment",{})),"player_assessments":assessments}
 	if wanted.call("Performance"):sections.Performance=performance_capture.snapshot(id) if is_instance_valid(performance_capture) else {}
 	if wanted.call("Microphone / STT"):
 		var microphone:=get_tree().root.get_node_or_null("MicrophoneCapture")
@@ -1152,7 +1152,7 @@ func _stage(activity: Dictionary) -> Dictionary:
 		if not activity.has("lecture_curriculum"):return {}
 		return LessonPlan.current_stage(activity,activity.teaching)
 	var duration:=lesson_duration(activity)
-	var effective_now:=float(activity.get("unattended_at",_now()))
+	var effective_now:=float(activity.get("unattended_at",simulation_pause_started if simulation_pause_started>=0. else _now()))
 	var elapsed := maxf(0.,duration-maxf(0.0,float(activity.deadline)-effective_now))
 	var board := LessonBoardState.at(activity.teaching,str(activity.title),elapsed,duration)
 	if activity.get("ai_teaching",false):
@@ -1186,7 +1186,7 @@ func _publish() -> void:
 				stage=stages[room].duplicate(true)
 				if stage.has("board_note"):stage.board_note=LessonBoardState.project_note(stage.board_note,Time.get_unix_time_from_system())
 				if stage.has("presentation_slide"):stage.presentation_slide=LessonBoardState.project_slide(stage.presentation_slide,Time.get_unix_time_from_system())
-			public[room]={"id":activity.id,"number":activity.room.number,"course":activity.course,"teacher":activity.get("teacher",""),"week":activity.week,"title":activity.title,"phase":activity.phase,"seconds":maxf(0.0,float(activity.deadline)-float(activity.get("unattended_at",_now()))),"signed":not student.is_empty(),"done":student.get("done",false),"stage":stage,"ai_status":activity.get("ai_status",""),"ai_teaching":activity.get("ai_teaching",false),"unattended":lecture_paused(room),"preparation_failed":bool(activity.get("preparation_failed",false))}
+			public[room]={"id":activity.id,"number":activity.room.number,"course":activity.course,"teacher":activity.get("teacher",""),"week":activity.week,"title":activity.title,"phase":activity.phase,"seconds":maxf(0.0,float(activity.deadline)-float(activity.get("unattended_at",simulation_pause_started if simulation_pause_started>=0. else _now()))),"signed":not student.is_empty(),"done":student.get("done",false),"stage":stage,"ai_status":activity.get("ai_status",""),"ai_teaching":activity.get("ai_teaching",false),"unattended":lecture_paused(room),"preparation_failed":bool(activity.get("preparation_failed",false))}
 			public[room].coverage_driven=LessonPlan.coverage_driven(activity,activity.get("teaching",{}))
 			if activity.phase=="lesson" and is_instance_valid(classroom_events) and classroom_events.teaching_break_remaining(str(activity.id),_now())>0.:
 				public[room].ai_status="Short lecture break"

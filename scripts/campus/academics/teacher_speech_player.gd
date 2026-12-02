@@ -112,7 +112,11 @@ func set_simulation_paused(value: bool) -> void:
 			var player: AudioStreamPlayer3D=state.get("player")
 			if is_instance_valid(player):
 				state.simulation_was_paused=player.stream_paused
-				player.stream_paused=true
+				if state.has("live_buffer"):player.stream_paused=true
+				else:
+					# Stop also cancels playback deferred to the next physics frame.
+					state.simulation_position=player.get_playback_position()
+					player.stop()
 		return
 	if simulation_paused_at<0:return
 	var elapsed:=maxi(0,Time.get_ticks_msec()-simulation_paused_at)
@@ -120,7 +124,10 @@ func set_simulation_paused(value: bool) -> void:
 	simulation_paused_at=-1
 	for state: Dictionary in active.values():
 		var player: AudioStreamPlayer3D=state.get("player")
-		if is_instance_valid(player):player.stream_paused=bool(state.get("simulation_was_paused",false))
+		if is_instance_valid(player):
+			if state.has("simulation_position"):player.play(float(state.simulation_position))
+			player.stream_paused=bool(state.get("simulation_was_paused",false))
+		state.erase("simulation_position")
 		state.erase("simulation_was_paused")
 		if state.has("live_buffer"):
 			var buffer: LiveBuffer=state.live_buffer
@@ -134,6 +141,8 @@ func set_simulation_paused(value: bool) -> void:
 	paused_completions.clear()
 	for channel in finished:
 		_finished(str(channel),int(finished[channel].serial),bool(finished[channel].delivered))
+	for channel in suspended.keys():
+		if bool(suspended[channel].back().resume_requested):resume_suspended(str(channel))
 
 func _ready() -> void:
 	Mixer.ensure_buses()

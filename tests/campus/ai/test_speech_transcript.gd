@@ -65,6 +65,9 @@ func _initialize() -> void:
 		["A line.",""]
 	]:
 		if Transcript.matches(pair[0],pair[1]):failures.append("Mismatch accepted: "+str(pair))
+	for original in ["Use V = IR.","Apply I = V/R.","The value is 5 kΩ.","The angle is θ."]:
+		var spoken:=Transcript.spoken_form(original)
+		if spoken==original or not Transcript.matches(original,spoken):failures.append("Unsafe or missing spoken-form conversion: "+original)
 	for failure: String in failures:push_error(failure)
 	print("SPEECH_TRANSCRIPT ","PASS" if failures.is_empty() else "FAIL")
 	quit(0 if failures.is_empty() else 1)
