@@ -44,6 +44,9 @@ var subtitle_winner:=""
 var subtitle_tracks: Dictionary={}
 var subtitle_challenger:=""
 var subtitle_challenger_since:=0
+var simulation_paused_at:=-1
+var simulation_pause_elapsed:=0
+var paused_completions: Dictionary={}
 const SUBTITLE_MIN_DB:=-42.
 const SUBTITLE_OFF_DB:=-46.
 const SUBTITLE_SWITCH_DB:=3.
@@ -89,12 +92,48 @@ func configure(speech: bool,captions: bool) -> void:
 			var presentation: Dictionary=presentations[channel]
 			var item: Dictionary=presentation.get("item",{})
 			if bool(presentation.get("virtual_audio",false)) and not bool(item.get("options",{}).get("muted",false)):
-				item.resume_seconds=maxf(0.,float(Time.get_ticks_msec()-int(presentation.started))*.001*float(item.pitch))
+				item.resume_seconds=maxf(0.,float(_playback_clock_ms()-int(presentation.started))*.001*float(item.pitch))
 				_start(channel,item)
 	if not captions:
 		for channel in subtitles.keys():_clear_subtitle(channel)
 	elif enabling_captions:
 		for channel in presentations.keys():_caption_current(channel)
+
+# A scene pause is distinct from a question interruption: do not pop or
+# cancel suspended dialogue, and keep provider results staged in place.
+func _playback_clock_ms() -> int:
+	return (simulation_paused_at if simulation_paused_at>=0 else Time.get_ticks_msec())-simulation_pause_elapsed
+
+func set_simulation_paused(value: bool) -> void:
+	if value:
+		if simulation_paused_at>=0:return
+		simulation_paused_at=Time.get_ticks_msec()
+		for state: Dictionary in active.values():
+			var player: AudioStreamPlayer3D=state.get("player")
+			if is_instance_valid(player):
+				state.simulation_was_paused=player.stream_paused
+				player.stream_paused=true
+		return
+	if simulation_paused_at<0:return
+	var elapsed:=maxi(0,Time.get_ticks_msec()-simulation_paused_at)
+	simulation_pause_elapsed+=elapsed
+	simulation_paused_at=-1
+	for state: Dictionary in active.values():
+		var player: AudioStreamPlayer3D=state.get("player")
+		if is_instance_valid(player):player.stream_paused=bool(state.get("simulation_was_paused",false))
+		state.erase("simulation_was_paused")
+		if state.has("live_buffer"):
+			var buffer: LiveBuffer=state.live_buffer
+			if buffer.drained_at>=0:buffer.drained_at+=elapsed
+			if buffer.rebuffer_started>=0:buffer.rebuffer_started+=elapsed
+			if buffer.estimated_audible_at>=0 and not state.get("playback_reported",false):buffer.estimated_audible_at+=elapsed
+	for channel in presentations.keys():
+		if presentations.get(channel,{}).get("simulation_deferred_start",false):
+			_start(str(channel),presentations[channel].item)
+	var finished:=paused_completions.duplicate()
+	paused_completions.clear()
+	for channel in finished:
+		_finished(str(channel),int(finished[channel].serial),bool(finished[channel].delivered))
 
 func _ready() -> void:
 	Mixer.ensure_buses()
@@ -132,15 +171,15 @@ func accept(channel: String,teacher: String,serial: int,text: String,priority: i
 	last_serial[channel]=serial
 	if not speech_enabled and not bool(options.get("authoritative_audio",false)):stream=null
 	var item:={"teacher":teacher,"serial":serial,"text":text,"priority":priority,"anchor":anchor,"stream":stream,"pitch":pitch,
-		"options":options.duplicate(true),"expect_audio":(speech_enabled or bool(options.get("authoritative_audio",false))) and bool(options.get("expect_audio",false)),"accepted":Time.get_ticks_msec()}
+		"options":options.duplicate(true),"expect_audio":(speech_enabled or bool(options.get("authoritative_audio",false))) and bool(options.get("expect_audio",false)),"accepted":_playback_clock_ms()}
 	if stream==null and (speech_enabled or bool(options.get("authoritative_audio",false))):
 		if not awaiting.has(channel):awaiting[channel]={"items":{}}
 		awaiting[channel].items[serial]=item
 		awaiting[channel].item=item
-		awaiting[channel].until=Time.get_ticks_msec()+WAIT_MS
+		awaiting[channel].until=_playback_clock_ms()+WAIT_MS
 	utterance_lifecycle.emit(channel,serial,"accepted",{"speaker":teacher,"actor":str(options.get("character_id",teacher)),"dialogue":text,"conversation_id":str(options.get("conversation_id","")),"tracking_only":bool(options.get("muted",false)),"expects_audio":item.expect_audio})
 	var current: Dictionary=presentations.get(channel,{})
-	if not current.is_empty() and priority>int(current.get("priority",0)):
+	if not current.is_empty() and priority>int(current.get("priority",0)) and simulation_paused_at<0:
 		pause_for_interruption(channel)
 		if has_suspended(channel):suspended[channel].back().resume_requested=true
 		_start(channel,item)
@@ -202,6 +241,7 @@ func cancel_utterance(channel: String,serial: int) -> void:
 	if current:_advance_queue(channel)
 
 func cancel(channel: String) -> void:
+	paused_completions.erase(channel)
 	interruption_holds.erase(channel)
 	var serials: Dictionary={}
 	if presentations.has(channel):serials[int(presentations[channel].serial)]=true
@@ -230,9 +270,9 @@ func pause_for_interruption(channel: String) -> bool:
 	if not active.has(channel) and not presentations.has(channel):return false
 	if suspended.get(channel,[]).size()>=4:return false
 	var snapshot:={"active":active.get(channel,{}),"presentation":presentations.get(channel,{}),"queued":queued.get(channel,[]),
-		"subtitle":subtitles.get(channel,{}),"paused_at":Time.get_ticks_msec(),"resume_requested":false}
+		"subtitle":subtitles.get(channel,{}),"paused_at":_playback_clock_ms(),"resume_requested":false}
 	if bool(snapshot.presentation.get("virtual_audio",false)):
-		snapshot.playback_position=maxf(0.,float(Time.get_ticks_msec()-int(snapshot.presentation.started))*.001*float(snapshot.presentation.item.pitch))
+		snapshot.playback_position=maxf(0.,float(_playback_clock_ms()-int(snapshot.presentation.started))*.001*float(snapshot.presentation.item.pitch))
 	if not snapshot.active.is_empty():
 		var player: AudioStreamPlayer3D=snapshot.active.get("player")
 		if is_instance_valid(player):
@@ -263,6 +303,9 @@ func set_interruption_hold(channel: String,held: bool) -> void:
 		resume_suspended(channel)
 
 func resume_suspended(channel: String) -> bool:
+	if simulation_paused_at>=0:
+		if has_suspended(channel):suspended[channel].back().resume_requested=true
+		return false
 	if not has_suspended(channel):return false
 	if interruption_holds.has(channel):return false
 	var snapshot: Dictionary=suspended[channel].back()
@@ -270,14 +313,14 @@ func resume_suspended(channel: String) -> bool:
 	if active.has(channel) or presentations.has(channel) or not queued.get(channel,[]).is_empty():return false
 	suspended[channel].pop_back()
 	if suspended[channel].is_empty():suspended.erase(channel)
-	var elapsed:=Time.get_ticks_msec()-int(snapshot.paused_at)
+	var elapsed:=_playback_clock_ms()-int(snapshot.paused_at)
 	queued[channel]=snapshot.queued
 	for item in snapshot.queued:item.accepted=int(item.accepted)+elapsed
 	if not snapshot.presentation.is_empty():
 		presentations[channel]=snapshot.presentation
 		presentations[channel].item.accepted=int(presentations[channel].item.accepted)+elapsed
 		presentations[channel].until=int(presentations[channel].until)+elapsed
-		presentations[channel].started=int(presentations[channel].get("started",Time.get_ticks_msec()))+elapsed
+		presentations[channel].started=int(presentations[channel].get("started",_playback_clock_ms()))+elapsed
 	if not snapshot.active.is_empty():
 		var player: AudioStreamPlayer3D=snapshot.active.get("player")
 		if is_instance_valid(player):
@@ -316,8 +359,11 @@ func _start(channel: String,item: Dictionary) -> void:
 	var anchor: Node3D=item.anchor
 	if not is_instance_valid(anchor):
 		_erase_pending(channel,int(item.serial));_advance_queue.call_deferred(channel);return
+	if simulation_paused_at>=0:
+		presentations[channel]={"serial":item.serial,"priority":item.priority,"item":item,"simulation_deferred_start":true,"waiting":true,"until":_playback_clock_ms()+WAIT_MS,"started":_playback_clock_ms()}
+		return
 	_clear_subtitle(channel)
-	var now:=Time.get_ticks_msec()
+	var now:=_playback_clock_ms()
 	var duration:=maxi(2000,str(item.text).length()*65)
 	var can_play: bool=speech_enabled and not bool(item.options.get("muted",false))
 	var stream: AudioStreamWAV=item.stream if can_play else null
@@ -435,7 +481,7 @@ func _start_live(channel: String,item: Dictionary) -> void:
 	var head:=anchor.find_child("Head",true,false) as Node3D
 	if is_instance_valid(head):player.global_position=head.global_position
 	Mixer.update_occlusion(player,anchor,get_viewport().get_camera_3d(),0.)
-	var now:=Time.get_ticks_msec()
+	var now:=_playback_clock_ms()
 	active[channel]={"serial":item.serial,"priority":item.priority,"teacher":item.teacher,"player":player,"mouth":_mouth(anchor),"item":item,"base_db":0.,"occlusion_clock":0.,"live_buffer":buffer,"playback_reported":false}
 	presentations[channel].until=now+WAIT_MS+750
 	presentations[channel].started=now;presentations[channel].waiting=false
@@ -457,7 +503,7 @@ func deliver_segment(channel: String,serial: int,stream: AudioStreamWAV,index: i
 		var prior: Dictionary=item.segments[index]
 		return prior.text==text and prior.stream.data==stream.data and prior.stream.mix_rate==stream.mix_rate and prior.stream.stereo==stream.stereo
 	if int(item.segment_bytes)+stream.data.size()>MAX_UTTERANCE_SEGMENT_BYTES:return false
-	item.accepted=Time.get_ticks_msec()
+	item.accepted=_playback_clock_ms()
 	item.segments[index]={"stream":stream,"text":text};item.segment_bytes=int(item.segment_bytes)+stream.data.size()
 	if index==int(item.segment_index):
 		item.stream=stream;item.text=text;item.expect_audio=false
@@ -534,13 +580,15 @@ var diagnostic_processing_ms:=0.0
 var diagnostic_processing_us:=0
 
 func _process(delta: float) -> void:
+	set_simulation_paused(get_tree().paused)
+	if simulation_paused_at>=0:return
 	var started:=Time.get_ticks_usec()
 	_process_playback(delta)
 	diagnostic_processing_us=Time.get_ticks_usec()
 	diagnostic_processing_ms=float(diagnostic_processing_us-started)/1000.0
 
 func _process_playback(delta: float) -> void:
-	var now:=Time.get_ticks_msec()
+	var now:=_playback_clock_ms()
 	for channel in presentations:
 		var presentation: Dictionary=presentations[channel]
 		if active.has(channel) or presentation.get("waiting",false) or presentation.get("virtual_audio",false):continue
@@ -561,7 +609,7 @@ func _process_playback(delta: float) -> void:
 		if state.has("live_buffer"):
 			var buffer: LiveBuffer=state.live_buffer
 			if buffer.pump(player):_finished(channel,int(state.serial));continue
-			if buffer.estimated_audible_at>=0 and now>=buffer.estimated_audible_at and not state.playback_reported:
+			if buffer.estimated_audible_at>=0 and Time.get_ticks_msec()>=buffer.estimated_audible_at and not state.playback_reported:
 				state.playback_reported=true
 				playback_started.emit(channel,int(state.serial),int(buffer.estimated_audible_at))
 			if is_instance_valid(mouth):Face.speech_level(mouth,buffer.level(),delta)
@@ -653,6 +701,9 @@ static func _pcm_level(stream: AudioStreamWAV,seconds: float) -> float:
 
 func _finished(channel: String,serial: int,delivered: bool=true) -> void:
 	if not active.has(channel) or int(active[channel].serial)!=serial:return
+	if simulation_paused_at>=0:
+		paused_completions[channel]={"serial":serial,"delivered":delivered}
+		return
 	var item: Dictionary=active[channel].item
 	if item.has("live_buffer"):
 		var measurement: Dictionary=item.live_buffer.diagnostics()
@@ -725,7 +776,7 @@ func _caption_current(channel: String) -> void:
 	_show_subtitle(channel,item,int(presentation.started),duration)
 	if not subtitles.has(channel):return
 	subtitles[channel].until=presentation.until
-	var progress:=clampf(float(Time.get_ticks_msec()-int(presentation.started))/duration,0.,.9999)
+	var progress:=clampf(float(_playback_clock_ms()-int(presentation.started))/duration,0.,.9999)
 	if active.has(channel):
 		var player: AudioStreamPlayer3D=active[channel].player
 		progress=active[channel].live_buffer.progress(maxf(2.,str(item.text).length()*.065)) if active[channel].has("live_buffer") else buffered_progress(player.get_playback_position(),player.stream.get_length(),AudioServer.get_time_since_last_mix(),AudioServer.get_output_latency(),player.pitch_scale)
@@ -760,7 +811,7 @@ func _layout_subtitles() -> void:
 	if is_instance_valid(camera):
 		for channel in subtitles:
 			if active.has(channel):scores[channel]=_subtitle_score(channel,camera)
-	var chosen:=_stable_subtitle(scores,Time.get_ticks_msec())
+	var chosen:=_stable_subtitle(scores,_playback_clock_ms())
 	# Ordinary world captions still represent audible speech. A lecture may
 	# explicitly opt into a written fallback when its narration is unavailable.
 	# It shares the same pause/page lifecycle and never outranks audible speech.

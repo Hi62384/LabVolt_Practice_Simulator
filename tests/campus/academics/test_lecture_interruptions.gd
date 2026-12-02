@@ -46,6 +46,7 @@ func run() -> void:
 		for action in ACTIONS:
 			if not exercise(route,action):return
 	if not exercise_hand_hold():return
+	if not await exercise_simulation_pause():return
 	var report:={"passed":true,"checks":checks,"provider":"No provider; controlled speech completion and two question reservations","scope":"Production faculty/speech/coverage action fixtures; not native full-game or hardware audio","actions":matrix}
 	var output:=OS.get_environment("LABVOLT_INTERRUPTION_REPORT")
 	if not output.is_empty():
@@ -144,3 +145,19 @@ func check(value: bool,message: String) -> bool:
 	checks+=1
 	if not value:push_error(message);quit(1)
 	return value
+
+func exercise_simulation_pause() -> bool:
+	var channel:="simulation-pause"
+	serial+=10
+	if not check(speech.accept(channel,"Teacher",serial,"This is the exact phrase to resume.",1,anchor,wav),"Simulation pause fixture rejected speech"):return false
+	var original: AudioStreamPlayer3D=speech.active[channel].player
+	speech.set_simulation_paused(true)
+	var frozen: int=speech._playback_clock_ms()
+	if not check(original.stream_paused,"Pause did not freeze current audio"):return false
+	if not check(speech.accept(channel,"Teacher",serial+1,"Do not play this while paused.",2,anchor,wav),"Paused incoming speech was lost"):return false
+	await create_timer(.04).timeout
+	if not check(speech._playback_clock_ms()==frozen and speech.active[channel].player==original,"Paused clock or utterance changed"):return false
+	speech.set_simulation_paused(false)
+	if not check(not original.stream_paused and speech.active[channel].player==original and speech.queued[channel].size()==1,"Resume lost the original audio or queued result"):return false
+	speech.cancel(channel)
+	return true

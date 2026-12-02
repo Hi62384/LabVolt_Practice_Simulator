@@ -66,3 +66,22 @@ static func speaking(state: Dictionary,now_ms: int) -> void:
 		var metrics: Dictionary=state.lecture_metrics
 		metrics.max_transition_gap_ms=maxf(float(metrics.get("max_transition_gap_ms",0)),gap)
 	state.erase("lecture_last_delivery_ms")
+
+## Shift absolute simulation deadlines, not provider deadlines. A countdown
+## that was already expired stays expired. Preserve zero/negative sentinels.
+static func shift_class_timers(state: Dictionary,seconds: float,pause_started: float) -> void:
+	if not is_finite(seconds) or seconds<=0.:return
+	for key in ["deadline","teaching_started_at","lesson_tick","next_hand","social_next","last_social_at","player_greeting_next","enrollment_retry_at","unattended_at"]:
+		if state.has(key) and float(state[key])>0.:state[key]=float(state[key])+seconds
+	var ms:=roundi(seconds*1000.)
+	for key in ["lecture_answer_until","lecture_delivery_retry_at","question_pause_sample","lecture_last_delivery_ms"]:
+		if int(state.get(key,0))>0:state[key]=int(state[key])+ms
+	for member: Dictionary in state.get("classmates",{}).values():
+		for key in ["next","arrival","gesture_until","next_social","last_action_at","next_decision","next_at"]:
+			if member.has(key) and (member[key] is int or member[key] is float) and is_finite(float(member[key])):member[key]=float(member[key])+seconds
+		var walk: Dictionary=member.get("walk",{})
+		if walk.has("wait_until") and is_finite(float(walk.wait_until)):walk.wait_until=float(walk.wait_until)+seconds
+	for student: Dictionary in state.get("students",{}).values():
+		if float(student.get("retry_at",0.))>0.:student.retry_at=float(student.retry_at)+seconds
+	# The visual playback delta is sampled on the next simulated frame.
+	if state.has("visual_last_tick"):state.visual_last_tick=pause_started+seconds

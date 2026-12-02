@@ -138,7 +138,7 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 				var recentered:=PackedVector2Array()
 				for point in paths[path_index]:recentered.append(point-local.get_center())
 				paths[path_index]=recentered
-	var auto_layout:=not semantic_diagram.is_empty() or (command.get("layout","")=="auto" and shape!="connect" and str(command.get("group",existing.get("group",""))).is_empty())
+	var auto_layout: bool=not semantic_diagram.is_empty() or (command.get("layout","")=="auto" and shape!="connect" and str(command.get("group",existing.get("group",""))).is_empty())
 	if auto_layout:
 		var placed:=_pack(paths,objects+blocked,area,id)
 		if placed.is_empty():return {}

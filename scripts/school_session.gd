@@ -1484,6 +1484,20 @@ func _new_round() -> void:
 	remaining=teaching_seconds
 	teacher_position=Vector3(-2,0,8.3)
 	teacher_yaw=0
+var simulation_pause_started_usec:=-1
+func set_simulation_paused(value: bool) -> void:
+	if not multiplayer.is_server():return
+	if value:
+		if simulation_pause_started_usec<0:simulation_pause_started_usec=Time.get_ticks_usec()
+		return
+	if simulation_pause_started_usec<0:return
+	var elapsed_usec:=maxi(0,Time.get_ticks_usec()-simulation_pause_started_usec)
+	var elapsed:=float(elapsed_usec)/1000000.
+	if phase=="travel" and not class_start.started and class_start.deadline_usec>=0:class_start.deadline_usec+=elapsed_usec
+	if phase=="assignment" and assessment_deadline>0.:assessment_deadline+=elapsed
+	LectureRuntime.shift_class_timers(activity,elapsed,float(simulation_pause_started_usec)/1000000.)
+	simulation_pause_started_usec=-1
+
 func _academic_now() -> float:
 	return Time.get_unix_time_from_system()
 
@@ -1563,7 +1577,7 @@ func _distribute_formal_assessment() -> bool:
 	return ready
 
 func advance(delta: float) -> void:
-	if mode!="Class" or suspended or phase in ["travel","complete"]:return
+	if mode!="Class" or suspended or simulation_pause_started_usec>=0 or phase in ["travel","complete"]:return
 	const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 	if phase=="lesson" and LessonPlan.coverage_driven(activity,presentation):
 		if not activity.has("lecture_curriculum"):return

@@ -310,6 +310,36 @@ func _sign(peer: int,room: String) -> String:
 	game.faculty.acknowledge_attendance(room,str(activity.teacher),peer)
 	return ""
 
+var simulation_pause_started:=-1.
+func set_simulation_paused(value: bool) -> void:
+	if not is_instance_valid(game) or not multiplayer.is_server():return
+	var now:=_now()
+	if value:
+		if simulation_pause_started>=0.:return
+		simulation_pause_started=now
+	else:
+		if simulation_pause_started<0.:return
+		var elapsed:=maxf(0.,now-simulation_pause_started)
+		for room in classes:
+			var state: Dictionary=classes[room]
+			LectureRuntime.shift_class_timers(state,elapsed,simulation_pause_started)
+			Visuals.advance(state,now,true)
+			if is_instance_valid(classroom_events):classroom_events.resume_room(str(room),str(state.id),elapsed)
+		if not formal_class.is_empty():
+			LectureRuntime.shift_class_timers(formal_class,elapsed,simulation_pause_started)
+			var formal_room:=str(formal_class.get("room",{}).get("id",""))
+			if is_instance_valid(classroom_events):classroom_events.resume_room(formal_room,str(formal_class.id),elapsed)
+		for entry: Dictionary in unattended.values():
+			if float(entry.get("absence_started",-1.))>=0.:entry.absence_started=float(entry.absence_started)+elapsed
+		simulation_pause_started=-1.
+	var wall:=Time.get_unix_time_from_system()
+	for room in classes:
+		LessonBoardState.set_pause(classes[room],"simulation",value,wall)
+	if school.formal_active():
+		LessonBoardState.set_pause(school.activity,"simulation",value,wall)
+		if not value:Visuals.advance(school.activity,now,true,true)
+	_publish()
+
 func _now() -> float:return Time.get_ticks_msec()/1000.0
 
 func _position(peer: int) -> Vector3:
@@ -668,6 +698,7 @@ func _hand_turn(room: String,activity: Dictionary,now: float) -> void:
 		break
 
 func _advance() -> void:
+	if simulation_pause_started>=0.:return
 	var changed := false
 	var assessment_intros: Array[String]=[]
 	var now:=_now()

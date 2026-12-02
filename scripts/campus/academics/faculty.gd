@@ -612,6 +612,23 @@ func receive(value: Dictionary,generated: Dictionary={}) -> void:
   var id:=str(value.get(room,""))
   if Roster.has(id):current[room]=id
  _sync_lab_teachers()
+var simulation_paused_at_ms:=-1
+var simulation_paused_total_ms:=0
+func set_simulation_paused(value: bool) -> void:
+ if is_instance_valid(speech_player):speech_player.set_simulation_paused(value)
+ if value:
+  if simulation_paused_at_ms<0:simulation_paused_at_ms=Time.get_ticks_msec()
+  return
+ if simulation_paused_at_ms<0:return
+ var elapsed:=maxi(0,Time.get_ticks_msec()-simulation_paused_at_ms)
+ simulation_paused_total_ms+=elapsed
+ simulation_paused_at_ms=-1
+ for collection: Dictionary in [classroom_routes,lab_routes,reaction_pose,attention]:
+  for entry: Dictionary in collection.values():
+   for field in ["until","group_hold_until","mood_until","started","motion_refresh_ms"]:
+    if int(entry.get(field,0))>0:entry[field]=int(entry[field])+elapsed
+ for key in reaction_until:reaction_until[key]=int(reaction_until[key])+elapsed
+
 func _process(delta: float) -> void:
  if not is_instance_valid(game):return
  var process_started:=Time.get_ticks_usec()
@@ -871,6 +888,7 @@ func suspend_unattended_lecture(room: String,class_id: String) -> void:
   var key:=str(state.get("ai_wait_key",""))
   _release_lesson_wait(room,state,key,true)
   ai_stage.erase(room)
+ state.erase("lecture_canvas_reset_pending")
  _prune_conversation_contexts()
  questions=questions.filter(func(entry: Dictionary):return str(entry.get("room",""))!=room)
  if is_instance_valid(natural_voice):natural_voice.invalidate_stale_contexts()
@@ -1072,6 +1090,7 @@ func _character_lecture_cue(activity: Dictionary,board: Dictionary,now: float,id
  return cue
 
 func lecture_segment_idle(room: String,state: Dictionary) -> bool:
+ if simulation_paused_at_ms>=0 or get_tree().paused:return false
  if lesson_question_active(room):
   var answering:=int(state.get("lecture_answer_until",0))>0
   state.erase("lecture_answer_until")
@@ -1622,7 +1641,7 @@ func _lecture_feedback_context(state: Dictionary,board: Dictionary,class_id: Str
  return feedback
 
 func _queue_ai_lesson(room: String,activity: Dictionary,state: Dictionary,board: Dictionary,formal: bool) -> void:
- if game.lecture_classes.lecture_paused(room):return
+ if get_tree().paused or game.lecture_classes.lecture_paused(room):return
  if state.get("lecture_delivery_failed",false) or Time.get_ticks_msec()<int(state.get("lecture_delivery_retry_at",0)):return
  if int(state.get("lecture_completed_segment",-1))==int(board.get("index",0)):return
  var step: Dictionary=board.get("teaching_step",{})
@@ -1770,6 +1789,8 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   elif executor=="draw_board":intention+=" If useful, propose one validated board drawing using action op=board. Use the actual course facts; keep existing ink visible."
   result=await generate_character_exchange(person,"classroom:"+str(activity.get("course","")),activity,"",{"initiate":true,"official_communication":true,"defer_record":true,"intention":intention,"teaching_step":board,"wants_visual":visual_method,"current_display":Visuals.description(state),"_valid":func():return str(ai_stage.get(room,""))==key and not game.lecture_classes.lecture_paused(room)})
  LectureRuntime.metric(state,"content_latency_ms",Time.get_ticks_msec()-content_started)
+ while is_inside_tree() and get_tree().paused:await get_tree().create_timer(.05,false).timeout
+ if not is_inside_tree():return
  var latest:=_ai_activity(room)
  # An older cancelled generation must not release a new wait for this step.
  if int(latest.get("_lecture_generation",0))!=generation:return
@@ -1812,6 +1833,8 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
    LectureRuntime.metric(state,"narration_review_requests")
    var reviews:=await preload("res://scripts/campus/academics/lecture_narration_review.gd").review(game.host_openai,board,[{"type":action.type,"text":grounded.text,"fact":action.get("fact","")}],review_guard)
    LectureRuntime.metric(state,"narration_review_latency_ms",Time.get_ticks_msec()-review_started)
+   while is_inside_tree() and get_tree().paused:await get_tree().create_timer(.05,false).timeout
+   if not is_inside_tree():return
    if not bool(review_guard.call()):
     _release_lesson_wait(room,state,key,true)
     return
@@ -1865,7 +1888,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
    _release_lesson_wait(room,state,key,true)
    return
   if lesson_question_active(room):
-   await get_tree().create_timer(.15).timeout
+   await get_tree().create_timer(.15,false).timeout
    continue
   if not writing_point.is_finite() and visual_executor in ["write_board","draw_board","erase_board"] and board_attempts<2:
    board_attempts+=1
@@ -2066,8 +2089,13 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
   var progress_at:=Time.get_ticks_msec()
   var progress_position:=model.global_position
   var route_tick:=Time.get_ticks_msec()
-  while model.global_position.distance_to(goal)>.12:
-   await get_tree().create_timer(.15).timeout
+  var route_pause_total:=simulation_paused_total_ms
+  while is_instance_valid(model) and model.global_position.distance_to(goal)>.12:
+   await get_tree().create_timer(.15,false).timeout
+   var paused_elapsed:=simulation_paused_total_ms-route_pause_total
+   if paused_elapsed>0:
+    deadline+=paused_elapsed;hard_deadline+=paused_elapsed;progress_at+=paused_elapsed;route_tick+=paused_elapsed
+    route_pause_total=simulation_paused_total_ms
    if not is_instance_valid(model) or str(ai_stage.get(room,""))!=key or game.lecture_classes.lecture_paused(room) or str(classroom_routes.get(room,{}).get("key",""))!="board:"+key:return Vector3.INF
    var current_tick:=Time.get_ticks_msec()
    var elapsed:=maxi(0,current_tick-route_tick)
@@ -2086,6 +2114,7 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
     if current_tick-progress_at>2500 or current_tick>=hard_deadline:return Vector3.INF
     deadline=mini(hard_deadline,current_tick+2500)
     planned.until=deadline+3500
+ if not is_instance_valid(model):return Vector3.INF
  model.rotation.y=PI if direction_to_room>0. else 0.
  candidate.finish_at=Time.get_unix_time_from_system()+float(candidate.duration)
  state.erase("_board_pause_reasons")
