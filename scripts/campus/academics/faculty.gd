@@ -1504,7 +1504,7 @@ func _segment_plan_ready(room: String,state: Dictionary,board: Dictionary,formal
  if not SegmentPlan.enabled(board):return true
  var plan:=SegmentPlan.current(state,board)
  if not plan.is_empty():
-  if plan.get("source_version","")==board.get("source_fingerprint","") and plan.get("segment_id","")==board.get("id",""):return true
+  if plan.get("source_version","")==board.get("source_fingerprint","") and plan.get("segment_id","")==board.get("id","") and plan.get("validation",{}).get("semantic","") in ["reviewed","authoritative_local_material"]:return true
   # A source revision invalidates only this segment's stale preparation. Do
   # not spin forever on a cached plan that can never pass the current guard.
   state.lecture_segment_plans.erase(SegmentPlan.key(board))

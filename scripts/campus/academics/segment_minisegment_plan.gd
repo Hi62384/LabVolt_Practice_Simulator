@@ -370,7 +370,7 @@ static func install(state: Dictionary,stage: Dictionary,plan: Dictionary) -> voi
 	state.lecture_plan_instance=int(state.get("lecture_plan_instance",0))+1
 	plan.instance=int(state.lecture_plan_instance)
 	plans[key(stage)]=plan
-	plan.started_ms=Time.get_ticks_msec()
+	plan.prepared_ms=Time.get_ticks_msec()
 	state.lecture_plan_status="ready"
 	var ledger: Dictionary=state.get_or_add("lecture_concept_progress",{})
 	for id in stage.get("required_fact_ids",[]):
@@ -467,6 +467,7 @@ static func next_action(stage: Dictionary,state: Dictionary,person: Dictionary) 
 	action.plan_instance=plan.get("instance",0)
 	action.source_version=plan.source_version
 	action.plan_validated=plan.get("validation",{}).get("semantic","") in ["reviewed","authoritative_local_material"]
+	if not plan.has("started_ms"):plan.started_ms=Time.get_ticks_msec()
 	item.status="executing";item.started_ms=Time.get_ticks_msec()
 	state.lecture_current_minisegment=item.id
 	state.lecture_debug_selection={"segment":stage.get("index",0),"selected":item.method,"reason":"validated segment plan","minisegment_id":item.id,"purpose":item.purpose,"plan_revision":plan.revision}

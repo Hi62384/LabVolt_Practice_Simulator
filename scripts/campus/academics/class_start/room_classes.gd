@@ -245,6 +245,7 @@ func _start(room: String,config: Dictionary) -> String:
 		Dialogue.personalities().get(teacher,{}),class_id.hash(),ordinary_lecture or ordinary_lab)
 	classes[room]={"id":class_id,"room":room_info,"course":course,"kind":kind,"teacher":teacher,"week":week,"difficulty":level,"extra":extra,"title":str(extra.get("title",lesson.get("title",course))),"phase":"arrival","deadline":_now()+ArrivalSeconds,"teaching":teaching,"students":{}}
 	classes[room].ordinary_lecture=ordinary_lecture
+	if ordinary_lecture:classes[room].assessment_reference=lesson
 	classes[room].ordinary_lab=ordinary_lab
 	classes[room].assessment_seconds=LectureAssignmentSeconds if ordinary_lecture else float(lesson.get("assessment_policy",{}).get("default_seconds",AssignmentSeconds))
 	classes[room]._lecture_rng_seed=class_id.hash()
@@ -677,6 +678,15 @@ func _advance() -> void:
 		var preparation_ready:=true
 		if activity.phase=="arrival" and activity.get("kind","")=="lecture" and LessonPlan.coverage_driven(activity,teaching):
 			preparation_ready=is_instance_valid(game.faculty) and game.faculty.prepare_lecture(room,activity,teaching,false)
+			if teaching.get("curriculum_provenance","")=="predefined" and activity.has("assessment_reference"):
+				var authored=preload("res://scripts/campus/academics/authored_assessment.gd")
+				var candidate_state: Dictionary=activity.get_or_add("assessment_plan_state",{})
+				var candidate:=authored.prepare_candidate(game.host_openai,candidate_state,activity.assessment_reference,teaching,func():return is_same(classes.get(room,{}),activity) and activity.phase in ["arrival","lesson"])
+				if candidate_state.get("failed",false):
+					activity.preparation_failed=true;activity.ai_status=candidate_state.get("status","Assessment recovery failed.")
+				elif preparation_ready and candidate.is_empty():activity.ai_status=str(candidate_state.get("status","Preparing assessment…"))
+				elif preparation_ready and not activity.get("preparation_failed",false):activity.erase("ai_status")
+				preparation_ready=preparation_ready and not candidate.is_empty()
 		var coverage_lesson: bool=activity.phase=="lesson" and LessonPlan.coverage_driven(activity,teaching)
 		if coverage_lesson:
 			activity.deadline=now+lesson_duration(activity)
