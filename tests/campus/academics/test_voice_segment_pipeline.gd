@@ -49,7 +49,7 @@ func run() -> void:
 	synth.segment_completed.connect(func(channel,serial,key,stream,status,index,total,words):
 		segments.append({"index":index,"status":status,"words":words})
 		if status=="ok":assert(player.deliver_segment(channel,serial,stream,index,total,words))
-		else:player.fail_stream(channel,serial,status))
+		else:assert(player.fail_segment(channel,serial,index,total,words,status)))
 	synth.completed.connect(func(channel,serial,key,stream,status):completed.append({"channel":channel,"stream":stream,"status":status}))
 	player.utterance_finished.connect(func(channel,serial,delivered):finishes.append([channel,serial,delivered]))
 	assert(synth.request("speech",1,"teacher",text,"segmented",2,{"voice":"ash","segmented":true})=="queued")
@@ -159,15 +159,16 @@ func run() -> void:
 	# Caption placement uses the lower free region rather than moving above
 	# a central interaction prompt which does not actually cover that region.
 	root.size=Vector2i(1280,720)
+	var camera:=Camera3D.new();root.add_child(camera);camera.position=Vector3(0,0,3);camera.current=true
 	var prompt:=Control.new();prompt.position=Vector2(440,340);prompt.size=Vector2(400,50);root.add_child(prompt);prompt.add_to_group("subtitle_obstacle")
 	var hotbar:=Control.new();hotbar.position=Vector2(300,620);hotbar.size=Vector2(680,70);root.add_child(hotbar);hotbar.add_to_group("subtitle_obstacle")
-	assert(player.accept("layout","Teacher",1,"A short subtitle.",2,anchor))
+	assert(player.accept("layout","Teacher",1,"A short subtitle.",2,anchor,null,1.,{"lecture_caption_fallback":true}))
 	await process_frame;player._layout_subtitles()
 	var label: Label=player.subtitles.layout.label
 	assert(label.visible and label.position.y>=prompt.position.y+prompt.size.y+12 and label.position.y+label.size.y<=hotbar.position.y-12)
 	assert(not label.get_global_rect().intersects(prompt.get_global_rect()) and not label.get_global_rect().intersects(hotbar.get_global_rect()))
 	player.clear_session();synth.clear_session()
-	player.queue_free();synth.queue_free();provider.queue_free();anchor.queue_free();prompt.queue_free();hotbar.queue_free()
+	player.queue_free();synth.queue_free();provider.queue_free();anchor.queue_free();prompt.queue_free();hotbar.queue_free();camera.queue_free()
 	await process_frame;await create_timer(.12).timeout
 	print("VOICE_SEGMENT_PIPELINE PASS (prefetch, early audio, ordered captions, partial failure, cancellation, bounded retries, transport, layout)")
 	quit()

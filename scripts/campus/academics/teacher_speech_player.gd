@@ -177,10 +177,25 @@ func accept(channel: String,teacher: String,serial: int,text: String,priority: i
 	if stream!=null and not stream is AudioStreamWAV:return false
 	if stream is AudioStreamWAV and not valid_stream(stream):return false
 	if queued.get(channel,[]).size()>=MAX_QUEUED:return false
+	var presentation_parts: Variant=options.get("presentation_parts",[])
+	if not presentation_parts is Array or (not presentation_parts.is_empty() and not _valid_presentation_parts(presentation_parts,text)):return false
+	var part_pauses: Variant=options.get("part_pause_ms",[])
+	if not part_pauses is Array or part_pauses.size()>MAX_SEGMENTS:return false
+	for pause_ms in part_pauses:
+		if not (pause_ms is int or pause_ms is float) or not is_finite(float(pause_ms)) or float(pause_ms)<0. or float(pause_ms)>5000.:return false
 	last_serial[channel]=serial
 	if not speech_enabled and not bool(options.get("authoritative_audio",false)):stream=null
 	var item:={"teacher":teacher,"serial":serial,"text":text,"priority":priority,"anchor":anchor,"stream":stream,"pitch":pitch,
 		"options":options.duplicate(true),"expect_audio":(speech_enabled or bool(options.get("authoritative_audio",false))) and bool(options.get("expect_audio",false)),"accepted":_playback_clock_ms()}
+	var cached_parts:=_cached_segments(stream as AudioStreamWAV,text) if stream!=null else {}
+	if not cached_parts.is_empty():
+		item.segments=cached_parts;item.segment_count=cached_parts.size();item.segment_index=0;item.full_text=text;item.segment_bytes=stream.data.size()
+		item.text=cached_parts[0].text;item.stream=cached_parts[0].stream;item.expect_audio=false
+	elif stream==null and presentation_parts.size()>1:
+		item.segments={};item.segment_count=presentation_parts.size();item.segment_index=0;item.full_text=text;item.segment_bytes=0;item.presentation_parts=presentation_parts.duplicate()
+		item.text=presentation_parts[0]
+		if not item.expect_audio:
+			for index in presentation_parts.size():item.segments[index]={"stream":null,"text":presentation_parts[index],"caption_only":true}
 	if stream==null and (speech_enabled or bool(options.get("authoritative_audio",false))):
 		if not awaiting.has(channel):awaiting[channel]={"items":{}}
 		awaiting[channel].items[serial]=item
@@ -197,6 +212,34 @@ func accept(channel: String,teacher: String,serial: int,text: String,priority: i
 		pending.append(item);queued[channel]=pending
 	else:_start(channel,item)
 	return true
+
+static func _valid_presentation_parts(parts: Array,text: String) -> bool:
+	if parts.is_empty() or parts.size()>MAX_SEGMENTS:return false
+	for part in parts:
+		if not part is String or part.is_empty() or part.length()>Speech.MAX_PART_TEXT:return false
+	return " ".join(parts)==text.strip_edges()
+
+static func _cached_segments(stream: AudioStreamWAV,text: String) -> Dictionary:
+	if stream==null or not stream.has_meta("speech_parts"):return {}
+	var metadata: Variant=stream.get_meta("speech_parts")
+	if not metadata is Dictionary or not metadata.get("texts") is Array or not metadata.get("byte_sizes") is Array:return {}
+	var parts: Array=metadata.texts
+	var sizes: Array=metadata.byte_sizes
+	if parts.size()<2 or not _valid_presentation_parts(parts,text) or sizes.size()!=parts.size():return {}
+	var total:=0
+	var frame_bytes:=4 if stream.stereo else 2
+	for bytes in sizes:
+		if not bytes is int or bytes<=0 or bytes%frame_bytes!=0:return {}
+		total+=bytes
+	if total!=stream.data.size():return {}
+	var result: Dictionary={}
+	var offset:=0
+	for index in parts.size():
+		var piece:=stream.duplicate() as AudioStreamWAV
+		piece.remove_meta("speech_parts")
+		piece.data=stream.data.slice(offset,offset+int(sizes[index]));offset+=int(sizes[index])
+		result[index]={"stream":piece,"text":parts[index]}
+	return result
 
 func has_pending(channel: String,serial: int) -> bool:
 	return awaiting.get(channel,{}).get("items",{}).has(serial)
@@ -333,6 +376,7 @@ func resume_suspended(channel: String) -> bool:
 		presentations[channel].item.accepted=int(presentations[channel].item.accepted)+elapsed
 		presentations[channel].until=int(presentations[channel].until)+elapsed
 		presentations[channel].started=int(presentations[channel].get("started",_playback_clock_ms()))+elapsed
+		if presentations[channel].item.has("processing_until"):presentations[channel].item.processing_until=int(presentations[channel].item.processing_until)+elapsed
 	if not snapshot.active.is_empty():
 		var player: AudioStreamPlayer3D=snapshot.active.get("player")
 		if is_instance_valid(player):
@@ -376,6 +420,10 @@ func _start(channel: String,item: Dictionary) -> void:
 		return
 	_clear_subtitle(channel)
 	var now:=_playback_clock_ms()
+	if int(item.get("processing_until",0))>now:
+		presentations[channel]={"serial":item.serial,"priority":item.priority,"item":item,"processing":true,"waiting":false,"until":item.processing_until,"started":now}
+		return
+	item.erase("processing_until")
 	var duration:=maxi(2000,str(item.text).length()*65)
 	var can_play: bool=speech_enabled and not bool(item.options.get("muted",false))
 	var stream: AudioStreamWAV=item.stream if can_play else null
@@ -399,6 +447,7 @@ func _start(channel: String,item: Dictionary) -> void:
 		if waiting:return
 		if caption:_show_subtitle(channel,item,now,duration)
 		else:presentations[channel].until=now
+		if int(item.get("segment_count",0))>1:utterance_lifecycle.emit(channel,int(item.serial),"part_started",{"index":int(item.get("segment_index",0)),"spoken_text":str(item.text),"mode":"caption","duration_ms":duration,"failure":str(item.get("segments",{}).get(int(item.get("segment_index",0)),{}).get("failure",""))})
 		return
 	var identity:=str(item.options.get("character_id",item.teacher))
 	for other in active:
@@ -515,14 +564,36 @@ func deliver_segment(channel: String,serial: int,stream: AudioStreamWAV,index: i
 	if not item.has("segments"):
 		item.segments={};item.segment_count=total;item.segment_index=0;item.full_text=str(item.text).strip_edges();item.segment_bytes=0
 	if int(item.segment_count)!=total:return false
+	if item.has("presentation_parts") and str(item.presentation_parts[index])!=text:return false
 	if item.segments.has(index):
 		var prior: Dictionary=item.segments[index]
-		return prior.text==text and prior.stream.data==stream.data and prior.stream.mix_rate==stream.mix_rate and prior.stream.stereo==stream.stereo
+		return prior.get("stream") is AudioStreamWAV and prior.text==text and prior.stream.data==stream.data and prior.stream.mix_rate==stream.mix_rate and prior.stream.stereo==stream.stereo
 	if int(item.segment_bytes)+stream.data.size()>MAX_UTTERANCE_SEGMENT_BYTES:return false
 	item.accepted=_playback_clock_ms()
 	item.segments[index]={"stream":stream,"text":text};item.segment_bytes=int(item.segment_bytes)+stream.data.size()
 	if index==int(item.segment_index):
 		item.stream=stream;item.text=text;item.expect_audio=false
+		if int(presentations.get(channel,{}).get("serial",-1))==serial and not active.has(channel):_start(channel,item)
+	_erase_completed_pending(channel,item)
+	return true
+
+## Close only this failed sentence. Its exact text occupies the same ordered
+## slot as audio, so later successful chunks remain playable without replay.
+func fail_segment(channel: String,serial: int,index: int,total: int,text: String,reason: String="speech_provider_error") -> bool:
+	if not has_pending(channel,serial) or total<2 or total>MAX_SEGMENTS or index<0 or index>=total or text.is_empty() or text.length()>Speech.MAX_PART_TEXT:return false
+	var item: Dictionary=awaiting[channel].items[serial]
+	if not is_instance_valid(item.anchor) or bool(item.get("segments_closed",false)):return false
+	if not item.has("segments"):
+		item.segments={};item.segment_count=total;item.segment_index=0;item.full_text=str(item.text).strip_edges();item.segment_bytes=0
+	if int(item.segment_count)!=total:return false
+	if item.has("presentation_parts") and str(item.presentation_parts[index])!=text:return false
+	if item.segments.has(index):return item.segments[index].get("failure","")==reason and item.segments[index].text==text
+	item.segments[index]={"stream":null,"text":text,"failure":reason}
+	item.audio_failed=true;item.segment_failure=true
+	item.accepted=_playback_clock_ms()
+	utterance_lifecycle.emit(channel,serial,"part_audio_failed",{"index":index,"total":total,"code":reason,"spoken_text":text,"fallback":"caption"})
+	if index==int(item.segment_index):
+		item.stream=null;item.text=text;item.expect_audio=false
 		if int(presentations.get(channel,{}).get("serial",-1))==serial and not active.has(channel):_start(channel,item)
 	_erase_completed_pending(channel,item)
 	return true
@@ -534,12 +605,18 @@ func _erase_completed_pending(channel: String,item: Dictionary) -> void:
 func _advance_segment(channel: String,item: Dictionary) -> bool:
 	var next:=int(item.get("segment_index",0))+1
 	if int(item.get("segment_count",0))<=next:return false
+	var pauses: Array=item.options.get("part_pause_ms",[])
+	var pause_ms:=int(pauses[next-1]) if next-1<pauses.size() else 0
+	if pause_ms>0:
+		item.processing_until=_playback_clock_ms()+pause_ms
+		utterance_lifecycle.emit(channel,int(item.serial),"processing_interval",{"after_index":next-1,"duration_ms":pause_ms})
 	item.segment_index=next
 	item.erase("resume_seconds")
 	var segment: Dictionary=item.segments.get(next,{})
 	item.stream=segment.get("stream")
 	item.expect_audio=segment.is_empty() and not bool(item.get("segments_closed",false))
-	# If synthesis failed mid-utterance, retain only the unspoken tail as text.
+	# Known failed chunks have their own exact text. Whole-request cancellation
+	# retains the unread tail only when no further independent chunks can arrive.
 	item.text=str(segment.get("text",_remaining_text(item,next)))
 	if segment.is_empty() and bool(item.get("segments_closed",false)):item.segment_count=next+1
 	_start(channel,item)
@@ -562,7 +639,14 @@ func deliver_stream(channel: String,serial: int,stream: AudioStreamWAV) -> bool:
 	if item.has("live_buffer"):return false
 	if not speech_enabled and not bool(item.options.get("authoritative_audio",false)):return false
 	if not is_instance_valid(item.anchor):_erase_pending(channel,serial);return false
-	item.stream=stream;item.expect_audio=false
+	var full_text:=str(item.get("full_text",item.text))
+	var parts:=_cached_segments(stream,full_text)
+	if not parts.is_empty():
+		var index:=int(item.get("segment_index",0))
+		item.segments=parts;item.segment_count=parts.size();item.segment_index=index;item.full_text=full_text;item.segment_bytes=stream.data.size()
+		item.stream=parts[index].stream;item.text=parts[index].text
+	else:item.stream=stream
+	item.expect_audio=false
 	_erase_pending(channel,serial)
 	if int(presentations.get(channel,{}).get("serial",-1))==serial and not active.has(channel):_start(channel,item)
 	return true
@@ -576,7 +660,11 @@ func fail_stream(channel: String,serial: int,_reason: String="unavailable") -> b
 	item.expect_audio=false
 	if int(item.get("segment_count",0))>0:
 		item.segments_closed=true;item.segment_failure=true
-		if item.stream==null:
+		if item.has("presentation_parts"):
+			for index in int(item.segment_count):
+				if not item.segments.has(index):item.segments[index]={"stream":null,"text":item.presentation_parts[index],"failure":_reason}
+			item.text=str(item.presentation_parts[int(item.segment_index)])
+		elif item.stream==null:
 			item.text=_remaining_text(item,int(item.segment_index))
 			# This caption includes every remaining word; don't show it twice.
 			item.segment_count=int(item.segment_index)+1
@@ -608,7 +696,7 @@ func _process_playback(delta: float) -> void:
 	var now:=_playback_clock_ms()
 	for channel in presentations:
 		var presentation: Dictionary=presentations[channel]
-		if active.has(channel) or presentation.get("waiting",false) or presentation.get("virtual_audio",false):continue
+		if active.has(channel) or presentation.get("waiting",false) or presentation.get("processing",false) or presentation.get("virtual_audio",false):continue
 		var caption: Label=subtitles.get(channel,{}).get("label")
 		if is_instance_valid(caption) and caption.is_visible_in_tree():presentation.caption_visible_ms=float(presentation.get("caption_visible_ms",0.))+delta*1000.
 		else:presentation.caption_interrupted=true
@@ -663,6 +751,8 @@ func _process_playback(delta: float) -> void:
 			if not blocked:_start(channel,item)
 		if active.has(channel) or now<int(presentations[channel].until):continue
 		var presentation: Dictionary=presentations[channel]
+		if bool(presentation.get("processing",false)):
+			presentation.item.erase("processing_until");_start(channel,presentation.item);continue
 		if bool(presentation.get("waiting",false)):
 			fail_stream(channel,int(presentation.serial),"timeout")
 		else:
@@ -790,7 +880,7 @@ func _show_subtitle(channel: String,item: Dictionary,started: int,duration: int)
 
 func _caption_current(channel: String) -> void:
 	var presentation: Dictionary=presentations.get(channel,{})
-	if presentation.is_empty() or bool(presentation.get("waiting",false)) or bool(presentation.get("blocked_speaker",false)):return
+	if presentation.is_empty() or bool(presentation.get("waiting",false)) or bool(presentation.get("processing",false)) or bool(presentation.get("blocked_speaker",false)):return
 	var item: Dictionary=presentation.item
 	if not bool(item.options.get("show_subtitles",true)):return
 	var duration:=maxi(1,int(presentation.until)-int(presentation.started))
@@ -843,7 +933,7 @@ func _layout_subtitles() -> void:
 			var item: Dictionary=subtitles[channel].item
 			var presentation: Dictionary=presentations.get(channel,{})
 			var anchor: Node3D=item.anchor
-			if active.has(channel) or not item.options.get("lecture_caption_fallback",false) or presentation.get("waiting",false) or presentation.get("virtual_audio",false):continue
+			if active.has(channel) or not item.options.get("lecture_caption_fallback",false) or presentation.get("waiting",false) or presentation.get("processing",false) or presentation.get("virtual_audio",false):continue
 			if not is_instance_valid(anchor) or not anchor.is_visible_in_tree() or camera.global_position.distance_squared_to(anchor.global_position)>36.*36.:continue
 			if int(item.priority)>highest_priority:chosen=str(channel);highest_priority=int(item.priority)
 	var suppressed:=false

@@ -407,7 +407,7 @@ func _restore_expanded(item: TreeItem,states: Dictionary,path: String="") -> voi
 func _start_export(scope: String) -> void:
 	if export_thread!=null:status_label.text="An export is already running.";return
 	capture_requested.emit()
-	var prepared:=Log.prepare_export(selected_id,scope)
+	var prepared:=Log.prepare_export(selected_id,scope,true)
 	if not prepared.get("ok",false):status_label.text=str(prepared.get("error","Export failed."));return
 	export_thread=Thread.new()
 	var payload: Dictionary=prepared.session

@@ -116,8 +116,8 @@ func run() -> void:
 	events.clear();parts.clear()
 	assert(synth.request("lecture",502,"bro","An earlier thought. The permanent mismatch remains. The unspoken tail.","lecture-permanent-mismatch",2,{"voice":"onyx","lecture_parts":true})=="queued")
 	for frame in 32:await process_frame
-	assert(events.size()==1 and events[0].status=="speech_transcript_mismatch" and parts.size()==2 and parts[0].status=="ok" and parts[1].status=="speech_transcript_mismatch","A permanent mismatch must remain a failure and preserve the verified prefix.")
-	assert(int(provider.attempts.get("The permanent mismatch remains.",0))==2 and not provider.attempts.has("The unspoken tail."),"Bounded transcript recovery must not retry indefinitely or synthesize the abandoned tail.")
+	assert(events.size()==1 and events[0].status=="segments_partial" and parts.size()==3 and parts[0].status=="ok" and parts[1].status=="speech_transcript_mismatch" and parts[2].status=="ok","A permanent mismatch must preserve its exact failure and both independently verified neighboring sentences.")
+	assert(int(provider.attempts.get("The permanent mismatch remains.",0))==2 and int(provider.attempts.get("The unspoken tail.",0))==1,"Bounded transcript recovery must stop retrying the failed part and still generate the later valid sentence once.")
 	var player=preload("res://scripts/campus/academics/teacher_speech_player.gd")
 	assert(player._caption_text({"teacher":"Mr. Bro","audio_failed":true,"stream":null},"Read this.").contains("text only"))
 	assert(player._caption_text({"teacher":"Mr. Bro","audio_failed":false,"stream":null},"Read this.")=="Mr. Bro: Read this.")

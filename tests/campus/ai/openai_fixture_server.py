@@ -12,7 +12,7 @@ import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from lecture_curriculum_fixture import prefetch_variants
-from lecture_fixture_content import authored_assessment, review_decisions, _term_question
+from lecture_fixture_content import authored_assessment, assessment_context_from_prompt, review_decisions, _term_question
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -379,7 +379,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.lecture_failures["assessment"] > 0:
                     self.lecture_failures["assessment"] -= 1
                     return self._text('{"version":2,"questions":[]}', usage=self.BACKGROUND_USAGE)
-                context = json.loads(request_input.split("Completed curriculum: ", 1)[1])
+                context = assessment_context_from_prompt(request_input)
                 return self._text(json.dumps(authored_assessment(context)), usage=self.BACKGROUND_USAGE)
             if isinstance(request_input, str) and request_input.startswith("Review this assessment against only"):
                 items = json.loads(request_input.split(" Questions: ", 1)[1])

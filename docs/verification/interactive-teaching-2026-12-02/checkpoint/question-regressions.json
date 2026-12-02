@@ -1,0 +1,32 @@
+[
+  {
+    "test": "test_question_visual_transactions",
+    "code": 0,
+    "script_errors": false,
+    "tail": "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension\n   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)\nERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.\n   at: open_library (core/extension/gdextension.cpp:738)\nERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.\n   at: load_extensions (core/extension/gdextension_manager.cpp:321)\nGodot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org\n\nQUESTION_VISUAL_TRANSACTIONS PASS checks=48 provider=controlled route/stroke receipts, real speech scheduler\n"
+  },
+  {
+    "test": "test_lecture_interruptions",
+    "code": 0,
+    "script_errors": false,
+    "tail": "ding_speech_preserved\":true,\"required_fact_credited\":true,\"route\":\"formal\",\"two_question_hold\":true},{\"action\":\"static_slide\",\"board_and_slide_preserved\":true,\"completion_once\":true,\"next_fact_untaught\":true,\"pending_speech_preserved\":true,\"required_fact_credited\":true,\"route\":\"formal\",\"two_question_hold\":true},{\"action\":\"explain\",\"board_and_slide_preserved\":true,\"completion_once\":true,\"next_fact_untaught\":true,\"pending_speech_preserved\":true,\"required_fact_credited\":true,\"route\":\"room\",\"two_question_hold\":true},{\"action\":\"write_board\",\"board_and_slide_preserved\":true,\"completion_once\":true,\"next_fact_untaught\":true,\"pending_speech_preserved\":true,\"required_fact_credited\":true,\"route\":\"room\",\"two_question_hold\":true},{\"action\":\"draw_board\",\"board_and_slide_preserved\":true,\"completion_once\":true,\"next_fact_untaught\":true,\"pending_speech_preserved\":true,\"required_fact_credited\":true,\"route\":\"room\",\"two_question_hold\":true},{\"action\":\"erase_board\",\"board_and_slide_preserved\":true,\"completion_once\":true,\"next_fact_untaught\":true,\"pending_speech_preserved\":true,\"required_fact_credited\":false,\"route\":\"room\",\"two_question_hold\":true},{\"action\":\"check\",\"board_and_slide_preserved\":true,\"completion_once\":true,\"next_fact_untaught\":true,\"pending_speech_preserved\":true,\"required_fact_credited\":false,\"route\":\"room\",\"two_question_hold\":true},{\"action\":\"directed_question\",\"board_and_slide_preserved\":true,\"completion_once\":true,\"next_fact_untaught\":true,\"pending_speech_preserved\":true,\"required_fact_credited\":false,\"route\":\"room\",\"two_question_hold\":true},{\"action\":\"work_example\",\"board_and_slide_preserved\":true,\"completion_once\":true,\"next_fact_untaught\":true,\"pending_speech_preserved\":true,\"required_fact_credited\":true,\"route\":\"room\",\"two_question_hold\":true},{\"action\":\"static_slide\",\"board_and_slide_preserved\":true,\"completion_once\":true,\"next_fact_untaught\":true,\"pending_speech_preserved\":true,\"required_fact_credited\":true,\"route\":\"room\",\"two_question_hold\":true}],\"checks\":353,\"passed\":true,\"provider\":\"No provider; controlled speech completion and two question reservations\",\"scope\":\"Production faculty/speech/coverage action fixtures; not native full-game or hardware audio\"}\n"
+  },
+  {
+    "test": "test_lecture_runtime",
+    "code": 0,
+    "script_errors": false,
+    "tail": "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension\n   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)\nERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.\n   at: open_library (core/extension/gdextension.cpp:738)\nERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.\n   at: load_extensions (core/extension/gdextension_manager.cpp:321)\nGodot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org\n\nLECTURE_RUNTIME PASS: bounded retries, idempotent distribution, reconnect, private state, telemetry, versioned cache\n"
+  },
+  {
+    "test": "test_lecture_question_budget",
+    "code": 0,
+    "script_errors": false,
+    "tail": "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension\n   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)\nERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.\n   at: open_library (core/extension/gdextension.cpp:738)\nERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.\n   at: load_extensions (core/extension/gdextension_manager.cpp:321)\nGodot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org\n\nLECTURE_QUESTION_BUDGET PASS (380 checks; formal/room, two identities, onset/delivery, manual routing, finite drain and exact action resumption)\n"
+  },
+  {
+    "test": "test_lecture_presentation_delivery",
+    "code": 0,
+    "script_errors": false,
+    "tail": "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension\n   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)\nERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.\n   at: open_library (core/extension/gdextension.cpp:738)\nERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.\n   at: load_extensions (core/extension/gdextension_manager.cpp:321)\nGodot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org\n\nLECTURE_PRESENTATION_DELIVERY PASS audio=1 caption=1 unseen=3 cancelled=1\n"
+  }
+]

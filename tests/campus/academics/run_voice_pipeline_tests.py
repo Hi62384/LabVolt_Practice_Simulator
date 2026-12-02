@@ -82,6 +82,8 @@ CASES = (
     "test_custom_voice_recovery",
     "test_teacher_speech_player",
     "test_teacher_speech_synth",
+    "test_speech_chunk_recovery",
+    "test_voice_segment_pipeline",
     "test_teacher_speech_long_delivery",
     "test_voice_audio_transport",
     "test_voice_playback_lifecycle",

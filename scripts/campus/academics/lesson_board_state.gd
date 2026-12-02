@@ -36,15 +36,28 @@ static func visible_slide(activity: Dictionary,segment: int) -> Dictionary:
 	if slide.is_empty() or int(slide.get("segment",-1))!=segment:return {}
 	var id:=str(slide.get("id",""))
 	if slide.get("automatic",false) and not id.is_empty() and activity.get("visual_replaces_slide_id","")==id:return {}
-	return slide.duplicate(true)
+	# Prepared geometry is immutable. Replicate one document plus small playback
+	# checkpoints instead of recursively copying its paths at each view refresh.
+	var result:=slide.duplicate(false)
+	var animations: Dictionary={}
+	var paused:=activity.has("question_visual_transaction") or slide.has("paused_at") or bool(activity.get("presentation_suspended",false))
+	for animation_id: String in activity.get("presentation_playbacks",{}):
+		var model: RefCounted=activity.presentation_playbacks[animation_id]
+		animations[animation_id]={"scene":model.scene,"time":model.clock,"playing":model.playing and not paused,"speed":model.speed,"highlight":model.highlight,"revision":model.revision,"scene_revision":model.scene_revision,"live_parameters":model.live_parameters,"live_series":model.live_series}
+	if not animations.is_empty():result.animation_states=animations
+	return result
 
 static func project_slide(slide: Dictionary,host_now: float) -> Dictionary:
 	if slide.is_empty() or not is_finite(host_now):return {}
-	var result:=slide.duplicate(true)
+	var result:=slide.duplicate(false) if slide.get("automatic",false) else slide.duplicate(true)
 	result.clock_at=host_now;result.erase("_received_at")
 	return result
 
 static func receive_slide(slide: Dictionary,local_now: float) -> Dictionary:
+	if slide.get("automatic",false):
+		var result:=slide.duplicate(false)
+		if result.has("clock_at"):result._received_at=local_now
+		return result
 	return receive_note(slide,local_now)
 
 static func remaining(note: Dictionary,local_now: float) -> float:

@@ -5,6 +5,7 @@ signal completed(room: String,serial: int,key: String,stream: AudioStreamWAV,sta
 signal pcm_ready(room: String,serial: int,offset: int,pcm: PackedByteArray)
 signal timing_ready(room: String,serial: int,offset: int,chars: int,total: int)
 signal segment_completed(room: String,serial: int,key: String,stream: AudioStreamWAV,status: String,index: int,total: int,text: String)
+signal chunk_outcome(details: Dictionary)
 const Profiles=preload("res://scripts/campus/academics/teacher_voice_profiles.gd")
 const Mixer=preload("res://scripts/campus/voice/audio_voice_mixer.gd")
 const Delivery=preload("res://scripts/campus/academics/character_voice_delivery.gd")
@@ -51,6 +52,7 @@ var part_cache_order: Array[String]=[]
 var part_cache_bytes:=0
 var prefetch_hits:=0
 var part_cache_hits:=0
+var recent_chunk_outcomes: Array[Dictionary]=[]
 
 func configure_provider(client: Node,mode: String="openai") -> void:
 	if provider!=client or legacy_enabled!=(mode=="legacy_offline"):clear_session()
@@ -60,7 +62,7 @@ func diagnostics() -> Dictionary:
 	var jobs: Array=[]
 	for job in cloud_active.values():jobs.append({"character_id":job.id,"request_id":job.request_id,"age_ms":Time.get_ticks_msec()-int(job.created),"attempt":job.attempts,"state":"generating"})
 	for job in cloud_pending:jobs.append({"character_id":job.id,"request_id":job.request_id,"age_ms":Time.get_ticks_msec()-int(job.created),"attempt":job.attempts,"state":"queued"})
-	return {"provider":"legacy_offline" if legacy_enabled else "openai","active":cloud_active.size(),"queued":cloud_pending.size(),"jobs":jobs,"last_error":last_error,"last_failure":last_failure.duplicate(true),"last_synthesis_ms":last_synthesis_ms,"prefetch_active":prefetch_running.size(),"prefetch_turns":prefetch_turns.size(),"prefetch_hits":prefetch_hits,"part_cache_hits":part_cache_hits}
+	return {"provider":"legacy_offline" if legacy_enabled else "openai","active":cloud_active.size(),"queued":cloud_pending.size(),"jobs":jobs,"last_error":last_error,"last_failure":last_failure.duplicate(true),"last_synthesis_ms":last_synthesis_ms,"prefetch_active":prefetch_running.size(),"prefetch_turns":prefetch_turns.size(),"prefetch_hits":prefetch_hits,"part_cache_hits":part_cache_hits,"recent_chunks":recent_chunk_outcomes.duplicate(true)}
 
 
 # Match the actual provider inputs, not transient job IDs, timestamps or
@@ -184,8 +186,9 @@ func _take_prefetched(job: Dictionary,index: int,text: String,delivery: Dictiona
 		if entry.has("stream"):
 			prefetch_hits+=1
 			return {"ok":true,"stream":entry.stream}
-		if job.delivery.get("whole_prefetch",false):return {}
-		return entry.get("result",{"ok":false,"error":"Sentence unavailable."})
+		# A completed failed prefetch counts as the first attempt. Recover it
+		# through the same bounded policy as an ordinary chunk.
+		return entry.get("result",{"ok":false,"error":"Sentence unavailable.","code":"speech_missing_audio"})
 	if part_cache.has(signature):
 		part_cache_hits+=1
 		return {"ok":true,"stream":part_cache[signature]}
@@ -207,6 +210,7 @@ func request(room: String,serial: int,id: String,text: String,key: String,priori
 		for running: Dictionary in cloud_active.values():
 			if str(running.key)==key and running.get("parts",[]).size()>1:
 				for index in running.get("part_streams",{}):segment_completed.emit.call_deferred(room,serial,key,running.part_streams[index],"ok",int(index),running.parts.size(),str(running.parts[index]))
+				for index in running.get("part_failures",{}):segment_completed.emit.call_deferred(room,serial,key,null,str(running.part_failures[index]),int(index),running.parts.size(),str(running.parts[index]))
 		for queued_job in cloud_pending:
 			if str(queued_job.key)==key:queued_job.priority=maxi(int(queued_job.priority),priority)
 		return "duplicate"
@@ -282,6 +286,7 @@ func _run_cloud(job: Dictionary) -> void:
 	job.attempts=int(job.attempts)+1
 	job.delivery.retry_count=int(job.attempts)-1
 	job.delivery.request_id=str(job.request_id)+( "-retry-"+str(job.delivery.retry_count) if int(job.attempts)>1 else "")
+	_record_chunk(job,0,job.delivery,"requested")
 	var voice: Variant=job.delivery.get("voice","alloy")
 	job.delivery._audio_ready=_cloud_audio_ready.bind(job)
 	if bool(job.delivery.get("early_stream",false)):
@@ -290,6 +295,7 @@ func _run_cloud(job: Dictionary) -> void:
 	var result: Dictionary=await _take_prefetched(job,0,str(job.text),job.delivery)
 	if result.is_empty():result=await provider.speak(str(job.text),{},voice,job.delivery)
 	if _can_repair_transcript(job,result,str(job.text)) and not job.get("transcript_retried",false):
+		_record_chunk(job,0,job.delivery,"transcript_repair",result)
 		job.transcript_retried=true
 		job.delivery.request_id=str(job.request_id)+"-transcript-repair"
 		job.delivery.retry_count=int(job.attempts)
@@ -307,13 +313,16 @@ func _run_cloud(job: Dictionary) -> void:
 		last_synthesis_ms=Time.get_ticks_msec()-int(job.created)
 		_complete_cloud(job,stream,"ok")
 	else:
+		_record_chunk(job,0,job.delivery,"rejected",result)
 		var reason:=str(result.get("error","speech unavailable"))
 		var retryable:=_safe_to_retry(result) and not bool(job.get("published_pcm",false))
 		if retryable and int(job.attempts)<MAX_ATTEMPTS and Time.get_ticks_msec()-int(job.created)<CLOUD_TIMEOUT_MS and cloud_keys.has(job.key):
 			var retry_after:=clampi(int(result.get("retry_after_ms",0)),0,15000)
+			_record_chunk(job,0,job.delivery,"retry_scheduled",result)
 			job.ready_at=Time.get_ticks_msec()+maxi(retry_after,500*(1<<int(job.attempts)))
 			cloud_pending.append(job)
 		else:
+			_record_chunk(job,0,job.delivery,"caption_fallback",result)
 			last_error=reason.left(240)
 			_complete_cloud(job,null,_failure_status(result,job.delivery))
 	_pump_cloud.call_deferred()
@@ -328,13 +337,24 @@ func _failure_status(result: Dictionary,delivery: Dictionary) -> String:
 	return code
 
 func _can_repair_transcript(job: Dictionary,result: Dictionary,original: String) -> bool:
-	return result.get("code","")=="speech_transcript_mismatch" and not result.get("canceled",false) and is_inside_tree() and int(job.epoch)==session_epoch and cloud_active.has(job.request_id) and cloud_keys.has(job.key) and not job.get("delivered",false) and not job.get("published_pcm",false) and Time.get_ticks_msec()-int(job.created)<CLOUD_TIMEOUT_MS and (Transcript.spoken_form(original)!=original or bool(job.delivery.get("lecture_parts",false)))
+	return result.get("code","")=="speech_transcript_mismatch" and not result.get("canceled",false) and is_inside_tree() and int(job.epoch)==session_epoch and cloud_active.has(job.request_id) and cloud_keys.has(job.key) and not job.get("delivered",false) and not job.get("published_pcm",false) and Time.get_ticks_msec()-int(job.get("last_progress",job.created))<CLOUD_TIMEOUT_MS and Time.get_ticks_msec()-int(job.created)<600000 and (Transcript.spoken_form(original)!=original or bool(job.delivery.get("lecture_parts",false)))
 
 static func _safe_to_retry(result: Dictionary) -> bool:
-	# A timeout, lost response or transcript mismatch may already be billable.
-	# Retry only explicit rejection before generation, never an unknown outcome.
-	if bool(result.get("canceled",false)):return false
-	return int(result.get("status",0))==429 or str(result.get("code","")) in ["429","rate_limit_exceeded","queue_full"] or str(result.get("error","")).to_lower()=="busy"
+	# Only classified transient failures are recoverable. Retrying may incur
+	# provider usage; callers cap attempts and never repeat published audio.
+	# Transcript rejection has its own single, accuracy-preserving repair.
+	if bool(result.get("canceled",false)) or result.get("ok",false):return false
+	return int(result.get("status",0)) in [429,502,503,504] or str(result.get("code","")) in ["429","rate_limit_exceeded","queue_full","server_error","service_unavailable","speech_connection_timeout","speech_transport_closed","speech_transport_connect","speech_generation_timeout","speech_request_timeout"] or str(result.get("error","")).to_lower()=="busy"
+
+func _job_current(job: Dictionary) -> bool:
+	return is_inside_tree() and int(job.epoch)==session_epoch and cloud_active.has(job.request_id) and cloud_keys.has(job.key)
+
+func _record_chunk(job: Dictionary,index: int,details: Dictionary,stage: String,result: Dictionary={}) -> void:
+	var event:={"channel":str(job.room),"utterance_serial":int(job.serial),"utterance_key":str(job.key),"request_id":str(details.get("request_id",job.request_id)),"correlation_id":str(job.request_id),"index":index,"total":job.get("parts",[job.text]).size(),"stage":stage,"attempt":int(details.get("retry_count",0))+1,"model":str(details.get("model","")),"voice":details.get("voice",""),"at_ms":Time.get_ticks_msec(),"code":str(result.get("code","")),"simulation_paused":get_tree().paused}
+	if result.has("error"):event.error=str(result.error).left(240)
+	recent_chunk_outcomes.append(event)
+	while recent_chunk_outcomes.size()>48:recent_chunk_outcomes.pop_front()
+	chunk_outcome.emit(event)
 
 func _cloud_pcm_ready(offset: int,pcm: PackedByteArray,job: Dictionary) -> void:
 	if not is_inside_tree() or int(job.epoch)!=session_epoch or not cloud_active.has(job.request_id) or bool(job.get("delivered",false)):return
@@ -353,6 +373,7 @@ func _cloud_audio_ready(result: Dictionary,job: Dictionary) -> void:
 	if not is_inside_tree() or int(job.epoch)!=session_epoch or not cloud_active.has(job.request_id) or bool(job.get("delivered",false)):return
 	if not bool(result.get("ok",false)) or not result.get("stream") is AudioStreamWAV or not SpeechPlayer.valid_stream(result.stream):return
 	job.delivered=true
+	_record_chunk(job,0,job.delivery,"verified",result)
 	if job.delivery.get("sentence_mode",false):_cache_part(str(job.text),job.delivery,result.stream)
 	last_synthesis_ms=Time.get_ticks_msec()-int(job.created)
 	_complete_cloud(job,Mixer.normalise(result.stream,job.delivery),"ok")
@@ -389,41 +410,59 @@ func _run_segmented(job: Dictionary) -> void:
 		# need not fit into one cacheable WAV to count as successful playback.
 		_complete_cloud(job,combined,"ok" if combined!=null else "segments_ok")
 	else:
-		_complete_cloud(job,null,str(job.failure_status))
+		# Every failed part was already delivered as an exact caption fallback.
+		# A whole-utterance failure would close the route and discard valid parts.
+		_complete_cloud(job,null,"segments_partial")
 	_pump_cloud.call_deferred()
 
 func _start_part(job: Dictionary,index: int) -> void:
-	if not is_inside_tree() or int(job.epoch)!=session_epoch or not cloud_active.has(job.request_id) or job.started_parts.has(index):return
+	if not _job_current(job) or job.started_parts.has(index):return
 	job.started_parts[index]=true
 	var details:=_part_details(job,index)
 	details._audio_ready=_part_audio_ready.bind(job,index)
+	details._valid=_job_current.bind(job)
+	var started:=Time.get_ticks_msec()
 	var result: Dictionary=await _take_prefetched(job,index,str(job.parts[index]),details)
-	if result.is_empty():
-		var spoken:=Transcript.spoken_form(str(job.parts[index])) if job.delivery.get("lecture_parts",false) else str(job.parts[index])
-		result=await provider.speak(spoken,{},details.get("voice","alloy"),details)
-	if job.delivery.get("lecture_parts",false) and not job.part_streams.has(index) and _safe_to_retry(result) and is_inside_tree() and int(job.epoch)==session_epoch and cloud_active.has(job.request_id) and Time.get_ticks_msec()-int(job.created)<CLOUD_TIMEOUT_MS:
-		details.request_id=str(job.request_id)+"-part-"+str(index)+"-queue-retry"
-		details.retry_count=1
-		job.get_or_add("part_repair_ids",{})[index]=details.request_id
-		result=await provider.speak(Transcript.spoken_form(str(job.parts[index])),{},details.get("voice","alloy"),details)
-	if not job.part_streams.has(index) and _can_repair_transcript(job,result,str(job.parts[index])):
-		details.request_id=str(job.request_id)+"-part-"+str(index)+"-transcript-repair"
-		details.retry_count=int(details.get("retry_count",0))+1
-		details.instructions=str(details.get("instructions",""))+" Pronounce the supplied math-friendly words literally. Do not add, omit, or change any number, operator, unit, or qualification."
-		job.get_or_add("part_repair_ids",{})[index]=details.request_id
-		result=await provider.speak(Transcript.spoken_form(str(job.parts[index])),{},details.get("voice","alloy"),details)
-	if not is_inside_tree() or int(job.epoch)!=session_epoch or not cloud_active.has(job.request_id):return
-	if not job.part_streams.has(index):_part_audio_ready(result,job,index)
+	var repair_used:=false
+	var attempt:=0
+	while _job_current(job):
+		attempt+=1
+		details.retry_count=attempt-1
+		if attempt>1:
+			details.request_id=str(job.request_id)+"-part-"+str(index)+"-retry-"+str(attempt-1)
+			job.get_or_add("part_repair_ids",{})[index]=details.request_id
+		_record_chunk(job,index,details,"requested")
+		if result.is_empty():
+			var spoken:=Transcript.spoken_form(str(job.parts[index])) if job.delivery.get("lecture_parts",false) or repair_used else str(job.parts[index])
+			result=await provider.speak(spoken,{},details.get("voice","alloy"),details)
+		if not _job_current(job):return
+		if not job.part_streams.has(index):_part_audio_ready(result,job,index)
+		if job.part_streams.has(index):
+			_record_chunk(job,index,details,"verified",result)
+			break
+		_record_chunk(job,index,details,"rejected",result)
+		if attempt>=MAX_ATTEMPTS or Time.get_ticks_msec()-started>=CLOUD_TIMEOUT_MS:break
+		var repair:=not repair_used and _can_repair_transcript(job,result,str(job.parts[index]))
+		if not repair and not _safe_to_retry(result):break
+		if repair:
+			repair_used=true
+			details.instructions=str(details.get("instructions",""))+" Pronounce the supplied math-friendly words literally. Do not add, omit, or change any number, operator, unit, or qualification."
+		_record_chunk(job,index,details,"retry_scheduled",result)
+		var backoff:=0 if repair else clampi(int(result.get("retry_after_ms",250*attempt)),0,15000)
+		if backoff>0:await get_tree().create_timer(float(backoff)*.001,true,false,true).timeout
+		result={}
+	if not _job_current(job):return
 	if not job.part_streams.has(index):
-		job.part_failures[index]=true
 		job.failure_status=_failure_status(result,details)
+		job.part_failures[index]=job.failure_status
 		last_error=str(last_failure.error)
+		_record_chunk(job,index,details,"caption_fallback",result)
 		for listener: Dictionary in cloud_keys.get(job.key,[]):segment_completed.emit(str(listener.room),int(listener.serial),str(job.key),null,str(job.failure_status),index,job.parts.size(),str(job.parts[index]))
-		# Do not spend another request generating a tail after the first part
-		# already failed; the written response remains the recovery path.
-		for remaining in range(index+1,job.parts.size()):job.part_failures[remaining]=true;job.finished_parts[remaining]=true
 	job.finished_parts[index]=true
-	if job.part_streams.has(index) and index+1<job.parts.size():_start_part(job,index+1)
+	job.last_progress=Time.get_ticks_msec()
+	# A failed sentence owns only its caption interval. Later sentences keep
+	# their independently validated audio and their original sequence positions.
+	if index+1<job.parts.size():_start_part(job,index+1)
 
 func _part_details(job: Dictionary,index: int) -> Dictionary:
 	var details: Dictionary=job.delivery.duplicate(true)
@@ -462,12 +501,15 @@ func _part_audio_ready(result: Dictionary,job: Dictionary,index: int) -> void:
 func _combine_parts(job: Dictionary) -> AudioStreamWAV:
 	var first: AudioStreamWAV=job.part_streams[0]
 	var data:=PackedByteArray()
+	var sizes: Array[int]=[]
 	for index in job.parts.size():
 		var part: AudioStreamWAV=job.part_streams[index]
 		if part.mix_rate!=first.mix_rate or part.stereo!=first.stereo or data.size()+part.data.size()>SpeechPlayer.MAX_WAV_BYTES:return null
-		data.append_array(part.data)
+		data.append_array(part.data);sizes.append(part.data.size())
 	var result:=first.duplicate() as AudioStreamWAV
 	result.data=data
+	# Preserve exact audio boundaries when the complete waveform is reused.
+	result.set_meta("speech_parts",{"texts":job.parts.duplicate(),"byte_sizes":sizes})
 	return result
 
 func _cancel_provider_job(job: Dictionary) -> void:
@@ -546,7 +588,7 @@ func clear_session() -> void:
 	for owner in prefetch_turns.keys():discard_prefetch(str(owner))
 	for entry: Dictionary in prefetch_running.values():_cancel_prefetch_entry(entry)
 	prefetch_running.clear();part_cache.clear();part_cache_order.clear();part_cache_bytes=0
-	prefetch_hits=0;part_cache_hits=0
+	prefetch_hits=0;part_cache_hits=0;recent_chunk_outcomes.clear()
 	session_epoch+=1
 	for request_id in cloud_active.keys():
 		_cancel_provider_job(cloud_active[request_id])

@@ -5,8 +5,7 @@ const MAX_SESSIONS:=6
 const MAX_EVENTS:=600
 const MAX_BYTES:=4000000
 const MAX_EVENT_BYTES:=96000
-const MAX_TIMELINE_BYTES:=16000000
-const MAX_TIMELINE_EVENTS:=20000
+const Journal=preload("res://scripts/campus/academics/classroom_event_journal.gd")
 const OMIT_GEOMETRY:=["paths","trace","extra_traces","path_samples","strokes","stroke_points","vertices","indices","glyph_paths"]
 static var sessions: Dictionary={}
 static var order: Array[String]=[]
@@ -117,11 +116,14 @@ static func safe(value: Variant,depth: int=0,compact: bool=false) -> Variant:
 
 static func ensure(id: String) -> Dictionary:
 	if id.is_empty():return {}
+	var tree:=Engine.get_main_loop() as SceneTree
+	if tree!=null and is_instance_valid(tree.root) and not tree.root.tree_exiting.is_connected(close_all):
+		tree.root.tree_exiting.connect(close_all,CONNECT_ONE_SHOT)
 	if not sessions.has(id):
 		while order.size()>=MAX_SESSIONS:
 			var old_id: String=order.pop_front()
 			if audio_session==old_id:set_audio_capture(old_id,false)
-			_remove_timeline(sessions[old_id])
+			_close_journal(sessions[old_id])
 			sessions.erase(old_id)
 		order.append(id)
 		sessions[id]={"timeline_offsets":[],"timeline_path":"user://classroom_debug/timeline_"+id.sha256_text().left(16)+"_"+str(Time.get_ticks_usec())+".jsonl","timeline_count":0,"timeline_bytes":0,"timeline_lost":0,"id":id,"started_at":Time.get_unix_time_from_system(),"active":true,"snapshot":{},"events":[],"event_sizes":[],"event_bytes":0,"dropped_events":0,"next_sequence":0,"section_revisions":{}}
@@ -131,14 +133,14 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 	if id.is_empty():return
 	var session:=ensure(id)
 	session.next_sequence=int(session.next_sequence)+1
-	var event:={"sequence":session.next_sequence,"at":Time.get_unix_time_from_system(),"monotonic_us":Time.get_ticks_usec(),"type":kind,"data":safe(data,0,not bool(session.get("detailed_recording",false)))}
+	var event:={"sequence":session.next_sequence,"at":Time.get_unix_time_from_system(),"monotonic_us":Time.get_ticks_usec(),"type":kind,"class_id":id,"data":safe(data,0,not bool(session.get("detailed_recording",false)))}
 	var bytes:=JSON.stringify(event).length()
 	if bytes>MAX_EVENT_BYTES:
 		event.data={"truncated":true,"original_chars":bytes}
 		bytes=JSON.stringify(event).length()
 	if _timeline_kind(kind):
 		var archive:=event.duplicate(false)
-		if bool(session.get("detailed_recording",false)) or bool(event.data.get("truncated",false)):archive.data=safe(data,0,true)
+		if bool(event.data.get("truncated",false)):archive.data=safe(data,0,true)
 		_append_timeline(session,archive)
 	var sizes: Array=session.get_or_add("event_sizes",[])
 	if sizes.size()!=session.events.size():
@@ -155,45 +157,60 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 ## Keep instructional history separate from the small, frequently refreshed
 ## technical ring. Only already-sanitized records are written; no audio.
 static func _timeline_kind(kind: String) -> bool:
-	return kind.begins_with("utterance_") or kind in ["speech_queued","speech_delivery_result","student_dialogue","stt_transcription","stt_classmate_transcription","activity_selected","session_ended","predefined_curriculum_loaded"] or kind.begins_with("board_") or kind.begins_with("slide_") or kind.begins_with("segment_plan_") or kind.begins_with("hand_invitation_") or kind.begins_with("assessment_") or kind.begins_with("lecture_preparation") or kind.begins_with("canvas_reset")
+	# Every event, including provider retries and performance samples, belongs
+	# to the durable class history. The inspector still retains only a ring.
+	return not kind.is_empty()
 
 static func _append_timeline(session: Dictionary,event: Dictionary) -> void:
-	var line:=JSON.stringify(event)+"\n"
-	var bytes:=line.to_utf8_buffer().size()
-	if int(session.timeline_count)>=MAX_TIMELINE_EVENTS or int(session.timeline_bytes)+bytes>MAX_TIMELINE_BYTES:
+	var journal: RefCounted=session.get("_journal")
+	if journal==null:
+		journal=Journal.new()
+		var error: Error=journal.start(str(session.timeline_path),int(session.timeline_count))
+		if error!=OK:
+			session.timeline_lost=int(session.timeline_lost)+1
+			session.timeline_error=error_string(error)
+			return
+		session._journal=journal
+	if journal.append(event):session.timeline_count=int(session.timeline_count)+1
+	else:
 		session.timeline_lost=int(session.timeline_lost)+1
-		return
-	var path:=str(session.timeline_path)
-	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))!=OK:
-		session.timeline_lost=int(session.timeline_lost)+1
-		return
-	var file:=FileAccess.open(path,FileAccess.READ_WRITE if FileAccess.file_exists(path) else FileAccess.WRITE)
-	if file==null:
-		session.timeline_lost=int(session.timeline_lost)+1
-		return
-	file.seek_end()
-	var offset:=file.get_position()
-	file.store_string(line)
-	var ok:=file.get_error()==OK
-	file.close()
-	if ok:
-		session.timeline_offsets.append(offset)
-		session.timeline_count=int(session.timeline_count)+1
-		session.timeline_bytes=int(session.timeline_bytes)+bytes
-	else:session.timeline_lost=int(session.timeline_lost)+1
+		session.timeline_error=journal.state().get("error","Journal unavailable.")
+
+static func _close_journal(session: Dictionary) -> void:
+	var journal: RefCounted=session.get("_journal")
+	if journal==null:return
+	journal.close()
+	var status: Dictionary=journal.state()
+	session.timeline_bytes=int(status.bytes)
+	session.timeline_lost=int(session.get("timeline_lost",0))+int(status.failed)
+	session.timeline_write_failures=0
+	if not str(status.error).is_empty():session.timeline_error=status.error
+	session.erase("_journal")
+
+static func close_all() -> void:
+	for session: Dictionary in sessions.values():_close_journal(session)
 
 static func _remove_timeline(session: Dictionary) -> void:
+	_close_journal(session)
 	var path:=str(session.get("timeline_path",""))
-	if not path.is_empty() and FileAccess.file_exists(path):DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	for suffix in ["",".index"]:
+		if not path.is_empty() and FileAccess.file_exists(path+suffix):DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
 
 static func _read_timeline(session: Dictionary) -> Array:
 	var result: Array=[]
+	var target:=int(session.get("timeline_count",0))
+	var journal: RefCounted=session.get("_journal")
+	if journal!=null:
+		journal.wait_through(target)
+		var status: Dictionary=journal.state()
+		session.timeline_write_failures=int(status.failed)
+		session.timeline_bytes=int(status.bytes)
+		if not str(status.error).is_empty():session.timeline_error=status.error
 	var path:=str(session.get("timeline_path",""))
 	if path.is_empty() or not FileAccess.file_exists(path):return result
 	var file:=FileAccess.open(path,FileAccess.READ)
 	if file==null:return result
-	if file.get_length()>MAX_TIMELINE_BYTES:file.close();return result
-	while not file.eof_reached() and result.size()<MAX_TIMELINE_EVENTS:
+	while not file.eof_reached() and result.size()<target:
 		var line:=file.get_line()
 		if line.is_empty():continue
 		var event: Variant=JSON.parse_string(line)
@@ -201,30 +218,36 @@ static func _read_timeline(session: Dictionary) -> Array:
 	file.close()
 	return result
 
-## Paging uses the append-only index rather than loading every historic
-## transcript on each refresh. Search may scan the bounded archive on demand.
+## The offset index lives beside the journal, so even a very long class does
+## not accumulate an unbounded in-memory list. Only the requested page is read.
 static func timeline_page(session: Dictionary,page: int,page_size: int,matcher: Callable=Callable()) -> Dictionary:
-	var offsets: Array=session.get("timeline_offsets",[])
+	var target:=int(session.get("timeline_count",0))
+	var journal: RefCounted=session.get("_journal")
+	if journal!=null:journal.wait_through(target)
 	var path:=str(session.get("timeline_path",""))
-	if offsets.is_empty() or not FileAccess.file_exists(path):return {"events":[],"matching_events":0,"page":1,"timeline_lost":session.get("timeline_lost",0)}
+	if target==0 or not FileAccess.file_exists(path):return {"events":[],"matching_events":0,"page":1,"timeline_lost":session.get("timeline_lost",0)}
 	var file:=FileAccess.open(path,FileAccess.READ)
-	if file==null:return {"events":[],"matching_events":0,"page":1,"timeline_lost":int(session.get("timeline_count",0))}
-	var matches: Array=[]
+	var index:=FileAccess.open(path+".index",FileAccess.READ)
+	if file==null or index==null:return {"events":[],"matching_events":0,"page":1,"timeline_lost":target}
+	target=mini(target,int(index.get_length()/8))
+	var matches: Array[int]=[]
 	if matcher.is_valid():
-		for offset in offsets:
-			file.seek(int(offset))
+		for i in target:
+			index.seek(i*8);var offset:=index.get_64();file.seek(offset)
 			var item: Variant=JSON.parse_string(file.get_line())
 			if item is Dictionary and matcher.call(item):matches.append(offset)
-	else:matches=offsets
-	var count:=matches.size()
+	var count:=matches.size() if matcher.is_valid() else target
 	page=clampi(page,0,maxi(0,ceili(float(count)/page_size)-1))
 	var end:=maxi(0,count-page*page_size)
 	var events: Array=[]
-	for offset in matches.slice(maxi(0,end-page_size),end):
-		file.seek(int(offset))
+	for i in range(maxi(0,end-page_size),end):
+		var offset: int
+		if matcher.is_valid():offset=matches[i]
+		else:index.seek(i*8);offset=index.get_64()
+		file.seek(offset)
 		var item: Variant=JSON.parse_string(file.get_line())
 		if item is Dictionary:events.append(item)
-	file.close()
+	file.close();index.close()
 	return {"events":events,"matching_events":count,"page":page+1,"timeline_lost":session.get("timeline_lost",0)}
 
 ## Prefer the player's current live class, then another live class; a
@@ -335,20 +358,26 @@ static func set_detailed(id: String,enabled: bool) -> void:
 	sessions[id].detailed_recording=enabled
 	record(id,"diagnostic_recording",{"enabled":enabled})
 
-static func prepare_export(id: String,scope: String="full") -> Dictionary:
+static func prepare_export(id: String,scope: String="full",defer_timeline: bool=false) -> Dictionary:
 	if not sessions.has(id):return {"ok":false,"error":"No session selected."}
 	if scope not in ["full","performance","stt","curriculum","whiteboard","marked","replay","conversation"]:return {"ok":false,"error":"Unknown export scope."}
 	var original: Dictionary=sessions[id]
 	var session:=original.duplicate(false)
 	session.erase("event_sizes")
-	session.erase("timeline_path");session.erase("timeline_offsets")
+	session.erase("timeline_path");session.erase("timeline_offsets");session.erase("_journal")
 	session.export_scope=scope
 	session.session_kind="campus_conversations" if original.get("conversation_session",false) else "classroom"
 	if scope in ["full","replay","curriculum","conversation","whiteboard"]:
-		session.teaching_timeline=_read_timeline(original)
-		session.timeline_complete=int(original.get("timeline_lost",0))==0 and session.teaching_timeline.size()==int(original.get("timeline_count",-1))
+		if defer_timeline:
+			session._archive_source={"timeline_path":ProjectSettings.globalize_path(str(original.timeline_path)),"timeline_count":int(original.timeline_count),"timeline_lost":int(original.timeline_lost),"_journal":original.get("_journal")}
+		else:
+			session.teaching_timeline=_read_timeline(original)
+			session.timeline_lost=int(original.get("timeline_lost",0))+int(original.get("timeline_write_failures",0))
+			session.timeline_error=original.get("timeline_error","")
+			session.timeline_complete=int(session.timeline_lost)==0 and session.teaching_timeline.size()==int(original.get("timeline_count",-1))
 	var sections: Dictionary=original.snapshot
-	var events: Array=original.events
+	var events: Array=session.get("teaching_timeline",original.events) if scope=="full" else original.events
+	if scope=="full":session.inspector_evicted_events=int(original.get("dropped_events",0));session.dropped_events=int(session.get("timeline_lost",0))
 	if scope=="conversation":
 		sections={"Overview":sections.get("Overview",{})}
 		events=[]
@@ -384,6 +413,16 @@ static func export_session(id: String,scope: String="full") -> Dictionary:
 	return write_export(prepared.session,ProjectSettings.globalize_path("user://classroom_debug"))
 
 static func write_export(session: Dictionary,folder: String) -> Dictionary:
+	# The inspector invokes this on a worker: no archive parsing or large JSON
+	# construction occurs during an active gameplay frame.
+	if session.has("_archive_source"):
+		var source: Dictionary=session._archive_source
+		session.teaching_timeline=_read_timeline(source)
+		session.timeline_lost=int(source.get("timeline_lost",0))+int(source.get("timeline_write_failures",0))
+		session.timeline_error=source.get("timeline_error","")
+		session.timeline_complete=int(session.timeline_lost)==0 and session.teaching_timeline.size()==int(source.get("timeline_count",-1))
+		session.erase("_archive_source")
+		if session.get("export_scope","")=="full":session.events=session.teaching_timeline;session.dropped_events=session.timeline_lost
 	var error:=DirAccess.make_dir_recursive_absolute(folder)
 	if error!=OK:return {"ok":false,"error":error_string(error)}
 	var scope:=str(session.get("export_scope","full"))
@@ -394,7 +433,9 @@ static func write_export(session: Dictionary,folder: String) -> Dictionary:
 	var path:=folder+"/"+name
 	var file:=FileAccess.open(path+".json",FileAccess.WRITE)
 	if file==null:return {"ok":false,"error":error_string(FileAccess.get_open_error())}
-	file.store_string(JSON.stringify(session,"\t"));file.close()
+	file.store_string(JSON.stringify(session,"\t"));file.flush()
+	if file.get_error()!=OK:return {"ok":false,"error":"Writing diagnostic JSON failed."}
+	file.close()
 	file=FileAccess.open(path+".txt",FileAccess.WRITE)
 	if file==null:return {"ok":false,"error":error_string(FileAccess.get_open_error())}
 	file.store_string("CLASSROOM DEBUG REPORT\nSession: "+id+"\n")
@@ -406,5 +447,14 @@ static func write_export(session: Dictionary,folder: String) -> Dictionary:
 		file.store_string("\n=== TEACHING AND CONVERSATION TIMELINE ===\n")
 		file.store_string("Complete: "+str(session.get("timeline_complete",false))+"; omitted events: "+str(session.get("timeline_lost",0))+"\n")
 		for event in session.teaching_timeline:file.store_string(JSON.stringify(event)+"\n")
+	file.flush()
+	if file.get_error()!=OK:return {"ok":false,"error":"Writing diagnostic report failed."}
 	file.close()
-	return {"ok":true,"path":path}
+	if session.has("teaching_timeline"):
+		file=FileAccess.open(path+".jsonl",FileAccess.WRITE)
+		if file==null:return {"ok":false,"error":error_string(FileAccess.get_open_error())}
+		for event in session.teaching_timeline:file.store_string(JSON.stringify(event)+"\n")
+		file.flush()
+		if file.get_error()!=OK:return {"ok":false,"error":"Writing diagnostic timeline failed."}
+		file.close()
+	return {"ok":true,"path":path,"timeline_path":path+".jsonl" if session.has("teaching_timeline") else "","timeline_complete":session.get("timeline_complete",false)}

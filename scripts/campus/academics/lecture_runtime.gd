@@ -129,3 +129,40 @@ static func advance_slide_inspection(inspection: Dictionary,now_ms: int,visible:
 	inspection.unready_ms=0
 	inspection.remaining_ms=maxi(0,int(inspection.get("remaining_ms",2500))-elapsed)
 	return "ready" if int(inspection.remaining_ms)==0 else "waiting"
+
+## Request-owned clock and checkpoint identity. The faculty keeps Node and
+## playback ownership outside this pure-data countdown, which is regression-tested.
+static func question_visual_transaction(class_id: String,generation: int,segment: int,request_id: String,now_ms: int) -> Dictionary:
+	return {"class_id":class_id,"generation":generation,"segment":segment,"request_id":request_id,"phase":"starting","accepted_ms":now_ms,"sample_ms":now_ms,"remaining_ms":3000,"reply_serials":[]}
+
+static func question_visual_current(transaction: Dictionary,class_id: String,generation: int,segment: int) -> bool:
+	return not transaction.is_empty() and str(transaction.get("class_id",""))==class_id and int(transaction.get("generation",-1))==generation and int(transaction.get("segment",-1))==segment
+
+static func advance_question_visual(transaction: Dictionary,now_ms: int,visible: bool,answering: bool,paused: bool) -> String:
+	var elapsed:=now_ms-int(transaction.get("sample_ms",now_ms))
+	transaction.sample_ms=now_ms
+	if elapsed<0 or elapsed>1000:elapsed=0
+	if paused or answering:return "waiting"
+	if transaction.get("phase","")=="failed":return "failed"
+	if transaction.get("phase","")!="inspecting":return "waiting"
+	if not visible:
+		transaction.unready_ms=int(transaction.get("unready_ms",0))+elapsed
+		return "unavailable" if int(transaction.unready_ms)>=6000 else "waiting"
+	transaction.unready_ms=0
+	transaction.remaining_ms=maxi(0,int(transaction.get("remaining_ms",3000))-elapsed)
+	return "ready" if int(transaction.remaining_ms)==0 else "waiting"
+
+## Preserve exact validated speech part boundaries even with a caption-only or
+## cached-audio presentation. Pause only at the end of a meaningful beat.
+static func presentation_speech_options(slide: Dictionary,text: String) -> Dictionary:
+	if int(slide.get("presentation_version",1))<2:return {}
+	var parts:=preload("res://scripts/campus/academics/character_speech.gd").sentence_parts(text,true)
+	var mapping: Array=slide.get("part_beats",[])
+	var beats: Array=slide.get("beats",[])
+	if parts.size()!=mapping.size() or " ".join(parts)!=text.strip_edges():return {}
+	var pauses: Array[int]=[]
+	for index in parts.size():
+		var beat:=int(mapping[index])
+		if beat<0 or beat>=beats.size():return {}
+		pauses.append(clampi(int(beats[beat].get("inspection_ms",0)),0,5000) if index+1<mapping.size() and mapping[index+1]!=mapping[index] else 0)
+	return {"presentation_parts":parts,"part_pause_ms":pauses}

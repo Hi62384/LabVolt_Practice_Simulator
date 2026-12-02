@@ -6,6 +6,7 @@ fixture responses. The game still validates citations, keys and paper readiness.
 from __future__ import annotations
 
 import re
+import json
 from typing import Any
 
 
@@ -71,6 +72,10 @@ def _numeric(context: dict[str, Any]) -> dict[str, Any] | None:
     sources = context["sources"]
     for operation in reversed(context.get("calculations", [])):
         name = operation["operation"]
+        cited = context.get("operation_evidence", {}).get(name, [])
+        if cited:
+            return {"kind": "numeric", "prompt": "Apply the relationship from the lesson to this numerical case.",
+                    "sources": [cited[0]], "task": {"operation": name, "parameters": operation["parameters_example"]}}
         required = set(_TERMS.get(name, ()))
         if name == "combination" and context["course"] == "MTH255":
             required = {"combination"}
@@ -92,6 +97,21 @@ def _numeric(context: dict[str, Any]) -> dict[str, Any] | None:
         return {"kind": "numeric", "prompt": "Apply the relationship from the lesson to this numerical case.",
                 "sources": selected, "task": {"operation": name, "parameters": operation["parameters_example"]}}
     return None
+
+
+def assessment_context_from_prompt(prompt: str) -> dict[str, Any]:
+    """Read the real preparation-aware request envelope, retaining old fixtures."""
+    markers = (
+        "Curriculum evidence (planned during preparation; actual delivery is checked before issue): ",
+        "Completed curriculum: ",
+    )
+    for marker in markers:
+        if marker in prompt:
+            context = json.loads(prompt.rsplit(marker, 1)[1])
+            if not isinstance(context, dict):
+                raise ValueError("Assessment fixture context must be an object")
+            return context
+    raise ValueError("Assessment request lacks its curriculum evidence envelope")
 
 
 def authored_assessment(context: dict[str, Any]) -> dict[str, Any]:

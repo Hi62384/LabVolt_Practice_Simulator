@@ -445,8 +445,9 @@ func _render_voice(text: String,choice: String,voice: Variant,voice_type: String
 		session=VoiceSession.new()
 		session.reusable=use_pool
 		add_child(session)
-	# Explicit settings auditions work while the singleplayer menu is paused.
-	session.process_mode=Node.PROCESS_MODE_INHERIT if needs_enabled else Node.PROCESS_MODE_ALWAYS
+	# Provider sockets and wall-clock deadlines are independent of simulation
+	# pause. The speech player owns audible pause and stages completed chunks.
+	session.process_mode=Node.PROCESS_MODE_ALWAYS
 	_voice_requests[id]=session
 	var results: Array=[]
 	var completion:=func(value: Dictionary):results.append(value)
@@ -472,7 +473,7 @@ func _render_voice(text: String,choice: String,voice: Variant,voice_type: String
 	while results.is_empty() and is_instance_valid(session):
 		if _cancelled_requests.has(id) or epoch!=_connection_epoch or _guard_cancelled(guard):session.cancel()
 		await get_tree().process_frame
-	var result: Dictionary=results[0] if not results.is_empty() else {"ok":false,"error":"The voice session ended.","retryable":true}
+	var result: Dictionary=results[0] if not results.is_empty() else {"ok":false,"error":"The voice session ended.","retryable":true,"code":"speech_transport_closed"}
 	# Verified audio is usable before Live's final accounting event arrives.
 	# The transport still drains and records usage exactly once below.
 	var ready_callback: Callable=delivery.get("_audio_ready",Callable())
@@ -870,7 +871,7 @@ func _http_exchange(url: String,headers: PackedStringArray,method: HTTPClient.Me
 	var error:=request.request_raw(url,headers,method,body)
 	if error!=OK:
 		_http_requests.erase(id);request.queue_free()
-		return {"ok":false,"error":"Could not start the OpenAI request.","retryable":true,"retry_after_ms":1000}
+		return {"ok":false,"error":"Could not start the OpenAI request.","code":"request_transport_connect","retryable":true,"retry_after_ms":1000}
 	while completed.is_empty() and is_inside_tree():
 		if _cancelled_requests.has(id) or epoch!=_connection_epoch or _guard_cancelled(guard):
 			request.cancel_request();_http_requests.erase(id);request.queue_free()
@@ -881,7 +882,7 @@ func _http_exchange(url: String,headers: PackedStringArray,method: HTTPClient.Me
 	if not completed.is_empty() and int(completed[0][0])==HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED:
 		return {"ok":false,"error":"The AI response exceeded its bounded transport size.","code":"response_size","retryable":false,"timing":{"response_limit_bytes":limit,"response_bytes":-1}}
 	if completed.is_empty() or int(completed[0][0])!=HTTPRequest.RESULT_SUCCESS:
-		return {"ok":false,"error":"OpenAI could not be reached or timed out.","retryable":true,"retry_after_ms":1000}
+		return {"ok":false,"error":"OpenAI could not be reached or timed out.","code":"request_transport_timeout","retryable":true,"retry_after_ms":1000}
 	var retry_after:=1000
 	for header: String in completed[0][2]:
 		if header.to_lower().begins_with("retry-after:"):
@@ -919,6 +920,9 @@ func _call(method: HTTPClient.Method,path: String,payload: Dictionary,needs_enab
 	_release_lane(lane)
 	draft.transport_timing=raw.get("timing",{})
 	var response: Dictionary=raw if not raw.ok else _read_response(HTTPRequest.RESULT_SUCCESS,int(raw.code),raw.body,path,request_model,_text_response_limit(draft))
+	if speech and not raw.ok:
+		if response.get("code","")=="request_transport_connect":response.code="speech_transport_connect"
+		elif response.get("code","")=="request_transport_timeout":response.code="speech_request_timeout"
 	response.request_id=id
 	response.timing=raw.get("timing",{}).duplicate()
 	response.timing.queue_ms=draft.queue_ms

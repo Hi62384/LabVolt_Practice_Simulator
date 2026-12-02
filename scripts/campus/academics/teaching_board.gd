@@ -825,13 +825,12 @@ func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
 			page_margin.hide();measured_root.show()
 			automatic_slide_view=SlideRenderer.new()
 			measured_root.add_child(automatic_slide_view)
+			automatic_slide_view.frame_changed.connect(_presentation_frame_changed)
 			automatic_slide_view.configure(slide)
 			_set_projector(true);_layout_page()
 			viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
-		elif str(slide_state.get("highlight_id",""))!=str(slide.get("highlight_id","")):
-			slide_state=slide
+		else:
 			automatic_slide_view.configure(slide)
-			viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 		slide_state=slide
 		_set_projector(not bool(slide.get("hidden",false)))
 		return
@@ -853,6 +852,10 @@ func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
 
 func automatic_slide_ready(id: String) -> bool:
 	return active and projector_root.visible and projection_kind=="slide" and slide_key==id and is_instance_valid(automatic_slide_view)
+
+func _presentation_frame_changed() -> void:
+	if active and is_instance_valid(viewport) and projector_root.visible:
+		viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func _static_slide(slide: Dictionary,progress: Dictionary) -> void:
 	if not dedicated_display:
