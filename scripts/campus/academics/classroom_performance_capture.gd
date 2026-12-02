@@ -118,8 +118,11 @@ static func summarize(values: Array) -> Dictionary:
 	var low_count:=maxi(1,ceili(float(count)*.01))
 	var slowest:=0.0
 	for index in range(count-low_count,count):slowest+=float(sorted[index])
+	var extreme_count:=maxi(1,ceili(float(count)*.001))
+	var extreme_slowest:=0.0
+	for index in range(count-extreme_count,count):extreme_slowest+=float(sorted[index])
 	var median: float=(float(sorted[floori(float(count-1)*.5)])+float(sorted[floori(float(count)*.5)]))*.5
-	return {"sample_count":count,"window_seconds":total/1000.0,"average_fps":1000.0*float(count)/total,"one_percent_low_fps":1000.0*float(low_count)/slowest,"median_frame_ms":median,"p95_frame_ms":sorted[ceili(float(count)*.95)-1],"p99_frame_ms":sorted[ceili(float(count)*.99)-1],"max_frame_ms":sorted.back()}
+	return {"sample_count":count,"window_seconds":total/1000.0,"average_fps":1000.0*float(count)/total,"one_percent_low_fps":1000.0*float(low_count)/slowest,"point_one_percent_low_fps":1000.0*float(extreme_count)/extreme_slowest,"point_one_percent_sample_count":extreme_count,"median_frame_ms":median,"p95_frame_ms":sorted[ceili(float(count)*.95)-1],"p99_frame_ms":sorted[ceili(float(count)*.99)-1],"max_frame_ms":sorted.back()}
 
 func _engine_metrics() -> Dictionary:
 	return {"process_ms":Performance.get_monitor(Performance.TIME_PROCESS)*1000.0,"physics_process_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0,"static_memory_bytes":Performance.get_monitor(Performance.MEMORY_STATIC),"object_count":Performance.get_monitor(Performance.OBJECT_COUNT),"node_count":Performance.get_monitor(Performance.OBJECT_NODE_COUNT)}

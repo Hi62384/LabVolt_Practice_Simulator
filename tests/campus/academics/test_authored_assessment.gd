@@ -134,6 +134,16 @@ func run() -> void:
 	check(not ctx.has("error") and ctx.sources.size()==6 and ctx.objectives.size()==3,"Completed math curriculum was not exposed to authoring.")
 	var accepted:=Assessment.validate(sample_draft(),ctx)
 	check(not accepted.has("error") and accepted.questions.size()==6,"Valid complete mixed assessment rejected: "+str(accepted.get("error","")))
+	var equivalent:=sample_draft()
+	equivalent.questions[1].answer="NONZERO";equivalent.questions[1].acceptable_answers=["not zero"]
+	var accepted_equivalent:=Assessment.validate(equivalent,ctx)
+	check(not accepted_equivalent.has("error"),"A case-equivalent grounded answer was rejected.")
+	if not accepted_equivalent.has("error"):
+		var equivalent_paper:={"engine":Assessment.ENGINE,"questions":[accepted_equivalent.questions[1]]}
+		check(Assessment.grade(equivalent_paper,{"0":"not zero"}).score==100.,"A reviewed equivalent answer lost credit.")
+		check(Assessment.grade(equivalent_paper,{"0":"zero"}).score==0.,"Opposite answer received credit.")
+	var local:=Assessment.local_fallback(ctx)
+	check(local.get("source","")=="validated_local" and local.get("questions",[]).size()>=6,"Deterministic catalogue recovery failed: "+str(local.get("error","")))
 	var malformed:=sample_draft();malformed.questions[0].sources=[999]
 	check(Assessment.validate(malformed,ctx).has("error"),"Untaught evidence accepted.")
 	malformed=sample_draft();malformed.questions[3].task={"operation":"mean","parameters":{"values":[1,2,3]}}
@@ -213,6 +223,15 @@ func run() -> void:
 	Planner.plan(client,state,project,{},func():return true,sample_lesson())
 	check(state.get("approved",{}).get("engine","")==Assessment.ENGINE and client.calls==2 and state.metrics.input_tokens==200,"Authored generation/review/usage integration failed.")
 	var ready:=Planner.compile(provider,project,state.approved,"peer")
+	var planned:=sample_lesson()
+	planned.dynamic_curriculum=true;planned.curriculum_provenance="predefined"
+	var preview: Dictionary={}
+	var candidate:=Assessment.prepare_candidate(client,preview,project,planned,func():return true)
+	check(not candidate.is_empty() and preview.get("preview_context",false),"Candidate could not prepare before curriculum delivery.")
+	check(Assessment.plan(client,preview,project,planned,func():return true).is_empty(),"Prepared candidate bypassed the delivered-evidence gate.")
+	var delivered:=planned.duplicate(true);delivered.coverage_complete=true
+	var reconciled:=Assessment.plan(client,preview,project,delivered,func():return true)
+	check(not reconciled.is_empty() and preview.get("reconciled_candidate",false),"Matching delivered curriculum failed candidate reconciliation.")
 	check(ready.questions.size()==6 and ready.ai_authored_assessment,"Ready generated paper not integrated.")
 	check(Planner.compile(provider,project,{"focus":"method","scenarios":[1,2,3],"salt":"old","concepts":[]},"peer").is_empty(),"Legacy seed plan silently replaced authored assessment.")
 	client.reject=true

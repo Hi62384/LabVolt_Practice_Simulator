@@ -14,6 +14,23 @@ static func matches(expected: String,actual: String) -> bool:
 	var supplied:=canonical(expected)
 	return not supplied.is_empty() and supplied==canonical(actual)
 
+## Spell out unambiguous math fragments only when the strict verifier agrees.
+static func spoken_form(value: String) -> String:
+	var spoken:=value
+	for rule: Array in [
+		["\\bV\\s*=\\s*I\\s*\\*?\\s*R\\b","voltage equals current times resistance"],
+		["\\bI\\s*=\\s*V\\s*/\\s*R\\b","current equals voltage divided by resistance"],
+		["\\bR\\s*=\\s*V\\s*/\\s*I\\b","resistance equals voltage divided by current"],
+		["\\bP\\s*=\\s*V\\s*\\*?\\s*I\\b","power equals voltage times current"]
+	]:
+		spoken=RegEx.create_from_string(str(rule[0])).sub(spoken,str(rule[1]),true)
+	spoken=_expand_si(spoken)
+	for pair: Array in [["Ω"," ohm "],["π"," pi "],["θ"," theta "],["φ"," phi "],["λ"," lambda "],["ω"," omega "],["Δ"," delta "],["δ"," delta "],["²"," to the power of 2 "],["³"," to the power of 3 "]]:
+		spoken=spoken.replace(str(pair[0]),str(pair[1]))
+	spoken=RegEx.create_from_string("[ \\t]+").sub(spoken," ",true)
+	spoken=RegEx.create_from_string(" +([.,!?;:])").sub(spoken,"$1",true)
+	return spoken if matches(value,spoken) else value
+
 static func canonical(value: String) -> String:
 	if value.length()>24000:return "oversized:"+value.sha256_text()
 	value=value.replace("’","'").replace("‘","'").replace("−","-")
@@ -25,6 +42,9 @@ static func canonical(value: String) -> String:
 		var exponent: RegExMatch=exponents[index]
 		value=value.substr(0,exponent.get_start())+exponent.get_string(1)+" times 10 to the power of "+exponent.get_string(2).trim_prefix("+")+value.substr(exponent.get_end())
 	value=value.replace("²"," to the power of 2 ").replace("³"," to the power of 3 ")
+	# Greek glyphs and their spoken names are exact symbol equivalents.
+	for pair: Array in [["π"," pi "],["θ"," theta "],["φ"," phi "],["λ"," lambda "],["ω"," omega "],["Δ"," delta "],["δ"," delta "],["√"," square root of "]]:
+		value=value.replace(str(pair[0]),str(pair[1]))
 	# Unit symbols are case-sensitive: mW/MW, mF/MF and mHz/MHz must
 	# never become equal just because surrounding speech is case-insensitive.
 	value=_expand_si(value).replace("Ω"," ohm ")
@@ -69,7 +89,20 @@ static func canonical(value: String) -> String:
 		if token in ["(",")"] and not math_grouping:cursor+=1;continue
 		if token=="negative" or token=="minus" or token=="-":token="minus"
 		result.append(token);cursor+=1
-	return " ".join(result)
+	return _equation_aliases(" ".join(result))
+
+# Match only complete, explicitly enumerated equation fragments. Never use
+# fuzzy transcript similarity: changed operators, operands and surrounding
+# words must still fail verification.
+static func _equation_aliases(value: String) -> String:
+	for rule: Array in [
+		["(?:v|voltage) equals (?:ir|i r|i times r|current times resistance)","voltage equals current times resistance"],
+		["(?:i|current) equals (?:v|voltage) divided by (?:r|resistance)","current equals voltage divided by resistance"],
+		["(?:r|resistance) equals (?:v|voltage) divided by (?:i|current)","resistance equals voltage divided by current"],
+		["(?:p|power) equals (?:vi|v i|v times i|voltage times current)","power equals voltage times current"]
+	]:
+		value=RegEx.create_from_string("\\b"+str(rule[0])+"\\b").sub(value,str(rule[1]),true)
+	return value
 
 static func _expand_si(value: String) -> String:
 	var number_words:=SMALL.keys()+TENS.keys()+["hundred","thousand","million","billion"]

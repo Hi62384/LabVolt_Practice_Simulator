@@ -1484,6 +1484,20 @@ func _new_round() -> void:
 	remaining=teaching_seconds
 	teacher_position=Vector3(-2,0,8.3)
 	teacher_yaw=0
+var simulation_pause_started_usec:=-1
+func set_simulation_paused(value: bool) -> void:
+	if not multiplayer.is_server():return
+	if value:
+		if simulation_pause_started_usec<0:simulation_pause_started_usec=Time.get_ticks_usec()
+		return
+	if simulation_pause_started_usec<0:return
+	var elapsed_usec:=maxi(0,Time.get_ticks_usec()-simulation_pause_started_usec)
+	var elapsed:=float(elapsed_usec)/1000000.
+	if phase=="travel" and not class_start.started and class_start.deadline_usec>=0:class_start.deadline_usec+=elapsed_usec
+	if phase=="assignment" and assessment_deadline>0.:assessment_deadline+=elapsed
+	LectureRuntime.shift_class_timers(activity,elapsed,float(simulation_pause_started_usec)/1000000.)
+	simulation_pause_started_usec=-1
+
 func _academic_now() -> float:
 	return Time.get_unix_time_from_system()
 
@@ -1563,7 +1577,7 @@ func _distribute_formal_assessment() -> bool:
 	return ready
 
 func advance(delta: float) -> void:
-	if mode!="Class" or suspended or phase in ["travel","complete"]:return
+	if mode!="Class" or suspended or simulation_pause_started_usec>=0 or phase in ["travel","complete"]:return
 	const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 	if phase=="lesson" and LessonPlan.coverage_driven(activity,presentation):
 		if not activity.has("lecture_curriculum"):return
@@ -1631,7 +1645,20 @@ func _process(delta: float) -> void:
 	if phase=="travel" and not suspended:
 		var now_usec := Time.get_ticks_usec()
 		remaining=class_start.remaining(now_usec)
-		if class_start.begin_if_due(now_usec):
+		var preparation_ready:=true
+		if activity.get("kind","")=="lecture" and LecturePlan.coverage_driven(activity,presentation):
+			preparation_ready=is_instance_valid(game.faculty) and game.faculty.prepare_lecture(str(activity.get("room",{}).get("id","")),activity,presentation,true)
+			if presentation.get("curriculum_provenance","")=="predefined":
+				if formal_assessment_plan.get("id","")!=assessment_id:formal_assessment_plan={"id":assessment_id}
+				var expected_id:=assessment_id
+				var authored=preload("res://scripts/campus/academics/authored_assessment.gd")
+				var candidate: Dictionary=authored.prepare_candidate(game.host_openai,formal_assessment_plan,project,presentation,func():return assessment_id==expected_id and phase in ["travel","lesson"])
+				if formal_assessment_plan.get("failed",false):
+					activity.preparation_failed=true;activity.ai_status=formal_assessment_plan.get("status","Assessment recovery failed.")
+				elif preparation_ready and candidate.is_empty():activity.ai_status=str(formal_assessment_plan.get("status","Preparing assessment…"))
+				elif preparation_ready and not activity.get("preparation_failed",false):activity.erase("ai_status")
+				preparation_ready=preparation_ready and not candidate.is_empty()
+		if preparation_ready and class_start.begin_if_due(now_usec):
 			phase="lesson"
 			remaining=teaching_seconds
 			for peer in identities:_record_attendance(int(peer))
@@ -2021,6 +2048,8 @@ func begin_lesson() -> bool:
 	return false
 
 func class_progress_label() -> String:
+	if phase=="travel" and not str(activity.get("ai_status","")).is_empty():
+		return "Class starts in %02d:%02d · %s"%[int(ceili(remaining))/60,int(ceili(remaining))%60,str(activity.ai_status)]
 	if phase=="lesson" and LecturePlan.coverage_driven(activity,presentation):
 		if activity.get("lecture_break",false):return "Short lecture break"
 		var preparing:=str(activity.get("assessment_status",""))

@@ -29,6 +29,12 @@ async def transcription_ws(request):
             assert config["format"]=={"type":"audio/pcm","rate":24000}
             assert config["transcription"]["model"] in ["gpt-live-transcribe","gpt-realtime-whisper"]
             assert config["turn_detection"] is None
+            transcription = config["transcription"]
+            if transcription["model"] == "gpt-live-transcribe":
+                assert transcription["prompt"] == "Electrical classroom conversation."
+                assert transcription["keywords"] == ["RMS", "ohms"]
+            else:
+                assert "prompt" not in transcription and "keywords" not in transcription
             configured=True
             await ws.send_json({"type":"session.updated","session":session})
         elif kind=="input_audio_buffer.append":

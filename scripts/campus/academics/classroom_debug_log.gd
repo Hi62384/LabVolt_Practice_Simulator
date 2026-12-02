@@ -136,7 +136,7 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 		bytes=JSON.stringify(event).length()
 	if _timeline_kind(kind):
 		var archive:=event.duplicate(false)
-		archive.data=safe(data,0,true)
+		if bool(session.get("detailed_recording",false)) or bool(event.data.get("truncated",false)):archive.data=safe(data,0,true)
 		_append_timeline(session,archive)
 	var sizes: Array=session.get_or_add("event_sizes",[])
 	if sizes.size()!=session.events.size():
@@ -153,10 +153,10 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 ## Keep instructional history separate from the small, frequently refreshed
 ## technical ring. Only already-sanitized records are written; no audio.
 static func _timeline_kind(kind: String) -> bool:
-	return kind.begins_with("utterance_") or kind in ["speech_queued","speech_delivery_result","student_dialogue","stt_transcription","stt_classmate_transcription","activity_selected","session_ended","predefined_curriculum_loaded"] or kind.begins_with("board_") or kind.begins_with("segment_plan_") or kind.begins_with("hand_invitation_")
+	return kind.begins_with("utterance_") or kind in ["speech_queued","speech_delivery_result","student_dialogue","stt_transcription","stt_classmate_transcription","activity_selected","session_ended","predefined_curriculum_loaded"] or kind.begins_with("board_") or kind.begins_with("segment_plan_") or kind.begins_with("hand_invitation_") or kind.begins_with("assessment_") or kind.begins_with("lecture_preparation") or kind.begins_with("canvas_reset")
 
 static func _append_timeline(session: Dictionary,event: Dictionary) -> void:
-	var line:=JSON.stringify(safe(event,0,true))+"\n"
+	var line:=JSON.stringify(event)+"\n"
 	var bytes:=line.to_utf8_buffer().size()
 	if int(session.timeline_count)>=MAX_TIMELINE_EVENTS or int(session.timeline_bytes)+bytes>MAX_TIMELINE_BYTES:
 		session.timeline_lost=int(session.timeline_lost)+1
@@ -250,14 +250,28 @@ static func snapshot_overview(id: String,current: Dictionary) -> void:
 		revisions["Overview"]=int(revisions.get("Overview",0))+1
 	session.active=true
 
-static func snapshot(id: String,sections: Dictionary) -> void:
+static func snapshot(id: String,sections: Dictionary,immutable_curriculum:=false) -> void:
 	snapshot_overview(id,sections.get("Overview",{}))
 	var session:=ensure(id)
 	if session.is_empty():return
 	# Overview was already sanitized by snapshot_overview; do not traverse it twice.
 	for section in sections:
 		if section=="Overview":continue
-		var sanitized: Variant=safe(sections[section])
+		var sanitized: Variant
+		var raw: Variant=sections[section]
+		# The trusted catalogue's source_version hashes the complete authored
+		# source graph. Reuse only its already redacted immutable view; progress,
+		# recipe, minisegments and other changing sections are sanitized afresh.
+		if immutable_curriculum and section=="Curriculum" and raw is Dictionary and raw.get("source") is Dictionary:
+			var rest: Dictionary=raw.duplicate(false)
+			var source: Dictionary=rest.source
+			rest.erase("source")
+			sanitized=safe(rest)
+			var previous: Dictionary=session.snapshot.get("Curriculum",{}).get("source",{})
+			var version:=str(source.get("source_version",""))
+			if not version.is_empty() and version==previous.get("source_version",""):sanitized.source=previous
+			else:sanitized.source=safe(source,1)
+		else:sanitized=safe(raw)
 		if session.snapshot.get(section)!=sanitized:
 			session.snapshot[section]=sanitized
 			var revisions: Dictionary=session.get_or_add("section_revisions",{})

@@ -51,12 +51,15 @@ def _term_question(context: dict[str, Any], index: int, kind: str, serial: int) 
     sentence = re.split(r"(?<=[.!?])\s+", text)[0]
     if len(sentence) > 290:
         sentence = sentence[:290].rsplit(" ", 1)[0] + "…"
-    words = [m.group() for m in re.finditer(r"[A-Za-z][A-Za-z-]{3,}", sentence)]
-    answer = next((word for word in words if word.lower() not in _STOP and text.count(word) == 1
-                   and word.lower() not in ("Complete statement: " + sentence.replace(word, "_____", 1)).lower()), None)
-    if answer is None:
+    # Match whole Unicode words, not the ASCII portion of a term such as
+    # ωCphase or Thévenin. The native validator rejects partial word matches.
+    match = next((m for m in re.finditer(r"(?<!\w)[^\W\d_]{4,}(?:-[^\W\d_]+)*(?!\w)", sentence)
+                  if m.group().lower() not in _STOP and text.lower().count(m.group().lower()) == 1
+                  and m.group().lower() not in "Complete statement".lower()), None)
+    if match is None:
         raise ValueError("No unique grounded fixture term")
-    prompt = f"Complete statement {serial}: " + sentence.replace(answer, "_____", 1)
+    answer = match.group()
+    prompt = f"Complete statement {serial}: " + sentence[:match.start()] + "_____" + sentence[match.end():]
     question = {"kind": kind, "prompt": prompt, "sources": [index], "answer": answer}
     if kind == "choice":
         pool = ["unrelated", "reversed", "unchanging", "undefined", "randomized"]

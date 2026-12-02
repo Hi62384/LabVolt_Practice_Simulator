@@ -7,6 +7,12 @@ func _initialize() -> void:
 		assert(Models.metadata(model,"stt").endpoint=="/realtime?intent=transcription")
 		assert(Session.configuration(model).audio.input.turn_detection==null)
 		assert(Session.configuration(model).audio.input.transcription.model==model)
+	var context:={"transcription_prompt":"Electrical classroom conversation.","transcription_keywords":["RMS","ohms","RMS","bad\nterm","<bad>",7,"x".repeat(81)]}
+	var configured: Dictionary=Session.configuration("gpt-live-transcribe",context).audio.input.transcription
+	assert(configured.prompt==context.transcription_prompt and configured.keywords==["RMS","ohms"])
+	assert(not Session.configuration("gpt-realtime-whisper",context).audio.input.transcription.has("prompt"))
+	assert(not Session.configuration("gpt-realtime-whisper",context).audio.input.transcription.has("keywords"))
+	assert(Session.configuration("gpt-live-transcribe",{"transcription_prompt":"x".repeat(1000)}).audio.input.transcription.prompt.length()==500)
 	var pcm:=PackedByteArray()
 	pcm.resize(4);pcm.encode_s16(0,-16000);pcm.encode_s16(2,16000)
 	var resampled:=Session.resample_16k_to_24k(pcm)

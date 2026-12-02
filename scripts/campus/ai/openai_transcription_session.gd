@@ -29,13 +29,31 @@ var conversion_ms:=-1
 var connected_ms:=-1
 var committed_ms:=-1
 
-static func configuration(choice: String) -> Dictionary:
-	return {"type":"transcription","audio":{"input":{"format":{"type":"audio/pcm","rate":24000},"transcription":{"model":choice},"turn_detection":null}}}
+var _configuration: Dictionary={}
+
+static func configuration(choice: String,context: Dictionary={}) -> Dictionary:
+	var transcription: Dictionary={"model":choice}
+	# Only the documented live-transcribe model accepts these contextual fields.
+	# The older realtime-whisper transport rejects prompt/keyword settings.
+	if Models.verified_family(choice)=="gpt-live-transcribe":
+		var hint:=str(context.get("transcription_prompt","")).strip_edges().left(500)
+		if not hint.is_empty():transcription.prompt=hint
+		var words: Variant=context.get("transcription_keywords",[])
+		var keywords: Array[String]=[]
+		if words is Array or words is PackedStringArray:
+			for word in words:
+				if keywords.size()>=24:break
+				if not word is String:continue
+				var term:=str(word).strip_edges()
+				if term.is_empty() or term.length()>80 or "<" in term or ">" in term or "\r" in term or "\n" in term or term in keywords:continue
+				keywords.append(term)
+		if not keywords.is_empty():transcription.keywords=keywords
+	return {"type":"transcription","audio":{"input":{"format":{"type":"audio/pcm","rate":24000},"transcription":transcription,"turn_detection":null}}}
 
 static func resample_16k_to_24k(pcm: PackedByteArray) -> PackedByteArray:
 	return Processor.new().Resample16kTo24k(pcm)
 
-func begin(choice: String,key: String,pcm: PackedByteArray,endpoint: String="",id: String="") -> Dictionary:
+func begin(choice: String,key: String,pcm: PackedByteArray,endpoint: String="",id: String="",context: Dictionary={}) -> Dictionary:
 	if state!="new" or Models.verified_family(choice) not in Models.STREAMING_STT or not Models.available_for(choice,"stt"):return _error("Choose a supported streaming transcription model.")
 	if pcm.size()<4800 or pcm.size()>5760000 or pcm.size()%2:return _error("Invalid PCM16 recording.")
 	if key.is_empty():return _error("The host's OpenAI connection is unavailable.")
@@ -47,6 +65,7 @@ func begin(choice: String,key: String,pcm: PackedByteArray,endpoint: String="",i
 	_conversion=Processor.new()
 	_conversion.BeginResample16kTo24k(pcm)
 	model=choice
+	_configuration=configuration(choice,context)
 	request_id=id if not id.is_empty() else Crypto.new().generate_random_bytes(12).hex_encode()
 	socket=WebSocketPeer.new()
 	socket.inbound_buffer_size=MAX_PACKET_BYTES*2
@@ -69,7 +88,7 @@ func poll() -> void:
 	if socket.get_ready_state()==WebSocketPeer.STATE_OPEN and state=="connecting":
 		socket.handshake_headers=PackedStringArray()
 		connected_ms=now-started_at;state="configuring";_phase_started=now
-		if not _send({"type":"session.update","session":configuration(model)}):_finish(_error("Could not configure streaming transcription.",true));return
+		if not _send({"type":"session.update","session":_configuration}):_finish(_error("Could not configure streaming transcription.",true));return
 	var count:=0
 	while state!="closed" and socket!=null and socket.get_available_packet_count()>0 and count<64:
 		count+=1
@@ -166,7 +185,7 @@ func _finish(value: Dictionary) -> void:
 	state="closed";result=value
 	result.request_id=request_id
 	result.timings={"conversion_ms":conversion_ms,"connected_ms":connected_ms,"committed_ms":committed_ms,"first_delta_ms":first_delta_ms,"total_ms":maxi(0,Time.get_ticks_msec()-started_at)}
-	_pcm.clear();_pending.clear();_seen.clear();_conversion=null
+	_pcm.clear();_pending.clear();_seen.clear();_conversion=null;_configuration.clear()
 	if socket!=null:
 		socket.close(1000)
 		socket=null

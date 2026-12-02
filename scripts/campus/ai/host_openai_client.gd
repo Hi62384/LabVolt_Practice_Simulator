@@ -761,7 +761,7 @@ func transcribe_wav(wav: PackedByteArray,draft: Dictionary={}) -> Dictionary:
 func _stream_transcription(wav: PackedByteArray,choice: String,key: String,id: String,draft: Dictionary) -> Dictionary:
 	var session:=TranscriptionSession.new()
 	var epoch:=_connection_epoch
-	var begun:=session.begin(choice,key,wav.slice(44),_test_voice_base,id)
+	var begun:=session.begin(choice,key,wav.slice(44),_test_voice_base,id,draft)
 	if not begun.get("ok",false):return begun
 	var last_partial:=""
 	var progress: Variant=draft.get("_transcription_progress")

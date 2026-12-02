@@ -62,6 +62,7 @@ func run() -> void:
 	test_invalid_plans(stage,local_bro.plan)
 	test_grouped_concepts(stage,local_bro.plan)
 	test_authored_board(stage,bro,local_bro.plan)
+	test_automatic_teaching_diagrams()
 	test_receipts_and_adaptation(stage,bro,local_bro.plan)
 	test_activity_receipts(stage,bro,local_bro.plan)
 	await test_review(stage,local_bro.plan)
@@ -71,6 +72,20 @@ func run() -> void:
 	if assembled.ok:check(assembled.plan.required_concepts==stage.required_fact_ids and assembled.plan.validation.planning_parts==parts.requests,"Part assembly lost curriculum or provenance")
 	check(not state.has("lecture_taught_facts") and not state.has("lecture_segment_plans"),"Preview credited undelivered teaching")
 	parts.queue_free()
+	# Pre-class preparation installs complete validated plans but must never
+	# mark the previous segment's simulated prerequisite evidence as delivered.
+	var preflight: Dictionary={"lecture_segment":0}
+	for index in lesson.stages.size():
+		var prepared_stage:=Plans.preparation_stage(lesson,index)
+		prepared_stage.has_board=true;prepared_stage.participant_count=3
+		var preview:=Plans.preparation_context(lesson,index)
+		var local:=Plans.fallback(prepared_stage,bro,preview)
+		check(local.get("ok",false),"Preclass fallback failed: "+str(local.get("errors",[])))
+		if local.get("ok",false):Plans.install(preflight,prepared_stage,local.plan)
+	check(Plans.prepared_count(lesson,preflight)==lesson.stages.size(),"Not every segment is prepared before delivery")
+	check(not preflight.has("lecture_taught_facts"),"Preclass preparation falsely credited curriculum delivery")
+	check(int(preflight.lecture_segment)==0,"Preclass preparation advanced the actual lecture")
+	check(not Lesson.advance_coverage(preflight,lesson),"Preclass preparation falsely enabled assessment")
 	var segment_counts: Array=[]
 	for teacher: Dictionary in [bro,volts]:
 		var execution:={"lecture_segment":0}
@@ -132,6 +147,22 @@ func test_invalid_plans(stage: Dictionary,plan: Dictionary) -> void:
 	read.minisegments[0].material="Read something";read.minisegments[0].task="Wait"
 	check(not Plans.validate(JSON.stringify(read),stage).ok,"Timer-only independent study accepted")
 
+func test_automatic_teaching_diagrams() -> void:
+	var commands=preload("res://scripts/campus/academics/board_commands.gd")
+	var area:=Rect2(40,200,1500,180)
+	for kind in ["charge_flow","ac_current","ac_voltage","series","parallel","ammeter","voltmeter","meter_resolution","ohmic_graph"]:
+		var built: Dictionary=commands.compile([],{"op":"draw","id":"diagram","lesson_diagram":kind},0,area)
+		check(not built.is_empty(),"Reachable semantic diagram failed: "+kind)
+		if built.is_empty():continue
+		check(built.item.paths.size()>5,"Incomplete teaching diagram: "+kind)
+		var highlight: Dictionary=commands.compile([built.item],{"op":"highlight","id":"diagram"},0,area)
+		check(not highlight.is_empty() and highlight.item.highlighted,"Existing sketch could not be reused")
+	var outside:={"op":"draw","id":"sketch","layout":"auto","paths":[[[200,40],[300,100],[400,40]]]}
+	var packed: Dictionary=commands.compile([],outside,0,area)
+	check(not packed.is_empty(),"Automatic packing did not relocate valid standalone geometry")
+	outside.paths=[[[200,-40],[300,100]]]
+	check(commands.compile([],outside,0,area).is_empty(),"Automatic packing accepted invalid raw coordinates")
+
 func test_authored_board(stage: Dictionary,teacher: Dictionary,plan: Dictionary) -> void:
 	var authored:=payload(stage,plan)
 	for index in 2:
@@ -139,6 +170,9 @@ func test_authored_board(stage: Dictionary,teacher: Dictionary,plan: Dictionary)
 		authored.minisegments[index].erase("diagram")
 	authored.minisegments[0].visual_action={"op":"board","command":{"op":"draw","id":"conductor","shape":"rectangle","rect":[300,200,550,280],"label":"Conductor"}}
 	authored.minisegments[1].visual_action={"op":"board","command":{"op":"highlight","id":"conductor"}}
+	var reachable:=stage.duplicate(true);reachable.planning_board_region=Rect2(40,300,1400,180)
+	var relocated:=Plans.validate(JSON.stringify(authored),reachable,{},Plans.MAX_RESPONSE_CHARS,true)
+	check(relocated.get("ok",false) and relocated.get("plan",{}).get("minisegments",[{}])[0].get("layout_repaired",false),"AI candidate did not repair valid but unreachable standalone geometry.")
 	var validated:=Plans.validate(JSON.stringify(authored),stage)
 	check(validated.ok,"Connected authored physical board plan rejected: "+str(validated.get("errors",[])))
 	if not validated.ok:return
@@ -200,6 +234,9 @@ func test_review(stage: Dictionary,plan: Dictionary) -> void:
 	var reviewer:=Reviewer.new();root.add_child(reviewer)
 	var result:=await Plans.review(reviewer,stage,plan.duplicate(true),func():return true)
 	check(not result.ok and not result.errors.is_empty() and result.valid_minisegments.size()==plan.minisegments.size()-1,"Semantic rejection did not preserve valid repair material")
+	var repaired:=Plans.repair_reviewed(stage,{"id":"mr_bro"}, {},result.get("reviewed_valid_minisegments",[]),"fixture_rejection")
+	check(repaired.get("ok",false),"Reviewed-item repair failed to assemble a complete valid sequence")
+	if repaired.get("ok",false):check(repaired.plan.validation.semantic in ["reviewed","authoritative_local_material"],"Repair published an unreviewed plan")
 	reviewer.reject_first=false
 	result=await Plans.review(reviewer,stage,plan.duplicate(true),func():return true)
 	check(result.ok and result.plan.validation.semantic=="reviewed","Complete semantic approval was not recorded")

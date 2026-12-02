@@ -12,7 +12,7 @@ public partial class TeacherVoiceActivity : RefCounted
     private const int SilenceSamples = Rate * 2;
     private readonly Queue<short> preRoll = new();
     private readonly List<short> turn = new(SegmentSamples);
-    private readonly MicrophoneCaptureProcessor processor = new();
+    private readonly MicrophoneCaptureCore processor = new();
     private int onset, silence, spokenSamples, segment;
     private long turnId;
     private bool speaking, explicitTurn;
@@ -31,7 +31,7 @@ public partial class TeacherVoiceActivity : RefCounted
     // Compatibility for fixtures. Playback never increases the input threshold.
     public Godot.Collections.Dictionary Push(Vector2[] frames, double inputRate, float sensitivity, bool otherAudio)
     {
-        var data = processor.Process(frames, inputRate, sensitivity, false);
+        using var data = processor.Process(frames, inputRate, sensitivity, false);
         if (!data.ContainsKey("pcm")) return new Godot.Collections.Dictionary();
         return PushPcm(data["pcm"].AsByteArray(), data["speech"].AsBool());
     }
@@ -101,7 +101,12 @@ public partial class TeacherVoiceActivity : RefCounted
         result["explicit_turn"] = explicitTurn;
         result["release_flush"] = preserveTail;
         var pcm = Bytes(count);
-        bool validExplicit = explicitTurn && processor.InspectPcm16(pcm)["has_signal"].AsBool();
+        bool validExplicit = false;
+        if (explicitTurn)
+        {
+            using var stats = processor.InspectPcm16(pcm);
+            validExplicit = stats["has_signal"].AsBool();
+        }
         if (validExplicit || (!explicitTurn && spokenSamples >= MinimumSpeech) || segment > 0)
         {
             result["audio"] = pcm; result["continued"] = false;

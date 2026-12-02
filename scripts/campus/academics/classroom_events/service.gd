@@ -227,6 +227,8 @@ func start(room: String,now: float,recent_indices: Array=[],mode: String="practi
  var dynamic:=LessonPlan.coverage_driven(activity,activity.get("teaching",{}))
  var time_left:=float(activity.get("deadline",0))-now
  var round_seconds:=float(configuration.get("seconds",ROUND_SECONDS))
+ if dynamic and minisegment and instruction.has("think_seconds") and mode in ["practice","quiz","group","discussion"]:
+  round_seconds=clampf(float(instruction.think_seconds),8.,120.)
  if not dynamic and event_kind in ["practice","quiz","board","group","demonstration","mistake","teacher","mystery","duel","pass","race","physical"]:round_seconds=ROUND_SECONDS
  var required:=round_seconds+RESULTS_SECONDS+WRAP_RESERVE_SECONDS if not existing_series.is_empty() else round_seconds+RESERVED_SECONDS
  if activity.get("phase","")!="lesson" or (not dynamic and time_left<required):return false

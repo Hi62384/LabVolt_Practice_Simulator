@@ -623,6 +623,7 @@ func pause_menu() -> void:
 	game.release_mouse()
 	if in_game and not game.session.online and not get_tree().paused:
 		owns_game_pause = true
+		_set_classroom_simulation_pause(true)
 		get_tree().paused = true
 	screen.show()
 	clear("pause","MENU")
@@ -686,9 +687,17 @@ func entered() -> void:
 	if is_instance_valid(game.menu_campus):game.menu_campus.enter_game()
 	game.camera.current=true
 
+func _set_classroom_simulation_pause(value: bool) -> void:
+	# Only the offline host menu owns the scene pause. Opening a menu on
+	# a multiplayer peer must never suspend the host's classroom.
+	for field in ["school","lecture_classes","faculty"]:
+		var node: Node=game.get(field)
+		if is_instance_valid(node) and node.has_method("set_simulation_paused"):node.set_simulation_paused(value)
+
 func _release_game_pause() -> void:
 	if owns_game_pause:
 		owns_game_pause = false
+		_set_classroom_simulation_pause(false)
 		get_tree().paused = false
 
 func _input(event: InputEvent) -> void:

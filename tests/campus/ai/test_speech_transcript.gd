@@ -22,6 +22,11 @@ func _initialize() -> void:
 		["Ask Mr. Bro (our teacher).","Ask Mister Bro, our teacher."],
 		["I am here as a student.","I am here as a student."],
 		["The signal is DC.","The signal is D C."],
+		["Use V = IR.","Use voltage equals current times resistance."],
+		["Use I = V/R.","Use current equals voltage divided by resistance."],
+		["Use P = VI.","Use power equals voltage times current."],
+		["The angle is θ.","The angle is theta."],
+		["The current is 0.150 A.","The current is zero point one five zero amperes."],
 		["The RMS value.","The R.M.S. value."],
 		["The value is 2.5e-3.","The value is two point five times ten to the power of negative three."],
 		["The result is 3².","The result is three squared."],
@@ -44,6 +49,10 @@ func _initialize() -> void:
 		["x * (y + z).","x * y + z."],
 		["The interval is [1, 2].","The interval is (1, 2)."],
 		["The answer is 2 + 3.","The answer is two times three."],
+		["Use V = IR.","Use voltage equals current divided by resistance."],
+		["Use I = V/R.","Use current equals voltage divided by power."],
+		["Use P = VI.","Use power equals voltage times current plus two."],
+		["The angle is θ.","The angle is phi."],
 		["My record is 315 pounds.","My record is three hundred fifty pounds."],
 		["The value is 12.05.","The value is twelve point five."],
 		["Say one two.","Say three."],
@@ -56,6 +65,9 @@ func _initialize() -> void:
 		["A line.",""]
 	]:
 		if Transcript.matches(pair[0],pair[1]):failures.append("Mismatch accepted: "+str(pair))
+	for original in ["Use V = IR.","Apply I = V/R.","The value is 5 kΩ.","The angle is θ."]:
+		var spoken:=Transcript.spoken_form(original)
+		if spoken==original or not Transcript.matches(original,spoken):failures.append("Unsafe or missing spoken-form conversion: "+original)
 	for failure: String in failures:push_error(failure)
 	print("SPEECH_TRANSCRIPT ","PASS" if failures.is_empty() else "FAIL")
 	quit(0 if failures.is_empty() else 1)

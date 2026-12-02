@@ -3,7 +3,7 @@ extends RefCounted
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const Layout=preload("res://scripts/campus/academics/board_layout.gd")
 const LIMIT:=24
-const SCHEMA:="Board action: {op:'board',command:{op:'draw',id:'unique_id',paths:[[[x,y],[x,y],...],...],color:'#192b39',width:3}}. Paths form arbitrary diagrams, graphs or arrows. Coordinates x=20..1580,y=20..680; at most 32 paths and 384 points. For text or equations use {op:'draw',id:'unique_id',text:'I = V/R',position:[800,500]}; for circuit components use symbol instead of text. Edit an existing ID with op:'move' and position, op:'highlight' and enabled, op:'point' for a referenced object, op:'erase', or op:'replace' with new paths/text/symbol. op:'erase_region' with rect:[x1,y1,x2,y2] erases intersecting objects; op:'clear' deliberately erases everything. For contextual questions, commands:[command,...] may replace command with up to four sequential edits. Optional label describes a diagram. For shape use shape:'line'/'arrow'/'rectangle'/'ellipse'/'table' with rect:[x1,y1,x2,y2], or shape:'polygon'/'plot' with points:[[x,y],...]; table takes rows and columns (1..8). Use shape:'connect',from_id,to_id for a line linking existing objects. Use op:'group',group:'name',ids:[...] to group, op:'select',ids:[...] to select or deselect all with empty ids, op:'move_group',group,delta:[dx,dy], op:'highlight_group',group,enabled, op:'erase_group',group. Draw may specify group. Unrelated content may not overlap. Text/symbol without position is placed automatically. Use the same explicit group for intentionally connected diagram parts. Use only when relevant. Edits wait for any interrupted stroke to finish."
+const SCHEMA:="Board action: {op:'board',command:{op:'draw',id:'unique_id',paths:[[[x,y],[x,y],...],...],color:'#192b39',width:3}}. Paths form arbitrary diagrams, graphs or arrows. Coordinates x=20..1580,y=20..680; at most 32 paths and 384 points. For text or equations use {op:'draw',id:'unique_id',text:'I = V/R',position:[800,500]}; for circuit components use symbol instead of text. Edit an existing ID with op:'move' and position, op:'highlight' and enabled, op:'point' for a referenced object, op:'erase', or op:'replace' with new paths/text/symbol. op:'erase_region' with rect:[x1,y1,x2,y2] erases intersecting objects; op:'clear' deliberately erases everything. For contextual questions, commands:[command,...] may replace command with up to four sequential edits. Optional label describes a diagram. For shape use shape:'line'/'arrow'/'rectangle'/'ellipse'/'table' with rect:[x1,y1,x2,y2], or shape:'polygon'/'plot' with points:[[x,y],...]; table takes rows and columns (1..8). Use shape:'connect',from_id,to_id for a line linking existing objects. Use op:'group',group:'name',ids:[...] to group, op:'select',ids:[...] to select or deselect all with empty ids, op:'move_group',group,delta:[dx,dy], op:'highlight_group',group,enabled, op:'erase_group',group. Draw may specify group. Unrelated content may not overlap. Text/symbol without position is placed automatically. For a complete ready-to-draw teaching sketch use lesson_diagram:'charge_flow'/'ac_current'/'ac_voltage'/'series'/'parallel'/'ammeter'/'voltmeter'/'meter_resolution'/'ohmic_graph' instead of shape, paths or text. The engine packs these sketches into reachable free space. For standalone path drawings use layout:'auto' to allow uniform scaling and placement; do not use this for connectors or separately positioned parts of a group. Use the same explicit group for intentionally connected diagram parts. Use only when relevant. Edits wait for any interrupted stroke to finish."
 
 static func _number(value: Variant) -> bool:
 	return (value is float or value is int) and is_finite(float(value))
@@ -83,6 +83,9 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 	if not _number(width) or float(width)<1. or float(width)>10.:return {}
 	var paths: Array[PackedVector2Array]=[]
 	var shape:=str(command.get("shape",""))
+	var semantic_diagram: Variant=command.get("lesson_diagram","")
+	if not semantic_diagram is String:return {}
+	if not semantic_diagram.is_empty() and (not shape.is_empty() or command.has("paths") or command.has("text") or command.has("symbol") or command.has("position")):return {}
 	if not shape.is_empty():
 		var geometry:=_shape_paths(command,objects)
 		if geometry.is_empty():return {}
@@ -93,7 +96,10 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 	var semantic: Variant=command.get("label",existing.get("label",""))
 	if not semantic is String or semantic.length()>120:return {}
 	var kind:="drawing"
-	if command.has("paths"):
+	if not semantic_diagram.is_empty():
+		paths=Primitives.lesson_diagram_paths(semantic_diagram)
+		if paths.is_empty():return {}
+	elif command.has("paths"):
 		var raw: Variant=command.paths
 		if not raw is Array or raw.is_empty() or raw.size()>32:return {}
 		var count:=0
@@ -124,7 +130,7 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 			kind=content.kind
 			paths=content.paths
 		if paths.is_empty():return {}
-		if not command.has("position"):
+		if not command.has("position") and command.get("layout","")!="auto":
 			var local:=Layout.ink_bounds(paths)
 			pos=Layout.place(local.size,objects+blocked,area,[id])
 			if not pos.is_finite():return {}
@@ -132,6 +138,12 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 				var recentered:=PackedVector2Array()
 				for point in paths[path_index]:recentered.append(point-local.get_center())
 				paths[path_index]=recentered
+	var auto_layout: bool=not semantic_diagram.is_empty() or (command.get("layout","")=="auto" and shape!="connect" and str(command.get("group",existing.get("group",""))).is_empty())
+	if auto_layout:
+		var placed:=_pack(paths,objects+blocked,area,id)
+		if placed.is_empty():return {}
+		paths.assign(placed.paths)
+		pos=placed.position
 	var bounds:=_bounds(paths,pos)
 	if not _fits(bounds) or not area.encloses(bounds):return {}
 	var group_name:=str(command.get("group",existing.get("group","")))
@@ -145,6 +157,21 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 		for old: Dictionary in objects:order=maxi(order,int(old.get("creation_order",0))+1)
 	item={"id":id,"segment":segment,"slot":-1,"position":pos,"size":bounds.size+Vector2(6,6),"kind":kind,"shape":shape,"text":label,"label":semantic,"paths":paths,"color":color,"width":float(width),"highlighted":bool(existing.get("highlighted",false)),"selected":bool(existing.get("selected",false)),"group":group_name,"creation_order":order,"fact_id":str(existing.get("fact_id",""))}
 	return {"item":item}
+
+## Pack a complete sketch atomically: never move individual strokes apart.
+static func _pack(paths: Array[PackedVector2Array],objects: Array,area: Rect2,id: String) -> Dictionary:
+	if paths.is_empty() or not area.has_area():return {}
+	var center:=_bounds(paths,Vector2.ZERO).get_center()
+	for scale_value: float in [1.,.9,.8,.7,.65]:
+		var scaled: Array[PackedVector2Array]=[]
+		for path in paths:
+			var stroke:=PackedVector2Array()
+			for point in path:stroke.append((point-center)*scale_value)
+			scaled.append(stroke)
+		var local:=Layout.ink_bounds(scaled)
+		var pos:=Layout.place(local.size,objects,area,[id])
+		if pos.is_finite() and not _overlaps(_bounds(scaled,pos),objects,[id]):return {"paths":scaled,"position":pos}
+	return {}
 
 ## Structured helpers compile into the same bounded progressive ink paths as
 ## arbitrary freehand strokes. No generated expression or script is executed.

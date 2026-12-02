@@ -6,6 +6,22 @@ using Godot;
 /// <summary>Streaming resampler for the shared capture device. No file or network access.</summary>
 public partial class MicrophoneCaptureProcessor : RefCounted
 {
+    private readonly MicrophoneCaptureCore core = new();
+    public void Reset() => core.Reset();
+    public Godot.Collections.Dictionary Process(Vector2[] frames, double inputRate, float sensitivity, bool noiseGate) => core.Process(frames, inputRate, sensitivity, noiseGate);
+    public byte[] FlushPcm() => core.FlushPcm();
+    public Vector2[] ToFrames(byte[] pcm) => core.ToFrames(pcm);
+    public Godot.Collections.Dictionary InspectPcm16(byte[] pcm) => core.InspectPcm16(pcm);
+    public byte[] Resample16kTo24k(byte[] pcm) => core.Resample16kTo24k(pcm);
+    public void BeginResample16kTo24k(byte[] pcm) => core.BeginResample16kTo24k(pcm);
+    public bool IsResampleReady() => core.IsResampleReady();
+    public byte[] TakeResampledPcm() => core.TakeResampledPcm();
+}
+
+// Pure managed state. In particular, TeacherVoiceActivity must not own a
+// separately constructed native RefCounted that outlives Godot's shutdown.
+internal sealed class MicrophoneCaptureCore
+{
     private double position;
     private long receivedFrames;
     private double sourceRate;

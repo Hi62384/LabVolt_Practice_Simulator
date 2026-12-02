@@ -48,7 +48,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
-          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/components" --cases test_predefined_curriculum test_predefined_plan_content test_segment_minisegment_plan test_classroom_debug_allocation test_progressive_presentations test_voice_speech_scheduler test_equation_board_strokes test_lecture_interruptions test_chat_network
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/components" --cases test_predefined_curriculum test_predefined_plan_content test_segment_minisegment_plan test_classroom_debug_allocation test_progressive_presentations test_voice_speech_scheduler test_equation_board_strokes test_lecture_interruptions test_lecture_delivery test_assessment_curriculum test_classroom_performance_capture test_chat_network
           if ($LASTEXITCODE) { throw 'Focused classroom regression failed' }
       - uses: actions/upload-artifact@v4
         if: always()
