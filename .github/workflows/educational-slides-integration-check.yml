@@ -1,0 +1,61 @@
+name: ELM253 educational slide integration
+on:
+  push:
+    branches: [verify/educational-slides-elm253-4533525]
+permissions:
+  contents: read
+jobs:
+  full-lecture:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      GODOT_VERSION: 4.5.1
+      LABVOLT_GIT_COMMIT: 45335259e3d1524e92091dce91f00517bcc69cbb
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+          fetch-depth: 0
+      - name: Confirm exact production tree
+        shell: pwsh
+        run: |
+          git diff --exit-code 45335259e3d1524e92091dce91f00517bcc69cbb HEAD -- . ':(exclude).github/workflows/educational-slides-integration-check.yml'
+          if ($LASTEXITCODE) { throw 'Verification branch changes production or test code' }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Install and build
+        shell: pwsh
+        run: |
+          $engineDir = "$env:RUNNER_TEMP/godot"
+          New-Item -ItemType Directory -Force $engineDir | Out-Null
+          $engine = "Godot_v$env:GODOT_VERSION-stable_mono_win64"
+          $base = "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION-stable"
+          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "$base/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
+          "GODOT=$engineDir/$engine/$($engine)_console.exe" >> $env:GITHUB_ENV
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+      - name: Import project
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/elm253-logs" | Out-Null
+          & $env:GODOT --headless --path . --import --log-file "$env:RUNNER_TEMP/elm253-logs/import.log"
+          if ($LASTEXITCODE) { throw 'Godot import failed' }
+          if (Select-String -Path "$env:RUNNER_TEMP/elm253-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Import logged a script error' }
+      - name: Complete production ELM253 Week 1 lecture with ENet guest
+        shell: pwsh
+        run: |
+          $dotnetRoot = Split-Path (Get-Command dotnet).Source -Parent
+          python tests/campus/academics/run_dynamic_lecture_network.py --godot "$env:GODOT" --dotnet-root "$dotnetRoot" --output "$env:RUNNER_TEMP/elm253-logs" --route room --course ELM253 --teacher mr_bro --timeout 1200
+          if ($LASTEXITCODE) { throw 'Full lecture integration failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: elm253-full-lecture
+          path: ${{ runner.temp }}/elm253-logs/
+          if-no-files-found: warn
