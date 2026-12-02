@@ -166,6 +166,7 @@ func set_room_active(value: bool) -> void:
 		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		_set_projector(false)
 		projection_context.clear();projection_stage.clear();projection_kind="";animation_active=false;focus_active=false
+		if is_instance_valid(automatic_slide_view):_clear_projection()
 		signature = ""
 		note_key=""
 		note_signature=""
@@ -826,7 +827,7 @@ func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
 			measured_root.add_child(automatic_slide_view)
 			automatic_slide_view.configure(slide)
 			_set_projector(true);_layout_page()
-			projector_viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+			viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 		elif not projector_root.visible:_set_projector(true)
 		return
 	if projection_kind!="slide" or slide_key!=key:

@@ -126,7 +126,8 @@ static func build(stage: Dictionary,item: Dictionary,fallback_diagram: String=""
 		if legacy.get("op","") in ["draw","replace"]:command=legacy.duplicate(true)
 		elif legacy.get("op","") in ["point","highlight"]:command=previous_commands.get(str(legacy.get("id","")),{}).duplicate(true)
 		if not command.is_empty() and command.has("text"):command={}
-	var diagram:=str(item.get("diagram",fallback_diagram))
+	var diagram:=str(item.get("diagram",""))
+	if diagram.is_empty():diagram=fallback_diagram
 	if command.is_empty() and not diagram.is_empty():
 		if diagram in ["resistor","capacitor","inductor"]:command={"symbol":diagram}
 		else:command={"lesson_diagram":"charge_flow" if diagram=="conductor" else "ac_current" if diagram=="ac_wave" else diagram}
@@ -138,6 +139,8 @@ static func build(stage: Dictionary,item: Dictionary,fallback_diagram: String=""
 	if not note.is_empty() and note not in full_text:elements.append({"id":"note","kind":"equation" if "=" in note else "text","text":note})
 	elements.append({"id":"material","kind":"text","text":full_text})
 	var fallback:=repair({"title":title,"layout":"auto","elements":elements},segment)
+	if not fallback.get("elements",[]).any(func(block):return block.id=="material") and elements.size()>2:
+		fallback=compile({"title":title,"layout":"diagram_focus","elements":[elements[0],elements.back()]},segment)
 	# Preserve the complete source rather than clipping a dense paragraph.
 	if not fallback.get("ok",false) or not fallback.get("elements",[]).any(func(block):return block.id=="material"):
 		fallback=compile({"title":title,"layout":"stacked","elements":[{"id":"material","kind":"text","text":full_text}]},segment)

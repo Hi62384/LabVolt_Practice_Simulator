@@ -1,6 +1,8 @@
 extends SceneTree
 const Slides=preload("res://scripts/campus/academics/educational_slide.gd")
 const Renderer=preload("res://scripts/campus/academics/educational_slide_renderer.gd")
+const Board=preload("res://scripts/campus/academics/teaching_board.gd")
+const State=preload("res://scripts/campus/academics/lesson_board_state.gd")
 var errors: Array[String]=[]
 
 func check(condition: bool,message: String) -> void:
@@ -26,6 +28,18 @@ func _run() -> void:
 		await process_frame
 		check(view.document.elements.size()==3,"Renderer lost slide content")
 		view.queue_free()
+		var physical:=Board.new();root.add_child(physical);physical.set_room_active(true)
+		slide.id="test-slide";slide.duration=0.;slide.finish_at=100.
+		var snapshot:=State.receive_slide(State.project_slide(slide,100.),200.)
+		physical.show_presentation_slide(snapshot)
+		await process_frame
+		check(physical.automatic_slide_ready("test-slide"),"Snapshot slide was not visible on physical board")
+		var original=physical.automatic_slide_view
+		physical.show_presentation_slide(snapshot)
+		check(is_same(original,physical.automatic_slide_view),"Unchanged slide rebuilt on refresh")
+		physical.show_presentation_slide({})
+		check(not physical.automatic_slide_ready("test-slide"),"Removed slide remained visible")
+		physical.queue_free()
 	var damaged:=spec.duplicate(true)
 	damaged.elements[0].command={"lesson_diagram":"not-a-real-diagram"}
 	var repaired:=Slides.repair(damaged,0)

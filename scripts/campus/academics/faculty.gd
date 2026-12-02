@@ -1350,6 +1350,12 @@ func retry_lecture_preparation(room: String,expected_class: String) -> bool:
 
 # Speculate on only one reviewed, straightforward explanation. The exact
 # performance key and unchanged plan are required before its audio is used.
+# Keep the voice and emotion; only adjust the delivery of course content.
+func _educational_voice_delivery(delivery: Dictionary) -> void:
+ delivery.projection="lecture"
+ delivery.instructions=str(delivery.get("instructions",""))+" Teach at a clear, unhurried pace of approximately 120 words per minute. Pause naturally between ideas. Speak every word and mathematical quantity exactly; never invent, omit, or paraphrase the supplied narration."
+ delivery.speed=minf(float(delivery.get("speed",1.0)),.88)
+
 func _prefetch_prepared_speech(room: String,state: Dictionary,board: Dictionary,teacher: String) -> void:
  if not _uses_class_voice() or not is_instance_valid(speech_synth) or not is_instance_valid(speech_player) or lesson_question_active(room) or game.lecture_classes.lecture_paused(room):return
  var plan:=SegmentPlan.current(state,board)
@@ -1358,7 +1364,9 @@ func _prefetch_prepared_speech(room: String,state: Dictionary,board: Dictionary,
  var items: Array=plan.minisegments
  if index>=items.size():return
  var item: Dictionary=items[index]
- if str(item.get("executor","")) not in ["explain","analogy","comparison","misconception","personal_story"] or not str(item.get("board_text","")).is_empty() or not str(item.get("diagram","")).is_empty() or item.has("visual_action"):return
+ if item.get("prepared_slide",{}).get("ok",false):
+  if str(item.get("executor","")) in ["classroom_event","physical_demo","procedural_animation","directed_question"]:return
+ elif str(item.get("executor","")) not in ["explain","analogy","comparison","misconception","personal_story"] or not str(item.get("board_text","")).is_empty() or not str(item.get("diagram","")).is_empty() or item.has("visual_action"):return
  var line:=CharacterSpeech.complete(SpeechMath.display(str(item.narration)))
  if line.is_empty() or line.length()>CharacterSpeech.MAX_PART_TEXT:return
  var class_id:=str(_ai_activity(room).get("id",""))
@@ -1373,7 +1381,7 @@ func _prefetch_prepared_speech(room: String,state: Dictionary,board: Dictionary,
  var emotion:=character_mind.context(Characters.teacher(teacher),Time.get_ticks_msec())
  var delivery:=Characters.speech(Characters.teacher(teacher),str(game.host_openai.tts_model),2,str(emotion.emotion),emotion.emotions)
  if not delivery.get("ok",false):return
- delivery.projection="lecture"
+ _educational_voice_delivery(delivery)
  var key:=_provider_speech_key(teacher,line,delivery)
  if speech_player.stream_for(key)!=null:return
  var narration:=str(item.narration)
@@ -1954,7 +1962,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  if action.get("visual_required",false) and action.get("visual_started",false) and str(state.get("lecture_board_note",{}).get("id",""))==str(action.get("visual_note_id","")):
   writing_point=state.get("lecture_board_point",Vector3.INF)
  action.visual_started=false
- if visual_executor in ["write_board","draw_board","erase_board"] and state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
+ if visual_executor in ["write_board","draw_board","erase_board"] and not state.get("lecture_presentation_slide",{}).get("automatic",false) and state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
  if not writing_point.is_finite() and not lesson_question_active(room) and visual_executor in ["write_board","draw_board","erase_board"]:
   writing_point=await _write_lesson_note(room,id,key,state,int(board.get("index",0)),presentation_action,formal)
  var board_attempts:=1
@@ -2069,6 +2077,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
      continue
     remaining-=.1
    action.visual_required=true;action.visual_started=true;action.automatic_slide=true
+   action.visual_note_id=""
    LectureRuntime.metric(state,"slide_inspection_ms",2500.)
    _debug_event(room,"slide_ready",{"slide_id":slide.id,"preparation_ms":Time.get_ticks_msec()-started,"layout":slide.layout,"origin":slide.origin,"elements":slide.elements,"title":slide.title,"repair_errors":slide.get("repair_errors",[]),"authored_errors":slide.get("authored_errors",[])})
  elif not state.get("lecture_presentation_slide",{}).get("automatic",false) and state.erase("lecture_presentation_slide"):
@@ -3218,9 +3227,9 @@ func _transcribe_context(peer: int,wav: PackedByteArray,context: Dictionary,guar
  if not room.is_empty() and not class_id.is_empty():
   var activity:=_ai_activity(room)
   if str(activity.get("id",""))==class_id and activity.get("phase","")=="lesson":
-   var course:=str(activity.get("course",""))
+   var course:=str(activity.get("course",activity.get("course_id","")))
    var terms:=""
-   if course in ["ETY155","ELM253","DGS266"]:terms="voltage, current, resistance, ohms, amperes, RMS, impedance, reactance, capacitance, inductance, phasor, multimeter, oscilloscope, series, parallel, node, hertz"
+   if course in ["ETY155","ELM253","DGS266"]:terms="voltage, current, resistance, ohms, amperes, RMS, impedance, reactance, capacitance, inductance, conductance, siemens, phasor, multimeter, oscilloscope, series, parallel, node, hertz, coulomb, watt, peak, sinusoid"
    elif course.begins_with("MTH"):terms="equation, variable, coefficient, exponent, derivative, integral, logarithm, radians, sine, cosine, tangent, imaginary, determinant, polynomial, denominator"
    if not terms.is_empty():
     var lecture_state:=_lecture_host_state(room)
@@ -3231,6 +3240,8 @@ func _transcribe_context(peer: int,wav: PackedByteArray,context: Dictionary,guar
     if current_index>=0 and current_index<stages.size():
      var current_stage: Dictionary=stages[current_index]
      terms+="; "+str(current_stage.get("title","")).left(100)
+    var visible_slide: Dictionary=lecture_state.get("lecture_presentation_slide",{})
+    if visible_slide.get("automatic",false):terms=str(visible_slide.get("title","")).left(100)+"; "+terms
     metadata.transcription_prompt="Classroom conversation in "+course+". Possible terminology, only if actually spoken: "+terms.left(350)+". Transcribe the spoken words verbatim; do not add terminology."
  if not context.is_empty():
   metadata.request_id="npc_stt:"+str(peer)+":"+str(context.get("request_id",context.get("token","")))
@@ -4810,7 +4821,7 @@ func _show_reaction(room: String,id: String,text: String,point: Vector3,serial: 
   var use_openai: bool=multiplayer.is_server() and _uses_class_voice() and (local_room==room or not _voice_recipients(room).is_empty())
   var delivery:=Characters.speech(Characters.teacher(id),str(game.host_openai.tts_model),priority,mood,affect) if use_openai else {}
   if use_openai and not bool(delivery.get("ok",false)):use_openai=false
-  if priority==2 and _ai_activity(room).get("phase","")=="lesson" and bool(delivery.get("ok",false)):delivery.projection="lecture"
+  if priority==2 and _ai_activity(room).get("phase","")=="lesson" and bool(delivery.get("ok",false)):_educational_voice_delivery(delivery)
   var key:=_provider_speech_key(id,text,delivery) if use_openai else speech_cache_key(id,text)
   var stream: AudioStreamWAV=speech_player.stream_for(key) if use_openai or not provider else null
   if stream!=null:_character_audio_ready(room,serial)
