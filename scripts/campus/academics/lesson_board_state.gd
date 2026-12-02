@@ -61,6 +61,8 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 			return {"id":key,"segment":segment,"objects":compiled.items,"target_ids":[],"active_id":"","erasing":false,"duration":.01,"finish_at":now+.01,"focus":compiled.focus,"object_version":1,"metadata_only":true,"text":"","trace":PackedVector2Array(),"extra_traces":[]}
 		if compiled.has("item"):
 			var item: Dictionary=compiled.item
+			if compiled.has("retire_ids"):
+				return _retire_and_draw(objects,item,compiled.retire_ids,key,segment,now)
 			if not compiled.get("instant",false) and objects.any(func(old):return old.id==item.id):
 				var edited: Array[Dictionary]=[]
 				for old in objects:edited.append(item if old.id==item.id else old)
@@ -155,6 +157,28 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 			{"kind":"write","id":new_object.id,"seconds":_stroke_seconds(new_object)}])
 	if previous.has("paused_at"):note.paused_at=now
 	# Reset this after walking. Route time must not consume writing time.
+	note.finish_at=now+float(note.duration)
+	return note
+
+## The retired objects remain in the animated revision until their physical
+## erasure finishes; settled previews and later commands see only live ink.
+static func _retire_and_draw(objects: Array[Dictionary],item: Dictionary,retired: Array,key: String,segment: int,now: float) -> Dictionary:
+	var phases: Array[Dictionary]=[]
+	var previous: Dictionary={}
+	var first: Dictionary={}
+	for old: Dictionary in objects:
+		if old.id not in retired:continue
+		if first.is_empty():first=old
+		if not previous.is_empty():phases.append(_travel_phase(previous,old,1.,"erase_board"))
+		phases.append({"kind":"erase","id":old.id,"seconds":_stroke_seconds(old)})
+		previous=old
+	if first.is_empty():return {}
+	phases.append(_travel_phase(previous,item,0.,"write_board"))
+	phases.append({"kind":"write","id":item.id,"seconds":_stroke_seconds(item)})
+	var document:=objects.duplicate()
+	document.append(item)
+	var note:={"id":key,"segment":segment,"objects":document,"object_version":1,"target_ids":[],"active_id":item.id,"initial_target_id":first.id,"initial_erasing":true,"retired_ids":retired.duplicate(),"erasing":false,"focus":first.position,"text":item.get("text","")}
+	_set_phases(note,phases)
 	note.finish_at=now+float(note.duration)
 	return note
 

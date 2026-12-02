@@ -3,7 +3,7 @@ extends RefCounted
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const Layout=preload("res://scripts/campus/academics/board_layout.gd")
 const LIMIT:=24
-const SCHEMA:="Board action: {op:'board',command:{op:'draw',id:'unique_id',paths:[[[x,y],[x,y],...],...],color:'#192b39',width:3}}. Paths form arbitrary diagrams, graphs or arrows. Coordinates x=20..1580,y=20..680; at most 32 paths and 384 points. For text or equations use {op:'draw',id:'unique_id',text:'I = V/R',position:[800,500]}; for circuit components use symbol instead of text. Edit an existing ID with op:'move' and position, op:'highlight' and enabled, op:'point' for a referenced object, op:'erase', or op:'replace' with new paths/text/symbol. op:'erase_region' with rect:[x1,y1,x2,y2] erases intersecting objects; op:'clear' deliberately erases everything. For contextual questions, commands:[command,...] may replace command with up to four sequential edits. Optional label describes a diagram. For shape use shape:'line'/'arrow'/'rectangle'/'ellipse'/'table' with rect:[x1,y1,x2,y2], or shape:'polygon'/'plot' with points:[[x,y],...]; table takes rows and columns (1..8). Use shape:'connect',from_id,to_id for a line linking existing objects. Use op:'group',group:'name',ids:[...] to group, op:'select',ids:[...] to select or deselect all with empty ids, op:'move_group',group,delta:[dx,dy], op:'highlight_group',group,enabled, op:'erase_group',group. Draw may specify group. Unrelated content may not overlap. Text/symbol without position is placed automatically. For a complete ready-to-draw teaching sketch use lesson_diagram:'charge_flow'/'ac_current'/'ac_voltage'/'series'/'parallel'/'ammeter'/'voltmeter'/'meter_resolution'/'ohmic_graph' instead of shape, paths or text. The engine packs these sketches into reachable free space. For standalone path drawings use layout:'auto' to allow uniform scaling and placement; do not use this for connectors or separately positioned parts of a group. Use the same explicit group for intentionally connected diagram parts. Use only when relevant. Edits wait for any interrupted stroke to finish."
+const SCHEMA:="Board action: {op:'board',command:{op:'draw',id:'unique_id',paths:[[[x,y],[x,y],...],...],color:'#192b39',width:3}}. Paths form arbitrary diagrams, graphs or arrows. Coordinates x=20..1580,y=20..680; at most 32 paths and 384 points. For text or equations use {op:'draw',id:'unique_id',text:'I = V/R',position:[800,500]}; for circuit components use symbol instead of text. Edit an existing ID with op:'move' and position, op:'highlight' and enabled, op:'point' for a referenced object, op:'erase', or op:'replace' with new paths/text/symbol. op:'erase_region' with rect:[x1,y1,x2,y2] erases intersecting objects; op:'clear' deliberately erases everything. For contextual questions, commands:[command,...] may replace command with up to four sequential edits. Optional label describes a diagram. For shape use shape:'line'/'arrow'/'rectangle'/'ellipse'/'table' with rect:[x1,y1,x2,y2], or shape:'polygon'/'plot' with points:[[x,y],...]; table takes rows and columns (1..8). Use shape:'connect',from_id,to_id for a line linking existing objects. Use op:'group',group:'name',ids:[...] to group, op:'select',ids:[...] to select or deselect all with empty ids, op:'move_group',group,delta:[dx,dy], op:'highlight_group',group,enabled, op:'erase_group',group. Draw may specify group. Unrelated content may not overlap. Text/symbol without position is placed automatically. For a complete ready-to-draw teaching sketch use lesson_diagram:'charge_flow'/'ac_current'/'ac_voltage'/'series'/'parallel'/'ammeter'/'voltmeter'/'meter_resolution'/'ohmic_graph' instead of shape, paths or text. The engine packs these sketches into reachable free space. For standalone path drawings use layout:'auto' to allow uniform scaling and placement; do not use this for connectors or separately positioned parts of a group. Use the same explicit group for intentionally connected diagram parts. Use only when relevant. Draw may specify persistent:true for a reference that should survive cleanup, or retire_ids:[existing standalone IDs] for obsolete material to wipe before drawing. Prefer compact semantic diagrams or text without coordinates, preserve shared object IDs, and retire obsolete ink before space runs out. Edits wait for any interrupted stroke to finish."
 
 static func _number(value: Variant) -> bool:
 	return (value is float or value is int) and is_finite(float(value))
@@ -38,7 +38,7 @@ static func context(objects: Array) -> Array:
 	for item: Dictionary in objects:
 		var p: Vector2=item.position
 		var size: Vector2=item.size
-		output.append({"id":item.id,"kind":item.get("kind","drawing"),"text":str(item.get("text","")).left(100),"position":[roundi(p.x),roundi(p.y)],"size":[roundi(size.x),roundi(size.y)],"color":item.get("color","#192b39"),"highlighted":item.get("highlighted",false),"label":str(item.get("label","")).left(120),"group":item.get("group",""),"selected":item.get("selected",false),"creation_order":item.get("creation_order",0)})
+		output.append({"id":item.id,"kind":item.get("kind","drawing"),"text":str(item.get("text","")).left(100),"position":[roundi(p.x),roundi(p.y)],"size":[roundi(size.x),roundi(size.y)],"color":item.get("color","#192b39"),"highlighted":item.get("highlighted",false),"label":str(item.get("label","")).left(120),"group":item.get("group",""),"selected":item.get("selected",false),"creation_order":item.get("creation_order",0),"persistent":item.get("persistent",false)})
 	return output
 
 ## Compile atomically without mutating the existing board or running model code.
@@ -46,6 +46,29 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 	if not command is Dictionary or JSON.stringify(command).length()>18000:return {}
 	var op:=str(command.get("op",""))
 	var id:=str(command.get("id",""))
+	if command.has("retire_ids"):
+		# Retire only named, ungrouped, nonpersistent objects before a new
+		# drawing. Never discard external ink or modify the input document.
+		var requested: Variant=command.retire_ids
+		if op!="draw" or not requested is Array or requested.is_empty() or requested.size()>LIMIT:return {}
+		var retired: Array[String]=[]
+		for raw_id in requested:
+			if not raw_id is String or raw_id==id or raw_id in retired:return {}
+			var found:=false
+			for old: Dictionary in objects:
+				if old.id!=raw_id:continue
+				if old.get("persistent",false) or not str(old.get("group","")).is_empty() or not area.encloses(_bounds(old.get("paths",[]),old.position)):return {}
+				found=true;break
+			if not found:return {}
+			retired.append(raw_id)
+		var clean: Dictionary=command.duplicate(true)
+		clean.erase("retire_ids")
+		var remaining:=objects.filter(func(old):return old.id not in retired)
+		var built:=compile(remaining,clean,segment,area,blocked)
+		if built.is_empty():return {}
+		built.retire_ids=retired
+		return built
+	if command.has("persistent") and not command.persistent is bool:return {}
 	var existing: Dictionary={}
 	for item: Dictionary in objects:
 		if str(item.id)==id:existing=item;break
@@ -155,7 +178,7 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 	if order<0:
 		order=1
 		for old: Dictionary in objects:order=maxi(order,int(old.get("creation_order",0))+1)
-	item={"id":id,"segment":segment,"slot":-1,"position":pos,"size":bounds.size+Vector2(6,6),"kind":kind,"shape":shape,"text":label,"label":semantic,"paths":paths,"color":color,"width":float(width),"highlighted":bool(existing.get("highlighted",false)),"selected":bool(existing.get("selected",false)),"group":group_name,"creation_order":order,"fact_id":str(existing.get("fact_id",""))}
+	item={"id":id,"segment":segment,"slot":-1,"position":pos,"size":bounds.size+Vector2(6,6),"kind":kind,"shape":shape,"text":label,"label":semantic,"paths":paths,"color":color,"width":float(width),"highlighted":bool(existing.get("highlighted",false)),"selected":bool(existing.get("selected",false)),"group":group_name,"creation_order":order,"fact_id":str(existing.get("fact_id","")),"persistent":command.get("persistent",existing.get("persistent",false))}
 	return {"item":item}
 
 ## Pack a complete sketch atomically: never move individual strokes apart.

@@ -162,6 +162,23 @@ func test_automatic_teaching_diagrams() -> void:
 	check(not packed.is_empty(),"Automatic packing did not relocate valid standalone geometry")
 	outside.paths=[[[200,-40],[300,100]]]
 	check(commands.compile([],outside,0,area).is_empty(),"Automatic packing accepted invalid raw coordinates")
+	var board_state=preload("res://scripts/campus/academics/lesson_board_state.gd")
+	var narrow:=Rect2(40,250,500,155)
+	var first:=board_state.prepare_note({},"old",0,{"board_command":{"op":"draw","id":"old","lesson_diagram":"series"},"board_region":narrow},0.)
+	check(not first.is_empty(),"Initial diagram did not fit the restricted board")
+	if first.is_empty():return
+	var replacement:={"op":"draw","id":"new","lesson_diagram":"parallel","retire_ids":["old"]}
+	var next:=board_state.prepare_note(first,"new",0,{"board_command":replacement,"board_region":narrow},0.)
+	check(not next.is_empty() and next.get("retired_ids",[])==["old"] and next.get("phases",[]).size()==3,"Replacing obsolete ink must schedule physical erase, travel and writing")
+	if not next.is_empty():
+		var settled:=board_state.settled_objects(next)
+		check(settled.size()==1 and settled[0].id=="new","Retired objects survived the settled canvas")
+	check(board_state.settled_objects(first).size()==1 and board_state.settled_objects(first)[0].id=="old","Preview retirement mutated earlier board state")
+	var persistent:=first.duplicate(true)
+	persistent.objects[0].persistent=true
+	check(board_state.prepare_note(persistent,"blocked",0,{"board_command":replacement,"board_region":narrow},0.).is_empty(),"Protected reference ink was erased automatically")
+	replacement.retire_ids=["missing"]
+	check(board_state.prepare_note(first,"bad",0,{"board_command":replacement,"board_region":narrow},0.).is_empty(),"Unknown retirement reference was accepted")
 
 func test_authored_board(stage: Dictionary,teacher: Dictionary,plan: Dictionary) -> void:
 	var authored:=payload(stage,plan)
