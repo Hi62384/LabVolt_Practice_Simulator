@@ -183,7 +183,7 @@ static func validate(response: String,stage: Dictionary,state: Dictionary={},max
 		for field in ["board_text","material","task","diagram"]:
 			if entry.has(field) and (not entry[field] is String or str(entry[field]).length()>(6000 if field=="material" else 600)):error="Invalid "+field
 		if method in INDEPENDENT and (str(entry.get("material","")).length()<60 or str(entry.get("task","")).length()<12):error="Independent study needs actual material and a meaningful task."
-		if str(entry.get("diagram","")) not in ["","conductor","ac_wave","resistor","capacitor","inductor","series","parallel","ammeter","voltmeter","meter_resolution","ohmic_graph"]:error="Unsupported semantic diagram."
+		if str(entry.get("diagram","")) not in ["","conductor","ac_wave","resistor","capacitor","inductor","series","parallel","ammeter","voltmeter","meter_resolution","ohmic_graph","voltage_reference","quantity_units","rms_heating"]:error="Unsupported semantic diagram."
 		var visual: Variant=entry.get("visual_action",{})
 		var board_action: bool=visual is Dictionary and visual.get("op","")=="board"
 		if executor=="draw_board" and str(entry.get("diagram","")).is_empty() and not board_action:error="Drawing needs an executable diagram or board command."
@@ -355,7 +355,6 @@ static func fallback(stage: Dictionary,person: Dictionary,state: Dictionary={},r
 	var low_effort:=float(person.get("traits",{}).get("teaching_effort",.5))<.35
 	var detailed:=float(person.get("traits",{}).get("teaching_competence",.5))>.65 and not low_effort
 	var board: bool=stage.get("has_board",true)
-	var seen_diagrams: Dictionary={}
 	for fact: Dictionary in stage.get("trusted_facts",[]):
 		var previous:=[] if entries.is_empty() else [str(entries.back().id)]
 		var method:="consult_notes" if low_effort and entries.is_empty() else "brief_explanation" if low_effort else "detailed_explanation" if detailed else "explain"
@@ -366,7 +365,9 @@ static func fallback(stage: Dictionary,person: Dictionary,state: Dictionary={},r
 		elif id=="mr_stone" and kind=="formula" and board:method="write_formula"
 		var title:=str(fact.get("title",fact.get("focus",stage.get("title","this idea"))))
 		var entry:={"id":"m%d"%(entries.size()+1),"method":method,"purpose":"Explain "+title+" using the verified course material.","concept_ids":[str(fact.id)],"depends_on":previous,"narration":str(fact.text)}
-		entry.narration+=_worked_bridge(title)
+		if not low_effort:entry.narration+=_worked_bridge(title)
+		if title.to_lower()=="rms meaning":
+			entry.narration=str(fact.text)+" For example, current is plus two amps for half a cycle and minus two for the other half. The signed average is zero. Square both values: four and four. Their mean is four. Take the square root: two amps RMS."
 		if low_effort and entries.is_empty():entry.narration="Okay, here's the idea. "+entry.narration
 		elif not entries.is_empty():
 			if kind=="formula":entry.narration=("Here's the relationship. " if low_effort else "Now we can put those quantities into a relationship. ")+entry.narration
@@ -377,12 +378,9 @@ static func fallback(stage: Dictionary,person: Dictionary,state: Dictionary={},r
 			if BoardPrimitives.can_write_text(note):entry.board_text=note
 		if board:
 			var semantic:=_diagram_for(fact)
-			if not semantic.is_empty() and not seen_diagrams.has(semantic):
-				seen_diagrams[semantic]=true
+			if not semantic.is_empty():
 				if detailed:entry.method="draw_board"
 				entry.erase("board_text");entry.diagram=semantic
-			elif seen_diagrams.has(semantic):
-				entry.erase("board_text")
 		entries.append(entry)
 		if low_effort and kind=="example":
 			entries.append({"id":"m%d"%(entries.size()+1),"method":"independent_example","purpose":"Work independently through the supplied application.","concept_ids":[str(fact.id)],"depends_on":[str(entry.id)],"narration":"Review the worked solution in your notes. Explain why each calculation step is valid.","material":_independent_material(fact,stage),"task":"Work through the example, explaining each operation and checking the units before comparing with the supplied working."})
@@ -436,13 +434,18 @@ static func _independent_material(fact: Dictionary,stage: Dictionary) -> String:
 static func _short_note(fact: Dictionary) -> String:
 	var text:=str(fact.text)
 	for sentence in text.split(". ",false):
-		if "=" in sentence and sentence.length()<=220:return sentence
-	return str(fact.get("title",fact.get("focus",fact.get("topic","")))).left(140)
+		if "=" in sentence and BoardPrimitives.can_write_text(sentence):return sentence
+	for sentence in text.split(". ",false):
+		if BoardPrimitives.can_write_text(sentence):return sentence
+	return ""
 
 static func _diagram_for(fact: Dictionary) -> String:
 	var text:=str(fact.get("title",fact.get("focus",""))).to_lower()
+	if "voltage and energy" in text:return "voltage_reference"
+	if "measurement and units" in text:return "quantity_units"
+	if "rms meaning" in text:return "rms_heating"
 	if "alternating current" in text or "sinusoid" in text or "rms" in text:return "ac_wave"
-	if "ammeter" in text:return "ammeter"
+	if "ammeter" in text or "current measurement" in text:return "ammeter"
 	if "voltmeter" in text or "voltage measurement" in text:return "voltmeter"
 	if "resolution" in text:return "meter_resolution"
 	if "parallel" in text or "node potential" in text or "electrical node" in text:return "parallel"
@@ -590,9 +593,29 @@ static func next_action(stage: Dictionary,state: Dictionary,person: Dictionary) 
 	elif diagram=="ac_wave":
 		var strokes:=BoardPrimitives.lesson_diagram_paths("ac_current")
 		action.trace=strokes[0];action.extra_traces=strokes.slice(1)
-	elif diagram in ["series","parallel","ammeter","voltmeter","meter_resolution","ohmic_graph"]:
+	elif diagram in ["series","parallel","ammeter","voltmeter","meter_resolution","ohmic_graph","voltage_reference","quantity_units","rms_heating"]:
 		var strokes:=BoardPrimitives.lesson_diagram_paths(diagram)
 		if not strokes.is_empty():action.trace=strokes[0];action.extra_traces=strokes.slice(1)
+	if not item.has("visual_action") and stage.get("has_board",true) and item.method not in INDEPENDENT and str(item.get("origin",plan.get("origin","")))=="local_fallback":
+		var command: Dictionary={}
+		var settled:=BoardState.settled_objects(state.get("lecture_board_note",{}))
+		if not diagram.is_empty():
+			var visual_id:="local:%d:diagram:%s"%[int(stage.get("index",0)),diagram]
+			if settled.any(func(old):return old.id==visual_id):
+				command={"op":"point","id":visual_id}
+			elif diagram in ["resistor","capacitor","inductor"]:
+				command={"op":"draw","id":visual_id,"symbol":diagram,"layout":"auto"}
+			else:
+				command={"op":"draw","id":visual_id,"lesson_diagram":"charge_flow" if diagram=="conductor" else "ac_current" if diagram=="ac_wave" else diagram}
+		if not command.is_empty():
+			action.local_board_command=command
+			action.auto_retire_local=true
+			var preserve: Array[String]=[]
+			for j in range(int(plan.cursor)+1,plan.minisegments.size()):
+				var later: Dictionary=plan.minisegments[j]
+				if not str(later.get("diagram","")).is_empty():
+					preserve.append("local:%d:diagram:%s"%[int(stage.get("index",0)),str(later.diagram)])
+			action.preserve_object_ids=preserve
 	if item.has("visual_action"):
 		action.visual_action=item.visual_action.duplicate(true)
 		action.visual_required=item.visual_action.get("op","")=="board"

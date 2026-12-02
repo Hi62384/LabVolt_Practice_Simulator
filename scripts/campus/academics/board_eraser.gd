@@ -2,13 +2,13 @@ extends RefCounted
 ## Broad-contact whiteboard erasure. A bounded serpentine sweep is computed
 ## from occupied area, not handwriting length. Geometry is clipped only
 ## when an explicit region is committed; animation masks the cached ink.
+const Layout=preload("res://scripts/campus/academics/board_layout.gd")
 const FOOTPRINT:=Vector2(96.,80.)
 const WALK_PIXELS_PER_SECOND:=225.
 const VERTICAL_PIXELS_PER_SECOND:=420.
 
 static func bounds(item: Dictionary) -> Rect2:
-	var layout=preload("res://scripts/campus/academics/board_layout.gd")
-	var ink:=layout.ink_bounds(item.get("paths",[]),item.position,maxf(8.,float(item.get("width",2.4))*.5+5.))
+	var ink:=Layout.ink_bounds(item.get("paths",[]),item.position,maxf(8.,float(item.get("width",2.4))*.5+5.))
 	if not ink.has_area():ink=Rect2(item.position-item.size*.5,item.size)
 	return ink
 

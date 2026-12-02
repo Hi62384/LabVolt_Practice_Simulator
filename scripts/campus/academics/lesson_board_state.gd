@@ -55,6 +55,15 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 	for item: Dictionary in external:obstacles.append(item)
 	if action.has("board_command"):
 		var compiled:=Commands.compile(objects,action.board_command,segment,action.get("board_region",Layout.CANVAS),external)
+		if compiled.is_empty() and action.get("auto_retire_local",false) and action.board_command.get("op","")=="draw":
+			var retired: Array[String]=[]
+			for old: Dictionary in objects:
+				if not old.get("local_teaching",false) or old.get("persistent",false) or not str(old.get("group","")).is_empty() or old.id in action.get("preserve_object_ids",[]):continue
+				retired.append(str(old.id))
+				var retry: Dictionary=action.board_command.duplicate(true)
+				retry.retire_ids=retired.duplicate()
+				compiled=Commands.compile(objects,retry,segment,action.get("board_region",Layout.CANVAS),external)
+				if not compiled.is_empty():break
 		if compiled.is_empty():return {}
 		if compiled.has("items") and compiled.get("physical_move",false):
 			return _physical_edit(objects,compiled.items,key,segment,now)
@@ -62,6 +71,7 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 			return {"id":key,"segment":segment,"objects":compiled.items,"target_ids":[],"active_id":"","erasing":false,"duration":.01,"finish_at":now+.01,"focus":compiled.focus,"object_version":1,"metadata_only":true,"text":"","trace":PackedVector2Array(),"extra_traces":[]}
 		if compiled.has("item"):
 			var item: Dictionary=compiled.item
+			if action.get("auto_retire_local",false):item.local_teaching=true
 			if compiled.has("retire_ids"):
 				return _retire_and_draw(objects,item,compiled.retire_ids,key,segment,now)
 			if not compiled.get("instant",false) and objects.any(func(old):return old.id==item.id):
@@ -276,6 +286,9 @@ static func presentation_action(action: Dictionary,has_board: bool=true) -> Dict
 	result.type=str(action.get("executor",action.get("type","")))
 	if has_board and action.get("segment_plan",false):
 		var visual: Dictionary=action.get("visual_action",{})
+		if visual.is_empty() and action.get("local_board_command") is Dictionary:
+			result.type="draw_board";result.board_command=action.local_board_command
+			return result
 		if visual.get("op","")=="board" and visual.get("command") is Dictionary:
 			result.type="draw_board";result.board_command=visual.command
 			return result
