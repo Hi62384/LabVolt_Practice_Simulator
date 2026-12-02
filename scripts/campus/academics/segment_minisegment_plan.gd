@@ -458,7 +458,21 @@ static func _diagram_for(fact: Dictionary) -> String:
 	if "current and charge" in text or text=="charge" or "charge and complete" in text or "current and amperes" in text:return "conductor"
 	return ""
 
+static func prepared_origins(presentation: Dictionary,state: Dictionary) -> Dictionary:
+	var counts: Dictionary={"ai":0,"mixed_repair":0,"local_fallback":0}
+	for index in presentation.get("stages",[]).size():
+		var stage: Dictionary=presentation.stages[index]
+		var plan: Dictionary=state.get("lecture_segment_plans",{}).get(str(index),{})
+		if plan.get("segment_id","")!=stage.get("id","") or plan.get("source_version","")!=presentation.get("curriculum_source",{}).get("source_version",""):continue
+		if plan.get("validation",{}).get("semantic","") not in ["reviewed","authoritative_local_material"]:continue
+		var origin:=str(plan.get("origin",""))
+		if counts.has(origin):counts[origin]+=1
+	return counts
+
 static func install(state: Dictionary,stage: Dictionary,plan: Dictionary) -> void:
+	for item: Dictionary in plan.get("minisegments",[]):
+		if plan.get("origin","")=="ai":item.origin="ai_reviewed"
+		elif plan.get("origin","")=="local_fallback":item.origin="local_fallback"
 	var plans: Dictionary=state.get_or_add("lecture_segment_plans",{})
 	state.lecture_plan_instance=int(state.get("lecture_plan_instance",0))+1
 	plan.instance=int(state.lecture_plan_instance)
@@ -547,7 +561,13 @@ static func repair_reviewed(stage: Dictionary,person: Dictionary,state: Dictiona
 		var concepts: Array=candidate.get("completion_requirements",[])
 		# Only retain independently reviewed single-concept explanations here;
 		# compound, question and activity replacements require contextual review.
-		if concepts.size()!=1 or candidate.has("visual_action"):continue
+		if concepts.size()!=1:continue
+		if candidate.has("visual_action"):
+			var visual: Dictionary=candidate.visual_action
+			var command: Dictionary=visual.get("command",{})
+			# A standalone draw can be recompiled with the recovered plan. An edit
+			# or a connector may depend on omitted geometry, so cannot be transplanted.
+			if visual.get("op","")!="board" or command.get("op","")!="draw" or command.has("retire_ids") or command.has("group") or command.get("shape","")=="connect":continue
 		var target:=-1
 		for i in entries.size():
 			if entries[i].get("origin","")=="local_fallback" and entries[i].get("completion_requirements",[])==concepts:

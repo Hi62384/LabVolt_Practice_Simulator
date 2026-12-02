@@ -34,7 +34,8 @@ static func circuit(spec: Variant) -> Array[PackedVector2Array]:
 	var branches: Variant=spec.get("branches")
 	if not terminals is Array or terminals.size()!=2 or not branches is Array or branches.is_empty() or branches.size()>4:return paths
 	if not _label_valid(terminals[0]) or not _label_valid(terminals[1]) or terminals[0].is_empty() or terminals[1].is_empty() or terminals[0]==terminals[1]:return paths
-	var names: Dictionary={terminals[0]:true,terminals[1]:true}
+	var names: Dictionary={}
+	names[terminals[0]]=true;names[terminals[1]]=true
 	var max_parts:=1
 	for branch in branches:
 		if not branch is Dictionary:return []

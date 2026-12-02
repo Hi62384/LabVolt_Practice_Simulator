@@ -1097,10 +1097,12 @@ func _character_lecture_cue(activity: Dictionary,board: Dictionary,now: float,id
 func lecture_segment_idle(room: String,state: Dictionary) -> bool:
  if simulation_paused_at_ms>=0 or (is_inside_tree() and get_tree().paused):return false
  if lesson_question_active(room):
+  LectureRuntime.processing(state,Time.get_ticks_msec(),true)
   var answering:=int(state.get("lecture_answer_until",0))>0
   state.erase("lecture_answer_until")
   if answering:_publish_lecture_display(room,state)
   return false
+ if LectureRuntime.processing(state,Time.get_ticks_msec()):return false
  if state.get("ai_waiting",false) or state.get("npc_voice_question",false):return false
  if LessonBoardState.visual_pending(state,Time.get_unix_time_from_system()):return false
  if state.has("lecture_animation_pending"):
@@ -1136,6 +1138,8 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   var unseen: bool=not delivery.get("presented",false)
   pending.action.audio_presented=bool(delivery.get("audio",false))
   pending.action.caption_presented=bool(delivery.get("caption",false))
+  LectureRuntime.metric(state,"audio_playback_ms",float(delivery.get("audio_playback_ms",0)))
+  LectureRuntime.metric(state,"caption_visible_ms",float(delivery.get("caption_visible_ms",0)))
   if pending.get("action",{}).get("visual_required",false) or pending.get("action",{}).get("visual_started",false):
    pending.action.visual_completed=bool(pending.action.get("visual_started",false)) and not pending.action.has("delivery_fallback")
   var visual_missing: bool=pending.get("action",{}).get("visual_required",false) and not pending.action.get("visual_completed",false)
@@ -1181,9 +1185,11 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   else:state.erase("lecture_check_prompt")
   state.erase("lecture_retry_action")
   LectureRuntime.delivered(state,Time.get_ticks_msec())
+  LectureRuntime.begin_processing(state,pending.action,Time.get_ticks_msec())
   var selected: Dictionary=pending.get("action",{}).get("selected_student",{})
   if selected.get("npc",false):_answer_directed_lecture_question(room,state,selected,str(pending.get("line","")))
   _publish_lecture_display(room,state)
+ if LectureRuntime.processing(state,Time.get_ticks_msec()):return false
  if state.has("lecture_answer_until"):
   var now:=Time.get_ticks_msec()
   if int(state.lecture_answer_until)==0:
@@ -1518,6 +1524,7 @@ func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,for
   for request_key in segment_plan_requests.keys():
    if str(request_key).begins_with(prefix):segment_plan_requests.erase(request_key)
  var ready:=SegmentPlan.prepared_count(presentation,state)
+ progress.origins=SegmentPlan.prepared_origins(presentation,state)
  if ready==stages.size():
   state.lecture_preparation_ready=true
   progress.ready=ready;progress.pending=0;progress.finished_ms=now
@@ -1557,11 +1564,13 @@ func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,for
   _segment_plan_ready(room,state,board,formal,preview,true,expired)
   started+=1
  progress.ready=SegmentPlan.prepared_count(presentation,state)
+ progress.origins=SegmentPlan.prepared_origins(presentation,state)
  progress.pending=0
  for request_key in segment_plan_requests:
   if str(request_key).begins_with(prefix):progress.pending+=1
  if not state.get("preparation_failed",false):
   var status:="Preparing lecture: %d / %d segments (%d in progress)"%[int(progress.ready),int(progress.total),int(progress.pending)]
+  status+=" · %d AI, %d repaired, %d local"%[int(progress.origins.ai),int(progress.origins.mixed_repair),int(progress.origins.local_fallback)]
   if expired:status+=" · completing locally"
   if str(state.get("ai_status",""))!=status:
    state.ai_status=status

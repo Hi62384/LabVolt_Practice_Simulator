@@ -219,14 +219,17 @@ func was_cancelled(channel: String,serial: int) -> bool:return cancelled_serials
 func presentation_result(channel: String,serial: int) -> Dictionary:
 	return presentation_results.get(channel+"|"+str(serial),{}).duplicate(true)
 
-func _presentation_part(item: Dictionary,mode: String,delivered: bool) -> void:
+func _presentation_part(item: Dictionary,mode: String,delivered: bool,elapsed_ms: float=0.) -> void:
+	if delivered and mode in ["audio","caption"]:
+		var field: String="audio_playback_ms" if mode=="audio" else "caption_visible_ms"
+		item[field]=float(item.get(field,0.))+maxf(0.,elapsed_ms)
 	if not delivered:item.presentation_failed=true
 	var modes: Array=item.get_or_add("presentation_modes",[])
 	if delivered and mode not in modes:modes.append(mode)
 
 func _remember_presentation(channel: String,item: Dictionary,cancelled: bool=false) -> void:
 	var modes: Array=item.get("presentation_modes",[])
-	presentation_results[channel+"|"+str(item.serial)]={"presented":not cancelled and not item.get("presentation_failed",false) and not modes.is_empty(),"audio":modes==["audio"] and not item.get("presentation_failed",false),"caption":"caption" in modes,"virtual_audio":"virtual_audio" in modes,"cancelled":cancelled,"modes":modes.duplicate(),"audio_failed":bool(item.get("audio_failed",false))}
+	presentation_results[channel+"|"+str(item.serial)]={"presented":not cancelled and not item.get("presentation_failed",false) and not modes.is_empty(),"audio":modes==["audio"] and not item.get("presentation_failed",false),"caption":"caption" in modes,"virtual_audio":"virtual_audio" in modes,"cancelled":cancelled,"modes":modes.duplicate(),"audio_failed":bool(item.get("audio_failed",false)),"audio_playback_ms":float(item.get("audio_playback_ms",0.)),"caption_visible_ms":float(item.get("caption_visible_ms",0.))}
 	while presentation_results.size()>512:presentation_results.erase(presentation_results.keys()[0])
 	utterance_lifecycle.emit(channel,int(item.serial),"cancelled" if cancelled else "completed",presentation_results[channel+"|"+str(item.serial)])
 
@@ -662,7 +665,7 @@ func _process_playback(delta: float) -> void:
 		else:
 			var virtual: bool=presentation.get("virtual_audio",false)
 			var caption_complete: bool=not presentation.get("caption_interrupted",false) and float(presentation.get("caption_visible_ms",0.))>0.
-			_presentation_part(presentation.item,"virtual_audio" if virtual else "caption",virtual or caption_complete)
+			_presentation_part(presentation.item,"virtual_audio" if virtual else "caption",virtual or caption_complete,float(presentation.get("caption_visible_ms",0.)))
 			if _advance_segment(channel,presentation.item):continue
 			_erase_pending(channel,int(presentation.serial))
 			_remember_presentation(channel,presentation.item)
@@ -722,9 +725,10 @@ func _finished(channel: String,serial: int,delivered: bool=true) -> void:
 		recent_streaming_diagnostics.append(measurement)
 		while recent_streaming_diagnostics.size()>32:recent_streaming_diagnostics.pop_front()
 	live_buffers.erase(channel+"|"+str(serial))
+	var playback_ms: float=maxf(0.,float(_playback_clock_ms()-int(presentations.get(channel,{}).get("started",_playback_clock_ms()))))
 	_stop(channel);_clear_subtitle(channel)
 	if not delivered:item.segment_failure=true
-	_presentation_part(item,"audio",delivered)
+	_presentation_part(item,"audio",delivered,playback_ms)
 	if _advance_segment(channel,item):return
 	_erase_pending(channel,serial)
 	_remember_presentation(channel,item)

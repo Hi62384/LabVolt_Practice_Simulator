@@ -115,7 +115,7 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 		if command.has(field):semantic_fields.append(field)
 	if semantic_fields.size()>1:return {}
 	var semantic_kind:=semantic_fields[0] if not semantic_fields.is_empty() else ""
-	var is_semantic:=not semantic_diagram.is_empty() or not semantic_kind.is_empty()
+	var is_semantic: bool=not semantic_diagram.is_empty() or not semantic_kind.is_empty()
 	if is_semantic and (not shape.is_empty() or command.has("paths") or command.has("text") or command.has("symbol") or command.has("position")):return {}
 	if not semantic_kind.is_empty() and not semantic_diagram.is_empty():return {}
 	if not shape.is_empty():

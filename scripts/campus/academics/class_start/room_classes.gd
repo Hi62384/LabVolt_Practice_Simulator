@@ -1086,6 +1086,8 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	overview.player_count=game.session.roster.size()
 	overview.npc_student_count=classmates.size()
 	overview.pause_reason="unattended" if lecture_paused(room) else ("question" if faculty.lesson_question_active(room) else ("tree_paused" if get_tree().paused else "none"))
+	overview.preparation=state.get("lecture_preparation",{})
+	overview.processing=state.has("lecture_processing_until") or state.has("lecture_processing_remaining_ms")
 	var previous: Dictionary=session.snapshot.get("Overview",{})
 	# Keep transition history and live progress even with the inspector closed.
 	# Full reports are taken on lifecycle changes, explicit capture, or for the selected open session.
