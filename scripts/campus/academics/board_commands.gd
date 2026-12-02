@@ -2,6 +2,8 @@ extends RefCounted
 ## Validated whiteboard edits. Coordinates use the progressive ink canvas.
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const Layout=preload("res://scripts/campus/academics/board_layout.gd")
+const Semantic=preload("res://scripts/campus/academics/board_semantic_geometry.gd")
+const SEMANTIC_SCHEMA:="Prefer coordinate-free draw or replace with id plus one of circuit:{terminals:['A','B'],branches:[{parts:[{kind:'battery',label:'12 V'},{kind:'resistor',label:'R1'}],nodes:['C'],current:'I1',reverse:false}]} (1–4 branches of 1–4 series parts; shared named terminals; kinds battery/source/resistor/capacitor/inductor/switch/diode/ammeter/voltmeter/wire), graph:{x_range:[0,1],y_range:[-2,2],x_label:'t (s)',y_label:'I (A)',series:[{label:'I',points:[[0,0],[0.5,2],[1,0]]}]} (actual numerical data, not pixels), or comparison:[['Quantity','Unit'],['Current','A']] (up to 4 rows and columns). The runtime sizes and places the complete diagram. Use point/highlight on its ID for later references; replace with an updated topology when adding branches."
 const LIMIT:=24
 const SCHEMA:="Board action: {op:'board',command:{op:'draw',id:'unique_id',paths:[[[x,y],[x,y],...],...],color:'#192b39',width:3}}. Paths form arbitrary diagrams, graphs or arrows. Coordinates x=20..1580,y=20..680; at most 32 paths and 384 points. For text or equations use {op:'draw',id:'unique_id',text:'I = V/R',position:[800,500]}; for circuit components use symbol instead of text. Edit an existing ID with op:'move' and position, op:'highlight' and enabled, op:'point' for a referenced object, op:'erase', or op:'replace' with new paths/text/symbol. op:'erase_region' with rect:[x1,y1,x2,y2] erases intersecting objects; op:'clear' deliberately erases everything. For contextual questions, commands:[command,...] may replace command with up to four sequential edits. Optional label describes a diagram. For shape use shape:'line'/'arrow'/'rectangle'/'ellipse'/'table' with rect:[x1,y1,x2,y2], or shape:'polygon'/'plot' with points:[[x,y],...]; table takes rows and columns (1..8). Use shape:'connect',from_id,to_id for a line linking existing objects. Use op:'group',group:'name',ids:[...] to group, op:'select',ids:[...] to select or deselect all with empty ids, op:'move_group',group,delta:[dx,dy], op:'highlight_group',group,enabled, op:'erase_group',group. Draw may specify group. Unrelated content may not overlap. Text/symbol without position is placed automatically. For a complete ready-to-draw teaching sketch use lesson_diagram:'charge_flow'/'ac_current'/'ac_voltage'/'series'/'parallel'/'ammeter'/'voltmeter'/'meter_resolution'/'ohmic_graph'/'voltage_reference'/'quantity_units'/'rms_heating' instead of shape, paths or text. The engine packs these sketches into reachable free space. For standalone path drawings use layout:'auto' to allow uniform scaling and placement; do not use this for connectors or separately positioned parts of a group. Use the same explicit group for intentionally connected diagram parts. Use only when relevant. Draw may specify persistent:true for a reference that should survive cleanup, or retire_ids:[existing standalone IDs] for obsolete material to wipe before drawing. Prefer compact semantic diagrams or text without coordinates, preserve shared object IDs, and retire obsolete ink before space runs out. Edits wait for any interrupted stroke to finish."
 
@@ -38,7 +40,7 @@ static func context(objects: Array) -> Array:
 	for item: Dictionary in objects:
 		var p: Vector2=item.position
 		var size: Vector2=item.size
-		output.append({"id":item.id,"kind":item.get("kind","drawing"),"text":str(item.get("text","")).left(100),"position":[roundi(p.x),roundi(p.y)],"size":[roundi(size.x),roundi(size.y)],"color":item.get("color","#192b39"),"highlighted":item.get("highlighted",false),"label":str(item.get("label","")).left(120),"group":item.get("group",""),"selected":item.get("selected",false),"creation_order":item.get("creation_order",0),"persistent":item.get("persistent",false)})
+		output.append({"id":item.id,"kind":item.get("kind","drawing"),"text":str(item.get("text","")).left(100),"position":[roundi(p.x),roundi(p.y)],"size":[roundi(size.x),roundi(size.y)],"color":item.get("color","#192b39"),"highlighted":item.get("highlighted",false),"label":str(item.get("label","")).left(120),"group":item.get("group",""),"selected":item.get("selected",false),"creation_order":item.get("creation_order",0),"persistent":item.get("persistent",false),"semantic_spec":item.get("semantic_spec",{})})
 	return output
 
 ## Compile atomically without mutating the existing board or running model code.
@@ -108,7 +110,14 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 	var shape:=str(command.get("shape",""))
 	var semantic_diagram: Variant=command.get("lesson_diagram","")
 	if not semantic_diagram is String:return {}
-	if not semantic_diagram.is_empty() and (not shape.is_empty() or command.has("paths") or command.has("text") or command.has("symbol") or command.has("position")):return {}
+	var semantic_fields: Array[String]=[]
+	for field in ["circuit","graph","comparison"]:
+		if command.has(field):semantic_fields.append(field)
+	if semantic_fields.size()>1:return {}
+	var semantic_kind:=semantic_fields[0] if not semantic_fields.is_empty() else ""
+	var is_semantic:=not semantic_diagram.is_empty() or not semantic_kind.is_empty()
+	if is_semantic and (not shape.is_empty() or command.has("paths") or command.has("text") or command.has("symbol") or command.has("position")):return {}
+	if not semantic_kind.is_empty() and not semantic_diagram.is_empty():return {}
 	if not shape.is_empty():
 		var geometry:=_shape_paths(command,objects)
 		if geometry.is_empty():return {}
@@ -119,7 +128,13 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 	var semantic: Variant=command.get("label",existing.get("label",""))
 	if not semantic is String or semantic.length()>120:return {}
 	var kind:="drawing"
-	if not semantic_diagram.is_empty():
+	if not semantic_kind.is_empty():
+		match semantic_kind:
+			"circuit":paths=Semantic.circuit(command.circuit)
+			"graph":paths=Semantic.graph(command.graph)
+			"comparison":paths=Semantic.comparison(command.comparison)
+		if paths.is_empty():return {}
+	elif not semantic_diagram.is_empty():
 		paths=Primitives.lesson_diagram_paths(semantic_diagram)
 		if paths.is_empty():return {}
 	elif command.has("paths"):
@@ -161,7 +176,7 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 				var recentered:=PackedVector2Array()
 				for point in paths[path_index]:recentered.append(point-local.get_center())
 				paths[path_index]=recentered
-	var auto_layout: bool=not semantic_diagram.is_empty() or (command.get("layout","")=="auto" and shape!="connect" and str(command.get("group",existing.get("group",""))).is_empty())
+	var auto_layout: bool=is_semantic or (command.get("layout","")=="auto" and shape!="connect" and str(command.get("group",existing.get("group",""))).is_empty())
 	if auto_layout:
 		var placed:=_pack(paths,objects+blocked,area,id)
 		if placed.is_empty():return {}
@@ -179,6 +194,8 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 		order=1
 		for old: Dictionary in objects:order=maxi(order,int(old.get("creation_order",0))+1)
 	item={"id":id,"segment":segment,"slot":-1,"position":pos,"size":bounds.size+Vector2(6,6),"kind":kind,"shape":shape,"text":label,"label":semantic,"paths":paths,"color":color,"width":float(width),"highlighted":bool(existing.get("highlighted",false)),"selected":bool(existing.get("selected",false)),"group":group_name,"creation_order":order,"fact_id":str(existing.get("fact_id","")),"persistent":command.get("persistent",existing.get("persistent",false))}
+	if not semantic_kind.is_empty():item.semantic_spec={semantic_kind:command[semantic_kind].duplicate(true)}
+	elif not semantic_diagram.is_empty():item.semantic_spec={"lesson_diagram":semantic_diagram}
 	return {"item":item}
 
 ## Pack a complete sketch atomically: never move individual strokes apart.

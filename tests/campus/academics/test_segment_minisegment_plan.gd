@@ -157,6 +157,16 @@ func test_automatic_teaching_diagrams() -> void:
 		check(built.item.paths.size()>5,"Incomplete teaching diagram: "+kind)
 		var highlight: Dictionary=commands.compile([built.item],{"op":"highlight","id":"diagram"},0,area)
 		check(not highlight.is_empty() and highlight.item.highlighted,"Existing sketch could not be reused")
+	var circuit:={"terminals":["A","B"],"branches":[{"parts":[{"kind":"battery","label":"12 V"}]},{"parts":[{"kind":"resistor","label":"R1"},{"kind":"ammeter","label":"A"}],"nodes":["C"],"current":"I"}]}
+	var built_circuit: Dictionary=commands.compile([],{"op":"draw","id":"circuit","circuit":circuit},0,area)
+	check(not built_circuit.is_empty() and built_circuit.item.get("semantic_spec",{}).get("circuit",{})==circuit,"Coordinate-free topology could not be packed or retained")
+	var graph:={"x_range":[0,4],"y_range":[-2,2],"x_label":"t","y_label":"I","series":[{"label":"I","points":[[0,0],[1,2],[2,0],[3,-2],[4,0]]}]}
+	check(not commands.compile([],{"op":"draw","id":"wave","graph":graph},0,area).is_empty(),"Numerical graph could not be packed")
+	graph.series[0].points[2]=[20,0]
+	check(commands.compile([],{"op":"draw","id":"wave","graph":graph},0,area).is_empty(),"Graph accepted data outside the declared axis range")
+	check(not commands.compile([],{"op":"draw","id":"units","comparison":[["Quantity","Unit"],["Current","A"],["Voltage","V"]]},0,area).is_empty(),"Comparison table could not be packed")
+	circuit.branches[1].nodes=["A"]
+	check(commands.compile([],{"op":"draw","id":"invalid","circuit":circuit},0,area).is_empty(),"Circuit accepted an ambiguous duplicate node")
 	var outside:={"op":"draw","id":"sketch","layout":"auto","paths":[[[200,40],[300,100],[400,40]]]}
 	var packed: Dictionary=commands.compile([],outside,0,area)
 	check(not packed.is_empty(),"Automatic packing did not relocate valid standalone geometry")
