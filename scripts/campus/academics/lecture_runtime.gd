@@ -58,6 +58,33 @@ static func delivered(state: Dictionary,now_ms: int) -> void:
 	state.lecture_last_delivery_ms=now_ms
 	metric(state,"delivered_actions")
 
+## A short review interval follows completed instructional beats; it is
+## deliberately separate from stalls and provider latency.
+static func begin_processing(state: Dictionary,action: Dictionary,now_ms: int) -> void:
+	if not action.get("segment_plan",false) or not action.get("curriculum_fact",false):return
+	if action.get("delivery_mode","")=="independent_material":return
+	var duration:=1400 if action.get("visual_completed",false) else 700
+	state.lecture_processing_until=now_ms+duration
+	metric(state,"planned_processing_ms",duration)
+
+static func processing(state: Dictionary,now_ms: int,question: bool=false) -> bool:
+	var until:=int(state.get("lecture_processing_until",0))
+	if question:
+		if until>now_ms:
+			state.lecture_processing_remaining_ms=until-now_ms
+			state.erase("lecture_processing_until")
+		return true
+	if state.has("lecture_processing_remaining_ms"):
+		until=now_ms+int(state.lecture_processing_remaining_ms)
+		state.lecture_processing_until=until
+		state.erase("lecture_processing_remaining_ms")
+	if until>now_ms:return true
+	if until>0:
+		state.erase("lecture_processing_until")
+		# Do not attribute planned reflection time to a generation stall.
+		state.lecture_last_delivery_ms=now_ms
+	return false
+
 static func speaking(state: Dictionary,now_ms: int) -> void:
 	var previous:=int(state.get("lecture_last_delivery_ms",0))
 	if previous>0:
@@ -74,7 +101,7 @@ static func shift_class_timers(state: Dictionary,seconds: float,pause_started: f
 	for key in ["deadline","teaching_started_at","lesson_tick","next_hand","social_next","last_social_at","player_greeting_next","enrollment_retry_at","unattended_at"]:
 		if state.has(key) and float(state[key])>0.:state[key]=float(state[key])+seconds
 	var ms:=roundi(seconds*1000.)
-	for key in ["lecture_answer_until","lecture_delivery_retry_at","question_pause_sample","lecture_last_delivery_ms"]:
+	for key in ["lecture_answer_until","lecture_processing_until","lecture_delivery_retry_at","question_pause_sample","lecture_last_delivery_ms"]:
 		if int(state.get(key,0))>0:state[key]=int(state[key])+ms
 	for member: Dictionary in state.get("classmates",{}).values():
 		for key in ["next","arrival","gesture_until","next_social","last_action_at","next_decision","next_at"]:

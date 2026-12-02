@@ -1097,10 +1097,12 @@ func _character_lecture_cue(activity: Dictionary,board: Dictionary,now: float,id
 func lecture_segment_idle(room: String,state: Dictionary) -> bool:
  if simulation_paused_at_ms>=0 or (is_inside_tree() and get_tree().paused):return false
  if lesson_question_active(room):
+  LectureRuntime.processing(state,Time.get_ticks_msec(),true)
   var answering:=int(state.get("lecture_answer_until",0))>0
   state.erase("lecture_answer_until")
   if answering:_publish_lecture_display(room,state)
   return false
+ if LectureRuntime.processing(state,Time.get_ticks_msec()):return false
  if state.get("ai_waiting",false) or state.get("npc_voice_question",false):return false
  if LessonBoardState.visual_pending(state,Time.get_unix_time_from_system()):return false
  if state.has("lecture_animation_pending"):
@@ -1136,6 +1138,8 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   var unseen: bool=not delivery.get("presented",false)
   pending.action.audio_presented=bool(delivery.get("audio",false))
   pending.action.caption_presented=bool(delivery.get("caption",false))
+  LectureRuntime.metric(state,"audio_playback_ms",float(delivery.get("audio_playback_ms",0)))
+  LectureRuntime.metric(state,"caption_visible_ms",float(delivery.get("caption_visible_ms",0)))
   if pending.get("action",{}).get("visual_required",false) or pending.get("action",{}).get("visual_started",false):
    pending.action.visual_completed=bool(pending.action.get("visual_started",false)) and not pending.action.has("delivery_fallback")
   var visual_missing: bool=pending.get("action",{}).get("visual_required",false) and not pending.action.get("visual_completed",false)
@@ -1181,9 +1185,11 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   else:state.erase("lecture_check_prompt")
   state.erase("lecture_retry_action")
   LectureRuntime.delivered(state,Time.get_ticks_msec())
+  LectureRuntime.begin_processing(state,pending.action,Time.get_ticks_msec())
   var selected: Dictionary=pending.get("action",{}).get("selected_student",{})
   if selected.get("npc",false):_answer_directed_lecture_question(room,state,selected,str(pending.get("line","")))
   _publish_lecture_display(room,state)
+ if LectureRuntime.processing(state,Time.get_ticks_msec()):return false
  if state.has("lecture_answer_until"):
   var now:=Time.get_ticks_msec()
   if int(state.lecture_answer_until)==0:
@@ -1377,7 +1383,9 @@ func _prefetch_prepared_speech(room: String,state: Dictionary,board: Dictionary,
   var live_items: Array=live.get("minisegments",[])
   return int(live.get("instance",-1))==instance and int(live.get("revision",-1))==revision and int(live.get("cursor",-1)) in [index-1,index] and index<live_items.size() and str(live_items[index].get("narration",""))==narration
  state.lecture_audio_prefetch={"owner":owner,"key":key,"index":index,"instance":instance,"segment":segment}
- speech_synth.prefetch_sentence(owner,0,line,delivery,guard)
+ var parts:=CharacterSpeech.sentence_parts(line,true)
+ if parts.is_empty():return
+ speech_synth.prefetch_sentence(owner,0,parts[0],delivery,guard)
  LectureRuntime.metric(state,"audio_prefetch_requests")
 
 func _prefetch_lesson_content(room: String,state: Dictionary,board: Dictionary,action: Dictionary,teacher: String) -> void:
@@ -1516,6 +1524,7 @@ func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,for
   for request_key in segment_plan_requests.keys():
    if str(request_key).begins_with(prefix):segment_plan_requests.erase(request_key)
  var ready:=SegmentPlan.prepared_count(presentation,state)
+ progress.origins=SegmentPlan.prepared_origins(presentation,state)
  if ready==stages.size():
   state.lecture_preparation_ready=true
   progress.ready=ready;progress.pending=0;progress.finished_ms=now
@@ -1555,11 +1564,13 @@ func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,for
   _segment_plan_ready(room,state,board,formal,preview,true,expired)
   started+=1
  progress.ready=SegmentPlan.prepared_count(presentation,state)
+ progress.origins=SegmentPlan.prepared_origins(presentation,state)
  progress.pending=0
  for request_key in segment_plan_requests:
   if str(request_key).begins_with(prefix):progress.pending+=1
  if not state.get("preparation_failed",false):
   var status:="Preparing lecture: %d / %d segments (%d in progress)"%[int(progress.ready),int(progress.total),int(progress.pending)]
+  status+=" · %d AI, %d repaired, %d local"%[int(progress.origins.ai),int(progress.origins.mixed_repair),int(progress.origins.local_fallback)]
   if expired:status+=" · completing locally"
   if str(state.get("ai_status",""))!=status:
    state.ai_status=status
@@ -1626,10 +1637,10 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
      reason=str(result.get("error",reason))
     break
    LectureRuntime.metric(state,"segment_plan_requests")
-   _debug_event(room,"segment_plan_request",{"request_id":request_key,"segment_id":board.get("id",""),"attempt":attempt+1,"input_chars":prepared.chars,"removed_categories":prepared.removed_categories})
+   _debug_event(room,"segment_plan_request",{"segment":int(request.segment),"request_id":request_key,"segment_id":board.get("id",""),"attempt":attempt+1,"input_chars":prepared.chars,"removed_categories":prepared.removed_categories})
    var response: Dictionary=await client.respond_lecture_content(prepared.text,45.,10000,"segment_plan",guard)
    if not guard.call():break
-   _debug_event(room,"segment_plan_response",{"request_id":request_key,"provider_request_id":response.get("request_id",""),"attempt":attempt+1,"accepted_by_transport":response.get("ok",false),"error":response.get("error",""),"error_code":response.get("code",""),"request_chars":response.get("request_chars",0),"request_budget_chars":response.get("request_budget_chars",0),"timing":response.get("timing",{})})
+   _debug_event(room,"segment_plan_response",{"segment":int(request.segment),"request_id":request_key,"provider_request_id":response.get("request_id",""),"attempt":attempt+1,"accepted_by_transport":response.get("ok",false),"error":response.get("error",""),"error_code":response.get("code",""),"request_chars":response.get("request_chars",0),"request_budget_chars":response.get("request_budget_chars",0),"timing":response.get("timing",{})})
    if not response.get("ok",false):
     reason=str(response.get("error","Provider unavailable"))
     if response.get("code","") in ["response_size","response_text_size","output_token_limit"] or int(response.get("request_chars",0))>int(response.get("request_budget_chars",0)):
@@ -1640,7 +1651,7 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
    if result.get("ok",false):
     result=await SegmentPlan.review(client,board,result.plan,guard)
    if not guard.call():break
-   _debug_event(room,"segment_plan_validation",{"request_id":request_key,"attempt":attempt+1,"accepted":result.get("ok",false),"errors":result.get("errors",[]),"response_chars":str(response.get("text","")).length()})
+   _debug_event(room,"segment_plan_validation",{"segment":int(request.segment),"request_id":request_key,"attempt":attempt+1,"accepted":result.get("ok",false),"errors":result.get("errors",[]),"response_chars":str(response.get("text","")).length()})
    if result.get("ok",false):
     result.plan.origin="ai";result.plan.teacher=SegmentPlan.teacher_context(person,mood)
     break
@@ -1672,7 +1683,7 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
   state.lecture_plan_status="invalid_local_material"
   state.preparation_failed=true
   state.ai_status="The segment's course material needs correction: "+str(result.get("error","Invalid prerequisites."))
-  _debug_event(room,"segment_plan_failed",{"request_id":request_key,"errors":result.get("errors",[])})
+  _debug_event(room,"segment_plan_failed",{"segment":int(request.segment),"request_id":request_key,"errors":result.get("errors",[])})
  segment_plan_requests.erase(request_key)
  _publish_lecture_display(room,state)
 
@@ -2108,7 +2119,9 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
  var board_started:=Time.get_ticks_usec()
  var candidate:=LessonBoardState.prepare_note(prior,key,segment,action,Time.get_unix_time_from_system())
  _record_classroom_cost("board_command_geometry",board_started)
- if candidate.is_empty():return Vector3.INF
+ if candidate.is_empty():
+  _debug_event(room,"board_layout_rejected",{"command":action.get("board_command",{}),"region":action.get("board_region",Rect2()),"occupied":LessonBoardState.settled_objects(prior).size(),"reason":"No valid, collision-free ink layout for this action."})
+  return Vector3.INF
  if candidate.get("metadata_only",false):
   state.lecture_board_note=candidate
   var focus: Vector3=board.to_global(board.physical_trace_local_position(LessonBoardState.focus_offset(candidate)))
@@ -2128,7 +2141,7 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
  var hand:=preload("res://scripts/campus/facilities/arm_bend.gd").hand_for(writing_arm) if is_instance_valid(writing_arm) else null
  var tool_scale: float=writing_arm.global_basis.y.length() if is_instance_valid(writing_arm) else 1.
  var hand_reach: float=tool_scale*absf(hand.position.y) if is_instance_valid(hand) else .48
- var reach:=hand_reach+tool_scale*(.04 if candidate.get("erasing",false) or candidate.has("replaced_id") else .09)
+ var reach:=hand_reach+tool_scale*(.04 if candidate.get("erasing",false) or candidate.has("replaced_id") or candidate.get("initial_erasing",false) else .09)
  model.set_meta("board_hand_reach",hand_reach);model.set_meta("board_tool_scale",tool_scale)
  model.set_meta("board_pose_tick",Time.get_ticks_msec())
  var rise:=point.y-model.global_position.y-shoulder_offset.y
@@ -2136,7 +2149,12 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
  var goal:=Vector3(point.x-shoulder_offset.x,model.global_position.y,point.z+direction_to_room*stand_off-shoulder_offset.z)
  if model.global_position.distance_to(goal)>.12:
   var deadline:=Time.get_ticks_msec()+30000
-  if not _request_classroom_route(room,id,"board:"+key,goal,0.,0,deadline+3500):return Vector3.INF
+  var route_started:=Time.get_ticks_usec()
+  var routed:=_request_classroom_route(room,id,"board:"+key,goal,0.,0,deadline+3500)
+  _record_classroom_cost("board_approach_route",route_started)
+  if not routed:
+   _debug_event(room,"board_route_rejected",{"target":point,"standing_goal":goal,"shoulder":shoulder_offset,"hand_reach":reach})
+   return Vector3.INF
   var planned: Dictionary=classroom_routes.get(room,{})
   var route_distance:=0.
   var previous_point:=model.global_position
@@ -2247,7 +2265,7 @@ func _request_classroom_route(room: String,id: String,key: String,goal: Vector3,
  if path.is_empty() or (key.begins_with("conversation:") and path.back().distance_to(floor_target)>stand_off+.75):return false
  if key.begins_with("board:"):
   if not game.campus.registry.room_contains(room,floor_target) or not ClassroomRoute.clear_step(game,path.back(),floor_target):return false
-  path.append(floor_target)
+  if path.back().distance_to(floor_target)>.001:path.append(floor_target)
  classroom_route_seen[room]=key
  classroom_routes[room]={"key":key,"class_id":str(activity.get("id","")),"teacher":id,"path":path,"index":0,"phase":"out","peer":peer,"until":until}
  return true
@@ -4808,6 +4826,9 @@ func _request_reaction_audio(channel: String,serial: int,id: String,text: String
  delivery.erase("segmented");delivery.erase("sentence_mode");delivery.erase("prefetch_turn")
  delivery.early_stream=bool(timing.get("stream_safe",false)) and RegEx.create_from_string("[0-9=+*/%]|\\b(?:volts?|amps?|ohms?|watts?|hazard|danger|emergency|exam|assessment)\\b").search(text.to_lower())==null
  if channel in LECTURE_ROOMS and not lesson_question_active(channel):
+  if _ai_activity(channel).get("phase","")=="lesson":
+   delivery.lecture_parts=true
+   delivery.early_stream=false
   var lesson_state:=_lecture_host_state(channel)
   var speculative: Dictionary=lesson_state.get("lecture_audio_prefetch",{})
   var plan: Dictionary=lesson_state.get("lecture_segment_plans",{}).get(str(lesson_state.get("lecture_segment",0)),{})

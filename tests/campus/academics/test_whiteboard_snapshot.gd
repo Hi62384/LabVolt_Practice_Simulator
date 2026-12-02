@@ -21,9 +21,28 @@ func run() -> void:
 	var erased: Dictionary=state.prepare_note(moved,"erase",0,{"board_command":{"op":"erase","id":"line1"}},0.)
 	assert(state.settled_objects(erased).size()==5)
 	var region: Dictionary=state.prepare_note(erased,"region",0,{"board_command":{"op":"erase_region","rect":[90,530,150,590]}},0.)
-	assert(state.settled_objects(region).size()==4)
+	# A rectangular eraser clips the intersecting ink, not the whole object.
+	# The moved line crosses both sides of the wipe and must retain both tails.
+	assert(not region.is_empty() and region.target_ids==["line0"])
+	var outside: Array=state.settled_objects(region)
+	assert(outside.size()==5,"A partial wipe must preserve the surviving object identity.")
+	var survivor: Dictionary=outside.filter(func(item):return item.id=="line0")[0]
+	assert(survivor.partial_erase and survivor.position==Vector2(120,560) and survivor.paths.size()==2)
+	var expected: Array[PackedVector2Array]=[PackedVector2Array([Vector2(-40,-20),Vector2(-30,-15)]),PackedVector2Array([Vector2(30,15),Vector2(40,20)])]
+	for fragment in expected.size():
+		assert(survivor.paths[fragment].size()==2)
+		for endpoint in 2:
+			assert(survivor.paths[fragment][endpoint].is_equal_approx(expected[fragment][endpoint]),"Partial wipe changed ink outside the requested rectangle.")
+	for item: Dictionary in state.settled_objects(erased):
+		if item.id!="line0":assert(outside.any(func(retained):return retained==item),"Partial wipe modified unrelated ink.")
+	assert(not state.settled_objects(erased).any(func(item):return item.get("partial_erase",false)),"Preview mutated the original drawing.")
+	# A subsequent region containing both residual fragments removes the object;
+	# unrelated drawings remain, and full clear still removes the entire document.
+	var contained: Dictionary=state.prepare_note(region,"contained",0,{"board_command":{"op":"erase_region","rect":[70,520,170,600]}},0.)
+	assert(not contained.is_empty() and state.settled_objects(contained).size()==4)
+	assert(not state.settled_objects(contained).any(func(item):return item.id=="line0"))
 	var cleared: Dictionary=state.prepare_note(region,"clear",0,{"board_command":{"op":"clear"}},0.)
-	assert(state.settled_objects(cleared).is_empty())
+	assert(not cleared.is_empty() and state.settled_objects(cleared).is_empty())
 	var shapes: Array=[{"op":"draw","id":"source","shape":"ellipse","rect":[100,100,200,200],"label":"Source"},{"op":"draw","id":"load","shape":"rectangle","rect":[400,100,500,200]},{"op":"draw","id":"wire","shape":"connect","from_id":"source","to_id":"load"},{"op":"group","group":"circuit","ids":["source","load","wire"]}]
 	assert(state.validate_batch({},shapes,1))
 	assert(not state.validate_batch({},[shapes[0],{"op":"draw","id":"invalid","shape":"connect","from_id":"source","to_id":"missing"}],1))

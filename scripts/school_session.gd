@@ -1888,6 +1888,8 @@ func start_activity(config: Dictionary) -> Dictionary:
 	if selected=="Open Lab":kind="lab"
 	var week := int(config.get("week",1))
 	var level := int(config.get("difficulty",2))
+	var attendance: Variant=config.get("npc_student_count",-1)
+	if not preload("res://scripts/campus/academics/classroom_students.gd").valid_attendance(attendance):return {"ok":false,"error":"Choose Automatic or zero to six NPC students."}
 	if selected not in ["Freeplay","Open Lab","Course"] or course not in course_ids() or kind not in ["lecture","lab"] or level<0 or level>4:
 		return {"ok":false,"error":"Invalid activity selection."}
 	if selected=="Freeplay":
@@ -1979,6 +1981,7 @@ func start_activity(config: Dictionary) -> Dictionary:
 			project.assessment_policy[permission]=config.get(permission,false) is bool and bool(config.get(permission,false))
 	project.assessment_id=assessment_id
 	activity={"mode":selected,"course_id":course,"kind":kind,"week":week,"difficulty":level,"room":room,"creative":bool(config.get("creative",false)),"teaching_seconds":teaching_seconds,"assessment_seconds":assessment_seconds}
+	activity.npc_student_count=int(attendance)
 	activity.ordinary_lecture=ordinary_lecture
 	activity.ordinary_lab=ordinary_lab
 	activity._lecture_rng_seed=assessment_id.hash()

@@ -163,7 +163,7 @@ func start(activity: Dictionary,room: Dictionary,players: Array[Vector3],now: fl
 			if not players.any(func(point: Vector3):return working_point.distance_to(point)<1.4):options.append(working_point)
 	var capacity:=mini(MAX_PER_CLASS,options.size() if practical else maxi(0,mini(options.size(),seats.size()-players.size()-1)))
 	var minimum_count:=mini(capacity,maxi(minimum,1 if practical and capacity>0 else 0))
-	var count:=rng.randi_range(minimum_count,capacity)
+	var count:=attendance_count(activity.get("npc_student_count",-1),capacity,minimum_count,rng)
 	var classmates: Dictionary={}
 	var occupied: Dictionary={}
 	var active_classes: Array=_host_activities() if is_instance_valid(game) else []
@@ -182,6 +182,16 @@ func start(activity: Dictionary,room: Dictionary,players: Array[Vector3],now: fl
 		if seating.assign(classmates[profile.id],str(activity.id)):classmates[profile.id].has_seat=true
 		population.record_attendance(str(profile.id),str(activity.get("course","")),str(activity.id))
 	activity.classmates=classmates
+
+## -1 selects the established automatic policy; explicit zero is valid
+## even in a formal class. The host's choice never overrides seat capacity.
+static func valid_attendance(value: Variant) -> bool:
+	return value is int and value>=-1 and value<=MAX_PER_CLASS
+
+static func attendance_count(value: Variant,capacity: int,minimum_count: int,rng: RandomNumberGenerator) -> int:
+	var available:=clampi(capacity,0,MAX_PER_CLASS)
+	if valid_attendance(value) and int(value)>=0:return mini(int(value),available)
+	return rng.randi_range(clampi(minimum_count,0,available),available)
 
 func seat_request_reaction(activity: Dictionary,member: Dictionary,peer: int) -> void:
 	if not is_instance_valid(game) or game.host_openai.busy or not game.faculty.ai_busy.is_empty():return

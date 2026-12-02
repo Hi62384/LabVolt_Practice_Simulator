@@ -209,6 +209,8 @@ func _start(room: String,config: Dictionary) -> String:
 	var week := int(config.get("week",0))
 	var level := int(config.get("difficulty",-1))
 	var kind := "lab" if room in ["ac_lab","dc_lab"] else "lecture"
+	var attendance: Variant=config.get("npc_student_count",-1)
+	if not classroom_students.valid_attendance(attendance):return "Choose Automatic or zero to six NPC students."
 	if course not in school.course_ids() or config.get("kind")!=kind or level not in range(5):return "Choose an appropriate course week and difficulty."
 	if kind=="lab" and str(game.campus.registry.course_room(course,"lab").get("id",""))!=room:return "That course is not taught in this laboratory."
 	var extra_id := str(config.get("gradebook_assessment_id",""))
@@ -244,6 +246,7 @@ func _start(room: String,config: Dictionary) -> String:
 	var teaching:=LessonPlan.build(school.course_bridge.lesson_for_assignment(lesson,LessonSeconds),
 		Dialogue.personalities().get(teacher,{}),class_id.hash(),ordinary_lecture or ordinary_lab)
 	classes[room]={"id":class_id,"room":room_info,"course":course,"kind":kind,"teacher":teacher,"week":week,"difficulty":level,"extra":extra,"title":str(extra.get("title",lesson.get("title",course))),"phase":"arrival","deadline":_now()+ArrivalSeconds,"teaching":teaching,"students":{}}
+	classes[room].npc_student_count=int(attendance)
 	classes[room].ordinary_lecture=ordinary_lecture
 	if ordinary_lecture:classes[room].assessment_reference=lesson
 	classes[room].ordinary_lab=ordinary_lab
@@ -563,6 +566,7 @@ func _sync_formal_students(now: float,delta: float) -> void:
 		var players: Array[Vector3]=[]
 		for peer in game.session.roster:
 			if _inside(int(peer),room_id):players.append(_position(int(peer)))
+		formal_class.npc_student_count=int(source.get("npc_student_count",-1))
 		classroom_students.start(formal_class,room,players,now,1)
 	var next_phase: String="arrival" if school.phase=="travel" else school.phase
 	var previous_phase:=str(formal_class.get("phase",""))
@@ -1082,6 +1086,9 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	overview.player_count=game.session.roster.size()
 	overview.npc_student_count=classmates.size()
 	overview.pause_reason="unattended" if lecture_paused(room) else ("question" if faculty.lesson_question_active(room) else ("tree_paused" if get_tree().paused else "none"))
+	overview.preparation=state.get("lecture_preparation",{})
+	overview.processing=state.has("lecture_processing_until") or state.has("lecture_processing_remaining_ms")
+	overview.activity_mode="question" if overview.pause_reason=="question" else "paused" if overview.paused else "erasing" if LessonBoardState.remaining(note,Time.get_unix_time_from_system())>0. and note.get("erasing",false) else "drawing" if LessonBoardState.remaining(note,Time.get_unix_time_from_system())>0. else "reflection" if overview.processing else "instruction"
 	var previous: Dictionary=session.snapshot.get("Overview",{})
 	# Keep transition history and live progress even with the inspector closed.
 	# Full reports are taken on lifecycle changes, explicit capture, or for the selected open session.

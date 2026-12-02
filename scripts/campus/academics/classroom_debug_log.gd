@@ -81,6 +81,8 @@ static func _secret_field(name: String) -> bool:
 
 static func _redact(value: String) -> String:
 	var text:=value.left(80000)
+	var lower:=text.to_lower()
+	if not ("sk-" in lower or "bearer" in lower or "api" in lower or "access" in lower or "password" in lower):return text
 	if secret_pattern==null:secret_pattern=RegEx.create_from_string("(?i)(?:sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{10,}|bearer\\s+[A-Za-z0-9_.-]{12,}|(?:api[_ -]?key|access[_ -]?token|password)\\s*[:=]\\s*[\"']?[^\\s,}\"']+)")
 	return secret_pattern.sub(text,"[redacted]",true)
 
@@ -266,11 +268,20 @@ static func snapshot(id: String,sections: Dictionary,immutable_curriculum:=false
 			var rest: Dictionary=raw.duplicate(false)
 			var source: Dictionary=rest.source
 			rest.erase("source")
-			sanitized=safe(rest)
-			var previous: Dictionary=session.snapshot.get("Curriculum",{}).get("source",{})
+			var previous: Dictionary=session.snapshot.get("Curriculum",{})
 			var version:=str(source.get("source_version",""))
-			if not version.is_empty() and version==previous.get("source_version",""):sanitized.source=previous
-			else:sanitized.source=safe(source,1)
+			var same_source: bool=not version.is_empty() and version==previous.get("source",{}).get("source_version","")
+			# Predefined stages and recipe are authored data. Cache their redacted
+			# values by source identity; never cache changing delivery state.
+			var fixed_fields: Dictionary={}
+			if raw.get("provenance","")=="predefined":
+				for field in ["stages","recipe"]:
+					if rest.has(field):
+						fixed_fields[field]=previous[field] if same_source and previous.has(field) else safe(rest[field],1)
+						rest.erase(field)
+			sanitized=safe(rest)
+			sanitized.merge(fixed_fields,true)
+			sanitized.source=previous.source if same_source else safe(source,1)
 		else:sanitized=safe(raw)
 		if session.snapshot.get(section)!=sanitized:
 			session.snapshot[section]=sanitized

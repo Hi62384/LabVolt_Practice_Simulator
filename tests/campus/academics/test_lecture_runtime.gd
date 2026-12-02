@@ -53,6 +53,18 @@ func run() -> void:
 		assert(not public.has(forbidden))
 	Runtime.delivered(state,1000);Runtime.speaking(state,1075)
 	assert(state.lecture_metrics.delivered_actions==1. and state.lecture_metrics.transition_gap_ms==75. and state.lecture_metrics.max_transition_gap_ms==75.)
+	var reflection: Dictionary={}
+	Runtime.delivered(reflection,1000)
+	Runtime.begin_processing(reflection,{"segment_plan":true,"curriculum_fact":true,"visual_completed":true},1000)
+	assert(Runtime.processing(reflection,1500))
+	assert(Runtime.processing(reflection,1500,true))
+	assert(reflection.lecture_processing_remaining_ms==900)
+	assert(Runtime.processing(reflection,5000))
+	Runtime.shift_class_timers(reflection,2.,0.)
+	assert(Runtime.processing(reflection,7800))
+	assert(not Runtime.processing(reflection,7900))
+	Runtime.speaking(reflection,8000)
+	assert(reflection.lecture_metrics.planned_processing_ms==1400. and reflection.lecture_metrics.transition_gap_ms==100.)
 	var board:={"course_id":"ETY155","difficulty":1,"source_fingerprint":"v3-test","learning_objective":"Voltage drives current"}
 	var action:={"type":"explain","fact":"Current is charge flow.","teaching_lens":""}
 	var key:=Cache.key_for("brian",board,action,"steady")

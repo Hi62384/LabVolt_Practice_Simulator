@@ -219,14 +219,17 @@ func was_cancelled(channel: String,serial: int) -> bool:return cancelled_serials
 func presentation_result(channel: String,serial: int) -> Dictionary:
 	return presentation_results.get(channel+"|"+str(serial),{}).duplicate(true)
 
-func _presentation_part(item: Dictionary,mode: String,delivered: bool) -> void:
+func _presentation_part(item: Dictionary,mode: String,delivered: bool,elapsed_ms: float=0.) -> void:
+	if delivered and mode in ["audio","caption"]:
+		var field: String="audio_playback_ms" if mode=="audio" else "caption_visible_ms"
+		item[field]=float(item.get(field,0.))+maxf(0.,elapsed_ms)
 	if not delivered:item.presentation_failed=true
 	var modes: Array=item.get_or_add("presentation_modes",[])
 	if delivered and mode not in modes:modes.append(mode)
 
 func _remember_presentation(channel: String,item: Dictionary,cancelled: bool=false) -> void:
 	var modes: Array=item.get("presentation_modes",[])
-	presentation_results[channel+"|"+str(item.serial)]={"presented":not cancelled and not item.get("presentation_failed",false) and not modes.is_empty(),"audio":modes==["audio"] and not item.get("presentation_failed",false),"caption":"caption" in modes,"virtual_audio":"virtual_audio" in modes,"cancelled":cancelled,"modes":modes.duplicate()}
+	presentation_results[channel+"|"+str(item.serial)]={"presented":not cancelled and not item.get("presentation_failed",false) and not modes.is_empty(),"audio":modes==["audio"] and not item.get("presentation_failed",false),"caption":"caption" in modes,"virtual_audio":"virtual_audio" in modes,"cancelled":cancelled,"modes":modes.duplicate(),"audio_failed":bool(item.get("audio_failed",false)),"audio_playback_ms":float(item.get("audio_playback_ms",0.)),"caption_visible_ms":float(item.get("caption_visible_ms",0.))}
 	while presentation_results.size()>512:presentation_results.erase(presentation_results.keys()[0])
 	utterance_lifecycle.emit(channel,int(item.serial),"cancelled" if cancelled else "completed",presentation_results[channel+"|"+str(item.serial)])
 
@@ -455,6 +458,7 @@ func finish_live_pcm(channel: String,serial: int,success: bool,total_bytes: int=
 	if not success or total_bytes<=0 or item.live_buffer.pcm.size()!=total_bytes:
 		# An unavailable rendition is not cancellation of the character's words.
 		# Retain the validated text, stop partial audio and never restart it.
+		item.audio_failed=true
 		item.erase("live_buffer");item.expect_audio=false;item.stream=null
 		_erase_pending(channel,serial)
 		if int(active.get(channel,{}).get("serial",-1))==serial:_stop(channel)
@@ -565,6 +569,7 @@ func fail_stream(channel: String,serial: int,_reason: String="unavailable") -> b
 	if not has_pending(channel,serial):return false
 	var item: Dictionary=awaiting[channel].items[serial]
 	if item.has("live_buffer"):return finish_live_pcm(channel,serial,false)
+	item.audio_failed=true
 	item.expect_audio=false
 	if int(item.get("segment_count",0))>0:
 		item.segments_closed=true;item.segment_failure=true
@@ -642,7 +647,7 @@ func _process_playback(delta: float) -> void:
 		if pages.size()>1:
 			var page_index:=maxi(int(subtitle.get("page",0)),_page_at(pages,progress))
 			if page_index!=int(subtitle.get("page",0)):
-				subtitle.page=page_index;subtitle.label.text=str(subtitle.item.teacher)+": "+str(pages[page_index])
+				subtitle.page=page_index;subtitle.label.text=_caption_text(subtitle.item,str(pages[page_index]))
 		if not has_audio and now>=int(subtitle.until):_clear_subtitle(channel)
 	for channel in presentations.keys():
 		if not presentations.has(channel):continue
@@ -660,7 +665,7 @@ func _process_playback(delta: float) -> void:
 		else:
 			var virtual: bool=presentation.get("virtual_audio",false)
 			var caption_complete: bool=not presentation.get("caption_interrupted",false) and float(presentation.get("caption_visible_ms",0.))>0.
-			_presentation_part(presentation.item,"virtual_audio" if virtual else "caption",virtual or caption_complete)
+			_presentation_part(presentation.item,"virtual_audio" if virtual else "caption",virtual or caption_complete,float(presentation.get("caption_visible_ms",0.)))
 			if _advance_segment(channel,presentation.item):continue
 			_erase_pending(channel,int(presentation.serial))
 			_remember_presentation(channel,presentation.item)
@@ -720,9 +725,10 @@ func _finished(channel: String,serial: int,delivered: bool=true) -> void:
 		recent_streaming_diagnostics.append(measurement)
 		while recent_streaming_diagnostics.size()>32:recent_streaming_diagnostics.pop_front()
 	live_buffers.erase(channel+"|"+str(serial))
+	var playback_ms: float=maxf(0.,float(_playback_clock_ms()-int(presentations.get(channel,{}).get("started",_playback_clock_ms()))))
 	_stop(channel);_clear_subtitle(channel)
 	if not delivered:item.segment_failure=true
-	_presentation_part(item,"audio",delivered)
+	_presentation_part(item,"audio",delivered,playback_ms)
 	if _advance_segment(channel,item):return
 	_erase_pending(channel,serial)
 	_remember_presentation(channel,item)
@@ -752,11 +758,15 @@ func _stop(channel: String) -> void:
 	if is_instance_valid(player):player.stop();player.queue_free()
 	_rest_mouth(state);active.erase(channel)
 
+static func _caption_text(item: Dictionary,page: String) -> String:
+	var fallback: bool=item.get("audio_failed",false) and item.get("stream")==null and not item.has("live_buffer")
+	return str(item.teacher)+(" [audio unavailable - text only]: " if fallback else ": ")+page
+
 func _show_subtitle(channel: String,item: Dictionary,started: int,duration: int) -> void:
 	if not is_instance_valid(subtitle_layer):return
 	_clear_subtitle(channel)
 	var pages:=Speech.pages(str(item.text),150)
-	var label:=Label.new();label.text=str(item.teacher)+": "+str(pages[0] if not pages.is_empty() else item.text)
+	var label:=Label.new();label.text=_caption_text(item,str(pages[0] if not pages.is_empty() else item.text))
 	label.add_theme_color_override("font_color",Color("f3faf5"))
 	label.add_theme_color_override("font_shadow_color",Color("071923"))
 	label.add_theme_constant_override("shadow_outline_size",4)
@@ -791,7 +801,7 @@ func _caption_current(channel: String) -> void:
 		progress=active[channel].live_buffer.progress(maxf(2.,str(item.text).length()*.065)) if active[channel].has("live_buffer") else buffered_progress(player.get_playback_position(),player.stream.get_length(),AudioServer.get_time_since_last_mix(),AudioServer.get_output_latency(),player.pitch_scale)
 	var page:=_page_at(subtitles[channel].pages,progress)
 	subtitles[channel].page=page
-	subtitles[channel].label.text=str(item.teacher)+": "+str(subtitles[channel].pages[page])
+	subtitles[channel].label.text=_caption_text(item,str(subtitles[channel].pages[page]))
 
 func _layout_subtitles() -> void:
 	if not is_inside_tree():return

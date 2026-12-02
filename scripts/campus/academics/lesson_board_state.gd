@@ -6,6 +6,7 @@ const MAX_FORMULA:=100
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const Commands=preload("res://scripts/campus/academics/board_commands.gd")
 const Layout=preload("res://scripts/campus/academics/board_layout.gd")
+const Eraser=preload("res://scripts/campus/academics/board_eraser.gd")
 const MAX_OBJECTS:=Commands.LIMIT
 const SLOTS:=[Vector2(420,600),Vector2(1180,600),Vector2(420,425),Vector2(1180,425)]
 const OBJECT_SIZE:=Vector2(700,150)
@@ -54,6 +55,15 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 	for item: Dictionary in external:obstacles.append(item)
 	if action.has("board_command"):
 		var compiled:=Commands.compile(objects,action.board_command,segment,action.get("board_region",Layout.CANVAS),external)
+		if compiled.is_empty() and action.get("auto_retire_local",false) and action.board_command.get("op","")=="draw":
+			var retired: Array[String]=[]
+			for old: Dictionary in objects:
+				if not old.get("local_teaching",false) or old.get("persistent",false) or not str(old.get("group","")).is_empty() or old.id in action.get("preserve_object_ids",[]):continue
+				retired.append(str(old.id))
+				var retry: Dictionary=action.board_command.duplicate(true)
+				retry.retire_ids=retired.duplicate()
+				compiled=Commands.compile(objects,retry,segment,action.get("board_region",Layout.CANVAS),external)
+				if not compiled.is_empty():break
 		if compiled.is_empty():return {}
 		if compiled.has("items") and compiled.get("physical_move",false):
 			return _physical_edit(objects,compiled.items,key,segment,now)
@@ -61,6 +71,13 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 			return {"id":key,"segment":segment,"objects":compiled.items,"target_ids":[],"active_id":"","erasing":false,"duration":.01,"finish_at":now+.01,"focus":compiled.focus,"object_version":1,"metadata_only":true,"text":"","trace":PackedVector2Array(),"extra_traces":[]}
 		if compiled.has("item"):
 			var item: Dictionary=compiled.item
+			if action.get("auto_retire_local",false):item.local_teaching=true
+			if action.has("expected_fact_id") and not compiled.get("instant",false):
+				item.fact_id=str(action.expected_fact_id)
+				item.concept_ids=action.get("concept_ids",[item.fact_id]).duplicate()
+				item.teaching_purpose=str(action.get("purpose","")).left(500)
+			if compiled.has("retire_ids"):
+				return _retire_and_draw(objects,item,compiled.retire_ids,key,segment,now)
 			if not compiled.get("instant",false) and objects.any(func(old):return old.id==item.id):
 				var edited: Array[Dictionary]=[]
 				for old in objects:edited.append(item if old.id==item.id else old)
@@ -76,6 +93,23 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 	var erasing:=str(action.get("type",""))=="erase_board"
 	var targets: Array[String]=[]
 	if erasing:targets=erase_targets(previous,action)
+	var region: Variant=action.get("region")
+	var remainders: Dictionary={}
+	if erasing and region is Rect2 and not action.get("erase_all",false) and action.get("object_ids",[]).is_empty():
+		# Region erasure is spatial, not an instruction to delete every object
+		# whose bounding box happens to overlap the rectangle.
+		targets.clear()
+		for item: Dictionary in objects:
+			if not Eraser.bounds(item).intersects(region):continue
+			var local:=Rect2(region.position-item.position,region.size)
+			var clipped:=Eraser.outside(item.get("paths",[]),local)
+			if clipped==item.get("paths",[]):continue
+			targets.append(str(item.id))
+			if not clipped.is_empty():
+				var remainder:=item.duplicate(true)
+				remainder.paths=clipped;remainder.kind="drawing";remainder.text="";remainder.label=""
+				remainder.partial_erase=true
+				remainders[str(item.id)]=remainder
 	if erasing and targets.is_empty():return {}
 	var note:={"id":key,"segment":segment,"objects":objects,"target_ids":targets,"erasing":erasing,
 		"duration":1.6,"text":"","trace":PackedVector2Array(),"extra_traces":[],"object_version":1}
@@ -106,7 +140,7 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 					if not replacement.is_finite():continue
 					position=replacement
 					note.replaced_id=old.id
-					note.erase_seconds=maxf(1.6,_stroke_seconds(old)*.4)
+					note.erase_seconds=Eraser.duration(Eraser.bounds(old))
 					break
 			if not position.is_finite() or (objects.size()>=MAX_OBJECTS and not note.has("replaced_id")):return {}
 			var recentered: Array[PackedVector2Array]=[]
@@ -131,30 +165,67 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 			note.extra_traces=content.paths.slice(1)
 		note.focus=item.position
 	else:
-		var erase_seconds:=3.
-		for item in objects:
-			if item.id not in targets:continue
-			if not note.has("focus"):note.focus=item.position
-			erase_seconds=maxf(erase_seconds,_stroke_seconds(item))
-		note.duration=erase_seconds*maxi(1,targets.size())
 		note.kind="erase"
-	if erasing and targets.size()>1:
+	if erasing:
 		var phases: Array[Dictionary]=[]
-		var previous_object: Dictionary={}
-		for item in objects:
-			if item.id not in targets:continue
-			if not previous_object.is_empty():phases.append(_travel_phase(previous_object,item,1.,"erase_board"))
-			phases.append({"kind":"erase","id":item.id,"seconds":_stroke_seconds(item)})
-			previous_object=item
+		if region is Rect2 and not action.get("erase_all",false) and action.get("object_ids",[]).is_empty():
+			note.focus=region.get_center()
+			note.partial_remainders=remainders
+			phases.append({"kind":"erase","id":targets[0],"ids":targets.duplicate(),"partial_ids":remainders.keys(),"rect":region,"seconds":Eraser.duration(region)})
+		else:
+			var previous_object: Dictionary={}
+			for item in objects:
+				if item.id not in targets:continue
+				if not note.has("focus"):note.focus=item.position
+				if not previous_object.is_empty():phases.append(_travel_phase(previous_object,item,1.,"erase_board"))
+				phases.append(_erase_phase(item))
+				previous_object=item
 		_set_phases(note,phases)
+		# When intentionally clearing the teaching canvas, wipe the combined
+		# occupied area in one continuous operation if it is cheaper than
+		# repeated object-by-object transfers. Never sweep over student ink.
+		if action.get("erase_all",false) and targets.size()>1:
+			var combined:=Rect2()
+			var have_bounds:=false
+			for item: Dictionary in objects:
+				if item.id not in targets:continue
+				var ink:=Eraser.bounds(item)
+				combined=combined.merge(ink) if have_bounds else ink
+				have_bounds=true
+			var blocked:=external.any(func(item):return Layout.object_bounds(item).intersects(combined))
+			if have_bounds and not blocked and Eraser.duration(combined)<float(note.duration):
+				note.focus=combined.get_center()
+				_set_phases(note,[{"kind":"erase","id":targets[0],"ids":targets.duplicate(),"rect":combined,"seconds":Eraser.duration(combined)}])
 	elif note.has("replaced_id"):
 		var prior_object: Dictionary=objects.filter(func(item):return item.id==note.replaced_id)[0]
 		var new_object: Dictionary=objects[-1]
-		_set_phases(note,[{"kind":"erase","id":prior_object.id,"seconds":note.erase_seconds},
+		_set_phases(note,[_erase_phase(prior_object),
 			_travel_phase(prior_object,new_object,0.,"write_board"),
 			{"kind":"write","id":new_object.id,"seconds":_stroke_seconds(new_object)}])
 	if previous.has("paused_at"):note.paused_at=now
 	# Reset this after walking. Route time must not consume writing time.
+	note.finish_at=now+float(note.duration)
+	return note
+
+## The retired objects remain in the animated revision until their physical
+## erasure finishes; settled previews and later commands see only live ink.
+static func _retire_and_draw(objects: Array[Dictionary],item: Dictionary,retired: Array,key: String,segment: int,now: float) -> Dictionary:
+	var phases: Array[Dictionary]=[]
+	var previous: Dictionary={}
+	var first: Dictionary={}
+	for old: Dictionary in objects:
+		if old.id not in retired:continue
+		if first.is_empty():first=old
+		if not previous.is_empty():phases.append(_travel_phase(previous,old,1.,"erase_board"))
+		phases.append(_erase_phase(old))
+		previous=old
+	if first.is_empty():return {}
+	phases.append(_travel_phase(previous,item,0.,"write_board"))
+	phases.append({"kind":"write","id":item.id,"seconds":_stroke_seconds(item)})
+	var document:=objects.duplicate()
+	document.append(item)
+	var note:={"id":key,"segment":segment,"objects":document,"object_version":1,"target_ids":[],"active_id":item.id,"initial_target_id":first.id,"initial_erasing":true,"retired_ids":retired.duplicate(),"erasing":false,"focus":first.position,"text":item.get("text","")}
+	_set_phases(note,phases)
 	note.finish_at=now+float(note.duration)
 	return note
 
@@ -165,10 +236,23 @@ static func _travel_phase(from: Dictionary,to: Dictionary,to_ratio: float,tool: 
 	var distance: float=from.position.distance_to(to.position)+(float(from.size.x)+float(to.size.x))*.5
 	return {"kind":"travel","from":from.id,"to":to.id,"from_ratio":0.,"to_ratio":to_ratio,"tool":tool,"seconds":maxf(.8,distance/200.)}
 
+static func _erase_phase(item: Dictionary) -> Dictionary:
+	var rect:=Eraser.bounds(item)
+	return {"kind":"erase","id":item.id,"rect":rect,"seconds":Eraser.duration(rect)}
+
 static func _set_phases(note: Dictionary,phases: Array) -> void:
 	note.phases=phases
 	note.duration=0.
-	for phase: Dictionary in phases:note.duration+=float(phase.seconds)
+	for i in phases.size():
+		var phase: Dictionary=phases[i]
+		if phase.kind=="travel":
+			if i>0 and phases[i-1].kind=="erase" and phases[i-1].has("rect"):
+				phase.from_pixel=Eraser.sample(phases[i-1].rect,1.).point
+			if i+1<phases.size() and phases[i+1].kind=="erase" and phases[i+1].has("rect"):
+				phase.to_pixel=Eraser.sample(phases[i+1].rect,0.).point
+			if phase.has("from_pixel") and phase.has("to_pixel"):
+				phase.seconds=maxf(.55,Primitives.stroke_travel_seconds(phase.from_pixel,phase.to_pixel,false))
+		note.duration+=float(phase.seconds)
 
 ## Preview an entire declarative batch without mutating the live canvas.
 static func validate_batch(previous: Dictionary,commands: Array,segment: int) -> bool:
@@ -188,7 +272,11 @@ static func settled_objects(note: Dictionary) -> Array[Dictionary]:
 	var replaced:=str(note.get("replaced_id",""))
 	for source in note.get("objects",[]):
 		if not source is Dictionary or str(source.get("id","")).is_empty():continue
-		if source.id==replaced or source.id in note.get("retired_ids",[]) or (note.get("erasing",false) and source.id in targets):continue
+		if source.id==replaced or source.id in note.get("retired_ids",[]):continue
+		if note.get("erasing",false) and source.id in targets:
+			var remainder: Dictionary=note.get("partial_remainders",{}).get(str(source.id),{})
+			if not remainder.is_empty():result.append(remainder.duplicate(true))
+			continue
 		result.append(source.duplicate(true))
 	return result
 
@@ -217,6 +305,9 @@ static func presentation_action(action: Dictionary,has_board: bool=true) -> Dict
 	result.type=str(action.get("executor",action.get("type","")))
 	if has_board and action.get("segment_plan",false):
 		var visual: Dictionary=action.get("visual_action",{})
+		if visual.is_empty() and action.get("local_board_command") is Dictionary:
+			result.type="draw_board";result.board_command=action.local_board_command
+			return result
 		if visual.get("op","")=="board" and visual.get("command") is Dictionary:
 			result.type="draw_board";result.board_command=visual.command
 			return result
@@ -293,7 +384,7 @@ static func _physical_edit(previous: Array[Dictionary],updated: Array,key: Strin
 			var travel:=_travel_phase(prior,old,1.,"erase_board")
 			travel.from_ratio=1.
 			phases.append(travel)
-		phases.append({"kind":"erase","id":old.id,"seconds":_stroke_seconds(old)})
+		phases.append(_erase_phase(old))
 		phases.append(_travel_phase(old,item,0.,"write_board"))
 		phases.append({"kind":"write","id":item.id,"seconds":_stroke_seconds(item)})
 		prior=item

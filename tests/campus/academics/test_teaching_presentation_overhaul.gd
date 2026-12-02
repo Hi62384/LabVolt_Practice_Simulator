@@ -3,6 +3,7 @@ extends SceneTree
 const BoardState=preload("res://scripts/campus/academics/lesson_board_state.gd")
 const Board=preload("res://scripts/campus/academics/teaching_board.gd")
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
+const Eraser=preload("res://scripts/campus/academics/board_eraser.gd")
 const Profiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
 const Registry=preload("res://scripts/campus/academics/classroom_events/event_registry.gd")
 const Round=preload("res://scripts/campus/academics/classroom_events/practice_round.gd")
@@ -84,9 +85,31 @@ func run() -> void:
 	board._set_document_progress(.75)
 	assert(not board.stroke_target().is_equal_approx(endpoint))
 	board.show_content("ETY155","lesson","Circuit quantities",{"title":"Core relationships","index":0,"count":3,"board_note":erase},"Teaching")
+	# Broad-area erasure masks the already cached vector ink instead of
+	# replaying handwriting in reverse. Exercise motion, mask and completion.
+	assert(erase.phases.size()==1 and erase.phases[0].kind=="erase" and erase.phases[0].has("rect"))
+	var rect: Rect2=erase.phases[0].rect
+	board._set_document_progress(.25)
+	var wiping: Control=board.board_objects[ids[1]]
+	var protected: Control=board.board_objects[ids[0]]
+	var first_tip: Vector2=wiping.wipe_point
+	var cached: PackedVector2Array=wiping.all_ink_points
+	assert(first_tip.is_finite() and rect.has_point(first_tip))
+	assert(wiping.reveal==1. and wiping.completed_segments==cached and wiping.material==wiping.wipe_material)
+	assert(is_instance_valid(wiping.wipe_material) and wiping.wipe_material.shader!=null)
+	assert(protected.reveal==1. and protected.material==null and not protected.wipe_point.is_finite())
 	board._set_document_progress(.5)
-	assert(is_equal_approx(board.board_objects[ids[1]].reveal,.5))
-	assert(is_equal_approx(board.board_objects[ids[0]].reveal,1.))
+	var sweep: Dictionary=Eraser.sample(rect,.5)
+	assert(wiping.wipe_point.is_equal_approx(sweep.point) and not wiping.wipe_point.is_equal_approx(first_tip))
+	assert(wiping.wipe_material.get_shader_parameter("wipe_bounds")==Vector4(rect.position.x,rect.position.y,rect.end.x,rect.end.y))
+	assert(wiping.wipe_material.get_shader_parameter("wipe_edge")==Vector3(sweep.top,sweep.bottom,sweep.cut))
+	assert(wiping.wipe_material.get_shader_parameter("reverse_wipe")==sweep.reverse)
+	assert(wiping.reveal==1. and wiping.completed_segments==cached and not board.stroke_lifted())
+	assert(protected.reveal==1. and protected.material==null)
+	board._set_document_progress(1.)
+	assert(wiping.reveal==0. and wiping.completed_segments.is_empty() and not wiping.wipe_point.is_finite() and wiping.material==null)
+	assert(protected.reveal==1. and protected.completed_segments==protected.all_ink_points)
+	assert(BoardState.settled_objects(erase).size()==1 and BoardState.settled_objects(erase)[0].id==ids[0])
 	board.show_content("ETY155","lesson","Circuit quantities",{"title":"Core relationships","index":0,"count":3,"board_note":note,"presentation_slide":slide},"Teaching")
 	assert(board.board_objects.size()==2 and board.board_objects.values().all(func(ink):return ink.visible),"Projection hides persistent whiteboard ink")
 	assert(board.projector_root.visible and board.viewport==board.projector_viewport and board.surface==board.projector_surface,"Every ordinary lecture visual must use the physical whiteboard surface")

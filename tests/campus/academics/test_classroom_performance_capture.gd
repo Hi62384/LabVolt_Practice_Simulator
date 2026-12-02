@@ -13,10 +13,16 @@ func _initialize() -> void:
 	assert(is_equal_approx(stats.point_one_percent_low_fps,20.0) and stats.point_one_percent_sample_count==1)
 	assert(is_equal_approx(stats.median_frame_ms,10.0))
 	assert(stats.p95_frame_ms==50.0 and stats.p99_frame_ms==50.0 and stats.max_frame_ms==50.0)
+	assert(stats.spike_count==1 and is_equal_approx(stats.spikes_per_second,12.5))
 	assert(Capture.summarize([]).sample_count==0)
 	var log=preload("res://scripts/campus/academics/classroom_debug_log.gd")
 	var id:="performance-fixture"
-	log.snapshot(id,{"Overview":{"phase":"lesson"},"Performance":{"test":1},"Curriculum":{"test":2}})
+	log.snapshot(id,{"Overview":{"phase":"lesson","activity_mode":"drawing"},"Performance":{"test":1},"Curriculum":{"test":2}})
+	capture.set_sessions([id])
+	assert(capture.mode=="active_lecture" and capture.activity_mode=="drawing")
+	log.snapshot_overview(id,{"phase":"arrival"})
+	capture.set_sessions([id])
+	assert(capture.mode=="no_active_lecture" and capture.activity_mode=="preparation")
 	var source:={"source_version":"v1","facts":[{"text":"Current is charge per second.","api_key":"must be omitted"}]}
 	log.snapshot("cache-fixture",{"Overview":{},"Curriculum":{"source":source,"taught_facts":{}}},true)
 	var sanitized: Dictionary=log.sessions["cache-fixture"].snapshot.Curriculum.source
@@ -28,6 +34,16 @@ func _initialize() -> void:
 	log.snapshot("cache-fixture",{"Overview":{},"Curriculum":{"source":source,"taught_facts":{}}},true)
 	assert(not is_same(sanitized,log.sessions["cache-fixture"].snapshot.Curriculum.source))
 	assert(log.sessions["cache-fixture"].snapshot.Curriculum.source.facts[0].text=="Voltage is energy per charge.")
+	var authored: Dictionary={"source":source,"stages":[{"title":"Voltage","text":"A unit of potential difference.","secret":"test-secret"}],"recipe":{"first":"voltage"},"provenance":"predefined","taught_facts":{}}
+	log.snapshot("cache-fixture",{"Overview":{},"Curriculum":authored},true)
+	var fixed: Array=log.sessions["cache-fixture"].snapshot.Curriculum.stages
+	authored.taught_facts={"voltage":true}
+	log.snapshot("cache-fixture",{"Overview":{},"Curriculum":authored},true)
+	assert(is_same(fixed,log.sessions["cache-fixture"].snapshot.Curriculum.stages))
+	assert(not fixed[0].has("secret"))
+	assert(log.sessions["cache-fixture"].snapshot.Curriculum.taught_facts.voltage)
+	assert(log.safe("Current is measured in A.")=="Current is measured in A.")
+	assert(log.safe("Password: confidential-test")=="[redacted]")
 	log.record(id,"test_event",{"password":"secret-fixture"})
 	log.mark_problem(id)
 	var exported: Dictionary=log.export_session(id,"marked")

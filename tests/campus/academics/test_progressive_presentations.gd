@@ -284,6 +284,16 @@ func renderer_checks(text: String) -> bool:
 	return true
 
 func transition_checks() -> bool:
+	var eraser=preload("res://scripts/campus/academics/board_eraser.gd")
+	var fixture_rect:=Rect2(100.,100.,260.,130.)
+	var sparse:={"position":Vector2.ZERO,"size":Vector2(260,130),"paths":[PackedVector2Array([fixture_rect.position,fixture_rect.end])]}
+	var dense:=sparse.duplicate(true)
+	for i in 200:dense.paths.append(PackedVector2Array([fixture_rect.position,fixture_rect.end]))
+	if not check(is_equal_approx(eraser.duration(eraser.bounds(sparse)),eraser.duration(eraser.bounds(dense))),"Wipe duration depends on stroke density instead of area"):return false
+	var clipped: Array=eraser.outside([PackedVector2Array([Vector2(10,50),Vector2(190,50)])],Rect2(60,20,80,60))
+	if not check(clipped.size()==2 and clipped[0]==PackedVector2Array([Vector2(10,50),Vector2(60,50)]) and clipped[1]==PackedVector2Array([Vector2(140,50),Vector2(190,50)]),"Region erasure did not preserve both outside stroke fragments"):return false
+	var reverse: Array=eraser.outside([PackedVector2Array([Vector2(190,50),Vector2(10,50)])],Rect2(60,20,80,60))
+	if not check(reverse.size()==2 and reverse[0]==PackedVector2Array([Vector2(190,50),Vector2(140,50)]) and reverse[1]==PackedVector2Array([Vector2(60,50),Vector2(10,50)]),"Reverse-oriented stroke was not clipped at the same boundaries"):return false
 	var first:=State.prepare_note({},"transition-first",0,{"type":"write_board","fact":"Voltage is measured in volts."},1000.)
 	var second:=State.prepare_note(first,"transition-second",0,{"type":"write_board","fact":"I = V / R"},1000.)
 	var erase_all:=State.prepare_note(second,"transition-erase-all",1,{"type":"erase_board","erase_all":true},1000.)
@@ -291,12 +301,38 @@ func transition_checks() -> bool:
 	if not check(State.settled_objects(additional).size()==3 and additional.objects[0]==second.objects[0] and additional.objects[1]==second.objects[1] and not additional.has("replaced_id"),"New writing automatically replaced persistent explanations"):return false
 	var selected:=State.prepare_note(additional,"transition-erase-selected",1,{"type":"erase_board","object_ids":[first.active_id,additional.active_id]},1000.)
 	if not check(State.settled_objects(selected).size()==1 and State.settled_objects(selected)[0].id==second.active_id,"Explicit erasure removed an unselected equation"):return false
-	for note in [erase_all,selected]:
+	if not check(State.settled_objects(erase_all).is_empty(),"Full erasure left teaching objects behind"):return false
+	if erase_all.phases.size()==1:
+		if not check(erase_all.phases[0].get("ids",[]).size()==2 and erase_all.phases[0].has("rect"),"Combined full sweep does not cover both targets"):return false
+		board.show_board_note(erase_all)
+		if is_instance_valid(board.note_tween):board.note_tween.kill()
+		board._set_document_progress(.5)
+		if not check(board.board_objects[erase_all.phases[0].id].wipe_point.is_finite(),"Combined sweep has no physical eraser target"):return false
+		board._set_document_progress(1.)
+		for ink in board.board_objects.values():
+			if not check(ink.reveal==0.,"Combined full sweep left visible ink"):return false
+	var layout=preload("res://scripts/campus/academics/classroom_layout.gd")
+	var old_center:=Vector3(0,2.18,0)
+	var actual_center: Vector3=layout.whiteboard_position({"center":Vector3.ZERO,"size":Vector3(20,4,12),"id":"lecture"})
+	var saved: Transform3D=board.global_transform
+	board.global_transform=Transform3D(Basis.IDENTITY,old_center)
+	var old_region: Rect2=board.reachable_ink_region(Vector3(0,1.24,.34),.57)
+	board.global_transform=Transform3D(Basis.IDENTITY,Vector3(0,actual_center.y,0))
+	var new_region: Rect2=board.reachable_ink_region(Vector3(0,1.24,.34),.57)
+	board.global_transform=saved
+	if not check(new_region.size.y>old_region.size.y and new_region.size.y<700.,"Board mounting did not improve physically bounded standing reach"):return false
+	var transitions: Array=[selected]
+	if erase_all.phases.size()>1:transitions.push_front(erase_all)
+	for note in transitions:
 		if not check(note.phases.size()==3 and note.phases[1].kind=="travel" and float(note.phases[1].seconds)>0.,"A multi-object transition has no explicit pen travel"):return false
 		board.show_board_note(note)
 		if is_instance_valid(board.note_tween):board.note_tween.kill()
 		var before:=float(note.phases[0].seconds)
 		var travel:=float(note.phases[1].seconds)
+		if not check(note.phases[0].has("rect"),"Erasure still follows individual original pen strokes"):return false
+		board._set_document_progress(before*.5/float(note.duration))
+		var wiping: Control=board.board_objects[note.phases[0].id]
+		if not check(wiping.wipe_point.is_finite() and wiping.reveal==1. and not board.stroke_lifted(),"Broad eraser did not mask cached full ink while touching the board"):return false
 		board._set_document_progress((before+travel*.001)/float(note.duration))
 		var start: Vector3=board.stroke_target()
 		board._set_document_progress((before+travel*.999)/float(note.duration))

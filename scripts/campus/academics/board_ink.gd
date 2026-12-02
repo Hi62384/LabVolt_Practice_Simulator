@@ -3,6 +3,10 @@ extends Control
 ## changes only the visible path prefix. No network traffic is needed per frame.
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const INK=Color("192b39")
+const Eraser=preload("res://scripts/campus/academics/board_eraser.gd")
+const WIPE_SHADER=preload("res://scripts/campus/academics/board_wipe.gdshader")
+var wipe_material: ShaderMaterial
+var wipe_point:=Vector2.INF
 var object_id:=""
 var ink_color:=INK
 var ink_width:=2.4
@@ -61,6 +65,9 @@ func configure(item: Dictionary) -> void:
 		ink_prefix_counts.append(all_ink_points.size())
 
 func set_reveal(value: float) -> void:
+	if wipe_point.is_finite():
+		wipe_point=Vector2.INF
+		material=null
 	value=clampf(value,0.,1.)
 	# Approximate interior updates may be redundant, but exact endpoints must
 	# finish the last glyph (or remove all ink), even after a near-end frame.
@@ -89,8 +96,21 @@ func set_reveal(value: float) -> void:
 	if segment.ink:partial_segment=PackedVector2Array([segment.a,endpoint])
 	queue_redraw()
 
+func set_area_wipe(rect: Rect2,progress: float) -> void:
+	if reveal!=1. or not has_reveal:set_reveal(1.)
+	if wipe_material==null:
+		wipe_material=ShaderMaterial.new()
+		wipe_material.shader=WIPE_SHADER
+	if material!=wipe_material:material=wipe_material
+	var sweep:=Eraser.sample(rect,progress)
+	wipe_material.set_shader_parameter("object_origin",position)
+	wipe_material.set_shader_parameter("wipe_bounds",Vector4(rect.position.x,rect.position.y,rect.end.x,rect.end.y))
+	wipe_material.set_shader_parameter("wipe_edge",Vector3(sweep.top,sweep.bottom,sweep.cut))
+	wipe_material.set_shader_parameter("reverse_wipe",sweep.reverse)
+	wipe_point=sweep.point;pen_lifted=false
+
 func marker_pixel() -> Vector2:
-	return position+endpoint
+	return wipe_point if wipe_point.is_finite() else position+endpoint
 
 func _draw() -> void:
 	if not completed_segments.is_empty():

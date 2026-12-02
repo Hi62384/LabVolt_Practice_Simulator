@@ -83,6 +83,35 @@ func run() -> void:
 		check(local.get("ok",false),"Preclass fallback failed: "+str(local.get("errors",[])))
 		if local.get("ok",false):Plans.install(preflight,prepared_stage,local.plan)
 	check(Plans.prepared_count(lesson,preflight)==lesson.stages.size(),"Not every segment is prepared before delivery")
+	check(Plans.prepared_origins(lesson,preflight).local_fallback==lesson.stages.size(),"Local preparation provenance count lost")
+	var provider_preflight: Dictionary={"lecture_segment":0}
+	var fixture_review:=Reviewer.new();root.add_child(fixture_review);fixture_review.reject_first=false
+	for index in lesson.stages.size():
+		var prepared_stage:=Plans.preparation_stage(lesson,index)
+		prepared_stage.has_board=true;prepared_stage.participant_count=3
+		prepared_stage.planning_board_region=Rect2(40,300,1480,180)
+		var preview:=Plans.preparation_context(lesson,index)
+		var authored:=Plans.fallback(prepared_stage,bro,preview)
+		if not authored.get("ok",false):continue
+		var response:=payload(prepared_stage,authored.plan)
+		# Reproduce a provider placing valid independent geometry outside
+		# the reachable band and requiring relocation without losing teaching.
+		var item: Dictionary=response.minisegments[0]
+		item.erase("diagram");item.erase("board_text")
+		item.visual_action={"op":"board","command":{"op":"draw","id":"fixture:%d:visual"%index,"shape":"rectangle","rect":[280,100,510,160],"label":"Fixture visual"}}
+		var checked:=Plans.validate(JSON.stringify(response),prepared_stage,preview,Plans.MAX_RESPONSE_CHARS,true)
+		check(checked.get("ok",false),"Fixture preflight geometry repair failed for segment "+str(index)+": "+str(checked.get("errors",[])))
+		if not checked.get("ok",false):continue
+		check(checked.plan.minisegments[0].get("layout_repaired",false),"Fixture relocation not recorded")
+		var reviewed:=await Plans.review(fixture_review,prepared_stage,checked.plan,func():return true)
+		check(reviewed.get("ok",false),"Fixture semantic review failed")
+		if reviewed.get("ok",false):
+			reviewed.plan.origin="ai"
+			Plans.install(provider_preflight,prepared_stage,reviewed.plan)
+	check(Plans.prepared_count(lesson,provider_preflight)==lesson.stages.size(),"Provider fixture did not prepare every fixed segment")
+	check(Plans.prepared_origins(lesson,provider_preflight).ai==lesson.stages.size(),"AI fixture provenance count lost")
+	check(not provider_preflight.has("lecture_taught_facts"),"Provider fixture credited undelivered instruction")
+	fixture_review.queue_free()
 	check(not preflight.has("lecture_taught_facts"),"Preclass preparation falsely credited curriculum delivery")
 	check(int(preflight.lecture_segment)==0,"Preclass preparation advanced the actual lecture")
 	check(not Lesson.advance_coverage(preflight,lesson),"Preclass preparation falsely enabled assessment")
@@ -150,18 +179,45 @@ func test_invalid_plans(stage: Dictionary,plan: Dictionary) -> void:
 func test_automatic_teaching_diagrams() -> void:
 	var commands=preload("res://scripts/campus/academics/board_commands.gd")
 	var area:=Rect2(40,200,1500,180)
-	for kind in ["charge_flow","ac_current","ac_voltage","series","parallel","ammeter","voltmeter","meter_resolution","ohmic_graph"]:
+	for kind in ["charge_flow","ac_current","ac_voltage","series","parallel","ammeter","voltmeter","meter_resolution","ohmic_graph","voltage_reference","quantity_units","rms_heating"]:
 		var built: Dictionary=commands.compile([],{"op":"draw","id":"diagram","lesson_diagram":kind},0,area)
 		check(not built.is_empty(),"Reachable semantic diagram failed: "+kind)
 		if built.is_empty():continue
 		check(built.item.paths.size()>5,"Incomplete teaching diagram: "+kind)
 		var highlight: Dictionary=commands.compile([built.item],{"op":"highlight","id":"diagram"},0,area)
 		check(not highlight.is_empty() and highlight.item.highlighted,"Existing sketch could not be reused")
+	var circuit:={"terminals":["A","B"],"branches":[{"parts":[{"kind":"battery","label":"12 V"}]},{"parts":[{"kind":"resistor","label":"R1"},{"kind":"ammeter","label":"A"}],"nodes":["C"],"current":"I"}]}
+	var built_circuit: Dictionary=commands.compile([],{"op":"draw","id":"circuit","circuit":circuit},0,area)
+	check(not built_circuit.is_empty() and built_circuit.item.get("semantic_spec",{}).get("circuit",{})==circuit,"Coordinate-free topology could not be packed or retained")
+	var graph:={"x_range":[0,4],"y_range":[-2,2],"x_label":"t","y_label":"I","series":[{"label":"I","points":[[0,0],[1,2],[2,0],[3,-2],[4,0]]}]}
+	check(not commands.compile([],{"op":"draw","id":"wave","graph":graph},0,area).is_empty(),"Numerical graph could not be packed")
+	graph.series[0].points[2]=[20,0]
+	check(commands.compile([],{"op":"draw","id":"wave","graph":graph},0,area).is_empty(),"Graph accepted data outside the declared axis range")
+	check(not commands.compile([],{"op":"draw","id":"units","comparison":[["Quantity","Unit"],["Current","A"],["Voltage","V"]]},0,area).is_empty(),"Comparison table could not be packed")
+	circuit.branches[1].nodes=["A"]
+	check(commands.compile([],{"op":"draw","id":"invalid","circuit":circuit},0,area).is_empty(),"Circuit accepted an ambiguous duplicate node")
 	var outside:={"op":"draw","id":"sketch","layout":"auto","paths":[[[200,40],[300,100],[400,40]]]}
 	var packed: Dictionary=commands.compile([],outside,0,area)
 	check(not packed.is_empty(),"Automatic packing did not relocate valid standalone geometry")
 	outside.paths=[[[200,-40],[300,100]]]
 	check(commands.compile([],outside,0,area).is_empty(),"Automatic packing accepted invalid raw coordinates")
+	var board_state=preload("res://scripts/campus/academics/lesson_board_state.gd")
+	var narrow:=Rect2(40,250,500,155)
+	var first:=board_state.prepare_note({},"old",0,{"board_command":{"op":"draw","id":"old","lesson_diagram":"series"},"board_region":narrow},0.)
+	check(not first.is_empty(),"Initial diagram did not fit the restricted board")
+	if first.is_empty():return
+	var replacement:={"op":"draw","id":"new","lesson_diagram":"parallel","retire_ids":["old"]}
+	var next:=board_state.prepare_note(first,"new",0,{"board_command":replacement,"board_region":narrow},0.)
+	check(not next.is_empty() and next.get("retired_ids",[])==["old"] and next.get("phases",[]).size()==3,"Replacing obsolete ink must schedule physical erase, travel and writing")
+	if not next.is_empty():
+		var settled:=board_state.settled_objects(next)
+		check(settled.size()==1 and settled[0].id=="new","Retired objects survived the settled canvas")
+	check(board_state.settled_objects(first).size()==1 and board_state.settled_objects(first)[0].id=="old","Preview retirement mutated earlier board state")
+	var persistent:=first.duplicate(true)
+	persistent.objects[0].persistent=true
+	check(board_state.prepare_note(persistent,"blocked",0,{"board_command":replacement,"board_region":narrow},0.).is_empty(),"Protected reference ink was erased automatically")
+	replacement.retire_ids=["missing"]
+	check(board_state.prepare_note(first,"bad",0,{"board_command":replacement,"board_region":narrow},0.).is_empty(),"Unknown retirement reference was accepted")
 
 func test_authored_board(stage: Dictionary,teacher: Dictionary,plan: Dictionary) -> void:
 	var authored:=payload(stage,plan)
