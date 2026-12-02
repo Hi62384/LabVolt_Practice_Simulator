@@ -24,13 +24,15 @@ func _run() -> void:
 	Log.snapshot("slide-class",{"Overview":{"room":"fixture","course":"ELM253","phase":"lesson"}})
 	Log.conversation_session("slide-campus")
 	check(Log.preferred_session("fixture")=="slide-class","Campus archive replaced the active classroom")
-	var export:=Log.prepare_export("slide-class","whiteboard")
-	check(export.get("ok",false) and export.session.session_kind=="classroom","Classroom export mislabeled")
+	var exported:=Log.prepare_export("slide-class","whiteboard")
+	check(exported.get("ok",false) and exported.session.session_kind=="classroom","Classroom export mislabeled")
 	var spec:={"title":"Current through a conductor","layout":"diagram_focus","elements":[{"id":"flow","kind":"diagram","command":{"lesson_diagram":"charge_flow"}},{"id":"equation","kind":"equation","text":"I = ΔQ / Δt"},{"id":"meaning","kind":"text","text":"Current measures charge passing a point per second."}]}
+	spec.focus_ids=["flow","equation","meaning"]
 	var slide:=Slides.compile(spec,0)
 	check(slide.get("ok",false),"Valid slide was rejected")
 	if slide.get("ok",false):
 		check(slide.elements.size()==3,"Missing elements")
+		check(Slides.focus_for(slide,1)=="equation","Narration focus lost stable element reference")
 		for i in slide.elements.size():
 			var block: Dictionary=slide.elements[i]
 			check(Slides.CONTENT.encloses(block.rect),"Element outside content region")
@@ -51,6 +53,15 @@ func _run() -> void:
 		var original=physical.automatic_slide_view
 		physical.show_presentation_slide(snapshot)
 		check(is_same(original,physical.automatic_slide_view),"Unchanged slide rebuilt on refresh")
+		snapshot=snapshot.duplicate(true);snapshot.highlight_id="equation"
+		physical.show_presentation_slide(snapshot)
+		check(is_same(original,physical.automatic_slide_view) and physical.automatic_slide_view.document.highlight_id=="equation","Highlight did not update the existing slide")
+		snapshot=snapshot.duplicate(true);snapshot.hidden=true
+		physical.show_presentation_slide(snapshot)
+		check(not physical.automatic_slide_ready("test-slide"),"Hidden slide still visible")
+		snapshot=snapshot.duplicate(true);snapshot.hidden=false
+		physical.show_presentation_slide(snapshot)
+		check(physical.automatic_slide_ready("test-slide") and is_same(original,physical.automatic_slide_view),"Restoring a slide rebuilt or lost it")
 		physical.show_presentation_slide({})
 		check(not physical.automatic_slide_ready("test-slide"),"Removed slide remained visible")
 		physical.queue_free()

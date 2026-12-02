@@ -91,14 +91,21 @@ static func compile(spec: Variant,segment: int) -> Dictionary:
 		if block.is_empty():errors.append("Element "+id+" is invalid or would not fit at a readable size.");continue
 		block.id=id;block.kind=kind
 		ids[id]=true;rendered.append(block);accepted.append(raw)
-	return {"ok":not rendered.is_empty() and errors.is_empty(),"automatic":true,"layout":layout,"title":title,"heading":heading,"elements":rendered,"accepted":accepted,"errors":errors}
+	var focus: Array[String]=[]
+	var requested: Variant=spec.get("focus_ids",[])
+	if requested is Array and requested.size()<=6:
+		for value in requested:
+			if not value is String or not ids.has(value):
+				focus.clear();break
+			focus.append(value)
+	return {"ok":not rendered.is_empty() and errors.is_empty(),"automatic":true,"layout":layout,"title":title,"heading":heading,"elements":rendered,"accepted":accepted,"focus_ids":focus,"errors":errors}
 
 static func repair(spec: Variant,segment: int) -> Dictionary:
 	var first:=compile(spec,segment)
 	if first.get("ok",false):return first
 	var accepted: Array=first.get("accepted",[])
 	if accepted.is_empty():return first
-	var repaired:=compile({"title":first.title,"layout":"auto","elements":accepted},segment)
+	var repaired:=compile({"title":first.title,"layout":"auto","elements":accepted,"focus_ids":first.get("focus_ids",[])},segment)
 	repaired.repair_errors=first.errors
 	return repaired
 
@@ -153,3 +160,12 @@ static func build(stage: Dictionary,item: Dictionary,fallback_diagram: String=""
 	fallback.origin="trusted_material"
 	fallback.authored_errors=authored.get("errors",[])
 	return fallback
+
+## Stable, validated element reference for the actual delivered narration part.
+static func focus_for(document: Dictionary,index: int) -> String:
+	var elements: Array=document.get("elements",[])
+	var ids: Array=document.get("focus_ids",[])
+	if index>=0 and index<ids.size() and elements.any(func(item):return str(item.get("id",""))==str(ids[index])):return str(ids[index])
+	for item: Dictionary in elements:
+		if item.get("kind","")=="diagram":return str(item.id)
+	return str(elements[0].id) if not elements.is_empty() else ""

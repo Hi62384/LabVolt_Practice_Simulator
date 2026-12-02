@@ -828,7 +828,12 @@ func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
 			automatic_slide_view.configure(slide)
 			_set_projector(true);_layout_page()
 			viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
-		elif not projector_root.visible:_set_projector(true)
+		elif str(slide_state.get("highlight_id",""))!=str(slide.get("highlight_id","")):
+			slide_state=slide
+			automatic_slide_view.configure(slide)
+			viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+		slide_state=slide
+		_set_projector(not bool(slide.get("hidden",false)))
 		return
 	if projection_kind!="slide" or slide_key!=key:
 		_clear_projection()

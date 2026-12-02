@@ -17,7 +17,10 @@ func _draw() -> void:
 	draw_line(Vector2(42,136),Vector2(1558,136),ACCENT,3.,true)
 	for element: Dictionary in document.get("elements",[]):
 		var region: Rect2=element.rect
-		draw_rect(region,Color("e8f0ef"),false,2.)
+		if str(element.id)==str(document.get("highlight_id","")):
+			draw_rect(region.grow(3.),Color("d6ece5"))
+			draw_rect(region.grow(3.),ACCENT,false,4.)
+		else:draw_rect(region,Color("e8f0ef"),false,2.)
 		if element.kind=="diagram":
 			for path: PackedVector2Array in element.get("paths",[]):
 				if path.size()>1:draw_polyline(path,Color.from_string(str(element.get("color","#192b39")),INK),float(element.width),true)

@@ -2052,6 +2052,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   var slide: Dictionary=action.prepared_slide.duplicate(true) if automatic else LessonBoardState.slide_for(board,presentation_action)
   if automatic:
    slide.id="%s:%d:%d:%s"%[class_id,int(board.get("index",0)),int(action.get("plan_instance",0)),str(action.get("minisegment_id",""))]
+   slide.highlight_id=preload("res://scripts/campus/academics/educational_slide.gd").focus_for(slide,0)
    slide.erase("accepted")
    slide.duration=0.;slide.finish_at=Time.get_unix_time_from_system()
    var old: Dictionary=state.get("lecture_presentation_slide",{})
@@ -4646,7 +4647,7 @@ func _record_speech_lifecycle(channel: String,serial: int,stage: String,details:
   var activity:=_ai_activity(room)
   var class_id:=str(activity.get("id",""))
   var lesson:=_lecture_host_state(room)
-  diagnostic_utterances[key]={"room":room,"class_id":class_id,"course":activity.get("course",""),"week":activity.get("week",0),"segment":int(lesson.get("lecture_segment",-1)),"minisegment":lesson.get("lecture_current_minisegment",""),"speaker":details.get("speaker",""),"actor":details.get("actor",""),"dialogue":details.get("dialogue",""),"conversation_id":details.get("conversation_id","")}
+  diagnostic_utterances[key]={"room":room,"class_id":class_id,"course":activity.get("course",""),"week":activity.get("week",0),"segment":int(lesson.get("lecture_segment",activity.get("lecture_segment",0))) if not class_id.is_empty() else -1,"priority":int(details.get("priority",0)),"minisegment":lesson.get("lecture_current_minisegment",""),"speaker":details.get("speaker",""),"actor":details.get("actor",""),"dialogue":details.get("dialogue",""),"conversation_id":details.get("conversation_id","")}
   while diagnostic_utterances.size()>512:diagnostic_utterances.erase(diagnostic_utterances.keys()[0])
  var item: Dictionary=diagnostic_utterances.get(key,{})
  if item.is_empty():return
@@ -4654,7 +4655,17 @@ func _record_speech_lifecycle(channel: String,serial: int,stage: String,details:
  event.merge(details,true);event.serial=serial;event.channel=channel;event.stage=stage
  var class_id:=str(item.class_id)
  if not class_id.is_empty():ClassDebugLog.record(class_id,"utterance_"+stage,event)
- _record_campus_conversation("utterance_"+stage,event)
+ if class_id.is_empty() or int(item.get("priority",0))!=2:_record_campus_conversation("utterance_"+stage,event)
+ if stage=="part_started":
+  var lesson:=_lecture_host_state(str(item.room))
+  var delivery: Dictionary=lesson.get("lecture_delivery_pending",{})
+  var slide: Dictionary=lesson.get("lecture_presentation_slide",{})
+  if int(delivery.get("serial",-1))==serial and delivery.get("action",{}).get("automatic_slide",false) and slide.get("automatic",false):
+   var focus:=preload("res://scripts/campus/academics/educational_slide.gd").focus_for(slide,int(details.get("index",0)))
+   if not focus.is_empty() and slide.get("highlight_id","")!=focus:
+    slide.highlight_id=focus
+    _publish_lecture_display(str(item.room),lesson)
+    _debug_event(str(item.room),"slide_highlight",{"slide_id":slide.id,"element_id":focus,"serial":serial,"part":details.get("index",0)})
  if stage in ["completed","cancelled"]:diagnostic_utterances.erase(key)
 
 func _record_campus_conversation(kind: String,data: Dictionary) -> void:
@@ -5259,6 +5270,12 @@ func resume_voice_target(target: Dictionary,peer: int=0,context: Dictionary={}) 
 
 func resume_voice_channel(channel: String,room: String) -> void:
  if channel==room and (_lecture_recording_pending(room) or _hand_hold_active(room)):return
+ if multiplayer.is_server() and channel==room and is_instance_valid(speech_player) and speech_player.has_suspended(channel):
+  var lesson:=_lecture_host_state(room)
+  var slide: Dictionary=lesson.get("lecture_presentation_slide",{})
+  if slide.get("automatic",false) and slide.get("hidden",false):
+   slide.hidden=false
+   _publish_lecture_display(room,lesson)
  if is_instance_valid(speech_player):speech_player.resume_suspended(channel)
  if multiplayer.is_server() and game.session.online:
   for peer in _voice_recipients(room):_voice_pause.rpc_id(peer,channel,false)

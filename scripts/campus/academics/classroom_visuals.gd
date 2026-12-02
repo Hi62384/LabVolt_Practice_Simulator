@@ -32,6 +32,10 @@ static func presentation_request(question: String) -> Dictionary:
 		"put the animation on the left","put the animation on the right":
 			var side:="left" if text.ends_with("left") else "right"
 			return {"op":"layout","value":side,"reply":"I'll move the animation beside the notes."}
+		"hide the slide","hide this slide","clear the presentation":
+			return {"op":"slide_visibility","visible":false,"reply":"The slide is temporarily hidden."}
+		"restore the slide","show the slide","bring back the slide":
+			return {"op":"slide_visibility","visible":true,"reply":"The slide is visible again."}
 		"attach the animation to this slide","pin the animation to this slide":
 			return {"op":"pin_slide"}
 	return {}
@@ -176,7 +180,14 @@ static func _append_plot_labels(captions: PackedStringArray,item: Dictionary) ->
 static func description(activity: Dictionary) -> Dictionary:
 	var model: RefCounted=activity.get("visual_playback")
 	var ink:=BoardCommands.context(BoardState.settled_objects(activity.get("lecture_board_note",{})))
-	if model==null or model.scene.is_empty():return {"whiteboard":ink} if not ink.is_empty() else {}
+	var slide: Dictionary=activity.get("lecture_presentation_slide",{})
+	var slide_summary: Dictionary={}
+	if slide.get("automatic",false):
+		var elements: Array=[]
+		for element: Dictionary in slide.get("elements",[]):
+			elements.append({"id":element.id,"kind":element.kind,"text":element.get("text","")})
+		slide_summary={"id":slide.get("id",""),"title":slide.get("title",""),"elements":elements,"highlight_id":slide.get("highlight_id",""),"hidden":slide.get("hidden",false)}
+	if model==null or model.scene.is_empty():return {"whiteboard":ink,"educational_slide":slide_summary} if not ink.is_empty() or not slide_summary.is_empty() else {}
 	var items: Array=[]
 	for item in model.ordered:
 		var row:={"id":item.id,"type":item.type,"text":str(item.get("text","")).left(80)}
@@ -187,11 +198,16 @@ static func description(activity: Dictionary) -> Dictionary:
 		"surface":activity.get("visual_surface","board"),"layout":model.scene.get("layout","right"),
 		"cues":model.scene.get("cues",[]),
 		"parameters":model.scene.get("parameters",{}),"live_parameters":model.live_parameters,
-		"data_status":activity.get("visual_data_status",""),"objects":items,"whiteboard":ink}
+		"data_status":activity.get("visual_data_status",""),"objects":items,"whiteboard":ink,"educational_slide":slide_summary}
 
 static func apply(activity: Dictionary,action: Variant,now: float,formal_lesson:=false) -> bool:
 	if not action is Dictionary or (not formal_lesson and activity.get("phase","")!="lesson"):return false
 	var model: RefCounted=activity.get("visual_playback")
+	if action.get("op","")=="slide_visibility":
+		var slide: Dictionary=activity.get("lecture_presentation_slide",{})
+		if not slide.get("automatic",false) or not action.get("visible") is bool:return false
+		slide.hidden=not bool(action.visible)
+		return true
 	if action.get("op","")=="surface":
 		if model==null or model.scene.is_empty() or action.get("value") not in ["board","projector"]:return false
 		advance(activity,now,false,formal_lesson)
