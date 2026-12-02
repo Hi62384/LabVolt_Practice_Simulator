@@ -3879,6 +3879,8 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
   extra.intention="The following was your most recent classroom question. If the student is answering it, give direct feedback using the current teaching material. If they are asking something else, answer their actual question. Your previous prompt: "+check_prompt
  extra._timing=timing.duplicate(true)
  if voice_context.get("mode")=="manual":extra._text_progress=func(spoken: String):_context_stream_status(peer,room,id,spoken,voice_context)
+ if can_show:
+  extra.intention=str(extra.get("intention",""))+" Answer the actual question first. For another explanation, use a different concise analogy, example or diagram instead of repeating the lecture. Unrelated conversation and physical action requests are not curriculum clarification requests."
  var captured_activity:=_character_activity_stamp(activity)
  extra._valid=func():return _question_owned(peer,epoch,int(timing.get("owner",0))) and _character_context_current(epoch,captured_activity) and str(game.school.identities.get(peer,""))==identity and _voice_context_valid(peer,voice_context)
  _attach_thinking(extra,{"id":id,"room":room,"class_id":class_id})
@@ -3958,8 +3960,8 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  var reply:=str(result.line)
  _debug_event(room,"student_dialogue",{"question":question if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","reply":reply if peer==multiplayer.get_unique_id() else "[remote player reply omitted]","speaker":id,"local_speaker":peer==multiplayer.get_unique_id(),"source":result.get("source",""),"event_id":result.get("event_id","")})
  if peer==multiplayer.get_unique_id():_record_campus_conversation("student_dialogue",{"room":room,"speaker":id,"question":question,"reply":reply,"source":result.get("source",""),"event_id":result.get("event_id","")})
- if can_show and SegmentPlan.enabled(stage) and not reply.is_empty():
-  _adapt_segment_after_question(lesson_state,stage,question)
+ # Ordinary conversation already answered the question. Only explicit
+ # understanding-check feedback can request a structured curriculum review.
  _report_voice_stage(peer,voice_context,"response_generated")
  _context_question_status(peer,room,id,reply,voice_context,true)
  if not reply.is_empty():
@@ -3972,16 +3974,6 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
    _show_reaction(room,id,reply,pos,serial,3,false,str(result.emotion))
    _broadcast_reaction(room,id,reply,pos,serial,3)
  if reaction_pose.has(room):reaction_pose[room].erase("requested_pose")
-func _adapt_segment_after_question(state: Dictionary,stage: Dictionary,question: String) -> void:
- var lower:=question.to_lower()
- if not ["confus","understand","explain again","another example","why ","how ","what is","what does"].any(func(word):return word in lower):return
- var matches: Array=[]
- for fact: Dictionary in stage.get("trusted_facts",[]):
-  if preload("res://scripts/campus/academics/curriculum_sources.gd").keywords(str(fact.get("title",fact.text))).any(func(term):return str(term) in lower):matches.append(str(fact.id))
- if matches.is_empty():
-  var plan:=SegmentPlan.current(state,stage)
-  if not plan.is_empty() and int(plan.cursor)<plan.minisegments.size():matches=plan.minisegments[int(plan.cursor)].concept_ids.duplicate()
- if not matches.is_empty():SegmentPlan.insert_clarification(state,stage,matches,"Question about the current material; bounded follow-up after the suspended activity.")
 
 @rpc("any_peer","call_remote","reliable")
 func _ask(room: String,intent: String,phone_id: String,expected_teacher: String,expected_class: String) -> void:

@@ -21,26 +21,45 @@ static func spoken_form(value: String) -> String:
 		["\\bV\\s*=\\s*I\\s*\\*?\\s*R\\b","voltage equals current times resistance"],
 		["\\bI\\s*=\\s*V\\s*/\\s*R\\b","current equals voltage divided by resistance"],
 		["\\bR\\s*=\\s*V\\s*/\\s*I\\b","resistance equals voltage divided by current"],
-		["\\bP\\s*=\\s*V\\s*\\*?\\s*I\\b","power equals voltage times current"]
+		["\\bP\\s*=\\s*V\\s*\\*?\\s*I\\b","power equals voltage times current"],
+		["\\bI\\s*=\\s*ΔQ\\s*/\\s*Δt\\b","current equals the change in charge divided by the change in time"],
+		["\\bV_(?:rms|RMS)\\s*=\\s*V_(?:peak|PEAK)\\s*/\\s*√\\s*2\\b","RMS voltage equals peak voltage divided by the square root of two"]
 	]:
 		spoken=RegEx.create_from_string(str(rule[0])).sub(spoken,str(rule[1]),true)
+	spoken=_expand_scientific(spoken)
+	spoken=_expand_subscripts(spoken)
 	spoken=_expand_si(spoken)
+	for pair: Array in [["√"," square root of "],["÷"," divided by "],["×"," times "],["="," equals "],["^"," to the power of "]]:
+		spoken=spoken.replace(str(pair[0]),str(pair[1]))
+	spoken=RegEx.create_from_string("\\bRMS\\b").sub(spoken,"root mean square",true)
 	for pair: Array in [["Ω"," ohm "],["π"," pi "],["θ"," theta "],["φ"," phi "],["λ"," lambda "],["ω"," omega "],["Δ"," delta "],["δ"," delta "],["²"," to the power of 2 "],["³"," to the power of 3 "]]:
 		spoken=spoken.replace(str(pair[0]),str(pair[1]))
 	spoken=RegEx.create_from_string("[ \\t]+").sub(spoken," ",true)
 	spoken=RegEx.create_from_string(" +([.,!?;:])").sub(spoken,"$1",true)
 	return spoken if matches(value,spoken) else value
 
-static func canonical(value: String) -> String:
-	if value.length()>24000:return "oversized:"+value.sha256_text()
-	value=value.replace("’","'").replace("‘","'").replace("−","-")
-	# Expand scientific notation before tokenization; retain exponent sign
-	# and value rather than accepting loosely similar spoken numbers.
+static func _expand_scientific(value: String) -> String:
 	var scientific:=RegEx.create_from_string("(?<![\\p{L}0-9.])([0-9]+(?:\\.[0-9]+)?)[eE]([+-]?[0-9]+)(?![\\p{L}0-9]|\\.[0-9])")
 	var exponents:=scientific.search_all(value)
 	for index in range(exponents.size()-1,-1,-1):
 		var exponent: RegExMatch=exponents[index]
 		value=value.substr(0,exponent.get_start())+exponent.get_string(1)+" times 10 to the power of "+exponent.get_string(2).trim_prefix("+")+value.substr(exponent.get_end())
+	return value
+
+static func _expand_subscripts(value: String) -> String:
+	# Keep named and numeric subscripts distinct from base variables.
+	for pair: Array in [["₀","0"],["₁","1"],["₂","2"],["₃","3"],["₄","4"],["₅","5"],["₆","6"],["₇","7"],["₈","8"],["₉","9"]]:
+		value=value.replace(str(pair[0])," subscript "+str(pair[1])+" ")
+	value=RegEx.create_from_string("(?i)\\b([a-z])_(rms|peak|p|pp|avg|[0-9]+)\\b").sub(value,"$1 subscript $2",true)
+	return value
+
+static func canonical(value: String) -> String:
+	if value.length()>24000:return "oversized:"+value.sha256_text()
+	value=value.replace("’","'").replace("‘","'").replace("−","-")
+	# Expand scientific notation before tokenization; retain exponent sign
+	# and value rather than accepting loosely similar spoken numbers.
+	value=_expand_scientific(value)
+	value=_expand_subscripts(value)
 	value=value.replace("²"," to the power of 2 ").replace("³"," to the power of 3 ")
 	# Greek glyphs and their spoken names are exact symbol equivalents.
 	for pair: Array in [["π"," pi "],["θ"," theta "],["φ"," phi "],["λ"," lambda "],["ω"," omega "],["Δ"," delta "],["δ"," delta "],["√"," square root of "]]:
@@ -52,7 +71,9 @@ static func canonical(value: String) -> String:
 	for key: String in CONTRACTIONS:value=RegEx.create_from_string("\\b"+key+"\\b").sub(value,CONTRACTIONS[key],true)
 	for pair: Array in [["dr.","doctor"],["mr.","mister"],["mrs.","missus"],["ms.","ms"],["a.c.","ac"],["d.c.","dc"],["r.m.s.","rms"],["l.e.d.","led"]]:value=value.replace(str(pair[0]),str(pair[1]))
 	for pair: Array in [["a c","ac"],["d c","dc"],["l e d","led"],["r m s","rms"]]:value=RegEx.create_from_string("\\b"+str(pair[0])+"\\b").sub(value,str(pair[1]),true)
-	value=value.replace("="," equals ").replace("+"," plus ").replace("×"," times ").replace("*"," times ").replace("/"," divided by ").replace("%"," percent ").replace("^"," to the power of ")
+	value=value.replace("="," equals ").replace("+"," plus ").replace("÷"," divided by ").replace("×"," times ").replace("*"," times ").replace("/"," divided by ").replace("%"," percent ").replace("^"," to the power of ")
+	value=RegEx.create_from_string("\\broot mean square\\b").sub(value,"rms",true)
+	value=RegEx.create_from_string("\\bthe square root of\\b").sub(value,"square root of",true)
 	value=RegEx.create_from_string("\\b(equal to|is equal to)\\b").sub(value,"equals",true)
 	value=RegEx.create_from_string("\\b(multiplied by)\\b").sub(value,"times",true)
 	value=RegEx.create_from_string("\\bsquared\\b").sub(value,"to the power of 2",true)
@@ -99,7 +120,9 @@ static func _equation_aliases(value: String) -> String:
 		["(?:v|voltage) equals (?:ir|i r|i times r|current times resistance)","voltage equals current times resistance"],
 		["(?:i|current) equals (?:v|voltage) divided by (?:r|resistance)","current equals voltage divided by resistance"],
 		["(?:r|resistance) equals (?:v|voltage) divided by (?:i|current)","resistance equals voltage divided by current"],
-		["(?:p|power) equals (?:vi|v i|v times i|voltage times current)","power equals voltage times current"]
+		["(?:p|power) equals (?:vi|v i|v times i|voltage times current)","power equals voltage times current"],
+		["(?:i|current) equals (?:delta q|the change in charge|change in charge) divided by (?:delta t|the change in time|change in time)","current equals change in charge divided by change in time"],
+		["(?:v subscript rms|v rms|rms voltage) equals (?:v subscript peak|v peak|peak voltage) divided by square root of 2","rms voltage equals peak voltage divided by square root of 2"]
 	]:
 		value=RegEx.create_from_string("\\b"+str(rule[0])+"\\b").sub(value,str(rule[1]),true)
 	return value
