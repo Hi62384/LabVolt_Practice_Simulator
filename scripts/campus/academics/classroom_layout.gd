@@ -1,12 +1,15 @@
 extends RefCounted
 ## Furniture anchors derive from the single registry room, never duplicate room IDs.
 const CLASSROOM_BOARD_SIZE:=Vector2(5.7,2.55)
+# A shoulder-height teaching surface, rather than a high projector screen.
+# The physical board and ink share this anchor; their proportions do not change.
+const CLASSROOM_BOARD_HEIGHT:=1.82
 
 static func whiteboard_position(room: Dictionary) -> Vector3:
 	var center:=point(room.get("center",room.get("anchor",Vector3.ZERO)))
 	var size:=point(room.get("size",[20.,4.,12.]))
 	var normal:=whiteboard_normal(room)
-	return center+Vector3(0,2.18,normal.z*(-size.z*.5+.30))
+	return center+Vector3(0,CLASSROOM_BOARD_HEIGHT,normal.z*(-size.z*.5+.30))
 
 static func whiteboard_normal(room: Dictionary) -> Vector3:
 	# AC racks occupy the low-Z wall; DC benches occupy the high-Z wall.

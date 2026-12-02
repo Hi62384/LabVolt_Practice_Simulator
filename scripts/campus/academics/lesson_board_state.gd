@@ -181,6 +181,21 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 				phases.append(_erase_phase(item))
 				previous_object=item
 		_set_phases(note,phases)
+		# When intentionally clearing the teaching canvas, wipe the combined
+		# occupied area in one continuous operation if it is cheaper than
+		# repeated object-by-object transfers. Never sweep over student ink.
+		if action.get("erase_all",false) and targets.size()>1:
+			var combined:=Rect2()
+			var have_bounds:=false
+			for item: Dictionary in objects:
+				if item.id not in targets:continue
+				var ink:=Eraser.bounds(item)
+				combined=combined.merge(ink) if have_bounds else ink
+				have_bounds=true
+			var blocked:=external.any(func(item):return Layout.object_bounds(item).intersects(combined))
+			if have_bounds and not blocked and Eraser.duration(combined)<float(note.duration):
+				note.focus=combined.get_center()
+				_set_phases(note,[{"kind":"erase","id":targets[0],"ids":targets.duplicate(),"rect":combined,"seconds":Eraser.duration(combined)}])
 	elif note.has("replaced_id"):
 		var prior_object: Dictionary=objects.filter(func(item):return item.id==note.replaced_id)[0]
 		var new_object: Dictionary=objects[-1]

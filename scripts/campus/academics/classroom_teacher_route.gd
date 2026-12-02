@@ -27,6 +27,7 @@ static func plan(game: Node,room: String,start: Vector3,goal: Vector3,stand_off:
   if _segment_clear(game,space,query,start,direct,room_allowed):
    result.append(direct)
    return result
+ var exact: Vector3=Vector3(goal.x,start.y,goal.z)
  var center: Vector3=(start+goal)*.5
  var half:=mini(MAX_CELLS/2,maxi(8,ceili(start.distance_to(goal)/CELL)+5))
  var graph:=AStar3D.new()
@@ -56,10 +57,16 @@ static func plan(game: Node,room: String,start: Vector3,goal: Vector3,stand_off:
  goals.sort_custom(func(a,b):return float(a.gap)<float(b.gap))
  var ids:=PackedInt64Array()
  for candidate in goals:
+  var endpoint: Vector3=graph.get_point_position(int(candidate.id))
+  # A zero-standoff writing route must actually reach the requested pose.
+  # A near grid cell is not sufficient if its final approach is obstructed.
+  if stand_off<=.001:
+   if not game.campus.registry.room_contains(room,exact) or not _segment_clear(game,space,query,endpoint,exact,allowed):continue
   ids=graph.get_id_path(first,int(candidate.id))
   if not ids.is_empty():break
  if ids.is_empty():return result
  for id in ids:result.append(graph.get_point_position(id))
+ if stand_off<=.001 and result.back().distance_to(exact)>.001:result.append(exact)
  return result
 
 static func _id(x: int,z: int,half: int) -> int:

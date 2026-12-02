@@ -301,7 +301,29 @@ func transition_checks() -> bool:
 	if not check(State.settled_objects(additional).size()==3 and additional.objects[0]==second.objects[0] and additional.objects[1]==second.objects[1] and not additional.has("replaced_id"),"New writing automatically replaced persistent explanations"):return false
 	var selected:=State.prepare_note(additional,"transition-erase-selected",1,{"type":"erase_board","object_ids":[first.active_id,additional.active_id]},1000.)
 	if not check(State.settled_objects(selected).size()==1 and State.settled_objects(selected)[0].id==second.active_id,"Explicit erasure removed an unselected equation"):return false
-	for note in [erase_all,selected]:
+	if not check(State.settled_objects(erase_all).is_empty(),"Full erasure left teaching objects behind"):return false
+	if erase_all.phases.size()==1:
+		if not check(erase_all.phases[0].get("ids",[]).size()==2 and erase_all.phases[0].has("rect"),"Combined full sweep does not cover both targets"):return false
+		board.show_board_note(erase_all)
+		if is_instance_valid(board.note_tween):board.note_tween.kill()
+		board._set_document_progress(.5)
+		if not check(board.board_objects[erase_all.phases[0].id].wipe_point.is_finite(),"Combined sweep has no physical eraser target"):return false
+		board._set_document_progress(1.)
+		for ink in board.board_objects.values():
+			if not check(ink.reveal==0.,"Combined full sweep left visible ink"):return false
+	var layout=preload("res://scripts/campus/academics/classroom_layout.gd")
+	var old_center:=Vector3(0,2.18,0)
+	var actual_center: Vector3=layout.whiteboard_position({"center":Vector3.ZERO,"size":Vector3(20,4,12),"id":"lecture"})
+	var saved: Transform3D=board.global_transform
+	board.global_transform=Transform3D(Basis.IDENTITY,old_center)
+	var old_region: Rect2=board.reachable_ink_region(Vector3(0,1.24,.34),.57)
+	board.global_transform=Transform3D(Basis.IDENTITY,Vector3(0,actual_center.y,0))
+	var new_region: Rect2=board.reachable_ink_region(Vector3(0,1.24,.34),.57)
+	board.global_transform=saved
+	if not check(new_region.size.y>old_region.size.y and new_region.size.y<700.,"Board mounting did not improve physically bounded standing reach"):return false
+	var transitions: Array=[selected]
+	if erase_all.phases.size()>1:transitions.push_front(erase_all)
+	for note in transitions:
 		if not check(note.phases.size()==3 and note.phases[1].kind=="travel" and float(note.phases[1].seconds)>0.,"A multi-object transition has no explicit pen travel"):return false
 		board.show_board_note(note)
 		if is_instance_valid(board.note_tween):board.note_tween.kill()

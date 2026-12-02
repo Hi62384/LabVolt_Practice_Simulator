@@ -1088,6 +1088,7 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	overview.pause_reason="unattended" if lecture_paused(room) else ("question" if faculty.lesson_question_active(room) else ("tree_paused" if get_tree().paused else "none"))
 	overview.preparation=state.get("lecture_preparation",{})
 	overview.processing=state.has("lecture_processing_until") or state.has("lecture_processing_remaining_ms")
+	overview.activity_mode="question" if overview.pause_reason=="question" else "paused" if overview.paused else "erasing" if LessonBoardState.remaining(note,Time.get_unix_time_from_system())>0. and note.get("erasing",false) else "drawing" if LessonBoardState.remaining(note,Time.get_unix_time_from_system())>0. else "reflection" if overview.processing else "instruction"
 	var previous: Dictionary=session.snapshot.get("Overview",{})
 	# Keep transition history and live progress even with the inspector closed.
 	# Full reports are taken on lifecycle changes, explicit capture, or for the selected open session.

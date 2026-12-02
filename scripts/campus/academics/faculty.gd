@@ -2119,7 +2119,9 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
  var board_started:=Time.get_ticks_usec()
  var candidate:=LessonBoardState.prepare_note(prior,key,segment,action,Time.get_unix_time_from_system())
  _record_classroom_cost("board_command_geometry",board_started)
- if candidate.is_empty():return Vector3.INF
+ if candidate.is_empty():
+  _debug_event(room,"board_layout_rejected",{"command":action.get("board_command",{}),"region":action.get("board_region",Rect2()),"occupied":LessonBoardState.settled_objects(prior).size(),"reason":"No valid, collision-free ink layout for this action."})
+  return Vector3.INF
  if candidate.get("metadata_only",false):
   state.lecture_board_note=candidate
   var focus: Vector3=board.to_global(board.physical_trace_local_position(LessonBoardState.focus_offset(candidate)))
@@ -2147,7 +2149,12 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
  var goal:=Vector3(point.x-shoulder_offset.x,model.global_position.y,point.z+direction_to_room*stand_off-shoulder_offset.z)
  if model.global_position.distance_to(goal)>.12:
   var deadline:=Time.get_ticks_msec()+30000
-  if not _request_classroom_route(room,id,"board:"+key,goal,0.,0,deadline+3500):return Vector3.INF
+  var route_started:=Time.get_ticks_usec()
+  var routed:=_request_classroom_route(room,id,"board:"+key,goal,0.,0,deadline+3500)
+  _record_classroom_cost("board_approach_route",route_started)
+  if not routed:
+   _debug_event(room,"board_route_rejected",{"target":point,"standing_goal":goal,"shoulder":shoulder_offset,"hand_reach":reach})
+   return Vector3.INF
   var planned: Dictionary=classroom_routes.get(room,{})
   var route_distance:=0.
   var previous_point:=model.global_position
@@ -2258,7 +2265,7 @@ func _request_classroom_route(room: String,id: String,key: String,goal: Vector3,
  if path.is_empty() or (key.begins_with("conversation:") and path.back().distance_to(floor_target)>stand_off+.75):return false
  if key.begins_with("board:"):
   if not game.campus.registry.room_contains(room,floor_target) or not ClassroomRoute.clear_step(game,path.back(),floor_target):return false
-  path.append(floor_target)
+  if path.back().distance_to(floor_target)>.001:path.append(floor_target)
  classroom_route_seen[room]=key
  classroom_routes[room]={"key":key,"class_id":str(activity.get("id","")),"teacher":id,"path":path,"index":0,"phase":"out","peer":peer,"until":until}
  return true
