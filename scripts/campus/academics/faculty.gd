@@ -2088,7 +2088,7 @@ func _advance_automatic_slide(room: String,activity: Dictionary,state: Dictionar
   slide.hidden=false
   _publish_lecture_display(room,state)
  var surface: Node=_lecture_stroke_board(room)
- var visible:=is_instance_valid(surface) and (not bool(surface.get("active")) or (surface.has_method("automatic_slide_ready") and surface.automatic_slide_ready(str(slide.id))))
+ var visible: bool=is_instance_valid(surface) and (not bool(surface.get("active")) or (surface.has_method("automatic_slide_ready") and bool(surface.automatic_slide_ready(str(slide.id)))))
  var status:=LectureRuntime.advance_slide_inspection(inspection,Time.get_ticks_msec(),visible,get_tree().paused or game.lecture_classes.lecture_paused(room) or lesson_question_active(room))
  if status=="waiting":return
  state.erase("lecture_slide_inspection")
