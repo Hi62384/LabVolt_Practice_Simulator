@@ -129,7 +129,17 @@ Return JSON only: {"version":1,"segment_id":"supplied id","source_version":"supp
 		text=instructions+JSON.stringify(context)
 	return {"ok":_fits_prompt(text),"text":text,"chars":text.length(),"encoded_chars":JSON.stringify(text).length(),"removed_categories":removed,"error":"Required segment material exceeds the planning budget." if not _fits_prompt(text) else ""}
 
-static func validate(response: String,stage: Dictionary,state: Dictionary={},maximum_chars: int=MAX_RESPONSE_CHARS) -> Dictionary:
+static func _reveals_answer(answer: String,fields: Array) -> bool:
+	var separators:=RegEx.create_from_string("[^\\p{L}\\p{N}]+")
+	var normalized:=separators.sub(answer.to_lower()," ",true).strip_edges()
+	if normalized.is_empty():return false
+	for field in fields:
+		var words:=" "+separators.sub(str(field).to_lower()," ",true).strip_edges()+" "
+		if (" "+normalized+" ") in words:return true
+	return false
+
+# review_required is reserved for AI candidates requiring independent review.
+static func validate(response: String,stage: Dictionary,state: Dictionary={},maximum_chars: int=MAX_RESPONSE_CHARS,review_required: bool=false) -> Dictionary:
 	if response.length()>clampi(maximum_chars,MAX_RESPONSE_CHARS,MAX_ASSEMBLED_CHARS):return _failure("Plan exceeds the response size limit.")
 	var cleaned:=response.strip_edges()
 	if cleaned.begins_with("```") and cleaned.ends_with("```"):
@@ -183,6 +193,13 @@ static func validate(response: String,stage: Dictionary,state: Dictionary={},max
 			elif not visual.get("command") is Dictionary or visual.has("commands") or not str(entry.get("board_text","")).is_empty() or not str(entry.get("diagram","")).is_empty():error="Use one board command without legacy diagram or board_text."
 			else:
 				next_preview=BoardState.prepare_note(preview,"plan:"+id,int(stage.get("index",0)),{"board_command":visual.command,"board_region":region,"external_board_objects":stage.get("planning_board_obstacles",[])},0.)
+				if next_preview.is_empty() and review_required and visual.command.get("op","")=="draw" and str(visual.command.get("group","")).is_empty() and visual.command.get("shape","")!="connect":
+					var relocated: Dictionary=visual.command.duplicate(true)
+					relocated.layout="auto"
+					next_preview=BoardState.prepare_note(preview,"plan:"+id,int(stage.get("index",0)),{"board_command":relocated,"board_region":region,"external_board_objects":stage.get("planning_board_obstacles",[])},0.)
+					if not next_preview.is_empty():
+						visual.command=relocated
+						entry.layout_repaired=true
 				if next_preview.is_empty():error="Board command does not fit the reachable canvas or references missing/overlapping ink."
 		elif entry.has("visual_action") and executor!="procedural_animation":error="Unsupported visual action."
 		if executor=="procedural_animation" and not entry.get("visual_action") is Dictionary:error="Animation needs a declarative visual action."
@@ -204,6 +221,7 @@ static func validate(response: String,stage: Dictionary,state: Dictionary={},max
 				var question: Variant=entry.get("question")
 				if not question is Dictionary:error="Practice needs a complete validated question."
 				elif not question.get("prompt") is String or str(question.prompt).length()<12 or not question.get("answer") is String or str(question.answer).length()<3 or str(question.answer) not in evidence:error="Question/answer must be grounded in the selected source."
+				elif _reveals_answer(str(question.answer),[question.prompt,narration,entry.get("task","")]):error="The practice prompt or invitation reveals the answer."
 				elif not question.get("distractors") is Array or question.distractors.size()!=3 or question.distractors.any(func(value):return not value is String or value.length()<2 or value==question.answer):error="Question needs three distinct incorrect options."
 				elif question.distractors[0]==question.distractors[1] or question.distractors[0]==question.distractors[2] or question.distractors[1]==question.distractors[2]:error="Repeated distractor."
 		if not error.is_empty():errors.append("%s: %s"%[id,error]);continue
@@ -222,7 +240,7 @@ static func validate(response: String,stage: Dictionary,state: Dictionary={},max
 			if teaching:
 				var terms:=Sources.keywords(str(facts[concept].text))
 				var matches:=terms.filter(func(term):return str(term) in str(narration).to_lower()).size()
-				if matches<mini(2,terms.size()) or str(narration).split(" ",false).size()<minimum_words:error="Narration does not explain the selected concept(s): "+concept
+				if (not review_required and matches<mini(2,terms.size())) or str(narration).split(" ",false).size()<minimum_words:error="Narration does not explain the selected concept(s): "+concept
 				introduced_here[concept]=true
 		var signature:=str(narration).to_lower().strip_edges()
 		if signatures.has(signature):error="Duplicate narration adds no educational progress."
@@ -268,7 +286,7 @@ static func generate_parts(client: Node,stage: Dictionary,state: Dictionary,pers
 		diagnostics.append({"part":index+1,"request_id":response.get("request_id",""),"ok":response.get("ok",false),"code":response.get("code",""),"error":response.get("error",""),"input_chars":prepared.chars,"encoded_chars":prepared.encoded_chars,"timing":response.get("timing",{})})
 		if not guard.call():return {"ok":false,"cancelled":true,"part_requests":diagnostics}
 		if not response.get("ok",false):return _failure(str(response.get("error","Part generation failed."))).merged({"part_requests":diagnostics})
-		var validated:=validate(str(response.get("text","")),portion,simulated)
+		var validated:=validate(str(response.get("text","")),portion,simulated,MAX_RESPONSE_CHARS,true)
 		if not validated.ok:
 			validated.part_requests=diagnostics
 			return validated
@@ -287,7 +305,7 @@ static func generate_parts(client: Node,stage: Dictionary,state: Dictionary,pers
 			earlier.append(fact)
 		simulated.lecture_board_note=validated.preview_board
 	var joined:={"version":VERSION,"segment_id":stage.get("id",""),"source_version":stage.get("source_fingerprint",""),"minisegments":assembled}
-	var result:=validate(JSON.stringify(joined),stage,state,MAX_ASSEMBLED_CHARS)
+	var result:=validate(JSON.stringify(joined),stage,state,MAX_ASSEMBLED_CHARS,true)
 	result.part_requests=diagnostics
 	if result.ok:result.plan.validation.planning_parts=total
 	return result
@@ -500,7 +518,7 @@ static func repair_reviewed(stage: Dictionary,person: Dictionary,state: Dictiona
 		for i in trial.size():
 			trial[i].depends_on=[] if i==0 else [trial[i-1].id]
 		var payload:={"version":VERSION,"segment_id":stage.get("id",""),"source_version":stage.get("source_fingerprint",""),"minisegments":trial}
-		var checked:=validate(JSON.stringify(payload),stage,state,MAX_ASSEMBLED_CHARS)
+		var checked:=validate(JSON.stringify(payload),stage,state,MAX_ASSEMBLED_CHARS,true)
 		if not checked.get("ok",false):continue
 		entries=checked.plan.minisegments
 		local=checked

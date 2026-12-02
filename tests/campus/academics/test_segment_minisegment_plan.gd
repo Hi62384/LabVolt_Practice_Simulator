@@ -150,7 +150,7 @@ func test_invalid_plans(stage: Dictionary,plan: Dictionary) -> void:
 func test_automatic_teaching_diagrams() -> void:
 	var commands=preload("res://scripts/campus/academics/board_commands.gd")
 	var area:=Rect2(40,200,1500,180)
-	for kind in ["charge_flow","ac_current","ac_voltage","series","parallel","ammeter","voltmeter"]:
+	for kind in ["charge_flow","ac_current","ac_voltage","series","parallel","ammeter","voltmeter","meter_resolution","ohmic_graph"]:
 		var built: Dictionary=commands.compile([],{"op":"draw","id":"diagram","lesson_diagram":kind},0,area)
 		check(not built.is_empty(),"Reachable semantic diagram failed: "+kind)
 		if built.is_empty():continue
@@ -170,6 +170,9 @@ func test_authored_board(stage: Dictionary,teacher: Dictionary,plan: Dictionary)
 		authored.minisegments[index].erase("diagram")
 	authored.minisegments[0].visual_action={"op":"board","command":{"op":"draw","id":"conductor","shape":"rectangle","rect":[300,200,550,280],"label":"Conductor"}}
 	authored.minisegments[1].visual_action={"op":"board","command":{"op":"highlight","id":"conductor"}}
+	var reachable:=stage.duplicate(true);reachable.planning_board_region=Rect2(40,300,1400,180)
+	var relocated:=Plans.validate(JSON.stringify(authored),reachable,{},Plans.MAX_RESPONSE_CHARS,true)
+	check(relocated.get("ok",false) and relocated.get("plan",{}).get("minisegments",[{}])[0].get("layout_repaired",false),"AI candidate did not repair valid but unreachable standalone geometry.")
 	var validated:=Plans.validate(JSON.stringify(authored),stage)
 	check(validated.ok,"Connected authored physical board plan rejected: "+str(validated.get("errors",[])))
 	if not validated.ok:return

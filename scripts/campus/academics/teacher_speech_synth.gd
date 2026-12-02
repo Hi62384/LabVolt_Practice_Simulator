@@ -167,7 +167,7 @@ func _claim_prefetch(job: Dictionary) -> void:
 	if parts.is_empty():prefetch_turns.erase(owner)
 
 func _take_prefetched(job: Dictionary,index: int,text: String,delivery: Dictionary) -> Dictionary:
-	if not job.delivery.get("sentence_mode",false):return {}
+	if not job.delivery.get("sentence_mode",false) and not job.delivery.get("whole_prefetch",false):return {}
 	var signature:=part_signature(text,delivery)
 	var owner:=str(job.delivery.get("prefetch_turn",""))
 	var parts: Dictionary=prefetch_turns.get(owner,{})
@@ -179,9 +179,12 @@ func _take_prefetched(job: Dictionary,index: int,text: String,delivery: Dictiona
 		while is_inside_tree() and cloud_active.has(job.request_id) and _prefetch_valid(entry) and not entry.has("stream") and not entry.done:await get_tree().process_frame
 		parts.erase(index)
 		if parts.is_empty():prefetch_turns.erase(owner)
-		if not is_inside_tree() or not cloud_active.has(job.request_id) or not _prefetch_valid(entry):return {"ok":false,"canceled":true,"error":"Sentence canceled."}
-		prefetch_hits+=1
-		if entry.has("stream"):return {"ok":true,"stream":entry.stream}
+		if not is_inside_tree() or not cloud_active.has(job.request_id):return {"ok":false,"canceled":true,"error":"Sentence canceled."}
+		if not _prefetch_valid(entry):return {} if job.delivery.get("whole_prefetch",false) else {"ok":false,"canceled":true,"error":"Sentence canceled."}
+		if entry.has("stream"):
+			prefetch_hits+=1
+			return {"ok":true,"stream":entry.stream}
+		if job.delivery.get("whole_prefetch",false):return {}
 		return entry.get("result",{"ok":false,"error":"Sentence unavailable."})
 	if part_cache.has(signature):
 		part_cache_hits+=1
@@ -221,6 +224,9 @@ func request(room: String,serial: int,id: String,text: String,key: String,priori
 		job.delivery.erase("sentence_mode");job.delivery.erase("prefetch_turn");job.delivery.early_stream=false
 	elif bool(delivery.get("sentence_mode",false)):
 		job.parts=Speech.sentence_parts(text,true)
+		_claim_prefetch(job)
+	elif bool(delivery.get("whole_prefetch",false)):
+		job.delivery.early_stream=false
 		_claim_prefetch(job)
 	elif bool(delivery.get("segmented",false)):
 		job.parts=speech_parts(text)

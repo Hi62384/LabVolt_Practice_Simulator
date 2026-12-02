@@ -1342,8 +1342,48 @@ func retry_lecture_preparation(room: String,expected_class: String) -> bool:
  _publish_lecture_display(room,state)
  return true
 
+# Speculate on only one reviewed, straightforward explanation. The exact
+# performance key and unchanged plan are required before its audio is used.
+func _prefetch_prepared_speech(room: String,state: Dictionary,board: Dictionary,teacher: String) -> void:
+ if not _uses_class_voice() or not is_instance_valid(speech_synth) or not is_instance_valid(speech_player) or lesson_question_active(room) or game.lecture_classes.lecture_paused(room):return
+ var plan:=SegmentPlan.current(state,board)
+ if plan.is_empty():return
+ var index:=int(plan.cursor)+1
+ var items: Array=plan.minisegments
+ if index>=items.size():return
+ var item: Dictionary=items[index]
+ if str(item.get("executor","")) not in ["explain","analogy","comparison","misconception","personal_story"] or not str(item.get("board_text","")).is_empty() or not str(item.get("diagram","")).is_empty() or item.has("visual_action"):return
+ var line:=CharacterSpeech.complete(SpeechMath.display(str(item.narration)))
+ if line.is_empty() or line.length()>CharacterSpeech.MAX_PART_TEXT:return
+ var class_id:=str(_ai_activity(room).get("id",""))
+ var instance:=int(plan.get("instance",0))
+ var revision:=int(plan.get("revision",0))
+ var segment:=int(board.get("index",0))
+ var owner:="lecture:%s:%d:%d:%s"%[class_id,segment,instance,str(item.id)]
+ var previous: Dictionary=state.get("lecture_audio_prefetch",{})
+ if previous.get("owner","")==owner:return
+ if not previous.is_empty():speech_synth.discard_prefetch(str(previous.get("owner","")))
+ state.erase("lecture_audio_prefetch")
+ var emotion:=character_mind.context(Characters.teacher(teacher),Time.get_ticks_msec())
+ var delivery:=Characters.speech(Characters.teacher(teacher),str(game.host_openai.tts_model),2,str(emotion.emotion),emotion.emotions)
+ if not delivery.get("ok",false):return
+ delivery.projection="lecture"
+ var key:=_provider_speech_key(teacher,line,delivery)
+ if speech_player.stream_for(key)!=null:return
+ var narration:=str(item.narration)
+ var guard:=func():
+  if not is_inside_tree() or not is_instance_valid(game) or not is_same(_lecture_host_state(room),state) or _ai_activity(room).get("id","")!=class_id or _ai_activity(room).get("phase","")!="lesson" or int(state.get("lecture_segment",0))!=segment or lesson_question_active(room) or game.lecture_classes.lecture_paused(room):return false
+  var live:=SegmentPlan.current(state,board)
+  var live_items: Array=live.get("minisegments",[])
+  return int(live.get("instance",-1))==instance and int(live.get("revision",-1))==revision and int(live.get("cursor",-1)) in [index-1,index] and index<live_items.size() and str(live_items[index].get("narration",""))==narration
+ state.lecture_audio_prefetch={"owner":owner,"key":key,"index":index,"instance":instance,"segment":segment}
+ speech_synth.prefetch_sentence(owner,0,line,delivery,guard)
+ LectureRuntime.metric(state,"audio_prefetch_requests")
+
 func _prefetch_lesson_content(room: String,state: Dictionary,board: Dictionary,action: Dictionary,teacher: String) -> void:
- if SegmentPlan.enabled(board):return # The complete segment already owns its narration.
+ if SegmentPlan.enabled(board):
+  _prefetch_prepared_speech(room,state,board,teacher)
+  return
  var client: Node=game.host_openai
  if float(action.get("teaching_effort",0.))<.55 or float(action.get("subject_knowledge",0.))<.65:return
  if not state.get("ai_teaching",false) or not is_instance_valid(client) or not client.has_method("respond_lecture_content") or not client.ready_for_class():return
@@ -1596,7 +1636,7 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
      result=await SegmentPlan.generate_parts(client,board,planning_state,person,mood,guard)
      for part in result.get("part_requests",[]):_debug_event(room,"segment_plan_part",part)
     else:break
-   else:result=SegmentPlan.validate(str(response.get("text","")),board,planning_state)
+   else:result=SegmentPlan.validate(str(response.get("text","")),board,planning_state,SegmentPlan.MAX_RESPONSE_CHARS,true)
    if result.get("ok",false):
     result=await SegmentPlan.review(client,board,result.plan,guard)
    if not guard.call():break
@@ -1612,6 +1652,12 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
  if not guard.call():
   if is_same(segment_plan_requests.get(request_key,{}),request):segment_plan_requests.erase(request_key)
   return
+ if use_ai and not result.get("ok",false) and reviewed_recovery.is_empty() and not result.get("valid_minisegments",[]).is_empty() and (not preclass or Time.get_ticks_msec()-int(request.started_ms)<60000):
+  var partial: Dictionary=await SegmentPlan.review(client,board,{"minisegments":result.valid_minisegments,"validation":{}},guard)
+  if not guard.call():
+   if is_same(segment_plan_requests.get(request_key,{}),request):segment_plan_requests.erase(request_key)
+   return
+  reviewed_recovery=partial.plan.minisegments if partial.get("ok",false) else partial.get("reviewed_valid_minisegments",[])
  if not result.get("ok",false):
   result=SegmentPlan.repair_reviewed(board,person,planning_state,reviewed_recovery,reason)
   LectureRuntime.metric(state,"segment_plan_mixed_repairs" if result.get("plan",{}).get("origin","")=="mixed_repair" else "segment_plan_fallbacks")
@@ -4760,6 +4806,16 @@ func _request_reaction_audio(channel: String,serial: int,id: String,text: String
  delivery=delivery.duplicate(true)
  delivery.erase("segmented");delivery.erase("sentence_mode");delivery.erase("prefetch_turn")
  delivery.early_stream=bool(timing.get("stream_safe",false)) and RegEx.create_from_string("[0-9=+*/%]|\\b(?:volts?|amps?|ohms?|watts?|hazard|danger|emergency|exam|assessment)\\b").search(text.to_lower())==null
+ if channel in LECTURE_ROOMS and not lesson_question_active(channel):
+  var lesson_state:=_lecture_host_state(channel)
+  var speculative: Dictionary=lesson_state.get("lecture_audio_prefetch",{})
+  var plan: Dictionary=lesson_state.get("lecture_segment_plans",{}).get(str(lesson_state.get("lecture_segment",0)),{})
+  if speculative.get("key","")==key and int(speculative.get("instance",-1))==int(plan.get("instance",0)) and int(speculative.get("index",-1))==int(plan.get("cursor",0)):
+   delivery.whole_prefetch=true
+   delivery.prefetch_turn=str(speculative.owner)
+   delivery.early_stream=false
+   lesson_state.erase("lecture_audio_prefetch")
+   LectureRuntime.metric(lesson_state,"audio_prefetch_claims")
  var route: Dictionary=speech_routes.get(_voice_key(channel,serial),{})
  if not route.is_empty():route.live_delivery={"projection":delivery.get("projection","normal"),"intensity":delivery.get("intensity",.5)}
  speech_synth.discard_prefetch(owner)

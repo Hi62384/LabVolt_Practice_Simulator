@@ -94,6 +94,15 @@ func run() -> void:
 	provider.held=false
 	for frame in 8:await process_frame
 	assert(events.size()==1 and synth.cloud_active.is_empty() and synth.cloud_keys.is_empty(),"Late cancelled results cannot resurrect playback.")
+	events.clear()
+	var lookahead:={"ok":true,"voice":"onyx","instructions":"Explain clearly.","projection":"lecture"}
+	synth.prefetch_sentence("lecture-lookahead",0,"Next explanation",lookahead,func():return true)
+	for frame in 6:await process_frame
+	lookahead.whole_prefetch=true;lookahead.prefetch_turn="lecture-lookahead"
+	assert(synth.request("lecture",500,"bro","Next explanation","next-explanation",2,lookahead)=="queued")
+	for frame in 12:await process_frame
+	assert(int(provider.attempts.get("Next explanation",0))==1 and events.size()==1 and events[0].status=="ok","Unchanged lecture text claims look-ahead audio without a second synthesis.")
+	events.clear()
 	for index in Synth.MAX_CLOUD_JOBS:
 		assert(synth.request("queued",index+10,"bro","Bounded queue","bounded-%d"%index,0,{"voice":"onyx"})=="queued")
 	assert(synth.request("queued",100,"bro","overflow","overflow",0,{"voice":"onyx"})=="busy")
