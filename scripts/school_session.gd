@@ -1638,7 +1638,7 @@ func _process(delta: float) -> void:
 				if formal_assessment_plan.get("id","")!=assessment_id:formal_assessment_plan={"id":assessment_id}
 				var expected_id:=assessment_id
 				var authored=preload("res://scripts/campus/academics/authored_assessment.gd")
-				var candidate:=authored.prepare_candidate(game.host_openai,formal_assessment_plan,project,presentation,func():return assessment_id==expected_id and phase in ["travel","lesson"])
+				var candidate: Dictionary=authored.prepare_candidate(game.host_openai,formal_assessment_plan,project,presentation,func():return assessment_id==expected_id and phase in ["travel","lesson"])
 				if formal_assessment_plan.get("failed",false):
 					activity.preparation_failed=true;activity.ai_status=formal_assessment_plan.get("status","Assessment recovery failed.")
 				elif preparation_ready and candidate.is_empty():activity.ai_status=str(formal_assessment_plan.get("status","Preparing assessment…"))

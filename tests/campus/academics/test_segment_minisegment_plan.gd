@@ -62,6 +62,7 @@ func run() -> void:
 	test_invalid_plans(stage,local_bro.plan)
 	test_grouped_concepts(stage,local_bro.plan)
 	test_authored_board(stage,bro,local_bro.plan)
+	test_automatic_teaching_diagrams()
 	test_receipts_and_adaptation(stage,bro,local_bro.plan)
 	test_activity_receipts(stage,bro,local_bro.plan)
 	await test_review(stage,local_bro.plan)
@@ -145,6 +146,22 @@ func test_invalid_plans(stage: Dictionary,plan: Dictionary) -> void:
 	var read:=valid.duplicate(true);read.minisegments[0].method="independent_reading"
 	read.minisegments[0].material="Read something";read.minisegments[0].task="Wait"
 	check(not Plans.validate(JSON.stringify(read),stage).ok,"Timer-only independent study accepted")
+
+func test_automatic_teaching_diagrams() -> void:
+	var commands=preload("res://scripts/campus/academics/board_commands.gd")
+	var area:=Rect2(40,200,1500,180)
+	for kind in ["charge_flow","ac_current","ac_voltage","series","parallel","ammeter","voltmeter"]:
+		var built: Dictionary=commands.compile([],{"op":"draw","id":"diagram","lesson_diagram":kind},0,area)
+		check(not built.is_empty(),"Reachable semantic diagram failed: "+kind)
+		if built.is_empty():continue
+		check(built.item.paths.size()>5,"Incomplete teaching diagram: "+kind)
+		var highlight: Dictionary=commands.compile([built.item],{"op":"highlight","id":"diagram"},0,area)
+		check(not highlight.is_empty() and highlight.item.highlighted,"Existing sketch could not be reused")
+	var outside:={"op":"draw","id":"sketch","layout":"auto","paths":[[[200,40],[300,100],[400,40]]]}
+	var packed: Dictionary=commands.compile([],outside,0,area)
+	check(not packed.is_empty(),"Automatic packing did not relocate valid standalone geometry")
+	outside.paths=[[[200,-40],[300,100]]]
+	check(commands.compile([],outside,0,area).is_empty(),"Automatic packing accepted invalid raw coordinates")
 
 func test_authored_board(stage: Dictionary,teacher: Dictionary,plan: Dictionary) -> void:
 	var authored:=payload(stage,plan)

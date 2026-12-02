@@ -202,6 +202,76 @@ static func symbol(kind: String) -> Array[PackedVector2Array]:
 
 ## Coordinates are generated from the supplied diagram, never from its label.
 ## Unsupported large diagrams keep the ordinary presentation renderer instead.
+## Compact pedagogical diagrams, not arbitrary provider geometry. Their
+## coordinates are intrinsic and packed by the board command compiler.
+static func lesson_diagram_paths(kind: String) -> Array[PackedVector2Array]:
+	var result: Array[PackedVector2Array]=[]
+	match kind:
+		"charge_flow":
+			result.append(PackedVector2Array([Vector2(-210,-24),Vector2(210,-24)]))
+			result.append(PackedVector2Array([Vector2(-210,24),Vector2(210,24)]))
+			for x in [-165,-95,-25,45,115,185]:
+				result.append(_circle(Vector2(x,0),8.))
+				result.append(PackedVector2Array([Vector2(x-4,0),Vector2(x+4,0)]))
+			result.append(PackedVector2Array([Vector2(0,-34),Vector2(0,34)]))
+			result.append(PackedVector2Array([Vector2(150,-42),Vector2(-145,-42),Vector2(-128,-50),Vector2(-145,-42),Vector2(-128,-34)]))
+			_label_paths(result,"electron flow",Vector2(-10,-58),.55)
+			_label_paths(result,"cross section",Vector2(0,48),.5)
+		"ac_current","ac_voltage":
+			result.append(PackedVector2Array([Vector2(-195,0),Vector2(220,0),Vector2(209,-5),Vector2(220,0),Vector2(209,5)]))
+			result.append(PackedVector2Array([Vector2(-180,65),Vector2(-180,-65),Vector2(-185,-55),Vector2(-180,-65),Vector2(-175,-55)]))
+			var wave:=PackedVector2Array()
+			for i in 81:
+				var angle:=float(i)*TAU/40.
+				wave.append(Vector2(-180.+float(i)*4.5,-42.*sin(angle)))
+			result.append(wave)
+			_label_paths(result,"I" if kind=="ac_current" else "V",Vector2(-197,-58),.7)
+			_label_paths(result,"t",Vector2(231,0),.65)
+			_label_paths(result,"0",Vector2(-194,11),.5)
+			_label_paths(result,"+",Vector2(-195,-30),.5)
+			_label_paths(result,"-",Vector2(-195,35),.5)
+		"series","parallel","ammeter","voltmeter":
+			var upper:=-52.
+			var lower:=52.
+			result.append(_circle(Vector2(-200,0),20.))
+			result.append(PackedVector2Array([Vector2(-200,-20),Vector2(-200,upper),Vector2(-130,upper)]))
+			result.append(PackedVector2Array([Vector2(-200,20),Vector2(-200,lower),Vector2(200,lower)]))
+			_label_paths(result,"+",Vector2(-200,-9),.5)
+			_label_paths(result,"-",Vector2(-200,9),.5)
+			if kind=="parallel":
+				result.append(PackedVector2Array([Vector2(-130,upper),Vector2(170,upper)]))
+				for x in [-35,170]:
+					result.append(PackedVector2Array([Vector2(x,upper),Vector2(x,-19)]))
+					result.append(_box(Vector2(x,0),Vector2(24,38)))
+					result.append(PackedVector2Array([Vector2(x,19),Vector2(x,lower)]))
+					result.append(_circle(Vector2(x,upper),3.))
+					result.append(_circle(Vector2(x,lower),3.))
+				_label_paths(result,"R1",Vector2(0,0),.6)
+				_label_paths(result,"R2",Vector2(200,0),.6)
+			else:
+				var x1:=-65.
+				var x2:=100.
+				result.append(PackedVector2Array([Vector2(-130,upper),Vector2(x1-25,upper)]))
+				result.append(_box(Vector2(x1,upper),Vector2(50,20)))
+				_label_paths(result,"R",Vector2(x1,upper+25),.6)
+				result.append(PackedVector2Array([Vector2(x1+25,upper),Vector2(x2-20,upper)]))
+				if kind=="series":
+					result.append(_box(Vector2(x2,upper),Vector2(40,20)))
+					_label_paths(result,"R2",Vector2(x2,upper+25),.6)
+				elif kind=="ammeter":
+					result.append(_circle(Vector2(x2,upper),20.))
+					_label_paths(result,"A",Vector2(x2,upper),.7)
+				else:
+					result.append(PackedVector2Array([Vector2(x2-20,upper),Vector2(x2+20,upper)]))
+					result.append(PackedVector2Array([Vector2(x1-40,upper),Vector2(x1-40,8),Vector2(x1-17,8)]))
+					result.append(_circle(Vector2(x1,8),17.))
+					_label_paths(result,"V",Vector2(x1,8),.7)
+					result.append(PackedVector2Array([Vector2(x1+17,8),Vector2(x1+40,8),Vector2(x1+40,upper)]))
+					result.append(_circle(Vector2(x1-40,upper),3.))
+					result.append(_circle(Vector2(x1+40,upper),3.))
+				result.append(PackedVector2Array([Vector2(x2+20,upper),Vector2(200,upper),Vector2(200,lower)]))
+	return result
+
 static func diagram_paths(diagram: Dictionary) -> Array[PackedVector2Array]:
 	var result: Array[PackedVector2Array]=[]
 	match str(diagram.get("kind",diagram.get("type",""))):

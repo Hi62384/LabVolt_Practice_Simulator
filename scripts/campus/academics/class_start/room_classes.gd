@@ -681,7 +681,7 @@ func _advance() -> void:
 			if teaching.get("curriculum_provenance","")=="predefined" and activity.has("assessment_reference"):
 				var authored=preload("res://scripts/campus/academics/authored_assessment.gd")
 				var candidate_state: Dictionary=activity.get_or_add("assessment_plan_state",{})
-				var candidate:=authored.prepare_candidate(game.host_openai,candidate_state,activity.assessment_reference,teaching,func():return is_same(classes.get(room,{}),activity) and activity.phase in ["arrival","lesson"])
+				var candidate: Dictionary=authored.prepare_candidate(game.host_openai,candidate_state,activity.assessment_reference,teaching,func():return is_same(classes.get(room,{}),activity) and activity.phase in ["arrival","lesson"])
 				if candidate_state.get("failed",false):
 					activity.preparation_failed=true;activity.ai_status=candidate_state.get("status","Assessment recovery failed.")
 				elif preparation_ready and candidate.is_empty():activity.ai_status=str(candidate_state.get("status","Preparing assessment…"))

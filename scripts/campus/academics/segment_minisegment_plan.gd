@@ -102,7 +102,7 @@ Return JSON only: {"version":1,"segment_id":"supplied id","source_version":"supp
 	if stage.get("has_board",true):
 		var region: Rect2=stage.get("planning_board_region",BoardLayout.CANVAS)
 		context.physical_board={"region":[region.position.x,region.position.y,region.end.x,region.end.y],"objects":BoardCommands.context(BoardState.settled_objects(state.get("lecture_board_note",{})))}
-		instructions+="For ordinary teaching or questions, use visual_action with op=board and exactly ONE command per minisegment. Draw connected diagrams progressively across consecutive minisegments, not on a separate slide. "+BoardCommands.SCHEMA+" Use the supplied reachable region, keep strokes short and readable, give objects descriptive labels and globally unique IDs, and use existing IDs for edits/highlights. For clarity do not combine visual_action with legacy board_text or diagram in one minisegment. Prefer drawings relevant to the explanation, not decorative drawings. Explain the drawing as it appears, not as though it had already been completed. Keep plans compact by using shape helpers rather than dense path coordinates.\n"
+		instructions+="For ordinary teaching or questions, use visual_action with op=board and exactly ONE command per minisegment. Draw connected diagrams progressively across consecutive minisegments, not on a separate slide. "+BoardCommands.SCHEMA+" Prefer a reusable lesson_diagram for charge flow, AC, series/parallel and meter connections when appropriate; use its existing ID for highlights and pointing. For a standalone drawing use automatic layout instead of guessing reachable coordinates. Use the supplied reachable region, keep strokes short and readable, give objects descriptive labels and globally unique IDs, and use existing IDs for edits/highlights. For clarity do not combine visual_action with legacy board_text or diagram in one minisegment. Prefer drawings relevant to the explanation, not decorative drawings. Explain the drawing as it appears, not as though it had already been completed. Keep plans compact by using shape helpers rather than dense path coordinates.\n"
 	if not part.is_empty():
 		context.plan_part=part
 		instructions+="This is one contiguous portion of the same segment, not a new lesson. Use the prior portion summary and established concepts to continue naturally. Author only the supplied requirements. Prefix NEW board object IDs with the supplied part namespace; keep existing IDs for edits. Do not finish the whole segment or repeat its introduction unless this is the last portion. Return the same complete JSON envelope for this portion.\n"
@@ -320,7 +320,7 @@ static func fallback(stage: Dictionary,person: Dictionary,state: Dictionary={},r
 				entry.erase("board_text");entry.diagram=semantic
 		entries.append(entry)
 		if low_effort and kind=="example":
-			entries.append({"id":"m%d"%(entries.size()+1),"method":"independent_example","purpose":"Work independently through the supplied application.","concept_ids":[str(fact.id)],"depends_on":[str(entry.id)],"narration":"Give this example a try. Use the notes to check each step.","material":_independent_material(fact,stage),"task":"Work through the example, explaining each operation and checking the units before comparing with the supplied working."})
+			entries.append({"id":"m%d"%(entries.size()+1),"method":"independent_example","purpose":"Work independently through the supplied application.","concept_ids":[str(fact.id)],"depends_on":[str(entry.id)],"narration":"Review the worked solution in your notes. Explain why each calculation step is valid.","material":_independent_material(fact,stage),"task":"Work through the example, explaining each operation and checking the units before comparing with the supplied working."})
 		elif detailed and kind=="application" and int(stage.get("participant_count",1))>0:
 			entries.append({"id":"m%d"%(entries.size()+1),"method":"check","purpose":"Check the reasoning for the preceding application.","concept_ids":[str(fact.id)],"depends_on":[str(entry.id)],"narration":"For "+title+", what does the result mean, and which assumption would you check first?"})
 	var payload:={"version":VERSION,"segment_id":stage.get("id",""),"source_version":stage.get("source_fingerprint",""),"minisegments":entries}
@@ -406,7 +406,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 			var supporting: String=str(established[id])
 			if supporting.is_empty():continue
 			candidate.established_material.append(supporting)
-			if not _fits_prompt(instruction+JSON.stringify([candidate])) or JSON.stringify(candidate.established_material).length()>6500:
+			if not _fits_prompt(instruction+JSON.stringify([candidate])) or JSON.stringify(candidate.established_material).length()>2800:
 				candidate.established_material.pop_back()
 		for id in item.get("completion_requirements",[]):
 			if facts.has(str(id)):established[str(id)]=facts[str(id)]
@@ -450,11 +450,12 @@ static func next_action(stage: Dictionary,state: Dictionary,person: Dictionary) 
 		action.independent_material=item.material;action.practice_task=item.task
 	var diagram:=str(item.get("diagram",""))
 	if diagram in ["resistor","capacitor","inductor"]:action.symbol=diagram
-	elif diagram=="conductor":action.trace=PackedVector2Array([Vector2(-140,0),Vector2(140,0),Vector2(112,-16),Vector2(140,0),Vector2(112,16)])
+	elif diagram=="conductor":
+		var strokes:=BoardPrimitives.lesson_diagram_paths("charge_flow")
+		action.trace=strokes[0];action.extra_traces=strokes.slice(1)
 	elif diagram=="ac_wave":
-		var trace:=PackedVector2Array()
-		for i in 65:trace.append(Vector2(-140.+float(i)*280./64.,-42.*sin(float(i)*TAU/64.)))
-		action.trace=trace
+		var strokes:=BoardPrimitives.lesson_diagram_paths("ac_current")
+		action.trace=strokes[0];action.extra_traces=strokes.slice(1)
 	if item.has("visual_action"):
 		action.visual_action=item.visual_action.duplicate(true)
 		action.visual_required=item.visual_action.get("op","")=="board"
