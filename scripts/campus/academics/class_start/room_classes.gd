@@ -674,6 +674,9 @@ func _advance() -> void:
 		var activity: Dictionary=classes[room]
 		if lecture_paused(room):continue
 		var teaching: Dictionary=activity.get("teaching",{})
+		var preparation_ready:=true
+		if activity.phase=="arrival" and activity.get("kind","")=="lecture" and LessonPlan.coverage_driven(activity,teaching):
+			preparation_ready=is_instance_valid(game.faculty) and game.faculty.prepare_lecture(room,activity,teaching,false)
 		var coverage_lesson: bool=activity.phase=="lesson" and LessonPlan.coverage_driven(activity,teaching)
 		if coverage_lesson:
 			activity.deadline=now+lesson_duration(activity)
@@ -716,11 +719,12 @@ func _advance() -> void:
 		if _now()<float(activity.deadline):continue
 		match activity.phase:
 			"arrival":
+				if not preparation_ready:continue
 				activity.phase="lesson"
 				activity.teaching_started_at=now
 				activity.deadline=now+lesson_duration(activity)
 				activity.lesson_tick=now
-				activity.ai_waiting=activity.get("ai_teaching",false)
+				activity.ai_waiting=activity.get("ai_teaching",false) and not activity.get("lecture_preparation_ready",false)
 				changed=true
 			"lesson":
 				if _now()<float(activity.get("enrollment_retry_at",0.0)):continue

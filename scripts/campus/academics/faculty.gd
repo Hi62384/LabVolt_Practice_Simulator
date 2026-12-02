@@ -1176,7 +1176,7 @@ func _publish_lecture_display(room: String,state: Dictionary) -> void:
 
 func _lecture_host_state(room: String) -> Dictionary:
  var state: Dictionary=game.lecture_classes.classes.get(room,{})
- if state.is_empty() and game.school.phase=="lesson" and str(game.school.activity.get("room",{}).get("id",""))==room:return game.school.activity
+ if state.is_empty() and game.school.phase in ["travel","lesson"] and str(game.school.activity.get("room",{}).get("id",""))==room:return game.school.activity
  return state
 
 func _lecture_participants(room: String,state: Dictionary) -> Array[Dictionary]:
@@ -1308,6 +1308,9 @@ func retry_lecture_preparation(room: String,expected_class: String) -> bool:
  else:planner.retry(state.get("assessment_plan_state",{}))
  LectureRuntime.retry_distribution(state)
  state.ai_status="Retrying class preparation…"
+ if _ai_activity(room).get("phase","") in ["arrival","travel"]:
+  state.erase("lecture_preparation");state.erase("lecture_preparation_ready")
+  state.erase("preparation_failed")
  for field in ["lecture_delivery_failed","lecture_delivery_attempts","lecture_delivery_retry_at"]:state.erase(field)
  LectureRuntime.metric(state,"manual_preparation_retries")
  _publish_lecture_display(room,state)
@@ -1426,7 +1429,78 @@ func _curriculum_ready(room: String,state: Dictionary,presentation: Dictionary,_
  _publish_lecture_display(room,state)
  return true
 
-func _segment_plan_ready(room: String,state: Dictionary,board: Dictionary,formal: bool) -> bool:
+## Called during the existing arrival countdown, not on first delivery.
+## Keep at most two segment planners active per class. At the bounded deadline
+## invalidate outstanding requests and finish using validated local material.
+func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,formal: bool) -> bool:
+ if not ClassLessonPlan.coverage_driven(state,presentation) or state.get("kind","")!="lecture":return true
+ if state.get("lecture_preparation_ready",false):return true
+ if state.get("preparation_failed",false):return false
+ if not _curriculum_ready(room,state,presentation,formal):return false
+ var stages: Array=presentation.get("stages",[])
+ if not stages.any(func(stage):return SegmentPlan.enabled(stage)):return true
+ var now:=Time.get_ticks_msec()
+ var progress: Dictionary=state.get_or_add("lecture_preparation",{"started_ms":now,"deadline_ms":now+150000,"total":stages.size(),"ready":0,"pending":0})
+ if now<int(progress.get("next_tick_ms",0)):return false
+ progress.next_tick_ms=now+200
+ var class_id:=str(_ai_activity(room).get("id",""))
+ var prefix:=room+":"+class_id+":"
+ var expired: bool=now>=int(progress.deadline_ms)
+ if expired:
+  for request_key in segment_plan_requests.keys():
+   if str(request_key).begins_with(prefix):segment_plan_requests.erase(request_key)
+ var ready:=SegmentPlan.prepared_count(presentation,state)
+ if ready==stages.size():
+  state.lecture_preparation_ready=true
+  progress.ready=ready;progress.pending=0;progress.finished_ms=now
+  state.lecture_plan_status="ready"
+  state.erase("ai_status");state.ai_waiting=false
+  _debug_event(room,"lecture_preparation_complete",progress)
+  _publish_lecture_display(room,state)
+  return true
+ # Give the actual instructor and room geometry a chance to spawn before
+ # deciding whether board methods are available.
+ var teacher_model:=_moving_teacher(room)
+ if not is_instance_valid(teacher_model) and now-int(progress.started_ms)<10000:return false
+ var active:=0
+ for request_key in segment_plan_requests:
+  if str(request_key).begins_with(prefix):active+=1
+ var started:=0
+ for index in stages.size():
+  if active+started>=2 or state.get("preparation_failed",false):break
+  var stage: Dictionary=stages[index]
+  if not SegmentPlan.enabled(stage):continue
+  if segment_plan_requests.has(prefix+str(index)):continue
+  var previous: Dictionary=state.get("lecture_segment_plans",{}).get(str(index),{})
+  if previous.get("segment_id","")==stage.get("id","") and previous.get("source_version","")==presentation.get("curriculum_source",{}).get("source_version","") and previous.get("validation",{}).get("semantic","") in ["reviewed","authoritative_local_material"]:continue
+  var board:=SegmentPlan.preparation_stage(presentation,index)
+  var display_available:=is_instance_valid(_lecture_stroke_board(room))
+  board.has_board=display_available and is_instance_valid(teacher_model)
+  var members: Dictionary=game.school.class_students if formal else state.get("students",{})
+  var classroom: Dictionary=game.lecture_classes.activity_for_room(room)
+  board.participant_count=maxi(1,members.size()+classroom.get("classmates",{}).size())
+  board.course_id=str(state.get("course_id",state.get("course","")))
+  board.difficulty=int(state.get("difficulty",0))
+  var events: Node=game.lecture_classes.classroom_events
+  board.classroom_events_available=is_instance_valid(events) and events.enabled
+  board.physical_demo_available=is_instance_valid(events) and events.supported_minisegment_demo(game.school.classroom_event_activity(room) if formal else state,board)
+  board.procedural_animation_available=bool(state.get("ai_teaching",false)) and display_available and is_instance_valid(game.host_openai) and game.host_openai.ready_for_class()
+  var preview:=SegmentPlan.preparation_context(presentation,index)
+  _segment_plan_ready(room,state,board,formal,preview,true,expired)
+  started+=1
+ progress.ready=SegmentPlan.prepared_count(presentation,state)
+ progress.pending=0
+ for request_key in segment_plan_requests:
+  if str(request_key).begins_with(prefix):progress.pending+=1
+ if not state.get("preparation_failed",false):
+  var status:="Preparing lecture: %d / %d segments (%d in progress)"%[int(progress.ready),int(progress.total),int(progress.pending)]
+  if expired:status+=" · completing locally"
+  if str(state.get("ai_status",""))!=status:
+   state.ai_status=status
+   _publish_lecture_display(room,state)
+ return false
+
+func _segment_plan_ready(room: String,state: Dictionary,board: Dictionary,formal: bool,preview: Dictionary={},preclass: bool=false,force_local: bool=false) -> bool:
  if not SegmentPlan.enabled(board):return true
  var plan:=SegmentPlan.current(state,board)
  if not plan.is_empty():
@@ -1440,11 +1514,12 @@ func _segment_plan_ready(room: String,state: Dictionary,board: Dictionary,formal
  var request_key:="%s:%s:%d"%[room,str(activity.get("id","")),int(board.get("index",0))]
  if segment_plan_requests.has(request_key):return false
  var person:=Characters.teacher(str(activity.get("teacher","")))
- var request:={"state":state,"segment":int(board.get("index",0)),"generation":int(state.get("_lecture_generation",0)),"started_ms":Time.get_ticks_msec()}
+ var request:={"state":state,"segment":int(board.get("index",0)),"generation":int(state.get("_lecture_generation",0)),"started_ms":Time.get_ticks_msec(),"preclass":preclass,"preview":preview,"force_local":force_local}
  segment_plan_requests[request_key]=request
  state.lecture_plan_status="generating"
- state.ai_status="Preparing the lesson for "+str(board.get("title","this segment"))+"…"
- _publish_lecture_display(room,state)
+ if not preclass:
+  state.ai_status="Preparing the lesson for "+str(board.get("title","this segment"))+"…"
+  _publish_lecture_display(room,state)
  _generate_segment_plan(room,state,board,person,formal,request_key,request)
  return false
 
@@ -1460,20 +1535,22 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
    board.planning_board_region=surface.reachable_ink_region(arm.global_position,reach)
   if surface.has_method("reserve_external_ink"):board.planning_board_obstacles=surface.external_board_objects
  var presentation: Dictionary=game.school.presentation if formal else state.get("teaching",{})
- var guard:=func():return is_inside_tree() and is_instance_valid(game) and is_same(segment_plan_requests.get(request_key,{}),request) and is_same(_lecture_host_state(room),state) and _ai_activity(room).get("phase","")=="lesson" and int(state.get("lecture_segment",0))==int(request.segment) and int(state.get("_lecture_generation",0))==int(request.generation) and presentation.get("curriculum_source",{}).get("source_version","")==board.get("source_fingerprint","")
+ var preclass: bool=request.get("preclass",false)
+ var planning_state: Dictionary=request.preview if preclass else state
+ var guard:=func():return is_inside_tree() and is_instance_valid(game) and is_same(segment_plan_requests.get(request_key,{}),request) and is_same(_lecture_host_state(room),state) and (_ai_activity(room).get("phase","") in ["arrival","travel"] if preclass else (_ai_activity(room).get("phase","")=="lesson" and int(state.get("lecture_segment",0))==int(request.segment))) and int(state.get("_lecture_generation",0))==int(request.generation) and presentation.get("curriculum_source",{}).get("source_version","")==board.get("source_fingerprint","")
  var client: Node=game.host_openai
  var result: Dictionary={}
  var feedback: Dictionary={}
- var reason:="provider_unavailable"
- var use_ai: bool=state.get("ai_teaching",false) and is_instance_valid(client) and client.ready_for_class() and client.has_method("respond_lecture_content")
+ var reason:="preparation_deadline" if request.get("force_local",false) else "provider_unavailable"
+ var use_ai: bool=not request.get("force_local",false) and state.get("ai_teaching",false) and is_instance_valid(client) and client.ready_for_class() and client.has_method("respond_lecture_content")
  if use_ai:
   for attempt in range(2):
    if not guard.call():break
    var mood:=str(character_mind.context(person,Time.get_ticks_msec()).get("emotion","neutral"))
-   var prepared:=SegmentPlan.prompt(board,state,person,mood,feedback)
+   var prepared:=SegmentPlan.prompt(board,planning_state,person,mood,feedback)
    if not prepared.ok:
     reason=prepared.error
-    result=await SegmentPlan.generate_parts(client,board,state,person,mood,guard)
+    result=await SegmentPlan.generate_parts(client,board,planning_state,person,mood,guard)
     for part in result.get("part_requests",[]):_debug_event(room,"segment_plan_part",part)
     if result.get("ok",false):result=await SegmentPlan.review(client,board,result.plan,guard)
     if result.get("ok",false):result.plan.origin="ai";result.plan.teacher=SegmentPlan.teacher_context(person,mood)
@@ -1487,10 +1564,10 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
    if not response.get("ok",false):
     reason=str(response.get("error","Provider unavailable"))
     if response.get("code","") in ["response_size","response_text_size","output_token_limit"] or int(response.get("request_chars",0))>int(response.get("request_budget_chars",0)):
-     result=await SegmentPlan.generate_parts(client,board,state,person,mood,guard)
+     result=await SegmentPlan.generate_parts(client,board,planning_state,person,mood,guard)
      for part in result.get("part_requests",[]):_debug_event(room,"segment_plan_part",part)
     else:break
-   else:result=SegmentPlan.validate(str(response.get("text","")),board,state)
+   else:result=SegmentPlan.validate(str(response.get("text","")),board,planning_state)
    if result.get("ok",false):
     result=await SegmentPlan.review(client,board,result.plan,guard)
    if not guard.call():break
@@ -1500,19 +1577,20 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
     break
    feedback=result
    reason=str(result.get("error","Plan did not satisfy its educational requirements."))
-   state.ai_status="Correcting the teaching plan for "+str(board.get("title","this segment"))+"…"
+   if not preclass:state.ai_status="Correcting the teaching plan for "+str(board.get("title","this segment"))+"…"
  if not guard.call():
   if is_same(segment_plan_requests.get(request_key,{}),request):segment_plan_requests.erase(request_key)
   return
  if not result.get("ok",false):
-  result=SegmentPlan.fallback(board,person,state,reason)
+  result=SegmentPlan.fallback(board,person,planning_state,reason)
   LectureRuntime.metric(state,"segment_plan_fallbacks")
  if result.get("ok",false):
   result.plan.generation_ms=Time.get_ticks_msec()-int(request.started_ms)
   result.plan.request_id=request_key
+  result.plan.prepared_before_class=preclass
   SegmentPlan.install(state,board,result.plan)
-  state.erase("ai_status");state.erase("preparation_failed")
-  _debug_event(room,"segment_plan_ready",{"request_id":request_key,"origin":result.plan.origin,"minisegment_count":result.plan.minisegments.size(),"generation_ms":result.plan.generation_ms,"fallback_reason":result.plan.get("fallback_reason",""),"validation":result.plan.validation})
+  if not preclass:state.erase("ai_status");state.erase("preparation_failed")
+  _debug_event(room,"segment_plan_ready",{"request_id":request_key,"segment":int(request.segment),"prepared_before_class":preclass,"origin":result.plan.origin,"minisegment_count":result.plan.minisegments.size(),"generation_ms":result.plan.generation_ms,"fallback_reason":result.plan.get("fallback_reason",""),"validation":result.plan.validation})
  else:
   state.lecture_plan_status="invalid_local_material"
   state.preparation_failed=true
@@ -1529,10 +1607,10 @@ func _debug_event(room: String,kind: String,data: Dictionary) -> void:
  if not is_inside_tree() or not is_instance_valid(game):return
  if not multiplayer.is_server():return
  var activity:=_ai_activity(room)
- if activity.get("phase","") not in ["lesson","assignment","arrival"]:return
+ if activity.get("phase","") not in ["lesson","assignment","arrival","travel"]:return
  var entry:=data.duplicate()
  var lesson:=_lecture_host_state(room)
- entry.segment=int(lesson.get("lecture_segment",0))
+ if not entry.has("segment"):entry.segment=int(lesson.get("lecture_segment",0))
  entry.minisegment=str(lesson.get("lecture_current_minisegment",""))
  entry.teacher=str(activity.get("teacher",""))
  entry.room=room
@@ -1572,6 +1650,7 @@ func _queue_ai_lesson(room: String,activity: Dictionary,state: Dictionary,board:
  board["physical_demo_available"]=is_instance_valid(events) and events.supported_minisegment_demo(game.school.classroom_event_activity(room) if formal else state,board)
  board["procedural_animation_available"]=bool(state.get("ai_teaching",false)) and display_available and is_instance_valid(game.host_openai) and game.host_openai.ready_for_class()
  if not _segment_plan_ready(room,state,board,formal):return
+ if not _prepared_canvas_ready(room,state,board,activity,formal):return
  var key:=str(activity.get("id",""))+":"+str(step.get("index",board.get("index",0)))
  if board.has("required_fact_ids") and int(state.get("lecture_action_segment",-1))==int(board.get("index",0)):
   key+=":"+str(state.get("lecture_covered_facts",0))+":"+str(state.get("lecture_action_serial",0))
@@ -1584,10 +1663,40 @@ func _queue_ai_lesson(room: String,activity: Dictionary,state: Dictionary,board:
  # Offline and busy-provider recovery still pass through the same personality,
  # emotion and memory path. Wait briefly for an already-running host request.
  if lesson_question_active(room):return
- if is_instance_valid(client) and client.ready_for_class() and client.busy and Time.get_ticks_msec()-waiting_since<=1500:return
+ if not SegmentPlan.enabled(board) and is_instance_valid(client) and client.ready_for_class() and client.busy and Time.get_ticks_msec()-waiting_since<=1500:return
  ai_stage[room]=key
  state.ai_status="Waiting for the instructor…"
  _generate_ai_lesson(room,activity,state,key,board,formal)
+
+# Prepared segments have independent board previews. Retire the old ink
+# before executing commands addressed to the next segment's canvas.
+func _prepared_canvas_ready(room: String,state: Dictionary,board: Dictionary,activity: Dictionary,formal: bool) -> bool:
+ var plan:=SegmentPlan.current(state,board)
+ if not plan.get("prepared_before_class",false):return true
+ var index:=int(board.get("index",0))
+ if int(state.get("lecture_canvas_segment",-1))==index:return true
+ if LessonBoardState.settled_objects(state.get("lecture_board_note",{})).is_empty():
+  state.lecture_canvas_segment=index
+  return true
+ if state.get("lecture_canvas_reset_pending",false):return false
+ state.lecture_canvas_reset_pending=true
+ var key:="canvas:%s:%d"%[str(activity.get("id","")),index]
+ ai_stage[room]=key;state.ai_wait_key=key;state.ai_waiting=true
+ _reset_prepared_canvas(room,state,str(activity.get("teacher","")),key,index,formal)
+ return false
+
+func _reset_prepared_canvas(room: String,state: Dictionary,id: String,key: String,index: int,formal: bool) -> void:
+ var point:=await _write_lesson_note(room,id,key,state,index,{"type":"erase_board","erase_all":true},formal)
+ if not is_same(_lecture_host_state(room),state) or str(ai_stage.get(room,""))!=key:return
+ state.erase("lecture_canvas_reset_pending")
+ if not point.is_finite():
+  # A blocked walking route must not poison every later board command.
+  # Record the recovery explicitly instead of claiming a physical erasure.
+  state.lecture_board_note={"id":key,"segment":index,"objects":[],"target_ids":[],"duration":0.,"finish_at":Time.get_unix_time_from_system()}
+  _debug_event(room,"canvas_reset_recovery",{"segment":index,"reason":"erase_route_unavailable"})
+  _publish_lecture_display(room,state)
+ state.lecture_canvas_segment=index
+ _release_lesson_wait(room,state,key,true)
 
 func _release_lesson_wait(room: String,state: Dictionary,key: String,retry := false) -> void:
  # A stale callback may release its own wait, never a newer stage's request.

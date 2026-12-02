@@ -71,6 +71,20 @@ func run() -> void:
 	if assembled.ok:check(assembled.plan.required_concepts==stage.required_fact_ids and assembled.plan.validation.planning_parts==parts.requests,"Part assembly lost curriculum or provenance")
 	check(not state.has("lecture_taught_facts") and not state.has("lecture_segment_plans"),"Preview credited undelivered teaching")
 	parts.queue_free()
+	# Pre-class preparation installs complete validated plans but must never
+	# mark the previous segment's simulated prerequisite evidence as delivered.
+	var preflight: Dictionary={"lecture_segment":0}
+	for index in lesson.stages.size():
+		var prepared_stage:=Plans.preparation_stage(lesson,index)
+		prepared_stage.has_board=true;prepared_stage.participant_count=3
+		var preview:=Plans.preparation_context(lesson,index)
+		var local:=Plans.fallback(prepared_stage,bro,preview)
+		check(local.get("ok",false),"Preclass fallback failed: "+str(local.get("errors",[])))
+		if local.get("ok",false):Plans.install(preflight,prepared_stage,local.plan)
+	check(Plans.prepared_count(lesson,preflight)==lesson.stages.size(),"Not every segment is prepared before delivery")
+	check(not preflight.has("lecture_taught_facts"),"Preclass preparation falsely credited curriculum delivery")
+	check(int(preflight.lecture_segment)==0,"Preclass preparation advanced the actual lecture")
+	check(not Lesson.advance_coverage(preflight,lesson),"Preclass preparation falsely enabled assessment")
 	var segment_counts: Array=[]
 	for teacher: Dictionary in [bro,volts]:
 		var execution:={"lecture_segment":0}

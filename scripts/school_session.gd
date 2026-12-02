@@ -1631,7 +1631,10 @@ func _process(delta: float) -> void:
 	if phase=="travel" and not suspended:
 		var now_usec := Time.get_ticks_usec()
 		remaining=class_start.remaining(now_usec)
-		if class_start.begin_if_due(now_usec):
+		var preparation_ready:=true
+		if activity.get("kind","")=="lecture" and LecturePlan.coverage_driven(activity,presentation):
+			preparation_ready=is_instance_valid(game.faculty) and game.faculty.prepare_lecture(str(activity.get("room",{}).get("id","")),activity,presentation,true)
+		if preparation_ready and class_start.begin_if_due(now_usec):
 			phase="lesson"
 			remaining=teaching_seconds
 			for peer in identities:_record_attendance(int(peer))
@@ -2021,6 +2024,8 @@ func begin_lesson() -> bool:
 	return false
 
 func class_progress_label() -> String:
+	if phase=="travel" and not str(activity.get("ai_status","")).is_empty():
+		return "Class starts in %02d:%02d · %s"%[int(ceili(remaining))/60,int(ceili(remaining))%60,str(activity.ai_status)]
 	if phase=="lesson" and LecturePlan.coverage_driven(activity,presentation):
 		if activity.get("lecture_break",false):return "Short lecture break"
 		var preparing:=str(activity.get("assessment_status",""))
