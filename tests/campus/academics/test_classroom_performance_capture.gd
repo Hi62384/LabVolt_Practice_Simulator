@@ -28,6 +28,16 @@ func _initialize() -> void:
 	log.snapshot("cache-fixture",{"Overview":{},"Curriculum":{"source":source,"taught_facts":{}}},true)
 	assert(not is_same(sanitized,log.sessions["cache-fixture"].snapshot.Curriculum.source))
 	assert(log.sessions["cache-fixture"].snapshot.Curriculum.source.facts[0].text=="Voltage is energy per charge.")
+	var authored: Dictionary={"source":source,"stages":[{"title":"Voltage","text":"A unit of potential difference.","secret":"test-secret"}],"recipe":{"first":"voltage"},"provenance":"predefined","taught_facts":{}}
+	log.snapshot("cache-fixture",{"Overview":{},"Curriculum":authored},true)
+	var fixed: Array=log.sessions["cache-fixture"].snapshot.Curriculum.stages
+	authored.taught_facts={"voltage":true}
+	log.snapshot("cache-fixture",{"Overview":{},"Curriculum":authored},true)
+	assert(is_same(fixed,log.sessions["cache-fixture"].snapshot.Curriculum.stages))
+	assert(not fixed[0].has("secret"))
+	assert(log.sessions["cache-fixture"].snapshot.Curriculum.taught_facts.voltage)
+	assert(log.safe("Current is measured in A.")=="Current is measured in A.")
+	assert(log.safe("Password: confidential-test")=="[redacted]")
 	log.record(id,"test_event",{"password":"secret-fixture"})
 	log.mark_problem(id)
 	var exported: Dictionary=log.export_session(id,"marked")

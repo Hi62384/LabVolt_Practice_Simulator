@@ -72,6 +72,10 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 		if compiled.has("item"):
 			var item: Dictionary=compiled.item
 			if action.get("auto_retire_local",false):item.local_teaching=true
+			if action.has("expected_fact_id") and not compiled.get("instant",false):
+				item.fact_id=str(action.expected_fact_id)
+				item.concept_ids=action.get("concept_ids",[item.fact_id]).duplicate()
+				item.teaching_purpose=str(action.get("purpose","")).left(500)
 			if compiled.has("retire_ids"):
 				return _retire_and_draw(objects,item,compiled.retire_ids,key,segment,now)
 			if not compiled.get("instant",false) and objects.any(func(old):return old.id==item.id):

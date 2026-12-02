@@ -62,13 +62,13 @@ static func circuit(spec: Variant) -> Array[PackedVector2Array]:
 		var branch: Dictionary=branches[row]
 		var parts: Array=branch.parts
 		var nodes: Array=branch.get("nodes",[])
-		var y:=top+72.*row
+		var y: float=top+72.*float(row)
 		var step:=span/float(parts.size())
 		paths.append(_dot(Vector2(left,y)))
 		paths.append(_dot(Vector2(right,y)))
 		for index in parts.size():
 			var part: Dictionary=parts[index]
-			var a:=Vector2(left+step*index,y)
+			var a:=Vector2(left+step*float(index),y)
 			var b:=a+Vector2(step,0.)
 			var center:=(a+b)*.5
 			var kind:=str(part.kind)
@@ -136,11 +136,11 @@ static func graph(spec: Variant) -> Array[PackedVector2Array]:
 	_label(paths,str(spec.get("x_label","")),Vector2(rect.end.x+25.,axis_y),.65,48.)
 	_label(paths,str(spec.get("y_label","")),Vector2(axis_x,rect.position.y-17.),.65,72.)
 	for value in [xmin,xmax]:
-		var x:=lerpf(rect.position.x,rect.end.x,(value-xmin)/(xmax-xmin))
+		var x:=lerpf(rect.position.x,rect.end.x,(float(value)-xmin)/(xmax-xmin))
 		_line(paths,Vector2(x,axis_y-4.),Vector2(x,axis_y+4.))
 		_label(paths,str(value),Vector2(x,axis_y+15.),.48,65.)
 	for value in [ymin,ymax]:
-		var y:=lerpf(rect.end.y,rect.position.y,(value-ymin)/(ymax-ymin))
+		var y:=lerpf(rect.end.y,rect.position.y,(float(value)-ymin)/(ymax-ymin))
 		_line(paths,Vector2(axis_x-4.,y),Vector2(axis_x+4.,y))
 		_label(paths,str(value),Vector2(axis_x-27.,y),.48,48.)
 	for raw in series:

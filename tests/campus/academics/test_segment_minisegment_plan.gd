@@ -83,6 +83,35 @@ func run() -> void:
 		check(local.get("ok",false),"Preclass fallback failed: "+str(local.get("errors",[])))
 		if local.get("ok",false):Plans.install(preflight,prepared_stage,local.plan)
 	check(Plans.prepared_count(lesson,preflight)==lesson.stages.size(),"Not every segment is prepared before delivery")
+	check(Plans.prepared_origins(lesson,preflight).local_fallback==lesson.stages.size(),"Local preparation provenance count lost")
+	var provider_preflight: Dictionary={"lecture_segment":0}
+	var fixture_review:=Reviewer.new();root.add_child(fixture_review);fixture_review.reject_first=false
+	for index in lesson.stages.size():
+		var prepared_stage:=Plans.preparation_stage(lesson,index)
+		prepared_stage.has_board=true;prepared_stage.participant_count=3
+		prepared_stage.planning_board_region=Rect2(40,300,1480,180)
+		var preview:=Plans.preparation_context(lesson,index)
+		var authored:=Plans.fallback(prepared_stage,bro,preview)
+		if not authored.get("ok",false):continue
+		var response:=payload(prepared_stage,authored.plan)
+		# Reproduce a provider placing valid independent geometry outside
+		# the reachable band and requiring relocation without losing teaching.
+		var item: Dictionary=response.minisegments[0]
+		item.erase("diagram");item.erase("board_text")
+		item.visual_action={"op":"board","command":{"op":"draw","id":"fixture:%d:visual"%index,"shape":"rectangle","rect":[280,100,510,160],"label":"Fixture visual"}}
+		var checked:=Plans.validate(JSON.stringify(response),prepared_stage,preview,Plans.MAX_RESPONSE_CHARS,true)
+		check(checked.get("ok",false),"Fixture preflight geometry repair failed for segment "+str(index)+": "+str(checked.get("errors",[])))
+		if not checked.get("ok",false):continue
+		check(checked.plan.minisegments[0].get("layout_repaired",false),"Fixture relocation not recorded")
+		var reviewed:=await Plans.review(fixture_review,prepared_stage,checked.plan,func():return true)
+		check(reviewed.get("ok",false),"Fixture semantic review failed")
+		if reviewed.get("ok",false):
+			reviewed.plan.origin="ai"
+			Plans.install(provider_preflight,prepared_stage,reviewed.plan)
+	check(Plans.prepared_count(lesson,provider_preflight)==lesson.stages.size(),"Provider fixture did not prepare every fixed segment")
+	check(Plans.prepared_origins(lesson,provider_preflight).ai==lesson.stages.size(),"AI fixture provenance count lost")
+	check(not provider_preflight.has("lecture_taught_facts"),"Provider fixture credited undelivered instruction")
+	fixture_review.queue_free()
 	check(not preflight.has("lecture_taught_facts"),"Preclass preparation falsely credited curriculum delivery")
 	check(int(preflight.lecture_segment)==0,"Preclass preparation advanced the actual lecture")
 	check(not Lesson.advance_coverage(preflight,lesson),"Preclass preparation falsely enabled assessment")
