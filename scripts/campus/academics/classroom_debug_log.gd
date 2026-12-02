@@ -155,7 +155,7 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 ## Keep instructional history separate from the small, frequently refreshed
 ## technical ring. Only already-sanitized records are written; no audio.
 static func _timeline_kind(kind: String) -> bool:
-	return kind.begins_with("utterance_") or kind in ["speech_queued","speech_delivery_result","student_dialogue","stt_transcription","stt_classmate_transcription","activity_selected","session_ended","predefined_curriculum_loaded"] or kind.begins_with("board_") or kind.begins_with("segment_plan_") or kind.begins_with("hand_invitation_") or kind.begins_with("assessment_") or kind.begins_with("lecture_preparation") or kind.begins_with("canvas_reset")
+	return kind.begins_with("utterance_") or kind in ["speech_queued","speech_delivery_result","student_dialogue","stt_transcription","stt_classmate_transcription","activity_selected","session_ended","predefined_curriculum_loaded"] or kind.begins_with("board_") or kind.begins_with("slide_") or kind.begins_with("segment_plan_") or kind.begins_with("hand_invitation_") or kind.begins_with("assessment_") or kind.begins_with("lecture_preparation") or kind.begins_with("canvas_reset")
 
 static func _append_timeline(session: Dictionary,event: Dictionary) -> void:
 	var line:=JSON.stringify(event)+"\n"

@@ -63,7 +63,7 @@ static func delivered(state: Dictionary,now_ms: int) -> void:
 static func begin_processing(state: Dictionary,action: Dictionary,now_ms: int) -> void:
 	if not action.get("segment_plan",false) or not action.get("curriculum_fact",false):return
 	if action.get("delivery_mode","")=="independent_material":return
-	var duration:=1400 if action.get("visual_completed",false) else 700
+	var duration:=2500 if action.get("automatic_slide",false) else 1400 if action.get("visual_completed",false) else 700
 	state.lecture_processing_until=now_ms+duration
 	metric(state,"planned_processing_ms",duration)
 

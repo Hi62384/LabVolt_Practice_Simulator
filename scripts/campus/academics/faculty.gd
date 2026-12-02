@@ -1123,7 +1123,7 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
  if not state.get("question_board_queue",[]).is_empty():
   _perform_question_board(room,state)
   return false
- if state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
+ if not state.get("lecture_presentation_slide",{}).get("automatic",false) and state.erase("lecture_presentation_slide"):_publish_lecture_display(room,state)
  var pending: Dictionary=state.get("lecture_delivery_pending",{})
  if not pending.is_empty():
   var serial:=int(pending.get("serial",0))
@@ -1760,6 +1760,9 @@ func _queue_ai_lesson(room: String,activity: Dictionary,state: Dictionary,board:
 # before executing commands addressed to the next segment's canvas.
 func _prepared_canvas_ready(room: String,state: Dictionary,board: Dictionary,activity: Dictionary,formal: bool) -> bool:
  var plan:=SegmentPlan.current(state,board)
+ var cursor:=int(plan.get("cursor",-1))
+ var items: Array=plan.get("minisegments",[])
+ if cursor>=0 and cursor<items.size() and items[cursor].get("prepared_slide",{}).get("ok",false):return true
  if not plan.get("prepared_before_class",false):return true
  var index:=int(board.get("index",0))
  if int(state.get("lecture_canvas_segment",-1))==index:return true
@@ -1931,6 +1934,10 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  action.actual_narration=line
  var presentation_action:=LessonBoardState.presentation_action(action,bool(board.get("has_board",true)))
  var visual_executor:=str(presentation_action.get("type",executor))
+ var automatic: bool=action.get("prepared_slide",{}).get("ok",false) and is_instance_valid(_lecture_stroke_board(room)) and executor not in ["classroom_event","physical_demo","procedural_animation"]
+ if automatic:
+  presentation_action.type="static_slide";presentation_action.erase("delivery_fallback")
+  visual_executor="static_slide"
  var visual_receipt: Dictionary={}
  var visual_fallback:=str(presentation_action.get("delivery_fallback",""))
  action.erase("delivery_fallback")
@@ -2029,15 +2036,43 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
     _release_lesson_wait(room,state,key,true)
     return
  if visual_executor=="static_slide":
-  var slide:=LessonBoardState.slide_for(board,presentation_action)
-  slide.id=key
+  var slide: Dictionary=action.prepared_slide.duplicate(true) if automatic else LessonBoardState.slide_for(board,presentation_action)
+  if automatic:
+   slide.id="%s:%d:%d:%s"%[class_id,int(board.get("index",0)),int(action.get("plan_instance",0)),str(action.get("minisegment_id",""))]
+   slide.erase("accepted")
+   slide.duration=0.;slide.finish_at=Time.get_unix_time_from_system()
+   var old: Dictionary=state.get("lecture_presentation_slide",{})
+   if str(old.get("id",""))!=str(slide.id):
+    var annotation_history: Dictionary=state.get_or_add("lecture_slide_annotations",{})
+    if old.get("automatic",false):annotation_history[str(old.id)]=state.get("lecture_board_note",{}).duplicate(true)
+    while annotation_history.size()>8:annotation_history.erase(annotation_history.keys()[0])
+    state.lecture_board_note=annotation_history.get(str(slide.id),{"id":"annotations:"+str(slide.id),"segment":int(board.get("index",0)),"objects":[],"target_ids":[],"active_id":"","duration":0.,"finish_at":Time.get_unix_time_from_system(),"object_version":1}).duplicate(true)
+  else:slide.id=key
   slide.segment=int(board.get("index",0))
   state.lecture_presentation_slide=slide
-  if formal:game.school.broadcast()
-  else:game.lecture_classes._publish()
- elif state.erase("lecture_presentation_slide"):
-  if formal:game.school.broadcast()
-  else:game.lecture_classes._publish()
+  _publish_lecture_display(room,state)
+  if automatic:
+   var started:=Time.get_ticks_msec()
+   var remaining:=2.5
+   while remaining>0.:
+    await get_tree().create_timer(.1,false).timeout
+    if not is_inside_tree():return
+    var live:=_ai_activity(room)
+    if str(live.get("id",""))!=class_id or int(live.get("_lecture_generation",0))!=generation or live.get("phase","")!="lesson" or str(ai_stage.get(room,""))!=key or game.lecture_classes.lecture_paused(room):
+     _release_lesson_wait(room,state,key,true);return
+    if lesson_question_active(room):continue
+    var surface: Node=_lecture_stroke_board(room)
+    if not is_instance_valid(surface) or (bool(surface.get("active")) and (not surface.has_method("automatic_slide_ready") or not surface.automatic_slide_ready(str(slide.id)))):
+     if Time.get_ticks_msec()-started>6000:
+      _debug_event(room,"slide_readiness_failed",{"slide_id":slide.id,"reason":"The local board did not publish the requested slide."})
+      _release_lesson_wait(room,state,key,true);return
+     continue
+    remaining-=.1
+   action.visual_required=true;action.visual_started=true;action.automatic_slide=true
+   LectureRuntime.metric(state,"slide_inspection_ms",2500.)
+   _debug_event(room,"slide_ready",{"slide_id":slide.id,"preparation_ms":Time.get_ticks_msec()-started,"layout":slide.layout,"origin":slide.origin,"elements":slide.elements,"title":slide.title,"repair_errors":slide.get("repair_errors",[]),"authored_errors":slide.get("authored_errors",[])})
+ elif not state.get("lecture_presentation_slide",{}).get("automatic",false) and state.erase("lecture_presentation_slide"):
+  _publish_lecture_display(room,state)
  action.actual_narration=line
  var serial:=_finish_lesson_cue(room,activity,state,key,board,formal,line,writing_point)
  _debug_event(room,"speech_queued",{"request_id":key,"serial":serial,"dialogue":line,"source":result.get("source",""),"action":action,"unavailable":unavailable,"visual_fallback":visual_fallback})
