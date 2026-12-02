@@ -2214,6 +2214,13 @@ func _begin_question_visual(room: String,state: Dictionary,request_id: String,se
  state.lecture_board_note=temporary
  state.erase("_board_pause_reasons")
  _set_hand_hold(room,true)
+ transaction.suspended_serials=[]
+ if is_instance_valid(speech_player):
+  for snapshot: Dictionary in speech_player.suspended.get(room,[]):
+   var original:=int(snapshot.get("presentation",{}).get("serial",0))
+   if original>0 and original not in transaction.suspended_serials:transaction.suspended_serials.append(original)
+   for queued: Dictionary in snapshot.get("queued",[]):
+    if int(queued.get("serial",0))>0 and int(queued.serial) not in transaction.suspended_serials:transaction.suspended_serials.append(int(queued.serial))
  _debug_event(room,"question_visual_accepted",{"request_id":request_id,"segment":segment,"presentation_id":slide.get("id",""),"checkpoint":transaction.presentation,"annotation_id":transaction.annotation.get("id","")})
  _publish_lecture_display(room,state)
  return transaction
@@ -2306,6 +2313,7 @@ func _advance_question_visual(room: String,state: Dictionary) -> void:
  var transaction: Dictionary=state.get("question_visual_transaction",{})
  if transaction.is_empty():return
  if not _question_visual_current(room,state,transaction):
+  transaction.phase="cancelled";transaction.error="The class or presentation changed before this visual response finished."
   _finish_question_visual(room,state,transaction,false)
   return
  if state.get("question_board_busy",false):return
@@ -2330,17 +2338,31 @@ func _advance_question_visual(room: String,state: Dictionary) -> void:
  # A raised hand gives a longer explicit follow-up opportunity. Typed/nearby
  # questions still receive the full inspection interval after the answer.
  if _hand_hold_active(room):answering=true
- var visible:=is_instance_valid(_lecture_stroke_board(room))
+ var visible:=_question_visual_visible(room,state)
+ if not visible:transaction.erase("visible_observed")
+ elif not transaction.get("visible_observed",false):
+  transaction.visible_observed=true;transaction.sample_ms=Time.get_ticks_msec()
  var status:=LectureRuntime.advance_question_visual(transaction,Time.get_ticks_msec(),visible,answering,get_tree().paused or game.lecture_classes.lecture_paused(room))
  if status=="waiting":return
+ if status=="unavailable":transaction.phase="failed";transaction.error="The requested illustration could not be observed on the teaching board."
  _finish_question_visual(room,state,transaction,true)
+
+func _question_visual_visible(room: String,state: Dictionary) -> bool:
+ var surface: Node=_lecture_stroke_board(room)
+ if not is_instance_valid(surface):return false
+ var local_viewer: bool=game.front.in_game and game.campus.registry.room_contains(room,game.player.global_position)
+ if not local_viewer:return true
+ if not bool(surface.get("active")):return false
+ if state.get("question_visual_transaction",{}).get("mode","")=="animation":return bool(surface.get("animation_active"))
+ var shown: Dictionary=surface.get("document_note")
+ return str(shown.get("id",""))==str(state.get("lecture_board_note",{}).get("id","")) and bool(surface.get("document_finished"))
 
 func _finish_question_visual(room: String,state: Dictionary,transaction: Dictionary,restore: bool) -> void:
  if not is_same(state.get("question_visual_transaction",{}),transaction):return
  var final_note: Dictionary=state.get("lecture_board_note",{})
  var history: Array=state.get_or_add("lecture_question_visuals",[])
  var animation: RefCounted=state.get("visual_playback")
- history.append({"request_id":transaction.get("request_id",""),"segment":transaction.get("segment",-1),"note":final_note.duplicate(true),"animation":animation.snapshot() if animation!=null and not animation.scene.is_empty() else {},"completed":transaction.get("phase","")!="failed","error":transaction.get("error",""),"completed_ms":transaction.get("completed_ms",0)})
+ history.append({"request_id":transaction.get("request_id",""),"segment":transaction.get("segment",-1),"note":final_note.duplicate(true),"animation":animation.snapshot() if animation!=null and not animation.scene.is_empty() else {},"completed":transaction.get("phase","") not in ["failed","cancelled"],"error":transaction.get("error",""),"completed_ms":transaction.get("completed_ms",0)})
  while history.size()>16:history.pop_front()
  _debug_event(room,"question_visual_resolved",{"request_id":transaction.get("request_id",""),"restored":restore,"inspection_ms":3000-int(transaction.get("remaining_ms",3000)),"error":transaction.get("error",""),"note":final_note})
  state.erase("question_visual_transaction")
@@ -2351,6 +2373,13 @@ func _finish_question_visual(room: String,state: Dictionary,transaction: Diction
   state._board_pause_reasons=transaction.get("pause_reasons",{}).duplicate()
   Visuals.restore_presentation_checkpoint(state,transaction.get("presentation",{}),game.lecture_classes._now())
   _publish_lecture_display(room,state)
+ if not restore and is_instance_valid(speech_player):
+  var cancelled: Array=transaction.get("suspended_serials",[]).duplicate()
+  cancelled.append_array(transaction.get("reply_serials",[]))
+  for serial in cancelled:
+   speech_player.cancel_utterance(room,int(serial))
+   if multiplayer.is_server():
+    for peer in _voice_recipients(room):_voice_cancel.rpc_id(peer,room,int(serial))
  _set_hand_hold(room,_hand_hold_active(room))
  if restore:resume_voice_channel(room,room)
 
@@ -4249,6 +4278,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
    applied=Visuals.apply(lesson_state,plan.action,game.lecture_classes._now(),is_same(lesson_state,game.school.activity))
    if not demonstration.is_empty():
     demonstration.phase="demonstrating" if applied else "failed"
+    demonstration.mode="animation"
     demonstration.started_ms=Time.get_ticks_msec();demonstration.sample_ms=Time.get_ticks_msec()
     demonstration.animation_remaining_ms=clampi(roundi(float(plan.action.get("scene",{}).get("duration",3.))*1000.),1000,15000)
     if not applied:demonstration.error="The requested animation was not valid."

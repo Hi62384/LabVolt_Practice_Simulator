@@ -7,6 +7,9 @@ const MAX_BYTES:=4000000
 const MAX_EVENT_BYTES:=96000
 const Journal=preload("res://scripts/campus/academics/classroom_event_journal.gd")
 const OMIT_GEOMETRY:=["paths","trace","extra_traces","path_samples","strokes","stroke_points","vertices","indices","glyph_paths"]
+# These are installed authored data. Delivery receipts and all unlisted fields
+# remain live. Inserting/replacing a plan changes its instance or revision.
+const PLAN_ITEM_IMMUTABLE:=["prepared_slide","slide_preparation","slide","narration","original_narration","board_text","material","task","question","visual_action","concept_ids","depends_on","completion_requirements","purpose"]
 static var sessions: Dictionary={}
 static var order: Array[String]=[]
 static var secret_pattern: RegEx
@@ -322,11 +325,55 @@ static func snapshot(id: String,sections: Dictionary,immutable_curriculum:=false
 			sanitized=safe(rest)
 			sanitized.merge(fixed_fields,true)
 			sanitized.source=previous.source if same_source else safe(source,1)
+		elif immutable_curriculum and section=="Segments" and raw is Dictionary and raw.get("segment_plans") is Dictionary:
+			var rest: Dictionary=raw.duplicate(false)
+			rest.erase("segment_plans")
+			sanitized=safe(rest)
+			sanitized.segment_plans=_safe_segment_plans(session,raw.segment_plans)
 		else:sanitized=safe(raw)
 		if session.snapshot.get(section)!=sanitized:
 			session.snapshot[section]=sanitized
 			var revisions: Dictionary=session.get_or_add("section_revisions",{})
 			revisions[section]=int(revisions.get(section,0))+1
+
+static func _safe_segment_plans(session: Dictionary,plans: Dictionary) -> Dictionary:
+	# Cache only redacted immutable values, never live source Dictionaries.
+	# Each refresh overlays freshly sanitized progress, failures and receipts.
+	var previous: Dictionary=session.get("_plan_snapshot_cache",{})
+	var retained: Dictionary={}
+	var output: Dictionary={}
+	for key in plans:
+		if not plans[key] is Dictionary:continue
+		var plan: Dictionary=plans[key]
+		var identity: Array=[plan.get("instance",0),plan.get("revision",0),plan.get("prepared_ms",0),plan.get("segment_id",""),plan.get("source_version","")]
+		var cache: Dictionary=previous.get(key,{})
+		var reusable: bool=int(plan.get("instance",0))>0 and cache.get("identity",[])==identity
+		if not reusable:cache={"identity":identity,"items":{}}
+		var rest:=plan.duplicate(false)
+		rest.erase("minisegments")
+		var view: Dictionary=safe(rest,1,true)
+		var items: Array=[]
+		for index in plan.get("minisegments",[]).size():
+			var item: Dictionary=plan.minisegments[index]
+			var item_key:=str(index)+":"+str(item.get("id",""))
+			var fixed: Dictionary=cache.items.get(item_key,{})
+			var dynamic:=item.duplicate(false)
+			for field in PLAN_ITEM_IMMUTABLE:
+				if not item.has(field):continue
+				if not reusable or not fixed.has(field):
+					fixed[field]=safe(item[field],1,true)
+					session.plan_snapshot_cache_builds=int(session.get("plan_snapshot_cache_builds",0))+1
+				dynamic.erase(field)
+			var live: Dictionary=safe(dynamic,1,true)
+			live.merge(fixed,false)
+			items.append(live)
+			cache.items[item_key]=fixed
+		view.minisegments=items
+		output[str(key)]=view
+		retained[key]=cache
+	# Dropped/replaced plans release their cached documents at this boundary.
+	session._plan_snapshot_cache=retained
+	return output
 
 static func finish_absent(active: Array[String]) -> void:
 	for id in order:
@@ -364,6 +411,7 @@ static func prepare_export(id: String,scope: String="full",defer_timeline: bool=
 	var original: Dictionary=sessions[id]
 	var session:=original.duplicate(false)
 	session.erase("event_sizes")
+	session.erase("_plan_snapshot_cache")
 	session.erase("timeline_path");session.erase("timeline_offsets");session.erase("_journal")
 	session.export_scope=scope
 	session.session_kind="campus_conversations" if original.get("conversation_session",false) else "classroom"

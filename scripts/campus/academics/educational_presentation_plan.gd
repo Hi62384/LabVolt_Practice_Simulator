@@ -2,11 +2,13 @@ extends RefCounted
 ## Pure-data presentation timing and educational checks shared by preparation
 ## and delivery. Never depends on the board, faculty, or live scene tree.
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
+const SpeechMath=preload("res://scripts/campus/academics/speech_math.gd")
 const Playback=preload("res://scripts/procedural_animation/playback.gd")
 const Content=preload("res://scripts/campus/academics/educational_presentation_content.gd")
 
 static func _references(block: Dictionary) -> Dictionary:
 	var refs:={str(block.id):{"element_id":str(block.id),"rect":block.rect,"kind":str(block.kind)}}
+	for key in block.get("subreferences",{}):refs[str(block.id)+"."+str(key)]={"element_id":str(block.id),"rect":block.subreferences[key],"kind":"circuit_component"}
 	if block.kind=="animation":
 		var cell: Rect2=block.rect
 		var scale_value:=minf(cell.size.x/960.,cell.size.y/520.)
@@ -15,7 +17,12 @@ static func _references(block: Dictionary) -> Dictionary:
 			var rect:=Rect2(Vector2(float(object.get("x",0.)),float(object.get("y",0.))),Vector2(maxf(16.,float(object.get("width",36.))),maxf(24.,float(object.get("height",36.)))))
 			if object.type in ["circle","ellipse"]:
 				var radius:=float(object.get("radius",18.));rect=Rect2(rect.position-Vector2.ONE*radius,Vector2.ONE*radius*2.)
-			if object.type in ["path","group"]:rect=Rect2(Vector2(40,95),Vector2(880,380))
+			if object.type=="group":rect=Rect2(Vector2(40,95),Vector2(880,380))
+			if object.type in ["path","polygon"] and not object.get("points",[]).is_empty():
+				var points: Array=object.points
+				var local:=Rect2(Vector2(float(points[0][0]),float(points[0][1])),Vector2.ZERO)
+				for point in points:local=local.expand(Vector2(float(point[0]),float(point[1])))
+				rect=Rect2(rect.position+local.position,local.size).grow(6.)
 			if object.type in ["text","equation"]:rect.position.y-=float(object.get("font",30.));rect.size.y=float(object.get("font",30.))+12.
 			refs[str(block.id)+"."+str(object.id)]={"element_id":str(block.id),"object_id":str(object.id),"rect":Rect2(origin+rect.position*scale_value,rect.size*scale_value).intersection(cell),"kind":str(object.type)}
 	for item in block.get("refs",[]):
@@ -27,14 +34,17 @@ static func _references(block: Dictionary) -> Dictionary:
 		refs[str(block.id)+"."+str(item.id)]={"element_id":str(block.id),"rect":Rect2(block.rect.position+relative.position*block.rect.size,relative.size*block.rect.size),"kind":str(block.kind)}
 	if block.kind=="equation":
 		var font: Font=ThemeDB.fallback_font
-		var words:=RegEx.create_from_string("[A-Za-zΔΩ]+")
+		var words:=RegEx.create_from_string("[A-Za-zΔΩ]+|[0-9]+(?:[.][0-9]+)?")
 		var row:=0
+		var token_index:=0
 		for line in str(block.text).split("\n"):
 			for match_value: RegExMatch in words.search_all(line):
 				var token:=match_value.get_string()
 				var x:=font.get_string_size(line.left(match_value.get_start()),HORIZONTAL_ALIGNMENT_LEFT,-1.,int(block.font_size)).x
 				var width:=font.get_string_size(token,HORIZONTAL_ALIGNMENT_LEFT,-1.,int(block.font_size)).x
 				refs[str(block.id)+"."+token]={"element_id":str(block.id),"rect":Rect2(block.rect.position+Vector2(12+x,10+row*float(block.line_height)),Vector2(width,float(block.line_height))),"kind":"variable"}
+				refs[str(block.id)+".token_"+str(token_index)]=refs[str(block.id)+"."+token]
+				token_index+=1
 			row+=1
 	return refs
 
@@ -60,7 +70,7 @@ static func compile_beats(spec: Dictionary,document: Dictionary) -> Dictionary:
 	for raw in value:
 		if not raw is Dictionary:errors.append("Narration beat is not an object.");continue
 		var beat: Dictionary=raw.duplicate(true)
-		var id:=str(beat.get("id",""));var text:=str(beat.get("narration","")).replace("\r"," ").replace("\n"," ").strip_edges()
+		var id:=str(beat.get("id",""));var text:=SpeechMath.display(str(beat.get("narration",""))).replace("\r"," ").replace("\n"," ").strip_edges()
 		var stage:=int(beat.get("stage",0))
 		if id.is_empty() or ids.has(id) or text.length()<8 or text.length()>1800:errors.append("Invalid narration beat identity or length.");continue
 		if stage<previous_stage:errors.append("Presentation stages cannot run backward.")
@@ -70,20 +80,33 @@ static func compile_beats(spec: Dictionary,document: Dictionary) -> Dictionary:
 		var focus: Variant=beat.get("focus_ids",[])
 		if not reveal is Array or not focus is Array or focus.is_empty():errors.append("Every narration beat needs explicit visual references.");continue
 		for target in reveal:
+			if not target is String:errors.append("Reveal references must be stable string IDs.");continue
 			if not refs.has(str(target)) or str(refs[target].element_id)!=str(target):errors.append("Unknown reveal element: "+str(target));continue
 			if not document.elements.any(func(element):return element.id==target and (int(element.stage)==stage or element.persistent)):errors.append("A beat reveals an element from another stage: "+str(target));continue
 			if target not in visible:visible.append(target)
-		for target in focus:
-			if not refs.has(str(target)):errors.append("Missing narration-referenced object: "+str(target))
-			elif refs[target].element_id not in visible:errors.append("Narration refers to a hidden object: "+str(target))
 		var commands: Variant=beat.get("animation_commands",[])
 		if not commands is Array or commands.size()>8:errors.append("Invalid animation command sequence.")
 		else:
 			for instruction in commands:
 				if not instruction is Dictionary or not instruction.get("command") is Dictionary or not simulators.has(str(instruction.get("target",""))):errors.append("Animation command has no declared target.");continue
 				if not simulators[instruction.target].command(instruction.command):errors.append("Invalid animation command on "+str(instruction.target))
+				elif instruction.command.get("op","") in ["add","update","duplicate","remove","restore"]:
+					for element: Dictionary in document.elements:
+						if element.id==instruction.target:
+							var edited:=element.duplicate(false);edited.scene=simulators[instruction.target].scene
+							refs.merge(_references(edited),true)
+		for target in focus:
+			if not target is String:errors.append("Focus references must be stable string IDs.");continue
+			if not refs.has(str(target)):errors.append("Missing narration-referenced object: "+str(target))
+			elif refs[target].element_id not in visible:errors.append("Narration refers to a hidden object: "+str(target))
+			elif refs[target].has("object_id") and simulators.has(refs[target].element_id) and not simulators[refs[target].element_id].objects.has(refs[target].object_id):errors.append("Narration refers to a removed animation object: "+str(target))
 		var teacher: Variant=beat.get("teacher_action",{})
 		if not teacher is Dictionary or (not teacher.is_empty() and (teacher.get("op","") not in ["point","write","circle","underline","connect","erase_annotation"] or not refs.has(str(teacher.get("target",""))))):errors.append("Invalid teacher action reference.")
+		elif not teacher.is_empty():
+			if teacher.has("command") or teacher.has("code") or teacher.has("script"):errors.append("Teacher actions use validated references, not generated commands or scripts.")
+			if teacher.op=="connect" and not refs.has(str(teacher.get("to",""))):errors.append("A connection needs a second declared visual reference.")
+			if teacher.op!="erase_annotation" and refs[str(teacher.target)].element_id not in visible:errors.append("The teacher cannot act on a hidden visual.")
+			if teacher.op=="connect" and refs.has(str(teacher.get("to",""))) and refs[str(teacher.to)].element_id not in visible:errors.append("The connection endpoint is hidden.")
 		beat.id=id;beat.narration=text;beat.stage=stage;beat.inspection_ms=clampi(int(beat.get("inspection_ms",450)),0,3500)
 		beat.reveal_ids=reveal;beat.focus_ids=focus;beat.animation_commands=commands
 		ids[id]=true;starts.append(cursor);texts.append(text);cursor+=text.length()+1;beats.append(beat)
@@ -131,10 +154,42 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 	var objects: Dictionary={}
 	for scene: Dictionary in scenes:
 		for object: Dictionary in scene.get("objects",[]):objects[str(object.id)]=object
+	# Authors may use their own IDs. Explicit roles resolve to existing typed
+	# geometry, so an arbitrary label cannot impersonate a wire or a graph.
+	var roles: Variant=document.get("semantic_roles",{})
+	if not roles is Dictionary:errors.append("Semantic roles must reference declared objects.")
+	else:
+		for role in roles:
+			var reference:=str(roles[role])
+			var resolved: Dictionary=document.get("references",{}).get(reference,{})
+			if resolved.is_empty():errors.append("Unknown semantic role reference: "+reference);continue
+			var element: Dictionary={}
+			for candidate in elements:
+				if candidate.id==resolved.element_id:element=candidate;break
+			if element.get("kind","")=="animation":
+				for object in element.scene.objects:
+					if object.id==resolved.get("object_id",""):objects[str(role)]=object
+	for scene in scenes:
+		for object in scene.objects:
+			if object.type!="graph":continue
+			var x_label:=str(object.get("x_label",""))
+			var y_label:=str(object.get("y_label",""))
+			if x_label.is_empty() or y_label.is_empty():errors.append("Graphs need readable quantity and axis labels.")
+			var lower:=y_label.to_lower()
+			if ("current" in lower and "(v)" in lower) or ("voltage" in lower and "(a)" in lower):errors.append("Graph quantity and unit disagree: "+y_label)
+	for claim in document.get("claims",[]):
+		if not claim is Dictionary or not claim.get("expression") is String or not (claim.get("value") is float or claim.get("value") is int):errors.append("Invalid numeric teaching claim.");continue
+		var actual: Variant=_numeric_value(claim.expression)
+		if actual==null or not is_equal_approx(float(actual),float(claim.value)):errors.append("Formula and stated numerical value disagree.")
+		if not claim.get("refs") is Array or claim.refs.is_empty() or claim.refs.any(func(reference):return not document.get("references",{}).has(str(reference))):errors.append("A numeric teaching claim needs actual visible references.")
+	for beat in document.get("beats",[]):
+		var narration:=str(beat.get("narration","")).to_lower()
+		var points_at_art: bool=["this wire","marked counting","this resistor","these branches","the graph","this sine wave"].any(func(term):return term in narration)
+		if points_at_art and not beat.get("focus_ids",[]).any(func(reference):return document.get("references",{}).get(str(reference),{}).get("kind","") not in ["","text","equation","variable"]):errors.append("Narration points at a physical illustration but focuses only on text.")
 	for kind in families:
 		match kind:
 			"current","ampere":
-				var wire: bool=objects.has("wire") and objects.wire.type in ["path","line"]
+				var wire: bool=objects.has("wire") and objects.wire.type in ["path","line","rectangle","polygon"]
 				var counting: bool=objects.has("counting_point") and objects.counting_point.type=="line"
 				var motion: bool=objects.values().any(func(object):return object.get("type","")=="particles" or not object.get("bindings",{}).is_empty() or not object.get("tracks",{}).is_empty())
 				if not wire or not counting or not motion:errors.append("Charge-flow teaching needs a wire, marked counting section, and moving charge.")
@@ -158,7 +213,7 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 		var reveals: Array=[]
 		for beat: Dictionary in document.get("beats",[]):
 			if worked.any(func(element):return element.id in beat.get("reveal_ids",[])):reveals.append(beat.id)
-		var calculation: bool=RegEx.create_from_string("[0-9]\\s*[+*/−-]\\s*[0-9]|[=]\\s*[0-9]").search(source)!=null
+		var calculation: bool=item.get("method","")=="work_example" and RegEx.create_from_string("[0-9]\\s*[+*/−-]\\s*[0-9]|[=]\\s*[0-9]").search(source)!=null
 		if calculation and (worked.size()<2 or reveals.size()<2):errors.append("Worked teaching must reveal reasoning and calculation steps, not only a final answer.")
 		elif document.get("beats",[]).size()<2:errors.append("A worked explanation needs a problem and a separate reasoning step.")
 	return {"ok":errors.is_empty(),"errors":errors,"families":families,"structural":document.get("ok",false),"checked_beats":document.get("beats",[]).size(),"kind":"deterministic_educational_review"}
@@ -191,10 +246,15 @@ static func _numeric_value(raw: String) -> Variant:
 static func numeric_equations_agree(text: String) -> bool:
 	for line in text.split("\n"):
 		var previous: Variant=null
+		var previous_unit:=""
 		for piece in line.split("="):
 			var number: Variant=_numeric_value(piece)
 			if number!=null and previous!=null and absf(float(number)-float(previous))>.00001*maxf(1.,absf(float(number))):return false
+			var unit:=RegEx.create_from_string("\\s+[mkµ]?(A|V|C|s|J|Ω|W)(²)?[.]?$").search(piece.strip_edges())
+			var name: String=unit.get_string(1)+unit.get_string(2) if unit!=null else ""
+			if number!=null and previous!=null and not name.is_empty() and not previous_unit.is_empty() and name!=previous_unit:return false
 			previous=number
+			previous_unit=name
 	return true
 
 static func legacy_beats(spec: Variant,narration: String) -> Variant:
@@ -236,6 +296,42 @@ static func generic_spec(stage: Dictionary,item: Dictionary,facts: Array[Diction
 		beats.append({"id":"beat-"+str(index),"narration":text,"focus_ids":focus,"reveal_ids":reveal,"stage":index,"inspection_ms":650,"teacher_action":{"op":"point","target":focus[0]}})
 	return {"title":title,"layout":"auto","elements":elements,"beats":beats,"concept_ids":item.get("concept_ids",[]),"prerequisites":stage.get("prerequisites",[]),"source_text":" ".join(facts.map(func(fact):return str(fact.get("text",""))))}
 
+static func _source_steps(source: String) -> Array:
+	# Split only complete source clauses, preserving coefficients, roots and
+	# qualifications. Never guess where an equation starts inside prose.
+	var clauses: Array[String]=[]
+	var start:=0;var depth:=0
+	for index in source.length():
+		var character:=source[index]
+		if character in "([{":depth+=1
+		elif character in ")]}" :depth=maxi(0,depth-1)
+		var boundary: bool=depth==0 and (character in ";\n" or (character in ",." and index+1<source.length() and source[index+1]==" "))
+		if not boundary:continue
+		var clause:=source.substr(start,index-start).strip_edges()
+		if not clause.is_empty():clauses.append(clause)
+		start=index+1
+	var tail:=source.substr(start).strip_edges().trim_suffix(".")
+	if not tail.is_empty():clauses.append(tail)
+	var output: Array=[]
+	for clause in clauses:
+		var text:=clause
+		if text.length()<8 and not output.is_empty():
+			output.back().text+="; "+text
+			output.back().narration=Content.simple_language(str(output.back().text))+"."
+			continue
+		var narration:=Content.simple_language(text)
+		var last:=narration.get_slice(" ",narration.get_slice_count(" ")-1)
+		if last.length()==1 and last.to_lower()!=last.to_upper():narration+=" as shown"
+		if narration.length()<8:narration="The notation is "+narration
+		output.append({"text":text,"narration":narration+"."})
+	for step in output:
+		var narration:=Content.simple_language(str(step.text)).replace("\n"," ").replace(". ","; ").trim_suffix(".").strip_edges()
+		var last:=narration.get_slice(" ",narration.get_slice_count(" ")-1)
+		if last.length()==1 and last.to_lower()!=last.to_upper():narration+=" as shown"
+		if narration.length()<8:narration="The notation is "+narration
+		step.narration=narration+"."
+	return output
+
 static func worked_spec(stage: Dictionary,item: Dictionary,facts: Array[Dictionary],diagram: String) -> Dictionary:
 	if facts.size()!=1 or item.get("method","") in ["independent_reading","independent_example"]:return {}
 	var fact: Dictionary=facts[0]
@@ -244,6 +340,10 @@ static func worked_spec(stage: Dictionary,item: Dictionary,facts: Array[Dictiona
 	var title:=str(fact.get("title",stage.get("title","Worked example")))
 	var steps: Array=[]
 	var given:=RegEx.create_from_string("([0-9.]+) V across ([0-9.]+)\\s*(k?Ω)").search(source)
+	var shaft:=RegEx.create_from_string("([0-9.]+) N·m and ([0-9.]+) rpm").search(source)
+	var ratio:=RegEx.create_from_string("a = ([0-9.]+), a ([0-9.]+) V primary").search(source)
+	var reflected:=RegEx.create_from_string("a = ([0-9.]+), an? ([0-9.]+) Ω secondary").search(source)
+	var flux:=RegEx.create_from_string("([0-9.]+) Wb.*?([0-9.]+) m²").search(source)
 	if given!=null:
 		var volts:=float(given.get_string(1));var resistance:=float(given.get_string(2))*(1000. if given.get_string(3)=="kΩ" else 1.)
 		if resistance<=0.:return {}
@@ -251,19 +351,45 @@ static func worked_spec(stage: Dictionary,item: Dictionary,facts: Array[Dictiona
 		steps=[{"text":"V = %s V\nR = %s Ω\nFind current I"%[str(volts),str(resistance)],"narration":"First identify the given voltage and resistance, and convert the resistance to ohms."},{"text":"I = V / R","narration":"For this ohmic resistor, current equals voltage divided by resistance."},{"text":"I = %s / %s\n= %s A"%[str(volts),str(resistance),str(current)],"narration":"Substitute the values and divide to get the current in amperes."}]
 		if "P =" in source or "power" in source.to_lower():steps.append({"text":"P = V × I\n= %s × %s\n= %s W"%[str(volts),str(current),str(volts*current)],"narration":"Multiply the voltage by that current to find resistor power in watts."})
 		steps.append({"text":source,"narration":Content.simple_language(source)})
+	elif shaft!=null:
+		var torque:=float(shaft.get_string(1));var rpm:=float(shaft.get_string(2));var angular:=rpm*TAU/60.
+		steps=[{"text":"Torque = %s N·m\nSpeed = %s rpm"%[str(torque),str(rpm)],"narration":"Identify the torque and rotational speed; revolutions per minute need converting before we calculate power."},{"text":"ω = rpm × 2π / 60\n= %s × 2π / 60\n≈ %.3f rad/s"%[str(rpm),angular],"narration":"Each revolution is two pi radians, and each minute is sixty seconds."},{"text":"P = torque × ω\n≈ %s × %.3f\n≈ %.0f W"%[str(torque),angular,torque*angular],"narration":"Multiply torque by angular speed to get shaft power in watts."},{"text":source,"narration":Content.simple_language(source)}]
+	elif ratio!=null:
+		var turns:=float(ratio.get_string(1));var primary:=float(ratio.get_string(2))
+		if turns<=0.:return {}
+		steps=[{"text":"a = Np / Ns = Vp / Vs\nVp = %s V; a = %s"%[str(primary),str(turns)],"narration":"Identify the ideal turns ratio and the primary voltage."},{"text":"Vs = Vp / a\n= %s / %s\n= %s V"%[str(primary),str(turns),str(primary/turns)],"narration":"Divide the primary voltage by the turns ratio to find the secondary voltage."}]
+		var secondary:=RegEx.create_from_string("([0-9.]+) A secondary").search(source)
+		if secondary!=null:
+			var current:=float(secondary.get_string(1))
+			steps.append({"text":"Ip = Is / a\n= %s / %s\n= %s A"%[str(current),str(turns),str(current/turns)],"narration":"The ideal transformer transfers the same power, so divide secondary current by the turns ratio to get primary current."})
+		steps.append({"text":source,"narration":Content.simple_language(source)})
+	elif reflected!=null:
+		var turns:=float(reflected.get_string(1));var resistance:=float(reflected.get_string(2))
+		steps=[{"text":"a = %s\nSecondary load = %s Ω"%[str(turns),str(resistance)],"narration":"Start with the turns ratio and the load on the secondary side."},{"text":"Rp = a² × Rs\n= %s² × %s\n= %s Ω"%[str(turns),str(resistance),str(turns*turns*resistance)],"narration":"The primary sees the secondary resistance multiplied by the square of the ideal turns ratio."},{"text":source,"narration":Content.simple_language(source)}]
+	elif flux!=null:
+		var amount:=float(flux.get_string(1));var area:=float(flux.get_string(2))
+		if area<=0.:return {}
+		steps=[{"text":"Flux Φ = %s Wb\nPerpendicular area A = %s m²"%[str(amount),str(area)],"narration":"Identify the magnetic flux and the area perpendicular to it."},{"text":"B = Φ / A\n= %s / %s\n= %s T"%[str(amount),str(area),str(amount/area)],"narration":"For this uniform field, divide flux by perpendicular area to find flux density in teslas."},{"text":source,"narration":Content.simple_language(source)}]
 	elif fact.get("kind","")=="formula" and ("V = IR" in source or "I = V/R" in source or "V=IR" in source):
 		steps=[{"text":"R = V / I","narration":"Resistance is the voltage across an ohmic component divided by its current."},{"text":"R × I = (V / I) × I\nRI = V","narration":"Multiply both sides by the same current so the division by current cancels."},{"text":"V = IR\nI = V / R","narration":"That gives voltage equals current times resistance, and dividing by nonzero resistance gives the current formula."},{"text":source,"narration":Content.simple_language(source)}]
 	else:
-		# Retain each equality in a source's calculation chain as a separate
-		# visible step, rather than revealing a solved chain immediately.
-		var chains:=RegEx.create_from_string("([A-Za-z][A-Za-z0-9_]*|[0-9.]+)\\s*=\\s*([^.;\\n]+=[^.;\\n]+)").search_all(source)
-		for chain: RegExMatch in chains:
-			var pieces:=chain.get_string().split("=",false)
-			if pieces.size()<3:continue
-			for index in range(1,mini(pieces.size(),4)):
-				steps.append({"text":pieces[0].strip_edges()+" = "+pieces[index].strip_edges(),"narration":"Start with the stated relationship and values." if index==1 else "Carry out the next operation, keeping the same quantity and checking its units."})
-			break
-		if steps.size()>=2:steps.append({"text":source,"narration":Content.simple_language(source)})
+		steps=_source_steps(source)
+		if fact.get("kind","")=="example" and steps.size()>0:
+			for prerequisite: Dictionary in stage.get("trusted_facts",[]):
+				if prerequisite.get("kind","")!="formula" or prerequisite.id not in fact.get("requires",[]):continue
+				var formulas:=_source_steps(str(prerequisite.text))
+				for formula: Dictionary in formulas:
+					if "=" in str(formula.text) and str(formula.text).length()<220:
+						steps.insert(mini(1,steps.size()),{"text":formula.text,"narration":"Use this relationship to connect the known values to the quantity we need."})
+						break
+				break
+		if steps.size()==1:
+			steps.push_front({"text":"Problem: "+title.replace("Applying ",""),"narration":"First identify the given information and what this example asks us to find."})
+		while steps.size()>6:
+			var final: Dictionary=steps.pop_back()
+			steps.back().text+="\n"+str(final.text)
+			steps.back().narration+=" "+str(final.narration)
+
 	if steps.is_empty():return {}
 	var visual:=Content.generic_visual(fact,diagram)
 	var elements: Array=[]
@@ -273,7 +399,7 @@ static func worked_spec(stage: Dictionary,item: Dictionary,facts: Array[Dictiona
 	for index in steps.size():
 		var entry: Dictionary=steps[index]
 		var id:="working-"+str(index)
-		var kind:="equation" if index<steps.size()-1 else "text"
+		var kind:="equation" if "=" in str(entry.text) and str(entry.text).length()<300 else "text"
 		elements.append({"id":id,"kind":kind,"text":entry.text,"stage":index})
 		var reveals: Array=[id];var focus: Array=[id]
 		if index==0 and not visual.is_empty():

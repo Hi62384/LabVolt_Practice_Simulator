@@ -1,54 +1,59 @@
-# Interactive classroom implementation — checkpoint
+# Interactive classroom implementation — recovery checkpoint 2
 
 Base: `e7a637ece55c83eb6170cb3481c272cbaf40bae3` (`windows-launcher`).
 Development branch: `codex/interactive-teaching-2026-12-02`.
+First published checkpoint: `4de5a4eaf2c37e9cb5db3daafaddd0e81ee7af28`.
 
-This is an intermediate implementation checkpoint, not completion or merge approval.
-The requested scope includes coordinated visual/narration plans, educational validation,
-embedded procedural demonstrations, live annotations and questions, simple language,
-chunk-specific speech recovery, complete diagnostics, performance and assessment tests.
+This is an intermediate implementation checkpoint. Completion and merge remain pending.
 
-Implemented foundations:
+## Implemented
 
-- Version 2 presentation beats, stable subobject references, stage-specific progressive
-  reveals, reusable electrical/math visual material, and structural/educational checks.
-- Embedded existing declarative animations beside static material; pause, seek, speed,
-  highlight and expansion controls; immutable static geometry on repeated updates.
-- Request-owned visual interruptions, exact prepared checkpoint restoration, inspection
-  barrier, separate requested drawing history, and recovery from failed routes.
-- Per-chunk speech recovery/caption fallback, pause-independent provider polling,
-  preserved voice/math transcript checks, reliable peer metadata and failed-chunk receipts.
-- Background append-only event journal with disk index, no 16 MB truncation, consistent
-  JSON/report/JSONL capture boundary, and explicit storage failures.
-- Assessment fixture understands the current production curriculum-evidence envelope;
-  the actual AI-authored assessment assertion remains intact.
+- Coordinated version 2 narration beats, stable component/variable references,
+  progressive calculation stages and explicit educational validation.
+- Embedded existing declarative animations, synchronized control checkpoints,
+  pause/seek/speed/parameters, expansion and precise static circuit references.
+- Owned question visual transactions, exact restoration, completed-drawing inspection,
+  follow-up ownership, cancellation recovery and separate drawing history.
+- Independent speech-chunk retries/fallback and pause-independent transport servicing,
+  with mathematical transcript and voice identity checks retained.
+- Background append-only indexed journal; matching full JSON and JSONL capture boundaries.
+- Immutable renderer reuse, per-peer presentation/animation geometry deltas and reliable
+  resynchronization, including formal classes and late joins.
+- Sanitized prepared-content caching with fresh delivery receipts on each capture.
+- Assessment fixture repaired to parse the actual production curriculum envelope.
 
-Verified so far using Godot 4.5.1 Mono / .NET 8:
+## Verified at this checkpoint
 
-- C# build: zero warnings or errors.
-- Embedded presentation runtime and smooth sampled sine/controls/late-join state: pass.
-- 200 unchanged physical-board updates: one retained renderer (see checkpoint log).
-- Journal export: 1,200 large events (>23 MB), 40 simultaneous later events, reopen,
-  earliest-page retrieval, privacy redaction and storage failure reporting: pass.
-- New question visual transaction test (48 checks) and existing interruption/budget/
-  runtime/presentation delivery regressions: pass (see checkpoint summary).
-- Per-chunk speech and paused provider protocol tests, actual ENet voice peers and
-  current-prompt HTTP assessment contract tests: passed in separate agent logs.
+Godot 4.5.1 Mono, .NET 8, Linux; no live AI/voice provider credentials used.
 
-Known environment messages are the repository's three Windows-only CEF extension
-load errors on Linux. They are not treated as successful Windows CEF verification.
-Live AI and real voice providers have not been used; local speech fixtures cannot
-establish voice quality. Native rendering and full gameplay have not yet been verified.
+- C# build: zero warnings/errors. Complete asset import succeeded.
+- Required real-relay Singleplayer and Host Game Play startup smoke: pass.
+- Embedded playback, sine sampling, controls, checkpoint restoration and board reuse: pass.
+- Measured board layout: 227 checks; existing presentation-overhaul regression: pass.
+- Journal: >23 MB retained, concurrent snapshot boundary, reopen/index/redaction/storage
+  failures checked; debug inspector allocation/cache tests: pass, no leaked resources.
+- Rich slide transport: 41 checks with actual ENet host, guest and late joiner. Prepared
+  slide fixture bytes: 39,424 raw, 11,748 first public document, 796 repeated checkpoint.
+  This is an isolated payload comparison, not a whole-game network claim.
+- Speech recovery, HTTP/WebSocket protocol, actual ENet speech and assessment contract
+  checks passed in the first checkpoint validation work; subsequent regressions continue.
+- Initial 164 first-week course/teacher preparation fixtures passed. Broader all-week
+  stress tests and source-clause/semantic refinements are still in progress.
+- Native production-board fixture rendered seven cases at a 6.5 m seated camera. Visual
+  inspection found and repaired circuit label crowding; caption spacing and generic
+  math presentation refinements continue. Native Main classroom verification is pending.
 
-Remaining before completion:
+See `checkpoint-2/summary.json` and the accompanying logs for the root targeted run.
+The three known Windows-only CEF extension loading messages are environment exclusions,
+not successful Windows CEF verification. Synthetic speech cannot establish voice quality.
 
-1. Repair the remaining educational preparation failures across the 164 actual course/
-   teacher fixtures; do not bypass the readiness/coverage gates.
-2. Complete production speech-to-beat/annotation integration checks and cached voice peers.
-3. Native rendered inspection at classroom distances, Singleplayer and Host Game Play
-   startup tests, and six-segment ELM253 host/guest assessment transition with two teachers.
-4. Broader regressions, measured full-path performance comparison and any confirmed fixes.
-5. Final report with limitations, verified commits and merge into `windows-launcher`.
+## Remaining
 
-The initial full asset import was interrupted after stalling in the large baked HDR atlas.
-A fresh compatibility-renderer import is in progress; source assets are unchanged.
+1. Complete first-principles content and source-preserving all-week validation fixes.
+2. Finish physical annotation pacing and final interruption regressions.
+3. Complete all six ELM253 segments, AI assessment and host/guest runs for Mr Bro and
+   Dr Volts, including real question drawings; additional DC/math gameplay checks.
+4. Inspect final native boards/classrooms, run comprehensive regressions and a controlled
+   full-Main baseline/updated performance comparison with separated activity windows.
+5. Publish the final report, verify the final development commit and merge into
+   `windows-launcher` after the outstanding gates pass.

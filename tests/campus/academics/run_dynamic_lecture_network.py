@@ -89,7 +89,8 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
     result = {"route": route, "native_rendering": args.native,
               "provider": "local HTTP fixture; semantic review mocked; one-second TTS tone",
               "guest_question_fixture_delay_ms": 1000,
-              "failure_injection": args.retry_failures, "course": args.course, "requested_teacher": args.teacher}
+              "failure_injection": args.retry_failures, "course": args.course, "requested_teacher": args.teacher,
+              "visual_questions": args.visual_questions}
     started = time.monotonic()
     try:
         for role in ("host", "guest"):
@@ -193,6 +194,7 @@ def main() -> int:
     parser.add_argument("--native", action="store_true")
     parser.add_argument("--xorg-display", type=int, default=120)
     parser.add_argument("--retry-failures", action="store_true")
+    parser.add_argument("--visual-questions", action="store_true", help="Request actual series/parallel board drawings and a follow-up during instruction")
     parser.add_argument("--course", choices=("ETY155", "ELM253"), default="ETY155")
     parser.add_argument("--teacher", default="mr_stone", help="Teacher selected through the ordinary classroom desk route")
     parser.add_argument("--network-port", type=int, default=26370)
@@ -207,6 +209,7 @@ def main() -> int:
            "LABVOLT_LECTURE_TIMEOUT_SECONDS": str(args.timeout),
            "LABVOLT_LECTURE_NETWORK_PORT": str(args.network_port),
            "LABVOLT_LECTURE_COURSE": args.course, "LABVOLT_LECTURE_TEACHER": args.teacher,
+           "LABVOLT_LECTURE_VISUAL_QUESTIONS": "1" if args.visual_questions else "0",
            "LABVOLT_LECTURE_FIXTURE_PORT": str(args.fixture_port),
            "LABVOLT_FIXTURE_EXPLANATIONS": "1", "LABVOLT_FIXTURE_FAILURE_RETRIES": "1" if args.retry_failures else "0"}
     os.environ["LABVOLT_FIXTURE_EXPLANATIONS"] = "1"

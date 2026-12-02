@@ -351,6 +351,8 @@ func _job_current(job: Dictionary) -> bool:
 
 func _record_chunk(job: Dictionary,index: int,details: Dictionary,stage: String,result: Dictionary={}) -> void:
 	var event:={"channel":str(job.room),"utterance_serial":int(job.serial),"utterance_key":str(job.key),"request_id":str(details.get("request_id",job.request_id)),"correlation_id":str(job.request_id),"index":index,"total":job.get("parts",[job.text]).size(),"stage":stage,"attempt":int(details.get("retry_count",0))+1,"model":str(details.get("model","")),"voice":details.get("voice",""),"at_ms":Time.get_ticks_msec(),"code":str(result.get("code","")),"simulation_paused":get_tree().paused}
+	if str(event.code).is_empty() and stage in ["rejected","caption_fallback"]:
+		event.code="cancelled" if result.get("canceled",false) else "invalid_audio" if result.get("ok",false) else "speech_provider_error"
 	if result.has("error"):event.error=str(result.error).left(240)
 	recent_chunk_outcomes.append(event)
 	while recent_chunk_outcomes.size()>48:recent_chunk_outcomes.pop_front()

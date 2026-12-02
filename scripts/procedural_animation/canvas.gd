@@ -234,8 +234,8 @@ func _trace(points: PackedVector2Array,ink: Color,width: float,progress: float,d
 func _graph(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progress: float,alpha: float) -> void:
 	# Reserve real space for axes instead of painting tick values, axis labels
 	# and the waveform onto the same bottom row.
-	var inset:=Vector2(57.,34.)
-	var plot_size:=dims-Vector2(75.,88.)
+	var inset:=Vector2(76.,44.)
+	var plot_size:=dims-Vector2(94.,112.)
 	if plot_size.x<70. or plot_size.y<55.:return
 	artwork.draw_set_transform_matrix(object_transform.translated_local(inset))
 	_graph_body(item,plot_size,pen,stroke,progress,alpha)
@@ -381,17 +381,17 @@ func _draw_plot(points: PackedVector2Array,bounds: Rect2,dims: Vector2,pen: Colo
 		previous=pixel
 
 func _draw_graph_limits(item: Dictionary,bounds: Rect2,dims: Vector2) -> void:
-	artwork.draw_string(font,Vector2(0,dims.y+23),_axis_number(bounds.position.x),HORIZONTAL_ALIGNMENT_LEFT,90.,20,INK)
-	artwork.draw_string(font,Vector2(dims.x-90,dims.y+23),_axis_number(bounds.end.x),HORIZONTAL_ALIGNMENT_RIGHT,90.,20,INK)
-	artwork.draw_string(font,Vector2(-53.,18.),_axis_number(bounds.end.y),HORIZONTAL_ALIGNMENT_RIGHT,45.,20,INK)
-	artwork.draw_string(font,Vector2(-53.,dims.y),_axis_number(bounds.position.y),HORIZONTAL_ALIGNMENT_RIGHT,45.,20,INK)
+	artwork.draw_string(font,Vector2(0,dims.y+30),_axis_number(bounds.position.x),HORIZONTAL_ALIGNMENT_LEFT,100.,27,INK)
+	artwork.draw_string(font,Vector2(dims.x-100,dims.y+30),_axis_number(bounds.end.x),HORIZONTAL_ALIGNMENT_RIGHT,100.,27,INK)
+	artwork.draw_string(font,Vector2(-72.,24.),_axis_number(bounds.end.y),HORIZONTAL_ALIGNMENT_RIGHT,62.,27,INK)
+	artwork.draw_string(font,Vector2(-72.,dims.y),_axis_number(bounds.position.y),HORIZONTAL_ALIGNMENT_RIGHT,62.,27,INK)
 	if bounds.position.y<0. and bounds.end.y>0.:
 		var y:=bounds.end.y/bounds.size.y*dims.y
-		if y>30. and y<dims.y-30.:artwork.draw_string(font,Vector2(-35.,y+7.),"0",HORIZONTAL_ALIGNMENT_RIGHT,27.,20,INK)
+		if y>36. and y<dims.y-36.:artwork.draw_string(font,Vector2(-44.,y+9.),"0",HORIZONTAL_ALIGNMENT_RIGHT,34.,27,INK)
 	if item.has("x_label") and dims.x>=160.:
-		artwork.draw_string(font,Vector2(0.,dims.y+49.),item.x_label,HORIZONTAL_ALIGNMENT_CENTER,dims.x,22,INK)
+		artwork.draw_string(font,Vector2(0.,dims.y+63.),item.x_label,HORIZONTAL_ALIGNMENT_CENTER,dims.x,28,INK)
 	if item.has("y_label"):
-		artwork.draw_string(font,Vector2(0.,-12.),item.y_label,HORIZONTAL_ALIGNMENT_LEFT,dims.x,22,INK)
+		artwork.draw_string(font,Vector2(0.,-15.),item.y_label,HORIZONTAL_ALIGNMENT_LEFT,dims.x,28,INK)
 
 func _axis_number(value: float) -> String:
 	return str(roundi(value)) if is_equal_approx(value,roundf(value)) else "%.2f"%value

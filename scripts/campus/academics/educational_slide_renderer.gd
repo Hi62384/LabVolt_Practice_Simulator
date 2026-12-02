@@ -16,7 +16,7 @@ var checkpoint_updates:=0
 func configure(slide: Dictionary) -> void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	size=Vector2(1600,700)
-	var key:=str(slide.get("id",slide.get("title","")))+":"+str(slide.get("document_revision",1))
+	var key:=str(slide.get("_geometry_key",""))+":"+str(slide.get("id",slide.get("title","")))+":"+str(slide.get("document_revision",1))
 	var changed:=key!=geometry_key
 	if changed:
 		for view: Control in animation_views.values():

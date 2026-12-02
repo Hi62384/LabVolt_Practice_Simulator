@@ -40,6 +40,7 @@ const ExplanationGrading = preload("res://scripts/campus/academics/explanation_g
 const AssessmentPlan = preload("res://scripts/campus/academics/ai_assessment_plan.gd")
 const LectureRuntime = preload("res://scripts/campus/academics/lecture_runtime.gd")
 const LecturePlan = preload("res://scripts/campus/academics/class_lesson_plan.gd")
+const LessonBoardState=preload("res://scripts/campus/academics/lesson_board_state.gd")
 const CourseProgression = preload("res://scripts/campus/academics/course_progression_adapter.gd")
 const RecordMetadata=preload("res://scripts/campus/academics/record_metadata.gd")
 const Attendance = preload("res://scripts/campus/academics/attendance_ledger.gd")
@@ -54,6 +55,9 @@ var room_bridge = preload("res://scripts/campus/academics/room_bridge.gd").new()
 var equipment_adapter: Object
 var activity := {}
 var presentation := {}
+var presentation_geometry_cache: Dictionary={}
+var sent_presentation_revisions: Dictionary={}
+var presentation_resync_at: Dictionary={}
 var released_teaching_stage := ""
 var public_math_projects := {}
 var allocation := {}
@@ -108,6 +112,7 @@ func _reset_session() -> void:
 	project={}
 	activity={}
 	presentation={}
+	presentation_geometry_cache.clear();sent_presentation_revisions.clear();presentation_resync_at.clear()
 	public_math_projects.clear()
 	allocation={}
 	teaching_seconds=300
@@ -150,6 +155,8 @@ func start(new_mode: String,level: int) -> void:
 	if mode=="Class":_clear_earthing_demo();_new_round()
 	broadcast()
 func roster_changed() -> void:
+	for peer in sent_presentation_revisions.keys():
+		if not game.session.roster.has(peer):sent_presentation_revisions.erase(peer)
 	for peer in document_readers.keys():
 		if not game.session.roster.has(peer):document_readers.erase(peer)
 	for peer in document_sequences.keys():
@@ -1689,16 +1696,28 @@ func _motion(pos: Vector3,yaw: float,time_left: float) -> void:
 	teacher_yaw=yaw
 	remaining=time_left
 	updated.emit()
-func _public_presentation() -> Dictionary:
+func _public_presentation(recipient: int=0,delta: bool=false) -> Dictionary:
 	const LessonPlan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
 	if not str(activity.get("course_id","")).begins_with("MTH") and not LessonPlan.coverage_driven(activity,presentation):
 		return presentation.duplicate(true)
 	# Never transmit future worked solutions or the host's private practice key.
 	var safe := {"title":presentation.get("title",""),"course_id":activity.get("course_id",""),"duration_seconds":teaching_seconds,"current_only":true,"stages":[]}
 	if phase=="lesson":
-		var stage:=teaching_stage().duplicate(true)
-		if stage.has("board_note"):stage.board_note=preload("res://scripts/campus/academics/lesson_board_state.gd").project_note(stage.board_note,Time.get_unix_time_from_system())
-		if stage.has("presentation_slide"):stage.presentation_slide=preload("res://scripts/campus/academics/lesson_board_state.gd").project_slide(stage.presentation_slide,Time.get_unix_time_from_system())
+		var stage:=teaching_stage().duplicate(false)
+		var known: Dictionary=sent_presentation_revisions.get(recipient,{}) if delta else {}
+		var context:="%s:%d:%d"%[assessment_id,int(activity.get("_lecture_generation",0)),int(stage.get("index",0))]
+		if known.get("context","")!=context:known={}
+		if stage.has("board_note"):stage.board_note=LessonBoardState.project_note(stage.board_note,Time.get_unix_time_from_system())
+		if stage.has("presentation_slide"):
+			var slide: Dictionary=stage.presentation_slide
+			if slide.get("automatic",false):presentation_geometry_cache=LessonBoardState.prepare_slide_transport(slide,context,presentation_geometry_cache)
+			else:presentation_geometry_cache.clear()
+			var geometry: Dictionary=presentation_geometry_cache
+			var full: bool=geometry.is_empty() or known.get("geometry_key","")!=geometry.get("key","")
+			stage.presentation_slide=LessonBoardState.project_slide(slide,Time.get_unix_time_from_system(),full,known.get("scenes",{}),geometry.get("geometry",{}))
+		if stage.has("animation"):
+			stage.animation=stage.animation.duplicate(false)
+			if int(known.get("animation_revision",-1))==int(stage.animation.get("revision",0)):stage.animation.erase("scene")
 		safe.stages=[stage]
 	return safe
 func _public_project(assignment: Dictionary,marked: bool=false) -> Dictionary:
@@ -1734,7 +1753,7 @@ func _public_grade_record(record: Dictionary) -> Dictionary:
 		safe.written_result=authored.public_feedback(written,_assessment_closed(str(record.get("assessment_id",""))))
 	return safe
 
-func _public_state(recipient: int) -> Dictionary:
+func _public_state(recipient: int,delta: bool=false) -> Dictionary:
 	var visible_papers := {}
 	for id in papers:
 		var source: Dictionary=papers[id]
@@ -1758,15 +1777,28 @@ func _public_state(recipient: int) -> Dictionary:
 		paper.erase("edit_history")
 		paper.erase("board_last_writer");paper.erase("board_limit_reported")
 		visible_papers[id]=paper
-	return {"papers":visible_papers,"floor_leads":floor_leads,"worn_gear":worn_gear,"mode":mode,"phase":phase,"remaining":remaining,"round":round_id,"teacher_position":teacher_position,"teacher_yaw":teacher_yaw,"project":_public_project(project),"activity":LectureRuntime.public_activity(activity),"presentation":_public_presentation(),"assessment_id":assessment_id,"deadline":assessment_deadline,"suspended":suspended,"allocation":{}}
+	return {"papers":visible_papers,"floor_leads":floor_leads,"worn_gear":worn_gear,"mode":mode,"phase":phase,"remaining":remaining,"round":round_id,"teacher_position":teacher_position,"teacher_yaw":teacher_yaw,"project":_public_project(project),"activity":LectureRuntime.public_activity(activity),"presentation":_public_presentation(recipient,delta),"assessment_id":assessment_id,"deadline":assessment_deadline,"suspended":suspended,"allocation":{}}
 func broadcast() -> void:
 	if not multiplayer.is_server():return
 	updated.emit()
 	if game.session.online:
+		var next_sent: Dictionary={}
 		for peer in game.session.roster:
-			if int(peer)!=1 and (not game.session.has_method("peer_connected_now") or game.session.peer_connected_now(int(peer))):_snapshot.rpc_id(int(peer),_public_state(int(peer)))
+			if int(peer)==1 or (game.session.has_method("peer_connected_now") and not game.session.peer_connected_now(int(peer))):continue
+			var packet:=_public_state(int(peer),true)
+			_snapshot.rpc_id(int(peer),packet)
+			var stages: Array=packet.get("presentation",{}).get("stages",[])
+			if phase!="lesson" or stages.is_empty():continue
+			var stage: Dictionary=stages[0]
+			var receipt:=LessonBoardState.slide_transport_receipt(stage.get("presentation_slide",{}))
+			receipt.context="%s:%d:%d"%[assessment_id,int(activity.get("_lecture_generation",0)),int(stage.get("index",0))]
+			if stage.has("animation"):receipt.animation_revision=stage.animation.get("revision",0)
+			next_sent[peer]=receipt
+		sent_presentation_revisions=next_sent
 @rpc("authority","call_remote","reliable",4)
 func _snapshot(data: Dictionary) -> void:
+	var previous_stages: Array=presentation.get("stages",[])
+	var previous: Dictionary=previous_stages[0] if not previous_stages.is_empty() and assessment_id==str(data.get("assessment_id","")) else {}
 	papers=data.papers
 	floor_leads=data.get("floor_leads",{})
 	worn_gear=data.get("worn_gear",{})
@@ -1779,13 +1811,38 @@ func _snapshot(data: Dictionary) -> void:
 	project=data.project
 	activity=data.get("activity",{})
 	presentation=data.get("presentation",{})
+	var missing_baseline:=false
 	for stage: Dictionary in presentation.get("stages",[]):
-		if stage.has("board_note"):stage.board_note=preload("res://scripts/campus/academics/lesson_board_state.gd").receive_note(stage.board_note,Time.get_unix_time_from_system())
-		if stage.has("presentation_slide"):stage.presentation_slide=preload("res://scripts/campus/academics/lesson_board_state.gd").receive_slide(stage.presentation_slide,Time.get_unix_time_from_system())
+		if stage.has("board_note"):stage.board_note=LessonBoardState.receive_note(stage.board_note,Time.get_unix_time_from_system())
+		if stage.has("presentation_slide"):
+			var packet: Dictionary=stage.presentation_slide
+			stage.presentation_slide=LessonBoardState.receive_slide(packet,Time.get_unix_time_from_system(),previous.get("presentation_slide",{}))
+			if stage.presentation_slide.is_empty() and not packet.is_empty():missing_baseline=true
+		if stage.has("animation") and not stage.animation.has("scene"):
+			var old: Dictionary=previous.get("animation",{})
+			if old.has("scene") and int(old.get("revision",-1))==int(stage.animation.get("revision",0)):
+				stage.animation=stage.animation.duplicate(false);stage.animation.scene=old.scene
+			else:stage.erase("animation");missing_baseline=true
 	assessment_id=data.get("assessment_id","")
 	assessment_deadline=float(data.get("deadline",0))
 	suspended=bool(data.get("suspended",false))
 	updated.emit()
+	if missing_baseline and not multiplayer.is_server() and game.session.online:
+		var now:=Time.get_ticks_msec()
+		if now-int(presentation_resync_at.get("receive",-1000))>=1000:
+			presentation_resync_at.receive=now
+			_presentation_resync.rpc_id(1,assessment_id)
+
+@rpc("any_peer","call_remote","reliable",4)
+func _presentation_resync(class_id: String) -> void:
+	if not multiplayer.is_server() or phase!="lesson" or assessment_id!=class_id:return
+	var peer:=multiplayer.get_remote_sender_id()
+	if not game.session.roster.has(peer):return
+	var now:=Time.get_ticks_msec()
+	if now-int(presentation_resync_at.get(peer,-1000))<500:return
+	presentation_resync_at[peer]=now
+	sent_presentation_revisions.erase(peer)
+	broadcast.call_deferred()
 
 func _lesson_reward(paper: Dictionary) -> void:
 	if str(paper.get("project",{}).get("practice_scope",""))=="ungraded":return

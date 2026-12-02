@@ -25,9 +25,11 @@ class Faculty extends "res://scripts/campus/academics/faculty.gd":
 	func _lecture_host_state(_room: String) -> Dictionary:return owned
 	func _ai_activity(_room: String) -> Dictionary:return owned
 	func _lecture_stroke_board(_room: String) -> Node:return surface
+	func _question_visual_visible(_room: String,_state: Dictionary) -> bool:return true
 	func _publish_lecture_display(_room: String,_state: Dictionary) -> void:pass
 	func _debug_event(_room: String,kind: String,data: Dictionary) -> void:events.append({"kind":kind,"data":data.duplicate(true)})
 	func _hand_hold_active(_room: String) -> bool:return false
+	func _voice_recipients(_room: String) -> Array[int]:return []
 	func _lecture_recording_pending(_room: String) -> bool:return false
 	func _set_hand_hold(room: String,held: bool) -> void:speech_player.set_interruption_hold(room,held or owned.has("question_visual_transaction"))
 	func resume_voice_channel(channel: String,_room: String) -> void:
@@ -134,7 +136,7 @@ func stale_case() -> bool:
 	state._lecture_generation=2
 	await create_timer(.06).timeout
 	faculty._advance_question_visual(ROOM,state)
-	if not check(not state.has("question_visual_transaction") and not state.get("question_board_busy",false),"Class change retained the old visual transaction"):return false
+	if not check(not state.has("question_visual_transaction") and not state.get("question_board_busy",false) and not speech.active.has(ROOM) and not speech.has_suspended(ROOM),"Class change retained the old visual transaction or resumed stale speech"):return false
 	speech.clear_session();return true
 func clock_cases() -> bool:
 	var tx:=Runtime.question_visual_transaction("c",2,3,"r",1000)

@@ -65,7 +65,7 @@ static func _compile_stage(spec: Variant,segment: int) -> Dictionary:
 		if not raw is Dictionary:errors.append("Element %d is not an object."%i);continue
 		var id:=str(raw.get("id",""))
 		var kind:=str(raw.get("kind",""))
-		if id.is_empty() or id.length()>80 or ids.has(id) or kind not in ["text","equation","diagram","animation"]:
+		if not raw.get("id") is String or id.is_empty() or id.length()>80 or "." in id or ids.has(id) or kind not in ["text","equation","diagram","animation"]:
 			errors.append("Invalid or duplicate element ID/type: "+id);continue
 		var cell: Rect2=regions[i]
 		var block: Dictionary={}
@@ -96,6 +96,12 @@ static func _compile_stage(spec: Variant,segment: int) -> Dictionary:
 									for point in path:points.append((point-bounds.get_center())*scale_value+cell.get_center())
 									scaled.append(points)
 								block={"rect":cell,"paths":scaled,"color":item.get("color","#192b39"),"width":clampf(float(item.get("width",2.4))*scale_value,3.,6.),"semantic_spec":item.get("semantic_spec",{}),"label":str(item.get("label",""))}
+								if command.has("circuit"):
+									var component_regions: Dictionary=Commands.Semantic.circuit_regions(command.circuit)
+									block.subreferences={}
+									for key in component_regions:
+										var region: Rect2=component_regions[key]
+										block.subreferences[str(key)]=Rect2((region.position-bounds.get_center())*scale_value+cell.get_center(),region.size*scale_value).intersection(cell)
 		if block.is_empty():errors.append("Element "+id+" is invalid or would not fit at a readable size.");continue
 		block.id=id;block.kind=kind;block.stage=int(raw.get("stage",0));block.persistent=bool(raw.get("persistent",false))
 		if raw.has("command"):block.command=raw.command
@@ -209,7 +215,7 @@ static func compile(spec: Variant,segment: int) -> Dictionary:
 			if not accepted.any(func(previous):return previous.id==element.id):accepted.append(element)
 	document.elements=rendered;document.accepted=accepted;document.errors=errors;document.source_spec=spec
 	document.ok=not rendered.is_empty() and errors.is_empty()
-	for field in ["concept_ids","prerequisites","source_text","concept_family","reviewed_template"]:
+	for field in ["concept_ids","prerequisites","source_text","concept_family","reviewed_template","semantic_roles","claims"]:
 		if spec.has(field):document[field]=spec[field]
 	return Presentation.compile_beats(spec,document)
 
@@ -220,8 +226,8 @@ static func apply_beat(document: Dictionary,index: int) -> Dictionary:
 	return Presentation.apply_beat(document,index)
 
 static func build(stage: Dictionary,item: Dictionary,fallback_diagram: String="",previous_commands: Dictionary={}) -> Dictionary:
-	var original: Variant=item.get("slide",{})
-	var source: Variant=Presentation.legacy_beats(original,str(item.get("narration","")))
+	var original: Variant=item.get("original_slide",item.get("slide",{}))
+	var source: Variant=Presentation.legacy_beats(item.get("slide",original),str(item.get("narration","")))
 	var authored:=compile(source,int(stage.get("index",0)))
 	var review:=validate_education(authored,stage,item)
 	if review.ok:

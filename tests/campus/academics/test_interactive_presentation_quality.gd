@@ -48,6 +48,13 @@ func run() -> void:
 		check(not Slides.validate_education(document,{"trusted_facts":[fact]},{"concept_ids":["test"],"method":"explain"}).ok,"Text-only educational failure accepted: "+name)
 	check(Plan.numeric_equations_agree("(2 + (-2)) / 2 = 0 A"),"Correct signed average rejected")
 	check(not Plan.numeric_equations_agree("6 / 2 = 4 A"),"Wrong calculation accepted")
+	check(Plan.numeric_equations_agree("12/15000 = 0.0008 A = 0.8 mA"),"Correct real division and SI prefixes rejected")
+	check(not Plan.numeric_equations_agree("2 A = 2 V"),"Incompatible physical units accepted")
+	var sine_spec:=Content.authored({"id":"ac","title":"Alternating current","text":"Current reverses direction."})
+	for object in sine_spec.elements[0].scene.objects:
+		if object.id=="wave":object.y_label="current (V)"
+	var inconsistent:=Slides.compile(sine_spec,0)
+	check(not Slides.validate_education(inconsistent,{"trusted_facts":[{"id":"ac","title":"Alternating current"}]},{"concept_ids":["ac"]}).ok,"Graph quantity/unit inconsistency accepted")
 	var rms:=Slides.compile(Content.authored({"id":"rms","title":"RMS meaning","text":"Both directions heat a fixed resistor."}),0)
 	if rms.get("ok",false):
 		check("root" not in Slides.apply_beat(rms,0).visible_ids,"RMS answer revealed before working")

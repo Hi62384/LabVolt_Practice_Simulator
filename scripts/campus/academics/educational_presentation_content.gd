@@ -10,7 +10,7 @@ static func family(title: String,text: String="") -> String:
 	if "series path" in name:return "series"
 	if "voltage and" in name or name=="voltage":return "voltage"
 	if "ampere" in name:return "ampere"
-	if "current and charge" in name or "charge and complete" in name:return "current"
+	if "current and charge" in name or "charge and complete" in name or name in ["current","current flow"]:return "current"
 	if name=="charge":return "charge"
 	if name=="resistance" or "resistance and heat" in name or "ohm's law" in name or "ohmic" in name or "proportional behavior" in name:return "resistance"
 	if "alternating current" in name or "sinusoid" in name:return "sine"
@@ -24,6 +24,9 @@ static func family(title: String,text: String="") -> String:
 	if "voltage measurement" in name or "voltmeter" in name:return "voltmeter"
 	if "current measurement" in name or "ammeter" in name:return "ammeter"
 	if "resolution" in name:return "resolution"
+	if "transformer" in name or "turns" in name or "reflected load" in name:return "transformer"
+	if "magnetic" in name or "flux" in name or "induction" in name:return "magnetic"
+	if "motor" in name or "rotor" in name or "torque" in name or "shaft" in name:return "motor"
 	if "place value" in name or "scientific" in name or "engineering form" in name or "engineering prefixes" in name or "exponent" in name or "scaling" in name or "significant" in name:return "scaling"
 	if "range" in name or "accuracy" in name or "rounding" in name or "measurement and units" in name:return "measurement"
 	# Composite applications retain their own complete source, rather than
@@ -41,7 +44,7 @@ static func _scene(title: String,objects: Array,parameters: Dictionary={},durati
 	return {"version":1,"title":title,"duration":duration,"loop":true,"parameters":parameters,"objects":objects}
 
 static func _label(id: String,text: String,x: float,y: float,font: int=30,color: String="e2edf4") -> Dictionary:
-	return {"id":id,"type":"text","text":text,"x":x,"y":y,"font":font,"width":850.,"color":color}
+	return {"id":id,"type":"text","text":text,"x":x,"y":y,"font":maxi(30,font),"width":850.,"color":color}
 
 static func _line(id: String,x: float,y: float,w: float,h: float=0.,kind: String="line",color: String="82c8dc") -> Dictionary:
 	return {"id":id,"type":kind,"x":x,"y":y,"width":w,"height":h,"color":color,"stroke":4.}
@@ -53,7 +56,7 @@ static func charge_scene() -> Dictionary:
 	return _scene("Charge belongs to particles",[_circle("electron",240,225,40,"82c8dc"),_label("minus","−",222,237,48),_label("electron_label","Electron: negative charge",80,325),_circle("proton",690,225,40,"ffc671"),_label("plus","+",672,237,48),_label("proton_label","Proton: positive charge",520,325),_label("unit","Charge Q is measured in coulombs (C)",100,420)])
 
 static func flow_scene() -> Dictionary:
-	var objects: Array=[{"id":"wire","type":"path","points":[[100,175],[830,175],[830,370],[100,370],[100,175]],"color":"82c8dc","stroke":5.},_line("counting_point",470,135,0,80,"line","ffc671"),_label("count_label","Count charge crossing here",300,110,28,"ffc671"),_line("current_direction",540,225,170,0,"arrow","46dfc1"),_label("current_label","Conventional current →",430,275,25),_line("electron_direction",350,310,-170,0,"arrow","82c8dc"),_label("electron_label","Electrons drift the other way",180,345,25),{"id":"source","type":"rectangle","x":65,"y":245,"width":70,"height":55,"color":"ffc671"},_label("source_label","Energy source",30,425,25)]
+	var objects: Array=[{"id":"wire","type":"path","points":[[100,255],[100,175],[830,175],[830,400],[100,400],[100,280]],"color":"82c8dc","stroke":5.},_line("counting_point",470,135,0,75,"line","ffc671"),_label("count_label","Count charge crossing here",275,110,32,"ffc671"),_line("current_direction",550,225,170,0,"arrow","46dfc1"),_label("current_label","Current →",550,278,32),_line("electron_direction",350,225,-170,0,"arrow","82c8dc"),_label("electron_label","Electron drift ←",150,278,32),{"id":"source","type":"path","points":[[60,255],[140,255]],"color":"ffc671","stroke":5.},_line("source_negative",75,280,50,0,"line","ffc671"),_label("positive","+",145,263,30,"ffc671"),_label("negative","−",140,290,30,"ffc671"),_label("source_label","Battery supplies energy",40,465,32),_label("direction_note","Opposite directions in this same top wire",200,340,30)]
 	for i in 7:
 		var carrier:=_circle("carrier_"+str(i),0,175,8,"82c8dc")
 		carrier.bindings={"x":"830 - fmod(t * 65 + %d, 730)"%(i*104)}
@@ -62,6 +65,20 @@ static func flow_scene() -> Dictionary:
 
 static func voltage_scene() -> Dictionary:
 	return _scene("Voltage compares two points",[_line("wire",150,250,660),_circle("point_a",210,250,12,"ffc671"),_circle("point_b",750,250,12,"46dfc1"),_label("a","A",195,205,38,"ffc671"),_label("b","B",735,205,38,"46dfc1"),_line("reference",230,320,500,0,"arrow"),_label("voltage","VAB = +3 V     VBA = −3 V",200,385,32),_label("energy","3 joules transferred for each coulomb",145,450,28)])
+
+static func ampere_scene() -> Dictionary:
+	var objects: Array=[{"id":"wire","type":"rectangle","x":80,"y":185,"width":820,"height":90,"color":"82c8dc"},_line("counting_point",600,145,0,170,"line","ffc671"),_label("count_label","Counting point",485,125,28,"ffc671"),_label("unit_packets","Each dot represents 1 C of positive charge",90,355,28),_label("example","Illustrative charge packets, not individual electrons",75,465,25)]
+	for i in 6:
+		var carrier:=_circle("charge_"+str(i),520.-80.*i,220.+20.*(i%2),10.,"46dfc1")
+		carrier.bindings={"x":"minf(%s + 240 * minf(t,2), 880)"%str(520.-80.*i)}
+		objects.append(carrier)
+	for i in 7:
+		var counter:=_label("count_"+str(i),"Charge counted: %d C / 6 C"%i,190,415,34,"ffc671")
+		counter.start=float(i)/3.;counter.end=float(i+1)/3. if i<6 else 4.
+		objects.append(counter)
+	var result:=_scene("Six coulombs pass in two seconds",objects,{},4.)
+	result.loop=false
+	return result
 
 static func resistor_scene() -> Dictionary:
 	return _scene("Same current enters and leaves",[_line("wire_in",100,240,230),{"id":"resistor","type":"path","points":[[330,240],[350,210],[380,270],[410,210],[440,270],[470,210],[500,270],[530,240]],"color":"ffc671","stroke":5.},_line("wire_out",530,240,320),_line("current_in",150,180,150,0,"arrow","46dfc1"),_line("current_out",620,180,150,0,"arrow","46dfc1"),_label("current","Current in = current out",220,135,32),_line("voltage",330,320,200,0,"arrow"),_label("voltage_label","Voltage across R",300,365,28),_label("heat","Electrical energy → heat",250,440,30,"ffc671"),{"id":"heating","type":"circle","x":430,"y":240,"radius":50,"color":"ff8184","bindings":{"alpha":"0.15 + 0.25 * (1 + sin(t * 2))"}}])
@@ -83,9 +100,13 @@ static func storage_scene(kind: String) -> Dictionary:
 	var objects: Array=[{"id":"curve","type":"graph","x":90,"y":145,"width":780,"height":255,"x_min":0.,"x_max":5.,"y_min":0.,"y_max":1.1,"function":"1-exp(-u)","x_label":"time / time constant","y_label":"voltage / final" if capacitor else "current / final","color":"46dfc1","bindings":{"progress":"minf(t / 8, 1)"}},_label("meaning","Electric field stores energy" if capacitor else "Magnetic field stores energy",150,455,31),_label("model","Ideal RC charging example" if capacitor else "Ideal RL current-rise example",120,115,27,"ffc671")]
 	return _scene("A change takes time",objects)
 
-static func math_scene(kind: String) -> Dictionary:
+static func math_scene(kind: String,source: String="") -> Dictionary:
 	if kind=="complex":
-		return _scene("A complex number is a point on a plane",[{"id":"plane","type":"graph","x":160,"y":130,"width":610,"height":290,"x_min":-1.,"x_max":4.,"y_min":-1.,"y_max":4.,"points":[[0,0],[3,2]],"x_label":"real coordinate","y_label":"imaginary coordinate","equal_axes":true,"color":"46dfc1"},_label("number","Example: 3 + j2",300,470,34)])
+		var a:=3.;var b:=2.
+		var supplied:=RegEx.create_from_string("([−-]?[0-9]+(?:[.][0-9]+)?)\\s*([+−-])\\s*j([0-9]+(?:[.][0-9]+)?)").search(source)
+		if supplied!=null:a=float(supplied.get_string(1).replace("−","-"));b=float(supplied.get_string(3))*(-1. if supplied.get_string(2) in ["-","−"] else 1.)
+		var extent:=maxf(6.,maxf(absf(a),absf(b))+1.)
+		return _scene("Perpendicular components locate one number",[{"id":"plane","type":"graph","x":160,"y":130,"width":610,"height":290,"x_min":-extent,"x_max":extent,"y_min":-extent,"y_max":extent,"points":[[0,0],[a,0],[a,b],[0,0]],"x_label":"real coordinate","y_label":"imaginary coordinate","equal_axes":true,"color":"46dfc1"},_label("number","Example: %s %s j%s"%[str(a),"+" if b>=0. else "−",str(absf(b))],300,470,34)])
 	var expression:="u*u" if kind=="quadratic" else "slope*u"
 	return _scene("A graph connects inputs to outputs",[{"id":"function","type":"graph","x":135,"y":130,"width":700,"height":290,"x_min":-3.,"x_max":3.,"y_min":-1. if kind=="quadratic" else -6.,"y_max":10. if kind=="quadratic" else 6.,"function":expression,"x_label":"input x","y_label":"output y","color":"46dfc1"},_label("rule","Example: y = x²" if kind=="quadratic" else "Example: y = {slope}x",250,470,34)],{} if kind=="quadratic" else {"slope":[2.,-2.,2.]})
 
@@ -97,6 +118,25 @@ static func measurement_scene() -> Dictionary:
 
 static func crossing_scene() -> Dictionary:
 	return _scene("Crossing wires and connected wires",[_line("left_horizontal",80,220,310),{"id":"bridge","type":"path","points":[[235,110],[235,190],[217,205],[217,235],[235,250],[235,340]],"color":"ffc671","stroke":5.},_label("separate","No junction: separate wires",55,410,28),_line("right_horizontal",570,220,300),_line("right_vertical",720,110,0,230,"line","ffc671"),_circle("junction",720,220,12,"46dfc1"),_label("connected","Junction dot: connected",565,410,28)])
+
+static func field_scene() -> Dictionary:
+	var objects: Array=[{"id":"area","type":"rectangle","x":400,"y":140,"width":150,"height":250,"color":"ffc671","fill":"ffc67122"},_label("area_label","Perpendicular area A",310,445,30,"ffc671"),_label("flux_label","Magnetic flux Φ passes through the area",150,110,28),_label("relationship","Uniform field: B = Φ / A",235,490,29)]
+	for i in 4:objects.append(_line("field_"+str(i),140,175+i*60,650,0,"arrow","46dfc1"))
+	return _scene("Magnetic field through an area",objects)
+
+static func transformer_scene() -> Dictionary:
+	var objects: Array=[{"id":"core","type":"rectangle","x":380,"y":145,"width":200,"height":245,"color":"82c8dc"},_label("primary","Primary: Np turns",65,130,28),_label("secondary","Secondary: Ns turns",610,130,28),_label("ratio","Ideal voltage ratio: Vp / Vs = Np / Ns",155,460,30),_label("field","Changing linked flux",335,110,25,"ffc671")]
+	for side in 2:
+		var points: Array=[]
+		for i in 97:
+			var angle:=float(i)*TAU/24.
+			points.append([float(315+330*side)+sin(angle)*48.,165.+float(i)*2.1])
+		objects.append({"id":"primary_coil" if side==0 else "secondary_coil","type":"path","points":points.slice(0,64),"color":"46dfc1" if side==0 else "ffc671","stroke":4.})
+	objects.append({"id":"flux","type":"arrow","x":480,"y":180,"width":0.,"height":150.,"color":"ffc671","bindings":{"alpha":"0.35 + 0.6 * absf(sin(t))"}})
+	return _scene("Two coils share changing magnetic flux",objects)
+
+static func motor_scene() -> Dictionary:
+	return _scene("Torque turns a shaft",[{"id":"stator","type":"circle","x":330,"y":275,"radius":145,"color":"82c8dc"},{"id":"rotor","type":"circle","x":330,"y":275,"radius":105,"color":"46dfc1"},{"id":"shaft_direction","type":"arrow","x":330,"y":275,"width":95.,"height":0.,"color":"ffc671","bindings":{"rotation":"-t*90"}},_label("fixed","Stator",80,130,30),_label("moving","Rotor and shaft",500,220,30),_label("torque","Torque (N·m)",500,285,27),_label("speed","Angular speed: rad/s",500,340,27),_label("power","Shaft power = torque × angular speed",135,465,30)])
 
 static func circuit(kind: String) -> Dictionary:
 	var branches: Array=[{"parts":[{"kind":"battery","label":"Source"}],"reverse":true,"current":"I"}]
@@ -124,6 +164,8 @@ static func authored(fact: Dictionary,teacher: String="") -> Dictionary:
 	var source:=str(fact.get("text",""))
 	var kind:=family(title)
 	if str(fact.get("kind","concept")) not in ["concept",""]:return {}
+	var reviewed_titles:=["charge","current","current flow","current and charge flow","charge and complete paths","ampere","current and amperes","voltage","voltage and energy","voltage and reference points","resistance","resistance and heat","alternating current","rms meaning","electrical node","series path","series paths","parallel endpoints","connections in a drawing"]
+	if title.to_lower() not in reviewed_titles:return {}
 	var elements: Array=[]
 	var beats: Array=[]
 	match kind:
@@ -131,11 +173,11 @@ static func authored(fact: Dictionary,teacher: String="") -> Dictionary:
 			elements=[_element("demo","animation",charge_scene()),_element("meaning","text","Q: charge\nUnit: coulomb (C)\nCharge moves; it is not used up.")]
 			beats=[_beat("particles","Charge is a property of particles: electrons carry negative charge and protons carry positive charge.",["demo.electron","demo.proton"],["demo"]),_beat("metal","Some electrons can move through a metal, so the circuit moves charge rather than using it up.",["demo.electron","meaning"],["meaning"]),_beat("units","We measure the amount of charge in coulombs, written C.",["meaning"],[])]
 		"current":
-			elements=[_element("demo","animation",flow_scene()),_element("meaning","text","Current = charge passing per second\nNot the speed of one electron\nClosed path + energy source")]
+			elements=[_element("demo","animation",flow_scene()),_element("meaning","text","Current = charge passing per second\nNot the speed of one electron\nCharge: coulombs (C)\nClosed path + energy source")]
 			beats=[_beat("wire","Look at this wire and the marked counting line.",["demo.wire","demo.counting_point"],["demo"]),_beat("rate","Current tells us how much charge crosses that line each second, not how fast one electron moves.",["demo.counting_point","meaning"],["meaning"],0,[_command("play")]),_beat("path","A complete conducting path lets charge circulate, while the source supplies energy.",["demo.wire","demo.source"],[]),_beat("direction","The green arrow is conventional current; the electrons in this metal drift the other way.",["demo.current_direction","demo.electron_direction"],[])]
 		"ampere":
-			elements=[_element("demo","animation",flow_scene()),_element("formula","equation","I = ΔQ / Δt\n1 A = 1 C/s"),_element("given","text","6 C passes in 2 s\nQ: charge (C)\nt: time (s)\nI: average current (A)"),_element("answer","equation","I = 6 C / 2 s = 3 A",1)]
-			beats=[_beat("unit","One ampere means one coulomb of charge passes this line each second.",["demo.counting_point","formula"],["demo","formula"]),_beat("relationship","For average current over an interval, divide the charge that passed by the time it took.",["formula"],[]),_beat("given","Here six coulombs pass in two seconds; Q is charge in coulombs and t is time in seconds.",["given","demo.counting_point"],["given"]),_beat("calculation","Six divided by two gives three amperes of average current.",["answer"],["answer"],1)]
+			elements=[_element("demo","animation",ampere_scene()),_element("formula","equation","I = ΔQ / Δt\n1 A = 1 C/s"),_element("given","text","6 C passes in 2 s\nQ: charge (C)\nt: time (s)\nI: average current (A)"),_element("result","equation","I = 6 C / 2 s = 3 A",1)]
+			beats=[_beat("unit","One ampere means one coulomb of charge passes this line each second.",["demo.counting_point","formula"],["demo","formula"],0,[_command("pause")]),_beat("relationship","For average current over an interval, divide the charge that passed by the time it took.",["formula"],[]),_beat("given","Here six coulombs pass in two seconds; Q is charge in coulombs and t is time in seconds.",["given","demo.counting_point"],["given"],0,[_command("restart")]),_beat("calculation","Six divided by two gives three amperes of average current.",["result"],["result"],1)]
 		"voltage":
 			elements=[_element("demo","animation",voltage_scene()),_element("formula","equation","V = energy / charge\n1 V = 1 J/C"),_element("reference","text","VAB = +3 V\nVBA = −3 V\nSame points, reversed reference")]
 			beats=[_beat("points","Voltage compares two points, labelled A and B on this wire.",["demo.point_a","demo.point_b"],["demo"]),_beat("energy","Current counts charge per second; voltage tells us how much energy transfers for each coulomb between these points.",["formula","demo.energy"],["formula"]),_beat("unit","One volt means one joule for each coulomb, so three joules per coulomb gives three volts.",["formula","demo.energy"],[]),_beat("sign","Swap which point you measure from and the same voltage changes sign.",["reference","demo.reference"],["reference"])]
@@ -153,9 +195,9 @@ static func authored(fact: Dictionary,teacher: String="") -> Dictionary:
 			if title.to_lower()=="connections in a drawing":
 				elements=[_element("demo","animation",crossing_scene()),_element("circuit","diagram",circuit("parallel"),1),_element("rule","text","Trace the source → load → return\nUse nodes, not nearby positions",1)]
 				beats=[_beat("crossing","These wires cross on the page, but the bridge keeps them separate.",["demo.bridge"],["demo"]),_beat("junction","Here the dot marks an electrical junction, so the wires are connected.",["demo.junction"],[]),_beat("trace","Trace the source, load and return using connected nodes instead of guessing from positions on the page.",["circuit","rule"],["circuit","rule"],1)]
-			elif title.to_lower()=="electrical node":beats=[_beat("node","All points joined by ideal wire are one node and share the same voltage relative to a reference.",["circuit"],["circuit"]),_beat("shape","Bending or stretching a drawn wire changes its shape, not which points are connected.",["circuit","rule"],["rule"])]
-			elif kind=="series":beats=[_beat("path","Trace this single path through both resistors: there is no junction where the current can split.",["circuit"],["circuit"]),_beat("current","That makes the current through both components the same, although their voltage drops can differ.",["rule","equation"],["rule","equation"])]
-			else:beats=[_beat("ends","Trace the two ends of each branch: both resistors connect between the same two labelled nodes.",["circuit"],["circuit"]),_beat("definition","That makes them parallel; sharing just one junction would not be enough.",["rule"],["rule"]),_beat("voltage","They share the same voltage because both branches start and finish at the same two nodes.",["equation","circuit"],["equation"]),_beat("current","Current can divide between the branches and then rejoin; nearby lines are connected only when the circuit marks a connection.",["equation","circuit"],[])]
+			elif title.to_lower()=="electrical node":beats=[_beat("node","All points joined by ideal wire are one node and share the same voltage relative to a reference.",["circuit.A","circuit.B"],["circuit"]),_beat("shape","Bending or stretching a drawn wire changes its shape, not which points are connected.",["circuit.A","rule"],["rule"])]
+			elif kind=="series":beats=[_beat("path","Trace this single path through both resistors: there is no junction where the current can split.",["circuit.R1","circuit.R2"],["circuit"]),_beat("current","That makes the current through both components the same, although their voltage drops can differ.",["rule","equation"],["rule","equation"])]
+			else:beats=[_beat("ends","Trace the two ends of each branch: both resistors connect between the same two labelled nodes.",["circuit.A","circuit.B","circuit.R1","circuit.R2"],["circuit"]),_beat("definition","That makes them parallel; sharing just one junction would not be enough.",["rule"],["rule"]),_beat("voltage","They share the same voltage because both branches start and finish at the same two nodes.",["equation","circuit.A","circuit.B"],["equation"]),_beat("current","Current can divide between the branches and then rejoin; nearby lines are connected only when the circuit marks a connection.",["equation","circuit.I1","circuit.I2"],[])]
 		_:
 			return {}
 	var result:={"title":title,"layout":"auto","elements":elements,"beats":beats,"concept_ids":[str(fact.get("id",""))],"prerequisites":fact.get("requires",[]),"source_text":source,"concept_family":kind,"reviewed_template":true}
@@ -169,21 +211,30 @@ static func generic_visual(fact: Dictionary,diagram: String="") -> Dictionary:
 	var text:=str(fact.get("text","")).to_lower()
 	if kind.is_empty():
 		if "parallel" in text or "same two nodes" in text:kind="parallel"
+		elif "primary" in text and "secondary" in text:kind="transformer"
+		elif "magnetic" in text or "flux" in text:kind="magnetic"
+		elif "torque" in text or "rotor" in text or "rpm" in text:kind="motor"
 		elif "voltmeter" in text or "voltage measurement" in text:kind="voltmeter"
 		elif "ammeter" in text or "current meter" in text:kind="ammeter"
 		elif "coulomb" in text and "second" in text:kind="ampere"
-		elif "voltage" in text or "resistor" in text or "ω" in text or "watts" in text:kind="resistance"
+		elif "resistor" in text or "ω" in text or "watts" in text:kind="resistance"
+		elif "voltage" in text:kind="voltage"
 		elif "perpendicular" in text or "quadrant" in text or "polar" in text or "j²" in text:kind="complex"
 		elif "exponent" in text or "significant" in text or "prefix" in text or "decimal" in text:kind="scaling"
 	if kind in ["current","ampere"]:return _element("demo","animation",flow_scene())
+	if kind=="sine":return _element("demo","animation",sine_scene())
+	if kind=="rms":return _element("demo","animation",rms_scene())
 	if kind=="voltage":return _element("demo","animation",voltage_scene())
 	if kind=="resistance":return _element("demo","animation",resistor_scene())
 	if kind in ["parallel","series"]:return _element("diagram","diagram",circuit(kind))
 	if kind=="scaling":return _element("demo","animation",scaling_scene())
 	if kind=="measurement":return _element("demo","animation",measurement_scene())
+	if kind=="magnetic":return _element("demo","animation",field_scene())
+	if kind=="transformer":return _element("demo","animation",transformer_scene())
+	if kind=="motor":return _element("demo","animation",motor_scene())
 	if kind in ["capacitor","inductor"]:return _element("demo","animation",storage_scene(kind))
 	if kind in ["phase","trigonometry"]:return _element("demo","animation",sine_scene("phase" if kind=="phase" else "sine"))
-	if kind in ["complex","quadratic","linear"]:return _element("demo","animation",math_scene(kind))
+	if kind in ["complex","quadratic","linear"]:return _element("demo","animation",math_scene(kind,str(fact.get("text",""))))
 	if kind in ["voltmeter","ammeter","resolution"]:return _element("diagram","diagram",{"lesson_diagram":"meter_resolution" if kind=="resolution" else kind})
 	if not diagram.is_empty():return _element("diagram","diagram",{"symbol":diagram} if diagram in ["resistor","capacitor","inductor"] else {"lesson_diagram":"charge_flow" if diagram=="conductor" else "ac_current" if diagram=="ac_wave" else diagram})
 	return {}

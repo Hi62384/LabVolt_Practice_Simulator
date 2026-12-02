@@ -47,15 +47,98 @@ static func visible_slide(activity: Dictionary,segment: int) -> Dictionary:
 	if not animations.is_empty():result.animation_states=animations
 	return result
 
-static func project_slide(slide: Dictionary,host_now: float) -> Dictionary:
+const PREPARED_GEOMETRY_FIELDS:=["id","automatic","ok","presentation_version","document_revision","title","heading","layout","elements","references","initial_visible_ids","_geometry_key"]
+const PREPARED_STATE_FIELDS:=["segment","hidden","presentation_revision","beat_index","active_stage","highlight_id","highlight_ids","visible_ids","expanded_animation","duration","finish_at","paused_at","inspection_ms"]
+const PREPARED_ELEMENT_FIELDS:=["id","kind","rect","text","font_size","line_height","paths","color","width","persistent","stage","reveal_beat"]
+
+## Only renderer data crosses the classroom boundary. Authored prompts,
+## alternate narration, validation and future beat instructions stay on host.
+## Paths and measured text are immutable after compilation and can be shared.
+static func prepared_slide_geometry(slide: Dictionary) -> Dictionary:
+	var result: Dictionary={}
+	for field in PREPARED_GEOMETRY_FIELDS:
+		if field not in ["elements","references"] and slide.has(field):result[field]=slide[field]
+	var elements: Array=[]
+	for source: Dictionary in slide.get("elements",[]):
+		var element: Dictionary={}
+		for field in PREPARED_ELEMENT_FIELDS:
+			if source.has(field):element[field]=source[field]
+		# Live scenes belong to animation_states. Legacy prepared callers without
+		# playback models can still display their compiled paused demonstration.
+		if source.has("scene") and not slide.get("animation_states",{}).has(str(source.get("id",""))):element.scene=source.scene
+		elements.append(element)
+	result.elements=elements
+	var references: Dictionary={}
+	for id in slide.get("references",{}):
+		var reference: Dictionary={}
+		for field in ["element_id","rect","kind","object_id"]:
+			if slide.references[id].has(field):reference[field]=slide.references[id][field]
+		references[id]=reference
+	result.references=references
+	return result
+
+## Cache by immutable container identity as well as explicit document revision.
+## A repaired/replaced same-ID document must never reuse an older peer baseline.
+static func prepare_slide_transport(slide: Dictionary,context: String,previous: Dictionary={}) -> Dictionary:
+	if not slide.get("automatic",false):return {}
+	var signature: Array=[context,str(slide.get("id","")),slide.get("document_revision",1)]
+	if previous.get("signature",[])==signature and is_same(previous.get("elements"),slide.get("elements")) and is_same(previous.get("references"),slide.get("references")):
+		return previous
+	var revision:=int(previous.get("revision",0))+1
+	var geometry:=prepared_slide_geometry(slide)
+	var key:=context+":"+str(slide.get("id",""))+":"+str(slide.get("document_revision",1))+":"+str(revision)
+	geometry._geometry_key=key
+	return {"signature":signature,"elements":slide.get("elements"),"references":slide.get("references"),"revision":revision,"key":key,"geometry":geometry}
+
+static func slide_transport_receipt(slide: Dictionary) -> Dictionary:
+	if not slide.get("automatic",false):return {}
+	var scenes: Dictionary={}
+	for id in slide.get("animation_states",{}):
+		var state: Dictionary=slide.animation_states[id]
+		scenes[id]=int(state.get("scene_revision",state.get("revision",0)))
+	return {"geometry_key":str(slide.get("_geometry_key","")),"scenes":scenes}
+
+static func project_slide(slide: Dictionary,host_now: float,include_geometry: bool=true,scene_revisions: Dictionary={},geometry: Dictionary={}) -> Dictionary:
 	if slide.is_empty() or not is_finite(host_now):return {}
-	var result:=slide.duplicate(false) if slide.get("automatic",false) else slide.duplicate(true)
+	if not slide.get("automatic",false):
+		var legacy:=slide.duplicate(true)
+		legacy.clock_at=host_now;legacy.erase("_received_at")
+		return legacy
+	if geometry.is_empty():geometry=prepared_slide_geometry(slide)
+	var result: Dictionary=geometry.duplicate(false) if include_geometry else {"id":slide.get("id",""),"automatic":true,"_geometry_key":geometry.get("_geometry_key",""),"document_revision":slide.get("document_revision",1)}
+	for field in PREPARED_STATE_FIELDS:
+		if slide.has(field):result[field]=slide[field]
+	var states: Dictionary={}
+	for id in slide.get("animation_states",{}):
+		var source: Dictionary=slide.animation_states[id]
+		var state:=source.duplicate(false)
+		if not include_geometry and int(scene_revisions.get(id,-1))==int(source.get("scene_revision",source.get("revision",0))):state.erase("scene")
+		states[id]=state
+	if not states.is_empty():result.animation_states=states
 	result.clock_at=host_now;result.erase("_received_at")
 	return result
 
-static func receive_slide(slide: Dictionary,local_now: float) -> Dictionary:
+static func receive_slide(slide: Dictionary,local_now: float,previous: Dictionary={}) -> Dictionary:
 	if slide.get("automatic",false):
-		var result:=slide.duplicate(false)
+		if not is_finite(local_now):return {}
+		var same: bool=str(slide.get("id",""))==str(previous.get("id","")) and str(slide.get("_geometry_key",""))==str(previous.get("_geometry_key","")) and slide.get("document_revision",1)==previous.get("document_revision",1)
+		var result: Dictionary={}
+		if not slide.has("elements"):
+			if not same or not previous.has("elements"):return {}
+			# Copy only immutable fields. Absent hidden/paused flags in a fresh
+			# checkpoint intentionally clear their prior values.
+			for field in PREPARED_GEOMETRY_FIELDS:
+				if previous.has(field):result[field]=previous[field]
+		result.merge(slide,true)
+		var states: Dictionary={}
+		for id in slide.get("animation_states",{}):
+			var state: Dictionary=slide.animation_states[id].duplicate(false)
+			if not state.has("scene"):
+				var old: Dictionary=previous.get("animation_states",{}).get(id,{})
+				if not same or not old.has("scene") or int(old.get("scene_revision",old.get("revision",-1)))!=int(state.get("scene_revision",state.get("revision",0))):return {}
+				state.scene=old.scene
+			states[id]=state
+		if not states.is_empty():result.animation_states=states
 		if result.has("clock_at"):result._received_at=local_now
 		return result
 	return receive_note(slide,local_now)

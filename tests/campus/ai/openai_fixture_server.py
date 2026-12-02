@@ -248,7 +248,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._reply(400, {"error": {"message": "visual requests must not be stored"}})
             prompt = body["input"]
             request = json.loads(prompt)["player_dialogue"] if instructions else prompt.split(" Student request: ")[-1]
-            if "pause" in request.lower() and "cue" not in request.lower():
+            if request == "Please draw a series circuit on the board and explain the single current path.":
+                plan = {"speech": "The two resistors share one continuous current path. The same current passes through both resistors.",
+                        "action": {"op": "board", "command": {"op": "draw", "id": "fixture_series", "lesson_diagram": "series"}}}
+            elif request == "Please draw a parallel circuit on the board and explain its separate branches.":
+                plan = {"speech": "The resistors form separate branches between the same two junctions. Each branch has the same voltage across those junctions.",
+                        "action": {"op": "board", "command": {"op": "draw", "id": "fixture_parallel", "lesson_diagram": "parallel"}}}
+            elif request == "Please highlight that parallel circuit and explain why both branches share the same voltage.":
+                plan = {"speech": "Both branches connect to the same pair of junctions. Those shared endpoints set the same potential difference across each branch.",
+                        "action": {"op": "board", "command": {"op": "highlight", "id": "fixture_parallel", "enabled": True}}}
+            elif "pause" in request.lower() and "cue" not in request.lower():
                 plan = {"speech": "I have paused the moving arrow.", "action": {"op": "pause"}}
             elif "twice" in request.lower():
                 plan = {"speech": "The frequency is now twice as high.",
