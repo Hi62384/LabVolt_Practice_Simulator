@@ -2130,7 +2130,7 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
  var hand:=preload("res://scripts/campus/facilities/arm_bend.gd").hand_for(writing_arm) if is_instance_valid(writing_arm) else null
  var tool_scale: float=writing_arm.global_basis.y.length() if is_instance_valid(writing_arm) else 1.
  var hand_reach: float=tool_scale*absf(hand.position.y) if is_instance_valid(hand) else .48
- var reach:=hand_reach+tool_scale*(.04 if candidate.get("erasing",false) or candidate.has("replaced_id") else .09)
+ var reach:=hand_reach+tool_scale*(.04 if candidate.get("erasing",false) or candidate.has("replaced_id") or candidate.get("initial_erasing",false) else .09)
  model.set_meta("board_hand_reach",hand_reach);model.set_meta("board_tool_scale",tool_scale)
  model.set_meta("board_pose_tick",Time.get_ticks_msec())
  var rise:=point.y-model.global_position.y-shoulder_offset.y

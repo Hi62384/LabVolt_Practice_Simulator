@@ -10,6 +10,7 @@ const Netlist = preload("res://scripts/campus/courses/course_diagram.gd")
 const MotionCanvas=preload("res://scripts/procedural_animation/canvas.gd")
 const BoardInk=preload("res://scripts/campus/academics/board_ink.gd")
 const BoardState=preload("res://scripts/campus/academics/lesson_board_state.gd")
+const Eraser=preload("res://scripts/campus/academics/board_eraser.gd")
 const Layout=preload("res://scripts/campus/academics/board_layout.gd")
 const OccupiedBounds=preload("res://scripts/campus/computers/WhiteboardOccupiedBounds.cs")
 const W := 1600
@@ -507,6 +508,10 @@ func stroke_target() -> Vector3:
 	return to_global(physical_trace_local_position(drawn_note.get_point_position(drawn_note.get_point_count()-1)))
 
 func initial_stroke_target(note: Dictionary) -> Vector3:
+	var phases: Array=note.get("phases",[])
+	if not phases.is_empty() and phases[0].kind=="erase" and phases[0].has("rect"):
+		var first: Vector2=Eraser.sample(phases[0].rect,0.).point
+		return to_global(physical_trace_local_position(first-TRACE_ORIGIN))
 	var id:=str(note.get("initial_target_id",note.get("active_id","")))
 	var erased:=bool(note.get("erasing",false)) or note.has("replaced_id") or bool(note.get("initial_erasing",false))
 	if note.has("replaced_id"):id=str(note.replaced_id)
@@ -618,6 +623,7 @@ func _set_document_phases(elapsed: float) -> void:
 	# float ulps short. The authoritative end boundary must settle exactly.
 	if elapsed+.00001>=float(document_note.get("duration",0.)):elapsed+=.001
 	var reveals:={}
+	var wipes: Dictionary={}
 	var active_id:=str(document_note.get("active_id",""))
 	for id in board_objects:reveals[id]=0. if id==active_id else 1.
 	for phase: Dictionary in document_note.phases:
@@ -629,11 +635,20 @@ func _set_document_phases(elapsed: float) -> void:
 		var seconds:=maxf(.01,float(phase.seconds))
 		progress=clampf(elapsed/seconds,0.,1.)
 		if phase.kind=="write":reveals[str(phase.id)]=progress
-		elif phase.kind=="erase":reveals[str(phase.id)]=1.-progress
+		elif phase.kind=="erase":
+			if phase.has("rect"):
+				for target in phase.get("ids",[phase.id]):
+					var id:=str(target)
+					if progress<1. or id in phase.get("partial_ids",[]):
+						reveals[id]=1.;wipes[id]={"rect":phase.rect,"progress":progress}
+					else:reveals[id]=0.;wipes.erase(id)
+			else:reveals[str(phase.id)]=1.-progress
 		if elapsed<seconds:break
 		elapsed-=seconds
 	document_target=null
-	for id in board_objects:board_objects[id].set_reveal(float(reveals[id]))
+	for id in board_objects:
+		if wipes.has(id):board_objects[id].set_area_wipe(wipes[id].rect,float(wipes[id].progress))
+		else:board_objects[id].set_reveal(float(reveals[id]))
 	if current.is_empty():return
 	note_erasing=current.kind=="erase" or current.get("tool","")=="erase_board"
 	if current.kind=="travel":
@@ -642,7 +657,9 @@ func _set_document_phases(elapsed: float) -> void:
 		if not is_instance_valid(from) or not is_instance_valid(to):return
 		from.set_reveal(float(current.from_ratio));to.set_reveal(float(current.to_ratio))
 		document_target=from
-		document_travel_point=from.marker_pixel().lerp(to.marker_pixel(),progress)
+		var from_pixel: Vector2=current.get("from_pixel",from.marker_pixel())
+		var to_pixel: Vector2=current.get("to_pixel",to.marker_pixel())
+		document_travel_point=from_pixel.lerp(to_pixel,progress)
 	else:document_target=board_objects.get(str(current.get("id","")))
 
 func _set_note_ratio(ratio: float) -> void:

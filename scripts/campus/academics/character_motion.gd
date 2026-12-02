@@ -182,7 +182,7 @@ static func _show_board_tool(arm: Node3D,pose: String) -> void:
 		"write_board":
 			tool_name="ClassroomMarker";size=Vector3(.022,.15,.022);color=Color("eef5f8")
 		"erase_board":
-			tool_name="ClassroomEraser";size=Vector3(.095,.06,.055);color=Color("466478")
+			tool_name="ClassroomEraser";size=Vector3(.33,.065,.28);color=Color("466478")
 	var tool: MeshInstance3D=arm.get_meta("classroom_board_tool") as MeshInstance3D if arm.has_meta("classroom_board_tool") else null
 	if tool_name.is_empty():
 		if tool!=null:tool.hide()

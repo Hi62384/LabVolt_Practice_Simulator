@@ -284,6 +284,14 @@ func renderer_checks(text: String) -> bool:
 	return true
 
 func transition_checks() -> bool:
+	var eraser=preload("res://scripts/campus/academics/board_eraser.gd")
+	var fixture_rect:=Rect2(100.,100.,260.,130.)
+	var sparse:={"position":Vector2.ZERO,"size":Vector2(260,130),"paths":[PackedVector2Array([fixture_rect.position,fixture_rect.end])]}
+	var dense:=sparse.duplicate(true)
+	for i in 200:dense.paths.append(PackedVector2Array([fixture_rect.position,fixture_rect.end]))
+	if not check(is_equal_approx(eraser.duration(eraser.bounds(sparse)),eraser.duration(eraser.bounds(dense))),"Wipe duration depends on stroke density instead of area"):return false
+	var clipped: Array=eraser.outside([PackedVector2Array([Vector2(10,50),Vector2(190,50)])],Rect2(60,20,80,60))
+	if not check(clipped.size()==2 and clipped[0]==PackedVector2Array([Vector2(10,50),Vector2(60,50)]) and clipped[1]==PackedVector2Array([Vector2(140,50),Vector2(190,50)]),"Region erasure did not preserve both outside stroke fragments"):return false
 	var first:=State.prepare_note({},"transition-first",0,{"type":"write_board","fact":"Voltage is measured in volts."},1000.)
 	var second:=State.prepare_note(first,"transition-second",0,{"type":"write_board","fact":"I = V / R"},1000.)
 	var erase_all:=State.prepare_note(second,"transition-erase-all",1,{"type":"erase_board","erase_all":true},1000.)
@@ -297,6 +305,10 @@ func transition_checks() -> bool:
 		if is_instance_valid(board.note_tween):board.note_tween.kill()
 		var before:=float(note.phases[0].seconds)
 		var travel:=float(note.phases[1].seconds)
+		if not check(note.phases[0].has("rect"),"Erasure still follows individual original pen strokes"):return false
+		board._set_document_progress(before*.5/float(note.duration))
+		var wiping: Control=board.board_objects[note.phases[0].id]
+		if not check(wiping.wipe_point.is_finite() and wiping.reveal==1. and not board.stroke_lifted(),"Broad eraser did not mask cached full ink while touching the board"):return false
 		board._set_document_progress((before+travel*.001)/float(note.duration))
 		var start: Vector3=board.stroke_target()
 		board._set_document_progress((before+travel*.999)/float(note.duration))
