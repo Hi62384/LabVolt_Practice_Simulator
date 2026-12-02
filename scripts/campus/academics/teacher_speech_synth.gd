@@ -222,6 +222,16 @@ func request(room: String,serial: int,id: String,text: String,key: String,priori
 	if text.length()>Speech.MAX_PART_TEXT:
 		job.parts=Speech.bounded_parts(text)
 		job.delivery.erase("sentence_mode");job.delivery.erase("prefetch_turn");job.delivery.early_stream=false
+	elif bool(delivery.get("lecture_parts",false)):
+		# Verify complete sentences independently; a failed sentence must not
+		# discard verified preceding narration or bypass transcript validation.
+		job.parts=Speech.sentence_parts(text,true)
+		job.delivery.early_stream=false
+		job.delivery.sentence_mode=true
+		# A speculative lecture request may become stale while its board is
+		# being prepared. Regenerate that part instead of cancelling the line.
+		job.delivery.whole_prefetch=true
+		_claim_prefetch(job)
 	elif bool(delivery.get("sentence_mode",false)):
 		job.parts=Speech.sentence_parts(text,true)
 		_claim_prefetch(job)
@@ -318,7 +328,7 @@ func _failure_status(result: Dictionary,delivery: Dictionary) -> String:
 	return code
 
 func _can_repair_transcript(job: Dictionary,result: Dictionary,original: String) -> bool:
-	return result.get("code","")=="speech_transcript_mismatch" and not result.get("canceled",false) and is_inside_tree() and int(job.epoch)==session_epoch and cloud_active.has(job.request_id) and cloud_keys.has(job.key) and not job.get("delivered",false) and not job.get("published_pcm",false) and Time.get_ticks_msec()-int(job.created)<CLOUD_TIMEOUT_MS and Transcript.spoken_form(original)!=original
+	return result.get("code","")=="speech_transcript_mismatch" and not result.get("canceled",false) and is_inside_tree() and int(job.epoch)==session_epoch and cloud_active.has(job.request_id) and cloud_keys.has(job.key) and not job.get("delivered",false) and not job.get("published_pcm",false) and Time.get_ticks_msec()-int(job.created)<CLOUD_TIMEOUT_MS and (Transcript.spoken_form(original)!=original or bool(job.delivery.get("lecture_parts",false)))
 
 static func _safe_to_retry(result: Dictionary) -> bool:
 	# A timeout, lost response or transcript mismatch may already be billable.

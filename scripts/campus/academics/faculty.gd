@@ -1377,7 +1377,9 @@ func _prefetch_prepared_speech(room: String,state: Dictionary,board: Dictionary,
   var live_items: Array=live.get("minisegments",[])
   return int(live.get("instance",-1))==instance and int(live.get("revision",-1))==revision and int(live.get("cursor",-1)) in [index-1,index] and index<live_items.size() and str(live_items[index].get("narration",""))==narration
  state.lecture_audio_prefetch={"owner":owner,"key":key,"index":index,"instance":instance,"segment":segment}
- speech_synth.prefetch_sentence(owner,0,line,delivery,guard)
+ var parts:=CharacterSpeech.sentence_parts(line,true)
+ if parts.is_empty():return
+ speech_synth.prefetch_sentence(owner,0,parts[0],delivery,guard)
  LectureRuntime.metric(state,"audio_prefetch_requests")
 
 func _prefetch_lesson_content(room: String,state: Dictionary,board: Dictionary,action: Dictionary,teacher: String) -> void:
@@ -4808,6 +4810,9 @@ func _request_reaction_audio(channel: String,serial: int,id: String,text: String
  delivery.erase("segmented");delivery.erase("sentence_mode");delivery.erase("prefetch_turn")
  delivery.early_stream=bool(timing.get("stream_safe",false)) and RegEx.create_from_string("[0-9=+*/%]|\\b(?:volts?|amps?|ohms?|watts?|hazard|danger|emergency|exam|assessment)\\b").search(text.to_lower())==null
  if channel in LECTURE_ROOMS and not lesson_question_active(channel):
+  if _ai_activity(channel).get("phase","")=="lesson":
+   delivery.lecture_parts=true
+   delivery.early_stream=false
   var lesson_state:=_lecture_host_state(channel)
   var speculative: Dictionary=lesson_state.get("lecture_audio_prefetch",{})
   var plan: Dictionary=lesson_state.get("lecture_segment_plans",{}).get(str(lesson_state.get("lecture_segment",0)),{})

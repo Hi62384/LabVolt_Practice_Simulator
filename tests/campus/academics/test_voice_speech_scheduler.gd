@@ -19,6 +19,8 @@ class Provider extends Node:
 		running-=1
 		if text in ["retry","retry cancel"] and int(attempts[text])<2:return {"ok":false,"status":429,"retryable":true,"error":"rate limited"}
 		if text=="Use V = IR.":return {"ok":false,"code":"speech_transcript_mismatch","error":"incorrect formula"}
+		if text=="The next sentence has a transient mismatch." and int(attempts[text])==1:return {"ok":false,"code":"speech_transcript_mismatch","error":"transient mismatch"}
+		if text=="The permanent mismatch remains.":return {"ok":false,"code":"speech_transcript_mismatch","error":"permanent mismatch"}
 		if text=="invalid voice":return {"ok":false,"status":400,"error":"invalid custom voice","retryable":false}
 		var wav:=AudioStreamWAV.new();wav.format=AudioStreamWAV.FORMAT_16_BITS;wav.mix_rate=16000;wav.data=PackedByteArray([0,0,100,0])
 		return {"ok":true,"stream":wav}
@@ -102,6 +104,23 @@ func run() -> void:
 	assert(synth.request("lecture",500,"bro","Next explanation","next-explanation",2,lookahead)=="queued")
 	for frame in 12:await process_frame
 	assert(int(provider.attempts.get("Next explanation",0))==1 and events.size()==1 and events[0].status=="ok","Unchanged lecture text claims look-ahead audio without a second synthesis.")
+	events.clear()
+	var parts: Array[Dictionary]=[]
+	synth.segment_completed.connect(func(channel,serial,key,stream,status,index,total,line):parts.append({"channel":channel,"status":status,"index":index,"total":total,"line":line}))
+	var lecture_line:="The meter reads 2.5 volts. The next sentence has a transient mismatch. The current remains steady."
+	assert(synth.request("lecture",501,"bro",lecture_line,"lecture-parts",2,{"voice":"onyx","lecture_parts":true})=="queued")
+	for frame in 32:await process_frame
+	assert(events.size()==1 and events[0].status=="ok" and parts.size()==3,"Verified lecture sentences must arrive independently and complete once.")
+	assert(parts[0].line=="The meter reads 2.5 volts." and parts[1].line=="The next sentence has a transient mismatch." and parts[2].line=="The current remains steady.","Decimal points must not break sentences or change narration.")
+	assert(int(provider.attempts.get("The next sentence has a transient mismatch.",0))==2 and int(provider.attempts.get("The meter reads 2.5 volts.",0))==1,"Retry only the mismatched sentence, including already-normalized prose.")
+	events.clear();parts.clear()
+	assert(synth.request("lecture",502,"bro","An earlier thought. The permanent mismatch remains. The unspoken tail.","lecture-permanent-mismatch",2,{"voice":"onyx","lecture_parts":true})=="queued")
+	for frame in 32:await process_frame
+	assert(events.size()==1 and events[0].status=="speech_transcript_mismatch" and parts.size()==2 and parts[0].status=="ok" and parts[1].status=="speech_transcript_mismatch","A permanent mismatch must remain a failure and preserve the verified prefix.")
+	assert(int(provider.attempts.get("The permanent mismatch remains.",0))==2 and not provider.attempts.has("The unspoken tail."),"Bounded transcript recovery must not retry indefinitely or synthesize the abandoned tail.")
+	var player=preload("res://scripts/campus/academics/teacher_speech_player.gd")
+	assert(player._caption_text({"teacher":"Mr. Bro","audio_failed":true,"stream":null},"Read this.").contains("text only"))
+	assert(player._caption_text({"teacher":"Mr. Bro","audio_failed":false,"stream":null},"Read this.")=="Mr. Bro: Read this.")
 	events.clear()
 	for index in Synth.MAX_CLOUD_JOBS:
 		assert(synth.request("queued",index+10,"bro","Bounded queue","bounded-%d"%index,0,{"voice":"onyx"})=="queued")
