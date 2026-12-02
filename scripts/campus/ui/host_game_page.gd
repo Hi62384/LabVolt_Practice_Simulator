@@ -29,6 +29,8 @@ var class_split: BoxContainer
 var class_box: VBoxContainer
 var difficulty: OptionButton
 var teacher: OptionButton
+var npc_attendance: OptionButton
+var curriculum_preview: Label
 var personality: Label
 var start: Button
 var replay_note: Label
@@ -78,6 +80,9 @@ func build(owner_game: Node) -> void:
 	schedule.add_child(tracks)
 	week_cards = _scroll_list(schedule)
 	replay_note = _label(schedule, "", 13, GREEN)
+	curriculum_preview=_label(schedule,"",14,T.MUTED)
+	curriculum_preview.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	curriculum_preview.hide()
 
 	var class_footer := HBoxContainer.new()
 	class_box.add_child(class_footer)
@@ -88,6 +93,13 @@ func build(owner_game: Node) -> void:
 	for title in ["Beginner", "Easy", "Normal", "Hard", "Expert"]:
 		difficulty.add_item(title)
 	difficulty.select(2)
+	_label(class_footer,"NPC students",14,T.MUTED,false)
+	npc_attendance=OptionButton.new()
+	npc_attendance.add_item("Automatic",-1)
+	for count in range(7):npc_attendance.add_item(str(count),count)
+	npc_attendance.select(0)
+	npc_attendance.disabled=not multiplayer.is_server()
+	class_footer.add_child(npc_attendance)
 	_label(class_footer,"Teacher for this class",14,T.MUTED,false)
 	teacher=OptionButton.new()
 	teacher.size_flags_horizontal=SIZE_EXPAND_FILL
@@ -257,9 +269,22 @@ func _pick_week(config: Dictionary) -> void:
 
 func _update_start() -> void:
 	var host:=multiplayer.is_server()
+	_update_curriculum_preview()
 	connection_status.text=game.host_openai.class_connection_status() if host else "Only the host can start a class."
 	start.disabled=selected_week.is_empty() or not host or not game.host_openai.ready_for_class()
 	if is_instance_valid(practice_button):practice_button.disabled=selected_week.is_empty() or not str(selected_week.get("id","")).is_empty()
+
+func _update_curriculum_preview() -> void:
+	if not is_instance_valid(curriculum_preview):return
+	curriculum_preview.hide()
+	if not multiplayer.is_server() or selected_kind!="lecture" or selected_week.is_empty():return
+	var catalog=preload("res://scripts/campus/academics/curriculum_objective_catalog.gd")
+	var rows: Array=catalog.for_week(selected_course,int(selected_week.week))
+	if rows.is_empty():return
+	var titles: Array[String]=[]
+	for row in rows:titles.append("%d. %s"%[titles.size()+1,str(row[1])])
+	curriculum_preview.text="Fixed lecture topics (followed by course-specific application):\n"+"  •  ".join(titles)
+	curriculum_preview.show()
 
 func _request_practice() -> void:
 	if practice_button.disabled:return
@@ -270,7 +295,7 @@ func _launch() -> void:
 	if start.disabled or not class_requested.is_valid():
 		return
 	start.disabled=true
-	class_requested.call({"course_id":selected_course,"kind":selected_kind,"week":selected_week.week,"gradebook_assessment_id":selected_week.id,"difficulty":difficulty.selected,"teacher_override":teacher.get_selected_metadata()})
+	class_requested.call({"course_id":selected_course,"kind":selected_kind,"week":selected_week.week,"gradebook_assessment_id":selected_week.id,"difficulty":difficulty.selected,"teacher_override":teacher.get_selected_metadata(),"npc_student_count":npc_attendance.selected-1})
 
 func _error(value: String) -> void:
 	notice.text = value

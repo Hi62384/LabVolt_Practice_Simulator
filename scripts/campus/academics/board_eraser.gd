@@ -71,10 +71,19 @@ static func outside(paths: Array,rect: Rect2) -> Array[PackedVector2Array]:
 				continue
 			if interval.x>0.:
 				if run.is_empty():run.append(a)
-				run.append(a.lerp(b,interval.x))
+				run.append(_boundary(a,b,interval.x,rect))
 			if run.size()>=2:result.append(run)
 			run=PackedVector2Array()
 			if interval.y<1.:
-				run.append(a.lerp(b,interval.y));run.append(b)
+				run.append(_boundary(a,b,interval.y,rect));run.append(b)
 		if run.size()>=2:result.append(run)
 	return result
+
+## Snap only the coordinate that actually lies on the clipping boundary.
+## Vector2 stores single-precision coordinates in the standard Godot build.
+static func _boundary(a: Vector2,b: Vector2,t: float,rect: Rect2) -> Vector2:
+	var point:=a.lerp(b,t)
+	for axis in 2:
+		if absf(point[axis]-rect.position[axis])<.0001:point[axis]=rect.position[axis]
+		elif absf(point[axis]-rect.end[axis])<.0001:point[axis]=rect.end[axis]
+	return point

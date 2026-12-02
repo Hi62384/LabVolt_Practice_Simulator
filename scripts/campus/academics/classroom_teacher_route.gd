@@ -13,6 +13,20 @@ static func plan(game: Node,room: String,start: Vector3,goal: Vector3,stand_off:
  var capsule:=CapsuleShape3D.new();capsule.radius=RADIUS;capsule.height=HEIGHT
  var query:=PhysicsShapeQueryParameters3D.new();query.shape=capsule;query.collision_mask=3
  query.exclude=ignored_bodies
+ # Most successive whiteboard positions share an unobstructed aisle.
+ # Check the direct route with the exact same collision/room predicates
+ # before allocating and sampling an entire AStar lattice.
+ var direct:=goal
+ direct.y=start.y
+ if stand_off>0.:
+  var direction:=start-direct
+  if direction.length()>=stand_off:direct+=direction.normalized()*stand_off
+  else:direct=Vector3.INF
+ if direct.is_finite() and game.campus.registry.room_contains(room,direct):
+  var room_allowed:=func(at: Vector3):return game.campus.registry.room_contains(room,at) and (not allowed.is_valid() or allowed.call(at))
+  if _segment_clear(game,space,query,start,direct,room_allowed):
+   result.append(direct)
+   return result
  var center: Vector3=(start+goal)*.5
  var half:=mini(MAX_CELLS/2,maxi(8,ceili(start.distance_to(goal)/CELL)+5))
  var graph:=AStar3D.new()

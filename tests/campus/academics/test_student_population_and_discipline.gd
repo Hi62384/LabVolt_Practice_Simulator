@@ -10,6 +10,15 @@ func check(ok: bool,message: String) -> void:
 	if not ok:failures.append(message)
 
 func _initialize() -> void:
+	var attendance=preload("res://scripts/campus/academics/classroom_students.gd")
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=124
+	check(attendance.valid_attendance(-1) and attendance.valid_attendance(0) and attendance.valid_attendance(6),"Valid host attendance choices rejected.")
+	check(not attendance.valid_attendance(7) and not attendance.valid_attendance(-2) and not attendance.valid_attendance("3"),"Invalid host attendance choice accepted.")
+	check(attendance.attendance_count(0,6,1,rng)==0 and attendance.attendance_count(6,2,1,rng)==2,"Explicit attendance did not honor zero or available seats.")
+	for i in 20:
+		var count: int=attendance.attendance_count(-1,3,1,rng)
+		check(count>=1 and count<=3,"Automatic attendance escaped valid classroom capacity.")
 	var roster:=Population.new()
 	Legacy.bind(roster,"user://student-population-test-%d.json"%Time.get_ticks_usec())
 	for suffix in ["",".bak",".tmp"]:

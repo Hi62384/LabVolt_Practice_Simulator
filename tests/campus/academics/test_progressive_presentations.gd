@@ -292,6 +292,8 @@ func transition_checks() -> bool:
 	if not check(is_equal_approx(eraser.duration(eraser.bounds(sparse)),eraser.duration(eraser.bounds(dense))),"Wipe duration depends on stroke density instead of area"):return false
 	var clipped: Array=eraser.outside([PackedVector2Array([Vector2(10,50),Vector2(190,50)])],Rect2(60,20,80,60))
 	if not check(clipped.size()==2 and clipped[0]==PackedVector2Array([Vector2(10,50),Vector2(60,50)]) and clipped[1]==PackedVector2Array([Vector2(140,50),Vector2(190,50)]),"Region erasure did not preserve both outside stroke fragments"):return false
+	var reverse: Array=eraser.outside([PackedVector2Array([Vector2(190,50),Vector2(10,50)])],Rect2(60,20,80,60))
+	if not check(reverse.size()==2 and reverse[0]==PackedVector2Array([Vector2(190,50),Vector2(140,50)]) and reverse[1]==PackedVector2Array([Vector2(60,50),Vector2(10,50)]),"Reverse-oriented stroke was not clipped at the same boundaries"):return false
 	var first:=State.prepare_note({},"transition-first",0,{"type":"write_board","fact":"Voltage is measured in volts."},1000.)
 	var second:=State.prepare_note(first,"transition-second",0,{"type":"write_board","fact":"I = V / R"},1000.)
 	var erase_all:=State.prepare_note(second,"transition-erase-all",1,{"type":"erase_board","erase_all":true},1000.)
