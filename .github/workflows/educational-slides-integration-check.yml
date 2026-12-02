@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 40
     env:
       GODOT_VERSION: 4.5.1
-      LABVOLT_GIT_COMMIT: 45335259e3d1524e92091dce91f00517bcc69cbb
+      LABVOLT_GIT_COMMIT: 2febc863d865927d3bec787cc6ea7eaf6d4d36af
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,7 +19,7 @@ jobs:
       - name: Confirm exact production tree
         shell: pwsh
         run: |
-          git diff --exit-code 45335259e3d1524e92091dce91f00517bcc69cbb HEAD -- . ':(exclude).github/workflows/educational-slides-integration-check.yml'
+          git diff --exit-code 2febc863d865927d3bec787cc6ea7eaf6d4d36af HEAD -- . ':(exclude).github/workflows/educational-slides-integration-check.yml'
           if ($LASTEXITCODE) { throw 'Verification branch changes production or test code' }
       - uses: actions/setup-python@v5
         with:

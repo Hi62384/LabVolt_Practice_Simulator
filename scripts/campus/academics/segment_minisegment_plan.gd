@@ -696,6 +696,7 @@ static func next_action(stage: Dictionary,state: Dictionary,person: Dictionary) 
 			var question: Dictionary=item.question
 			action.authored_question={"id":item.id,"kind":"choice","answer_type":"choice","prompt":question.prompt,"answer":0,"options":[question.answer]+question.distractors,"unit":"","source_ids":item.concept_ids.duplicate(),"explanation":"\n".join(facts),"input":{"kind":"choice","options":[]}}
 	action.concept_ids=item.concept_ids.duplicate()
+	action.clarification_review=bool(item.get("inserted",false))
 	action.plan_instance=plan.get("instance",0)
 	action.source_version=plan.source_version
 	action.plan_validated=plan.get("validation",{}).get("semantic","") in ["reviewed","authoritative_local_material"]
@@ -750,6 +751,42 @@ static func finish(state: Dictionary,segment: int,action: Dictionary,successful:
 		else:state.lecture_plan_status="missing_delivery"
 	return true
 
+## A structured review needs new, grounded educational material, not a copy
+## of the first explanation. These are reviewed alternate illustrations of
+## the matching source concepts; other topics use established related examples
+## or the ordinary contextual conversation instead of inserting filler.
+static func _clarification_alternative(fact: Dictionary,stage: Dictionary,established: Dictionary,plan: Dictionary) -> String:
+	var title:=str(fact.get("title","")).to_lower()
+	var alternatives: Dictionary={
+		"charge":["Picture a metal wire filled with particles. A negative electron can move to a different spot while carrying the same charge. Charge changes location rather than disappearing.","Think about a positive and a negative charge as signed amounts. Both are measured in coulombs; moving either one does not use it up."],
+		"current and charge flow":["Imagine two groups of charged particles passing the same mark in equal time intervals. The group carrying more charge represents the larger current, even if individual particles move at the same speed."],
+		"ampere":["Suppose six coulombs cross a mark in three seconds. Divide six by three: the average current is two amperes. The seconds are the time interval, not the amount of charge."],
+		"voltage and energy":["Compare two points with a difference of four volts. Each coulomb transfers four joules of energy between those points. Swapping the reference points changes the sign, not the size of the difference."],
+		"resistance":["Compare two ohmic resistors at the same current. The larger resistance needs a larger voltage difference. The unit is the ohm; the resistor transfers energy into heat, rather than consuming charge."],
+		"measurement and units":["A reading of five alone is incomplete. Five volts and five amperes describe different things. Attach the quantity and its unit to the measured number."],
+		"alternating current":["On a current-versus-time graph, follow the trace from above zero to below zero. The sign tells which direction current is flowing relative to the reference. It does not tell the heating effect of an entire cycle."],
+		"rms meaning":["Consider a current that is plus three amps for half a cycle and minus three amps for the other half. Each squared value is nine. Their mean is nine, and the square root is three amps RMS. The signed average is zero, but the heating is not."],
+		"electrical node":["Imagine the same ideal connecting wire drawn as a straight line and then as a bent line. Both drawings connect the same points, so all those points still belong to one node."],
+		"series path":["Pick a point between two components in an unbranched path. There is no junction where charge could split or take a different route, so the current through both components is the same."],
+		"parallel endpoints":["Trace both ends of each branch, not their positions on the page. Two branches that end at the same pair of nodes have the same voltage across them; sharing only one node does not establish parallel connection."],
+		"voltage measurement":["Picture the meter as comparing two electrical locations. Connect one probe to each of the two nodes. Its high input resistance helps keep this comparison from changing the circuit."],
+		"current measurement":["Follow the branch from source to load. Break that path and place the current meter in the gap, so the branch current passes through the meter. Its low resistance keeps the added voltage drop small."],
+		"resolution":["Compare a display that changes by tenths with one that changes by hundredths. The second can distinguish a smaller increment, but finer increments alone do not prove a more accurate measurement."]
+	}
+	var candidates: Array=alternatives.get(title,[]).duplicate()
+	var bridge:=_worked_bridge(title).strip_edges()
+	if not bridge.is_empty():candidates.append(bridge)
+	var id:=str(fact.get("id",""))
+	for related: Dictionary in stage.get("trusted_facts",[]):
+		if id in related.get("requires",[]) and established.has(str(related.id)) and related.get("kind","") in ["example","application","misconception"]:
+			candidates.append(str(related.get("text","")).strip_edges())
+	for candidate in candidates:
+		var words:=str(candidate).strip_edges()
+		if words.length()<20 or words.to_lower()==str(fact.get("text","")).strip_edges().to_lower():continue
+		var repeated: bool=plan.get("minisegments",[]).any(func(item):return words.to_lower() in str(item.get("narration","")).to_lower() or words.to_lower() in str(item.get("delivered_dialogue","")).to_lower())
+		if not repeated:return words
+	return ""
+
 static func insert_clarification(state: Dictionary,stage: Dictionary,concepts: Array,reason: String) -> bool:
 	var plan:=current(state,stage)
 	if plan.is_empty() or plan.revisions.size()>=MAX_REVISIONS:return false
@@ -760,13 +797,16 @@ static func insert_clarification(state: Dictionary,stage: Dictionary,concepts: A
 	if cursor<plan.minisegments.size() and plan.minisegments[cursor].status in ["executing","interrupted"]:
 		for id in plan.minisegments[cursor].completion_requirements:established[str(id)]=true
 	var selected: Array=[];var material: Array[String]=[]
+	var review_fact: Dictionary={}
 	for fact: Dictionary in stage.get("trusted_facts",[]):
 		var id:=str(fact.id)
 		# A question about a later concept may be answered in conversation, but
 		# must not move its curriculum receipt ahead of its planned foundations.
 		if id in concepts and established.has(id) and fact.get("requires",[]).all(func(dependency):return established.has(str(dependency))) and int(counts.get(id,0))<MAX_CLARIFICATIONS:
-			selected.append(id);material.append(str(fact.text))
-			if selected.size()==3:break
+			var alternative:=_clarification_alternative(fact,stage,established,plan)
+			if alternative.is_empty():continue
+			selected.append(id);material.append(alternative);review_fact=fact
+			break
 	var requests: Array=plan.get_or_add("adaptation_requests",[])
 	requests.append({"at_ms":Time.get_ticks_msec(),"requested_concepts":concepts.duplicate(),"revisited_concepts":selected.duplicate(),"reason":reason.left(240)})
 	if requests.size()>24:requests.pop_front()
@@ -776,8 +816,19 @@ static func insert_clarification(state: Dictionary,stage: Dictionary,concepts: A
 	var insertion:=cursor+1 if cursor<plan.minisegments.size() and plan.minisegments[cursor].status in ["executing","interrupted"] else cursor
 	var revision:=int(plan.revision)+1
 	var low_effort:=float(plan.get("teacher",{}).get("traits",{}).get("teaching_effort",.5))<.35
-	var entry:={"id":"clarification-%d"%revision,"method":"consult_notes" if low_effort else "detailed_explanation","executor":"explain","purpose":"Clarify the requested concept using its verified explanation.","concept_ids":selected,"depends_on":[plan.minisegments[insertion-1].id] if insertion>0 else [],"narration":"\n".join(material),"completion_requirements":selected.duplicate(),"status":"planned","inserted":true,"reason":reason.left(240)}
-	entry.prepared_slide=Slide.build(stage,entry)
+	var entry:={"id":"clarification-%d"%revision,"method":"consult_notes" if low_effort else "detailed_explanation","executor":"explain","purpose":"Clarify the requested concept with a distinct grounded illustration.","concept_ids":selected,"depends_on":[plan.minisegments[insertion-1].id] if insertion>0 else [],"narration":"\n".join(material),"completion_requirements":[],"status":"planned","inserted":true,"reason":reason.left(240)}
+	var elements: Array=[{"id":"explanation","kind":"text","text":entry.narration}]
+	var diagram:=_diagram_for(review_fact)
+	if not diagram.is_empty():
+		var command: Dictionary={"symbol":diagram} if diagram in ["resistor","capacitor","inductor"] else {"lesson_diagram":"charge_flow" if diagram=="conductor" else "ac_current" if diagram=="ac_wave" else diagram}
+		elements.push_front({"id":"illustration","kind":"diagram","command":command})
+	var spec:={"title":"Another way: "+str(review_fact.get("title","Key idea")),"layout":"auto","elements":elements}
+	var prepared:=Slide.repair(spec,int(stage.get("index",0)))
+	if not prepared.get("ok",false) or not prepared.get("elements",[]).any(func(block):return block.id=="explanation"):
+		prepared=Slide.compile({"title":"Another way","layout":"stacked","elements":[elements.back()]},int(stage.get("index",0)))
+	if not prepared.get("ok",false):return false
+	prepared.origin="trusted_clarification"
+	entry.slide=spec;entry.prepared_slide=prepared
 	plan.minisegments.insert(insertion,entry)
 	plan.revisions.append({"revision":revision,"at_ms":Time.get_ticks_msec(),"reason":reason.left(240),"inserted_id":entry.id,"after_cursor":cursor,"preserved_completed_ids":plan.minisegments.slice(0,cursor).map(func(item):return item.id)})
 	plan.revision=revision;plan.completed=false

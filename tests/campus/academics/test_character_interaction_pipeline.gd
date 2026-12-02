@@ -20,6 +20,7 @@ class FixtureClient extends Node:
 	var interpreted_contexts: Array[Dictionary]=[]
 	var invalid_semantics:=false
 	var raw_reply_override: String=""
+	var raw_replies: Array[String]=[]
 	var generation_count:=0
 	var moderation_count:=0
 	var after_interpret: Callable
@@ -39,6 +40,7 @@ class FixtureClient extends Node:
 		generation_count+=1
 		if after_interpret.is_valid():after_interpret.call()
 		if invalid_semantics:return {"ok":true,"text":"{\"speech\":\"unfinished"}
+		if not raw_replies.is_empty():return {"ok":true,"text":raw_replies.pop_front()}
 		if not raw_reply_override.is_empty():return {"ok":true,"text":raw_reply_override}
 		var reply: Dictionary=reply_objects.pop_front() if not reply_objects.is_empty() else {"speech":replies.pop_front() if not replies.is_empty() else "Make an argument, then. I can wait.","biography":null}
 		reply.interpretation=interpretation.duplicate(true)
@@ -100,6 +102,11 @@ func _run() -> void:
 	check(invalid_result.source=="technical_unavailable" and invalid_result.line.is_empty() and client.generation_count==count_before+1,"Truncated JSON cannot be spoken as a completed response or cause paid regeneration")
 	check(invalid_result.fallback_reason=="invalid_dialogue_format","Malformed response format remains diagnosable")
 	client.invalid_semantics=false
+	client.raw_replies.assign(["{}",JSON.stringify({"speech":"Try thinking about the same idea from a different angle."})])
+	count_before=client.generation_count
+	var recovered_turn:=await pipeline.prepare(client,person,"recovery-student",activity,"Could you explain that again?")
+	var recovered_result:=await pipeline.generate(client,recovered_turn)
+	check(recovered_result.source=="ai" and recovered_result.line=="Try thinking about the same idea from a different angle." and client.generation_count==count_before+2,"One complete invalid envelope can recover without duplicating delivered speech")
 	# Plain text is a valid provider response. Interpretation is optional
 	# metadata, not a reason to reject or regenerate usable spoken words.
 	client.raw_reply_override="Not my problem."

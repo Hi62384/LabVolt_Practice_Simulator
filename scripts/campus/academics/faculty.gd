@@ -1448,8 +1448,10 @@ func _sync_board_interruptions() -> void:
   if state.is_empty() and game.school.phase=="lesson" and str(game.school.activity.get("room",{}).get("id",""))==room:
    state=game.school.activity
   if state.is_empty() or (not state.has("lecture_board_note") and not state.has("lecture_presentation_slide")):continue
-  if LessonBoardState.set_pause(state,"question",lesson_question_active(room),Time.get_unix_time_from_system()):
-   _debug_event(room,"board_interruption",{"paused":lesson_question_active(room),"remaining":LessonBoardState.remaining(state.get("lecture_board_note",{}),Time.get_unix_time_from_system())})
+  var question_active:=lesson_question_active(room)
+  if question_active and state.has("lecture_slide_inspection"):state.lecture_slide_inspection.sample_ms=Time.get_ticks_msec()
+  if LessonBoardState.set_pause(state,"question",question_active,Time.get_unix_time_from_system()):
+   _debug_event(room,"board_interruption",{"paused":question_active,"remaining":LessonBoardState.remaining(state.get("lecture_board_note",{}),Time.get_unix_time_from_system())})
    _publish_lecture_display(room,state)
 
 @rpc("authority","call_remote","reliable")
@@ -2052,6 +2054,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   var slide: Dictionary=action.prepared_slide.duplicate(true) if automatic else LessonBoardState.slide_for(board,presentation_action)
   if automatic:
    slide.id="%s:%d:%d:%s"%[class_id,int(board.get("index",0)),int(action.get("plan_instance",0)),str(action.get("minisegment_id",""))]
+   state.erase("visual_replaces_slide_id")
    slide.highlight_id=preload("res://scripts/campus/academics/educational_slide.gd").focus_for(slide,0)
    slide.erase("accepted")
    slide.duration=0.;slide.finish_at=Time.get_unix_time_from_system()
@@ -2084,12 +2087,22 @@ func _advance_automatic_slide(room: String,activity: Dictionary,state: Dictionar
   state.erase("lecture_slide_inspection")
   _release_lesson_wait(room,state,key,true)
   return
- if slide.get("hidden",false) and not lesson_question_active(room):
-  slide.hidden=false
-  _publish_lecture_display(room,state)
+ if not lesson_question_active(room) and Visuals.restore_educational_slide(state):_publish_lecture_display(room,state)
  var surface: Node=_lecture_stroke_board(room)
- var visible: bool=is_instance_valid(surface) and (not bool(surface.get("active")) or (surface.has_method("automatic_slide_ready") and bool(surface.automatic_slide_ready(str(slide.id)))))
- var status:=LectureRuntime.advance_slide_inspection(inspection,Time.get_ticks_msec(),visible,get_tree().paused or game.lecture_classes.lecture_paused(room) or lesson_question_active(room))
+ # Match the room renderer's local-viewer predicate. An inactive board is
+ # legitimate for a host outside the classroom, not for a seated local viewer.
+ var local_viewer: bool=game.front.in_game and game.campus.registry.room_contains(room,game.player.global_position)
+ var visible: bool=is_instance_valid(surface) and (not local_viewer or (bool(surface.get("active")) and surface.has_method("automatic_slide_ready") and bool(surface.automatic_slide_ready(str(slide.id)))))
+ var now_ms:=Time.get_ticks_msec()
+ var paused: bool=get_tree().paused or game.lecture_classes.lecture_paused(room) or lesson_question_active(room)
+ # Credit inspection only after a readiness observation; the first render
+ # may occur one frame after publishing the authoritative slide snapshot.
+ if not visible or paused:inspection.erase("visible_observed")
+ elif not inspection.get("visible_observed",false):
+  inspection.visible_observed=true
+  inspection.sample_ms=now_ms
+  _debug_event(room,"slide_visible",{"slide_id":slide.id,"local_viewer":local_viewer,"elapsed_ms":now_ms-int(inspection.started_ms)})
+ var status:=LectureRuntime.advance_slide_inspection(inspection,now_ms,visible,paused)
  if status=="waiting":return
  state.erase("lecture_slide_inspection")
  if status=="unavailable":
@@ -2873,7 +2886,7 @@ func _lesson_feedback(peer: int,room: String,signal_name: String,expected_teache
  var teacher:=str(activity.get("teacher",""))
  var question_serial:=int(state.get("lecture_action_serial",0))
  var valid:=func():return str(game.school.identities.get(peer,""))==token and _ai_activity(room).get("id","")==class_id and _ai_activity(room).get("teacher","")==teacher and _ai_activity(room).get("phase","")=="lesson" and (not dynamic or int(state.get("lecture_action_serial",0))==question_serial)
- var result:=await generate_character_exchange(Characters.teacher(teacher),token,activity,"I'm still confused by that step." if signal_name=="clarify" else "I'm ready for the next step.",{"teaching_step":board,"executed_action":{"action":"lesson_feedback","signal":signal_name,"received":true},"intention":"Acknowledge this verified feedback in your own voice. The lesson progression remains host controlled.","_valid":valid})
+ var result:=await generate_character_exchange(Characters.teacher(teacher),token,activity,"I'm still confused by that step." if signal_name=="clarify" else "I'm ready for the next step.",{"teaching_step":board,"executed_action":{"action":"lesson_feedback","signal":signal_name,"received":true},"intention":"Acknowledge this verified feedback in your own voice. If clarification is requested, address the actual confusing idea with a concise different explanation or ask which part is unclear. Do not repeat the preceding narration or restart the lecture. The lesson progression remains host controlled.","_valid":valid})
  if result.is_empty() or result.get("cancelled",false) or not bool(valid.call()):return
  response=str(result.line)
  if peer==multiplayer.get_unique_id():_dialogue_reply(room,teacher,response)
@@ -4691,6 +4704,12 @@ func _record_speech_lifecycle(channel: String,serial: int,stage: String,details:
  var class_id:=str(item.class_id)
  if not class_id.is_empty():ClassDebugLog.record(class_id,"utterance_"+stage,event)
  if class_id.is_empty() or int(item.get("priority",0))!=2:_record_campus_conversation("utterance_"+stage,event)
+ if stage=="resumed" and channel==str(item.room):
+  var resumed_lesson:=_lecture_host_state(str(item.room))
+  var resumed_delivery: Dictionary=resumed_lesson.get("lecture_delivery_pending",{})
+  if int(resumed_delivery.get("serial",-1))==serial and resumed_delivery.get("action",{}).get("automatic_slide",false) and Visuals.restore_educational_slide(resumed_lesson):
+   _publish_lecture_display(str(item.room),resumed_lesson)
+   _debug_event(str(item.room),"slide_restored",{"serial":serial,"slide_id":resumed_lesson.get("lecture_presentation_slide",{}).get("id","")})
  if stage=="part_started":
   var lesson:=_lecture_host_state(str(item.room))
   var delivery: Dictionary=lesson.get("lecture_delivery_pending",{})
@@ -5305,12 +5324,6 @@ func resume_voice_target(target: Dictionary,peer: int=0,context: Dictionary={}) 
 
 func resume_voice_channel(channel: String,room: String) -> void:
  if channel==room and (_lecture_recording_pending(room) or _hand_hold_active(room)):return
- if multiplayer.is_server() and channel==room and is_instance_valid(speech_player) and speech_player.has_suspended(channel):
-  var lesson:=_lecture_host_state(room)
-  var slide: Dictionary=lesson.get("lecture_presentation_slide",{})
-  if slide.get("automatic",false) and slide.get("hidden",false):
-   slide.hidden=false
-   _publish_lecture_display(room,lesson)
  if is_instance_valid(speech_player):speech_player.resume_suspended(channel)
  if multiplayer.is_server() and game.session.online:
   for peer in _voice_recipients(room):_voice_pause.rpc_id(peer,channel,false)

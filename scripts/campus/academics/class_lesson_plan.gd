@@ -235,8 +235,8 @@ static func current_stage(activity: Dictionary, presentation: Dictionary) -> Dic
 	if not note.is_empty():board["board_note"]=note
 	var slide: Dictionary=activity.get("lecture_focus_slide",{})
 	if int(slide.get("segment",-1))==int(board.get("index",0)):board["focus_slide"]=slide.text
-	var presentation_slide: Dictionary=activity.get("lecture_presentation_slide",{})
-	if int(presentation_slide.get("segment",-1))==int(board.get("index",0)):board["presentation_slide"]=presentation_slide.duplicate(true)
+	var presentation_slide:=BoardState.visible_slide(activity,int(board.get("index",0)))
+	if not presentation_slide.is_empty():board["presentation_slide"]=presentation_slide
 	if int(activity.get("lecture_answer_until",0))>0:board["awaiting_answer"]=true
 	var pending: Dictionary=activity.get("lecture_delivery_pending",{})
 	if int(pending.get("segment",-1))==int(board.get("index",0)):

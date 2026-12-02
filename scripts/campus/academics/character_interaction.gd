@@ -187,12 +187,26 @@ func prepare(client: Node, person: Dictionary, identity: String, activity: Dicti
 	prepared.turn = turn
 	return _complete_preparation(prepared,online)
 
-## Retry only an explicit transient rejection or a response with no usable
-## dialogue. Never retry a valid reply, a deliberate silence, or a stale turn.
+## Recover one explicit transient rejection or complete unusable envelope.
+## An incomplete streamed JSON reply may already have incurred generation
+## costs. Do not automatically regenerate it, or replay a valid closed speech
+## field recovered by the existing decoder.
 static func _retry_classroom_reply(response: Dictionary,draft: Dictionary) -> bool:
 	if response.get("cancelled",false) or response.get("canceled",false):return false
+	if str(response.get("code",""))=="output_token_limit" or not str(response.get("partial_text","")).is_empty():return false
 	if response.get("ok",false):
-		return draft.is_empty() or (str(draft.get("speech","")).strip_edges().is_empty() and str(draft.get("behavior",{}).get("mode","")) not in ["silence","disengage","permanent_silence"])
+		if not draft.is_empty():
+			return str(draft.get("speech","")).strip_edges().is_empty() and not draft.get("silence",false) and str(draft.get("behavior",{}).get("mode","")) not in ["silence","disengage","permanent_silence"]
+		var raw:=str(response.get("text","")).strip_edges()
+		if raw.is_empty():return true
+		if raw.begins_with("```"):
+			if not raw.ends_with("```") or not raw.contains("\n"):return false
+			raw=raw.substr(raw.find("\n")+1).trim_suffix("```").strip_edges()
+		var parser:=JSON.new()
+		# Complete but semantically invalid envelopes may be repaired once;
+		# truncated syntax is not a terminal, empty reply.
+		return parser.parse(raw)==OK
+	if not str(response.get("text","")).strip_edges().is_empty():return false
 	return int(response.get("status",0)) in [429,503] or str(response.get("code","")) in ["429","503","rate_limit_exceeded","queue_full","service_unavailable","invalid_dialogue_format","invalid_json"]
 
 func _complete_preparation(prepared: Dictionary,online: bool) -> Dictionary:
