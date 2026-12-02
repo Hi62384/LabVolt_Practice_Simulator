@@ -163,6 +163,7 @@ static func validate(response: String,stage: Dictionary,state: Dictionary={},max
 	var methods:=available_methods(stage)
 	var quizzes:=int(state.get("lecture_classroom_quizzes",0))
 	var preview: Dictionary=state.get("lecture_board_note",{}).duplicate(true)
+	var prior_ids: Array=BoardState.settled_objects(preview).map(func(old):return str(old.id))
 	var region: Rect2=stage.get("planning_board_region",BoardLayout.CANVAS)
 	for index in entries.size():
 		var entry: Variant=entries[index]
@@ -201,7 +202,7 @@ static func validate(response: String,stage: Dictionary,state: Dictionary={},max
 						visual.command=relocated
 						entry.layout_repaired=true
 				if next_preview.is_empty() and review_required:
-					var recovered:=_recover_board_space(preview,visual.command,entries,index,stage,id,region)
+					var recovered:=_recover_board_space(preview,visual.command,entries,index,stage,id,region,prior_ids)
 					if not recovered.is_empty():
 						next_preview=recovered.note
 						visual.command=recovered.command
@@ -270,7 +271,7 @@ static func validate(response: String,stage: Dictionary,state: Dictionary={},max
 ## Conservative geometry recovery. Only retire earlier standalone ink that
 ## no remaining command references. Malformed geometry still fails normal
 ## compilation; required factual and prerequisite validation is unchanged.
-static func _recover_board_space(preview: Dictionary,command: Dictionary,entries: Array,index: int,stage: Dictionary,id: String,region: Rect2) -> Dictionary:
+static func _recover_board_space(preview: Dictionary,command: Dictionary,entries: Array,index: int,stage: Dictionary,id: String,region: Rect2,prior_ids: Array) -> Dictionary:
 	if command.get("op","")!="draw" or command.has("retire_ids") or not str(command.get("group","")).is_empty() or command.get("shape","")=="connect":return {}
 	var protected: Dictionary={}
 	for later in entries.slice(index+1):
@@ -291,7 +292,7 @@ static func _recover_board_space(preview: Dictionary,command: Dictionary,entries
 	objects.sort_custom(func(a: Dictionary,b: Dictionary):return int(a.get("creation_order",0))<int(b.get("creation_order",0)))
 	for old: Dictionary in objects:
 		var old_id:=str(old.id)
-		if protected.has(old_id) or old.get("persistent",false) or not str(old.get("group","")).is_empty():continue
+		if old_id in prior_ids or protected.has(old_id) or old.get("persistent",false) or not str(old.get("group","")).is_empty():continue
 		if not region.encloses(BoardLayout.ink_bounds(old.get("paths",[]),old.position,0.)):continue
 		retired.append(old_id)
 		relocated.retire_ids=retired.duplicate()

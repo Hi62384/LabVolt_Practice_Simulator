@@ -1628,10 +1628,10 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
      reason=str(result.get("error",reason))
     break
    LectureRuntime.metric(state,"segment_plan_requests")
-   _debug_event(room,"segment_plan_request",{"request_id":request_key,"segment_id":board.get("id",""),"attempt":attempt+1,"input_chars":prepared.chars,"removed_categories":prepared.removed_categories})
+   _debug_event(room,"segment_plan_request",{"segment":int(request.segment),"request_id":request_key,"segment_id":board.get("id",""),"attempt":attempt+1,"input_chars":prepared.chars,"removed_categories":prepared.removed_categories})
    var response: Dictionary=await client.respond_lecture_content(prepared.text,45.,10000,"segment_plan",guard)
    if not guard.call():break
-   _debug_event(room,"segment_plan_response",{"request_id":request_key,"provider_request_id":response.get("request_id",""),"attempt":attempt+1,"accepted_by_transport":response.get("ok",false),"error":response.get("error",""),"error_code":response.get("code",""),"request_chars":response.get("request_chars",0),"request_budget_chars":response.get("request_budget_chars",0),"timing":response.get("timing",{})})
+   _debug_event(room,"segment_plan_response",{"segment":int(request.segment),"request_id":request_key,"provider_request_id":response.get("request_id",""),"attempt":attempt+1,"accepted_by_transport":response.get("ok",false),"error":response.get("error",""),"error_code":response.get("code",""),"request_chars":response.get("request_chars",0),"request_budget_chars":response.get("request_budget_chars",0),"timing":response.get("timing",{})})
    if not response.get("ok",false):
     reason=str(response.get("error","Provider unavailable"))
     if response.get("code","") in ["response_size","response_text_size","output_token_limit"] or int(response.get("request_chars",0))>int(response.get("request_budget_chars",0)):
@@ -1642,7 +1642,7 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
    if result.get("ok",false):
     result=await SegmentPlan.review(client,board,result.plan,guard)
    if not guard.call():break
-   _debug_event(room,"segment_plan_validation",{"request_id":request_key,"attempt":attempt+1,"accepted":result.get("ok",false),"errors":result.get("errors",[]),"response_chars":str(response.get("text","")).length()})
+   _debug_event(room,"segment_plan_validation",{"segment":int(request.segment),"request_id":request_key,"attempt":attempt+1,"accepted":result.get("ok",false),"errors":result.get("errors",[]),"response_chars":str(response.get("text","")).length()})
    if result.get("ok",false):
     result.plan.origin="ai";result.plan.teacher=SegmentPlan.teacher_context(person,mood)
     break
@@ -1674,7 +1674,7 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
   state.lecture_plan_status="invalid_local_material"
   state.preparation_failed=true
   state.ai_status="The segment's course material needs correction: "+str(result.get("error","Invalid prerequisites."))
-  _debug_event(room,"segment_plan_failed",{"request_id":request_key,"errors":result.get("errors",[])})
+  _debug_event(room,"segment_plan_failed",{"segment":int(request.segment),"request_id":request_key,"errors":result.get("errors",[])})
  segment_plan_requests.erase(request_key)
  _publish_lecture_display(room,state)
 

@@ -150,7 +150,7 @@ func test_invalid_plans(stage: Dictionary,plan: Dictionary) -> void:
 func test_automatic_teaching_diagrams() -> void:
 	var commands=preload("res://scripts/campus/academics/board_commands.gd")
 	var area:=Rect2(40,200,1500,180)
-	for kind in ["charge_flow","ac_current","ac_voltage","series","parallel","ammeter","voltmeter","meter_resolution","ohmic_graph"]:
+	for kind in ["charge_flow","ac_current","ac_voltage","series","parallel","ammeter","voltmeter","meter_resolution","ohmic_graph","voltage_reference","quantity_units","rms_heating"]:
 		var built: Dictionary=commands.compile([],{"op":"draw","id":"diagram","lesson_diagram":kind},0,area)
 		check(not built.is_empty(),"Reachable semantic diagram failed: "+kind)
 		if built.is_empty():continue
