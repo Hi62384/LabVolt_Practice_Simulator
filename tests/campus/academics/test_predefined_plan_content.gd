@@ -19,6 +19,7 @@ func check(value: bool, message: String) -> void:
 func run() -> void:
 	var provider := Provider.new()
 	var total := 0
+	var slides_compiled := 0
 	var prompt_max := 0
 	var mini_min := 10000
 	var mini_max := 0
@@ -50,6 +51,16 @@ func run() -> void:
 						continue
 					total += 1
 					var entries: Array = fallback.plan.minisegments
+					# Exercise installed visual material across electrical and mathematics curricula,
+					# separately from structural validation of all 378 plans.
+					if number == 1 and code in ["ELM253", "ETY155", "MTH147"]:
+						var slide_preview := {"lecture_segment": int(stage.get("index", 0)), "lecture_taught_facts": state.lecture_taught_facts.duplicate(true)}
+						Segments.install(slide_preview, stage, fallback.plan)
+						for entry: Dictionary in entries:
+							if entry.get("completion_requirements", []).is_empty() and entry.get("method", "") not in ["independent_reading", "independent_example"]:continue
+							var slide: Dictionary = entry.get("prepared_slide", {})
+							check(slide.get("ok", false) and not slide.get("elements", []).is_empty(), "Prepared slide invalid: " + label + ":" + str(entry.id) + " " + str(slide.get("errors", [])))
+							slides_compiled += 1
 					mini_min = mini(mini_min, entries.size())
 					mini_max = maxi(mini_max, entries.size())
 					methods[teacher] = entries.map(func(item): return item.method)
@@ -59,7 +70,8 @@ func run() -> void:
 				for id in stage.required_fact_ids:
 					state.lecture_taught_facts[id] = {"delivered": true}
 	check(total == 378, "Not every segment/teacher fallback passed")
-	print("PREDEFINED_PLAN_CONTENT_METRICS ", JSON.stringify({"plans": total, "maximum_prompt_chars": prompt_max, "minisegment_range": [mini_min, mini_max], "caller_ms": float(Time.get_ticks_usec() - start) / 1000.0, "live_ai": false}))
+	check(slides_compiled > 0, "No representative slides were prepared")
+	print("PREDEFINED_PLAN_CONTENT_METRICS ", JSON.stringify({"plans": total, "representative_slides": slides_compiled, "maximum_prompt_chars": prompt_max, "minisegment_range": [mini_min, mini_max], "caller_ms": float(Time.get_ticks_usec() - start) / 1000.0, "live_ai": false}))
 	if failures.is_empty():
 		print("PREDEFINED_PLAN_CONTENT PASS")
 		quit(0)

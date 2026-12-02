@@ -73,6 +73,20 @@ func _run() -> void:
 		physical.show_presentation_slide({})
 		check(not physical.automatic_slide_ready("test-slide"),"Removed slide remained visible")
 		physical.queue_free()
+	# The same standalone renderer must support real circuit topology,
+	# numerical plots, and labeled comparison tables, not only canned sketches.
+	var visual_cases: Array=[
+		{"id":"network","kind":"diagram","command":{"circuit":{"terminals":["A","B"],"branches":[{"parts":[{"kind":"battery","label":"12 V"},{"kind":"resistor","label":"R1"}],"nodes":["C"],"current":"I1","reverse":false}]}}},
+		{"id":"plot","kind":"diagram","command":{"graph":{"x_range":[0,2],"y_range":[-2,2],"x_label":"t (s)","y_label":"I (A)","series":[{"label":"I","points":[[0,0],[0.5,2],[1,0],[1.5,-2],[2,0]]}]}}},
+		{"id":"table","kind":"diagram","command":{"comparison":[["Quantity","Unit"],["Voltage","V"],["Current","A"]]}},
+		{"id":"math","kind":"equation","text":"f(x) = 2x² + 3x − 1"}
+	]
+	for element: Dictionary in visual_cases:
+		var compiled:=Slides.compile({"title":"Teaching example","layout":"stacked","elements":[element]},0)
+		check(compiled.get("ok",false),"Standalone visual rejected: "+str(element.id)+" "+str(compiled.get("errors",[])))
+		if compiled.get("ok",false) and element.kind=="diagram":
+			check(not compiled.elements[0].get("semantic_spec",{}).is_empty(),"Semantic source lost in standalone diagram")
+			check(not compiled.elements[0].get("paths",[]).is_empty(),"Diagram contains no visible geometry")
 	var damaged:=spec.duplicate(true)
 	damaged.elements[0].command={"lesson_diagram":"not-a-real-diagram"}
 	var repaired:=Slides.repair(damaged,0)

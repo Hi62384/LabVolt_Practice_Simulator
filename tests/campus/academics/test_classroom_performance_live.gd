@@ -34,7 +34,19 @@ func run() -> void:
 	state.phase="lesson";state.ai_teaching=false;state.deadline=classes._now()+600.;state.lecture_segment=0
 	assert(game.faculty._curriculum_ready(ROOM,state,state.teaching,false))
 	classes._publish();classes._update_views();game.faculty._sync_lectures()
-	await create_timer(3.0).timeout
+	# Wait for an actual slide to be published, without injecting coverage or
+	# manipulating the lecture director. Pause during inspection, not after it.
+	var slide_deadline:=Time.get_ticks_msec()+12000
+	while state.get("lecture_slide_inspection",{}).is_empty() and Time.get_ticks_msec()<slide_deadline:
+		await process_frame
+	var inspection: Dictionary=state.get("lecture_slide_inspection",{})
+	assert(not inspection.is_empty(),"Production lecture never began automatic slide inspection.")
+	var slide: Dictionary=state.get("lecture_presentation_slide",{})
+	assert(slide.get("automatic",false) and slide.get("id","")==inspection.get("slide_id",""),"Inspection is not tied to the published slide.")
+	var physical: Node=game.faculty._lecture_stroke_board(ROOM)
+	assert(is_instance_valid(physical) and physical.automatic_slide_ready(str(slide.id)),"Published slide did not reach the actual classroom board.")
+	assert(state.get("lecture_delivery_pending",{}).is_empty(),"Instructional narration was queued before slide inspection.")
+	var remaining_before:=int(inspection.remaining_ms)
 	var id:=str(state.id)
 	assert(perf.frames("active_lecture").size()>0,"Actual lecture did not collect active frame intervals.")
 	assert(Log.sessions.has(id) and Log.sessions[id].active)
@@ -44,7 +56,12 @@ func run() -> void:
 	assert(perf.frames("tree_paused").size()>0,"Paused game stopped the performance collector.")
 	assert(int(state.get("lecture_action_serial",0))==pending_before,"Paused simulation incorrectly advanced the lesson.")
 	assert(Log.sessions[id].snapshot.Overview.paused,"Paused game stopped diagnostic snapshots.")
+	assert(int(state.get("lecture_slide_inspection",{}).get("remaining_ms",-1))==remaining_before,"Paused simulation consumed slide inspection time.")
 	paused=false
+	var narration_deadline:=Time.get_ticks_msec()+10000
+	while float(state.get("lecture_metrics",{}).get("slide_inspection_ms",0.))<2500. and Time.get_ticks_msec()<narration_deadline:
+		await process_frame
+	assert(float(state.get("lecture_metrics",{}).get("slide_inspection_ms",0.))>=2500.,"Inspection failed to resume and finish after unpausing.")
 	classes._capture_classroom_debug()
 	var report: Dictionary=perf.snapshot(id)
 	assert(report.comparison.has("no_active_lecture") and report.comparison.has("active_lecture") and report.comparison.has("tree_paused"))
