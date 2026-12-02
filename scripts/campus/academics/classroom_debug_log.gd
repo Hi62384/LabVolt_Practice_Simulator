@@ -227,6 +227,23 @@ static func timeline_page(session: Dictionary,page: int,page_size: int,matcher: 
 	file.close()
 	return {"events":events,"matching_events":count,"page":page+1,"timeline_lost":session.get("timeline_lost",0)}
 
+## Prefer the player's current live class, then another live class; a
+## campus conversation archive must never silently replace a classroom report.
+static func preferred_session(room: String="") -> String:
+	var recent_class:=""
+	var active_class:=""
+	for index in range(order.size()-1,-1,-1):
+		var id: String=order[index]
+		var session: Dictionary=sessions.get(id,{})
+		if session.is_empty() or session.get("conversation_session",false):continue
+		if recent_class.is_empty():recent_class=id
+		if not session.get("active",false):continue
+		if not room.is_empty() and session.get("snapshot",{}).get("Overview",{}).get("room","")==room:return id
+		if active_class.is_empty():active_class=id
+	if not active_class.is_empty():return active_class
+	if not recent_class.is_empty():return recent_class
+	return order.back() if not order.is_empty() else ""
+
 static func conversation_session(id: String) -> void:
 	var session:=ensure(id)
 	session.conversation_session=true
@@ -326,7 +343,8 @@ static func prepare_export(id: String,scope: String="full") -> Dictionary:
 	session.erase("event_sizes")
 	session.erase("timeline_path");session.erase("timeline_offsets")
 	session.export_scope=scope
-	if scope in ["full","replay","curriculum","conversation"]:
+	session.session_kind="campus_conversations" if original.get("conversation_session",false) else "classroom"
+	if scope in ["full","replay","curriculum","conversation","whiteboard"]:
 		session.teaching_timeline=_read_timeline(original)
 		session.timeline_complete=int(original.get("timeline_lost",0))==0 and session.teaching_timeline.size()==int(original.get("timeline_count",-1))
 	var sections: Dictionary=original.snapshot
@@ -352,8 +370,8 @@ static func prepare_export(id: String,scope: String="full") -> Dictionary:
 			var kind:=str(e.get("type",""))
 			if scope=="performance":return "spike" in kind or "gesture" in kind or "transition" in kind or "sample" in kind
 			if scope=="stt":return "speech" in kind or "voice" in kind or "transcri" in kind or "microphone" in kind
-			if scope=="whiteboard":return "board" in kind or "gesture" in kind or "transition" in kind
-			return "curriculum" in kind or "lecture" in kind or "board" in kind or "segment" in kind or "transition" in kind or "speech_delivery" in kind or "speech_queued" in kind or "activity_selected" in kind or "replay_teaching" in kind or "student_dialogue" in kind)
+			if scope=="whiteboard":return "board" in kind or "slide" in kind or "gesture" in kind or "transition" in kind
+			return "curriculum" in kind or "lecture" in kind or "board" in kind or "slide" in kind or "segment" in kind or "transition" in kind or "speech_delivery" in kind or "speech_queued" in kind or "activity_selected" in kind or "replay_teaching" in kind or "student_dialogue" in kind)
 	session.snapshot=sections
 	session.events=events
 	# Detach the bounded, already sanitized document on the main thread. The

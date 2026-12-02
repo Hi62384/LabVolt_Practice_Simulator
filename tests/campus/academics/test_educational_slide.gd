@@ -3,6 +3,8 @@ const Slides=preload("res://scripts/campus/academics/educational_slide.gd")
 const Renderer=preload("res://scripts/campus/academics/educational_slide_renderer.gd")
 const Board=preload("res://scripts/campus/academics/teaching_board.gd")
 const State=preload("res://scripts/campus/academics/lesson_board_state.gd")
+const Runtime=preload("res://scripts/campus/academics/lecture_runtime.gd")
+const Log=preload("res://scripts/campus/academics/classroom_debug_log.gd")
 var errors: Array[String]=[]
 
 func check(condition: bool,message: String) -> void:
@@ -12,6 +14,18 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	var inspection:={"sample_ms":0,"remaining_ms":2500}
+	for index in range(1,11):check(Runtime.advance_slide_inspection(inspection,index*100,true,false)=="waiting","Slide advanced too early")
+	check(int(inspection.remaining_ms)==1500,"Inspection did not count elapsed visible time")
+	check(Runtime.advance_slide_inspection(inspection,1100,false,false)=="waiting" and int(inspection.remaining_ms)==1500,"Invisible slide counted as inspection")
+	check(Runtime.advance_slide_inspection(inspection,1200,true,true)=="waiting" and int(inspection.remaining_ms)==1500,"Paused slide advanced inspection")
+	for index in range(13,27):Runtime.advance_slide_inspection(inspection,index*100,true,false)
+	check(Runtime.advance_slide_inspection(inspection,2700,true,false)=="ready","Visible inspection did not complete")
+	Log.snapshot("slide-class",{"Overview":{"room":"fixture","course":"ELM253","phase":"lesson"}})
+	Log.conversation_session("slide-campus")
+	check(Log.preferred_session("fixture")=="slide-class","Campus archive replaced the active classroom")
+	var export:=Log.prepare_export("slide-class","whiteboard")
+	check(export.get("ok",false) and export.session.session_kind=="classroom","Classroom export mislabeled")
 	var spec:={"title":"Current through a conductor","layout":"diagram_focus","elements":[{"id":"flow","kind":"diagram","command":{"lesson_diagram":"charge_flow"}},{"id":"equation","kind":"equation","text":"I = ΔQ / Δt"},{"id":"meaning","kind":"text","text":"Current measures charge passing a point per second."}]}
 	var slide:=Slides.compile(spec,0)
 	check(slide.get("ok",false),"Valid slide was rejected")

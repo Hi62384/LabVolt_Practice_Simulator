@@ -310,7 +310,7 @@ func refresh(_all_tabs:=true) -> void:
 	if not is_node_ready() or not is_instance_valid(session_picker) or refreshing:return
 	refreshing=true
 	view_statistics.refreshes+=1
-	if selected_id.is_empty() or not Log.sessions.has(selected_id):selected_id=Log.order.back() if not Log.order.is_empty() else ""
+	if selected_id.is_empty() or not Log.sessions.has(selected_id):selected_id=Log.preferred_session()
 	var picker_signature:=str(Log.order)+":"+selected_id
 	for id in Log.order:picker_signature+=str(Log.sessions[id].active)
 	if picker_signature!=last_picker_signature:
@@ -319,7 +319,7 @@ func refresh(_all_tabs:=true) -> void:
 		for id in Log.order:
 			var session: Dictionary=Log.sessions[id]
 			var overview: Dictionary=session.snapshot.get("Overview",{})
-			session_picker.add_item("%s · %s · %s"%[overview.get("course","Class"),overview.get("room",""),"live" if session.active else "ended"])
+			session_picker.add_item("%s · %s · %s"%[overview.get("course","Class"),overview.get("room",""),"campus archive" if session.get("conversation_session",false) else "live" if session.active else "ended"])
 			session_picker.set_item_metadata(session_picker.item_count-1,id)
 			if id==selected_id:session_picker.select(session_picker.item_count-1)
 	var selected: Dictionary=Log.sessions.get(selected_id,{})
