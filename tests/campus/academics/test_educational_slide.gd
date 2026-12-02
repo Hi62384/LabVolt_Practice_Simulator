@@ -17,7 +17,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	check(Interaction._retry_classroom_reply({"ok":false,"code":"queue_full"},{}),"Transient request was not recoverable")
-	check(Interaction._retry_classroom_reply({"ok":true},{}),"Malformed reply was not recoverable")
+	check(Interaction._retry_classroom_reply({"ok":true,"text":"{}"},{}),"Complete malformed reply was not recoverable")
+	check(not Interaction._retry_classroom_reply({"ok":true,"text":"{\"speech\":\"unfinished"},{}),"Truncated reply would incur paid regeneration")
+	check(not Interaction._retry_classroom_reply({"ok":false,"code":"output_token_limit","partial_text":"{\"speech\":"},{}),"Incomplete token-limited reply would be regenerated")
 	check(not Interaction._retry_classroom_reply({"ok":true},{"speech":"A valid reply."}),"Valid reply would be duplicated")
 	check(not Interaction._retry_classroom_reply({"ok":true},{"speech":"","behavior":{"mode":"silence"}}),"Intentional silence would be retried")
 	check(not Interaction._retry_classroom_reply({"ok":false,"cancelled":true,"code":"queue_full"},{}),"Cancelled turn would be retried")

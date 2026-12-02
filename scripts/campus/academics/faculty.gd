@@ -2089,8 +2089,20 @@ func _advance_automatic_slide(room: String,activity: Dictionary,state: Dictionar
   return
  if not lesson_question_active(room) and Visuals.restore_educational_slide(state):_publish_lecture_display(room,state)
  var surface: Node=_lecture_stroke_board(room)
- var visible: bool=is_instance_valid(surface) and (not bool(surface.get("active")) or (surface.has_method("automatic_slide_ready") and bool(surface.automatic_slide_ready(str(slide.id)))))
- var status:=LectureRuntime.advance_slide_inspection(inspection,Time.get_ticks_msec(),visible,get_tree().paused or game.lecture_classes.lecture_paused(room) or lesson_question_active(room))
+ # Match the room renderer's local-viewer predicate. An inactive board is
+ # legitimate for a host outside the classroom, not for a seated local viewer.
+ var local_viewer: bool=game.front.in_game and game.campus.registry.room_contains(room,game.player.global_position)
+ var visible: bool=is_instance_valid(surface) and (not local_viewer or (bool(surface.get("active")) and surface.has_method("automatic_slide_ready") and bool(surface.automatic_slide_ready(str(slide.id)))))
+ var now_ms:=Time.get_ticks_msec()
+ var paused: bool=get_tree().paused or game.lecture_classes.lecture_paused(room) or lesson_question_active(room)
+ # Credit inspection only after a readiness observation; the first render
+ # may occur one frame after publishing the authoritative slide snapshot.
+ if not visible or paused:inspection.erase("visible_observed")
+ elif not inspection.get("visible_observed",false):
+  inspection.visible_observed=true
+  inspection.sample_ms=now_ms
+  _debug_event(room,"slide_visible",{"slide_id":slide.id,"local_viewer":local_viewer,"elapsed_ms":now_ms-int(inspection.started_ms)})
+ var status:=LectureRuntime.advance_slide_inspection(inspection,now_ms,visible,paused)
  if status=="waiting":return
  state.erase("lecture_slide_inspection")
  if status=="unavailable":

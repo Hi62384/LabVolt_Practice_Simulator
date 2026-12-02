@@ -43,13 +43,25 @@ func run() -> void:
 	assert(not inspection.is_empty(),"Production lecture never began automatic slide inspection.")
 	var slide: Dictionary=state.get("lecture_presentation_slide",{})
 	assert(slide.get("automatic",false) and slide.get("id","")==inspection.get("slide_id",""),"Inspection is not tied to the published slide.")
+	# The host publishes synchronously, but the real room renderer consumes
+	# the snapshot on its next process frame. Require that exact slide within
+	# a bounded interval and reject any early narration throughout the wait.
 	var physical: Node=game.faculty._lecture_stroke_board(ROOM)
+	var render_deadline:=Time.get_ticks_msec()+3000
+	while Time.get_ticks_msec()<render_deadline and (not is_instance_valid(physical) or not physical.automatic_slide_ready(str(slide.id))):
+		assert(state.get("lecture_delivery_pending",{}).is_empty(),"Instructional narration was queued before the board became visible.")
+		await process_frame
+		physical=game.faculty._lecture_stroke_board(ROOM)
 	assert(is_instance_valid(physical) and physical.automatic_slide_ready(str(slide.id)),"Published slide did not reach the actual classroom board.")
-	assert(state.get("lecture_delivery_pending",{}).is_empty(),"Instructional narration was queued before slide inspection.")
-	var remaining_before:=int(inspection.remaining_ms)
 	var id:=str(state.id)
+	var capture_deadline:=Time.get_ticks_msec()+1500
+	while Time.get_ticks_msec()<capture_deadline and (perf.frames("active_lecture").is_empty() or not Log.sessions.has(id) or not Log.sessions[id].active):
+		await process_frame
 	assert(perf.frames("active_lecture").size()>0,"Actual lecture did not collect active frame intervals.")
 	assert(Log.sessions.has(id) and Log.sessions[id].active)
+	assert(state.get("lecture_delivery_pending",{}).is_empty() and state.has("lecture_slide_inspection"),"Instructional narration advanced before the inspection could be paused.")
+	var remaining_before:=int(inspection.remaining_ms)
+	assert(remaining_before>0,"Inspection interval was already exhausted.")
 	var pending_before: int=int(state.get("lecture_action_serial",0))
 	paused=true
 	await create_timer(2.0,true).timeout
