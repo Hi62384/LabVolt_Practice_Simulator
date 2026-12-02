@@ -1095,7 +1095,7 @@ func _character_lecture_cue(activity: Dictionary,board: Dictionary,now: float,id
  return cue
 
 func lecture_segment_idle(room: String,state: Dictionary) -> bool:
- if simulation_paused_at_ms>=0 or get_tree().paused:return false
+ if simulation_paused_at_ms>=0 or (is_inside_tree() and get_tree().paused):return false
  if lesson_question_active(room):
   var answering:=int(state.get("lecture_answer_until",0))>0
   state.erase("lecture_answer_until")

@@ -79,6 +79,10 @@ func exercise(route: String,kind: String) -> bool:
 	var before_objects: Array=state.lecture_board_note.objects.duplicate(true)
 	var slide_id:=str(state.lecture_presentation_slide.id)
 	var before_coverage: Dictionary=state.lecture_taught_facts.duplicate(true)
+	paused=true
+	var stayed_paused:=not faculty.lecture_segment_idle(ROOM,state)
+	paused=false
+	if not check(stayed_paused and state.lecture_delivery_pending==before_action and state.lecture_taught_facts==before_coverage,"Scene pause advanced delivery: "+kind):return false
 	if not check(speech.accept(ROOM,"Teacher",serial,"First calculation step.",1,anchor,wav),"Initial speech rejected: "+kind):return false
 	if not check(speech.accept(ROOM,"Teacher",serial+1,"The final step checks amperes.",1,anchor,wav),"Pending speech rejected: "+kind):return false
 	var original: AudioStreamPlayer3D=speech.active[ROOM].player
