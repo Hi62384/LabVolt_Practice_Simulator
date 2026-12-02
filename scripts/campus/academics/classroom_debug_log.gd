@@ -136,7 +136,7 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 		bytes=JSON.stringify(event).length()
 	if _timeline_kind(kind):
 		var archive:=event.duplicate(false)
-		archive.data=safe(data,0,true)
+		if bool(session.get("detailed_recording",false)) or bool(event.data.get("truncated",false)):archive.data=safe(data,0,true)
 		_append_timeline(session,archive)
 	var sizes: Array=session.get_or_add("event_sizes",[])
 	if sizes.size()!=session.events.size():
@@ -153,10 +153,10 @@ static func record(id: String,kind: String,data: Dictionary) -> void:
 ## Keep instructional history separate from the small, frequently refreshed
 ## technical ring. Only already-sanitized records are written; no audio.
 static func _timeline_kind(kind: String) -> bool:
-	return kind.begins_with("utterance_") or kind in ["speech_queued","speech_delivery_result","student_dialogue","stt_transcription","stt_classmate_transcription","activity_selected","session_ended","predefined_curriculum_loaded"] or kind.begins_with("board_") or kind.begins_with("segment_plan_") or kind.begins_with("hand_invitation_")
+	return kind.begins_with("utterance_") or kind in ["speech_queued","speech_delivery_result","student_dialogue","stt_transcription","stt_classmate_transcription","activity_selected","session_ended","predefined_curriculum_loaded"] or kind.begins_with("board_") or kind.begins_with("segment_plan_") or kind.begins_with("hand_invitation_") or kind.begins_with("assessment_") or kind.begins_with("lecture_preparation") or kind.begins_with("canvas_reset")
 
 static func _append_timeline(session: Dictionary,event: Dictionary) -> void:
-	var line:=JSON.stringify(safe(event,0,true))+"\n"
+	var line:=JSON.stringify(event)+"\n"
 	var bytes:=line.to_utf8_buffer().size()
 	if int(session.timeline_count)>=MAX_TIMELINE_EVENTS or int(session.timeline_bytes)+bytes>MAX_TIMELINE_BYTES:
 		session.timeline_lost=int(session.timeline_lost)+1

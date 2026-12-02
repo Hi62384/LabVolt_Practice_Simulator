@@ -230,6 +230,21 @@ static func lesson_diagram_paths(kind: String) -> Array[PackedVector2Array]:
 			_label_paths(result,"0",Vector2(-194,11),.5)
 			_label_paths(result,"+",Vector2(-195,-30),.5)
 			_label_paths(result,"-",Vector2(-195,35),.5)
+		"meter_resolution":
+			result.append(_box(Vector2(-115,0),Vector2(176,58)))
+			result.append(_box(Vector2(115,0),Vector2(176,58)))
+			_label_paths(result,"2.1 V",Vector2(-115,0),.85)
+			_label_paths(result,"2.14 V",Vector2(115,0),.85)
+			_label_paths(result,"0.1 V step",Vector2(-115,50),.5)
+			_label_paths(result,"0.01 V step",Vector2(115,50),.5)
+		"ohmic_graph":
+			result.append(PackedVector2Array([Vector2(-140,65),Vector2(145,65),Vector2(133,60),Vector2(145,65),Vector2(133,70)]))
+			result.append(PackedVector2Array([Vector2(-140,65),Vector2(-140,-68),Vector2(-145,-56),Vector2(-140,-68),Vector2(-135,-56)]))
+			result.append(PackedVector2Array([Vector2(-140,65),Vector2(116,-50)]))
+			_label_paths(result,"V",Vector2(-157,-60),.65)
+			_label_paths(result,"I",Vector2(157,65),.65)
+			_label_paths(result,"0",Vector2(-153,77),.5)
+			_label_paths(result,"slope = R",Vector2(24,-20),.55)
 		"series","parallel","ammeter","voltmeter":
 			var upper:=-52.
 			var lower:=52.

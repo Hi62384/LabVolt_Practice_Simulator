@@ -173,7 +173,7 @@ static func validate(response: String,stage: Dictionary,state: Dictionary={},max
 		for field in ["board_text","material","task","diagram"]:
 			if entry.has(field) and (not entry[field] is String or str(entry[field]).length()>(6000 if field=="material" else 600)):error="Invalid "+field
 		if method in INDEPENDENT and (str(entry.get("material","")).length()<60 or str(entry.get("task","")).length()<12):error="Independent study needs actual material and a meaningful task."
-		if str(entry.get("diagram","")) not in ["","conductor","ac_wave","resistor","capacitor","inductor"]:error="Unsupported semantic diagram."
+		if str(entry.get("diagram","")) not in ["","conductor","ac_wave","resistor","capacitor","inductor","series","parallel","ammeter","voltmeter","meter_resolution","ohmic_graph"]:error="Unsupported semantic diagram."
 		var visual: Variant=entry.get("visual_action",{})
 		var board_action: bool=visual is Dictionary and visual.get("op","")=="board"
 		if executor=="draw_board" and str(entry.get("diagram","")).is_empty() and not board_action:error="Drawing needs an executable diagram or board command."
@@ -295,6 +295,7 @@ static func fallback(stage: Dictionary,person: Dictionary,state: Dictionary={},r
 	var low_effort:=float(person.get("traits",{}).get("teaching_effort",.5))<.35
 	var detailed:=float(person.get("traits",{}).get("teaching_competence",.5))>.65 and not low_effort
 	var board: bool=stage.get("has_board",true)
+	var seen_diagrams: Dictionary={}
 	for fact: Dictionary in stage.get("trusted_facts",[]):
 		var previous:=[] if entries.is_empty() else [str(entries.back().id)]
 		var method:="consult_notes" if low_effort and entries.is_empty() else "brief_explanation" if low_effort else "detailed_explanation" if detailed else "explain"
@@ -305,6 +306,7 @@ static func fallback(stage: Dictionary,person: Dictionary,state: Dictionary={},r
 		elif id=="mr_stone" and kind=="formula" and board:method="write_formula"
 		var title:=str(fact.get("title",fact.get("focus",stage.get("title","this idea"))))
 		var entry:={"id":"m%d"%(entries.size()+1),"method":method,"purpose":"Explain "+title+" using the verified course material.","concept_ids":[str(fact.id)],"depends_on":previous,"narration":str(fact.text)}
+		entry.narration+=_worked_bridge(title)
 		if low_effort and entries.is_empty():entry.narration="Okay, here's the idea. "+entry.narration
 		elif not entries.is_empty():
 			if kind=="formula":entry.narration=("Here's the relationship. " if low_effort else "Now we can put those quantities into a relationship. ")+entry.narration
@@ -315,9 +317,12 @@ static func fallback(stage: Dictionary,person: Dictionary,state: Dictionary={},r
 			if BoardPrimitives.can_write_text(note):entry.board_text=note
 		if board:
 			var semantic:=_diagram_for(fact)
-			if not semantic.is_empty():
+			if not semantic.is_empty() and not seen_diagrams.has(semantic):
+				seen_diagrams[semantic]=true
 				if detailed:entry.method="draw_board"
 				entry.erase("board_text");entry.diagram=semantic
+			elif seen_diagrams.has(semantic):
+				entry.erase("board_text")
 		entries.append(entry)
 		if low_effort and kind=="example":
 			entries.append({"id":"m%d"%(entries.size()+1),"method":"independent_example","purpose":"Work independently through the supplied application.","concept_ids":[str(fact.id)],"depends_on":[str(entry.id)],"narration":"Review the worked solution in your notes. Explain why each calculation step is valid.","material":_independent_material(fact,stage),"task":"Work through the example, explaining each operation and checking the units before comparing with the supplied working."})
@@ -330,6 +335,24 @@ static func fallback(stage: Dictionary,person: Dictionary,state: Dictionary={},r
 		result.plan.validation.semantic="authoritative_local_material"
 		result.plan.teacher=teacher_context(person)
 	return result
+
+## Reviewed instructional bridges are deliberately limited to concepts whose
+## exact titles identify the corresponding source. No model-generated facts.
+static func _worked_bridge(title: String) -> String:
+	match title.to_lower():
+		"ampere","current and amperes":
+			return " For example, if two coulombs cross the section in four seconds, the average current is zero point five amperes. The amount of charge is divided by the elapsed time."
+		"voltage and energy","voltage and reference points":
+			return " Imagine three joules of energy transferred for each coulomb: the magnitude of that potential difference is three volts. A volt is not a measure of how much charge passes per second."
+		"rms meaning":
+			return " For a simple two-level current that spends equal time at plus two and minus two amperes, its ordinary average is zero. Squaring gives four in both halves; the square root of the average square is two amperes. This is an illustration, not a sine-wave peak conversion."
+		"resolution","meter resolution":
+			return " A display stepping by tenths can distinguish fewer increments than a display stepping by hundredths in the same units. More digits alone do not prove that the measurement is more accurate."
+		"series paths","series path":
+			return " Follow the unbranched wire: there is no junction at which the current can divide. The components can have different voltage drops."
+		"parallel endpoints":
+			return " Trace each terminal back through its connecting wire. Only when both branches connect to the same two nodes are their voltages necessarily equal."
+	return ""
 
 static func _independent_material(fact: Dictionary,stage: Dictionary) -> String:
 	var material:=str(fact.text)
@@ -359,10 +382,16 @@ static func _short_note(fact: Dictionary) -> String:
 static func _diagram_for(fact: Dictionary) -> String:
 	var text:=str(fact.get("title",fact.get("focus",""))).to_lower()
 	if "alternating current" in text or "sinusoid" in text or "rms" in text:return "ac_wave"
+	if "ammeter" in text:return "ammeter"
+	if "voltmeter" in text or "voltage measurement" in text:return "voltmeter"
+	if "resolution" in text:return "meter_resolution"
+	if "parallel" in text or "node potential" in text or "electrical node" in text:return "parallel"
+	if "series" in text:return "series"
+	if "ohmic" in text or "proportional behavior" in text:return "ohmic_graph"
 	if "capacitor" in text:return "capacitor"
 	if "inductor" in text:return "inductor"
 	if "resistance" in text:return "resistor"
-	if "current and charge" in text or text=="charge":return "conductor"
+	if "current and charge" in text or text=="charge" or "charge and complete" in text or "current and amperes" in text:return "conductor"
 	return ""
 
 static func install(state: Dictionary,stage: Dictionary,plan: Dictionary) -> void:
@@ -431,10 +460,55 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 			if not decision is Dictionary or not decision.get("id") is String or decision.id not in expected or reviewed.has(decision.id) or not decision.get("valid") is bool:return _failure("Malformed semantic review decision.")
 			reviewed[decision.id]=decision.valid
 			if not decision.valid:errors.append(str(decision.id)+": "+str(decision.get("reason","Insufficient educational content.")).left(400))
-	if not errors.is_empty():return {"ok":false,"error":errors[0],"errors":errors,"valid_minisegments":plan.minisegments.filter(func(item):return reviewed.get(item.id,false))}
+	if not errors.is_empty():
+		var approved: Array=plan.minisegments.filter(func(item):return reviewed.get(item.id,false))
+		return {"ok":false,"error":errors[0],"errors":errors,"valid_minisegments":approved,"reviewed_valid_minisegments":approved}
 	plan.validation.semantic="reviewed"
 	plan.validation.review_batches=batches.size()
 	return {"ok":true,"plan":plan}
+
+## Repair a rejected AI segment without letting an unreviewed item into the
+## executable plan. Replace one verified source explanation at a time, and
+## revalidate the complete sequence (including prerequisites and board ink).
+static func repair_reviewed(stage: Dictionary,person: Dictionary,state: Dictionary,reviewed: Array,reason: String) -> Dictionary:
+	var local:=fallback(stage,person,state,reason)
+	if not local.get("ok",false) or reviewed.is_empty():return local
+	var entries: Array=local.plan.minisegments.duplicate(true)
+	for item: Dictionary in entries:
+		item.id="local:"+str(item.id)
+		item.origin="local_fallback"
+	var retained:=0
+	for candidate: Dictionary in reviewed:
+		if retained>=16:break
+		var concepts: Array=candidate.get("completion_requirements",[])
+		# Only retain independently reviewed single-concept explanations here;
+		# compound, question and activity replacements require contextual review.
+		if concepts.size()!=1 or candidate.has("visual_action"):continue
+		var target:=-1
+		for i in entries.size():
+			if entries[i].get("origin","")=="local_fallback" and entries[i].get("completion_requirements",[])==concepts:
+				target=i;break
+		if target<0:continue
+		var trial: Array=entries.duplicate(true)
+		var replacement: Dictionary=candidate.duplicate(true)
+		replacement.id="reviewed:"+str(target)
+		replacement.origin="ai_reviewed"
+		trial[target]=replacement
+		for i in trial.size():
+			trial[i].depends_on=[] if i==0 else [trial[i-1].id]
+		var payload:={"version":VERSION,"segment_id":stage.get("id",""),"source_version":stage.get("source_fingerprint",""),"minisegments":trial}
+		var checked:=validate(JSON.stringify(payload),stage,state,MAX_ASSEMBLED_CHARS)
+		if not checked.get("ok",false):continue
+		entries=checked.plan.minisegments
+		local=checked
+		retained+=1
+	if retained>0:
+		local.plan.origin="mixed_repair"
+		local.plan.fallback_reason=reason
+		local.plan.teacher=teacher_context(person)
+		local.plan.validation.semantic="reviewed"
+		local.plan.validation.retained_reviewed=retained
+	return local
 
 static func next_action(stage: Dictionary,state: Dictionary,person: Dictionary) -> Dictionary:
 	var plan:=current(state,stage)
@@ -456,6 +530,9 @@ static func next_action(stage: Dictionary,state: Dictionary,person: Dictionary) 
 	elif diagram=="ac_wave":
 		var strokes:=BoardPrimitives.lesson_diagram_paths("ac_current")
 		action.trace=strokes[0];action.extra_traces=strokes.slice(1)
+	elif diagram in ["series","parallel","ammeter","voltmeter","meter_resolution","ohmic_graph"]:
+		var strokes:=BoardPrimitives.lesson_diagram_paths(diagram)
+		if not strokes.is_empty():action.trace=strokes[0];action.extra_traces=strokes.slice(1)
 	if item.has("visual_action"):
 		action.visual_action=item.visual_action.duplicate(true)
 		action.visual_required=item.visual_action.get("op","")=="board"
@@ -488,6 +565,7 @@ static func finish(state: Dictionary,segment: int,action: Dictionary,successful:
 	if item.method in INDEPENDENT and not action.get("material_presented",false):return false
 	item.status="completed";item.completed_ms=Time.get_ticks_msec();item.delivered_dialogue=action.get("actual_narration",item.narration)
 	item.actual_method=action.get("delivery_method",item.executor)
+	item.instructional_evidence={"spoken_words":str(item.delivered_dialogue).split(" ",false).size(),"audio_presented":action.get("audio_presented",false),"caption_presented":action.get("caption_presented",false),"origin":item.get("origin",plan.get("origin","unknown"))}
 	item.visual_required=bool(action.get("visual_required",false))
 	item.visual_completed=bool(action.get("visual_completed",false))
 	item.fallback_reason=action.get("delivery_fallback","")

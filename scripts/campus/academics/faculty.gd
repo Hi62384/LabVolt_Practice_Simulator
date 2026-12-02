@@ -629,6 +629,8 @@ func set_simulation_paused(value: bool) -> void:
     if int(entry.get(field,0))>0:entry[field]=int(entry[field])+elapsed
  for key in reaction_until:reaction_until[key]=int(reaction_until[key])+elapsed
 
+var conversation_prune_clock:=0.0
+
 func _process(delta: float) -> void:
  if not is_instance_valid(game):return
  var process_started:=Time.get_ticks_usec()
@@ -647,7 +649,10 @@ func _process(delta: float) -> void:
  _sync_lab_teachers()
  _step_lab_routes(delta)
  if multiplayer.is_server():
-  _prune_conversation_contexts()
+  conversation_prune_clock+=delta
+  if conversation_prune_clock>=.15:
+   conversation_prune_clock=0.
+   _prune_conversation_contexts()
   _next_question()
   _sync_board_interruptions()
   character_generation_clock+=delta
@@ -1129,7 +1134,9 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   var visual_receipt: Dictionary=pending.get("visual_receipt",{})
   if not visual_receipt.is_empty() and not bool(visual_receipt.get("presented",false)):cancelled=true
   var unseen: bool=not delivery.get("presented",false)
-  if pending.get("action",{}).get("visual_required",false):
+  pending.action.audio_presented=bool(delivery.get("audio",false))
+  pending.action.caption_presented=bool(delivery.get("caption",false))
+  if pending.get("action",{}).get("visual_required",false) or pending.get("action",{}).get("visual_started",false):
    pending.action.visual_completed=bool(pending.action.get("visual_started",false)) and not pending.action.has("delivery_fallback")
   var visual_missing: bool=pending.get("action",{}).get("visual_required",false) and not pending.action.get("visual_completed",false)
   if visual_missing:cancelled=true
@@ -1560,6 +1567,7 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
  var client: Node=game.host_openai
  var result: Dictionary={}
  var feedback: Dictionary={}
+ var reviewed_recovery: Array=[]
  var reason:="preparation_deadline" if request.get("force_local",false) else "provider_unavailable"
  var use_ai: bool=not request.get("force_local",false) and state.get("ai_teaching",false) and is_instance_valid(client) and client.ready_for_class() and client.has_method("respond_lecture_content")
  if use_ai:
@@ -1573,7 +1581,9 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
     for part in result.get("part_requests",[]):_debug_event(room,"segment_plan_part",part)
     if result.get("ok",false):result=await SegmentPlan.review(client,board,result.plan,guard)
     if result.get("ok",false):result.plan.origin="ai";result.plan.teacher=SegmentPlan.teacher_context(person,mood)
-    else:reason=str(result.get("error",reason))
+    else:
+     reviewed_recovery=result.get("reviewed_valid_minisegments",[])
+     reason=str(result.get("error",reason))
     break
    LectureRuntime.metric(state,"segment_plan_requests")
    _debug_event(room,"segment_plan_request",{"request_id":request_key,"segment_id":board.get("id",""),"attempt":attempt+1,"input_chars":prepared.chars,"removed_categories":prepared.removed_categories})
@@ -1595,14 +1605,16 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
     result.plan.origin="ai";result.plan.teacher=SegmentPlan.teacher_context(person,mood)
     break
    feedback=result
+   var approved: Array=result.get("reviewed_valid_minisegments",[])
+   if approved.size()>reviewed_recovery.size():reviewed_recovery=approved
    reason=str(result.get("error","Plan did not satisfy its educational requirements."))
    if not preclass:state.ai_status="Correcting the teaching plan for "+str(board.get("title","this segment"))+"…"
  if not guard.call():
   if is_same(segment_plan_requests.get(request_key,{}),request):segment_plan_requests.erase(request_key)
   return
  if not result.get("ok",false):
-  result=SegmentPlan.fallback(board,person,planning_state,reason)
-  LectureRuntime.metric(state,"segment_plan_fallbacks")
+  result=SegmentPlan.repair_reviewed(board,person,planning_state,reviewed_recovery,reason)
+  LectureRuntime.metric(state,"segment_plan_mixed_repairs" if result.get("plan",{}).get("origin","")=="mixed_repair" else "segment_plan_fallbacks")
  if result.get("ok",false):
   result.plan.generation_ms=Time.get_ticks_msec()-int(request.started_ms)
   result.plan.request_id=request_key
@@ -3111,7 +3123,15 @@ func _transcribe_context(peer: int,wav: PackedByteArray,context: Dictionary,guar
    var terms:=""
    if course in ["ETY155","ELM253","DGS266"]:terms="voltage, current, resistance, ohms, amperes, impedance, reactance, multimeter, oscilloscope, series, parallel"
    elif course.begins_with("MTH"):terms="equation, variable, coefficient, exponent, derivative, integral, logarithm, radians"
-   if not terms.is_empty():metadata.transcription_prompt="Classroom conversation in "+course+". Possible course terminology: "+terms+". Transcribe the spoken words."
+   if not terms.is_empty():
+    var lecture_state:=_lecture_host_state(room)
+    var presentation: Dictionary=lecture_state.get("teaching",game.school.presentation)
+    var stages: Array=presentation.get("stages",[])
+    var current_index:=int(lecture_state.get("lecture_segment",0))
+    if current_index>=0 and current_index<stages.size():
+     var current_stage: Dictionary=stages[current_index]
+     terms+="; "+str(current_stage.get("title","")).left(100)
+    metadata.transcription_prompt="Classroom conversation in "+course+". Possible terminology, only if actually spoken: "+terms.left(350)+". Transcribe the spoken words verbatim; do not add terminology."
  if not context.is_empty():
   metadata.request_id="npc_stt:"+str(peer)+":"+str(context.get("request_id",context.get("token","")))
  if client.has_method("transcribe_wav_context"):return await client.transcribe_wav_context(wav,metadata)

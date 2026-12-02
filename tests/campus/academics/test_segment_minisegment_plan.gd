@@ -231,6 +231,9 @@ func test_review(stage: Dictionary,plan: Dictionary) -> void:
 	var reviewer:=Reviewer.new();root.add_child(reviewer)
 	var result:=await Plans.review(reviewer,stage,plan.duplicate(true),func():return true)
 	check(not result.ok and not result.errors.is_empty() and result.valid_minisegments.size()==plan.minisegments.size()-1,"Semantic rejection did not preserve valid repair material")
+	var repaired:=Plans.repair_reviewed(stage,{"id":"mr_bro"}, {},result.get("reviewed_valid_minisegments",[]),"fixture_rejection")
+	check(repaired.get("ok",false),"Reviewed-item repair failed to assemble a complete valid sequence")
+	if repaired.get("ok",false):check(repaired.plan.validation.semantic in ["reviewed","authoritative_local_material"],"Repair published an unreviewed plan")
 	reviewer.reject_first=false
 	result=await Plans.review(reviewer,stage,plan.duplicate(true),func():return true)
 	check(result.ok and result.plan.validation.semantic=="reviewed","Complete semantic approval was not recorded")
