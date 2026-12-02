@@ -29,6 +29,12 @@ func _run() -> void:
 	check(Runtime.advance_slide_inspection(inspection,1200,true,true)=="waiting" and int(inspection.remaining_ms)==1500,"Paused slide advanced inspection")
 	for index in range(13,27):Runtime.advance_slide_inspection(inspection,index*100,true,false)
 	check(Runtime.advance_slide_inspection(inspection,2700,true,false)=="ready","Visible inspection did not complete")
+	var director_inspection:={"sample_ms":0,"remaining_ms":2500}
+	for index in range(1,5):check(Runtime.advance_slide_inspection(director_inspection,index*500,true,false)=="waiting","Director inspection advanced early")
+	check(Runtime.advance_slide_inspection(director_inspection,2500,true,false)=="ready","500 ms director ticks did not finish the planned 2.5 second inspection")
+	var long_gap:={"sample_ms":100,"remaining_ms":2500}
+	Runtime.advance_slide_inspection(long_gap,10000,true,false)
+	check(int(long_gap.remaining_ms)==2500,"An unsampled pause consumed visible inspection time")
 	Log.snapshot("slide-class",{"Overview":{"room":"fixture","course":"ELM253","phase":"lesson"}})
 	Log.conversation_session("slide-campus")
 	check(Log.preferred_session("fixture")=="slide-class","Campus archive replaced the active classroom")
@@ -70,6 +76,14 @@ func _run() -> void:
 		snapshot=snapshot.duplicate(true);snapshot.hidden=false
 		physical.show_presentation_slide(snapshot)
 		check(physical.automatic_slide_ready("test-slide") and is_same(original,physical.automatic_slide_view),"Restoring a slide rebuilt or lost it")
+		var display:={"phase":"lesson","lecture_presentation_slide":snapshot.duplicate(true),"lecture_board_note":{"id":"annotations","objects":[]}}
+		display.lecture_presentation_slide.segment=0
+		var animation:={"op":"create","scene":{"version":1,"title":"Charge motion","duration":2.0,"objects":[{"id":"flow","type":"line","x":100,"y":150,"width":200,"height":0,"color":"#192b39"}]}}
+		check(Visuals.apply(display,animation,100.),"Explicit animation was rejected")
+		check(State.visible_slide(display,0).is_empty() and display.lecture_presentation_slide.id=="test-slide","Requested animation did not temporarily replace the public slide")
+		check(display.lecture_board_note.id=="annotations","Animation lost independent annotations")
+		check(Visuals.restore_educational_slide(display) and State.visible_slide(display,0).id=="test-slide","Lecture resumption failed to restore the original slide")
+		check(not Visuals.restore_educational_slide(display),"Unchanged slide reported a new transition")
 		physical.show_presentation_slide({})
 		check(not physical.automatic_slide_ready("test-slide"),"Removed slide remained visible")
 		physical.queue_free()

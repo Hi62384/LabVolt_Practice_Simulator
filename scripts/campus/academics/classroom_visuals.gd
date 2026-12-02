@@ -71,6 +71,7 @@ static func use_local_file(activity: Dictionary,request: Dictionary,now: float,f
 	loaded.revision=(current.revision if current!=null else 0)+1
 	activity.visual_playback=loaded
 	activity.visual_clock=now
+	_activate_animation_display(activity)
 	update_bench(activity,{})
 	return "I loaded the saved animation %s."%id
 
@@ -101,10 +102,12 @@ static func select_slide(activity: Dictionary,index: int,now: float) -> void:
 		activity.visual_playback=next
 		activity.visual_surface=slides[index].surface
 		activity.visual_clock=now
+		_activate_animation_display(activity)
 		update_bench(activity,{})
 	elif slides.has(previous) and current!=null:
 		current.command({"op":"clear"})
 		activity.erase("visual_surface")
+		activity.erase("visual_replaces_slide_id")
 
 static func prompt(board: Dictionary,question: String,current: Dictionary) -> String:
 	var builder=preload("res://scripts/campus/ai/classroom_ai_context.gd")
@@ -202,24 +205,51 @@ static func description(activity: Dictionary) -> Dictionary:
 		"parameters":model.scene.get("parameters",{}),"live_parameters":model.live_parameters,
 		"data_status":activity.get("visual_data_status",""),"objects":items,"whiteboard":ink,"educational_slide":slide_summary}
 
+## An explicitly requested animation can temporarily occupy the whiteboard.
+## The educational slide and its annotation document remain host-owned.
+static func _activate_animation_display(activity: Dictionary) -> void:
+	var slide: Dictionary=activity.get("lecture_presentation_slide",{})
+	var model: RefCounted=activity.get("visual_playback")
+	var id:=str(slide.get("id",""))
+	if slide.get("automatic",false) and not id.is_empty() and model!=null and not model.scene.is_empty():
+		activity.visual_replaces_slide_id=id
+	else:activity.erase("visual_replaces_slide_id")
+
+static func restore_educational_slide(activity: Dictionary) -> bool:
+	var slide: Dictionary=activity.get("lecture_presentation_slide",{})
+	if not slide.get("automatic",false):return false
+	var override: bool=not str(slide.get("id","")).is_empty() and activity.get("visual_replaces_slide_id","")==slide.get("id")
+	var changed: bool=override or bool(slide.get("hidden",false))
+	slide.hidden=false
+	activity.erase("visual_replaces_slide_id")
+	if override:
+		var model: RefCounted=activity.get("visual_playback")
+		if model!=null:model.playing=false
+	return changed
+
 static func apply(activity: Dictionary,action: Variant,now: float,formal_lesson:=false) -> bool:
 	if not action is Dictionary or (not formal_lesson and activity.get("phase","")!="lesson"):return false
 	var model: RefCounted=activity.get("visual_playback")
 	if action.get("op","")=="slide_visibility":
 		var slide: Dictionary=activity.get("lecture_presentation_slide",{})
 		if not slide.get("automatic",false) or not action.get("visible") is bool:return false
-		slide.hidden=not bool(action.visible)
+		if action.visible:restore_educational_slide(activity)
+		else:
+			activity.erase("visual_replaces_slide_id")
+			slide.hidden=true
 		return true
 	if action.get("op","")=="surface":
 		if model==null or model.scene.is_empty() or action.get("value") not in ["board","projector"]:return false
 		advance(activity,now,false,formal_lesson)
 		activity.visual_surface=action.value
+		_activate_animation_display(activity)
 		return true
 	if model==null:model=Playback.new()
 	advance(activity,now,false,formal_lesson)
 	if not model.command(action):return false
 	activity.visual_playback=model
 	activity.visual_clock=now
+	_activate_animation_display(activity)
 	if model.live_parameters.is_empty() and model.live_series.is_empty():update_bench(activity,{})
 	return true
 
