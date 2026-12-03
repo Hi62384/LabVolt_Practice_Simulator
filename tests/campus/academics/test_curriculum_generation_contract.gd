@@ -10,6 +10,8 @@ const Audit = preload("res://scripts/campus/academics/presentation_coverage_audi
 const Characters = preload("res://scripts/campus/academics/class_character_profile.gd")
 const Roster = preload("res://scripts/campus/academics/faculty_roster.gd")
 const Models = preload("res://scripts/campus/ai/openai_models.gd")
+const INSTRUCTIONAL_METHODS := ["explain","brief_explanation","detailed_explanation","analogy","comparison","work_example","derive_formula","misconception","consult_notes","read_notes","custom"]
+const OPTIONAL_METHODS := ["check","prediction","directed_question","independent_reading","independent_example","individual_practice","group_practice","discussion","classroom_quiz"]
 var failures: Array[String] = []
 var checks := 0
 
@@ -52,6 +54,7 @@ func run() -> void:
 	var routed := {}
 	var sessions := {}
 	report.source_payload = {"requirements_with_resources":0,"requirements_with_netlists":0,"requirements_with_variables_and_units":0}
+	report.method_policy = {"instructional":INSTRUCTIONAL_METHODS,"optional":OPTIONAL_METHODS,"scope":"Inventory and prompt eligibility only; optional activity execution and absence of teaching credit are verified separately by test_fresh_presentation_activities.","forbidden":"No physical-writing, physical-demo, erasure, static-slide or template fallback method is accepted."}
 	for course_info in provider.catalog():
 		var course := str(course_info.id)
 		var teachers: Array = []
@@ -100,8 +103,15 @@ func run() -> void:
 				report.maxima.portions_per_stage = maxi(report.maxima.portions_per_stage, total)
 				var methods := Plans.available_methods(stage)
 				check(not methods.is_empty(), identity + " has no allowed instructional method")
+				check(methods.any(func(method):return method in INSTRUCTIONAL_METHODS), identity + " offers only optional activities without a teaching route")
 				for method in methods:
-					check(method in ["explain","brief_explanation","detailed_explanation","analogy","comparison","work_example","derive_formula","misconception","consult_notes","read_notes","custom"], identity + " permits handwriting, static fallback, or a nonteaching executor: " + str(method))
+					check(method in INSTRUCTIONAL_METHODS or method in OPTIONAL_METHODS, identity + " permits an unsupported, physical-writing or static-fallback method: " + str(method))
+					if method in ["check","prediction","directed_question"]:
+						check(int(stage.get("participant_count",1))>0, identity + " schedules a question without participants: " + str(method))
+					if method in ["individual_practice","group_practice","discussion","classroom_quiz"]:
+						var minimum := 2 if method in ["group_practice","classroom_quiz"] else 1
+						check(stage.get("classroom_events_available",false) and int(stage.get("participant_count",0))>=minimum, identity + " bypasses the classroom activity availability gate: " + str(method))
+						if method=="classroom_quiz":check(stage.get("planning_allow_quiz",true), identity + " permits a quiz outside its eligible segment")
 				var before_calls := probe.captures.size()
 				var stopped := await Plans.generate_fresh(probe, stage, state.duplicate(true), teachers[0], "neutral", func():return true)
 				check(probe.captures.size() == before_calls + 1 and not stopped.get("ok", false) and stopped.get("recovery", "") == "retry_failed_portion", identity + " did not reach exactly one real request boundary or used fallback: " + str(stopped.get("error", "")))
@@ -110,6 +120,8 @@ func run() -> void:
 					check(entry_capture.purpose == "segment_plan" and int(entry_capture.output_limit) == 10000 and not entry_capture.stream, identity + " changed the bounded complete-document generation contract")
 					report.totals.generation_entry_probes += 1
 				var stage_row := {"id":identity,"title":stage.get("title", ""),"course":course,"week":week,"index":index,"source_version":source.source_version,"requirement_ids":required_ids.duplicate(),"methods":methods,"teachers":teachers.map(func(person):return person.id),"portions":[],"fresh_session_isolated":session != independent}
+				stage_row.instructional_methods=methods.filter(func(method):return method in INSTRUCTIONAL_METHODS)
+				stage_row.optional_methods=methods.filter(func(method):return method in OPTIONAL_METHODS)
 				var simulated := state.duplicate(true)
 				for portion_index in total:
 					var portion := Plans.generation_portion(stage, portion_index)

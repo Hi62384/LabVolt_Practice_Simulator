@@ -229,11 +229,25 @@ func _take_prefetched(job: Dictionary,index: int,text: String,delivery: Dictiona
 
 func request(room: String,serial: int,id: String,text: String,key: String,priority:=0,delivery: Dictionary={}) -> String:
 	if room.is_empty() or room.length()>160 or serial<1 or serial>2147483647 or id.is_empty() or text.is_empty() or text.length()>SpeechPlayer.MAX_TEXT or key.is_empty() or key.length()>128:return "invalid"
-	if legacy_enabled or profile_adapter.is_valid() or launch_adapter.is_valid():return _request_legacy(room,serial,id,text,key,priority)
+	var presentation: Array[String]=[]
+	if delivery.has("presentation_parts"):
+		if not Speech.valid_presentation_parts(delivery.presentation_parts,text):return "invalid_presentation_parts"
+		presentation.assign(delivery.presentation_parts)
+	elif bool(delivery.get("lecture_parts",false)):
+		presentation=Speech.presentation_parts(text)
+		if presentation.is_empty():return "invalid_presentation_parts"
+	if legacy_enabled or profile_adapter.is_valid() or launch_adapter.is_valid():
+		# The isolated legacy whole-wave adapter has no verified part receipts.
+		if presentation.size()>1:return "unsupported_presentation_parts"
+		return _request_legacy(room,serial,id,text,key,priority)
 	if not is_instance_valid(provider):return "unavailable"
 	if provider.has_method("configured") and not provider.configured():return "unavailable"
 	if delivery.has("ok") and not bool(delivery.ok):return "incompatible_voice"
 	if cloud_keys.has(key):
+		# A caller-provided cache key cannot attach a different cue contract to
+		# an in-flight waveform. Faculty includes the partition in its key too.
+		for existing: Dictionary in cloud_pending+cloud_active.values():
+			if str(existing.key)==key and (not presentation.is_empty() or existing.delivery.has("presentation_parts")) and existing.get("parts",[])!=presentation:return "invalid_presentation_parts"
 		discard_prefetch(str(delivery.get("prefetch_turn","")))
 		var listeners: Array=cloud_keys[key]
 		for listener in listeners:
@@ -257,19 +271,23 @@ func request(room: String,serial: int,id: String,text: String,key: String,priori
 	details.correlation_id=request_id;details.retry_count=0
 	var job:={"room":room,"serial":serial,"id":id,"text":text,"key":key,"priority":clampi(priority,0,14),"delivery":details,"request_id":request_id,
 		"created":now,"ready_at":now,"attempts":0,"epoch":session_epoch}
-	if text.length()>Speech.MAX_PART_TEXT:
-		job.parts=Speech.bounded_parts(text)
-		job.delivery.erase("sentence_mode");job.delivery.erase("prefetch_turn");job.delivery.early_stream=false
-	elif bool(delivery.get("lecture_parts",false)):
+	if not presentation.is_empty():
 		# Verify complete sentences independently; a failed sentence must not
 		# discard verified preceding narration or bypass transcript validation.
-		job.parts=Speech.sentence_parts(text,true)
+		# Prepared cue boundaries also take precedence for long/supplementary
+		# narration; total text length must not choose a different partition.
+		job.parts=presentation
+		job.delivery.presentation_parts=presentation.duplicate()
+		job.delivery.lecture_parts=true
 		job.delivery.early_stream=false
 		job.delivery.sentence_mode=true
 		# A speculative lecture request may become stale while its board is
 		# being prepared. Regenerate that part instead of cancelling the line.
 		job.delivery.whole_prefetch=true
 		_claim_prefetch(job)
+	elif text.length()>Speech.MAX_PART_TEXT:
+		job.parts=Speech.bounded_parts(text)
+		job.delivery.erase("sentence_mode");job.delivery.erase("prefetch_turn");job.delivery.early_stream=false
 	elif bool(delivery.get("sentence_mode",false)):
 		job.parts=Speech.sentence_parts(text,true)
 		_claim_prefetch(job)

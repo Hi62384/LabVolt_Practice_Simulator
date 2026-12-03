@@ -191,6 +191,23 @@ static func valid_stream(stream: AudioStreamWAV) -> bool:
 	var frame_bytes:=4 if stream.stereo else 2
 	return stream.data.size()>0 and stream.data.size()<=MAX_WAV_BYTES and stream.data.size()%frame_bytes==0 and stream.loop_mode==AudioStreamWAV.LOOP_DISABLED
 
+static func stream_matches_parts(stream: AudioStreamWAV,parts: Array,text: String) -> bool:
+	if not valid_stream(stream):return false
+	if parts.is_empty():return true
+	if not Speech.valid_presentation_parts(parts,text):return false
+	if parts.size()==1:return true
+	if not stream.has_meta("speech_parts"):return false
+	var metadata: Variant=stream.get_meta("speech_parts")
+	if not metadata is Dictionary or metadata.get("texts")!=parts or not metadata.get("byte_sizes") is Array:return false
+	var sizes: Array=metadata.byte_sizes
+	if sizes.size()!=parts.size():return false
+	var total:=0
+	var frame_bytes:=4 if stream.stereo else 2
+	for bytes in sizes:
+		if not bytes is int or bytes<=0 or bytes%frame_bytes!=0:return false
+		total+=bytes
+	return total==stream.data.size()
+
 func stream_for(key: String) -> AudioStreamWAV:
 	if cached.has(key):cache_order.erase(key);cache_order.append(key)
 	return cached.get(key)
@@ -205,6 +222,9 @@ func accept(channel: String,teacher: String,serial: int,text: String,priority: i
 	if queued.get(channel,[]).size()>=MAX_QUEUED:return false
 	var presentation_parts: Variant=options.get("presentation_parts",[])
 	if not presentation_parts is Array or (not presentation_parts.is_empty() and not _valid_presentation_parts(presentation_parts,text)):return false
+	# A whole waveform has no trustworthy per-beat timing. Regenerate matching
+	# parts rather than estimating cues from text or accepting old cache splits.
+	if stream!=null and not stream_matches_parts(stream as AudioStreamWAV,presentation_parts,text):stream=null
 	var part_pauses: Variant=options.get("part_pause_ms",[])
 	if not part_pauses is Array or part_pauses.size()>MAX_SEGMENTS:return false
 	for pause_ms in part_pauses:
@@ -213,7 +233,8 @@ func accept(channel: String,teacher: String,serial: int,text: String,priority: i
 	if not speech_enabled and not bool(options.get("authoritative_audio",false)):stream=null
 	var item:={"teacher":teacher,"serial":serial,"text":text,"priority":priority,"anchor":anchor,"stream":stream,"pitch":pitch,
 		"options":options.duplicate(true),"expect_audio":(speech_enabled or bool(options.get("authoritative_audio",false))) and bool(options.get("expect_audio",false)),"accepted":_playback_clock_ms()}
-	var cached_parts:=_cached_segments(stream as AudioStreamWAV,text) if stream!=null else {}
+	var cached_parts:=_cached_segments(stream as AudioStreamWAV,text) if stream!=null and presentation_parts.size()!=1 else {}
+	if not presentation_parts.is_empty():item.presentation_parts=presentation_parts.duplicate()
 	if not cached_parts.is_empty():
 		item.segments=cached_parts;item.segment_count=cached_parts.size();item.segment_index=0;item.full_text=text;item.segment_bytes=stream.data.size()
 		item.text=cached_parts[0].text;item.stream=cached_parts[0].stream;item.expect_audio=false
@@ -240,10 +261,7 @@ func accept(channel: String,teacher: String,serial: int,text: String,priority: i
 	return true
 
 static func _valid_presentation_parts(parts: Array,text: String) -> bool:
-	if parts.is_empty() or parts.size()>MAX_SEGMENTS:return false
-	for part in parts:
-		if not part is String or part.is_empty() or part.length()>Speech.MAX_PART_TEXT:return false
-	return " ".join(parts)==text.strip_edges()
+	return Speech.valid_presentation_parts(parts,text)
 
 static func _cached_segments(stream: AudioStreamWAV,text: String) -> Dictionary:
 	if stream==null or not stream.has_meta("speech_parts"):return {}
@@ -660,6 +678,7 @@ func append_live_pcm(channel: String,serial: int,offset: int,pcm: PackedByteArra
 	if not speech_enabled or not has_pending(channel,serial) or was_cancelled(channel,serial):return false
 	var item: Dictionary=awaiting[channel].items[serial]
 	if bool(item.options.get("muted",false)) or item.stream!=null:return false
+	if item.options.get("presentation_parts",[]).size()>1:return false
 	var key:=channel+"|"+str(serial)
 	if not item.has("live_buffer"):
 		if offset!=0 or live_buffers.size()>=MAX_LIVE_BUFFERS:return false
@@ -808,7 +827,9 @@ func deliver_stream(channel: String,serial: int,stream: AudioStreamWAV) -> bool:
 	if not speech_enabled and not bool(item.options.get("authoritative_audio",false)):return false
 	if not is_instance_valid(item.anchor):_erase_pending(channel,serial);return false
 	var full_text:=str(item.get("full_text",item.text))
-	var parts:=_cached_segments(stream,full_text)
+	var expected: Array=item.options.get("presentation_parts",[])
+	if not stream_matches_parts(stream,expected,full_text):return false
+	var parts:=_cached_segments(stream,full_text) if expected.size()!=1 else {}
 	if not parts.is_empty():
 		var index:=int(item.get("segment_index",0))
 		item.segments=parts;item.segment_count=parts.size();item.segment_index=index;item.full_text=full_text;item.segment_bytes=stream.data.size()
@@ -1007,9 +1028,13 @@ func _finished(channel: String,serial: int,delivered: bool=true) -> void:
 		recent_streaming_diagnostics.append(measurement)
 		while recent_streaming_diagnostics.size()>32:recent_streaming_diagnostics.pop_front()
 	live_buffers.erase(channel+"|"+str(serial))
-	var playback_ms: float=maxf(0.,float(_playback_clock_ms()-int(presentations.get(channel,{}).get("started",_playback_clock_ms()))))
-	if not item.has("live_buffer") and item.get("stream") is AudioStreamWAV:
-		playback_ms=minf(playback_ms,item.stream.get_length()*1000./float(item.pitch))
+	# Successful native completion certifies the complete PCM clip. Callback
+	# scheduling can be shorter or longer than its sample duration, especially
+	# for short chunks; neither effect should accumulate into the heard clock.
+	var playback_ms:=0.
+	if delivered:
+		if item.has("live_buffer"):playback_ms=float(item.live_buffer.pcm.size())*1000./(item.live_buffer.RATE*2*float(item.pitch))
+		elif item.get("stream") is AudioStreamWAV:playback_ms=item.stream.get_length()*1000./float(item.pitch)
 	_report_part_completed(channel,item,"audio",delivered)
 	_stop(channel);_clear_subtitle(channel)
 	if not delivered:item.segment_failure=true

@@ -78,7 +78,7 @@ static func compile_beats(spec: Dictionary,document: Dictionary) -> Dictionary:
 	for raw in value:
 		if not raw is Dictionary:errors.append("Narration beat is not an object.");continue
 		var beat: Dictionary=raw.duplicate(true)
-		var id:=str(beat.get("id",""));var text:=SpeechMath.display(str(beat.get("narration",""))).replace("\r"," ").replace("\n"," ").strip_edges()
+		var id:=str(beat.get("id",""));var text:=Speech.presentation_text(SpeechMath.display(str(beat.get("narration",""))))
 		var stage:=int(beat.get("stage",0))
 		if id.is_empty() or ids.has(id) or text.length()<8 or text.length()>1800:errors.append("Invalid narration beat identity or length.");continue
 		if stage<previous_stage:errors.append("Presentation stages cannot run backward.")
@@ -144,10 +144,13 @@ static func compile_beats(spec: Dictionary,document: Dictionary) -> Dictionary:
 		beat.reveal_ids=reveal;beat.hide_ids=hide;beat.focus_ids=focus;beat.animation_commands=commands
 		ids[id]=true;starts.append(cursor);texts.append(text);cursor+=text.length()+1;beats.append(beat)
 	var narration:=" ".join(texts)
+	var parts:=Speech.presentation_parts(narration,texts)
+	if parts.is_empty():errors.append("Presentation narration must fit sixteen exact speech parts of at most 1600 characters without crossing a beat boundary.")
 	var mapping: Array[int]=[]
 	var offset:=0
-	for part in Speech.sentence_parts(narration):
+	for part in parts:
 		var start:=narration.find(part,offset)
+		if start<0:errors.append("A presentation speech part does not match its narration.");continue
 		var end:=start+part.length()
 		var owner:=0
 		for i in starts.size():
@@ -156,7 +159,7 @@ static func compile_beats(spec: Dictionary,document: Dictionary) -> Dictionary:
 		mapping.append(owner);offset=end
 	for i in beats.size():
 		if i not in mapping:errors.append("Narration beat has no delivered speech chunk: "+str(beats[i].id))
-	document.merge({"presentation_version":2,"beats":beats,"narration":narration,"part_beats":mapping,"initial_visible_ids":beats[0].get("reveal_ids",[]) if not beats.is_empty() else [],"beat_index":-1,"active_stage":0,"errors":errors},true)
+	document.merge({"presentation_version":2,"beats":beats,"narration":narration,"presentation_parts":parts,"part_beats":mapping,"initial_visible_ids":beats[0].get("reveal_ids",[]) if not beats.is_empty() else [],"beat_index":-1,"active_stage":0,"errors":errors},true)
 	document.ok=bool(document.get("ok",false)) and errors.is_empty()
 	return document
 
