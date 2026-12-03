@@ -73,6 +73,7 @@ def main() -> None:
     parser.add_argument("--xorg", default="/usr/bin/Xorg")
     parser.add_argument("--xorg-config", default="/etc/X11/xorg.conf")
     parser.add_argument("--headless", action="store_true")
+    parser.add_argument("--existing-display", action="store_true", help="Use an already running X server, for example xvfb-run in CI.")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -83,11 +84,15 @@ def main() -> None:
     env["DOTNET_ROOT"] = str(args.dotnet_root.resolve())
     env["PATH"] = str(args.dotnet_root.resolve()) + os.pathsep + env.get("PATH", "")
     env["LIBGL_ALWAYS_SOFTWARE"] = "1"
-    env["DISPLAY"] = f"127.0.0.1:{args.display}"
+    if args.existing_display:
+        if args.headless or not env.get("DISPLAY"):
+            parser.error("--existing-display requires a native DISPLAY and cannot be combined with --headless")
+    else:
+        env["DISPLAY"] = f"127.0.0.1:{args.display}"
     server = None
     xlog = None
     try:
-        if not args.headless:
+        if not args.headless and not args.existing_display:
             xlog = (output / "xorg-launch.log").open("w")
             server = subprocess.Popen(
                 [args.xorg, f":{args.display}", "-config", args.xorg_config,
