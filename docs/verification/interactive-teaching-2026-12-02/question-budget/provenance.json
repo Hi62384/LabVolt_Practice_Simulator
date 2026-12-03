@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "baseline_revision": "e7a637ece55c83eb6170cb3481c272cbaf40bae3",
+  "game_source_changed": false,
+  "test_changed": "tests/campus/academics/test_lecture_question_budget.gd",
+  "result": {
+    "baseline_original_fixture": "PASS",
+    "current_original_fixture": "FAIL: two obsolete scheduling expectations",
+    "current_corrected_fixture": "PASS"
+  },
+  "notes": [
+    "The original fixture allowed a completed-action receipt to advance while an admitted recording remained live. The new ownership hold correctly prevents this.",
+    "The scheduling test now verifies that recording and reply preserve the exact pending receipt and award no early credit; release permits exactly one delivery and repeated idle checks cannot credit it again.",
+    "The separate admission_accounting_idempotency test uses Runtime.delivered only to change the authoritative accounting boundary. It does not claim the scheduler can teach over an admitted recording.",
+    "All finite per-student/total admission, class ownership, cancellation, queue-drain and exact-resumption checks remain. Repeated submission across the accounting boundary is also checked.",
+    "Copied summaries and logs are byte-for-byte originals; initial-current/case-result.json identifies its extracted record and original suite summary."
+  ],
+  "source_to_repository": {
+    "/tmp/labvolt-question-budget-final/summary.json": "docs/verification/interactive-teaching-2026-12-02/question-budget/summary.json",
+    "/tmp/labvolt-question-budget-final/test_lecture_question_budget.log": "docs/verification/interactive-teaching-2026-12-02/question-budget/test_lecture_question_budget.log",
+    "/tmp/labvolt-question-budget-baseline/summary.json": "docs/verification/interactive-teaching-2026-12-02/question-budget/baseline/summary.json",
+    "/tmp/labvolt-question-budget-baseline/test_lecture_question_budget.log": "docs/verification/interactive-teaching-2026-12-02/question-budget/baseline/test_lecture_question_budget.log",
+    "/tmp/labvolt-lecture-components-final/test_lecture_question_budget.log": "docs/verification/interactive-teaching-2026-12-02/question-budget/initial-current/test_lecture_question_budget.log"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "kind": "deterministic core lecture component regression",
+  "live_api": false,
+  "microphone_hardware": false,
+  "voice_listening": false,
+  "cases": [
+    {
+      "case": "test_lecture_question_budget",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 6.932,
+      "known_environment_errors": [],
+      "warnings": []
+    }
+  ]
+}

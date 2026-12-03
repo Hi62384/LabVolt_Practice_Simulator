@@ -1,0 +1,20 @@
+{
+  "kind": "deterministic native audio pipeline regression",
+  "live_api": false,
+  "microphone_hardware": false,
+  "voice_listening": false,
+  "cases": [
+    {
+      "case": "test_npc_voice_context",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 6.104,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": []
+    }
+  ]
+}

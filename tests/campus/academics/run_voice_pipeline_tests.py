@@ -22,6 +22,10 @@ SPAWN_CASES = ("test_faculty", "test_npc_spawn_smoke")
 LECTURE_CASES = (
     "test_predefined_curriculum",
     "test_predefined_plan_content",
+    "test_generated_math_teaching",
+    "test_educational_digital_examples",
+    "test_educational_math_concepts",
+    "test_educational_switching_visuals",
     "test_segment_minisegment_plan",
     "test_educational_slide",
     "test_interactive_presentation_quality",
@@ -29,6 +33,7 @@ LECTURE_CASES = (
     "test_interactive_presentation_runtime",
     "test_interactive_presentation_delivery",
     "test_presentation_physical_actions",
+    "test_presentation_annotation_rendering",
     "test_question_visual_transactions",
     "test_presentation_transport",
     "test_classroom_journal_export",

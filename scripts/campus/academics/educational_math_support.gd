@@ -55,7 +55,10 @@ static func number(source: String) -> Variant:
 	var quantity:=_quantity(source)
 	var logic: Variant=_logic_value(quantity.text)
 	if logic!=null:return float(logic)*float(quantity.factor)
-	var value:=Math.evaluate(quantity.text)
+	# An explicit pi angle is in radians unless a degree mark says otherwise.
+	# Preserve the established degree convention for numeric classroom angles.
+	var angle_unit:="radians" if "°" not in source and RegEx.create_from_string("\\bpi\\b").search(quantity.text)!=null else "degrees"
+	var value:=Math.evaluate(quantity.text,{},angle_unit)
 	return float(value.value)*float(quantity.factor) if value.get("ok",false) else null
 
 static func rounding_error(source: String) -> float:
@@ -66,7 +69,7 @@ static func rounding_error(source: String) -> float:
 	var literal:=RegEx.create_from_string("^[+-]?[0-9]+[.]([0-9]{2,})$").search(quantity.text)
 	return .5*pow(10.,-literal.get_string(1).length())*float(quantity.factor) if literal!=null else 0.
 
-const MATH_WORDS:=["pi","alpha","beta","gamma","delta","epsilon","theta","lambda","mu","rho","sigma","phi","omega","sqrt","cbrt","root","sin","cos","tan","asin","acos","atan","atan2","sec","csc","cot","abs","factorial","choose","ln","log","exp","Vpeak","Vrms","Vp","Vs","Ip","Is","Np","Ns","Req","RAW","RAB","RWB","RL","Rth","Vth","Iload","Vload","In","Rn","Pout","Pin","PF","XL","XC","phase","torque","rpm","Mean","Wb","Hz","rad","dB","mA","mV","mW","kV","kW","kΩ","Ytotal","ymin","ymax","Vmin","Vmax","Imin","Imax","HT","TH","ns","IQR","ms","VA","var","Vpk","Ipk","VL","IL","Vphase","Vparallel","Itotal","Ibranch","Xnet","Zp","Yp","Ztotal","Rp","Va","Vb","Vab","Vnet","Vone","Pmax","Pload","AND","OR","NOT","NAND","XOR","Lower","Upper"]
+const MATH_WORDS:=["pi","alpha","beta","gamma","delta","epsilon","theta","lambda","mu","rho","sigma","phi","omega","sqrt","cbrt","root","sin","cos","tan","asin","acos","atan","atan2","sec","csc","cot","abs","factorial","choose","ln","log","exp","Vpeak","Vrms","Vp","Vs","Ip","Is","Np","Ns","Req","RAW","RAB","RWB","RL","Rth","Vth","Iload","Vload","In","Rn","Pout","Pin","PF","XL","XC","phase","torque","rpm","Mean","Wb","Hz","rad","dB","mA","mV","mW","kV","kW","kΩ","Ytotal","ymin","ymax","Vmin","Vmax","Imin","Imax","HT","TH","ns","IQR","ms","VA","var","Vpk","Ipk","VL","IL","Vphase","Vparallel","Itotal","Ibranch","Xnet","Zp","Yp","Ztotal","Rp","Va","Vb","Vab","Vnet","Vone","Pmax","Pload","AND","OR","NOT","NAND","XOR","Lower","Upper","Vport","ab","ac","bc","mx","ax","bx","cx","xy","xz","yz","aei","bfg","cdh","ceg","bdi","afh","det","ei","fh","di","fg","dh","eg","Dx","Dy","Dz"]
 
 static func _math_word(word: String) -> bool:
 	return word.length()==1 or word in MATH_WORDS
@@ -78,7 +81,7 @@ static func _expression(source: String) -> bool:
 	if text.is_empty() or text.length()>220:return false
 	for word: RegExMatch in RegEx.create_from_string("[A-Za-z]+").search_all(text):
 		if not _math_word(word.get_string()):return false
-	if RegEx.create_from_string("[^A-Za-z0-9 ._+*/()\\[\\]{}^=,!|−–—×÷²³⁴°πθφωαβγδελμρσΦΩητΔΣ√±∓≠≤≥<>%·:⁻¹₂₃₄₀₅₆₇₈₉]").search(text)!=null:return false
+	if RegEx.create_from_string("[^A-Za-z0-9 ._+*/()\\[\\]{}^=,!|−–—×÷²³⁴°πθφωαβγδελμρσΦΩητΔΣ√±∓≠≤≥<>%·:⁻¹₂₃₄₀₅₆₇₈₉]").search(text.replace("-","−"))!=null:return false
 	var depth:=0
 	for character in text:
 		if character in "([{":depth+=1
@@ -105,7 +108,11 @@ static func formula(source: String) -> String:
 	var after:=text.substr(equals+1).strip_edges()
 	var end:=after.length()
 	for word: RegExMatch in RegEx.create_from_string("[A-Za-z]+").search_all(after):
-		if not _math_word(word.get_string()):end=word.get_start();break
+		if not _math_word(word.get_string()):
+			# Never cut an implicit product after its coefficient (2ab -> 2).
+			# Unknown attached mathematical notation stays in the full source cue.
+			if word.get_start()>0 and after[word.get_start()-1] not in " \t":return ""
+			end=word.get_start();break
 	depth=0
 	for i in mini(end,after.length()):
 		if after[i] in "([{":depth+=1
@@ -128,6 +135,10 @@ static func has_prose(source: String) -> bool:
 static func board_cues(source: String,expression: String="",prefer_last: bool=false) -> String:
 	# Keep the board as a small set of reading cues. Complete authoritative
 	# wording remains in narration and source_text, including all conditions.
+	if source.begins_with("Setting an ideal independent voltage source to zero"):
+		return "Zero ideal independent voltage source → short\nTerminal voltage stays zero"
+	if source.begins_with("Setting an ideal independent current source to zero"):
+		return "Zero ideal independent current source → open\nBranch current stays zero"
 	var definitions:=RegEx.create_from_string("\\b([A-Za-z])\\s+(?:is|gives|sets|represents)\\s+(?:the\\s+)?([^,;.]+)").search_all(source)
 	var cues: Array[String]=[]
 	for definition: RegExMatch in definitions:

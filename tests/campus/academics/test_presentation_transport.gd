@@ -32,12 +32,22 @@ func until(predicate: Callable) -> bool:
 	return false
 func current(node: Node,formal: bool=false) -> Dictionary:
 	return node.school.teaching_stage().get("presentation_slide",{}) if formal else node.classes.public_classes.get(ROOM,{}).get("stage",{}).get("presentation_slide",{})
+func current_note(node: Node,formal: bool=false) -> Dictionary:
+	return node.school.teaching_stage().get("board_note",{}) if formal else node.classes.public_classes.get(ROOM,{}).get("stage",{}).get("board_note",{})
+func write_target(target: String) -> void:
+	var slide: Dictionary=activity.lecture_presentation_slide
+	var element: Dictionary={}
+	for candidate: Dictionary in slide.elements:
+		if candidate.id==target:element=candidate;break
+	var key:="transport-ink-"+target
+	activity.lecture_board_note=Board.prepare_note(activity.get("lecture_board_note",{}),key,0,{"board_command":{"op":"draw","id":key,"group":"transport-annotations","text":element.text,"position":[1200,500]},"presentation_id":slide.id,"presentation_stage":slide.active_stage,"presentation_targets":[target],"presentation_replaces":target},Time.get_unix_time_from_system())
+	activity.lecture_board_note.finish_at=Time.get_unix_time_from_system()-1.
 func document(title: String="Current responds to voltage") -> Dictionary:
 	var source:={"title":title,"layout":"diagram_focus","elements":[
 		{"id":"flow","kind":"animation","scene":Content.flow_scene(),"persistent":true},
-		{"id":"given","kind":"equation","text":"V = 12 V","stage":0},
+		{"id":"given","kind":"equation","text":"I = V / R","stage":0},
 		{"id":"answer","kind":"equation","text":"I = 2 A","stage":1}],"beats":[
-		{"id":"initial","narration":"The source supplies twelve volts.","stage":0,"focus_ids":["given.V"],"reveal_ids":["flow","given"],"animation_commands":[{"target":"flow","command":{"op":"play"}}]},
+		{"id":"initial","narration":"Current equals voltage divided by resistance.","stage":0,"focus_ids":["given.V"],"reveal_ids":["flow","given"],"animation_commands":[{"target":"flow","command":{"op":"play"}}]},
 		{"id":"result","narration":"The current is two amps.","stage":1,"focus_ids":["answer.I"],"reveal_ids":["answer"],"animation_commands":[{"target":"flow","command":{"op":"pause"}}]}]}
 	var result:=Slide.compile(source,0)
 	result.id="transport-document";result.segment=0;result.duration=0.;result.finish_at=Time.get_unix_time_from_system()
@@ -62,10 +72,12 @@ func run() -> void:
 	var slide:=document()
 	if not check(slide.get("ok",false),"Prepared transport slide failed validation: "+str(slide.get("errors",[]))):return
 	if not check(Visuals.prepare_presentation(activity,slide,host.classes._now()) and Visuals.apply_presentation_beat(activity,0,host.classes._now()),"Authoritative playback could not start"):return
+	write_target("given")
 	host.classes.classes[ROOM]=activity;host.classes._publish()
 	if not check(await until(func():return current(guest).has("elements")),"Initial prepared geometry did not reach actual guest"):return
 	var received:=current(guest)
 	if not check(received.references.has("answer.I") and received.animation_states.flow.has("scene"),"Reference or embedded animation geometry was lost"):return
+	if not check(received.get("handwritten_ids",[])==["given"] and current_note(guest).objects[0].get("presentation_stage",-1)==0 and current_note(guest).objects[0].get("presentation_targets",[])==["given"],"First stroke checkpoint lost atomic handwriting suppression or annotation ownership"):return
 	for forbidden in ["source_spec","original","narration","beats","part_beats","educational_validation","repair_errors","validation"]:
 		if not check(not received.has(forbidden),"Host planning field leaked into renderer projection: "+forbidden):return
 	if not check(activity.lecture_presentation_slide.has("original") and activity.lecture_presentation_slide.has("narration"),"Projection changed authoritative evidence"):return
@@ -81,6 +93,10 @@ func run() -> void:
 	Visuals.apply_presentation_beat(activity,1,host.classes._now());host.classes._publish()
 	if not check(await until(func():return int(current(guest).get("beat_index",-1))==1),"Beat checkpoint did not reach the actual guest"):return
 	if not check(current(guest).elements[0].get("receiver_marker",false) and current(guest).highlight_ids==["answer.I"] and current(guest).visible_ids.has("answer"),"Delta merge lost immutable geometry or precise focus"):return
+	if not check(current(guest).get("handwritten_ids",[])==[] and not Board.annotation_visible(current_note(guest).objects[0],current(guest)),"Stage-only delta retained earlier ink or stale text suppression"):return
+	write_target("answer");host.classes._publish()
+	if not check(await until(func():return current(guest).get("handwritten_ids",[])==["answer"] and current_note(guest).get("objects",[]).size()==2),"Current-stage ink and complete history did not reach the guest together"):return
+	if not check(current(guest).elements[0].get("receiver_marker",false),"Handwriting-only update resent immutable slide geometry"):return
 	var model: RefCounted=activity.presentation_playbacks.flow
 	var scene: Dictionary=model.scene.duplicate(true);scene.title="Updated live demonstration"
 	if not check(model.load_scene(scene),"Scene revision fixture failed"):return
@@ -105,6 +121,7 @@ func run() -> void:
 	old_key=str(current(guest)._geometry_key)
 	var replacement:=document("Same identity, repaired content")
 	if not check(Visuals.prepare_presentation(activity,replacement,host.classes._now()) and Visuals.apply_presentation_beat(activity,0,host.classes._now()),"Same-ID replacement failed"):return
+	activity.lecture_board_note={};write_target("given")
 	host.classes._publish()
 	if not check(await until(func():return current(guest).get("title","")==replacement.title and current(guest).get("_geometry_key",old_key)!=old_key),"Same-ID repaired content did not invalidate cached geometry"):return
 	late=Fixtures.GameFixture.new();late.name="Late";root.add_child(late)
@@ -114,6 +131,10 @@ func run() -> void:
 	var late_peer:=int(late_api.get_unique_id());host.session.roster[late_peer]={};host.session.poses[late_peer]={"position":Vector3.ZERO};host.school.identities[late_peer]="late"
 	host.classes._publish()
 	if not check(await until(func():return current(late).get("title","")==replacement.title and current(late).get("animation_states",{}).get("flow",{}).has("scene")),"Late join missed full geometry or current playback scene"):return
+	if not check(current(late).get("handwritten_ids",[])==["given"] and current_note(late).objects[0].get("presentation_replaces","")=="given" and Board.annotation_visible(current_note(late).objects[0],current(late)),"Late join displayed both prepared text and owned handwritten replacement"):return
+	var late_numerator:=Board.presentation_reference(current_note(late),current(late),"given.V",Time.get_unix_time_from_system())
+	var late_denominator:=Board.presentation_reference(current_note(late),current(late),"given.R",Time.get_unix_time_from_system())
+	if not check(late_numerator.get("exact",false) and late_denominator.get("exact",false) and late_numerator.rect.end.y<late_denominator.rect.position.y and late_denominator.rect==current_note(late).objects[0].presentation_reference_rects["given.R"],"Late join did not reconstruct the written fraction's precise numerator and denominator bounds"):return
 	# Scheduled classes use the same checkpoint/geometry helpers over their
 	# existing channel-4 school snapshot route, with independent sender caches.
 	host.classes.classes.clear();host.classes._publish()
@@ -123,6 +144,12 @@ func run() -> void:
 	Visuals.apply_presentation_beat(activity,1,host.classes._now());host.school.broadcast()
 	if not check(await until(func():return int(current(guest,true).get("beat_index",-1))==1),"Formal beat delta did not arrive"):return
 	if not check(current(guest,true).elements[0].get("receiver_marker",false),"Formal regular snapshot resent immutable geometry"):return
+	if not check(current(guest,true).get("handwritten_ids",[])==[] and not Board.annotation_visible(current_note(guest,true).objects[0],current(guest,true)),"Formal stage delta retained an earlier handwritten target"):return
+	write_target("answer");host.school.broadcast()
+	if not check(await until(func():return current(guest,true).get("handwritten_ids",[])==["answer"] and current(late,true).get("handwritten_ids",[])==["answer"]),"Formal handwriting checkpoint did not reach both peers"):return
+	activity.lecture_board_note=Board.prepare_note(activity.lecture_board_note,"transport-erase",0,{"type":"erase_board","object_ids":["transport-ink-answer"]},Time.get_unix_time_from_system())
+	activity.lecture_board_note.finish_at=Time.get_unix_time_from_system()-1.;host.school.broadcast()
+	if not check(await until(func():return current(guest,true).get("handwritten_ids",[])==[] and current(late,true).get("handwritten_ids",[])==[]),"Completed owned erasure did not restore prepared text on both peers"):return
 	guest.school.presentation.stages[0].presentation_slide={};host.school.broadcast()
 	if not check(await until(func():return current(guest,true).has("elements") and not current(guest,true).elements[0].has("receiver_marker")),"Formal missing baseline did not recover"):return
 	if not check(host.school.presentation_resync_at.has(peer),"Formal baseline recovery bypassed the production request RPC"):return

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Reusable, reviewed illustrations. These are concept building blocks, not a
 ## course schedule: the permanent curriculum still selects and orders facts.
+const SwitchingVisuals=preload("res://scripts/campus/academics/educational_switching_visuals.gd")
 const ConceptVisuals=preload("res://scripts/campus/academics/educational_concept_visuals.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 
@@ -10,7 +11,7 @@ static func family(title: String,text: String="") -> String:
 	if "series and parallel" in name or "series-parallel" in name:return ""
 	if "parallel" in name or "electrical node" in name or "node potential" in name or "connections in a drawing" in name:return "parallel"
 	if "series path" in name:return "series"
-	if "voltage and" in name or name=="voltage":return "voltage"
+	if "voltage and energy" in name or "voltage and reference" in name or name=="voltage":return "voltage"
 	if "ampere" in name:return "ampere"
 	if "current and charge" in name or "charge and complete" in name or name in ["current","current flow"]:return "current"
 	if name=="charge":return "charge"
@@ -60,7 +61,7 @@ static func charge_scene() -> Dictionary:
 	return _scene("Charge belongs to particles",[_circle("electron",240,225,40,"82c8dc"),_label("minus","−",222,237,48),_label("electron_label","Electron: negative charge",80,325),_circle("proton",690,225,40,"ffc671"),_label("plus","+",672,237,48),_label("proton_label","Proton: positive charge",520,325),_label("unit","Charge Q is measured in coulombs (C)",100,420)])
 
 static func flow_scene() -> Dictionary:
-	var objects: Array=[{"id":"wire","type":"path","points":[[100,255],[100,175],[830,175],[830,400],[555,400]],"color":"82c8dc","stroke":5.},{"id":"wire_return","type":"path","points":[[425,400],[100,400],[100,280]],"color":"82c8dc","stroke":5.},{"id":"load","type":"path","points":[[555,400],[540,380],[520,420],[500,380],[480,420],[460,380],[440,420],[425,400]],"color":"ffc671","stroke":5.},_label("load_label","Resistive load",455,465,32),_line("counting_point",470,135,0,75,"line","ffc671"),_label("count_label","Count charge crossing here",275,110,32,"ffc671"),_line("current_direction",550,225,170,0,"arrow","46dfc1"),_label("current_label","Current →",550,278,32),_line("electron_direction",350,225,-170,0,"arrow","82c8dc"),_label("electron_label","Electron drift ←",210,278,32),{"id":"source","type":"path","points":[[60,255],[140,255]],"color":"ffc671","stroke":5.},_line("source_negative",75,280,50,0,"line","ffc671"),_label("positive","+",145,263,30,"ffc671"),_label("negative","−",140,290,30,"ffc671"),_label("source_label","Battery supplies energy",40,465,32),_label("direction_note","Opposite directions in this same top wire",200,340,30)]
+	var objects: Array=[{"id":"wire","type":"path","points":[[100,255],[100,175],[830,175],[830,400],[555,400]],"color":"82c8dc","stroke":5.},{"id":"wire_return","type":"path","points":[[425,400],[100,400],[100,280]],"color":"82c8dc","stroke":5.},{"id":"load","type":"path","points":[[555,400],[540,380],[520,420],[500,380],[480,420],[460,380],[440,420],[425,400]],"color":"ffc671","stroke":5.},_label("load_label","Resistive load",455,465,32),_line("counting_point",470,135,0,75,"line","ffc671"),_label("count_label","Count charge crossing here",275,118,32,"ffc671"),_line("current_direction",550,225,170,0,"arrow","46dfc1"),_label("current_label","Current →",550,278,32),_line("electron_direction",350,225,-170,0,"arrow","82c8dc"),_label("electron_label","Electron drift ←",210,278,32),{"id":"source","type":"path","points":[[60,255],[140,255]],"color":"ffc671","stroke":5.},_line("source_negative",75,280,50,0,"line","ffc671"),_label("positive","+",145,263,30,"ffc671"),_label("negative","−",140,290,30,"ffc671"),_label("source_label","Battery supplies energy",40,465,32),_label("direction_note","Opposite directions in this same top wire",200,340,30)]
 	for i in 7:
 		var carrier:=_circle("carrier_"+str(i),0,175,8,"82c8dc")
 		carrier.bindings={"x":"830 - fmod(t * 65 + %d, 730)"%(i*104)}
@@ -88,11 +89,13 @@ static func resistor_scene() -> Dictionary:
 	return _scene("Same current enters and leaves",[_line("wire_in",100,240,230),{"id":"resistor","type":"path","points":[[330,240],[350,210],[380,270],[410,210],[440,270],[470,210],[500,270],[530,240]],"color":"ffc671","stroke":5.},_line("wire_out",530,240,320),_line("current_in",150,180,150,0,"arrow","46dfc1"),_line("current_out",620,180,150,0,"arrow","46dfc1"),_label("current","Current in = current out",220,135,32),_line("voltage",330,320,200,0,"arrow"),_label("voltage_label","Voltage across R",300,365,28),_label("heat","Electrical energy → heat",250,440,30,"ffc671"),{"id":"heating","type":"circle","x":430,"y":240,"radius":50,"color":"ff8184","bindings":{"alpha":"0.15 + 0.25 * (1 + sin(t * 2))"}}])
 
 static func sine_scene(kind: String="sine") -> Dictionary:
-	var objects: Array=[{"id":"circle","type":"circle","x":185,"y":270,"radius":105,"color":"82c8dc"},_line("vector",185,270,105,0,"arrow","ffc671"),{"id":"wave","type":"graph","x":355,"y":140,"width":540,"height":280,"x_min":0.,"x_max":8.,"y_min":-1.3,"y_max":1.3,"function":"sin(tau*u/8)","x_label":"time (s)","y_label":"current (A)","color":"46dfc1","bindings":{"progress":"fmod(t, 8) / 8"}},_label("angle","One turn = one cycle",60,455,27),_label("projection","Vertical position gives the current",355,495,30),_circle("projection_point",185,270,9,"ffc671")]
+	var objects: Array=[{"id":"circle","type":"circle","x":185,"y":270,"radius":105,"color":"82c8dc"},_line("vector",185,270,105,0,"arrow","ffc671"),{"id":"wave","type":"graph","x":355,"y":140,"width":540,"height":280,"x_min":0.,"x_max":8.,"y_min":-1.3,"y_max":1.3,"function":"sin(tau*u/8)","x_label":"time (s)","y_label":"current (A)","color":"46dfc1","bindings":{"progress":"fmod(t, 8) / 8"}},_label("angle","One turn = one cycle",60,455,27),_label("projection","Vertical position gives the current",355,488,30),_circle("projection_point",185,270,9,"ffc671")]
 	objects[1].bindings={"rotation":"-t * 360 / 8"}
 	objects[-1].bindings={"x":"185 + 105 * cos(t * tau / 8)","y":"270 - 105 * sin(t * tau / 8)"}
 	if kind=="phase":
 		objects[2].y_label="relative value"
+		objects[1].color="46dfc1";objects[-1].color="46dfc1";objects[-1].fill="46dfc1"
+		objects[4].text="Vector height tracks green reference"
 		objects.append({"id":"second_wave","type":"graph","x":355,"y":140,"width":540,"height":280,"x_min":0.,"x_max":8.,"y_min":-1.3,"y_max":1.3,"function":"sin(tau*u/8 + phase)","x_label":"time (s)","y_label":"relative value","color":"ffc671","bindings":{"progress":"fmod(t, 8) / 8"}})
 		return _scene("Compare where two waves are in their cycles",objects,{"phase":[1.570796,-3.141593,3.141593]})
 	return _scene("A rotating vector traces a sine wave",objects)
@@ -105,18 +108,28 @@ static func wave_scene() -> Dictionary:
 
 static func storage_scene(kind: String) -> Dictionary:
 	var capacitor:=kind=="capacitor"
-	var objects: Array=[{"id":"curve","type":"graph","x":90,"y":145,"width":780,"height":255,"x_min":0.,"x_max":5.,"y_min":0.,"y_max":1.1,"function":"1-exp(-u)","x_label":"time / time constant","y_label":"voltage / final" if capacitor else "current / final","color":"46dfc1","bindings":{"progress":"minf(t / 8, 1)"}},_label("meaning","Electric field stores energy" if capacitor else "Magnetic field stores energy",150,455,31),_label("model","Ideal RC charging example" if capacitor else "Ideal RL current-rise example",120,115,27,"ffc671")]
+	var objects: Array=[{"id":"curve","type":"graph","x":330,"y":145,"width":570,"height":255,"x_min":0.,"x_max":5.,"y_min":0.,"y_max":1.1,"function":"1-exp(-u)","x_label":"time / time constant","y_label":"voltage / final" if capacitor else "current / final","color":"46dfc1","bindings":{"progress":"minf(t / 8, 1)"}},_label("meaning","Electric field stores energy" if capacitor else "Magnetic field stores energy",150,455,31),_label("model","Ideal RC charging example" if capacitor else "Ideal RL current-rise example",120,115,27,"ffc671")]
+	if capacitor:
+		objects.append_array([_line("lead_a",65,280,75),_line("plate_a",140,205,0,150),_line("plate_b",210,205,0,150),_line("lead_b",210,280,80),_label("component","C",155,175,40)])
+	else:
+		var coil: Array=[]
+		for i in 61:coil.append([70.+float(i)*200./60.,280.+sin(float(i)*TAU/12.)*35.])
+		objects.append({"id":"coil","type":"path","points":coil,"color":"ffc671","stroke":4.})
+		objects.append(_label("component","L",155,175,40))
 	return _scene("A change takes time",objects)
 
 static func math_scene(kind: String,source: String="") -> Dictionary:
 	if kind=="complex":
-		var a:=3.;var b:=2.
+		var a:=-3. if "quadrant" in source.to_lower() else 3.;var b:=2.
 		var supplied:=RegEx.create_from_string("([−-]?[0-9]+(?:[.][0-9]+)?)\\s*([+−-])\\s*j([0-9]+(?:[.][0-9]+)?)").search(source)
 		if supplied!=null:a=float(supplied.get_string(1).replace("−","-"));b=float(supplied.get_string(3))*(-1. if supplied.get_string(2) in ["-","−"] else 1.)
 		var extent:=maxf(6.,maxf(absf(a),absf(b))+1.)
 		return _scene("Perpendicular components locate one number",[{"id":"plane","type":"graph","x":160,"y":130,"width":610,"height":290,"x_min":-extent,"x_max":extent,"y_min":-extent,"y_max":extent,"points":[[0,0],[a,0],[a,b],[0,0]],"x_label":"real coordinate","y_label":"imaginary coordinate","equal_axes":true,"color":"46dfc1"},_label("number","Example: %s %s j%s"%[str(a),"+" if b>=0. else "−",str(absf(b))],300,470,34)])
-	var expression:="u*u" if kind=="quadratic" else "slope*u"
-	return _scene("A graph connects inputs to outputs",[{"id":"function","type":"graph","x":135,"y":130,"width":700,"height":290,"x_min":-3.,"x_max":3.,"y_min":-1. if kind=="quadratic" else -6.,"y_max":10. if kind=="quadratic" else 6.,"function":expression,"x_label":"input x","y_label":"output y","color":"46dfc1"},_label("rule","Example: y = x²" if kind=="quadratic" else "Example: y = {slope}x",250,470,34)],{} if kind=="quadratic" else {"slope":[2.,-2.,2.]})
+	if kind=="quadratic":
+		var actual:=ConceptVisuals.quadratic(source)
+		if not actual.is_empty():return actual
+	var expression:="u*u" if kind=="quadratic" else "slope*u+intercept"
+	return _scene("A graph connects inputs to outputs",[{"id":"function","type":"graph","x":135,"y":130,"width":700,"height":290,"x_min":-3.,"x_max":3.,"y_min":-1. if kind=="quadratic" else -7.,"y_max":10. if kind=="quadratic" else 7.,"function":expression,"x_label":"input x","y_label":"output y","color":"46dfc1"},_label("rule","Example: y = x²" if kind=="quadratic" else "Example: m = {slope}; b = {intercept}",250,470,34)],{} if kind=="quadratic" else {"slope":[2.,-2.,2.],"intercept":[0.,-1.,1.]})
 
 static func scaling_scene() -> Dictionary:
 	return _scene("Different units, the same quantity",[_label("value","0.00450 A",90,220,44),_line("scale",360,205,180,0,"arrow","ffc671"),_label("converted","4.50 mA",590,220,44),_label("factor","× 1000 in the number",290,165,25,"ffc671"),_label("unit","÷ 1000 in the unit size",290,270,25,"ffc671"),{"id":"small_units","type":"rectangle","x":110,"y":330,"width":720,"height":55,"color":"46dfc1"},_label("same","Same amount of current; same three significant digits",90,445,28)])
@@ -147,7 +160,7 @@ static func motor_scene() -> Dictionary:
 	return _scene("Torque turns a shaft",[{"id":"stator","type":"circle","x":330,"y":275,"radius":145,"color":"82c8dc"},{"id":"rotor","type":"circle","x":330,"y":275,"radius":105,"color":"46dfc1"},{"id":"shaft_direction","type":"arrow","x":330,"y":275,"width":95.,"height":0.,"color":"ffc671","bindings":{"rotation":"-t*90"}},_label("fixed","Stator",80,130,30),_label("moving","Rotor and shaft",500,220,30),_label("torque","Torque (N·m)",500,285,27),_label("speed","Angular speed: rad/s",500,340,27),_label("power","Shaft power = torque × angular speed",135,465,30)])
 
 static func circuit(kind: String) -> Dictionary:
-	var branches: Array=[{"parts":[{"kind":"battery","label":"Source"}],"reverse":true,"current":"I"}]
+	var branches: Array=[{"parts":[{"kind":"battery","label":"Source"}],"reverse":true,"current":"I" if kind=="series" else "Itotal"}]
 	if kind=="series":branches.append({"parts":[{"kind":"resistor","label":"R1"},{"kind":"resistor","label":"R2"}],"nodes":["C"],"current":"I"})
 	else:
 		branches.append({"parts":[{"kind":"resistor","label":"R1"}],"current":"I1"})
@@ -215,8 +228,46 @@ static func authored(fact: Dictionary,teacher: String="") -> Dictionary:
 	return result
 
 static func generic_visual(fact: Dictionary,diagram: String="") -> Dictionary:
+	var switching:=SwitchingVisuals.build(fact)
+	if not switching.is_empty():return _element("demo","animation",switching)
+	var spatial_math:=ConceptVisuals.MathConcepts.build(fact)
+	if not spatial_math.is_empty():return _element("demo","animation",spatial_math)
+	if "DGS266" in str(fact.get("id","")):
+		var digital:=ConceptVisuals.digital(str(fact.get("text","")),str(fact.get("title","")))
+		return _element("demo","animation",digital) if not digital.is_empty() else {}
 	var kind:=family(str(fact.get("title",fact.get("focus",""))))
 	var text:=str(fact.get("text","")).to_lower()
+	var title:=str(fact.get("title",fact.get("focus",""))).to_lower()
+	var electrical: bool="ELM253" in str(fact.get("id","")) or "ETY155" in str(fact.get("id",""))
+	var mathematics: bool="MTH147" in str(fact.get("id","")) or "MTH255" in str(fact.get("id",""))
+	if mathematics:
+		var actual_quadratic:=ConceptVisuals.quadratic(str(fact.get("text","")))
+		if not actual_quadratic.is_empty():return _element("demo","animation",actual_quadratic)
+		var actual_power:=ConceptVisuals.complex_power(str(fact.get("text","")))
+		if not actual_power.is_empty():return _element("demo","animation",actual_power)
+		if not ConceptVisuals.GeneratedMath.waveform_parameters(str(fact.get("text",""))).is_empty():return _element("demo","animation",ConceptVisuals.waveform(str(fact.get("text",""))))
+	if mathematics and kind=="sine":kind="wave"
+	if electrical:
+		if title in ["cycle and polarity","period and frequency"]:
+			var periodic:=sine_scene()
+			periodic.objects[2].y_label="relative signal"
+			periodic.objects[4].text="Example: T = 8 s; f = 0.125 Hz"
+			return _element("demo","animation",periodic)
+		if title=="relative cycle position":return _element("demo","animation",sine_scene("phase"))
+		if "fixed inductor" in text and "fixed capacitor" in text:return _element("demo","animation",ConceptVisuals.reactance_trends())
+		if "branch-current magnitudes cancel" in text or "sum of all branch-current magnitudes" in text:return _element("demo","animation",ConceptVisuals.cancelling_currents())
+		if title=="node identity" and "breadboard" in text:return _element("demo","animation",ConceptVisuals.breadboard_nodes())
+		if title in ["two-terminal boundary","load current","load power","nonnegative square argument","equality condition"]:
+			return _element("diagram","diagram",{"circuit":{"terminals":["A","B"],"branches":[{"parts":[{"kind":"battery","label":"Vth"},{"kind":"resistor","label":"Rth"}],"reverse":true,"current":"I"},{"parts":[{"kind":"resistor","label":"RL"}],"current":"I"}]}})
+		if title in ["one series current","resistance addition","one series path and voltage drops"]:kind="series"
+		elif title in ["adding branches","measurement check","nodes and shared voltage","node tracing"]:kind="parallel"
+		elif title in ["changing voltage","capacitance"]:kind="capacitor"
+		elif title in ["induced opposition","real coil losses"] or ("inductors oppose changes" in text):kind="inductor"
+		elif title in ["reactive sign convention","applying real and reactive branch power"]:return _element("demo","animation",ConceptVisuals.reactive_signs())
+		elif title in ["voltage per turn","ac operating condition","practical differences"]:kind="transformer"
+		elif title=="applying three phase sources and connections":return _element("demo","animation",ConceptVisuals.balanced_phases())
+		elif title in ["magnitude and quadrant","angle and reference"]:kind="complex"
+		elif title=="uniform track fraction":return _element("demo","animation",ConceptVisuals.potentiometer())
 	if kind.is_empty():
 		if "crossing" in text and "junction" in text:return _element("demo","animation",crossing_scene())
 		if "digits" in text and ("accuracy" in text or "precise" in text):return _element("demo","animation",measurement_scene())
@@ -226,11 +277,12 @@ static func generic_visual(fact: Dictionary,diagram: String="") -> Dictionary:
 			return _element("demo","animation",conversion)
 		var related:=ConceptVisuals.build(fact)
 		if not related.is_empty():return _element("demo","animation",related)
+		if "DGS266" in str(fact.get("id","")):return {}
 		if "capacitor" in text and ("time constant" in text or "electric field" in text):kind="capacitor"
 		elif "inductor" in text and ("time constant" in text or "magnetic field" in text):kind="inductor"
 		elif "phasor" in text or "imaginary" in text or "reactive" in text or "impedance" in text or "admittance" in text or "reactance" in text:kind="complex"
 		elif "unit-circle" in text or "unit circle" in text or "angle families" in text:kind="trigonometry"
-		elif "parallel" in text or "same two nodes" in text or ("junction" in text and "current" in text):kind="parallel"
+		elif "parallel" in text or "same two nodes" in text or ("junction" in text and "current" in text) or "two unequal resistors connected across" in text:kind="parallel"
 		elif "primary" in text and "secondary" in text:kind="transformer"
 		elif "magnetic" in text or "flux" in text:kind="magnetic"
 		elif "torque" in text or "rotor" in text or "rpm" in text:kind="motor"
@@ -254,7 +306,14 @@ static func generic_visual(fact: Dictionary,diagram: String="") -> Dictionary:
 	if kind=="transformer":return _element("demo","animation",transformer_scene())
 	if kind=="motor":return _element("demo","animation",motor_scene())
 	if kind in ["capacitor","inductor"]:return _element("demo","animation",storage_scene(kind))
-	if kind in ["phase","trigonometry"]:return _element("demo","animation",sine_scene("phase" if kind=="phase" else "sine"))
+	if kind in ["phase","trigonometry"]:
+		var scene:=sine_scene("phase" if kind=="phase" else "sine")
+		if kind=="trigonometry":
+			for object in scene.objects:
+				if object.id=="wave":object.x_min=0.;object.x_max=TAU;object.function="sin(u)";object.x_label="angle (radians)";object.y_label="sin(angle)"
+				elif object.id=="projection":object.text="Vertical coordinate = sin(angle)"
+			scene.title="A unit-circle height is the sine of its angle"
+		return _element("demo","animation",scene)
 	if kind in ["complex","quadratic","linear"]:return _element("demo","animation",math_scene(kind,str(fact.get("text",""))))
 	if kind in ["voltmeter","ammeter","resolution"]:return _element("diagram","diagram",{"lesson_diagram":"meter_resolution" if kind=="resolution" else kind})
 	if not diagram.is_empty():return _element("diagram","diagram",{"symbol":diagram} if diagram in ["resistor","capacitor","inductor"] else {"lesson_diagram":"charge_flow" if diagram=="conductor" else "ac_current" if diagram=="ac_wave" else diagram})

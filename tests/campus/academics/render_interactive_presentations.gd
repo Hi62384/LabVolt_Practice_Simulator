@@ -7,13 +7,14 @@ const Content=preload("res://scripts/campus/academics/educational_presentation_c
 const Visuals=preload("res://scripts/campus/academics/classroom_visuals.gd")
 const State=preload("res://scripts/campus/academics/lesson_board_state.gd")
 const Sources=preload("res://scripts/campus/academics/curriculum_sources.gd")
+const Provider=preload("res://scripts/campus_course_provider.gd")
 var output:=""
 var board: Node3D
 var activity: Dictionary={"phase":"lesson"}
 var manifest: Array=[]
 func _initialize() -> void:run.call_deferred()
 func source_case(course: String,week: int,title: String) -> Dictionary:
-	var source:=Sources.build({"title":course,"kind":"lecture"},{"course_id":course,"week":week,"kind":"lecture"})
+	var source:=Sources.build(Provider.new().lesson(course,week,"lecture",420,2,147),{"course_id":course,"week":week,"kind":"lecture"})
 	for fact: Dictionary in source.facts:
 		if str(fact.get("title",""))!=title:continue
 		return Slides.build({"index":0,"title":title,"trusted_facts":[fact]},{"concept_ids":[fact.id],"method":"explain","narration":fact.text})
@@ -67,9 +68,17 @@ func run() -> void:
 	var math_fact:={"id":"line","title":"Linear function","text":"A straight line follows y = mx + b. The slope m tells how much y changes for each step in x."}
 	var math:=Slides.build({"index":0,"title":"Linear functions","trusted_facts":[math_fact]},{"concept_ids":["line"],"method":"explain","narration":math_fact.text})
 	await capture("linear-function",math,math.beats.size()-1)
-	for fixture in [["offset-wave","MTH147",9,"Applying graphing, critical points and zeros"],["triangle-ratios","MTH147",8,"Applying triangle ratios, angles and quadrants"],["power-triangle","ELM253",7,"Power triangle"]]:
+	for fixture in [["offset-wave","MTH147",9,"Applying graphing, critical points and zeros"],["generated-wave","MTH147",9,"Worked application and interpretation"],["constrained-quadratic","MTH255",4,"Applying engineering constraints and quadratic extrema"],["triangle-ratios","MTH147",8,"Applying triangle ratios, angles and quadrants"],["power-triangle","ELM253",7,"Power triangle"],["matrix-minors","MTH147",4,"Three-by-three determinant signs"],["triangle-opposite","MTH147",8,"Opposite labels"],["triangle-ssa","MTH147",8,"Ambiguous side-side-angle"],["complex-roots","MTH255",2,"Applying de moivre powers and all roots"],["complex-rotations","MTH255",2,"Repeated rotations"]]:
 		var prepared:=source_case(str(fixture[1]),int(fixture[2]),str(fixture[3]))
-		await capture(str(fixture[0]),prepared,prepared.beats.size()-1)
+		await capture(str(fixture[0]),prepared,prepared.beats.size()-1,4. if str(fixture[0])=="complex-rotations" else 0.)
+	var deactivation:=source_case("ETY155",9,"Zero voltage source")
+	await capture("source-deactivation",deactivation,deactivation.beats.size()-1)
+	for fixture in [["rational-domain","MTH147",6,"Worked application and interpretation"],["quartic-substitution","MTH255",4,"Applying transformations and quadratic systems"],["algebra-area","MTH147",2,"Applying polynomial products and division"],["successive-rotations","MTH255",5,"Rotating twice"],["digital-latch","DGS266",7,"Level-sensitive latch"],["digital-edge-storage","DGS266",7,"Edge-triggered storage"]]:
+		var prepared:=source_case(str(fixture[1]),int(fixture[2]),str(fixture[3]))
+		await capture(str(fixture[0]),prepared,prepared.beats.size()-1,4.)
+	var bridge:=source_case("ELM253",10,"Bridge states")
+	await capture("bridge-positive",bridge,bridge.beats.size()-1,1.)
+	await capture("bridge-negative",bridge,bridge.beats.size()-1,4.)
 	var file:=FileAccess.open(output+"/render-manifest.json",FileAccess.WRITE)
 	file.store_string(JSON.stringify({"scope":"Production physical board renderer in isolated native scene; software OpenGL; 6.5 m seated camera","cases":manifest},"\t"));file.close()
 	print("INTERACTIVE_PRESENTATION_RENDER PASS")

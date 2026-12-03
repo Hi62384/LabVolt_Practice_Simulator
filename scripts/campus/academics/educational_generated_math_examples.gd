@@ -39,6 +39,9 @@ static func steps(source: String,_resources: Dictionary={}) -> Array:
 	if source.begins_with("Complete the square to solve "):return _complete_square(source)
 	if source.begins_with("Given theta=") and "half-angle identity" in source:return _half_angle(source)
 	if source.begins_with("v(t)=") and "phase shift s" in source:return _waveform(source)
+	if source.begins_with("For y=") and "360*" in source:return _displayed_waveform(source)
+	if source.begins_with("Calculate (") and "De Moivre" in source:return _complex_power(source)
+	if source.begins_with("sin t + cos t = √2 sin(t + π/4)"):return _sum_wave(source)
 	if source.begins_with("Solve ") and "Take logarithms:" in source:return _exponential(source)
 	if source.begins_with("Draw one card from a standard 52-card deck, no jokers."):return _card_probability(source)
 	return []
@@ -134,13 +137,73 @@ static func _half_angle(source: String) -> Array:
 	return [_step("θ / 2 = %s°\nSign = %s1"%[_format(half),sign_text],"Locate the half angle on the unit circle to choose the sign before taking a square root."),_step("%s²(θ/2) = (1 %s cos θ) / 2"%[kind,operation],"Use the half-angle identity for the requested function; this equation first gives its squared magnitude."),_step("cos(%d°) = %s\n(1 %s (%s)) / 2 = %s"%[theta,cosine,operation,cosine,squared],"Substitute the exact cosine of the original angle and simplify the fraction."),_step("%s(%s°) = %s%s"%[kind,_format(half),"−" if sign_value<0 else "",_root(squared)],"Take the exact square root and apply the sign determined from the half-angle quadrant.")]
 
 static func waveform_parameters(source: String) -> Dictionary:
+	var displayed:=RegEx.create_from_string("^For y=([+−0-9.eE-]+)\\+\\(([+−0-9.eE-]+)\\)\\*(sin|cos)\\(360\\*\\(([xt])-\\(([+−0-9.eE-]+)\\)\\)/\\(([+−0-9.eE-]+)\\)\\)").search(source)
+	if displayed!=null:
+		var offset: Variant=_number(displayed.get_string(1));var scale: Variant=_number(displayed.get_string(2));var shift: Variant=_number(displayed.get_string(5));var period: Variant=_number(displayed.get_string(6))
+		if offset==null or scale==null or shift==null or period==null or is_zero_approx(float(scale)) or float(period)<=0. or float(period)>100000. or 1./float(period)>100000000.:return {}
+		return {"amplitude":float(scale),"amplitude_magnitude":absf(float(scale)),"offset":float(offset),"period":float(period),"frequency":1./float(period),"shift":float(shift),"phase":-TAU*float(shift)/float(period),"kind":displayed.get_string(3),"input_symbol":displayed.get_string(4),"angle_unit":"degrees"}
 	var found:=RegEx.create_from_string("^v\\(t\\)=([0-9.]+)\\*sin\\(2\\*pi\\*([0-9.]+)\\*t\\+\\((-?[0-9]+)\\*pi/6\\)\\) V").search(source)
 	if found==null:return {}
 	var amplitude: Variant=_number(found.get_string(1));var frequency: Variant=_number(found.get_string(2))
 	var phase_index:=int(found.get_string(3))
 	if amplitude==null or frequency==null or float(amplitude)<=0. or float(frequency)<=0. or float(frequency)>100000. or absi(phase_index)>120:return {}
 	var phase:=float(phase_index)*PI/6.
-	return {"amplitude":float(amplitude),"frequency":float(frequency),"phase":phase,"period":1./float(frequency),"shift":-phase/(TAU*float(frequency)),"phase_index":phase_index}
+	return {"amplitude":float(amplitude),"amplitude_magnitude":float(amplitude),"offset":0.,"frequency":float(frequency),"phase":phase,"period":1./float(frequency),"shift":-phase/(TAU*float(frequency)),"phase_index":phase_index,"kind":"sin","input_symbol":"t","angle_unit":"radians"}
+
+static func closing_summary(source: String) -> Dictionary:
+	var p:=waveform_parameters(source)
+	if p.is_empty() or p.get("angle_unit","")!="degrees":return {}
+	var a:=float(p.amplitude);var d:=float(p.offset);var period:=float(p.period);var h:=float(p.shift)
+	var input:=str(p.input_symbol)
+	var translated:=input if is_zero_approx(h) else "%s %s %s"%[input,"-" if h>0. else "+",_format(absf(h))]
+	var equation:="y = %s %s %s * %s(360 * (%s) / %s)"%[_format(d),"-" if a<0. else "+",_format(absf(a)),str(p.kind),translated,_format(period)]
+	# These generated sources explicitly specify seconds. A differently worded
+	# equation can still be summarized without inventing a time or output unit.
+	var seconds:="period (s)" in source or "seconds" in source.to_lower()
+	var time_unit:=" s" if seconds else " input units"
+	var frequency_unit:=" Hz" if seconds else " per input unit"
+	var meaning:="Amplitude = %s; midline y = %s\nT = %s%s; f = %s%s\nh = %s%s; %s ≤ y ≤ %s"%[_format(absf(a)),_format(d),_format(period),time_unit,_format(1./period),frequency_unit,_format(h),time_unit,_format(d-absf(a)),_format(d+absf(a))]
+	var narration:="The amplitude is %s about midline %s, with period %s%s and frequency %s%s. In this displayed degree form the horizontal shift is %s%s and the output ranges from %s to %s."%[_format(absf(a)),_format(d),_format(period)," seconds" if seconds else " input units",_format(1./period)," hertz" if seconds else " cycles per input unit",_format(h)," seconds" if seconds else " input units",_format(d-absf(a)),_format(d+absf(a))]
+	return {"equation":equation,"meaning":meaning,"narration":narration}
+
+static func _displayed_waveform(source: String) -> Array:
+	var p:=waveform_parameters(source)
+	if p.is_empty() or p.get("angle_unit","")!="degrees":return []
+	var a:=float(p.amplitude);var d:=float(p.offset);var t:=float(p.period);var h:=float(p.shift)
+	var points: Array[String]=[]
+	for index in 5:
+		var angle:=PI*.5*index
+		var value:=d+a*(sin(angle) if p.kind=="sin" else cos(angle))
+		points.append("(%s, %s)"%[_format(h+t*index/4.),_format(value)])
+	return [_step("D = %s; A = %s\nh = %s s; T = %s s"%[_format(d),_format(a),_format(h),_format(t)],"Match the supplied offset, signed coefficient, horizontal shift and period to the displayed form; the angle inside the function is in degrees."),_step("Amplitude = |%s| = %s\nMidline: y = %s"%[_format(a),_format(absf(a)),_format(d)],"Amplitude is the magnitude of the coefficient; a negative coefficient reflects the waveform about its midline."),_step("T = %s s\nf = 1 / (%s) = %s Hz"%[_format(t),_format(t),_format(1./t)],"The period is in seconds and its reciprocal is frequency in hertz."),_step("Minimum = %s − %s = %s\nMaximum = %s + %s = %s"%[_format(d),_format(absf(a)),_format(d-absf(a)),_format(d),_format(absf(a)),_format(d+absf(a))],"Subtract and add the amplitude to the midline to find the complete output range."),_step("%s starts at h = %s s; T/4 = %s s\n"%[str(p.input_symbol),_format(h),_format(t/4.)]+", ".join(points),"Evaluate five quarter-cycle positions from the displayed shift through one complete period; each pair is input time in seconds followed by the output value.")]
+
+static func complex_power_parameters(source: String) -> Dictionary:
+	var found:=RegEx.create_from_string("^Calculate \\(([+−0-9.eE-]+)\\+j\\*\\(([+−0-9.eE-]+)\\)\\)\\^([0-9]+) in rectangular form using De Moivre").search(source)
+	if found==null:return {}
+	var real_value: Variant=_number(found.get_string(1));var imaginary: Variant=_number(found.get_string(2));var exponent:=int(found.get_string(3))
+	if real_value==null or imaginary==null or exponent<1 or exponent>12:return {}
+	var a:=float(real_value);var b:=float(imaginary);var magnitude:=sqrt(a*a+b*b)
+	if magnitude==0.:return {}
+	var real_result:=1.;var imaginary_result:=0.
+	for _index in exponent:
+		var next_real:=real_result*a-imaginary_result*b
+		imaginary_result=real_result*b+imaginary_result*a;real_result=next_real
+		if not is_finite(real_result) or not is_finite(imaginary_result) or maxf(absf(real_result),absf(imaginary_result))>1000000000000.:return {}
+	var phase:=atan2(b,a);var result_magnitude:=pow(magnitude,exponent)
+	if absf(real_result-result_magnitude*cos(exponent*phase))>maxf(1.,result_magnitude)*.000000001 or absf(imaginary_result-result_magnitude*sin(exponent*phase))>maxf(1.,result_magnitude)*.000000001:return {}
+	return {"real":a,"imaginary":b,"power":exponent,"magnitude":magnitude,"phase":phase,"result_real":real_result,"result_imaginary":imaginary_result,"result_magnitude":result_magnitude,"result_phase":exponent*phase}
+
+static func _complex_power(source: String) -> Array:
+	var p:=complex_power_parameters(source)
+	if p.is_empty():return []
+	var a:=_format(float(p.real));var b:=_format(float(p.imaginary));var n:=int(p.power)
+	var phase:=_format(rad_to_deg(float(p.phase)))
+	var sign_text:=" − " if float(p.result_imaginary)<0. else " + "
+	var result:=_format(float(p.result_real))+sign_text+_format(absf(float(p.result_imaginary)))+"j"
+	return [_step("z = %s + j(%s)\nr = √((%s)² + (%s)²) ≈ %s"%[a,b,a,b,_format(float(p.magnitude))],"Keep the supplied rectangular components and use their perpendicular distances to obtain the nonnegative magnitude."),_step("θ = atan2(%s, %s) ≈ %s°"%[b,a,phase],"Use both component signs in the two-argument arctangent so the angle belongs to the correct quadrant; keep full precision internally."),_step("r^%d = (√((%s)² + (%s)²))^%d\n≈ %s"%[n,a,b,n,_format(float(p.result_magnitude))],"Raise the magnitude to the requested integer power."),_step("%dθ ≈ %d × (%s°)\n≈ %s°"%[n,n,phase,_format(rad_to_deg(float(p.result_phase)))],"Multiply the original angle by the same integer power; complete turns may be removed without changing the point."),_step("Re(z^%d) = r^%d cos(%dθ) ≈ %s\nIm(z^%d) = r^%d sin(%dθ) ≈ %s\nz^%d ≈ %s"%[n,n,n,_format(float(p.result_real)),n,n,n,_format(float(p.result_imaginary)),n,result],"Project the powered magnitude back onto both axes; an independent repeated rectangular multiplication confirms the final components.")]
+
+static func _sum_wave(_source: String) -> Array:
+	return [_step("a = 1; b = 1\nR = √(a² + b²) = √2","Read the sine and cosine coefficients separately and combine their perpendicular contributions to find the resultant amplitude."),_step("cos φ = 1/√2; sin φ = 1/√2\nφ = π/4 rad","Both coefficients are positive, so the phase is in the first quadrant."),_step("√2 sin(t + π/4)\n= √2[sin t cos(π/4) + cos t sin(π/4)]\n= sin t + cos t","Expand the angle sum and substitute the equal sine and cosine values of pi over four to recover both original terms."),_step("Amplitude = √2; midline = 0\nPeriod = 2π; shift = −π/4","The input angle is in radians; this resultant has zero offset and a horizontal shift to the left by pi over four."),_step("t = 0: sin 0 + cos 0 = 1\n√2 sin(π/4) = 1","Check the stated input zero in both forms; both give exactly one.")]
 
 static func _waveform(source: String) -> Array:
 	var parameters:=waveform_parameters(source)

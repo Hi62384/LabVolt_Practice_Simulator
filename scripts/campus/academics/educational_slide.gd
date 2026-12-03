@@ -49,6 +49,14 @@ static func _compile_stage(spec: Variant,segment: int) -> Dictionary:
 	var heading:=_text(title,TITLE,46)
 	if heading.is_empty():return {"ok":false,"errors":["Title does not fit at a readable size."]}
 	var ordered: Array=elements.duplicate(true)
+	var handwritten: Array=spec.get("_handwritten_ids",[])
+	# Keep the physical writing target in the lower allocated cell, below
+	# prepared definitions/formulas. Its measured reference remains the exact
+	# region both the renderer and the instructor use.
+	if not handwritten.is_empty():
+		var printed:=ordered.filter(func(element):return not element is Dictionary or str(element.get("id","")) not in handwritten)
+		printed.append_array(ordered.filter(func(element):return element is Dictionary and str(element.get("id","")) in handwritten))
+		ordered=printed
 	if layout=="auto":
 		layout="diagram_focus" if ordered.any(func(item):return item is Dictionary and item.get("kind","") in ["diagram","animation"]) else "stacked" if ordered.size()<=3 else "grid"
 	if layout=="diagram_focus":
@@ -72,6 +80,11 @@ static func _compile_stage(spec: Variant,segment: int) -> Dictionary:
 		if kind in ["text","equation"]:
 			var value: Variant=raw.get("text")
 			if value is String and value.length()<=2400:block=_text(value,cell,42 if kind=="equation" else 34)
+			if not block.is_empty() and id in handwritten:
+				# Physical sentence strokes use up to three readable lines even
+				# when the wider prepared font fits the same words on one line.
+				block.rect.size.y=minf(cell.size.y,maxf(block.rect.size.y,150.))
+				block.rect.position.y=cell.end.y-block.rect.size.y
 		elif kind=="animation":
 			var built:=AnimationDocument.compile(raw.get("scene",{}))
 			if built.get("ok",false):block={"rect":cell,"scene":built.scene}
@@ -203,6 +216,14 @@ static func compile(spec: Variant,segment: int) -> Dictionary:
 	var ids: Dictionary={}
 	for stage in stages:
 		var part:={"title":spec.get("title",""),"layout":spec.get("layout","auto"),"elements":spec.elements.filter(func(element):return int(element.get("stage",0))==stage or element.get("persistent",false))}
+		var handwritten: Array=[]
+		for beat in spec.get("beats",[]):
+			if not beat is Dictionary:continue
+			var action: Variant=beat.get("teacher_action",{})
+			if action is Dictionary and action.get("op","")=="write" and str(action.get("text","")).is_empty():
+				var target:=str(action.get("target",""))
+				if target not in handwritten and part.elements.any(func(element):return str(element.id)==target and element.kind in ["text","equation"]):handwritten.append(target)
+		part._handwritten_ids=handwritten
 		var checked:=_compile_stage(part,segment)
 		if document.is_empty():document=checked.duplicate(false)
 		errors.append_array(checked.get("errors",[]))

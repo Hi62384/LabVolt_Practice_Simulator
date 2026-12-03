@@ -38,12 +38,12 @@ def main() -> None:
     relative = Path("tests/campus/academics") / fixture.name
     env = os.environ.copy(); env.pop("OPENAI_API_KEY", None)
     env.update(DOTNET_ROOT=str(args.dotnet_root.resolve()),
-               DISPLAY=f"127.0.0.1:{args.display}", LIBGL_ALWAYS_SOFTWARE="1")
+               DISPLAY=f"127.0.0.1:{args.display}", LIBGL_ALWAYS_SOFTWARE="1", LP_NUM_THREADS="4")
     env["PATH"] = str(args.dotnet_root.resolve()) + os.pathsep + env.get("PATH", "")
     server = None
     log_handle = None
     result = {"fixture_sha256": hashlib.sha256(fixture.read_bytes()).hexdigest(),
-              "check_only": args.check_only, "revisions": {}}
+              "check_only": args.check_only, "revisions": {}, "source_sha256": {}}
     try:
         if not args.check_only:
             log_handle = (output / "xorg-launch.log").open("w")
@@ -72,6 +72,15 @@ def main() -> None:
             folder = output / label; folder.mkdir(exist_ok=True)
             revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=project, text=True).strip()
             result["revisions"][label] = revision
+            sources = sorted(project.glob("scripts/campus/academics/educational_*.gd"))
+            sources += [project / source for source in [
+                "scripts/campus/academics/teaching_board.gd", "scripts/campus/academics/lesson_board_state.gd",
+                "scripts/procedural_animation/canvas.gd", str(relative)]]
+            graph_geometry = project / "scripts/procedural_animation/graph_geometry.gd"
+            if graph_geometry.is_file():
+                sources.append(graph_geometry)
+            before = {str(path.relative_to(project)): hashlib.sha256(path.read_bytes()).hexdigest() for path in sources}
+            result["source_sha256"][label] = before
             env.update(XDG_DATA_HOME=str(folder / "userdata"),
                        APPDATA=str(folder / "userdata"), LOCALAPPDATA=str(folder / "userdata"),
                        LABVOLT_PRESENTATION_COMPARISON_OUTPUT=str(folder),
@@ -85,6 +94,10 @@ def main() -> None:
                 run = subprocess.run(command, env=env, stdout=log,
                                      stderr=subprocess.STDOUT, timeout=90)
             text = (folder / "engine.log").read_text()
+            changed = [str(path.relative_to(project)) for path in sources
+                       if hashlib.sha256(path.read_bytes()).hexdigest() != before[str(path.relative_to(project))]]
+            if changed:
+                raise RuntimeError(f"{label} source changed during capture: {changed}")
             errors = [line for line in text.splitlines()
                       if line.startswith("ERROR:") and line not in KNOWN_ERRORS]
             if (run.returncode or errors or any(marker in text for marker in

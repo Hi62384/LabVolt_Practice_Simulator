@@ -1,0 +1,583 @@
+{
+  "kind": "Canonical default 40-case voice suite consolidated with a fixture-only affected-case rerun",
+  "passed": true,
+  "case_count": 40,
+  "single_clean_full_run": false,
+  "initial_full_run": {
+    "summary": "/tmp/labvolt-voice-final/summary.json",
+    "passed": 39,
+    "failed": 1
+  },
+  "affected_case_rerun": "/tmp/labvolt-voice-context-final/summary.json",
+  "fixture_change": "tests/campus/academics/test_npc_voice_context.gd now supplies empty room and formal state nodes required by production question ownership lookup; all original assertions retained",
+  "production_modified_for_rerun": false,
+  "baseline_original_fixture_pass": "/tmp/labvolt-voice-context-baseline/summary.json",
+  "live_api": false,
+  "microphone_hardware": false,
+  "voice_listening": false,
+  "cases": [
+    {
+      "case": "test_microphone_authorized_capture",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.663,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_microphone_authorized_capture.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_microphone_frame_stall",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 12.379,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-microphone-stall-final/test_microphone_frame_stall.log",
+      "evidence_summary": "/tmp/labvolt-microphone-stall-final/summary.json"
+    },
+    {
+      "case": "test_voice_meter_input",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.248,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_voice_meter_input.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_microphone_capture_lifecycle",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.978,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_microphone_capture_lifecycle.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_microphone_cold_boot",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 26.159,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_microphone_cold_boot.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_character_relationship_decisions",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.126,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_character_relationship_decisions.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_subtitle_audibility",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.845,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_subtitle_audibility.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_realtime_stream_buffer",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.215,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_realtime_stream_buffer.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_character_worldviews",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.593,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_character_worldviews.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_teacher_personality_isolated",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.029,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_teacher_personality_isolated.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_character_interaction_pipeline",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 2.584,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_character_interaction_pipeline.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_character_request_accounting",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 2.337,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_character_request_accounting.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_character_dossier_pipeline",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 2.417,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_character_dossier_pipeline.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_character_evolution_pipeline",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 5.189,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_character_evolution_pipeline.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_character_request_timing",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 8.012,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_character_request_timing.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_character_voice_identity",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.963,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_character_voice_identity.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_character_voice_studio",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 4.105,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_character_voice_studio.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_custom_voice_recovery",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.643,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_custom_voice_recovery.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_teacher_speech_player",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.562,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_teacher_speech_player.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_speech_playback_frame_stall",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 3.931,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_speech_playback_frame_stall.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_teacher_speech_synth",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.04,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_teacher_speech_synth.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_speech_chunk_recovery",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.399,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_speech_chunk_recovery.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_voice_segment_pipeline",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.397,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_voice_segment_pipeline.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_teacher_speech_long_delivery",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 3.39,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_teacher_speech_long_delivery.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_voice_audio_transport",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.849,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_voice_audio_transport.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_voice_playback_lifecycle",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.096,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_voice_playback_lifecycle.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_voice_speech_scheduler",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 2.141,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_voice_speech_scheduler.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_voice_audio_dsp",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.956,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_voice_audio_dsp.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_student_voice_turns",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 2.262,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_student_voice_turns.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_voice_lecture_deadline",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 4.974,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_voice_lecture_deadline.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_subtitle_stability",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.567,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_subtitle_stability.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_withdrawal_recovery",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 1.017,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_withdrawal_recovery.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_character_stream_progress",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 2.438,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_character_stream_progress.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_ambient_manual_conversation",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 22.197,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_ambient_manual_conversation.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_unattended_lecture_lifecycle",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 20.752,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_unattended_lecture_lifecycle.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_voice_route_lifecycle",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 10.196,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_voice_route_lifecycle.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_voice_segment_route",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 4.768,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_voice_segment_route.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_voice_segment_benchmark",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 3.378,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_voice_segment_benchmark.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    },
+    {
+      "case": "test_npc_voice_context",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 6.104,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-context-final/test_npc_voice_context.log",
+      "evidence_summary": "/tmp/labvolt-voice-context-final/summary.json"
+    },
+    {
+      "case": "test_manual_conversation_lifecycle",
+      "passed": true,
+      "exit_code": 0,
+      "elapsed_seconds": 26.421,
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "warnings": [],
+      "evidence_log": "/tmp/labvolt-voice-final/test_manual_conversation_lifecycle.log",
+      "evidence_summary": "/tmp/labvolt-voice-final/summary.json"
+    }
+  ],
+  "cleanup_case_rerun": "/tmp/labvolt-microphone-stall-final/summary.json",
+  "cleanup_fixture_change": "test_microphone_frame_stall scopes synthetic generator setup, frees its player before removing the capture service, and checks the playback weak reference is released after cleanup; game source unchanged",
+  "cleanup_before_verbose_log": "/tmp/labvolt-microphone-stall-cleanup/before.log"
+}

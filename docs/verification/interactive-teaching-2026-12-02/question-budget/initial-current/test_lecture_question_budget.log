@@ -1,0 +1,21 @@
+ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)
+ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:738)
+ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:321)
+Godot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org
+
+ERROR: LECTURE_QUESTION_BUDGET: The intervening presented action did not complete.
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/campus/academics/test_lecture_question_budget.gd:99)
+       [1] natural_onsets (res://tests/campus/academics/test_lecture_question_budget.gd:208)
+       [2] run (res://tests/campus/academics/test_lecture_question_budget.gd:325)
+ERROR: LECTURE_QUESTION_BUDGET: One recording was charged again after an intervening completed action.
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/campus/academics/test_lecture_question_budget.gd:99)
+       [1] natural_onsets (res://tests/campus/academics/test_lecture_question_budget.gd:210)
+       [2] run (res://tests/campus/academics/test_lecture_question_budget.gd:325)
+LECTURE_QUESTION_BUDGET FAIL (380 checks; formal/room, two identities, onset/delivery, manual routing, finite drain and exact action resumption)

@@ -79,6 +79,35 @@ circuit labels, colliding graph captions, a triangle label crossing its line,
 and overlapping graph objects repainting one another's background. These are
 treated as rendering defects rather than accepted because the document parsed.
 
+The all-week source audit also found that broad word matching could select an
+unrelated visual: “factoring” a current relationship chose an algebraic-area
+diagram, a power triangle became a 3–4–5 geometry example, and a constrained
+quadratic inherited a generic parabola. Electrical context now takes
+precedence, and supported mathematical examples derive their parameters,
+domains and results from the actual generated source. This includes degree
+waveforms, complex powers, determinants, constrained extrema and rational
+expression exclusions. Unsupported source forms are not assigned invented
+numeric examples. Digital topics have their own bounded logic and timing
+models instead of being routed through electrical-word coincidences.
+
+The actual source is obtained through `Provider.lesson` before constructing
+the permanent stages. A simpler curriculum catalogue omitted generated
+applications and therefore could not establish full preparation coverage.
+The preparation fixture now exercises those real applications as well as the
+fixed concepts, for both contrasting teachers.
+
+The controlled [before-and-after capture](before-after/comparison-summary.json)
+feeds the same authoritative current-flow fact and minisegment input to e7 and
+the updated renderer. The baseline has a static wire and full paragraph; the
+updated presentation has a closed circuit, battery and resistive load, a
+counting line, opposite direction arrows and four synchronized narration beats.
+This is a reproducible fallback comparison, not a reconstruction of an
+unavailable historical AI response.
+
+![Baseline current-flow presentation](before-after/baseline/current-flow-board.png)
+
+![Updated current-flow presentation](before-after/updated/current-flow-board.png)
+
 ### Questions and physical actions need their own ownership
 
 The earlier drawing queue waited behind the lecture's suspended speech and
@@ -100,6 +129,32 @@ until approach and strokes finish. A question can temporarily interrupt that
 operation without releasing the annotation's separate hold. Generation-bound
 ownership prevents an old slow route from writing into, releasing or crediting
 a replacement presentation that reuses the same slide ID and beat index.
+
+Native geometry verification then found that the original staged calculations
+were top-aligned outside the teacher rig’s reachable writing band. Implicit
+handwriting targets now use a reachable lower portion of their allocated
+content cell, and actual glyph bounds are fitted within the target and the
+measured reach intersection. The prepared text is suppressed only while its
+owned handwriting exists; failed or erased ink restores it. Stage changes
+filter active ink without deleting annotation history. The tested first-week
+write targets fit both Mr Bro and Dr Volts, including signs and inequality
+glyphs.
+
+The native pass also exposed a notation mismatch: the algebra parser treated
+the branch quantity `P1` as `P × 1`. Indexed engineering quantities now retain
+their full source text through the physical glyph route, including explicit
+multiplication and units. Ordinary fractions retain real numerator and
+denominator geometry. The final native annotation fixture passed 284 checks
+across six worked stages and 61 first-week write targets for both teachers.
+It verifies stage ownership, reachable bounds, restored printed content after
+erasure, and a circle around the actual handwritten denominator. The exact
+capture hashes and images are in [annotation-native/summary.json](annotation-native/summary.json).
+
+Physical references now use the compiled ink geometry, rather than the
+different font geometry of the prepared equation. Host, guest and late joiner
+receive the same bounded note metadata; unknown references have an explicit
+whole-expression fallback diagnostic. The production paths for pointing,
+circling, underlining and connecting share this resolver.
 
 ### Audio failures were too broad, and wall time was not playback evidence
 
@@ -166,11 +221,12 @@ exclusions; they do not establish Windows CEF functionality.
 | Evidence | Verified result |
 |---|---|
 | Required real-relay Singleplayer and Host Game Play smoke | Passed at checkpoint 2; final-source rerun pending |
-| Real first-week lesson preparation | 178 presentations across ELM253, ETY155, MTH147 and MTH255, both teachers, before final additional refinements |
+| Actual-source preparation | 1,784 presentations across all supported authored weeks of five courses, both teachers; zero invalid under the final source, graph-size and font-bounds gate |
+| Educational quality fixtures | 409 checks; missing diagrams, wrong topology/units/graphs, final-only working, invisible references and clipped or unrenderable visuals are rejected |
 | Delivery gate | 14 checks, including final inspection, question pause and no duplicate processing interval |
 | Physical action ownership | 17 checks for write, underline, circle, connect, selective erase, slow approach, question interruption and generation replacement |
 | Question visual transaction | 48 checks |
-| Rich presentation transport | 41 checks with actual ENet host, guest and late joiner, room/formal routes and baseline-loss recovery |
+| Rich presentation transport | 50 checks with actual ENet host, guest and late joiner, room/formal routes, actual handwriting references and baseline-loss recovery |
 | Embedded runtime | Smooth sampled sine, multiple focus targets, pause/seek/speed, expansion, exact restoration, annotations, late-join stage and renderer reuse |
 | Measured board layout | 227 checks |
 | Journal and export | More than 23 MB retained; 1,200-receipt blocked-worker burst; exact 1,200-event export boundary plus 40 later records; matching JSON/JSONL; reopen to 1,241 events; redaction, mutation isolation and honest storage failures |
@@ -180,12 +236,36 @@ exclusions; they do not establish Windows CEF functionality.
 | Contrasting teacher / final native drawings | Pending final run |
 | Representative DC / mathematics Main | Pending final runs |
 
+The final [preparation report](preparation-final/summary.json) covers ELM253
+weeks 1–11 (506 presentations), ETY155 weeks 1–12 (379), MTH147 weeks 1–9
+(301), MTH255 weeks 1–10 (398), and DGS266 weeks 1–8 (200). Unsupported
+weeks are skipped explicitly; this is not a claim of 14 authored lecture
+weeks for every course. The different teacher methods yield 982 Mr Bro
+presentations and 802 Dr Volts presentations.
+
+The exclusive categories are 1,317 presentations with an embedded animation
+canvas, 139 with a separate circuit/diagram, 101 equation-only and 227
+text-only. Within the embedded set, 337 have actual motion and 102 have
+validated parameters, overlapping in 54 presentations; 932 are static
+embedded diagrams. An animation canvas is not counted as proof of motion.
+The compressed complete source/beat/element report is retained beside the
+summary, with its decompressed SHA-256 for verification.
+
 The full Mr Bro run took 768.5 seconds. Its provider was a local HTTP fixture
 with synthetic one-second audio. The two native-rendered-peer Dr Volts attempt
 failed after 519.5 seconds with an ENet disconnect at roughly 3–4 software
 rendered FPS. The guest lagged behind the host; cleanup errors appeared after
 the disconnect assertion. No out-of-memory cause is claimed without evidence.
 The failed attempt is retained separately from successful verification.
+
+The canonical voice suite has passing evidence for all 40 cases with no
+warnings in their latest results. The initial complete run passed 39/40; a
+question-context fixture needed the real room/formal state dependencies, and a
+synthetic microphone fixture retained its generator playback during teardown.
+Both were corrected without changing production audio behavior, and only the
+affected cases were rerun. The [consolidated manifest](voice-final/summary.json)
+explicitly records that this is not a single clean full run; original failures,
+baseline evidence and per-case provenance remain in the same directory.
 
 Older regression failures were reproduced on the unchanged baseline before
 fixture corrections. These include outdated school/class interfaces, stale
@@ -209,7 +289,51 @@ is included in the first frame and also timed separately. Subsystem capture
 snapshots are cumulative; their totals must not be presented as exclusive costs
 for one window. Raw frame samples, environment metadata and logs are retained.
 
-Controlled baseline/updated measurements: **pending final table**.
+The first controlled native comparison used a 1280 × 720 logical viewport,
+six NPCs, the OpenGL compatibility renderer and Mesa llvmpipe on the same Xeon
+host. Each window ran for approximately six seconds. The short, software
+rendered samples are observational and have limited tail-statistic resolution.
+They show mixed frame timings; this report makes **no blanket FPS improvement
+claim**. The updated run was taken during development before the final content
+and physical-annotation corrections. The final-source follow-up is recorded
+separately when complete.
+
+| Window | Baseline median / p95 (ms) | Updated median / p95 (ms) | Frame samples, baseline / updated |
+|---|---:|---:|---:|
+| no lecture | 98.20 / 111.13 | 95.51 / 133.46 | 61 / 62 |
+| idle classroom | 131.29 / 257.15 | 126.98 / 179.00 | 36 / 45 |
+| instruction | 130.48 / 222.97 | 143.28 / 225.10 | 42 / 39 |
+| animation | 130.15 / 183.33 | 128.94 / 257.44 | 45 / 40 |
+| drawing | 134.29 / 160.88 | 135.95 / 182.01 | 45 / 42 |
+| questions | 144.29 / 253.83 | 169.75 / 287.94 | 39 / 33 |
+| active closed | 136.27 / 174.86 | 162.34 / 284.40 | 44 / 34 |
+| paused closed | 111.92 / 162.47 | 125.10 / 219.14 | 53 / 45 |
+| active summary | 160.60 / 234.65 | 155.29 / 205.69 | 36 / 37 |
+| active summary steady | 173.30 / 244.93 | 160.74 / 268.44 | 35 / 35 |
+| paused summary | 139.07 / 191.34 | 136.02 / 183.12 | 42 / 43 |
+| active raw | 165.14 / 222.03 | 160.75 / 220.22 | 36 / 37 |
+| active raw steady | 186.46 / 303.21 | 155.92 / 187.67 | 29 / 38 |
+| paused raw | 136.14 / 175.97 | 138.61 / 161.67 | 43 / 43 |
+| export | 160.74 / 237.37 | 152.59 / 185.32 | 36 / 40 |
+| closed after export | 137.27 / 205.16 | 132.09 / 158.79 | 41 / 45 |
+| after class cleanup | 101.35 / 127.73 | 99.15 / 117.79 | 30 / 30 |
+
+Every active window performed four caption updates and three context requests
+in each revision. Windows with physical board updates performed three each.
+PCM blocks were generated by elapsed time and differ slightly; exact counts
+are retained beside every timing window. There were 33 context probes per run.
+
+The complete active-lecture diagnostic-capture caller averaged **4.417 ms →
+2.253 ms** across 56 calls in each revision; its observed maximum was **122.406
+ms → 24.488 ms**. These are cumulative active-class samples, not per-window
+costs. Relationship-save dispatch averaged **0.511 ms → 0.589 ms** across seven
+calls in each run; that already ran asynchronously in the baseline. Full Main
+release left three nodes and zero orphan nodes in both revisions, with seven
+additional retained resources and about 1.9 MB additional static memory in the
+updated process. The complete samples and workload counts are in
+[performance-initial/comparison.json](performance-initial/comparison.json),
+[baseline-samples.json](performance-initial/baseline-samples.json) and
+[updated-samples.json](performance-initial/updated-samples.json).
 
 The isolated prepared-slide transport fixture measures 39,424 bytes for its raw
 document, 11,748 bytes for the first public document and 796 bytes for a repeated
@@ -240,6 +364,7 @@ measured by the existing full caller path.
 |---|---|
 | Coordinated presentation, interruption, audio and journal foundation | `4de5a4eaf2c37e9cb5db3daafaddd0e81ee7af28` |
 | Teaching content, synchronization deltas and diagnostic caches | `a1198e48f549e9fa047366c7635187d1b3283c90` |
+| Ownership, audio-watchdog and source-validation checkpoint | `69398270b36f91211db5360fb7d4d4498f80b6ba` |
 | Final implementation and verification | Pending |
 | Merge into `windows-launcher` | Pending |
 

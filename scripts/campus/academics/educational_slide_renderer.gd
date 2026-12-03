@@ -25,7 +25,7 @@ func configure(slide: Dictionary) -> void:
 		geometry_key=key
 		geometry_builds+=1
 	document=slide
-	var next: Array=[key,slide.get("presentation_revision",0),slide.get("beat_index",-1),slide.get("active_stage",0),slide.get("highlight_id",""),slide.get("highlight_ids",[]),slide.get("visible_ids",slide.get("initial_visible_ids",[])),slide.get("expanded_animation","")]
+	var next: Array=[key,slide.get("presentation_revision",0),slide.get("beat_index",-1),slide.get("active_stage",0),slide.get("highlight_id",""),slide.get("highlight_ids",[]),slide.get("visible_ids",slide.get("initial_visible_ids",[])),slide.get("handwritten_ids",[]),slide.get("handwritten_reference_rects",{}),slide.get("expanded_animation","")]
 	if changed or next!=display_signature:
 		display_signature=next.duplicate(true)
 		queue_redraw()
@@ -39,6 +39,11 @@ func _shown(element: Dictionary) -> bool:
 	if document.has("visible_ids"):return str(element.id) in document.visible_ids
 	if document.has("initial_visible_ids"):return str(element.id) in document.initial_visible_ids
 	return true
+
+func _text_shown(element: Dictionary) -> bool:
+	# The target remains visible and referenceable while its glyphs are
+	# physically written. Focus geometry is still drawn around that target.
+	return _shown(element) and str(element.get("id","")) not in document.get("handwritten_ids",[])
 
 func _sync_animations() -> void:
 	var states: Dictionary=document.get("animation_states",{})
@@ -80,7 +85,8 @@ func _draw() -> void:
 		var owner:=str(reference.get("element_id",id))
 		for element: Dictionary in document.get("elements",[]):
 			if str(element.id)!=owner or not _shown(element) or element.kind=="animation":continue
-			var region: Rect2=reference.get("rect",element.rect)
+			var physical: Dictionary=document.get("handwritten_reference_rects",{})
+			var region: Rect2=physical.get(id,physical.get(owner,reference.get("rect",element.rect)))
 			draw_rect(region.grow(5.),Color("e0f0df"))
 			draw_line(region.position+Vector2(0.,region.size.y+5.),region.end+Vector2(0.,5.),ACCENT,3.,true)
 	for element: Dictionary in document.get("elements",[]):
@@ -88,7 +94,7 @@ func _draw() -> void:
 		if element.kind=="diagram":
 			for path: PackedVector2Array in element.get("paths",[]):
 				if path.size()>1:draw_polyline(path,Color.from_string(str(element.get("color","#192b39")),INK),float(element.width),true)
-		elif element.kind!="animation":_draw_text(element,ACCENT if element.kind=="equation" else INK)
+		elif element.kind!="animation" and _text_shown(element):_draw_text(element,ACCENT if element.kind=="equation" else INK)
 
 func _draw_text(element: Dictionary,color: Color) -> void:
 	if element.is_empty():return

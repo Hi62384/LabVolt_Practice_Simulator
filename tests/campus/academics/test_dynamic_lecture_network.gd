@@ -301,11 +301,32 @@ func observe_presentation(slide: Dictionary) -> void:
 	for element: Dictionary in slide.get("elements",[]):
 		if str(element.id) not in slide.get("visible_ids",[]):continue
 		if element.kind in ["diagram","animation"]:sample.graphical=true
+		if element.kind=="diagram" and beat>0:capture("graphical_instruction")
 		if element.kind=="animation":
 			var animation: Dictionary=slide.get("animation_states",{}).get(str(element.id),{})
 			var clock:=float(animation.get("time",0.))
 			sample.animations[str(element.id)]=maxf(clock,float(sample.animations.get(str(element.id),0.)))
 			if beat>0 and clock>.2:capture("graphical_instruction")
+	observe_completed_annotation(slide)
+
+func observe_completed_annotation(slide: Dictionary) -> void:
+	if DisplayServer.get_name()=="headless" or int(slide.get("beat_index",-1))<=0 or slide.get("handwritten_ids",[]).is_empty():return
+	var board: Node=game.lecture_classes.signs[ROOM].board
+	if not board.document_finished or str(board.slide_state.get("id",""))!=str(slide.id) or int(board.slide_state.get("active_stage",-1))!=int(slide.get("active_stage",0)):return
+	var visible_owned: Array=[];var hidden_previous: Array=[]
+	for item: Dictionary in board.document_note.get("objects",[]):
+		if str(item.get("presentation_id",""))!=str(slide.id):continue
+		var ink: Control=board.board_objects.get(str(item.get("id","")))
+		if not is_instance_valid(ink):continue
+		if ink.visible and is_equal_approx(float(ink.reveal),1.):visible_owned.append(str(item.id))
+		if int(item.get("presentation_stage",0))!=int(slide.get("active_stage",0)) and not item.get("presentation_persistent",false):
+			if not check(not ink.visible,"A completed prior worked stage is still visibly overprinted on the current stage"):return
+			hidden_previous.append(str(item.id))
+	if visible_owned.is_empty():return
+	var entries: Array=metrics.get_or_add("completed_native_annotations",[])
+	if entries.size()>=16 or entries.any(func(entry):return entry.presentation_id==str(slide.id) and int(entry.stage)==int(slide.get("active_stage",0))):return
+	entries.append({"presentation_id":str(slide.id),"stage":int(slide.get("active_stage",0)),"beat_index":int(slide.beat_index),"handwritten_ids":slide.handwritten_ids.duplicate(),"visible_completed_objects":visible_owned,"hidden_previous_stage_objects":hidden_previous,"at_ms":Time.get_ticks_msec()})
+	if entries.size()<=4:capture("worked_annotation_"+str(entries.size()))
 
 func representative_completed_presentations() -> Array:
 	var completed: Array=[]
@@ -457,8 +478,21 @@ func take_seat(point: Vector3) -> bool:
 		await create_timer(.4).timeout
 		if game.player.seated!=null:
 			print("DYNAMIC_LECTURE_SEATED role=","host" if host else "guest"," chair=",game.chairs.find(game.player.seated))
+			look_at_teaching_board()
 			return true
 	fail("Host did not confirm the requested seat");return false
+
+func look_at_teaching_board() -> void:
+	# Exercise ordinary seated head movement, retaining the assigned seat and
+	# production FOV. Captures should show the board a player is looking at.
+	var board: Node3D=game.lecture_classes.signs[ROOM].board
+	var direction: Vector3=board.global_position-game.camera.global_position
+	var desired_yaw:=atan2(-direction.x,-direction.z)
+	var desired_pitch:=atan2(direction.y,Vector2(direction.x,direction.z).length())
+	var yaw_delta:=wrapf(desired_yaw-game.player.rotation.y,-PI,PI)
+	var horizontal:=yaw_delta/float(game.player.sensitivity)*(1. if game.player.invert_horizontal else -1.)
+	var vertical:=(desired_pitch-float(game.player.pitch_target))/float(game.player.sensitivity)*(1. if game.player.invert_vertical else -1.)
+	game.player.look(Vector2(horizontal,vertical))
 
 func answer_and_submit(paper: Dictionary,correct: bool) -> bool:
 	var owner:=game.multiplayer.get_unique_id()
@@ -732,8 +766,17 @@ func capture(label: String) -> void:
 func _capture_frame(label: String) -> void:
 	await RenderingServer.frame_post_draw
 	if not is_instance_valid(game):return
+	var prefix:=("host" if host else "guest")+"_"+("room" if room_start else "formal")+"_"+label
 	var picture:=root.get_texture().get_image()
-	if picture!=null and not picture.is_empty():picture.save_png(capture_dir.path_join(("host" if host else "guest")+"_"+("room" if room_start else "formal")+"_"+label+".png"))
+	if picture!=null and not picture.is_empty():picture.save_png(capture_dir.path_join(prefix+".png"))
+	var board: Node3D=game.lecture_classes.signs[ROOM].board
+	if is_instance_valid(board) and is_instance_valid(board.viewport):
+		var board_picture: Image=board.viewport.get_texture().get_image()
+		if board_picture!=null and not board_picture.is_empty():board_picture.save_png(capture_dir.path_join(prefix+"_board_texture.png"))
+	var stage:=current_stage()
+	var slide: Dictionary=stage.get("presentation_slide",{})
+	var file:=FileAccess.open(capture_dir.path_join(prefix+"_capture.json"),FileAccess.WRITE)
+	if file!=null:file.store_string(JSON.stringify({"source":"actual Main render targets; board_texture is the same board surface texture, not an independent fixture render","label":label,"at_ms":Time.get_ticks_msec(),"chair":game.chairs.find(game.player.seated),"camera_fov":game.camera.fov,"camera_position":str(game.camera.global_position),"camera_rotation":str(game.camera.global_rotation),"board_position":str(board.global_position),"board_distance_m":game.camera.global_position.distance_to(board.global_position),"presentation_id":slide.get("id",""),"title":slide.get("title",""),"beat_index":slide.get("beat_index",-1),"active_stage":slide.get("active_stage",0),"visible_ids":slide.get("visible_ids",[]),"highlight_ids":slide.get("highlight_ids",[]),"handwritten_ids":slide.get("handwritten_ids",[]),"board_note_id":stage.get("board_note",{}).get("id","")},"\t"))
 
 func write_report() -> void:
 	if capture_dir.is_empty():return

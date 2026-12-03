@@ -2414,6 +2414,7 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
  if candidate.is_empty():
   _debug_event(room,"board_layout_rejected",{"command":action.get("board_command",{}),"region":action.get("board_region",Rect2()),"occupied":LessonBoardState.settled_objects(prior).size(),"reason":"No valid, collision-free ink layout for this action."})
   return Vector3.INF
+ if action.has("presentation_id"):candidate.owner="teacher:"+str(action.presentation_id)
  if candidate.get("metadata_only",false):
   state.lecture_board_note=candidate
   var focus: Vector3=board.to_global(board.physical_trace_local_position(LessonBoardState.focus_offset(candidate)))
@@ -4997,7 +4998,8 @@ func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: 
  var generation:=int(_ai_activity(room).get("_lecture_generation",0))
  var slide_id:=str(slide.get("id",""))
  if not _presentation_action_current(room,state,slide_id,index,generation):return
- var reference: Dictionary=slide.get("references",{}).get(str(action.get("target","")),{})
+ var reference:=LessonBoardState.presentation_reference(state.get("lecture_board_note",{}),slide,str(action.get("target","")),Time.get_unix_time_from_system())
+ if reference.has("fallback_reason"):_debug_event(room,"presentation_reference_fallback",{"presentation_id":slide_id,"beat_index":index,"target":action.get("target",""),"operation":action.get("op",""),"reason":reference.fallback_reason,"exact":false})
  var region: Variant=reference.get("rect")
  var surface: Node3D=_lecture_stroke_board(room)
  var teacher:=str(_ai_activity(room).get("teacher",""))
@@ -5011,11 +5013,22 @@ func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: 
   return
  var key:="annotation:%s:%d"%[str(slide.id).sha256_text().left(12),index]
  var command: Dictionary={"op":"draw","id":key,"color":"#176678","width":3.,"group":"annotation:"+slide_id.sha256_text().left(12)}
- var write_action:={"type":"draw_board","presentation_id":slide_id,"beat_index":index,"presentation_generation":generation}
+ var targets: Array=[str(action.get("target",""))]
+ if action.get("op","")=="connect":targets.append(str(action.get("to","")))
+ var persistent:=true
+ for target in targets:
+  var element_id:=str(slide.get("references",{}).get(target,{}).get("element_id",""))
+  if not slide.get("elements",[]).any(func(element):return str(element.id)==element_id and element.get("persistent",false)):persistent=false
+ var write_action:={"type":"draw_board","presentation_id":slide_id,"presentation_stage":int(slide.get("active_stage",0)),"presentation_targets":targets,"presentation_persistent":persistent,"beat_index":index,"presentation_generation":generation}
  if action.get("op","")=="write":
   var text:=str(action.get("text",""))
+  var implicit:=text.is_empty()
   for element: Dictionary in slide.get("elements",[]):
-   if text.is_empty() and str(element.get("id",""))==str(reference.get("element_id","")):text=str(element.get("text",""))
+   if text.is_empty() and str(element.get("id",""))==str(reference.get("element_id","")):
+    text=str(element.get("text",""))
+    if implicit and str(action.target)==str(element.id):
+     write_action.presentation_replaces=str(element.id)
+     write_action.presentation_text_region=region
   if text.is_empty():return
   command.text=text;command.position=[region.get_center().x,region.get_center().y]
  elif action.get("op","") in ["circle","underline"]:
@@ -5023,15 +5036,17 @@ func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: 
   command.shape="ellipse" if action.op=="circle" else "line"
   command.rect=[box.position.x,box.position.y if action.op=="circle" else box.end.y-2.,box.end.x,box.end.y]
  elif action.get("op","")=="connect":
-  var destination: Variant=slide.get("references",{}).get(str(action.get("to","")),{}).get("rect")
+  var destination_reference:=LessonBoardState.presentation_reference(state.get("lecture_board_note",{}),slide,str(action.get("to","")),Time.get_unix_time_from_system())
+  if destination_reference.has("fallback_reason"):_debug_event(room,"presentation_reference_fallback",{"presentation_id":slide_id,"beat_index":index,"target":action.get("to",""),"operation":"connect","reason":destination_reference.fallback_reason,"exact":false})
+  var destination: Variant=destination_reference.get("rect")
   if not destination is Rect2:return
   command.paths=[[[region.get_center().x,region.get_center().y],[destination.get_center().x,destination.get_center().y]]]
  elif action.get("op","")=="erase_annotation":
-  var targets: Array=[]
+  var erased: Array=[]
   for item: Dictionary in LessonBoardState.settled_objects(state.get("lecture_board_note",{})):
-   if item.get("presentation_id","")==slide_id and str(action.get("target","")) in item.get("presentation_targets",[]):targets.append(str(item.id))
-  if targets.is_empty():return
-  command={};write_action.type="erase_board";write_action.object_ids=targets
+   if LessonBoardState.annotation_visible(item,slide) and item.get("presentation_id","")==slide_id and str(action.get("target","")) in item.get("presentation_targets",[]):erased.append(str(item.id))
+  if erased.is_empty():return
+  command={};write_action.type="erase_board";write_action.object_ids=erased
  else:return
  if not command.is_empty():write_action.board_command=command
  var owner:={"presentation_id":slide_id,"beat_index":index,"generation":generation}
@@ -5057,11 +5072,6 @@ func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: 
    if state.has("question_visual_transaction") and attempt<4:attempt+=1;continue
    break
   var note: Dictionary=state.get("lecture_board_note",{})
-  note.owner="teacher:"+slide_id
-  for item: Dictionary in note.get("objects",[]):
-   if item.get("id","")==key:
-    item.presentation_id=slide_id;item.presentation_targets=[str(action.get("target",""))]
-    if action.get("op","")=="connect":item.presentation_targets.append(str(action.get("to","")))
   _character_gesture(room,model,"steady",false,"erase_board" if write_action.type=="erase_board" else "write_board",written)
   _publish_lecture_display(room,state)
   var remaining_ms:=clampi(ceili(float(note.get("duration",0.))*1000.)+12000,15000,120000)
@@ -5081,7 +5091,14 @@ func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: 
  if owns_hold:
   state.erase("presentation_annotation_busy")
   state.erase("presentation_annotation_owner")
- if current and owns_hold:state.get_or_add("presentation_teacher_action_results",{})[index]={"op":action.op,"target":action.target,"succeeded":completed,"reason":"" if completed else reason}
+ if current and owns_hold:state.get_or_add("presentation_teacher_action_results",{})[index]={"op":action.op,"target":action.target,"succeeded":completed,"reason":"" if completed else reason,"reference_exact":bool(reference.get("exact",true))}
+ if current and owns_hold and not completed:
+  var failed_note: Dictionary=state.get("lecture_board_note",{})
+  for item: Dictionary in failed_note.get("objects",[]):
+   if str(item.get("id",""))==key:
+    item.presentation_failed=true
+    failed_note.annotation_revision=int(failed_note.get("annotation_revision",0))+1
+ if current and owns_hold:_publish_lecture_display(room,state)
  _debug_event(room,"presentation_teacher_action",{"presentation_id":slide_id,"beat_index":index,"action":action,"succeeded":completed,"reason":"" if completed else reason,"command":command,"serial":serial})
  if not current and serial>0 and is_instance_valid(speech_player):
   speech_player.cancel_utterance(room,serial)

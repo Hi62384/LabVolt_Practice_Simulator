@@ -14,6 +14,11 @@ class Registry:
  func locate(_point: Vector3) -> String:return "ac_lab"
 class Campus:
  var registry:=Registry.new()
+class Classes extends Node:
+ var classes:={}
+class School extends Node:
+ var phase:="freeplay"
+ var activity:={}
 class Probe extends Faculty:
  var reports:=0
  var valid_target:=true
@@ -28,6 +33,10 @@ class Probe extends Faculty:
 class Game extends Node:
  var session:=Session.new()
  var campus:=Campus.new()
+ # Question ownership consults the same room/formal state used in Main,
+ # including an empty state for ordinary conversations outside a lesson.
+ var lecture_classes:=Classes.new()
+ var school:=School.new()
  var player:=Node3D.new()
  var faculty: Node
 
@@ -36,6 +45,7 @@ func _initialize() -> void:run.call_deferred()
 func run() -> void:
  create_timer(10.).timeout.connect(func():push_error("NPC voice context timed out");quit(1))
  var game:=Game.new();root.add_child(game);game.add_child(game.player)
+ game.add_child(game.lecture_classes);game.add_child(game.school)
  var faculty:=Probe.new();game.add_child(faculty);faculty.set_process(false);faculty.game=game;game.faculty=faculty
  var natural:=Natural.new();faculty.add_child(natural);natural.set_process(false);natural.game=game;natural.faculty=faculty;faculty.natural_voice=natural
  var voice:=Voice.new();game.add_child(voice);voice.set_process(false);voice.game=game

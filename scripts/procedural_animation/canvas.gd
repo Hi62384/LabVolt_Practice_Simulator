@@ -3,6 +3,7 @@ extends Control
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Playback=preload("res://scripts/procedural_animation/playback.gd")
 const ExpressionView=preload("res://scripts/math_ui/expression_view.gd")
+const GraphGeometry=preload("res://scripts/procedural_animation/graph_geometry.gd")
 const INK:=Color("e2edf4")
 const ACCENT:=Color("46dfc1")
 const TICK:=1./24.
@@ -272,9 +273,9 @@ func _trace(points: PackedVector2Array,ink: Color,width: float,progress: float,d
 func _graph(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progress: float,alpha: float) -> void:
 	# Reserve real space for axes instead of painting tick values, axis labels
 	# and the waveform onto the same bottom row.
-	var inset:=Vector2(76.,44.)
-	var plot_size:=dims-Vector2(94.,112.)
-	if plot_size.x<70. or plot_size.y<55.:return
+	var inset:=GraphGeometry.INSET
+	var plot_size:=GraphGeometry.plot_size(dims)
+	if plot_size.x<GraphGeometry.MINIMUM_PLOT_SIZE.x or plot_size.y<GraphGeometry.MINIMUM_PLOT_SIZE.y:return
 	artwork.draw_set_transform_matrix(object_transform.translated_local(inset))
 	_graph_body(item,plot_size,pen,stroke,progress,alpha)
 	artwork.draw_set_transform_matrix(object_transform)
@@ -286,10 +287,7 @@ func _graph_body(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progres
 	var y1:=player.property(item,"y_max")
 	if x1-x0<.0001 or y1-y0<.0001:return
 	var bounds:=Rect2(x0,y0,x1-x0,y1-y0)
-	if item.get("equal_axes",item.has("x_function")):
-		var units_per_pixel:=maxf(bounds.size.x/dims.x,bounds.size.y/dims.y)
-		var equal_size:=dims*units_per_pixel
-		bounds=Rect2(bounds.get_center()-equal_size*.5,equal_size)
+	bounds=GraphGeometry.effective_bounds(bounds,dims,bool(item.get("equal_axes",item.has("x_function"))))
 	# Multiple traces on the exact same axes share one backing plane. A later
 	# phase curve or midline must not paint an opaque rectangle over earlier ink.
 	var plane: Array=[object_transform,bounds,dims]

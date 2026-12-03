@@ -3,6 +3,8 @@ extends RefCounted
 ## and delivery. Never depends on the board, faculty, or live scene tree.
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 const SpeechMath=preload("res://scripts/campus/academics/speech_math.gd")
+const GeneratedMathExamples=preload("res://scripts/campus/academics/educational_generated_math_examples.gd")
+const MathConceptExamples=preload("res://scripts/campus/academics/educational_math_concept_examples.gd")
 const ElectricalExamples=preload("res://scripts/campus/academics/educational_electrical_examples.gd")
 const DigitalExamples=preload("res://scripts/campus/academics/educational_digital_examples.gd")
 const WorkedExamples=preload("res://scripts/campus/academics/educational_worked_examples.gd")
@@ -156,10 +158,16 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 		if element.kind=="diagram":diagrams.append(element.get("command",{}))
 		elif element.kind=="animation":scenes.append(element.scene)
 		if element.kind in ["equation","text"]:
-			source+=" "+str(element.text)
-			if not numeric_equations_agree(str(element.text)):errors.append("Incorrect numerical equality in "+str(element.id))
-			if not SemanticReview.equation_units(str(element.text),families.any(func(kind):return kind in ["current","ampere","voltage","resistance","series","parallel","sine","rms"])):errors.append("Electrical variable and its displayed unit disagree in "+str(element.id))
+			var authored: Array=document.get("accepted",[]).filter(func(raw):return raw.get("id","")==element.id)
+			# Layout wrapping can split a product or fraction across display lines.
+			# Validate the unchanged authored expression, not artificial line breaks.
+			var exact_text:=str(authored[0].get("text",element.text)) if not authored.is_empty() else str(element.text)
+			source+=" "+exact_text
+			if not numeric_equations_agree(exact_text):errors.append("Incorrect numerical equality in "+str(element.id))
+			if not SemanticReview.equation_units(exact_text,families.any(func(kind):return kind in ["current","ampere","voltage","resistance","series","parallel","sine","rms"])):errors.append("Electrical variable and its displayed unit disagree in "+str(element.id))
 	errors.append_array(SemanticReview.graph_claims(document))
+	errors.append_array(SemanticReview.source_graphs(document,selected_facts(stage,item)))
+	errors.append_array(SemanticReview.visible_artwork(document))
 	var objects: Dictionary={}
 	for scene: Dictionary in scenes:
 		for object: Dictionary in scene.get("objects",[]):objects[str(object.id)]=object
@@ -340,13 +348,21 @@ static func _source_steps(source: String) -> Array:
 		step.narration=narration+"."
 	return output
 
+static func _closing_narration(source: String) -> String:
+	# Some generated provider lessons repeat this exact pair for each rubric
+	# result. Collapse repetitions without deleting any distinct source clause.
+	var repeated:=RegEx.create_from_string("(?:Final verified result[.]\\s*Check the required form and original conditions[.]\\s*){2,}")
+	return repeated.sub(source,"Final verified result. Check the required form and original conditions. ",true).strip_edges()
+
 static func worked_spec(stage: Dictionary,item: Dictionary,facts: Array[Dictionary],diagram: String) -> Dictionary:
 	if facts.size()!=1 or item.get("method","") in ["independent_reading","independent_example"]:return {}
 	var fact: Dictionary=facts[0]
 	if fact.get("kind","") not in ["formula","example"]:return {}
 	var source:=str(fact.get("text",""))
 	var title:=str(fact.get("title",stage.get("title","Worked example")))
-	var steps: Array=ElectricalExamples.steps(source)
+	var steps: Array=MathConceptExamples.steps(source)
+	if steps.is_empty():steps=GeneratedMathExamples.steps(source,fact.get("resources",{}))
+	if steps.is_empty():steps=ElectricalExamples.steps(source)
 	if steps.is_empty():steps=DigitalExamples.steps(source)
 	if steps.is_empty():steps=WorkedExamples.steps(source)
 	var given:=RegEx.create_from_string("([0-9.]+) V across ([0-9.]+)\\s*(k?Ω)").search(source)
@@ -355,7 +371,11 @@ static func worked_spec(stage: Dictionary,item: Dictionary,facts: Array[Dictiona
 	var reflected:=RegEx.create_from_string("a = ([0-9.]+), an? ([0-9.]+) Ω secondary").search(source)
 	var flux:=RegEx.create_from_string("([0-9.]+) Wb.*?([0-9.]+) m²").search(source)
 	if not steps.is_empty():
-		steps.append({"text":source,"narration":Content.simple_language(source),"closing_source":true})
+		var closing:={"text":source,"narration":Content.simple_language(_closing_narration(source)),"closing_source":true}
+		var summary:=MathConceptExamples.closing_summary(source)
+		if summary.is_empty():summary=GeneratedMathExamples.closing_summary(source)
+		if not summary.is_empty():closing.display_equation=summary.equation;closing.display_meaning=summary.meaning
+		steps.append(closing)
 	elif given!=null:
 		var volts:=float(given.get_string(1));var resistance:=float(given.get_string(2))*(1000. if given.get_string(3)=="kΩ" else 1.)
 		if resistance<=0.:return {}
@@ -413,10 +433,15 @@ static func worked_spec(stage: Dictionary,item: Dictionary,facts: Array[Dictiona
 		var entry: Dictionary=steps[index]
 		var id:="working-"+str(index)
 		var board_text:=str(entry.text)
-		var equation:="\n".join(MathSupport.formulas(board_text).slice(0,2) if entry.get("closing_source",false) else MathSupport.formulas(board_text))
+		var equation:="\n".join(MathSupport.formulas(board_text))
+		if entry.get("closing_source",false):
+			var excerpts:=MathSupport.formulas(board_text)
+			equation=excerpts[0] if not excerpts.is_empty() and excerpts[0].length()<=70 else ""
 		var prose: bool=MathSupport.has_prose(board_text)
 		var kind:="equation" if "=" in board_text and board_text.length()<240 and not prose else "text"
-		if kind=="text":board_text=MathSupport.board_cues(board_text,equation,bool(entry.get("closing_source",false)))
+		if entry.has("display_equation"):
+			equation=str(entry.display_equation);board_text=str(entry.display_meaning);kind="text"
+		elif kind=="text":board_text=MathSupport.board_cues(board_text,equation,bool(entry.get("closing_source",false)))
 		if board_text.is_empty():board_text=equation;kind="equation"
 		elements.append({"id":id,"kind":kind,"text":board_text,"stage":index})
 		var reveals: Array=[id];var focus: Array=[id]

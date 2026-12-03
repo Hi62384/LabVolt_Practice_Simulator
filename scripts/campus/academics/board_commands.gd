@@ -44,7 +44,7 @@ static func context(objects: Array) -> Array:
 	return output
 
 ## Compile atomically without mutating the existing board or running model code.
-static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Layout.CANVAS,blocked: Array=[]) -> Dictionary:
+static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Layout.CANVAS,blocked: Array=[],text_region: Rect2=Rect2()) -> Dictionary:
 	if not command is Dictionary or JSON.stringify(command).length()>18000:return {}
 	var op:=str(command.get("op",""))
 	var id:=str(command.get("id",""))
@@ -168,6 +168,21 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 			kind=content.kind
 			paths=content.paths
 		if paths.is_empty():return {}
+		if command.has("text") and text_region.has_area():
+			# A prepared write owns a measured text target. Fit complete glyphs
+			# inside both that target and actual arm reach, with ordinary overlap
+			# checks still applied below. Never shrink an unreadable note to fit.
+			var available:=text_region.intersection(area).grow(-6.)
+			var local:=_bounds(paths,Vector2.ZERO)
+			if not available.has_area() or not local.has_area():return {}
+			var scale_value:=minf(1.45,minf(available.size.x/local.size.x,available.size.y/local.size.y))
+			if scale_value<.8:return {}
+			var half:=local.size*scale_value*.5
+			pos=Vector2(clampf(pos.x,available.position.x+half.x,available.end.x-half.x),clampf(pos.y,available.position.y+half.y,available.end.y-half.y))
+			for index in paths.size():
+				var fitted:=PackedVector2Array()
+				for point in paths[index]:fitted.append((point-local.get_center())*scale_value)
+				paths[index]=fitted
 		if not command.has("position") and command.get("layout","")!="auto":
 			var local:=Layout.ink_bounds(paths)
 			pos=Layout.place(local.size,objects+blocked,area,[id])

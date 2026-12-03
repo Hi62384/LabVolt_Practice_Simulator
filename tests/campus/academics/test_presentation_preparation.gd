@@ -1,4 +1,5 @@
 extends SceneTree
+const Predefined=preload("res://scripts/campus/academics/predefined_curriculum.gd")
 const Provider=preload("res://scripts/campus_course_provider.gd")
 const Sources=preload("res://scripts/campus/academics/curriculum_sources.gd")
 const Plans=preload("res://scripts/campus/academics/segment_minisegment_plan.gd")
@@ -20,15 +21,17 @@ func run() -> void:
 			var lesson: Dictionary=provider.lesson(code,week,"lecture",420,2,147)
 			var source:=Sources.build(lesson,{"course_id":code,"week":week,"kind":"lecture"})
 			check(source.get("valid",source.get("errors",[]).is_empty()),"Source failed: "+str(source.get("errors",[])))
+			var curriculum:=Predefined.from_source(source)
+			check(curriculum.get("ok",false),"Permanent stage preparation failed: "+str(curriculum.get("errors",[])))
 			for teacher in ["mr_bro","dr_volts"]:
 				var state:={"lecture_taught_facts":{},"lecture_segment":0}
 				for prerequisite in source.get("prerequisites",[]):state.lecture_taught_facts[str(prerequisite.id)]=true
 				var index:=0
-				for objective: Dictionary in source.get("objectives",[]):
-					var facts: Array=source.facts.filter(func(fact):return fact.id in objective.fact_ids)
-					var stage:={"id":objective.id,"index":index,"title":objective.title,"source_fingerprint":source.source_version,"predefined_curriculum":true,"has_board":true,"trusted_facts":facts,"required_fact_ids":objective.fact_ids,"participant_count":1,"procedural_animation_available":true}
+				for stage: Dictionary in curriculum.get("stages",[]):
+					var facts: Array=stage.get("trusted_facts",[])
+					stage.has_board=true;stage.participant_count=1;stage.procedural_animation_available=true
 					var candidate:=Plans.fallback(stage,Characters.teacher(teacher),state)
-					check(candidate.get("ok",false),"Fallback invalid: "+code+" "+teacher+" "+str(objective.title)+" "+str(candidate.get("errors",[])))
+					check(candidate.get("ok",false),"Fallback invalid: "+code+" "+teacher+" "+str(stage.title)+" "+str(candidate.get("errors",[])))
 					if candidate.get("ok",false):
 						Plans.install(state,stage,candidate.plan)
 						for item in candidate.plan.minisegments:
