@@ -24,6 +24,22 @@ class KokoroHarness
             catch (InvalidDataException) { Console.WriteLine("Traversal rejected"); return; }
             throw new Exception("Traversal was not rejected.");
         }
+        if (args[1] == "busy")
+        {
+            Directory.CreateDirectory(root);
+            using (var lease = new FileStream(Path.Combine(root, "install.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            {
+                try { install.Install(false); }
+                catch (IOException error)
+                {
+                    if (!error.Message.Contains("Another Kokoro")) throw;
+                    if (install.Selected || install.Installed) throw new Exception("Busy install changed state");
+                    Console.WriteLine("KOKORO_BUSY_PASS");
+                    return;
+                }
+                throw new Exception("Concurrent install was not rejected.");
+            }
+        }
         install.Install();
         if (!install.Installed || !install.Selected) throw new Exception("Installation not activated");
         var launch = new ProcessStartInfo("unused") { UseShellExecute = false };
@@ -33,6 +49,11 @@ class KokoroHarness
             throw new Exception("Local launch not configured");
         install.SelectLocal(false);
         if (install.Selected) throw new Exception("Cloud selection failed");
+        var performance = Path.Combine(root, KokoroInstaller.Version, "performance.json");
+        var stamp = File.GetLastWriteTimeUtc(performance);
+        install.Install(false);
+        if (install.Selected || !install.Installed || File.GetLastWriteTimeUtc(performance) != stamp)
+            throw new Exception("Game install should reuse the installed runtime without changing launcher preference.");
         install.SelectLocal(true);
         Console.WriteLine("KOKORO_INSTALL_PASS");
     }
@@ -58,6 +79,7 @@ def main():
         with zipfile.ZipFile(unsafe, "w") as zip_file:
             zip_file.writestr("../escape.txt", "bad")
         subprocess.run([str(exe), str(scratch / "unsafe-target"), "unsafe", str(unsafe)], check=True)
+        subprocess.run([str(exe), str(scratch / "busy-target"), "busy"], check=True)
         subprocess.run([str(exe), str(output), "install"], check=True, timeout=600)
 
 if __name__ == "__main__":

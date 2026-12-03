@@ -21,18 +21,44 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build optional voice launcher and exercise real CPU install
+      - name: Build optional voice launcher and test update logic
         shell: pwsh
         run: |
           & ./launcher/build.ps1 -Output "$env:RUNNER_TEMP/LabVoltLauncher.exe"
           python launcher/test_updates.py
           if ($LASTEXITCODE) { throw 'Launcher update regressions failed' }
-          python launcher/test_kokoro_install.py "$env:RUNNER_TEMP/kokoro-install"
-          if ($LASTEXITCODE) { throw 'Real Kokoro installation or inference failed' }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Install through in-game settings without launcher environment
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP/kokoro-godot-user"
+          $dir = "$env:RUNNER_TEMP/kokoro-godot"
+          New-Item -ItemType Directory -Force $dir,$env:APPDATA,"$env:RUNNER_TEMP/kokoro-benchmark" | Out-Null
+          curl.exe -fL --retry 2 --output "$dir/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_mono_win64.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$dir/engine.zip" -DestinationPath $dir
+          $godot = Get-ChildItem $dir -Filter "*_console.exe" -Recurse | Select-Object -First 1
+          if (-not $godot) { throw 'Godot Mono console executable missing' }
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'Godot provider C# build failed' }
+          foreach ($test in @('test_kokoro_game_install','test_kokoro_provider_real')) {
+            $log = & $godot.FullName --headless --path . --script "tests/campus/academics/$test.gd" 2>&1
+            $log | Write-Host
+            $log | Out-File "$env:RUNNER_TEMP/kokoro-benchmark/$test.log"
+            $pass = if ($test -eq 'test_kokoro_game_install') { 'KOKORO_GAME_INSTALL PASS' } else { 'PASS real Kokoro Godot provider' }
+            if ($LASTEXITCODE -or ($log -match 'SCRIPT ERROR|Parse Error|Compile Error|Assertion failed|FAIL KOKORO_GAME_INSTALL|FAIL real provider') -or -not ($log -match $pass)) { throw "Godot local voice integration failed: $test" }
+          }
+      - name: Verify launcher compatibility with the shared installed runtime
+        shell: pwsh
+        run: |
+          python launcher/test_kokoro_install.py "$env:LOCALAPPDATA/LabVolt Launcher/optional-voices"
+          if ($LASTEXITCODE) { throw 'Launcher shared Kokoro installation verification failed' }
       - name: Record real CPU synthesis measurements
         shell: pwsh
         run: |
-          $runtime = "$env:RUNNER_TEMP/kokoro-install/kokoro-0.6.1-cpu-win64-v2"
+          $runtime = "$env:LOCALAPPDATA/LabVolt Launcher/optional-voices/kokoro-0.6.1-cpu-win64-v2"
           & "$runtime/python.exe" -I "$PWD/tools/kokoro/benchmark.py" --model "$runtime/kokoro-v1.0.onnx" --voices "$runtime/voices-v1.0.bin" --output "$env:RUNNER_TEMP/kokoro-benchmark/fp32"
           if ($LASTEXITCODE) { throw 'FP32 CPU synthesis benchmark failed' }
           & "$runtime/python.exe" "$PWD/tools/kokoro/test_worker.py"
@@ -46,32 +72,6 @@ jobs:
             & "$runtime/python.exe" -I "$PWD/tools/kokoro/benchmark.py" --int8 --model "$int8" --voices "$runtime/voices-v1.0.bin" --output "$env:RUNNER_TEMP/kokoro-benchmark/int8"
             if ($LASTEXITCODE) { throw 'INT8 CPU synthesis benchmark failed' }
           }
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '9.0.x'
-      - name: Exercise installed model through the Godot provider
-        shell: pwsh
-        run: |
-          $runtime = "$env:RUNNER_TEMP/kokoro-install/kokoro-0.6.1-cpu-win64-v2"
-          $env:LABVOLT_KOKORO_PYTHON = "$runtime/python.exe"
-          $env:LABVOLT_KOKORO_MODEL = "$runtime/kokoro-v1.0.onnx"
-          $env:LABVOLT_KOKORO_VOICES = "$runtime/voices-v1.0.bin"
-          $env:LABVOLT_KOKORO_WORKER = "$runtime/worker.py"
-          $env:LABVOLT_KOKORO_THREADS = "2"
-          $env:APPDATA = "$env:RUNNER_TEMP/kokoro-godot-user"
-          $dir = "$env:RUNNER_TEMP/kokoro-godot"
-          New-Item -ItemType Directory -Force $dir | Out-Null
-          curl.exe -fL --retry 2 --output "$dir/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_mono_win64.zip"
-          if ($LASTEXITCODE) { throw 'Godot download failed' }
-          Expand-Archive -Path "$dir/engine.zip" -DestinationPath $dir
-          $godot = Get-ChildItem $dir -Filter "*_console.exe" -Recurse | Select-Object -First 1
-          if (-not $godot) { throw 'Godot Mono console executable missing' }
-          dotnet build CollegeSimulator.sln --configuration Debug
-          if ($LASTEXITCODE) { throw 'Godot provider C# build failed' }
-          $log = & $godot.FullName --headless --path . --script tests/campus/academics/test_kokoro_provider_real.gd 2>&1
-          $log | Write-Host
-          $log | Out-File "$env:RUNNER_TEMP/kokoro-benchmark/godot-provider.log"
-          if ($LASTEXITCODE -or ($log -match 'SCRIPT ERROR|Parse Error|Compile Error|Assertion failed|FAIL real provider') -or -not ($log -match 'PASS real Kokoro Godot provider')) { throw 'Godot local provider integration failed' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

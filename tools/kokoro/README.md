@@ -1,6 +1,6 @@
 # Local Kokoro voice engine
 
-The Windows launcher installs a pinned optional runtime directly from upstream publishers. After installation, speech inference is offline; text intelligence and speech recognition retain the host's configured services. There is no automatic paid fallback. Local and cloud character speech have separate persistent cache identities. Install/update via **Local voices** in the launcher, and select the engine and CPU thread budget in host AI Settings (restart applies the choice).
+The game and Windows launcher share a pinned optional runtime installer that downloads directly from upstream publishers. After installation, speech inference is offline; text intelligence and speech recognition retain the host's configured services. There is no automatic paid fallback. Local and cloud character speech have separate persistent cache identities. Select **Kokoro (local only)** in host AI Settings to automatically download, install and verify the runtime, including when started via `Run.cmd`. Keep the game open through the CPU check; restart to apply the saved engine and thread budget. The **Download / retry Kokoro** button resumes a failed download; installed files are reused. The launcher’s **Local voices** button remains available and shares the same installation.
 
 ## Model selection based on measured CPU inference
 
@@ -12,7 +12,7 @@ The shared worker uses stable authored faculty blends and deterministic scoped s
 
 ## Development setup
 
-The pinned launcher runtime contains Python 3.12.10, kokoro-onnx 0.6.1, CPU ONNX Runtime and pronunciation dependencies. For a source development run set LABVOLT_SPEECH_PROVIDER=kokoro and absolute paths LABVOLT_KOKORO_PYTHON, LABVOLT_KOKORO_MODEL (FP32 kokoro-v1.0.onnx), LABVOLT_KOKORO_VOICES (voices-v1.0.bin), and LABVOLT_KOKORO_WORKER (worker.py). Set LABVOLT_KOKORO_THREADS=1–4. Test the worker with python tools/kokoro/test_worker.py using NumPy for audio shaping assertions. Run benchmark.py with --model, --voices, --output; use --int8 for the pinned quantized export.
+The pinned launcher runtime contains Python 3.12.10, kokoro-onnx 0.6.1, CPU ONNX Runtime and pronunciation dependencies. Normally no environment variables are needed: the game discovers the verified Windows installation automatically. For an explicit developer override set LABVOLT_SPEECH_PROVIDER=kokoro and absolute paths LABVOLT_KOKORO_PYTHON, LABVOLT_KOKORO_MODEL (FP32 kokoro-v1.0.onnx), LABVOLT_KOKORO_VOICES (voices-v1.0.bin), and LABVOLT_KOKORO_WORKER (worker.py). Set LABVOLT_KOKORO_THREADS=1–4. Test the worker with python tools/kokoro/test_worker.py using NumPy for audio shaping assertions. Run benchmark.py with --model, --voices, --output; use --int8 for the pinned quantized export.
 
 ## Distribution and licensing
 
