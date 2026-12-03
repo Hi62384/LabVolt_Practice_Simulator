@@ -178,6 +178,7 @@ func build(owner: Node) -> void:
  speech_synth.segment_completed.connect(_speech_segment_completed)
  speech_synth.chunk_outcome.connect(_speech_chunk_outcome)
  speech_synth.configure_provider(game.host_openai)
+ if multiplayer.is_server():speech_synth.enable_persistent_cache()
  var paused_queue:=Timer.new()
  paused_queue.process_mode=Node.PROCESS_MODE_ALWAYS
  paused_queue.wait_time=.15

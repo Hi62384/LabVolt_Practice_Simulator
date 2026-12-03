@@ -7,6 +7,7 @@ signal timing_ready(room: String,serial: int,offset: int,chars: int,total: int)
 signal segment_completed(room: String,serial: int,key: String,stream: AudioStreamWAV,status: String,index: int,total: int,text: String)
 signal chunk_outcome(details: Dictionary)
 const Profiles=preload("res://scripts/campus/academics/teacher_voice_profiles.gd")
+const PersistentCache=preload("res://scripts/campus/academics/persistent_speech_cache.gd")
 const Mixer=preload("res://scripts/campus/voice/audio_voice_mixer.gd")
 const Delivery=preload("res://scripts/campus/academics/character_voice_delivery.gd")
 const SpeechPlayer=preload("res://scripts/campus/academics/teacher_speech_player.gd")
@@ -52,6 +53,15 @@ var part_cache_order: Array[String]=[]
 var part_cache_bytes:=0
 var prefetch_hits:=0
 var part_cache_hits:=0
+# Enabled explicitly by the production host. Test/mock providers stay isolated.
+var persistent_cache: RefCounted
+
+func enable_persistent_cache(path: String="user://speech_cache_v1") -> void:
+	persistent_cache=PersistentCache.new(path)
+
+func clear_persistent_cache() -> void:
+	part_cache.clear();part_cache_order.clear();part_cache_bytes=0
+	if persistent_cache!=null:persistent_cache.clear()
 var recent_chunk_outcomes: Array[Dictionary]=[]
 
 func configure_provider(client: Node,mode: String="openai") -> void:
@@ -62,7 +72,7 @@ func diagnostics() -> Dictionary:
 	var jobs: Array=[]
 	for job in cloud_active.values():jobs.append({"character_id":job.id,"request_id":job.request_id,"age_ms":Time.get_ticks_msec()-int(job.created),"attempt":job.attempts,"state":"generating"})
 	for job in cloud_pending:jobs.append({"character_id":job.id,"request_id":job.request_id,"age_ms":Time.get_ticks_msec()-int(job.created),"attempt":job.attempts,"state":"queued"})
-	return {"provider":"legacy_offline" if legacy_enabled else "openai","active":cloud_active.size(),"queued":cloud_pending.size(),"jobs":jobs,"last_error":last_error,"last_failure":last_failure.duplicate(true),"last_synthesis_ms":last_synthesis_ms,"prefetch_active":prefetch_running.size(),"prefetch_turns":prefetch_turns.size(),"prefetch_hits":prefetch_hits,"part_cache_hits":part_cache_hits,"recent_chunks":recent_chunk_outcomes.duplicate(true)}
+	return {"provider":"legacy_offline" if legacy_enabled else "openai","active":cloud_active.size(),"queued":cloud_pending.size(),"jobs":jobs,"last_error":last_error,"last_failure":last_failure.duplicate(true),"last_synthesis_ms":last_synthesis_ms,"prefetch_active":prefetch_running.size(),"prefetch_turns":prefetch_turns.size(),"prefetch_hits":prefetch_hits,"part_cache_hits":part_cache_hits,"persistent_cache":persistent_cache.diagnostics() if persistent_cache!=null else {},"recent_chunks":recent_chunk_outcomes.duplicate(true)}
 
 
 # Match the actual provider inputs, not transient job IDs, timestamps or
@@ -73,11 +83,15 @@ static func part_signature(text: String,delivery: Dictionary) -> String:
 	var model:=str(details.get("model",""))
 	var family:=Models.verified_family(model)
 	var speed: float=1.0 if family in Models.LIVE+Models.REALTIME or family=="gpt-audio-1.5" else float(details.get("speed",1.0))
-	return JSON.stringify([text,model,details.get("voice","alloy"),details.get("voice_type","preset"),details.get("character_id",""),details.get("profile_version",0),details.get("instructions",""),speed]).sha256_text()
+	return JSON.stringify(["speech-v2",text,details.get("provider","openai"),model,details.get("voice","alloy"),details.get("voice_type","preset"),details.get("character_id",""),details.get("profile_version",0),details.get("instructions",""),details.get("mood",""),details.get("projection","normal"),details.get("local_voice",{}),speed]).sha256_text()
 
 func _cache_part(text: String,delivery: Dictionary,stream: AudioStreamWAV) -> void:
 	if not SpeechPlayer.valid_stream(stream) or stream.data.size()>MAX_PART_CACHE_BYTES:return
 	var key:=part_signature(text,delivery)
+	if persistent_cache!=null:persistent_cache.store(key,stream)
+	_remember_part(key,stream)
+
+func _remember_part(key: String,stream: AudioStreamWAV) -> void:
 	if part_cache.has(key):
 		part_cache_bytes-=part_cache[key].data.size();part_cache_order.erase(key)
 	part_cache[key]=stream;part_cache_order.append(key);part_cache_bytes+=stream.data.size()
@@ -85,11 +99,20 @@ func _cache_part(text: String,delivery: Dictionary,stream: AudioStreamWAV) -> vo
 		var oldest: String=part_cache_order.pop_front()
 		part_cache_bytes-=part_cache[oldest].data.size();part_cache.erase(oldest)
 
+func _lookup_part(signature: String) -> AudioStreamWAV:
+	if part_cache.has(signature):
+		part_cache_order.erase(signature);part_cache_order.append(signature)
+		return part_cache[signature]
+	if persistent_cache==null:return null
+	var stream: AudioStreamWAV=persistent_cache.lookup(signature)
+	if stream!=null:_remember_part(signature,stream)
+	return stream
+
 func prefetch_sentence(owner: String,index: int,text: String,delivery: Dictionary,guard: Callable) -> void:
 	if not is_inside_tree() or not is_instance_valid(provider) or legacy_enabled or owner.is_empty() or index<0 or index>=Speech.MAX_SEGMENTS or text.is_empty() or text.length()>Speech.MAX_PART_TEXT:return
 	if not bool(delivery.get("ok",false)) or not guard.is_valid() or not bool(guard.call()):return
 	var signature:=part_signature(text,delivery)
-	if part_cache.has(signature):return
+	if _lookup_part(signature)!=null:return
 	var entries:=0
 	for existing_parts in prefetch_turns.values():entries+=existing_parts.size()
 	var parts: Dictionary=prefetch_turns.get_or_add(owner,{})
@@ -133,8 +156,9 @@ func _pump_prefetch() -> void:
 			if prefetch_running.size()>=MAX_PREFETCH_ACTIVE:return
 			var entry: Dictionary=parts[index]
 			if entry.done or prefetch_running.has(entry.request_id):continue
-			if part_cache.has(entry.signature):
-				entry.stream=part_cache[entry.signature];entry.done=true;continue
+			var cached:=_lookup_part(str(entry.signature))
+			if cached!=null:
+				entry.stream=cached;entry.done=true;continue
 			prefetch_running[entry.request_id]=entry
 			_render_prefetch(entry)
 
@@ -169,8 +193,14 @@ func _claim_prefetch(job: Dictionary) -> void:
 	if parts.is_empty():prefetch_turns.erase(owner)
 
 func _take_prefetched(job: Dictionary,index: int,text: String,delivery: Dictionary) -> Dictionary:
-	if not job.delivery.get("sentence_mode",false) and not job.delivery.get("whole_prefetch",false):return {}
 	var signature:=part_signature(text,delivery)
+	if not job.delivery.get("sentence_mode",false) and not job.delivery.get("whole_prefetch",false):
+		if persistent_cache!=null:
+			var whole_cached:=_lookup_part(signature)
+			if whole_cached!=null:
+				part_cache_hits+=1
+				return {"ok":true,"stream":whole_cached,"cache_hit":true}
+		return {}
 	var owner:=str(job.delivery.get("prefetch_turn",""))
 	var parts: Dictionary=prefetch_turns.get(owner,{})
 	var entry: Dictionary=parts.get(index,{})
@@ -189,9 +219,10 @@ func _take_prefetched(job: Dictionary,index: int,text: String,delivery: Dictiona
 		# A completed failed prefetch counts as the first attempt. Recover it
 		# through the same bounded policy as an ordinary chunk.
 		return entry.get("result",{"ok":false,"error":"Sentence unavailable.","code":"speech_missing_audio"})
-	if part_cache.has(signature):
+	var cached:=_lookup_part(signature)
+	if cached!=null:
 		part_cache_hits+=1
-		return {"ok":true,"stream":part_cache[signature]}
+		return {"ok":true,"stream":cached,"cache_hit":true}
 	return {}
 
 func request(room: String,serial: int,id: String,text: String,key: String,priority:=0,delivery: Dictionary={}) -> String:
@@ -308,7 +339,7 @@ func _run_cloud(job: Dictionary) -> void:
 		_pump_cloud.call_deferred()
 		return
 	if bool(result.get("ok",false)) and result.get("stream") is AudioStreamWAV and SpeechPlayer.valid_stream(result.stream):
-		if job.delivery.get("sentence_mode",false):_cache_part(str(job.text),job.delivery,result.stream)
+		if job.delivery.get("sentence_mode",false) or persistent_cache!=null:_cache_part(str(job.text),job.delivery,result.stream)
 		var stream: AudioStreamWAV=Mixer.normalise(result.stream,job.delivery)
 		last_synthesis_ms=Time.get_ticks_msec()-int(job.created)
 		_complete_cloud(job,stream,"ok")
@@ -376,7 +407,7 @@ func _cloud_audio_ready(result: Dictionary,job: Dictionary) -> void:
 	if not bool(result.get("ok",false)) or not result.get("stream") is AudioStreamWAV or not SpeechPlayer.valid_stream(result.stream):return
 	job.delivered=true
 	_record_chunk(job,0,job.delivery,"verified",result)
-	if job.delivery.get("sentence_mode",false):_cache_part(str(job.text),job.delivery,result.stream)
+	if job.delivery.get("sentence_mode",false) or persistent_cache!=null:_cache_part(str(job.text),job.delivery,result.stream)
 	last_synthesis_ms=Time.get_ticks_msec()-int(job.created)
 	_complete_cloud(job,Mixer.normalise(result.stream,job.delivery),"ok")
 
@@ -490,7 +521,7 @@ func _part_details(job: Dictionary,index: int) -> Dictionary:
 func _part_audio_ready(result: Dictionary,job: Dictionary,index: int) -> void:
 	if not is_inside_tree() or int(job.epoch)!=session_epoch or not cloud_active.has(job.request_id) or job.part_streams.has(index):return
 	if not bool(result.get("ok",false)) or not result.get("stream") is AudioStreamWAV or not SpeechPlayer.valid_stream(result.stream):return
-	if job.delivery.get("sentence_mode",false):_cache_part(str(job.parts[index]),_part_details(job,index),result.stream)
+	if job.delivery.get("sentence_mode",false) or persistent_cache!=null:_cache_part(str(job.parts[index]),_part_details(job,index),result.stream)
 	var stream:=Mixer.normalise(result.stream,job.delivery)
 	job.part_streams[index]=stream
 	job.last_progress=Time.get_ticks_msec()
