@@ -82,6 +82,8 @@ CASES = (
     "test_microphone_cold_boot",
     "test_character_relationship_decisions",
     "test_subtitle_audibility",
+    "test_voice_reply_recovery",
+    "test_voice_diagnostics_snapshot",
     "test_realtime_stream_buffer",
     "test_character_worldviews",
     "test_teacher_personality_isolated",

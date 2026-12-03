@@ -474,7 +474,9 @@ func _start(channel: String,item: Dictionary) -> void:
 		if can_play and item.has("live_buffer") and item.live_buffer.ready():
 			_start_live(channel,item);return
 		if waiting:return
-		if caption:_show_subtitle(channel,item,now,duration)
+		if caption:
+			_show_subtitle(channel,item,now,duration)
+			if bool(item.options.get("reply_caption_fallback",false)):_note_outcome(channel,int(item.serial),"caption_fallback_started","audio_unavailable" if item.get("audio_failed",false) else "text_only")
 		else:presentations[channel].until=now
 		if int(item.get("segment_count",0))>1:utterance_lifecycle.emit(channel,int(item.serial),"part_started",{"index":int(item.get("segment_index",0)),"spoken_text":str(item.text),"mode":"caption","duration_ms":duration,"failure":str(item.get("segments",{}).get(int(item.get("segment_index",0)),{}).get("failure",""))})
 		return
@@ -512,6 +514,7 @@ func _start(channel: String,item: Dictionary) -> void:
 	player.finished.connect(func():
 		if active.get(channel,{}).get("player")==player:_finished(channel,int(item.serial)))
 	player.play(offset_seconds)
+	_note_outcome(channel,int(item.serial),"playback_started")
 	if int(item.get("segment_count",0))>1:
 		utterance_lifecycle.emit(channel,int(item.serial),"part_started",{"index":int(item.get("segment_index",0)),"spoken_text":str(item.text),"mode":"audio","duration_ms":duration})
 	if int(item.get("segment_count",0))==0 or not bool(item.get("segment_started",false)):
@@ -667,11 +670,14 @@ static func _remaining_text(item: Dictionary,index: int) -> String:
 	return full.substr(cursor).strip_edges()
 
 func deliver_stream(channel: String,serial: int,stream: AudioStreamWAV) -> bool:
-	if not valid_stream(stream) or not has_pending(channel,serial):return false
+	if not valid_stream(stream) or not has_pending(channel,serial):
+		_note_outcome(channel,serial,"audio_rejected","invalid_stream" if not valid_stream(stream) else "no_pending_utterance")
+		return false
 	var item: Dictionary=awaiting[channel].items[serial]
-	if item.has("live_buffer"):return false
-	if not speech_enabled and not bool(item.options.get("authoritative_audio",false)):return false
-	if not is_instance_valid(item.anchor):_erase_pending(channel,serial);return false
+	if item.has("live_buffer"):_note_outcome(channel,serial,"audio_rejected","live_buffer_exists");return false
+	if not speech_enabled and not bool(item.options.get("authoritative_audio",false)):_note_outcome(channel,serial,"audio_rejected","speech_disabled");return false
+	if not is_instance_valid(item.anchor):_note_outcome(channel,serial,"audio_rejected","anchor_missing");_erase_pending(channel,serial);return false
+	_note_outcome(channel,serial,"audio_received")
 	var full_text:=str(item.get("full_text",item.text))
 	var parts:=_cached_segments(stream,full_text)
 	if not parts.is_empty():
