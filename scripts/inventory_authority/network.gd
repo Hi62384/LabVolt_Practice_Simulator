@@ -405,8 +405,10 @@ func materialize(peer: int,design: Dictionary,slot: int = -1) -> Dictionary:
 	for index in game.dc_lab.benches.size():
 		var station=game.dc_lab.benches[index]
 		if index!=slot and station.board_owner==peer:unavailable.append_array(station.board.get("instance_ids",{}).values())
-	if game.school.mode!="Creative Freeplay" and preload("res://scripts/physical_resistors.gd").ensure(p.data,design,unavailable):
-		if p.save()!=OK:p.data=before;return {}
+	if game.school.mode!="Creative Freeplay":
+		var changed: bool=preload("res://scripts/physical_resistors.gd").ensure(p.data,design,unavailable)
+		if preload("res://scripts/inventory_authority/component_persistence.gd").ensure_adjustable(p.data,design,unavailable):changed=true
+		if changed and p.save()!=OK:p.data=before;return {}
 	var result: Dictionary=preload("res://scripts/inventory_authority/component_persistence.gd").materialize(p.data,design,unavailable)
 	result.authority_kit_id=str(design.get("authority_kit_id",p.data.equipped))
 	if game.school.mode=="Creative Freeplay":

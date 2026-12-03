@@ -7,6 +7,7 @@ const Station=preload("res://scripts/dc_station.gd")
 const Models=preload("res://scripts/device_models.gd")
 const Solver=preload("res://scripts/electronics_solver.gd")
 const Shop=preload("res://scripts/electronics/component_values/shop_services.gd")
+const Persistent=preload("res://scripts/inventory_authority/component_persistence.gd")
 
 func close(actual: float, expected: float, tolerance: float) -> bool:
 	return absf(actual-expected)<=tolerance
@@ -49,6 +50,20 @@ func _initialize() -> void:
 		assert(station.apply({"op":"input","id":"p","passive_value":spec[7]})=="")
 		var expanded := Board.expand(station.board)
 		assert(close(float(expanded.parts[0].value),float(spec[8]),maxf(1e-12,float(spec[8])*1e-10)))
+		var profile := {"inventory":{configured.id:2},"component_instances":{}}
+		assert(Persistent.ensure_adjustable(profile,board))
+		station.board=Persistent.materialize(profile,station.board)
+		var old_instance: String=station.board.instance_ids.p
+		assert(Persistent.retain(profile,station.board,{})=="")
+		assert(Persistent.registry(profile.component_instances,profile.inventory))
+		assert(Persistent.restore(station.board.component_runtime).is_empty())
+		var relocated := board.duplicate(true)
+		relocated.parts[0].id="relocated"
+		relocated.instance_ids={"relocated":old_instance}
+		var restored := Persistent.materialize(profile,relocated)
+		assert(restored.instance_ids.relocated==old_instance)
+		assert(close(float(Board.expand(restored).parts[0].value),float(spec[8]),maxf(1e-12,float(spec[8])*1e-10)))
+		assert(not Persistent.valid({"board/bad":{"schema":1,"model":"adjustable_passive","setting":1.01}}))
 		var bp := Board.blueprint(station.board,"Passive fixture")
 		assert(bp.parts[0].type==configured.id and bp.parts[0].setting==station.board.controls["board/p"].setting)
 		assert(station.apply({"op":"input","id":"p","passive_value":"NaN"})!="")

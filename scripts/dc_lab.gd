@@ -1440,7 +1440,7 @@ func capture_nonvolatile(peer: int,index: int) -> String:
 	if not multiplayer.is_server() or index<0 or index>=benches.size():return ""
 	var station=benches[index]
 	if station.board.is_empty() or not is_instance_valid(game.electronics_trade):return ""
-	var selected := {}
+	var selected := preload("res://scripts/inventory_authority/component_persistence.gd").passive_states(station.board)
 	for device in preload("res://scripts/breadboard_model.gd").expand(station.board,"board/",station.result.get("v",{}),station.firmware_states).parts:
 		if device.get("kind")=="stateful" and device.get("model")=="worker:eeprom25" and station.firmware_states.has(device.id):selected[device.id]=station.firmware_states[device.id]
 	if selected.is_empty():return ""

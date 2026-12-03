@@ -1,15 +1,68 @@
 extends RefCounted
-# Optional schema 1. Persist nonvolatile EEPROM bytes/protection only, never SPI
-# shift registers, shared blueprint memory, running firmware, or solver history.
+# Optional schema 1. Persist EEPROM protection/bytes, measured resistors and
+# adjustable-passive settings, never running firmware or solver history.
 const LIMIT := 786432
 static func whole(value: Variant,maximum: int) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value)>=0 and float(value)<=maximum and float(value)==floor(float(value))
+static func passive_valid(state: Variant) -> bool:
+	if not state is Dictionary or state.size()!=3 or state.get("schema")!=1 or state.get("model")!="adjustable_passive":return false
+	var setting: Variant=state.get("setting")
+	return (setting is float or setting is int) and is_finite(float(setting)) and setting>=0 and setting<=1
+
+# Only capture controls of actual adjustable devices, including nested packages.
+static func passive_states(board: Dictionary) -> Dictionary:
+	var result := {}
+	var catalog=load("res://scripts/electronics_catalog.gd")
+	var model_helper=load("res://scripts/electronics/component_values/adjustable_passive.gd")
+	for device in load("res://scripts/breadboard_model.gd").devices(board):
+		var model: Dictionary=catalog.simulation_entry(str(device.part.type))
+		if not model_helper.supports(model):continue
+		var state: Dictionary=device.part.duplicate()
+		state.merge(board.get("controls",{}).get(device.id,{}),true)
+		var setting: float=model_helper.setting(model,model_helper.value(model,state))
+		result[device.id]={"schema":1,"model":"adjustable_passive","setting":setting}
+	return result
+
+# Assign real stock identities before deployment, respecting reserved/dorm stock.
+# Avoid generating a new identity for an already allocated instance.
+static func ensure_adjustable(profile: Dictionary,design: Dictionary,unavailable: Array=[]) -> bool:
+	var states := passive_states(design)
+	if states.is_empty():return false
+	var wanted := {}
+	var templates := {}
+	for part in design.get("parts",[]):
+		var root := "board/"+str(part.id)
+		var runtime := {}
+		for device in states:
+			if device==root or device.begins_with(root+"/"):
+				runtime["board/unit"+str(device).trim_prefix(root)]=states[device]
+		if runtime.is_empty():continue
+		wanted[part.type]=int(wanted.get(part.type,0))+1
+		templates[part.type]=runtime
+	var owned: Dictionary=profile.get("component_instances",{}).duplicate(true)
+	var changed := false
+	for type in wanted:
+		var available := int(profile.get("inventory",{}).get(type,0))
+		var total := 0
+		var free := 0
+		for id in owned:
+			if owned[id].type!=type:continue
+			total+=1
+			if id not in unavailable:free+=1
+		while free<int(wanted[type]) and total<available and owned.size()<1000:
+			var id := Crypto.new().generate_random_bytes(16).hex_encode()
+			while owned.has(id):id=Crypto.new().generate_random_bytes(16).hex_encode()
+			owned[id]={"type":type,"root":"board/unit","component_runtime":templates[type].duplicate(true)}
+			free+=1;total+=1;changed=true
+	if changed:profile.component_instances=owned
+	return changed
+
 static func valid(runtime: Variant) -> bool:
 	if not runtime is Dictionary or runtime.size()>64 or var_to_bytes(runtime).size()>LIMIT:return false
 	for id in runtime:
 		if not id is String or id.is_empty() or id.length()>256:return false
 		var state=runtime[id]
-		if preload("res://scripts/physical_resistors.gd").valid(state):continue
+		if preload("res://scripts/physical_resistors.gd").valid(state) or passive_valid(state):continue
 		if not state is Dictionary or state.get("schema")!=1 or state.get("model")!="eeprom25":return false
 		for key in state:
 			if key not in ["schema","model","memory","status"]:return false
@@ -35,6 +88,7 @@ static func registry(value: Variant,stock: Dictionary) -> bool:
 static func capture(states: Dictionary) -> Dictionary:
 	var result := {}
 	for id in states:
+		if passive_valid(states[id]):result[str(id)]=states[id].duplicate(true);continue
 		if states[id] is Dictionary and preload("res://scripts/physical_resistors.gd").valid(states[id].get("resistor")):
 			result[str(id)]=states[id].resistor.duplicate(true);continue
 		if not states[id] is Dictionary or not states[id].has("memory"):continue
@@ -44,6 +98,7 @@ static func restore(runtime: Dictionary) -> Dictionary:
 	var result := {}
 	if not valid(runtime):return result
 	for id in runtime:
+		if passive_valid(runtime[id]):continue # A knob is not firmware state.
 		if preload("res://scripts/physical_resistors.gd").valid(runtime[id]):result[id]={"resistor":runtime[id].duplicate(true)}
 		else:result[id]={"memory":runtime[id].memory.duplicate(true),"status":int(runtime[id].status)&0x8c}
 	return result
@@ -62,9 +117,18 @@ static func materialize(profile: Dictionary,design: Dictionary,unavailable: Arra
 		used[selected]=true;result.instance_ids[str(part.id)]=selected
 		var item: Dictionary=owned[selected];var root := "board/"+str(part.id)
 		for device in item.component_runtime:result.component_runtime[root+str(device).trim_prefix(item.root)]=item.component_runtime[device].duplicate(true)
+	# Explicit design edits take precedence; otherwise restore the owned knob.
+	var devices := passive_states(result)
+	for device in result.component_runtime:
+		var saved: Variant=result.component_runtime[device]
+		if not devices.has(device) or not passive_valid(saved):continue
+		if not result.has("controls"):result.controls={}
+		if not result.controls.has(device):result.controls[device]={}
+		if not result.controls[device].has("setting"):result.controls[device].setting=saved.setting
 	return result
 static func retain(profile: Dictionary,board: Dictionary,states: Dictionary) -> String:
 	var runtime := capture(states)
+	runtime.merge(passive_states(board),true)
 	runtime.merge(preload("res://scripts/physical_resistors.gd").parameters(board),false)
 	if not valid(runtime):return "Nonvolatile component state exceeds persistence limits"
 	var owned: Dictionary=profile.get("component_instances",{}).duplicate(true)

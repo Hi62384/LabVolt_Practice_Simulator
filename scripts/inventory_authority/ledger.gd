@@ -691,7 +691,9 @@ func materialize(peer: int,design: Dictionary,slot: int = -1) -> Dictionary:
 	if not creative and not p.is_empty():
 		var next: Dictionary=state.duplicate(true)
 		var target: Dictionary=next.accounts[bindings[peer]]
-		if preload("res://scripts/physical_resistors.gd").ensure(target.profile,design,unavailable):
+		var changed := preload("res://scripts/physical_resistors.gd").ensure(target.profile,design,unavailable)
+		if Persistent.ensure_adjustable(target.profile,design,unavailable):changed=true
+		if changed:
 			target.revision+=1
 			if not Profile.valid(target.profile) or not persist(next):return {}
 			p=account(peer).profile
