@@ -88,6 +88,7 @@ func build(owner: Node, notice: Callable, done: Callable) -> void:
 		_label("Only the game host can configure or use the OpenAI connection.",15)
 		return
 	_build_local_voice_settings()
+	if service.has_method("spending_diagnostics"):_build_spending_settings()
 	_label("The host's API key stays in this game process. It is never saved in game settings or sent to other players. You can also set OPENAI_API_KEY before starting the host.",14,T.MUTED,self,true)
 	credential=_label("API key available" if service.configured() else "Enter an API key to connect",15,T.ACCENT)
 	key_row=_row("API key for this run")
@@ -120,7 +121,7 @@ func build(owner: Node, notice: Callable, done: Callable) -> void:
 	_model_button("Image generation","image_generation")
 	image_size=_openai_choice(options,"Image resolution",["1024x1024","1536x1024","1024x1536"],service.image_generation_options.size)
 	image_quality=_openai_choice(options,"Image quality",["low","medium","high","auto","xhigh","max"],service.image_generation_options.quality)
-	tts_enabled=_voice_switch("NPC speech",service.tts_enabled)
+	tts_enabled=_voice_switch("Cloud NPC speech",service.tts_enabled)
 	_model_button("Speech output model","tts")
 	voice_notices.tts=_label("",13,T.ACCENT,options,true)
 	stt_enabled=_voice_switch("Speech recognition",service.stt_enabled)
@@ -155,6 +156,25 @@ func build(owner: Node, notice: Callable, done: Callable) -> void:
 	chosen={"text":service.model,"image":service.image_model,"image_generation":service.image_generation_model,"tts":service.tts_model,"stt":service.stt_model}
 	_set_models(chosen.values() if service.configured() else [],service.model)
 	if service.configured():_load_models.call_deferred("",false)
+
+func _build_spending_settings() -> void:
+	_label("Estimated session spending guard",15,T.INK,self,true)
+	var row:=_row("USD limit (0 = off)")
+	var limit:=SpinBox.new()
+	limit.min_value=0.;limit.max_value=1000.;limit.step=.01
+	limit.value=float(service.spending_diagnostics().limit_nano)/1000000000.
+	limit.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(limit)
+	var summary:=_label("",13,T.MUTED,self,true)
+	var update_summary:=func():
+		if not is_instance_valid(summary):return
+		var d: Dictionary=service.spending_diagnostics()
+		summary.text="Priced: $%.5f · uncertain allowance: $%.5f · in flight: $%.5f\nUnpriced: %d · blocked: %d. Estimated local guard, not a guaranteed provider bill cap."%[float(d.priced_nano)/1000000000.,float(d.uncertain_nano)/1000000000.,float(d.reserved_nano)/1000000000.,int(d.unpriced_requests),int(d.blocked_requests)]
+	update_summary.call()
+	service.usage_changed.connect(update_summary)
+	_button(self,"Save session limit","check",func():
+		if service.set_session_spending_limit(limit.value)!=OK:summary.text="Could not save session spending limit."
+	)
+	_label("When enabled, unpriced operations and requests exceeding the remaining estimate are blocked. Existing requests may finish. Restarting resets session totals. Local speech remains available.",13,T.MUTED,self,true)
 
 func _build_local_voice_settings() -> void:
 	var preferences:=LocalSpeech.preferences()

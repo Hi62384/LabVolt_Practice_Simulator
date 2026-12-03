@@ -262,7 +262,7 @@ static func apply(activity: Dictionary,action: Variant,now: float,formal_lesson:
 
 static func advance(activity: Dictionary,now: float,suspended := false,formal_lesson:=false) -> void:
 	var last_presentation:=float(activity.get("presentation_clock",now))
-	var presentation_suspended:=suspended or activity.has("question_visual_transaction") or (bool(activity.get("presentation_annotation_busy",false)) and not activity.get("presentation_annotation_concurrent",false)) or bool(activity.get("lecture_presentation_slide",{}).get("hidden",false))
+	var presentation_suspended: bool=suspended or activity.has("question_visual_transaction") or (bool(activity.get("presentation_annotation_busy",false)) and not activity.get("presentation_annotation_concurrent",false)) or bool(activity.get("lecture_presentation_slide",{}).get("hidden",false))
 	activity.presentation_suspended=presentation_suspended
 	for embedded: RefCounted in activity.get("presentation_playbacks",{}).values():
 		if not presentation_suspended and (formal_lesson or activity.get("phase","")=="lesson"):

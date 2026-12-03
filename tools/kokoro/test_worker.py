@@ -3,9 +3,11 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+import sys
 import unittest
 import wave
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import worker
 
 

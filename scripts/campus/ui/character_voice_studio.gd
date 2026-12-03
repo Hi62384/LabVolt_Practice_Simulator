@@ -5,6 +5,8 @@ const T=preload("res://scripts/ui/design_system/tokens.gd")
 const Voices=preload("res://scripts/campus/academics/teacher_voice_profiles.gd")
 const People=preload("res://scripts/campus/academics/class_character_profile.gd")
 const Delivery=preload("res://scripts/campus/academics/character_voice_delivery.gd")
+const LocalSpeech=preload("res://scripts/campus/academics/kokoro_speech_provider.gd")
+const LocalProfiles=preload("res://scripts/campus/academics/kokoro_voice_profiles.gd")
 const VoiceMixer=preload("res://scripts/campus/voice/audio_voice_mixer.gd")
 const Roster=preload("res://scripts/campus/academics/faculty_roster.gd")
 const Models=preload("res://scripts/campus/ai/openai_models.gd")
@@ -46,6 +48,9 @@ var emotion: OptionButton
 var use_candidate: CheckButton
 var fit: CheckBox
 var preview_button: Button
+var local_preview_button: Button
+var local_preview_provider: Node
+var preview_uses_local:=false
 var generate_button: Button
 var preset_voice: OptionButton
 var preset_button: Button
@@ -154,7 +159,8 @@ func configure(client: Node,settings: Dictionary={}) -> void:
 	sentence.text_changed.connect(func():
 		if is_instance_valid(fit):fit.set_pressed_no_signal(false);_refresh())
 	var audition_actions:=HFlowContainer.new();details.add_child(audition_actions)
-	preview_button=_button(audition_actions,"Play audition",_preview)
+	preview_button=_button(audition_actions,"Play cloud audition",_preview)
+	local_preview_button=_button(audition_actions,"Play local Kokoro audition",_local_preview)
 	core_button=_button(audition_actions,"Play all 3 core auditions",_confirm_core)
 	stop_button=_button(audition_actions,"Stop",_stop)
 	audition_label=_label(details,"",13,T.MUTED)
@@ -482,9 +488,10 @@ func _refresh() -> void:
 		if int(saved.profile_version)==old_version:restore_voice.select(restore_voice.item_count-1)
 	restore_voice.disabled=locked or not pending.is_empty() or not journal.is_empty() or restore_voice.item_count<=1
 	restore_button.disabled=restore_voice.disabled
-	sentence.editable=not locked and valid
+	sentence.editable=not locked and (valid or LocalSpeech.assets_available())
 	var text_valid:=not sentence.text.strip_edges().is_empty() and sentence.text.strip_edges().length()<=1200
 	preview_button.disabled=locked or not online or not bool(resolved.get("ok",false)) or not text_valid
+	local_preview_button.disabled=locked or not LocalSpeech.assets_available() or not text_valid or profile_unavailable
 	core_button.disabled=preview_button.disabled
 	stop_button.disabled=not audio.playing and preview_request_id.is_empty() and core_queue.is_empty()
 	fit.disabled=locked or completed!=3 or not valid
@@ -518,8 +525,8 @@ func _refresh() -> void:
 		status.text="Saved character details could not be loaded. The existing voice is retained. Select the character again to retry, or reopen after restoring the saved profile."
 	elif not current:
 		status.text="Browse saved character information here. Only the current host can edit voices. Reopen this menu if the host profile or account changed."
-	elif not online:
-		status.text="Saved characters and voices are available offline. Connect the host's OpenAI account to generate or audition a voice."
+	elif not online and not busy and not audio.playing:
+		status.text="Local Kokoro auditions are available without an API key." if LocalSpeech.assets_available() else "Connect the host account for cloud auditions, or install Kokoro for local auditions."
 	_refreshing=false
 
 func _default_model() -> String:
@@ -536,6 +543,37 @@ func _confirm(title_text: String,message: String,action: Callable) -> void:
 	dialog.confirmed.connect(func():dialog.queue_free();action.call())
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered(Vector2i(480,180))
+
+func _local_preview() -> void:
+	if busy or batch_active or not _context_current() or not LocalSpeech.assets_available() or not people.has(selected_id):return
+	var script:=sentence.text.strip_edges()
+	if script.is_empty() or script.length()>1200:return
+	_stop()
+	var mood:=str(emotion.get_selected_metadata())
+	var delivery:=Delivery.build(people[selected_id],LocalProfiles.MODEL,2,"steady" if mood=="normal" else mood,{},"converse",{"emotion_audition":true})
+	if not delivery.get("ok",false):status.text=str(delivery.get("error","Local voice unavailable."));return
+	if not is_instance_valid(local_preview_provider):
+		var game:=service.get_parent()
+		var faculty: Variant=game.get("faculty") if is_instance_valid(game) else null
+		if is_instance_valid(faculty):local_preview_provider=faculty.get("kokoro_provider")
+		if not is_instance_valid(local_preview_provider):
+			local_preview_provider=LocalSpeech.new()
+			local_preview_provider.process_mode=Node.PROCESS_MODE_ALWAYS
+			add_child(local_preview_provider)
+	preview_ticket+=1
+	var ticket:=preview_ticket
+	var metadata:={"character_id":selected_id,"scope":_scope(),"mood":mood,"local":true}
+	preview_request_id="local-audition-"+Crypto.new().generate_random_bytes(12).hex_encode()
+	preview_uses_local=true;busy=true;status.text="Synthesizing locally; no cloud speech request.";_refresh()
+	delivery.request_id=preview_request_id
+	delivery.local_priority=5
+	delivery._valid=func():return is_inside_tree() and preview_ticket==ticket and _context_current()
+	var started:=Time.get_ticks_msec()
+	var result: Dictionary=await local_preview_provider.speak(script,{},delivery.get("voice","alloy"),delivery)
+	if not is_inside_tree() or ticket!=preview_ticket:return
+	preview_request_id="";preview_uses_local=false;busy=false
+	if not _play_preview_audio(result,ticket,metadata,delivery,started):status.text=str(result.get("error","Local audition did not produce audio."))
+	_refresh()
 
 func _preview() -> void:
 	if busy or batch_active or not _can_request():return
@@ -606,7 +644,9 @@ func _play_preview_audio(result: Dictionary,ticket: int,metadata: Dictionary,del
 	if not is_inside_tree() or ticket!=preview_ticket or not _context_current() or metadata.character_id!=selected_id or metadata.scope!=_scope():return false
 	if not result.get("ok",false) or not result.get("stream") is AudioStreamWAV or result.stream.get_length()<=0.:return false
 	playing=metadata.duplicate()
-	audio.stream=VoiceMixer.normalise(result.stream,delivery);audio.play()
+	audio.stream=VoiceMixer.normalise(result.stream,delivery)
+	audio.volume_db=linear_to_db(maxf(.001,float(audio.stream.get_meta("teacher_speech_gain",1.)))) if metadata.get("local",false) else 0.
+	audio.play()
 	status.text="Playing "+str(metadata.mood)+" · audio ready in %.2f s. Compare the delivery while listening."%[float(Time.get_ticks_msec()-started_at)/1000.]
 	_refresh()
 	return true
@@ -616,6 +656,8 @@ func _heard() -> void:
 	if not _context_current():playing.clear();core_queue.clear();_refresh();return
 	var completed:=playing.duplicate()
 	playing.clear()
+	if completed.get("local",false):
+		status.text="Local audition played. This does not approve or change a cloud voice.";_refresh();return
 	var error:=Voices.record_audition(str(completed.character_id),str(completed.voice_id),str(completed.mood),str(completed.model),str(completed.script),str(completed.scope),int(completed.profile_version))
 	status.text="Audition played. Confirm the character fit after listening." if error==OK else "The audition played, but its record could not be saved."
 	if error!=OK:core_queue.clear()
@@ -625,8 +667,9 @@ func _heard() -> void:
 func _stop() -> void:
 	preview_ticket+=1;playing.clear();core_queue.clear()
 	if not preview_request_id.is_empty():
-		if is_instance_valid(service) and service.has_method("cancel_speech_request"):service.cancel_speech_request(preview_request_id)
-		preview_request_id="";busy=false
+		if preview_uses_local and is_instance_valid(local_preview_provider):local_preview_provider.cancel_speech_request(preview_request_id)
+		elif is_instance_valid(service) and service.has_method("cancel_speech_request"):service.cancel_speech_request(preview_request_id)
+		preview_request_id="";preview_uses_local=false;busy=false
 	if is_instance_valid(audio):audio.stop();audio.stream=null
 	if is_instance_valid(stop_button):stop_button.disabled=true
 	if is_instance_valid(status):_refresh()
@@ -760,6 +803,8 @@ func _button(parent: Node,text: String,callback: Callable) -> Button:
 func _exit_tree() -> void:
 	batch_stop=true
 	preview_ticket+=1;playing.clear();core_queue.clear()
-	if not preview_request_id.is_empty() and is_instance_valid(service) and service.has_method("cancel_speech_request"):service.cancel_speech_request(preview_request_id)
-	preview_request_id=""
+	if not preview_request_id.is_empty():
+		if preview_uses_local and is_instance_valid(local_preview_provider):local_preview_provider.cancel_speech_request(preview_request_id)
+		elif is_instance_valid(service) and service.has_method("cancel_speech_request"):service.cancel_speech_request(preview_request_id)
+	preview_request_id="";preview_uses_local=false
 	if is_instance_valid(audio):audio.stop()

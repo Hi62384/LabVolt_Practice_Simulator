@@ -110,6 +110,17 @@ static func budget(instructions: String, source: Dictionary, dialogue: String, m
 	var request: Dictionary={"context":context,"player_dialogue":dialogue}
 	var input:=JSON.stringify(request)
 	var reduced: Array[String]=[]
+	# Keep identity, current mood, relationship and recent continuity. Do
+	# not compact academic requests or disciplinary/action context.
+	if request_purpose=="conversation" and simple_greeting(dialogue,source):
+		for field in ["dialogue_examples","life_history","earlier_turns","recent_experiences","academic_patterns","interlocutor_academic_patterns","academic_experience","topic_summaries","reported_facts","personal_records"]:
+			if context.has(field):context.erase(field);reduced.append(field)
+		for field in ["prior_turns","memories"]:
+			var entries: Variant=context.get(field)
+			if entries is Array and entries.size()>(2 if field=="prior_turns" else 1):
+				context[field]=entries.slice(-2) if field=="prior_turns" else entries.slice(0,1)
+				reduced.append(field)
+		input=JSON.stringify(request)
 	if input.length()<before_chars:reduced.append("render_geometry_internal_state_and_duplicate_identity")
 	# Remove complete, lowest-priority retrieval entries in batches. Character
 	# identity, state, the current message and all instructional requirements have
@@ -141,3 +152,11 @@ static func budget(instructions: String, source: Dictionary, dialogue: String, m
 		if context.has(field):context.erase(field);reduced.append(field);input=JSON.stringify(request)
 	var ok:=input.length()<=max_chars
 	return {"ok":ok,"input":input,"context":context,"request_purpose":request_purpose,"before_chars":before_chars,"context_chars":input.length(),"instruction_chars":instructions.length(),"reduced_fields":reduced,"build_ms":float(Time.get_ticks_usec()-started)/1000.0,"error":"" if ok else "Required character and teaching context exceeds the bounded budget; no required content was truncated."}
+
+static func simple_greeting(dialogue: String,source: Dictionary) -> bool:
+	if purpose(source)!="conversation" or source.get("official_communication",false):return false
+	for field in ["discipline","observed_event","executed_action","reconsideration_evidence","teaching_step","classroom","station_readings"]:
+		if source.has(field) and not source[field] in [null,{},[],false,""]:return false
+	var clean:=dialogue.strip_edges().to_lower()
+	for mark in [".","!","?",","]:clean=clean.replace(mark,"")
+	return clean in ["hi","hey","hello","yo","hiya","good morning","good afternoon","good evening","whats up","what's up","how are you","how's it going"]
