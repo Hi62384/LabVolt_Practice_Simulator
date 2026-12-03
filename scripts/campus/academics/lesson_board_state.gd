@@ -58,7 +58,7 @@ static func visible_slide(activity: Dictionary,segment: int) -> Dictionary:
 
 const PREPARED_GEOMETRY_FIELDS:=["id","automatic","ok","presentation_version","document_revision","title","heading","layout","elements","references","initial_visible_ids","_geometry_key"]
 const PREPARED_STATE_FIELDS:=["segment","hidden","presentation_revision","beat_index","active_stage","highlight_id","highlight_ids","visible_ids","handwritten_ids","expanded_animation","duration","finish_at","paused_at","inspection_ms"]
-const PREPARED_ELEMENT_FIELDS:=["id","kind","rect","text","font_size","line_height","paths","color","width","persistent","stage","reveal_beat"]
+const PREPARED_ELEMENT_FIELDS:=["id","kind","rect","text","font_size","line_height","math_operations","paths","color","width","persistent","stage","reveal_beat"]
 
 ## Only renderer data crosses the classroom boundary. Authored prompts,
 ## alternate narration, validation and future beat instructions stay on host.

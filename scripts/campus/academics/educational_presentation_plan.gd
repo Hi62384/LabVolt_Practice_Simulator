@@ -41,7 +41,17 @@ static func _references(block: Dictionary) -> Dictionary:
 		var relative:=Rect2(float(box[0]),float(box[1]),float(box[2]),float(box[3]))
 		if not Rect2(0,0,1,1).encloses(relative) or not relative.has_area():continue
 		refs[str(block.id)+"."+str(item.id)]={"element_id":str(block.id),"rect":Rect2(block.rect.position+relative.position*block.rect.size,relative.size*block.rect.size),"kind":str(block.kind)}
-	if block.kind=="equation":
+	if block.kind=="equation" and block.has("math_refs"):
+		for token: String in block.math_refs:
+			var measured: Rect2=block.math_refs[token]
+			measured.position+=block.rect.position
+			refs[str(block.id)+"."+token]={"element_id":str(block.id),"rect":measured.intersection(block.rect),"kind":"variable"}
+		# Legacy reference aliases can still select the whole formula if a
+		# source token was expanded into separate mathematical glyphs.
+		for token: RegExMatch in RegEx.create_from_string("[A-Za-zΔΩ]+|[0-9]+(?:[.][0-9]+)?").search_all(str(block.text)):
+			var key:=str(block.id)+"."+token.get_string()
+			if not refs.has(key):refs[key]={"element_id":str(block.id),"rect":block.rect,"kind":"equation"}
+	elif block.kind=="equation":
 		var font: Font=ThemeDB.fallback_font
 		var words:=RegEx.create_from_string("[A-Za-zΔΩ]+|[0-9]+(?:[.][0-9]+)?")
 		var row:=0

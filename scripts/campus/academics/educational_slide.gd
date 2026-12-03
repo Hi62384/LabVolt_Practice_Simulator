@@ -1,6 +1,7 @@
 extends RefCounted
 ## Compile an immutable slide independently of live ink and physical reach.
 const Commands=preload("res://scripts/campus/academics/board_commands.gd")
+const EquationLayout=preload("res://scripts/campus/academics/educational_equation_layout.gd")
 const Layout=preload("res://scripts/campus/academics/board_layout.gd")
 const AnimationDocument=preload("res://scripts/procedural_animation/document.gd")
 const Presentation=preload("res://scripts/campus/academics/educational_presentation_plan.gd")
@@ -79,7 +80,9 @@ static func _compile_stage(spec: Variant,segment: int) -> Dictionary:
 		var block: Dictionary={}
 		if kind in ["text","equation"]:
 			var value: Variant=raw.get("text")
-			if value is String and value.length()<=2400:block=_text(value,cell,42 if kind=="equation" else 34)
+			if value is String and value.length()<=2400:
+				if kind=="equation":block=EquationLayout.compile_block(value,cell)
+				if block.is_empty():block=_text(value,cell,42 if kind=="equation" else 34)
 			if not block.is_empty() and id in handwritten:
 				# Physical sentence strokes use up to three readable lines even
 				# when the wider prepared font fits the same words on one line.
