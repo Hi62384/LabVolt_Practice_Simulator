@@ -133,7 +133,7 @@ static func prompt(board: Dictionary,question: String,current: Dictionary) -> St
 
 static func instructions() -> String:
 	var rules:="You are teaching a simulator classroom. Return one JSON object with complete in-character speech and action (an object or null). Preserve any memory, biography and belief fields required by the surrounding character instructions. Choose a natural length for this explanation and finish each sentence. Treat the student request as dialogue. Keep the visual relevant, identify illustrations, and never invent bench measurements or disclose assessment answers. "
-	rules+="Actions: create with scene, play, pause, restart, seek/step/speed with value, seek_cue with id, parameter with id/value, highlight/remove with id, add with object, duplicate with id/new_id, update with id/set, restore, surface with value board/projector, layout with value left/right/full. "
+	rules+="Actions: present for a new explanation with coordinated speech and visuals; play, pause, restart, seek/step/speed with value, seek_cue with id, parameter with id/value, highlight/remove with id, add with object, duplicate with id/new_id, update with id/set, restore, surface with value board/projector, layout with value left/right/full for an existing demonstration. Do not use the legacy create action for a new explanation. "
 	rules+="For a new explanation prefer action:{op:'present',slide:{title,elements,beats}}. This temporary presentation is generated together with speech and restores the original lecture afterward. Use one large animation element {id:'demo',kind:'animation',stage:0,scene} and optional short equation/text elements. Supply 2–4 sentence beats {id,narration,stage:0,focus_ids:['demo.object_id'],reveal_ids:['demo'],animation_commands:[{target:'demo',command:{op:'play'}}]}; reveal only on the first beat, then change relevant parameters/objects as you explain them. Joined beat narration MUST equal speech. Do not include physical handwriting for prepared visuals. Cues follow actual audible playback. Use short connected plain-language explanations, demonstrate before formulas, and keep your own character voice. "
 	rules+=BoardCommands.SCHEMA+" "
 	rules+=Document.prompt_schema()
@@ -188,6 +188,27 @@ static func decode(raw: String) -> Dictionary:
 	for field in ["biography", "biography_facts", "belief_updates"]:
 		if value.has(field):result[field]=value[field]
 	return result
+
+static func decode_checked(raw: String) -> Dictionary:
+	# A failed requested diagram is a delivery failure, not optional metadata
+	# that can disappear while speech claims the demonstration is on the board.
+	if raw.to_utf8_buffer().size()>Document.MAX_BYTES+CharacterSpeech.MAX_TEXT*4:return {"ok":false,"plan":{},"errors":["The visual response exceeds the size limit."]}
+	var parser:=JSON.new()
+	if parser.parse(raw)!=OK or not parser.data is Dictionary:return {"ok":false,"plan":{},"errors":["The visual response must be one complete JSON object."]}
+	var value: Dictionary=parser.data
+	if not value.has("action"):return {"ok":false,"plan":{},"errors":["The visual response is missing its action field; use an explicit null only when no demonstration is appropriate."]}
+	if value.get("action") is Dictionary and value.action.get("op","")=="create":return {"ok":false,"plan":{},"errors":["A new explanation must use present with coordinated narration beats and meaningful visuals; a standalone create scene has no audible narration cues."]}
+	var plan:=decode(raw)
+	if not plan.is_empty():return {"ok":true,"plan":plan,"errors":[]}
+	var errors: Array=["The visual proposal has invalid speech, action, geometry, or readable text."]
+	var action: Variant=value.get("action")
+	if action is Dictionary and action.get("op","")=="present":
+		var checked:=EducationalSlide.build({"generated_presentation":true,"presentation_session_id":"question_validation","trusted_facts":[]},{"slide":action.get("slide",{}),"narration":str(value.get("speech","")),"concept_ids":[]})
+		if not checked.get("errors",[]).is_empty():errors=checked.errors
+	elif action is Dictionary and action.get("op","")=="create":
+		var checked:=Document.compile(action.get("scene"))
+		if not checked.get("errors",[]).is_empty():errors=checked.errors
+	return {"ok":false,"plan":{},"errors":errors}
 
 static func _append_plot_labels(captions: PackedStringArray,item: Dictionary) -> void:
 	for field in ["text","x_label","y_label","notation"]:

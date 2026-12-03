@@ -1630,13 +1630,17 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
   var mood:=str(character_mind.context(person,Time.get_ticks_msec()).get("emotion","neutral"))
   _debug_event(room,"segment_plan_request",{"segment":int(request.segment),"request_id":request_key,"session_id":board.presentation_session_id,"segment_id":board.get("id",""),"mode":"fresh_ai_composition"})
   result=await SegmentPlan.generate_fresh(client,board,planning_state,person,mood,guard)
+ # Completed provider requests can incur usage even when a preparation
+ # deadline cancels their owner. Retain their evidence in the original
+ # session, without attaching it to a different class that has replaced it.
+ if state.get("presentation_session_id","")==board.presentation_session_id:
+  for record: Dictionary in result.get("generation_requests",[]):
+   LectureRuntime.metric(state,"segment_plan_requests")
+   state.get_or_add("presentation_generation",{}).get_or_add("requests",[]).append(record)
+   if is_same(_lecture_host_state(room),state):_debug_event(room,"presentation_generation_request",record.merged({"segment":int(request.segment),"session_id":board.presentation_session_id}))
  if not guard.call():
   if is_same(segment_plan_requests.get(request_key,{}),request):segment_plan_requests.erase(request_key)
   return
- for record: Dictionary in result.get("generation_requests",[]):
-  LectureRuntime.metric(state,"segment_plan_requests")
-  state.get_or_add("presentation_generation",{}).get_or_add("requests",[]).append(record)
-  _debug_event(room,"presentation_generation_request",record.merged({"segment":int(request.segment),"session_id":board.presentation_session_id}))
  if result.get("ok",false):
   result.plan.generation_ms=Time.get_ticks_msec()-int(request.started_ms)
   result.plan.request_id=request_key
@@ -2029,7 +2033,8 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
    # Store only plain host state. The director polls it; no suspended timer
    # survives a scene/class teardown, or consumes inspection time during Q&A.
    _stand_beside_slide(room,id,str(slide.id))
-   state.lecture_slide_inspection={"slide_id":str(slide.id),"class_id":class_id,"generation":generation,"segment":int(board.get("index",0)),"key":key,"sample_ms":Time.get_ticks_msec(),"started_ms":Time.get_ticks_msec(),"remaining_ms":clampi(int(slide.get("inspection_ms",2500)),2500,6000),"unready_ms":0,"action":action,"line":line,"source":str(result.get("source","")),"unavailable":unavailable}
+   var inspection_ms:=0 if slide.get("prepared_direct",false) else clampi(int(slide.get("inspection_ms",2500)),2500,6000)
+   state.lecture_slide_inspection={"slide_id":str(slide.id),"class_id":class_id,"generation":generation,"segment":int(board.get("index",0)),"key":key,"sample_ms":Time.get_ticks_msec(),"started_ms":Time.get_ticks_msec(),"remaining_ms":inspection_ms,"requested_ms":inspection_ms,"unready_ms":0,"action":action,"line":line,"source":str(result.get("source","")),"unavailable":unavailable}
    return
  elif not state.get("lecture_presentation_slide",{}).get("automatic",false) and state.erase("lecture_presentation_slide"):
   _publish_lecture_display(room,state)
@@ -2071,7 +2076,8 @@ func _advance_automatic_slide(room: String,activity: Dictionary,state: Dictionar
   return
  var action: Dictionary=inspection.action
  action.visual_required=true;action.visual_started=true;action.automatic_slide=true;action.visual_note_id=""
- LectureRuntime.metric(state,"slide_inspection_ms",2500.)
+ LectureRuntime.metric(state,"slide_inspection_ms",float(inspection.get("requested_ms",2500)))
+ LectureRuntime.metric(state,"slide_readiness_ms",float(Time.get_ticks_msec()-int(inspection.started_ms)))
  _debug_event(room,"slide_ready",{"slide_id":slide.id,"elapsed_ms":Time.get_ticks_msec()-int(inspection.started_ms),"layout":slide.layout,"origin":slide.origin,"elements":slide.elements,"title":slide.title,"repair_errors":slide.get("repair_errors",[]),"authored_errors":slide.get("authored_errors",[])})
  _complete_lesson_presentation(room,activity,state,key,board,formal,str(inspection.line),Vector3.INF,action,{"source":inspection.source,"line":inspection.line},bool(inspection.unavailable),"","static_slide",{})
 
@@ -4239,7 +4245,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  if current_class.get("phase","")=="office_hours":valid=valid and _office_question_in_range(peer,room,voice_context)
  if not valid:character_interaction.record(result,false);return
  var plan: Dictionary=result.get("plan",{})
- var requested_visual_failed:=false
+ var requested_visual_failed:=not str(result.get("visual_error","")).is_empty()
  if plan.get("action")!=null:
   var live: Dictionary=game.lecture_classes.classes.get(room,{})
   var applied:=false
@@ -4267,11 +4273,13 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
     demonstration.started_ms=Time.get_ticks_msec();demonstration.sample_ms=Time.get_ticks_msec()
     demonstration.animation_remaining_ms=clampi(roundi(float(plan.action.get("scene",{}).get("duration",3.))*1000.),1000,15000)
     if not applied:demonstration.error="The requested animation was not valid."
-    requested_visual_failed=not applied
    if applied:_publish_lecture_display(room,lesson_state)
+  requested_visual_failed=not applied
   prepared.extra.executed_action={"action":"visual_plan","succeeded":applied}
   _debug_event(room,"visual_command",{"action":plan.action,"accepted":applied})
-  # Visual actions have their own host validation; do not discard spoken dialogue.
+ if requested_visual_failed:
+  CharacterInteraction.visual_failure(result,str(result.get("visual_error","The requested visual action could not be applied to the current board.")))
+  _debug_event(room,"question_visual_failed",{"error":result.visual_error,"event_id":result.get("event_id","")})
  if current_class.has("visual_playback"):game.lecture_classes._publish()
  _mark_character_response_ready(result,timing)
  character_interaction.record(result,true)
@@ -4286,7 +4294,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
   _report_voice_stage(peer,voice_context,"response_failed",str(result.get("technical_status","Character response unavailable.")))
   _context_question_status(peer,room,id,str(result.get("technical_status","Character response unavailable.")),voice_context)
   return
- var reply: String="I couldn't complete that drawing on the board. Please ask me to try it again." if requested_visual_failed else str(result.line)
+ var reply: String=str(result.line)
  _debug_event(room,"student_dialogue",{"question":question if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","reply":reply if peer==multiplayer.get_unique_id() else "[remote player reply omitted]","speaker":id,"local_speaker":peer==multiplayer.get_unique_id(),"source":result.get("source",""),"event_id":result.get("event_id","")})
  if peer==multiplayer.get_unique_id():_record_campus_conversation("student_dialogue",{"room":room,"speaker":id,"question":question,"reply":reply,"source":result.get("source",""),"event_id":result.get("event_id","")})
  # Ordinary conversation already answered the question. Only explicit
@@ -5328,7 +5336,9 @@ func _show_reaction(room: String,id: String,text: String,point: Vector3,serial: 
   if priority==2 or (priority==3 and _lecture_host_state(room).get("question_visual_transaction",{}).get("mode","")=="presentation"):
    var slide: Dictionary=_lecture_host_state(room).get("lecture_presentation_slide",{})
    options.merge(LectureRuntime.presentation_speech_options(slide,text))
-   # Reliable host metadata preserves the same audio/caption beat spacing on guests.
+  if priority in [2,3]:
+   # The reliable host payload owns guest beat boundaries. Guests intentionally
+   # have no private question transaction, including for priority-3 supplements.
    for option in ["presentation_parts","part_pause_ms"]:
     if audio_delivery.has(option):options[option]=audio_delivery[option]
   if not speech_player.accept(room,str(Roster.entry(id).name),serial,text,priority,root,stream,1.0,options):return

@@ -17,14 +17,22 @@ class Provider extends Node:
 	var stale_session:=false
 	var invalid_ids: Array=[]
 	var review_failure:=false
+	var generation_calls:=0
+	var cancel_on_generation:=0
+	var review_calls:=0
+	var cancel_on_review:=0
+	var guard_lease: Dictionary={}
 	func respond_lecture_content(prompt: String,_timeout: float,_tokens: int,purpose: String,_guard: Callable) -> Dictionary:
 		var context: Variant=JSON.parse_string(prompt.substr(prompt.rfind("\n")+1))
 		requests.append({"purpose":purpose,"context":context})
 		if purpose=="segment_review":
+			review_calls+=1
 			if review_failure:return {"ok":false,"error":"Controlled review outage."}
 			var decisions: Array=[]
 			for item in context:decisions.append({"id":item.id,"valid":true,"reason":"Controlled fixture review."})
+			if review_calls==cancel_on_review and not guard_lease.is_empty():guard_lease.active=false
 			return {"ok":true,"text":JSON.stringify({"decisions":decisions})}
+		generation_calls+=1
 		var entries: Array=[]
 		for index in context.requirements.size():
 			var fact: Dictionary=context.requirements[index]
@@ -32,6 +40,7 @@ class Provider extends Node:
 			if always_invalid or str(fact.id) in invalid_ids or (first_invalid and index==1):entry.erase("slide")
 			entries.append(entry)
 		first_invalid=false
+		if generation_calls==cancel_on_generation and not guard_lease.is_empty():guard_lease.active=false
 		return {"ok":true,"text":JSON.stringify({"version":1,"session_id":"stale" if stale_session else context.session.session_id,"segment_id":context.segment_id,"source_version":context.source_version,"minisegments":entries}),"request_id":"fixture-"+str(requests.size()),"_api_metadata":{"usage":{"input_tokens":100,"output_tokens":200}},"timing":{"fixture":true}}
 
 static func example(id: String="position") -> Dictionary:
@@ -88,6 +97,32 @@ func run() -> void:
 	var retry_requests: Array=provider.requests.filter(func(request):return request.purpose=="segment_plan")
 	check(recovered.get("ok",false) and retry_requests.size()==1 and retry_requests[0].context.requirements.size()==1 and retry_requests[0].context.requirements[0].id=="second","Explicit retry regenerated an accepted portion instead of only missing work.")
 	if recovered.get("ok",false):check(recovered.plan.minisegments[0].id.begins_with("p1_a1_"),"Explicit retry lost the accepted composition identity.")
+	# A deadline or an explicit retry can invalidate an in-flight repair after
+	# the preceding response already supplied one valid composition.
+	var cancellation_lease:={"active":true}
+	var cancellation_state:={}
+	provider.requests.clear();provider.generation_calls=0
+	provider.invalid_ids=["second"];provider.cancel_on_generation=2;provider.guard_lease=cancellation_lease
+	var cancelled:=await Plans.generate_fresh(provider,stage,cancellation_state,person,"neutral",func():return bool(cancellation_lease.active))
+	check(cancelled.get("cancelled",false) and cancelled.get("generation_requests",[]).size()==2,"Cancelling a repair lost the completed request evidence.")
+	var cancelled_portion: Dictionary=cancellation_state.get("lecture_presentation_drafts",{}).get("movement",{}).get("portions",{}).get("0",{})
+	check(cancelled_portion.get("retained",[]).size()==1,"Cancelling an in-flight repair discarded its preceding valid composition.")
+	provider.requests.clear();provider.invalid_ids=[];provider.cancel_on_generation=0
+	cancellation_lease.active=true
+	var resumed:=await Plans.generate_fresh(provider,stage,cancellation_state,person,"neutral",func():return bool(cancellation_lease.active))
+	var resumed_requests: Array=provider.requests.filter(func(request):return request.purpose=="segment_plan")
+	check(resumed.get("ok",false) and resumed_requests.size()==1 and resumed_requests[0].context.requirements.size()==1 and resumed_requests[0].context.requirements[0].id=="second","Resuming cancelled preparation regenerated the retained concept instead of only the missing one.")
+	if resumed.get("ok",false):check(resumed.plan.minisegments[0].id.begins_with("p1_a1_"),"Resuming cancelled preparation replaced the retained composition identity.")
+	provider.requests.clear();provider.review_calls=0;provider.cancel_on_review=1
+	var cancelled_review_state:={}
+	var cancelled_review:=await Plans.generate_fresh(provider,stage,cancelled_review_state,person,"neutral",func():return bool(cancellation_lease.active))
+	check(cancelled_review.get("cancelled",false) and cancelled_review.get("generation_requests",[]).size()==2,"Cancelling semantic review discarded its completed provider request record.")
+	var review_portion: Dictionary=cancelled_review_state.get("lecture_presentation_drafts",{}).get("movement",{}).get("portions",{}).get("0",{})
+	check(review_portion.get("retained",[]).size()==2,"Cancelling semantic review discarded the complete structurally validated composition.")
+	provider.requests.clear();provider.cancel_on_review=0;cancellation_lease.active=true
+	var resumed_review:=await Plans.generate_fresh(provider,stage,cancelled_review_state,person,"neutral",func():return bool(cancellation_lease.active))
+	check(resumed_review.get("ok",false) and provider.requests.size()==1 and provider.requests[0].purpose=="segment_review","Resuming cancelled semantic review regenerated the prepared composition.")
+	provider.guard_lease={}
 	provider.review_failure=true;provider.requests.clear();recovery_state={}
 	var review_outage:=await Plans.generate_fresh(provider,stage,recovery_state,person,"neutral",func():return true)
 	check(not review_outage.get("ok",false) and provider.requests.size()==2,"Review outage caused unbounded regeneration or accepted unreviewed content.")

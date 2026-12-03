@@ -172,7 +172,12 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 	if int(document.get("presentation_version",0))<2 or document.get("beats",[]).is_empty():errors.append("Instruction needs coordinated narration beats and visual references.")
 	var families: Array[String]=[]
 	for fact in selected_facts(stage,item):
-		var kind:=Content.family(str(fact.get("title",fact.get("focus",""))))
+		var title:=str(fact.get("title",fact.get("focus","")))
+		var kind:=Content.family(title)
+		# A single ideal conducting node does not require parallel loads. The
+		# legacy illustration selector groups these topics for its canned art;
+		# that grouping must not become a scientific requirement for new scenes.
+		if kind=="parallel" and not "parallel" in title.to_lower() and ["electrical node","node potential","connections in a drawing"].any(func(term):return term in title.to_lower()):kind="node"
 		if not kind.is_empty() and kind not in families:families.append(kind)
 	var elements: Array=document.get("elements",[])
 	var source:=""
@@ -194,7 +199,15 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 	errors.append_array(SemanticReview.visible_artwork(document))
 	var objects: Dictionary={}
 	for scene: Dictionary in scenes:
-		for object: Dictionary in scene.get("objects",[]):objects[str(object.id)]=object
+		for object: Dictionary in scene.get("objects",[]):
+			objects[str(object.id)]=object
+			# Equations embedded in the arbitrary scene are just as visible as
+			# top-level slide elements, and must satisfy the same checks.
+			if object.get("type","") in ["text","equation"]:
+				var exact_text:=str(object.get("text",""))
+				source+=" "+exact_text
+				if not numeric_equations_agree(exact_text):errors.append("Incorrect numerical equality in scene object "+str(object.id))
+				if not SemanticReview.equation_units(exact_text,families.any(func(kind):return kind in ["current","ampere","voltage","resistance","series","parallel","sine","rms"])):errors.append("Electrical variable and its displayed unit disagree in scene object "+str(object.id))
 	# Authors may use their own IDs. Explicit roles resolve to existing typed
 	# geometry, so an arbitrary label cannot impersonate a wire or a graph.
 	var roles: Variant=document.get("semantic_roles",{})
@@ -232,7 +245,7 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 			"current","ampere":
 				var wire: bool=objects.has("wire") and objects.wire.type in ["path","line","rectangle","polygon"]
 				var counting: bool=objects.has("counting_point") and objects.counting_point.type=="line"
-				var motion: bool=objects.values().any(func(object):return object.get("type","")=="particles" or not object.get("bindings",{}).is_empty() or not object.get("tracks",{}).is_empty())
+				var motion: bool=objects.values().any(func(object):return object.get("type","")=="particles" or object.has("follow") or not object.get("bindings",{}).is_empty() or not object.get("tracks",{}).is_empty())
 				if not wire or not counting or not motion:errors.append("Charge-flow teaching needs a wire, marked counting section, and moving charge.")
 				if kind=="ampere" and (not ("ΔQ" in source or "Q /" in source) or not "C/s" in source):errors.append("Amperes need the visible charge/time relationship and unit meaning.")
 			"voltage":
@@ -241,6 +254,13 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 				if not objects.has("resistor") and not diagrams.any(func(command):return command.has("circuit")):errors.append("Resistance needs a resistor in its circuit, not three text boxes.")
 			"parallel","series":
 				if not diagrams.any(func(command):return _topology_supports(command,kind)):errors.append("Circuit topology needs an actual "+kind+" circuit with identifiable shared nodes.")
+			"node":
+				var circuit: bool=diagrams.any(func(command):return command.has("circuit") or command.get("lesson_diagram","")=="parallel")
+				var conductor: bool=objects.has("wire") and objects.wire.type in ["path","line","polygon"]
+				var point_ids: Dictionary={}
+				for object: Dictionary in objects.values():
+					if object.get("type","") in ["circle","ellipse","point"]:point_ids[str(object.id)]=true
+				if not circuit and (not conductor or point_ids.size()<2):errors.append("An electrical node needs a conducting path with identifiable points, or an actual circuit showing shared nodes.")
 			"sine":
 				if not scenes.any(func(scene):return scene.objects.any(func(object):return object.get("type","")=="graph" and "sin(" in str(object.get("function","")))):errors.append("Sinusoidal AC needs a smooth mathematical sine waveform and readable axes.")
 			"rms":
