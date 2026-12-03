@@ -11,6 +11,7 @@ const Mixer=preload("res://scripts/campus/voice/audio_voice_mixer.gd")
 const LiveBuffer=preload("res://scripts/campus/voice/realtime_speech_buffer.gd")
 var live_buffers: Dictionary={}
 var recent_streaming_diagnostics: Array[Dictionary]=[]
+var recent_outcomes: Array[Dictionary]=[]
 const MAX_LIVE_BUFFERS:=8
 const MAX_QUEUED:=24
 const MAX_TEXT:=Speech.MAX_TEXT
@@ -184,6 +185,10 @@ func stream_for(key: String) -> AudioStreamWAV:
 	if cached.has(key):cache_order.erase(key);cache_order.append(key)
 	return cached.get(key)
 
+func _note_outcome(channel: String,serial: int,stage: String,code: String="") -> void:
+	recent_outcomes.append({"channel":channel,"serial":serial,"stage":stage,"code":code.left(160),"at_ms":Time.get_ticks_msec()})
+	while recent_outcomes.size()>64:recent_outcomes.pop_front()
+
 func accept(channel: String,teacher: String,serial: int,text: String,priority: int,anchor: Node3D,stream: AudioStream=null,pitch:=1.0,options: Dictionary={}) -> bool:
 	if channel.is_empty() or channel.length()>160 or teacher.is_empty() or serial<=int(last_serial.get(channel,0)) or serial<1 or serial>2147483647:return false
 	if was_cancelled(channel,serial):return false
@@ -199,6 +204,7 @@ func accept(channel: String,teacher: String,serial: int,text: String,priority: i
 	for pause_ms in part_pauses:
 		if not (pause_ms is int or pause_ms is float) or not is_finite(float(pause_ms)) or float(pause_ms)<0. or float(pause_ms)>5000.:return false
 	last_serial[channel]=serial
+	_note_outcome(channel,serial,"accepted","audio_expected" if options.get("expect_audio",false) else "text_only")
 	if not speech_enabled and not bool(options.get("authoritative_audio",false)):stream=null
 	var item:={"teacher":teacher,"serial":serial,"text":text,"priority":priority,"anchor":anchor,"stream":stream,"pitch":pitch,
 		"options":options.duplicate(true),"expect_audio":(speech_enabled or bool(options.get("authoritative_audio",false))) and bool(options.get("expect_audio",false)),"accepted":_playback_clock_ms()}
@@ -293,6 +299,7 @@ func _remember_presentation(channel: String,item: Dictionary,cancelled: bool=fal
 	utterance_lifecycle.emit(channel,int(item.serial),"cancelled" if cancelled else "completed",presentation_results[channel+"|"+str(item.serial)])
 
 func cancel_utterance(channel: String,serial: int) -> void:
+	_note_outcome(channel,serial,"cancelled")
 	_remember_presentation(channel,{"serial":serial},true)
 	live_buffers.erase(channel+"|"+str(serial))
 	cancelled_serials[channel+"|"+str(serial)]=true
@@ -467,7 +474,9 @@ func _start(channel: String,item: Dictionary) -> void:
 		if can_play and item.has("live_buffer") and item.live_buffer.ready():
 			_start_live(channel,item);return
 		if waiting:return
-		if caption:_show_subtitle(channel,item,now,duration)
+		if caption:
+			_show_subtitle(channel,item,now,duration)
+			if bool(item.options.get("reply_caption_fallback",false)):_note_outcome(channel,int(item.serial),"caption_fallback_started","audio_unavailable" if item.get("audio_failed",false) else "text_only")
 		else:presentations[channel].until=now
 		if int(item.get("segment_count",0))>1:utterance_lifecycle.emit(channel,int(item.serial),"part_started",{"index":int(item.get("segment_index",0)),"spoken_text":str(item.text),"mode":"caption","duration_ms":duration,"failure":str(item.get("segments",{}).get(int(item.get("segment_index",0)),{}).get("failure",""))})
 		return
@@ -505,6 +514,7 @@ func _start(channel: String,item: Dictionary) -> void:
 	player.finished.connect(func():
 		if active.get(channel,{}).get("player")==player:_finished(channel,int(item.serial)))
 	player.play(offset_seconds)
+	_note_outcome(channel,int(item.serial),"playback_started")
 	if int(item.get("segment_count",0))>1:
 		utterance_lifecycle.emit(channel,int(item.serial),"part_started",{"index":int(item.get("segment_index",0)),"spoken_text":str(item.text),"mode":"audio","duration_ms":duration})
 	if int(item.get("segment_count",0))==0 or not bool(item.get("segment_started",false)):
@@ -531,10 +541,12 @@ func finish_live_pcm(channel: String,serial: int,success: bool,total_bytes: int=
 	var item: Dictionary=awaiting[channel].items[serial]
 	if not item.has("live_buffer"):return false
 	if not success or total_bytes<=0 or item.live_buffer.pcm.size()!=total_bytes:
+		_note_outcome(channel,serial,"audio_failed","live_pcm_incomplete")
 		# An unavailable rendition is not cancellation of the character's words.
 		# Retain the validated text, stop partial audio and never restart it.
 		item.audio_failed=true
 		item.erase("live_buffer");item.expect_audio=false;item.stream=null
+		live_buffers.erase(channel+"|"+str(serial))
 		_erase_pending(channel,serial)
 		if int(active.get(channel,{}).get("serial",-1))==serial:_stop(channel)
 		for snapshot in suspended.get(channel,[]):
@@ -613,6 +625,7 @@ func fail_segment(channel: String,serial: int,index: int,total: int,text: String
 	if item.segments.has(index):return item.segments[index].get("failure","")==reason and item.segments[index].text==text
 	item.segments[index]={"stream":null,"text":text,"failure":reason}
 	item.audio_failed=true;item.segment_failure=true
+	_note_outcome(channel,serial,"part_audio_failed",reason)
 	item.accepted=_playback_clock_ms()
 	utterance_lifecycle.emit(channel,serial,"part_audio_failed",{"index":index,"total":total,"code":reason,"spoken_text":text,"fallback":"caption"})
 	if index==int(item.segment_index):
@@ -657,11 +670,14 @@ static func _remaining_text(item: Dictionary,index: int) -> String:
 	return full.substr(cursor).strip_edges()
 
 func deliver_stream(channel: String,serial: int,stream: AudioStreamWAV) -> bool:
-	if not valid_stream(stream) or not has_pending(channel,serial):return false
+	if not valid_stream(stream) or not has_pending(channel,serial):
+		_note_outcome(channel,serial,"audio_rejected","invalid_stream" if not valid_stream(stream) else "no_pending_utterance")
+		return false
 	var item: Dictionary=awaiting[channel].items[serial]
-	if item.has("live_buffer"):return false
-	if not speech_enabled and not bool(item.options.get("authoritative_audio",false)):return false
-	if not is_instance_valid(item.anchor):_erase_pending(channel,serial);return false
+	if item.has("live_buffer"):_note_outcome(channel,serial,"audio_rejected","live_buffer_exists");return false
+	if not speech_enabled and not bool(item.options.get("authoritative_audio",false)):_note_outcome(channel,serial,"audio_rejected","speech_disabled");return false
+	if not is_instance_valid(item.anchor):_note_outcome(channel,serial,"audio_rejected","anchor_missing");_erase_pending(channel,serial);return false
+	_note_outcome(channel,serial,"audio_received")
 	var full_text:=str(item.get("full_text",item.text))
 	var parts:=_cached_segments(stream,full_text)
 	if not parts.is_empty():
@@ -677,6 +693,7 @@ func deliver_stream(channel: String,serial: int,stream: AudioStreamWAV) -> bool:
 func fail_stream(channel: String,serial: int,_reason: String="unavailable") -> bool:
 	if has_pending(channel,serial):utterance_lifecycle.emit(channel,serial,"audio_failed",{"code":_reason})
 	if not has_pending(channel,serial):return false
+	_note_outcome(channel,serial,"audio_failed",_reason)
 	var item: Dictionary=awaiting[channel].items[serial]
 	if item.has("live_buffer"):return finish_live_pcm(channel,serial,false)
 	item.audio_failed=true
@@ -855,8 +872,17 @@ func _finished(channel: String,serial: int,delivered: bool=true) -> void:
 	if not item.has("live_buffer") and item.get("stream") is AudioStreamWAV:
 		playback_ms=minf(playback_ms,item.stream.get_length()*1000./float(item.pitch))
 	_stop(channel);_clear_subtitle(channel)
+	_note_outcome(channel,serial,"playback_completed" if delivered else "playback_failed")
 	if not delivered:item.segment_failure=true
 	_presentation_part(item,"audio",delivered,playback_ms)
+	# A device/decoder failure after synthesis must not silently discard a
+	# directly addressed reply. Preserve the current part as readable text.
+	if not delivered and bool(item.options.get("reply_caption_fallback",false)) and bool(item.options.get("show_subtitles",true)) and subtitles_enabled:
+		item.audio_failed=true;item.stream=null;item.expect_audio=false
+		item.erase("live_buffer");item.erase("resume_seconds")
+		_erase_completed_pending(channel,item)
+		_start(channel,item)
+		return
 	if _advance_segment(channel,item):return
 	_erase_pending(channel,serial)
 	_remember_presentation(channel,item)
@@ -959,17 +985,16 @@ func _layout_subtitles() -> void:
 		for channel in subtitles:
 			if active.has(channel):scores[channel]=_subtitle_score(channel,camera)
 	var chosen:=_stable_subtitle(scores,_playback_clock_ms())
-	# Ordinary world captions still represent audible speech. A lecture may
-	# explicitly opt into a written fallback when its narration is unavailable.
-	# It shares the same pause/page lifecycle and never outranks audible speech.
+	# Audible speech wins. Authored lecture narration and explicitly addressed
+	# replies can show a nearby text-only fallback, even when TTS fails.
+	# Unrelated background conversations and tracking-only private replies
+	# must still never appear as inaudible world captions.
 	if chosen.is_empty() and is_instance_valid(camera):
 		var highest_priority:=-1
 		for channel in subtitles:
 			var item: Dictionary=subtitles[channel].item
 			var presentation: Dictionary=presentations.get(channel,{})
-			var anchor: Node3D=item.anchor
-			if active.has(channel) or not item.options.get("lecture_caption_fallback",false) or presentation.get("waiting",false) or presentation.get("processing",false) or presentation.get("virtual_audio",false):continue
-			if not is_instance_valid(anchor) or not anchor.is_visible_in_tree() or camera.global_position.distance_squared_to(anchor.global_position)>36.*36.:continue
+			if active.has(channel) or not _text_fallback_visible(item,presentation,camera):continue
 			if int(item.priority)>highest_priority:chosen=str(channel);highest_priority=int(item.priority)
 	var suppressed:=false
 	for value in get_tree().get_nodes_in_group("world_subtitles_suppressed"):
@@ -996,6 +1021,18 @@ func _layout_subtitles() -> void:
 		var label: Label=subtitles[channel].label
 		var visible: bool=str(channel)==shown
 		if label.visible!=visible:label.visible=visible
+
+static func _text_fallback_visible(item: Dictionary,presentation: Dictionary,camera: Camera3D) -> bool:
+	if presentation.is_empty() or presentation.get("waiting",false) or presentation.get("processing",false) or presentation.get("virtual_audio",false):return false
+	var options: Dictionary=item.get("options",{})
+	if not bool(options.get("show_subtitles",true)) or bool(options.get("muted",false)):return false
+	var lecture:=bool(options.get("lecture_caption_fallback",false))
+	var reply:=bool(options.get("reply_caption_fallback",false))
+	if not lecture and not reply:return false
+	var anchor: Node3D=item.get("anchor")
+	if not is_instance_valid(camera) or not is_instance_valid(anchor) or not anchor.is_visible_in_tree():return false
+	var radius:=36. if lecture else clampf(float(options.get("reply_caption_range",7.2)),0.,16.)
+	return camera.global_position.distance_squared_to(anchor.global_position)<=radius*radius
 
 func _stable_subtitle(scores: Dictionary,now: int) -> String:
 	# Missing/muted/stopped/occluded-out-of-range audio is a hard cutoff.

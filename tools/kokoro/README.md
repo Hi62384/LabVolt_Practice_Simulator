@@ -6,6 +6,10 @@ The game and Windows launcher share a pinned optional runtime installer that dow
 
 Windows CI run 47045862496 (two threads, four identical-text samples) measured INT8 5.99–6.61 real-time factor versus FP32 0.459–0.508. FP32 took 2.19–2.59 seconds for approximately five seconds of speech, despite its larger 325,505,369-byte model file. FP32 is the installed default; INT8 is retained for an explicit benchmark, not silently selected because it is smaller. This is not a guarantee for other CPUs or in-game frame performance. The installer runs a real synthesis and records its CPU result; benchmark artifacts contain waveform samples, timing, CPU seconds, peak working set and WPM. Listen to the actual samples to evaluate naturalness.
 
+## Worker recovery
+
+The game uses its current bundled worker script with the already-installed Python runtime and pinned models, so a game update can repair worker code without another model download. Each worker has a private spool and generation; an unexpected exit or an unresponsive worker retires that generation, retries a still-current utterance once within its deadline, and allows later utterances to recover after bounded backoff. Cancellation during recovery cannot replay the cancelled request. Voice diagnostics report worker readiness, launches, failures, heartbeat errors and recent request outcomes. Recovery does not require OpenAI speech or enable paid fallback. A repeatable native runtime test exercises more than eight distinct uncached replies and deliberately stops the worker during a pending request.
+
 ## Profiles and emotional delivery
 
 The shared worker uses stable authored faculty blends and deterministic scoped student blends. A bounded waveform-similarity overlap/add stage adjusts pitch independently of duration; gentle spectral tilt and range shaping complement the existing expressive mixer. Lecture pace is corrected within bounded time-stretch limits using actual audio duration. Mood-dependent timing and mild pitch/brightness changes are heuristic, not native instruction-driven emotions. No individual voice is claimed acoustically verified solely from numeric waveform checks.

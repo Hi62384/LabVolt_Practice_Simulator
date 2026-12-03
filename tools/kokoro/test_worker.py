@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import sys
 import unittest
+from unittest import mock
 import wave
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -85,6 +86,48 @@ class WorkerTests(unittest.TestCase):
         brighter = worker.shape_waveform(high, rate, dict(text="Hello", brightness_db=2), np)
         self.assertGreater(float(np.std(brighter)), float(np.std(high)))
         self.assertEqual(len(brighter), rate)
+
+    def test_repeated_requests_survive_transient_ipc_failure(self):
+        original_replace = worker.os.replace
+        failures = []
+        def replace_once(source, destination):
+            if str(destination).endswith(".result.json") and not failures:
+                failures.append(destination)
+                raise PermissionError("simulated sharing violation")
+            return original_replace(source, destination)
+        with mock.patch.object(worker.os, "replace", side_effect=replace_once), mock.patch.object(worker.time, "sleep"):
+            for index in range(12):
+                token = f"{index:032x}"
+                request = self.root / (token + ".request.json")
+                worker.atomic_json(request, self.payload)
+                render = self.render if index != 4 else mock.Mock(side_effect=RuntimeError("private dialogue must not be logged"))
+                worker.process_request(self.root, request, render)
+                result = json.loads((self.root / (token + ".result.json")).read_text())
+                if index == 4:
+                    self.assertFalse(result["ok"])
+                    self.assertEqual(result["stage"], "synthesis")
+                    self.assertEqual(result["error_type"], "RuntimeError")
+                    self.assertNotIn("private dialogue", json.dumps(result))
+                else:
+                    self.assertTrue(result["ok"])
+                self.assertFalse((self.root / (token + ".processing.json")).exists())
+                self.assertFalse((self.root / (token + ".running.json")).exists())
+        self.assertEqual(len(failures), 1)
+        self.assertIsNone(worker.next_request(self.root))
+
+    def test_heartbeat_stat_race_and_expiry(self):
+        heartbeat = self.root / "heartbeat"
+        heartbeat.touch()
+        lease = worker.HeartbeatLease(self.root)
+        self.assertTrue(lease.alive())
+        heartbeat.unlink()
+        self.assertTrue(lease.alive(), "a brief missing heartbeat must not kill a healthy worker")
+        heartbeat.touch()
+        self.assertTrue(lease.alive())
+        heartbeat.unlink()
+        lease.last_observed -= worker.HEARTBEAT_GRACE + 1
+        self.assertFalse(lease.alive(), "an abandoned worker still expires")
+        self.assertFalse(worker.HeartbeatLease(self.root).alive())
 
     def test_asset_hash_and_heartbeat(self):
         asset = self.root / "asset"
