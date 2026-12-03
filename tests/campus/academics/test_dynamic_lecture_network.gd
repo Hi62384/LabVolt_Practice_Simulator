@@ -725,10 +725,13 @@ func exercise_visual_questions() -> bool:
 		# Use the authoritative completion timestamp, not the test polling time.
 		var drawn_at:=int(transaction.completed_ms)
 		if shape=="parallel":
-			var replies_before: int=transaction.get("reply_serials",[]).size()
+			# Follow-ups retire the previous answer and replace its serial list
+			# while preserving this transaction's original lecture checkpoint.
+			var replies_before: Array=transaction.get("reply_serials",[]).duplicate()
+			var request_before:=str(transaction.get("request_id",""))
 			game.faculty._question_request(1,ROOM,"Please highlight that parallel circuit and explain why both branches share the same voltage.",teacher,class_id)
 			if not await visual_until(func():
-				return state.get("lecture_board_note",{}).get("objects",[]).any(func(item):return str(item.get("id",""))=="fixture_parallel" and item.get("highlighted",false)) and transaction.get("reply_serials",[]).size()>replies_before
+				return state.get("lecture_board_note",{}).get("objects",[]).any(func(item):return str(item.get("id",""))=="fixture_parallel" and item.get("highlighted",false)) and str(transaction.get("request_id",""))!=request_before and transaction.get("reply_serials",[]).any(func(serial):return int(serial)>0 and serial not in replies_before)
 			,"parallel drawing follow-up highlight and answer"):return false
 			if not check(is_same(state.get("question_visual_transaction",{}),transaction) and transaction.presentation==checkpoint,"Follow-up replaced the suspended presentation checkpoint"):return false
 			metrics.visual_followup_verified=true
