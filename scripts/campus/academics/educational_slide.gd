@@ -43,6 +43,85 @@ static func _regions(count: int,layout: String) -> Array[Rect2]:
 		for i in count:regions.append(Rect2(CONTENT.position+Vector2((cell.x+gap)*(i%2),(cell.y+gap)*floori(float(i)/2.)),cell))
 	return regions
 
+## Generated documents describe what the viewer sees, not the internal
+## lifetime of a board slot. Infer omitted persistence only when an already
+## revealed element is referenced again across stages, and never resurrect
+## an explicitly hidden element or override an explicit persistence choice.
+static func normalize_generated(spec: Dictionary) -> Dictionary:
+	var result:=spec.duplicate(true)
+	if not result.get("elements") is Array or not result.get("beats") is Array:return result
+	var by_id: Dictionary={}
+	for raw in result.elements:
+		if not raw is Dictionary or not raw.get("id") is String:continue
+		by_id[raw.id]=raw
+		if raw.get("kind","")=="animation" and raw.get("scene") is Dictionary and raw.scene.get("objects") is Array:
+			for object in raw.scene.objects:
+				# An unambiguous spelling alias, not a change of geometry.
+				if object is Dictionary and object.get("type","")=="component" and not object.has("symbol") and object.get("component") in AnimationDocument.COMPONENTS:
+					object.symbol=object.component;object.erase("component")
+	var revealed: Dictionary={}
+	for beat in result.beats:
+		if not beat is Dictionary:continue
+		var stage:=int(beat.get("stage",0))
+		var hidden: Variant=beat.get("hide_ids",[])
+		var shows: Variant=beat.get("reveal_ids",[])
+		var focuses: Variant=beat.get("focus_ids",[])
+		if not hidden is Array or not shows is Array or not focuses is Array:continue
+		for target in hidden:
+			if target is String:revealed.erase(target)
+		var references: Array=focuses.duplicate()
+		var commands: Variant=beat.get("animation_commands",[])
+		if commands is Array:
+			for instruction in commands:
+				if instruction is Dictionary:references.append(instruction.get("target",""))
+		var teacher: Variant=beat.get("teacher_action",{})
+		if teacher is Dictionary:references.append_array([teacher.get("target",""),teacher.get("to","")])
+		for ref in references:
+			if not ref is String:continue
+			var parent:=str(ref).get_slice(".",0)
+			if not by_id.has(parent) or not revealed.has(parent):continue
+			var element: Dictionary=by_id[parent]
+			if not element.has("persistent") and stage>int(element.get("stage",0)):element.persistent=true
+		for target in shows:
+			if target is String and by_id.has(target):revealed[target]=true
+	return result
+
+## Allocate stable, nonoverlapping cells for the full presentation. Persistent
+## graphics cannot be compiled at full-board size in stage zero and then have
+## a later equation laid over them. Reuse cells only in disjoint stage ranges.
+static func _prepared_regions(elements: Array,layout: String) -> Dictionary:
+	var ordered:=elements.duplicate()
+	ordered.sort_custom(func(a,b):
+		var first:=int(a.get("stage",0));var second:=int(b.get("stage",0))
+		if first!=second:return first<second
+		var a_visual: bool=a.get("kind","") in ["animation","diagram"]
+		var b_visual: bool=b.get("kind","") in ["animation","diagram"]
+		return a_visual and not b_visual)
+	var ends: Array[int]=[]
+	var slots: Dictionary={}
+	var visual_slots: Dictionary={}
+	for element: Dictionary in ordered:
+		var id:=str(element.get("id",""))
+		if id.is_empty() or slots.has(id):return {}
+		var first:=int(element.get("stage",0))
+		var last:=6 if element.get("persistent",false) else first
+		var slot:=-1
+		for index in ends.size():
+			if ends[index]<first:slot=index;break
+		if slot<0:
+			slot=ends.size();ends.append(last)
+		else:ends[slot]=last
+		if ends.size()>MAX_ELEMENTS:return {}
+		slots[id]=slot
+		if element.get("kind","") in ["animation","diagram"]:visual_slots[slot]=true
+	var effective:=layout
+	if effective=="auto":effective="diagram_focus" if not visual_slots.is_empty() else "stacked" if ends.size()<=3 else "grid"
+	if effective=="diagram_focus" and (visual_slots.size()>1 or (not visual_slots.is_empty() and not visual_slots.has(0))):effective="comparison"
+	var regions:=_regions(ends.size(),effective)
+	var result: Dictionary={}
+	for id in slots:result[id]=regions[slots[id]]
+	return result
+
 static func _compile_stage(spec: Variant,segment: int) -> Dictionary:
 	if not spec is Dictionary or JSON.stringify(spec).length()>42000:return {"ok":false,"errors":["Missing or oversized slide."]}
 	var title: Variant=spec.get("title")
@@ -80,7 +159,7 @@ static func _compile_stage(spec: Variant,segment: int) -> Dictionary:
 		var kind:=str(raw.get("kind",""))
 		if not raw.get("id") is String or id.is_empty() or id.length()>80 or "." in id or ids.has(id) or kind not in ["text","equation","diagram","animation"]:
 			errors.append("Invalid or duplicate element ID/type: "+id);continue
-		var cell: Rect2=regions[i]
+		var cell: Rect2=regions[i] if focused else spec.get("_fixed_regions",{}).get(id,regions[i])
 		var block: Dictionary={}
 		if kind in ["text","equation"]:
 			var value: Variant=raw.get("text")
@@ -95,6 +174,7 @@ static func _compile_stage(spec: Variant,segment: int) -> Dictionary:
 		elif kind=="animation":
 			var built:=AnimationDocument.compile(raw.get("scene",{}))
 			if built.get("ok",false):block={"rect":cell,"scene":built.scene,"presentation_mode":focused}
+			else:errors.append("Animation "+id+": "+str(built.get("error","Invalid scene.")));continue
 		else:
 			var command: Variant=raw.get("command")
 			if command is Dictionary:
@@ -216,13 +296,18 @@ static func compile(spec: Variant,segment: int) -> Dictionary:
 		if stage<0 or stage>6:return {"ok":false,"errors":["Invalid presentation stage."]}
 		if stage not in stages:stages.append(stage)
 	stages.sort()
+	var direct: bool=spec.get("prepared_direct",false)
+	var fixed_regions: Dictionary={}
+	if direct:
+		fixed_regions=_prepared_regions(spec.elements,str(spec.get("layout","auto")))
+		if fixed_regions.is_empty():return {"ok":false,"errors":["Prepared layout requires at most four simultaneous elements with unique IDs. Hide or replace old visuals in a new minisegment."],"elements":[],"beats":[]}
 	var document: Dictionary={}
 	var rendered: Array=[]
 	var accepted: Array=[]
 	var errors: Array[String]=[]
 	var ids: Dictionary={}
 	for stage in stages:
-		var part:={"title":spec.get("title",""),"layout":spec.get("layout","auto"),"prepared_direct":spec.get("prepared_direct",false),"_single_animation":spec.elements.size()==1,"elements":spec.elements.filter(func(element):return int(element.get("stage",0))==stage or element.get("persistent",false))}
+		var part:={"title":spec.get("title",""),"layout":spec.get("layout","auto"),"prepared_direct":direct,"_single_animation":spec.elements.size()==1,"elements":spec.elements.filter(func(element):return int(element.get("stage",0))==stage or (element.get("persistent",false) and (not direct or int(element.get("stage",0))<=stage))),"_fixed_regions":fixed_regions}
 		var handwritten: Array=[]
 		for beat in spec.get("beats",[]):
 			if not beat is Dictionary:continue
@@ -258,7 +343,7 @@ static func build(stage: Dictionary,item: Dictionary,fallback_diagram: String=""
 	var generated: bool=stage.get("generated_presentation",false)
 	var source: Variant=item.get("slide",original) if generated else Presentation.legacy_beats(item.get("slide",original),str(item.get("narration","")))
 	if generated and source is Dictionary:
-		source=source.duplicate(true)
+		source=normalize_generated(source)
 		source.prepared_direct=true
 		source.session_id=str(stage.get("presentation_session_id",""))
 	var authored:=compile(source,int(stage.get("index",0)))

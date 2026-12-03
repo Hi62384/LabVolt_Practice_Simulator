@@ -17,6 +17,7 @@ explanation has been scientifically or visually reviewed.
 
 | Record | What it establishes |
 | --- | --- |
+| [CI repair follow-up — 2026-12-03](CI_REPAIR_2026-12-03.md) | Confirmed CI causes, repaired source/fixture contracts, current local regression results and explicit pending full-class/Windows acceptance gates. |
 | [Curriculum and visual coverage](COVERAGE.md) | Actual provider inventory, exhaustive source/prompt contracts, nine independent test compositions, native frames, explicit untested coverage. |
 | [Engine and runtime](ENGINE_AND_RUNTIME.md) | Declarative engine, measured motion, transport, first-render receipts, numerical formatting, software-rendered Main benchmark and its source scope. |
 | [Speech, startup and diagnostics](SPEECH_AND_STARTUP.md) | Provider scheduling/recovery, actual PCM clocks, interruption behavior, native menu routes, clipboard and inspection UI, retained earlier test attempts. |

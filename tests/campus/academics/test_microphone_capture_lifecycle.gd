@@ -7,7 +7,32 @@ var packets:=0
 var pcm_bytes:=0
 var peak_rms:=0.0
 func _initialize() -> void:run.call_deferred()
+
+func verify_native_owner_lifetime() -> void:
+ # Observe actual native lifetimes, without collecting the managed GC or
+ # sleeping. Temporary tree removal is not permanent service destruction.
+ var owner: Node=Capture.new()
+ root.add_child(owner)
+ var processor_ref: WeakRef=weakref(owner.processor)
+ var activity_ref: WeakRef=weakref(owner.activity)
+ var processor_id: int=owner.processor.get_instance_id()
+ var activity_id: int=owner.activity.get_instance_id()
+ root.remove_child(owner)
+ assert(processor_ref.get_ref()!=null and activity_ref.get_ref()!=null,"Leaving the tree preserves native capture helpers")
+ root.add_child(owner)
+ assert(owner.processor.get_instance_id()==processor_id and owner.activity.get_instance_id()==activity_id,"Re-entering the tree reuses the same native capture helpers")
+ owner._stop_device(false);owner._stop_device(false)
+ assert(owner.processor.FlushPcm().is_empty() and owner.activity.Flush().is_empty(),"Native capture helpers remain callable after re-entry and repeated cleanup")
+ owner.free()
+ assert(processor_ref.get_ref()==null and activity_ref.get_ref()==null,"Permanent capture destruction synchronously releases both native wrappers before engine shutdown")
+ var detached: Node=Capture.new()
+ var detached_processor: WeakRef=weakref(detached.processor)
+ var detached_activity: WeakRef=weakref(detached.activity)
+ detached.free()
+ assert(detached_processor.get_ref()==null and detached_activity.get_ref()==null,"Capture helpers are also released when their owner never entered the tree")
+
 func run() -> void:
+ verify_native_owner_lifetime()
  # Capture classification must use full 20ms source blocks regardless of
  # render cadence, while explicit release retains the last partial block.
  assert(Capture.capture_chunk_size(800,48000)==0)
@@ -111,6 +136,10 @@ func run() -> void:
  # while the capture bus still exists before destroying the fixture.
  device.stream=null;generator=null;stream=null
  await create_timer(.1).timeout
- mic.queue_free();await process_frame;await create_timer(.1).timeout
- print("MICROPHONE_CAPTURE_LIFECYCLE PASS (synthetic audio through real bus, independent consumers, two-second silence and short-onset recovery)")
+ var processor_ref: WeakRef=weakref(mic.processor)
+ var activity_ref: WeakRef=weakref(mic.activity)
+ mic.queue_free();await process_frame
+ assert(processor_ref.get_ref()==null and activity_ref.get_ref()==null,"The active capture service releases native wrappers during queued destruction")
+ await create_timer(.1).timeout
+ print("MICROPHONE_CAPTURE_LIFECYCLE PASS (native ownership/re-entry, synthetic audio through real bus, independent consumers, two-second silence and short-onset recovery)")
  quit(0)

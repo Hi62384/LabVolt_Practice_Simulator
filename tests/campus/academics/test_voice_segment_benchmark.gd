@@ -38,6 +38,7 @@ func run() -> void:
 	for mode in ["baseline_full_render_and_close","verified_single_render"]:
 		for iteration in 5:
 			var sample:=await measure(mode,iteration,text)
+			if sample.is_empty():quit(1);return
 			report.samples.append(sample)
 	var summary: Dictionary={}
 	for mode in ["baseline_full_render_and_close","verified_single_render"]:
@@ -56,11 +57,15 @@ func measure(mode: String,index: int,text: String) -> Dictionary:
 	var provider:=Provider.new();root.add_child(provider)
 	var synth: Node=BaselineSynth.new() if mode=="baseline_full_render_and_close" else Synth.new()
 	root.add_child(synth);synth.configure_provider(provider)
-	var player:=Player.new();root.add_child(player);player.set_process(false)
+	# Playback is reported only after the native mixer advances. Keep the
+	# production process loop active; delivery alone is not audible playback.
+	var player:=Player.new();root.add_child(player)
 	var anchor:=Node3D.new();root.add_child(anchor)
 	var started:=Time.get_ticks_usec()
 	var sample:={"mode":mode,"iteration":index,"first_in_mode":index==0,"input_chars":text.length(),"first_playback_ms":-1.,"complete_ms":-1.,"requests":0}
-	player.playback_started.connect(func(_channel,_serial,_at):
+	player.playback_started.connect(func(channel,serial,_at):
+		var playback: Dictionary=player.playback_state(channel,serial)
+		assert(playback.get("audible",false) and playback.get("clock_source","")=="mixer_position")
 		if sample.first_playback_ms<0.:sample.first_playback_ms=(Time.get_ticks_usec()-started)/1000.)
 	synth.segment_completed.connect(func(channel,serial,_key,stream,status,part,total,words):
 		assert(status=="ok");player.deliver_segment(channel,serial,stream,part,total,words))
@@ -70,8 +75,9 @@ func measure(mode: String,index: int,text: String) -> Dictionary:
 		sample.complete_ms=(Time.get_ticks_usec()-started)/1000.)
 	assert(player.accept("bench","Teacher",1,text,2,anchor,null,1.,{"expect_audio":true}))
 	assert(synth.request("bench",1,"teacher",text,"bench",2,{"voice":"ash"})=="queued")
-	while sample.complete_ms<0.:await process_frame
-	assert(sample.first_playback_ms>=0.)
+	var playback_deadline:=Time.get_ticks_msec()+2000
+	while (sample.complete_ms<0. or sample.first_playback_ms<0.) and Time.get_ticks_msec()<playback_deadline:await process_frame
+	var played: bool=sample.complete_ms>=0. and sample.first_playback_ms>=0.
 	sample.requests=provider.requests
 	# Early playable audio intentionally precedes the fake provider's final
 	# accounting response. Preserve the measured latency, then let that response
@@ -80,4 +86,7 @@ func measure(mode: String,index: int,text: String) -> Dictionary:
 	player.clear_session();synth.clear_session()
 	player.queue_free();synth.queue_free();provider.queue_free();anchor.queue_free()
 	await process_frame
+	if not played:
+		push_error("Native playback never became audible for benchmark sample: "+JSON.stringify(sample))
+		return {}
 	return sample

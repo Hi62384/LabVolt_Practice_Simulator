@@ -233,7 +233,9 @@ func _stop_device(flush: bool) -> void:
  if flush and is_active():finish_turn()
  if is_instance_valid(player):player.stop()
  if capture != null:capture.clear_buffer()
- pending.clear();processor.Reset();activity.Reset()
+ pending.clear()
+ if is_instance_valid(processor):processor.Reset()
+ if is_instance_valid(activity):activity.Reset()
  diagnostic.active=false;diagnostic.rms=0.0;diagnostic.peak=0.0;diagnostic.speech=false;diagnostic.last_frame_ms=-1
  state_changed.emit()
 
@@ -396,3 +398,15 @@ func _exit_tree() -> void:
   if bus not in owned_buses:continue
   var index:=AudioServer.get_bus_index(bus)
   if index>0:AudioServer.remove_bus(index)
+
+func _notification(what: int) -> void:
+ if what!=NOTIFICATION_PREDELETE:return
+ # Permanent destruction owns these two native wrappers. Merely leaving the
+ # tree must preserve them for re-entry, but waiting for the managed GC at
+ # process exit can finalize them after Godot 4.5.1 has destroyed Mono.
+ if is_instance_valid(player):player.stop()
+ if capture!=null:capture.clear_buffer()
+ pending.clear()
+ if is_instance_valid(processor):processor.Release()
+ if is_instance_valid(activity):activity.Release()
+ processor=null;activity=null

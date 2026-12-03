@@ -92,7 +92,7 @@ static func reactance_trends() -> Dictionary:
 	return _scene("Frequency changes inductive and capacitive reactance differently",objects)
 
 static func cancelling_currents() -> Dictionary:
-	return _scene("Opposite reactive phasors cancel in the source sum",[_line("voltage",430,275,300,0,"82c8dc",true),_line("capacitive",430,275,0,-110,"46dfc1",true),_line("inductive",430,275,0,150,"ffc671",true),_label("v","Shared voltage reference V",525,325,29),_label("c","IC leads V by 90°",470,165,31),_label("l","IL lags V by 90°",470,420,31),_label("given","Ideal L and C branches; equal current magnitudes",90,110,30),_label("sum","IC + IL = 0; both branch currents remain present",95,490,30)])
+	return _scene("Opposite reactive phasors cancel in the source sum",[_line("voltage",430,275,300,0,"82c8dc",true),_line("capacitive",430,275,0,-135,"46dfc1",true),_line("inductive",430,275,0,135,"ffc671",true),_label("v","Shared voltage reference V",525,325,29),_label("c","IC leads V by 90°",470,165,31),_label("l","IL lags V by 90°",470,420,31),_label("given","Ideal L and C branches; equal current magnitudes",90,110,30),_label("sum","IC + IL = 0; both branch currents remain present",95,490,30)])
 
 static func breadboard_nodes() -> Dictionary:
 	var objects: Array=[_label("example","Example: each group of five shares one node",110,115,31),_box("gap",440,120,80,270,"ffc671"),_label("trench","Gap",445,440,29),_label("meaning","Nearby holes can be electrically separate",130,490,30)]
@@ -202,6 +202,16 @@ static func data_scene(quartiles: bool) -> Dictionary:
 	return _scene("Position and frequency answer different questions",objects)
 
 static func probability(source: String) -> Dictionary:
+	if source.begins_with("Two fair dice have 36 equally likely ordered pairs"):
+		var outcomes:=_graph("ordered_pairs","0",.5,6.5,.5,6.5)
+		outcomes.erase("function");outcomes.points=[];outcomes.plot_style="scatter"
+		outcomes.x_label="first die";outcomes.y_label="second die"
+		var sevens:=outcomes.duplicate(true);sevens.id="sum_seven";sevens.color="ffc671";sevens.layer=1
+		for first in range(1,7):
+			for second in range(1,7):outcomes.points.append([first,second])
+			sevens.points.append([first,7-first])
+		var two:=outcomes.duplicate(true);two.id="sum_two";two.points=[[1,1]];two.color="b4adff";two.layer=1
+		return _scene("Count ordered die pairs, not distinct sums",[outcomes,sevens,two,_label("total","6 × 6 = 36 equally likely ordered pairs",150,115,30),_label("legend","Violet: sum 2, one pair; gold: sum 7, six pairs",65,485,29)])
 	var bag:="bag with two red" in source or "without replacement" in source.to_lower()
 	var first:="R: 2/3" if bag else "H: 1/2"
 	var second:="B: 1/3" if bag else "T: 1/2"
@@ -286,6 +296,26 @@ static func build(fact: Dictionary) -> Dictionary:
 	return {}
 
 static func source_application(source: String) -> Dictionary:
+	var frequencies:=GeneratedMath.frequency_parameters(source)
+	if not frequencies.is_empty():
+		var rows: Array=frequencies.rows
+		var largest:=1
+		for row: Array in rows:largest=maxi(largest,int(row[1]))
+		var width:=700./float(rows.size())
+		var objects: Array=[_line("baseline",120,400,720),_label("meaning","Bar height counts occurrences of each reading",115,110,29),_label("count","Total observations: %d"%int(frequencies.count),220,485,30)]
+		for index in rows.size():
+			var x:=130.+float(index)*width;var height:=220.*float(rows[index][1])/float(largest)
+			objects.append(_box("frequency_"+str(index),x,400.-height,width-28.,height,"46dfc1"))
+			objects.append(_label("reading_"+str(index),str(rows[index][0]),x,440,28))
+			objects.append(_label("count_"+str(index),str(rows[index][1]),x+(width-28.)*.5-10.,385.-height,30))
+		return _scene("Count the actual supplied observations",objects)
+	var radical:=GeneratedMath.radical_parameters(source)
+	if not radical.is_empty():
+		var extent:=maxf(3.,float(radical.valid)*1.5)
+		var left:=_graph("square_root","sqrt(u+(%d))"%int(radical.offset),0.,extent,0.,extent)
+		left.x_label="candidate x";left.y_label="value";left.equal_axes=true
+		var right:=left.duplicate(true);right.id="right_hand_side";right.function="u";right.color="ffc671"
+		return _scene("Check the original equation before keeping a root",[left,right,_label("domain","Original equation requires x ≥ 0",155,110,31),_label("solution","√(x + %d) and x meet at x = %d"%[int(radical.offset),int(radical.valid)],100,475,31)])
 	var conversion:=GeneratedMath.complex_conversion_parameters(source)
 	if not conversion.is_empty():
 		var a:=float(conversion.real);var b:=float(conversion.imaginary);var radius:=float(conversion.radius)

@@ -62,6 +62,7 @@ func run() -> void:
 	var routed := {}
 	var sessions := {}
 	report.source_payload = {"requirements_with_resources":0,"requirements_with_netlists":0,"requirements_with_variables_and_units":0}
+	report.totals.transition_compactions = 0
 	report.method_policy = {"instructional":INSTRUCTIONAL_METHODS,"optional":OPTIONAL_METHODS,"scope":"Inventory and prompt eligibility only; optional activity execution and absence of teaching credit are verified separately by test_fresh_presentation_activities.","forbidden":"No physical-writing, physical-demo, erasure, static-slide or template fallback method is accepted."}
 	for course_info in provider.catalog():
 		var course := str(course_info.id)
@@ -98,6 +99,12 @@ func run() -> void:
 				var stage := Plans.preparation_stage(presentation, index)
 				stage.generated_presentation = true
 				stage.presentation_session_id = session
+				# Match a real occupied classroom, where optional activity
+				# executors also consume space in the generation prompt.
+				stage.has_board = true
+				stage.participant_count = 8
+				stage.classroom_events_available = true
+				stage.procedural_animation_available = true
 				var state := Plans.preparation_context(presentation, index)
 				state.presentation_session_id = session
 				var identity := str(stage.id)
@@ -136,17 +143,26 @@ func run() -> void:
 					var earlier_facts: Array = facts.slice(0, portion_index * Plans.PART_FACTS)
 					for earlier: Dictionary in earlier_facts:
 						check(portion.prerequisite_material.any(func(material):return material.get("id", "") == earlier.id and material.get("text", "") == earlier.text), identity + " lost earlier portion source material needed by independent semantic review")
-					var part := {"index":portion_index + 1,"count":total,"namespace":"p%d_a1_" % (portion_index + 1),"retained_ids":[],"previous_narration_end":"The preceding portion has established its supplied requirements." if portion_index > 0 else ""}
+					# Production retains up to 220 characters from an actual prior
+					# narration, including JSON escaping. A short placeholder missed
+					# the ELM253 final-portion request-budget regression.
+					var transition := "The source says, \"Keep each given value and unit together before choosing the next step.\" ".repeat(4).right(220) if portion_index > 0 else ""
+					var part := {"index":portion_index + 1,"count":total,"namespace":"p%d_a1_" % (portion_index + 1),"retained_ids":[],"previous_narration_end":transition}
+					var original_part := JSON.stringify(part)
 					var portion_row := {"index":portion_index + 1,"requirement_ids":portion.required_fact_ids.duplicate(),"earlier_portion_material_ids":earlier_facts.map(func(fact):return str(fact.id)),"teacher_prompts":[]}
 					for person in teachers:
 						var prompt := Plans.prompt(portion, simulated, person, "neutral", {}, part)
 						var label := identity + "/" + str(portion_index + 1) + "/" + str(person.id)
+						check(JSON.stringify(part) == original_part, label + " prompt compaction mutated its caller's portion state")
 						check(prompt.ok and prompt.chars <= Plans.MAX_PROMPT_CHARS and prompt.encoded_chars <= Plans.MAX_PROMPT_ENCODED_CHARS, label + " exceeds the prompt budget (plain %d, escaped %d): " % [prompt.chars,prompt.encoded_chars] + str(prompt.get("error", "")))
 						report.maxima.prompt_chars = maxi(report.maxima.prompt_chars, int(prompt.chars))
 						report.maxima.encoded_chars = maxi(report.maxima.encoded_chars, int(prompt.encoded_chars))
 						var context := _context(prompt)
 						check(not context.is_empty() and context.get("segment_id", "") == identity and context.get("source_version", "") == source.source_version, label + " lost immutable source ownership")
 						if context.is_empty():continue
+						if "optional_transition_hints" in prompt.removed_categories:
+							report.totals.transition_compactions += 1
+							check(not context.has("upcoming_segments") and not context.plan_part.has("previous_narration_end"), label + " did not remove only its optional transition hints")
 						check(context.get("session", {}).get("session_id", "") == session and context.session.get("fresh_composition", false) and not context.session.get("reuse_completed_presentation", true), label + " lacks strict fresh-session instructions")
 						check(_same_ids(context.requirements.map(func(fact):return str(fact.id)), portion.required_fact_ids), label + " omitted or duplicated a routed requirement")
 						for fact_index in portion.trusted_facts.size():
@@ -194,6 +210,7 @@ func run() -> void:
 			report.weeks.append({"id":week_key,"requirements":week_ids.size(),"stages":presentation.stages.size(),"source_version":source.source_version,"independent_session_ids_differ":session != independent})
 			report.totals.weeks += 1
 	check(_same_ids(routed.keys(), inventory.requirements.map(func(row):return str(row.id))), "Generation contract omitted one or more dynamically inventoried requirements")
+	check(report.totals.transition_compactions > 0, "The real long-portion request-budget recovery was not exercised")
 	check(report.totals.stages == inventory.totals.segments and report.totals.weeks == inventory.totals.weeks, "Contract stage/week totals diverged from actual curriculum inventory")
 	report.totals.requirements = routed.size()
 	report.elapsed_ms = float(Time.get_ticks_usec() - started) / 1000.0

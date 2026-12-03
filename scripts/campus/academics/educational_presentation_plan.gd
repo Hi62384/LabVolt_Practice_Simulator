@@ -95,7 +95,7 @@ static func compile_beats(spec: Dictionary,document: Dictionary) -> Dictionary:
 		for target in reveal:
 			if not target is String:errors.append("Reveal references must be stable string IDs.");continue
 			if not refs.has(str(target)) or str(refs[target].element_id)!=str(target):errors.append("Unknown reveal element: "+str(target));continue
-			if not document.elements.any(func(element):return element.id==target and (int(element.stage)==stage or element.persistent)):errors.append("A beat reveals an element from another stage: "+str(target));continue
+			if not document.elements.any(func(element):return element.id==target and (int(element.stage)==stage or (element.persistent and (not document.get("prepared_direct",false) or int(element.stage)<=stage)))):errors.append("A beat reveals an element from another stage: "+str(target));continue
 			if target not in visible:visible.append(target)
 		var commands: Variant=beat.get("animation_commands",[])
 		if not commands is Array or commands.size()>8:errors.append("Invalid animation command sequence.")
@@ -108,6 +108,12 @@ static func compile_beats(spec: Dictionary,document: Dictionary) -> Dictionary:
 						if element.id==instruction.target:
 							var edited:=element.duplicate(false);edited.scene=simulators[instruction.target].scene
 							refs.merge(_references(edited),true)
+		# Validate actual simultaneous placement, including persistent visuals.
+		if document.get("prepared_direct",false):
+			var on_screen: Array=document.elements.filter(func(element):return element.id in visible)
+			for i in on_screen.size():
+				for j in range(i+1,on_screen.size()):
+					if on_screen[i].rect.intersects(on_screen[j].rect):errors.append("Visible elements overlap: "+str(on_screen[i].id)+" and "+str(on_screen[j].id))
 		for target in focus:
 			if not target is String:errors.append("Focus references must be stable string IDs.");continue
 			if not refs.has(str(target)):errors.append("Missing narration-referenced object: "+str(target))
@@ -177,11 +183,12 @@ static func education_family(fact: Dictionary) -> String:
 	return kind
 
 static func visual_contract(fact: Dictionary) -> String:
+	if "connections in a drawing" in str(fact.get("title","")).to_lower():return "Compare an unconnected crossing with a marked junction, and trace source/load/return in a real circuit. Do not draw a continuous wire bypassing a component. Use diagram.command.circuit for actual circuit topology and simple geometry for crossing illustrations."
 	match education_family(fact):
 		"node":return "Show a conducting wire (path, line or polygon) and two distinct circle/ellipse/point markers on it. For an animation, map semantic_roles.wire to the wire as element.object; map point_a and point_b to the distinct markers. Or use a diagram.command.circuit with actual shared nodes. No need for parallel loads just to explain a node."
 		"current","ampere":
 			return "Show a wire, a line marking the counting section and moving charge; map semantic_roles.wire and counting_point to the actual scene objects. For ampere also visibly include ΔQ/Δt and C/s."
-		"voltage":return "Show two identifiable reference points, using semantic_roles.point_a and point_b or a real circuit diagram."
+		"voltage":return "Show two identifiable reference points or a real circuit. Never depict a nonzero voltage across one uninterrupted ideal wire; use points on opposite sides of a component or clearly distinct nodes."
 		"resistance":return "Show a resistor in its circuit, or identify the actual resistor geometry with semantic_roles.resistor."
 		"series":return "Use diagram.command.circuit with one source branch and one load branch containing two or more series resistor parts; no bypass."
 		"parallel":return "Use diagram.command.circuit with at least two separate resistor load branches sharing both named terminals."

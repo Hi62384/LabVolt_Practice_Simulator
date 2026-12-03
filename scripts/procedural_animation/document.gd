@@ -16,6 +16,7 @@ const META_FIELDS:=["id","type","parent","text","notation","color","fill","point
 const COMPONENTS:=["resistor","capacitor","inductor","battery","ac_source","switch","diode","led","transistor","transformer","motor","meter","ground","and","or","not","xor","nand","nor"]
 const CAPABILITIES:=["labels","geometry","path_motion","hierarchy","relative_layout","keyframes","parameter_animation","graph","parametric_graph","graph_shading","live_data","equation","dynamic_values","measurement","particle_crossings","stopwatch","electrical_symbols","magnetic_windings","digital_symbols","camera","morph","checkpoint","conditional_cues","clipping","tables"]
 static var id_pattern:=RegEx.create_from_string("^[a-z][a-z0-9_]{0,23}$")
+static var object_id_pattern:=RegEx.create_from_string("^[A-Za-z][A-Za-z0-9_]{0,23}$")
 
 static func parse(source: String) -> Dictionary:
 	if source.to_utf8_buffer().size()>MAX_BYTES:return _fail("Scene is too large.")
@@ -63,10 +64,10 @@ static func compile(raw: Variant) -> Dictionary:
 			if program==null:return _fail("Derived measurements must use parameters or earlier measurements: "+str(measure.id))
 			measure_programs[measure.id]=program
 		elif measure.type=="crossings":
-			if not _id(measure.get("source")) or not _number(measure.get("at"),0.,1.) or measure.get("direction","net") not in ["net","forward","backward","total"]:return _fail("Invalid crossing detector.")
+			if not _object_id(measure.get("source")) or not _number(measure.get("at"),0.,1.) or measure.get("direction","net") not in ["net","forward","backward","total"]:return _fail("Invalid crossing detector.")
 			if not _number(measure.get("weight",1.),-1000000.,1000000.):return _fail("Invalid crossing weight.")
 		elif measure.type in ["distance","angle"]:
-			if not _id(measure.get("source")) or not _id(measure.get("target")):return _fail("A geometric measurement needs two objects.")
+			if not _object_id(measure.get("source")) or not _object_id(measure.get("target")):return _fail("A geometric measurement needs two objects.")
 		names.append(measure.id)
 	var cue_conditions: Dictionary={}
 	for cue in cues:
@@ -89,10 +90,14 @@ static func compile(raw: Variant) -> Dictionary:
 	var anchors: Dictionary={}
 	var complexity:=0
 	for object in value:
-		if not object is Dictionary or not _known(object,META_FIELDS+PROPERTIES.keys()):return _fail("Unknown object fields.")
+		if not object is Dictionary:return _fail("Scene object must be a dictionary.")
 		var id: Variant=object.get("id")
 		var kind: Variant=object.get("type")
-		if not _id(id) or objects.has(id) or not kind in KINDS:return _fail("Invalid object identity or type.")
+		var unknown: Array=object.keys().filter(func(field):return field not in META_FIELDS and not PROPERTIES.has(field))
+		if not unknown.is_empty():return _fail("Object "+str(id)+" has unknown fields: "+", ".join(unknown)+". For type component use symbol, not component.")
+		if not _object_id(id):return _fail("Invalid object ID "+str(id)+": use 1-24 letters/digits/underscores starting with a letter.")
+		if objects.has(id):return _fail("Duplicate object ID: "+str(id))
+		if not kind in KINDS:return _fail("Unsupported object type "+str(kind)+" on "+str(id))
 		if kind=="camera":
 			if not camera_id.is_empty() or not _known(object,["id","type","x","y","scale","easing","tracks","bindings","follow","anchor"]):
 				return _fail("Only one independent camera is supported.")
@@ -121,13 +126,13 @@ static func compile(raw: Variant) -> Dictionary:
 				if not row is Array or row.is_empty() or row.size()>5 or row.any(func(cell):return not _text(cell,48)):return _fail("Invalid table cells.")
 		if object.has("follow"):
 			var follow: Variant=object.follow
-			if not follow is Dictionary or not _known(follow,["path","progress","rotate"]) or not _id(follow.get("path")) or not follow.get("rotate",false) is bool:return _fail("Invalid path follower.")
+			if not follow is Dictionary or not _known(follow,["path","progress","rotate"]) or not _object_id(follow.get("path")) or not follow.get("rotate",false) is bool:return _fail("Invalid path follower.")
 			var route:=Formula.compile(follow.get("progress"),names)
 			if route==null:return _fail("Invalid path progress expression.")
 			followers[id]=route
 		if object.has("anchor"):
 			var anchor: Variant=object.anchor
-			if not anchor is Dictionary or not _known(anchor,["to","side","offset"]) or not _id(anchor.get("to")) or anchor.get("side","center") not in ["center","top","bottom","left","right"]:return _fail("Invalid relative anchor.")
+			if not anchor is Dictionary or not _known(anchor,["to","side","offset"]) or not _object_id(anchor.get("to")) or anchor.get("side","center") not in ["center","top","bottom","left","right"]:return _fail("Invalid relative anchor.")
 			var offset: Variant=anchor.get("offset",[0.,0.])
 			if not offset is Array or offset.size()!=2 or offset.any(func(v):return not _number(v,-1920.,1920.)):return _fail("Invalid anchor offset.")
 			anchors[id]=anchor
@@ -352,6 +357,10 @@ static func _number(value: Variant,low: float,high: float) -> bool:
 static func _id(value: Variant) -> bool:
 	return value is String and value.length()<=24 and id_pattern.search(value)!=null
 
+## Geometry IDs are opaque case-sensitive keys, not formula identifiers.
+static func _object_id(value: Variant) -> bool:
+	return value is String and value.length()<=24 and object_id_pattern.search(value)!=null
+
 static func _color(value: Variant) -> bool:
 	return value is String and value.length() in [6,7,8,9] and Color.html_is_valid(value)
 
@@ -371,7 +380,7 @@ static func supported_capabilities() -> Array:
 	return CAPABILITIES.duplicate()
 
 static func prompt_schema() -> String:
-	return """Animation scene v1: {version:1,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},objects:[...],measurements:[...]}. Logical canvas 960x520; artwork y=90..465. Max 36 objects,12KB,12 parameters,12 measurements. RGB/RGBA hex colors. Object {id,type,x,y,width,height,radius,font,color,fill,alpha,rotation(degrees),scale,layer,start,end,parent}; types rectangle,ellipse,circle,point,arc,line,arrow,path,polygon,particles,group,camera,text,equation,value,table,graph,grid,coil,component. path/polygon use points:[[x,y],...], max64. Text/equation text <=160 chars; equation notation accepts math strings/fractions/exponents/radicals or <=4x4 matrix. Text substitutes {parameter_or_measurement}. value uses value,unit,precision:0..6. table uses cells:[[short text,...],...]. graph: function:'sin(u)' or points or data_series; x_function optional parametric, x_min,x_max,y_min,y_max,u_min,u_max,x_label,y_label,equal_axes,plot_style:'line'|'scatter',shade:{between:'0',from,to,color}. Bind numeric properties with bindings:{property:'safe formula'} OR tracks:{property:[[seconds,value],...]}; easing linear/smooth. t=time,u=graph coordinate,pi,tau,parameters,measurements. Functions sin cos tan atan2 absf sqrt pow exp log minf maxf clampf floorf roundf lerpf; no code. progress reveals paths; alpha reveals objects. Path morphs: tracks.points:[[time,[[x,y],...]],...]. group propagates transform; clip:[x,y,w,h] masks group. anchor:{to:object_id,side:'top'|'bottom'|'left'|'right'|'center',offset:[x,y]} or follow:{path:path_object_id,progress:'t*.1',rotate:true}. camera x,y=focus and scale=zoom. particles: points, count:1..48, motion:'flow'|'oscillate'|'thermal',rate:cycles/sec,phase,amplitude:normalized path fraction,closed:false,carrier:'packet'|'electron'; flow follows arclength across complete path, oscillate reverses drift, thermal moves in width/height. Bind rate/phase/amplitude to parameters only; change parameters with commands to preserve motion and counts. coil: turns,width,height. component symbol: resistor capacitor inductor battery ac_source switch diode led transistor transformer motor meter ground and or not xor nand nor; switch closed_state=0/1, transformer turns and secondary_turns. Measurements in dependency order: {id,type:'elapsed',start,end,unit:'s'}; {id,type:'crossings',source:particle_id,at:normalized detector position,start,end,direction:'net'|'forward'|'backward'|'total',weight:charge_per_carrier,unit:'C'}; {id,type:'derived',expression:'charge/maxf(seconds,.001)',unit:'A'}; distance/angle use source,target IDs. Electron weight magnitude must equal 1.602176634e-19 C; use labelled packets for illustrative coulombs. Counters measure actual path crossings, never invent totals. Commands play,pause,restart,seek,parameter{id,value},highlight{id},add{object},remove{id},update{id,set},duplicate{id,new_id},speed,restore. Use measured variables in equations. Geometry/symbols alone do not solve arbitrary circuits; supply independently verified relationships."""
+	return """Animation scene v1: {version:1,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},objects:[...],measurements:[...]}. Logical canvas 960x520; artwork y=90..465. Max 36 objects,12KB,12 parameters,12 measurements. RGB/RGBA hex colors. Object {id,type,x,y,width,height,radius,font,color,fill,alpha,rotation(degrees),scale,layer,start,end,parent}; IDs are case-sensitive letters/digits/underscores, start with letter (max24); parameters/measurements use lowercase. start/end are SECONDS, not fractions: omit both for full-scene visibility. Use stroke for path thickness; width is geometry. types rectangle,ellipse,circle,point,arc,line,arrow,path,polygon,particles,group,camera,text,equation,value,table,graph,grid,coil,component. path/polygon use points:[[x,y],...], max64. Text/equation text <=160 chars; equation notation accepts math strings/fractions/exponents/radicals or <=4x4 matrix. Text substitutes {parameter_or_measurement}. value uses value,unit,precision:0..6. table uses cells:[[short text,...],...]. graph: function:'sin(u)' or points or data_series; x_function optional parametric, x_min,x_max,y_min,y_max,u_min,u_max,x_label,y_label,equal_axes,plot_style:'line'|'scatter',shade:{between:'0',from,to,color}. Bind numeric properties with bindings:{property:'safe formula'} OR tracks:{property:[[seconds,value],...]}; easing linear/smooth. t=time,u=graph coordinate,pi,tau,parameters,measurements. Functions sin cos tan atan2 absf sqrt pow exp log minf maxf clampf floorf roundf lerpf; no code. progress reveals paths; alpha reveals objects. Path morphs: tracks.points:[[time,[[x,y],...]],...]. group propagates transform; clip:[x,y,w,h] masks group. anchor:{to:object_id,side:'top'|'bottom'|'left'|'right'|'center',offset:[x,y]} or follow:{path:path_object_id,progress:'t*.1',rotate:true}. camera x,y=focus and scale=zoom. particles: points, count:1..48, motion:'flow'|'oscillate'|'thermal',rate:cycles/sec,phase,amplitude:normalized path fraction,closed:false,carrier:'packet'|'electron'; flow follows arclength across complete path, oscillate reverses drift, thermal moves in width/height. Bind rate/phase/amplitude to parameters only; change parameters with commands to preserve motion and counts. coil: turns,width,height. component object example {id:'r1',type:'component',symbol:'resistor',x:480,y:280,width:100,height:45}; never use a component field. Symbols: resistor capacitor inductor battery ac_source switch diode led transistor transformer motor meter ground and or not xor nand nor; switch closed_state=0/1, transformer turns and secondary_turns. Measurements in dependency order: {id,type:'elapsed',start,end,unit:'s'}; {id,type:'crossings',source:particle_id,at:normalized detector position,start,end,direction:'net'|'forward'|'backward'|'total',weight:charge_per_carrier,unit:'C'}; {id,type:'derived',expression:'charge/maxf(seconds,.001)',unit:'A'}; distance/angle use source,target IDs. Electron weight magnitude must equal 1.602176634e-19 C; use labelled packets for illustrative coulombs. Counters measure actual path crossings, never invent totals. Commands play,pause,restart,seek,parameter{id,value},highlight{id},add{object},remove{id},update{id,set},duplicate{id,new_id},speed,restore. Use measured variables in equations. Geometry/symbols alone do not solve arbitrary circuits; supply independently verified relationships."""
 
 static func quality_report(raw: Variant) -> Dictionary:
 	var checked:=compile(raw)

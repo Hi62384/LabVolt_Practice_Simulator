@@ -27,6 +27,9 @@ class Handler(BaseHTTPRequestHandler):
     # Populated only by the explicit full-Main fixture exporter. Unsupported
     # requirements fail instead of receiving an unrelated generic illustration.
     fresh_items = {}
+    fresh_activities = {}
+    fresh_requirements = {}
+    fresh_source_version = ""
     fresh_generation_evidence = []
     CHARACTER_USAGE = {"input_tokens": 101, "output_tokens": 37,
                        "input_tokens_details": {"cached_tokens": 64},
@@ -343,12 +346,23 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(request_input, str) and request_input.startswith("Create the complete connected teaching plan for the supplied fixed curriculum portion."):
                 context = json.loads(request_input[request_input.rfind("\n") + 1:])
                 requirements = context.get("requirements", [])
+                if self.fresh_source_version and context.get("source_version") != self.fresh_source_version:
+                    return self._reply(400, {"error": {"message": "Fresh fixture belongs to a different complete course source"}})
                 missing = [fact.get("id") for fact in requirements if fact.get("id") not in self.fresh_items]
                 if missing:
                     return self._reply(400, {"error": {"message": "No explicit fresh presentation fixture for: " + ", ".join(missing)}})
+                for fact in requirements:
+                    original = self.fresh_requirements.get(fact["id"])
+                    if original is not None and any(fact.get(key) != original.get(key) for key in ("text", "title", "kind", "requires")):
+                        return self._reply(400, {"error": {"message": "Fresh fixture source differs from the actual requested requirement: " + fact["id"]}})
                 if not context.get("session", {}).get("session_id"):
                     return self._reply(400, {"error": {"message": "Fresh fixture request omitted its session identity"}})
-                items = [copy.deepcopy(self.fresh_items[fact["id"]]) for fact in requirements]
+                items = []
+                for fact in requirements:
+                    items.append(copy.deepcopy(self.fresh_items[fact["id"]]))
+                    for activity in self.fresh_activities.get(fact["id"], []):
+                        if activity["method"] in context.get("available_methods", []):
+                            items.append(copy.deepcopy(activity))
                 if any(item["method"] not in context.get("available_methods", []) for item in items):
                     return self._reply(400, {"error": {"message": "Fixture method is unavailable in this actual stage"}})
                 # Both main segments may prepare concurrently. Fail only the
