@@ -271,6 +271,10 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
     print(json.dumps({"route": route, "passed": result["passed"], "failure": result.get("failure"),
                       "wall_seconds": result["wall_seconds"], "fixture_request_counts": result["fixture_request_counts"],
                       "focused_retry_verified": result.get("focused_retry_verified"),
+                      "peers": [{key: peer.get(key) for key in
+                                 ("role", "pass_found", "exit_code", "exit_code_before_cleanup",
+                                  "cleanup_required", "unexpected_errors")}
+                                for peer in result["peers"]],
                       "report": str(output / "result.json")}, indent=2), flush=True)
     return result
 
