@@ -256,7 +256,9 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 			"resistance":
 				if not objects.has("resistor") and not diagrams.any(func(command):return command.has("circuit")):errors.append("Resistance needs a resistor in its circuit, not three text boxes.")
 			"parallel","series":
-				if not diagrams.any(func(command):return _topology_supports(command,kind)):errors.append("Circuit topology needs an actual "+kind+" circuit with identifiable shared nodes.")
+				if not diagrams.any(func(command):return _topology_supports(command,kind)):
+					var shape:="a source branch and one load branch containing at least two resistor parts in series; no bypass branch" if kind=="series" else "a source branch and at least two separate resistor load branches sharing both named terminals"
+					errors.append("Circuit topology needs an actual "+kind+" circuit: use diagram.command.circuit with "+shape+".")
 			"node":
 				var circuit: bool=diagrams.any(func(command):return command.has("circuit") or command.get("lesson_diagram","")=="parallel")
 				var conductor: bool=objects.has("wire") and objects.wire.type in ["path","line","polygon"]

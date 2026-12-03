@@ -15,6 +15,7 @@ class Provider extends Node:
 	var first_invalid:=true
 	var always_invalid:=false
 	var stale_session:=false
+	var content_only:=false
 	var invalid_ids: Array=[]
 	var review_failure:=false
 	var generation_calls:=0
@@ -41,7 +42,8 @@ class Provider extends Node:
 			entries.append(entry)
 		first_invalid=false
 		if generation_calls==cancel_on_generation and not guard_lease.is_empty():guard_lease.active=false
-		return {"ok":true,"text":JSON.stringify({"version":1,"session_id":"stale" if stale_session else context.session.session_id,"segment_id":context.segment_id,"source_version":context.source_version,"minisegments":entries}),"request_id":"fixture-"+str(requests.size()),"_api_metadata":{"usage":{"input_tokens":100,"output_tokens":200}},"timing":{"fixture":true}}
+		var envelope:={"minisegments":entries} if content_only else {"version":1,"session_id":"stale" if stale_session else context.session.session_id,"segment_id":context.segment_id,"source_version":context.source_version,"minisegments":entries}
+		return {"ok":true,"text":JSON.stringify(envelope),"request_id":"fixture-"+str(requests.size()),"_api_metadata":{"usage":{"input_tokens":100,"output_tokens":200}},"timing":{"fixture":true}}
 
 static func example(id: String="position") -> Dictionary:
 	var scene:={"version":1,"title":"Position along a path","duration":12.,"parameters":{"pace":[.1,0.,1.]},"objects":[
@@ -129,6 +131,20 @@ func run() -> void:
 	provider.review_failure=false;provider.requests.clear()
 	var review_recovery:=await Plans.generate_fresh(provider,stage,recovery_state,person,"neutral",func():return true)
 	check(review_recovery.get("ok",false) and provider.requests.size()==1 and provider.requests[0].purpose=="segment_review","Review recovery regenerated a complete composition unnecessarily.")
+	provider.content_only=true;provider.requests.clear()
+	var host_owned:=await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)
+	check(host_owned.get("ok",false) and host_owned.get("plan",{}).get("session_id","")==session,"Content-only JSON did not acquire current host-owned identity.")
+	check(not Plans.decode_generated_response("{broken",stage).get("ok",false),"Malformed JSON was accepted.")
+	check(not Plans.decode_generated_response(JSON.stringify({"session_id":"wrong","minisegments":[example()]}),stage).get("ok",false),"Explicit stale identity was accepted.")
+	var independent_stage:=stage.duplicate(true)
+	independent_stage.trusted_facts[1].requires=[]
+	provider.invalid_ids=["first"];provider.requests.clear()
+	var independent_state:={}
+	var retained_later:=await Plans.generate_fresh(provider,independent_stage,independent_state,person,"neutral",func():return true)
+	check(not retained_later.get("ok",false) and retained_later.get("retained_minisegments",[]).size()==1 and retained_later.retained_minisegments[0].concept_ids==["second"],"Rejected first visual discarded unrelated valid second concept.")
+	provider.invalid_ids=[];provider.requests.clear()
+	var repaired_first:=await Plans.generate_fresh(provider,independent_stage,independent_state,person,"neutral",func():return true)
+	check(repaired_first.get("ok",false),"Independent partial recovery failed.")
 	var item:=example("first")
 	var compiled:=Slide.build(stage,item)
 	check(compiled.get("ok",false),"Direct visual fixture failed: "+str(compiled.get("errors",[])))
