@@ -231,8 +231,15 @@ func run() -> void:
 	check(notation_steps.size()==3 and notation_steps[2].text.contains("47 × 10^3"),"Engineering notation needs its own calculation step")
 	var triangle_summary: Dictionary=worked_examples.closing_summary("In a 3–4–5 right triangle, choosing the angle opposite side 3 gives sin θ = 3/5 and cos θ = 4/5.")
 	check(triangle_summary.get("equation","").contains("3/5") and triangle_summary.get("equation","").contains("4/5"),"Closing triangle stage dropped a required ratio")
-	var signed_steps: Array=electrical_examples.steps("If a source contributes +2 mA and another contributes −0.5 mA under the same arrow reference, the combined current is +1.5 mA.")
-	check(signed_steps.size()==3 and signed_steps[2].text.contains("(+2) + (−0.5) = 1.5 mA"),"Signed current requires an explicit addition step")
+	var signed_source:=str(requirements.segments["ETY155:9:linear"].application)
+	var signed_steps: Array=electrical_examples.steps(signed_source)
+	check(signed_steps.size()==3 and signed_steps[2].text.contains("(+2 − 0.5) mA = 1.5 mA"),"Signed current requires an explicit addition step")
+	check(not Plan.numeric_equations_agree("I = (+2) + (−0.5) = 1.5 mA"),"Bare numbers must not silently become milliamperes")
+	for step: Dictionary in signed_steps:
+		check(Plan.numeric_equations_agree(str(step.text)),"Signed-current working must preserve SI scaling at every equality")
+	var signed_fact:={"id":"ETY155:9:linear:application","kind":"example","title":"Applying linearity and superposition","text":signed_source}
+	var signed_slide:=Slides.build({"index":0,"title":signed_fact.title,"trusted_facts":[signed_fact]},{"concept_ids":[signed_fact.id],"method":"work_example","narration":signed_source})
+	check(signed_slide.get("ok",false),"Actual signed-current worked presentation must pass the complete educational gate: "+str(signed_slide.get("errors",[])))
 	source_visual_regressions(requirements)
 	print("INTERACTIVE_PRESENTATION_QUALITY ","PASS" if failures.is_empty() else "FAIL", " (",checks," checks, ",fixtures.size()," initial curriculum fixtures)")
 	quit(0 if failures.is_empty() else 1)
