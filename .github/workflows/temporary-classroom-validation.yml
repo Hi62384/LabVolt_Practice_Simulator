@@ -1,0 +1,55 @@
+name: Temporary classroom validation recovery
+on:
+  push:
+    branches: [codex/interactive-teaching-2026-12-02-validation-recovery]
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      GODOT_VERSION: 4.5.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Install Godot Mono and compile C#
+        shell: pwsh
+        run: |
+          $engineDir = "$env:RUNNER_TEMP/godot-focused"
+          New-Item -ItemType Directory -Force $engineDir | Out-Null
+          $engine = "Godot_v$env:GODOT_VERSION-stable_mono_win64"
+          $base = "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION-stable"
+          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "$base/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
+          "GODOT=$engineDir/$engine/$($engine)_console.exe" >> $env:GITHUB_ENV
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+      - name: Validate the recovered worked examples and layout
+        shell: pwsh
+        run: |
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/recovery-logs/components" --cases test_interactive_presentation_quality test_generated_math_teaching test_board_measured_layout test_lecture_runtime test_question_visual_transactions
+          if ($LASTEXITCODE) { throw 'Recovery component checks failed' }
+      - name: All-week actual curriculum source preparation
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $folder = "$env:RUNNER_TEMP/recovery-logs/preparation"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          & $env:GODOT --headless --path . --script res://tests/campus/academics/test_presentation_preparation.gd -- --all-weeks "--report=$folder/report.json" 2>&1 | Tee-Object -FilePath "$folder/run.log"
+          if ($LASTEXITCODE) { throw 'All-week preparation failed' }
+          if (!(Test-Path "$folder/report.json") -or (Select-String -Path "$folder/run.log" -Pattern 'SCRIPT ERROR|Parse Error' -Quiet) -or !(Select-String -Path "$folder/run.log" -Pattern 'PRESENTATION_PREPARATION PASS' -Quiet)) { throw 'Missing clean preparation pass' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-validation-logs
+          path: ${{ runner.temp }}/recovery-logs/
+          if-no-files-found: warn
