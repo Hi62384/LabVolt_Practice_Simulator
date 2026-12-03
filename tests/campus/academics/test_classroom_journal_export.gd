@@ -103,8 +103,11 @@ func run() -> void:
 			if moved==OK:check(DirAccess.rename_absolute(output_path+".probe",output_path)==OK,"Could not restore report probe")
 		var unrelated:=FileAccess.open("user://journal-test/do-not-delete.txt",FileAccess.WRITE)
 		if unrelated!=null:unrelated.store_string("unrelated");unrelated.close()
+		for legacy_name in ["timeline_0123456789abcdef_123.jsonl","timeline_0123456789abcdef_123.jsonl.index"]:
+			var legacy:=FileAccess.open("user://journal-test/"+legacy_name,FileAccess.WRITE)
+			if legacy!=null:legacy.store_string("legacy");legacy.close()
 		var cleared:=Log.clear_exported_reports("user://journal-test")
-		check(int(cleared.removed)==3 and int(cleared.failed)==0 and FileAccess.file_exists("user://journal-test/do-not-delete.txt"),"Report cleanup removed unrelated data or missed exported files")
+		check(int(cleared.removed)==5 and int(cleared.failed)==0 and FileAccess.file_exists("user://journal-test/do-not-delete.txt"),"Report cleanup removed unrelated data or missed exported files or old journals")
 	var earliest:=Log.timeline_page(Log.sessions["long-class"],30,40)
 	check(earliest.events.size()==40 and earliest.events[0].sequence==1,"Disk index could not retrieve earliest page")
 	Log.close_all()

@@ -1517,7 +1517,7 @@ func _curriculum_ready(room: String,state: Dictionary,presentation: Dictionary,_
 
 ## Called during the existing arrival countdown, not on first delivery.
 ## Keep at most two segment planners active per class. At the bounded deadline
-## invalidate outstanding requests and finish using validated local material.
+## invalidate outstanding requests and expose explicit recovery, retaining validated material.
 func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,formal: bool) -> bool:
  if not ClassLessonPlan.coverage_driven(state,presentation) or state.get("kind","")!="lecture":return true
  if not _curriculum_ready(room,state,presentation,formal):return false

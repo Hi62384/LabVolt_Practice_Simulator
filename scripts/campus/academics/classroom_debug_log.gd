@@ -477,16 +477,17 @@ static func export_session(id: String,scope: String="full") -> Dictionary:
 	if not prepared.ok:return prepared
 	return write_export(prepared.session,ProjectSettings.globalize_path(REPORT_FOLDER))
 
-## Delete only explicitly exported diagnostic report filenames. Never touch
-## unrelated saves, the live journal, indexes, or private microphone WAVs.
+## Delete only generated report names and old journals from the pre-separation
+## reports folder. Never touch unrelated saves, the new internal journal, or private microphone WAVs.
 static func clear_exported_reports(folder: String=REPORT_FOLDER) -> Dictionary:
 	var directory:=DirAccess.open(folder)
 	if directory==null:return {"removed":0,"failed":0,"error":"" if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(folder)) else "Unable to open report folder."}
 	var pattern:=RegEx.create_from_string("^[0-9a-f]{16}_[0-9]+_[0-9]+_(full|performance|stt|curriculum|whiteboard|marked|replay|conversation)\\.(json|txt|jsonl)$")
+	var legacy_pattern:=RegEx.create_from_string("^timeline_[0-9a-f]{16}_[0-9]+\\.jsonl(\\.index)?$")
 	var removed:=0
 	var failed:=0
 	for name in directory.get_files():
-		if pattern.search(name)==null:continue
+		if pattern.search(name)==null and legacy_pattern.search(name)==null:continue
 		if directory.remove(name)==OK:removed+=1
 		else:failed+=1
 	return {"removed":removed,"failed":failed,"error":""}

@@ -456,7 +456,11 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 					checked=subset
 					saved.dropped_optional_errors=dropped_errors
 			retained=checked.plan.minisegments if checked.get("ok",false) else checked.get("valid_minisegments",[])
-			partial_structural_progress=not checked.get("ok",false) and retained.any(func(item):return not item.get("completion_requirements",[]).is_empty())
+			var newly_valid: Array=[]
+			for item: Dictionary in retained:
+				for concept in item.get("completion_requirements",[]):
+					if concept not in newly_valid:newly_valid.append(concept)
+			partial_structural_progress=not checked.get("ok",false) and newly_valid.size()>established.size()
 			feedback={"errors":checked.get("errors",[])}
 			# Save before awaiting another provider operation: a deadline or
 			# interruption must not discard work already checked locally.

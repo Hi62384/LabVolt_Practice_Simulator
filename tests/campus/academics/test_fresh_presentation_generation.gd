@@ -96,6 +96,7 @@ func run() -> void:
 	var recovery_state:={}
 	var partial:=await Plans.generate_fresh(provider,stage,recovery_state,person,"neutral",func():return true)
 	check(not partial.get("ok",false) and partial.get("retained_minisegments",[]).size()==1,"A failed repair did not retain the already validated concept.")
+	check(provider.requests.filter(func(request):return request.purpose=="segment_plan").size()==2,"A repair that made no new progress purchased an unnecessary third request.")
 	provider.invalid_ids=[];provider.requests.clear()
 	var recovered:=await Plans.generate_fresh(provider,stage,recovery_state,person,"neutral",func():return true)
 	var retry_requests: Array=provider.requests.filter(func(request):return request.purpose=="segment_plan")

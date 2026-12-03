@@ -116,7 +116,7 @@ func build() -> void:
 		if error==OK:error=OS.shell_open(folder)
 		if error!=OK:status_label.text="Could not open reports folder: "+error_string(error))
 	var delete_reports:=Button.new();delete_reports.text="Delete exported reports…";actions.add_child(delete_reports)
-	var delete_dialog:=ConfirmationDialog.new();delete_dialog.dialog_text="Delete all exported classroom diagnostic TXT, JSON and JSONL reports? Active internal recordings and other files will not be deleted.";add_child(delete_dialog)
+	var delete_dialog:=ConfirmationDialog.new();delete_dialog.dialog_text="Delete all exported classroom diagnostic TXT, JSON and JSONL reports, including old timeline files in this folder? New internal recordings and other files will not be deleted.";add_child(delete_dialog)
 	delete_reports.pressed.connect(func():
 		if export_thread!=null:status_label.text="Finish the current export before deleting reports.";return
 		delete_dialog.popup_centered())
