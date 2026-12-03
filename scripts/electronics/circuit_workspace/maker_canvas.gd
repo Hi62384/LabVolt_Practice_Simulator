@@ -572,11 +572,11 @@ func _draw_part(part: Dictionary, entry: Dictionary, ghost: bool) -> void:
 				var baseline := center+Vector2(-label_width*.5,-maxf(width.x,width.y)*.5-3)
 				draw_rect(Rect2(baseline+Vector2(-3,-font_size),Vector2(label_width+6,font_size+3)),Color("263a42"))
 				draw_string(font,baseline,label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,color)
-		"pot","variable_cap","variable_inductor","photodiode":
+		"pot","variable_resistor","variable_cap","variable_inductor","photodiode":
 			draw_style_box(style(Color("334a52",tint.a)),rect)
 			var radius := maxf(3*zoom,width.y*.52)
 			draw_circle(Vector2.ZERO,radius,Color("6c8995",tint.a),true,-1,true)
-			var setting := float(board.get("controls",{}).get("board/"+str(part.id),{}).get("setting",part.get("setting",.65 if kind=="photodiode" else .5)))
+			var setting := float(board.get("controls",{}).get("board/"+str(part.id),{}).get("setting",part.get("setting",.65 if kind=="photodiode" else preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(entry))))
 			var direction := Vector2.UP.rotated(lerpf(-PI*.75,PI*.75,setting))
 			draw_line(direction*radius*.28,direction*radius*.86,Color("edf6fa",tint.a),maxf(1.0,1.7*zoom),true)
 		"solar_panel":
@@ -635,6 +635,11 @@ func _draw_part(part: Dictionary, entry: Dictionary, ghost: bool) -> void:
 	draw_set_transform(Vector2.ZERO)
 	var pins := Board.pins(part)
 	if pins.size()==2:draw_polarity_labels(entry,at(pins[0]),at(pins[1]),get_theme_default_font(),tint.a)
+	if preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(entry) and not ghost and (part.id in selected or (selected_type=="interact" and center.distance_to(input_position)<20*zoom)):
+		var state := part.duplicate()
+		state.merge(board.get("controls",{}).get("board/"+str(part.id),{}),true)
+		var readout := preload("res://scripts/electronics/component_values/adjustable_passive.gd").display(entry,state)
+		draw_string(get_theme_default_font(),center+Vector2(12,-12)*zoom,readout,HORIZONTAL_ALIGNMENT_LEFT,-1,maxi(11,roundi(12*zoom)),Color("263743"))
 	if kind=="portable_source" and not ghost and (part.id in selected or (selected_type=="interact" and center.distance_to(input_position)<20*zoom)):
 		var control: Dictionary=board.get("controls",{}).get("board/"+str(part.id),{})
 		var readout := Board.Sources.readout(entry,control)

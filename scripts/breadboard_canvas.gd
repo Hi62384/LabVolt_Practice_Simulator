@@ -83,6 +83,17 @@ func _apply_manual_input(id: String, type: String, action: Dictionary) -> void:
 	match type:
 		"button":control.pressed=action.pressed
 		"toggle":control.pressed=not control.get("pressed",false)
+		"variable_resistor","variable_cap","variable_inductor":
+			var found := false
+			for device in BoardModel.devices(board):
+				if str(device.id)!=id:continue
+				var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(device.part.type))
+				var result := preload("res://scripts/electronics/component_values/adjustable_passive.gd").adjust(model,device.part,control,action)
+				if not result.ok:return
+				control.setting=result.setting
+				found=true
+				break
+			if not found:return
 		"battery_adjustable","battery_generator","battery_generator_adjustable":
 			for device in BoardModel.devices(board):
 				if str(device.id)!=id:continue
@@ -497,7 +508,7 @@ func _draw() -> void:
 			draw_rect(Rect2(mid-Vector2(7,7)*zoom,Vector2(14,14)*zoom),Color("253037"))
 			var labels: Array=catalog[part.type].pins
 			for index in part.get("pins",[]).size():draw_string(font,at(part.pins[index])+Vector2(4,-4)*zoom,str(labels[index]),HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("244036"))
-		elif part.type in ["pot10k","variable_cap","variable_inductor","photodiode"]:
+		elif BoardModel.manual_input_type(str(part.type)) in ["pot10k","variable_resistor","variable_cap","variable_inductor","photodiode"]:
 			draw_circle(mid,12*zoom,Color("426c8d"))
 			var angle := lerpf(PI*.75,PI*2.25,float(part.get("setting",.5)))
 			draw_line(mid,mid+Vector2(cos(angle),sin(angle))*10*zoom,Color.WHITE,2*zoom,true)

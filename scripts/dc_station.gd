@@ -192,7 +192,7 @@ static func _fixed_parts(parts: Array, definitions: Dictionary, checked: Diction
 				fixed=_fixed_parts(definitions[id].get("parts",[]),definitions,checked)
 			else:
 				var model: Dictionary=catalog.simulation_entry(id)
-				fixed=model.get("source_mode","")=="battery_adjustable" or model.get("kind","") in ["R","C","L","D","LED","V","button","toggle","pot","variable_cap","variable_inductor","photodiode","solar_panel","polar_cap","buzzer","seven_segment"]
+				fixed=model.get("source_mode","")=="battery_adjustable" or model.get("kind","") in ["R","C","L","D","LED","V","button","toggle","pot","variable_resistor","variable_cap","variable_inductor","photodiode","solar_panel","polar_cap","buzzer","seven_segment"]
 			checked[id]=fixed
 		if not checked[id]:return false
 	return true
@@ -489,7 +489,13 @@ func apply(action: Dictionary, preserve_board_leads := false) -> String:
 						if action.get("source_adjust","") not in settings:return "Invalid source adjustment"
 						var source := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type))
 						preload("res://scripts/electronics/portable_sources.gd").adjust(source,control,action)
-					"pot10k","variable_cap","variable_inductor","photodiode","solar_panel":
+					"variable_resistor","variable_cap","variable_inductor":
+						if not bool(action.get("pressed",true)):return ""
+						var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type))
+						var result := preload("res://scripts/electronics/component_values/adjustable_passive.gd").adjust(model,part,control,action)
+						if not result.ok:return str(result.error)
+						control.setting=result.setting
+					"pot10k","photodiode","solar_panel":
 						if not bool(action.get("pressed",true)):return ""
 						var default_setting := .65 if input_type in ["photodiode","solar_panel"] else .5
 						control.setting=clampf(float(control.get("setting",part.get("setting",default_setting)))+(-.05 if bool(action.get("reverse",false)) else .05),0,1)

@@ -93,7 +93,10 @@ func _selection_changed(ids: Array) -> void:
 	for part in workspace.canvas.board.get("parts",[]):
 		if str(part.get("id",""))==str(ids[0]):
 			var definition: Dictionary=context.get("catalog",{}).get(str(part.get("type","")),{})
-			inspector.bind_selection(part,definition,actions.get("validate_property",Callable()),workspace.maker and workspace.canvas.physical_kit)
+			if definition.is_empty():definition=preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type))
+			var state: Dictionary=part.duplicate()
+			state.merge(workspace.canvas.board.get("controls",{}).get("board/"+str(part.id),{}),true)
+			inspector.bind_selection(state,definition,actions.get("validate_property",Callable()),workspace.maker and workspace.canvas.physical_kit)
 			return
 	inspector.bind_selection({})
 
@@ -106,6 +109,13 @@ func _inspector_action(op: String, payload: Dictionary) -> void:
 		"copy":workspace.canvas.copy_selected()
 		"code":workspace.canvas.code_requested.emit(str(payload.get("id","")))
 		"clear_selection":workspace.canvas.selected.clear();workspace.canvas.refresh_selection()
+		"passive_value":
+			if workspace.canvas.read_only:return
+			for part in workspace.canvas.board.get("parts",[]):
+				if str(part.id)!=str(payload.id):continue
+				var input_type := preload("res://scripts/breadboard_model.gd").manual_input_type(str(part.type))
+				workspace.canvas._apply_manual_input("board/"+str(part.id),input_type,{"passive_value":payload.raw})
+				break
 		"property":
 			if actions.get("apply_property",Callable()).is_valid():
 				var result: Dictionary=actions.apply_property.call(payload)
@@ -117,3 +127,10 @@ func set_status(code: String, detail: String) -> void:
 
 func refresh_measurement() -> void:
 	if is_instance_valid(analyzer):analyzer.refresh_reading()
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(inspector) or not inspector.visible or inspector.passive_model.is_empty():return
+	for part in workspace.canvas.board.get("parts",[]):
+		if str(part.id)==str(inspector.selected.get("id","")):
+			inspector.refresh_passive(part,workspace.canvas.board.get("controls",{}).get("board/"+str(part.id),{}))
+			break

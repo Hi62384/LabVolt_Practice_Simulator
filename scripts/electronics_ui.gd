@@ -8,7 +8,7 @@ const KitArt = preload("res://scripts/electronics/component_shop_ui/catalog_pres
 const KitGrid = preload("res://scripts/ui/design_system/responsive_grid.gd")
 const KitValues = preload("res://scripts/electronics/component_values/values.gd")
 const KIT_COMPONENT_TYPES := {
-	"R":"Resistors", "C":"Capacitors", "polar_cap":"Capacitors", "variable_cap":"Capacitors",
+	"R":"Resistors", "variable_resistor":"Resistors", "C":"Capacitors", "polar_cap":"Capacitors", "variable_cap":"Capacitors",
 	"L":"Inductors", "variable_inductor":"Inductors", "D":"Diodes", "LED":"LEDs",
 	"pot":"Potentiometers", "bjt":"Transistors", "V":"Power supplies", "portable_source":"Power supplies", "button":"Buttons",
 	"toggle":"Switches", "logic":"Logic gates", "native_controller":"Microcontroller boards",

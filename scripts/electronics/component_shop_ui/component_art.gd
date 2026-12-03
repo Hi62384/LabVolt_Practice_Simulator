@@ -57,6 +57,8 @@ static func _drawing(entry: Dictionary) -> String:
 		"polar_cap":
 			if entry.get("passive_family","")=="supercap":return _header(pins,75)+_rect(22,22,52,50,"294758",5)+_rect(60,24,8,46,"b7c5c4",2)
 			return _header(pins, 75) + _rect(28, 26, 40, 48, "294758", 7) + _rect(54, 27, 9, 44, "b7c5c4", 2) + '<ellipse cx="48" cy="26" rx="20" ry="8" fill="#b7c5c4"/><path d="M42 24l12 4m-8 3l4-10m6 23h5m-5 11h5" stroke="#647881" stroke-width="2"/>'
+		"variable_resistor":
+			return _header(pins,75)+_rect(18,38,60,35,"b79968",5)+_circle(48,38,18,"527183")+_rect(45,19,6,20,"c7d1d4",2)
 		"variable_cap":
 			var art := _header(pins, 76) + _rect(24, 67, 48, 9, "527183", 3)
 			for i in 5:

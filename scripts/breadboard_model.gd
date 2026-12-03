@@ -16,11 +16,12 @@ static func catalog(board: Dictionary) -> Dictionary:
 static func pins(part: Dictionary) -> Array:return part.get("pins",[part.get("a",""),part.get("b","")])
 static func manual_input_type(type: String) -> String:
 	if type=="button_nc":return "button"
-	if type in ["button","toggle","pot10k","variable_cap","variable_inductor","photodiode","solar_panel"]:return type
+	if type in ["button","toggle","pot10k","variable_resistor","variable_cap","variable_inductor","photodiode","solar_panel"]:return type
 	if type in Sources.CONTROLS:return type
 	if type.begins_with("cv1:"):
 		var entry := Catalog.simulation_entry(type)
 		if entry.get("kind","")=="pot":return "pot10k"
+		if entry.get("kind","") in ["variable_resistor","variable_cap","variable_inductor"]:return str(entry.kind)
 		var mode := str(entry.get("source_mode",""))
 		if mode in Sources.CONTROLS:return mode
 	return ""
@@ -216,7 +217,7 @@ static func blueprint(board: Dictionary,title: String) -> Dictionary:
 	for key in board.get("programs",{}):bp.programs[str(key).trim_prefix("board/")]=board.programs[key].duplicate(true)
 	for p in board.parts:
 		if str(p.type).begins_with("ic:"):bp.parts.append({"id":p.id,"type":p.type,"firmware":str(p.get("firmware",preload("res://scripts/firmware_runtime.gd").TEMPLATE)) if p.type=="lv_mcu" else "","run":p.get("run",true),"nodes":pins(p).map(func(h):return node(h,int(board.rows)))})
-		else:bp.parts.append({"id":p.id,"type":p.type,"a":node(p.a,int(board.rows)),"b":node(p.b,int(board.rows)),"pressed":p.get("pressed",false),"setting":p.get("setting",.5),"firmware":str(p.get("firmware",preload("res://scripts/firmware_runtime.gd").TEMPLATE)) if p.type=="lv_mcu" else "","run":p.get("run",true),"nodes":pins(p).map(func(h):return node(h,int(board.rows)))})
+		else:bp.parts.append({"id":p.id,"type":p.type,"a":node(p.a,int(board.rows)),"b":node(p.b,int(board.rows)),"pressed":p.get("pressed",false),"setting":board.get("controls",{}).get("board/"+str(p.id),{}).get("setting",p.get("setting",preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(Catalog.simulation_entry(str(p.type))))),"firmware":str(p.get("firmware",preload("res://scripts/firmware_runtime.gd").TEMPLATE)) if p.type=="lv_mcu" else "","run":p.get("run",true),"nodes":pins(p).map(func(h):return node(h,int(board.rows)))})
 		for key in ["io_input","surface_rotation","source_voltage","source_frequency","source_wave"]:
 			if p.has(key):bp.parts[-1][key]=p[key]
 		for field in ["code_files","native_sources","native_firmware"]:

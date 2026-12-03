@@ -174,7 +174,7 @@ func _icon(parent: Node, entry: Dictionary, pixels: int) -> TextureRect:
 	return picture
 
 func _thumbnail(entry: Dictionary) -> Texture2D:
-	var key := str(entry.get("kind","")) + str(entry.get("worker_model","")) + str(entry.get("pins",[])) + str(entry.get("color",""))
+	var key := str(entry.get("kind","")) + str(entry.get("worker_model","")) + str(entry.get("pins",[])) + str(entry.get("color","")) + str(entry.get("passive_family",""))
 	var category := str(entry.get("category",""))
 	if category in ["IC","PCB"]: key += category + str(entry.get("name",""))
 	if entry.get("kind") == "R": key += str(entry.get("value")) + str(entry.get("resistance_tolerance"))
@@ -210,7 +210,8 @@ func _filter() -> void:
 		var first: Dictionary=catalog[a]
 		var second: Dictionary=catalog[b]
 		if _family(first)!=_family(second):return _family(first)<_family(second)
-		if first.get("unit","")==second.get("unit","") and first.has("value") and second.has("value") and first.value!=second.value:return float(first.value)<float(second.value)
+		if str(first.get("unit",""))!=str(second.get("unit","")):return str(first.get("unit",""))<str(second.get("unit",""))
+		if float(first.get("value",-1.0))!=float(second.get("value",-1.0)):return float(first.get("value",-1.0))<float(second.get("value",-1.0))
 		return str(a)<str(b))
 	_render_page()
 

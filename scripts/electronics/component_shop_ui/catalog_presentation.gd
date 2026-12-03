@@ -9,7 +9,7 @@ static func family(entry: Dictionary) -> String:
 	if kind in ["inductor"]:kind="L"
 	if kind in ["diode","zener"]:kind="D"
 	if kind in ["npn","pnp","mosfet"]:kind="bjt"
-	if kind in ["R","pot"]:return "Resistors"
+	if kind in ["R","pot","variable_resistor"]:return "Resistors"
 	if kind in ["C","polar_cap","variable_cap"]:return "Capacitors"
 	if kind in ["L","variable_inductor","signal_transformer"]:return "Inductors"
 	if kind in ["V","portable_source","photodiode","solar_panel"]:return "Power"
@@ -21,7 +21,7 @@ static func family(entry: Dictionary) -> String:
 static func icon(entry: Dictionary) -> String:
 	var kind := str(entry.get("kind",""))
 	if kind=="worker_model":kind=str(entry.get("worker_model",kind))
-	var aliases := {"resistor":"R","capacitor":"C","inductor":"L","diode":"D","zener":"D","npn":"bjt","pnp":"bjt","mosfet":"bjt","polar_cap":"C","variable_cap":"C","variable_inductor":"L","signal_transformer":"L","photodiode":"D","solar_panel":"V"}
+	var aliases := {"resistor":"R","capacitor":"C","inductor":"L","diode":"D","zener":"D","npn":"bjt","pnp":"bjt","mosfet":"bjt","polar_cap":"C","variable_resistor":"pot","variable_cap":"C","variable_inductor":"L","signal_transformer":"L","photodiode":"D","solar_panel":"V"}
 	kind=aliases.get(kind,kind)
 	if kind=="portable_source":kind="V"
 	var known := {"R":"resistor","pot":"potentiometer","C":"capacitor","L":"inductor","D":"diode","LED":"led","bjt":"transistor","V":"battery","button":"button","toggle":"switch","speaker":"speaker","buzzer":"speaker","seven_segment":"display","spi_display":"display","opamp":"opamp","controller":"board"}
