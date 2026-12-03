@@ -54,6 +54,10 @@ func _layout(n: Dictionary, at: Vector2, fs: int, path: Array, depth: int) -> Ve
 		_shift(top_first,top_last,top_hit,top_hit_last,Vector2((box.x-top.x)/2,0))
 		_shift(bottom_first,operations.size(),bottom_hit,hits.size(),Vector2((box.x-bottom.x)/2,0))
 		operations.append(["line", at + Vector2(-3, top.y + 4), at + Vector2(box.x, top.y + 4)])
+	elif op=="relation_prefix" and a.size()==1:
+		var label:=_text(str(n.get("value","="))+" ",at,fs)
+		var argument:=_layout(a[0],at+Vector2(label.x,0.),fs,path+[0],depth+1)
+		box=Vector2(label.x+argument.x,maxf(label.y,argument.y))
 	elif op=="exp" and a.size()==1:
 		var e_size:=_text("e",at+Vector2(0,fs*0.35),fs)
 		var exponent:=_layout(a[0],at+Vector2(e_size.x+2,0),maxi(12,int(fs*0.7)),path+[0],depth+1)
@@ -102,7 +106,7 @@ func _layout(n: Dictionary, at: Vector2, fs: int, path: Array, depth: int) -> Ve
 			if op == "matrix":
 				operations.append(["line", Vector2(edge,at.y),Vector2(edge + (7 if edge < max_x else -7),at.y)])
 	else:
-		var separators := {"add":" + ", "sub":" − ", "mul":" · ", "equation":" = ", "complex_polar":" ∠ "}
+		var separators := {"add":" + ", "sub":" − ", "mul":" · ", "juxtapose":"", "equation":" = ", "complex_polar":" ∠ ", "approx":" ≈ ", "le":" ≤ ", "ge":" ≥ ", "neq":" ≠ ", "lt":" < ", "gt":" > ", "pm":" ± "}
 		var is_binary := separators.has(op)
 		var grouping:bool=op in ["add","sub","mul"]
 		var cursor := at

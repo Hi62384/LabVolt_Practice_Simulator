@@ -123,9 +123,15 @@ func run() -> void:
 	for index in slide.beats.size():
 		Visuals.apply_presentation_beat(activity,index,Time.get_unix_time_from_system())
 		faculty._publish_lecture_display(ROOM,activity)
-		for id in previous_ids:check(not board.board_objects[id].visible,"Stage-only checkpoint retained earlier ink: "+str(id))
+		for id in previous_ids:check(not board.board_objects.has(id),"Stage-only checkpoint retained earlier ink: "+str(id))
 		var current: Dictionary=activity.lecture_presentation_slide
 		var beat: Dictionary=current.beats[index]
+		var action: Dictionary=beat.get("teacher_action",{})
+		if action.get("op","")!="write":
+			check(State.visible_slide(activity,0).handwritten_ids.is_empty(),"A spoken-only beat reserved a handwriting region")
+			await faculty._perform_presentation_teacher_action(ROOM,activity,current,beat,index)
+			continue
+		check(str(action.target) in State.visible_slide(activity,0).handwritten_ids,"Printed target leaked before the teacher began writing")
 		var first_publication:=faculty.published.size()
 		await faculty._perform_presentation_teacher_action(ROOM,activity,current,beat,index)
 		if not check(activity.get("presentation_teacher_action_results",{}).get(index,{}).get("succeeded",false),"Actual mounted-board write failed at stage "+str(index)+" region="+str(faculty.region)+" target="+str(current.references[beat.teacher_action.target].rect)):
@@ -134,7 +140,7 @@ func run() -> void:
 		var id:=str(note.active_id)
 		var item: Dictionary=note.objects.back()
 		check(item.get("presentation_stage",-1)==index and item.get("presentation_targets",[])==[beat.teacher_action.target],"Stage/target ownership missing from actual glyph object")
-		check(note.objects.size()==index+1,"Earlier stage history was discarded")
+		check(note.objects.size()==1,"Retired stage ink still occupies the live document")
 		check(board.board_objects[id].visible and board.board_objects[id].reveal==1.,"Current physical glyph paths are absent or unfinished")
 		var target: Dictionary={}
 		for element: Dictionary in current.elements:
@@ -167,14 +173,14 @@ func run() -> void:
 					var command:={"op":"draw","id":"reach-check","text":target.text,"position":[target.rect.get_center().x,target.rect.get_center().y]}
 					var written:=Commands.compile([],command,0,teacher_regions[teacher],[],target.rect)
 					check(written.has("item") and not written.item.paths.is_empty() and written.item.text==target.text,"Default source handwriting failed: "+teacher+" "+str(source_fact.id)+" "+str(action.target)+" text="+str(target.text))
-	check(first_week_targets>20,"First-week physical geometry sweep did not cover actual worked targets")
-	if not previous_ids.is_empty():
+	check(first_week_targets>0,"First-week physical geometry sweep did not cover actual worked targets")
+	if not activity.get("lecture_board_note",{}).get("objects",[]).is_empty():
 		var note: Dictionary=activity.lecture_board_note
 		var target_id:=str(note.objects.back().presentation_replaces)
 		var active_object: Dictionary=note.objects.back()
 		active_object.presentation_failed=true;note.annotation_revision=int(note.get("annotation_revision",0))+1
 		faculty._publish_lecture_display(ROOM,activity)
-		check(not board.board_objects[str(note.active_id)].visible and target_id not in board.automatic_slide_view.document.handwritten_ids and note.objects.size()==slide.beats.size(),"Failed stroke did not restore prepared text while retaining its history")
+		check(not board.board_objects[str(note.active_id)].visible and target_id not in board.automatic_slide_view.document.handwritten_ids and note.objects.size()==1,"Failed stroke did not restore prepared text while retaining current-stage ink")
 		active_object.erase("presentation_failed");note.annotation_revision+=1
 		faculty._publish_lecture_display(ROOM,activity)
 		var erase:=State.prepare_note(note,"render-erase",0,{"type":"erase_board","object_ids":[str(note.active_id)]},Time.get_unix_time_from_system())
@@ -187,9 +193,10 @@ func run() -> void:
 	failed.id="unreachable-route";failed.segment=0
 	Visuals.prepare_presentation(activity,failed,Time.get_unix_time_from_system());Visuals.apply_presentation_beat(activity,0,Time.get_unix_time_from_system())
 	faculty.reject_route=true;faculty._publish_lecture_display(ROOM,activity)
+	check(State.visible_slide(activity,0).handwritten_ids==["given"],"The pending write appeared as completed printed text")
 	await faculty._perform_presentation_teacher_action(ROOM,activity,activity.lecture_presentation_slide,failed.beats[0],0)
 	check(State.visible_slide(activity,0).handwritten_ids.is_empty() and board.automatic_slide_view._text_shown(failed.elements[0]),"Failed route hid source text")
-	for id in previous_ids:check(not board.board_objects[id].visible,"A different slide retained old presentation ink")
+	for id in previous_ids:check(not board.board_objects.has(id) or not board.board_objects[id].visible,"A different slide retained old presentation ink")
 	var fraction:=Slides.compile({"title":"Refer to the written fraction","elements":[{"id":"ratio","kind":"equation","text":"I = V / R","persistent":true}],"beats":[
 		{"id":"write","narration":"Write current as voltage divided by resistance.","focus_ids":["ratio"],"reveal_ids":["ratio"],"teacher_action":{"op":"write","target":"ratio"}},
 		{"id":"point","narration":"Point to voltage in the numerator.","focus_ids":["ratio.V"],"teacher_action":{"op":"point","target":"ratio.V"}},

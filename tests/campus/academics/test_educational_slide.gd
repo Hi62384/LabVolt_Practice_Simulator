@@ -106,6 +106,15 @@ func _run() -> void:
 		if compiled.get("ok",false) and element.kind=="diagram":
 			check(not compiled.elements[0].get("semantic_spec",{}).is_empty(),"Semantic source lost in standalone diagram")
 			check(not compiled.elements[0].get("paths",[]).is_empty(),"Diagram contains no visible geometry")
+	var math:=Slides.EquationLayout.compile_block("I = (V_1 + V_2) / (R_1 + R_2)\nRMS = √((2² + (−2)²) / 2)",Rect2(0,0,1400,500))
+	check(not math.is_empty() and math.math_operations.any(func(op):return op[0]=="line") and math.math_refs.has("V_1"),"Nested equation layout or measured subscript references missing")
+	var matrix:=Slides.EquationLayout.parse("[[1,2],[3,4]]")
+	check(matrix.get("op","")=="matrix" and matrix.rows.size()==2,"Matrix notation was not parsed")
+	var ratio:=Slides.compile({"title":"Measured math","elements":[{"id":"ratio","kind":"equation","text":"I = V / R"}],"beats":[{"id":"explain","narration":"Divide voltage by resistance.","focus_ids":["ratio.V","ratio.R"],"reveal_ids":["ratio"]}]},0)
+	check(ratio.get("ok",false) and ratio.references["ratio.V"].rect.end.y<ratio.references["ratio.R"].rect.position.y,"Fraction numerator/denominator reference geometry is not stacked")
+	if ratio.get("ok",false):
+		var wire:=State.prepared_slide_geometry(ratio)
+		check(wire.elements[0].has("math_operations"),"Guest projection dropped typeset geometry")
 	var damaged:=spec.duplicate(true)
 	damaged.elements[0].command={"lesson_diagram":"not-a-real-diagram"}
 	var repaired:=Slides.repair(damaged,0)

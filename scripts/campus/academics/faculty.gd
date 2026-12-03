@@ -12,6 +12,9 @@ const VoicePolicy=preload("res://scripts/campus/academics/teacher_voice_policy.g
 const SpeechPlayer=preload("res://scripts/campus/academics/teacher_speech_player.gd")
 const VoiceMixer=preload("res://scripts/campus/voice/audio_voice_mixer.gd")
 const SpeechSynth=preload("res://scripts/campus/academics/teacher_speech_synth.gd")
+const KokoroProvider=preload("res://scripts/campus/academics/kokoro_speech_provider.gd")
+const KokoroProfiles=preload("res://scripts/campus/academics/kokoro_voice_profiles.gd")
+var kokoro_provider: Node
 const LECTURE_ROOMS := ["elm253_lecture","ety155_lecture","lecture_north_west","lecture_north_east","lecture_north_annex"]
 const LectureDirector=preload("res://scripts/campus/academics/lecture_director.gd")
 const ClassroomRoute=preload("res://scripts/campus/academics/classroom_teacher_route.gd")
@@ -177,7 +180,15 @@ func build(owner: Node) -> void:
  speech_synth.timing_ready.connect(_speech_timing_ready)
  speech_synth.segment_completed.connect(_speech_segment_completed)
  speech_synth.chunk_outcome.connect(_speech_chunk_outcome)
- speech_synth.configure_provider(game.host_openai)
+ if multiplayer.is_server() and KokoroProvider.selected():
+  kokoro_provider=KokoroProvider.new()
+  kokoro_provider.name="KokoroSpeechProvider"
+  kokoro_provider.process_mode=Node.PROCESS_MODE_ALWAYS
+  add_child(kokoro_provider)
+  kokoro_provider.configure_cloud_fallback(game.host_openai,bool(KokoroProvider.preferences().paid_fallback))
+  speech_synth.configure_provider(kokoro_provider)
+ else:speech_synth.configure_provider(game.host_openai)
+ if multiplayer.is_server():speech_synth.enable_persistent_cache()
  var paused_queue:=Timer.new()
  paused_queue.process_mode=Node.PROCESS_MODE_ALWAYS
  paused_queue.wait_time=.15
@@ -1405,7 +1416,7 @@ func _prefetch_prepared_speech(room: String,state: Dictionary,board: Dictionary,
  if not previous.is_empty():speech_synth.discard_prefetch(str(previous.get("owner","")))
  state.erase("lecture_audio_prefetch")
  var emotion:=character_mind.context(Characters.teacher(teacher),Time.get_ticks_msec())
- var delivery:=Characters.speech(Characters.teacher(teacher),str(game.host_openai.tts_model),2,str(emotion.emotion),emotion.emotions)
+ var delivery:=Characters.speech(Characters.teacher(teacher),_speech_model(),2,str(emotion.emotion),emotion.emotions)
  if not delivery.get("ok",false):return
  _educational_voice_delivery(delivery)
  var key:=_provider_speech_key(teacher,line,delivery)
@@ -2349,15 +2360,16 @@ func _advance_question_visual(room: String,state: Dictionary) -> void:
  if is_instance_valid(speech_player):
   for serial in transaction.get("reply_serials",[]):
    if speech_player.has_utterance(room,int(serial)):answering=true;break
- # A raised hand gives a longer explicit follow-up opportunity. Typed/nearby
- # questions still receive the full inspection interval after the answer.
- if _hand_hold_active(room):answering=true
+ # Count the visual inspection and idle follow-up concurrently; actual
+ # recording/typing still suspends inspection and restoration.
+ var hand_held:=_hand_hold_active(room)
+ if hand_held and _hand_hold_state(room,false):answering=true
  var visible:=_question_visual_visible(room,state)
  if not visible:transaction.erase("visible_observed")
  elif not transaction.get("visible_observed",false):
   transaction.visible_observed=true;transaction.sample_ms=Time.get_ticks_msec()
  var status:=LectureRuntime.advance_question_visual(transaction,Time.get_ticks_msec(),visible,answering,get_tree().paused or game.lecture_classes.lecture_paused(room))
- if status=="waiting":return
+ if status=="waiting" or (status=="ready" and hand_held):return
  if status=="unavailable":transaction.phase="failed";transaction.error="The requested illustration could not be observed on the teaching board."
  _finish_question_visual(room,state,transaction,true)
 
@@ -2970,7 +2982,7 @@ func invite_question(room: String,id: String,peer: int,class_id: String) -> void
 func _set_hand_hold(room: String,held: bool) -> void:
  # An expiring hand invitation cannot release a visual response still in flight.
  var state:=_lecture_host_state(room)
- held=held or state.has("question_visual_transaction") or state.get("presentation_annotation_busy",false) or room in ai_busy.values() or _lecture_recording_pending(room) or questions.any(func(entry: Dictionary):return entry.get("room")==room and not entry.has("student"))
+ held=held or state.has("question_visual_transaction") or (state.get("presentation_annotation_busy",false) and not state.get("presentation_annotation_concurrent",false)) or room in ai_busy.values() or _lecture_recording_pending(room) or questions.any(func(entry: Dictionary):return entry.get("room")==room and not entry.has("student"))
  if is_instance_valid(speech_player):speech_player.set_interruption_hold(room,held)
  if game.session.online and multiplayer.is_server():
   for peer in _voice_recipients(room):_voice_hand_hold.rpc_id(peer,room,held)
@@ -3917,7 +3929,7 @@ func _notify_classmate(peer: int,room: String,class_id: String,actor: String,lin
  if speak:
   _track_character_audio(channel,serial,event_id,timing)
   _track_manual_speech(peer,voice_context,channel,serial,true)
- var delivery:=Characters.speech(Classmates.profile_for(actor),game.host_openai.tts_model,3,mood,affect) if speak and _uses_class_voice() else {}
+ var delivery:=Characters.speech(Classmates.profile_for(actor),_speech_model(),3,mood,affect) if speak and _uses_class_voice() else {}
  var provider:=bool(delivery.get("ok",false))
  if local:_classmate_reply(room,class_id,actor,line,speak,mood,raised,serial,provider,gesture,affect,false,voice_context)
  else:
@@ -4125,6 +4137,9 @@ func cancel_hand_invitation(peer: int,room: String,class_id: String) -> void:
  _debug_event(room,"hand_invitation_cancelled",{"peer":peer,"class_id":class_id})
 
 func _hand_hold_active(room: String) -> bool:
+ return _hand_hold_state(room,true)
+
+func _hand_hold_state(room: String,include_idle_followup: bool) -> bool:
  if not multiplayer.is_server():return false
  var activity:=_ai_activity(room)
  var now:=Time.get_ticks_msec()
@@ -4136,18 +4151,22 @@ func _hand_hold_active(room: String) -> bool:
    if ai_busy.has(peer) or questions.any(func(entry):return int(entry.peer)==int(peer)) or (is_instance_valid(speech_player) and (speech_player.active.has(room) or speech_player.presentations.has(room))):
     if now<int(invitation.until):return true
    else:
-    invitation.phase="followup";invitation.waiting=true;invitation.until=now+12000
+    invitation.phase="followup";invitation.waiting=true;invitation.until=now+LectureRuntime.HAND_FOLLOWUP_GRACE_MS
     invitation.hard_until=now+180000
     _debug_event(room,"hand_invitation_followup",{"peer":peer})
+  var followup_input:=false
   if valid and invitation.phase in ["waiting","followup"]:
    var recording_now: bool=is_instance_valid(natural_voice) and natural_voice.addressed_speech_active(int(peer))
    var typing_now: bool=game.session.has_method("chat_typing_active") and game.session.chat_typing_active(int(peer))
-   if recording_now or typing_now:invitation.until=mini(int(invitation.hard_until),maxi(int(invitation.until),now+8000))
+   followup_input=recording_now or typing_now
+   if invitation.phase=="followup":invitation.until=LectureRuntime.hand_followup_deadline(now,int(invitation.until),int(invitation.hard_until),recording_now or typing_now)
+   elif recording_now or typing_now:invitation.until=mini(int(invitation.hard_until),maxi(int(invitation.until),now+8000))
   if not valid or now>=int(invitation.until):
    voice_invitations.erase(peer)
    _set_hand_hold(room,false)
    _debug_event(room,"hand_invitation_expired",{"peer":peer})
    continue
+  if not include_idle_followup and invitation.phase=="followup" and not followup_input:continue
   return true
  return false
 
@@ -4896,7 +4915,7 @@ func _prefetch_character_sentence(event_id: String,index: int,text: String,prepa
  var turn: Dictionary=prepared.get("turn",{})
  var mood:=str(turn.get("emotion",emotional.get("emotion","steady")))
  var affect: Dictionary=turn.get("emotions",emotional.get("emotions",{}))
- var delivery:=Characters.speech(prepared.person,str(game.host_openai.tts_model),3,mood,affect)
+ var delivery:=Characters.speech(prepared.person,_speech_model(),3,mood,affect)
  if delivery.get("ok",false):speech_synth.prefetch_sentence(event_id,index,text,delivery,guard)
 
 func _mark_character_response_ready(result: Dictionary,timing: Dictionary) -> void:
@@ -5009,7 +5028,9 @@ func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: 
  var teacher:=str(_ai_activity(room).get("teacher",""))
  var model:=_model_for_room(room,teacher)
  if not region is Rect2 or not is_instance_valid(surface) or not is_instance_valid(model):
+  state.get_or_add("presentation_teacher_action_results",{})[index]={"op":action.op,"target":action.target,"succeeded":false,"reason":"The referenced teaching surface or instructor is unavailable."}
   _debug_event(room,"presentation_teacher_action",{"presentation_id":slide_id,"beat_index":index,"action":action,"succeeded":false,"reason":"The referenced teaching surface or instructor is unavailable."})
+  _publish_lecture_display(room,state)
   return
  var point: Vector3=surface.to_global(surface.physical_trace_local_position(region.get_center()-LessonBoardState.TRACE_ORIGIN))
  if action.get("op","")=="point":
@@ -5033,7 +5054,10 @@ func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: 
     if implicit and str(action.target)==str(element.id):
      write_action.presentation_replaces=str(element.id)
      write_action.presentation_text_region=region
-  if text.is_empty():return
+  if text.is_empty():
+   state.get_or_add("presentation_teacher_action_results",{})[index]={"op":action.op,"target":action.target,"succeeded":false,"reason":"No writable text in target."}
+   _publish_lecture_display(room,state)
+   return
   command.text=text;command.position=[region.get_center().x,region.get_center().y]
  elif action.get("op","") in ["circle","underline"]:
   var box: Rect2=region.grow(8.).intersection(Rect2(20,20,1560,660))
@@ -5059,7 +5083,12 @@ func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: 
  state.presentation_annotation_owner=owner
  state.presentation_annotation_busy=true
  var serial:=int(state.get("lecture_delivery_pending",{}).get("serial",0))
- _set_hand_hold(room,true)
+ var last_part: int=slide.get("part_beats",[]).rfind(index)
+ var concurrent:=serial>0 and last_part>=0 and is_instance_valid(speech_player) and LectureRuntime.annotation_overlaps_speech(action)
+ state.presentation_annotation_concurrent=concurrent
+ if concurrent:_set_annotation_boundary(room,serial,last_part,true)
+ else:_set_hand_hold(room,true)
+ _debug_event(room,"presentation_annotation_begin",{"serial":serial,"beat_index":index,"concurrent_speech":concurrent,"last_part":last_part})
  var written:=Vector3.INF
  var completed:=false
  var attempt:=0
@@ -5094,6 +5123,7 @@ func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: 
  var owns_hold:=is_same(state.get("presentation_annotation_owner",{}),owner)
  if owns_hold:
   state.erase("presentation_annotation_busy")
+  state.erase("presentation_annotation_concurrent")
   state.erase("presentation_annotation_owner")
  if current and owns_hold:state.get_or_add("presentation_teacher_action_results",{})[index]={"op":action.op,"target":action.target,"succeeded":completed,"reason":"" if completed else reason,"reference_exact":bool(reference.get("exact",true))}
  if current and owns_hold and not completed:
@@ -5108,9 +5138,19 @@ func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: 
   speech_player.cancel_utterance(room,serial)
   if multiplayer.is_server():
    for peer in _voice_recipients(room):_voice_cancel.rpc_id(peer,room,serial)
+ if concurrent:_set_annotation_boundary(room,serial,last_part,false)
  if owns_hold:
   _set_hand_hold(room,_hand_hold_active(room))
   if current:resume_voice_channel(room,room)
+
+func _set_annotation_boundary(room: String,serial: int,last_part: int,held: bool) -> void:
+ if is_instance_valid(speech_player):speech_player.set_annotation_boundary(room,serial,last_part,held)
+ if multiplayer.is_server() and game.session.online:
+  for peer in _voice_recipients(room):_voice_annotation_boundary.rpc_id(peer,room,serial,last_part,held)
+
+@rpc("authority","call_remote","reliable")
+func _voice_annotation_boundary(room: String,serial: int,last_part: int,held: bool) -> void:
+ if is_instance_valid(speech_player):speech_player.set_annotation_boundary(room,serial,last_part,held)
 
 func _record_campus_conversation(kind: String,data: Dictionary) -> void:
  if not multiplayer.is_server():return
@@ -5167,7 +5207,8 @@ func _provider_speech_key(id: String,text: String,delivery: Dictionary) -> Strin
   "voice":delivery.get("voice",""),"voice_type":delivery.get("voice_type","preset"),"profile_version":delivery.get("profile_version",0),
   "delivery_key":delivery.get("delivery_key",""),"instructions":delivery.get("instructions",""),"speed":delivery.get("speed",1.),
   "projection":delivery.get("projection","normal"),"intensity":delivery.get("intensity",.5)}
- return id+":openai:"+JSON.stringify(stable).sha256_text()
+ stable.local_voice=delivery.get("local_voice",{})
+ return id+":"+str(stable.provider)+":"+JSON.stringify(stable).sha256_text()
 
 func _broadcast_reaction(room: String,id: String,text: String,point: Vector3,serial: int,priority: int) -> void:
  if not game.session.online:return
@@ -5193,7 +5234,14 @@ func _voice_recipients(room: String) -> Array[int]:
    recipients.append(int(peer))
  return recipients
 
+func _speech_model() -> String:
+ if is_instance_valid(kokoro_provider):
+  var fallback: String=kokoro_provider.fallback_model()
+  return KokoroProfiles.MODEL if fallback.is_empty() else fallback
+ return str(game.host_openai.tts_model)
+
 func _uses_class_voice() -> bool:
+ if is_instance_valid(kokoro_provider):return true
  return is_instance_valid(game.host_openai) and game.host_openai.tts_enabled and game.host_openai.enabled and game.host_openai.configured()
 
 func present_class_call(room: String,id: String,peer: int) -> void:
@@ -5296,7 +5344,7 @@ func _show_reaction(room: String,id: String,text: String,point: Vector3,serial: 
   speech_player.configure(bool(game.client_preferences.values.teacher_speech),bool(game.client_preferences.values.teacher_subtitles))
   var local_room: String=game.campus.registry.locate(game.player.global_position)
   var use_openai: bool=multiplayer.is_server() and _uses_class_voice() and (local_room==room or not _voice_recipients(room).is_empty())
-  var delivery:=Characters.speech(Characters.teacher(id),str(game.host_openai.tts_model),priority,mood,affect) if use_openai else {}
+  var delivery:=Characters.speech(Characters.teacher(id),_speech_model(),priority,mood,affect) if use_openai else {}
   if use_openai and not bool(delivery.get("ok",false)):use_openai=false
   if priority==2 and _ai_activity(room).get("phase","")=="lesson" and bool(delivery.get("ok",false)):_educational_voice_delivery(delivery)
   var key:=_provider_speech_key(id,text,delivery) if use_openai else speech_cache_key(id,text)
@@ -5751,7 +5799,7 @@ func resume_voice_target(target: Dictionary,peer: int=0,context: Dictionary={}) 
 func resume_voice_channel(channel: String,room: String) -> void:
  if channel==room:
   var state:=_lecture_host_state(room)
-  if state.has("question_visual_transaction") or state.get("presentation_annotation_busy",false) or _lecture_recording_pending(room) or _hand_hold_active(room) or room in ai_busy.values() or questions.any(func(entry: Dictionary):return entry.get("room")==room and not entry.has("student")):return
+  if state.has("question_visual_transaction") or (state.get("presentation_annotation_busy",false) and not state.get("presentation_annotation_concurrent",false)) or _lecture_recording_pending(room) or _hand_hold_active(room) or room in ai_busy.values() or questions.any(func(entry: Dictionary):return entry.get("room")==room and not entry.has("student")):return
   _set_hand_hold(room,false)
  if is_instance_valid(speech_player):speech_player.resume_suspended(channel)
  if multiplayer.is_server() and game.session.online:
@@ -5900,7 +5948,7 @@ func present_student_speech(room: String,class_id: String,actor: String,line: St
  if not is_instance_valid(model) or person.is_empty():return
  var channel:="classmate:"+actor
  var serial:=_next_speech(channel)
- var delivery:=Characters.speech(person,game.host_openai.tts_model,priority,mood,affect)
+ var delivery:=Characters.speech(person,_speech_model(),priority,mood,affect)
  var activity:=_ai_activity(room)
  if priority==0 and activity.get("phase","") in ["lesson","assignment"]:delivery.projection="whisper"
  var radius:=5.0 if delivery.get("projection","")=="whisper" else 12.0
@@ -5948,7 +5996,7 @@ func _present_ambient_speech(target: Dictionary,line: String,mood: String,affect
  if peer==multiplayer.get_unique_id():local_nearby=true
  var local_audible: bool=local_nearby and bool(game.client_preferences.values.teacher_speech)
  if not local_nearby and peers.is_empty():return
- var delivery:=Characters.speech(Characters.teacher(str(target.id)),game.host_openai.tts_model,3,mood,affect)
+ var delivery:=Characters.speech(Characters.teacher(str(target.id)),_speech_model(),3,mood,affect)
  var provider:=_uses_class_voice() and bool(delivery.get("ok",false)) and (local_audible or not peers.is_empty())
  if local_nearby:_ambient_speech(target,line,mood,affect,serial,provider)
  for recipient in peers:_ambient_speech.rpc_id(recipient,target,line,mood,affect,serial,provider)

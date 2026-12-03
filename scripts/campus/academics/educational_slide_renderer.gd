@@ -53,6 +53,7 @@ func _sync_animations() -> void:
 		var view: Control=animation_views.get(id)
 		if not is_instance_valid(view):
 			view=MotionCanvas.new()
+			view.show_progress=false
 			view.name="Demonstration_"+id.validate_node_name()
 			add_child(view)
 			view.frame_changed.connect(func():frame_changed.emit())
@@ -100,6 +101,11 @@ func _draw_text(element: Dictionary,color: Color) -> void:
 	if element.is_empty():return
 	var font: Font=ThemeDB.fallback_font
 	var region: Rect2=element.rect
+	if element.has("math_operations"):
+		for operation: Array in element.math_operations:
+			if operation[0]=="text":draw_string(font,region.position+operation[2],str(operation[1]),HORIZONTAL_ALIGNMENT_LEFT,-1.,int(operation[3]),color)
+			else:draw_line(region.position+operation[1],region.position+operation[2],color,2.5,true)
+		return
 	var font_size:=int(element.font_size)
 	var baseline:=region.position+Vector2(12.,10.+font.get_ascent(font_size))
 	for line in str(element.text).split("\n",true):

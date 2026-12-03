@@ -4,6 +4,7 @@ extends RefCounted
 const SwitchingVisuals=preload("res://scripts/campus/academics/educational_switching_visuals.gd")
 const ConceptVisuals=preload("res://scripts/campus/academics/educational_concept_visuals.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
+const GraphGeometry=preload("res://scripts/procedural_animation/graph_geometry.gd")
 
 static func family(title: String,text: String="") -> String:
 	var name:=title.to_lower()
@@ -69,7 +70,49 @@ static func flow_scene() -> Dictionary:
 	return _scene("Charge flow in a complete path",objects)
 
 static func voltage_scene() -> Dictionary:
-	return _scene("Voltage compares two points",[_line("wire_a",150,250,180),{"id":"resistor","type":"path","points":[[330,250],[350,220],[380,280],[410,220],[440,280],[470,220],[500,280],[530,250]],"color":"ffc671","stroke":5.},_line("wire_b",530,250,280),_label("component","Resistor transfers energy",255,135,30),_circle("point_a",210,250,12,"ffc671"),_circle("point_b",750,250,12,"46dfc1"),_label("a","A",195,205,38,"ffc671"),_label("b","B",735,205,38,"46dfc1"),_line("reference",230,320,500,0,"arrow"),_label("voltage","VAB = VA − VB = +3 V",190,385,32),_label("energy","3 joules transferred for each coulomb",145,450,28)])
+	# An actual 5 V divider gives a 2 V node and a 3 V resistor drop.
+	# The meter alone changes reference; the circuit and node values stay put.
+	var objects: Array=[
+		{"id":"wire_a","type":"path","points":[[110,260],[110,200],[210,200]],"color":"82c8dc","stroke":5.},
+		{"id":"resistor","type":"path","points":[[210,200],[230,184],[255,216],[280,184],[305,216],[330,184],[355,216],[380,200]],"color":"ffc671","stroke":5.},
+		_line("wire_b",380,200,100),_circle("point_a",150,200,10,"ffc671"),_circle("point_b",480,200,10,"46dfc1"),
+		_label("a","A: 5 V",100,150,32,"ffc671"),_label("b","B: 2 V",420,150,32,"46dfc1"),
+		_label("component","3 kΩ",250,250,30),
+		_line("cell_positive",75,260,70,0,"line","ffc671"),_line("cell_negative",90,285,40,0,"line","ffc671"),
+		{"id":"ground_wire","type":"path","points":[[110,285],[110,422],[480,422],[480,365]],"color":"82c8dc","stroke":5.},
+		{"id":"resistor_return","type":"path","points":[[480,200],[480,245],[464,260],[496,280],[464,300],[496,320],[464,340],[480,365]],"color":"ffc671","stroke":5.},
+		_label("load","2 kΩ",380,335,30),_label("source","5 V",135,285,30),
+		_line("ground_stem",280,422,0,12),_line("ground_1",250,434,60),_line("ground_2",260,445,40),_line("ground_3",270,456,20),
+		_label("ground_label","0 V reference",125,490,30),
+		{"id":"meter","type":"rectangle","x":620,"y":190,"width":275,"height":205,"color":"82c8dc","fill":"102a39","stroke":4.,"layer":2},
+		_label("meter_label","Voltmeter",665,233,30),
+		{"id":"display","type":"rectangle","x":646,"y":248,"width":222,"height":70,"color":"46dfc1","stroke":3.,"layer":3},
+		_label("voltage","+3 V",688,302,42,"46dfc1"),
+		_label("disconnected","—",735,302,42,"e2edf4"),
+		_label("negative_reading","−3 V",688,302,42,"46dfc1"),
+		_circle("red_port",672,368,10,"ff8184"),_circle("black_port",840,368,10,"e2edf4"),
+		_label("energy","3 joules / coulomb",620,465,30,"ffc671")]
+	var red_x:="lerpf(150,480,clampf((t-0.5)/2.6,0,1))"
+	var black_x:="lerpf(480,150,clampf((t-0.5)/2.6,0,1))"
+	var red_y:="200-58*sin(pi*clampf((t-0.5)/2.6,0,1))"
+	var black_y:="200+50*sin(pi*clampf((t-0.5)/2.6,0,1))"
+	var red:=_circle("red_probe",150,200,8,"ff8184")
+	red.bindings={"x":red_x,"y":red_y};red.layer=5
+	var black:=_circle("black_probe",480,200,8,"e2edf4")
+	black.bindings={"x":black_x,"y":black_y};black.layer=5
+	var red_lead:=_line("reference",672,368,-522,-168,"line","ff8184")
+	red_lead.bindings={"width":red_x+"-672","height":red_y+"-368"};red_lead.layer=1
+	var black_lead:=_line("black_lead",840,368,-360,-168,"line","e2edf4")
+	black_lead.bindings={"width":black_x+"-840","height":black_y+"-368"};black_lead.layer=1
+	objects.append_array([red,black,red_lead,black_lead])
+	for object: Dictionary in objects:
+		if object.id in ["meter_label","voltage","disconnected","negative_reading","red_port","black_port"]:object.layer=4
+		if object.id=="voltage":object.end=.5
+		elif object.id=="disconnected":object.start=.5001;object.end=3.0999
+		elif object.id=="negative_reading":object.start=3.1
+	var scene:=_scene("Measure the same two points in either order",objects,{},4.)
+	scene.loop=false
+	return scene
 
 static func ampere_scene() -> Dictionary:
 	var objects: Array=[{"id":"wire","type":"rectangle","x":80,"y":185,"width":820,"height":90,"color":"82c8dc"},_line("counting_point",600,145,0,170,"line","ffc671"),_label("count_label","Counting point",485,125,28,"ffc671"),_label("unit_packets","Each dot represents 1 C of positive charge",90,355,28),_label("example","Illustrative charge packets, not individual electrons",75,465,25)]
@@ -89,14 +132,37 @@ static func resistor_scene() -> Dictionary:
 	return _scene("Same current enters and leaves",[_line("wire_in",100,240,230),{"id":"resistor","type":"path","points":[[330,240],[350,210],[380,270],[410,210],[440,270],[470,210],[500,270],[530,240]],"color":"ffc671","stroke":5.},_line("wire_out",530,240,320),_line("current_in",150,180,150,0,"arrow","46dfc1"),_line("current_out",620,180,150,0,"arrow","46dfc1"),_label("current","Current in = current out",220,135,32),_line("voltage",330,320,200,0,"arrow"),_label("voltage_label","Voltage across R",300,365,28),_label("heat","Electrical energy → heat",250,440,30,"ffc671"),{"id":"heating","type":"circle","x":430,"y":240,"radius":50,"color":"ff8184","bindings":{"alpha":"0.15 + 0.25 * (1 + sin(t * 2))"}}])
 
 static func sine_scene(kind: String="sine") -> Dictionary:
-	var objects: Array=[{"id":"circle","type":"circle","x":185,"y":270,"radius":105,"color":"82c8dc"},_line("vector",185,270,105,0,"arrow","ffc671"),{"id":"wave","type":"graph","x":355,"y":140,"width":540,"height":280,"x_min":0.,"x_max":8.,"y_min":-1.3,"y_max":1.3,"function":"sin(tau*u/8)","x_label":"time (s)","y_label":"current (A)","color":"46dfc1","bindings":{"progress":"fmod(t, 8) / 8"}},_label("angle","One turn = one cycle",60,455,27),_label("projection","Vertical position gives the current",355,488,30),_circle("projection_point",185,270,9,"ffc671")]
-	objects[1].bindings={"rotation":"-t * 360 / 8"}
-	objects[-1].bindings={"x":"185 + 105 * cos(t * tau / 8)","y":"270 - 105 * sin(t * tau / 8)"}
+	# Match the graph's *plot* (after its axis margins) to the circle:
+	# a unit sine amplitude is exactly the same 105 pixels as the vector.
+	var wave:={"id":"wave","type":"graph","x":355.,"y":89.5,"width":540.,"height":385.,"x_min":0.,"x_max":8.,"y_min":-1.3,"y_max":1.3,"function":"sin(tau*u/8)","x_label":"time (s)","y_label":"current (A)","color":"46dfc1","bindings":{"progress":"clampf(t / 8, 0, 1)"}}
+	var zero:=GraphGeometry.point(wave,Vector2.ZERO)
+	var peak:=GraphGeometry.point(wave,Vector2(0.,1.))
+	var end:=GraphGeometry.point(wave,Vector2(8.,0.))
+	var radius:=zero.y-peak.y
+	var center:=Vector2(185.,zero.y)
+	var circle:={"id":"circle","type":"circle","x":center.x,"y":center.y,"radius":radius,"color":"82c8dc"}
+	var vector:=_line("vector",center.x,center.y,radius,0,"arrow","ffc671")
+	vector.bindings={"rotation":"-t * 360 / 8"}
+	var tip:=_circle("projection_point",center.x,center.y,9,"ffc671")
+	var tip_x:="%.4f + %.4f * cos(t * tau / 8)"%[center.x,radius]
+	var tip_y:="%.4f - %.4f * sin(t * tau / 8)"%[center.y,radius]
+	var marker_x:="%.4f + %.4f * clampf(t / 8, 0, 1)"%[zero.x,end.x-zero.x]
+	tip.bindings={"x":tip_x,"y":tip_y}
+	tip.layer=3
+	var projection:=_line("projection_line",center.x,center.y,1.,0.,"line","ffc671")
+	projection.bindings={"x":tip_x,"y":tip_y,"width":"("+marker_x+") - ("+tip_x+")"}
+	projection.dash=true
+	projection.layer=2
+	var marker:=_circle("wave_point",zero.x,zero.y,8.,"46dfc1")
+	marker.bindings={"x":marker_x,"y":tip_y}
+	marker.layer=3
+	var objects: Array=[circle,vector,wave,tip,projection,marker,_label("angle","One turn = one cycle",34,430,30),_label("projection","Same height",82,470,30,"ffc671")]
 	if kind=="phase":
-		objects[2].y_label="relative value"
-		objects[1].color="46dfc1";objects[-1].color="46dfc1";objects[-1].fill="46dfc1"
-		objects[4].text="Vector height tracks green reference"
-		objects.append({"id":"second_wave","type":"graph","x":355,"y":140,"width":540,"height":280,"x_min":0.,"x_max":8.,"y_min":-1.3,"y_max":1.3,"function":"sin(tau*u/8 + phase)","x_label":"time (s)","y_label":"relative value","color":"ffc671","bindings":{"progress":"fmod(t, 8) / 8"}})
+		wave.y_label="relative value"
+		vector.color="46dfc1";tip.color="46dfc1";tip.fill="46dfc1"
+		var second:=wave.duplicate(true)
+		second.id="second_wave";second.function="sin(tau*u/8 + phase)";second.color="ffc671"
+		objects.append(second)
 		return _scene("Compare where two waves are in their cycles",objects,{"phase":[1.570796,-3.141593,3.141593]})
 	return _scene("A rotating vector traces a sine wave",objects)
 
@@ -201,7 +267,7 @@ static func authored(fact: Dictionary,teacher: String="") -> Dictionary:
 			beats=[_beat("unit","One ampere means one coulomb of charge passes this line each second.",["demo.counting_point","formula"],["demo","formula"],0,[_command("pause")]),_beat("relationship","For average current over an interval, divide the charge that passed by the time it took.",["formula"],[]),_beat("given","Here six coulombs pass in two seconds; Q is charge in coulombs and t is time in seconds.",["given","demo.counting_point"],["given"],0,[_command("restart")]),_beat("calculation","Six divided by two gives three amperes of average current.",["result"],["result"],1)]
 		"voltage":
 			elements=[_element("demo","animation",voltage_scene()),_element("formula","equation","V = energy / charge\n1 V = 1 J/C"),_element("reference","text","VAB = +3 V\nVBA = −3 V\nSame points, reversed reference")]
-			beats=[_beat("points","Voltage compares two points, labelled A and B on opposite sides of this resistor.",["demo.point_a","demo.point_b"],["demo"]),_beat("energy","Current counts charge per second; voltage tells us how much energy transfers for each coulomb between these points.",["formula","demo.energy"],["formula"]),_beat("unit","One volt means one joule for each coulomb, so three joules per coulomb gives three volts.",["formula","demo.energy"],[]),_beat("sign","Swap which point you measure from and the same voltage changes sign.",["reference","demo.reference"],["reference"])]
+			beats=[_beat("points","Voltage compares two points: A is at five volts and B is at two volts, measured from the same zero reference on opposite sides of this resistor.",["demo.point_a","demo.point_b"],["demo"],0,[_command("pause")]),_beat("reading","With the red probe on A and the black probe on B, five minus two gives positive three volts.",["demo.reference","demo.black_lead","demo.voltage"],[]),_beat("energy","Each coulomb of charge moving through this resistor transfers three joules of energy.",["formula","demo.energy","demo.resistor"],["formula"]),_beat("unit","One volt means one joule per coulomb, so three joules per coulomb gives three volts.",["formula","demo.energy"],[]),_beat("swap","Watch the probes trade places: the meter now measures two minus five, which is negative three volts.",["demo.reference","demo.red_probe","demo.black_probe"],[],0,[_command("restart")]),_beat("sign","The resistor and its current have not changed; only the direction of the voltage measurement changed.",["reference","demo.negative_reading"],["reference"],0,[_command("seek",3.5),_command("pause")])]
 		"resistance":
 			elements=[_element("demo","animation",resistor_scene()),_element("formula","equation","R = V / I\nUnit: ohm (Ω)"),_element("comparison","text","Same voltage, more resistance → less current\nFor an ohmic resistor at fixed temperature")]
 			beats=[_beat("resistor","This resistor needs a voltage across it to make current flow, and it transfers electrical energy into heat.",["demo.resistor","demo.heat"],["demo"]),_beat("ratio","Resistance compares that voltage with the current through an ohmic component; we measure it in ohms.",["formula","demo.voltage"],["formula"]),_beat("conservation","The same current enters and leaves: the resistor uses electrical energy, not charge.",["demo.current_in","demo.current_out"],[]),_beat("change","With the same voltage and temperature, increasing the resistance reduces the current.",["comparison"],["comparison"])]

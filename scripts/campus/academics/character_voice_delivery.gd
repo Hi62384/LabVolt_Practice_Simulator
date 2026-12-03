@@ -2,6 +2,7 @@ extends RefCounted
 ## The stable speaker, personality, sustained affect, immediate reaction and
 ## conversational intent are separate inputs. No playback pitch is changed.
 const Profiles=preload("res://scripts/campus/academics/teacher_voice_profiles.gd")
+const LocalProfiles=preload("res://scripts/campus/academics/kokoro_voice_profiles.gd")
 const Affect=preload("res://scripts/campus/academics/character_affect.gd")
 const Models=preload("res://scripts/campus/ai/openai_models.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
@@ -64,7 +65,7 @@ const INTENTS:={
 }
 
 static func build(person: Dictionary,model: String,priority: int,mood: String="steady",affect: Dictionary={},intent: String="",context: Dictionary={}) -> Dictionary:
-	var resolved:=Profiles.resolve(person,model,context.get("voice_override",{}))
+	var resolved:=LocalProfiles.resolve(person) if model==LocalProfiles.MODEL else Profiles.resolve(person,model,context.get("voice_override",{}))
 	if not bool(resolved.get("ok",false)):return resolved
 	model=str(resolved.model)
 	var identity: Dictionary=resolved.identity
@@ -137,7 +138,7 @@ static func build(person: Dictionary,model: String,priority: int,mood: String="s
 	instructions+="Speak the supplied words exactly once; do not read directions aloud or add words. Keep the current performance evident throughout."
 	resolved.merge({"instructions":instructions,"speed":pace,"projection":projection,"intensity":intensity,"energy":energy,
 		"mood":mood,"emotions":values,"immediate_reaction":reaction.duplicate(true),"intent":selected_intent,
-		"expressive_supported":bool(Models.voice_capabilities(model).get("expressive",false)),"playback_pitch":1.0},true)
+		"expressive_supported":model!=LocalProfiles.MODEL and bool(Models.voice_capabilities(model).get("expressive",false)),"playback_pitch":1.0},true)
 	resolved.delivery_key=JSON.stringify([str(person.get("id","")),identity.profile_version,identity.permanent_voice_id,
 		model,mood,feelings,selected_intent,projection,snappedf(pace,.001),instructions]).sha256_text()
 	if context.get("phrase_transitions") is Array:

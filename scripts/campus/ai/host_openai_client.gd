@@ -41,6 +41,8 @@ var max_output_tokens := 384
 var reasoning_effort := ""
 var image_reasoning_effort := ""
 const Usage=preload("res://scripts/campus/ai/openai_usage.gd")
+const SessionBudget=preload("res://scripts/campus/ai/api_session_budget.gd")
+var spending=SessionBudget.new()
 var usage_tracker=Usage.new()
 var usage_profile:=""
 var local_usage_session:=""
@@ -437,6 +439,9 @@ func _render_voice(text: String,choice: String,voice: Variant,voice_type: String
 	var id:=str(draft.request_id)
 	var queued_at:=Time.get_ticks_msec()
 	if not await _acquire_lane("speech",id,_request_guard(draft),_request_priority(draft)):return _queue_error(id)
+	var admission: Dictionary=spending.admit(id,SessionBudget.estimate(choice,"tts",{"input":text,"instructions":str(delivery.get("instructions",""))}),str(draft.get("subsystem","npc_speech")))
+	if not admission.ok:
+		_release_lane("speech");usage_changed.emit();return admission
 	var pool_key:=JSON.stringify([choice,voice_type,voice,_account_cache_id(str(access.key)),_test_voice_base,_connection_epoch]).sha256_text()
 	var use_pool:=Models.verified_family(choice) in Models.REALTIME and voice_type=="preset"
 	var session: VoiceSession=_take_idle_voice(pool_key) as VoiceSession if use_pool else null
@@ -466,6 +471,7 @@ func _render_voice(text: String,choice: String,voice: Variant,voice_type: String
 	var begun: Dictionary=session.reuse(text,str(delivery.get("instructions","")),id) if reused else session.begin(choice,voice,voice_type,str(access.key),str(delivery.get("instructions","")),[],text,_test_voice_base,id)
 	if not begun.ok:
 		_voice_requests.erase(id);_release_lane("speech");session.queue_free()
+		spending.settle(id,-1,int(begun.get("status",0)));usage_changed.emit()
 		return begun
 	_begin_request_diagnostics(draft,id,choice,"tts",queued_at)
 	var epoch:=_connection_epoch
@@ -709,6 +715,9 @@ func transcribe_wav(wav: PackedByteArray,draft: Dictionary={}) -> Dictionary:
 	if not draft.has("request_purpose"):draft.request_purpose="transcription"
 	var queued_at:=Time.get_ticks_msec()
 	if not await _acquire_lane("transcription",id,_request_guard(draft),4):return _queue_error(id)
+	var admission: Dictionary=spending.admit(id,SessionBudget.estimate(choice,"stt",{},float(wav.size()-44)/32000.),str(draft.get("subsystem","npc_microphone")))
+	if not admission.ok:
+		_release_lane("transcription");usage_changed.emit();return admission
 	var now:=Time.get_ticks_msec()
 	_begin_request_diagnostics(draft,id,choice,"stt",queued_at)
 	if Models.verified_family(choice) in Models.STREAMING_STT:
@@ -906,6 +915,11 @@ func _call(method: HTTPClient.Method,path: String,payload: Dictionary,needs_enab
 	if not draft.has("request_type"):draft.request_type="feature" if needs_enabled else "test"
 	var queued_at:=Time.get_ticks_msec()
 	if not await _acquire_lane(lane,id,_request_guard(draft),_request_priority(draft)):return _queue_error(id)
+	var free:=method==HTTPClient.METHOD_GET or path=="/moderations"
+	var budget_purpose: String="voice_creation" if path=="/audio/voices" else "character_generation" if background else purpose if not purpose.is_empty() else "image_generation" if path=="/images/generations" else "text"
+	var admission: Dictionary=spending.admit(id,0 if free else SessionBudget.estimate(request_model,budget_purpose,payload),str(draft.get("subsystem",budget_purpose)),free)
+	if not admission.ok:
+		_release_lane(lane);usage_changed.emit();return admission
 	var started:=Time.get_ticks_msec()
 	_begin_request_diagnostics(draft,id,request_model,purpose if not purpose.is_empty() else lane,queued_at)
 	var headers:=PackedStringArray(["Authorization: Bearer "+str(access.key),"Content-Type: application/json"])
@@ -1118,6 +1132,7 @@ func _finish_request_diagnostics(draft: Dictionary,result: Dictionary) -> void:
 func _record_control_request(purpose: String,choice: String,result: Dictionary,draft: Dictionary,elapsed: int) -> void:
 	# Catalog and creation calls also belong in the request audit. With no usage
 	# reported they must not fabricate token counts or alter per-model billing.
+	spending.settle(str(draft.get("request_id","")),-1,int(result.get("status",0)),bool(result.get("canceled",false)))
 	session_requests+=1
 	request_journal.append({"request_id":str(draft.get("request_id","")),"purpose":purpose,"subsystem":"voice_management" if purpose=="voice_creation" else "ai_settings","origin":"player","requested_model":choice,"success":bool(result.get("ok",false)),"status":int(draft.get("result_status",0)),"error_code":str(draft.get("error_code","")),"canceled":bool(draft.get("canceled",false)),"usage":{},"usage_source":"unreported","latency_ms":elapsed,"timing":draft.get("transport_timing",{}).duplicate(),"retry_count":0,"finished_ms":Time.get_ticks_msec()})
 	while request_journal.size()>MAX_REQUEST_JOURNAL:request_journal.pop_front()
@@ -1140,6 +1155,7 @@ func _record_request(id: String,purpose: String,response: Dictionary,success: bo
 		"effort":effort,"mode":mode,"tier":processing,"date":Time.get_date_string_from_system(true),"type":str(draft.get("request_type","feature" if draft.is_empty() else "test")),"billed_usage":reported_usage,
 		"subsystem":str(draft.get("subsystem",purpose)),"origin":str(draft.get("origin","background" if purpose=="character_generation" else "player")),"request_purpose":str(draft.get("request_purpose",purpose))}
 	var entry:=usage_tracker.record(data,measurement,success,elapsed)
+	spending.settle(str(draft.get("request_id","")),int(entry.get("cost",-1)),int(draft.get("result_status",0)),bool(draft.get("canceled",false)),int(draft.get("retry_count",0)))
 	if success or not measurement.is_empty():
 		var totals: Dictionary=model_usage.get_or_add(id,{"requests":0,"input":0,"output":0,"reasoning":0,"seconds":0.0})
 		totals.requests+=1
@@ -1174,7 +1190,7 @@ func request_diagnostics() -> Dictionary:
 			"provider":counts.provider_usage_reported+=1
 			"local_duration_or_characters":counts.local_estimate_only+=1
 			_:counts.usage_unreported+=1
-	return {"active":active_requests.values().duplicate(true),"recent_requests":request_journal.slice(-40),"recent_subsystem_counts":groups,"recent_window_requests":request_journal.size(),"session_requests":session_requests,"session_usage":session_usage.duplicate(),"usage_note":"Provider tokens remain unknown when not reported; monetary values are local estimates, not invoices. Subsystem counts cover only the bounded recent journal.","lanes":voice_diagnostics()}
+	return {"active":active_requests.values().duplicate(true),"recent_requests":request_journal.slice(-40),"recent_subsystem_counts":groups,"recent_window_requests":request_journal.size(),"session_requests":session_requests,"session_usage":session_usage.duplicate(),"usage_note":"Provider tokens remain unknown when not reported; monetary values are local estimates, not invoices. Subsystem counts cover only the bounded recent journal.","lanes":voice_diagnostics(),"spending":spending.diagnostics()}
 
 func comparison_question(question: String,choice: String,effort: String,mode: String,limit: int,draft: Dictionary) -> Dictionary:
 	if not Models.available_for(choice,"text") or not _mode_allowed(choice,mode) or limit not in range(16,2049):
@@ -1190,9 +1206,22 @@ func _token_count(value: Variant) -> int:
 func _credential() -> String:
 	return _session_key if not _session_key.is_empty() else "" if _environment_key_disconnected else OS.get_environment("OPENAI_API_KEY").strip_edges()
 
+func spending_diagnostics() -> Dictionary:
+	return spending.diagnostics()
+
+func set_session_spending_limit(usd: float) -> Error:
+	if not host_allowed() or not is_finite(usd) or usd<0. or usd>1000.:return ERR_INVALID_PARAMETER
+	var previous: int=spending.limit_nano
+	spending.limit_nano=roundi(usd*1000000000.)
+	var error:=_save()
+	if error!=OK:spending.limit_nano=previous
+	usage_changed.emit()
+	return error
+
 func _load() -> void:
 	var config := ConfigFile.new()
 	if config.load(SETTINGS_PATH)!=OK:return
+	spending.limit_nano=clampi(int(config.get_value("openai","session_spending_limit_nano",0)),0,SessionBudget.MAX_LIMIT_NANO)
 	var saved_model := str(config.get_value("openai","model",DEFAULT_MODEL))
 	model=saved_model if Models.valid_id(saved_model) else DEFAULT_MODEL
 	max_output_tokens=clampi(int(config.get_value("openai","max_output_tokens",384)),16,32768)
@@ -1242,6 +1271,7 @@ func _save() -> Error:
 	config.set_value("openai","image_reasoning_mode",image_reasoning_mode)
 	config.set_value("usage","models",model_usage)
 	config.set_value("usage_v2","rows",usage_tracker.rows)
+	config.set_value("openai","session_spending_limit_nano",spending.limit_nano)
 	return config.save(SETTINGS_PATH)
 
 func _exit_tree() -> void:

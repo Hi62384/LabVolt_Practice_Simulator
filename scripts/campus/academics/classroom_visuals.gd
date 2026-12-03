@@ -262,7 +262,7 @@ static func apply(activity: Dictionary,action: Variant,now: float,formal_lesson:
 
 static func advance(activity: Dictionary,now: float,suspended := false,formal_lesson:=false) -> void:
 	var last_presentation:=float(activity.get("presentation_clock",now))
-	var presentation_suspended:=suspended or activity.has("question_visual_transaction") or bool(activity.get("presentation_annotation_busy",false)) or bool(activity.get("lecture_presentation_slide",{}).get("hidden",false))
+	var presentation_suspended: bool=suspended or activity.has("question_visual_transaction") or (bool(activity.get("presentation_annotation_busy",false)) and not activity.get("presentation_annotation_concurrent",false)) or bool(activity.get("lecture_presentation_slide",{}).get("hidden",false))
 	activity.presentation_suspended=presentation_suspended
 	for embedded: RefCounted in activity.get("presentation_playbacks",{}).values():
 		if not presentation_suspended and (formal_lesson or activity.get("phase","")=="lesson"):
@@ -287,6 +287,7 @@ static func prepare_presentation(activity: Dictionary,slide: Dictionary,now: flo
 		players[str(element.id)]=player
 	activity.lecture_presentation_slide=slide.duplicate(false)
 	activity.presentation_playbacks=players
+	activity.presentation_teacher_action_results={}
 	activity.presentation_clock=now
 	activity.erase("visual_replaces_slide_id")
 	return true
@@ -315,6 +316,8 @@ static func apply_presentation_beat(activity: Dictionary,index: int,now: float) 
 		if parts.size()==2 and activity.get("presentation_playbacks",{}).has(parts[0]):
 			activity.presentation_playbacks[parts[0]].command({"op":"highlight","id":parts[1]})
 	next.presentation_revision=int(slide.get("presentation_revision",0))+1
+	if int(next.get("active_stage",0))!=int(slide.get("active_stage",0)):
+		activity.lecture_board_note=BoardState.retire_stage_ink(activity.get("lecture_board_note",{}),next,Time.get_unix_time_from_system())
 	activity.lecture_presentation_slide=next
 	return true
 
@@ -352,7 +355,7 @@ static func presentation_state(activity: Dictionary,include_scene: bool=true,sus
 	var result: Dictionary={}
 	for id: String in activity.get("presentation_playbacks",{}):
 		var model: RefCounted=activity.presentation_playbacks[id]
-		var state:={"time":model.clock,"playing":model.playing and not suspended,"speed":model.speed,"highlight":model.highlight,"revision":model.revision,"scene_revision":model.scene_revision,"live_parameters":model.live_parameters,"live_series":model.live_series}
+		var state:={"time":model.clock,"playing":model.playing and not suspended,"speed":model.speed,"highlight":model.highlight,"revision":model.revision,"scene_revision":model.scene_revision,"seek_revision":model.seek_revision,"live_parameters":model.live_parameters,"live_series":model.live_series}
 		if include_scene:state.scene=model.scene
 		result[id]=state
 	return result
@@ -428,7 +431,7 @@ static func update_bench(activity: Dictionary,reading: Dictionary) -> void:
 static func view(activity: Dictionary,suspended := false,include_scene := true) -> Dictionary:
 	var model: RefCounted=activity.get("visual_playback")
 	if model==null or model.scene.is_empty():return {}
-	var state: Dictionary={"time":model.clock,"playing":model.playing,"speed":model.speed,"highlight":model.highlight,"revision":model.revision}
+	var state: Dictionary={"time":model.clock,"playing":model.playing,"speed":model.speed,"highlight":model.highlight,"revision":model.revision,"seek_revision":model.seek_revision}
 	if include_scene:state.scene=model.scene
 	state.live_parameters=model.live_parameters
 	state.live_series=model.live_series

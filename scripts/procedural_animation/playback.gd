@@ -10,6 +10,9 @@ var inputs: Array=[]
 var revision:=0
 # Changes to playback controls do not invalidate compiled drawing geometry.
 var scene_revision:=0
+# Only intentional discontinuities change this revision. Highlights and
+# ordinary clock samples must never be interpreted as seeks by viewers.
+var seek_revision:=0
 var clock:=0.
 var speed:=1.
 var playing:=true
@@ -29,6 +32,7 @@ func load_scene(value: Variant) -> bool:
 	history.clear()
 	revision+=1
 	scene_revision+=1
+	seek_revision+=1
 	return true
 
 func _install(value: Dictionary) -> void:
@@ -126,12 +130,16 @@ func command(action: Variant) -> bool:
 	match op:
 		"play","pause","restart":
 			playing=op!="pause"
-			if op=="restart":seek(0.)
+			if op=="restart":
+				seek(0.)
+				seek_revision+=1
 		"seek","step","speed":
 			var amount: Variant=action.get("value")
 			if not Document._number(amount,-180.,180.):return false
 			if op=="speed":speed=clampf(float(amount),.25,4.)
-			else:seek(float(amount) if op=="seek" else clock+float(amount))
+			else:
+				seek(float(amount) if op=="seek" else clock+float(amount))
+				seek_revision+=1
 		"seek_cue":
 			var id: Variant=action.get("id")
 			var found:=false
@@ -141,6 +149,7 @@ func command(action: Variant) -> bool:
 				found=true
 				break
 			if not found:return false
+			seek_revision+=1
 		"highlight":
 			if not action.get("id","") is String:return false
 			var target: String=action.get("id","")
@@ -210,7 +219,7 @@ func _remember(checkpoint: Dictionary) -> void:
 	history.append(checkpoint)
 
 func snapshot() -> Dictionary:
-	return {"scene":scene.duplicate(true),"time":clock,"playing":playing,"speed":speed,"highlight":highlight,"revision":revision,"scene_revision":scene_revision,"live_parameters":live_parameters.duplicate(),"live_series":live_series.duplicate()}
+	return {"scene":scene.duplicate(true),"time":clock,"playing":playing,"speed":speed,"highlight":highlight,"revision":revision,"scene_revision":scene_revision,"seek_revision":seek_revision,"live_parameters":live_parameters.duplicate(),"live_series":live_series.duplicate()}
 
 func restore_checkpoint(value: Dictionary) -> bool:
 	if not Document._number(value.get("time"),0.,180.) or not Document._number(value.get("speed"),.25,4.) or not value.get("playing") is bool:return false
@@ -226,6 +235,7 @@ func restore_checkpoint(value: Dictionary) -> bool:
 	set_live_series(value.get("live_series",{}))
 	revision+=1
 	scene_revision+=1
+	seek_revision=maxi(seek_revision,int(value.get("seek_revision",0)))+1
 	return true
 
 func camera_transform() -> Transform2D:

@@ -41,6 +41,26 @@ func run() -> void:
 		var points: PackedVector2Array=canvas._graph_points(wave,0.,8.)
 		check(points.size()>=97,"Sine curve is still a few straight segments")
 		check(absf(points[24].y-1.)<.001 and absf(points[72].y+1.)<.001,"Rendered sine samples disagree with peak and trough")
+		check(not canvas.show_progress,"Classroom animation shows a playback timer")
+		var geometry=preload("res://scripts/procedural_animation/graph_geometry.gd")
+		for at: float in [0.,2.,4.,6.,8.]:
+			canvas.player.seek(at)
+			var tip: Dictionary=canvas.player.objects.projection_point
+			var marker: Dictionary=canvas.player.objects.wave_point
+			var line: Dictionary=canvas.player.objects.projection_line
+			var expected: Vector2=geometry.point(wave,Vector2(at,sin(TAU*at/8.)))
+			var actual:=Vector2(canvas.player.property(marker,"x"),canvas.player.property(marker,"y"))
+			check(actual.distance_to(expected)<.01,"Wave marker is not at the projected sine value")
+			check(absf(canvas.player.property(tip,"y")-actual.y)<.01,"Vector and wave marker have different heights")
+			check(absf(canvas.player.property(line,"x")+canvas.player.property(line,"width")-actual.x)<.01,"Projection line misses waveform")
+		canvas.player.seek(2.)
+		canvas.player.advance(.2)
+		var earlier: float=canvas.player.clock
+		var sample: Dictionary=State.visible_slide(activity,0).animation_states.demo
+		sample.time=2.;sample.revision+=1;sample.highlight="circle"
+		check(canvas.show_checkpoint(canvas.sync_key,sample) and is_equal_approx(canvas.player.clock,earlier),"A highlight checkpoint rewound the local animation")
+		canvas._process(.016)
+		check(canvas.player.clock>earlier,"Drift correction ran the animation backwards")
 	check(Visuals.apply(activity,{"op":"pause"},102.),"Prepared animation could not be paused")
 	Visuals.advance(activity,105.)
 	check(is_equal_approx(activity.presentation_playbacks.demo.clock,2.),"Paused animation advanced")

@@ -164,6 +164,13 @@ func run() -> void:
 	series.lesson_diagram="series"
 	check(not Plan._topology_supports(series,"series"),"A series label overrode the actual parallel topology")
 	var volt:=Content.authored({"id":"v","title":"Voltage and energy","text":"Energy transferred for each coulomb."})
+	var voltage_player:=Playback.new()
+	check(voltage_player.load_scene(volt.elements[0].scene),"Voltmeter demonstration was rejected")
+	if voltage_player.objects.has("red_probe"):
+		voltage_player.seek(0.)
+		check(is_equal_approx(voltage_player.property(voltage_player.objects.red_probe,"x"),150.) and voltage_player.visible_at_time(voltage_player.objects.voltage),"Initial meter probes do not show positive three volts")
+		voltage_player.seek(3.5)
+		check(is_equal_approx(voltage_player.property(voltage_player.objects.red_probe,"x"),480.) and voltage_player.visible_at_time(voltage_player.objects.negative_reading),"Swapped probes do not show negative three volts")
 	var component: Array=volt.elements[0].scene.objects.filter(func(object):return object.id=="resistor")
 	check(component.size()==1 and component[0].type=="path" and "opposite sides of this resistor" in str(volt.beats[0].narration),"Voltage difference was illustrated across an uninterrupted ideal wire")
 	var flow:=Slides.compile(Content.authored({"id":"i","title":"Current and charge flow","text":"Charge crossing a marked section."}),0)

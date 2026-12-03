@@ -383,6 +383,8 @@ sealed class Launcher : Form
     readonly LauncherProgress progress = new LauncherProgress();
     readonly LauncherButton play = new LauncherButton { Primary = true };
     readonly LauncherButton check = new LauncherButton();
+    readonly LauncherButton localVoices = new LauncherButton();
+    readonly KokoroInstaller kokoro;
     readonly Updater updater;
     string game;
 
@@ -425,19 +427,25 @@ sealed class Launcher : Form
         play.Enabled = false;
         ConfigureButton(check, "Check for updates", Color.FromArgb(35, 62, 75), Color.White);
         check.SetBounds(466, 235, 220, 58);
-        body.Controls.AddRange(new Control[] { badge, title, subtitle, status, progress, progressText, play, check });
+        ConfigureButton(localVoices, "Local voices…", Color.FromArgb(35, 62, 75), Color.White);
+        localVoices.SetBounds(698, 235, 191, 58);
+        body.Controls.AddRange(new Control[] { badge, title, subtitle, status, progress, progressText, play, check, localVoices });
         Controls.Add(body);
         Controls.Add(hero);
         updater = new Updater(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "LabVolt Launcher"), new Uri(Updater.Repository + "/releases/"), Report);
         updater.Progress = ReportProgress;
+        kokoro = new KokoroInstaller(KokoroInstaller.DefaultRoot, Report, ReportProgress);
+        localVoices.Click += async delegate { await ManageLocalVoices(); };
         Shown += async delegate { await RefreshGame(); };
         check.Click += async delegate { await RefreshGame(); };
         play.Click += delegate
         {
             try
             {
-                Process.Start(new ProcessStartInfo(Path.Combine(game, "LabVolt.exe")) { WorkingDirectory = game });
+                var launch = new ProcessStartInfo(Path.Combine(game, "LabVolt.exe")) { WorkingDirectory = game };
+                kokoro.ApplyEnvironment(launch);
+                Process.Start(launch);
                 Close();
             }
             catch (Exception error) { Report(error.Message); }
@@ -470,9 +478,38 @@ sealed class Launcher : Form
         progressText.Text = progress.Value + "%";
     }
 
+    async Task ManageLocalVoices()
+    {
+        string prompt = kokoro.Installed
+            ? "Kokoro is installed. Yes: use local voices. No: use OpenAI voices (charges may apply). Cancel: keep your choice."
+            : "Download optional CPU-only Kokoro voices (about 395 MB, plus extracted files). No Python setup needed. Dialogue text stays local during synthesis. The download comes directly from Python.org, PyPI and the Kokoro release. Kokoro model: Apache-2.0; ONNX wrapper: MIT; phonemizer and eSpeak have separate GPL terms. Continue?";
+        var choice = MessageBox.Show(this, prompt, "Optional local NPC speech", kokoro.Installed ? MessageBoxButtons.YesNoCancel : MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
+        if (choice == DialogResult.Cancel) return;
+        play.Enabled = check.Enabled = localVoices.Enabled = false;
+        try
+        {
+            if (kokoro.Installed)
+            {
+                kokoro.SelectLocal(choice == DialogResult.Yes);
+                Report(kokoro.Selected ? "Local Kokoro speech selected." : "Cloud speech selected; provider charges may apply.");
+                if (MessageBox.Show(this, "Remove the downloaded local voice runtime and model? Game saves and cached speech are kept.", "Remove local voices", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                {
+                    await Task.Run(() => kokoro.Remove());
+                    Report("Local voice runtime removed. Cloud voice selection is active.");
+                }
+            }
+            else await Task.Run(() => kokoro.Install());
+        }
+        catch (Exception error) { Report("Local voices: " + error.Message); }
+        finally
+        {
+            if (!IsDisposed) { play.Enabled = game != null; check.Enabled = localVoices.Enabled = true; }
+        }
+    }
+
     async Task RefreshGame()
     {
-        play.Enabled = check.Enabled = false;
+        play.Enabled = check.Enabled = localVoices.Enabled = false;
         ReportProgress(0);
         Report("Checking for updates…");
         string failure = null;
@@ -491,7 +528,7 @@ sealed class Launcher : Form
         }
         if (IsDisposed) return;
         play.Enabled = game != null;
-        check.Enabled = true;
+        check.Enabled = localVoices.Enabled = true;
     }
 
     [STAThread]

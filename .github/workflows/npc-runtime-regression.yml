@@ -11,6 +11,73 @@ concurrency:
   group: npc-regression-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  kokoro-cpu:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build optional voice launcher and exercise real CPU install
+        shell: pwsh
+        run: |
+          & ./launcher/build.ps1 -Output "$env:RUNNER_TEMP/LabVoltLauncher.exe"
+          python launcher/test_updates.py
+          if ($LASTEXITCODE) { throw 'Launcher update regressions failed' }
+          python launcher/test_kokoro_install.py "$env:RUNNER_TEMP/kokoro-install"
+          if ($LASTEXITCODE) { throw 'Real Kokoro installation or inference failed' }
+      - name: Record real CPU synthesis measurements
+        shell: pwsh
+        run: |
+          $runtime = "$env:RUNNER_TEMP/kokoro-install/kokoro-0.6.1-cpu-win64-v2"
+          & "$runtime/python.exe" -I "$PWD/tools/kokoro/benchmark.py" --model "$runtime/kokoro-v1.0.onnx" --voices "$runtime/voices-v1.0.bin" --output "$env:RUNNER_TEMP/kokoro-benchmark/fp32"
+          if ($LASTEXITCODE) { throw 'FP32 CPU synthesis benchmark failed' }
+          & "$runtime/python.exe" "$PWD/tools/kokoro/test_worker.py"
+          if ($LASTEXITCODE) { throw 'Local audio waveform regressions failed' }
+          # INT8/FP32 were compared at a47a338; keep the slow quantized
+          # benchmark optional instead of rerunning it for every source edit.
+          if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            $int8 = "$env:RUNNER_TEMP/kokoro-v1.0.int8.onnx"
+            curl.exe -fL --retry 2 --output "$int8" "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.int8.onnx"
+            if ($LASTEXITCODE) { throw 'INT8 comparison asset download failed' }
+            & "$runtime/python.exe" -I "$PWD/tools/kokoro/benchmark.py" --int8 --model "$int8" --voices "$runtime/voices-v1.0.bin" --output "$env:RUNNER_TEMP/kokoro-benchmark/int8"
+            if ($LASTEXITCODE) { throw 'INT8 CPU synthesis benchmark failed' }
+          }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Exercise installed model through the Godot provider
+        shell: pwsh
+        run: |
+          $runtime = "$env:RUNNER_TEMP/kokoro-install/kokoro-0.6.1-cpu-win64-v2"
+          $env:LABVOLT_KOKORO_PYTHON = "$runtime/python.exe"
+          $env:LABVOLT_KOKORO_MODEL = "$runtime/kokoro-v1.0.onnx"
+          $env:LABVOLT_KOKORO_VOICES = "$runtime/voices-v1.0.bin"
+          $env:LABVOLT_KOKORO_WORKER = "$runtime/worker.py"
+          $env:LABVOLT_KOKORO_THREADS = "2"
+          $env:APPDATA = "$env:RUNNER_TEMP/kokoro-godot-user"
+          $dir = "$env:RUNNER_TEMP/kokoro-godot"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          curl.exe -fL --retry 2 --output "$dir/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_mono_win64.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$dir/engine.zip" -DestinationPath $dir
+          $godot = Get-ChildItem $dir -Filter "*_console.exe" -Recurse | Select-Object -First 1
+          if (-not $godot) { throw 'Godot Mono console executable missing' }
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'Godot provider C# build failed' }
+          $log = & $godot.FullName --headless --path . --script tests/campus/academics/test_kokoro_provider_real.gd 2>&1
+          $log | Write-Host
+          $log | Out-File "$env:RUNNER_TEMP/kokoro-benchmark/godot-provider.log"
+          if ($LASTEXITCODE -or ($log -match 'SCRIPT ERROR|Parse Error|Compile Error|Assertion failed|FAIL real provider') -or -not ($log -match 'PASS real Kokoro Godot provider')) { throw 'Godot local provider integration failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kokoro-cpu-measurements
+          path: ${{ runner.temp }}/kokoro-benchmark
+          if-no-files-found: warn
   focused-lecture:
     runs-on: windows-latest
     timeout-minutes: 12
@@ -39,13 +106,27 @@ jobs:
           "GODOT=$engineDir/$engine/$($engine)_console.exe" >> $env:GITHUB_ENV
           dotnet build CollegeSimulator.sln --configuration Debug
           if ($LASTEXITCODE) { throw 'C# build failed' }
+      - name: Classroom overhaul parse and focused tests
+        shell: pwsh
+        run: |
+          python tools/kokoro/test_worker.py
+          if ($LASTEXITCODE) { throw 'Local worker IPC regression failed' }
+          foreach ($path in @('scripts/campus/academics/faculty.gd', 'scripts/campus/academics/lesson_board_state.gd', 'scripts/campus/academics/kokoro_speech_provider.gd', 'scripts/campus/academics/persistent_speech_cache.gd')) {
+            $parse = & $env:GODOT --headless --path . --check-only --script $path 2>&1
+            $parse | Write-Host
+            if ($LASTEXITCODE -or ($parse -match 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script')) { throw "Godot parse failed: $path" }
+          }
+          & $env:GODOT --headless --path . --script tests/campus/ai/test_api_session_budget.gd
+          if ($LASTEXITCODE) { throw 'Session spending regression failed' }
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/overhaul" --cases test_kokoro_voice_profiles test_persistent_speech_cache test_lecture_runtime test_interactive_presentation_runtime test_presentation_annotation_rendering test_presentation_transport
+          if ($LASTEXITCODE) { throw 'Classroom overhaul regression failed' }
       - name: Focused lecture response and transcript tests
         shell: pwsh
         run: |
           python tests/campus/ai/run_character_http_tests.py --godot "$env:GODOT" --output "$env:RUNNER_TEMP/focused-logs/provider" --only-lecture
           if ($LASTEXITCODE) { throw 'Focused lecture provider regression failed' }
       - name: Focused native component tests
-        if: ${{ !cancelled() }}
+        if: ${{ success() }}
         shell: pwsh
         run: |
           python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/components" --cases test_interactive_presentation_quality test_presentation_preparation test_generated_math_teaching test_educational_digital_examples test_educational_math_concepts test_educational_switching_visuals test_interactive_presentation_runtime test_interactive_presentation_delivery test_presentation_physical_actions test_presentation_annotation_rendering test_question_visual_transactions test_presentation_transport test_classroom_journal_export test_speech_chunk_recovery test_speech_playback_frame_stall test_predefined_curriculum test_predefined_plan_content test_segment_minisegment_plan test_educational_slide test_classroom_debug_allocation test_progressive_presentations test_whiteboard_snapshot test_teaching_presentation_overhaul test_voice_speech_scheduler test_equation_board_strokes test_lecture_interruptions test_lecture_delivery test_assessment_curriculum test_classroom_performance_capture test_chat_network

@@ -96,6 +96,8 @@ CASES = (
     "test_teacher_speech_player",
     "test_speech_playback_frame_stall",
     "test_teacher_speech_synth",
+    "test_persistent_speech_cache",
+    "test_kokoro_voice_profiles",
     "test_speech_chunk_recovery",
     "test_voice_segment_pipeline",
     "test_teacher_speech_long_delivery",
@@ -134,6 +136,7 @@ def main() -> int:
         with tempfile.TemporaryDirectory(prefix=case + "-", dir=logs) as profile:
             env = dict(os.environ, XDG_DATA_HOME=profile, APPDATA=profile, LOCALAPPDATA=profile)
             env.pop("OPENAI_API_KEY", None)
+            env.pop("LABVOLT_SPEECH_PROVIDER", None)
             command = [args.godot, "--headless", "--path", str(root)]
             if case == "test_microphone_cold_boot":
                 # A startup scene, not a custom SceneTree with deferred add_child.

@@ -93,9 +93,9 @@ func run() -> void:
 	Visuals.apply_presentation_beat(activity,1,host.classes._now());host.classes._publish()
 	if not check(await until(func():return int(current(guest).get("beat_index",-1))==1),"Beat checkpoint did not reach the actual guest"):return
 	if not check(current(guest).elements[0].get("receiver_marker",false) and current(guest).highlight_ids==["answer.I"] and current(guest).visible_ids.has("answer"),"Delta merge lost immutable geometry or precise focus"):return
-	if not check(current(guest).get("handwritten_ids",[])==[] and not Board.annotation_visible(current_note(guest).objects[0],current(guest)),"Stage-only delta retained earlier ink or stale text suppression"):return
+	if not check(current(guest).get("handwritten_ids",[])==[] and current_note(guest).get("objects",[]).is_empty(),"Stage-only delta retained earlier ink or stale text suppression"):return
 	write_target("answer");host.classes._publish()
-	if not check(await until(func():return current(guest).get("handwritten_ids",[])==["answer"] and current_note(guest).get("objects",[]).size()==2),"Current-stage ink and complete history did not reach the guest together"):return
+	if not check(await until(func():return current(guest).get("handwritten_ids",[])==["answer"] and current_note(guest).get("objects",[]).size()==1),"Current-stage ink or retired-annotation cleanup did not reach the guest"):return
 	if not check(current(guest).elements[0].get("receiver_marker",false),"Handwriting-only update resent immutable slide geometry"):return
 	var model: RefCounted=activity.presentation_playbacks.flow
 	var scene: Dictionary=model.scene.duplicate(true);scene.title="Updated live demonstration"
@@ -144,7 +144,7 @@ func run() -> void:
 	Visuals.apply_presentation_beat(activity,1,host.classes._now());host.school.broadcast()
 	if not check(await until(func():return int(current(guest,true).get("beat_index",-1))==1),"Formal beat delta did not arrive"):return
 	if not check(current(guest,true).elements[0].get("receiver_marker",false),"Formal regular snapshot resent immutable geometry"):return
-	if not check(current(guest,true).get("handwritten_ids",[])==[] and not Board.annotation_visible(current_note(guest,true).objects[0],current(guest,true)),"Formal stage delta retained an earlier handwritten target"):return
+	if not check(current(guest,true).get("handwritten_ids",[])==[] and current_note(guest,true).get("objects",[]).is_empty(),"Formal stage delta retained an earlier handwritten target"):return
 	write_target("answer");host.school.broadcast()
 	if not check(await until(func():return current(guest,true).get("handwritten_ids",[])==["answer"] and current(late,true).get("handwritten_ids",[])==["answer"]),"Formal handwriting checkpoint did not reach both peers"):return
 	activity.lecture_board_note=Board.prepare_note(activity.lecture_board_note,"transport-erase",0,{"type":"erase_board","object_ids":["transport-ink-answer"]},Time.get_unix_time_from_system())

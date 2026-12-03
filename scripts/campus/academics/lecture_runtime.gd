@@ -5,6 +5,14 @@ const PUBLIC_ACTIVITY_FIELDS:=["mode","course_id","kind","week","difficulty","ro
 	"lecture_segment","lecture_curriculum","unattended","preparation_failed","ordinary_lecture","ordinary_lab"]
 const DISTRIBUTION_ATTEMPTS:=3
 const INSPECTION_SAMPLE_CAP_MS:=1000
+const HAND_FOLLOWUP_GRACE_MS:=1500
+
+## Keep a short grace period after active input stops, without resetting a
+## separate long wait on every polling frame. Initial invitation deadlines
+## remain independent of the post-answer interval.
+static func hand_followup_deadline(now_ms: int,deadline_ms: int,hard_until_ms: int,input_active: bool) -> int:
+	if input_active:return mini(hard_until_ms,maxi(deadline_ms,now_ms+HAND_FOLLOWUP_GRACE_MS))
+	return deadline_ms
 
 static func public_activity(activity: Dictionary) -> Dictionary:
 	var result:={}
@@ -157,6 +165,11 @@ static func advance_question_visual(transaction: Dictionary,now_ms: int,visible:
 	transaction.unready_ms=0
 	transaction.remaining_ms=maxi(0,int(transaction.get("remaining_ms",3000))-elapsed)
 	return "ready" if int(transaction.remaining_ms)==0 else "waiting"
+
+## Marks on an already visible visual may accompany speech. An implicit
+## handwriting replacement is not readable until its strokes finish.
+static func annotation_overlaps_speech(action: Dictionary) -> bool:
+	return str(action.get("op","")) in ["circle","underline","connect"] or (action.get("op","")=="write" and not str(action.get("text","")).is_empty() and str(action.text).length()<=32)
 
 ## Preserve exact validated speech part boundaries even with a caption-only or
 ## cached-audio presentation. Pause only at the end of a meaningful beat.
