@@ -100,3 +100,76 @@ jobs:
             ${{ runner.temp }}/final-performance/updated/*.json
             ${{ runner.temp }}/final-performance/updated/*.log
           if-no-files-found: warn
+  remaining-full-classroom:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      GODOT_VERSION: 4.5.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install local protocol fixture and Godot Mono
+        shell: pwsh
+        run: |
+          python -m pip install aiohttp
+          if ($LASTEXITCODE) { throw 'Fixture installation failed' }
+          $engineDir = "$env:RUNNER_TEMP/godot"
+          New-Item -ItemType Directory -Force $engineDir | Out-Null
+          $engine = "Godot_v$env:GODOT_VERSION-stable_mono_win64"
+          $base = "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION-stable"
+          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "$base/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
+          "GODOT=$engineDir/$engine/$($engine)_console.exe" >> $env:GITHUB_ENV
+      - name: Build and import
+        id: build
+        shell: pwsh
+        run: |
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+          # Parse core scripts *before* the expensive clean asset import.
+          # Godot's normal import error can obscure a nested faculty script
+          # error behind a generic game.gd preload failure.
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/npc-logs" | Out-Null
+          foreach ($path in @('scripts/campus/academics/faculty.gd', 'scripts/campus/academics/character_interaction.gd', 'scripts/campus/academics/character_mind.gd', 'scripts/campus/academics/class_start/room_classes.gd', 'scripts/campus/academics/classroom_events/controller.gd', 'scripts/campus/academics/classroom_events/service.gd', 'scripts/campus/academics/teacher_speech_player.gd', 'scripts/campus/ui/character_inspector_snapshot.gd', 'scripts/campus/voice/microphone_capture.gd')) {
+            & $env:GODOT --headless --path . --check-only --script $path 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/npc-logs/parse-$([IO.Path]::GetFileNameWithoutExtension($path)).log"
+            if ($LASTEXITCODE) { throw "Godot syntax check failed: $path" }
+          }
+          & $env:GODOT --headless --path . --import --log-file "$env:RUNNER_TEMP/npc-logs/import.log"
+          if ($LASTEXITCODE) { throw 'Godot import failed' }
+          # These scripts preload imported assets; check them after import.
+          foreach ($path in @('scripts/campus/voice/voice_chat.gd', 'scripts/school_session.gd', 'scripts/game.gd')) {
+            & $env:GODOT --headless --path . --check-only --script $path 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/npc-logs/parse-$([IO.Path]::GetFileNameWithoutExtension($path)).log"
+            if ($LASTEXITCODE) { throw "Godot syntax check failed: $path" }
+          }
+          if (Select-String -Path "$env:RUNNER_TEMP/npc-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Godot import logged a script compilation failure' }
+      - name: Representative mathematics lecture
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT)) { $env:DOTNET_ROOT = Split-Path (Get-Command dotnet).Source }
+          python tests/campus/academics/run_dynamic_lecture_network.py --godot "$env:GODOT" --dotnet-root "$env:DOTNET_ROOT" --output "$env:RUNNER_TEMP/npc-logs/mth147-formal" --timeout 360 --route formal --course MTH147 --representative
+          if ($LASTEXITCODE) { throw "Classroom integration regression: mth147-formal" }
+      - name: Complete ELM253 classroom lecture and assessment - Dr Volts, requested drawings
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT)) { $env:DOTNET_ROOT = Split-Path (Get-Command dotnet).Source }
+          python tests/campus/academics/run_dynamic_lecture_network.py --godot "$env:GODOT" --dotnet-root "$env:DOTNET_ROOT" --output "$env:RUNNER_TEMP/npc-logs/elm253-volts" --timeout 1500 --route room --course ELM253 --teacher dr_volts --visual-questions
+          if ($LASTEXITCODE) { throw "Classroom integration regression: elm253-volts" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovered-remaining-gameplay
+          path: ${{ runner.temp }}/npc-logs/
+          if-no-files-found: warn

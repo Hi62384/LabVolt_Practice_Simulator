@@ -292,6 +292,11 @@ func run() -> void:
 func interruption_question() -> String:
 	return "Can you explain how the displayed equation relates to its graph?" if course.begins_with("MTH") else "Can you explain why a voltmeter needs two connection points?"
 
+# The animation canvas also hosts static declarative figures. Only actual motion
+# (tracks or bindings) requires an advancing playback clock.
+func scene_has_motion(element: Dictionary) -> bool:
+	return element.get("scene",{}).get("objects",[]).any(func(object):return not object.get("bindings",{}).is_empty() or not object.get("tracks",{}).is_empty())
+
 func observe_presentation(slide: Dictionary) -> void:
 	var id:=str(slide.get("id",""))
 	if id.is_empty() or slide.get("hidden",false):return
@@ -306,7 +311,7 @@ func observe_presentation(slide: Dictionary) -> void:
 			var animation: Dictionary=slide.get("animation_states",{}).get(str(element.id),{})
 			var clock:=float(animation.get("time",0.))
 			sample.animations[str(element.id)]=maxf(clock,float(sample.animations.get(str(element.id),0.)))
-			if beat>0 and clock>.2:capture("graphical_instruction")
+			if beat>0 and (not scene_has_motion(element) or clock>.2):capture("graphical_instruction")
 	observe_completed_annotation(slide)
 
 func observe_completed_annotation(slide: Dictionary) -> void:
@@ -341,8 +346,9 @@ func representative_completed_presentations() -> Array:
 			var sample: Dictionary=observed_presentations.get(id,{})
 			var beats: Array=slide.get("beats",[])
 			if sample.is_empty() or not sample.graphical or sample.beats.size()<2 or not range(beats.size()).all(func(index):return index in sample.beats):continue
-			if slide.elements.any(func(element):return element.kind=="animation") and not sample.animations.values().any(func(clock):return float(clock)>.2):continue
-			completed.append({"id":item.id,"presentation_id":id,"title":slide.title,"source_fact_ids":item.completion_requirements,"observed_beats":sample.beats.duplicate(),"total_beats":beats.size(),"animation_seconds":sample.animations.duplicate(),"completed_ms":item.completed_ms,"instructional_evidence":item.get("instructional_evidence",{})})
+			var moving: Array=slide.elements.filter(func(element):return element.kind=="animation" and scene_has_motion(element))
+			if moving.any(func(element):return float(sample.animations.get(str(element.id),0.))<=.2):continue
+			completed.append({"id":item.id,"presentation_id":id,"title":slide.title,"source_fact_ids":item.completion_requirements,"observed_beats":sample.beats.duplicate(),"total_beats":beats.size(),"animation_seconds":sample.animations.duplicate(),"moving_scene_ids":moving.map(func(element):return str(element.id)),"completed_ms":item.completed_ms,"instructional_evidence":item.get("instructional_evidence",{})})
 	return completed
 
 func write_rendezvous(name: String) -> bool:
@@ -600,7 +606,8 @@ func exercise_visual_questions() -> bool:
 		var note: Dictionary=state.get("lecture_board_note",{})
 		if not check(note.get("objects",[]).any(func(item):return str(item.get("id",""))=="fixture_"+shape),"Requested circuit was not in the displayed drawing document"):return false
 		capture("question_"+shape)
-		var drawn_at:=Time.get_ticks_msec()
+		# Use the authoritative completion timestamp, not the test polling time.
+		var drawn_at:=int(transaction.completed_ms)
 		if shape=="parallel":
 			var replies_before: int=transaction.get("reply_serials",[]).size()
 			game.faculty._question_request(1,ROOM,"Please highlight that parallel circuit and explain why both branches share the same voltage.",teacher,class_id)
@@ -615,8 +622,11 @@ func exercise_visual_questions() -> bool:
 		var history: Array=state.get("lecture_question_visuals",[])
 		if not check(history.size()==history_before+1 and history.back().get("completed",false) and str(history.back().get("error","")).is_empty(),"Requested drawing was not retained as a completed visual response"):return false
 		if not check(str(visual_resumed.get("id",""))==str(checkpoint.slide.id) and int(visual_resumed.get("beat_index",-1))==int(checkpoint.slide.get("beat_index",-1)) and visual_resumed.get("visible_ids",[])==checkpoint.slide.get("visible_ids",[]) and visual_resumed.get("highlight_ids",[])==checkpoint.slide.get("highlight_ids",[]) and visual_resumed.get("annotation_preserved",false),"Original presentation did not resume at its exact beat, reveal, highlight and annotation checkpoint"):return false
-		if not check(int(visual_resumed.get("at_ms",0))-drawn_at>=3000,"Completed drawing was replaced before meaningful inspection"):return false
-		metrics.visual_questions.append({"shape":shape,"started_ms":transaction.started_ms,"completed_ms":transaction.completed_ms,"restored_ms":Time.get_ticks_msec(),"presentation_id":checkpoint.slide.id,"beat_index":checkpoint.slide.get("beat_index",-1),"reply_serials":transaction.get("reply_serials",[]).duplicate(),"completed":true})
+		var final_completed_at:=maxi(drawn_at,int(transaction.get("completed_ms",0)))
+		var inspection_wall_ms:=int(visual_resumed.get("at_ms",0))-final_completed_at
+		var inspection_credit_ms:=3000-int(transaction.get("remaining_ms",3000))
+		if not check(inspection_wall_ms>=3000 and inspection_credit_ms==3000,"Completed drawing was replaced before meaningful inspection: wall=%d credit=%d"%[inspection_wall_ms,inspection_credit_ms]):return false
+		metrics.visual_questions.append({"shape":shape,"started_ms":transaction.started_ms,"completed_ms":transaction.completed_ms,"restored_ms":int(visual_resumed.at_ms),"inspection_wall_ms":inspection_wall_ms,"inspection_credit_ms":inspection_credit_ms,"presentation_id":checkpoint.slide.id,"beat_index":checkpoint.slide.get("beat_index",-1),"reply_serials":transaction.get("reply_serials",[]).duplicate(),"completed":true})
 		print("DYNAMIC_LECTURE_VISUAL_RESTORED shape=",shape)
 	return true
 
@@ -786,6 +796,7 @@ func _capture_frame(label: String) -> void:
 func write_report() -> void:
 	if capture_dir.is_empty():return
 	metrics.rendering_backend=DisplayServer.get_name()
+	if representative:metrics.observed_presentations=observed_presentations.duplicate(true)
 	metrics.wire_bytes={"sent":sent_bytes,"received":received_bytes,"scope":"Complete ENet peer process, including avatar and classroom traffic"}
 	if not fps_samples.is_empty():
 		var ordered:=fps_samples.duplicate();ordered.sort()

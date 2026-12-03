@@ -90,7 +90,7 @@ func run() -> void:
 	board.show_presentation_slide({})
 	var reachable: Rect2=board.reachable_ink_region(Vector3(0,1.6,.4),.57)
 	for shape in ["series","parallel"]:
-		var name:="requested-"+shape
+		var name:="requested-"+str(shape)
 		var command:={"op":"draw","id":name,"lesson_diagram":shape}
 		var note:=State.prepare_note({},name,0,{"board_command":command,"board_region":reachable,"prefer_large_semantic":true},Time.get_unix_time_from_system())
 		assert(not note.is_empty(),"Requested drawing does not fit mounted reach")
@@ -101,7 +101,7 @@ func run() -> void:
 		assert(board.document_finished,"Completed requested ink did not settle")
 		assert(root.get_texture().get_image().save_png(output+"/"+name+"-seated.png")==OK)
 		assert(board.viewport.get_texture().get_image().save_png(output+"/"+name+"-board.png")==OK)
-		manifest.append({"name":name,"title":"Requested "+shape+" drawing","scope":"mounted-board shoulder/reach fixture","ink_size":str(note.objects[0].size),"reachable":str(reachable)})
+		manifest.append({"name":name,"title":"Requested "+str(shape)+" drawing","scope":"mounted-board shoulder/reach fixture","ink_size":str(note.objects[0].size),"reachable":str(reachable)})
 	var file:=FileAccess.open(output+"/render-manifest.json",FileAccess.WRITE)
 	file.store_string(JSON.stringify({"scope":"Production physical board renderer in isolated native scene; software OpenGL; 6.5 m seated camera","cases":manifest},"\t"));file.close()
 	print("INTERACTIVE_PRESENTATION_RENDER PASS")
