@@ -7,6 +7,8 @@ const Guide = preload("res://scripts/electronics/component_shop_ui/guide_content
 var content: VBoxContainer
 var validator := Callable()
 var selected := {}
+var passive_model := {}
+var passive_readout: Label
 
 func _ready() -> void:
 	custom_minimum_size.x=260
@@ -18,8 +20,9 @@ func _ready() -> void:
 	scroll.add_child(content)
 	hide()
 
-func bind_selection(part: Dictionary, definition: Dictionary = {}, edit_validator: Callable = Callable(), read_only_nominal := false) -> void:
+func bind_selection(part: Dictionary, definition: Dictionary = {}, edit_validator: Callable = Callable(), read_only_nominal := false, allow_passive_configuration := false) -> void:
 	selected=part.duplicate(true);validator=edit_validator
+	passive_model={};passive_readout=null
 	for child in content.get_children():content.remove_child(child);child.queue_free()
 	if part.is_empty():hide();return
 	show()
@@ -43,6 +46,17 @@ func bind_selection(part: Dictionary, definition: Dictionary = {}, edit_validato
 		else:
 			content.add_child(UI.badge("%s ↔ %s"%[part.a,part.b],"circuit"))
 	var properties := Values.fields(definition)
+	if preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(definition):
+		passive_model=definition.duplicate(true)
+		passive_readout=UI.text("Current value · "+preload("res://scripts/electronics/component_values/adjustable_passive.gd").display(definition,part))
+		content.add_child(passive_readout)
+		var direct := UI.field("Set current value",preload("res://scripts/electronics/component_values/adjustable_passive.gd").display(definition,part),"Enter a number with an optional engineering unit, then press Enter.")
+		content.add_child(direct)
+		direct.get_node("Input").text_submitted.connect(func(raw: String):
+			var result := preload("res://scripts/electronics/component_values/adjustable_passive.gd").adjust(definition,part,{},{"passive_value":raw})
+			if not result.ok:UI.field_error(direct,str(result.error));return
+			UI.field_error(direct,"")
+			action_requested.emit("passive_value",{"id":part.id,"raw":raw}))
 	var debug_settings := Debug.settings(kind)
 	for key in debug_settings:
 		var value: Variant=part.get("debug",{}).get(key,debug_settings[key])
@@ -53,11 +67,12 @@ func bind_selection(part: Dictionary, definition: Dictionary = {}, edit_validato
 		field.get_node("Input").text=str(value)
 		content.add_child(field)
 		field.get_node("Input").text_submitted.connect(func(value: String):_submit_property(key,value,field))
+	var passive_fields := {}
 	for key in properties:
 		var spec: Dictionary=properties[key]
 		if not part.has(key) and not definition.has(key):continue
 		var raw: Variant=part.get(key,definition.get(key))
-		var read_only_field: bool = read_only_nominal and (key=="value" or (key=="frequency" and definition.get("kind","")=="portable_source"))
+		var read_only_field: bool = (not passive_model.is_empty() and not allow_passive_configuration) or read_only_nominal and (key=="value" or (key=="frequency" and definition.get("kind","")=="portable_source"))
 		if read_only_field:raw=definition.get(key,raw)
 		var display := Values.format_value(float(raw),str(spec.get("unit",""))) if raw is float or raw is int else str(raw)
 		if read_only_field:
@@ -66,7 +81,13 @@ func bind_selection(part: Dictionary, definition: Dictionary = {}, edit_validato
 		var field := UI.field(str(spec.get("label",key)),display,str(spec.get("help","")))
 		field.get_node("Input").text=display
 		content.add_child(field)
-		field.get_node("Input").text_submitted.connect(func(value: String):_submit_property(key,value,field))
+		if not passive_model.is_empty():passive_fields[key]=field.get_node("Input")
+		else:field.get_node("Input").text_submitted.connect(func(value: String):_submit_property(key,value,field))
+	if not passive_fields.is_empty():
+		content.add_child(UI.action("Apply range and initial value","check",func():
+			var settings := {}
+			for key in passive_fields:settings[key]=passive_fields[key].text
+			action_requested.emit("passive_config",{"id":part.id,"settings":settings})))
 	var actions := HFlowContainer.new();content.add_child(actions)
 	if not definition.is_empty():
 		# Reuse the existing component-store lessons without leaving the editor.
@@ -138,3 +159,9 @@ func _submit_property(key: String, raw: String, field: VBoxContainer) -> void:
 
 func clear_selection() -> void:
 	selected={};hide();action_requested.emit("clear_selection",{})
+
+func refresh_passive(part: Dictionary, control: Dictionary) -> void:
+	if passive_model.is_empty() or not is_instance_valid(passive_readout):return
+	var state := part.duplicate()
+	state.merge(control,true)
+	passive_readout.text="Current value · "+preload("res://scripts/electronics/component_values/adjustable_passive.gd").display(passive_model,state)

@@ -43,7 +43,7 @@ func _ready() -> void:
 func reset_interaction() -> void:
 	release_io_capture()
 	first=""
-	moving=false
+	_cancel_base_drag()
 	dragging=false
 	hovered=""
 	hovered_wire=-1
@@ -93,6 +93,10 @@ func _disconnect_lab_lead_at(pointer: Vector2) -> bool:
 	return true
 
 func _gui_input(event: InputEvent) -> void:
+	# An active base endpoint gesture owns release/cancel before context menus.
+	if not base_drag_pin.is_empty():
+		super._gui_input(event)
+		return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE:
 		dragging=event.pressed;accept_event();return
 	if event is InputEventMouseMotion and dragging:

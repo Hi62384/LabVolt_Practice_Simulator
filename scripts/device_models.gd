@@ -27,9 +27,11 @@ static func expand(model: Dictionary,id: String,nodes: Array,state: Dictionary,v
 		"polar_cap":
 			out.append({"id":id,"kind":"C","a":nodes[0],"b":nodes[1],"value":model.value})
 			out.append({"id":id+"/reverse","kind":"D","a":nodes[1],"b":nodes[0],"vf":.8,"ron":33.0})
-		"variable_cap","variable_inductor":
-			var setting := clampf(float(state.get("setting",.5)),0,1)
-			out.append({"id":id,"kind":"C" if model.kind=="variable_cap" else "L","a":nodes[0],"b":nodes[1],"value":lerpf(float(model.minimum),float(model.value),setting)})
+		"variable_resistor","variable_cap","variable_inductor":
+			var actual := preload("res://scripts/electronics/component_values/adjustable_passive.gd").value(model,state)
+			var passive := {"id":id,"kind":{"variable_resistor":"R","variable_cap":"C","variable_inductor":"L"}[model.kind],"a":nodes[0],"b":nodes[1],"value":actual}
+			if model.kind=="variable_inductor" and model.has("resistance"):passive.resistance=model.resistance
+			out.append(passive)
 		"signal_transformer":
 			out.append({"id":id+"/primary","kind":"L","a":nodes[0],"b":nodes[1],"value":.2,"resistance":1.2,"coupled":id+"/secondary","mutual":.097})
 			out.append({"id":id+"/secondary","kind":"L","a":nodes[2],"b":nodes[3],"value":.05,"resistance":.32,"coupled":id+"/primary","mutual":.097})

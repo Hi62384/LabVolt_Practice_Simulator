@@ -13,14 +13,31 @@ static func catalog(board: Dictionary) -> Dictionary:
 	var entries := preload("res://scripts/electronics/component_values/values.gd").augment(Custom.catalog(board.get("definitions",{})),board.get("parts",[]).map(func(part):return str(part.get("type",""))))
 	if Debug.contains(board):entries.merge(Debug.entries())
 	return entries
+# Validation and rendering only need models that are actually on the board.
+static func used_catalog(board: Dictionary) -> Dictionary:
+	var entries := {}
+	var definitions: Dictionary=board.get("definitions",{})
+	var debug := Debug.entries()
+	for part in board.get("parts",[]):
+		if not part is Dictionary:continue
+		var type := str(part.get("type",""))
+		if entries.has(type):continue
+		var entry: Dictionary
+		if debug.has(type):entry=debug[type]
+		elif type.begins_with("ic:"):entry=Custom.catalog_entry(definitions.get(type))
+		else:entry=Catalog.simulation_entry(type)
+		if not entry.is_empty():entries[type]=entry
+	return entries
+
 static func pins(part: Dictionary) -> Array:return part.get("pins",[part.get("a",""),part.get("b","")])
 static func manual_input_type(type: String) -> String:
 	if type=="button_nc":return "button"
-	if type in ["button","toggle","pot10k","variable_cap","variable_inductor","photodiode","solar_panel"]:return type
+	if type in ["button","toggle","pot10k","variable_resistor","variable_cap","variable_inductor","photodiode","solar_panel"]:return type
 	if type in Sources.CONTROLS:return type
 	if type.begins_with("cv1:"):
 		var entry := Catalog.simulation_entry(type)
 		if entry.get("kind","")=="pot":return "pot10k"
+		if entry.get("kind","") in ["variable_resistor","variable_cap","variable_inductor"]:return str(entry.kind)
 		var mode := str(entry.get("source_mode",""))
 		if mode in Sources.CONTROLS:return mode
 	return ""
@@ -75,7 +92,7 @@ static func validate(board: Dictionary,available: Dictionary={},unlimited := fal
 		if not program is Dictionary or not program.get("run",true) is bool:return "Invalid device program"
 		if not preload("res://scripts/inventory_authority/firmware_schema.gd").part(program):return "Invalid device source or compiled image"
 		if not preload("res://scripts/firmware_runtime.gd").compile(str(program.get("firmware",""))).ok:return "Invalid embedded firmware"
-	var catalog := catalog(board);var ids := {};var counts := {};var holes := {};var expanded_count := 0
+	var catalog := used_catalog(board);var ids := {};var counts := {};var holes := {};var expanded_count := 0
 	for p in board.parts:
 		if not p is Dictionary:return "Invalid component"
 		if not p.get("a") is String or not p.get("b") is String or not valid_hole(board,str(p.a)) or not valid_hole(board,str(p.b)):
@@ -85,6 +102,7 @@ static func validate(board: Dictionary,available: Dictionary={},unlimited := fal
 		if p.has("surface_rotation") and (not (p.surface_rotation is int or p.surface_rotation is float) or not is_finite(float(p.surface_rotation))):return "Invalid surface rotation"
 		var type := str(p.get("type",""));var id := str(p.get("id",""))
 		if not catalog.has(type) or id=="" or ids.has(id):return "Unknown or duplicate component"
+		if preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(catalog[type]) and p.has("setting") and not preload("res://scripts/electronics/component_values/adjustable_passive.gd").valid_setting(p.setting):return "Invalid adjustable component setting"
 		if type=="lv_mcu":
 			var compiled := preload("res://scripts/firmware_runtime.gd").compile(str(p.get("firmware",preload("res://scripts/firmware_runtime.gd").TEMPLATE)))
 			if not compiled.ok:return "Firmware line %d: %s"%[compiled.line,compiled.error]
@@ -212,11 +230,22 @@ static func blueprint(board: Dictionary,title: String) -> Dictionary:
 	var bp := {"name":title.left(40),"revision":1,"parts":[],"wires":[],"pins":[]}
 	bp.programs={}
 	bp.io_controls={}
+	# Nested adjustable values belong to this package instance, not its child library definitions.
+	var passive_controls := {}
+	for device in devices(board):
+		var relative := str(device.id).trim_prefix("board/")
+		if "/" not in relative:continue
+		var model := Catalog.simulation_entry(str(device.part.type))
+		if not preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(model):continue
+		var state: Dictionary=device.part.duplicate()
+		state.merge(board.get("controls",{}).get(device.id,{}),true)
+		passive_controls[relative]=preload("res://scripts/electronics/component_values/adjustable_passive.gd").setting(model,preload("res://scripts/electronics/component_values/adjustable_passive.gd").value(model,state))
+	if not passive_controls.is_empty():bp.passive_controls=passive_controls
 	for key in board.get("io_controls",{}):bp.io_controls[str(key).trim_prefix("board/")]=board.io_controls[key].duplicate(true)
 	for key in board.get("programs",{}):bp.programs[str(key).trim_prefix("board/")]=board.programs[key].duplicate(true)
 	for p in board.parts:
 		if str(p.type).begins_with("ic:"):bp.parts.append({"id":p.id,"type":p.type,"firmware":str(p.get("firmware",preload("res://scripts/firmware_runtime.gd").TEMPLATE)) if p.type=="lv_mcu" else "","run":p.get("run",true),"nodes":pins(p).map(func(h):return node(h,int(board.rows)))})
-		else:bp.parts.append({"id":p.id,"type":p.type,"a":node(p.a,int(board.rows)),"b":node(p.b,int(board.rows)),"pressed":p.get("pressed",false),"setting":p.get("setting",.5),"firmware":str(p.get("firmware",preload("res://scripts/firmware_runtime.gd").TEMPLATE)) if p.type=="lv_mcu" else "","run":p.get("run",true),"nodes":pins(p).map(func(h):return node(h,int(board.rows)))})
+		else:bp.parts.append({"id":p.id,"type":p.type,"a":node(p.a,int(board.rows)),"b":node(p.b,int(board.rows)),"pressed":p.get("pressed",false),"setting":board.get("controls",{}).get("board/"+str(p.id),{}).get("setting",p.get("setting",preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(Catalog.simulation_entry(str(p.type))))),"firmware":str(p.get("firmware",preload("res://scripts/firmware_runtime.gd").TEMPLATE)) if p.type=="lv_mcu" else "","run":p.get("run",true),"nodes":pins(p).map(func(h):return node(h,int(board.rows)))})
 		for key in ["io_input","surface_rotation","source_voltage","source_frequency","source_wave"]:
 			if p.has(key):bp.parts[-1][key]=p[key]
 		for field in ["code_files","native_sources","native_firmware"]:
@@ -243,13 +272,24 @@ static func devices(board: Dictionary) -> Array:
 	var result: Array=[]
 	collect_devices(board.get("parts",[]),board.get("definitions",{}),"board/",result,0)
 	return result
-static func collect_devices(parts: Array,definitions: Dictionary,prefix: String,result: Array,depth: int) -> void:
+static func collect_devices(parts: Array,definitions: Dictionary,prefix: String,result: Array,depth: int,defaults: Dictionary={}) -> void:
 	if depth>8:return
 	for part in parts:
 		var id := prefix+str(part.id)
 		if str(part.type).begins_with("ic:"):
-			if definitions.has(part.type):collect_devices(definitions[part.type].parts,definitions,id+"/",result,depth+1)
-		else:result.append({"id":id,"part":part})
+			if not definitions.has(part.type):continue
+			var definition: Dictionary=definitions[part.type]
+			var nested := defaults.duplicate()
+			for key in definition.get("passive_controls",{}):
+				var full := id+"/"+str(key)
+				if not nested.has(full):nested[full]=definition.passive_controls[key]
+			collect_devices(definition.parts,definitions,id+"/",result,depth+1,nested)
+		else:
+			var effective: Dictionary=part
+			if defaults.has(id):
+				effective=part.duplicate()
+				effective.setting=defaults[id]
+			result.append({"id":id,"part":effective})
 
 static func standalone(id: String,definitions: Dictionary) -> Dictionary:
 	if not Custom.is_pcb(id,definitions) or Custom.validate(id,definitions)!="":return {}

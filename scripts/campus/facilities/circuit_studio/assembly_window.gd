@@ -35,6 +35,7 @@ var test_pcb: RefCounted
 var test_parts: Array=[]
 var test_switches: Dictionary={}
 var test_touch_active: Dictionary={}
+var test_passive_fields := {}
 var test_output: Dictionary={}
 var test_clock := 0.0
 var discard_prompt: ConfirmationDialog
@@ -499,6 +500,7 @@ func _test_input(id: String,pressed: bool,reverse: bool=false,command: Dictionar
 func _test_pcb_controls(parent: VBoxContainer) -> void:
 	# Use the same input commands as the mounted world panel. Previously only
 	# buttons and toggles were testable, leaving sliders and serial inputs blind.
+	test_passive_fields.clear()
 	for entry in test_pcb.inputs:
 		var id:=str(entry.id)
 		var kind:=str(entry.kind)
@@ -545,6 +547,12 @@ func _test_pcb_controls(parent: VBoxContainer) -> void:
 				var touch:=_button(row,"Touch on/off",func():pass)
 				touch.toggle_mode=true
 				touch.toggled.connect(_test_touch_toggled.bind(id,x,y))
+		elif entry.has("passive"):
+			for reverse in [true,false]:
+				_button(row,"−" if reverse else "+",_test_input.bind(id,true,reverse,{}))
+			var field:=LineEdit.new();field.placeholder_text="Value ("+str(entry.passive.unit)+")";row.add_child(field)
+			field.text_submitted.connect(_test_passive_input.bind(id))
+			test_passive_fields[id]={"field":field,"model":entry.passive}
 		elif kind in ["battery_adjustable","battery_generator","battery_generator_adjustable"]:
 			var settings: Array=["wave"] if kind=="battery_generator" else ["voltage"] if kind=="battery_adjustable" else ["voltage","frequency","wave"]
 			for setting in settings:
@@ -555,6 +563,9 @@ func _test_pcb_controls(parent: VBoxContainer) -> void:
 		else:
 			_button(row,"−",func():_test_input(id,true,true))
 			_button(row,"+",func():_test_input(id,true,false))
+
+func _test_passive_input(raw: String,id: String) -> void:
+	_test_input(id,true,false,{"passive_value":raw})
 
 func _test_source_input(id: String,reverse: bool,setting: String) -> void:
 	_test_input(id,true,reverse,{"source_adjust":setting})
@@ -598,6 +609,11 @@ func _process(delta: float) -> void:
 			test_output=test_pcb.tick(.05)
 			test_clock-=.05
 			steps+=1
+		if not test_passive_fields.is_empty():
+			var states: Dictionary=test_pcb.input_states()
+			for id in test_passive_fields:
+				var item: Dictionary=test_passive_fields[id]
+				if is_instance_valid(item.field) and not item.field.has_focus():item.field.text=preload("res://scripts/electronics/component_values/adjustable_passive.gd").display(item.model,states.get(id,{}))
 	var battery:=test_parts.any(func(part):return part.type=="battery")
 	var channels: Dictionary=_test_channels()
 	test_view.preview_power(delta,channels,battery)
@@ -979,6 +995,7 @@ func _finish_discard(id: String) -> String:
 	if not error.is_empty():return error
 	var before: Dictionary=profile.data.duplicate(true)
 	profile.data.invention_copies.erase(id)
+	profile.data.get("invention_passive_settings",{}).erase(id)
 	if profile.save()!=OK:
 		profile.data=before
 		return "Could not save the copy discard; no copies were removed."

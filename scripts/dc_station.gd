@@ -158,6 +158,15 @@ func _forget_replaced_board_state(next_board: Dictionary) -> void:
 		if not current.is_empty():
 			for field in ["pressed","setting","source_voltage","source_frequency","source_wave"]:
 				current.erase(field)
+		# Reinstall the newly selected physical knob's own persisted setting,
+		# not the previous component's live control state.
+		if not current.is_empty() and next_instances.has(id):
+			for state_id in next_board.get("component_runtime",{}):
+				if str(state_id)!=prefix and not str(state_id).begins_with(prefix+"/"):continue
+				var saved: Variant=next_board.component_runtime[state_id]
+				if not preload("res://scripts/inventory_authority/component_persistence.gd").passive_valid(saved):continue
+				if not next_board.has("controls"):next_board.controls={}
+				next_board.controls[state_id]={"setting":saved.setting}
 		for key in solver.memory.keys():
 			if str(key)==prefix or str(key).begins_with(prefix+"/"):solver.memory.erase(key)
 		for key in solver.battery_discharge.keys():
@@ -192,7 +201,7 @@ static func _fixed_parts(parts: Array, definitions: Dictionary, checked: Diction
 				fixed=_fixed_parts(definitions[id].get("parts",[]),definitions,checked)
 			else:
 				var model: Dictionary=catalog.simulation_entry(id)
-				fixed=model.get("source_mode","")=="battery_adjustable" or model.get("kind","") in ["R","C","L","D","LED","V","button","toggle","pot","variable_cap","variable_inductor","photodiode","solar_panel","polar_cap","buzzer","seven_segment"]
+				fixed=model.get("source_mode","")=="battery_adjustable" or model.get("kind","") in ["R","C","L","D","LED","V","button","toggle","pot","variable_resistor","variable_cap","variable_inductor","photodiode","solar_panel","polar_cap","buzzer","seven_segment"]
 			checked[id]=fixed
 		if not checked[id]:return false
 	return true
@@ -489,7 +498,13 @@ func apply(action: Dictionary, preserve_board_leads := false) -> String:
 						if action.get("source_adjust","") not in settings:return "Invalid source adjustment"
 						var source := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type))
 						preload("res://scripts/electronics/portable_sources.gd").adjust(source,control,action)
-					"pot10k","variable_cap","variable_inductor","photodiode","solar_panel":
+					"variable_resistor","variable_cap","variable_inductor":
+						if not bool(action.get("pressed",true)):return ""
+						var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type))
+						var adjustment := preload("res://scripts/electronics/component_values/adjustable_passive.gd").adjust(model,part,control,action)
+						if not adjustment.ok:return str(adjustment.error)
+						control.setting=adjustment.setting
+					"pot10k","photodiode","solar_panel":
 						if not bool(action.get("pressed",true)):return ""
 						var default_setting := .65 if input_type in ["photodiode","solar_panel"] else .5
 						control.setting=clampf(float(control.get("setting",part.get("setting",default_setting)))+(-.05 if bool(action.get("reverse",false)) else .05),0,1)

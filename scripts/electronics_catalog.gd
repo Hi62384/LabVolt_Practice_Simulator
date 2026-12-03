@@ -8,17 +8,22 @@ static func polarity_labels(entry: Dictionary) -> Array:
 	return []
 const CATEGORIES := ["Basic","IC","PCB","Input","Output"]
 static var _simulation_entries: Dictionary={}
+static var _configured_entries: Dictionary={}
+static var _catalogue: Dictionary={}
 # Copy one immutable built-in definition instead of rebuilding the complete shop
 # catalogue at every electrical edge. Runtime state is never stored here.
 static func simulation_entry(id: String) -> Dictionary:
 	if _simulation_entries.is_empty():_simulation_entries=all()
-	if id.begins_with("cv1:") and not _simulation_entries.has(id):
+	if id.begins_with("cv1:"):
+		if _configured_entries.has(id):return _configured_entries[id].duplicate(true)
 		var configured: Dictionary=preload("res://scripts/electronics/component_values/values.gd").resolve(id,_simulation_entries)
 		if not configured.ok:return {}
-		if _simulation_entries.size()<512:_simulation_entries[id]=configured.entry.duplicate(true)
+		if _configured_entries.size()>=512:_configured_entries.erase(_configured_entries.keys()[0])
+		_configured_entries[id]=configured.entry.duplicate(true)
 		return configured.entry
 	return _simulation_entries.get(id,{}).duplicate(true)
 static func all() -> Dictionary:
+	if not _catalogue.is_empty():return _catalogue.duplicate(true)
 	var entries := {}
 	for value in [100,220,330,470,1000,2200,4700,10000,47000,100000]:
 		entries["r"+str(value)]={"name":"%s Ω resistor"%value,"category":"Basic","kind":"R","value":float(value),"unit":"Ω","rating":"0.25 W · ideal resistance","price":1,"space":1,"rarity":"Common","pins":["1","2"]}
@@ -43,8 +48,9 @@ static func all() -> Dictionary:
 		entries[mode]=entry
 	entries.pot10k={"name":"10 kΩ potentiometer","category":"Input","kind":"pot","value":10000.,"unit":"Ω","rating":"Three pins: end / wiper / end · ideal track","price":12,"space":2,"rarity":"Common","pins":["End A","Wiper","End B"]}
 	entries.polar_cap={"name":"100 µF polarized capacitor","category":"Basic","kind":"polar_cap","value":100e-6,"unit":"F","rating":"25 V nominal. Mind polarity: the model includes reverse leakage above the reverse knee.","price":4,"space":2,"rarity":"Common","pins":["+","−"]}
-	entries.variable_cap={"name":"Variable capacitor","category":"Basic","kind":"variable_cap","value":500e-12,"minimum":10e-12,"unit":"F","rating":"Adjust from 10 to 500 pF using Interact and the mouse wheel.","price":12,"space":2,"rarity":"Uncommon","pins":["1","2"]}
-	entries.variable_inductor={"name":"Variable inductor","category":"Basic","kind":"variable_inductor","value":.1,"minimum":.001,"unit":"H","rating":"Adjust from 1 to 100 mH using Interact and the mouse wheel.","price":14,"space":3,"rarity":"Uncommon","pins":["1","2"]}
+	entries.variable_resistor={"name":"Adjustable resistor","category":"Basic","kind":"variable_resistor","value":10000.0,"minimum":0.0,"step":500.0,"initial":5000.0,"unit":"Ω","rating":"Adjustable resistance · configurable minimum, maximum, step and initial value.","price":12,"space":2,"rarity":"Uncommon","pins":["1","2"]}
+	entries.variable_cap={"name":"Adjustable capacitor","category":"Basic","kind":"variable_cap","value":500e-12,"minimum":10e-12,"step":24.5e-12,"initial":255e-12,"unit":"F","rating":"Adjustable capacitance · configurable minimum, maximum, step and initial value.","price":12,"space":2,"rarity":"Uncommon","pins":["1","2"]}
+	entries.variable_inductor={"name":"Adjustable inductor","category":"Basic","kind":"variable_inductor","value":.1,"minimum":.001,"step":.00495,"initial":.0505,"unit":"H","rating":"Adjustable inductance · configurable minimum, maximum, step and initial value.","price":14,"space":3,"rarity":"Uncommon","pins":["1","2"]}
 	entries.signal_transformer={"name":"2:1 signal transformer","category":"Basic","kind":"signal_transformer","unit":"","rating":"Two isolated, magnetically coupled windings with winding resistance.","price":26,"space":5,"rarity":"Rare","pins":["P+","P−","S+","S−"]}
 	entries.photodiode={"name":"Photodiode","category":"Basic","kind":"photodiode","value":.0008,"unit":"A","rating":"Up to 0.8 mA photocurrent. Adjust simulated light with Interact and the mouse wheel.","price":8,"space":1,"rarity":"Uncommon","pins":["Anode","Cathode"]}
 	entries.solar_panel={"name":"Mini solar panel","category":"Basic","kind":"solar_panel","value":.065,"unit":"A","rating":"Up to 65 mA at full simulated light. Larger body and kit space than a photodiode.","price":22,"space":6,"rarity":"Rare","pins":["+","−"]}
@@ -72,8 +78,10 @@ static func all() -> Dictionary:
 	entries.merge(preload("res://scripts/commercial_devices/catalog.gd").all(),false)
 	entries.merge(preload("res://scripts/firmware_backends/native_boards.gd").catalog(),false)
 	entries.merge(preload("res://scripts/physical_resistors.gd").catalog_entries(),false)
+	entries.merge(preload("res://scripts/electronics/component_values/passive_catalog.gd").entries(),false)
 	var tiers := {"Rare":["ssd1306","hd44780_20x4","ws2812","native_nano"],"Epic":["native_uno","pca9685","xpt2046"],"Legendary":["native_pico","ili9341"]}
 	for tier in tiers:
 		for id in tiers[tier]:
 			if entries.has(id):entries[id].rarity=tier
+	_catalogue=entries.duplicate(true)
 	return entries

@@ -37,7 +37,11 @@ var pan := Vector2.ZERO
 var dragging := false
 var moving := false
 var move_start := Vector2.ZERO
+var base_drag_pin := ""
+var base_drag_part := ""
+var base_drag_preview := ""
 var clipboard: Array=[]
+var clipboard_passives := {}
 var hovered := ""
 var hovered_wire := -1
 var io_adapter: RefCounted
@@ -83,6 +87,19 @@ func _apply_manual_input(id: String, type: String, action: Dictionary) -> void:
 	match type:
 		"button":control.pressed=action.pressed
 		"toggle":control.pressed=not control.get("pressed",false)
+		"variable_resistor","variable_cap","variable_inductor":
+			var found := false
+			for device in BoardModel.devices(board):
+				if str(device.id)!=id:continue
+				var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(device.part.type))
+				var result := preload("res://scripts/electronics/component_values/adjustable_passive.gd").adjust(model,device.part,control,action)
+				if not result.ok:return
+				commit()
+				control=control.duplicate()
+				control.setting=result.setting
+				found=true
+				break
+			if not found:return
 		"battery_adjustable","battery_generator","battery_generator_adjustable":
 			for device in BoardModel.devices(board):
 				if str(device.id)!=id:continue
@@ -127,7 +144,9 @@ func has_pending_io() -> bool:
 func acknowledge_io(id: String,input: Dictionary) -> void:
 	if io_adapter!=null:io_adapter.acknowledge(id,input)
 func _notification(what: int) -> void:
-	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:release_io_capture()
+	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		release_io_capture()
+		_cancel_base_drag()
 func at(hole: String) -> Vector2:
 	if board.get("standalone",false) and board.parts.size()==1:
 		var pins: Array=preload("res://scripts/breadboard_model.gd").pins(board.parts[0]);var index := pins.find(hole)
@@ -292,9 +311,11 @@ func commit() -> void:
 	history.append(board.duplicate(true));if history.size()>40:history.pop_front()
 	future.clear()
 func undo() -> void:
+	_cancel_base_drag()
 	if history.is_empty():return
 	future.append(board.duplicate(true));board=history.pop_back();first="";design_changed.emit(board);queue_redraw()
 func redo() -> void:
+	_cancel_base_drag()
 	if future.is_empty():return
 	history.append(board.duplicate(true));board=future.pop_back();design_changed.emit(board);queue_redraw()
 func _zoom_at(pointer: Vector2, factor: float, minimum: float, maximum: float) -> void:
@@ -316,7 +337,60 @@ func _wire_at_pointer(point: Vector2) -> int:
 			found=index
 	return found
 
+func _cancel_base_drag() -> void:
+	moving=false
+	base_drag_pin=""
+	base_drag_part=""
+	base_drag_preview=""
+
+func _begin_base_pin_drag(point: Vector2, hole: String) -> bool:
+	if hole.is_empty() or point.distance_to(at(hole))>7.0*zoom:return false
+	for index in range(board.parts.size()-1,-1,-1):
+		var part: Dictionary=board.parts[index]
+		if BoardModel.pins(part).size()!=2 or hole not in BoardModel.pins(part):continue
+		if part.type=="solar_panel" or SurfaceGeometry.explicit_pins(board.get("definitions",{}).get(part.type,{})):continue
+		selected=[part.id]
+		base_drag_pin=hole
+		base_drag_part=str(part.id)
+		base_drag_preview=hole
+		moving=true
+		move_start=point
+		queue_redraw()
+		return true
+	return false
+
+func _finish_base_pin_drag(point: Vector2) -> void:
+	var destination := hole_at(at(base_drag_pin)+point-move_start)
+	var source := base_drag_pin
+	var id := base_drag_part
+	_cancel_base_drag()
+	if destination.is_empty() or destination==source or read_only:return
+	var candidate := board.duplicate(true)
+	for part in candidate.parts:
+		if str(part.id)!=id:continue
+		if destination in BoardModel.pins(part):return
+		var end := "a" if str(part.a)==source else "b"
+		part[end]=destination
+		if part.has("pins"):
+			var index: int=part.pins.find(source)
+			if index>=0:part.pins[index]=destination
+		var error := BoardModel.validate(candidate,{},true)
+		if not error.is_empty():tooltip_text=error;return
+		commit()
+		board=candidate
+		design_changed.emit(board)
+		return
+
 func _gui_input(event: InputEvent) -> void:
+	if not base_drag_pin.is_empty():
+		if event is InputEventMouseMotion:
+			base_drag_preview=hole_at(at(base_drag_pin)+event.position-move_start)
+			queue_redraw();accept_event();return
+		if event is InputEventMouseButton:
+			if event.button_index==MOUSE_BUTTON_RIGHT and event.pressed:
+				_cancel_base_drag();queue_redraw();accept_event();return
+			if event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+				_finish_base_pin_drag(event.position);queue_redraw();accept_event();return
 	if selected_type in ["probe+","probe-"] and not analyzer_enabled:return
 	if analyzer_enabled and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and selected_type in ["probe+","probe-"]:
 		var hole := hole_at(event.position)
@@ -357,6 +431,7 @@ func _gui_input(event: InputEvent) -> void:
 				return
 			var hole := hole_at(event.position)
 			if selected_type=="select" and event.pressed:
+				if not event.shift_pressed and _begin_base_pin_drag(event.position,hole):accept_event();return
 				for part in board.parts:
 					if (native_rect(part).has_point(event.position) if part.type in ["native_uno","native_pico","native_nano"] else Geometry2D.get_closest_point_to_segment(event.position,at(str(part.a)),at(str(part.b))).distance_to(event.position)<20*zoom):
 						if event.shift_pressed:
@@ -472,7 +547,7 @@ func _draw() -> void:
 		var wire: Array=board.wires[index]
 		var key := preload("res://scripts/breadboard_model.gd").wire_key(wire)
 		draw_line(at(wire[0]),at(wire[1]),Color.from_string(str(board.get("wire_colors",{}).get(key,"e3ab5c")),Color("e3ab5c")),3*zoom,true)
-	var catalog := {} if board.parts.is_empty() else BoardModel.catalog(board)
+	var catalog := BoardModel.used_catalog(board)
 	for part in board.parts:
 		if _draw_workspace_part(part, catalog.get(part.type, {}), font): continue
 		if part.type in ["native_uno","native_pico","native_nano"]:
@@ -497,9 +572,11 @@ func _draw() -> void:
 			draw_rect(Rect2(mid-Vector2(7,7)*zoom,Vector2(14,14)*zoom),Color("253037"))
 			var labels: Array=catalog[part.type].pins
 			for index in part.get("pins",[]).size():draw_string(font,at(part.pins[index])+Vector2(4,-4)*zoom,str(labels[index]),HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("244036"))
-		elif part.type in ["pot10k","variable_cap","variable_inductor","photodiode"]:
+		elif BoardModel.manual_input_type(str(part.type)) in ["pot10k","variable_resistor","variable_cap","variable_inductor","photodiode"]:
 			draw_circle(mid,12*zoom,Color("426c8d"))
-			var angle := lerpf(PI*.75,PI*2.25,float(part.get("setting",.5)))
+			var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type))
+			var default_value := preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(model)
+			var angle := lerpf(PI*.75,PI*2.25,float(board.get("controls",{}).get("board/"+str(part.id),{}).get("setting",part.get("setting",default_value))))
 			draw_line(mid,mid+Vector2(cos(angle),sin(angle))*10*zoom,Color.WHITE,2*zoom,true)
 		elif part.type=="solar_panel":
 			var panel := Rect2(mid-Vector2(29,20)*zoom,Vector2(58,40)*zoom)
@@ -525,6 +602,13 @@ func _draw() -> void:
 		draw_string(font,mid+Vector2(-15,-12)*zoom,entry.get("name",part.type),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("263e46"))
 		var pins := BoardModel.pins(part)
 		if pins.size()==2:draw_polarity_labels(entry,at(pins[0]),at(pins[1]),font)
+	if not base_drag_pin.is_empty() and not base_drag_preview.is_empty():
+		for part in board.parts:
+			if str(part.id)!=base_drag_part:continue
+			var fixed_pin: String=str(part.b) if str(part.a)==base_drag_pin else str(part.a)
+			draw_line(at(fixed_pin),at(base_drag_preview),Color("74bcaa"),maxf(2.0,4.0*zoom),true)
+			draw_circle(at(base_drag_preview),7.0*zoom,Color("74bcaa"),false,2.0)
+			break
 	if analyzer_enabled:draw_analyzer(font)
 func _draw_workspace_part(_part: Dictionary, _definition: Dictionary, _font: Font) -> bool:
 	return false
@@ -675,7 +759,15 @@ func transform_selected(dx: int,dy: int,rotate := false) -> void:
 	commit();board=candidate;design_changed.emit(board);queue_redraw()
 func delete_selected() -> void:
 	if selected.is_empty():return
-	commit();board.parts=board.parts.filter(func(p):return not selected.has(p.id));selected.clear();design_changed.emit(board);queue_redraw()
+	commit()
+	for id in selected:
+		var root := "board/"+str(id)
+		for field in ["controls","io_controls","programs","component_runtime"]:
+			var values: Dictionary=board.get(field,{})
+			for key in values.keys():
+				if str(key)==root or str(key).begins_with(root+"/"):values.erase(key)
+		if board.has("instance_ids"):board.instance_ids.erase(id)
+	board.parts=board.parts.filter(func(p):return not selected.has(p.id));selected.clear();design_changed.emit(board);queue_redraw()
 func resize_board(rows: int) -> bool:
 	var candidate := board.duplicate(true);candidate.rows=rows
 	resize_error = validate_board_layout(candidate)
@@ -688,6 +780,14 @@ func validate_board_layout(candidate: Dictionary) -> String:
 
 func copy_selected() -> void:
 	clipboard=board.parts.filter(func(part):return selected.has(part.id)).duplicate(true)
+	clipboard_passives.clear()
+	for device in BoardModel.devices(board):
+		if str(device.id).get_slice("/",1) not in selected:continue
+		var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(device.part.type))
+		if not preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(model):continue
+		var state: Dictionary=device.part.duplicate()
+		state.merge(board.get("controls",{}).get(device.id,{}),true)
+		clipboard_passives[device.id]=preload("res://scripts/electronics/component_values/adjustable_passive.gd").setting(model,preload("res://scripts/electronics/component_values/adjustable_passive.gd").value(model,state))
 func paste_selected() -> bool:
 	if clipboard.is_empty():return false
 	for dx in range(1,int(board.rows)):
@@ -701,6 +801,13 @@ func paste_selected() -> bool:
 			if part.has("pins"):
 				part.pins=part.pins.map(func(pin):return str(pin).left(1)+str(int(str(pin).substr(1))+dx))
 			candidate.parts.append(part)
+			var source_root := "board/"+str(source.id)
+			var new_root := "board/"+str(part.id)
+			for id in clipboard_passives:
+				if str(id)!=source_root and not str(id).begins_with(source_root+"/"):continue
+				if not candidate.has("controls"):candidate.controls={}
+				candidate.controls[new_root+str(id).trim_prefix(source_root)]={"setting":clipboard_passives[id]}
+				if str(id)==source_root:part.setting=clipboard_passives[id]
 		if valid and preload("res://scripts/breadboard_model.gd").validate(candidate,{},true)=="":
 			commit();board=candidate;selected=new_ids;design_changed.emit(board);queue_redraw();return true
 	return false
@@ -920,7 +1027,8 @@ func _draw_mounted_part(definition: Dictionary, child: Dictionary, outline: Rect
 			var pressed: bool=control.get("pressed",child.get("pressed",false))
 			draw_circle(center,radius,Color("80d6a0") if pressed else Color("bd665b"),true,-1,true)
 		else:
-			var initial := .65 if input_type in ["photodiode","solar_panel"] else .5
+			var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(type)
+			var initial := .65 if input_type in ["photodiode","solar_panel"] else preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(model)
 			var setting := float(control.get("setting",child.get("setting",initial)))
 			var direction := Vector2.UP.rotated(lerpf(-PI*.75,PI*.75,setting))
 			draw_circle(center,radius,Color("6c8995"),true,-1,true)

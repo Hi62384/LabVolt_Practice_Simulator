@@ -153,7 +153,10 @@ func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) 
 						add(matrix,k,a,1);add(matrix,k,b,-1)
 						if p.kind=="L":
 							var z := value/dt if dt>0 else .001
-							matrix[k][k]=-z-float(p.get("resistance",0))
+							var winding := float(p.get("resistance",0))
+							# Zero inductance is a wire with the same numerical floor as a zero-ohm resistor.
+							if value==0.0:winding=maxf(winding,.001)
+							matrix[k][k]=-z-winding
 							rhs[k]=-z*float(memory.get(id,0)) if dt>0 else 0
 							var coupled := str(p.get("coupled",""))
 							if dt>0 and branches.has(coupled):
@@ -218,7 +221,9 @@ func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) 
 		match str(p.kind):
 			"R":i=v/maxf(float(p.value),.001)
 			"C":
-				if dt>0:i=float(p.value)/dt*(v-float(memory.get(id,0)));memory[id]=v
+				if dt>0:
+					if float(p.value)==0.0:memory.erase(id)
+					else:i=float(p.value)/dt*(v-float(memory.get(id,0)));memory[id]=v
 			"D","LED":i=(v-float(p.get("vf",.65)))/float(p.get("ron",2)) if diode_on.get(id,false) else v*1e-10
 			"F":
 				var control: Dictionary=devices[str(p.control)]
@@ -227,7 +232,9 @@ func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) 
 			"I":i=float(p.value)
 			"V","L","supply","current_source","E","T":
 				i=solution[branches[id]]
-				if p.kind=="L" and dt>0:memory[id]=i
+				if p.kind=="L" and dt>0:
+					if float(p.value)==0.0:memory.erase(id)
+					else:memory[id]=i
 				if p.kind=="T":
 					# The stamped branch enters a and leaves b on the secondary.
 					# The primary current enters cp and leaves cn.

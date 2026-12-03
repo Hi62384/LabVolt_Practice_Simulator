@@ -39,7 +39,11 @@ func configure(id: String,definitions: Dictionary,mapping: Dictionary) -> bool:
 		var kind: String=Board.manual_input_type(str(device.part.type))
 		if kind.is_empty() and not IO.defaults(str(device.part.type)).is_empty():kind=str(device.part.type)
 		if kind.is_empty():continue
-		inputs.append({"id":str(device.id),"name":str(device.part.get("type","Input"))+" · "+str(device.id).get_file(),"kind":kind})
+		var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(device.part.type))
+		var entry := {"id":str(device.id),"name":str(model.get("name",device.part.type))+" · "+str(device.id).get_file(),"kind":kind}
+		if preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(model):
+			entry.passive={"minimum":model.minimum,"value":model.value,"step":model.step,"initial":model.initial,"kind":kind,"unit":model.unit}
+		inputs.append(entry)
 	return true
 
 func input_states() -> Dictionary:
@@ -62,6 +66,9 @@ func input_states() -> Dictionary:
 			for field in ["pressed","setting","source_voltage","source_frequency","source_wave"]:
 				if initial.has(field):state[field]=initial[field]
 			state.merge(manual.get(id,{}),true)
+			if input.has("passive"):
+				if not state.has("setting"):state.setting=preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(input.passive)
+				state.passive_value=preload("res://scripts/electronics/component_values/adjustable_passive.gd").value(input.passive,state)
 			if kind in ["battery_adjustable","battery_generator","battery_generator_adjustable"]:
 				var source: Dictionary=preload("res://scripts/electronics_catalog.gd").simulation_entry(str(initial.get("type","")))
 				if not source.is_empty():
@@ -70,6 +77,23 @@ func input_states() -> Dictionary:
 					if not state.has("source_wave"):state.source_wave=0
 		states[id]=state
 	return states
+
+func passive_settings() -> Dictionary:
+	var result := {}
+	var states := input_states()
+	for entry in inputs:
+		if entry.has("passive") and str(entry.id).begins_with("board/pcb/"):
+			result[str(entry.id).trim_prefix("board/pcb/")]=states[entry.id].setting
+	return result
+
+func restore_passive_settings(settings: Dictionary) -> void:
+	if not is_instance_valid(station):return
+	for entry in inputs:
+		if not entry.has("passive") or not str(entry.id).begins_with("board/pcb/"):continue
+		var relative := str(entry.id).trim_prefix("board/pcb/")
+		if not settings.has(relative) or not preload("res://scripts/electronics/component_values/adjustable_passive.gd").valid_setting(settings[relative]):continue
+		if not station.board.has("controls"):station.board.controls={}
+		station.board.controls[entry.id]={"setting":settings[relative]}
 
 func close() -> void:
 	# Called explicitly by the owning world while the script instance is alive.
@@ -137,6 +161,7 @@ func input(id: String,pressed: bool,reverse: bool=false,command: Dictionary={}) 
 		var setting: Variant=command.get("source_adjust",settings[0])
 		if not setting is String or setting not in settings:return false
 		action.source_adjust=setting
+	if kind in ["variable_resistor","variable_cap","variable_inductor"] and command.has("passive_value"):action.passive_value=command.passive_value
 	if not IO.defaults(kind).is_empty():
 		var current: Dictionary=station.board.get("io_controls",{}).get(id,IO.defaults(kind))
 		var submitted: Dictionary=command.duplicate(true)

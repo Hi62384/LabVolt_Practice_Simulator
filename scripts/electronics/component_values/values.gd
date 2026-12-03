@@ -106,8 +106,15 @@ static func format_value(value: float, unit: String = "") -> String:
 	return _plain(str(result.canonical),-exponent)+(" "+prefix+unit if not unit.is_empty() else "")
 
 static func fields(entry: Dictionary) -> Dictionary:
+	if entry.get("fixed_catalog_variant",false):return {}
 	var out := {}
 	var kind := str(entry.get("kind",""))
+	if kind in ["variable_resistor","variable_cap","variable_inductor"]:
+		var ceiling: float={"variable_resistor":1e8,"variable_cap":10.0,"variable_inductor":100.0}[kind]
+		var unit := str(entry.unit)
+		for key in ["minimum","value","step","initial"]:
+			out[key]={"label":{"minimum":"Minimum value","value":"Maximum value","step":"Adjustment step","initial":"Initial value"}[key],"unit":unit,"minimum":1e-12 if key=="step" else 0.0,"maximum":ceiling,"default":entry[key]}
+		return out
 	if kind=="portable_source":
 		var source_label := "Peak voltage" if entry.has("frequency") else "DC voltage"
 		out.value={"label":source_label,"unit":"V","minimum":0.0,"maximum":30.0,"default":entry.value}
@@ -133,6 +140,7 @@ static func _price(base: Dictionary, entry: Dictionary) -> int:
 	return int(base.get("price",0))
 
 static func _family(a: Dictionary, b: Dictionary) -> bool:
+	if a.get("kind","")!=b.get("kind","") or a.get("fixed_catalog_variant",false)!=b.get("fixed_catalog_variant",false):return false
 	var a_fields := fields(a)
 	if a_fields.keys()!=fields(b).keys():return false
 	var keys := a.keys()
@@ -159,6 +167,10 @@ static func configure(base_id: String, settings: Variant, catalog: Dictionary) -
 		if parsed.value<float(spec.minimum) or parsed.value>float(spec.maximum):return fail(str(spec.label)+" is outside supported model bounds")
 		entry[key]=parsed.value
 		if float(parsed.value)!=float(spec.default):normalized[key]=parsed.canonical
+	if entry.get("kind","") in ["variable_resistor","variable_cap","variable_inductor"]:
+		if float(entry.minimum)>float(entry.value):return fail("Minimum exceeds maximum")
+		if float(entry.initial)<float(entry.minimum) or float(entry.initial)>float(entry.value):return fail("Initial value must lie within the range")
+		if float(entry.step)<=0.0 or (float(entry.value)>float(entry.minimum) and float(entry.step)<float(entry.value)*1e-14):return fail("Step is too small for reliable adjustment over this range")
 	if entry.get("kind","") in ["D","LED"]:entry.value=entry.get("vf",entry.get("value",0.0))
 	if entry.has("vmin") and entry.has("vmax") and float(entry.vmin)>float(entry.vmax):return fail("Minimum supply exceeds maximum supply")
 	if entry.has("release") and entry.has("pickup") and float(entry.release)>float(entry.pickup):return fail("Relay release exceeds pickup current")

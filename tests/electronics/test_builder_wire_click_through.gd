@@ -12,6 +12,20 @@ func _click(point: Vector2, alternate := false) -> InputEventMouseButton:
 	event.alt_pressed=alternate
 	return event
 
+func _release(point: Vector2) -> InputEventMouseButton:
+	var event := _click(point)
+	event.pressed=false
+	return event
+
+func _drag(canvas: Control, source: Vector2, destination: Vector2) -> void:
+	canvas._gui_input(_click(source))
+	var motion:=InputEventMouseMotion.new()
+	motion.position=destination
+	motion.relative=destination-source
+	motion.button_mask=MOUSE_BUTTON_MASK_LEFT
+	canvas._gui_input(motion)
+	canvas._gui_input(_release(destination))
+
 func _right_click(point: Vector2) -> InputEventMouseButton:
 	var event:=InputEventMouseButton.new()
 	event.button_index=MOUSE_BUTTON_RIGHT
@@ -74,9 +88,38 @@ func _run() -> void:
 	canvas.cancel_grab()
 
 	canvas.selected_type="select"
-	canvas._gui_input(_click(canvas.at("A1")))
-	assert(canvas.grabbed_hole.is_empty(),
-		"Select must use component bodies, not unexpectedly grab a pin")
+	var before: Dictionary=canvas.board.duplicate(true)
+	for scale in [0.25,1.0,3.0]:
+		canvas.zoom=scale
+		canvas.pan=Vector2(21,17)
+		_drag(canvas,canvas.at("A1"),canvas.at("A3"))
+		assert(canvas.board.parts[0].a=="A3" and canvas.board.parts[0].b=="F1",
+			"First lead must move alone at every zoom")
+		assert(Board.validate(canvas.board,{},true)=="")
+		canvas.undo()
+		assert(canvas.board==before)
+		canvas.redo()
+		assert(canvas.board.parts[0].a=="A3")
+		canvas.undo()
+		_drag(canvas,canvas.at("F1"),canvas.at("F3"))
+		assert(canvas.board.parts[0].a=="A1" and canvas.board.parts[0].b=="F3",
+			"Second lead must move alone")
+		canvas.undo()
+		var body: Vector2=(canvas.at("A1")+canvas.at("F1"))*.5
+		_drag(canvas,body,body+Vector2(46*scale,0))
+		assert(canvas.board.parts[0].a=="A3" and canvas.board.parts[0].b=="F3",
+			"Body drag must translate both leads")
+		canvas.undo()
+		var history_count: int=canvas.history.size()
+		_drag(canvas,canvas.at("A1"),canvas.at("F1"))
+		assert(canvas.board==before and canvas.history.size()==history_count,
+			"Invalid endpoint placement must not consume Undo")
+		canvas._gui_input(_click(canvas.at("A1")))
+		canvas._gui_input(_right_click(canvas.at("A3")))
+		canvas._gui_input(_release(canvas.at("A3")))
+		assert(canvas.board==before and not canvas.moving and canvas.lead_drag_hole.is_empty())
+	canvas.zoom=1.0
+	canvas.pan=Vector2.ZERO
 	canvas.selected_type="r1000"
 	canvas._gui_input(_click(canvas.at("A1")))
 	assert(canvas.grabbed_hole.is_empty(),
