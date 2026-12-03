@@ -576,11 +576,16 @@ func exercise_visual_questions() -> bool:
 	# Use real classroom requests, HTTP-authored actions, walking, marker contact,
 	# board playback and inspection. No board clock or delivery receipt is set here.
 	metrics.visual_questions=[]
+	# The parallel request and its immediate follow-up require two admissions.
+	# Wait for a genuinely completed lecture action between drawing scenarios,
+	# rather than spending all of one action's finite question allowance.
+	var previous_delivery:=int(state.get("lecture_metrics",{}).get("delivered_actions",0))-1
 	for shape in ["series","parallel"]:
 		if not await until(func():
 			var active: Dictionary=game.faculty.speech_player.active.get(ROOM,{})
-			return not state.get("lecture_presentation_slide",{}).is_empty() and int(active.get("item",{}).get("priority",0))==2
-		,"active narration before requested "+shape+" drawing"):return false
+			return int(state.get("lecture_metrics",{}).get("delivered_actions",0))>previous_delivery and not state.get("lecture_presentation_slide",{}).is_empty() and int(active.get("item",{}).get("priority",0))==2
+		,"active narration and fresh question budget before requested "+shape+" drawing"):return false
+		previous_delivery=int(state.get("lecture_metrics",{}).get("delivered_actions",0))
 		var history_before: int=state.get("lecture_question_visuals",[]).size()
 		var question:="Please draw a series circuit on the board and explain the single current path." if shape=="series" else "Please draw a parallel circuit on the board and explain its separate branches."
 		game.faculty._question_request(1,ROOM,question,teacher,class_id)

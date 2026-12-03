@@ -5,7 +5,16 @@ extends RefCounted
 static func _step(text: String,narration: String) -> Dictionary:
 	return {"text":text,"narration":narration}
 
+static func closing_summary(source: String) -> Dictionary:
+	if source.begins_with("In a 3–4–5 right triangle, choosing the angle opposite side 3 gives"):
+		return {"equation":"sin θ = 3/5 = 0.6\ncos θ = 4/5 = 0.8","meaning":"Opposite: 3\nAdjacent: 4\nHypotenuse: 5"}
+	if source.begins_with("0.0047 equals 4.7 × 10^−3, and 47000 equals 4.7 × 10^4 or 47 × 10^3."):
+		return {"equation":"0.0047 = 4.7 × 10^(-3)\n47000 = 4.7 × 10^4 = 47 × 10^3","meaning":"Scientific: 1 ≤ |a| < 10\nEngineering: exponent multiple of 3"}
+	return {}
+
 static func steps(source: String) -> Array:
+	if source.begins_with("0.0047 equals 4.7 × 10^−3, and 47000 equals 4.7 × 10^4 or 47 × 10^3."):
+		return [_step("0.0047 = 4.7 × 10^(-3)","Move the decimal three places right to get four point seven. Divide by one thousand to keep the original value."),_step("47000 = 4.7 × 10^4","Move the decimal four places left. Multiply by ten thousand to keep the same number."),_step("47000 = 47 × 10^3","Engineering notation uses powers of ten in steps of three. Forty-seven times one thousand is the same value.")]
 	if source.begins_with("For y = (x − 2)² + 1 with 0 ≤ x ≤ 1"):
 		return [_step("y = (x − 2)² + 1\nAllowed inputs: 0 ≤ x ≤ 1","Keep the stated interval; an unconstrained minimum can lie outside the permitted inputs."),_step("Unconstrained vertex: (2, 1)\n2 > 1, so this input is excluded","The squared term is smallest at two, but two is beyond the right-hand boundary."),_step("y(0) = (0 − 2)² + 1 = 5","Evaluate the first included boundary using the original function."),_step("y(1) = (1 − 2)² + 1 = 2","Evaluate the second included boundary using the same function."),_step("The curve decreases on [0, 1]\nMinimum: y = 2 at x = 1","Both allowed endpoints lie to the left of the vertex, where this parabola decreases; the right endpoint gives the minimum.")]
 	if source.begins_with("Doubling frequency doubles XL"):

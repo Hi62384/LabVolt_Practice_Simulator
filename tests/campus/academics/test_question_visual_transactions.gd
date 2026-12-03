@@ -148,5 +148,14 @@ func clock_cases() -> bool:
 		if not check(tx.remaining_ms==3000,"Invisible or paused illustration consumed inspection time"):return false
 	Runtime.advance_question_visual(tx,int(tx.sample_ms)+500,true,true,false)
 	if not check(tx.remaining_ms==3000,"An answer in progress consumed inspection time"):return false
+	var slow:=Runtime.question_visual_transaction("slow",1,0,"request",1000)
+	slow.phase="inspecting"
+	for i in range(1,4):
+		var result:=Runtime.advance_question_visual(slow,1000+i*1600,true,false,false)
+		if not check(result==("ready" if i==3 else "waiting") and int(slow.remaining_ms)==3000-i*1000,"Slow question inspection must complete with bounded credit"):return false
+	var paused:=Runtime.question_visual_transaction("paused",1,0,"request",1000)
+	paused.phase="inspecting"
+	if not check(Runtime.advance_question_visual(paused,9000,true,false,true)=="waiting" and paused.remaining_ms==3000,"Paused question inspection consumed a slow frame"):return false
+	if not check(Runtime.advance_question_visual(paused,11000,true,true,false)=="waiting" and paused.remaining_ms==3000,"A long reply consumed question inspection"):return false
 	var options:=Runtime.presentation_speech_options({"presentation_version":2,"part_beats":[0,0,1],"beats":[{"inspection_ms":1800},{"inspection_ms":900}]},"First sentence. Same beat. Next beat.")
 	return check(options.get("part_pause_ms",[])==[0,1800,0] and options.get("presentation_parts",[]).size()==3,"Speech processing pauses do not follow beat boundaries")

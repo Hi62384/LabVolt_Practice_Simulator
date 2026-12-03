@@ -4,6 +4,7 @@ const PUBLIC_ACTIVITY_FIELDS:=["mode","course_id","kind","week","difficulty","ro
 	"ai_teaching","teaching_seconds","assessment_seconds","ai_status","assessment_status","lecture_break",
 	"lecture_segment","lecture_curriculum","unattended","preparation_failed","ordinary_lecture","ordinary_lab"]
 const DISTRIBUTION_ATTEMPTS:=3
+const INSPECTION_SAMPLE_CAP_MS:=1000
 
 static func public_activity(activity: Dictionary) -> Dictionary:
 	var result:={}
@@ -102,8 +103,13 @@ static func shift_class_timers(state: Dictionary,seconds: float,pause_started: f
 	for key in ["deadline","teaching_started_at","lesson_tick","next_hand","social_next","last_social_at","player_greeting_next","enrollment_retry_at","unattended_at"]:
 		if state.has(key) and float(state[key])>0.:state[key]=float(state[key])+seconds
 	var ms:=roundi(seconds*1000.)
-	var inspection: Dictionary=state.get("lecture_slide_inspection",{})
-	if inspection.has("sample_ms"):inspection.sample_ms=int(inspection.sample_ms)+ms
+	# Both inspection clocks must exclude explicit simulation pauses. A visual
+	# request may be created during the pause, so never shift its sample into
+	# the future. The slide timer uses the same monotonic clock.
+	var resumed_ms:=Time.get_ticks_msec()
+	for field in ["lecture_slide_inspection","question_visual_transaction"]:
+		var inspection: Dictionary=state.get(field,{})
+		if inspection.has("sample_ms"):inspection.sample_ms=mini(resumed_ms,int(inspection.sample_ms)+ms)
 	for key in ["lecture_answer_until","lecture_processing_until","lecture_delivery_retry_at","question_pause_sample","lecture_last_delivery_ms"]:
 		if int(state.get(key,0))>0:state[key]=int(state[key])+ms
 	for member: Dictionary in state.get("classmates",{}).values():
@@ -118,10 +124,10 @@ static func shift_class_timers(state: Dictionary,seconds: float,pause_started: f
 
 ## Host-clock slide inspection: no SceneTreeTimer or captured coroutine ownership.
 static func advance_slide_inspection(inspection: Dictionary,now_ms: int,visible: bool,paused: bool) -> String:
-	# The classroom director normally samples at 500 ms. Discard a long
-	# unsampled gap instead of crediting a simulation pause or stalled frame.
-	var elapsed:=now_ms-int(inspection.get("sample_ms",now_ms))
-	if elapsed<0 or elapsed>1000:elapsed=0
+	# A slow frame still leaves the same board visible. Cap its contribution
+	# instead of dropping every sample on a machine rendering below one FPS.
+	# Explicit pauses are excluded below and by shift_class_timers.
+	var elapsed:=clampi(now_ms-int(inspection.get("sample_ms",now_ms)),0,INSPECTION_SAMPLE_CAP_MS)
 	inspection.sample_ms=now_ms
 	if paused:return "waiting"
 	if not visible:
@@ -140,9 +146,8 @@ static func question_visual_current(transaction: Dictionary,class_id: String,gen
 	return not transaction.is_empty() and str(transaction.get("class_id",""))==class_id and int(transaction.get("generation",-1))==generation and int(transaction.get("segment",-1))==segment
 
 static func advance_question_visual(transaction: Dictionary,now_ms: int,visible: bool,answering: bool,paused: bool) -> String:
-	var elapsed:=now_ms-int(transaction.get("sample_ms",now_ms))
+	var elapsed:=clampi(now_ms-int(transaction.get("sample_ms",now_ms)),0,INSPECTION_SAMPLE_CAP_MS)
 	transaction.sample_ms=now_ms
-	if elapsed<0 or elapsed>1000:elapsed=0
 	if paused or answering:return "waiting"
 	if transaction.get("phase","")=="failed":return "failed"
 	if transaction.get("phase","")!="inspecting":return "waiting"

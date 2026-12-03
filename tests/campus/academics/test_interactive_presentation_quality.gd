@@ -223,6 +223,16 @@ func run() -> void:
 	for kind in ["capacitor","inductor","complex","quadratic","linear","phase","trigonometry"]:
 		var scene:=Content.storage_scene(kind) if kind in ["capacitor","inductor"] else Content.sine_scene("phase") if kind in ["phase","trigonometry"] else Content.math_scene(kind)
 		check(Playback.new().load_scene(scene),"General concept animation invalid: "+kind)
+	# Review the actual source values, not just a generic scaling/triangle template.
+	var worked_examples=preload("res://scripts/campus/academics/educational_worked_examples.gd")
+	var electrical_examples=preload("res://scripts/campus/academics/educational_electrical_examples.gd")
+	var notation_source:="0.0047 equals 4.7 × 10^−3, and 47000 equals 4.7 × 10^4 or 47 × 10^3."
+	var notation_steps: Array=worked_examples.steps(notation_source)
+	check(notation_steps.size()==3 and notation_steps[2].text.contains("47 × 10^3"),"Engineering notation needs its own calculation step")
+	var triangle_summary: Dictionary=worked_examples.closing_summary("In a 3–4–5 right triangle, choosing the angle opposite side 3 gives sin θ = 3/5 and cos θ = 4/5.")
+	check(triangle_summary.get("equation","").contains("3/5") and triangle_summary.get("equation","").contains("4/5"),"Closing triangle stage dropped a required ratio")
+	var signed_steps: Array=electrical_examples.steps("If a source contributes +2 mA and another contributes −0.5 mA under the same arrow reference, the combined current is +1.5 mA.")
+	check(signed_steps.size()==3 and signed_steps[2].text.contains("(+2) + (−0.5) = 1.5 mA"),"Signed current requires an explicit addition step")
 	source_visual_regressions(requirements)
 	print("INTERACTIVE_PRESENTATION_QUALITY ","PASS" if failures.is_empty() else "FAIL", " (",checks," checks, ",fixtures.size()," initial curriculum fixtures)")
 	quit(0 if failures.is_empty() else 1)

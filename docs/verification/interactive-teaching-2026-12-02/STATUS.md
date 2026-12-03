@@ -1,8 +1,8 @@
-# Interactive classroom implementation — recovery checkpoint 4
+# Interactive classroom implementation — recovery checkpoint 5
 
 Baseline: `e7a637ece55c83eb6170cb3481c272cbaf40bae3` (`windows-launcher`).
 Development branch: `codex/interactive-teaching-2026-12-02`.
-Prior published checkpoint: `69398270b36f91211db5360fb7d4d4498f80b6ba`.
+Prior published checkpoint: `a83a7b5f518494b5e6fa0f095e54fb78af81b520`.
 
 This checkpoint preserves the completed source and component/native work before
 final full-Main classroom verification. Completion and merge remain pending.
@@ -52,3 +52,18 @@ The detailed report and evidence are in `REPORT.md` and its linked directories.
 No live AI or real voice credentials were used. Synthetic tones do not establish
 voice quality; headless runs do not establish visual readability. Known Linux
 CEF loading errors are explicit environment exclusions.
+
+## Recovery changes awaiting runtime verification
+
+- Cap each visible inspection-clock sample at 1000 ms instead of permanently
+  discarding slow frames. Shift both inspection samples across explicit pauses.
+- Allow a fresh standalone requested semantic sketch to enlarge within the
+  same physical reach and occupancy constraints. Do not enlarge multi-edit batches.
+- Wait for a completed instructional action before starting the next drawing
+  scenario in the full-game fixture, preserving the production question budget.
+- Restore explicit signed-current addition, scientific/engineering conversion
+  steps, and both triangle ratios in the closing stage.
+
+The previous ephemeral local workspace is unavailable. Earlier verification
+records apply to checkpoint 4, not automatically to these new edits. Godot and
+fresh complete-game verification are still required before the final merge.

@@ -374,6 +374,7 @@ static func worked_spec(stage: Dictionary,item: Dictionary,facts: Array[Dictiona
 		var closing:={"text":source,"narration":Content.simple_language(_closing_narration(source)),"closing_source":true}
 		var summary:=MathConceptExamples.closing_summary(source)
 		if summary.is_empty():summary=GeneratedMathExamples.closing_summary(source)
+		if summary.is_empty():summary=WorkedExamples.closing_summary(source)
 		if not summary.is_empty():closing.display_equation=summary.equation;closing.display_meaning=summary.meaning
 		steps.append(closing)
 	elif given!=null:

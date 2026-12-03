@@ -2271,7 +2271,11 @@ func _perform_question_board(room: String,state: Dictionary) -> void:
    transaction.phase="approaching";transaction.route_key=key
   else:ai_stage[room]=key
   var action:={"type":"draw_board","board_command":entry.command}
-  if owned:action.question_request_id=transaction.request_id
+  if owned:
+   action.question_request_id=transaction.request_id
+   # Enlarge only a standalone fresh sketch. A multi-edit batch has
+   # already been validated at its original packing scale.
+   action.prefer_large_semantic=queue.is_empty() and LessonBoardState.settled_objects(state.get("lecture_board_note",{})).is_empty()
   _debug_event(room,"question_visual_drawing_requested" if owned else "board_edit_requested",{"request_id":transaction.get("request_id",""),"command":entry.command,"sequence":entry.seq})
   var point:=await _write_lesson_note(room,str(activity.get("teacher","")),key,state,int(entry.segment),action,formal)
   if not owned and str(ai_stage.get(room,""))==key:

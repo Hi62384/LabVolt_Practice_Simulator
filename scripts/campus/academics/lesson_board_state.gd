@@ -246,7 +246,7 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 	var obstacles: Array[Dictionary]=objects.duplicate()
 	for item: Dictionary in external:obstacles.append(item)
 	if action.has("board_command"):
-		var compiled:=Commands.compile(objects,action.board_command,segment,action.get("board_region",Layout.CANVAS),external,action.get("presentation_text_region",Rect2()))
+		var compiled:=Commands.compile(objects,action.board_command,segment,action.get("board_region",Layout.CANVAS),external,action.get("presentation_text_region",Rect2()),bool(action.get("prefer_large_semantic",false)))
 		if compiled.is_empty() and action.get("auto_retire_local",false) and action.board_command.get("op","")=="draw":
 			var retired: Array[String]=[]
 			for old: Dictionary in objects:
