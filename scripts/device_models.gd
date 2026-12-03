@@ -33,8 +33,13 @@ static func expand(model: Dictionary,id: String,nodes: Array,state: Dictionary,v
 			if model.kind=="variable_inductor" and model.has("resistance"):passive.resistance=model.resistance
 			out.append(passive)
 		"signal_transformer":
-			out.append({"id":id+"/primary","kind":"L","a":nodes[0],"b":nodes[1],"value":.2,"resistance":1.2,"coupled":id+"/secondary","mutual":.097})
-			out.append({"id":id+"/secondary","kind":"L","a":nodes[2],"b":nodes[3],"value":.05,"resistance":.32,"coupled":id+"/primary","mutual":.097})
+			var primary_turns:=float(model.get("primary_turns",200.0))
+			var secondary_turns:=float(model.get("secondary_turns",100.0))
+			var primary_inductance:=.2*pow(primary_turns/200.0,2.0)
+			var secondary_inductance:=.2*pow(secondary_turns/200.0,2.0)
+			var mutual:=.97*sqrt(primary_inductance*secondary_inductance)
+			out.append({"id":id+"/primary","kind":"L","a":nodes[0],"b":nodes[1],"value":primary_inductance,"resistance":1.2,"coupled":id+"/secondary","mutual":mutual})
+			out.append({"id":id+"/secondary","kind":"L","a":nodes[2],"b":nodes[3],"value":secondary_inductance,"resistance":.32,"coupled":id+"/primary","mutual":mutual})
 		"photodiode","solar_panel":
 			var illumination := clampf(float(state.get("setting",.65)),0,1)
 			out.append({"id":id,"kind":"I","a":nodes[1],"b":nodes[0],"value":float(model.value)*illumination})
@@ -63,6 +68,8 @@ static func expand(model: Dictionary,id: String,nodes: Array,state: Dictionary,v
 				out.append({"id":id+"/"+pin,"kind":"R","a":nodes[index],"b":nodes[0] if high and driving else nodes[1],"value":40.0 if driving else 1e12})
 		"pot":
 			var fraction := clampf(float(state.get("setting",.5)),0,1)
+			var track:=float(model.value)
+			if track>0.0:fraction=lerpf(clampf(float(model.get("minimum",0.0))/track,0.0,1.0),1.0,fraction)
 			out.append({"id":id+"/upper","kind":"R","a":nodes[0],"b":nodes[1],"value":maxf(.01,float(model.value)*fraction)})
 			out.append({"id":id+"/lower","kind":"R","a":nodes[1],"b":nodes[2],"value":maxf(.01,float(model.value)*(1-fraction))})
 		"seven_segment":

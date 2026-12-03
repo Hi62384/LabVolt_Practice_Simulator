@@ -61,6 +61,8 @@ func _run() -> void:
 	canvas._gui_input(_right_click(body_point))
 	assert(canvas.first.is_empty() and canvas.board.parts.size()==1 and canvas.board.wires.size()==1,
 		"Right-click cancellation destroyed a component instead of cancelling the pending wire")
+	assert(canvas.selected_type=="select","Right-click must leave wire placement")
+	canvas.selected_type="wire"
 	canvas._gui_input(_click(canvas.at("A1")))
 	assert(canvas.first=="A1" and canvas.grabbed_hole.is_empty() and canvas.hidden_wire_index<0,
 		"Wire click at a component pin mistakenly picked up the component")
@@ -73,10 +75,12 @@ func _run() -> void:
 	canvas.board.wires.append(["A1","F1"])
 	var wire_count: int=canvas.board.wires.size()
 	assert(canvas._wire_at(body_point)>=0)
+	canvas.selected_type="select"
 	canvas._gui_input(_right_click(body_point))
 	assert(canvas.board.parts.size()==1 and canvas.board.wires.size()==wire_count-1
 		and not canvas.board.wires.has(["A1","F1"]),
 		"Right-clicking an overlapping jumper deleted the resistor instead of its wire")
+	canvas.selected_type="wire"
 	canvas.first=""
 	canvas._gui_input(_click(canvas.at("F2")))
 	assert(canvas.first=="F2" and canvas.hidden_wire_index<0 and canvas.grabbed_hole.is_empty(),
@@ -114,6 +118,7 @@ func _run() -> void:
 		_drag(canvas,canvas.at("A1"),canvas.at("F1"))
 		assert(canvas.board==before and canvas.history.size()==history_count,
 			"Invalid endpoint placement must not consume Undo")
+		canvas.cancel_grab()
 		canvas._gui_input(_click(canvas.at("A1")))
 		canvas._gui_input(_right_click(canvas.at("A3")))
 		canvas._gui_input(_release(canvas.at("A3")))
@@ -124,6 +129,17 @@ func _run() -> void:
 	canvas._gui_input(_click(canvas.at("A1")))
 	assert(canvas.grabbed_hole.is_empty(),
 		"Place mode must not steal an existing component through its pin")
+	canvas._gui_input(_right_click(canvas.at("A1")))
+	assert(canvas.selected_type=="select" and canvas.board==before,"Right-click must cancel component placement")
+	canvas._gui_input(_click(canvas.at("A1")))
+	assert(canvas.grabbed_hole=="A1","A click on a lead must pick it up")
+	canvas._gui_input(_click(canvas.at("A3")))
+	assert(canvas.board.parts[0].a=="A3","A second click must place the lead")
+	canvas.undo()
+	canvas._gui_input(_click(canvas.at("F2")))
+	assert(canvas.hidden_wire_index>=0,"A click on a wire endpoint must pick it up")
+	canvas._gui_input(_right_click(canvas.at("F3")))
+	assert(canvas.hidden_wire_index<0 and canvas.board==before,"Right-click must cancel moving a wire")
 	canvas.queue_free()
 	await process_frame
 	print("BUILDER_WIRE_CLICK_THROUGH PASS")

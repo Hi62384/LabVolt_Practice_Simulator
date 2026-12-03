@@ -160,8 +160,16 @@ func build_device(game: Node,device: Dictionary,model: Dictionary) -> void:
  elif kind=="solar_panel":
   game._box(body,Vector3.ZERO,size,Color("243968"))
   for x in [-.024,0.0,.024]:game._box(body,Vector3(x,.007,0),Vector3(.001,.001,.059),Color("a4b6c7"))
+ elif kind=="signal_transformer":
+  game._box(body,Vector3.ZERO,size,Color("58666b"))
+  for side in [-1.0,1.0]:
+   for n in 4:
+    game._box(body,Vector3(side*size.x*.23+(n-1.5)*size.x*.045,size.y*.53,0),Vector3(size.x*.025,.003,size.z*.75),Color("c78349"))
+  game._box(body,Vector3(0,size.y*.54,0),Vector3(size.x*.06,.004,size.z*.9),Color("b2bfc0"))
  elif kind in ["C","L","polar_cap","buzzer","speaker"]:
-  game._cylinder(body,Vector3(0,.008,0),size.x*.5,size.y,Color("264858") if kind in ["C","polar_cap"] else Color("332f2c"))
+  if kind=="C" and model.get("passive_family","")=="ceramic":
+   var disc: MeshInstance3D=game._cylinder(body,Vector3(0,.008,0),size.x*.48,.005,Color("ba8c4d"));disc.rotation.x=PI/2
+  else:game._cylinder(body,Vector3(0,.008,0),size.x*.5,size.y,Color("264858") if kind in ["C","polar_cap"] else Color("332f2c"))
   if kind in ["speaker","buzzer"]:
    game._cylinder(body,Vector3(0,.023,0),size.x*.4,.003,Color("15191b"))
    for n in 3:game._box(body,Vector3((n-1)*.008,.026,0),Vector3(.002,.002,.022),Color("7b8181"))

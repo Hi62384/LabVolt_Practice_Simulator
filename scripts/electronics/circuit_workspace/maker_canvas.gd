@@ -52,6 +52,12 @@ func _gui_input(event: InputEvent) -> void:
 		else:_finish_component_drag(event.position)
 		accept_event()
 		return
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed and not grabbed_hole.is_empty():
+		var destination:=hole_at(event.position)
+		if not destination.is_empty() and destination!=grabbed_hole:
+			_finish_grab(destination)
+			_update_placement();queue_redraw();accept_event()
+			return
 	if not event is InputEventMouseButton or not event.pressed or event.button_index not in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
 		super._gui_input(event)
 		return
@@ -66,6 +72,11 @@ func _gui_input(event: InputEvent) -> void:
 		elif not selected_lab_lead.is_empty():selected_lab_lead=""
 		elif not grabbed_hole.is_empty():
 			cancel_grab()
+		elif selected_type=="wire" or selected_type=="place" or inventory_catalog.has(selected_type):
+			first=""
+			selected_type="select"
+			grabbed_component.emit("","")
+			feedback.emit("Placement cancelled.")
 		elif not first.is_empty():
 			# A pending two-click wire/component placement cancels on right
 			# click; it must never delete an unrelated component beneath it.
@@ -105,11 +116,11 @@ func _gui_input(event: InputEvent) -> void:
 	if selected_type=="interact" and grabbed_hole.is_empty() and _operate_manual_input(event,true):
 		accept_event()
 		return
-	# Ordinary clicks must follow the active Select/Wire/Place tool, even
-	# when a component pin or existing jumper ends at this hole. Select
-	# supports dragging individual flexible leads; Alt-click remains the
-	# explicit two-click repositioning gesture for the other tools.
-	if not hole.is_empty() and (_finish_grab(hole) or (event.alt_pressed and not event.shift_pressed and _start_grab(hole))):
+	# In edit mode, click a flexible lead or wire endpoint to pick it up,
+	# then click its destination. Placement still takes precedence while a
+	# new component or wire is selected.
+	var pick_lead:=selected_type=="select" and input_position.distance_to(at(hole))<=7.0*zoom if not hole.is_empty() else false
+	if not hole.is_empty() and (_finish_grab(hole) or ((pick_lead or event.alt_pressed) and not event.shift_pressed and _start_grab(hole))):
 		hovered=hole
 		_update_placement()
 		queue_redraw()
@@ -205,6 +216,7 @@ func _start_grab(hole: String) -> bool:
 	for part in board.parts:
 		var pins := Board.pins(part)
 		if hole not in pins or (pins.size()!=2 and not placing_part):continue
+		if selected_type=="select" and Placement.uses_footprint(board,inventory_catalog,str(part.type)):continue
 		grabbed_part=str(part.id)
 		grabbed_hole=hole
 		grabbed_component.emit(str(part.type),str(board.get("instance_ids",{}).get(grabbed_part,"")))
@@ -585,6 +597,36 @@ func _draw_part(part: Dictionary, entry: Dictionary, ghost: bool) -> void:
 			draw_line(direction*radius*.28,direction*radius*.86,Color("edf6fa",tint.a),maxf(1.0,1.7*zoom),true)
 		"solar_panel":
 			draw_solar_cells(rect,tint.a)
+		"C","polar_cap":
+			var family:=str(entry.get("passive_family",""))
+			if kind=="C" and family not in ["film","bipolar"]:
+				var radius:=maxf(5.0*zoom,width.y*.55)
+				draw_circle(Vector2.ZERO,radius,Color("ba8c4d",tint.a),true,-1,true)
+				draw_arc(Vector2.ZERO,radius*.76,PI*1.15,PI*1.85,16,Color("e8c996",tint.a),maxf(1.0,2.0*zoom),true)
+			else:
+				var body:=Rect2(Vector2(-width.x*.35,-width.y*.55),Vector2(width.x*.7,width.y*1.1))
+				draw_style_box(style(Color("bd7550",tint.a) if family=="film" else Color("294758",tint.a)),body)
+				if kind=="polar_cap":draw_rect(Rect2(Vector2(body.end.x-width.x*.12,body.position.y),Vector2(width.x*.08,body.size.y)),Color("b7c5c4",tint.a))
+		"L":
+			var coil_width:=maxf(18.0*zoom,width.x*.8)
+			var coil_height:=maxf(7.0*zoom,width.y*.72)
+			var left:=Vector2(-coil_width*.5,0)
+			var right:=Vector2(coil_width*.5,0)
+			var core:=Color("683c2d",tint.a)
+			draw_line(left,right,core,coil_height,true)
+			draw_circle(left,coil_height*.5,core,true,-1,true)
+			draw_circle(right,coil_height*.5,core,true,-1,true)
+			for i in 7:
+				var x:=-coil_width*.5+coil_width*float(i)/6.0
+				draw_line(Vector2(x-zoom,-coil_height*.43),Vector2(x+zoom,coil_height*.43),Color("e4a268",tint.a),maxf(1.0,1.5*zoom),true)
+		"signal_transformer":
+			draw_style_box(style(Color("596970",tint.a)),rect)
+			draw_rect(rect.grow(-maxf(2.0,3.0*zoom)),Color("273840",tint.a))
+			for side in 2:
+				for i in 4:
+					var x:=width.x*(-.36+side*.45+i*.09)
+					draw_line(Vector2(x,-width.y*.32),Vector2(x,width.y*.32),Color("d68b4d",tint.a),maxf(1.5,2.5*zoom),true)
+			draw_line(Vector2(0,-width.y*.42),Vector2(0,width.y*.42),Color("a8b8bb",tint.a),maxf(2.0,2.0*zoom))
 		"debug_meter","debug_source":
 			var text := "SRC" if kind=="debug_source" else "DMM"
 			if kind=="debug_meter" and bool(measurements.get("ok",false)) and not ghost:

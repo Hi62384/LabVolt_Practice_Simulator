@@ -45,7 +45,21 @@ func bind_selection(part: Dictionary, definition: Dictionary = {}, edit_validato
 				content.add_child(UI.text("%s · %s" % [definition.pins[index],pins[index]]))
 		else:
 			content.add_child(UI.badge("%s ↔ %s"%[part.a,part.b],"circuit"))
-	var properties := Values.fields(definition)
+	var properties := Values.editable_fields(definition) if allow_passive_configuration else Values.fields(definition)
+	if allow_passive_configuration and definition.get("led_color_option",false):
+		var catalog: Dictionary=preload("res://scripts/electronics_catalog.gd").all()
+		var colors: Array=catalog.keys().filter(func(id):return catalog[id].get("led_color_option",false))
+		colors.sort_custom(func(a,b):return str(catalog[a].name)<str(catalog[b].name))
+		content.add_child(UI.text("LED color"))
+		var selector:=OptionButton.new();selector.name="LEDColor";selector.accessibility_name="LED color"
+		for id in colors:
+			selector.add_item(str(catalog[id].name).trim_suffix(" LED"))
+			if catalog[id].get("color","")==definition.get("color",""):selector.select(selector.item_count-1)
+		content.add_child(selector)
+		selector.item_selected.connect(func(index: int):
+			if not validator.is_valid():return
+			var result: Dictionary=validator.call(selected.duplicate(true),"color",str(colors[index]))
+			if result.get("ok",false):action_requested.emit("property",{"id":selected.get("id",""),"key":"color","value":result.value}))
 	if preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(definition):
 		passive_model=definition.duplicate(true)
 		passive_readout=UI.text("Current value · "+preload("res://scripts/electronics/component_values/adjustable_passive.gd").display(definition,part))
@@ -70,8 +84,7 @@ func bind_selection(part: Dictionary, definition: Dictionary = {}, edit_validato
 	var passive_fields := {}
 	for key in properties:
 		var spec: Dictionary=properties[key]
-		if not part.has(key) and not definition.has(key):continue
-		var raw: Variant=part.get(key,definition.get(key))
+		var raw: Variant=part.get(key,definition.get(key,spec.get("default","")))
 		var read_only_field: bool = (not passive_model.is_empty() and not allow_passive_configuration) or read_only_nominal and (key=="value" or (key=="frequency" and definition.get("kind","")=="portable_source"))
 		if read_only_field:raw=definition.get(key,raw)
 		var display := Values.format_value(float(raw),str(spec.get("unit",""))) if raw is float or raw is int else str(raw)

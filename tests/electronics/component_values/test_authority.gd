@@ -41,6 +41,23 @@ func _init() -> void:
 	check(ledger.state==after,"Replay conflict leaves complete state untouched")
 	ledger.bindings.erase(11);ledger.bindings[22]=identity
 	check(ledger.transact(22,"configured-one","buy_configured",args).profile.inventory[configured.id]==1000,"Authenticated identity retains receipt across peer change")
+	var first_led:=ledger.transact(22,"led-green-one","buy_configured",["led_green",{},1])
+	var more_led:=ledger.transact(22,"led-green-two","buy_configured",["led_green",{},2])
+	var blue_led:=ledger.transact(22,"led-blue-one","buy_configured",["led_blue",{},1])
+	check(first_led.ok and more_led.ok and more_led.profile.inventory.led_green==3,"Identical LED purchases stack")
+	check(blue_led.ok and blue_led.profile.inventory.led_green==3 and blue_led.profile.inventory.led_blue==1,"Different LED colors remain separate")
+	var matching_resistor:=ledger.transact(22,"matching-resistor","buy_configured",["r1000",{"value":"333125 mΩ"},2])
+	check(matching_resistor.ok and matching_resistor.profile.inventory[configured.id]==1002,"Equivalent resistor values share the same stack regardless of units")
+	var shop=preload("res://scripts/electronics/component_values/shop_services.gd")
+	var capacitor_quote: Dictionary=shop.quote("passive_ceramic_10e-12",{},2,Catalog.all(),{})
+	check(capacitor_quote.ok,"Discrete capacitor rating can be quoted")
+	var capacitor_buy:=ledger.transact(22,"ceramic-purchase",capacitor_quote.intent.op,capacitor_quote.intent.args)
+	check(capacitor_buy.ok and capacitor_buy.profile.inventory[capacitor_quote.id]==2,"Quoted capacitor is purchased into the correct stack")
+	var range_quote: Dictionary=shop.quote("variable_cap",{"minimum":"10 pF","value":"470 pF","initial":"10 pF","step":"23 pF"},1,Catalog.all(),{})
+	check(range_quote.ok,"Adjustable capacitor range can be quoted")
+	var range_buy:=ledger.transact(22,"variable-cap-purchase",range_quote.intent.op,range_quote.intent.args)
+	var range_entry: Dictionary=Values.resolve(range_quote.id,Catalog.all()).entry
+	check(range_buy.ok and range_buy.profile.inventory[range_quote.id]==1 and absf(float(range_entry.minimum)-10e-12)<1e-22 and absf(float(range_entry.value)-470e-12)<1e-22,"Purchased range retains its selected endpoints")
 	for bad in [0,-1,1.5,"1.5",100001,NAN,INF,true,{},[]]:
 		var before := ledger.state.duplicate(true)
 		check(not ledger.transact(22,"bad-"+str(checks),"buy_configured",["r1000",{"value":"333 Ω"},bad]).ok,"Hostile quantity blocked")

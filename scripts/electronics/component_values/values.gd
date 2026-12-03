@@ -120,11 +120,15 @@ static func fields(entry: Dictionary) -> Dictionary:
 		out.value={"label":source_label,"unit":"V","minimum":0.0,"maximum":30.0,"default":entry.value}
 		if entry.has("frequency"):
 			out.frequency={"label":"Frequency","unit":"Hz","minimum":.1,"maximum":200.0,"default":entry.frequency}
-	if kind in ["R","C","L","V","pot"]:
+	if kind=="signal_transformer":
+		for key in ["primary_turns","secondary_turns"]:
+			out[key]={"label":"Primary winding turns" if key=="primary_turns" else "Secondary winding turns","unit":"","minimum":1.0,"maximum":10000.0,"default":entry[key]}
+	if kind in ["R","C","polar_cap","L","V","pot"]:
 		var unit := str(entry.get("unit",""))
 		var minimum := 0.001 if kind=="R" else (0.01 if kind=="pot" else 1e-12)
 		if kind=="V":minimum=-1e9
-		out.value={"label":"Nominal value","unit":unit,"minimum":minimum,"maximum":1e9,"default":entry.get("value",0.0)}
+		if kind=="pot":out.minimum={"label":"Minimum resistance","unit":unit,"minimum":0.0,"maximum":1e9,"default":entry.get("minimum",0.0)}
+		out.value={"label":"Maximum resistance" if kind=="pot" else "Nominal value","unit":unit,"minimum":minimum,"maximum":1e9,"default":entry.get("value",0.0)}
 	for key in PARAMETERS:
 		# Only parameters consumed by the existing worker/base model are editable.
 		if not entry.has(key):continue
@@ -132,6 +136,12 @@ static func fields(entry: Dictionary) -> Dictionary:
 		var spec: Array=PARAMETERS[key]
 		out[key]={"label":spec[0],"unit":spec[1],"minimum":spec[2],"maximum":spec[3],"default":entry[key]}
 	return out
+
+static func editable_fields(entry: Dictionary) -> Dictionary:
+	if not entry.get("fixed_catalog_variant",false):return fields(entry)
+	var editable:=entry.duplicate(true)
+	editable.fixed_catalog_variant=false
+	return fields(editable)
 
 static func _price(base: Dictionary, entry: Dictionary) -> int:
 	# Retain the established physical-resistor price formula; all other model
@@ -158,6 +168,7 @@ static func configure(base_id: String, settings: Variant, catalog: Dictionary) -
 	var base: Dictionary=catalog[base_id]
 	var specs := fields(base)
 	var entry := base.duplicate(true)
+	if entry.get("kind","")=="pot" and not entry.has("minimum"):entry.minimum=0.0
 	var normalized := {}
 	for key in settings:
 		if not key is String or not specs.has(key):return fail("Unsupported component field: "+str(key))
@@ -165,12 +176,14 @@ static func configure(base_id: String, settings: Variant, catalog: Dictionary) -
 		var parsed := parse(settings[key],str(spec.unit))
 		if not parsed.ok:return fail(str(spec.label)+": "+str(parsed.error))
 		if parsed.value<float(spec.minimum) or parsed.value>float(spec.maximum):return fail(str(spec.label)+" is outside supported model bounds")
+		if key in ["primary_turns","secondary_turns"] and float(parsed.value)!=floorf(float(parsed.value)):return fail(str(spec.label)+" must be a whole number")
 		entry[key]=parsed.value
 		if float(parsed.value)!=float(spec.default):normalized[key]=parsed.canonical
 	if entry.get("kind","") in ["variable_resistor","variable_cap","variable_inductor"]:
 		if float(entry.minimum)>float(entry.value):return fail("Minimum exceeds maximum")
 		if float(entry.initial)<float(entry.minimum) or float(entry.initial)>float(entry.value):return fail("Initial value must lie within the range")
 		if float(entry.step)<=0.0 or (float(entry.value)>float(entry.minimum) and float(entry.step)<float(entry.value)*1e-14):return fail("Step is too small for reliable adjustment over this range")
+	if entry.get("kind","")=="pot" and float(entry.minimum)>float(entry.value):return fail("Minimum exceeds maximum")
 	if entry.get("kind","") in ["D","LED"]:entry.value=entry.get("vf",entry.get("value",0.0))
 	if entry.has("vmin") and entry.has("vmax") and float(entry.vmin)>float(entry.vmax):return fail("Minimum supply exceeds maximum supply")
 	if entry.has("release") and entry.has("pickup") and float(entry.release)>float(entry.pickup):return fail("Relay release exceeds pickup current")

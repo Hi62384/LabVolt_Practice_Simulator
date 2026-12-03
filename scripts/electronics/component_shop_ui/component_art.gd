@@ -64,6 +64,12 @@ static func _drawing(entry: Dictionary) -> String:
 			for i in 5:
 				art += _rect(28 + i * 9, 34 + (i % 2) * 8, 4, 33, "c7d1d4", 2)
 			return art + _rect(18, 47, 59, 6, "8599a5", 2) + _rect(44, 17, 8, 31, "bc8e56", 2) + _circle(48, 17, 7, "e5bd81")
+		"signal_transformer":
+			var art := _header(pins,76)+_rect(16,27,64,46,"57646a",5)+_rect(21,32,54,36,"29363c",3)
+			for side in 2:
+				for i in 4:
+					art += '<ellipse cx="%d" cy="50" rx="4" ry="14" fill="none" stroke="#d99352" stroke-width="3"/>' % (27+side*27+i*5)
+			return art+_rect(46,29,4,42,"a9b8ba",1)
 		"L", "inductor", "variable_inductor":
 			var art := '<path d="M9 59H20L25 53M71 53l5 6h11" fill="none" stroke="#c7d1d4" stroke-width="4" stroke-linecap="round"/>'
 			for i in 7:

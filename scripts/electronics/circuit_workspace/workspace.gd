@@ -98,22 +98,8 @@ func configure_maker(board: Dictionary, callbacks: Dictionary, catalog: Dictiona
 	mode_row.add_theme_constant_override("separation",1)
 	mode_panel.add_child(mode_row)
 	const MODE_SIZE := 60
-	const SWATCH_HEIGHT := 8
-	const SWATCH_GAP := 3
-	var wire_palette := ColorPickerButton.new()
-	wire_palette.color=Color("ed5555")
-	wire_palette.edit_alpha=false
-	wire_palette.custom_minimum_size=Vector2(MODE_SIZE,SWATCH_HEIGHT)
-	wire_palette.tooltip_text="Wire color"
-	wire_palette.accessibility_name="Wire color"
-	for style_name in ["normal","hover","pressed"]:
-		var border := Tokens.BORDER if style_name=="normal" else Color("8de4cc")
-		var swatch_style := Tokens.surface(Tokens.SURFACE,border,1)
-		swatch_style.set_corner_radius_all(3)
-		wire_palette.add_theme_stylebox_override(style_name,swatch_style)
-	wire_palette.color_changed.connect(func(color):canvas.wire_color=color)
 	var modes := ButtonGroup.new()
-	for mode in [["Select","select","mode_select"],["Wire","wire","mode_wire"],["Place component","place","mode_place"],["Operate inputs","interact","mode_operate"]]:
+	for mode in [["Edit circuit","select","circuit"],["Operate inputs","interact","mode_operate"]]:
 		var button := UI.action("",mode[2],_choose_mode.bind(mode[1]))
 		var icon := TextureRect.new()
 		icon.texture=button.icon
@@ -132,17 +118,8 @@ func configure_maker(board: Dictionary, callbacks: Dictionary, catalog: Dictiona
 		button.custom_minimum_size.x=MODE_SIZE
 		button.toggle_mode = true
 		button.button_group = modes
-		if mode[1]=="wire":
-			button.custom_minimum_size.y=MODE_SIZE-SWATCH_HEIGHT-SWATCH_GAP
-			button.size_flags_vertical=Control.SIZE_EXPAND_FILL
-			var wire_group := VBoxContainer.new()
-			wire_group.add_theme_constant_override("separation",SWATCH_GAP)
-			mode_row.add_child(wire_group)
-			wire_group.add_child(wire_palette)
-			wire_group.add_child(button)
-		else:
-			button.custom_minimum_size.y=MODE_SIZE
-			mode_row.add_child(button)
+		button.custom_minimum_size.y=MODE_SIZE
+		mode_row.add_child(button)
 		mode_buttons[mode[1]] = button
 	var board_tools := HBoxContainer.new()
 	board_tools.size_flags_vertical=Control.SIZE_SHRINK_END
@@ -239,8 +216,9 @@ func _choose_mode(mode: String) -> void:
 	canvas.refresh_selection()
 	for id in mode_buttons:
 		var button: Button=mode_buttons[id]
-		button.set_pressed_no_signal(id==mode)
-		button.theme_type_variation=&"PrimaryButton" if id==mode else &"Button"
+		var active: bool=id==("interact" if mode=="interact" else "select")
+		button.set_pressed_no_signal(active)
+		button.theme_type_variation=&"PrimaryButton" if active else &"Button"
 	canvas.queue_redraw()
 	if mode=="wire":
 		state.text="Click two holes to connect, including occupied holes. Alt-click an endpoint to reposition it."
@@ -285,6 +263,11 @@ func _change_board_size(option: int) -> void:
 	canvas.fit_board()
 
 func choose_component(type_id: String, instance_id := "") -> void:
+	if maker and type_id=="wire":
+		_choose_mode("wire")
+		placing_changed.emit("wire","")
+		canvas.grab_focus()
+		return
 	if maker:
 		_choose_mode("place" if canvas.inventory_catalog.has(type_id) else type_id)
 	canvas.first="";canvas.selected_type=type_id;canvas.grab_focus()

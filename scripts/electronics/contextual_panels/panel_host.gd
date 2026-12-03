@@ -20,6 +20,7 @@ func configure(source: Control, data: Dictionary, callbacks: Dictionary) -> void
 	analyzer=_make("analyzer_panel.gd")
 	if workspace.maker:
 		picker.show()
+		picker.wire_color_changed.connect(func(color: Color):workspace.canvas.wire_color=color)
 		picker.source_changed.connect(workspace._choose_mode.bind("select"))
 		workspace.placing_changed.connect(picker.set_placing)
 		workspace.design_changed.connect(func(_candidate):picker.set_board(workspace.canvas.board))
@@ -28,8 +29,15 @@ func configure(source: Control, data: Dictionary, callbacks: Dictionary) -> void
 		bench=_make("bench_connections.gd")
 		status=_make("status_help.gd")
 		status.show()
-	picker.configure(context.get("profile",{}),context.get("catalog",{}),context.get("limits",{}),bool(context.get("creative",false)))
+	picker.configure(context.get("profile",{}),context.get("catalog",{}),context.get("limits",{}),bool(context.get("creative",false)),bool(context.get("kit_only",false)))
 	picker.chosen.connect(func(type_id: String, instance_id: String):
+		if type_id!="wire" and bool(context.get("creative",false)) and workspace.maker and not workspace.canvas.inventory_catalog.has(type_id):
+			var resolved: Dictionary=preload("res://scripts/electronics/component_values/values.gd").resolve(type_id,preload("res://scripts/electronics_catalog.gd").all())
+			if not resolved.ok:
+				workspace.notify(str(resolved.get("error","Invalid component")))
+				return
+			workspace.canvas.inventory_catalog[type_id]=resolved.entry
+			context.catalog[type_id]=resolved.entry
 		workspace.choose_component(type_id,instance_id)
 		if instance_id!="" and actions.get("record_instance",Callable()).is_valid():actions.record_instance.call(type_id,instance_id))
 	inspector.action_requested.connect(_inspector_action)
