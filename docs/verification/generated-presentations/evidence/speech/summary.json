@@ -1,0 +1,1781 @@
+{
+  "collection": "speech",
+  "live_ai": false,
+  "scope": "Selected regression collections; not the complete repository test suite.",
+  "inputs": [
+    "speech-tests-actual-cursors/summary.json",
+    "speech-tests-boundaries-fixed/summary.json",
+    "speech-tests-core/summary.json",
+    "speech-tests-exact-final/summary.json",
+    "speech-tests-final-boundaries/summary.json",
+    "speech-tests-integrated-final/summary.json",
+    "speech-tests-integration/summary.json",
+    "speech-tests-preferences/summary.json",
+    "speech-tests-question-clock/summary.json",
+    "speech-tests-question-clock-fixed/summary.json",
+    "speech-tests-recovery-final/summary.json"
+  ],
+  "distinct_tests": 26,
+  "selected_passed": 26,
+  "input_attempts": 56,
+  "earlier_failed_attempts": 10,
+  "selected_with_non_cef_diagnostics": [],
+  "tests": [
+    {
+      "test": "test_character_interaction_pipeline",
+      "test_source": "tests/campus/academics/test_character_interaction_pipeline.gd",
+      "test_source_sha256_observed_at_packaging": "5ef36f5ee1ae7d3c9be2295e41676b00f3766ef7c997ee1bcbee02a882c7c70c",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 1.94,
+        "markers": [
+          "CHARACTER_PIPELINE PASS checks=73 failures=0 (deterministic fixture, not live AI)"
+        ],
+        "test": "test_character_interaction_pipeline",
+        "source_file": "speech-tests-boundaries-fixed/test_character_interaction_pipeline.log",
+        "source_summary": "speech-tests-boundaries-fixed/summary.json",
+        "source_mtime": 1796286218.5881004,
+        "source_mtime_utc": "2026-12-03T08:23:38.588100+00:00",
+        "source_sha256": "04e97ccaf7008bde98ace4b9fc5028c83738bee38d3603ed98f3dfe9d38b6348",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_character_interaction_pipeline.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.94,
+          "markers": [
+            "CHARACTER_PIPELINE PASS checks=73 failures=0 (deterministic fixture, not live AI)"
+          ],
+          "test": "test_character_interaction_pipeline",
+          "source_file": "speech-tests-boundaries-fixed/test_character_interaction_pipeline.log",
+          "source_summary": "speech-tests-boundaries-fixed/summary.json",
+          "source_mtime": 1796286218.5881004,
+          "source_mtime_utc": "2026-12-03T08:23:38.588100+00:00",
+          "source_sha256": "04e97ccaf7008bde98ace4b9fc5028c83738bee38d3603ed98f3dfe9d38b6348",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_character_request_timing",
+      "test_source": "tests/campus/academics/test_character_request_timing.gd",
+      "test_source_sha256_observed_at_packaging": "b0cac1e299c2813a059faef70c2b4a5d66edf4faac016f1abaecbce0ac7013a6",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 4.11,
+        "markers": [
+          "CHARACTER_REQUEST_TIMING PASS checks=25 measured={\"microphone\":{\"host_to_text_ms\":131.0,\"input_kind\":\"microphone\",\"queue_wait_ms\":0.0,\"transcription_ms\":124.0},\"speech\":{\"host_to_audio_ready_ms\":131.0,\"host_to_playback_started_ms\":145.0},\"typed_queue_ms\":85} source=authored transcript; real scheduling and playback signal, no live API or audio-device claim"
+        ],
+        "test": "test_character_request_timing",
+        "source_file": "speech-tests-integrated-final/test_character_request_timing.log",
+        "source_summary": "speech-tests-integrated-final/summary.json",
+        "source_mtime": 1796285514.3973286,
+        "source_mtime_utc": "2026-12-03T08:11:54.397329+00:00",
+        "source_sha256": "540e1c70453adc37add8cc48a3cece27279b1c425dd47a11271c8ba8ae511b7a",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_character_request_timing.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": -9,
+          "passed": false,
+          "skipped": false,
+          "stopped_for": "script_error",
+          "seconds": 4.4,
+          "markers": [],
+          "test": "test_character_request_timing",
+          "source_file": "speech-tests-integration/test_character_request_timing.log",
+          "source_summary": "speech-tests-integration/summary.json",
+          "source_mtime": 1796285412.5190485,
+          "source_mtime_utc": "2026-12-03T08:10:12.519048+00:00",
+          "source_sha256": "4ccf5ecc7654f8d54569ebc8ce8f2720cc3fff236113ed6d931a3e62d4772da3",
+          "non_cef_diagnostics": [
+            "SCRIPT ERROR: Parse Error: Cannot infer the type of \"target\" variable because the value doesn't have a set type.",
+            "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+          ],
+          "preserved_attempt_log": "speech/superseded/speech-tests-integration/test_character_request_timing.log"
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 4.11,
+          "markers": [
+            "CHARACTER_REQUEST_TIMING PASS checks=25 measured={\"microphone\":{\"host_to_text_ms\":131.0,\"input_kind\":\"microphone\",\"queue_wait_ms\":0.0,\"transcription_ms\":124.0},\"speech\":{\"host_to_audio_ready_ms\":131.0,\"host_to_playback_started_ms\":145.0},\"typed_queue_ms\":85} source=authored transcript; real scheduling and playback signal, no live API or audio-device claim"
+          ],
+          "test": "test_character_request_timing",
+          "source_file": "speech-tests-integrated-final/test_character_request_timing.log",
+          "source_summary": "speech-tests-integrated-final/summary.json",
+          "source_mtime": 1796285514.3973286,
+          "source_mtime_utc": "2026-12-03T08:11:54.397329+00:00",
+          "source_sha256": "540e1c70453adc37add8cc48a3cece27279b1c425dd47a11271c8ba8ae511b7a",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_kokoro_voice_profiles",
+      "test_source": "tests/campus/academics/test_kokoro_voice_profiles.gd",
+      "test_source_sha256_observed_at_packaging": "7c1205cae56686dbca66b45c5c9c460487e5ab722b9f31d9898f2b127071ab62",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 0.72,
+        "markers": [
+          "PASS Kokoro profile identity, opt-in fallback and provider isolation (no live inference)"
+        ],
+        "test": "test_kokoro_voice_profiles",
+        "source_file": "speech-tests-integration/test_kokoro_voice_profiles.log",
+        "source_summary": "speech-tests-integration/summary.json",
+        "source_mtime": 1796285425.2079442,
+        "source_mtime_utc": "2026-12-03T08:10:25.207944+00:00",
+        "source_sha256": "b8fc79b0338c4525ea94751a68194350d2c9f83559cc3d087b94590eac12106c",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_kokoro_voice_profiles.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.72,
+          "markers": [
+            "PASS Kokoro profile identity, opt-in fallback and provider isolation (no live inference)"
+          ],
+          "test": "test_kokoro_voice_profiles",
+          "source_file": "speech-tests-integration/test_kokoro_voice_profiles.log",
+          "source_summary": "speech-tests-integration/summary.json",
+          "source_mtime": 1796285425.2079442,
+          "source_mtime_utc": "2026-12-03T08:10:25.207944+00:00",
+          "source_sha256": "b8fc79b0338c4525ea94751a68194350d2c9f83559cc3d087b94590eac12106c",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_kokoro_worker_recovery",
+      "test_source": "tests/campus/academics/test_kokoro_worker_recovery.gd",
+      "test_source_sha256_observed_at_packaging": "838012957b4ca47de551b151d6cf9802ea416ec9f494b764f5e3b9f4a0b215f1",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 2.48,
+        "markers": [
+          "KOKORO_WORKER_RECOVERY PASS {\"cancelled\":1,\"completed\":6,\"consecutive_worker_failures\":0,\"last_error\":\"\",\"last_failure_code\":\"\",\"last_metrics\":{\"audio_ms\":200.0,\"cpu_ms\":0,\"peak_memory_bytes\":null,\"queue_and_render_ms\":53,\"real_time_factor\":0.0,\"synthesis_ms\":1.0},\"paid_fallback_enabled\":false,\"paid_fallback_model\":\"\",\"paid_fallback_requests\":0,\"provider\":\"kokoro\",\"queued\":0,\"restart_in_ms\":0,\"worker_restarts\":1,\"worker_running\":true,\"worker_starts\":2}"
+        ],
+        "test": "test_kokoro_worker_recovery",
+        "source_file": "speech-tests-actual-cursors/test_kokoro_worker_recovery.log",
+        "source_summary": "speech-tests-actual-cursors/summary.json",
+        "source_mtime": 1796286401.262996,
+        "source_mtime_utc": "2026-12-03T08:26:41.262996+00:00",
+        "source_sha256": "02d8f44681637f9728bf8e08f49bc62253d986e9855c79194c33a873b36863fb",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_kokoro_worker_recovery.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.4,
+          "markers": [
+            "KOKORO_WORKER_RECOVERY PASS {\"cancelled\":1,\"completed\":6,\"consecutive_worker_failures\":0,\"last_error\":\"\",\"last_failure_code\":\"\",\"last_metrics\":{\"audio_ms\":200.0,\"cpu_ms\":0,\"peak_memory_bytes\":null,\"queue_and_render_ms\":60,\"real_time_factor\":0.0,\"synthesis_ms\":1.0},\"paid_fallback_enabled\":false,\"paid_fallback_model\":\"\",\"paid_fallback_requests\":0,\"provider\":\"kokoro\",\"queued\":0,\"restart_in_ms\":0,\"worker_restarts\":1,\"worker_running\":true,\"worker_starts\":2}"
+          ],
+          "test": "test_kokoro_worker_recovery",
+          "source_file": "speech-tests-core/test_kokoro_worker_recovery.log",
+          "source_summary": "speech-tests-core/summary.json",
+          "source_mtime": 1796285413.6052527,
+          "source_mtime_utc": "2026-12-03T08:10:13.605253+00:00",
+          "source_sha256": "890e570d5f4901054b0b4277893aa006420d1ca8e7c7266b1999b8403468d9f3",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 1,
+          "passed": false,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.23,
+          "markers": [
+            "KOKORO_WORKER_RECOVERY FAIL {\"cancelled\":0,\"completed\":1,\"consecutive_worker_failures\":0,\"last_error\":\"\",\"last_failure_code\":\"\",\"last_metrics\":{\"audio_ms\":200.0,\"cpu_ms\":0,\"peak_memory_bytes\":null,\"queue_and_render_ms\":60,\"real_time_factor\":0.0,\"synthesis_ms\":1.0},\"paid_fallback_enabled\":false,\"paid_fallback_model\":\"\",\"paid_fallback_requests\":0,\"provider\":\"kokoro\",\"queued\":0,\"restart_in_ms\":0,\"worker_restarts\":0,\"worker_running\":true,\"worker_starts\":1}"
+          ],
+          "test": "test_kokoro_worker_recovery",
+          "source_file": "speech-tests-integrated-final/test_kokoro_worker_recovery.log",
+          "source_summary": "speech-tests-integrated-final/summary.json",
+          "source_mtime": 1796285545.666812,
+          "source_mtime_utc": "2026-12-03T08:12:25.666812+00:00",
+          "source_sha256": "8198d2136b9cb8b1a302855927569c813bc03fde918c71d866350ad17f1e045c",
+          "non_cef_diagnostics": [
+            "ERROR: Repeated local interactions must leave a reusable healthy worker.",
+            "ERROR: Repeated local interactions must leave a reusable healthy worker.",
+            "ERROR: Repeated local interactions must leave a reusable healthy worker.",
+            "ERROR: Repeated local interactions must leave a reusable healthy worker.",
+            "ERROR: Repeated local interactions must leave a reusable healthy worker.",
+            "ERROR: Five interactions reuse one worker without filling the pending queue.",
+            "ERROR: Unexpected child-process exit is a classified recoverable failure.",
+            "ERROR: The next answer restarts the dead worker without restarting the game."
+          ],
+          "preserved_attempt_log": "speech/superseded/speech-tests-integrated-final/test_kokoro_worker_recovery.log"
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.69,
+          "markers": [
+            "KOKORO_WORKER_RECOVERY PASS {\"cancelled\":1,\"completed\":6,\"consecutive_worker_failures\":0,\"last_error\":\"\",\"last_failure_code\":\"\",\"last_metrics\":{\"audio_ms\":200.0,\"cpu_ms\":0,\"peak_memory_bytes\":null,\"queue_and_render_ms\":51,\"real_time_factor\":0.0,\"synthesis_ms\":1.0},\"paid_fallback_enabled\":false,\"paid_fallback_model\":\"\",\"paid_fallback_requests\":0,\"provider\":\"kokoro\",\"queued\":0,\"restart_in_ms\":0,\"worker_restarts\":1,\"worker_running\":true,\"worker_starts\":2}"
+          ],
+          "test": "test_kokoro_worker_recovery",
+          "source_file": "speech-tests-recovery-final/test_kokoro_worker_recovery.log",
+          "source_summary": "speech-tests-recovery-final/summary.json",
+          "source_mtime": 1796285599.1453898,
+          "source_mtime_utc": "2026-12-03T08:13:19.145390+00:00",
+          "source_sha256": "18ae5872c691d7d484995572a0b55a91f1ee66c34ef5daf408c6396e01028fb6",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.48,
+          "markers": [
+            "KOKORO_WORKER_RECOVERY PASS {\"cancelled\":1,\"completed\":6,\"consecutive_worker_failures\":0,\"last_error\":\"\",\"last_failure_code\":\"\",\"last_metrics\":{\"audio_ms\":200.0,\"cpu_ms\":0,\"peak_memory_bytes\":null,\"queue_and_render_ms\":53,\"real_time_factor\":0.0,\"synthesis_ms\":1.0},\"paid_fallback_enabled\":false,\"paid_fallback_model\":\"\",\"paid_fallback_requests\":0,\"provider\":\"kokoro\",\"queued\":0,\"restart_in_ms\":0,\"worker_restarts\":1,\"worker_running\":true,\"worker_starts\":2}"
+          ],
+          "test": "test_kokoro_worker_recovery",
+          "source_file": "speech-tests-actual-cursors/test_kokoro_worker_recovery.log",
+          "source_summary": "speech-tests-actual-cursors/summary.json",
+          "source_mtime": 1796286401.262996,
+          "source_mtime_utc": "2026-12-03T08:26:41.262996+00:00",
+          "source_sha256": "02d8f44681637f9728bf8e08f49bc62253d986e9855c79194c33a873b36863fb",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_lecture_presentation_delivery",
+      "test_source": "tests/campus/academics/test_lecture_presentation_delivery.gd",
+      "test_source_sha256_observed_at_packaging": "90e63b1161242364b1012e4ec3f474f1355e893c8c077a373fdd16923013753f",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 5.47,
+        "markers": [
+          "LECTURE_PRESENTATION_DELIVERY PASS audio=1 caption=1 unseen=3 cancelled=1"
+        ],
+        "test": "test_lecture_presentation_delivery",
+        "source_file": "speech-tests-integrated-final/test_lecture_presentation_delivery.log",
+        "source_summary": "speech-tests-integrated-final/summary.json",
+        "source_mtime": 1796285525.873496,
+        "source_mtime_utc": "2026-12-03T08:12:05.873496+00:00",
+        "source_sha256": "1a1dea0d5f6b0160d660abb3fb13a1f2ff0c8cb02ae096f086759cac770db9ce",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_lecture_presentation_delivery.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": -9,
+          "passed": false,
+          "skipped": false,
+          "stopped_for": "script_error",
+          "seconds": 3.89,
+          "markers": [],
+          "test": "test_lecture_presentation_delivery",
+          "source_file": "speech-tests-integration/test_lecture_presentation_delivery.log",
+          "source_summary": "speech-tests-integration/summary.json",
+          "source_mtime": 1796285423.8582633,
+          "source_mtime_utc": "2026-12-03T08:10:23.858263+00:00",
+          "source_sha256": "4ccf5ecc7654f8d54569ebc8ce8f2720cc3fff236113ed6d931a3e62d4772da3",
+          "non_cef_diagnostics": [
+            "SCRIPT ERROR: Parse Error: Cannot infer the type of \"target\" variable because the value doesn't have a set type.",
+            "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+          ],
+          "preserved_attempt_log": "speech/superseded/speech-tests-integration/test_lecture_presentation_delivery.log"
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 5.47,
+          "markers": [
+            "LECTURE_PRESENTATION_DELIVERY PASS audio=1 caption=1 unseen=3 cancelled=1"
+          ],
+          "test": "test_lecture_presentation_delivery",
+          "source_file": "speech-tests-integrated-final/test_lecture_presentation_delivery.log",
+          "source_summary": "speech-tests-integrated-final/summary.json",
+          "source_mtime": 1796285525.873496,
+          "source_mtime_utc": "2026-12-03T08:12:05.873496+00:00",
+          "source_sha256": "1a1dea0d5f6b0160d660abb3fb13a1f2ff0c8cb02ae096f086759cac770db9ce",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_persistent_speech_cache",
+      "test_source": "tests/campus/academics/test_persistent_speech_cache.gd",
+      "test_source_sha256_observed_at_packaging": "53f654e3c1c879f2075855d26752b7a962064afaada3bdcacd9242a46f41acd5",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 0.63,
+        "markers": [
+          "PASS persistent speech cache: restart, validation, bounds and provider isolation"
+        ],
+        "test": "test_persistent_speech_cache",
+        "source_file": "speech-tests-integration/test_persistent_speech_cache.log",
+        "source_summary": "speech-tests-integration/summary.json",
+        "source_mtime": 1796285424.492108,
+        "source_mtime_utc": "2026-12-03T08:10:24.492108+00:00",
+        "source_sha256": "1faaa0be4153b517e0ebdd5402dda4aace47d2b33c6e91a5fb3bd937375b4ac4",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_persistent_speech_cache.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.63,
+          "markers": [
+            "PASS persistent speech cache: restart, validation, bounds and provider isolation"
+          ],
+          "test": "test_persistent_speech_cache",
+          "source_file": "speech-tests-integration/test_persistent_speech_cache.log",
+          "source_summary": "speech-tests-integration/summary.json",
+          "source_mtime": 1796285424.492108,
+          "source_mtime_utc": "2026-12-03T08:10:24.492108+00:00",
+          "source_sha256": "1faaa0be4153b517e0ebdd5402dda4aace47d2b33c6e91a5fb3bd937375b4ac4",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_prepared_presentation_audio_clock",
+      "test_source": "tests/campus/academics/test_prepared_presentation_audio_clock.gd",
+      "test_source_sha256_observed_at_packaging": "3400dba0dc470126778f7c7cce86d0c4deaacc324794aa7baed13a92bd654680",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 5.57,
+        "markers": [
+          "PREPARED_PRESENTATION_AUDIO_CLOCK PASS audio=0.75s animation=0.75 actual native playback, starvation, interruption and final boundaries"
+        ],
+        "test": "test_prepared_presentation_audio_clock",
+        "source_file": "speech-tests-exact-final/test_prepared_presentation_audio_clock.log",
+        "source_summary": "speech-tests-exact-final/summary.json",
+        "source_mtime": 1796286489.4415653,
+        "source_mtime_utc": "2026-12-03T08:28:09.441565+00:00",
+        "source_sha256": "97bcee985ea709520a73af94f1fa21add7717ac7df756b48484e8b0423fa1419",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_prepared_presentation_audio_clock.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 1,
+          "passed": false,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 5.52,
+          "markers": [
+            "PREPARED_PRESENTATION_AUDIO_CLOCK FAIL audio=0.75s animation=0.58319099654293 actual native playback, starvation, interruption and final boundaries"
+          ],
+          "test": "test_prepared_presentation_audio_clock",
+          "source_file": "speech-tests-final-boundaries/test_prepared_presentation_audio_clock.log",
+          "source_summary": "speech-tests-final-boundaries/summary.json",
+          "source_mtime": 1796286010.2517753,
+          "source_mtime_utc": "2026-12-03T08:20:10.251775+00:00",
+          "source_sha256": "67f5ebc70e62e51ce86841c29d7c416f029b28def7aa0a44a9b7ecba6e8b6bc2",
+          "non_cef_diagnostics": [
+            "ERROR: The pause event captures already audible samples between polling ticks.",
+            "ERROR: Native completion must preserve the final fraction of the first audio part.",
+            "ERROR: A TTS starvation interval neither moves the simulation nor reveals the next beat.",
+            "ERROR: Simulation time equals the three actual clip durations, including every final sample.",
+            "ERROR: The displayed stopwatch uses that same measured animation state."
+          ],
+          "preserved_attempt_log": "speech/superseded/speech-tests-final-boundaries/test_prepared_presentation_audio_clock.log"
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 5.59,
+          "markers": [
+            "PREPARED_PRESENTATION_AUDIO_CLOCK PASS audio=0.75s animation=0.749493 actual native playback, starvation, interruption and final boundaries"
+          ],
+          "test": "test_prepared_presentation_audio_clock",
+          "source_file": "speech-tests-boundaries-fixed/test_prepared_presentation_audio_clock.log",
+          "source_summary": "speech-tests-boundaries-fixed/summary.json",
+          "source_mtime": 1796286209.0940607,
+          "source_mtime_utc": "2026-12-03T08:23:29.094061+00:00",
+          "source_sha256": "1875a551c9b402d3a3d93c18957b5a0261f8c133b09b155a06da2e59275cd386",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": -9,
+          "passed": false,
+          "skipped": false,
+          "stopped_for": "script_error",
+          "seconds": 5.5,
+          "markers": [],
+          "test": "test_prepared_presentation_audio_clock",
+          "source_file": "speech-tests-actual-cursors/test_prepared_presentation_audio_clock.log",
+          "source_summary": "speech-tests-actual-cursors/summary.json",
+          "source_mtime": 1796286390.9828632,
+          "source_mtime_utc": "2026-12-03T08:26:30.982863+00:00",
+          "source_sha256": "1674f8d661d58444c1eac2012a692e3003aa6be7cf0a96df97075c8d59710979",
+          "non_cef_diagnostics": [
+            "SCRIPT ERROR: Parse Error: Cannot infer the type of \"focused\" variable because the value doesn't have a set type.",
+            "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+          ],
+          "preserved_attempt_log": "speech/superseded/speech-tests-actual-cursors/test_prepared_presentation_audio_clock.log"
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 5.57,
+          "markers": [
+            "PREPARED_PRESENTATION_AUDIO_CLOCK PASS audio=0.75s animation=0.75 actual native playback, starvation, interruption and final boundaries"
+          ],
+          "test": "test_prepared_presentation_audio_clock",
+          "source_file": "speech-tests-exact-final/test_prepared_presentation_audio_clock.log",
+          "source_summary": "speech-tests-exact-final/summary.json",
+          "source_mtime": 1796286489.4415653,
+          "source_mtime_utc": "2026-12-03T08:28:09.441565+00:00",
+          "source_sha256": "97bcee985ea709520a73af94f1fa21add7717ac7df756b48484e8b0423fa1419",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_question_presentation_audio_clock",
+      "test_source": "tests/campus/academics/test_question_presentation_audio_clock.gd",
+      "test_source_sha256_observed_at_packaging": "b0cd19c716c02af1a6cb046e455af2c88ef841386a783eefb587630505a7c919",
+      "selected": {
+        "passed": true,
+        "exit_code": 0,
+        "seconds": 6.542,
+        "artifact": "questions/question-presentation-audio-clock.log",
+        "source_file": "LabVolt/docs/verification/generated-presentations/evidence/questions/question-presentation-audio-clock.log",
+        "source_sha256": "b19745472f3250647630e9e79237c57f944d9af1156d4de4dc0c6d269503161c",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Later final rerun already preserved in evidence/questions; original collection attempts retained below."
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": -9,
+          "passed": false,
+          "skipped": false,
+          "stopped_for": "script_error",
+          "seconds": 5.9,
+          "markers": [],
+          "test": "test_question_presentation_audio_clock",
+          "source_file": "speech-tests-question-clock/test_question_presentation_audio_clock.log",
+          "source_summary": "speech-tests-question-clock/summary.json",
+          "source_mtime": 1796286701.1231985,
+          "source_mtime_utc": "2026-12-03T08:31:41.123199+00:00",
+          "source_sha256": "f73afdf9d3ac3b0980ae818a93a88bdc4053f653108c0c9146c825e8aaeeda11",
+          "non_cef_diagnostics": [
+            "SCRIPT ERROR: Invalid access to property or key 'parameters' on a base object of type 'RefCounted (playback.gd)'.",
+            "ERROR: BUG: Unreferenced static string to 0: servers",
+            "ERROR: BUG: Unreferenced static string to 0: Physics3DConstraintSolveIslands",
+            "ERROR: BUG: Unreferenced static string to 0: Physics3DConstraintSetup",
+            "ERROR: BUG: Unreferenced static string to 0: _enter_world",
+            "ERROR: BUG: Unreferenced static string to 0: Variant"
+          ],
+          "preserved_attempt_log": "speech/superseded/speech-tests-question-clock/test_question_presentation_audio_clock.log"
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 6.42,
+          "markers": [
+            "QUESTION_PRESENTATION_AUDIO_CLOCK PASS original=1.0s animation=1.0 real PCM, two supplements, nested cancellation and exact restore"
+          ],
+          "test": "test_question_presentation_audio_clock",
+          "source_file": "speech-tests-question-clock-fixed/test_question_presentation_audio_clock.log",
+          "source_summary": "speech-tests-question-clock-fixed/summary.json",
+          "source_mtime": 1796286730.6272168,
+          "source_mtime_utc": "2026-12-03T08:32:10.627217+00:00",
+          "source_sha256": "b19745472f3250647630e9e79237c57f944d9af1156d4de4dc0c6d269503161c",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_realtime_stream_buffer",
+      "test_source": "tests/campus/academics/test_realtime_stream_buffer.gd",
+      "test_source_sha256_observed_at_packaging": "fd75f15e7122966bd253008b11581fb3cb9163e1eb1bee79ceda512c73ad93b5",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 0.52,
+        "markers": [
+          "REALTIME_STREAM_BUFFER PASS"
+        ],
+        "test": "test_realtime_stream_buffer",
+        "source_file": "speech-tests-actual-cursors/test_realtime_stream_buffer.log",
+        "source_summary": "speech-tests-actual-cursors/summary.json",
+        "source_mtime": 1796286398.7817404,
+        "source_mtime_utc": "2026-12-03T08:26:38.781740+00:00",
+        "source_sha256": "4b6263695068b650d7f83d7213d84d0989807805aa74def9b794b51bb16706e6",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_realtime_stream_buffer.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.53,
+          "markers": [
+            "REALTIME_STREAM_BUFFER PASS"
+          ],
+          "test": "test_realtime_stream_buffer",
+          "source_file": "speech-tests-core/test_realtime_stream_buffer.log",
+          "source_summary": "speech-tests-core/summary.json",
+          "source_mtime": 1796285425.1190362,
+          "source_mtime_utc": "2026-12-03T08:10:25.119036+00:00",
+          "source_sha256": "4b6263695068b650d7f83d7213d84d0989807805aa74def9b794b51bb16706e6",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.52,
+          "markers": [
+            "REALTIME_STREAM_BUFFER PASS"
+          ],
+          "test": "test_realtime_stream_buffer",
+          "source_file": "speech-tests-actual-cursors/test_realtime_stream_buffer.log",
+          "source_summary": "speech-tests-actual-cursors/summary.json",
+          "source_mtime": 1796286398.7817404,
+          "source_mtime_utc": "2026-12-03T08:26:38.781740+00:00",
+          "source_sha256": "4b6263695068b650d7f83d7213d84d0989807805aa74def9b794b51bb16706e6",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_speech_audible_sync",
+      "test_source": "tests/campus/academics/test_speech_audible_sync.gd",
+      "test_source_sha256_observed_at_packaging": "ee9af8843d61284c2b2f639c2b14c40ca86390dcd09d9f1297bd7c9a16f1c542",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 2.95,
+        "markers": [
+          "SPEECH_AUDIBLE_SYNC PASS (real playback clock, bounded lookahead, ordered cues, interruption freeze, starvation and observation diagnostics)"
+        ],
+        "test": "test_speech_audible_sync",
+        "source_file": "speech-tests-actual-cursors/test_speech_audible_sync.log",
+        "source_summary": "speech-tests-actual-cursors/summary.json",
+        "source_mtime": 1796286395.3139656,
+        "source_mtime_utc": "2026-12-03T08:26:35.313966+00:00",
+        "source_sha256": "628fae7ae5f3b7010361c5583395dcaa04e7acabaf526a5cdd024271d098c480",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_speech_audible_sync.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 3.09,
+          "markers": [
+            "SPEECH_AUDIBLE_SYNC PASS (real playback clock, bounded lookahead, ordered cues, interruption freeze, starvation and observation diagnostics)"
+          ],
+          "test": "test_speech_audible_sync",
+          "source_file": "speech-tests-core/test_speech_audible_sync.log",
+          "source_summary": "speech-tests-core/summary.json",
+          "source_mtime": 1796285411.2073693,
+          "source_mtime_utc": "2026-12-03T08:10:11.207369+00:00",
+          "source_sha256": "628fae7ae5f3b7010361c5583395dcaa04e7acabaf526a5cdd024271d098c480",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.77,
+          "markers": [
+            "SPEECH_AUDIBLE_SYNC PASS (real playback clock, bounded lookahead, ordered cues, interruption freeze, starvation and observation diagnostics)"
+          ],
+          "test": "test_speech_audible_sync",
+          "source_file": "speech-tests-preferences/test_speech_audible_sync.log",
+          "source_summary": "speech-tests-preferences/summary.json",
+          "source_mtime": 1796285484.455427,
+          "source_mtime_utc": "2026-12-03T08:11:24.455427+00:00",
+          "source_sha256": "628fae7ae5f3b7010361c5583395dcaa04e7acabaf526a5cdd024271d098c480",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.96,
+          "markers": [
+            "SPEECH_AUDIBLE_SYNC PASS (real playback clock, bounded lookahead, ordered cues, interruption freeze, starvation and observation diagnostics)"
+          ],
+          "test": "test_speech_audible_sync",
+          "source_file": "speech-tests-integrated-final/test_speech_audible_sync.log",
+          "source_summary": "speech-tests-integrated-final/summary.json",
+          "source_mtime": 1796285543.439069,
+          "source_mtime_utc": "2026-12-03T08:12:23.439069+00:00",
+          "source_sha256": "628fae7ae5f3b7010361c5583395dcaa04e7acabaf526a5cdd024271d098c480",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.95,
+          "markers": [
+            "SPEECH_AUDIBLE_SYNC PASS (real playback clock, bounded lookahead, ordered cues, interruption freeze, starvation and observation diagnostics)"
+          ],
+          "test": "test_speech_audible_sync",
+          "source_file": "speech-tests-final-boundaries/test_speech_audible_sync.log",
+          "source_summary": "speech-tests-final-boundaries/summary.json",
+          "source_mtime": 1796286013.2058945,
+          "source_mtime_utc": "2026-12-03T08:20:13.205894+00:00",
+          "source_sha256": "628fae7ae5f3b7010361c5583395dcaa04e7acabaf526a5cdd024271d098c480",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.96,
+          "markers": [
+            "SPEECH_AUDIBLE_SYNC PASS (real playback clock, bounded lookahead, ordered cues, interruption freeze, starvation and observation diagnostics)"
+          ],
+          "test": "test_speech_audible_sync",
+          "source_file": "speech-tests-boundaries-fixed/test_speech_audible_sync.log",
+          "source_summary": "speech-tests-boundaries-fixed/summary.json",
+          "source_mtime": 1796286212.4119523,
+          "source_mtime_utc": "2026-12-03T08:23:32.411952+00:00",
+          "source_sha256": "628fae7ae5f3b7010361c5583395dcaa04e7acabaf526a5cdd024271d098c480",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.95,
+          "markers": [
+            "SPEECH_AUDIBLE_SYNC PASS (real playback clock, bounded lookahead, ordered cues, interruption freeze, starvation and observation diagnostics)"
+          ],
+          "test": "test_speech_audible_sync",
+          "source_file": "speech-tests-actual-cursors/test_speech_audible_sync.log",
+          "source_summary": "speech-tests-actual-cursors/summary.json",
+          "source_mtime": 1796286395.3139656,
+          "source_mtime_utc": "2026-12-03T08:26:35.313966+00:00",
+          "source_sha256": "628fae7ae5f3b7010361c5583395dcaa04e7acabaf526a5cdd024271d098c480",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_speech_chunk_recovery",
+      "test_source": "tests/campus/academics/test_speech_chunk_recovery.gd",
+      "test_source_sha256_observed_at_packaging": "f18826a1e18b7034c42374535dc503f2c4f717d3beced29deb84213c1d508f83",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 0.99,
+        "markers": [
+          "SPEECH_CHUNK_RECOVERY PASS (middle retry, exact caption fallback, suffix audio, interruption, math, stale completion)"
+        ],
+        "test": "test_speech_chunk_recovery",
+        "source_file": "speech-tests-recovery-final/test_speech_chunk_recovery.log",
+        "source_summary": "speech-tests-recovery-final/summary.json",
+        "source_mtime": 1796285600.1406484,
+        "source_mtime_utc": "2026-12-03T08:13:20.140648+00:00",
+        "source_sha256": "efc735eff36cccb0f47444b4d6360d337daa66b9af944005e028aa48929efd65",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_speech_chunk_recovery.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.0,
+          "markers": [
+            "SPEECH_CHUNK_RECOVERY PASS (middle retry, exact caption fallback, suffix audio, interruption, math, stale completion)"
+          ],
+          "test": "test_speech_chunk_recovery",
+          "source_file": "speech-tests-core/test_speech_chunk_recovery.log",
+          "source_summary": "speech-tests-core/summary.json",
+          "source_mtime": 1796285414.602696,
+          "source_mtime_utc": "2026-12-03T08:10:14.602696+00:00",
+          "source_sha256": "efc735eff36cccb0f47444b4d6360d337daa66b9af944005e028aa48929efd65",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.99,
+          "markers": [
+            "SPEECH_CHUNK_RECOVERY PASS (middle retry, exact caption fallback, suffix audio, interruption, math, stale completion)"
+          ],
+          "test": "test_speech_chunk_recovery",
+          "source_file": "speech-tests-recovery-final/test_speech_chunk_recovery.log",
+          "source_summary": "speech-tests-recovery-final/summary.json",
+          "source_mtime": 1796285600.1406484,
+          "source_mtime_utc": "2026-12-03T08:13:20.140648+00:00",
+          "source_sha256": "efc735eff36cccb0f47444b4d6360d337daa66b9af944005e028aa48929efd65",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_speech_live_rebuffer",
+      "test_source": "tests/campus/academics/test_speech_live_rebuffer.gd",
+      "test_source_sha256_observed_at_packaging": "bd6e4b8efdad6c1e4f970b8443c07702ca34af803196fda63d03293d6da60e62",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 1.38,
+        "markers": [
+          "SPEECH_LIVE_REBUFFER PASS native consumed frames, starvation freeze, interrupted recovery and exact completion"
+        ],
+        "test": "test_speech_live_rebuffer",
+        "source_file": "speech-tests-actual-cursors/test_speech_live_rebuffer.log",
+        "source_summary": "speech-tests-actual-cursors/summary.json",
+        "source_mtime": 1796286392.3590295,
+        "source_mtime_utc": "2026-12-03T08:26:32.359030+00:00",
+        "source_sha256": "c71407841ec65840675faa619b16600b4b3f43ace19c3bf9bff88694c703552e",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_speech_live_rebuffer.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.38,
+          "markers": [
+            "SPEECH_LIVE_REBUFFER PASS native consumed frames, starvation freeze, interrupted recovery and exact completion"
+          ],
+          "test": "test_speech_live_rebuffer",
+          "source_file": "speech-tests-actual-cursors/test_speech_live_rebuffer.log",
+          "source_summary": "speech-tests-actual-cursors/summary.json",
+          "source_mtime": 1796286392.3590295,
+          "source_mtime_utc": "2026-12-03T08:26:32.359030+00:00",
+          "source_sha256": "c71407841ec65840675faa619b16600b4b3f43ace19c3bf9bff88694c703552e",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_speech_playback_frame_stall",
+      "test_source": "tests/campus/academics/test_speech_playback_frame_stall.gd",
+      "test_source_sha256_observed_at_packaging": "81de3dffb429fe2146b5519b589a97f0a3856bc8b674478ab9e9a075c123e34a",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 3.7,
+        "markers": [
+          "SPEECH_PLAYBACK_FRAME_STALL PASS (native completion, bounded watchdog, accurate duration, stale segment)"
+        ],
+        "test": "test_speech_playback_frame_stall",
+        "source_file": "speech-tests-boundaries-fixed/test_speech_playback_frame_stall.log",
+        "source_summary": "speech-tests-boundaries-fixed/summary.json",
+        "source_mtime": 1796286216.1131837,
+        "source_mtime_utc": "2026-12-03T08:23:36.113184+00:00",
+        "source_sha256": "3a0c0d73eb9015a6f7695eeebf5739ae399dd014f08e8d8e6b1d9db26eabab97",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_speech_playback_frame_stall.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 3.72,
+          "markers": [
+            "SPEECH_PLAYBACK_FRAME_STALL PASS (native completion, bounded watchdog, accurate duration, stale segment)"
+          ],
+          "test": "test_speech_playback_frame_stall",
+          "source_file": "speech-tests-core/test_speech_playback_frame_stall.log",
+          "source_summary": "speech-tests-core/summary.json",
+          "source_mtime": 1796285418.32747,
+          "source_mtime_utc": "2026-12-03T08:10:18.327470+00:00",
+          "source_sha256": "3a0c0d73eb9015a6f7695eeebf5739ae399dd014f08e8d8e6b1d9db26eabab97",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 3.7,
+          "markers": [
+            "SPEECH_PLAYBACK_FRAME_STALL PASS (native completion, bounded watchdog, accurate duration, stale segment)"
+          ],
+          "test": "test_speech_playback_frame_stall",
+          "source_file": "speech-tests-boundaries-fixed/test_speech_playback_frame_stall.log",
+          "source_summary": "speech-tests-boundaries-fixed/summary.json",
+          "source_mtime": 1796286216.1131837,
+          "source_mtime_utc": "2026-12-03T08:23:36.113184+00:00",
+          "source_sha256": "3a0c0d73eb9015a6f7695eeebf5739ae399dd014f08e8d8e6b1d9db26eabab97",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_speech_sentence_boundaries",
+      "test_source": "tests/campus/academics/test_speech_sentence_boundaries.gd",
+      "test_source_sha256_observed_at_packaging": "f02782c51f0f2565f8fd80b5fc5dc65a84d4cf1fcb8b7ac2cdfed736cc5ab4a3",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 0.36,
+        "markers": [
+          "SPEECH_SENTENCE_BOUNDARIES PASS math variables, SI units, titles, name initials, decimals and streaming lookahead"
+        ],
+        "test": "test_speech_sentence_boundaries",
+        "source_file": "speech-tests-boundaries-fixed/test_speech_sentence_boundaries.log",
+        "source_summary": "speech-tests-boundaries-fixed/summary.json",
+        "source_mtime": 1796286209.4497578,
+        "source_mtime_utc": "2026-12-03T08:23:29.449758+00:00",
+        "source_sha256": "98510f524ebefafad2b015a34682ec7290bb0ffff4f6fe9a1f841c75589515c4",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_speech_sentence_boundaries.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.36,
+          "markers": [
+            "SPEECH_SENTENCE_BOUNDARIES PASS math variables, SI units, titles, name initials, decimals and streaming lookahead"
+          ],
+          "test": "test_speech_sentence_boundaries",
+          "source_file": "speech-tests-boundaries-fixed/test_speech_sentence_boundaries.log",
+          "source_summary": "speech-tests-boundaries-fixed/summary.json",
+          "source_mtime": 1796286209.4497578,
+          "source_mtime_utc": "2026-12-03T08:23:29.449758+00:00",
+          "source_sha256": "98510f524ebefafad2b015a34682ec7290bb0ffff4f6fe9a1f841c75589515c4",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_subtitle_audibility",
+      "test_source": "tests/campus/academics/test_subtitle_audibility.gd",
+      "test_source_sha256_observed_at_packaging": "405c3ae104ed5ef4caa32b209cff24a9524a3272cd3994c80fca2861ef745c63",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 0.43,
+        "markers": [
+          "SUBTITLE_AUDIBILITY PASS"
+        ],
+        "test": "test_subtitle_audibility",
+        "source_file": "speech-tests-integration/test_subtitle_audibility.log",
+        "source_summary": "speech-tests-integration/summary.json",
+        "source_mtime": 1796285426.2856445,
+        "source_mtime_utc": "2026-12-03T08:10:26.285645+00:00",
+        "source_sha256": "c888e709e0b2ea703a98b1cf0ca79778913a8ecc96742da2ecab9bd533b94937",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_subtitle_audibility.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.43,
+          "markers": [
+            "SUBTITLE_AUDIBILITY PASS"
+          ],
+          "test": "test_subtitle_audibility",
+          "source_file": "speech-tests-integration/test_subtitle_audibility.log",
+          "source_summary": "speech-tests-integration/summary.json",
+          "source_mtime": 1796285426.2856445,
+          "source_mtime_utc": "2026-12-03T08:10:26.285645+00:00",
+          "source_sha256": "c888e709e0b2ea703a98b1cf0ca79778913a8ecc96742da2ecab9bd533b94937",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_subtitle_stability",
+      "test_source": "tests/campus/academics/test_subtitle_stability.gd",
+      "test_source_sha256_observed_at_packaging": "a7e863dcf4a607a9029d149977e7e0379f0951e2359adb79733a243303cfc385",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 0.43,
+        "markers": [
+          "SUBTITLE_STABILITY PASS (on/off/switch hysteresis and immediate hard cutoff; deterministic timing)"
+        ],
+        "test": "test_subtitle_stability",
+        "source_file": "speech-tests-integration/test_subtitle_stability.log",
+        "source_summary": "speech-tests-integration/summary.json",
+        "source_mtime": 1796285426.7192142,
+        "source_mtime_utc": "2026-12-03T08:10:26.719214+00:00",
+        "source_sha256": "dd0678e36850fe9a0ff057f0b0478a922cafe3318798c2ccc774b525bb704c09",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_subtitle_stability.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.43,
+          "markers": [
+            "SUBTITLE_STABILITY PASS (on/off/switch hysteresis and immediate hard cutoff; deterministic timing)"
+          ],
+          "test": "test_subtitle_stability",
+          "source_file": "speech-tests-integration/test_subtitle_stability.log",
+          "source_summary": "speech-tests-integration/summary.json",
+          "source_mtime": 1796285426.7192142,
+          "source_mtime_utc": "2026-12-03T08:10:26.719214+00:00",
+          "source_sha256": "dd0678e36850fe9a0ff057f0b0478a922cafe3318798c2ccc774b525bb704c09",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_teacher_speech_integration",
+      "test_source": "tests/campus/academics/test_teacher_speech_integration.gd",
+      "test_source_sha256_observed_at_packaging": "6d4c3ca86e2e4e334e9cdb1c942c048f218386ff0d03a572645db7fbe1de99b8",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 14.6,
+        "markers": [
+          "TEACHER_SPEECH_INTEGRATION PASS (fixture audio; no teacher voice asset)"
+        ],
+        "test": "test_teacher_speech_integration",
+        "source_file": "speech-tests-integrated-final/test_teacher_speech_integration.log",
+        "source_summary": "speech-tests-integrated-final/summary.json",
+        "source_mtime": 1796285540.4766681,
+        "source_mtime_utc": "2026-12-03T08:12:20.476668+00:00",
+        "source_sha256": "1f3b3c85d167bd573fb1daf4b53c0d983f3272ae77c8bd9ab717417c1939518a",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_teacher_speech_integration.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": -9,
+          "passed": false,
+          "skipped": false,
+          "stopped_for": "script_error",
+          "seconds": 5.3,
+          "markers": [],
+          "test": "test_teacher_speech_integration",
+          "source_file": "speech-tests-integration/test_teacher_speech_integration.log",
+          "source_summary": "speech-tests-integration/summary.json",
+          "source_mtime": 1796285432.024649,
+          "source_mtime_utc": "2026-12-03T08:10:32.024649+00:00",
+          "source_sha256": "2754a965483cf6813bbbfc04ec0e7539089c7cf39f7cf6be16742d837e43545a",
+          "non_cef_diagnostics": [
+            "SCRIPT ERROR: Parse Error: Cannot infer the type of \"target\" variable because the value doesn't have a set type.",
+            "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+          ],
+          "preserved_attempt_log": "speech/superseded/speech-tests-integration/test_teacher_speech_integration.log"
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 14.6,
+          "markers": [
+            "TEACHER_SPEECH_INTEGRATION PASS (fixture audio; no teacher voice asset)"
+          ],
+          "test": "test_teacher_speech_integration",
+          "source_file": "speech-tests-integrated-final/test_teacher_speech_integration.log",
+          "source_summary": "speech-tests-integrated-final/summary.json",
+          "source_mtime": 1796285540.4766681,
+          "source_mtime_utc": "2026-12-03T08:12:20.476668+00:00",
+          "source_sha256": "1f3b3c85d167bd573fb1daf4b53c0d983f3272ae77c8bd9ab717417c1939518a",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_teacher_speech_long_delivery",
+      "test_source": "tests/campus/academics/test_teacher_speech_long_delivery.gd",
+      "test_source_sha256_observed_at_packaging": "cdbcb1ef3ecd936ab7ec961ea4aef07769da381acf8b825851d8df0c5c2a1774",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 2.4,
+        "markers": [
+          "TEACHER_SPEECH_LONG_DELIVERY PASS (native WAV, captions and player; adapter launch, no live voice)"
+        ],
+        "test": "test_teacher_speech_long_delivery",
+        "source_file": "speech-tests-preferences/test_teacher_speech_long_delivery.log",
+        "source_summary": "speech-tests-preferences/summary.json",
+        "source_mtime": 1796285481.6875923,
+        "source_mtime_utc": "2026-12-03T08:11:21.687592+00:00",
+        "source_sha256": "aa88d662aafe4a2373adf52431a5c4be2bdc9ddeb7e2c528f36ae65ac54803d0",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_teacher_speech_long_delivery.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.05,
+          "markers": [
+            "TEACHER_SPEECH_LONG_DELIVERY PASS (native WAV, captions and player; adapter launch, no live voice)"
+          ],
+          "test": "test_teacher_speech_long_delivery",
+          "source_file": "speech-tests-core/test_teacher_speech_long_delivery.log",
+          "source_summary": "speech-tests-core/summary.json",
+          "source_mtime": 1796285424.589046,
+          "source_mtime_utc": "2026-12-03T08:10:24.589046+00:00",
+          "source_sha256": "aa88d662aafe4a2373adf52431a5c4be2bdc9ddeb7e2c528f36ae65ac54803d0",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.4,
+          "markers": [
+            "TEACHER_SPEECH_LONG_DELIVERY PASS (native WAV, captions and player; adapter launch, no live voice)"
+          ],
+          "test": "test_teacher_speech_long_delivery",
+          "source_file": "speech-tests-preferences/test_teacher_speech_long_delivery.log",
+          "source_summary": "speech-tests-preferences/summary.json",
+          "source_mtime": 1796285481.6875923,
+          "source_mtime_utc": "2026-12-03T08:11:21.687592+00:00",
+          "source_sha256": "aa88d662aafe4a2373adf52431a5c4be2bdc9ddeb7e2c528f36ae65ac54803d0",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_teacher_speech_player",
+      "test_source": "tests/campus/academics/test_teacher_speech_player.gd",
+      "test_source_sha256_observed_at_packaging": "616c3e32d14ee6eaf0dafd1534a4a42d906d741067b1103b5a9c05e150db7bd0",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 0.43,
+        "markers": [
+          "TEACHER_SPEECH_PLAYER PASS"
+        ],
+        "test": "test_teacher_speech_player",
+        "source_file": "speech-tests-final-boundaries/test_teacher_speech_player.log",
+        "source_summary": "speech-tests-final-boundaries/summary.json",
+        "source_mtime": 1796286013.6378436,
+        "source_mtime_utc": "2026-12-03T08:20:13.637844+00:00",
+        "source_sha256": "caa6d7cac3b60a077fd697828f8c87dc81626b35ca347c15b4c491f94e2a62e6",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_teacher_speech_player.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.44,
+          "markers": [
+            "TEACHER_SPEECH_PLAYER PASS"
+          ],
+          "test": "test_teacher_speech_player",
+          "source_file": "speech-tests-core/test_teacher_speech_player.log",
+          "source_summary": "speech-tests-core/summary.json",
+          "source_mtime": 1796285421.9194052,
+          "source_mtime_utc": "2026-12-03T08:10:21.919405+00:00",
+          "source_sha256": "caa6d7cac3b60a077fd697828f8c87dc81626b35ca347c15b4c491f94e2a62e6",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.43,
+          "markers": [
+            "TEACHER_SPEECH_PLAYER PASS"
+          ],
+          "test": "test_teacher_speech_player",
+          "source_file": "speech-tests-final-boundaries/test_teacher_speech_player.log",
+          "source_summary": "speech-tests-final-boundaries/summary.json",
+          "source_mtime": 1796286013.6378436,
+          "source_mtime_utc": "2026-12-03T08:20:13.637844+00:00",
+          "source_sha256": "caa6d7cac3b60a077fd697828f8c87dc81626b35ca347c15b4c491f94e2a62e6",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_teacher_speech_preferences",
+      "test_source": "tests/campus/academics/test_teacher_speech_preferences.gd",
+      "test_source_sha256_observed_at_packaging": "2c7fd18d5b10b0af66c500c99a77e994ab221d474dc9f27469c69273b5301a23",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 0.72,
+        "markers": [
+          "TEACHER_SPEECH_PREFERENCES PASS"
+        ],
+        "test": "test_teacher_speech_preferences",
+        "source_file": "speech-tests-final-boundaries/test_teacher_speech_preferences.log",
+        "source_summary": "speech-tests-final-boundaries/summary.json",
+        "source_mtime": 1796286014.3546488,
+        "source_mtime_utc": "2026-12-03T08:20:14.354649+00:00",
+        "source_sha256": "e10073f55f67b6093451f2fcda8b2fcc71eb0bb6d6a07d20edeeceac9c271646",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_teacher_speech_preferences.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 143,
+          "passed": false,
+          "skipped": false,
+          "stopped_for": "script_error",
+          "seconds": 0.64,
+          "markers": [],
+          "test": "test_teacher_speech_preferences",
+          "source_file": "speech-tests-integration/test_teacher_speech_preferences.log",
+          "source_summary": "speech-tests-integration/summary.json",
+          "source_mtime": 1796285425.8516169,
+          "source_mtime_utc": "2026-12-03T08:10:25.851617+00:00",
+          "source_sha256": "d49b8274398d14ec126aa4204d823dd98c5806f53b55048c55b264cbc24ac879",
+          "non_cef_diagnostics": [
+            "SCRIPT ERROR: Assertion failed.",
+            "ERROR: BUG: Unreferenced static string to 0: Variant",
+            "ERROR: BUG: Unreferenced static string to 0: servers",
+            "ERROR: Can't emit non-existing signal \"\".",
+            "ERROR: Can't emit non-existing signal \"\".",
+            "ERROR: Can't emit non-existing signal \"\".",
+            "ERROR: Can't emit non-existing signal \"\".",
+            "WARNING: A Thread object is being destroyed without its completion having been realized.",
+            "ERROR: 7 RID allocations of type '23NavMeshGeometryParser2D' were leaked at exit.",
+            "ERROR: 6 RID allocations of type '23NavMeshGeometryParser3D' were leaked at exit.",
+            "ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools11BucketLargeE",
+            "ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools12BucketMediumE",
+            "ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools11BucketSmallE",
+            "ERROR: BUG: Unreferenced static string to 0: AudioEffectCompressorInstance",
+            "ERROR: BUG: Unreferenced static string to 0: current_animation_changed",
+            "ERROR: BUG: Unreferenced static string to 0: autoshrink_changed",
+            "ERROR: BUG: Unreferenced static string to 0: interface_added",
+            "ERROR: BUG: Unreferenced static string to 0: size_changed",
+            "ERROR: BUG: Unreferenced static string to 0: AudioEffectLimiterInstance",
+            "ERROR: BUG: Unreferenced static string to 0: SceneReplicationInterface",
+            "ERROR: BUG: Unreferenced static string to 0: physics_frame",
+            "ERROR: BUG: Unreferenced static string to 0: bus_renamed",
+            "ERROR: BUG: Unreferenced static string to 0: bus_layout_changed",
+            "ERROR: BUG: Unreferenced static string to 0: _get_minimum_size",
+            "ERROR: Can't emit non-existing signal \"\".",
+            "ERROR: Can't emit non-existing signal \"\".",
+            "ERROR: Can't emit non-existing signal \"\".",
+            "ERROR: BUG: Unreferenced static string to 0: node_changed",
+            "ERROR: BUG: Unreferenced static string to 0: SceneCacheInterface",
+            "ERROR: BUG: Unreferenced static string to 0: ThemeContext",
+            "ERROR: BUG: Unreferenced static string to 0: SceneRPCInterface",
+            "ERROR: BUG: Unreferenced static string to 0: animation_player_changed",
+            "ERROR: BUG: Unreferenced static string to 0: fallback_changed",
+            "ERROR: BUG: Unreferenced static string to 0: animation_libraries_updated",
+            "ERROR: BUG: Unreferenced static string to 0: mixer_applied",
+            "ERROR: BUG: Unreferenced static string to 0: mixer_updated",
+            "ERROR: BUG: Unreferenced static string to 0: animation_list_changed",
+            "ERROR: BUG: Unreferenced static string to 0: caches_cleared",
+            "ERROR: BUG: Unreferenced static string to 0: _recognize_path",
+            "ERROR: BUG: Unreferenced static string to 0: _exists",
+            "ERROR: BUG: Unreferenced static string to 0: _shaped_text_get_line_breaks",
+            "ERROR: Can't emit non-existing signal \"\".",
+            "ERROR: BUG: Unreferenced static string to 0: _shortcut_input",
+            "ERROR: BUG: Unreferenced static string to 0: _input",
+            "ERROR: BUG: Unreferenced static string to 0: _physics_process",
+            "ERROR: BUG: Unreferenced static string to 0: _unhandled_key_input",
+            "ERROR: BUG: Unreferenced static string to 0: _enter_tree",
+            "ERROR: BUG: Unreferenced static string to 0: _unhandled_input",
+            "ERROR: BUG: Unreferenced static string to 0: child_exiting_tree",
+            "ERROR: BUG: Unreferenced static string to 0: child_entered_tree",
+            "ERROR: Pages in use exist at exit in PagedAllocator: N10StringName5_DataE"
+          ],
+          "preserved_attempt_log": "speech/superseded/speech-tests-integration/test_teacher_speech_preferences.log"
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.93,
+          "markers": [
+            "TEACHER_SPEECH_PREFERENCES PASS"
+          ],
+          "test": "test_teacher_speech_preferences",
+          "source_file": "speech-tests-preferences/test_teacher_speech_preferences.log",
+          "source_summary": "speech-tests-preferences/summary.json",
+          "source_mtime": 1796285478.8385415,
+          "source_mtime_utc": "2026-12-03T08:11:18.838542+00:00",
+          "source_sha256": "e10073f55f67b6093451f2fcda8b2fcc71eb0bb6d6a07d20edeeceac9c271646",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.72,
+          "markers": [
+            "TEACHER_SPEECH_PREFERENCES PASS"
+          ],
+          "test": "test_teacher_speech_preferences",
+          "source_file": "speech-tests-final-boundaries/test_teacher_speech_preferences.log",
+          "source_summary": "speech-tests-final-boundaries/summary.json",
+          "source_mtime": 1796286014.3546488,
+          "source_mtime_utc": "2026-12-03T08:20:14.354649+00:00",
+          "source_sha256": "e10073f55f67b6093451f2fcda8b2fcc71eb0bb6d6a07d20edeeceac9c271646",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_teacher_speech_synth",
+      "test_source": "tests/campus/academics/test_teacher_speech_synth.gd",
+      "test_source_sha256_observed_at_packaging": "53febccb90e840c20c0532d7817093eac530476e84958bb4e6904b8f7da04bad",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 0.62,
+        "markers": [
+          "TEACHER_SPEECH_SYNTH PASS (adapter only; no real voice)"
+        ],
+        "test": "test_teacher_speech_synth",
+        "source_file": "speech-tests-core/test_teacher_speech_synth.log",
+        "source_summary": "speech-tests-core/summary.json",
+        "source_mtime": 1796285422.5401657,
+        "source_mtime_utc": "2026-12-03T08:10:22.540166+00:00",
+        "source_sha256": "ac2c8f03214830a99b6385a4064cf89a2ed3f06b0066cd32f2398a032f0d3538",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_teacher_speech_synth.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.62,
+          "markers": [
+            "TEACHER_SPEECH_SYNTH PASS (adapter only; no real voice)"
+          ],
+          "test": "test_teacher_speech_synth",
+          "source_file": "speech-tests-core/test_teacher_speech_synth.log",
+          "source_summary": "speech-tests-core/summary.json",
+          "source_mtime": 1796285422.5401657,
+          "source_mtime_utc": "2026-12-03T08:10:22.540166+00:00",
+          "source_sha256": "ac2c8f03214830a99b6385a4064cf89a2ed3f06b0066cd32f2398a032f0d3538",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_voice_lecture_deadline",
+      "test_source": "tests/campus/academics/test_voice_lecture_deadline.gd",
+      "test_source_sha256_observed_at_packaging": "2d51a5c111e216863b00fdc4c9edd9f283ffbde0787302e3f976fdd35126aa69",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 2.86,
+        "markers": [
+          "VOICE_LECTURE_DEADLINE PASS (long interruptions, exact remaining time, final narration, deadline boundary)"
+        ],
+        "test": "test_voice_lecture_deadline",
+        "source_file": "speech-tests-integrated-final/test_voice_lecture_deadline.log",
+        "source_summary": "speech-tests-integrated-final/summary.json",
+        "source_mtime": 1796285520.4058137,
+        "source_mtime_utc": "2026-12-03T08:12:00.405814+00:00",
+        "source_sha256": "63f8c576ba74ffa564fd46fc9639356bc6704e4a72fa56628659fcb5b3256333",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_voice_lecture_deadline.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": -9,
+          "passed": false,
+          "skipped": false,
+          "stopped_for": "script_error",
+          "seconds": 3.08,
+          "markers": [],
+          "test": "test_voice_lecture_deadline",
+          "source_file": "speech-tests-integration/test_voice_lecture_deadline.log",
+          "source_summary": "speech-tests-integration/summary.json",
+          "source_mtime": 1796285419.9658928,
+          "source_mtime_utc": "2026-12-03T08:10:19.965893+00:00",
+          "source_sha256": "5f151245757f80667ca7eb57334365f863c93e943a9bd1d762c7331586c1dd0c",
+          "non_cef_diagnostics": [
+            "SCRIPT ERROR: Parse Error: Cannot infer the type of \"target\" variable because the value doesn't have a set type."
+          ],
+          "preserved_attempt_log": "speech/superseded/speech-tests-integration/test_voice_lecture_deadline.log"
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.86,
+          "markers": [
+            "VOICE_LECTURE_DEADLINE PASS (long interruptions, exact remaining time, final narration, deadline boundary)"
+          ],
+          "test": "test_voice_lecture_deadline",
+          "source_file": "speech-tests-integrated-final/test_voice_lecture_deadline.log",
+          "source_summary": "speech-tests-integrated-final/summary.json",
+          "source_mtime": 1796285520.4058137,
+          "source_mtime_utc": "2026-12-03T08:12:00.405814+00:00",
+          "source_sha256": "63f8c576ba74ffa564fd46fc9639356bc6704e4a72fa56628659fcb5b3256333",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_voice_playback_lifecycle",
+      "test_source": "tests/campus/academics/test_voice_playback_lifecycle.gd",
+      "test_source_sha256_observed_at_packaging": "e96bef5f01e9b20fccc0476c6a617d46b92c72c187d1dc0bbc3e82b76bfd1850",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 0.54,
+        "markers": [
+          "VOICE_PLAYBACK_LIFECYCLE PASS (ordered pending, captions, exact pause/resume, cancellation, mute)"
+        ],
+        "test": "test_voice_playback_lifecycle",
+        "source_file": "speech-tests-boundaries-fixed/test_voice_playback_lifecycle.log",
+        "source_summary": "speech-tests-boundaries-fixed/summary.json",
+        "source_mtime": 1796286216.6497824,
+        "source_mtime_utc": "2026-12-03T08:23:36.649782+00:00",
+        "source_sha256": "699b228dc350e57cf8afd5f8fe05d17c657a8fb7c52e7c19918f1b6b61509a5c",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_voice_playback_lifecycle.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.44,
+          "markers": [
+            "VOICE_PLAYBACK_LIFECYCLE PASS (ordered pending, captions, exact pause/resume, cancellation, mute)"
+          ],
+          "test": "test_voice_playback_lifecycle",
+          "source_file": "speech-tests-integration/test_voice_playback_lifecycle.log",
+          "source_summary": "speech-tests-integration/summary.json",
+          "source_mtime": 1796285412.9608507,
+          "source_mtime_utc": "2026-12-03T08:10:12.960851+00:00",
+          "source_sha256": "699b228dc350e57cf8afd5f8fe05d17c657a8fb7c52e7c19918f1b6b61509a5c",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.44,
+          "markers": [
+            "VOICE_PLAYBACK_LIFECYCLE PASS (ordered pending, captions, exact pause/resume, cancellation, mute)"
+          ],
+          "test": "test_voice_playback_lifecycle",
+          "source_file": "speech-tests-preferences/test_voice_playback_lifecycle.log",
+          "source_summary": "speech-tests-preferences/summary.json",
+          "source_mtime": 1796285479.283278,
+          "source_mtime_utc": "2026-12-03T08:11:19.283278+00:00",
+          "source_sha256": "699b228dc350e57cf8afd5f8fe05d17c657a8fb7c52e7c19918f1b6b61509a5c",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.54,
+          "markers": [
+            "VOICE_PLAYBACK_LIFECYCLE PASS (ordered pending, captions, exact pause/resume, cancellation, mute)"
+          ],
+          "test": "test_voice_playback_lifecycle",
+          "source_file": "speech-tests-boundaries-fixed/test_voice_playback_lifecycle.log",
+          "source_summary": "speech-tests-boundaries-fixed/summary.json",
+          "source_mtime": 1796286216.6497824,
+          "source_mtime_utc": "2026-12-03T08:23:36.649782+00:00",
+          "source_sha256": "699b228dc350e57cf8afd5f8fe05d17c657a8fb7c52e7c19918f1b6b61509a5c",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_voice_route_lifecycle",
+      "test_source": "tests/campus/academics/test_voice_route_lifecycle.gd",
+      "test_source_sha256_observed_at_packaging": "10498b6f99f78f7e85ef845a1056ccc09bffadfaf6580832358f488c8e5c1755",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 3.15,
+        "markers": [
+          "VOICE_ROUTE_LIFECYCLE PASS (normal completion, preferences, explicit cancel, session reuse, stable expressive cache)"
+        ],
+        "test": "test_voice_route_lifecycle",
+        "source_file": "speech-tests-integrated-final/test_voice_route_lifecycle.log",
+        "source_summary": "speech-tests-integrated-final/summary.json",
+        "source_mtime": 1796285517.5480514,
+        "source_mtime_utc": "2026-12-03T08:11:57.548051+00:00",
+        "source_sha256": "b412f3ec2851e92c4c3f675adb5a3dfea6b3875039986a8eef8d0abf0ad7646e",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_voice_route_lifecycle.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": -9,
+          "passed": false,
+          "skipped": false,
+          "stopped_for": "script_error",
+          "seconds": 3.92,
+          "markers": [],
+          "test": "test_voice_route_lifecycle",
+          "source_file": "speech-tests-integration/test_voice_route_lifecycle.log",
+          "source_summary": "speech-tests-integration/summary.json",
+          "source_mtime": 1796285416.8828301,
+          "source_mtime_utc": "2026-12-03T08:10:16.882830+00:00",
+          "source_sha256": "4ccf5ecc7654f8d54569ebc8ce8f2720cc3fff236113ed6d931a3e62d4772da3",
+          "non_cef_diagnostics": [
+            "SCRIPT ERROR: Parse Error: Cannot infer the type of \"target\" variable because the value doesn't have a set type.",
+            "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+          ],
+          "preserved_attempt_log": "speech/superseded/speech-tests-integration/test_voice_route_lifecycle.log"
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 3.15,
+          "markers": [
+            "VOICE_ROUTE_LIFECYCLE PASS (normal completion, preferences, explicit cancel, session reuse, stable expressive cache)"
+          ],
+          "test": "test_voice_route_lifecycle",
+          "source_file": "speech-tests-integrated-final/test_voice_route_lifecycle.log",
+          "source_summary": "speech-tests-integrated-final/summary.json",
+          "source_mtime": 1796285517.5480514,
+          "source_mtime_utc": "2026-12-03T08:11:57.548051+00:00",
+          "source_sha256": "b412f3ec2851e92c4c3f675adb5a3dfea6b3875039986a8eef8d0abf0ad7646e",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_voice_segment_pipeline",
+      "test_source": "tests/campus/academics/test_voice_segment_pipeline.gd",
+      "test_source_sha256_observed_at_packaging": "66c666a8c88da1e8e42e3893afa9518b14e6083aea84643b5422285dda58915c",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 1.09,
+        "markers": [
+          "VOICE_SEGMENT_PIPELINE PASS (prefetch, early audio, ordered captions, partial failure, cancellation, bounded retries, transport, layout)"
+        ],
+        "test": "test_voice_segment_pipeline",
+        "source_file": "speech-tests-actual-cursors/test_voice_segment_pipeline.log",
+        "source_summary": "speech-tests-actual-cursors/summary.json",
+        "source_mtime": 1796286396.4093752,
+        "source_mtime_utc": "2026-12-03T08:26:36.409375+00:00",
+        "source_sha256": "a6b0ac255d3ffa521818a53b7bd728c2a70adca7ce4f273cc4ee5cd317712b27",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_voice_segment_pipeline.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.19,
+          "markers": [
+            "VOICE_SEGMENT_PIPELINE PASS (prefetch, early audio, ordered captions, partial failure, cancellation, bounded retries, transport, layout)"
+          ],
+          "test": "test_voice_segment_pipeline",
+          "source_file": "speech-tests-core/test_voice_segment_pipeline.log",
+          "source_summary": "speech-tests-core/summary.json",
+          "source_mtime": 1796285421.478522,
+          "source_mtime_utc": "2026-12-03T08:10:21.478522+00:00",
+          "source_sha256": "a6b0ac255d3ffa521818a53b7bd728c2a70adca7ce4f273cc4ee5cd317712b27",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.09,
+          "markers": [
+            "VOICE_SEGMENT_PIPELINE PASS (prefetch, early audio, ordered captions, partial failure, cancellation, bounded retries, transport, layout)"
+          ],
+          "test": "test_voice_segment_pipeline",
+          "source_file": "speech-tests-recovery-final/test_voice_segment_pipeline.log",
+          "source_summary": "speech-tests-recovery-final/summary.json",
+          "source_mtime": 1796285603.0737123,
+          "source_mtime_utc": "2026-12-03T08:13:23.073712+00:00",
+          "source_sha256": "a6b0ac255d3ffa521818a53b7bd728c2a70adca7ce4f273cc4ee5cd317712b27",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.09,
+          "markers": [
+            "VOICE_SEGMENT_PIPELINE PASS (prefetch, early audio, ordered captions, partial failure, cancellation, bounded retries, transport, layout)"
+          ],
+          "test": "test_voice_segment_pipeline",
+          "source_file": "speech-tests-actual-cursors/test_voice_segment_pipeline.log",
+          "source_summary": "speech-tests-actual-cursors/summary.json",
+          "source_mtime": 1796286396.4093752,
+          "source_mtime_utc": "2026-12-03T08:26:36.409375+00:00",
+          "source_sha256": "a6b0ac255d3ffa521818a53b7bd728c2a70adca7ce4f273cc4ee5cd317712b27",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_voice_speech_scheduler",
+      "test_source": "tests/campus/academics/test_voice_speech_scheduler.gd",
+      "test_source_sha256_observed_at_packaging": "f7d1dc42ecad2e251aaf829bbd230560b8288f9d29da20de6e87fe4690c7b99e",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 1.85,
+        "markers": [
+          "VOICE_SPEECH_SCHEDULER PASS (concurrency, deduplication, retry, identity, cancellation, bounds)"
+        ],
+        "test": "test_voice_speech_scheduler",
+        "source_file": "speech-tests-actual-cursors/test_voice_speech_scheduler.log",
+        "source_summary": "speech-tests-actual-cursors/summary.json",
+        "source_mtime": 1796286398.2568357,
+        "source_mtime_utc": "2026-12-03T08:26:38.256836+00:00",
+        "source_sha256": "59a1255d142e478a76f989e5717f4a6e094e905f065afedca1d57a7f35f774e2",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "speech/logs/test_voice_speech_scheduler.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.95,
+          "markers": [
+            "VOICE_SPEECH_SCHEDULER PASS (concurrency, deduplication, retry, identity, cancellation, bounds)"
+          ],
+          "test": "test_voice_speech_scheduler",
+          "source_file": "speech-tests-core/test_voice_speech_scheduler.log",
+          "source_summary": "speech-tests-core/summary.json",
+          "source_mtime": 1796285420.283072,
+          "source_mtime_utc": "2026-12-03T08:10:20.283072+00:00",
+          "source_sha256": "59a1255d142e478a76f989e5717f4a6e094e905f065afedca1d57a7f35f774e2",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.84,
+          "markers": [
+            "VOICE_SPEECH_SCHEDULER PASS (concurrency, deduplication, retry, identity, cancellation, bounds)"
+          ],
+          "test": "test_voice_speech_scheduler",
+          "source_file": "speech-tests-recovery-final/test_voice_speech_scheduler.log",
+          "source_summary": "speech-tests-recovery-final/summary.json",
+          "source_mtime": 1796285601.9787824,
+          "source_mtime_utc": "2026-12-03T08:13:21.978782+00:00",
+          "source_sha256": "59a1255d142e478a76f989e5717f4a6e094e905f065afedca1d57a7f35f774e2",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.85,
+          "markers": [
+            "VOICE_SPEECH_SCHEDULER PASS (concurrency, deduplication, retry, identity, cancellation, bounds)"
+          ],
+          "test": "test_voice_speech_scheduler",
+          "source_file": "speech-tests-actual-cursors/test_voice_speech_scheduler.log",
+          "source_summary": "speech-tests-actual-cursors/summary.json",
+          "source_mtime": 1796286398.2568357,
+          "source_mtime_utc": "2026-12-03T08:26:38.256836+00:00",
+          "source_sha256": "59a1255d142e478a76f989e5717f4a6e094e905f065afedca1d57a7f35f774e2",
+          "non_cef_diagnostics": []
+        }
+      ]
+    }
+  ]
+}

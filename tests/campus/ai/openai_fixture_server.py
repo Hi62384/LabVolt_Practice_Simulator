@@ -1,6 +1,7 @@
 """Loopback Responses API fixture; no real OpenAI credential is used."""
 
 import io
+import copy
 import json
 import math
 import os
@@ -23,6 +24,10 @@ class Handler(BaseHTTPRequestHandler):
     request_limit = 256
     request_lock = threading.Lock()
     lecture_failures = {"segment_plan": 0, "assessment": 0}
+    # Populated only by the explicit full-Main fixture exporter. Unsupported
+    # requirements fail instead of receiving an unrelated generic illustration.
+    fresh_items = {}
+    fresh_generation_evidence = []
     CHARACTER_USAGE = {"input_tokens": 101, "output_tokens": 37,
                        "input_tokens_details": {"cached_tokens": 64},
                        "output_tokens_details": {"reasoning_tokens": 8}}
@@ -335,6 +340,37 @@ class Handler(BaseHTTPRequestHandler):
             return self._text(answer, usage=self.CHARACTER_USAGE)
         if self.path == "/v1/responses" and body.get("store") is False:
             request_input = body.get("input")
+            if isinstance(request_input, str) and request_input.startswith("Create the complete connected teaching plan for the supplied fixed curriculum portion."):
+                context = json.loads(request_input[request_input.rfind("\n") + 1:])
+                requirements = context.get("requirements", [])
+                missing = [fact.get("id") for fact in requirements if fact.get("id") not in self.fresh_items]
+                if missing:
+                    return self._reply(400, {"error": {"message": "No explicit fresh presentation fixture for: " + ", ".join(missing)}})
+                if not context.get("session", {}).get("session_id"):
+                    return self._reply(400, {"error": {"message": "Fresh fixture request omitted its session identity"}})
+                items = [copy.deepcopy(self.fresh_items[fact["id"]]) for fact in requirements]
+                if any(item["method"] not in context.get("available_methods", []) for item in items):
+                    return self._reply(400, {"error": {"message": "Fixture method is unavailable in this actual stage"}})
+                # Both main segments may prepare concurrently. Fail only the
+                # quantities portion; preserve its first valid composition and
+                # let the independent nodes segment finish normally.
+                with self.request_lock:
+                    remaining = self.lecture_failures.get("segment_plan", 0)
+                    injected = remaining > 0 and any(":quantities:" in fact["id"] for fact in requirements)
+                    if injected:
+                        self.lecture_failures["segment_plan"] = remaining - 1
+                        for item in items:
+                            if remaining != 2 or not item["concept_ids"][0].endswith(":charge"):
+                                item.pop("slide", None)
+                    self.fresh_generation_evidence.append({
+                        "session_id": context["session"]["session_id"], "segment_id": context["segment_id"],
+                        "source_version": context["source_version"], "requirement_ids": [fact["id"] for fact in requirements],
+                        "portion": context.get("plan_part", {}), "injected_invalid_slides": injected,
+                        "returned_valid_ids": [item["concept_ids"][0] for item in items if "slide" in item],
+                    })
+                plan = {"version": 1, "session_id": context["session"]["session_id"],
+                        "segment_id": context["segment_id"], "source_version": context["source_version"], "minisegments": items}
+                return self._text(json.dumps(plan), usage=self.BACKGROUND_USAGE)
             if isinstance(request_input, str) and request_input.startswith("Create the COMPLETE ordered teaching plan"):
                 if self.lecture_failures.get("segment_plan", 0) > 0:
                     self.lecture_failures["segment_plan"] -= 1

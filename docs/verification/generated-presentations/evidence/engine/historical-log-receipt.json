@@ -1,0 +1,62 @@
+{
+  "copied_from_verified_runs": true,
+  "head_at_copy": "c5b039d4085289a0377cc0a95dacd898cd3ecdb0",
+  "logs": {
+    "measured-motion.log": {
+      "source": "/tmp/labvolt-history-regression.log",
+      "sha256": "83e89ddd0adf81272c06435695fb77e3777d1851aaefa4173c1dda3ae542421e",
+      "markers": [
+        "MEASUREMENT_SEEK_BENCHMARK particles=48 seconds=120 elapsed_us=78",
+        "MEASURED_PROCEDURAL_MOTION PASS checks=64"
+      ],
+      "script_error": false,
+      "assertion_failed": false
+    },
+    "measurement-transport.log": {
+      "source": "/tmp/labvolt-history-transport.log",
+      "sha256": "53097a8dd17f49c52fa2898ed0a707847292a1a1dfba57b6bf70ba7ba250024b",
+      "markers": [
+        "MEASUREMENT_TRANSPORT PASS {\"charge_C\":3.0,\"checks\":22,\"delta_bytes\":1188,\"full_bytes\":3188,\"scope\":\"Production slide projections over real two-peer ENet, plus question and late-join checkpoint restoration\"}"
+      ],
+      "script_error": false,
+      "assertion_failed": false
+    },
+    "fresh-generation.log": {
+      "source": "/tmp/labvolt-review-fresh.log",
+      "sha256": "78bd64d36588d6bb86035a4b3dcdd8b4c3732adc0aca91033caf568c788b8bde",
+      "markers": [
+        "FRESH_PRESENTATION_GENERATION PASS (40 checks; mocked provider, no live AI claim)"
+      ],
+      "script_error": false,
+      "assertion_failed": false
+    },
+    "legacy-animation-board.log": {
+      "source": "/tmp/labvolt-procedural-regression.log",
+      "sha256": "13d192000d71d48a0b959984eebe7e1d42cb5d2901c5b52e5ad4b7af24a1843d",
+      "markers": [
+        "PROCEDURAL_ANIMATION_ENGINE_AND_BOARD PASS"
+      ],
+      "script_error": false,
+      "assertion_failed": false
+    },
+    "interactive-presentation-runtime.log": {
+      "source": "/tmp/labvolt-test_interactive_presentation_runtime.log",
+      "sha256": "8b0a7c6cdb4a26b6b0ff0fa42437cc3ca2103e0786f9b67edc4cb677692a13fe",
+      "markers": [
+        "INTERACTIVE_PRESENTATION_RUNTIME PASS"
+      ],
+      "script_error": false,
+      "assertion_failed": false
+    },
+    "presentation-transport.log": {
+      "source": "/tmp/labvolt-test_presentation_transport.log",
+      "sha256": "526ce7604a493807b3ac7ad357daab14a879faec9993f03eb5f03c9f5e7ac42d",
+      "markers": [
+        "PRESENTATION_TRANSPORT PASS {\"checks\":50,\"first_slide_bytes\":13700,\"legacy_slide_bytes\":44140,\"repeat_slide_bytes\":940,\"scope\":\"Actual ENet room/formal snapshots, three peers in one SceneTree; no Main or provider\"}"
+      ],
+      "script_error": false,
+      "assertion_failed": false
+    }
+  },
+  "scope": "Latest measured-motion, measured transport and generation recovery logs; existing engine/board and presentation transport regressions retained from earlier in this same implementation. No claim that copying reran them."
+}

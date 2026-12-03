@@ -1,0 +1,57 @@
+[
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 2.16,
+    "markers": [
+      "CHARACTER_PIPELINE PASS checks=73 failures=0 (deterministic fixture, not live AI)"
+    ],
+    "test": "test_character_interaction_pipeline"
+  },
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 1.56,
+    "markers": [
+      "CHARACTER_REQUEST_ACCOUNTING PASS"
+    ],
+    "test": "test_character_request_accounting"
+  },
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 1.74,
+    "markers": [
+      "CHARACTER_DOSSIER_PIPELINE PASS checks=43 source=synthetic provider contract; no live language-quality or token-performance claim"
+    ],
+    "test": "test_character_dossier_pipeline"
+  },
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 3.23,
+    "markers": [
+      "LECTURE_QUESTION_FALLBACK PASS {\"cases\":36,\"checks\":462}"
+    ],
+    "test": "test_lecture_question_fallback"
+  },
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 1.38,
+    "markers": [
+      "FRESH_PRESENTATION_GENERATION PASS (40 checks; mocked provider, no live AI claim)"
+    ],
+    "test": "test_fresh_presentation_generation"
+  }
+]

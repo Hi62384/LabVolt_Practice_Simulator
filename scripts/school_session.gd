@@ -1817,6 +1817,8 @@ func _snapshot(data: Dictionary) -> void:
 		if stage.has("presentation_slide"):
 			var packet: Dictionary=stage.presentation_slide
 			stage.presentation_slide=LessonBoardState.receive_slide(packet,Time.get_unix_time_from_system(),previous.get("presentation_slide",{}))
+			var faculty: Node=game.get("faculty")
+			if not multiplayer.is_server() and is_instance_valid(faculty) and faculty.has_method("receive_presentation_audio_cue"):faculty.receive_presentation_audio_cue(str(activity.get("room",{}).get("id","")),str(activity.get("id",data.get("assessment_id",""))),stage.presentation_slide)
 			if stage.presentation_slide.is_empty() and not packet.is_empty():missing_baseline=true
 		if stage.has("animation") and not stage.animation.has("scene"):
 			var old: Dictionary=previous.get("animation",{})

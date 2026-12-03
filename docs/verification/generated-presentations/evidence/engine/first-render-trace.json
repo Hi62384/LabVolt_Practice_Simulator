@@ -1,0 +1,46 @@
+{
+	"backend": "X11",
+	"checks": 26,
+	"failures": [],
+	"native": true,
+	"observations": [
+		{
+			"frame": 0,
+			"label": "configured",
+			"readiness": {
+				"backend": "X11",
+				"generation": 1,
+				"id": "first",
+				"mode": "waiting",
+				"ready": false,
+				"rendered": false
+			}
+		},
+		{
+			"frame": 1,
+			"label": "rendered",
+			"readiness": {
+				"backend": "X11",
+				"generation": 1,
+				"id": "first",
+				"mode": "rendered_frame",
+				"ready": true,
+				"rendered": true
+			}
+		},
+		{
+			"frame": 7,
+			"label": "reactivated",
+			"readiness": {
+				"backend": "X11",
+				"generation": 11,
+				"id": "disabled",
+				"mode": "rendered_frame",
+				"ready": true,
+				"rendered": true
+			}
+		}
+	],
+	"passed": true,
+	"scope": "Actual production board draw and viewport readback; narration readiness uses the production inspection gate. No live AI, TTS or audible speech."
+}

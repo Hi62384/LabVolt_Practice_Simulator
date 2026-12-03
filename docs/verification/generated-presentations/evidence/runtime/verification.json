@@ -1,0 +1,32 @@
+{
+  "passed": true,
+  "returncode": 0,
+  "elapsed_seconds": 144.74450973900002,
+  "unexpected_errors": [],
+  "changed_during_run": [],
+  "known_environment_exclusions": [
+    "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+    "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+    "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+  ],
+  "command": [
+    "/workspace/scratch/4583e44c3386/tools/Godot_v4.5.1-stable_mono_linux_x86_64/Godot_v4.5.1-stable_mono_linux.x86_64",
+    "--path",
+    "/workspace/scratch/4583e44c3386/LabVolt",
+    "--audio-driver",
+    "Dummy",
+    "--script",
+    "res://tests/campus/academics/test_classroom_runtime_benchmark.gd",
+    "--rendering-method",
+    "gl_compatibility",
+    "--",
+    "seconds=6",
+    "cycles=8"
+  ],
+  "fixture_sha256": "41f168b6eee8028398ffd02d6499346d16c4f37216bb286c5a5277fb7635c2e7",
+  "runner_sha256": "48c7ed60f217977e4ea13862dd017f33c5022348c91d27ce87f6607860eef7e4",
+  "live_ai": false,
+  "native": true,
+  "LP_NUM_THREADS": 4,
+  "scope": "One final-source measurement using the existing unmodified production benchmark. No baseline comparison, live provider, target-PC GPU or speech-generation claim."
+}

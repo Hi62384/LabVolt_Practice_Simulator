@@ -1,0 +1,190 @@
+{
+	"cases": [
+		{
+			"case": "malformed-present",
+			"provider_calls": 2,
+			"source": "visual_unavailable",
+			"visual_error": "Invalid title, layout or element count. Instruction needs coordinated narration beats and visual references. A generated explanation needs relevant visible geometry; text/equations alone are not a presentation. No narration synchronization cues. The minisegment narration and its visual beats must be the same spoken explanation.",
+			"visual_status": "failed"
+		},
+		{
+			"case": "missing-action",
+			"provider_calls": 2,
+			"source": "visual_unavailable",
+			"visual_error": "The visual response is missing its action field; use an explicit null only when no demonstration is appropriate.",
+			"visual_status": "failed"
+		},
+		{
+			"case": "truncated-visual",
+			"provider_calls": 2,
+			"source": "visual_unavailable",
+			"visual_error": "The visual response must be one complete JSON object.",
+			"visual_status": "failed"
+		},
+		{
+			"case": "repair-drops-visual",
+			"provider_calls": 2,
+			"source": "visual_unavailable",
+			"visual_error": "The repaired response omitted the requested demonstration.",
+			"visual_status": "failed"
+		},
+		{
+			"case": "optional-null",
+			"provider_calls": 1,
+			"source": "ai",
+			"visual_error": "",
+			"visual_status": "not_requested"
+		},
+		{
+			"case": "successful-repair",
+			"provider_calls": 2,
+			"source": "ai",
+			"visual_error": "",
+			"visual_status": "validated"
+		},
+		{
+			"case": "create-text-repair",
+			"provider_calls": 2,
+			"source": "ai",
+			"visual_error": "",
+			"visual_status": "validated"
+		},
+		{
+			"case": "create-moving-repair",
+			"provider_calls": 2,
+			"source": "ai",
+			"visual_error": "",
+			"visual_status": "validated"
+		},
+		{
+			"case": "faculty-present",
+			"provider_calls": 2,
+			"recorded": [
+				{
+					"delivered": true,
+					"event_id": "0a1f56aa786a71fd:1",
+					"line": "I couldn't prepare that visual explanation. Please ask me to try that demonstration again.",
+					"source": "visual_unavailable"
+				}
+			],
+			"spoken": [
+				{
+					"priority": 3,
+					"text": "I couldn't prepare that visual explanation. Please ask me to try that demonstration again."
+				}
+			],
+			"statuses": [
+				{
+					"message": "",
+					"stage": "response_generating"
+				},
+				{
+					"message": "",
+					"stage": "response_generated"
+				},
+				{
+					"dialogue": true,
+					"message": "I couldn't prepare that visual explanation. Please ask me to try that demonstration again."
+				}
+			]
+		},
+		{
+			"case": "faculty-update",
+			"provider_calls": 1,
+			"recorded": [
+				{
+					"delivered": true,
+					"event_id": "77431a79342c8955:1",
+					"line": "I couldn't prepare that visual explanation. Please ask me to try that demonstration again.",
+					"source": "visual_unavailable"
+				}
+			],
+			"spoken": [
+				{
+					"priority": 3,
+					"text": "I couldn't prepare that visual explanation. Please ask me to try that demonstration again."
+				}
+			],
+			"statuses": [
+				{
+					"message": "",
+					"stage": "response_generating"
+				},
+				{
+					"message": "",
+					"stage": "response_generated"
+				},
+				{
+					"dialogue": true,
+					"message": "I couldn't prepare that visual explanation. Please ask me to try that demonstration again."
+				}
+			]
+		},
+		{
+			"accepted": [
+				{
+					"channel": "elm253_lecture",
+					"options": {
+						"authoritative_audio": true,
+						"character_id": "mr_bro",
+						"conversation_id": "guest-public-class",
+						"delivery": {
+							"part_pause_ms": [
+								1500,
+								0
+							],
+							"presentation_parts": [
+								"Look at the first state. This sentence belongs to the same beat.",
+								"Now compare the second state."
+							]
+						},
+						"expect_audio": true,
+						"lecture_caption_fallback": false,
+						"part_pause_ms": [
+							1500,
+							0
+						],
+						"presentation_parts": [
+							"Look at the first state. This sentence belongs to the same beat.",
+							"Now compare the second state."
+						]
+					},
+					"priority": 3,
+					"serial": 11,
+					"teacher": "Mr Bro",
+					"text": "Look at the first state. This sentence belongs to the same beat. Now compare the second state."
+				},
+				{
+					"channel": "elm253_lecture",
+					"options": {
+						"authoritative_audio": true,
+						"character_id": "mr_bro",
+						"conversation_id": "guest-public-class",
+						"delivery": {
+
+						},
+						"expect_audio": false,
+						"lecture_caption_fallback": false,
+						"part_pause_ms": [
+							1500,
+							0
+						],
+						"presentation_parts": [
+							"Look at the first state. This sentence belongs to the same beat.",
+							"Now compare the second state."
+						]
+					},
+					"priority": 3,
+					"serial": 12,
+					"teacher": "Mr Bro",
+					"text": "Look at the first state. This sentence belongs to the same beat. Now compare the second state."
+				}
+			],
+			"case": "guest-shaped-priority-three"
+		}
+	],
+	"checks": 43,
+	"evidence": "Controlled provider and real production decision paths; no live AI, audio timing, rendering or transport claim.",
+	"failures": [],
+	"passed": true
+}

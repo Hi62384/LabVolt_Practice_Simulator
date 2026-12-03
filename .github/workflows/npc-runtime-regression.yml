@@ -125,6 +125,11 @@ jobs:
         run: |
           python tests/campus/ai/run_character_http_tests.py --godot "$env:GODOT" --output "$env:RUNNER_TEMP/focused-logs/provider" --only-lecture
           if ($LASTEXITCODE) { throw 'Focused lecture provider regression failed' }
+      - name: Fresh presentation generation and audible receiver regressions
+        shell: pwsh
+        run: |
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/generated-presentations" --cases test_fresh_presentation_generation test_curriculum_generation_contract test_generated_presentation_fixtures test_generated_semantic_flexibility test_presentation_audio_receiver_geometry test_remote_presentation_audio_clock test_question_visual_failures test_question_presentation_readiness test_speech_nested_resume
+          if ($LASTEXITCODE) { throw 'Fresh presentation and audible receiver regression failed' }
       - name: Focused native component tests
         if: ${{ success() }}
         shell: pwsh

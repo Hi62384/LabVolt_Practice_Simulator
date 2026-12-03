@@ -1,0 +1,35 @@
+[
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 0.83,
+    "markers": [
+      "GENERATED_SEMANTIC_FLEXIBILITY PASS checks=9 live_ai=false"
+    ],
+    "test": "test_generated_semantic_flexibility"
+  },
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 2.41,
+    "markers": [
+      "GENERATED_PRESENTATION_FIXTURES PASS (137 checks, 9 test-authored compositions)"
+    ],
+    "test": "test_generated_presentation_fixtures"
+  },
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 1.09,
+    "markers": [
+      "INTERACTIVE_PRESENTATION_QUALITY PASS (431 checks, 12 initial curriculum fixtures)"
+    ],
+    "test": "test_interactive_presentation_quality"
+  }
+]

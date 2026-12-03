@@ -1,0 +1,46 @@
+[
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 5.4,
+    "markers": [
+      "PREPARED_PRESENTATION_AUDIO_CLOCK PASS audio=0.75s animation=0.75 actual native playback, starvation, interruption and final boundaries"
+    ],
+    "test": "test_prepared_presentation_audio_clock"
+  },
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 2.7,
+    "markers": [
+      "LECTURE_SNAPSHOT_PRIVACY PASS: early marks, reconnect records, room and formal closure, full keys withheld"
+    ],
+    "test": "test_lecture_snapshot_privacy"
+  },
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 3.98,
+    "markers": [
+      "PRESENTATION_TRANSPORT PASS {\"checks\":50,\"first_slide_bytes\":13736,\"legacy_slide_bytes\":44176,\"repeat_slide_bytes\":940,\"scope\":\"Actual ENet room/formal snapshots, three peers in one SceneTree; no Main or provider\"}"
+    ],
+    "test": "test_presentation_transport"
+  },
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 1.37,
+    "markers": [
+      "FRESH_PRESENTATION_GENERATION PASS (40 checks; mocked provider, no live AI claim)"
+    ],
+    "test": "test_fresh_presentation_generation"
+  }
+]

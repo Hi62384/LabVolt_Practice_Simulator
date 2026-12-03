@@ -411,6 +411,9 @@ func set_motion_history(value: Variant) -> bool:
 	if motion_history==value:return true
 	motion_history=value.duplicate(true)
 	motion_revision+=1
+	# An authoritative replacement can revise earlier segments even when its
+	# size and final edit time match. Prefix reuse is only safe for local edits.
+	measurement_cache.clear()
 	_refresh_measurements()
 	return true
 
@@ -547,8 +550,20 @@ func object_bounds(item: Dictionary) -> Rect2:
 	return Rect2(Vector2.ZERO,dims)
 
 func formatted_value(value: float,precision: int=2) -> String:
-	if absf(value)>0. and (absf(value)<pow(10.,-precision) or absf(value)>=1e6):return "%.*e"%[precision,value]
-	return "%.*f"%[precision,value]
+	var digits:=clampi(precision,0,6)
+	if not is_finite(value):return "—"
+	# GDScript formatting supports fixed-point %f, but not printf's %e.
+	# Compose the exponent explicitly and normalize rounding carry (9.999→10).
+	if value!=0. and (absf(value)<pow(10.,-digits) or absf(value)>=1e6):
+		var exponent:=floori(log(absf(value))/log(10.))
+		# Scale subnormal inputs in two steps so the divisor cannot underflow.
+		var significand:=value*1e300/pow(10.,exponent+300) if exponent < -300 else value/pow(10.,exponent)
+		var number:="%.*f"%[digits,significand]
+		if absf(float(number))>=10.:
+			exponent+=1
+			number="%.*f"%[digits,significand/10.]
+		return number+"e"+("%s%02d"%["+" if exponent>=0 else "-",absi(exponent)])
+	return "%.*f"%[digits,0. if value==0. else value]
 
 func _parameter(action: Dictionary) -> bool:
 	var id:=str(action.get("id",""))

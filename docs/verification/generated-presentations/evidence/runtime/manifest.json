@@ -1,0 +1,94 @@
+{
+  "scope": "Unmodified capture from the controlled real-Main run. Source receipt is complete. This capture precedes the first-frame readiness, numeric-format, client audio receiver and history-only redraw fixes, which have separate focused regression evidence. Compression and copying do not rerun the benchmark.",
+  "source_head": "c5b039d4085289a0377cc0a95dacd898cd3ecdb0",
+  "files": {
+    "analysis.json": {
+      "bytes": 1502,
+      "sha256": "f82feb17bc4e796b3f57bf08840a2649e85af2a45e824c06ee0f6ea6eea358fe",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/runtime-benchmark/analysis.json",
+      "original_bytes": 1502,
+      "original_sha256": "f82feb17bc4e796b3f57bf08840a2649e85af2a45e824c06ee0f6ea6eea358fe",
+      "encoding": "original"
+    },
+    "summary.json": {
+      "bytes": 25012,
+      "sha256": "357848bed0c62064a2381b5871d8ac7eed98b001823514103222186d6627c899",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/runtime-benchmark/summary.json",
+      "original_bytes": 25012,
+      "original_sha256": "357848bed0c62064a2381b5871d8ac7eed98b001823514103222186d6627c899",
+      "encoding": "original"
+    },
+    "verification.json": {
+      "bytes": 1330,
+      "sha256": "e2adef8e161cd2f019aad9881fc0315c916dd3e7ecba771d2e90098b58cb266a",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/runtime-benchmark/verification.json",
+      "original_bytes": 1330,
+      "original_sha256": "e2adef8e161cd2f019aad9881fc0315c916dd3e7ecba771d2e90098b58cb266a",
+      "encoding": "original"
+    },
+    "engine.log": {
+      "bytes": 14557,
+      "sha256": "c9443e13669189c56c1473c797a8f4fa0982415dff01ae507fbc08aba2433ad6",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/runtime-benchmark/engine.log",
+      "original_bytes": 14557,
+      "original_sha256": "c9443e13669189c56c1473c797a8f4fa0982415dff01ae507fbc08aba2433ad6",
+      "encoding": "original"
+    },
+    "classroom.png": {
+      "bytes": 186186,
+      "sha256": "b935ecba5a001bf650aed059bc6f821767ece0ea6be6f7563f12482b2bc5f1a3",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/runtime-benchmark/classroom.png",
+      "original_bytes": 186186,
+      "original_sha256": "b935ecba5a001bf650aed059bc6f821767ece0ea6be6f7563f12482b2bc5f1a3",
+      "encoding": "original"
+    },
+    "run-final-benchmark.py": {
+      "bytes": 5696,
+      "sha256": "cab81f4248a860f1dc30e2058c18f7dda3f77fc62deca486c1c3bfe512081958",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/runtime-benchmark/run-final-benchmark.py",
+      "original_bytes": 5696,
+      "original_sha256": "cab81f4248a860f1dc30e2058c18f7dda3f77fc62deca486c1c3bfe512081958",
+      "encoding": "original"
+    },
+    "result.json.gz": {
+      "bytes": 17919,
+      "sha256": "34a42d78f0f0dd5976809ddf309be3a2ff01be6d43a2df88e9b0aeee8870e338",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/runtime-benchmark/result.json",
+      "original_bytes": 162304,
+      "original_sha256": "9865d0d7d69094647a1ba840b78082bc5df65855fe1afda49bfc09cef36e7a3c",
+      "encoding": "gzip"
+    },
+    "source-receipt.json.gz": {
+      "bytes": 87556,
+      "sha256": "b029f6b4958c10ec3a1eff8740d0936971d728f10d7ea17be1038518de92903a",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/runtime-benchmark/source-receipt.json",
+      "original_bytes": 224003,
+      "original_sha256": "1e3bdbcf3066991347e8bfeb2a7d850a8e7be413709beda0b4519c109bc2d791",
+      "encoding": "gzip"
+    },
+    "xorg.log.gz": {
+      "bytes": 8014,
+      "sha256": "1c40e33560eb77e775abc835fd16da3c13422d78f7ab428adf8dc1afbb39a63a",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/runtime-benchmark/xorg.log",
+      "original_bytes": 55075,
+      "original_sha256": "1f6f77c8e110fbccef90b7c3ff620b982cfee930e4dbba59bf174b924c6d1814",
+      "encoding": "gzip"
+    },
+    "xorg-launch.log": {
+      "bytes": 2010,
+      "sha256": "342ffb3ed907a2f02daada4c4275863ef1324d4cd39ab34765de2c1c7b8ed11c",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/runtime-benchmark/xorg-launch.log",
+      "original_bytes": 2010,
+      "original_sha256": "342ffb3ed907a2f02daada4c4275863ef1324d4cd39ab34765de2c1c7b8ed11c",
+      "encoding": "original"
+    },
+    "capture-SHA256SUMS.json": {
+      "bytes": 966,
+      "sha256": "e2779ca91809fe012bd1bedcc28bb7a82972e0100146116b51020736a40491bd",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/runtime-benchmark/SHA256SUMS.json",
+      "original_bytes": 966,
+      "original_sha256": "e2779ca91809fe012bd1bedcc28bb7a82972e0100146116b51020736a40491bd",
+      "encoding": "original"
+    }
+  }
+}

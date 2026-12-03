@@ -1,0 +1,263 @@
+{
+	"checks": 32,
+	"events": [
+		{
+			"beat": -1,
+			"canvas_playing": false,
+			"label": "before_pcm",
+			"local_playback": {
+				"audible": false,
+				"audible_seconds": 0.0,
+				"buffered_seconds": 0.0,
+				"clock_source": "none",
+				"mode": "waiting",
+				"part_duration_seconds": 0.0,
+				"part_index": 0,
+				"part_seconds": 0.0,
+				"paused": false,
+				"serial": 1,
+				"wait_ms": 184,
+				"wait_reason": "initial_audio_wait"
+			},
+			"projected_id": "class-one:original",
+			"scene_seconds": 0.24
+		},
+		{
+			"event": "part_audible",
+			"playback": {
+				"audible": true,
+				"audible_seconds": 0.0463413332762122,
+				"buffered_seconds": 0.193658666723788,
+				"clock_source": "mixer_position",
+				"mode": "audio",
+				"part_duration_seconds": 0.24,
+				"part_index": 0,
+				"part_seconds": 0.0463413332762122,
+				"paused": false,
+				"serial": 1,
+				"wait_ms": 0,
+				"wait_reason": ""
+			},
+			"serial": 1
+		},
+		{
+			"beat": 0,
+			"canvas_playing": false,
+			"label": "first_audible",
+			"local_playback": {
+				"audible": true,
+				"audible_seconds": 0.099034000834465,
+				"buffered_seconds": 0.140965999165535,
+				"clock_source": "mixer_position",
+				"mode": "audio",
+				"part_duration_seconds": 0.24,
+				"part_index": 0,
+				"part_seconds": 0.099034000834465,
+				"paused": false,
+				"serial": 1,
+				"wait_ms": 0,
+				"wait_reason": ""
+			},
+			"projected_id": "class-one:original",
+			"scene_seconds": 0.098929000834465
+		},
+		{
+			"event": "part_completed",
+			"playback": {
+				"audible": true,
+				"audible_seconds": 0.24,
+				"buffered_seconds": 0.0,
+				"clock_source": "mixer_position",
+				"final": true,
+				"mode": "audio",
+				"part_duration_seconds": 0.24,
+				"part_index": 0,
+				"part_seconds": 0.24,
+				"paused": false,
+				"serial": 1,
+				"wait_ms": 0,
+				"wait_reason": ""
+			},
+			"serial": 1
+		},
+		{
+			"beat": 0,
+			"canvas_playing": false,
+			"label": "second_clip_starved",
+			"local_playback": {
+				"audible": false,
+				"audible_seconds": 0.24,
+				"buffered_seconds": 0.0,
+				"clock_source": "none",
+				"mode": "waiting",
+				"part_duration_seconds": 0.0,
+				"part_index": 1,
+				"part_seconds": 0.0,
+				"paused": false,
+				"serial": 1,
+				"wait_ms": 152,
+				"wait_reason": "audio_starvation"
+			},
+			"projected_id": "class-one:original",
+			"scene_seconds": 0.24
+		},
+		{
+			"event": "part_audible",
+			"playback": {
+				"audible": true,
+				"audible_seconds": 0.327660333276212,
+				"buffered_seconds": 0.152339666723788,
+				"clock_source": "mixer_position",
+				"mode": "audio",
+				"part_duration_seconds": 0.24,
+				"part_index": 1,
+				"part_seconds": 0.0876603332762122,
+				"paused": false,
+				"serial": 1,
+				"wait_ms": 0,
+				"wait_reason": ""
+			},
+			"serial": 1
+		},
+		{
+			"event": "paused",
+			"playback": {
+				"audible": true,
+				"audible_seconds": 0.373571000834465,
+				"buffered_seconds": 0.106428999165535,
+				"clock_source": "mixer_position",
+				"mode": "audio",
+				"part_duration_seconds": 0.24,
+				"part_index": 1,
+				"part_seconds": 0.133571000834465,
+				"paused": true,
+				"serial": 1,
+				"wait_ms": 0,
+				"wait_reason": ""
+			},
+			"serial": 1
+		},
+		{
+			"beat": 1,
+			"canvas_playing": false,
+			"label": "interrupted",
+			"local_playback": {
+				"audible": true,
+				"audible_seconds": 0.373571000834465,
+				"buffered_seconds": 0.106428999165535,
+				"clock_source": "mixer_position",
+				"mode": "audio",
+				"part_duration_seconds": 0.24,
+				"part_index": 1,
+				"part_seconds": 0.133571000834465,
+				"paused": true,
+				"serial": 1,
+				"wait_ms": 0,
+				"wait_reason": ""
+			},
+			"projected_id": "class-one:original",
+			"scene_seconds": 0.373571000834465
+		},
+		{
+			"event": "resumed",
+			"playback": {
+
+			},
+			"serial": 1
+		},
+		{
+			"event": "part_completed",
+			"playback": {
+				"audible": true,
+				"audible_seconds": 0.48,
+				"buffered_seconds": 0.0,
+				"clock_source": "mixer_position",
+				"final": true,
+				"mode": "audio",
+				"part_duration_seconds": 0.24,
+				"part_index": 1,
+				"part_seconds": 0.24,
+				"paused": false,
+				"serial": 1,
+				"wait_ms": 0,
+				"wait_reason": ""
+			},
+			"serial": 1
+		},
+		{
+			"beat": 1,
+			"canvas_playing": false,
+			"label": "completed",
+			"local_playback": {
+
+			},
+			"projected_id": "class-one:original",
+			"scene_seconds": 0.48
+		},
+		{
+			"event": "part_audible",
+			"playback": {
+				"audible": true,
+				"audible_seconds": 0.0843953332762122,
+				"buffered_seconds": 0.215604666723788,
+				"clock_source": "mixer_position",
+				"mode": "audio",
+				"part_duration_seconds": 0.3,
+				"part_index": 0,
+				"part_seconds": 0.0843953332762122,
+				"paused": false,
+				"serial": 2,
+				"wait_ms": 0,
+				"wait_reason": ""
+			},
+			"serial": 2
+		},
+		{
+			"event": "part_audible",
+			"playback": {
+				"audible": true,
+				"audible_seconds": 0.0906666666666667,
+				"buffered_seconds": 0.159333333333333,
+				"clock_source": "consumed_stream_frames",
+				"mode": "audio",
+				"part_duration_seconds": 0.25,
+				"part_index": 0,
+				"part_seconds": 0.0906666666666667,
+				"paused": false,
+				"serial": 3,
+				"wait_ms": 0,
+				"wait_reason": ""
+			},
+			"serial": 3
+		},
+		{
+			"event": "part_completed",
+			"playback": {
+				"audible": true,
+				"audible_seconds": 0.5,
+				"buffered_seconds": 0.0,
+				"clock_source": "consumed_stream_frames",
+				"final": true,
+				"mode": "audio",
+				"part_duration_seconds": 0.5,
+				"part_index": 0,
+				"part_seconds": 0.5,
+				"paused": false,
+				"serial": 3,
+				"wait_ms": 0,
+				"wait_reason": ""
+			},
+			"serial": 3
+		},
+		{
+			"actual_pcm_duration": 0.5,
+			"initial_host_duration": 0.25,
+			"label": "growing_stream_completed",
+			"played_frames": 12000,
+			"scene_seconds": 0.5
+		}
+	],
+	"failures": [],
+	"passed": true,
+	"scope": "Actual PCM, public projection, receiver and renderer; deliberately early host cues and delayed guest clips"
+}

@@ -168,7 +168,7 @@ func set_simulation_paused(value: bool) -> void:
 	for channel in finished:
 		_finished(str(channel),int(finished[channel].serial),bool(finished[channel].delivered))
 	for channel in suspended.keys():
-		if bool(suspended[channel].back().resume_requested):resume_suspended(str(channel))
+		if bool(suspended[channel].back().resume_requested):resume_suspended(str(channel),false)
 
 func _ready() -> void:
 	Mixer.ensure_buses()
@@ -507,12 +507,16 @@ func set_interruption_hold(channel: String,held: bool) -> void:
 		interruption_holds.erase(channel)
 		resume_suspended(channel)
 
-func resume_suspended(channel: String) -> bool:
-	if simulation_paused_at>=0:
-		if has_suspended(channel):suspended[channel].back().resume_requested=true
-		return false
+func resume_suspended(channel: String,release_stack: bool=true) -> bool:
 	if not has_suspended(channel):return false
 	if interruption_holds.has(channel):return false
+	# The final question owner releases the channel while a later answer may
+	# still be playing. Carry that release through every older interrupted item
+	# so draining two concurrent answers eventually restores the original lesson.
+	# An automatic priority pop must retain any independent outer manual pause.
+	if release_stack:
+		for waiting: Dictionary in suspended[channel]:waiting.resume_requested=true
+	if simulation_paused_at>=0:return false
 	var snapshot: Dictionary=suspended[channel].back()
 	snapshot.resume_requested=true
 	if active.has(channel) or presentations.has(channel) or not queued.get(channel,[]).is_empty():return false
@@ -1026,7 +1030,7 @@ func _advance_queue(channel: String) -> void:
 		_start(channel,next)
 		if presentations.has(channel):break
 	if pending.is_empty():queued.erase(channel)
-	if not active.has(channel) and not presentations.has(channel) and has_suspended(channel) and bool(suspended[channel].back().resume_requested):resume_suspended(channel)
+	if not active.has(channel) and not presentations.has(channel) and has_suspended(channel) and bool(suspended[channel].back().resume_requested):resume_suspended(channel,false)
 
 func _rest_mouth(state: Dictionary) -> void:
 	var mouth=state.get("mouth")

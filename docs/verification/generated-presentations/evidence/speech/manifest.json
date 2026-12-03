@@ -1,0 +1,442 @@
+{
+  "collection": "speech",
+  "packaged_at_utc": "2026-12-03T09:24:52.921928+00:00",
+  "artifact_policy": "Only named logs, summary JSON, deterministic traces and native screenshots. User data, identities, memory stores, configuration secrets and relay databases are excluded.",
+  "source_hash_limit": "Source hashes were observed during packaging, after the historical tests. They are not a source-pinned-before-and-after execution claim.",
+  "sensitive_pattern_scan": {
+    "files_checked": 40,
+    "pattern_names": [
+      "provider_key",
+      "github_token",
+      "private_key",
+      "bearer_value",
+      "sensitive_assignment"
+    ],
+    "matches": 0,
+    "limit": "A bounded pattern scan, not a proof against all possible secrets."
+  },
+  "source_sha256_observed_at_packaging": {
+    "scripts/campus/academics/teacher_speech_player.gd": "76424799afffd8b02895b6718f3e5dce9d0d29bd9d6fc9e7beb329e38659273b",
+    "scripts/campus/academics/teacher_speech_synth.gd": "7e46d41591e81286e2e334f43d66ac95c02f2adc39032c946c6dd36c0137746d",
+    "scripts/campus/academics/character_speech.gd": "1a07e96cfc4fa6f6f0df8af25b17eb9d14ce45c0b1b46871e0cb6d096e0193e5",
+    "scripts/campus/academics/kokoro_speech_provider.gd": "6442696d65ae1d3333ab2b961f2b6924b6ed50b13c4ba4900ecd5365ad247fcd",
+    "scripts/campus/academics/classroom_visuals.gd": "bbf3959b3468bf2d2a82ace4c41822cdb87c209dfd6ca889b1fbb5808d7f9444",
+    "scripts/campus/academics/faculty.gd": "044216d35171d9e574e7679f9d3c0990b7cdaf41c80b495236c6e3541a1e86cb",
+    "tests/campus/academics/test_speech_audio_network.gd": "1c05a45a65e15f244fe7b27c7a72e7e2e4767cbdec6151f6b0e9d2b4d15c66d7",
+    "tests/campus/academics/run_speech_audio_network.py": "12e1d8fff8320c99b5ba6d5e78a5473939f6ed74e1f1200a19432e5491d85347"
+  },
+  "artifacts": [
+    {
+      "artifact": "logs/test_character_interaction_pipeline.log",
+      "source_file": "speech-tests-boundaries-fixed/test_character_interaction_pipeline.log",
+      "source_mtime_utc": "2026-12-03T08:23:38.588100+00:00",
+      "sha256": "04e97ccaf7008bde98ace4b9fc5028c83738bee38d3603ed98f3dfe9d38b6348",
+      "bytes": 671,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_character_request_timing.log",
+      "source_file": "speech-tests-integrated-final/test_character_request_timing.log",
+      "source_mtime_utc": "2026-12-03T08:11:54.397329+00:00",
+      "sha256": "540e1c70453adc37add8cc48a3cece27279b1c425dd47a11271c8ba8ae511b7a",
+      "bytes": 947,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded/speech-tests-integration/test_character_request_timing.log",
+      "source_file": "speech-tests-integration/test_character_request_timing.log",
+      "source_mtime_utc": "2026-12-03T08:10:12.519048+00:00",
+      "sha256": "4ccf5ecc7654f8d54569ebc8ce8f2720cc3fff236113ed6d931a3e62d4772da3",
+      "bytes": 948,
+      "non_cef_diagnostics": [
+        "SCRIPT ERROR: Parse Error: Cannot infer the type of \"target\" variable because the value doesn't have a set type.",
+        "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+      ]
+    },
+    {
+      "artifact": "logs/test_kokoro_voice_profiles.log",
+      "source_file": "speech-tests-integration/test_kokoro_voice_profiles.log",
+      "source_mtime_utc": "2026-12-03T08:10:25.207944+00:00",
+      "sha256": "b8fc79b0338c4525ea94751a68194350d2c9f83559cc3d087b94590eac12106c",
+      "bytes": 678,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_kokoro_worker_recovery.log",
+      "source_file": "speech-tests-actual-cursors/test_kokoro_worker_recovery.log",
+      "source_mtime_utc": "2026-12-03T08:26:41.262996+00:00",
+      "sha256": "02d8f44681637f9728bf8e08f49bc62253d986e9855c79194c33a873b36863fb",
+      "bytes": 1046,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded/speech-tests-integrated-final/test_kokoro_worker_recovery.log",
+      "source_file": "speech-tests-integrated-final/test_kokoro_worker_recovery.log",
+      "source_mtime_utc": "2026-12-03T08:12:25.666812+00:00",
+      "sha256": "8198d2136b9cb8b1a302855927569c813bc03fde918c71d866350ad17f1e045c",
+      "bytes": 3863,
+      "non_cef_diagnostics": [
+        "ERROR: Repeated local interactions must leave a reusable healthy worker.",
+        "ERROR: Repeated local interactions must leave a reusable healthy worker.",
+        "ERROR: Repeated local interactions must leave a reusable healthy worker.",
+        "ERROR: Repeated local interactions must leave a reusable healthy worker.",
+        "ERROR: Repeated local interactions must leave a reusable healthy worker.",
+        "ERROR: Five interactions reuse one worker without filling the pending queue.",
+        "ERROR: Unexpected child-process exit is a classified recoverable failure.",
+        "ERROR: The next answer restarts the dead worker without restarting the game."
+      ]
+    },
+    {
+      "artifact": "logs/test_lecture_presentation_delivery.log",
+      "source_file": "speech-tests-integrated-final/test_lecture_presentation_delivery.log",
+      "source_mtime_utc": "2026-12-03T08:12:05.873496+00:00",
+      "sha256": "1a1dea0d5f6b0160d660abb3fb13a1f2ff0c8cb02ae096f086759cac770db9ce",
+      "bytes": 663,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded/speech-tests-integration/test_lecture_presentation_delivery.log",
+      "source_file": "speech-tests-integration/test_lecture_presentation_delivery.log",
+      "source_mtime_utc": "2026-12-03T08:10:23.858263+00:00",
+      "sha256": "4ccf5ecc7654f8d54569ebc8ce8f2720cc3fff236113ed6d931a3e62d4772da3",
+      "bytes": 948,
+      "non_cef_diagnostics": [
+        "SCRIPT ERROR: Parse Error: Cannot infer the type of \"target\" variable because the value doesn't have a set type.",
+        "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+      ]
+    },
+    {
+      "artifact": "logs/test_persistent_speech_cache.log",
+      "source_file": "speech-tests-integration/test_persistent_speech_cache.log",
+      "source_mtime_utc": "2026-12-03T08:10:24.492108+00:00",
+      "sha256": "1faaa0be4153b517e0ebdd5402dda4aace47d2b33c6e91a5fb3bd937375b4ac4",
+      "bytes": 670,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_prepared_presentation_audio_clock.log",
+      "source_file": "speech-tests-exact-final/test_prepared_presentation_audio_clock.log",
+      "source_mtime_utc": "2026-12-03T08:28:09.441565+00:00",
+      "sha256": "97bcee985ea709520a73af94f1fa21add7717ac7df756b48484e8b0423fa1419",
+      "bytes": 725,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded/speech-tests-final-boundaries/test_prepared_presentation_audio_clock.log",
+      "source_file": "speech-tests-final-boundaries/test_prepared_presentation_audio_clock.log",
+      "source_mtime_utc": "2026-12-03T08:20:10.251775+00:00",
+      "sha256": "67f5ebc70e62e51ce86841c29d7c416f029b28def7aa0a44a9b7ecba6e8b6bc2",
+      "bytes": 2797,
+      "non_cef_diagnostics": [
+        "ERROR: The pause event captures already audible samples between polling ticks.",
+        "ERROR: Native completion must preserve the final fraction of the first audio part.",
+        "ERROR: A TTS starvation interval neither moves the simulation nor reveals the next beat.",
+        "ERROR: Simulation time equals the three actual clip durations, including every final sample.",
+        "ERROR: The displayed stopwatch uses that same measured animation state."
+      ]
+    },
+    {
+      "artifact": "superseded/speech-tests-actual-cursors/test_prepared_presentation_audio_clock.log",
+      "source_file": "speech-tests-actual-cursors/test_prepared_presentation_audio_clock.log",
+      "source_mtime_utc": "2026-12-03T08:26:30.982863+00:00",
+      "sha256": "1674f8d661d58444c1eac2012a692e3003aa6be7cf0a96df97075c8d59710979",
+      "bytes": 949,
+      "non_cef_diagnostics": [
+        "SCRIPT ERROR: Parse Error: Cannot infer the type of \"focused\" variable because the value doesn't have a set type.",
+        "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+      ]
+    },
+    {
+      "artifact": "superseded/speech-tests-question-clock/test_question_presentation_audio_clock.log",
+      "source_file": "speech-tests-question-clock/test_question_presentation_audio_clock.log",
+      "source_mtime_utc": "2026-12-03T08:31:41.123199+00:00",
+      "sha256": "f73afdf9d3ac3b0980ae818a93a88bdc4053f653108c0c9146c825e8aaeeda11",
+      "bytes": 1608,
+      "non_cef_diagnostics": [
+        "SCRIPT ERROR: Invalid access to property or key 'parameters' on a base object of type 'RefCounted (playback.gd)'.",
+        "ERROR: BUG: Unreferenced static string to 0: servers",
+        "ERROR: BUG: Unreferenced static string to 0: Physics3DConstraintSolveIslands",
+        "ERROR: BUG: Unreferenced static string to 0: Physics3DConstraintSetup",
+        "ERROR: BUG: Unreferenced static string to 0: _enter_world",
+        "ERROR: BUG: Unreferenced static string to 0: Variant"
+      ]
+    },
+    {
+      "artifact": "logs/test_realtime_stream_buffer.log",
+      "source_file": "speech-tests-actual-cursors/test_realtime_stream_buffer.log",
+      "source_mtime_utc": "2026-12-03T08:26:38.781740+00:00",
+      "sha256": "4b6263695068b650d7f83d7213d84d0989807805aa74def9b794b51bb16706e6",
+      "bytes": 617,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_speech_audible_sync.log",
+      "source_file": "speech-tests-actual-cursors/test_speech_audible_sync.log",
+      "source_mtime_utc": "2026-12-03T08:26:35.313966+00:00",
+      "sha256": "628fae7ae5f3b7010361c5583395dcaa04e7acabaf526a5cdd024271d098c480",
+      "bytes": 730,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_speech_chunk_recovery.log",
+      "source_file": "speech-tests-recovery-final/test_speech_chunk_recovery.log",
+      "source_mtime_utc": "2026-12-03T08:13:20.140648+00:00",
+      "sha256": "efc735eff36cccb0f47444b4d6360d337daa66b9af944005e028aa48929efd65",
+      "bytes": 707,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_speech_live_rebuffer.log",
+      "source_file": "speech-tests-actual-cursors/test_speech_live_rebuffer.log",
+      "source_mtime_utc": "2026-12-03T08:26:32.359030+00:00",
+      "sha256": "c71407841ec65840675faa619b16600b4b3f43ace19c3bf9bff88694c703552e",
+      "bytes": 700,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_speech_playback_frame_stall.log",
+      "source_file": "speech-tests-boundaries-fixed/test_speech_playback_frame_stall.log",
+      "source_mtime_utc": "2026-12-03T08:23:36.113184+00:00",
+      "sha256": "3a0c0d73eb9015a6f7695eeebf5739ae399dd014f08e8d8e6b1d9db26eabab97",
+      "bytes": 694,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_speech_sentence_boundaries.log",
+      "source_file": "speech-tests-boundaries-fixed/test_speech_sentence_boundaries.log",
+      "source_mtime_utc": "2026-12-03T08:23:29.449758+00:00",
+      "sha256": "98510f524ebefafad2b015a34682ec7290bb0ffff4f6fe9a1f841c75589515c4",
+      "bytes": 703,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_subtitle_audibility.log",
+      "source_file": "speech-tests-integration/test_subtitle_audibility.log",
+      "source_mtime_utc": "2026-12-03T08:10:26.285645+00:00",
+      "sha256": "c888e709e0b2ea703a98b1cf0ca79778913a8ecc96742da2ecab9bd533b94937",
+      "bytes": 614,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_subtitle_stability.log",
+      "source_file": "speech-tests-integration/test_subtitle_stability.log",
+      "source_mtime_utc": "2026-12-03T08:10:26.719214+00:00",
+      "sha256": "dd0678e36850fe9a0ff057f0b0478a922cafe3318798c2ccc774b525bb704c09",
+      "bytes": 688,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_teacher_speech_integration.log",
+      "source_file": "speech-tests-integrated-final/test_teacher_speech_integration.log",
+      "source_mtime_utc": "2026-12-03T08:12:20.476668+00:00",
+      "sha256": "1f3b3c85d167bd573fb1daf4b53c0d983f3272ae77c8bd9ab717417c1939518a",
+      "bytes": 661,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded/speech-tests-integration/test_teacher_speech_integration.log",
+      "source_file": "speech-tests-integration/test_teacher_speech_integration.log",
+      "source_mtime_utc": "2026-12-03T08:10:32.024649+00:00",
+      "sha256": "2754a965483cf6813bbbfc04ec0e7539089c7cf39f7cf6be16742d837e43545a",
+      "bytes": 1238,
+      "non_cef_diagnostics": [
+        "SCRIPT ERROR: Parse Error: Cannot infer the type of \"target\" variable because the value doesn't have a set type.",
+        "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+      ]
+    },
+    {
+      "artifact": "logs/test_teacher_speech_long_delivery.log",
+      "source_file": "speech-tests-preferences/test_teacher_speech_long_delivery.log",
+      "source_mtime_utc": "2026-12-03T08:11:21.687592+00:00",
+      "sha256": "aa88d662aafe4a2373adf52431a5c4be2bdc9ddeb7e2c528f36ae65ac54803d0",
+      "bytes": 688,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_teacher_speech_player.log",
+      "source_file": "speech-tests-final-boundaries/test_teacher_speech_player.log",
+      "source_mtime_utc": "2026-12-03T08:20:13.637844+00:00",
+      "sha256": "caa6d7cac3b60a077fd697828f8c87dc81626b35ca347c15b4c491f94e2a62e6",
+      "bytes": 616,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_teacher_speech_preferences.log",
+      "source_file": "speech-tests-final-boundaries/test_teacher_speech_preferences.log",
+      "source_mtime_utc": "2026-12-03T08:20:14.354649+00:00",
+      "sha256": "e10073f55f67b6093451f2fcda8b2fcc71eb0bb6d6a07d20edeeceac9c271646",
+      "bytes": 621,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded/speech-tests-integration/test_teacher_speech_preferences.log",
+      "source_file": "speech-tests-integration/test_teacher_speech_preferences.log",
+      "source_mtime_utc": "2026-12-03T08:10:25.851617+00:00",
+      "sha256": "d49b8274398d14ec126aa4204d823dd98c5806f53b55048c55b264cbc24ac879",
+      "bytes": 6364,
+      "non_cef_diagnostics": [
+        "SCRIPT ERROR: Assertion failed.",
+        "ERROR: BUG: Unreferenced static string to 0: Variant",
+        "ERROR: BUG: Unreferenced static string to 0: servers",
+        "ERROR: Can't emit non-existing signal \"\".",
+        "ERROR: Can't emit non-existing signal \"\".",
+        "ERROR: Can't emit non-existing signal \"\".",
+        "ERROR: Can't emit non-existing signal \"\".",
+        "WARNING: A Thread object is being destroyed without its completion having been realized.",
+        "ERROR: 7 RID allocations of type '23NavMeshGeometryParser2D' were leaked at exit.",
+        "ERROR: 6 RID allocations of type '23NavMeshGeometryParser3D' were leaked at exit.",
+        "ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools11BucketLargeE",
+        "ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools12BucketMediumE",
+        "ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools11BucketSmallE",
+        "ERROR: BUG: Unreferenced static string to 0: AudioEffectCompressorInstance",
+        "ERROR: BUG: Unreferenced static string to 0: current_animation_changed",
+        "ERROR: BUG: Unreferenced static string to 0: autoshrink_changed",
+        "ERROR: BUG: Unreferenced static string to 0: interface_added",
+        "ERROR: BUG: Unreferenced static string to 0: size_changed",
+        "ERROR: BUG: Unreferenced static string to 0: AudioEffectLimiterInstance",
+        "ERROR: BUG: Unreferenced static string to 0: SceneReplicationInterface",
+        "ERROR: BUG: Unreferenced static string to 0: physics_frame",
+        "ERROR: BUG: Unreferenced static string to 0: bus_renamed",
+        "ERROR: BUG: Unreferenced static string to 0: bus_layout_changed",
+        "ERROR: BUG: Unreferenced static string to 0: _get_minimum_size",
+        "ERROR: Can't emit non-existing signal \"\".",
+        "ERROR: Can't emit non-existing signal \"\".",
+        "ERROR: Can't emit non-existing signal \"\".",
+        "ERROR: BUG: Unreferenced static string to 0: node_changed",
+        "ERROR: BUG: Unreferenced static string to 0: SceneCacheInterface",
+        "ERROR: BUG: Unreferenced static string to 0: ThemeContext",
+        "ERROR: BUG: Unreferenced static string to 0: SceneRPCInterface",
+        "ERROR: BUG: Unreferenced static string to 0: animation_player_changed",
+        "ERROR: BUG: Unreferenced static string to 0: fallback_changed",
+        "ERROR: BUG: Unreferenced static string to 0: animation_libraries_updated",
+        "ERROR: BUG: Unreferenced static string to 0: mixer_applied",
+        "ERROR: BUG: Unreferenced static string to 0: mixer_updated",
+        "ERROR: BUG: Unreferenced static string to 0: animation_list_changed",
+        "ERROR: BUG: Unreferenced static string to 0: caches_cleared",
+        "ERROR: BUG: Unreferenced static string to 0: _recognize_path",
+        "ERROR: BUG: Unreferenced static string to 0: _exists",
+        "ERROR: BUG: Unreferenced static string to 0: _shaped_text_get_line_breaks",
+        "ERROR: Can't emit non-existing signal \"\".",
+        "ERROR: BUG: Unreferenced static string to 0: _shortcut_input",
+        "ERROR: BUG: Unreferenced static string to 0: _input",
+        "ERROR: BUG: Unreferenced static string to 0: _physics_process",
+        "ERROR: BUG: Unreferenced static string to 0: _unhandled_key_input",
+        "ERROR: BUG: Unreferenced static string to 0: _enter_tree",
+        "ERROR: BUG: Unreferenced static string to 0: _unhandled_input",
+        "ERROR: BUG: Unreferenced static string to 0: child_exiting_tree",
+        "ERROR: BUG: Unreferenced static string to 0: child_entered_tree",
+        "ERROR: Pages in use exist at exit in PagedAllocator: N10StringName5_DataE"
+      ]
+    },
+    {
+      "artifact": "logs/test_teacher_speech_synth.log",
+      "source_file": "speech-tests-core/test_teacher_speech_synth.log",
+      "source_mtime_utc": "2026-12-03T08:10:22.540166+00:00",
+      "sha256": "ac2c8f03214830a99b6385a4064cf89a2ed3f06b0066cd32f2398a032f0d3538",
+      "bytes": 645,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_voice_lecture_deadline.log",
+      "source_file": "speech-tests-integrated-final/test_voice_lecture_deadline.log",
+      "source_mtime_utc": "2026-12-03T08:12:00.405814+00:00",
+      "sha256": "63f8c576ba74ffa564fd46fc9639356bc6704e4a72fa56628659fcb5b3256333",
+      "bytes": 696,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded/speech-tests-integration/test_voice_lecture_deadline.log",
+      "source_file": "speech-tests-integration/test_voice_lecture_deadline.log",
+      "source_mtime_utc": "2026-12-03T08:10:19.965893+00:00",
+      "sha256": "5f151245757f80667ca7eb57334365f863c93e943a9bd1d762c7331586c1dd0c",
+      "bytes": 786,
+      "non_cef_diagnostics": [
+        "SCRIPT ERROR: Parse Error: Cannot infer the type of \"target\" variable because the value doesn't have a set type."
+      ]
+    },
+    {
+      "artifact": "logs/test_voice_playback_lifecycle.log",
+      "source_file": "speech-tests-boundaries-fixed/test_voice_playback_lifecycle.log",
+      "source_mtime_utc": "2026-12-03T08:23:36.649782+00:00",
+      "sha256": "699b228dc350e57cf8afd5f8fe05d17c657a8fb7c52e7c19918f1b6b61509a5c",
+      "bytes": 687,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_voice_route_lifecycle.log",
+      "source_file": "speech-tests-integrated-final/test_voice_route_lifecycle.log",
+      "source_mtime_utc": "2026-12-03T08:11:57.548051+00:00",
+      "sha256": "b412f3ec2851e92c4c3f675adb5a3dfea6b3875039986a8eef8d0abf0ad7646e",
+      "bytes": 706,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded/speech-tests-integration/test_voice_route_lifecycle.log",
+      "source_file": "speech-tests-integration/test_voice_route_lifecycle.log",
+      "source_mtime_utc": "2026-12-03T08:10:16.882830+00:00",
+      "sha256": "4ccf5ecc7654f8d54569ebc8ce8f2720cc3fff236113ed6d931a3e62d4772da3",
+      "bytes": 948,
+      "non_cef_diagnostics": [
+        "SCRIPT ERROR: Parse Error: Cannot infer the type of \"target\" variable because the value doesn't have a set type.",
+        "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+      ]
+    },
+    {
+      "artifact": "logs/test_voice_segment_pipeline.log",
+      "source_file": "speech-tests-actual-cursors/test_voice_segment_pipeline.log",
+      "source_mtime_utc": "2026-12-03T08:26:36.409375+00:00",
+      "sha256": "a6b0ac255d3ffa521818a53b7bd728c2a70adca7ce4f273cc4ee5cd317712b27",
+      "bytes": 726,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_voice_speech_scheduler.log",
+      "source_file": "speech-tests-actual-cursors/test_voice_speech_scheduler.log",
+      "source_mtime_utc": "2026-12-03T08:26:38.256836+00:00",
+      "sha256": "59a1255d142e478a76f989e5717f4a6e094e905f065afedca1d57a7f35f774e2",
+      "bytes": 685,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "network/client.log",
+      "source_file": "speech-network-verification/client.log",
+      "source_mtime_utc": "2026-12-03T08:12:29.292956+00:00",
+      "sha256": "2f9e86ece61b2a67214f5606208ca9d46d34b493dafe03503d230e69f803d4a9",
+      "bytes": 716,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "network/host.log",
+      "source_file": "speech-network-verification/host.log",
+      "source_mtime_utc": "2026-12-03T08:12:29.140958+00:00",
+      "sha256": "16d918a7e00ebd8d2dea0a0de7f83b126ff817a66617c6e2cbb7066d83242255",
+      "bytes": 738,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "network/summary.json",
+      "source_file": "speech-network-verification/summary.json",
+      "source_mtime_utc": "2026-12-03T08:12:29.552213+00:00",
+      "sha256": "7334fa91e3c124156926592ac75eba05e1b4f2aa9a658e7cdbb5a62479eb7a06",
+      "bytes": 1106,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "prepared-presentation-audio-trace.json",
+      "source_file": "prepared-presentation-audio-trace.json",
+      "source_mtime_utc": "2026-12-03T08:28:09.142624+00:00",
+      "sha256": "96de94a2a1c54beb30d49983dd16026e4156849b89310ea2916fe0e8183bc8a8",
+      "bytes": 14179,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "speech-audible-trace.json",
+      "source_file": "speech-audible-trace.json",
+      "source_mtime_utc": "2026-12-03T08:23:32.169530+00:00",
+      "sha256": "bc436668a5cb1e371391b04c8702fe7bbd781b01ef0f4708a13965e1b8d34cde",
+      "bytes": 11473,
+      "non_cef_diagnostics": []
+    }
+  ],
+  "generated_summary_sha256": "f872ee381875978b304539cfb08b357a7c988181d2386859efcdb3d56caa2d61"
+}

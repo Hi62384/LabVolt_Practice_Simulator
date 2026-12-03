@@ -1265,6 +1265,8 @@ func receive(public: Dictionary) -> void:
 		if stage.has("presentation_slide"):
 			var packet: Dictionary=stage.presentation_slide
 			stage.presentation_slide=LessonBoardState.receive_slide(packet,Time.get_unix_time_from_system(),previous.get("stage",{}).get("presentation_slide",{}) if same_class else {})
+			var faculty: Node=game.get("faculty")
+			if not multiplayer.is_server() and is_instance_valid(faculty) and faculty.has_method("receive_presentation_audio_cue"):faculty.receive_presentation_audio_cue(str(room),str(public[room].get("id","")),stage.presentation_slide)
 			if stage.presentation_slide.is_empty() and not packet.is_empty():missing.append({"room":room,"id":public[room].get("id",""),"geometry":packet.get("_geometry_key","")})
 		var next: Dictionary=public[room].get("animation",{})
 		if next.is_empty() or next.has("scene"):continue
@@ -1392,17 +1394,19 @@ func _update_views() -> void:
 		var teaching: bool=info.get("phase","")=="lesson" and not event_board_active and stage_ready and in_room
 		var animation: Dictionary=info.get("animation",{})
 		var board: Node3D=sign.board
+		var display_stage: Dictionary=info.get("stage",{}).duplicate(false)
+		if display_stage.has("presentation_slide") and is_instance_valid(game.faculty):display_stage.presentation_slide=game.faculty.remote_presentation_slide(str(room),str(info.get("id","")),display_stage.presentation_slide)
 		# A temporary presentation never owns the synchronized physical ink.
 		var use_board: bool=info.get("phase","")=="lesson" and in_room and stage_ready
 		if board.active!=use_board:board.set_room_active(use_board)
-		var lesson_key := "%s:%d:%s:%s:%s" % [info.id,int(info.stage.get("index",0)),str(info.stage.get("presentation_slide",{}).get("id","")),str(info.stage.get("focus_slide","")),str(projected_event)] if use_board else ""
+		var lesson_key := "%s:%d:%s:%s:%s" % [info.id,int(display_stage.get("index",0)),str(display_stage.get("presentation_slide",{}).get("id","")),str(display_stage.get("focus_slide","")),str(projected_event)] if use_board else ""
 		if sign.lesson_key!=lesson_key:
 			sign.lesson_key=lesson_key
-			if use_board:board.show_content(info.course,"lesson",info.title,info.stage,"Room "+str(info.number))
+			if use_board:board.show_content(info.course,"lesson",info.title,display_stage,"Room "+str(info.number))
 			sign.erase("visual_received")
 		if use_board:
 			board.show_board_note(info.stage.get("board_note",{}))
-			board.show_presentation_slide(info.stage.get("presentation_slide",{}) if teaching else {})
+			board.show_presentation_slide(display_stage.get("presentation_slide",{}) if teaching else {})
 			var key:="%s:%d:%s"%[info.id,int(animation.get("revision",0)),str(animation.get("playing",false))]
 			var visual_stamp:=[received_at,key,teaching]
 			if sign.get("visual_received",[])!=visual_stamp:

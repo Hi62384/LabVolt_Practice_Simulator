@@ -1,0 +1,126 @@
+{
+  "passed": true,
+  "scope": "Seven unchanged ELM253 Week 1 requirements: five quantities and two nodes concepts. Test-authored presentations, mocked semantic review and synthetic PCM; not complete curriculum, live AI or voice-quality evidence.",
+  "full_week_completed": false,
+  "full_assessment_exercised": false,
+  "wall_seconds": 98.0943197659999,
+  "both_peers_native": true,
+  "peer_exit_codes": {
+    "host": 0,
+    "guest": 0
+  },
+  "unexpected_errors": {
+    "host": [],
+    "guest": []
+  },
+  "prepared_requirements": 7,
+  "prepared_segments": 2,
+  "production_fact_receipts": 6,
+  "guest_audio_complete_presentations": [
+    {
+      "observed_beats": [
+        0,
+        1
+      ],
+      "serial": 4,
+      "title": "Charge in a metal"
+    },
+    {
+      "observed_beats": [
+        0,
+        1
+      ],
+      "serial": 5,
+      "title": "Current counts moving charge"
+    },
+    {
+      "observed_beats": [
+        0,
+        1
+      ],
+      "serial": 6,
+      "title": "One ampere means one coulomb per second"
+    },
+    {
+      "observed_beats": [
+        0,
+        1
+      ],
+      "serial": 7,
+      "title": "Voltage compares two reference points"
+    },
+    {
+      "observed_beats": [
+        0,
+        1
+      ],
+      "serial": 10,
+      "title": "Resistance relates voltage and current"
+    },
+    {
+      "observed_beats": [
+        0,
+        1
+      ],
+      "serial": 11,
+      "title": "One wire joins one electrical node"
+    }
+  ],
+  "failed_preparation_observed_on_host": true,
+  "guest_failed_preparation_samples": 7,
+  "focused_retry_verified": true,
+  "manual_retries": 1,
+  "preserved_preclass_state": {
+    "at_ms": 51233,
+    "coverage": 0,
+    "phase": "arrival",
+    "prepared_other_segments": [
+      "1"
+    ],
+    "retained_ids": [
+      "p1_a1_charge"
+    ],
+    "session_id": "54eafdec50127f1ab7f0bae05b5658da",
+    "status": "presentation_repair_required"
+  },
+  "pause_resume_counts": {
+    "host": {
+      "paused": 3,
+      "resumed": 3
+    },
+    "guest": {
+      "paused": 3,
+      "resumed": 3
+    }
+  },
+  "guest_delay": {
+    "requested_ms": 450,
+    "released_clips": 29,
+    "observed_minimum_ms": 461,
+    "observed_maximum_ms": 549
+  },
+  "guest_board_samples_while_local_audio_waiting": 38,
+  "scene_motion_while_local_audio_waiting_violations": 0,
+  "violation_count_interpretation": "The harness creates scene_motion_while_local_audio_waiting only when a violation occurs, and asserts the array is empty before PASS. Its absence in the raw metrics means zero recorded violations, not missing observation; the separate sample count is positive.",
+  "requested_fixed_inspection_ms": 0.0,
+  "actual_board_readiness_wall_ms": 3674.0,
+  "native_fps": {
+    "host": {
+      "median": 9.0,
+      "minimum": 6.0,
+      "samples": 35,
+      "scope": "One-second FPS samples while teaching or assessing; full Main scene with native rendering"
+    },
+    "guest": {
+      "median": 12.0,
+      "minimum": 10.0,
+      "samples": 36,
+      "scope": "One-second FPS samples while teaching or assessing; full Main scene with native rendering"
+    }
+  },
+  "render_scope": "Native X11, OpenGL compatibility, llvmpipe software Mesa, 1280x720 Low; not target hardware performance evidence.",
+  "audio_scope": "Actual Godot AudioStream WAV/generator mixer positions and consumed PCM frames, using the Dummy audio driver; synthetic tones, no physical-speaker or live TTS quality evaluation.",
+  "focused_pcm_checks": 32,
+  "focused_pcm_passed": true,
+  "privacy": "No real provider key or paid request. Request counts and usage fields belong to the local fixture and are not live cost measurements."
+}

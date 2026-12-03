@@ -1,0 +1,10 @@
+ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)
+ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:738)
+ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:321)
+Godot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org
+
+PRESENTATION_COVERAGE_AUDIT_METRICS {"audit_status":{"capability_mapping_review_pending":0,"failed":0,"fixture_only":0,"live_ai_observed":0,"render_review_pending":802,"scientific_review_pending":802,"unsupported":0,"untested":802},"checks":1647,"elapsed_ms":1364.826,"evidence":"catalog_inventory_and_adversarial_fixtures","generation_cost":"not_measured_no_live_generation","inventory":{"concepts":400,"courses":5,"requirements":802,"segments":189,"weeks":50},"live_ai":false}
+PRESENTATION_COVERAGE_AUDIT PASS (1647 checks)

@@ -415,7 +415,28 @@ static func presentation_command(activity: Dictionary,target: String,action: Dic
 		return true
 	if not model.command(command):return false
 	activity.presentation_clock=now
+	var slide: Dictionary=activity.get("lecture_presentation_slide",{})
+	var sync: Dictionary=slide.get("audio_sync",{})
+	var sample: Dictionary=activity.get("presentation_audio_sample",{})
+	if not sync.is_empty() and int(sync.get("serial",0))==int(sample.get("serial",-1)) and int(sync.get("part_index",-1))==int(sample.get("part_index",-2)):
+		# Interactive edits are a new already-observed cue within the same
+		# utterance part. Delayed viewers retain the pre-edit cue until they
+		# reach this actual audible position instead of seeing a future edit.
+		var next:=sync.duplicate(false)
+		next.origins=presentation_audio_origins(activity);next.anchor_seconds=float(sample.get("part_seconds",0.));next.revision=int(sync.get("revision",0))+1
+		slide.audio_sync=next
 	return true
+
+static func presentation_audio_origins(activity: Dictionary) -> Dictionary:
+	var origins: Dictionary={}
+	for id in activity.get("presentation_playbacks",{}):
+		var player: RefCounted=activity.presentation_playbacks[id]
+		var origin: Dictionary=player.snapshot(false)
+		# Scene geometry is already transported once. Preserve the bounded
+		# current-cue history for a viewer arriving after a host-side loop.
+		origin.erase("scene");origin.erase("measurements")
+		origins[id]=origin
+	return origins
 
 static func presentation_state(activity: Dictionary,include_scene: bool=true,suspended: bool=false) -> Dictionary:
 	var result: Dictionary={}

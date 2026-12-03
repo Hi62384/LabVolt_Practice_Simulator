@@ -1,0 +1,534 @@
+{
+	"events": [
+		{
+			"at_ms": 748,
+			"channel": "lookahead",
+			"details": {
+				"channel": "lookahead",
+				"duration_ms": 189,
+				"ended_at_ms": 748,
+				"intentional": false,
+				"part_index": 0,
+				"provider": "unknown",
+				"ready_parts": 1,
+				"reason": "initial_audio_wait",
+				"started_at_ms": 559,
+				"total_parts": 3,
+				"utterance_serial": 1
+			},
+			"serial": 1,
+			"stage": "speech_gap"
+		},
+		{
+			"at_ms": 748,
+			"channel": "lookahead",
+			"details": {
+				"audible": false,
+				"duration_ms": 250,
+				"index": 0,
+				"mode": "audio",
+				"spoken_text": "Show the charge passing a point."
+			},
+			"serial": 1,
+			"stage": "part_started"
+		},
+		{
+			"at_ms": 750,
+			"channel": "lookahead",
+			"details": {
+				"at_ms": 750,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 0,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.0698403332762122,
+					"buffered_seconds": 0.680159666723788,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.25,
+					"part_index": 0,
+					"part_seconds": 0.0698403332762122,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "Show the charge passing a point."
+			},
+			"serial": 1,
+			"stage": "part_audible"
+		},
+		{
+			"at_ms": 757,
+			"channel": "lookahead",
+			"details": {
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.0766773332762122,
+					"buffered_seconds": 0.673322666723788,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.25,
+					"part_index": 0,
+					"part_seconds": 0.0766773332762122,
+					"paused": true,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"playback_seconds": 0.00533333327621222
+			},
+			"serial": 1,
+			"stage": "paused"
+		},
+		{
+			"at_ms": 834,
+			"channel": "lookahead",
+			"details": {
+				"playback_seconds": 0.00533333327621222
+			},
+			"serial": 1,
+			"stage": "resumed"
+		},
+		{
+			"at_ms": 1075,
+			"channel": "lookahead",
+			"details": {
+				"audible": false,
+				"duration_ms": 250,
+				"index": 1,
+				"mode": "audio",
+				"spoken_text": "Count it for the same time."
+			},
+			"serial": 1,
+			"stage": "part_started"
+		},
+		{
+			"at_ms": 1087,
+			"channel": "lookahead",
+			"details": {
+				"at_ms": 1087,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 1,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.283788333276212,
+					"buffered_seconds": 0.466211666723788,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.25,
+					"part_index": 1,
+					"part_seconds": 0.0337883332762122,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "Count it for the same time."
+			},
+			"serial": 1,
+			"stage": "part_audible"
+		},
+		{
+			"at_ms": 1343,
+			"channel": "lookahead",
+			"details": {
+				"audible": false,
+				"duration_ms": 250,
+				"index": 2,
+				"mode": "audio",
+				"spoken_text": "Compare the two measured currents."
+			},
+			"serial": 1,
+			"stage": "part_started"
+		},
+		{
+			"at_ms": 1363,
+			"channel": "lookahead",
+			"details": {
+				"channel": "lookahead",
+				"duration_ms": 20,
+				"ended_at_ms": 1363,
+				"intentional": false,
+				"part_index": 2,
+				"provider": "unknown",
+				"ready_parts": 3,
+				"reason": "playback_buffering",
+				"started_at_ms": 1343,
+				"total_parts": 3,
+				"utterance_serial": 1
+			},
+			"serial": 1,
+			"stage": "speech_gap"
+		},
+		{
+			"at_ms": 1363,
+			"channel": "lookahead",
+			"details": {
+				"at_ms": 1363,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 2,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.530446333276212,
+					"buffered_seconds": 0.219553666723788,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.25,
+					"part_index": 2,
+					"part_seconds": 0.0304463332762122,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "Compare the two measured currents."
+			},
+			"serial": 1,
+			"stage": "part_audible"
+		},
+		{
+			"at_ms": 1626,
+			"channel": "starved",
+			"details": {
+				"audible": false,
+				"duration_ms": 100,
+				"index": 0,
+				"mode": "audio",
+				"spoken_text": "The first measurement."
+			},
+			"serial": 1,
+			"stage": "part_started"
+		},
+		{
+			"at_ms": 1646,
+			"channel": "starved",
+			"details": {
+				"channel": "starved",
+				"duration_ms": 20,
+				"ended_at_ms": 1646,
+				"intentional": false,
+				"part_index": 0,
+				"provider": "unknown",
+				"ready_parts": 1,
+				"reason": "playback_buffering",
+				"started_at_ms": 1626,
+				"total_parts": 2,
+				"utterance_serial": 1
+			},
+			"serial": 1,
+			"stage": "speech_gap"
+		},
+		{
+			"at_ms": 1646,
+			"channel": "starved",
+			"details": {
+				"at_ms": 1646,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 0,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.0339903332762122,
+					"buffered_seconds": 0.0660096667237878,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.1,
+					"part_index": 0,
+					"part_seconds": 0.0339903332762122,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "The first measurement."
+			},
+			"serial": 1,
+			"stage": "part_audible"
+		},
+		{
+			"at_ms": 1929,
+			"channel": "starved",
+			"details": {
+				"channel": "starved",
+				"duration_ms": 118,
+				"ended_at_ms": 1929,
+				"intentional": false,
+				"part_index": 1,
+				"provider": "unknown",
+				"ready_parts": 2,
+				"reason": "audio_starvation",
+				"started_at_ms": 1811,
+				"total_parts": 2,
+				"utterance_serial": 1
+			},
+			"serial": 1,
+			"stage": "speech_gap"
+		},
+		{
+			"at_ms": 1929,
+			"channel": "starved",
+			"details": {
+				"audible": false,
+				"duration_ms": 100,
+				"index": 1,
+				"mode": "audio",
+				"spoken_text": "The second measurement."
+			},
+			"serial": 1,
+			"stage": "part_started"
+		},
+		{
+			"at_ms": 1942,
+			"channel": "starved",
+			"details": {
+				"at_ms": 1942,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 1,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.151296333276212,
+					"buffered_seconds": 0.0487036667237878,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.1,
+					"part_index": 1,
+					"part_seconds": 0.0512963332762122,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "The second measurement."
+			},
+			"serial": 1,
+			"stage": "part_audible"
+		},
+		{
+			"at_ms": 2095,
+			"channel": "observe",
+			"details": {
+				"audible": false,
+				"duration_ms": 100,
+				"index": 0,
+				"mode": "audio",
+				"spoken_text": "The first measurement."
+			},
+			"serial": 1,
+			"stage": "part_started"
+		},
+		{
+			"at_ms": 2108,
+			"channel": "observe",
+			"details": {
+				"at_ms": 2108,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 0,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.0307713332762122,
+					"buffered_seconds": 0.169228666723788,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.1,
+					"part_index": 0,
+					"part_seconds": 0.0307713332762122,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "The first measurement."
+			},
+			"serial": 1,
+			"stage": "part_audible"
+		},
+		{
+			"at_ms": 2398,
+			"channel": "observe",
+			"details": {
+				"channel": "observe",
+				"duration_ms": 124,
+				"ended_at_ms": 2398,
+				"intentional": true,
+				"part_index": 1,
+				"provider": "unknown",
+				"ready_parts": 2,
+				"reason": "intentional_observation",
+				"started_at_ms": 2274,
+				"total_parts": 2,
+				"utterance_serial": 1
+			},
+			"serial": 1,
+			"stage": "speech_gap"
+		},
+		{
+			"at_ms": 2398,
+			"channel": "observe",
+			"details": {
+				"audible": false,
+				"duration_ms": 100,
+				"index": 1,
+				"mode": "audio",
+				"spoken_text": "The second measurement."
+			},
+			"serial": 1,
+			"stage": "part_started"
+		},
+		{
+			"at_ms": 2412,
+			"channel": "observe",
+			"details": {
+				"at_ms": 2412,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 1,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.155101333276212,
+					"buffered_seconds": 0.0448986667237878,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.1,
+					"part_index": 1,
+					"part_seconds": 0.0551013332762122,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "The second measurement."
+			},
+			"serial": 1,
+			"stage": "part_audible"
+		},
+		{
+			"at_ms": 2591,
+			"channel": "muted",
+			"details": {
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.0,
+					"buffered_seconds": 0.073,
+					"clock_source": "authoritative_muted_audio",
+					"mode": "virtual_audio",
+					"part_duration_seconds": 0.1,
+					"part_index": 0,
+					"part_seconds": 0.027,
+					"paused": true,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"playback_seconds": 0.027
+			},
+			"serial": 1,
+			"stage": "paused"
+		},
+		{
+			"at_ms": 2626,
+			"channel": "muted",
+			"details": {
+				"playback_seconds": 0.027
+			},
+			"serial": 1,
+			"stage": "resumed"
+		}
+	],
+	"playback": {
+		"active": [],
+		"queued": [],
+		"recent_gaps": [
+			{
+				"channel": "lookahead",
+				"duration_ms": 189,
+				"ended_at_ms": 748,
+				"intentional": false,
+				"part_index": 0,
+				"provider": "unknown",
+				"ready_parts": 1,
+				"reason": "initial_audio_wait",
+				"started_at_ms": 559,
+				"total_parts": 3,
+				"utterance_serial": 1
+			},
+			{
+				"channel": "lookahead",
+				"duration_ms": 20,
+				"ended_at_ms": 1363,
+				"intentional": false,
+				"part_index": 2,
+				"provider": "unknown",
+				"ready_parts": 3,
+				"reason": "playback_buffering",
+				"started_at_ms": 1343,
+				"total_parts": 3,
+				"utterance_serial": 1
+			},
+			{
+				"channel": "starved",
+				"duration_ms": 20,
+				"ended_at_ms": 1646,
+				"intentional": false,
+				"part_index": 0,
+				"provider": "unknown",
+				"ready_parts": 1,
+				"reason": "playback_buffering",
+				"started_at_ms": 1626,
+				"total_parts": 2,
+				"utterance_serial": 1
+			},
+			{
+				"channel": "starved",
+				"duration_ms": 118,
+				"ended_at_ms": 1929,
+				"intentional": false,
+				"part_index": 1,
+				"provider": "unknown",
+				"ready_parts": 2,
+				"reason": "audio_starvation",
+				"started_at_ms": 1811,
+				"total_parts": 2,
+				"utterance_serial": 1
+			},
+			{
+				"channel": "observe",
+				"duration_ms": 124,
+				"ended_at_ms": 2398,
+				"intentional": true,
+				"part_index": 1,
+				"provider": "unknown",
+				"ready_parts": 2,
+				"reason": "intentional_observation",
+				"started_at_ms": 2274,
+				"total_parts": 2,
+				"utterance_serial": 1
+			}
+		],
+		"recent_streams": [],
+		"states": {
+
+		},
+		"suspended": []
+	},
+	"provider_peak": 2,
+	"published_parts": [
+		0,
+		1,
+		2
+	],
+	"result": "PASS",
+	"source": "deterministic provider and real Godot audio playback; no speech quality or physical output-device claim"
+}

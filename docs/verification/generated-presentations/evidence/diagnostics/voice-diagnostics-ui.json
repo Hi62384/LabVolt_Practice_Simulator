@@ -1,0 +1,10 @@
+{
+  "checks": 20,
+  "copied_characters": 10896,
+  "display": "X11",
+  "failures": [],
+  "passed": true,
+  "scroll_before": "(55.0, 35.0)",
+  "selection_characters": 62,
+  "source": "actual UI and native clipboard with controlled report values; no live provider"
+}

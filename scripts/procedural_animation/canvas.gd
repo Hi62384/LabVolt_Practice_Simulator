@@ -131,6 +131,7 @@ func show_checkpoint(key: String,state: Dictionary) -> bool:
 	var previous_focus:=player.highlight
 	player.highlight=focus if player.objects.has(focus) else ""
 	var parameters_changed:=player.set_live_parameters(state.get("live_parameters",{}))
+	var previous_motion_revision: int=player.motion_revision
 	if state.has("motion_history"):
 		if not player.set_motion_history(state.motion_history):return false
 	if parameters_changed:
@@ -140,7 +141,7 @@ func show_checkpoint(key: String,state: Dictionary) -> bool:
 	player.set_live_series(state.get("live_series",{}))
 	var status:=str(state.get("data_status",""))
 	var has_cues: bool=not player.scene.get("cues",[]).is_empty()
-	var frame_dirty:=changed_scene or changed_clock or previous_speed!=player.speed or previous_focus!=player.highlight or parameters_changed or previous_series!=player.live_series
+	var frame_dirty:=changed_scene or changed_clock or previous_speed!=player.speed or previous_focus!=player.highlight or parameters_changed or previous_series!=player.live_series or previous_motion_revision!=player.motion_revision
 	if changed_scene or status!=data_status or had_cues!=has_cues:
 		data_status=status
 		_redraw_frame()

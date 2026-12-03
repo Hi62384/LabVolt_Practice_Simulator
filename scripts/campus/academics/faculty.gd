@@ -305,6 +305,7 @@ func _clear_speech() -> void:
  received_voice.clear()
  pending_voice.clear()
  speech_routes.clear()
+ remote_presentation_receivers.clear()
  if is_instance_valid(natural_voice):natural_voice.clear_session()
  classmate_voice_serials.clear()
  class_calls.clear()
@@ -2277,6 +2278,9 @@ func _advance_question_visual(room: String,state: Dictionary) -> void:
  if not state.get("question_board_queue",[]).is_empty():
   _perform_question_board(room,state)
   return
+ # The question coroutine owns the bounded first-frame wait. No speech or
+ # observation credit is available while the new presentation is preparing.
+ if transaction.get("mode","")=="presentation" and transaction.get("phase","")=="preparing":return
  if transaction.get("mode","")=="presentation" and transaction.get("phase","")=="narrating":
   sync_presentation_speech(room,state)
   Visuals.advance(state,game.lecture_classes._now(),get_tree().paused or game.lecture_classes.lecture_paused(room),true)
@@ -2325,13 +2329,45 @@ func _advance_question_visual(room: String,state: Dictionary) -> void:
  if status=="unavailable":transaction.phase="failed";transaction.error="The requested illustration could not be observed on the teaching board."
  _finish_question_visual(room,state,transaction,true)
 
+func _wait_question_presentation_ready(room: String,state: Dictionary,transaction: Dictionary,valid: Callable,timeout_ms: int=6000) -> String:
+ var request_id:=str(transaction.get("request_id",""))
+ var slide_id:=str(state.get("lecture_presentation_slide",{}).get("id",""))
+ var started:=Time.get_ticks_msec()
+ var deadline:=started+clampi(timeout_ms,0,6000)
+ transaction.phase="preparing";transaction.first_draw_started_ms=started
+ while true:
+  # Nested questions reuse the transaction dictionary. Identity alone cannot
+  # authorize an obsolete wait to restore over a replacement explanation.
+  if not is_same(state.get("question_visual_transaction",{}),transaction) or str(transaction.get("request_id",""))!=request_id:return "cancelled"
+  var current:=_question_visual_current(room,state,transaction)
+  if not current or not valid.is_valid() or not bool(valid.call()):
+   transaction.phase="cancelled";transaction.error="The question changed before its visual explanation was ready."
+   _finish_question_visual(room,state,transaction,current)
+   return "cancelled"
+  if str(state.get("lecture_presentation_slide",{}).get("id",""))!=slide_id:
+   transaction.phase="cancelled";transaction.error="The presentation changed before its first frame was ready."
+   _finish_question_visual(room,state,transaction,false)
+   return "cancelled"
+  if _question_visual_visible(room,state):
+   transaction.phase="narrating";transaction.started_ms=Time.get_ticks_msec();transaction.sample_ms=transaction.started_ms
+   transaction.first_draw_ready_ms=transaction.started_ms
+   _debug_event(room,"question_presentation_ready",{"request_id":request_id,"slide_id":slide_id,"wait_ms":transaction.started_ms-started})
+   return "ready"
+  if Time.get_ticks_msec()>=deadline:
+   transaction.phase="failed";transaction.error="The supplementary visual did not become ready on the teaching board."
+   _debug_event(room,"question_presentation_readiness_failed",{"request_id":request_id,"slide_id":slide_id,"wait_ms":Time.get_ticks_msec()-started})
+   _finish_question_visual(room,state,transaction,true)
+   return "unavailable"
+  await get_tree().process_frame
+ return "cancelled"
+
 func _question_visual_visible(room: String,state: Dictionary) -> bool:
  var surface: Node=_lecture_stroke_board(room)
  if not is_instance_valid(surface):return false
  var local_viewer: bool=game.front.in_game and game.campus.registry.room_contains(room,game.player.global_position)
  if not local_viewer:return true
  if not bool(surface.get("active")):return false
- if state.get("question_visual_transaction",{}).get("mode","")=="presentation":return str(surface.get("slide_state").get("id",""))==str(state.get("lecture_presentation_slide",{}).get("id",""))
+ if state.get("question_visual_transaction",{}).get("mode","")=="presentation":return surface.has_method("automatic_slide_ready") and bool(surface.automatic_slide_ready(str(state.get("lecture_presentation_slide",{}).get("id",""))))
  if state.get("question_visual_transaction",{}).get("mode","")=="animation":return bool(surface.get("animation_active"))
  var shown: Dictionary=surface.get("document_note")
  return str(shown.get("id",""))==str(state.get("lecture_board_note",{}).get("id","")) and bool(surface.get("document_finished"))
@@ -4269,11 +4305,18 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
    applied=Visuals.apply(lesson_state,plan.action,game.lecture_classes._now(),is_same(lesson_state,game.school.activity))
    if not demonstration.is_empty():
     demonstration.mode="presentation" if plan.action.get("op","")=="present" else "animation"
-    demonstration.phase=("narrating" if demonstration.mode=="presentation" else "demonstrating") if applied else "failed"
+    demonstration.phase=("preparing" if demonstration.mode=="presentation" else "demonstrating") if applied else "failed"
     demonstration.started_ms=Time.get_ticks_msec();demonstration.sample_ms=Time.get_ticks_msec()
     demonstration.animation_remaining_ms=clampi(roundi(float(plan.action.get("scene",{}).get("duration",3.))*1000.),1000,15000)
     if not applied:demonstration.error="The requested animation was not valid."
    if applied:_publish_lecture_display(room,lesson_state)
+   if not demonstration.is_empty() and demonstration.mode=="presentation":
+    if applied:
+     var readiness:=await _wait_question_presentation_ready(room,lesson_state,demonstration,extra._valid)
+     if readiness=="cancelled":character_interaction.record(result,false);return
+     applied=readiness=="ready"
+     if not applied:result.visual_error=str(demonstration.get("error","The supplementary visual could not be displayed."))
+    else:_finish_question_visual(room,lesson_state,demonstration,true)
   requested_visual_failed=not applied
   prepared.extra.executed_action={"action":"visual_plan","succeeded":applied}
   _debug_event(room,"visual_command",{"action":plan.action,"accepted":applied})
@@ -4908,8 +4951,35 @@ func _local_reply_stage(channel: String,serial: int,stage: String) -> void:
  if tracked.manual:_manual_hearing_status(str(tracked.token),str(tracked.request_id),stage,"")
  elif is_instance_valid(natural_voice):natural_voice._receive_stage(str(tracked.token),stage,"")
 
+var remote_presentation_receivers: Dictionary={}
+
+func receive_presentation_audio_cue(room: String,class_id: String,slide: Dictionary) -> void:
+ if multiplayer.is_server() or slide.is_empty():return
+ var record: Dictionary=remote_presentation_receivers.get(room,{})
+ if record.get("class_id","")!=class_id or record.is_empty():
+  record={"class_id":class_id,"receiver":preload("res://scripts/campus/academics/presentation_audio_receiver.gd").new()}
+  remote_presentation_receivers[room]=record
+ record.receiver.offer(slide)
+ while remote_presentation_receivers.size()>12:remote_presentation_receivers.erase(remote_presentation_receivers.keys()[0])
+
+func remote_presentation_slide(room: String,class_id: String,slide: Dictionary) -> Dictionary:
+ if multiplayer.is_server():return slide
+ if slide.is_empty():
+  remote_presentation_receivers.erase(room)
+  return {}
+ receive_presentation_audio_cue(room,class_id,slide)
+ var sample: Dictionary=speech_player.playback_state(room) if is_instance_valid(speech_player) else {}
+ return remote_presentation_receivers[room].receiver.project(sample)
+
 func _record_speech_lifecycle(channel: String,serial: int,stage: String,details: Dictionary) -> void:
- if not multiplayer.is_server() or not is_instance_valid(game):return
+ if not is_instance_valid(game):return
+ if not multiplayer.is_server():
+  var record: Dictionary=remote_presentation_receivers.get(channel,{})
+  if not record.is_empty():
+   var sample: Dictionary=details.get("playback",speech_player.playback_state(channel,serial) if is_instance_valid(speech_player) else {}).duplicate(false)
+   sample.serial=serial
+   record.receiver.observe(sample,stage)
+  return
  var key:=_voice_key(channel,serial)
  if stage=="accepted":
   if details.get("tracking_only",false):return
@@ -4981,8 +5051,17 @@ func _presentation_part_started(room: String,state: Dictionary,part_index: int,s
   _debug_event(room,"presentation_reference_failed",{"slide_id":slide.get("id",""),"serial":serial,"part":part_index,"reason":"No validated narration-to-beat mapping."})
   return
  var index:=int(mapping[part_index])
- if not Visuals.apply_presentation_beat(state,index,game.lecture_classes._now()):return
+ var changed:=Visuals.apply_presentation_beat(state,index,game.lecture_classes._now())
  slide=state.lecture_presentation_slide
+ var previous_sync: Dictionary=slide.get("audio_sync",{})
+ var new_part: bool=serial>0 and (int(previous_sync.get("serial",0))!=serial or int(previous_sync.get("part_index",-1))!=part_index)
+ if new_part:
+  var origins: Dictionary=Visuals.presentation_audio_origins(state)
+  var audible: Dictionary=speech_player.playback_state(room,serial) if is_instance_valid(speech_player) else {}
+  slide.audio_sync={"serial":serial,"part_index":part_index,"part_duration_seconds":0. if audible.get("clock_source","")=="consumed_stream_frames" else float(audible.get("part_duration_seconds",0.)),"origins":origins,"anchor_seconds":0.,"revision":0}
+ if not changed:
+  if new_part:_publish_lecture_display(room,state)
+  return
  state.get_or_add("presentation_beats_seen",{})[index]=true
  var beat: Dictionary=slide.beats[index]
  _debug_event(room,"presentation_beat_started",{"presentation_id":slide.id,"beat_id":beat.get("id",""),"beat_index":index,"serial":serial,"part":part_index,"focus_ids":beat.get("focus_ids",[]),"visible_ids":slide.get("visible_ids",[]),"animation_commands":beat.get("animation_commands",[]),"teacher_action":beat.get("teacher_action",{})})
