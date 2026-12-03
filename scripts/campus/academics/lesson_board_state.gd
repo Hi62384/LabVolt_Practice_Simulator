@@ -43,6 +43,11 @@ static func visible_slide(activity: Dictionary,segment: int) -> Dictionary:
 	# replacement glyphs from the actual note, including its first published
 	# stroke, instead of keeping a second flag that can outlive a failed write.
 	result.handwritten_ids=handwritten_ids(activity.get("lecture_board_note",{}),result,Time.get_unix_time_from_system())
+	# Reserve the target during the preview and the walk to the board, not
+	# only once a physical stroke document has been published. The action
+	# result or actual ink releases this reservation on failure or erasure.
+	var reserved:=pending_write_target(activity,result)
+	if not reserved.is_empty() and reserved not in result.handwritten_ids:result.handwritten_ids.append(reserved)
 	var animations: Dictionary={}
 	var paused:=activity.has("question_visual_transaction") or slide.has("paused_at") or bool(activity.get("presentation_suspended",false))
 	for animation_id: String in activity.get("presentation_playbacks",{}):
@@ -167,6 +172,35 @@ static func annotation_visible(item: Dictionary,slide: Dictionary) -> bool:
 		if element.is_empty() or element not in visible:return false
 		if not str(slide.get("expanded_animation","")).is_empty() and element!=str(slide.expanded_animation):return false
 	return true
+
+static func pending_write_target(activity: Dictionary,slide: Dictionary) -> String:
+	if not slide.get("automatic",false):return ""
+	var beats: Array=slide.get("beats",[])
+	var index:=maxi(0,int(slide.get("beat_index",-1)))
+	if index>=beats.size() or activity.get("presentation_teacher_action_results",{}).has(index):return ""
+	var action: Dictionary=beats[index].get("teacher_action",{})
+	if action.get("op","")!="write" or not str(action.get("text","")).is_empty():return ""
+	var target:=str(action.get("target",""))
+	if target not in slide.get("visible_ids",slide.get("initial_visible_ids",[])):return ""
+	for item: Dictionary in activity.get("lecture_board_note",{}).get("objects",[]):
+		if str(item.get("presentation_id",""))==str(slide.get("id","")) and str(item.get("presentation_replaces",""))==target:
+			return ""
+	return target
+
+## Stage-only teacher ink has no owner in the new layout. Remove it from
+## both rendering and collision/packing state, retaining persistent and
+## independent ink. Never alter a physical action that is still in progress.
+static func retire_stage_ink(note: Dictionary,slide: Dictionary,now: float) -> Dictionary:
+	if note.is_empty() or remaining(note,now)>0.:return note
+	var owner:=str(slide.get("id",""))
+	var stage:=int(slide.get("active_stage",0))
+	if owner.is_empty():return note
+	var retired:=note.get("objects",[]).any(func(item):
+		return str(item.get("presentation_id",""))==owner and not item.get("presentation_persistent",false) and int(item.get("presentation_stage",0))!=stage)
+	if not retired:return note
+	var retained:=settled_objects(note).filter(func(item):
+		return str(item.get("presentation_id",""))!=owner or item.get("presentation_persistent",false) or int(item.get("presentation_stage",0))==stage)
+	return {"id":str(note.get("id",""))+":stage:"+str(stage),"segment":note.get("segment",0),"objects":retained,"target_ids":[],"active_id":"","object_version":1,"metadata_only":true,"duration":.01,"finish_at":now,"annotation_revision":int(note.get("annotation_revision",0))+1,"text":"","trace":PackedVector2Array(),"extra_traces":[]}
 
 static func handwritten_ids(note: Dictionary,slide: Dictionary,now: float) -> Array[String]:
 	var result: Array[String]=[]

@@ -116,6 +116,22 @@ static func compile_beats(spec: Dictionary,document: Dictionary) -> Dictionary:
 			if teacher.op=="connect" and not refs.has(str(teacher.get("to",""))):errors.append("A connection needs a second declared visual reference.")
 			if teacher.op!="erase_annotation" and refs[str(teacher.target)].element_id not in visible:errors.append("The teacher cannot act on a hidden visual.")
 			if teacher.op=="connect" and refs.has(str(teacher.get("to",""))) and refs[str(teacher.to)].element_id not in visible:errors.append("The connection endpoint is hidden.")
+			# An AI plan may ask to copy its own prose. Keep that material as
+			# a prepared reveal and point at it; reserve handwriting for math,
+			# short labels and explicit educational annotations.
+			if teacher.op=="write":
+				var target_id:=str(teacher.target)
+				var target_ref: Dictionary=refs.get(target_id,{})
+				var explicit:=str(teacher.get("text",""))
+				var copy_prose:=false
+				if explicit.is_empty() and target_ref.get("kind","")=="text":
+					for element: Dictionary in document.elements:
+						if str(element.id)==target_id:
+							var printed:=str(element.get("text",""))
+							copy_prose=printed.length()>48 or printed.split(" ",false).size()>8 or "\n" in printed
+							break
+				elif explicit.length()>80 and MathSupport.has_prose(explicit):copy_prose=true
+				if copy_prose:beat.teacher_action={"op":"point","target":target_id}
 		beat.id=id;beat.narration=text;beat.stage=stage;beat.inspection_ms=clampi(int(beat.get("inspection_ms",450)),0,3500)
 		beat.reveal_ids=reveal;beat.focus_ids=focus;beat.animation_commands=commands
 		ids[id]=true;starts.append(cursor);texts.append(text);cursor+=text.length()+1;beats.append(beat)
@@ -458,7 +474,11 @@ static func worked_spec(stage: Dictionary,item: Dictionary,facts: Array[Dictiona
 		line=RegEx.create_from_string("!\\s+").sub(line," factorial ",true)
 		line=RegEx.create_from_string("\\bms\\b").sub(line,"milliseconds",true).replace("µs","microseconds")
 		if (line.right(2).left(1)==" " and line.right(1).to_lower()!=line.right(1).to_upper()) or RegEx.create_from_string("[A-Za-z]\\.$").search(line)!=null:line+=" as shown"
-		beats.append({"id":"work-"+str(index),"narration":line+".","focus_ids":focus,"reveal_ids":reveals,"stage":index,"inspection_ms":900,"teacher_action":{"op":"write","target":id}})
+		var physical:={"op":"point","target":focus[0]}
+		if not entry.get("closing_source",false):
+			if kind=="equation":physical={"op":"write","target":id}
+			elif not equation.is_empty():physical={"op":"write","target":id+"-formula"}
+		beats.append({"id":"work-"+str(index),"narration":line+".","focus_ids":focus,"reveal_ids":reveals,"stage":index,"inspection_ms":900,"teacher_action":physical})
 	return {"title":title,"layout":"auto","elements":elements,"beats":beats,"concept_ids":item.get("concept_ids",[]),"source_text":source}
 
 static func apply_beat(document: Dictionary,index: int) -> Dictionary:

@@ -5,6 +5,10 @@ const Cache=preload("res://scripts/campus/academics/lecture_content_cache.gd")
 func _initialize() -> void:call_deferred("run")
 
 func run() -> void:
+	assert(Runtime.HAND_FOLLOWUP_GRACE_MS==1500)
+	assert(Runtime.hand_followup_deadline(1200,1500,180000,false)==1500)
+	assert(Runtime.hand_followup_deadline(1200,1500,180000,true)==2700)
+	assert(Runtime.hand_followup_deadline(179000,179500,180000,true)==180000)
 	var state:={"phase":"lesson","deadline":0.0}
 	var participants:=[{"identity":"host","peer":1},{"identity":"guest","peer":2}]
 	var papers:={}

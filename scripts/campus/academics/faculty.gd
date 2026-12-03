@@ -4136,13 +4136,14 @@ func _hand_hold_active(room: String) -> bool:
    if ai_busy.has(peer) or questions.any(func(entry):return int(entry.peer)==int(peer)) or (is_instance_valid(speech_player) and (speech_player.active.has(room) or speech_player.presentations.has(room))):
     if now<int(invitation.until):return true
    else:
-    invitation.phase="followup";invitation.waiting=true;invitation.until=now+12000
+    invitation.phase="followup";invitation.waiting=true;invitation.until=now+LectureRuntime.HAND_FOLLOWUP_GRACE_MS
     invitation.hard_until=now+180000
     _debug_event(room,"hand_invitation_followup",{"peer":peer})
   if valid and invitation.phase in ["waiting","followup"]:
    var recording_now: bool=is_instance_valid(natural_voice) and natural_voice.addressed_speech_active(int(peer))
    var typing_now: bool=game.session.has_method("chat_typing_active") and game.session.chat_typing_active(int(peer))
-   if recording_now or typing_now:invitation.until=mini(int(invitation.hard_until),maxi(int(invitation.until),now+8000))
+   if invitation.phase=="followup":invitation.until=LectureRuntime.hand_followup_deadline(now,int(invitation.until),int(invitation.hard_until),recording_now or typing_now)
+   elif recording_now or typing_now:invitation.until=mini(int(invitation.hard_until),maxi(int(invitation.until),now+8000))
   if not valid or now>=int(invitation.until):
    voice_invitations.erase(peer)
    _set_hand_hold(room,false)
@@ -5009,7 +5010,9 @@ func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: 
  var teacher:=str(_ai_activity(room).get("teacher",""))
  var model:=_model_for_room(room,teacher)
  if not region is Rect2 or not is_instance_valid(surface) or not is_instance_valid(model):
+  state.get_or_add("presentation_teacher_action_results",{})[index]={"op":action.op,"target":action.target,"succeeded":false,"reason":"The referenced teaching surface or instructor is unavailable."}
   _debug_event(room,"presentation_teacher_action",{"presentation_id":slide_id,"beat_index":index,"action":action,"succeeded":false,"reason":"The referenced teaching surface or instructor is unavailable."})
+  _publish_lecture_display(room,state)
   return
  var point: Vector3=surface.to_global(surface.physical_trace_local_position(region.get_center()-LessonBoardState.TRACE_ORIGIN))
  if action.get("op","")=="point":
@@ -5033,7 +5036,10 @@ func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: 
     if implicit and str(action.target)==str(element.id):
      write_action.presentation_replaces=str(element.id)
      write_action.presentation_text_region=region
-  if text.is_empty():return
+  if text.is_empty():
+   state.get_or_add("presentation_teacher_action_results",{})[index]={"op":action.op,"target":action.target,"succeeded":false,"reason":"No writable text in target."}
+   _publish_lecture_display(room,state)
+   return
   command.text=text;command.position=[region.get_center().x,region.get_center().y]
  elif action.get("op","") in ["circle","underline"]:
   var box: Rect2=region.grow(8.).intersection(Rect2(20,20,1560,660))

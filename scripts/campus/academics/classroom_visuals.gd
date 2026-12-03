@@ -287,6 +287,7 @@ static func prepare_presentation(activity: Dictionary,slide: Dictionary,now: flo
 		players[str(element.id)]=player
 	activity.lecture_presentation_slide=slide.duplicate(false)
 	activity.presentation_playbacks=players
+	activity.presentation_teacher_action_results={}
 	activity.presentation_clock=now
 	activity.erase("visual_replaces_slide_id")
 	return true
@@ -315,6 +316,8 @@ static func apply_presentation_beat(activity: Dictionary,index: int,now: float) 
 		if parts.size()==2 and activity.get("presentation_playbacks",{}).has(parts[0]):
 			activity.presentation_playbacks[parts[0]].command({"op":"highlight","id":parts[1]})
 	next.presentation_revision=int(slide.get("presentation_revision",0))+1
+	if int(next.get("active_stage",0))!=int(slide.get("active_stage",0)):
+		activity.lecture_board_note=BoardState.retire_stage_ink(activity.get("lecture_board_note",{}),next,Time.get_unix_time_from_system())
 	activity.lecture_presentation_slide=next
 	return true
 
