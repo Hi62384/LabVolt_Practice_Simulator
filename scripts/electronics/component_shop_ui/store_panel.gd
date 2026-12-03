@@ -47,6 +47,8 @@ var guide_overlay: ColorRect
 var guide_focus: Control
 var guide_definitions := {}
 const PAGE_SIZE := 30
+var parsed_filters := {}
+var passive_filter := "All types"
 var page := 0
 var matches: Array = []
 var page_status: Label
@@ -102,6 +104,9 @@ func _build() -> void:
 	if not CUSTOM_FAMILY in names:names.append(CUSTOM_FAMILY)
 	for family in names:categories.add_item(family)
 	categories.item_selected.connect(func(index: int):state.family=categories.get_item_text(index);page=0;_filter())
+	var types := OptionButton.new();types.accessibility_name="Passive component type";controls.add_child(types)
+	for label in ["All types","Fixed value","Adjustable"]:types.add_item(label)
+	types.item_selected.connect(func(index: int):passive_filter=types.get_item_text(index);page=0;_filter())
 	var ranges := HBoxContainer.new();add_child(ranges)
 	minimum_filter=LineEdit.new();maximum_filter=LineEdit.new()
 	for input in [minimum_filter,maximum_filter]:
@@ -183,7 +188,10 @@ func _thumbnail(entry: Dictionary) -> Texture2D:
 
 func _match_value(entry: Dictionary, raw: String, comparison: int) -> bool:
 	if not entry.has("value"):return false
-	var parsed := Values.parse(raw.replace(",",""),str(entry.get("unit","")))
+	var unit := str(entry.get("unit",""))
+	var key := unit+"\n"+raw
+	if not parsed_filters.has(key):parsed_filters[key]=Values.parse(raw.replace(",",""),unit)
+	var parsed: Dictionary=parsed_filters[key]
 	if not parsed.ok:return false
 	var actual := float(entry.value)
 	var target := float(parsed.value)
@@ -195,9 +203,13 @@ func _filter() -> void:
 	var raw: String=state.search.strip_edges()
 	var needle := raw.to_lower()
 	matches.clear()
+	parsed_filters.clear()
 	for id in grouped:
 		var entry: Dictionary=catalog[id]
 		if state.family!="All" and _family(entry)!=state.family:continue
+		var adjustable: bool=entry.get("kind","") in ["variable_resistor","variable_cap","variable_inductor","pot"]
+		if passive_filter=="Adjustable" and not adjustable:continue
+		if passive_filter=="Fixed value" and entry.get("kind","") not in ["R","C","polar_cap","L"]:continue
 		var text_match := needle.is_empty() or str(card_index[id]).to_lower().contains(needle)
 		for member in grouped[id]:
 			var option: Dictionary=catalog[member]
@@ -252,7 +264,7 @@ func _render_page() -> void:
 	previous_page.disabled=page==0
 	next_page.disabled=page+1>=pages
 	if not state.selected_id.is_empty() and not product_buttons.has(state.selected_id):
-		state.selected_id="";state.invalidate_confirmation()
+		state.selected_id="";state.invalidate_confirmation();restock_id=""
 		for child in details.get_children():details.remove_child(child);child.queue_free()
 		ownership=null;buy=null;quantity=null;rating_fields.clear()
 	elif product_buttons.has(state.selected_id):

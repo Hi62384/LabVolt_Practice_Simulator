@@ -140,6 +140,7 @@ static func _price(base: Dictionary, entry: Dictionary) -> int:
 	return int(base.get("price",0))
 
 static func _family(a: Dictionary, b: Dictionary) -> bool:
+	if a.get("kind","")!=b.get("kind","") or a.get("fixed_catalog_variant",false)!=b.get("fixed_catalog_variant",false):return false
 	var a_fields := fields(a)
 	if a_fields.keys()!=fields(b).keys():return false
 	var keys := a.keys()

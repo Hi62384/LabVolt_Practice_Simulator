@@ -62,6 +62,9 @@ func input_states() -> Dictionary:
 			for field in ["pressed","setting","source_voltage","source_frequency","source_wave"]:
 				if initial.has(field):state[field]=initial[field]
 			state.merge(manual.get(id,{}),true)
+			if kind in ["variable_resistor","variable_cap","variable_inductor"] and not state.has("setting"):
+				var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(initial.get("type","")))
+				state.setting=preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(model)
 			if kind in ["battery_adjustable","battery_generator","battery_generator_adjustable"]:
 				var source: Dictionary=preload("res://scripts/electronics_catalog.gd").simulation_entry(str(initial.get("type","")))
 				if not source.is_empty():
@@ -137,6 +140,7 @@ func input(id: String,pressed: bool,reverse: bool=false,command: Dictionary={}) 
 		var setting: Variant=command.get("source_adjust",settings[0])
 		if not setting is String or setting not in settings:return false
 		action.source_adjust=setting
+	if kind in ["variable_resistor","variable_cap","variable_inductor"] and command.has("passive_value"):action.passive_value=command.passive_value
 	if not IO.defaults(kind).is_empty():
 		var current: Dictionary=station.board.get("io_controls",{}).get(id,IO.defaults(kind))
 		var submitted: Dictionary=command.duplicate(true)

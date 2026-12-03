@@ -8,17 +8,22 @@ static func polarity_labels(entry: Dictionary) -> Array:
 	return []
 const CATEGORIES := ["Basic","IC","PCB","Input","Output"]
 static var _simulation_entries: Dictionary={}
+static var _configured_entries: Dictionary={}
+static var _catalogue: Dictionary={}
 # Copy one immutable built-in definition instead of rebuilding the complete shop
 # catalogue at every electrical edge. Runtime state is never stored here.
 static func simulation_entry(id: String) -> Dictionary:
 	if _simulation_entries.is_empty():_simulation_entries=all()
-	if id.begins_with("cv1:") and not _simulation_entries.has(id):
+	if id.begins_with("cv1:"):
+		if _configured_entries.has(id):return _configured_entries[id].duplicate(true)
 		var configured: Dictionary=preload("res://scripts/electronics/component_values/values.gd").resolve(id,_simulation_entries)
 		if not configured.ok:return {}
-		if _simulation_entries.size()<512:_simulation_entries[id]=configured.entry.duplicate(true)
+		if _configured_entries.size()>=512:_configured_entries.erase(_configured_entries.keys()[0])
+		_configured_entries[id]=configured.entry.duplicate(true)
 		return configured.entry
 	return _simulation_entries.get(id,{}).duplicate(true)
 static func all() -> Dictionary:
+	if not _catalogue.is_empty():return _catalogue.duplicate(true)
 	var entries := {}
 	for value in [100,220,330,470,1000,2200,4700,10000,47000,100000]:
 		entries["r"+str(value)]={"name":"%s Ω resistor"%value,"category":"Basic","kind":"R","value":float(value),"unit":"Ω","rating":"0.25 W · ideal resistance","price":1,"space":1,"rarity":"Common","pins":["1","2"]}
@@ -78,4 +83,5 @@ static func all() -> Dictionary:
 	for tier in tiers:
 		for id in tiers[tier]:
 			if entries.has(id):entries[id].rarity=tier
+	_catalogue=entries.duplicate(true)
 	return entries

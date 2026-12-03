@@ -492,9 +492,9 @@ func apply(action: Dictionary, preserve_board_leads := false) -> String:
 					"variable_resistor","variable_cap","variable_inductor":
 						if not bool(action.get("pressed",true)):return ""
 						var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type))
-						var result := preload("res://scripts/electronics/component_values/adjustable_passive.gd").adjust(model,part,control,action)
-						if not result.ok:return str(result.error)
-						control.setting=result.setting
+						var adjustment := preload("res://scripts/electronics/component_values/adjustable_passive.gd").adjust(model,part,control,action)
+						if not adjustment.ok:return str(adjustment.error)
+						control.setting=adjustment.setting
 					"pot10k","photodiode","solar_panel":
 						if not bool(action.get("pressed",true)):return ""
 						var default_setting := .65 if input_type in ["photodiode","solar_panel"] else .5

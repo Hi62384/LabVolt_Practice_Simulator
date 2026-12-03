@@ -45,7 +45,8 @@ func _gui_input(event: InputEvent) -> void:
 				queue_redraw()
 			return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed and moving:
-		_finish_component_drag(event.position)
+		if read_only:_cancel_component_drag()
+		else:_finish_component_drag(event.position)
 		accept_event()
 		return
 	if not event is InputEventMouseButton or not event.pressed or event.button_index not in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
