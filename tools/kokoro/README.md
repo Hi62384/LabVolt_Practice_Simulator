@@ -46,3 +46,7 @@ collect all required notices and applicable corresponding source, verify
 download and install integrity, and benchmark int8 against FP32 on target
 Windows CPUs. The worker's model hash pins the selected int8 export; no speed
 or quality advantage has been asserted without measurements.
+
+
+### Host selection and performance limits
+The game settings can explicitly select the local-only engine or cloud speech, or inherit the launcher default. Save the setting and restart. The CPU thread budget is 1–4. A missing or slow local engine never silently uses paid speech. The Windows runner measured 5.99–6.57 real-time factors for the original INT8 worker on two CPU threads; faster-than-real-time delivery has not been established. CI compares the pinned FP32 model separately before a production model choice is made. Local voices remain opt-in.

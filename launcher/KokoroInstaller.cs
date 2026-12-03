@@ -67,9 +67,9 @@ sealed class KokoroInstaller
     public void ApplyEnvironment(ProcessStartInfo launch)
     {
         // Explicit local selection must fail locally, never fall through to cloud.
-        if (!Selected) return;
         launch.UseShellExecute = false;
-        launch.EnvironmentVariables["LABVOLT_SPEECH_PROVIDER"] = "kokoro";
+        launch.EnvironmentVariables["LABVOLT_SPEECH_PROVIDER"] = Selected ? "kokoro" : "openai";
+        // Export installed asset paths even when the launcher defaults to cloud.
         launch.EnvironmentVariables["LABVOLT_KOKORO_PYTHON"] = Path.Combine(Runtime, "python.exe");
         launch.EnvironmentVariables["LABVOLT_KOKORO_WORKER"] = Path.Combine(Runtime, "worker.py");
         launch.EnvironmentVariables["LABVOLT_KOKORO_MODEL"] = Path.Combine(Runtime, "kokoro-v1.0.int8.onnx");

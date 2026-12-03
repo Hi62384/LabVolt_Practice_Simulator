@@ -16,8 +16,34 @@ var completed_count:=0
 var cancelled_count:=0
 var last_metrics: Dictionary={}
 
+const SETTINGS_PATH:="user://local_speech.cfg"
+const MODES:=["Launcher default","Kokoro (local only)","OpenAI (cloud)"]
+
+static func preferences() -> Dictionary:
+	var config:=ConfigFile.new()
+	config.load(SETTINGS_PATH)
+	var mode:=str(config.get_value("speech","mode",MODES[0]))
+	var default_threads:=clampi(int(OS.get_environment("LABVOLT_KOKORO_THREADS")),1,4) if OS.has_environment("LABVOLT_KOKORO_THREADS") else 2
+	return {"mode":mode if mode in MODES else MODES[0],"threads":clampi(int(config.get_value("speech","threads",default_threads)),1,4)}
+
+static func save_preferences(mode: String,threads: int) -> Error:
+	if mode not in MODES:return ERR_INVALID_PARAMETER
+	var config:=ConfigFile.new()
+	config.set_value("speech","mode",mode)
+	config.set_value("speech","threads",clampi(threads,1,4))
+	return config.save(SETTINGS_PATH)
+
 static func selected() -> bool:
+	var mode:=str(preferences().mode)
+	if mode==MODES[1]:return true
+	if mode==MODES[2]:return false
 	return OS.get_environment("LABVOLT_SPEECH_PROVIDER").strip_edges().to_lower()=="kokoro"
+
+static func assets_available() -> bool:
+	for name: String in ["LABVOLT_KOKORO_PYTHON","LABVOLT_KOKORO_MODEL","LABVOLT_KOKORO_VOICES","LABVOLT_KOKORO_WORKER"]:
+		var path:=OS.get_environment(name).strip_edges()
+		if path.is_empty() or not FileAccess.file_exists(path):return false
+	return true
 
 func provider_name() -> String:return "kokoro"
 # Selection and readiness are different. Missing assets produce a visible
@@ -56,7 +82,7 @@ func _ensure_worker() -> bool:
 	directory=ProjectSettings.globalize_path("user://kokoro_jobs/"+Crypto.new().generate_random_bytes(16).hex_encode())
 	if DirAccess.make_dir_recursive_absolute(directory)!=OK:return false
 	# The worker verifies the model and voices and restricts CPU inference.
-	var threads:=clampi(int(OS.get_environment("LABVOLT_KOKORO_THREADS")),1,4)
+	var threads:=int(preferences().threads)
 	if not _write(directory.path_join("heartbeat"),"1"):return false
 	worker_pid=OS.create_process(python,PackedStringArray([script,"--spool",directory,"--model",model,"--voices",voices,"--threads",str(threads)]),false)
 	if worker_pid<=0:

@@ -2359,15 +2359,16 @@ func _advance_question_visual(room: String,state: Dictionary) -> void:
  if is_instance_valid(speech_player):
   for serial in transaction.get("reply_serials",[]):
    if speech_player.has_utterance(room,int(serial)):answering=true;break
- # A raised hand gives a longer explicit follow-up opportunity. Typed/nearby
- # questions still receive the full inspection interval after the answer.
- if _hand_hold_active(room):answering=true
+ # Count the visual inspection and idle follow-up concurrently; actual
+ # recording/typing still suspends inspection and restoration.
+ var hand_held:=_hand_hold_active(room)
+ if hand_held and _hand_hold_active(room,false):answering=true
  var visible:=_question_visual_visible(room,state)
  if not visible:transaction.erase("visible_observed")
  elif not transaction.get("visible_observed",false):
   transaction.visible_observed=true;transaction.sample_ms=Time.get_ticks_msec()
  var status:=LectureRuntime.advance_question_visual(transaction,Time.get_ticks_msec(),visible,answering,get_tree().paused or game.lecture_classes.lecture_paused(room))
- if status=="waiting":return
+ if status=="waiting" or (status=="ready" and hand_held):return
  if status=="unavailable":transaction.phase="failed";transaction.error="The requested illustration could not be observed on the teaching board."
  _finish_question_visual(room,state,transaction,true)
 
@@ -4134,7 +4135,7 @@ func cancel_hand_invitation(peer: int,room: String,class_id: String) -> void:
  _set_hand_hold(room,false)
  _debug_event(room,"hand_invitation_cancelled",{"peer":peer,"class_id":class_id})
 
-func _hand_hold_active(room: String) -> bool:
+func _hand_hold_active(room: String,include_idle_followup: bool=true) -> bool:
  if not multiplayer.is_server():return false
  var activity:=_ai_activity(room)
  var now:=Time.get_ticks_msec()
@@ -4149,9 +4150,11 @@ func _hand_hold_active(room: String) -> bool:
     invitation.phase="followup";invitation.waiting=true;invitation.until=now+LectureRuntime.HAND_FOLLOWUP_GRACE_MS
     invitation.hard_until=now+180000
     _debug_event(room,"hand_invitation_followup",{"peer":peer})
+  var followup_input:=false
   if valid and invitation.phase in ["waiting","followup"]:
    var recording_now: bool=is_instance_valid(natural_voice) and natural_voice.addressed_speech_active(int(peer))
    var typing_now: bool=game.session.has_method("chat_typing_active") and game.session.chat_typing_active(int(peer))
+   followup_input=recording_now or typing_now
    if invitation.phase=="followup":invitation.until=LectureRuntime.hand_followup_deadline(now,int(invitation.until),int(invitation.hard_until),recording_now or typing_now)
    elif recording_now or typing_now:invitation.until=mini(int(invitation.hard_until),maxi(int(invitation.until),now+8000))
   if not valid or now>=int(invitation.until):
@@ -4159,6 +4162,7 @@ func _hand_hold_active(room: String) -> bool:
    _set_hand_hold(room,false)
    _debug_event(room,"hand_invitation_expired",{"peer":peer})
    continue
+  if not include_idle_followup and invitation.phase=="followup" and not followup_input:continue
   return true
  return false
 
