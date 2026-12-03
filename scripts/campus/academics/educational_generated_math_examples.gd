@@ -34,6 +34,10 @@ static func _root(value: String) -> String:
 
 static func steps(source: String,_resources: Dictionary={}) -> Array:
 	if source.length()>16000:return []
+	var notation:=scientific_parameters(source)
+	if not notation.is_empty():return _scientific_steps(notation)
+	var conversion:=complex_conversion_parameters(source)
+	if not conversion.is_empty():return _conversion_steps(conversion)
 	if source.begins_with("Solve this system") and "The coefficient determinant is D=" in source:return _determinants(source)
 	if source.begins_with("Find ALL x in "):return _trigonometric_solutions(source)
 	if source.begins_with("Complete the square to solve "):return _complete_square(source)
@@ -151,6 +155,10 @@ static func waveform_parameters(source: String) -> Dictionary:
 	return {"amplitude":float(amplitude),"amplitude_magnitude":float(amplitude),"offset":0.,"frequency":float(frequency),"phase":phase,"period":1./float(frequency),"shift":-phase/(TAU*float(frequency)),"phase_index":phase_index,"kind":"sin","input_symbol":"t","angle_unit":"radians"}
 
 static func closing_summary(source: String) -> Dictionary:
+	var notation:=scientific_parameters(source)
+	if not notation.is_empty():return {"equation":_scientific_equation(notation),"meaning":"Normalized coefficient: 1 ≤ |a| < 10."}
+	var conversion:=complex_conversion_parameters(source)
+	if not conversion.is_empty():return {"equation":_conversion_result(conversion),"meaning":"r: magnitude; θ: angle in degrees. a: real; b: imaginary."}
 	var p:=waveform_parameters(source)
 	if p.is_empty() or p.get("angle_unit","")!="degrees":return {}
 	var a:=float(p.amplitude);var d:=float(p.offset);var period:=float(p.period);var h:=float(p.shift)
@@ -236,3 +244,66 @@ static func _card_probability(source: String) -> Array:
 	var intersection:=found.get_string(2)=="AND"
 	var count:=1 if intersection else 16
 	return [_step("N = 52 equally likely cards","The standard deck has fifty-two cards and no jokers; every single card is equally likely."),_step("Suit: 13 cards\nRank: 4 cards\nBoth: 1 card","Exactly one card has both the named suit and the named rank."),_step("F = 1" if intersection else "F = 13 + 4 − 1 = 16","For AND, count only the intersection." if intersection else "For inclusive OR, add both counts and subtract their one shared card so it is counted once."),_step("P = F / N\n= %d/52 = %s"%[count,_fraction(count,52)],"Divide favorable cards by all fifty-two equally likely cards and reduce the exact fraction.")]
+
+## Parse exact generated problem forms; do not invent numbers from a title.
+static func scientific_parameters(source: String) -> Dictionary:
+	var match_result:=RegEx.create_from_string("^Express ([+-]?[0-9]{1,8})e([+-]?[0-9]{1,3}) in normalized scientific notation[.]").search(source)
+	if match_result==null:return {}
+	var coefficient:=int(match_result.get_string(1))
+	var exponent:=int(match_result.get_string(2))
+	if coefficient==0 or absi(exponent)>100:return {}
+	var shift:=str(absi(coefficient)).length()-1
+	var mantissa:=float(coefficient)/pow(10.,shift)
+	return {"coefficient":coefficient,"exponent":exponent,"shift":shift,"mantissa":mantissa,"normalized_exponent":exponent+shift,"original":match_result.get_string(1)+"e"+match_result.get_string(2)}
+
+static func _scientific_equation(p: Dictionary) -> String:
+	return "%d × 10^(%d) = %s × 10^(%d)"%[int(p.coefficient),int(p.exponent),_format(float(p.mantissa),8),int(p.normalized_exponent)]
+
+static func _scientific_steps(p: Dictionary) -> Array:
+	return [
+		_step("%d × 10^(%d)"%[int(p.coefficient),int(p.exponent)],"Read the supplied coefficient and power of ten separately."),
+		_step("%d = %s × 10^(%d)"%[int(p.coefficient),_format(float(p.mantissa),8),int(p.shift)],"Move the decimal until the coefficient has magnitude at least one and less than ten. Preserve its sign."),
+		_step("%d + %d = %d"%[int(p.exponent),int(p.shift),int(p.normalized_exponent)],"Combine the original exponent with the decimal shift, so the value does not change."),
+		_step(_scientific_equation(p),"This is normalized scientific notation.")
+	]
+
+static func complex_conversion_parameters(source: String) -> Dictionary:
+	var numeric:="([+-]?[0-9]+(?:[.][0-9]+)?(?:[eE][+-]?[0-9]+)?)"
+	var polar:=RegEx.create_from_string("^Convert "+numeric+" exp\\(j\\*\\("+numeric+" degrees\\)\\) to rectangular form[.]").search(source)
+	if polar!=null:
+		var radius: Variant=_number(polar.get_string(1))
+		var degrees: Variant=_number(polar.get_string(2))
+		if radius==null or degrees==null or float(radius)<0. or float(radius)>10000. or absf(float(degrees))>360000.:return {}
+		var angle:=deg_to_rad(float(degrees))
+		return {"direction":"rectangular","radius":float(radius),"degrees":float(degrees),"real":float(radius)*cos(angle),"imaginary":float(radius)*sin(angle)}
+	var rectangular:=RegEx.create_from_string("^Convert "+numeric+"\\+j\\*\\("+numeric+"\\) to (polar|exponential) form[.]").search(source)
+	if rectangular==null:return {}
+	var real_value: Variant=_number(rectangular.get_string(1))
+	var imaginary: Variant=_number(rectangular.get_string(2))
+	if real_value==null or imaginary==null:return {}
+	var a:=float(real_value);var b:=float(imaginary)
+	var magnitude:=sqrt(a*a+b*b)
+	if magnitude<=0. or magnitude>10000.:return {}
+	return {"direction":rectangular.get_string(3),"radius":magnitude,"degrees":rad_to_deg(atan2(b,a)),"real":a,"imaginary":b}
+
+static func _conversion_result(p: Dictionary) -> String:
+	if p.direction=="rectangular":
+		return "z ≈ %.5f %s j%.5f"%[float(p.real),"-" if float(p.imaginary)<0. else "+",absf(float(p.imaginary))]
+	if p.direction=="exponential":
+		return "z ≈ %.5f exp(j × %.5f°)"%[float(p.radius),float(p.degrees)]
+	return "z ≈ %.5f ∠ %.5f°"%[float(p.radius),float(p.degrees)]
+
+static func _conversion_steps(p: Dictionary) -> Array:
+	if p.direction=="rectangular":
+		return [
+			_step("r = %s; θ = %s°"%[_format(float(p.radius),8),_format(float(p.degrees),8)],"Use the supplied magnitude and angle. The angle is in degrees."),
+			_step("a = r cos θ; b = r sin θ","The real coordinate is the horizontal projection; the imaginary coordinate is the vertical projection."),
+			_step("a ≈ %.5f; b ≈ %.5f"%[float(p.real),float(p.imaginary)],"Evaluate cosine and sine in degree mode, keeping full precision until rounding."),
+			_step(_conversion_result(p),"Combine the two signed coordinates in rectangular form.")
+		]
+	return [
+		_step("a = %s; b = %s"%[_format(float(p.real)),_format(float(p.imaginary))],"Read the signed horizontal and vertical coordinates."),
+		_step("r = √(a² + b²) ≈ %.5f"%float(p.radius),"The magnitude is the nonnegative distance from the origin."),
+		_step("θ = atan2(b,a) ≈ %.5f°"%float(p.degrees),"Use both signs to select the correct quadrant. Report the angle in degrees."),
+		_step(_conversion_result(p),"Write the requested form and round to five decimal places.")
+	]

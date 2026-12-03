@@ -67,3 +67,5 @@ CEF loading errors are explicit environment exclusions.
 The previous ephemeral local workspace is unavailable. Earlier verification
 records apply to checkpoint 4, not automatically to these new edits. Godot and
 fresh complete-game verification are still required before the final merge.
+
+Additional recovery: exact generated scientific-notation and supported complex-conversion problem forms now have bounded, source-derived workings, closing results and matching diagrams. Added regressions for signed normalization, quadrants, and unsupported units. Runtime verification of this new source remains outstanding.

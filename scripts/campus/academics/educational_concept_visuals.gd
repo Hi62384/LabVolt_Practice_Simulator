@@ -284,3 +284,18 @@ static func build(fact: Dictionary) -> Dictionary:
 	if not electrical and ("cross terms" in text or "polynomial" in text or "distribution" in text or "complete expansion" in text or "factoring" in text or "factorization" in text):return algebra_area("difference" in text or "conjugate" in text)
 	if "equation" in text and ("reversible" in text or "both sides" in text or "isolate" in text):return equality()
 	return {}
+
+static func source_application(source: String) -> Dictionary:
+	var conversion:=GeneratedMath.complex_conversion_parameters(source)
+	if not conversion.is_empty():
+		var a:=float(conversion.real);var b:=float(conversion.imaginary);var radius:=float(conversion.radius)
+		var extent:=maxf(1.,radius*1.3)
+		var vector:=_graph("source_vector","0",-extent,extent,-extent,extent)
+		vector.erase("function");vector.points=[[0,0],[a,b]];vector.equal_axes=true
+		vector.x_label="real";vector.y_label="imaginary"
+		var projection:=vector.duplicate(true);projection.id="components";projection.points=[[0,0],[a,0],[a,b]];projection.color="ffc671";projection.layer=1
+		return _scene("The same complex number in two forms",[vector,projection,_label("polar","r ≈ %.5f; θ ≈ %.5f°"%[radius,float(conversion.degrees)],100,110,29),_label("rectangular","a ≈ %.5f; b ≈ %.5f"%[a,b],100,455,29)])
+	var notation:=GeneratedMath.scientific_parameters(source)
+	if not notation.is_empty():
+		return _scene("Move the decimal and compensate the exponent",[_label("original","Given: %s"%str(notation.original),80,150,35),_label("coefficient","Coefficient: %d → %s"%[int(notation.coefficient),str(notation.mantissa)],80,225,35),_line("compensation",100,265,650,0,"ffc671",true),_label("exponent","Exponent: %d + %d = %d"%[int(notation.exponent),int(notation.shift),int(notation.normalized_exponent)],80,335,33),_label("result","%s × 10^(%d)"%[str(notation.mantissa),int(notation.normalized_exponent)],80,440,38)])
+	return {}

@@ -28,6 +28,20 @@ func example(source: String, label: String) -> Array:
 	return result
 
 func run() -> void:
+	var notation:="Express -47e-4 in normalized scientific notation."
+	var normalized:=Examples.scientific_parameters(notation)
+	check(is_equal_approx(float(normalized.get("mantissa",0.)),-4.7) and int(normalized.get("normalized_exponent",0))==-3,"signed scientific normalization preserves magnitude")
+	check("10^(-3)" in text_of(example(notation,"scientific notation")),"scientific result uses compensated exponent")
+	check(Examples.scientific_parameters("Express 0e3 in normalized scientific notation.").is_empty(),"reject zero normalization")
+	var convert:="Convert 5 exp(j*(120 degrees)) to rectangular form. Round to 5 decimal places."
+	var values:=Examples.complex_conversion_parameters(convert)
+	check(is_equal_approx(float(values.get("real",0.)),-2.5) and is_equal_approx(float(values.get("imaginary",0.)),sqrt(3.)*2.5),"degree conversion preserves quadrant")
+	check("-2.50000" in text_of(example(convert,"polar to rectangular")),"actual rectangular result")
+	var reverse:="Convert -3+j*(-4) to polar form. Give nonnegative magnitude and angle in degrees."
+	var polar:=Examples.complex_conversion_parameters(reverse)
+	check(is_equal_approx(float(polar.get("radius",0.)),5.) and float(polar.get("degrees",0.))<-90.,"rectangular conversion preserves negative quadrant")
+	example(reverse,"rectangular to polar")
+	check(Examples.complex_conversion_parameters("Convert 5 exp(j*(120 radians)) to rectangular form.").is_empty(),"unsupported angle wording must not be treated as degrees")
 	var determinants := "Solve this system using elimination.\nArrange coefficients in consistent variable order.\nThe coefficient determinant is D=847/9.\nReplace column 1 with b. The replacement determinant is -1694/9, so x=-1694/9/(847/9)=-2.\nReplace column 2 with b. The replacement determinant is -847/9, so y=-847/9/(847/9)=-1.\nReplace column 3 with b. The replacement determinant is 3388/9, so z=3388/9/(847/9)=4."
 	var determinant_steps := example(determinants, "Cramer supplied determinants")
 	var determinant_text := text_of(determinant_steps)

@@ -228,6 +228,8 @@ static func authored(fact: Dictionary,teacher: String="") -> Dictionary:
 	return result
 
 static func generic_visual(fact: Dictionary,diagram: String="") -> Dictionary:
+	var exact_example:=ConceptVisuals.source_application(str(fact.get("text","")))
+	if not exact_example.is_empty():return _element("demo","animation",exact_example)
 	var switching:=SwitchingVisuals.build(fact)
 	if not switching.is_empty():return _element("demo","animation",switching)
 	var spatial_math:=ConceptVisuals.MathConcepts.build(fact)
