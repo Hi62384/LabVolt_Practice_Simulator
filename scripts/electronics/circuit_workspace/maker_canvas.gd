@@ -20,6 +20,7 @@ var wire_color := Color("ed5555")
 var grabbed_part := ""
 var grabbed_hole := ""
 var drag_preview := {}
+var lead_drag_hole := ""
 
 func _ready() -> void:
 	maker = true
@@ -57,7 +58,7 @@ func _gui_input(event: InputEvent) -> void:
 	input_position = event.position
 	var hole := hole_at(input_position)
 	if event.button_index == MOUSE_BUTTON_RIGHT:
-		if moving:moving=false
+		if moving:_cancel_component_drag()
 		elif not selected_lab_lead.is_empty():selected_lab_lead=""
 		elif not grabbed_hole.is_empty():
 			cancel_grab()
@@ -101,8 +102,9 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 		return
 	# Ordinary clicks must follow the active Select/Wire/Place tool, even
-	# when a component pin or existing jumper ends at this hole. Reposition
-	# an existing lead only with an explicit Alt-click.
+	# when a component pin or existing jumper ends at this hole. Select
+	# supports dragging individual flexible leads; Alt-click remains the
+	# explicit two-click repositioning gesture for the other tools.
 	if not hole.is_empty() and (_finish_grab(hole) or (event.alt_pressed and not event.shift_pressed and _start_grab(hole))):
 		hovered=hole
 		_update_placement()
@@ -115,14 +117,24 @@ func _gui_input(event: InputEvent) -> void:
 	match selected_type:
 		"select":
 			selected.clear()
-			for index in range(board.parts.size()-1,-1,-1):
-				var part: Dictionary = board.parts[index]
-				if _body_at(part,input_position):
-					selected = [part.id]
-					moving = true
-					move_start = input_position
-					drag_preview = {}
-					break
+			lead_drag_hole = ""
+			# Test pins before bodies (including short, adjacent-hole parts).
+			if not hole.is_empty() and input_position.distance_to(at(hole)) <= 7.0*zoom:
+				for index in range(board.parts.size()-1,-1,-1):
+					var part: Dictionary = board.parts[index]
+					if hole in Board.pins(part) and Board.pins(part).size()==2 and not Placement.uses_footprint(board,inventory_catalog,str(part.type)):
+						selected = [part.id]
+						lead_drag_hole = hole
+						break
+			if selected.is_empty():
+				for index in range(board.parts.size()-1,-1,-1):
+					var part: Dictionary = board.parts[index]
+					if _body_at(part,input_position):
+						selected = [part.id]
+						break
+			moving = not selected.is_empty()
+			move_start = input_position
+			drag_preview = {}
 			selection_updated.emit(selected.duplicate())
 		"wire":
 			if not hole.is_empty():
@@ -142,6 +154,12 @@ func _component_drag_trial(pointer: Vector2) -> Dictionary:
 	for index in board.parts.size():
 		var part: Dictionary=board.parts[index]
 		if part.id!=selected[0]:continue
+		if not lead_drag_hole.is_empty():
+			var destination := at(lead_drag_hole)+pointer-move_start
+			var hole := hole_at(destination)
+			if hole==lead_drag_hole:return {}
+			if hole.is_empty():return {"error":"Choose a valid breadboard hole."}
+			return _part_grab_trial(str(part.id),lead_drag_hole,hole)
 		var anchor := str(part.a)
 		var destination := at(anchor)+pointer-move_start
 		if not Rect2(Vector2(8,12)*zoom+pan,board_extent()*zoom).has_point(destination):
@@ -158,9 +176,15 @@ func _component_drag_trial(pointer: Vector2) -> Dictionary:
 		return trial
 	return {}
 
-func _finish_component_drag(pointer: Vector2) -> void:
+func _cancel_component_drag() -> void:
 	moving=false
+	lead_drag_hole=""
+	drag_preview={}
+	queue_redraw()
+
+func _finish_component_drag(pointer: Vector2) -> void:
 	var trial := _component_drag_trial(pointer)
+	_cancel_component_drag()
 	if not trial.is_empty():
 		if trial.error.is_empty():
 			commit()
@@ -211,8 +235,7 @@ func reset_interaction() -> void:
 	grabbed_part=""
 	first=""
 	selected_lab_lead=""
-	moving=false
-	drag_preview={}
+	_cancel_component_drag()
 	placement={}
 	queue_redraw()
 
@@ -257,17 +280,20 @@ func _commit_grab(candidate: Dictionary) -> void:
 	design_changed.emit(board)
 
 func _grab_trial(hole: String) -> Dictionary:
+	return _part_grab_trial(grabbed_part,grabbed_hole,hole)
+
+func _part_grab_trial(part_id: String, source_hole: String, hole: String) -> Dictionary:
 	var next := board.duplicate(true)
 	var index := -1
 	for i in next.parts.size():
-		if str(next.parts[i].id)==grabbed_part:
+		if str(next.parts[i].id)==part_id:
 			index=i
 			break
 	if index<0:return {"error":"That component is no longer on the board."}
 	var part: Dictionary=next.parts[index]
 	var error := ""
 	if Placement.uses_footprint(board,inventory_catalog,str(part.type)):
-		var delta := Board.grid(hole)-Board.grid(grabbed_hole)
+		var delta := Board.grid(hole)-Board.grid(source_hole)
 		var move := Placement.translated(board,[part.id],delta.x,delta.y)
 		error=move.error
 		if not move.has("board"):return {"error":error}
@@ -276,10 +302,10 @@ func _grab_trial(hole: String) -> Dictionary:
 	else:
 		if hole in Board.pins(part):
 			return {"error":"Choose a hole other than the fixed end."}
-		var end := "a" if str(part.a)==grabbed_hole else "b"
+		var end := "a" if str(part.a)==source_hole else "b"
 		part[end]=hole
 		if part.has("pins"):
-			part.pins[part.pins.find(grabbed_hole)]=hole
+			part.pins[part.pins.find(source_hole)]=hole
 		error=Board.validate(next,{},true)
 	if error.is_empty():
 		var others: Array=next.parts.duplicate()
@@ -288,14 +314,17 @@ func _grab_trial(hole: String) -> Dictionary:
 	return {"error":error,"board":next,"part":part}
 
 func undo() -> void:
+	_cancel_component_drag()
 	cancel_grab()
 	super.undo()
 
 func redo() -> void:
+	_cancel_component_drag()
 	cancel_grab()
 	super.redo()
 
 func take_all() -> void:
+	_cancel_component_drag()
 	cancel_grab()
 	first=""
 	placement={}
@@ -486,6 +515,7 @@ func _led_radius(body_size: Vector2) -> float:
 
 func _draw_workspace_part(part: Dictionary, entry: Dictionary, font: Font) -> bool:
 	if str(part.id)==grabbed_part and placement.has("part"):return true
+	if moving and part.id in selected and drag_preview.has("part"):return true
 	var definition: Dictionary = board.get("definitions",{}).get(part.type,{})
 	if definition.has("footprint"):
 		draw_pcb(part,definition,font)
