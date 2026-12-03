@@ -46,6 +46,9 @@ jobs:
             & "$runtime/python.exe" -I "$PWD/tools/kokoro/benchmark.py" --int8 --model "$int8" --voices "$runtime/voices-v1.0.bin" --output "$env:RUNNER_TEMP/kokoro-benchmark/int8"
             if ($LASTEXITCODE) { throw 'INT8 CPU synthesis benchmark failed' }
           }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
       - name: Exercise installed model through the Godot provider
         shell: pwsh
         run: |
@@ -58,11 +61,13 @@ jobs:
           $env:APPDATA = "$env:RUNNER_TEMP/kokoro-godot-user"
           $dir = "$env:RUNNER_TEMP/kokoro-godot"
           New-Item -ItemType Directory -Force $dir | Out-Null
-          curl.exe -fL --retry 2 --output "$dir/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_win64.exe.zip"
+          curl.exe -fL --retry 2 --output "$dir/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_mono_win64.zip"
           if ($LASTEXITCODE) { throw 'Godot download failed' }
           Expand-Archive -Path "$dir/engine.zip" -DestinationPath $dir
           $godot = Get-ChildItem $dir -Filter "*_console.exe" -Recurse | Select-Object -First 1
-          if (-not $godot) { throw 'Godot console executable missing' }
+          if (-not $godot) { throw 'Godot Mono console executable missing' }
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'Godot provider C# build failed' }
           $log = & $godot.FullName --headless --path . --script tests/campus/academics/test_kokoro_provider_real.gd 2>&1
           $log | Write-Host
           $log | Out-File "$env:RUNNER_TEMP/kokoro-benchmark/godot-provider.log"
