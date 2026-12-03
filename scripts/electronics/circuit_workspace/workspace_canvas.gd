@@ -13,6 +13,8 @@ var message:=""
 var context: PopupMenu
 var wire_context: PopupMenu
 var wire_clipboard: Array=[]
+var wire_clipboard_color := ""
+const WireBoard=preload("res://scripts/breadboard_model.gd")
 const Placement=preload("res://scripts/electronics/circuit_workspace/placement.gd")
 
 func _ready() -> void:
@@ -47,8 +49,10 @@ func reset_interaction() -> void:
 	dragging=false
 	hovered=""
 	hovered_wire=-1
+	var had_wire:=selected_wire>=0
 	selected_wire=-1
 	selected_lab_lead=""
+	if had_wire:selection_updated.emit(selected.duplicate())
 	queue_redraw()
 
 func initial_fit() -> void:
@@ -121,8 +125,13 @@ func _gui_input(event: InputEvent) -> void:
 				if message=="":
 					commit();trial.part.id=str(Time.get_ticks_usec());board=trial.board;first="";design_changed.emit(board)
 			queue_redraw();accept_event();return
-		if event.button_index==MOUSE_BUTTON_LEFT and selected_type=="select" and hovered_wire>=0:
-			selected_wire=hovered_wire;selected.clear();selection_updated.emit([]);queue_redraw();accept_event();return
+		if event.button_index==MOUSE_BUTTON_LEFT and selected_type=="select":
+			var hit:=_wire_at_pointer(event.position)
+			if hit>=0:
+				select_wire(hit);accept_event();return
+			if selected_wire>=0:
+				selected_wire=-1
+				selection_updated.emit(selected.duplicate())
 	if event is InputEventMouseButton and event.pressed:
 		grab_focus()
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
@@ -139,10 +148,44 @@ func _gui_input(event: InputEvent) -> void:
 	if old_selection!=selected:selection_updated.emit(selected.duplicate())
 	if int(board.rows)!=last_rows:fit_board()
 
+func select_wire(index: int) -> void:
+	if index<0 or index>=board.wires.size():return
+	selected.clear()
+	selected_wire=index
+	selection_updated.emit([])
+	queue_redraw()
+
+func wire_selection() -> Dictionary:
+	if selected_wire<0 or selected_wire>=board.wires.size():return {}
+	var wire: Array=board.wires[selected_wire]
+	var key:=WireBoard.wire_key(wire)
+	return {"type":"wire","key":key,"a":wire[0],"b":wire[1],"color":str(board.get("wire_colors",{}).get(key,"e3ab5c"))}
+
+func change_selected_wire_color(key: String, color: String) -> bool:
+	var wire:=wire_selection()
+	if read_only or wire.is_empty() or wire.key!=key or color.length()!=6 or not Color.html_is_valid(color):return false
+	if Color.from_string(wire.color,Color("e3ab5c")).to_html(false)==color.to_lower():return true
+	var candidate:=board.duplicate(true)
+	if not candidate.has("wire_colors"):candidate.wire_colors={}
+	candidate.wire_colors[key]=color.to_lower()
+	if not WireBoard.validate(candidate,{},true).is_empty():return false
+	commit()
+	board=candidate
+	design_changed.emit(board)
+	# The existing save/host acknowledgement path can replace the board and
+	# reset selection. Rebind only a confirmed, still-present editable wire.
+	if not read_only:
+		for index in board.wires.size():
+			if WireBoard.wire_key(board.wires[index])==key:
+				select_wire(index)
+				break
+	queue_redraw()
+	return true
+
 func delete_selected() -> void:
 	if read_only:return
 	if selected_wire>=0 and selected_wire<board.wires.size():
-		commit();board.wires.remove_at(selected_wire);selected_wire=-1;design_changed.emit(board);queue_redraw()
+		commit();_remove_wire(selected_wire);selected_wire=-1;design_changed.emit(board);queue_redraw()
 	else:super.delete_selected()
 	selection_updated.emit(selected.duplicate())
 
@@ -160,8 +203,10 @@ func refresh_selection() -> void:
 	selected_wire=-1;selection_updated.emit(selected.duplicate());queue_redraw()
 
 func copy_selected() -> void:
-	if selected_wire>=0 and selected_wire<board.wires.size():wire_clipboard=board.wires[selected_wire].duplicate();clipboard=[]
-	else:wire_clipboard=[];super.copy_selected()
+	if selected_wire>=0 and selected_wire<board.wires.size():
+		wire_clipboard=board.wires[selected_wire].duplicate();clipboard=[]
+		wire_clipboard_color=str(wire_selection().get("color","e3ab5c"))
+	else:wire_clipboard=[];wire_clipboard_color="";super.copy_selected()
 
 func paste_selected() -> bool:
 	if read_only:return false
@@ -170,9 +215,17 @@ func paste_selected() -> bool:
 	for offset in range(1,int(board.rows)):
 		var wire: Array=[]
 		for hole in wire_clipboard:wire.append(str(hole).left(1)+str(int(str(hole).substr(1))+offset))
+		var key:=WireBoard.wire_key(wire)
+		if board.wires.any(func(existing):return WireBoard.wire_key(existing)==key):continue
 		var candidate: Dictionary=board.duplicate(true);candidate.wires.append(wire)
-		if preload("res://scripts/breadboard_model.gd").validate(candidate,{},true)=="":
-			commit();board=candidate;selected_wire=board.wires.size()-1;design_changed.emit(board);queue_redraw();return true
+		if not candidate.has("wire_colors"):candidate.wire_colors={}
+		candidate.wire_colors[key]=wire_clipboard_color if not wire_clipboard_color.is_empty() else "e3ab5c"
+		if WireBoard.validate(candidate,{},true)=="":
+			commit();board=candidate;design_changed.emit(board)
+			if not read_only:
+				for index in board.wires.size():
+					if WireBoard.wire_key(board.wires[index])==key:select_wire(index);break
+			queue_redraw();return true
 	return false
 
 func rotate_or_preview() -> void:
@@ -198,6 +251,9 @@ func _draw() -> void:
 		if pin.y >= 0.0:
 			draw_line(pin,viewport_top,tint,maxf(2.0,3.8*zoom),true)
 		draw_circle(pin,4.5*zoom,tint,true,-1,true)
+	if selected_wire>=0 and selected_wire<board.wires.size() and selected_wire!=hidden_wire_index:
+		var wire: Array=board.wires[selected_wire]
+		for hole in wire:draw_arc(at(hole),maxf(6.0,7.0*zoom),0,TAU,24,Color("8de4cc"),2,true)
 	if maker: return
 	if first=="" and hovered!="" and selected_type not in ["wire","select","remove","interact","probe+","probe-"]:
 		var other: String=("F" if hovered.left(1) in "PNABCDE" else "A")+hovered.substr(1)
@@ -219,8 +275,6 @@ func _draw() -> void:
 				for col in hole_letters():
 					var hole: String=col+str(row)
 					if not occupied.has(hole):draw_arc(at(hole),5*zoom,0,TAU,12,Color("8de4cc",.25),1)
-	if selected_wire>=0 and selected_wire<board.wires.size():
-		var wire: Array=board.wires[selected_wire];draw_line(at(wire[0]),at(wire[1]),Color("8de4cc"),5,true)
 	if moving:
 		var offset: Vector2=get_local_mouse_position()-move_start
 		var trial: Dictionary=Placement.translated(board,selected,roundi(offset.x/(23*zoom)),roundi(offset.y/(23*zoom)))

@@ -14,6 +14,12 @@ class BuilderHost extends Node:
 
 func _initialize() -> void:call_deferred("_run")
 
+func click_board(canvas: Control, point: Vector2) -> void:
+	var event:=InputEventMouseButton.new()
+	event.button_index=MOUSE_BUTTON_LEFT;event.position=point;event.pressed=true
+	canvas._gui_input(event)
+	event.pressed=false;canvas._gui_input(event)
+
 func _run() -> void:
 	var catalogue: Dictionary=Catalog.all()
 	var led: Dictionary=catalogue.get("led",{})
@@ -75,9 +81,46 @@ func _run() -> void:
 	var wire_buttons: Array=panels.picker.rows.get_children().filter(func(node):return node is Button and node.get_meta("placement_type","")=="wire")
 	assert(wire_buttons.size()==1)
 	wire_buttons[0].pressed.emit()
-	assert(workspace.canvas.selected_type=="wire" and panels.picker.wire_color.visible)
-	panels.picker.wire_color.color_changed.emit(Color("27a3ff"))
-	assert(workspace.canvas.wire_color.is_equal_approx(Color("27a3ff")))
+	assert(panels.picker.configuring_type=="wire" and is_instance_valid(panels.picker.wire_color))
+	panels.picker.wire_color.color=Color("27a3ff")
+	(panels.picker.find_child("ConfirmComponentProperties",true,false) as Button).pressed.emit()
+	assert(workspace.canvas.selected_type=="wire" and workspace.canvas.wire_color.is_equal_approx(Color("27a3ff")))
+	var canvas: Control=workspace.canvas
+	canvas.zoom=1.0;canvas.pan=Vector2.ZERO
+	click_board(canvas,canvas.at("A4"))
+	click_board(canvas,canvas.at("A9"))
+	var key:=Board.wire_key(["A4","A9"])
+	assert(canvas.board.wire_colors[key]=="27a3ff")
+	workspace._choose_mode("select")
+	click_board(canvas,(canvas.at("A4")+canvas.at("A9"))*.5)
+	assert(panels.inspector.visible and not panels.picker.visible and panels.inspector.selected.key==key)
+	var tint:=panels.inspector.find_child("SelectedWireColor",true,false) as ColorPickerButton
+	assert(tint!=null and tint.color.to_html(false)=="27a3ff")
+	var before: Dictionary=canvas.board.duplicate(true)
+	var edits_before: int=canvas.history.size()
+	tint.color=Color("34b86a");tint.popup_closed.emit()
+	assert(canvas.board.wire_colors[key]=="34b86a" and canvas.board.wires==before.wires and canvas.board.parts==before.parts)
+	assert(canvas.history.size()==edits_before+1 and canvas.wire_color.to_html(false)=="27a3ff")
+	assert(panels.inspector.visible and panels.inspector.selected.key==key)
+	assert(not canvas.change_selected_wire_color("A1|F1","ee0000"),"Stale wire identity must not edit another connection")
+	canvas.read_only=true
+	assert(not canvas.change_selected_wire_color(key,"ee0000"),"Read-only boards must not be editable")
+	canvas.read_only=false
+	canvas.undo()
+	assert(canvas.board==before and not panels.inspector.visible)
+	canvas.redo()
+	assert(canvas.board.wire_colors[key]=="34b86a")
+	click_board(canvas,(canvas.at("A4")+canvas.at("A9"))*.5)
+	assert(panels.inspector.visible)
+	canvas.delete_selected()
+	assert(not canvas.board.wire_colors.has(key) and not panels.inspector.visible)
+	canvas.undo()
+	assert(canvas.board.wire_colors[key]=="34b86a")
+	# A second wire must still use the placement default, not the edited color.
+	workspace.choose_component("wire")
+	click_board(canvas,canvas.at("F4"));click_board(canvas,canvas.at("F9"))
+	assert(canvas.board.wire_colors[Board.wire_key(["F4","F9"])]=="27a3ff")
+	workspace._choose_mode("select")
 	workspace.canvas.selected=["test_led"]
 	workspace.canvas.refresh_selection()
 	await process_frame

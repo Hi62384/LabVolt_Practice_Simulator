@@ -33,6 +33,7 @@ var placing_type := ""
 var placing_instance := ""
 var configuring_type := ""
 var wire_color: ColorPickerButton
+var new_wire_color := Color("ed5555")
 const PAGE_SIZE := 40
 var page := 0
 var page_controls: HBoxContainer
@@ -56,7 +57,6 @@ func set_board(board: Dictionary) -> void:
 func set_placing(type_id: String, instance_id: String) -> void:
 	placing_type=type_id
 	placing_instance=instance_id
-	if is_instance_valid(wire_color):wire_color.visible=type_id=="wire" and not debug_source
 	if not is_instance_valid(rows):return
 	for button in rows.get_children():
 		if button is Button:_style_placement(button)
@@ -101,12 +101,6 @@ func _ready() -> void:
 		search.add_theme_stylebox_override("normal",Tokens.surface(Color("0d202c"),Tokens.BORDER,5))
 	search.text_changed.connect(func(_value):page=0;_refresh())
 	if persistent:
-		wire_color=ColorPickerButton.new()
-		wire_color.name="WireColor";wire_color.accessibility_name="Wire color";wire_color.tooltip_text="Choose the color for new wires"
-		wire_color.color=Color("ed5555");wire_color.edit_alpha=false;wire_color.custom_minimum_size.y=34
-		wire_color.color_changed.connect(func(color: Color):wire_color_changed.emit(color))
-		root.add_child(wire_color);wire_color.hide()
-	if persistent:
 		back=Button.new()
 		back.icon=UI.icon("back")
 		back.expand_icon=true
@@ -144,7 +138,7 @@ func close_picker() -> void:
 
 func _change_source(index: int) -> void:
 	debug_source=index==1
-	if is_instance_valid(wire_color):wire_color.visible=placing_type=="wire" and not debug_source
+	configuring_type=""
 	family="All"
 	page=0
 	search.clear()
@@ -254,10 +248,11 @@ func _page_bounds(count: int) -> Vector2i:
 
 func _refresh() -> void:
 	if not is_instance_valid(rows):return
+	wire_color=null
 	for child in rows.get_children():rows.remove_child(child);child.queue_free()
 	if is_instance_valid(back):
 		back.visible=family!="All" or not configuring_type.is_empty()
-		back.text="Components / "+(str(catalog.get(configuring_type,{}).get("name","Configure")) if not configuring_type.is_empty() else family)
+		back.text="Components / "+(("Wire" if configuring_type=="wire" else str(catalog.get(configuring_type,{}).get("name","Configure"))) if not configuring_type.is_empty() else family)
 	var text := search.text.strip_edges()
 	page_controls.hide()
 	if not configuring_type.is_empty():
@@ -273,7 +268,7 @@ func _refresh() -> void:
 		feedback.text="Plug a lead into a lab device first." if lab_leads.is_empty() else "Choose a lead and click a breadboard hole."
 		return
 	if persistent and not debug_source and family in ["All","Basic"] and (text.is_empty() or "wire".contains(text.to_lower())):
-		_compact_row("Wire","Choose a color",{"kind":"wire"},func():chosen.emit("wire",""),false,"wire","")
+		_compact_row("Wire","Choose a color",{"kind":"wire"},func():_choose_or_configure("wire",""),false,"wire","")
 	var kind_filter: String = {"Resistors":"R","Potentiometers":"pot","Capacitors":"C","Inductors":"L","LEDs":"LED"}.get(family,"")
 	var numeric: bool = kind_filter in ["R", "C", "L"] and text != "" and (text[0].is_valid_int() or text[0] in ["-", "+", "."])
 	if numeric and not creative:
@@ -371,6 +366,10 @@ func _add_row(id: String, instance_id: String, value_text: String, available: in
 	copy.add_child(place)
 
 func _choose_or_configure(id: String,instance_id: String) -> void:
+	if persistent and not debug_source and id=="wire":
+		configuring_type=id
+		_refresh()
+		return
 	if persistent and creative and not physical_kit and not debug_source and not Values.fields(catalog.get(id,{})).is_empty():
 		configuring_type=id
 		_refresh()
@@ -378,6 +377,26 @@ func _choose_or_configure(id: String,instance_id: String) -> void:
 	chosen.emit(id,instance_id)
 
 func _show_configuration(id: String) -> void:
+	if id=="wire":
+		rows.add_child(UI.text("Set component properties","SubtitleLabel"))
+		rows.add_child(UI.text("Wire color"))
+		wire_color=ColorPickerButton.new()
+		wire_color.name="WireColor";wire_color.accessibility_name="Wire color"
+		wire_color.tooltip_text="Choose the color for new wires"
+		wire_color.color=new_wire_color;wire_color.edit_alpha=false;wire_color.custom_minimum_size.y=44
+		rows.add_child(wire_color)
+		var selector:=wire_color
+		var confirm:=UI.action("Choose for placement","plus",func():
+			new_wire_color=selector.color
+			new_wire_color.a=1.0
+			configuring_type=""
+			wire_color_changed.emit(new_wire_color)
+			chosen.emit("wire","")
+			_refresh())
+		confirm.name="ConfirmComponentProperties"
+		rows.add_child(confirm)
+		feedback.text="Choose a color, then select two holes. Existing wires keep their colors."
+		return
 	var entry: Dictionary=catalog.get(id,{})
 	if entry.is_empty():configuring_type="";return
 	var fields:=Values.fields(entry)

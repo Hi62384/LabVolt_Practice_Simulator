@@ -48,6 +48,8 @@ func configure(source: Control, data: Dictionary, callbacks: Dictionary) -> void
 		workspace.choose_component(tool))
 	workspace.panel_requested.connect(_open_panel)
 	workspace.selection_changed.connect(_selection_changed)
+	workspace.design_changed.connect(func(_candidate):
+		if inspector.selected.get("type","")=="wire":_selection_changed(workspace.canvas.selected))
 	resized.connect(_layout)
 	_layout()
 
@@ -94,6 +96,13 @@ func _open_panel(kind: String) -> void:
 			if actions.get("open_projects",Callable()).is_valid():actions.open_projects.call()
 
 func _selection_changed(ids: Array) -> void:
+	var wire: Dictionary=workspace.canvas.wire_selection()
+	if not wire.is_empty():
+		analyzer.close_panel()
+		picker.hide()
+		if is_instance_valid(bench):bench.hide()
+		inspector.bind_wire(wire,workspace.canvas.read_only)
+		return
 	if workspace.maker:
 		analyzer.close_panel()
 		picker.visible = ids.size() != 1
@@ -115,6 +124,8 @@ func _inspector_action(op: String, payload: Dictionary) -> void:
 			else: workspace.canvas.transform_selected(0,0,true)
 		"remove":workspace.canvas.delete_selected();inspector.bind_selection({})
 		"copy":workspace.canvas.copy_selected()
+		"wire_color":
+			workspace.canvas.change_selected_wire_color(str(payload.get("key","")),str(payload.get("color","")))
 		"code":workspace.canvas.code_requested.emit(str(payload.get("id","")))
 		"clear_selection":workspace.canvas.selected.clear();workspace.canvas.refresh_selection()
 		"passive_value":

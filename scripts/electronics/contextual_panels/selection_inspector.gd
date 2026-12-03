@@ -135,6 +135,37 @@ func bind_selection(part: Dictionary, definition: Dictionary = {}, edit_validato
 		advanced.add_child(UI.text("Pins: "+", ".join(definition.pins.map(func(pin):return str(pin))),"MutedLabel"))
 		actions.add_child(UI.action("Pin details","info",func():advanced.visible=not advanced.visible))
 
+func bind_wire(wire: Dictionary, read_only: bool) -> void:
+	selected=wire.duplicate(true);validator=Callable()
+	passive_model={};passive_readout=null
+	for child in content.get_children():content.remove_child(child);child.queue_free()
+	if wire.is_empty():hide();return
+	show()
+	content.add_child(UI.header("Wire","Selected component",clear_selection))
+	var picture:=TextureRect.new()
+	picture.custom_minimum_size=Vector2(0,80)
+	picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.texture=preload("res://scripts/electronics/component_shop_ui/catalog_presentation.gd").preview({"kind":"wire"})
+	content.add_child(picture)
+	content.add_child(UI.badge("%s ↔ %s"%[wire.a,wire.b],"circuit"))
+	content.add_child(UI.text("Wire color"))
+	var selector:=ColorPickerButton.new()
+	selector.name="SelectedWireColor";selector.accessibility_name="Selected wire color"
+	selector.color=Color.from_string(str(wire.color),Color("e3ab5c"))
+	selector.edit_alpha=false;selector.disabled=read_only;selector.custom_minimum_size.y=44
+	content.add_child(selector)
+	var key:=str(wire.key)
+	# Save once per completed color selection, not on every slider motion.
+	selector.popup_closed.connect(func():
+		if str(selected.get("key",""))!=key:return
+		action_requested.emit("wire_color",{"key":key,"color":selector.color.to_html(false)}))
+	var actions:=HFlowContainer.new();content.add_child(actions)
+	var copy:=UI.action("Copy","plus",func():action_requested.emit("copy",{}))
+	var remove:=UI.action("Delete Wire","trash",func():action_requested.emit("remove",{}))
+	remove.disabled=read_only
+	actions.add_child(copy);actions.add_child(remove)
+
 func _add_debug_choice(key: String, value: Variant) -> void:
 	var title := "Waveform" if key=="wave" else "Measurement"
 	content.add_child(UI.text(title))

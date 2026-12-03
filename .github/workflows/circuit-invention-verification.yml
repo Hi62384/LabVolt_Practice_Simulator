@@ -2,7 +2,7 @@ name: Verify circuits and inventions
 
 on:
   push:
-    branches: [windows-launcher, dev/electronics-passives-20261203]
+    branches: [windows-launcher, dev/electronics-passives-20261203, dev/wire-properties-20261203]
     paths:
       - 'scripts/electronics_solver.gd'
       - 'scripts/dc_station.gd'
@@ -91,6 +91,13 @@ jobs:
           if ($LASTEXITCODE) { throw 'C# build failed' }
           & $env:GODOT --headless --path . --import
           if ($LASTEXITCODE) { throw 'Godot import failed' }
+      - name: Required isolated Singleplayer and Host Game routes
+        shell: pwsh
+        run: |
+          npm install --prefix relay --no-save --no-package-lock wrangler@4.158.0 @napi-rs/keyring@1.3.0
+          if ($LASTEXITCODE) { throw 'Wrangler install failed' }
+          python tests/menu_startup/run_menu_routes.py --godot "$env:GODOT" --wrangler relay/node_modules/wrangler/bin/wrangler.js --output "$env:RUNNER_TEMP/circuit-menu-routes" --timeout 180
+          if ($LASTEXITCODE) { throw 'Singleplayer or Host Game startup failed' }
       - name: Execute electrical and invention integration fixtures
         shell: pwsh
         run: |

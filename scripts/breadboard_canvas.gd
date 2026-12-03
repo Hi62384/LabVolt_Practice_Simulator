@@ -324,6 +324,14 @@ func _zoom_at(pointer: Vector2, factor: float, minimum: float, maximum: float) -
 	pan=pointer-anchor*zoom
 	queue_redraw()
 
+# Remove the jumper and its visual metadata together. Retain the metadata
+# if a legacy board contains another jumper between the same endpoints.
+func _remove_wire(index: int) -> void:
+	var key:=BoardModel.wire_key(board.wires[index])
+	board.wires.remove_at(index)
+	if board.has("wire_colors") and not board.wires.any(func(wire):return BoardModel.wire_key(wire)==key):
+		board.wire_colors.erase(key)
+
 # Resolve one visible jumper segment, including wires crossing a hole.
 func _wire_at_pointer(point: Vector2) -> int:
 	var nearest := 10.0*zoom
@@ -418,7 +426,7 @@ func _gui_input(event: InputEvent) -> void:
 			if first.is_empty() and selected_type in ["wire","remove","select"]:
 				var wire_index:=_wire_at_pointer(event.position)
 				if wire_index>=0:
-					commit();board.wires.remove_at(wire_index);design_changed.emit(board)
+					commit();_remove_wire(wire_index);design_changed.emit(board)
 			first=""
 			queue_redraw()
 			accept_event()
@@ -447,7 +455,7 @@ func _gui_input(event: InputEvent) -> void:
 				if selected_type=="remove":
 					var wire_index:=_wire_at_pointer(event.position)
 					if wire_index>=0:
-						commit();board.wires.remove_at(wire_index);design_changed.emit(board)
+						commit();_remove_wire(wire_index);design_changed.emit(board)
 					else:
 						for part in board.parts:
 							if hole not in preload("res://scripts/breadboard_model.gd").pins(part):continue

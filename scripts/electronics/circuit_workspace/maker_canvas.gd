@@ -132,6 +132,7 @@ func _gui_input(event: InputEvent) -> void:
 	match selected_type:
 		"select":
 			selected.clear()
+			selected_wire=-1
 			lead_drag_hole = ""
 			# Test pins before bodies (including short, adjacent-hole parts).
 			if not hole.is_empty() and input_position.distance_to(at(hole)) <= 7.0*zoom:
@@ -150,7 +151,11 @@ func _gui_input(event: InputEvent) -> void:
 			moving = not selected.is_empty()
 			move_start = input_position
 			drag_preview = {}
-			selection_updated.emit(selected.duplicate())
+			if selected.is_empty():
+				var hit:=_wire_at(input_position)
+				if hit>=0:select_wire(hit)
+				else:selection_updated.emit([])
+			else:selection_updated.emit(selected.duplicate())
 		"wire":
 			if not hole.is_empty():
 				if first.is_empty(): first = hole
@@ -227,6 +232,9 @@ func _grab_wire_end(hole: String) -> bool:
 	for index in range(board.wires.size()-1,-1,-1):
 		var wire: Array=board.wires[index]
 		if hole not in wire:continue
+		if selected_wire>=0:
+			selected_wire=-1
+			selection_updated.emit(selected.duplicate())
 		hidden_wire_index=index
 		grabbed_hole=hole
 		first=str(wire[1] if wire[0]==hole else wire[0])
@@ -245,6 +253,9 @@ func cancel_grab() -> void:
 	queue_redraw()
 
 func reset_interaction() -> void:
+	if selected_wire>=0:
+		selected_wire=-1
+		selection_updated.emit(selected.duplicate())
 	cancel_grab()
 	hidden_wire_index=-1
 	grabbed_hole=""
@@ -393,10 +404,10 @@ func _delete_wire_at(point: Vector2) -> bool:
 	var index := _wire_at(point)
 	if index < 0: return false
 	commit()
-	if board.has("wire_colors"):board.wire_colors.erase(Board.wire_key(board.wires[index]))
-	board.wires.remove_at(index)
+	_remove_wire(index)
 	selected_wire = -1
 	design_changed.emit(board)
+	selection_updated.emit(selected.duplicate())
 	return true
 
 func _delete_component_at(point: Vector2, pin := "") -> bool:
@@ -694,7 +705,7 @@ func _draw_part(part: Dictionary, entry: Dictionary, ghost: bool) -> void:
 func _draw() -> void:
 	super._draw()
 	if (selected_type=="wire" or hidden_wire_index>=0) and not first.is_empty():
-		var tint := Color("c99142")
+		var tint := wire_color
 		if hidden_wire_index>=0 and hidden_wire_index<board.wires.size():
 			var key := Board.wire_key(board.wires[hidden_wire_index])
 			tint=Color.from_string(str(board.get("wire_colors",{}).get(key,"e3ab5c")),Color("e3ab5c"))
