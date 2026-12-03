@@ -109,7 +109,7 @@ func _gates_and_validation() -> void:
 	var no_quiz: Dictionary = board.duplicate(true);no_quiz.planning_allow_quiz=false
 	check("classroom_quiz" not in Plans.available_methods(no_quiz),"Segment quiz-eligibility gate is preserved")
 	var prepared: Dictionary = Plans.prompt(board,{}, {"id":"mr_bro","traits":{"teaching_effort":.2}})
-	check(prepared.ok and "material?" in prepared.text and "question?" in prepared.text and "think_seconds?" in prepared.text,"Fresh schema documents the optional material, task/question and activity timing fields")
+	check(prepared.ok and "Material, task, question and think_seconds are optional." in prepared.text,"Fresh schema documents the optional material, task/question and activity timing fields")
 	check("never replace instructional slides" in prepared.text and "at least 60 characters" in prepared.text and "including quizzes already planned" in prepared.text,"Prompt explains instructional-credit, independent-material and whole-lecture quiz constraints")
 	for method: String in ["check","prediction","directed_question"]:
 		var query: Dictionary = question("c0");query.method=method
