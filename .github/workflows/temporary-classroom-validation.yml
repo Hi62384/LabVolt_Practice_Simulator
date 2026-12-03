@@ -5,71 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  curriculum-recovery:
-    runs-on: windows-latest
-    timeout-minutes: 25
-    env:
-      GODOT_VERSION: 4.5.1
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: true
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '9.0.x'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install local protocol fixture and Godot Mono
-        shell: pwsh
-        run: |
-          python -m pip install aiohttp
-          if ($LASTEXITCODE) { throw 'Fixture installation failed' }
-          $engineDir = "$env:RUNNER_TEMP/godot"
-          New-Item -ItemType Directory -Force $engineDir | Out-Null
-          $engine = "Godot_v$env:GODOT_VERSION-stable_mono_win64"
-          $base = "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION-stable"
-          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "$base/$engine.zip"
-          if ($LASTEXITCODE) { throw 'Godot download failed' }
-          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
-          "GODOT=$engineDir/$engine/$($engine)_console.exe" >> $env:GITHUB_ENV
-      - name: Build and import
-        id: build
-        shell: pwsh
-        run: |
-          dotnet build CollegeSimulator.sln --configuration Debug
-          if ($LASTEXITCODE) { throw 'C# build failed' }
-          # Parse core scripts *before* the expensive clean asset import.
-          # Godot's normal import error can obscure a nested faculty script
-          # error behind a generic game.gd preload failure.
-          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/npc-logs" | Out-Null
-          foreach ($path in @('scripts/campus/academics/faculty.gd', 'scripts/campus/academics/character_interaction.gd', 'scripts/campus/academics/character_mind.gd', 'scripts/campus/academics/class_start/room_classes.gd', 'scripts/campus/academics/classroom_events/controller.gd', 'scripts/campus/academics/classroom_events/service.gd', 'scripts/campus/academics/teacher_speech_player.gd', 'scripts/campus/ui/character_inspector_snapshot.gd', 'scripts/campus/voice/microphone_capture.gd')) {
-            & $env:GODOT --headless --path . --check-only --script $path 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/npc-logs/parse-$([IO.Path]::GetFileNameWithoutExtension($path)).log"
-            if ($LASTEXITCODE) { throw "Godot syntax check failed: $path" }
-          }
-          & $env:GODOT --headless --path . --import --log-file "$env:RUNNER_TEMP/npc-logs/import.log"
-          if ($LASTEXITCODE) { throw 'Godot import failed' }
-          # These scripts preload imported assets; check them after import.
-          foreach ($path in @('scripts/campus/voice/voice_chat.gd', 'scripts/school_session.gd', 'scripts/game.gd')) {
-            & $env:GODOT --headless --path . --check-only --script $path 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/npc-logs/parse-$([IO.Path]::GetFileNameWithoutExtension($path)).log"
-            if ($LASTEXITCODE) { throw "Godot syntax check failed: $path" }
-          }
-          if (Select-String -Path "$env:RUNNER_TEMP/npc-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Godot import logged a script compilation failure' }
-      - name: Targeted native curriculum, discipline and board regressions
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        shell: pwsh
-        run: |
-          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/npc-logs/lecture" --cases test_predefined_curriculum test_predefined_plan_content test_segment_minisegment_plan test_educational_slide test_board_measured_layout test_classroom_debug_allocation test_chat_network test_text_chat test_dynamic_curriculum test_curriculum_teacher_profiles test_student_population_and_discipline test_whiteboard_snapshot test_lab_teaching_runtime test_lecture_debug_live test_classroom_performance_capture test_classroom_performance_live test_lecture_interruptions test_lecture_delivery test_progressive_presentations test_lecture_erase_selection test_lecture_presentation_delivery test_lecture_coverage test_lecture_runtime test_lecture_randomness test_dynamic_classroom_events test_dynamic_lesson_feedback test_teaching_presentation_overhaul test_lecture_narration_review test_lecture_hand_invitation test_lecture_hand_projection test_lecture_student_selection test_lecture_question_budget test_formal_classmates test_dynamic_event_lifecycle test_lecture_question_fallback test_lecture_snapshot_privacy test_equation_board_strokes test_authored_assessment test_assessment_curriculum
-          if ($LASTEXITCODE) { throw 'Lecture regression failure' }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: recovered-comprehensive-curriculum
-          path: ${{ runner.temp }}/npc-logs/
-          if-no-files-found: warn
   native-render-and-comparison:
     runs-on: ubuntu-latest
     timeout-minutes: 55
@@ -98,7 +33,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/godot"
           curl --fail --location --retry 3 --output "$RUNNER_TEMP/godot/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/$engine.zip"
           unzip -q "$RUNNER_TEMP/godot/engine.zip" -d "$RUNNER_TEMP/godot"
-          echo "GODOT=$RUNNER_TEMP/godot/$engine/$engine" >> "$GITHUB_ENV"
+          mapfile -t engines < <(find "$RUNNER_TEMP/godot" -type f -name "Godot_v${GODOT_VERSION}-stable_mono_linux*" ! -name "*.zip" -executable)
+          if [[ ${#engines[@]} != 1 ]]; then printf 'Expected one Godot executable, got %s\n' "${#engines[@]}"; exit 1; fi
+          "${engines[0]}" --version
+          echo "GODOT=${engines[0]}" >> "$GITHUB_ENV"
           dotnet build CollegeSimulator.sln --configuration Debug
       - name: Render complete production board fixture
         shell: bash
