@@ -13,6 +13,8 @@ var frame_graph: Control
 var sample_player: AudioStreamPlayer
 var status_label: Label
 var close_button: Button
+var retry_button: Button
+var cancel_preparation_button: Button
 var selected_id:=""
 var refreshing:=false
 var raw_json:=false
@@ -34,6 +36,7 @@ var export_thread: Thread
 var export_result: Dictionary={}
 signal section_requested
 signal capture_requested
+signal recovery_requested(id: String,action: String)
 
 func build() -> void:
 	title="Classroom debug inspector (host)"
@@ -77,6 +80,16 @@ func build() -> void:
 	var export:=Button.new();export.text="Export JSON + report";bar.add_child(export)
 	export.pressed.connect(func():_start_export("full"))
 	var actions:=HFlowContainer.new();shell.add_child(actions)
+	retry_button=Button.new();retry_button.text="Retry preparation";actions.add_child(retry_button)
+	retry_button.hide()
+	retry_button.pressed.connect(func():recovery_requested.emit(selected_id,"retry"))
+	cancel_preparation_button=Button.new();cancel_preparation_button.text="Cancel unstarted class";actions.add_child(cancel_preparation_button)
+	cancel_preparation_button.hide()
+	var cancel_dialog:=ConfirmationDialog.new();cancel_dialog.dialog_text="Cancel this unstarted class? Prepared material for this class will be discarded.";add_child(cancel_dialog)
+	cancel_preparation_button.pressed.connect(func():
+		cancel_dialog.set_meta("class_id",selected_id)
+		cancel_dialog.popup_centered())
+	cancel_dialog.confirmed.connect(func():recovery_requested.emit(str(cancel_dialog.get_meta("class_id","")),"cancel"))
 	var summary:=Button.new();summary.text="Copy summary";actions.add_child(summary)
 	summary.pressed.connect(func():
 		capture_requested.emit()
@@ -91,8 +104,26 @@ func build() -> void:
 		var enabled:=not bool(Log.sessions[selected_id].get("detailed_recording",false))
 		Log.set_detailed(selected_id,enabled)
 		status_label.text="Detailed recording "+("enabled" if enabled else "disabled"))
-	var clear:=Button.new();clear.text="Clear events";actions.add_child(clear)
-	clear.pressed.connect(func():Log.clear_history(selected_id);refresh();status_label.text="Event history cleared.")
+	var clear:=Button.new();clear.text="Clear session events";actions.add_child(clear)
+	clear.pressed.connect(func():
+		if export_thread!=null:status_label.text="Finish the current export before clearing its source.";return
+		Log.clear_history(selected_id);rendered_signature="";refresh()
+		status_label.text="Session history cleared; ongoing events are recorded internally.")
+	var open_reports:=Button.new();open_reports.text="Open reports folder";actions.add_child(open_reports)
+	open_reports.pressed.connect(func():
+		var folder:=ProjectSettings.globalize_path(Log.REPORT_FOLDER)
+		var error:=DirAccess.make_dir_recursive_absolute(folder)
+		if error==OK:error=OS.shell_open(folder)
+		if error!=OK:status_label.text="Could not open reports folder: "+error_string(error))
+	var delete_reports:=Button.new();delete_reports.text="Delete exported reports…";actions.add_child(delete_reports)
+	var delete_dialog:=ConfirmationDialog.new();delete_dialog.dialog_text="Delete all exported classroom diagnostic TXT, JSON and JSONL reports, including old timeline files in this folder? New internal recordings and other files will not be deleted.";add_child(delete_dialog)
+	delete_reports.pressed.connect(func():
+		if export_thread!=null:status_label.text="Finish the current export before deleting reports.";return
+		delete_dialog.popup_centered())
+	delete_dialog.confirmed.connect(func():
+		if export_thread!=null:status_label.text="Finish the current export before deleting reports.";return
+		var result:=Log.clear_exported_reports()
+		status_label.text="Removed %d report files; %d could not be deleted."%[int(result.removed),int(result.failed)] if str(result.error).is_empty() else str(result.error))
 	var sample:=Button.new();sample.text="Toggle local mic sample";actions.add_child(sample)
 	sample.pressed.connect(func():
 		if not Log.sessions.has(selected_id):return
@@ -323,6 +354,9 @@ func refresh(_all_tabs:=true) -> void:
 			session_picker.set_item_metadata(session_picker.item_count-1,id)
 			if id==selected_id:session_picker.select(session_picker.item_count-1)
 	var selected: Dictionary=Log.sessions.get(selected_id,{})
+	var overview: Dictionary=selected.get("snapshot",{}).get("Overview",{})
+	retry_button.visible=selected.get("active",false) and overview.get("preparation_failed",false)
+	cancel_preparation_button.visible=selected.get("active",false) and overview.get("can_cancel_preparation",false)
 	var planned: Array=selected.get("snapshot",{}).get("Curriculum",{}).get("stages",[])
 	if selected_segment>=planned.size():selected_segment=-1
 	var segment_signature:=selected_id+":"+str(planned.size())+":"+str(selected_segment)
@@ -411,7 +445,7 @@ func _start_export(scope: String) -> void:
 	if not prepared.get("ok",false):status_label.text=str(prepared.get("error","Export failed."));return
 	export_thread=Thread.new()
 	var payload: Dictionary=prepared.session
-	var folder:=ProjectSettings.globalize_path("user://classroom_debug")
+	var folder:=ProjectSettings.globalize_path(Log.REPORT_FOLDER)
 	var error:=export_thread.start(func():return Log.write_export(payload,folder))
 	if error!=OK:export_thread=null;status_label.text=error_string(error);return
 	status_label.text="Exporting diagnostics…"
