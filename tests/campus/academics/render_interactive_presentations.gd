@@ -79,6 +79,29 @@ func run() -> void:
 	var bridge:=source_case("ELM253",10,"Bridge states")
 	await capture("bridge-positive",bridge,bridge.beats.size()-1,1.)
 	await capture("bridge-negative",bridge,bridge.beats.size()-1,4.)
+	# Recovery cases use the actual generated course provider sources, not invented
+	# numerical values or a visually similar surrogate.
+	for fixture in [["signed-current","ETY155",9,"Applying linearity and source contributions"],["scientific-notation","MTH147",1,"Applying decimal place value and scientific notation"],["generated-scientific","MTH147",1,"Worked application and interpretation"],["complex-conversion","MTH255",1,"Worked application and interpretation"]]:
+		var prepared:=source_case(str(fixture[1]),int(fixture[2]),str(fixture[3]))
+		await capture(str(fixture[0])+"-working",prepared,maxi(0,prepared.beats.size()-2))
+		await capture(str(fixture[0])+"-closing",prepared,prepared.beats.size()-1)
+	# Use a mounted-board shoulder/reach fixture for final standalone question ink.
+	# Full classroom tests independently exercise the real moving teacher.
+	board.show_presentation_slide({})
+	var reachable: Rect2=board.reachable_ink_region(Vector3(0,1.6,.4),.57)
+	for shape in ["series","parallel"]:
+		var name:="requested-"+str(shape)
+		var command:={"op":"draw","id":name,"lesson_diagram":shape}
+		var note:=State.prepare_note({},name,0,{"board_command":command,"board_region":reachable,"prefer_large_semantic":true},Time.get_unix_time_from_system())
+		assert(not note.is_empty(),"Requested drawing does not fit mounted reach")
+		note.finish_at=Time.get_unix_time_from_system()-1.
+		board.show_board_note(note)
+		for index in 10:await process_frame
+		await RenderingServer.frame_post_draw
+		assert(board.document_finished,"Completed requested ink did not settle")
+		assert(root.get_texture().get_image().save_png(output+"/"+name+"-seated.png")==OK)
+		assert(board.viewport.get_texture().get_image().save_png(output+"/"+name+"-board.png")==OK)
+		manifest.append({"name":name,"title":"Requested "+str(shape)+" drawing","scope":"mounted-board shoulder/reach fixture","ink_size":str(note.objects[0].size),"reachable":str(reachable)})
 	var file:=FileAccess.open(output+"/render-manifest.json",FileAccess.WRITE)
 	file.store_string(JSON.stringify({"scope":"Production physical board renderer in isolated native scene; software OpenGL; 6.5 m seated camera","cases":manifest},"\t"));file.close()
 	print("INTERACTIVE_PRESENTATION_RENDER PASS")
