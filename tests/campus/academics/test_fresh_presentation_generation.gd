@@ -162,6 +162,38 @@ func run() -> void:
 	provider.invalid_ids=[];provider.requests.clear()
 	var repaired_first:=await Plans.generate_fresh(provider,independent_stage,independent_state,person,"neutral",func():return true)
 	check(repaired_first.get("ok",false),"Independent partial recovery failed.")
+	# Regression: a real generation failure used stage 0 for the animation,
+	# stage 1 for continued narration and stage 2 for the equation, without
+	# specifying persistence. The board should infer and reserve its slot.
+	var progressive:=example("first")
+	progressive.slide.elements.append({"id":"rule","kind":"text","stage":2,"text":"Speed changes position."})
+	progressive.slide.beats[1].stage=1
+	progressive.slide.beats.append({"id":"rule_beat","stage":2,"narration":"This rule summarizes the relationship.","focus_ids":["motion.moving","rule"],"reveal_ids":["rule"]})
+	progressive.narration=" ".join(progressive.slide.beats.map(func(beat):return str(beat.narration)))
+	var progressive_compiled:=Slide.build(stage,progressive)
+	check(progressive_compiled.get("ok",false),"Omitted persistence or fixed layout rejected a continued visual: "+str(progressive_compiled.get("errors",[])))
+	if progressive_compiled.get("ok",false):
+		var middle:=Slide.apply_beat(progressive_compiled,1)
+		var last:=Slide.apply_beat(progressive_compiled,2)
+		check("motion" in middle.visible_ids and "motion" in last.visible_ids and "rule" in last.visible_ids,"Repaired animation disappears during narration")
+		check(not last.elements[0].rect.intersects(last.elements[1].rect),"Persistent animation overlaps the later explanation")
+	var explicitly_hidden:=progressive.duplicate(true)
+	explicitly_hidden.slide.beats[1].hide_ids=["motion"]
+	check(not Slide.build(stage,explicitly_hidden).get("ok",false),"Explicitly hidden visual was silently resurrected")
+	var explicit_false:=progressive.duplicate(true)
+	explicit_false.slide.elements[0].persistent=false
+	check(not Slide.build(stage,explicit_false).get("ok",false),"Explicit non-persistence was silently overridden")
+	var alias_slide:={"elements":[{"id":"circuit","kind":"animation","scene":{"version":1,"title":"Named component","duration":4,"objects":[{"id":"loadPart","type":"component","component":"resistor","x":480,"y":280,"width":100,"height":40}]}}],"beats":[]}
+	var normalized:=Slide.normalize_generated(alias_slide)
+	var scene: Dictionary=normalized.elements[0].scene
+	check(scene.objects[0].get("symbol","")=="resistor" and not scene.objects[0].has("component") and scene.objects[0].id=="loadPart","Unambiguous component alias or case-sensitive identity was not preserved")
+	check(Slide.AnimationDocument.compile(scene).get("ok",false),"Case-sensitive object identity and repaired component alias failed the scene compiler")
+	var unsupported:=scene.duplicate(true)
+	unsupported.objects[0].component="invented"
+	check(not Slide.AnimationDocument.compile(unsupported).get("ok",false),"Unrecognized component field bypassed strict validation")
+	var duplicate_json:="{\"minisegments\":[{\"slide\":{\"elements\":[],\"elements\":[]}}]}"
+	check(not Plans.decode_generated_response(duplicate_json,stage).get("ok",false),"Repeated elements silently discarded an earlier array")
+	check(Plans.decode_generated_response("{\"minisegments\":[{\"slide\":{\"elements\":[]}},{\"slide\":{\"elements\":[]}}]}",stage).get("ok",false),"Independent slide objects incorrectly counted as duplicate JSON keys")
 	var item:=example("first")
 	var compiled:=Slide.build(stage,item)
 	check(compiled.get("ok",false),"Direct visual fixture failed: "+str(compiled.get("errors",[])))

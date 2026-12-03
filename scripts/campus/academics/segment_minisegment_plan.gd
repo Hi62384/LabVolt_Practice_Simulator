@@ -270,6 +270,7 @@ static func validate(response: String,stage: Dictionary,state: Dictionary={},max
 		var signature:=str(narration).to_lower().strip_edges()
 		if signatures.has(signature):error="Duplicate narration adds no educational progress."
 		if error.is_empty() and stage.get("generated_presentation",false) and (teaching or method in INDEPENDENT):
+			if entry.get("slide") is Dictionary:entry.slide=Slide.normalize_generated(entry.slide)
 			var composition:=Slide.build(stage,entry)
 			if not composition.get("ok",false):error="Presentation: "+"; ".join(composition.get("errors",["Missing coordinated visual presentation."]))
 		if not error.is_empty():errors.append("%s: %s"%[id,error]);continue
@@ -380,6 +381,36 @@ static func _single_object(raw: String) -> String:
 				return raw.substr(start,index-start+1)
 	return ""
 
+## JSON parsers commonly keep only the last value of a repeated key.
+## Check the original, already syntax-validated text rather than accepting
+## a slide whose first elements array was silently discarded.
+static func _duplicate_json_key(source: String) -> String:
+	var stack: Array=[]
+	var index:=0
+	while index<source.length():
+		var ch:=source[index]
+		if ch=="{" or ch=="[":
+			stack.append({"kind":ch,"keys":{}})
+		elif ch=="}" or ch=="]":
+			if not stack.is_empty():stack.pop_back()
+		elif ch=='"':
+			var start:=index
+			index+=1
+			while index<source.length():
+				if source[index]=="\\":index+=2;continue
+				if source[index]=='"':break
+				index+=1
+			var after:=index+1
+			while after<source.length() and source[after] in [" ","\t","\r","\n"]:after+=1
+			if after<source.length() and source[after]==":" and not stack.is_empty() and stack.back().kind=="{":
+				var key: Variant=JSON.parse_string(source.substr(start,index-start+1))
+				if key is String:
+					var keys: Dictionary=stack.back().keys
+					if keys.has(key):return "Repeated JSON field "+key+". Combine all objects into one array for each field; never repeat a key."
+					keys[key]=true
+		index+=1
+	return ""
+
 static func decode_generated_response(raw: String,stage: Dictionary) -> Dictionary:
 	if raw.length()>MAX_RESPONSE_CHARS:return _failure("Generated JSON exceeds the response limit.")
 	var cleaned:=raw.strip_edges().trim_prefix("\uFEFF").strip_edges()
@@ -393,6 +424,9 @@ static func decode_generated_response(raw: String,stage: Dictionary) -> Dictiona
 		var object_text:=_single_object(cleaned)
 		if object_text.is_empty() or parser.parse(object_text)!=OK:
 			return _failure("Invalid presentation JSON at line %d: %s. Return a complete JSON object, without prose."%[failure_line,failure_message])
+		cleaned=object_text
+	var duplicate:=_duplicate_json_key(cleaned)
+	if not duplicate.is_empty():return _failure(duplicate)
 	var payload: Variant=parser.data
 	if not payload is Dictionary:return _failure("Presentation response must be an object with a minisegments array.")
 	var identity:={"version":VERSION,"session_id":stage.get("presentation_session_id",""),"segment_id":stage.get("id",""),"source_version":stage.get("source_fingerprint","")}
