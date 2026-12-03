@@ -3,7 +3,7 @@ extends RefCounted
 ## The versioned table and scoped-ID selection are stable across sessions.
 ## These are candidate blends, not acoustically auditioned assignments.
 const Design=preload("res://scripts/campus/academics/character_voice_design.gd")
-const MODEL:="kokoro-v1.0-int8-onnx-0.6.0-labvolt1"
+const MODEL:="kokoro-v1.0-int8-onnx-0.6.1-labvolt2"
 const VERSION:=1
 const AUTHORED:={
 	"mr_bro":["am_onyx","am_michael",.28],

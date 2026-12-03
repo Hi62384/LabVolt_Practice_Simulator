@@ -10,7 +10,8 @@ import re
 import time
 import wave
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
+FULL_MODEL_HASH = "beb0d1848dee9a49da392cc3df26958d46cfa35d321edf434f52949153f0df3a"
 MODEL_HASH = "ae315a79b623f244700e4afb9246c46a26066782e049ba174bf3ba433970ee9c"
 VOICES_HASH = "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"
 TOKEN = re.compile(r"^[a-f0-9]{32}$")
@@ -62,8 +63,8 @@ def validate(data):
     bounded(data["priority"], 0, 14)
 
 
-def render_engine(model, voices, threads):
-    verify_file(model, MODEL_HASH)
+def render_engine(model, voices, threads, expected_hash=MODEL_HASH):
+    verify_file(model, expected_hash)
     verify_file(voices, VOICES_HASH)
     if importlib.metadata.version("kokoro-onnx") != VERSION:
         raise RuntimeError("Incorrect kokoro-onnx package version")
@@ -167,11 +168,25 @@ def parent_alive(root):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--spool", type=Path, required=True)
+    parser.add_argument("--spool", type=Path)
+    parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--voices", type=Path, required=True)
     parser.add_argument("--threads", type=int, default=2, choices=range(1, 5))
     args = parser.parse_args()
+    if args.self_test:
+        try:
+            render = render_engine(args.model, args.voices, args.threads)
+            sample = dict(text="The current is two amperes.", base="am_onyx", secondary="am_michael", mix=.28,
+                          lang="en-us", speed=.85, sentence_pause=.35, priority=2)
+            validate(sample)
+            pcm, rate = render(sample)
+            return 0 if rate == 24000 and 2400 < len(pcm) <= MAX_PCM and any(pcm) else 1
+        except Exception as error:
+            print("Kokoro self-test failed:", type(error).__name__, str(error)[:300])
+            return 1
+    if args.spool is None:
+        parser.error("--spool is required unless --self-test is used")
     root = args.spool
     try:
         render = render_engine(args.model, args.voices, args.threads)

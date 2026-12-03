@@ -11,6 +11,36 @@ concurrency:
   group: npc-regression-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  kokoro-cpu:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build optional voice launcher and exercise real CPU install
+        shell: pwsh
+        run: |
+          & ./launcher/build.ps1 -Output "$env:RUNNER_TEMP/LabVoltLauncher.exe"
+          python launcher/test_updates.py
+          if ($LASTEXITCODE) { throw 'Launcher update regressions failed' }
+          python launcher/test_kokoro_install.py "$env:RUNNER_TEMP/kokoro-install"
+          if ($LASTEXITCODE) { throw 'Real Kokoro installation or inference failed' }
+      - name: Record real CPU synthesis measurements
+        shell: pwsh
+        run: |
+          $runtime = "$env:RUNNER_TEMP/kokoro-install/kokoro-0.6.1-cpu-win64-v1"
+          & "$runtime/python.exe" -I "$PWD/tools/kokoro/benchmark.py" --model "$runtime/kokoro-v1.0.int8.onnx" --voices "$runtime/voices-v1.0.bin" --output "$env:RUNNER_TEMP/kokoro-benchmark"
+          if ($LASTEXITCODE) { throw 'CPU synthesis benchmark failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kokoro-cpu-measurements
+          path: ${{ runner.temp }}/kokoro-benchmark
+          if-no-files-found: warn
   focused-lecture:
     runs-on: windows-latest
     timeout-minutes: 12

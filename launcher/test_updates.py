@@ -91,7 +91,7 @@ class Harness {
     executable = root / "Harness.exe"
     subprocess.run([str(compiler), "/nologo", "/main:Harness", "/out:" + str(executable),
                     "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll",
-                    "/reference:System.Web.Extensions.dll", str(HERE / "Launcher.cs"), str(harness)], check=True)
+                    "/reference:System.Web.Extensions.dll", "/reference:System.IO.Compression.dll", str(HERE / "Launcher.cs"), str(HERE / "KokoroInstaller.cs"), str(harness)], check=True)
     feed = root / "feed"
     latest = feed / "latest/download"
     latest.mkdir(parents=True)
