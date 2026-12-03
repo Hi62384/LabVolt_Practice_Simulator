@@ -7,6 +7,8 @@ const Station=preload("res://scripts/dc_station.gd")
 const Models=preload("res://scripts/device_models.gd")
 const Solver=preload("res://scripts/electronics_solver.gd")
 const Shop=preload("res://scripts/electronics/component_values/shop_services.gd")
+const Custom=preload("res://scripts/custom_circuit.gd")
+const Query=preload("res://scripts/electronics/inventory_value_search/query.gd")
 const Persistent=preload("res://scripts/inventory_authority/component_persistence.gd")
 
 func close(actual: float, expected: float, tolerance: float) -> bool:
@@ -89,5 +91,57 @@ func _initialize() -> void:
 		assert(solved.ok)
 		if spec[0]=="variable_cap":assert(close(float(solved.drop.dut),spec[2],.02))
 		else:assert(close(float(solved.i.dut),spec[2],.00002))
+	# Round-trip an outer package with a separately adjusted nested leaf.
+	var inner := Board.empty()
+	inner.parts=[{"id":"knob","type":"variable_resistor","a":"A1","b":"F1"}]
+	var definitions := {"ic:inner":Board.blueprint(inner,"Inner")}
+	var outer := Board.empty()
+	outer.definitions=definitions
+	outer.parts=[{"id":"nested","type":"ic:inner","a":"A1","b":"F1","pins":["A1","F1","A2","F2"]}]
+	outer.controls={"board/nested/knob":{"setting":.8}}
+	var bp := Board.blueprint(outer,"Outer")
+	assert(bp.passive_controls["nested/knob"]==.8)
+	definitions["ic:outer"]=bp
+	assert(Custom.validate("ic:outer",definitions)=="")
+	var flattened := Custom.flatten("ic:outer",definitions,"test/",["one","two","three","four"])
+	assert(close(float(flattened.parts[0].value),8000.0,1e-8))
+	assert(close(float(Custom.flatten("ic:outer",definitions,"test/",["one","two","three","four"],{},{"__inputs":{"test/nested/knob":{"setting":.2}}}).parts[0].value),2000.0,1e-8))
+	var malformed := definitions.duplicate(true)
+	malformed["ic:outer"].passive_controls["nested/knob"]=NAN
+	assert(Custom.validate("ic:outer",malformed)!="")
+	# Numeric inventory search must see the new fixed variants and actual owned settings.
+	var owned := {"inventory":{"passive_electrolytic_10e-3":1,"variable_resistor":1},"component_instances":{"unit":{"type":"variable_resistor","root":"board/unit","component_runtime":{"board/unit":{"schema":1,"model":"adjustable_passive","setting":.25}}}}}
+	var search := Query.search_owned(owned,catalog,"C","10,000 µF")
+	assert(search.error=="" and search.rows.size()==1 and close(float(search.rows[0].value),.01,1e-10))
+	search=Query.search_owned(owned,catalog,"R","2.5 kΩ")
+	assert(search.error=="" and search.rows[0].instance_id=="unit" and close(float(search.rows[0].value),2500,1e-8))
+	_check_ac()
 	print("ADJUSTABLE_PASSIVES PASS")
 	quit()
+
+func _check_ac() -> void:
+	# Series RC, RL and resonant RLC current amplitudes versus analytical reactance.
+	var frequency := 50.0
+	var omega := TAU*frequency
+	var dt := .00005
+	var inductance := .1
+	var resonant_capacitance := 1.0/(omega*omega*inductance)
+	for pair in [[.00001,0.0],[0.0,.2],[resonant_capacitance,inductance]]:
+		var capacitance: float=pair[0]
+		var coil: float=pair[1]
+		var parts: Array=[{"id":"s","kind":"V","a":"p","b":"n","value":0.0,"resistance":0.0},{"id":"r","kind":"R","a":"p","b":"x","value":100.0}]
+		var node := "x"
+		if capacitance>0.0:
+			parts.append({"id":"c","kind":"C","a":node,"b":"y" if coil>0 else "n","value":capacitance})
+			node="y"
+		if coil>0.0:parts.append({"id":"l","kind":"L","a":node,"b":"n","value":coil})
+		var solver := Solver.new()
+		var peak := 0.0
+		for step in 1600:
+			parts[0].value=5.0*sin(omega*dt*step)
+			var result := solver.solve(parts,[],dt)
+			assert(result.ok,str(result.get("error","")))
+			if step>=1200:peak=maxf(peak,absf(float(result.i.r)))
+		var reactance := omega*coil-(1.0/(omega*capacitance) if capacitance>0.0 else 0.0)
+		var expected := 5.0/sqrt(10000.0+reactance*reactance)
+		assert(absf(peak-expected)/expected<.035,"AC analytical current mismatch")

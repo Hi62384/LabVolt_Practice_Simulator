@@ -27,9 +27,12 @@ func mount(owner_ui: Node) -> Control:
 	host.body.add_child(workspace)
 	var stock: Dictionary = {} if host.designing else kit.items
 	var catalog: Dictionary = Model.catalog(board)
+	# Resolve configured stock that has not been placed on this board yet.
+	if not host.designing:catalog=preload("res://scripts/electronics/component_values/values.gd").augment(catalog,stock.keys())
 	if physical:
 		var actual_kit: String = str(board.get("authority_kit_id",host.profile.data.equipped))
 		stock = host.profile.data.kits.get(actual_kit,{}).get("items",{})
+		catalog=preload("res://scripts/electronics/component_values/values.gd").augment(catalog,stock.keys())
 		var kit_catalog := {}
 		for id in stock:
 			if catalog.has(id) and not Model.Debug.entries().has(id):kit_catalog[id]=catalog[id]

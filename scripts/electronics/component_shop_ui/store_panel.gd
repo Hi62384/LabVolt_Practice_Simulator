@@ -294,7 +294,7 @@ func restock(id: String) -> void:
 		return
 
 func _select(id: String, exact_id := "") -> void:
-	if not state.pending_id.is_empty() or not catalog.has(id) or not product_buttons[id].visible:return
+	if not state.pending_id.is_empty() or not catalog.has(id) or not product_buttons.has(id) or not product_buttons[id].visible:return
 	inspector.show()
 	restock_id = exact_id
 	state.selected_id=id;state.fields={};state.invalidate_confirmation();rating_fields.clear()

@@ -13,6 +13,7 @@ func run() -> void:
 	panel.configure(catalog,{}, "10,000 µF")
 	assert(panel.matches.has("passive_electrolytic_10e-3"))
 	assert(panel.products.get_child_count()<=StorePanel.PAGE_SIZE)
+	assert(Values.resolve("passive_electrolytic_10e-3",catalog).ok)
 	var initial: Array=panel.matches.duplicate()
 	panel.state.search="10 mF";panel._filter()
 	assert(panel.matches==initial)

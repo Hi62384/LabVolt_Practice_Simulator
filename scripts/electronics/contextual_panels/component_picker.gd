@@ -10,7 +10,7 @@ const CATEGORIES = ["All", "Basic", "Resistors", "Potentiometers", "Capacitors",
 const Debug = preload("res://scripts/electronics/circuit_workspace/debug_instruments.gd")
 const Tokens = preload("res://scripts/ui/design_system/tokens.gd")
 const Artwork = preload("res://scripts/electronics/component_shop_ui/catalog_presentation.gd")
-const VARIABLE_FAMILIES := {"R":"Resistors","pot":"Potentiometers","C":"Capacitors","polar_cap":"Capacitors","variable_cap":"Capacitors","L":"Inductors","variable_inductor":"Inductors"}
+const VARIABLE_FAMILIES := {"R":"Resistors","variable_resistor":"Resistors","pot":"Potentiometers","C":"Capacitors","polar_cap":"Capacitors","variable_cap":"Capacitors","L":"Inductors","variable_inductor":"Inductors"}
 var profile := {}
 var catalog := {}
 var limits := {}
@@ -29,6 +29,12 @@ var placed := {}
 var placed_instances := {}
 var placing_type := ""
 var placing_instance := ""
+const PAGE_SIZE := 40
+var page := 0
+var page_controls: HBoxContainer
+var page_label: Label
+var previous_page: Button
+var next_page: Button
 
 func set_board(board: Dictionary) -> void:
 	var counts := {}
@@ -88,7 +94,7 @@ func _ready() -> void:
 	if persistent:
 		search.add_theme_font_size_override("font_size",14)
 		search.add_theme_stylebox_override("normal",Tokens.surface(Color("0d202c"),Tokens.BORDER,5))
-	search.text_changed.connect(func(_value):_refresh())
+	search.text_changed.connect(func(_value):page=0;_refresh())
 	if persistent:
 		back=Button.new()
 		back.icon=UI.icon("back")
@@ -97,6 +103,7 @@ func _ready() -> void:
 		_compact_style(back)
 		back.pressed.connect(func():
 			family="All"
+			page=0
 			_refresh())
 		root.add_child(back)
 	else:
@@ -105,6 +112,10 @@ func _ready() -> void:
 	var scroll := ScrollContainer.new();scroll.custom_minimum_size.y=80 if persistent else 220;scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;root.add_child(scroll)
 	rows=VBoxContainer.new();rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(rows)
 	if persistent:rows.add_theme_constant_override("separation",3)
+	page_controls=HBoxContainer.new();root.add_child(page_controls)
+	previous_page=UI.action("Previous","back",_move_page.bind(-1));page_controls.add_child(previous_page)
+	page_label=UI.text("","MutedLabel");page_controls.add_child(page_label)
+	next_page=UI.action("Next","plus",_move_page.bind(1));page_controls.add_child(next_page)
 	feedback=UI.text("", "MutedLabel");root.add_child(feedback)
 	hide()
 
@@ -122,6 +133,7 @@ func close_picker() -> void:
 func _change_source(index: int) -> void:
 	debug_source=index==1
 	family="All"
+	page=0
 	search.clear()
 	search.placeholder_text=("Search lab wires" if physical_kit else "Search debug components") if debug_source else "Search name or value"
 	source_changed.emit()
@@ -207,12 +219,25 @@ func _refresh_filters() -> void:
 		button.text = category
 		button.toggle_mode = true
 		button.button_pressed = family == category
-		button.pressed.connect(func():family=category;_refresh_filters();_refresh())
+		button.pressed.connect(func():family=category;page=0;_refresh_filters();_refresh())
 		filters.add_child(button)
 
 func set_lab_leads(leads: Dictionary) -> void:
 	lab_leads=leads
 	if debug_source:_refresh()
+
+func _move_page(delta: int) -> void:
+	page+=delta
+	_refresh()
+
+func _page_bounds(count: int) -> Vector2i:
+	var pages := maxi(1,ceili(float(count)/PAGE_SIZE))
+	page=clampi(page,0,pages-1)
+	page_controls.visible=pages>1
+	page_label.text="%d / %d"%[page+1,pages]
+	previous_page.disabled=page==0
+	next_page.disabled=page+1>=pages
+	return Vector2i(page*PAGE_SIZE,mini(count,(page+1)*PAGE_SIZE))
 
 func _refresh() -> void:
 	if not is_instance_valid(rows):return
@@ -221,6 +246,7 @@ func _refresh() -> void:
 		back.visible=family!="All"
 		back.text="Components / "+family
 	var text := search.text.strip_edges()
+	page_controls.hide()
 	if physical_kit and debug_source:
 		for port in lab_leads:
 			var lead: Dictionary=lab_leads[port]
@@ -243,11 +269,13 @@ func _refresh() -> void:
 			search_profile.inventory=limits
 		var result: Dictionary=Query.search_owned(search_profile,catalog,kind_filter,text,{},{} if creative else limits)
 		if str(result.get("error",""))!="":feedback.text=str(result.error);return
-		for row in result.rows:
+		var bounds := _page_bounds(result.rows.size())
+		for index in range(bounds.x,bounds.y):
+			var row: Dictionary=result.rows[index]
 			_add_row(str(row.type),str(row.instance_id),str(row.value_label),int(row.quantity))
 		feedback.text=str(result.message) if result.rows.is_empty() else "%d closest owned parts"%result.rows.size()
 		return
-	var matches := 0
+	var matches: Array=[]
 	var listed_groups := {}
 	var group_counts := {}
 	var group_variants := {}
@@ -259,7 +287,14 @@ func _refresh() -> void:
 			if not group.is_empty() and _shows_variant(catalog[id],available):
 				group_variants[group]=int(group_variants.get(group,0))+1
 				group_counts[group]=int(group_counts.get(group,0))+_remaining(id,available)
-	for id in catalog:
+	var ordered: Array=catalog.keys()
+	ordered.sort_custom(func(a,b):
+		var first: Dictionary=catalog[a]
+		var second: Dictionary=catalog[b]
+		if str(first.get("unit",""))!=str(second.get("unit","")):return str(first.get("unit",""))<str(second.get("unit",""))
+		if float(first.get("value",-1.0))!=float(second.get("value",-1.0)):return float(first.get("value",-1.0))<float(second.get("value",-1.0))
+		return str(a)<str(b))
+	for id in ordered:
 		var entry: Dictionary=catalog[id]
 		var debug_part: bool=id in [Debug.SOURCE,Debug.METER]
 		if debug_part!=debug_source:continue
@@ -274,14 +309,20 @@ func _refresh() -> void:
 		if group_families and int(group_variants.get(grouped_family,0))>1:
 			if not listed_groups.has(grouped_family):
 				listed_groups[grouped_family]=true
-				_compact_row(grouped_family,"Unlimited" if creative else "%d remaining" % group_counts[grouped_family],entry,func():
-					family=grouped_family
-					_refresh(),true)
-				matches+=1
+				matches.append({"group":grouped_family,"entry":entry,"count":group_counts[grouped_family]})
 			continue
-		_add_row(str(id),"",value_text,available)
-		matches+=1
-	feedback.text="Simulation only · no inventory required" if debug_source and matches>0 else "%d matching parts"%matches
+		matches.append({"id":str(id),"value":value_text,"available":available})
+	var bounds := _page_bounds(matches.size())
+	for index in range(bounds.x,bounds.y):
+		var item: Dictionary=matches[index]
+		if item.has("group"):
+			var group: String=item.group
+			_compact_row(group,"Unlimited" if creative else "%d remaining"%item.count,item.entry,func():
+				family=group
+				page=0
+				_refresh(),true)
+		else:_add_row(item.id,"",item.value,item.available)
+	feedback.text="Simulation only · no inventory required" if debug_source and not matches.is_empty() else "%d matching parts"%matches.size()
 
 func _add_row(id: String, instance_id: String, value_text: String, available: int) -> void:
 	var entry: Dictionary=catalog.get(id,{})

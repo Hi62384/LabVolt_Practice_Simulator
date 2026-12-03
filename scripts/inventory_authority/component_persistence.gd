@@ -107,12 +107,17 @@ static func materialize(profile: Dictionary,design: Dictionary,unavailable: Arra
 	var owned: Dictionary=profile.get("component_instances",{});var used := {}
 	var sorted_ids: Array=owned.keys();sorted_ids.sort()
 	var stored: Array=profile.get("dorm",{}).get("instances",[])+unavailable
+	# Reserve explicitly chosen identities before filling any generic slots.
+	var explicit := {}
+	for part in design.get("parts",[]):
+		var chosen := str(design.get("instance_ids",{}).get(str(part.id),""))
+		if not chosen.is_empty() and chosen not in stored and owned.has(chosen) and owned[chosen].type==part.type:explicit[chosen]=str(part.id)
 	for part in design.get("parts",[]):
 		var selected := str(design.get("instance_ids",{}).get(str(part.id),""))
 		if selected in stored or used.has(selected) or not owned.has(selected) or owned[selected].type!=part.type:selected=""
 		if selected=="" and assign_unbound:
 			for id in sorted_ids:
-				if id not in stored and not used.has(id) and owned[id].type==part.type:selected=id;break
+				if id not in stored and not used.has(id) and not explicit.has(id) and owned[id].type==part.type:selected=id;break
 		if selected=="":continue
 		used[selected]=true;result.instance_ids[str(part.id)]=selected
 		var item: Dictionary=owned[selected];var root := "board/"+str(part.id)
@@ -124,7 +129,12 @@ static func materialize(profile: Dictionary,design: Dictionary,unavailable: Arra
 		if not devices.has(device) or not passive_valid(saved):continue
 		if not result.has("controls"):result.controls={}
 		if not result.controls.has(device):result.controls[device]={}
-		if not result.controls[device].has("setting"):result.controls[device].setting=saved.setting
+		if not result.controls[device].has("setting"):
+			var restored_setting: float=float(saved.setting)
+			if str(device).count("/")==1:
+				for part in result.parts:
+					if "board/"+str(part.id)==device and part.has("setting"):restored_setting=float(part.setting);break
+			result.controls[device].setting=restored_setting
 	return result
 static func retain(profile: Dictionary,board: Dictionary,states: Dictionary) -> String:
 	var runtime := capture(states)

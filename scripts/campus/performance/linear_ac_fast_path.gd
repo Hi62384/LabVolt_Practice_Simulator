@@ -81,6 +81,8 @@ static func build(desc: Dictionary,parts: Array,wires: Array,group: Array) -> Di
  var prefix:="station%d/"%int(desc.ac)
  for source in parts:
   if source.kind not in ["R","V","I","C","L","T"] or float(source.get("capacity_ah",0.0))>0.0:return {}
+  # A zero-storage setting clears companion history in the ordinary solver.
+  if source.kind in ["C","L"] and float(source.value)==0.0:return {}
   if source.kind in ["C","L"]:
    var owner:=-1;var local_name:=""
    for index in group:

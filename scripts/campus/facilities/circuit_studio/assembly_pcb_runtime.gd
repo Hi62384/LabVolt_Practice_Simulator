@@ -39,7 +39,11 @@ func configure(id: String,definitions: Dictionary,mapping: Dictionary) -> bool:
 		var kind: String=Board.manual_input_type(str(device.part.type))
 		if kind.is_empty() and not IO.defaults(str(device.part.type)).is_empty():kind=str(device.part.type)
 		if kind.is_empty():continue
-		inputs.append({"id":str(device.id),"name":str(device.part.get("type","Input"))+" · "+str(device.id).get_file(),"kind":kind})
+		var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(device.part.type))
+		var entry := {"id":str(device.id),"name":str(model.get("name",device.part.type))+" · "+str(device.id).get_file(),"kind":kind}
+		if preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(model):
+			entry.passive={"minimum":model.minimum,"value":model.value,"step":model.step,"initial":model.initial,"kind":kind,"unit":model.unit}
+		inputs.append(entry)
 	return true
 
 func input_states() -> Dictionary:
@@ -62,9 +66,9 @@ func input_states() -> Dictionary:
 			for field in ["pressed","setting","source_voltage","source_frequency","source_wave"]:
 				if initial.has(field):state[field]=initial[field]
 			state.merge(manual.get(id,{}),true)
-			if kind in ["variable_resistor","variable_cap","variable_inductor"] and not state.has("setting"):
-				var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(initial.get("type","")))
-				state.setting=preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(model)
+			if input.has("passive"):
+				if not state.has("setting"):state.setting=preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(input.passive)
+				state.passive_value=preload("res://scripts/electronics/component_values/adjustable_passive.gd").value(input.passive,state)
 			if kind in ["battery_adjustable","battery_generator","battery_generator_adjustable"]:
 				var source: Dictionary=preload("res://scripts/electronics_catalog.gd").simulation_entry(str(initial.get("type","")))
 				if not source.is_empty():

@@ -652,7 +652,7 @@ static func _configured_kit_space(kit: Dictionary, entries: Dictionary, capacity
 		var entry: Dictionary=entries[type]
 		var cost:=int(entry.space)*int(kit.items[type])
 		used+=cost
-		if entry.get("kind") in ["R","C","L"]:passive+=cost
+		if entry.get("kind") in ["R","C","L","polar_cap","variable_resistor","variable_cap","variable_inductor"]:passive+=cost
 	var tray_used:=mini(reserved,passive)
 	return {"ok":used<=capacity and used-tray_used<=capacity-reserved,"tray":reserved,"tray_used":tray_used,"main":capacity-reserved,"main_used":used-tray_used}
 

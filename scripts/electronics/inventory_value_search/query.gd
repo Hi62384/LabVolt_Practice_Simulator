@@ -2,23 +2,24 @@ extends RefCounted
 ## Read-only projection of master stock. Values and family names come from the
 ## shared component_values descriptor; this module never parses units or types.
 const Values = preload("res://scripts/electronics/component_values/values.gd")
+const Passive = preload("res://scripts/electronics/component_values/adjustable_passive.gd")
 
 static func search_owned(profile: Dictionary, catalog: Dictionary, family: String, raw_target: String, reserved: Dictionary = {}, kit_limits: Dictionary = {}) -> Dictionary:
 	var descriptors := {}
 	var unit := ""
 	for type_id in catalog:
 		var entry: Dictionary = catalog[type_id]
-		if str(entry.get("kind", "")) != family:continue
-		var field: Dictionary = Values.fields(entry).get("value", {})
-		if field.is_empty():continue
-		var value: Variant = entry.get("value")
+		var kind := str(entry.get("kind",""))
+		var base: String={"variable_resistor":"R","variable_cap":"C","polar_cap":"C","variable_inductor":"L"}.get(kind,kind)
+		if kind!=family and base!=family:continue
+		var value: Variant=entry.get("initial",entry.get("value")) if Passive.supports(entry) else entry.get("value")
 		if not (value is int or value is float) or not is_finite(float(value)):continue
-		unit = str(field.unit)
+		unit = str(entry.get("unit",""))
 		descriptors[type_id] = {"family": family, "value": float(value), "unit": unit,
 			"label": Values.format_value(float(value), unit)}
 	var target: Variant = null
 	if not raw_target.strip_edges().is_empty():
-		var parsed: Dictionary = Values.parse(raw_target, unit)
+		var parsed: Dictionary = Values.parse(raw_target.replace(",",""), unit)
 		if not parsed.ok:return {"rows": [], "message": "", "error": str(parsed.error)}
 		target = parsed.value
 	return search(profile, catalog, descriptors, family, target, reserved, kit_limits)
@@ -35,11 +36,16 @@ static func search(profile: Dictionary, catalog: Dictionary, descriptors: Dictio
 	var held_counts: Dictionary = reserved.get("counts", {}) if reserved.get("counts", {}) is Dictionary else {}
 	var held_ids: Array = reserved.get("instance_ids", []) if reserved.get("instance_ids", []) is Array else []
 	var by_type := {}
-	for instance_id in instances:
+	var ids_by_type := {}
+	var sorted_ids: Array=instances.keys()
+	sorted_ids.sort()
+	for instance_id in sorted_ids:
 		var item: Variant = instances[instance_id]
 		if not item is Dictionary:continue
 		var type_id := str(item.get("type", ""))
 		by_type[type_id] = int(by_type.get(type_id, 0)) + 1
+		if not ids_by_type.has(type_id):ids_by_type[type_id]=[]
+		ids_by_type[type_id].append(instance_id)
 	var ordinal := 0
 	for type_id in catalog:
 		if not descriptors.has(type_id):continue
@@ -53,9 +59,7 @@ static func search(profile: Dictionary, catalog: Dictionary, descriptors: Dictio
 		var held := maxi(0, int(held_counts.get(type_id, 0)))
 		var held_named := 0
 		var named_visible := 0
-		var ids: Array = instances.keys()
-		ids.sort()
-		for instance_id in ids:
+		for instance_id in ids_by_type.get(type_id,[]):
 			var item: Variant = instances[instance_id]
 			if not item is Dictionary or str(item.get("type", "")) != str(type_id):continue
 			var unavailable: bool = instance_id in held_ids
@@ -69,6 +73,10 @@ static func search(profile: Dictionary, catalog: Dictionary, descriptors: Dictio
 					measured = descriptor.duplicate(true)
 					measured.value = float(runtime[root].actual)
 					measured.label = Values.format_value(float(measured.value),str(descriptor.get("unit", ""))) + " measured"
+				elif runtime is Dictionary and runtime.has(root) and Passive.supports(catalog[type_id]) and preload("res://scripts/inventory_authority/component_persistence.gd").passive_valid(runtime[root]):
+					measured=descriptor.duplicate(true)
+					measured.value=Passive.value(catalog[type_id],runtime[root])
+					measured.label=Passive.display(catalog[type_id],runtime[root])+" current"
 				result.rows.append(_row(str(type_id), str(instance_id), available, catalog[type_id], measured, float(target) if target != null else null, ordinal))
 				ordinal += 1;named_visible += 1
 		var generic := maxi(0, permitted - int(by_type.get(type_id, 0)) - maxi(0, held - held_named))
