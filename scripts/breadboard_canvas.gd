@@ -41,6 +41,7 @@ var base_drag_pin := ""
 var base_drag_part := ""
 var base_drag_preview := ""
 var clipboard: Array=[]
+var clipboard_passives := {}
 var hovered := ""
 var hovered_wire := -1
 var io_adapter: RefCounted
@@ -143,7 +144,9 @@ func has_pending_io() -> bool:
 func acknowledge_io(id: String,input: Dictionary) -> void:
 	if io_adapter!=null:io_adapter.acknowledge(id,input)
 func _notification(what: int) -> void:
-	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:release_io_capture()
+	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		release_io_capture()
+		_cancel_base_drag()
 func at(hole: String) -> Vector2:
 	if board.get("standalone",false) and board.parts.size()==1:
 		var pins: Array=preload("res://scripts/breadboard_model.gd").pins(board.parts[0]);var index := pins.find(hole)
@@ -756,7 +759,15 @@ func transform_selected(dx: int,dy: int,rotate := false) -> void:
 	commit();board=candidate;design_changed.emit(board);queue_redraw()
 func delete_selected() -> void:
 	if selected.is_empty():return
-	commit();board.parts=board.parts.filter(func(p):return not selected.has(p.id));selected.clear();design_changed.emit(board);queue_redraw()
+	commit()
+	for id in selected:
+		var root := "board/"+str(id)
+		for field in ["controls","io_controls","programs","component_runtime"]:
+			var values: Dictionary=board.get(field,{})
+			for key in values.keys():
+				if str(key)==root or str(key).begins_with(root+"/"):values.erase(key)
+		if board.has("instance_ids"):board.instance_ids.erase(id)
+	board.parts=board.parts.filter(func(p):return not selected.has(p.id));selected.clear();design_changed.emit(board);queue_redraw()
 func resize_board(rows: int) -> bool:
 	var candidate := board.duplicate(true);candidate.rows=rows
 	resize_error = validate_board_layout(candidate)
@@ -769,6 +780,14 @@ func validate_board_layout(candidate: Dictionary) -> String:
 
 func copy_selected() -> void:
 	clipboard=board.parts.filter(func(part):return selected.has(part.id)).duplicate(true)
+	clipboard_passives.clear()
+	for device in BoardModel.devices(board):
+		if str(device.id).get_slice("/",1) not in selected:continue
+		var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(device.part.type))
+		if not preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(model):continue
+		var state: Dictionary=device.part.duplicate()
+		state.merge(board.get("controls",{}).get(device.id,{}),true)
+		clipboard_passives[device.id]=preload("res://scripts/electronics/component_values/adjustable_passive.gd").setting(model,preload("res://scripts/electronics/component_values/adjustable_passive.gd").value(model,state))
 func paste_selected() -> bool:
 	if clipboard.is_empty():return false
 	for dx in range(1,int(board.rows)):
@@ -782,6 +801,13 @@ func paste_selected() -> bool:
 			if part.has("pins"):
 				part.pins=part.pins.map(func(pin):return str(pin).left(1)+str(int(str(pin).substr(1))+dx))
 			candidate.parts.append(part)
+			var source_root := "board/"+str(source.id)
+			var new_root := "board/"+str(part.id)
+			for id in clipboard_passives:
+				if str(id)!=source_root and not str(id).begins_with(source_root+"/"):continue
+				if not candidate.has("controls"):candidate.controls={}
+				candidate.controls[new_root+str(id).trim_prefix(source_root)]={"setting":clipboard_passives[id]}
+				if str(id)==source_root:part.setting=clipboard_passives[id]
 		if valid and preload("res://scripts/breadboard_model.gd").validate(candidate,{},true)=="":
 			commit();board=candidate;selected=new_ids;design_changed.emit(board);queue_redraw();return true
 	return false
@@ -1001,7 +1027,8 @@ func _draw_mounted_part(definition: Dictionary, child: Dictionary, outline: Rect
 			var pressed: bool=control.get("pressed",child.get("pressed",false))
 			draw_circle(center,radius,Color("80d6a0") if pressed else Color("bd665b"),true,-1,true)
 		else:
-			var initial := .65 if input_type in ["photodiode","solar_panel"] else .5
+			var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(type)
+			var initial := .65 if input_type in ["photodiode","solar_panel"] else preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(model)
 			var setting := float(control.get("setting",child.get("setting",initial)))
 			var direction := Vector2.UP.rotated(lerpf(-PI*.75,PI*.75,setting))
 			draw_circle(center,radius,Color("6c8995"),true,-1,true)

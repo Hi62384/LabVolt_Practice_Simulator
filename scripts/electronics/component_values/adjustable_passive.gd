@@ -6,6 +6,33 @@ const KINDS := ["variable_resistor","variable_cap","variable_inductor"]
 static func supports(model: Dictionary) -> bool:
 	return model.get("kind","") in KINDS
 
+static func valid_setting(raw: Variant) -> bool:
+	return (raw is int or raw is float) and is_finite(float(raw)) and float(raw)>=0.0 and float(raw)<=1.0
+
+# Relative package paths must resolve to real adjustable leaves.
+static func valid_package_settings(controls: Variant, parts: Array, definitions: Dictionary) -> bool:
+	if not controls is Dictionary or controls.size()>64:return false
+	for id in controls:
+		if not id is String or id.length()>240 or not valid_setting(controls[id]):return false
+		var path := str(id).split("/")
+		if path.is_empty() or path.size()>9:return false
+		var children := parts
+		var kind := ""
+		for index in path.size():
+			var found := {}
+			for child in children:
+				if child is Dictionary and child.get("id","")==path[index]:
+					found=child
+					break
+			if found.is_empty():return false
+			kind=str(found.get("type",""))
+			if index+1<path.size():
+				var definition: Variant=definitions.get(kind)
+				if not kind.begins_with("ic:") or not definition is Dictionary or not definition.get("parts") is Array:return false
+				children=definition.parts
+		if not supports(load("res://scripts/electronics_catalog.gd").simulation_entry(kind)):return false
+	return true
+
 static func setting(model: Dictionary, actual: float) -> float:
 	var low := float(model.minimum)
 	var high := float(model.value)
@@ -17,8 +44,9 @@ static func default_setting(model: Dictionary) -> float:
 static func value(model: Dictionary, state: Dictionary) -> float:
 	var low := float(model.minimum)
 	var high := float(model.value)
-	if not state.has("setting"):return float(model.initial)
-	var fraction := clampf(float(state.setting),0.0,1.0)
+	var raw: Variant=state.get("setting")
+	if not (raw is int or raw is float) or not is_finite(float(raw)):return float(model.initial)
+	var fraction := clampf(float(raw),0.0,1.0)
 	if fraction<=0.0:return low
 	if fraction>=1.0:return high
 	return lerpf(low,high,fraction)

@@ -73,6 +73,7 @@ static func validate(id: String,definitions: Dictionary,ancestors: Array=[],budg
 			if part.nodes.any(func(pin):return not pin is String or pin.is_empty()):return "Custom IC has an invalid internal terminal"
 		else:
 			if not builtin_catalog.has(type):return "Unsupported internal component"
+			if preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(builtin_catalog[type]) and part.has("setting") and not preload("res://scripts/electronics/component_values/adjustable_passive.gd").valid_setting(part.setting):return "Invalid packaged adjustable setting"
 			if not part.get("nodes",[part.get("a",""),part.get("b","")]) is Array:return "Invalid internal pin list"
 			if part.get("nodes",[part.get("a",""),part.get("b","")]).size()!=builtin_catalog[type].pins.size():return "Internal pin count mismatch"
 			if part.get("nodes",[part.get("a",""),part.get("b","")]).any(func(pin):return not pin is String or pin.is_empty()):return "Internal component has an invalid terminal"
@@ -81,6 +82,7 @@ static func validate(id: String,definitions: Dictionary,ancestors: Array=[],budg
 			if not builtin_catalog.has(type) or str(part.get("a","")).is_empty() or str(part.get("b","")).is_empty():return "Unsupported internal component"
 	for wire in bp.wires:
 		if not wire is Array or wire.size()!=2 or str(wire[0]).is_empty() or str(wire[1]).is_empty():return "Invalid internal connection"
+	if not preload("res://scripts/electronics/component_values/adjustable_passive.gd").valid_package_settings(bp.get("passive_controls",{}),bp.parts,definitions):return "Invalid packaged adjustable controls"
 	# Kept independent of BreadboardModel to avoid a preload cycle.
 	if not bp.get("io_controls",{}) is Dictionary or bp.get("io_controls",{}).size()>64:return "Invalid packaged I/O controls"
 	for input_id in bp.get("io_controls",{}):
@@ -129,6 +131,10 @@ static func flatten(id: String,definitions: Dictionary,prefix: String,nodes: Arr
 	runtime["__inputs"]=runtime.get("__inputs",{}).duplicate(true)
 	for key in bp.get("io_controls",{}):
 		if not runtime["__inputs"].has(prefix+str(key)):runtime["__inputs"][prefix+str(key)]=bp.io_controls[key].duplicate(true)
+	for key in bp.get("passive_controls",{}):
+		var full := prefix+str(key)
+		if not runtime["__inputs"].has(full):runtime["__inputs"][full]={"setting":bp.passive_controls[key]}
+		elif not runtime["__inputs"][full].has("setting"):runtime["__inputs"][full].setting=bp.passive_controls[key]
 	for index in bp.pins.size():result.wires.append([nodes[index],prefix+str(bp.pins[index].node)])
 	for wire in bp.wires:result.wires.append([prefix+str(wire[0]),prefix+str(wire[1])])
 	for part in bp.parts:

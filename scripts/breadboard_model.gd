@@ -86,6 +86,7 @@ static func validate(board: Dictionary,available: Dictionary={},unlimited := fal
 		if p.has("surface_rotation") and (not (p.surface_rotation is int or p.surface_rotation is float) or not is_finite(float(p.surface_rotation))):return "Invalid surface rotation"
 		var type := str(p.get("type",""));var id := str(p.get("id",""))
 		if not catalog.has(type) or id=="" or ids.has(id):return "Unknown or duplicate component"
+		if preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(catalog[type]) and p.has("setting") and not preload("res://scripts/electronics/component_values/adjustable_passive.gd").valid_setting(p.setting):return "Invalid adjustable component setting"
 		if type=="lv_mcu":
 			var compiled := preload("res://scripts/firmware_runtime.gd").compile(str(p.get("firmware",preload("res://scripts/firmware_runtime.gd").TEMPLATE)))
 			if not compiled.ok:return "Firmware line %d: %s"%[compiled.line,compiled.error]
@@ -213,6 +214,17 @@ static func blueprint(board: Dictionary,title: String) -> Dictionary:
 	var bp := {"name":title.left(40),"revision":1,"parts":[],"wires":[],"pins":[]}
 	bp.programs={}
 	bp.io_controls={}
+	# Nested adjustable values belong to this package instance, not its child library definitions.
+	var passive_controls := {}
+	for device in devices(board):
+		var relative := str(device.id).trim_prefix("board/")
+		if "/" not in relative:continue
+		var model := Catalog.simulation_entry(str(device.part.type))
+		if not preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(model):continue
+		var state: Dictionary=device.part.duplicate()
+		state.merge(board.get("controls",{}).get(device.id,{}),true)
+		passive_controls[relative]=preload("res://scripts/electronics/component_values/adjustable_passive.gd").setting(model,preload("res://scripts/electronics/component_values/adjustable_passive.gd").value(model,state))
+	if not passive_controls.is_empty():bp.passive_controls=passive_controls
 	for key in board.get("io_controls",{}):bp.io_controls[str(key).trim_prefix("board/")]=board.io_controls[key].duplicate(true)
 	for key in board.get("programs",{}):bp.programs[str(key).trim_prefix("board/")]=board.programs[key].duplicate(true)
 	for p in board.parts:
@@ -244,13 +256,24 @@ static func devices(board: Dictionary) -> Array:
 	var result: Array=[]
 	collect_devices(board.get("parts",[]),board.get("definitions",{}),"board/",result,0)
 	return result
-static func collect_devices(parts: Array,definitions: Dictionary,prefix: String,result: Array,depth: int) -> void:
+static func collect_devices(parts: Array,definitions: Dictionary,prefix: String,result: Array,depth: int,defaults: Dictionary={}) -> void:
 	if depth>8:return
 	for part in parts:
 		var id := prefix+str(part.id)
 		if str(part.type).begins_with("ic:"):
-			if definitions.has(part.type):collect_devices(definitions[part.type].parts,definitions,id+"/",result,depth+1)
-		else:result.append({"id":id,"part":part})
+			if not definitions.has(part.type):continue
+			var definition: Dictionary=definitions[part.type]
+			var nested := defaults.duplicate()
+			for key in definition.get("passive_controls",{}):
+				var full := id+"/"+str(key)
+				if not nested.has(full):nested[full]=definition.passive_controls[key]
+			collect_devices(definition.parts,definitions,id+"/",result,depth+1,nested)
+		else:
+			var effective: Dictionary=part
+			if defaults.has(id):
+				effective=part.duplicate()
+				effective.setting=defaults[id]
+			result.append({"id":id,"part":effective})
 
 static func standalone(id: String,definitions: Dictionary) -> Dictionary:
 	if not Custom.is_pcb(id,definitions) or Custom.validate(id,definitions)!="":return {}

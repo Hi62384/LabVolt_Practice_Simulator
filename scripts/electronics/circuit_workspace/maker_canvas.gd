@@ -27,6 +27,9 @@ func _ready() -> void:
 	super._ready()
 	enable_cached_board()
 
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:_cancel_component_drag()
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		input_position = event.position
