@@ -2,7 +2,7 @@ name: Verify circuits and inventions
 
 on:
   push:
-    branches: [windows-launcher]
+    branches: [windows-launcher, dev/electronics-passives-20261203]
     paths:
       - 'scripts/electronics_solver.gd'
       - 'scripts/dc_station.gd'
@@ -44,7 +44,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: verify-circuit-invention
+  group: verify-circuit-invention-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -97,6 +97,8 @@ jobs:
           $env:APPDATA = "$env:RUNNER_TEMP/invention-circuit-test-data"
           New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
           $tests = [ordered]@{
+            'tests/electronics/test_adjustable_passives.gd' = 'ADJUSTABLE_PASSIVES PASS'
+            'tests/electronics/test_passive_catalog.gd' = 'PASSIVE_CATALOG PASS'
             'tests/electronics/test_catalogue_audit.gd' = 'CATALOGUE_AUDIT PASS'
             'tests/workers/models/test_models.gd' = 'MODELS: '
             'tests/workers/io/test_io.gd' = 'IO CHECKS: '

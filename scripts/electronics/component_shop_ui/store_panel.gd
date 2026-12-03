@@ -49,6 +49,7 @@ var guide_definitions := {}
 const PAGE_SIZE := 30
 var parsed_filters := {}
 var passive_filter := "All types"
+var passive_types: OptionButton
 var page := 0
 var matches: Array = []
 var page_status: Label
@@ -104,9 +105,9 @@ func _build() -> void:
 	if not CUSTOM_FAMILY in names:names.append(CUSTOM_FAMILY)
 	for family in names:categories.add_item(family)
 	categories.item_selected.connect(func(index: int):state.family=categories.get_item_text(index);page=0;_filter())
-	var types := OptionButton.new();types.accessibility_name="Passive component type";controls.add_child(types)
-	for label in ["All types","Fixed value","Adjustable"]:types.add_item(label)
-	types.item_selected.connect(func(index: int):passive_filter=types.get_item_text(index);page=0;_filter())
+	passive_types=OptionButton.new();passive_types.accessibility_name="Passive component type";controls.add_child(passive_types)
+	for label in ["All types","Fixed value","Adjustable"]:passive_types.add_item(label)
+	passive_types.item_selected.connect(func(index: int):passive_filter=passive_types.get_item_text(index);page=0;_filter())
 	var ranges := HBoxContainer.new();add_child(ranges)
 	minimum_filter=LineEdit.new();maximum_filter=LineEdit.new()
 	for input in [minimum_filter,maximum_filter]:
@@ -281,6 +282,7 @@ func restock(id: String) -> void:
 		categories.select(0)
 		categories.item_selected.emit(0)
 		minimum_filter.text="";maximum_filter.text=""
+		passive_types.select(0);passive_filter="All types"
 		_filter()
 		var index := matches.find(representative)
 		if index<0:return
