@@ -166,7 +166,11 @@ func _clean_spool(path: String) -> void:
 func _reap_workers() -> void:
 	for index in range(retired_workers.size()-1,-1,-1):
 		var old: Dictionary=retired_workers[index]
-		if int(old.pid)>0 and OS.is_process_running(int(old.pid)):continue
+		if int(old.pid)>0 and OS.is_process_running(int(old.pid)):
+			if Time.get_ticks_msec()>=int(old.get("retry_kill_at",0)):
+				old.retry_kill_at=Time.get_ticks_msec()+1000
+				OS.kill(int(old.pid))
+			continue
 		_clean_spool(str(old.path))
 		retired_workers.remove_at(index)
 
@@ -187,13 +191,19 @@ func _retire_worker(reason: String) -> void:
 	worker_generation+=1
 	_worker_failure(reason)
 	if old_pid>0 and OS.is_process_running(old_pid):OS.kill(old_pid)
-	retired_workers.append({"pid":old_pid,"path":old_path})
+	retired_workers.append({"pid":old_pid,"path":old_path,"retry_kill_at":Time.get_ticks_msec()+1000})
 	_reap_workers()
+
+func _exit_reason(default: String) -> String:
+	if not directory.is_empty() and FileAccess.file_exists(directory.path_join("fatal.json")):
+		var info: Variant=JSON.parse_string(FileAccess.get_file_as_string(directory.path_join("fatal.json")))
+		if info is Dictionary:return "Kokoro worker failed: "+str(info.get("error_type","engine_error")).left(100)
+	return default
 
 func _ensure_worker() -> bool:
 	if worker_pid>0:
 		if OS.is_process_running(worker_pid):return true
-		_retire_worker("Kokoro worker exited unexpectedly.")
+		_retire_worker(_exit_reason("Kokoro worker exited unexpectedly."))
 	_reap_workers()
 	if not retired_workers.is_empty() or Time.get_ticks_msec()<next_start_at:return false
 	var paths:=runtime_paths()
@@ -240,12 +250,10 @@ func _process(_delta: float) -> void:
 	if now-heartbeat_at<1000:return
 	heartbeat_at=now
 	if not OS.is_process_running(worker_pid):
-		_retire_worker("Kokoro worker exited unexpectedly.")
+		_retire_worker(_exit_reason("Kokoro worker exited unexpectedly."))
 		return
 	if FileAccess.file_exists(directory.path_join("fatal.json")):
-		var info: Variant=JSON.parse_string(FileAccess.get_file_as_string(directory.path_join("fatal.json")))
-		var detail:=str(info.get("error_type","engine_error")) if info is Dictionary else "engine_error"
-		_retire_worker("Kokoro worker failed: "+detail.left(100))
+		_retire_worker(_exit_reason("Kokoro engine failed."))
 		return
 	_write_heartbeat()
 
@@ -291,7 +299,7 @@ func speak(text: String,_draft: Dictionary={},_voice: Variant="alloy",delivery: 
 		while is_inside_tree() and is_same(jobs.get(request_id,{}),job) and _request_current(delivery) and Time.get_ticks_msec()<deadline and (Time.get_ticks_msec()<next_start_at or not retired_workers.is_empty()):
 			await get_tree().create_timer(.1,true,false,true).timeout
 		if not is_inside_tree() or not is_same(jobs.get(request_id,{}),job) or not _request_current(delivery):
-			cancel_speech_request(request_id)
+			if is_same(jobs.get(request_id,{}),job):cancel_speech_request(request_id)
 			return _cancelled_result()
 		if Time.get_ticks_msec()>=deadline:break
 		if not _ensure_worker():
@@ -331,6 +339,7 @@ func _speak_attempt(text: String,delivery: Dictionary,request_id: String,job: Di
 	# Allow a slower/queued long request its existing full deadline. Short
 	# replies get a bounded watchdog for a stuck worker, leaving time to retry.
 	var attempt_deadline:=mini(deadline,now+clampi(40000+text.length()*90,45000,95000))
+	job.attempt_deadline=attempt_deadline
 	while is_inside_tree() and is_same(jobs.get(request_id,{}),job) and Time.get_ticks_msec()<attempt_deadline:
 		if not _request_current(delivery):
 			cancel_speech_request(request_id)
@@ -361,7 +370,7 @@ func _speak_attempt(text: String,delivery: Dictionary,request_id: String,job: Di
 				last_metrics={"synthesis_ms":response.get("synthesis_ms",0),"audio_ms":response.get("audio_ms",0),"real_time_factor":response.get("real_time_factor",0.),"cpu_ms":response.get("cpu_ms",0),"peak_memory_bytes":response.get("peak_memory_bytes"),"queue_and_render_ms":Time.get_ticks_msec()-now,"worker_generation":generation}
 				return {"ok":true,"provider":"kokoro","stream":stream,"local_metrics":last_metrics.duplicate()}
 		if worker_pid<=0 or not OS.is_process_running(worker_pid):
-			_retire_worker("Local Kokoro worker exited before producing speech.")
+			_retire_worker(_exit_reason("Local Kokoro worker exited before producing speech."))
 			job.stem=""
 			return _result("kokoro_worker_lost",last_worker_error)
 		await get_tree().create_timer(.06,true,false,true).timeout
@@ -373,9 +382,11 @@ func _speak_attempt(text: String,delivery: Dictionary,request_id: String,job: Di
 	# queued behind another active render. A running or unresponsive worker
 	# can be retired, and all affected requests can requeue independently.
 	var another_running:=false
-	if generation==worker_generation and not directory.is_empty():
-		for name: String in DirAccess.get_files_at(directory):
-			if name.ends_with(".running.json") and name!=token+".running.json":another_running=true;break
+	if generation==worker_generation:
+		for other: Dictionary in jobs.values():
+			if is_same(other,job) or int(other.generation)!=generation or int(other.get("attempt_deadline",0))<=Time.get_ticks_msec():continue
+			var other_stem:=str(other.stem)
+			if not other_stem.is_empty() and FileAccess.file_exists(other_stem+".running.json"):another_running=true;break
 	if generation==worker_generation and not another_running:_retire_worker("Local Kokoro synthesis watchdog expired.")
 	else:_cancel_stem(stem)
 	job.stem=""
@@ -386,7 +397,7 @@ func _cleanup(stem: String) -> void:
 		DirAccess.remove_absolute(stem+suffix)
 
 func _cancel_stem(stem: String) -> void:
-	if stem.is_empty():return
+	if stem.is_empty() or not DirAccess.dir_exists_absolute(stem.get_base_dir()):return
 	_write(stem+".cancel","1")
 	DirAccess.remove_absolute(stem+".request.json")
 	DirAccess.remove_absolute(stem+".result.json")
