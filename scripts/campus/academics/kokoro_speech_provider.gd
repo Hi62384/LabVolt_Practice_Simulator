@@ -44,11 +44,46 @@ static func selected() -> bool:
 	if mode==MODES[2]:return false
 	return OS.get_environment("LABVOLT_SPEECH_PROVIDER").strip_edges().to_lower()=="kokoro"
 
-static func assets_available() -> bool:
-	for name: String in ["LABVOLT_KOKORO_PYTHON","LABVOLT_KOKORO_MODEL","LABVOLT_KOKORO_VOICES","LABVOLT_KOKORO_WORKER"]:
-		var path:=OS.get_environment(name).strip_edges()
+const RUNTIME_VERSION:="kokoro-0.6.1-cpu-win64-v2"
+const RUNTIME_FILES:={"python":"python.exe","model":"kokoro-v1.0.onnx","voices":"voices-v1.0.bin","worker":"worker.py"}
+const RUNTIME_ENV:={"python":"LABVOLT_KOKORO_PYTHON","model":"LABVOLT_KOKORO_MODEL","voices":"LABVOLT_KOKORO_VOICES","worker":"LABVOLT_KOKORO_WORKER"}
+
+static func managed_runtime_directory() -> String:
+	if OS.get_name()!="Windows":return ""
+	var local_app_data:=OS.get_environment("LOCALAPPDATA").strip_edges()
+	if local_app_data.is_empty():return ""
+	return local_app_data.path_join("LabVolt Launcher").path_join("optional-voices").path_join(RUNTIME_VERSION)
+
+static func _complete_paths(paths: Dictionary) -> bool:
+	for key: String in RUNTIME_FILES:
+		var path:=str(paths.get(key,""))
 		if path.is_empty() or not FileAccess.file_exists(path):return false
 	return true
+
+static func managed_runtime_paths(runtime: String) -> Dictionary:
+	if runtime.is_empty():return {}
+	var marker:=runtime.path_join("ready")
+	if not FileAccess.file_exists(marker) or FileAccess.get_file_as_string(marker).strip_edges()!=RUNTIME_VERSION:return {}
+	var paths: Dictionary={}
+	for key: String in RUNTIME_FILES:paths[key]=runtime.path_join(str(RUNTIME_FILES[key]))
+	return paths if _complete_paths(paths) else {}
+
+static func runtime_paths() -> Dictionary:
+	var runtime:=managed_runtime_directory()
+	var explicit_paths: Dictionary={}
+	var managed_environment:=false
+	for key: String in RUNTIME_ENV:
+		var path:=OS.get_environment(str(RUNTIME_ENV[key])).strip_edges()
+		explicit_paths[key]=path
+		if not runtime.is_empty() and path.replace("\\","/").simplify_path().to_lower()==runtime.path_join(str(RUNTIME_FILES[key])).replace("\\","/").simplify_path().to_lower():
+			managed_environment=true
+	# Developer overrides remain supported. Launcher paths are accepted only
+	# through the verified installation marker, not a partially extracted runtime.
+	if not managed_environment and _complete_paths(explicit_paths):return explicit_paths
+	return managed_runtime_paths(runtime)
+
+static func assets_available() -> bool:
+	return not runtime_paths().is_empty()
 
 # A fallback is selected only for a NEW utterance after an engine-level
 # failure. In-progress local sentences never silently change voice identity.
@@ -91,16 +126,15 @@ func _ensure_worker() -> bool:
 		last_error="Kokoro worker exited."
 		failed=true
 		return false
-	var python:=OS.get_environment("LABVOLT_KOKORO_PYTHON").strip_edges()
-	var model:=OS.get_environment("LABVOLT_KOKORO_MODEL").strip_edges()
-	var voices:=OS.get_environment("LABVOLT_KOKORO_VOICES").strip_edges()
-	var script:=OS.get_environment("LABVOLT_KOKORO_WORKER").strip_edges()
-	if script.is_empty():script=ProjectSettings.globalize_path("res://tools/kokoro/worker.py")
-	for path: String in [python,model,voices,script]:
-		if path.is_empty() or not FileAccess.file_exists(path):
-			last_error="Local Kokoro runtime, worker or verified model assets are missing."
-			failed=true
-			return false
+	var paths:=runtime_paths()
+	if paths.is_empty():
+		last_error="Local Kokoro is not installed. Open AI Settings, select Kokoro, and finish the local voice installation."
+		failed=true
+		return false
+	var python:=str(paths.python)
+	var model:=str(paths.model)
+	var voices:=str(paths.voices)
+	var script:=str(paths.worker)
 	directory=ProjectSettings.globalize_path("user://kokoro_jobs/"+Crypto.new().generate_random_bytes(16).hex_encode())
 	if DirAccess.make_dir_recursive_absolute(directory)!=OK:return false
 	# The worker verifies the model and voices and restricts CPU inference.

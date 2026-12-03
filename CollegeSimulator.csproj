@@ -11,5 +11,8 @@
     <Compile Include="scripts/campus/computers/*.cs" />
     <Compile Include="scripts/campus/academics/*.cs" />
     <Compile Include="scripts/campus/items/EquipmentSurfaceGeometry.cs" />
+    <Compile Include="launcher/KokoroInstaller.cs" />
+    <EmbeddedResource Include="launcher/kokoro-runtime.json" LogicalName="LabVolt.KokoroManifest" />
+    <EmbeddedResource Include="tools/kokoro/worker.py" LogicalName="LabVolt.KokoroWorker" />
   </ItemGroup>
 </Project>

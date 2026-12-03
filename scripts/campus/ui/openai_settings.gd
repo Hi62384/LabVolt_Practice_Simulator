@@ -4,6 +4,7 @@ const Widgets = preload("res://scripts/ui/design_system/widgets.gd")
 const T = preload("res://scripts/ui/design_system/tokens.gd")
 const Models = preload("res://scripts/campus/ai/openai_models.gd")
 const LocalSpeech=preload("res://scripts/campus/academics/kokoro_speech_provider.gd")
+const LocalInstaller=preload("res://scripts/campus/academics/KokoroInstallBridge.cs")
 
 const Comparison=preload("res://scripts/campus/ai/model_comparison.gd")
 const Pricing=preload("res://scripts/campus/ai/model_pricing.gd")
@@ -181,15 +182,58 @@ func _build_local_voice_settings() -> void:
 	_label("NPC voice engine (restart the game to apply)",15,T.INK,self,true)
 	var mode:=_openai_choice(self,"Speech provider",LocalSpeech.MODES.duplicate(),preferences.mode)
 	var threads:=_openai_choice(self,"Local CPU threads",[1,2,3,4],preferences.threads)
-	var status:=_label("Local assets available." if LocalSpeech.assets_available() else "Local assets missing. Install Kokoro in the Windows launcher.",13,T.MUTED,self,true)
+	var installer=LocalInstaller.new()
+	_label("Selecting Kokoro downloads the optional CPU-only runtime and models (~395 MB, plus extracted files) from their original publishers. No Python setup or administrator access is needed. Keep the game open until the check finishes; then restart to switch engines.",13,T.MUTED,self,true)
+	var install_status:=_label("",13,T.MUTED,self,true)
+	var progress_bar:=ProgressBar.new()
+	progress_bar.max_value=100
+	progress_bar.custom_minimum_size.y=24
+	add_child(progress_bar)
+	var status:=_label("",13,T.MUTED,self,true)
 	var fallback:=CheckBox.new()
 	fallback.text="Allow paid cloud speech after local engine failure"
 	fallback.button_pressed=bool(preferences.paid_fallback);add_child(fallback)
 	_label("Off by default. If explicitly enabled, a later utterance may use the configured cloud voice when the local engine is unavailable. The existing utterance finishes with captions rather than changing speaker mid-sentence. Cloud speech must also be enabled. Text and transcription can still use cloud APIs.",13,T.MUTED,self,true)
-	_button(self,"Save voice engine settings","check",func():
-		var saved:=LocalSpeech.save_preferences(str(mode.get_selected_metadata()),int(threads.get_selected_metadata()),fallback.button_pressed)
-		status.text="Saved. Restart to use the selected engine and CPU limit." if saved==OK else "Voice settings could not be saved."
+	var save_voice:=func():
+		var choice:=str(mode.get_selected_metadata())
+		var saved:=LocalSpeech.save_preferences(choice,int(threads.get_selected_metadata()),fallback.button_pressed)
+		if saved!=OK:
+			status.text="Voice settings could not be saved."
+			return
+		if choice==LocalSpeech.MODES[1] and not LocalSpeech.assets_available():
+			installer.StartInstall()
+			status.text="Local voice choice saved. Restart only after installation succeeds."
+		else:
+			status.text="Saved. Restart to use the selected engine and CPU limit."
+	_button(self,"Save voice engine settings","check",save_voice)
+	var retry:=_button(self,"Download / retry Kokoro","play",save_voice)
+	# A timer belongs to the panel, but the actual installation belongs to the
+	# process. Closing or reopening settings does not restart or cancel it.
+	var refresh:=func():
+		var snapshot: Dictionary=installer.GetStatus()
+		var running:=str(snapshot.state)=="running"
+		var available:=not running and LocalSpeech.assets_available()
+		var local_choice:=str(mode.get_selected_metadata())==LocalSpeech.MODES[1]
+		progress_bar.visible=running
+		progress_bar.value=int(snapshot.progress)
+		retry.visible=local_choice and not available and not running and installer.Supported()
+		if running:install_status.text=str(snapshot.message)
+		elif available:
+			install_status.text=(str(snapshot.message)+" " if snapshot.state=="complete" else "Local Kokoro is installed. ")+"Restart to apply your saved voice settings."
+		elif not installer.Supported():install_status.text="Automatic installation is available on Windows x64 only."
+		elif snapshot.state=="error":install_status.text="Kokoro installation failed: "+str(snapshot.message)+" Retry to resume verified downloads."
+		else:install_status.text="Kokoro is not installed. Select Kokoro to download it."
+	mode.item_selected.connect(func(_index: int):
+		if str(mode.get_selected_metadata())==LocalSpeech.MODES[1]:save_voice.call()
+		refresh.call()
 	)
+	var timer:=Timer.new()
+	timer.wait_time=.4
+	timer.process_mode=Node.PROCESS_MODE_ALWAYS
+	add_child(timer)
+	timer.timeout.connect(refresh)
+	timer.start()
+	refresh.call()
 	_button(self,"Clear saved speech audio","close",func():
 		if is_instance_valid(game.faculty) and is_instance_valid(game.faculty.speech_synth):
 			game.faculty.speech_synth.clear_persistent_cache()
