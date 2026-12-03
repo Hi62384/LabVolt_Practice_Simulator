@@ -22,13 +22,17 @@ func _initialize() -> void:
 		["variable_inductor","100 H","3 H","5 H","10 mH",100.0,3.0,5.0,.01]
 	]:
 		var id: String=spec[0]
+		var maximum: float=spec[5]
+		var step_size: float=spec[6]
+		var initial: float=spec[7]
+		var requested: float=spec[8]
 		var settings := {"minimum":0,"value":spec[1],"step":spec[2],"initial":spec[3]}
 		var configured := Values.configure(id,settings,catalog)
 		assert(configured.ok, str(configured))
 		var model := Catalog.simulation_entry(configured.id)
 		assert(model==configured.entry and Values.resolve(configured.id,catalog).ok)
 		assert(Board.manual_input_type(configured.id)==id)
-		assert(close(Passive.value(model,{}),float(spec[6]),float(spec[4])*1e-14))
+		assert(close(Passive.value(model,{}),initial,maximum*1e-14),"Initial value mismatch for "+id)
 		var quote := Shop.quote(id,settings,2,catalog,{})
 		assert(quote.ok and quote.id==configured.id and quote.total==2*model.price)
 		var control := {}
@@ -36,12 +40,12 @@ func _initialize() -> void:
 			var result := Passive.adjust(model,{},control,{"reverse":false})
 			assert(result.ok)
 			control.setting=result.setting
-		assert(Passive.value(model,control)==float(spec[4]))
+		assert(Passive.value(model,control)==maximum,"Maximum mismatch for "+id)
 		for index in 100:
 			control.setting=Passive.adjust(model,{},control,{"reverse":true}).setting
 		assert(Passive.value(model,control)==0.0)
 		var next := Passive.adjust(model,{},control,{})
-		assert(close(Passive.value(model,next),float(spec[5]),float(spec[4])*1e-14))
+		assert(close(Passive.value(model,next),step_size,maximum*1e-14),"Step mismatch for "+id)
 		assert(not Passive.adjust(model,{},control,{"passive_value":-1}).ok)
 		assert(not Values.configure(id,{"minimum":0,"value":spec[1],"step":0,"initial":0},catalog).ok)
 		assert(not Values.configure(id,{"minimum":spec[1],"value":0,"step":1,"initial":0},catalog).ok)
@@ -49,9 +53,9 @@ func _initialize() -> void:
 		var board := Board.empty()
 		board.parts=[{"id":"p","type":configured.id,"a":"A1","b":"F1"}]
 		assert(station.apply({"op":"board","design":board})=="")
-		assert(station.apply({"op":"input","id":"p","passive_value":spec[7]})=="")
+		assert(station.apply({"op":"input","id":"p","passive_value":spec[4]})=="")
 		var expanded := Board.expand(station.board)
-		assert(close(float(expanded.parts[0].value),float(spec[8]),maxf(1e-12,float(spec[8])*1e-10)))
+		assert(close(float(expanded.parts[0].value),requested,maxf(1e-12,requested*1e-10)))
 		var profile := {"inventory":{configured.id:2},"component_instances":{}}
 		assert(Persistent.ensure_adjustable(profile,board))
 		station.board=Persistent.materialize(profile,station.board)
@@ -64,7 +68,7 @@ func _initialize() -> void:
 		relocated.instance_ids={"relocated":old_instance}
 		var restored := Persistent.materialize(profile,relocated)
 		assert(restored.instance_ids.relocated==old_instance)
-		assert(close(float(Board.expand(restored).parts[0].value),float(spec[8]),maxf(1e-12,float(spec[8])*1e-10)))
+		assert(close(float(Board.expand(restored).parts[0].value),requested,maxf(1e-12,requested*1e-10)))
 		assert(not Persistent.valid({"board/bad":{"schema":1,"model":"adjustable_passive","setting":1.01}}))
 		var bp := Board.blueprint(station.board,"Passive fixture")
 		assert(bp.parts[0].type==configured.id and bp.parts[0].setting==station.board.controls["board/p"].setting)
