@@ -352,7 +352,7 @@ static func presentation_state(activity: Dictionary,include_scene: bool=true,sus
 	var result: Dictionary={}
 	for id: String in activity.get("presentation_playbacks",{}):
 		var model: RefCounted=activity.presentation_playbacks[id]
-		var state:={"time":model.clock,"playing":model.playing and not suspended,"speed":model.speed,"highlight":model.highlight,"revision":model.revision,"scene_revision":model.scene_revision,"live_parameters":model.live_parameters,"live_series":model.live_series}
+		var state:={"time":model.clock,"playing":model.playing and not suspended,"speed":model.speed,"highlight":model.highlight,"revision":model.revision,"scene_revision":model.scene_revision,"seek_revision":model.seek_revision,"live_parameters":model.live_parameters,"live_series":model.live_series}
 		if include_scene:state.scene=model.scene
 		result[id]=state
 	return result
@@ -428,7 +428,7 @@ static func update_bench(activity: Dictionary,reading: Dictionary) -> void:
 static func view(activity: Dictionary,suspended := false,include_scene := true) -> Dictionary:
 	var model: RefCounted=activity.get("visual_playback")
 	if model==null or model.scene.is_empty():return {}
-	var state: Dictionary={"time":model.clock,"playing":model.playing,"speed":model.speed,"highlight":model.highlight,"revision":model.revision}
+	var state: Dictionary={"time":model.clock,"playing":model.playing,"speed":model.speed,"highlight":model.highlight,"revision":model.revision,"seek_revision":model.seek_revision}
 	if include_scene:state.scene=model.scene
 	state.live_parameters=model.live_parameters
 	state.live_series=model.live_series

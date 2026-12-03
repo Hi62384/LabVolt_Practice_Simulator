@@ -803,6 +803,7 @@ func _lesson(stage: Dictionary,animation_requested: bool=false) -> void:
 		_visual(illustration,visual)
 	if not event_mode:
 		animation_canvas=MotionCanvas.new()
+		animation_canvas.show_progress=false
 		animation_canvas.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		animation_canvas.size_flags_stretch_ratio=1.6
 		animation_canvas.custom_minimum_size=Vector2(720,1)

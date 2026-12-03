@@ -47,7 +47,7 @@ static func visible_slide(activity: Dictionary,segment: int) -> Dictionary:
 	var paused:=activity.has("question_visual_transaction") or slide.has("paused_at") or bool(activity.get("presentation_suspended",false))
 	for animation_id: String in activity.get("presentation_playbacks",{}):
 		var model: RefCounted=activity.presentation_playbacks[animation_id]
-		animations[animation_id]={"scene":model.scene,"time":model.clock,"playing":model.playing and not paused,"speed":model.speed,"highlight":model.highlight,"revision":model.revision,"scene_revision":model.scene_revision,"live_parameters":model.live_parameters,"live_series":model.live_series}
+		animations[animation_id]={"scene":model.scene,"time":model.clock,"playing":model.playing and not paused,"speed":model.speed,"highlight":model.highlight,"revision":model.revision,"scene_revision":model.scene_revision,"seek_revision":model.seek_revision,"live_parameters":model.live_parameters,"live_series":model.live_series}
 	if not animations.is_empty():result.animation_states=animations
 	return result
 

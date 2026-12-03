@@ -4,6 +4,7 @@ extends RefCounted
 const SwitchingVisuals=preload("res://scripts/campus/academics/educational_switching_visuals.gd")
 const ConceptVisuals=preload("res://scripts/campus/academics/educational_concept_visuals.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
+const GraphGeometry=preload("res://scripts/procedural_animation/graph_geometry.gd")
 
 static func family(title: String,text: String="") -> String:
 	var name:=title.to_lower()
@@ -89,14 +90,37 @@ static func resistor_scene() -> Dictionary:
 	return _scene("Same current enters and leaves",[_line("wire_in",100,240,230),{"id":"resistor","type":"path","points":[[330,240],[350,210],[380,270],[410,210],[440,270],[470,210],[500,270],[530,240]],"color":"ffc671","stroke":5.},_line("wire_out",530,240,320),_line("current_in",150,180,150,0,"arrow","46dfc1"),_line("current_out",620,180,150,0,"arrow","46dfc1"),_label("current","Current in = current out",220,135,32),_line("voltage",330,320,200,0,"arrow"),_label("voltage_label","Voltage across R",300,365,28),_label("heat","Electrical energy → heat",250,440,30,"ffc671"),{"id":"heating","type":"circle","x":430,"y":240,"radius":50,"color":"ff8184","bindings":{"alpha":"0.15 + 0.25 * (1 + sin(t * 2))"}}])
 
 static func sine_scene(kind: String="sine") -> Dictionary:
-	var objects: Array=[{"id":"circle","type":"circle","x":185,"y":270,"radius":105,"color":"82c8dc"},_line("vector",185,270,105,0,"arrow","ffc671"),{"id":"wave","type":"graph","x":355,"y":140,"width":540,"height":280,"x_min":0.,"x_max":8.,"y_min":-1.3,"y_max":1.3,"function":"sin(tau*u/8)","x_label":"time (s)","y_label":"current (A)","color":"46dfc1","bindings":{"progress":"fmod(t, 8) / 8"}},_label("angle","One turn = one cycle",60,455,27),_label("projection","Vertical position gives the current",355,488,30),_circle("projection_point",185,270,9,"ffc671")]
-	objects[1].bindings={"rotation":"-t * 360 / 8"}
-	objects[-1].bindings={"x":"185 + 105 * cos(t * tau / 8)","y":"270 - 105 * sin(t * tau / 8)"}
+	# Match the graph's *plot* (after its axis margins) to the circle:
+	# a unit sine amplitude is exactly the same 105 pixels as the vector.
+	var wave:={"id":"wave","type":"graph","x":355.,"y":89.5,"width":540.,"height":385.,"x_min":0.,"x_max":8.,"y_min":-1.3,"y_max":1.3,"function":"sin(tau*u/8)","x_label":"time (s)","y_label":"current (A)","color":"46dfc1","bindings":{"progress":"clampf(t / 8, 0, 1)"}}
+	var zero:=GraphGeometry.point(wave,Vector2.ZERO)
+	var peak:=GraphGeometry.point(wave,Vector2(0.,1.))
+	var end:=GraphGeometry.point(wave,Vector2(8.,0.))
+	var radius:=zero.y-peak.y
+	var center:=Vector2(185.,zero.y)
+	var circle:={"id":"circle","type":"circle","x":center.x,"y":center.y,"radius":radius,"color":"82c8dc"}
+	var vector:=_line("vector",center.x,center.y,radius,0,"arrow","ffc671")
+	vector.bindings={"rotation":"-t * 360 / 8"}
+	var tip:=_circle("projection_point",center.x,center.y,9,"ffc671")
+	var tip_x:="%.4f + %.4f * cos(t * tau / 8)"%[center.x,radius]
+	var tip_y:="%.4f - %.4f * sin(t * tau / 8)"%[center.y,radius]
+	var marker_x:="%.4f + %.4f * clampf(t / 8, 0, 1)"%[zero.x,end.x-zero.x]
+	tip.bindings={"x":tip_x,"y":tip_y}
+	tip.layer=3
+	var projection:=_line("projection_line",center.x,center.y,1.,0.,"line","ffc671")
+	projection.bindings={"x":tip_x,"y":tip_y,"width":"("+marker_x+") - ("+tip_x+")"}
+	projection.dash=true
+	projection.layer=2
+	var marker:=_circle("wave_point",zero.x,zero.y,8.,"46dfc1")
+	marker.bindings={"x":marker_x,"y":tip_y}
+	marker.layer=3
+	var objects: Array=[circle,vector,wave,tip,projection,marker,_label("angle","One turn = one cycle",34,430,30),_label("projection","Same height",82,470,30,"ffc671")]
 	if kind=="phase":
-		objects[2].y_label="relative value"
-		objects[1].color="46dfc1";objects[-1].color="46dfc1";objects[-1].fill="46dfc1"
-		objects[4].text="Vector height tracks green reference"
-		objects.append({"id":"second_wave","type":"graph","x":355,"y":140,"width":540,"height":280,"x_min":0.,"x_max":8.,"y_min":-1.3,"y_max":1.3,"function":"sin(tau*u/8 + phase)","x_label":"time (s)","y_label":"relative value","color":"ffc671","bindings":{"progress":"fmod(t, 8) / 8"}})
+		wave.y_label="relative value"
+		vector.color="46dfc1";tip.color="46dfc1";tip.fill="46dfc1"
+		var second:=wave.duplicate(true)
+		second.id="second_wave";second.function="sin(tau*u/8 + phase)";second.color="ffc671"
+		objects.append(second)
 		return _scene("Compare where two waves are in their cycles",objects,{"phase":[1.570796,-3.141593,3.141593]})
 	return _scene("A rotating vector traces a sine wave",objects)
 

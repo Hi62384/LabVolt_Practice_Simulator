@@ -6,10 +6,13 @@ const ExpressionView=preload("res://scripts/math_ui/expression_view.gd")
 const GraphGeometry=preload("res://scripts/procedural_animation/graph_geometry.gd")
 const INK:=Color("e2edf4")
 const ACCENT:=Color("46dfc1")
-const TICK:=1./24.
 signal frame_changed
 var player:=Playback.new()
-var accumulator:=0.
+@export var show_progress:=true
+# Signed remaining phase error in animation seconds, consumed gradually.
+var clock_error:=0.
+var checkpoint_time:=NAN
+var checkpoint_playing:=false
 var plot_cache: Dictionary={}
 var shade_cache: Dictionary={}
 var notation_cache: Dictionary={}
@@ -30,6 +33,7 @@ func set_focus_ids(values: Array) -> void:
 	if next==focus_ids:return
 	focus_ids=next
 	_queue_frame()
+	frame_changed.emit()
 
 func _is_highlighted(id: String) -> bool:
 	return id==player.highlight or id in focus_ids
@@ -71,39 +75,67 @@ func _ready() -> void:
 
 func show_checkpoint(key: String,state: Dictionary) -> bool:
 	var had_cues: bool=not player.scene.get("cues",[]).is_empty()
-	if key!=sync_key:
+	var changed_scene:=key!=sync_key
+	var next_revision:=int(state.get("seek_revision",state.get("revision",0)))
+	var next_time:=float(state.get("time",0.))
+	var next_playing:=bool(state.get("playing",false))
+	if not is_finite(next_time):return false
+	var changed_clock:=changed_scene or next_revision!=checkpoint_revision or not is_equal_approx(next_time,checkpoint_time) or next_playing!=checkpoint_playing
+	if changed_scene:
 		if not player.restore_checkpoint(state):return false
 		plot_cache.clear()
 		shade_cache.clear()
 		notation_cache.clear()
 		sync_key=key
-	elif int(state.get("revision",0))!=checkpoint_revision or absf(player.clock-float(state.time))>.4:
-		player.seek(float(state.time))
-	checkpoint_revision=int(state.get("revision",0))
-	player.playing=bool(state.playing)
+		clock_error=0.
+	elif changed_clock:
+		if next_revision!=checkpoint_revision or not next_playing or not checkpoint_playing:
+			# Explicit seek/restart, or a pause/resume boundary.
+			player.seek(next_time)
+			clock_error=0.
+		else:
+			var error:=next_time-player.clock
+			var duration:=float(player.scene.get("duration",0.))
+			if player.scene.get("loop",false) and duration>0.:
+				error=fposmod(error+duration*.5,duration)-duration*.5
+			clock_error=error
+	checkpoint_revision=next_revision
+	checkpoint_time=next_time
+	checkpoint_playing=next_playing
+	var previous_speed:=player.speed
+	player.playing=next_playing
 	player.speed=clampf(float(state.get("speed",1.)),.25,4.)
 	var focus:=str(state.get("highlight",""))
+	var previous_focus:=player.highlight
 	player.highlight=focus if player.objects.has(focus) else ""
-	if player.set_live_parameters(state.get("live_parameters",{})):
+	var parameters_changed:=player.set_live_parameters(state.get("live_parameters",{}))
+	if parameters_changed:
 		plot_cache.clear()
 		shade_cache.clear()
+	var previous_series: Dictionary=player.live_series
 	player.set_live_series(state.get("live_series",{}))
 	var status:=str(state.get("data_status",""))
 	var has_cues: bool=not player.scene.get("cues",[]).is_empty()
-	if status!=data_status or had_cues!=has_cues:
+	var frame_dirty:=changed_scene or changed_clock or previous_speed!=player.speed or previous_focus!=player.highlight or parameters_changed or previous_series!=player.live_series
+	if changed_scene or status!=data_status or had_cues!=has_cues:
 		data_status=status
 		_redraw_frame()
-	else:_queue_frame()
-	frame_changed.emit()
+		frame_dirty=true
+	elif frame_dirty:_queue_frame()
+	if frame_dirty:frame_changed.emit()
 	return true
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or player.scene.is_empty() or not player.playing:return
-	accumulator+=delta
-	if accumulator<TICK:return
-	player.advance(accumulator)
-	accumulator=0.
-	_queue_frame()
+	if delta<=0. or not is_finite(delta):return
+	var previous_cue:=player.cue_label()
+	# Correct drift by at most 20% of the ordinary step. A late packet
+	# cannot reverse the animation or repeatedly reset a loop.
+	var correction:=clampf(clock_error,-delta*player.speed*.2,delta*player.speed*.2)
+	clock_error-=correction
+	player.advance(delta+correction/player.speed)
+	artwork.queue_redraw()
+	if show_progress or player.cue_label()!=previous_cue:queue_redraw()
 	frame_changed.emit()
 
 func _redraw_frame() -> void:
@@ -137,7 +169,6 @@ func _draw() -> void:
 		draw_string(font,Vector2(40,63),player.scene.subtitle,HORIZONTAL_ALIGNMENT_LEFT,888.,19,Color("a8c7d7"))
 	for x in range(32,960,48):
 		for y in range(100,490,48):draw_circle(Vector2(x,y),1.,Color("214354"))
-	var progress:=player.clock/float(player.scene.duration)
 	if not data_status.is_empty():
 		draw_rect(Rect2(17,480,926,24),Color("0b2030"))
 		draw_string(font,Vector2(22,498),data_status,HORIZONTAL_ALIGNMENT_LEFT,916.,16,ACCENT)
@@ -145,11 +176,13 @@ func _draw() -> void:
 	if not cue_label.is_empty():
 		var y:=495. if data_status.is_empty() else 474.
 		draw_string(font,Vector2(22.,y),cue_label,HORIZONTAL_ALIGNMENT_LEFT,916.,17,Color("ffc671"))
-	draw_rect(Rect2(18,505,924,3),Color("254b5a"))
-	draw_rect(Rect2(18,505,924*progress,3),ACCENT)
-	for cue in player.scene.get("cues",[]):
-		var marker_x:=18.+924.*float(cue.at)/float(player.scene.duration)
-		draw_line(Vector2(marker_x,502.),Vector2(marker_x,512.),Color("ffc671"),2.,true)
+	if show_progress:
+		var progress:=player.clock/float(player.scene.duration)
+		draw_rect(Rect2(18,505,924,3),Color("254b5a"))
+		draw_rect(Rect2(18,505,924*progress,3),ACCENT)
+		for cue in player.scene.get("cues",[]):
+			var marker_x:=18.+924.*float(cue.at)/float(player.scene.duration)
+			draw_line(Vector2(marker_x,502.),Vector2(marker_x,512.),Color("ffc671"),2.,true)
 
 func _draw_artwork() -> void:
 	if player.scene.is_empty() or font==null:return

@@ -53,6 +53,7 @@ func _sync_animations() -> void:
 		var view: Control=animation_views.get(id)
 		if not is_instance_valid(view):
 			view=MotionCanvas.new()
+			view.show_progress=false
 			view.name="Demonstration_"+id.validate_node_name()
 			add_child(view)
 			view.frame_changed.connect(func():frame_changed.emit())
