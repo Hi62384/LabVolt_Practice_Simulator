@@ -97,6 +97,8 @@ func run() -> void:
 	var partial:=await Plans.generate_fresh(provider,stage,recovery_state,person,"neutral",func():return true)
 	check(not partial.get("ok",false) and partial.get("retained_minisegments",[]).size()==1,"A failed repair did not retain the already validated concept.")
 	check(provider.requests.filter(func(request):return request.purpose=="segment_plan").size()==2,"A repair that made no new progress purchased an unnecessary third request.")
+	var rejected_records: Array=partial.get("generation_requests",[])
+	check(not rejected_records.is_empty() and rejected_records.back().has("response_preview") and not rejected_records.back().get("validation_errors",[]).is_empty(),"Rejected generated content is not reproducible from the per-attempt diagnostics.")
 	provider.invalid_ids=[];provider.requests.clear()
 	var recovered:=await Plans.generate_fresh(provider,stage,recovery_state,person,"neutral",func():return true)
 	var retry_requests: Array=provider.requests.filter(func(request):return request.purpose=="segment_plan")
@@ -139,6 +141,17 @@ func run() -> void:
 	check(host_owned.get("ok",false) and host_owned.get("plan",{}).get("session_id","")==session,"Content-only JSON with beat-only narration did not acquire current host-owned identity.")
 	provider.beat_only=false
 	check(not Plans.decode_generated_response("{broken",stage).get("ok",false),"Malformed JSON was accepted.")
+	var document_json:=JSON.stringify({"minisegments":[example("first")]})
+	check(Plans.decode_generated_response("Here is the requested JSON:\n"+document_json+"\nDone.",stage).get("ok",false),"A complete document surrounded by harmless prose was discarded.")
+	check(not Plans.decode_generated_response(document_json+"\n"+document_json,stage).get("ok",false),"Two conflicting JSON documents were silently accepted.")
+	var quoted_json:=JSON.stringify({"minisegments":[{"narration":"A literal } and { inside a string; a quote: \"."}]})
+	check(Plans.decode_generated_response("JSON:\n"+quoted_json+"\nEnd.",stage).get("ok",false),"Braces and escaped quotes inside strings broke the single-object scanner.")
+	var node_stage:=stage.duplicate(true)
+	node_stage.trusted_facts=[{"id":"first","title":"Electrical node","text":"Points joined by ideal wire form one node.","kind":"concept"}]
+	node_stage.required_fact_ids=["first"]
+	var node_prompt:=Plans.prompt(node_stage,{},person,"neutral")
+	var node_context: Variant=JSON.parse_string(str(node_prompt.text).substr(str(node_prompt.text).rfind("\n")+1))
+	check(node_prompt.ok and node_context is Dictionary and "semantic_roles.wire" in str(node_context.requirements[0].get("visual_requirements","")),"Node prompt omitted the validator's geometry requirements.")
 	check(not Plans.decode_generated_response(JSON.stringify({"session_id":"wrong","minisegments":[example()]}),stage).get("ok",false),"Explicit stale identity was accepted.")
 	var independent_stage:=stage.duplicate(true)
 	independent_stage.trusted_facts[1].requires=[]

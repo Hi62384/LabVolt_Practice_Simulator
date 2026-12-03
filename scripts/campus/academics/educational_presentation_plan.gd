@@ -169,18 +169,33 @@ static func selected_facts(stage: Dictionary,item: Dictionary) -> Array[Dictiona
 		if str(fact.get("id","")) in item.get("concept_ids",[]):facts.append(fact)
 	return facts
 
+## The generation prompt and validator must classify facts the same way.
+static func education_family(fact: Dictionary) -> String:
+	var title:=str(fact.get("title",fact.get("focus","")))
+	var kind:=Content.family(title)
+	if kind=="parallel" and not "parallel" in title.to_lower() and ["electrical node","node potential","connections in a drawing"].any(func(term):return term in title.to_lower()):return "node"
+	return kind
+
+static func visual_contract(fact: Dictionary) -> String:
+	match education_family(fact):
+		"node":return "Show a conducting wire (path, line or polygon) and two distinct circle/ellipse/point markers on it. For an animation, map semantic_roles.wire to the wire as element.object; map point_a and point_b to the distinct markers. Or use a diagram.command.circuit with actual shared nodes. No need for parallel loads just to explain a node."
+		"current","ampere":
+			return "Show a wire, a line marking the counting section and moving charge; map semantic_roles.wire and counting_point to the actual scene objects. For ampere also visibly include ΔQ/Δt and C/s."
+		"voltage":return "Show two identifiable reference points, using semantic_roles.point_a and point_b or a real circuit diagram."
+		"resistance":return "Show a resistor in its circuit, or identify the actual resistor geometry with semantic_roles.resistor."
+		"series":return "Use diagram.command.circuit with one source branch and one load branch containing two or more series resistor parts; no bypass."
+		"parallel":return "Use diagram.command.circuit with at least two separate resistor load branches sharing both named terminals."
+		"sine":return "Show a smooth animation graph with sin(...) and labeled axes."
+		"rms":return "Show a waveform, zero signed average (0 A), squares (²) and square root (√), with at least four progressive narration beats."
+	return ""
+
 static func validate_education(document: Dictionary,stage: Dictionary,item: Dictionary) -> Dictionary:
 	var errors: Array[String]=[]
 	if not document.get("ok",false):errors.append_array(document.get("errors",["Presentation is structurally invalid."]))
 	if int(document.get("presentation_version",0))<2 or document.get("beats",[]).is_empty():errors.append("Instruction needs coordinated narration beats and visual references.")
 	var families: Array[String]=[]
 	for fact in selected_facts(stage,item):
-		var title:=str(fact.get("title",fact.get("focus","")))
-		var kind:=Content.family(title)
-		# A single ideal conducting node does not require parallel loads. The
-		# legacy illustration selector groups these topics for its canned art;
-		# that grouping must not become a scientific requirement for new scenes.
-		if kind=="parallel" and not "parallel" in title.to_lower() and ["electrical node","node potential","connections in a drawing"].any(func(term):return term in title.to_lower()):kind="node"
+		var kind:=education_family(fact)
 		if not kind.is_empty() and kind not in families:families.append(kind)
 	var elements: Array=document.get("elements",[])
 	var source:=""
@@ -265,7 +280,7 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 				var point_ids: Dictionary={}
 				for object: Dictionary in objects.values():
 					if object.get("type","") in ["circle","ellipse","point"]:point_ids[str(object.id)]=true
-				if not circuit and (not conductor or point_ids.size()<2):errors.append("An electrical node needs a conducting path with identifiable points, or an actual circuit showing shared nodes.")
+				if not circuit and (not conductor or point_ids.size()<2):errors.append("An electrical node needs a conducting path with identifiable points, or an actual circuit showing shared nodes. Use semantic_roles.wire = element.object for a path/line/polygon and two distinct circle/ellipse/point markers. Do not substitute text labels for geometry.")
 			"sine":
 				if not scenes.any(func(scene):return scene.objects.any(func(object):return object.get("type","")=="graph" and "sin(" in str(object.get("function","")))):errors.append("Sinusoidal AC needs a smooth mathematical sine waveform and readable axes.")
 			"rms":

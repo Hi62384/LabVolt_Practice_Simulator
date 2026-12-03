@@ -48,6 +48,14 @@ func run() -> void:
 	var inventory := Audit.inventory(provider)
 	check(inventory.get("ok", false), "Actual inventory is invalid: " + str(inventory.get("errors", [])))
 	var probe := WireProbe.new()
+	var transport_result:=probe._decode_body("/responses",{"status":"completed","output":[{"type":"message","phase":"commentary","content":[{"type":"output_text","text":"I will prepare the lesson."}]},{"type":"message","phase":"final_answer","content":[{"type":"output_text","text":"{\"minisegments\":[]}"}]}]},64000)
+	check(transport_result.get("ok",false) and transport_result.get("text","")=="{\"minisegments\":[]}" and transport_result.get("discarded_commentary_count",0)==1,"Intermediate commentary corrupted the final JSON document")
+	var legacy_result:=probe._decode_body("/responses",{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"{\"minisegments\":[]}"}]}]},64000)
+	check(legacy_result.get("ok",false) and legacy_result.get("text","")==transport_result.get("text",""),"Unphased legacy model response no longer decodes")
+	var commentary_only:=probe._decode_body("/responses",{"status":"completed","output":[{"type":"message","phase":"commentary","content":[{"type":"output_text","text":"Preparing."}]}]},64000)
+	check(not commentary_only.get("ok",false),"Commentary alone was treated as a final answer")
+	var refused:=probe._decode_body("/responses",{"status":"completed","output":[{"type":"message","phase":"final_answer","content":[{"type":"refusal","refusal":"fixture"}]}]},64000)
+	check(refused.get("code","")=="response_refusal","Refused final answer was not handled explicitly")
 	var model_limits := Models.metadata(probe.model, "text")
 	check(int(model_limits.get("context", 0)) > 0 and int(model_limits.get("output", 0)) >= 10000, "The shipped generation model has no sufficient documented local budget")
 	var report := {"scope":"all_production_curriculum_generation_contracts", "live_ai":false, "generated_visuals":false, "actual_audio":false, "network_requests":0, "token_evidence":"Conservative UTF-8 wire-byte count plus 1,024 envelope tokens and reserved output; not tokenization or measured usage.", "model":probe.model, "inventory":inventory.totals.duplicate(), "weeks":[], "stages":[], "unresolved_capability_contexts":[], "totals":{"weeks":0,"stages":0,"requirements":0,"portions":0,"teacher_prompt_variants":0,"generation_entry_probes":0}, "maxima":{"facts_per_stage":0,"portions_per_stage":0,"prompt_chars":0,"encoded_chars":0,"wire_chars":0,"input_token_upper_bound":0,"output_tokens":0}, "errors":[]}
@@ -162,6 +170,7 @@ func run() -> void:
 						check(second_context.get("session", {}).get("session_id", "") != session and _required_content(second_context.get("requirements", [])) == _required_content(context.requirements), label + " conflates fresh composition with changed curriculum")
 						before_calls = probe.captures.size()
 						var wire := await probe.respond_lecture_content(prompt.text, 90.0, 10000, "segment_plan", func():return true)
+						if Models.supports_dialogue_schema(probe.model):check(probe.last_payload.get("text",{}).get("format",{}).get("type","")=="json_object",label+" lacks API-enforced lecture JSON mode")
 						check(probe.captures.size() == before_calls + 1 and wire.get("code", "") == "controlled_contract_probe", label + " failed the actual HostOpenAIClient wire-envelope gate: " + str(wire.get("error", "")))
 						if probe.captures.size() == before_calls:continue
 						var captured: Dictionary = probe.captures.back()

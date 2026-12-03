@@ -60,6 +60,7 @@ var _model_cache_key := ""
 var _model_cache: Array[String] = []
 var _test_base := ""
 var _dialogue_schema_unsupported: Dictionary={}
+var _lecture_json_unsupported: Dictionary={}
 var _verified_signature := ""
 var verification_error := ""
 var _lane_active: Dictionary={}
@@ -637,6 +638,11 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 		if mode=="pro":payload.get_or_add("reasoning",{}).mode="pro"
 	var schema_enabled: bool=path=="/responses" and mode=="standard" and bool(draft.get("_dialogue_schema",false)) and Models.supports_dialogue_schema(choice) and not _dialogue_schema_unsupported.has(choice)
 	if schema_enabled:payload.text={"format":dialogue_format()}
+	# Lecture documents contain evolving declarative scene objects. JSON mode
+	# constrains syntax without replacing the independent geometry and curriculum
+	# validators with an overly narrow schema. Never apply it to ordinary chat.
+	var lecture_json_enabled: bool=path=="/responses" and mode=="standard" and _is_segment_plan(draft) and Models.supports_dialogue_schema(choice) and not _lecture_json_unsupported.has(choice)
+	if lecture_json_enabled:payload.text={"format":{"type":"json_object"}}
 	# Check the actual serialized wire envelope, including instruction escaping
 	# and the response schema. Context and instruction limits are not additive
 	# permission to send an unmeasured oversized provider request.
@@ -668,8 +674,9 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 			response.reduced_fields=wire_reduction.reduced_fields
 	# Only a specific pre-generation format rejection permits a compatibility
 	# retry. Never retry a billed completion, network failure, refusal or cancel.
-	if schema_enabled and response.get("code","")=="dialogue_schema_rejected" and epoch==_connection_epoch and not _guard_cancelled(_request_guard(draft)):
-		_dialogue_schema_unsupported[choice]=true
+	if (schema_enabled or lecture_json_enabled) and response.get("code","")=="dialogue_schema_rejected" and epoch==_connection_epoch and not _guard_cancelled(_request_guard(draft)):
+		if lecture_json_enabled:_lecture_json_unsupported[choice]=true
+		else:_dialogue_schema_unsupported[choice]=true
 		payload.erase("text")
 		var fallback: Dictionary=draft.duplicate()
 		fallback.request_id=str(response.get("request_id",""))+"-plain"
@@ -995,7 +1002,7 @@ func _read_response(result: int,code: int,body: PackedByteArray,path: String,req
 		if failure is Dictionary and failure.get("error") is Dictionary:
 			var parameter:=str(failure.error.get("param",""))
 			if parameter=="text.format" or parameter.begins_with("text.format."):
-				return {"ok":false,"error":"The selected model rejected the dialogue output format.","code":"dialogue_schema_rejected"}
+				return {"ok":false,"error":"The selected model rejected the requested JSON output format.","code":"dialogue_schema_rejected"}
 	if code<200 or code>=300:return {"ok":false,"error":"OpenAI rejected the request (HTTP %d)."%code}
 	if path=="/audio/speech":
 		if body.size()<44 or body.slice(0,4).get_string_from_ascii()!="RIFF" or body.slice(8,12).get_string_from_ascii()!="WAVE":
@@ -1084,17 +1091,44 @@ func _decode_body(path: String, parsed: Dictionary,text_limit: int=MAX_TEXT_RESP
 			if clip.data.count(0)==clip.data.size():return {"ok":false,"error":"The audio completion returned silent audio.","code":"silent_audio","retryable":false}
 			return {"ok":true,"stream":clip,"transcript":str(audio.get("transcript",""))}
 		return _text_result(str(message.get("content","")),text_limit)
-	var parts: Array[String]=[]
+	# New reasoning models can return intermediate commentary messages alongside
+	# the final answer. Concatenating both can corrupt an otherwise valid JSON
+	# document. A legacy response with no phases keeps its previous behavior.
+	var final_parts: Array[String]=[]
+	var legacy_parts: Array[String]=[]
+	var final_messages:=0
+	var commentary_messages:=0
+	var legacy_refusal:=false
+	var final_refusal:=false
 	for item in parsed.get("output",[]):
 		if not item is Dictionary or item.get("type","")!="message":continue
+		var phase:=str(item.get("phase",""))
+		if phase=="commentary":
+			commentary_messages+=1
+			continue
+		var is_final:=phase=="final_answer"
+		if is_final:final_messages+=1
 		for content in item.get("content",[]):
-			if content is Dictionary and content.get("type","")=="output_text":parts.append(str(content.get("text","")))
+			if not content is Dictionary:continue
+			if content.get("type","")=="refusal":
+				if is_final:final_refusal=true
+				else:legacy_refusal=true
+			elif content.get("type","")=="output_text":
+				if is_final:final_parts.append(str(content.get("text","")))
+				else:legacy_parts.append(str(content.get("text","")))
+	var parts: Array[String]=final_parts if final_messages>0 else legacy_parts
 	if parsed.get("status","")!="completed":
 		var incomplete: Variant=parsed.get("incomplete_details")
 		if incomplete is Dictionary and incomplete.get("reason","")=="max_output_tokens":
 			return {"ok":false,"error":"The response reached the output token limit. Raise the limit or lower thinking effort.","code":"output_token_limit","partial_text":"\n".join(parts).left(16000)}
 		return {"ok":false,"error":"OpenAI did not complete the response.","code":"incomplete_response"}
-	return _text_result("\n".join(parts),text_limit)
+	var refused:=final_refusal if final_messages>0 else legacy_refusal
+	if refused:
+		return {"ok":false,"error":"The provider refused the response.","code":"response_refusal"}
+	var result:=_text_result("\n".join(parts),text_limit)
+	result.final_message_count=final_messages
+	result.discarded_commentary_count=commentary_messages
+	return result
 
 func _text_result(value: String,text_limit: int=MAX_TEXT_RESPONSE_CHARS) -> Dictionary:
 	var answer:=value.strip_edges()
