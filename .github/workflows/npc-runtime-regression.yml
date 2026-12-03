@@ -39,13 +39,25 @@ jobs:
           "GODOT=$engineDir/$engine/$($engine)_console.exe" >> $env:GITHUB_ENV
           dotnet build CollegeSimulator.sln --configuration Debug
           if ($LASTEXITCODE) { throw 'C# build failed' }
+      - name: Classroom overhaul parse and focused tests
+        shell: pwsh
+        run: |
+          python tools/kokoro/test_worker.py
+          if ($LASTEXITCODE) { throw 'Local worker IPC regression failed' }
+          foreach ($path in @('scripts/campus/academics/faculty.gd', 'scripts/campus/academics/lesson_board_state.gd', 'scripts/campus/academics/kokoro_speech_provider.gd', 'scripts/campus/academics/persistent_speech_cache.gd')) {
+            $parse = & $env:GODOT --headless --path . --check-only --script $path 2>&1
+            $parse | Write-Host
+            if ($LASTEXITCODE -or ($parse -match 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script')) { throw "Godot parse failed: $path" }
+          }
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/overhaul" --cases test_kokoro_voice_profiles test_persistent_speech_cache test_lecture_runtime test_interactive_presentation_runtime test_presentation_annotation_rendering test_presentation_transport
+          if ($LASTEXITCODE) { throw 'Classroom overhaul regression failed' }
       - name: Focused lecture response and transcript tests
         shell: pwsh
         run: |
           python tests/campus/ai/run_character_http_tests.py --godot "$env:GODOT" --output "$env:RUNNER_TEMP/focused-logs/provider" --only-lecture
           if ($LASTEXITCODE) { throw 'Focused lecture provider regression failed' }
       - name: Focused native component tests
-        if: ${{ !cancelled() }}
+        if: ${{ success() }}
         shell: pwsh
         run: |
           python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/components" --cases test_interactive_presentation_quality test_presentation_preparation test_generated_math_teaching test_educational_digital_examples test_educational_math_concepts test_educational_switching_visuals test_interactive_presentation_runtime test_interactive_presentation_delivery test_presentation_physical_actions test_presentation_annotation_rendering test_question_visual_transactions test_presentation_transport test_classroom_journal_export test_speech_chunk_recovery test_speech_playback_frame_stall test_predefined_curriculum test_predefined_plan_content test_segment_minisegment_plan test_educational_slide test_classroom_debug_allocation test_progressive_presentations test_whiteboard_snapshot test_teaching_presentation_overhaul test_voice_speech_scheduler test_equation_board_strokes test_lecture_interruptions test_lecture_delivery test_assessment_curriculum test_classroom_performance_capture test_chat_network

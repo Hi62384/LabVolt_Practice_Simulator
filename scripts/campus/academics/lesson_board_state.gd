@@ -195,7 +195,7 @@ static func retire_stage_ink(note: Dictionary,slide: Dictionary,now: float) -> D
 	var owner:=str(slide.get("id",""))
 	var stage:=int(slide.get("active_stage",0))
 	if owner.is_empty():return note
-	var retired:=note.get("objects",[]).any(func(item):
+	var retired: bool=note.get("objects",[]).any(func(item):
 		return str(item.get("presentation_id",""))==owner and not item.get("presentation_persistent",false) and int(item.get("presentation_stage",0))!=stage)
 	if not retired:return note
 	var retained:=settled_objects(note).filter(func(item):
