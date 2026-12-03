@@ -12,7 +12,7 @@ import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from lecture_curriculum_fixture import prefetch_variants
-from lecture_fixture_content import authored_assessment, review_decisions, _term_question
+from lecture_fixture_content import authored_assessment, assessment_context_from_prompt, review_decisions, _term_question
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -248,7 +248,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._reply(400, {"error": {"message": "visual requests must not be stored"}})
             prompt = body["input"]
             request = json.loads(prompt)["player_dialogue"] if instructions else prompt.split(" Student request: ")[-1]
-            if "pause" in request.lower() and "cue" not in request.lower():
+            if request == "Please draw a series circuit on the board and explain the single current path.":
+                plan = {"speech": "The two resistors share one continuous current path. The same current passes through both resistors.",
+                        "action": {"op": "board", "command": {"op": "draw", "id": "fixture_series", "lesson_diagram": "series"}}}
+            elif request == "Please draw a parallel circuit on the board and explain its separate branches.":
+                plan = {"speech": "The resistors form separate branches between the same two junctions. Each branch has the same voltage across those junctions.",
+                        "action": {"op": "board", "command": {"op": "draw", "id": "fixture_parallel", "lesson_diagram": "parallel"}}}
+            elif request == "Please highlight that parallel circuit and explain why both branches share the same voltage.":
+                plan = {"speech": "Both branches connect to the same pair of junctions. Those shared endpoints set the same potential difference across each branch.",
+                        "action": {"op": "board", "command": {"op": "highlight", "id": "fixture_parallel", "enabled": True}}}
+            elif "pause" in request.lower() and "cue" not in request.lower():
                 plan = {"speech": "I have paused the moving arrow.", "action": {"op": "pause"}}
             elif "twice" in request.lower():
                 plan = {"speech": "The frequency is now twice as high.",
@@ -292,7 +301,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._reply(400, {"error": {"message": "request stored"}})
             request = character_input["player_dialogue"] if instructions else str(body.get("input", ""))
             if (os.environ.get("LABVOLT_FIXTURE_LECTURE_RENDEZVOUS") == "1"
-                    and request == "Can you explain why a voltmeter needs two connection points?"):
+                    and request in ("Can you explain why a voltmeter needs two connection points?", "Can you explain how the displayed equation relates to its graph?")):
                 # A bounded provider delay keeps the two-peer interruption
                 # scenario observable while the host queues concurrent input.
                 time.sleep(1.0)
@@ -307,6 +316,10 @@ class Handler(BaseHTTPRequestHandler):
             if "HTTP_FIXTURE_BAD_DIALOGUE_JSON" in request:
                 return self._text('{"speech":"This JSON never closes')
             answer = "The board shows a current path."
+            if request == "Can you explain how the displayed equation relates to its graph?":
+                answer = "Each point pairs an input with the output obtained by substituting that input into the equation. Check the axis labels and the allowed input values when interpreting the graph."
+            elif request == "Why is it important to check the units or domain before using the displayed relationship?":
+                answer = "The domain states which inputs are allowed. Units identify the quantities, so the same numerical value can mean different things on differently labeled axes."
             if instructions and character_input["context"].get("activity", {}).get("phase") == "assignment":
                 answer = "That part is yours to work out."
             if "HTTP_FIXTURE_LONG_SPEECH" in request:
@@ -379,7 +392,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.lecture_failures["assessment"] > 0:
                     self.lecture_failures["assessment"] -= 1
                     return self._text('{"version":2,"questions":[]}', usage=self.BACKGROUND_USAGE)
-                context = json.loads(request_input.split("Completed curriculum: ", 1)[1])
+                context = assessment_context_from_prompt(request_input)
                 return self._text(json.dumps(authored_assessment(context)), usage=self.BACKGROUND_USAGE)
             if isinstance(request_input, str) and request_input.startswith("Review this assessment against only"):
                 items = json.loads(request_input.split(" Questions: ", 1)[1])

@@ -4,6 +4,14 @@ extends RefCounted
 const P=preload("res://scripts/campus/academics/board_primitives.gd")
 const Layout=preload("res://scripts/campus/academics/board_layout.gd")
 const PARTS:=["resistor","capacitor","inductor","source","battery","ammeter","voltmeter","switch","diode","wire"]
+const CIRCUIT_ROW_SPACING:=100.
+
+static func _circuit_layout(branches: Array) -> Dictionary:
+	var max_parts:=1
+	for branch: Dictionary in branches:max_parts=maxi(max_parts,branch.get("parts",[]).size())
+	var span:=maxf(200.,float(max_parts)*126.)
+	var top:=-float(branches.size()-1)*CIRCUIT_ROW_SPACING*.5
+	return {"span":span,"left":-span*.5,"right":span*.5,"top":top,"bottom":-top}
 
 static func _number(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and absf(float(value))<=1.e12
@@ -36,24 +44,23 @@ static func circuit(spec: Variant) -> Array[PackedVector2Array]:
 	if not _label_valid(terminals[0]) or not _label_valid(terminals[1]) or terminals[0].is_empty() or terminals[1].is_empty() or terminals[0]==terminals[1]:return paths
 	var names: Dictionary={}
 	names[terminals[0]]=true;names[terminals[1]]=true
-	var max_parts:=1
 	for branch in branches:
 		if not branch is Dictionary:return []
 		var parts: Variant=branch.get("parts")
 		var nodes: Variant=branch.get("nodes",[])
 		if not parts is Array or parts.is_empty() or parts.size()>4 or not nodes is Array or (not nodes.is_empty() and nodes.size()!=parts.size()-1):return []
 		if not _label_valid(branch.get("current","")) or not branch.get("reverse",false) is bool:return []
-		max_parts=maxi(max_parts,parts.size())
 		for node in nodes:
 			if not _label_valid(node) or node.is_empty() or names.has(node):return []
 			names[node]=true
 		for part in parts:
 			if not part is Dictionary or part.get("kind","") not in PARTS or not _label_valid(part.get("label","")) or not part.get("reverse",false) is bool:return []
-	var span:=float(max_parts)*126.
-	var left:=-span*.5
-	var right:=span*.5
-	var top:=-float(branches.size()-1)*36.
-	var bottom:=-top
+	var layout:=_circuit_layout(branches)
+	var span: float=layout.span
+	var left: float=layout.left
+	var right: float=layout.right
+	var top: float=layout.top
+	var bottom: float=layout.bottom
 	_line(paths,Vector2(left,top),Vector2(left,bottom))
 	_line(paths,Vector2(right,top),Vector2(right,bottom))
 	_label(paths,terminals[0],Vector2(left-28.,top),.75,48.)
@@ -62,7 +69,7 @@ static func circuit(spec: Variant) -> Array[PackedVector2Array]:
 		var branch: Dictionary=branches[row]
 		var parts: Array=branch.parts
 		var nodes: Array=branch.get("nodes",[])
-		var y: float=top+72.*float(row)
+		var y: float=top+CIRCUIT_ROW_SPACING*float(row)
 		var step:=span/float(parts.size())
 		paths.append(_dot(Vector2(left,y)))
 		paths.append(_dot(Vector2(right,y)))
@@ -109,6 +116,46 @@ static func circuit(spec: Variant) -> Array[PackedVector2Array]:
 			paths.append(PackedVector2Array([head+back.rotated(.55),head,head+back.rotated(-.55)]))
 			_label(paths,current,Vector2(left+53.,y+25.),.48,34.)
 	return paths
+
+## Stable references use exactly the same source coordinates as circuit().
+## Labels are aliases; canonical part/branch IDs remain unambiguous when two
+## components legitimately have the same displayed value.
+static func circuit_regions(spec: Dictionary) -> Dictionary:
+	var branches: Array=spec.get("branches",[])
+	if branches.is_empty() or circuit(spec).is_empty():return {}
+	var layout:=_circuit_layout(branches)
+	var left: float=layout.left
+	var right: float=layout.right
+	var top: float=layout.top
+	var regions: Dictionary={}
+	var aliases: Dictionary={}
+	var terminals: Array=spec.terminals
+	regions[str(terminals[0])]=Rect2(left-52.,top-18.,60.,float(layout.bottom)-top+36.)
+	regions[str(terminals[1])]=Rect2(right-8.,top-18.,60.,float(layout.bottom)-top+36.)
+	for row in branches.size():
+		var branch: Dictionary=branches[row]
+		var parts: Array=branch.parts
+		var nodes: Array=branch.get("nodes",[])
+		var y:=top+CIRCUIT_ROW_SPACING*float(row)
+		var step:=float(layout.span)/float(parts.size())
+		regions["branch_%d"%row]=Rect2(left-4.,y-8.,float(layout.span)+8.,16.)
+		for index in parts.size():
+			var region:=Rect2(left+step*float(index)+5.,y-43.,step-10.,65.)
+			regions["part_%d_%d"%[row,index]]=region
+			var label:=str(parts[index].get("label",""))
+			if not label.is_empty():
+				if aliases.has(label):aliases[label]=null
+				else:aliases[label]=region
+			if index<nodes.size():regions[str(nodes[index])]=Rect2(left+step*float(index+1)-25.,y-8.,50.,46.)
+		var current:=str(branch.get("current",""))
+		if not current.is_empty():
+			var region:=Rect2(left+3.,y+13.,75.,28.)
+			regions["current_%d"%row]=region
+			if aliases.has(current):aliases[current]=null
+			else:aliases[current]=region
+	for label in aliases:
+		if aliases[label]!=null and not regions.has(label):regions[label]=aliases[label]
+	return regions
 
 static func _dot(center: Vector2) -> PackedVector2Array:
 	return PackedVector2Array([center+Vector2(-2.,0.),center+Vector2(2.,0.),center,center+Vector2(0.,-2.),center+Vector2(0.,2.)])

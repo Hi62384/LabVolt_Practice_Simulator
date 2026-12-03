@@ -89,6 +89,9 @@ var _response_instructions:=""
 var _realtime_ready_ms:=-1
 var _reused_connection:=false
 
+func _init() -> void:
+	process_mode=Node.PROCESS_MODE_ALWAYS
+
 func begin(choice: String,voice: Variant,voice_type: String,key: String,instructions: String,
 		_context: Array=[],render_text: String="",endpoint: String="",identity: String="",audio_rate: int=RATE) -> Dictionary:
 	if state!="new":return _error("The voice session has already started.")
@@ -121,7 +124,7 @@ func begin(choice: String,voice: Variant,voice_type: String,key: String,instruct
 	_socket.max_queued_packets=256
 	_socket.handshake_headers=PackedStringArray(["Authorization: Bearer "+key])
 	var error:=_socket.connect_to_url(url)
-	if error!=OK:return _error("Could not connect the voice session.",true)
+	if error!=OK:return _error("Could not connect the voice session.",true,"speech_transport_connect")
 	state="connecting"
 	_started_at=Time.get_ticks_msec()
 	_last_input_at=_started_at
@@ -191,14 +194,14 @@ func _process(delta: float) -> void:
 		receive_event(event)
 	if state=="closed":return
 	if _socket.get_ready_state()==WebSocketPeer.STATE_CLOSED:
-		if not _render_finished and _render_only:_complete_render(_error("The voice connection ended before speech was verified.",true))
+		if not _render_finished and _render_only:_complete_render(_error("The voice connection ended before speech was verified.",true,"speech_transport_closed"))
 		_finish_close("transport_closed",false)
 		return
 	if state=="idle" and now-_idle_since>=45000:
 		close_session("idle")
 		return
 	if state in ["connecting","starting"] and now-_started_at>START_TIMEOUT_MS:
-		_fail(_error("The voice connection timed out.",true))
+		_fail(_error("The voice connection timed out.",true,"speech_connection_timeout"))
 	if state=="ready" and _live:
 		# Live advances along its input timeline, even for a fixed-line rendition.
 		# Feed silence in real time only when there is no microphone consumer.
@@ -213,7 +216,7 @@ func _process(delta: float) -> void:
 		else:_silence_budget=0.0
 		_try_finish_live(now)
 		if not _render_only and now-_last_input_at>_idle_timeout_ms:close_session("idle")
-	if not _expected_text.is_empty() and now-_expected_at>120000:_fail(_error("The character's voice did not finish in time.",true))
+	if not _expected_text.is_empty() and now-_expected_at>120000:_fail(_error("The character's voice did not finish in time.",true,"speech_generation_timeout"))
 	if state=="closing" and now-_closing_at>CLOSE_TIMEOUT_MS:
 		if _socket.get_ready_state()==WebSocketPeer.STATE_OPEN:_socket.close(1000,"close timeout")
 		_finish_close("close_timeout",false)
@@ -582,8 +585,8 @@ func _fail(details: Dictionary) -> void:
 func _send(event: Dictionary) -> bool:
 	return _socket!=null and _socket.get_ready_state()==WebSocketPeer.STATE_OPEN and _socket.send_text(JSON.stringify(event))==OK
 
-static func _error(message: String,retryable:=false) -> Dictionary:
-	return {"ok":false,"error":message,"retryable":retryable,"retry_after_ms":1000 if retryable else 0}
+static func _error(message: String,retryable:=false,code: String="speech_provider_error") -> Dictionary:
+	return {"ok":false,"error":message,"code":code,"retryable":retryable,"retry_after_ms":1000 if retryable else 0}
 
 static func transcript_matches(expected: String,actual: String) -> bool:
 	return Transcript.matches(expected,actual)

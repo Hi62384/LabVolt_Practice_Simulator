@@ -1,0 +1,16 @@
+{
+  "source_summary": "/tmp/labvolt-lecture-components-final/summary.json",
+  "extraction": "Unmodified case record extracted from the original 52-case suite summary.",
+  "case_result": {
+    "case": "test_lecture_question_budget",
+    "passed": false,
+    "exit_code": 1,
+    "elapsed_seconds": 6.245,
+    "known_environment_errors": [
+      "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+      "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+      "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+    ],
+    "warnings": []
+  }
+}

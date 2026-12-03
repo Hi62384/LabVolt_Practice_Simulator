@@ -1,0 +1,996 @@
+{
+	"action_types": {
+		"consult_notes": 35,
+		"independent_example": 6,
+		"individual_practice": 5
+	},
+	"ai_usage": {
+		"accounting": "Synthetic fixture tokens and local estimates; not real OpenAI usage or cost",
+		"recent_subsystem_counts": {
+			"character_generation": {
+				"canceled": 0,
+				"local_estimate_only": 0,
+				"provider_usage_reported": 0,
+				"requests": 1,
+				"successful": 0,
+				"usage_unreported": 1
+			},
+			"lectures": {
+				"canceled": 0,
+				"local_estimate_only": 0,
+				"provider_usage_reported": 16,
+				"requests": 18,
+				"successful": 18,
+				"usage_unreported": 2
+			},
+			"npc_conversation": {
+				"canceled": 0,
+				"local_estimate_only": 0,
+				"provider_usage_reported": 21,
+				"requests": 21,
+				"successful": 21,
+				"usage_unreported": 0
+			},
+			"npc_speech": {
+				"canceled": 0,
+				"local_estimate_only": 110,
+				"provider_usage_reported": 0,
+				"requests": 110,
+				"successful": 110,
+				"usage_unreported": 0
+			}
+		},
+		"session_requests": 150,
+		"session_usage": {
+			"cached": 3392,
+			"characters": 10134,
+			"input": 11897,
+			"output": 4473,
+			"reasoning": 440,
+			"seconds": 110.0
+		}
+	},
+	"assessment_preparation": {
+		"cache_hits": 0,
+		"generation_ms": 473,
+		"input_tokens": 0,
+		"output_tokens": 0,
+		"requests": 2,
+		"validation_failures": 0
+	},
+	"board_samples": 5831,
+	"class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+	"class_preparation_seconds": 2.568,
+	"completed": true,
+	"concurrent_host_admitted": true,
+	"course": "ELM253",
+	"current_event": "",
+	"curriculum_provenance": "predefined",
+	"delivery_methods": {
+		"classroom_event": 5,
+		"interactive_presentation": 41
+	},
+	"early_submit_seconds": 1198.688,
+	"elapsed_seconds": 756.581,
+	"events": {
+		"practice": 5
+	},
+	"expected_guest_score": 16.6666666666667,
+	"expected_host_score": 83.3333333333333,
+	"fact_presentations": 35,
+	"fact_receipts": 35,
+	"first_audio_seconds": 1.061,
+	"first_taught_fact_seconds": 10.374,
+	"frames_per_second": {
+		"median": 58.0,
+		"minimum": 3.0,
+		"samples": 662,
+		"scope": "One-second FPS samples while teaching or assessing; full Main scene with headless renderer"
+	},
+	"guest_score": 16.6666666666667,
+	"host_score": 83.3333333333333,
+	"initial_assessment_seconds": 1199.213,
+	"interruptions_verified": true,
+	"last_delivery": {
+		"fallback": "",
+		"method": "interactive_presentation",
+		"selected": "independent_example",
+		"serial": 46
+	},
+	"live_ai": false,
+	"npc_submissions": 5,
+	"official_progression": true,
+	"pauses": 4,
+	"pending": {
+		"ai_status": "",
+		"ai_waiting": false,
+		"assessment_status": "",
+		"board": {
+			"pause_reasons": [],
+			"paused": false,
+			"remaining_seconds": 0.0,
+			"segment": 5
+		},
+		"delivery": {
+			"action": "",
+			"segment": -1,
+			"serial": 0
+		},
+		"generation": 0,
+		"provider_busy": false,
+		"provider_requests": 0,
+		"questions": {
+			"formal_npc": false,
+			"npc": false,
+			"owners": 0,
+			"queued": 0,
+			"room_owned": false
+		},
+		"route": {
+			"index": 0,
+			"kind": "",
+			"phase": "",
+			"remaining_points": 0
+		},
+		"speech": {
+			"active": false,
+			"awaiting": 0,
+			"presenting": false,
+			"queued": 0,
+			"remaining_ms": 0,
+			"serial": 0,
+			"suspended": 0
+		},
+		"wait_age_ms": 0
+	},
+	"persisted": true,
+	"phase": "complete",
+	"presentation_methods": {
+		"delivered_minisegment_types": 2,
+		"physical_board": false,
+		"selected_minisegment_types": 3,
+		"static_slide": false
+	},
+	"public_samples": 0,
+	"public_snapshot_bytes": {
+		"maximum": 109396,
+		"median": 72824,
+		"samples": 662,
+		"scope": "Serialized current classroom projection"
+	},
+	"questions": 6,
+	"rendering_backend": "headless",
+	"required_facts": 35,
+	"resumes": 4,
+	"retry_count": 0,
+	"runtime": {
+		"audio_playback_ms": 116224.0,
+		"audio_prefetch_claims": 35.0,
+		"audio_prefetch_requests": 35.0,
+		"audio_presentations": 46.0,
+		"caption_visible_ms": 0.0,
+		"content_latency_ms": 26.0,
+		"delivered_actions": 46.0,
+		"delivered_instruction_words": 1458.0,
+		"max_transition_gap_ms": 8999.0,
+		"planned_processing_ms": 87500.0,
+		"segment_plan_mixed_repairs": 1.0,
+		"segment_plan_requests": 7.0,
+		"slide_inspection_ms": 105000.0,
+		"transition_gap_ms": 147441.0,
+		"unseen_presentations": 1.0
+	},
+	"segment_plans": [
+		{
+			"minisegments": [
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:nodes:concept:electrical-node"
+					],
+					"delivered_dialogue": "Alright, all points joined by ideal wire are one node and share the same voltage relative to a reference. Bending or stretching a drawn wire changes its shape, not which points are connected.",
+					"depends_on": [],
+					"fallback_reason": "",
+					"id": "m1",
+					"method": "consult_notes",
+					"narration": "Alright, all points joined by ideal wire are one node and share the same voltage relative to a reference. Bending or stretching a drawn wire changes its shape, not which points are connected.",
+					"purpose": "Explain the meaning and application of Electrical node",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:nodes:concept:series-path"
+					],
+					"delivered_dialogue": "Alright, trace this single path through both resistors: there is no junction where the current can split. That makes the current through both components the same, although their voltage drops can differ.",
+					"depends_on": [
+						"m1"
+					],
+					"fallback_reason": "",
+					"id": "m2",
+					"method": "consult_notes",
+					"narration": "Alright, trace this single path through both resistors: there is no junction where the current can split. That makes the current through both components the same, although their voltage drops can differ.",
+					"purpose": "Explain the meaning and application of Series path",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:nodes:concept:parallel-endpoints"
+					],
+					"delivered_dialogue": "Alright, trace the two ends of each branch: both resistors connect between the same two labelled nodes. That makes them parallel; sharing just one junction would not be enough. They share the same voltage because both branches start and finish at the same two nodes. Current can divide between the branches and then rejoin; nearby lines are connected only when the circuit marks a connection.",
+					"depends_on": [
+						"m2"
+					],
+					"fallback_reason": "",
+					"id": "m3",
+					"method": "consult_notes",
+					"narration": "Alright, trace the two ends of each branch: both resistors connect between the same two labelled nodes. That makes them parallel; sharing just one junction would not be enough. They share the same voltage because both branches start and finish at the same two nodes. Current can divide between the branches and then rejoin; nearby lines are connected only when the circuit marks a connection.",
+					"purpose": "Explain the meaning and application of Parallel endpoints",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:nodes:concept:connections-in-a-drawing"
+					],
+					"delivered_dialogue": "Alright, these wires cross on the page, but the bridge keeps them separate. Here the dot marks an electrical junction, so the wires are connected. Trace the source, load and return using connected nodes instead of guessing from positions on the page.",
+					"depends_on": [
+						"m3"
+					],
+					"fallback_reason": "",
+					"id": "m4",
+					"method": "consult_notes",
+					"narration": "Alright, these wires cross on the page, but the bridge keeps them separate. Here the dot marks an electrical junction, so the wires are connected. Trace the source, load and return using connected nodes instead of guessing from positions on the page.",
+					"purpose": "Explain the meaning and application of Connections in a drawing",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:nodes:example:application"
+					],
+					"delivered_dialogue": "Draw two resistors between the same source and return nodes: both have the same voltage. Moving one symbol on the page changes no connection.",
+					"depends_on": [
+						"m4"
+					],
+					"fallback_reason": "",
+					"id": "m5",
+					"method": "consult_notes",
+					"narration": "Draw two resistors between the same source and return nodes: both have the same voltage. Moving one symbol on the page changes no connection.",
+					"purpose": "Explain the meaning and application of Applying circuit nodes and current paths",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:nodes:example:application"
+					],
+					"delivered_dialogue": "Draw two resistors between the same source and return nodes: both have the same voltage. Moving one symbol on the page changes no connection. Explain each step in the supplied working and verify the units.",
+					"depends_on": [
+						"m5"
+					],
+					"fallback_reason": "",
+					"id": "m6",
+					"method": "independent_example",
+					"narration": "Draw two resistors between the same source and return nodes: both have the same voltage. Moving one symbol on the page changes no connection. Explain each step in the supplied working and verify the units.",
+					"purpose": "Work through the supplied example using the course notes.",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:nodes:misconception:misconception"
+					],
+					"delivered_dialogue": "Nearby symbols are not necessarily connected, and a crossing is not automatically a junction.",
+					"depends_on": [
+						"m6"
+					],
+					"fallback_reason": "",
+					"id": "m7",
+					"method": "consult_notes",
+					"narration": "Nearby symbols are not necessarily connected, and a crossing is not automatically a junction.",
+					"purpose": "Explain the meaning and application of A common error and its correction",
+					"status": "completed"
+				},
+				{
+					"actual_method": "classroom_event",
+					"concept_ids": [
+						"objective:ELM253:1:nodes:misconception:misconception"
+					],
+					"delivered_dialogue": "Try the supplied practice question and check your reasoning.",
+					"depends_on": [
+						"m7"
+					],
+					"fallback_reason": "",
+					"id": "m8",
+					"method": "individual_practice",
+					"narration": "Try the supplied practice question and check your reasoning.",
+					"purpose": "Apply the final concept to a concrete source-based question.",
+					"status": "completed"
+				}
+			],
+			"origin": "ai",
+			"revision": 1,
+			"segment_id": "topic-9737e9194180536e",
+			"validation": {
+				"review_batches": 1,
+				"semantic": "reviewed",
+				"structural": true
+			}
+		},
+		{
+			"minisegments": [
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:quantities:concept:charge"
+					],
+					"delivered_dialogue": "Alright, charge is a property of particles: electrons carry negative charge and protons carry positive charge. Some electrons can move through a metal, so the circuit moves charge rather than using it up. We measure the amount of charge in coulombs, written C.",
+					"depends_on": [],
+					"fallback_reason": "",
+					"id": "m1",
+					"method": "consult_notes",
+					"narration": "Alright, charge is a property of particles: electrons carry negative charge and protons carry positive charge. Some electrons can move through a metal, so the circuit moves charge rather than using it up. We measure the amount of charge in coulombs, written C.",
+					"purpose": "Explain the meaning and application of Charge",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:quantities:concept:current-and-charge-flow"
+					],
+					"delivered_dialogue": "Alright, look at this wire and the marked counting line. Current tells us how much charge crosses that line each second, not how fast one electron moves. A complete conducting path lets charge circulate, while the source supplies energy. The green arrow is conventional current; the electrons in this metal drift the other way.",
+					"depends_on": [
+						"m1"
+					],
+					"fallback_reason": "",
+					"id": "m2",
+					"method": "consult_notes",
+					"narration": "Alright, look at this wire and the marked counting line. Current tells us how much charge crosses that line each second, not how fast one electron moves. A complete conducting path lets charge circulate, while the source supplies energy. The green arrow is conventional current; the electrons in this metal drift the other way.",
+					"purpose": "Explain the meaning and application of Current and charge flow",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:quantities:concept:ampere"
+					],
+					"delivered_dialogue": "Alright, one ampere means one coulomb of charge passes this line each second. For average current over an interval, divide the charge that passed by the time it took. Here six coulombs pass in two seconds; Q is charge in coulombs and t is time in seconds. Six divided by two gives three amperes of average current.",
+					"depends_on": [
+						"m2"
+					],
+					"fallback_reason": "",
+					"id": "m3",
+					"method": "consult_notes",
+					"narration": "Alright, one ampere means one coulomb of charge passes this line each second. For average current over an interval, divide the charge that passed by the time it took. Here six coulombs pass in two seconds; Q is charge in coulombs and t is time in seconds. Six divided by two gives three amperes of average current.",
+					"purpose": "Explain the meaning and application of Ampere",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:quantities:concept:voltage-and-energy"
+					],
+					"delivered_dialogue": "Alright, voltage compares two points, labelled A and B on this wire. Current counts charge per second; voltage tells us how much energy transfers for each coulomb between these points. One volt means one joule for each coulomb, so three joules per coulomb gives three volts. Swap which point you measure from and the same voltage changes sign.",
+					"depends_on": [
+						"m3"
+					],
+					"fallback_reason": "",
+					"id": "m4",
+					"method": "consult_notes",
+					"narration": "Alright, voltage compares two points, labelled A and B on this wire. Current counts charge per second; voltage tells us how much energy transfers for each coulomb between these points. One volt means one joule for each coulomb, so three joules per coulomb gives three volts. Swap which point you measure from and the same voltage changes sign.",
+					"purpose": "Explain the meaning and application of Voltage and energy",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:quantities:concept:resistance"
+					],
+					"delivered_dialogue": "Alright, this resistor needs a voltage across it to make current flow, and it transfers electrical energy into heat. Resistance compares that voltage with the current through an ohmic component; we measure it in ohms. The same current enters and leaves: the resistor uses electrical energy, not charge. With the same voltage and temperature, increasing the resistance reduces the current.",
+					"depends_on": [
+						"m4"
+					],
+					"fallback_reason": "",
+					"id": "m5",
+					"method": "consult_notes",
+					"narration": "Alright, this resistor needs a voltage across it to make current flow, and it transfers electrical energy into heat. Resistance compares that voltage with the current through an ohmic component; we measure it in ohms. The same current enters and leaves: the resistor uses electrical energy, not charge. With the same voltage and temperature, increasing the resistance reduces the current.",
+					"purpose": "Explain the meaning and application of Resistance",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:quantities:concept:measurement-and-units"
+					],
+					"delivered_dialogue": "A measurement compares a quantity with a defined unit. Voltage uses V, current A and resistance Ω; a number without its quantity and unit is unclear.",
+					"depends_on": [
+						"m5"
+					],
+					"fallback_reason": "",
+					"id": "m6",
+					"method": "consult_notes",
+					"narration": "A measurement compares a quantity with a defined unit. Voltage uses V, current A and resistance Ω; a number without its quantity and unit is unclear.",
+					"purpose": "Explain the meaning and application of Measurement and units",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:quantities:concept:alternating-current"
+					],
+					"delivered_dialogue": "Alright, watch the rotating arrow: its height traces this smooth sine wave. Above zero, current flows in our chosen positive direction. Below zero, current flows the other way; AC voltage can also reverse polarity. One reading tells us only that moment; a full turn shows a complete repeating cycle. This is sinusoidal AC, but other wave shapes can also alternate direction.",
+					"depends_on": [
+						"m6"
+					],
+					"fallback_reason": "",
+					"id": "m7",
+					"method": "consult_notes",
+					"narration": "Alright, watch the rotating arrow: its height traces this smooth sine wave. Above zero, current flows in our chosen positive direction. Below zero, current flows the other way; AC voltage can also reverse polarity. One reading tells us only that moment; a full turn shows a complete repeating cycle. This is sinusoidal AC, but other wave shapes can also alternate direction.",
+					"purpose": "Explain the meaning and application of Alternating current",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:quantities:concept:rms-meaning"
+					],
+					"delivered_dialogue": "Alright, say the current goes forward at two amps, then backward at two amps, for equal amounts of time. Average those signed numbers and we get zero, even though the same resistor keeps getting hot in both directions. Square each number first, so both two squared and negative two squared become four. Average those squares: four plus four, divided by two, is four amps squared. Take the square root and we get two amps; that is root mean square, or RMS. This heats the same fixed resistor like steady two-amp DC; peak divided by the square root of two is a sine-wave rule, not a rule for every AC shape.",
+					"depends_on": [
+						"m7"
+					],
+					"fallback_reason": "",
+					"id": "m8",
+					"method": "consult_notes",
+					"narration": "Alright, say the current goes forward at two amps, then backward at two amps, for equal amounts of time. Average those signed numbers and we get zero, even though the same resistor keeps getting hot in both directions. Square each number first, so both two squared and negative two squared become four. Average those squares: four plus four, divided by two, is four amps squared. Take the square root and we get two amps; that is root mean square, or RMS. This heats the same fixed resistor like steady two-amp DC; peak divided by the square root of two is a sine-wave rule, not a rule for every AC shape.",
+					"purpose": "Explain the meaning and application of RMS meaning",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:quantities:example:application"
+					],
+					"delivered_dialogue": "If 2 C passes a point in 1 s, the average current is 2 A. If each coulomb gains 3 J between two points, that voltage difference is 3 V. These describe different quantities.",
+					"depends_on": [
+						"m8"
+					],
+					"fallback_reason": "",
+					"id": "m9",
+					"method": "consult_notes",
+					"narration": "If 2 C passes a point in 1 s, the average current is 2 A. If each coulomb gains 3 J between two points, that voltage difference is 3 V. These describe different quantities.",
+					"purpose": "Explain the meaning and application of Applying electrical quantities and measurement",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:quantities:example:application"
+					],
+					"delivered_dialogue": "If 2 C passes a point in 1 s, the average current is 2 A. If each coulomb gains 3 J between two points, that voltage difference is 3 V. These describe different quantities. Explain each step in the supplied working and verify the units.",
+					"depends_on": [
+						"m9"
+					],
+					"fallback_reason": "",
+					"id": "m10",
+					"method": "independent_example",
+					"narration": "If 2 C passes a point in 1 s, the average current is 2 A. If each coulomb gains 3 J between two points, that voltage difference is 3 V. These describe different quantities. Explain each step in the supplied working and verify the units.",
+					"purpose": "Work through the supplied example using the course notes.",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:quantities:misconception:misconception"
+					],
+					"delivered_dialogue": "Current is not consumed by a resistor; energy is transferred. RMS is not the signed average and is not always peak divided by √2.",
+					"depends_on": [
+						"m10"
+					],
+					"fallback_reason": "",
+					"id": "m11",
+					"method": "consult_notes",
+					"narration": "Current is not consumed by a resistor; energy is transferred. RMS is not the signed average and is not always peak divided by √2.",
+					"purpose": "Explain the meaning and application of A common error and its correction",
+					"status": "completed"
+				},
+				{
+					"actual_method": "classroom_event",
+					"concept_ids": [
+						"objective:ELM253:1:quantities:misconception:misconception"
+					],
+					"delivered_dialogue": "Try the supplied practice question and check your reasoning.",
+					"depends_on": [
+						"m11"
+					],
+					"fallback_reason": "",
+					"id": "m12",
+					"method": "individual_practice",
+					"narration": "Try the supplied practice question and check your reasoning.",
+					"purpose": "Apply the final concept to a concrete source-based question.",
+					"status": "completed"
+				}
+			],
+			"origin": "ai",
+			"revision": 1,
+			"segment_id": "topic-86ef7ad6eefbe017",
+			"validation": {
+				"review_batches": 2,
+				"semantic": "reviewed",
+				"structural": true
+			}
+		},
+		{
+			"minisegments": [
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:meters:concept:voltage-measurement"
+					],
+					"delivered_dialogue": "A voltmeter connects across two nodes to compare their potentials. Its high input resistance limits the current it draws and reduces disturbance to the circuit.",
+					"depends_on": [],
+					"fallback_reason": "",
+					"id": "m1",
+					"method": "consult_notes",
+					"narration": "A voltmeter connects across two nodes to compare their potentials. Its high input resistance limits the current it draws and reduces disturbance to the circuit.",
+					"purpose": "Explain the meaning and application of Voltage measurement",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:meters:concept:current-measurement"
+					],
+					"delivered_dialogue": "An ammeter lies in series so the branch current passes through its own path. Its low resistance keeps its added voltage drop small.",
+					"depends_on": [
+						"m1"
+					],
+					"fallback_reason": "",
+					"id": "m2",
+					"method": "consult_notes",
+					"narration": "An ammeter lies in series so the branch current passes through its own path. Its low resistance keeps its added voltage drop small.",
+					"purpose": "Explain the meaning and application of Current measurement",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:meters:concept:loading-and-short-circuits"
+					],
+					"delivered_dialogue": "No real meter is ideal. Limited voltmeter resistance draws some current, while an ammeter connected across a source can create a dangerous low-resistance path.",
+					"depends_on": [
+						"m2"
+					],
+					"fallback_reason": "",
+					"id": "m3",
+					"method": "consult_notes",
+					"narration": "No real meter is ideal. Limited voltmeter resistance draws some current, while an ammeter connected across a source can create a dangerous low-resistance path.",
+					"purpose": "Explain the meaning and application of Loading and short circuits",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:meters:concept:safe-measurement-sequence"
+					],
+					"delivered_dialogue": "Predict the quantity and range, isolate power before changing leads and reduce variable output to zero. Select a suitable mode and connection before switching on the intended circuit.",
+					"depends_on": [
+						"m3"
+					],
+					"fallback_reason": "",
+					"id": "m4",
+					"method": "consult_notes",
+					"narration": "Predict the quantity and range, isolate power before changing leads and reduce variable output to zero. Select a suitable mode and connection before switching on the intended circuit.",
+					"purpose": "Explain the meaning and application of Safe measurement sequence",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:meters:example:application"
+					],
+					"delivered_dialogue": "To measure a resistor voltage, place the meter across its two nodes; to measure its current, insert the current meter into that branch.",
+					"depends_on": [
+						"m4"
+					],
+					"fallback_reason": "",
+					"id": "m5",
+					"method": "consult_notes",
+					"narration": "To measure a resistor voltage, place the meter across its two nodes; to measure its current, insert the current meter into that branch.",
+					"purpose": "Explain the meaning and application of Applying voltmeters, ammeters and safe connection",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:meters:example:application"
+					],
+					"delivered_dialogue": "To measure a resistor voltage, place the meter across its two nodes; to measure its current, insert the current meter into that branch. Explain each step in the supplied working and verify the units.",
+					"depends_on": [
+						"m5"
+					],
+					"fallback_reason": "",
+					"id": "m6",
+					"method": "independent_example",
+					"narration": "To measure a resistor voltage, place the meter across its two nodes; to measure its current, insert the current meter into that branch. Explain each step in the supplied working and verify the units.",
+					"purpose": "Work through the supplied example using the course notes.",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:meters:misconception:misconception"
+					],
+					"delivered_dialogue": "An ammeter across a source does not measure ordinary load current; its own low resistance creates a new path.",
+					"depends_on": [
+						"m6"
+					],
+					"fallback_reason": "",
+					"id": "m7",
+					"method": "consult_notes",
+					"narration": "An ammeter across a source does not measure ordinary load current; its own low resistance creates a new path.",
+					"purpose": "Explain the meaning and application of A common error and its correction",
+					"status": "completed"
+				},
+				{
+					"actual_method": "classroom_event",
+					"concept_ids": [
+						"objective:ELM253:1:meters:misconception:misconception"
+					],
+					"delivered_dialogue": "Try the supplied practice question and check your reasoning.",
+					"depends_on": [
+						"m7"
+					],
+					"fallback_reason": "",
+					"id": "m8",
+					"method": "individual_practice",
+					"narration": "Try the supplied practice question and check your reasoning.",
+					"purpose": "Apply the final concept to a concrete source-based question.",
+					"status": "completed"
+				}
+			],
+			"origin": "ai",
+			"revision": 1,
+			"segment_id": "topic-5ae5ff6ff5d9f743",
+			"validation": {
+				"review_batches": 1,
+				"semantic": "reviewed",
+				"structural": true
+			}
+		},
+		{
+			"minisegments": [
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:range:concept:predicted-magnitude-and-range"
+					],
+					"delivered_dialogue": "Estimate the likely reading first. The selected range must exceed the size safely; an overload is not a valid measurement.",
+					"depends_on": [],
+					"fallback_reason": "",
+					"id": "m1",
+					"method": "consult_notes",
+					"narration": "Estimate the likely reading first. The selected range must exceed the size safely; an overload is not a valid measurement.",
+					"purpose": "Explain the meaning and application of Predicted magnitude and range",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:range:concept:resolution"
+					],
+					"delivered_dialogue": "Resolution is the smallest change the display or scale can distinguish. A smaller suitable range often reveals smaller changes.",
+					"depends_on": [
+						"m1"
+					],
+					"fallback_reason": "",
+					"id": "m2",
+					"method": "consult_notes",
+					"narration": "Resolution is the smallest change the display or scale can distinguish. A smaller suitable range often reveals smaller changes.",
+					"purpose": "Explain the meaning and application of Resolution",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:range:concept:accuracy-and-uncertainty"
+					],
+					"delivered_dialogue": "Accuracy concerns closeness to the actual quantity, not how many digits appear. Tolerance, instrument loading and reading resolution can each cause differences from an ideal prediction.",
+					"depends_on": [
+						"m2"
+					],
+					"fallback_reason": "",
+					"id": "m3",
+					"method": "consult_notes",
+					"narration": "Accuracy concerns closeness to the actual quantity, not how many digits appear. Tolerance, instrument loading and reading resolution can each cause differences from an ideal prediction.",
+					"purpose": "Explain the meaning and application of Accuracy and uncertainty",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:range:example:application"
+					],
+					"delivered_dialogue": "For a predicted 12 V, choose a voltage range above 12 V. Compare two suitable ranges by their reading increments before claiming one is more accurate.",
+					"depends_on": [
+						"m3"
+					],
+					"fallback_reason": "",
+					"id": "m4",
+					"method": "consult_notes",
+					"narration": "For a predicted 12 V, choose a voltage range above 12 V. Compare two suitable ranges by their reading increments before claiming one is more accurate.",
+					"purpose": "Explain the meaning and application of Applying measurement range, resolution and accuracy",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:range:example:application"
+					],
+					"delivered_dialogue": "For a predicted 12 V, choose a voltage range above 12 V. Compare two suitable ranges by their reading increments before claiming one is more accurate. Explain each step in the supplied working and verify the units.",
+					"depends_on": [
+						"m4"
+					],
+					"fallback_reason": "",
+					"id": "m5",
+					"method": "independent_example",
+					"narration": "For a predicted 12 V, choose a voltage range above 12 V. Compare two suitable ranges by their reading increments before claiming one is more accurate. Explain each step in the supplied working and verify the units.",
+					"purpose": "Work through the supplied example using the course notes.",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:range:misconception:misconception"
+					],
+					"delivered_dialogue": "More displayed digits can mean finer resolution without proving greater accuracy. Calibration, loading and instrument error still affect closeness to the actual quantity.",
+					"depends_on": [
+						"m5"
+					],
+					"fallback_reason": "",
+					"id": "m6",
+					"method": "consult_notes",
+					"narration": "More displayed digits can mean finer resolution without proving greater accuracy. Calibration, loading and instrument error still affect closeness to the actual quantity.",
+					"purpose": "Explain the meaning and application of A common error and its correction",
+					"status": "completed"
+				},
+				{
+					"actual_method": "classroom_event",
+					"concept_ids": [
+						"objective:ELM253:1:range:misconception:misconception"
+					],
+					"delivered_dialogue": "Try the supplied practice question and check your reasoning.",
+					"depends_on": [
+						"m6"
+					],
+					"fallback_reason": "",
+					"id": "m7",
+					"method": "individual_practice",
+					"narration": "Try the supplied practice question and check your reasoning.",
+					"purpose": "Apply the final concept to a concrete source-based question.",
+					"status": "completed"
+				}
+			],
+			"origin": "ai",
+			"revision": 1,
+			"segment_id": "topic-b241cfc7b774d693",
+			"validation": {
+				"review_batches": 1,
+				"semantic": "reviewed",
+				"structural": true
+			}
+		},
+		{
+			"minisegments": [
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:predict:concept:ohmic-relationship"
+					],
+					"delivered_dialogue": "For an ohmic resistor held at constant temperature, voltage and current are changes by the same factor. Resistance is their ratio, so increasing voltage increases current in the same proportion.",
+					"depends_on": [],
+					"fallback_reason": "",
+					"id": "m1",
+					"method": "consult_notes",
+					"narration": "For an ohmic resistor held at constant temperature, voltage and current are changes by the same factor. Resistance is their ratio, so increasing voltage increases current in the same proportion.",
+					"purpose": "Explain the meaning and application of Ohmic relationship",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:predict:concept:electrical-power"
+					],
+					"delivered_dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+					"depends_on": [
+						"m1"
+					],
+					"fallback_reason": "",
+					"id": "m2",
+					"method": "consult_notes",
+					"narration": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+					"purpose": "Explain the meaning and application of Electrical power",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:predict:concept:parallel-branch-prediction"
+					],
+					"delivered_dialogue": "Parallel resistors share the same voltage. Each branch draws its own V/R current, and adding those branch currents gives the source current.",
+					"depends_on": [
+						"m2"
+					],
+					"fallback_reason": "",
+					"id": "m3",
+					"method": "consult_notes",
+					"narration": "Parallel resistors share the same voltage. Each branch draws its own V/R current, and adding those branch currents gives the source current.",
+					"purpose": "Explain the meaning and application of Parallel branch prediction",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:predict:concept:equivalent-resistance"
+					],
+					"delivered_dialogue": "An equivalent resistance produces the same source current for the same applied voltage. Adding a positive parallel branch increases current and therefore lowers this equivalent resistance.",
+					"depends_on": [
+						"m3"
+					],
+					"fallback_reason": "",
+					"id": "m4",
+					"method": "consult_notes",
+					"narration": "An equivalent resistance produces the same source current for the same applied voltage. Adding a positive parallel branch increases current and therefore lowers this equivalent resistance.",
+					"purpose": "Explain the meaning and application of Equivalent resistance",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:predict:formula:relationships"
+					],
+					"delivered_dialogue": "Resistance is the voltage across an ohmic component divided by its current. Multiply both sides by the same current so the division by current cancels. That gives voltage equals current times resistance, and dividing by nonzero resistance gives the current formula. Ohm's law V = IR follows by defining R = V/I; I = V/R. V is in volts, I in amperes and R in ohms. Since voltage is joules per coulomb and current coulombs per second, P = VI is joules per second (watts) for DC or a purely resistive sinusoidal AC load with RMS values. Adding branch currents gives 1/Req = 1/R1 + 1/R2 for two resistors in parallel. Variables, units and domain: V: voltage (V); I: current (A); R, Req: resistance (Ω); P: average power (W). P = VI here assumes DC or a purely resistive AC load with RMS quantities.",
+					"depends_on": [
+						"m4"
+					],
+					"fallback_reason": "",
+					"id": "m5",
+					"method": "consult_notes",
+					"narration": "Resistance is the voltage across an ohmic component divided by its current. Multiply both sides by the same current so the division by current cancels. That gives voltage equals current times resistance, and dividing by nonzero resistance gives the current formula. Ohm's law V = IR follows by defining R = V/I; I = V/R. V is in volts, I in amperes and R in ohms. Since voltage is joules per coulomb and current coulombs per second, P = VI is joules per second (watts) for DC or a purely resistive sinusoidal AC load with RMS values. Adding branch currents gives 1/Req = 1/R1 + 1/R2 for two resistors in parallel. Variables, units and domain: V: voltage (V); I: current (A); R, Req: resistance (Ω); P: average power (W). P = VI here assumes DC or a purely resistive AC load with RMS quantities.",
+					"purpose": "Explain the meaning and application of Relationships, derivation and units",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:predict:example:application"
+					],
+					"delivered_dialogue": "First identify the given voltage and resistance, and convert the resistance to ohms. For this ohmic resistor, current equals voltage divided by resistance. Substitute the values and divide to get the current in amperes. Multiply the voltage by that current to find resistor power in watts. With 12 V across 6 Ω, I = 2 A and P = 24 W. A second identical parallel branch adds 2 A, making 4 A total and Req = 3 Ω.",
+					"depends_on": [
+						"m5"
+					],
+					"fallback_reason": "",
+					"id": "m6",
+					"method": "consult_notes",
+					"narration": "First identify the given voltage and resistance, and convert the resistance to ohms. For this ohmic resistor, current equals voltage divided by resistance. Substitute the values and divide to get the current in amperes. Multiply the voltage by that current to find resistor power in watts. With 12 V across 6 Ω, I = 2 A and P = 24 W. A second identical parallel branch adds 2 A, making 4 A total and Req = 3 Ω.",
+					"purpose": "Explain the meaning and application of Applying predicting current, power and parallel load",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:predict:example:application"
+					],
+					"delivered_dialogue": "With 12 V across 6 Ω, I = 2 A and P = 24 W. A second identical parallel branch adds 2 A, making 4 A total and Req = 3 Ω. Explain each step in the supplied working and verify the units.",
+					"depends_on": [
+						"m6"
+					],
+					"fallback_reason": "",
+					"id": "m7",
+					"method": "independent_example",
+					"narration": "With 12 V across 6 Ω, I = 2 A and P = 24 W. A second identical parallel branch adds 2 A, making 4 A total and Req = 3 Ω. Explain each step in the supplied working and verify the units.",
+					"purpose": "Work through the supplied example using the course notes.",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:predict:misconception:misconception"
+					],
+					"delivered_dialogue": "Do not add parallel resistances as if they were series, and do not use P = Vrms Irms for an arbitrary reactive AC load.",
+					"depends_on": [
+						"m7"
+					],
+					"fallback_reason": "",
+					"id": "m8",
+					"method": "consult_notes",
+					"narration": "Do not add parallel resistances as if they were series, and do not use P = Vrms Irms for an arbitrary reactive AC load.",
+					"purpose": "Explain the meaning and application of A common error and its correction",
+					"status": "completed"
+				},
+				{
+					"actual_method": "classroom_event",
+					"concept_ids": [
+						"objective:ELM253:1:predict:misconception:misconception"
+					],
+					"delivered_dialogue": "Try the supplied practice question and check your reasoning.",
+					"depends_on": [
+						"m8"
+					],
+					"fallback_reason": "",
+					"id": "m9",
+					"method": "individual_practice",
+					"narration": "Try the supplied practice question and check your reasoning.",
+					"purpose": "Apply the final concept to a concrete source-based question.",
+					"status": "completed"
+				}
+			],
+			"origin": "ai",
+			"revision": 1,
+			"segment_id": "topic-300590bfabdda43b",
+			"validation": {
+				"review_batches": 1,
+				"semantic": "reviewed",
+				"structural": true
+			}
+		},
+		{
+			"minisegments": [
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:application:example:0"
+					],
+					"delivered_dialogue": "First identify the given voltage and resistance, and convert the resistance to ohms. For this ohmic resistor, current equals voltage divided by resistance. Substitute the values and divide to get the current in amperes. Multiply the voltage by that current to find resistor power in watts. At 90 V across 600 Ω: I = V/R = 90/600 = 0.150 A. Choose the 0.5 A range, not 2.5 A, for better resolution. P = VI = 90 × 0.150 = 13.5 W. If 300 Ω is switched in parallel, 1/Req = 1/600 + 1/300, so Req = 200 Ω and I = 0.450 A. An ammeter across the supply would act as a low-resistance path, not a voltage measurement.",
+					"depends_on": [],
+					"fallback_reason": "",
+					"id": "reviewed:0",
+					"method": "consult_notes",
+					"narration": "First identify the given voltage and resistance, and convert the resistance to ohms. For this ohmic resistor, current equals voltage divided by resistance. Substitute the values and divide to get the current in amperes. Multiply the voltage by that current to find resistor power in watts. At 90 V across 600 Ω: I = V/R = 90/600 = 0.150 A. Choose the 0.5 A range, not 2.5 A, for better resolution. P = VI = 90 × 0.150 = 13.5 W. If 300 Ω is switched in parallel, 1/Req = 1/600 + 1/300, so Req = 200 Ω and I = 0.450 A. An ammeter across the supply would act as a low-resistance path, not a voltage measurement.",
+					"purpose": "Explain the meaning and application of Worked application and interpretation",
+					"status": "completed"
+				},
+				{
+					"actual_method": "interactive_presentation",
+					"concept_ids": [
+						"objective:ELM253:1:application:example:0"
+					],
+					"delivered_dialogue": "At 90 V across 600 Ω: I = V/R = 90/600 = 0.150 A. Choose the 0.5 A range, not 2.5 A, for better resolution. P = VI = 90 × 0.150 = 13.5 W. If 300 Ω is switched in parallel, 1/Req = 1/600 + 1/300, so Req = 200 Ω and I = 0.450 A. An ammeter across the supply would act as a low-resistance path, not a voltage measurement. Work through the example, explaining each operation and checking the units before comparing with the supplied working.",
+					"depends_on": [
+						"reviewed:0"
+					],
+					"fallback_reason": "",
+					"id": "local:m2",
+					"method": "independent_example",
+					"narration": "At 90 V across 600 Ω: I = V/R = 90/600 = 0.150 A. Choose the 0.5 A range, not 2.5 A, for better resolution. P = VI = 90 × 0.150 = 13.5 W. If 300 Ω is switched in parallel, 1/Req = 1/600 + 1/300, so Req = 200 Ω and I = 0.450 A. An ammeter across the supply would act as a low-resistance path, not a voltage measurement. Work through the example, explaining each operation and checking the units before comparing with the supplied working.",
+					"purpose": "Work independently through the supplied application.",
+					"status": "completed"
+				}
+			],
+			"origin": "mixed_repair",
+			"revision": 1,
+			"segment_id": "topic-497b59996ee8e433",
+			"validation": {
+				"retained_reviewed": 1,
+				"semantic": "reviewed",
+				"structural": true
+			}
+		}
+	],
+	"segments": 6,
+	"slide_samples": 5768,
+	"speech_cancelled": 0,
+	"speech_finished": 60,
+	"speech_started": 62,
+	"successful_presentations": 46,
+	"synthetic_audio": true,
+	"teacher": "mr_bro",
+	"unpresented_finished": 1,
+	"waiting_for": "",
+	"wire_bytes": {
+		"received": 4883904,
+		"scope": "Complete ENet peer process, including avatar and classroom traffic",
+		"sent": 500342465
+	}
+}

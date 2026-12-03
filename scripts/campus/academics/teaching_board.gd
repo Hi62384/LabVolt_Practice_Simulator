@@ -414,8 +414,13 @@ func _clear_projection() -> void:
 func show_board_note(note: Dictionary) -> void:
 	if not active:return
 	var key:=str(note.get("id",""))
-	var next_signature:=JSON.stringify([key,note.get("finish_at",0.),note.get("paused_at",0.),note.get("duration",0.)])
-	if next_signature==note_signature:return
+	var next_signature:=JSON.stringify([key,note.get("finish_at",0.),note.get("paused_at",0.),note.get("duration",0.),note.get("annotation_revision",0)])
+	if next_signature==note_signature:
+		# A completion checkpoint can arrive before this frame's tween tick.
+		# Settle the physical prefix before narration advances to another stage.
+		if note.get("object_version",0)==1 and not document_finished and BoardState.remaining(note,Time.get_unix_time_from_system())<=0.:
+			_set_document_progress(1.)
+		return
 	note_signature=next_signature
 	note_key=key
 	note_erasing=bool(note.get("erasing",false))
@@ -507,7 +512,7 @@ static func trace_local_position(offset: Vector2) -> Vector3:
 func stroke_target() -> Vector3:
 	if not active:return Vector3.INF
 	if document_travel_point.is_finite():return to_global(physical_trace_local_position(document_travel_point-TRACE_ORIGIN)+Vector3(0,0,.035))
-	if is_instance_valid(document_target):return to_global(physical_trace_local_position(document_target.marker_pixel()-TRACE_ORIGIN)+Vector3(0,0,.035 if document_target.pen_lifted else 0.))
+	if is_instance_valid(document_target) and document_target.visible:return to_global(physical_trace_local_position(document_target.marker_pixel()-TRACE_ORIGIN)+Vector3(0,0,.035 if document_target.pen_lifted else 0.))
 	if equation_clip.visible:
 		var edge:=equation_clip.position+Vector2(equation_clip.size.x,equation_clip.size.y*.5)*equation_clip.scale
 		return to_global(physical_trace_local_position(edge-TRACE_ORIGIN))
@@ -535,7 +540,7 @@ func initial_stroke_target(note: Dictionary) -> Vector3:
 
 func stroke_gesture() -> String:
 	if not document_note.is_empty():
-		if not active or not is_instance_valid(document_target) or not is_instance_valid(note_tween) or not note_tween.is_running() or BoardState.remaining(document_note,Time.get_unix_time_from_system())<=0.:return ""
+		if not active or not is_instance_valid(document_target) or not document_target.visible or not is_instance_valid(note_tween) or not note_tween.is_running() or BoardState.remaining(document_note,Time.get_unix_time_from_system())<=0.:return ""
 		return "erase_board" if note_erasing else "write_board"
 	if not active or note_key.is_empty() or (trace_points.is_empty() and written_note.visible) or not is_instance_valid(note_tween) or not note_tween.is_running():return ""
 	return "erase_board" if note_erasing else "write_board"
@@ -568,6 +573,7 @@ func _show_document(note: Dictionary,remaining: float,paused: bool) -> void:
 			board_objects[id]=ink
 	for id in board_objects.keys():
 		if not present.has(id):board_objects[id].queue_free();board_objects.erase(id)
+	_sync_annotation_visibility()
 	var progress:=1.-remaining/maxf(float(note.get("duration",1.)),.01)
 	_set_document_progress(progress)
 	if remaining>0. and not paused:
@@ -576,6 +582,15 @@ func _show_document(note: Dictionary,remaining: float,paused: bool) -> void:
 		# Float/clock sampling may leave a tiny final prefix when the scheduler
 		# finishes a few milliseconds before wall time. Always settle the action.
 		note_tween.tween_callback(_set_document_progress.bind(1.))
+
+func _sync_annotation_visibility() -> void:
+	var changed:=false
+	for item: Dictionary in document_note.get("objects",[]):
+		var ink: Control=board_objects.get(str(item.get("id","")))
+		if not is_instance_valid(ink):continue
+		var shown:=BoardState.annotation_visible(item,slide_state)
+		if ink.visible!=shown:ink.visible=shown;changed=true
+	if changed and active:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func _tick_document(_simulation_progress: float) -> void:
 	# A low frame rate may cap simulation delta; both peers still use the host's
@@ -813,10 +828,15 @@ func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
 	if not active or event_mode:return
 	if slide.is_empty():
 		if not slide_key.is_empty():_clear_projection()
+		_sync_annotation_visibility()
 		if not animation_active and not focus_active:_set_projector(false)
 		return
 	var key:=str(slide.get("id",""))
 	if slide.get("automatic",false):
+		# Note transport already contains bounded physical reference geometry;
+		# reconstruct local focus without mutating the cached prepared document.
+		var rendered:=slide.duplicate(false)
+		rendered.handwritten_reference_rects=BoardState.handwritten_reference_rects(document_note,slide,Time.get_unix_time_from_system())
 		if projection_kind!="slide" or slide_key!=key or not is_instance_valid(automatic_slide_view):
 			_clear_projection()
 			projection_kind="slide";animation_active=false
@@ -825,14 +845,14 @@ func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
 			page_margin.hide();measured_root.show()
 			automatic_slide_view=SlideRenderer.new()
 			measured_root.add_child(automatic_slide_view)
-			automatic_slide_view.configure(slide)
+			automatic_slide_view.frame_changed.connect(_presentation_frame_changed)
+			automatic_slide_view.configure(rendered)
 			_set_projector(true);_layout_page()
 			viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
-		elif str(slide_state.get("highlight_id",""))!=str(slide.get("highlight_id","")):
-			slide_state=slide
-			automatic_slide_view.configure(slide)
-			viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+		else:
+			automatic_slide_view.configure(rendered)
 		slide_state=slide
+		_sync_annotation_visibility()
 		_set_projector(not bool(slide.get("hidden",false)))
 		return
 	if projection_kind!="slide" or slide_key!=key:
@@ -844,6 +864,7 @@ func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
 	var paused:=float(slide.get("paused_at",-1.))
 	var duration:=float(slide.get("duration",0.))
 	slide_state=slide
+	_sync_annotation_visibility()
 	if not force and slide_key==key and slide_finish==finish and slide_paused==paused and slide_duration==duration:return
 	slide_key=key;slide_finish=finish;slide_paused=paused;slide_duration=duration
 	slide_generation+=1
@@ -853,6 +874,10 @@ func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
 
 func automatic_slide_ready(id: String) -> bool:
 	return active and projector_root.visible and projection_kind=="slide" and slide_key==id and is_instance_valid(automatic_slide_view)
+
+func _presentation_frame_changed() -> void:
+	if active and is_instance_valid(viewport) and projector_root.visible:
+		viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func _static_slide(slide: Dictionary,progress: Dictionary) -> void:
 	if not dedicated_display:

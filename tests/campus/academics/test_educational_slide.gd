@@ -36,7 +36,10 @@ func _run() -> void:
 	check(Runtime.advance_slide_inspection(director_inspection,2500,true,false)=="ready","500 ms director ticks did not finish the planned 2.5 second inspection")
 	var long_gap:={"sample_ms":100,"remaining_ms":2500}
 	Runtime.advance_slide_inspection(long_gap,10000,true,false)
-	check(int(long_gap.remaining_ms)==2500,"An unsampled pause consumed visible inspection time")
+	check(int(long_gap.remaining_ms)==1500,"A slow visible frame did not receive bounded inspection credit")
+	check(Runtime.advance_slide_inspection(long_gap,11500,true,true)=="waiting" and int(long_gap.remaining_ms)==1500,"A paused slow frame consumed inspection time")
+	check(Runtime.advance_slide_inspection(long_gap,13000,true,false)=="waiting" and int(long_gap.remaining_ms)==500,"Repeated slow visible frames cannot make progress")
+	check(Runtime.advance_slide_inspection(long_gap,14500,true,false)=="ready","Slow visible inspection never completed")
 	Log.snapshot("slide-class",{"Overview":{"room":"fixture","course":"ELM253","phase":"lesson"}})
 	Log.conversation_session("slide-campus")
 	check(Log.preferred_session("fixture")=="slide-class","Campus archive replaced the active classroom")

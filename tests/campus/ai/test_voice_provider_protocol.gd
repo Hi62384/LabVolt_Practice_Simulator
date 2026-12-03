@@ -52,6 +52,13 @@ func _run() -> void:
 	check(response.get("ok",false) and response.get("transcript_verified",false),"Realtime audio requires matching transcript")
 	check(response.get("stream") is AudioStreamWAV,"verified PCM becomes playable WAV")
 	check(response.request_id=="verified" and client.request_journal[-1].request_id=="verified" and client.request_journal[-1].subsystem=="npc_speech","Speech completion is correlated in the central journal")
+	# Ordinary in-game requests use needs_enabled=true. Their socket must keep
+	# polling while the player pauses the simulation, including a cold connect.
+	client._clear_voice_pool()
+	paused=true
+	var paused_voice: Dictionary=await client.speak("Keep serving the voice connection during a game pause.",{},"ash",{"request_id":"paused_ordinary_voice"})
+	paused=false
+	check(paused_voice.get("ok",false) and paused_voice.get("transcript_verified",false),"Cold ordinary voice transport remains responsive during simulation pause")
 	var reused: Dictionary=await client.speak("A different line on the same voice.",{},"ash")
 	check(reused.get("ok",false) and reused.get("timing",{}).get("connection_reused",false),"Compatible voice reuses a warm Realtime connection")
 	if reused.get("ok",false):check(reused.stream.data.size()==9600,"Stale response audio is discarded")

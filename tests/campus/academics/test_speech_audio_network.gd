@@ -56,7 +56,7 @@ class ProbeFaculty extends FacultyScript:
 	func _speech_completed(channel: String,serial: int,key: String,stream: AudioStreamWAV,status: String) -> void:
 		super._speech_completed(channel,serial,key,stream,status)
 		var route: Dictionary=speech_routes.get(_voice_key(channel,serial),{})
-		if route.has("final_failure") and int(route.get("sending",0))>0:deferred_failure_observed=true
+		if status=="segments_partial" and route.get("generation_complete",false) and int(route.get("sending",0))>0:deferred_failure_observed=true
 	func _ai_activity(_room: String) -> Dictionary:return {"id":CLASS_ID,"phase":"lesson","teacher":"mr_bro"}
 	func _voice_recipients(_room: String) -> Array[int]:
 		var result: Array[int]=[]
@@ -144,6 +144,13 @@ func run() -> void:
 		var prefix: AudioStreamWAV=faculty.speech_player.presentations[CHANNEL].item.stream
 		bus.announce.rpc_id(client,6,Transfer.digest(prefix.data))
 		if not await until(func():return bus.acknowledged>=6,"failed tail preserves delivered first part"):return
+		faculty._voice_cancel(CHANNEL,4);faculty._voice_cancel.rpc_id(client,CHANNEL,4)
+		var requests_before_cache:=game.host_openai.starts
+		faculty._notify_classmate(client,ROOM,CLASS_ID,ACTOR,LONG_REPLY,true)
+		if not await until(func():return faculty.speech_routes.is_empty(),"cached voice part sends"):return
+		assert(game.host_openai.starts==requests_before_cache,"Cache reuse must not regenerate the voice.")
+		bus.announce.rpc_id(client,7,Transfer.digest(wav.data))
+		if not await until(func():return bus.acknowledged>=7,"cached speech preserves guest part boundaries"):return
 		print("SPEECH_AUDIO_HOST PASS (segmented private voice, identical PCM, interruption, cancellation, session guard, deferred failure)")
 	else:
 		if not await until(func():return bus.stage>=1 and faculty.speech_player.active.has(CHANNEL),"first actual audio"):return
@@ -166,11 +173,17 @@ func run() -> void:
 		bus.acknowledge.rpc_id(1,5)
 		if not await until(func():return bus.stage>=6 and faculty.speech_player.active.has(CHANNEL) and int(faculty.speech_player.active[CHANNEL].serial)==4,"prefix audio after tail failure"):return
 		var partial: Dictionary=faculty.speech_player.active[CHANNEL].item
-		assert(partial.segment_index==0 and partial.segments.size()==1 and partial.segments_closed)
+		assert(partial.segment_index==0 and partial.segments.size()==2 and partial.segments[1].failure=="speech_provider_error")
 		assert(Transfer.digest(partial.stream.data)==bus.checksum and faculty.pending_voice.is_empty(),"The entire first part must arrive before failure clears the transfer.")
 		faculty.speech_player._finished(CHANNEL,4)
 		assert(not faculty.speech_player.active.has(CHANNEL) and faculty.speech_player.subtitles[CHANNEL].item.text==Synth.Speech.bounded_parts(LONG_REPLY+" The next turn preserves its first part if the remainder fails.")[1])
 		bus.acknowledge.rpc_id(1,6)
+		if not await until(func():return bus.stage>=7 and faculty.speech_player.active.has(CHANNEL) and int(faculty.speech_player.active[CHANNEL].serial)==5,"cached voice audio"):return
+		var cached_item: Dictionary=faculty.speech_player.active[CHANNEL].item
+		assert(cached_item.segment_count==2 and cached_item.segments.size()==2 and cached_item.segment_index==0)
+		var cached_bytes: PackedByteArray=cached_item.segments[0].stream.data.duplicate();cached_bytes.append_array(cached_item.segments[1].stream.data)
+		assert(Transfer.digest(cached_bytes)==bus.checksum,"Cache replay preserves identical bytes and narration boundaries over ENet.")
+		bus.acknowledge.rpc_id(1,7)
 		await create_timer(.15).timeout
 		print("SPEECH_AUDIO_CLIENT PASS (segmented private voice, identical PCM, interruption, cancellation, session guard, deferred failure)")
 	network.close();game.queue_free();bus.queue_free();await process_frame;await process_frame

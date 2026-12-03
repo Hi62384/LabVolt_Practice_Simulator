@@ -2,6 +2,10 @@ extends RefCounted
 ## Compile an immutable slide independently of live ink and physical reach.
 const Commands=preload("res://scripts/campus/academics/board_commands.gd")
 const Layout=preload("res://scripts/campus/academics/board_layout.gd")
+const AnimationDocument=preload("res://scripts/procedural_animation/document.gd")
+const Presentation=preload("res://scripts/campus/academics/educational_presentation_plan.gd")
+const Content=preload("res://scripts/campus/academics/educational_presentation_content.gd")
+const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 const CONTENT:=Rect2(42,145,1516,520)
 const TITLE:=Rect2(42,20,1516,112)
 const MAX_ELEMENTS:=4
@@ -13,7 +17,8 @@ static func _text(value: String,area: Rect2,font_size: int) -> Dictionary:
 	if capacity<1 or value.strip_edges().is_empty():return {}
 	var pages:=Layout.text_pages(value,font,font_size,area.size.x-24.,capacity)
 	if pages.size()!=1:return {}
-	return {"text":pages[0],"rect":area,"font_size":font_size,"line_height":height}
+	var actual_height:=minf(area.size.y,height*pages[0].split("\n").size()+20.)
+	return {"text":pages[0],"rect":Rect2(area.position,Vector2(area.size.x,actual_height)),"font_size":font_size,"line_height":height}
 
 static func _regions(count: int,layout: String) -> Array[Rect2]:
 	var regions: Array[Rect2]=[]
@@ -24,8 +29,8 @@ static func _regions(count: int,layout: String) -> Array[Rect2]:
 	if layout=="stacked":
 		var height:=(CONTENT.size.y-gap*float(count-1))/float(count)
 		for i in count:regions.append(Rect2(CONTENT.position+Vector2(0.,(height+gap)*i),Vector2(CONTENT.size.x,height)))
-	elif layout=="diagram_focus" and count<4:
-		var wide:=CONTENT.size.x*.56
+	elif layout=="diagram_focus":
+		var wide:=CONTENT.size.x*.62
 		regions.append(Rect2(CONTENT.position,Vector2(wide,CONTENT.size.y)))
 		var height:=(CONTENT.size.y-gap*float(count-2))/float(count-1)
 		for i in range(1,count):regions.append(Rect2(CONTENT.position+Vector2(wide+gap,(height+gap)*(i-1)),Vector2(CONTENT.size.x-wide-gap,height)))
@@ -35,7 +40,7 @@ static func _regions(count: int,layout: String) -> Array[Rect2]:
 		for i in count:regions.append(Rect2(CONTENT.position+Vector2((cell.x+gap)*(i%2),(cell.y+gap)*floori(float(i)/2.)),cell))
 	return regions
 
-static func compile(spec: Variant,segment: int) -> Dictionary:
+static func _compile_stage(spec: Variant,segment: int) -> Dictionary:
 	if not spec is Dictionary or JSON.stringify(spec).length()>42000:return {"ok":false,"errors":["Missing or oversized slide."]}
 	var title: Variant=spec.get("title")
 	var elements: Variant=spec.get("elements")
@@ -44,11 +49,19 @@ static func compile(spec: Variant,segment: int) -> Dictionary:
 	var heading:=_text(title,TITLE,46)
 	if heading.is_empty():return {"ok":false,"errors":["Title does not fit at a readable size."]}
 	var ordered: Array=elements.duplicate(true)
+	var handwritten: Array=spec.get("_handwritten_ids",[])
+	# Keep the physical writing target in the lower allocated cell, below
+	# prepared definitions/formulas. Its measured reference remains the exact
+	# region both the renderer and the instructor use.
+	if not handwritten.is_empty():
+		var printed:=ordered.filter(func(element):return not element is Dictionary or str(element.get("id","")) not in handwritten)
+		printed.append_array(ordered.filter(func(element):return element is Dictionary and str(element.get("id","")) in handwritten))
+		ordered=printed
 	if layout=="auto":
-		layout="diagram_focus" if ordered.any(func(item):return item is Dictionary and item.get("kind","")=="diagram") else "stacked" if ordered.size()<=2 else "grid"
+		layout="diagram_focus" if ordered.any(func(item):return item is Dictionary and item.get("kind","") in ["diagram","animation"]) else "stacked" if ordered.size()<=3 else "grid"
 	if layout=="diagram_focus":
 		for i in ordered.size():
-			if ordered[i] is Dictionary and ordered[i].get("kind","")=="diagram":
+			if ordered[i] is Dictionary and ordered[i].get("kind","") in ["diagram","animation"]:
 				var diagram: Variant=ordered.pop_at(i);ordered.push_front(diagram);break
 	var regions:=_regions(ordered.size(),layout)
 	var rendered: Array=[]
@@ -60,13 +73,21 @@ static func compile(spec: Variant,segment: int) -> Dictionary:
 		if not raw is Dictionary:errors.append("Element %d is not an object."%i);continue
 		var id:=str(raw.get("id",""))
 		var kind:=str(raw.get("kind",""))
-		if id.is_empty() or id.length()>80 or ids.has(id) or kind not in ["text","equation","diagram"]:
+		if not raw.get("id") is String or id.is_empty() or id.length()>80 or "." in id or ids.has(id) or kind not in ["text","equation","diagram","animation"]:
 			errors.append("Invalid or duplicate element ID/type: "+id);continue
 		var cell: Rect2=regions[i]
 		var block: Dictionary={}
 		if kind in ["text","equation"]:
 			var value: Variant=raw.get("text")
-			if value is String and value.length()<=1600:block=_text(value,cell,48 if kind=="equation" else 36)
+			if value is String and value.length()<=2400:block=_text(value,cell,42 if kind=="equation" else 34)
+			if not block.is_empty() and id in handwritten:
+				# Physical sentence strokes use up to three readable lines even
+				# when the wider prepared font fits the same words on one line.
+				block.rect.size.y=minf(cell.size.y,maxf(block.rect.size.y,150.))
+				block.rect.position.y=cell.end.y-block.rect.size.y
+		elif kind=="animation":
+			var built:=AnimationDocument.compile(raw.get("scene",{}))
+			if built.get("ok",false):block={"rect":cell,"scene":built.scene}
 		else:
 			var command: Variant=raw.get("command")
 			if command is Dictionary:
@@ -88,8 +109,16 @@ static func compile(spec: Variant,segment: int) -> Dictionary:
 									for point in path:points.append((point-bounds.get_center())*scale_value+cell.get_center())
 									scaled.append(points)
 								block={"rect":cell,"paths":scaled,"color":item.get("color","#192b39"),"width":clampf(float(item.get("width",2.4))*scale_value,3.,6.),"semantic_spec":item.get("semantic_spec",{}),"label":str(item.get("label",""))}
+								if command.has("circuit"):
+									var component_regions: Dictionary=Commands.Semantic.circuit_regions(command.circuit)
+									block.subreferences={}
+									for key in component_regions:
+										var region: Rect2=component_regions[key]
+										block.subreferences[str(key)]=Rect2((region.position-bounds.get_center())*scale_value+cell.get_center(),region.size*scale_value).intersection(cell)
 		if block.is_empty():errors.append("Element "+id+" is invalid or would not fit at a readable size.");continue
-		block.id=id;block.kind=kind
+		block.id=id;block.kind=kind;block.stage=int(raw.get("stage",0));block.persistent=bool(raw.get("persistent",false))
+		if raw.has("command"):block.command=raw.command
+		if raw.has("refs"):block.refs=raw.refs
 		ids[id]=true;rendered.append(block);accepted.append(raw)
 	var focus: Array[String]=[]
 	var requested: Variant=spec.get("focus_ids",[])
@@ -103,13 +132,14 @@ static func compile(spec: Variant,segment: int) -> Dictionary:
 static func repair(spec: Variant,segment: int) -> Dictionary:
 	var first:=compile(spec,segment)
 	if first.get("ok",false):return first
+	if spec is Dictionary and spec.has("beats"):return first # Never drop referenced instructional content.
 	var accepted: Array=first.get("accepted",[])
 	if accepted.is_empty():return first
 	var repaired:=compile({"title":first.title,"layout":"auto","elements":accepted,"focus_ids":first.get("focus_ids",[])},segment)
 	repaired.repair_errors=first.errors
 	return repaired
 
-static func build(stage: Dictionary,item: Dictionary,fallback_diagram: String="",previous_commands: Dictionary={}) -> Dictionary:
+static func _legacy_build(stage: Dictionary,item: Dictionary,fallback_diagram: String="",previous_commands: Dictionary={}) -> Dictionary:
 	var segment:=int(stage.get("index",0))
 	var authored:=repair(item.get("slide",{}),segment)
 	if authored.get("ok",false):
@@ -163,9 +193,75 @@ static func build(stage: Dictionary,item: Dictionary,fallback_diagram: String=""
 
 ## Stable, validated element reference for the actual delivered narration part.
 static func focus_for(document: Dictionary,index: int) -> String:
+	if int(document.get("presentation_version",0))>=2:return Presentation.focus_for(document,index)
 	var elements: Array=document.get("elements",[])
 	var ids: Array=document.get("focus_ids",[])
 	if index>=0 and index<ids.size() and elements.any(func(item):return str(item.get("id",""))==str(ids[index])):return str(ids[index])
-	for item: Dictionary in elements:
-		if item.get("kind","")=="diagram":return str(item.id)
-	return str(elements[0].id) if not elements.is_empty() else ""
+	return ""
+
+static func compile(spec: Variant,segment: int) -> Dictionary:
+	if not spec is Dictionary or not spec.has("beats"):return _compile_stage(spec,segment)
+	if JSON.stringify(spec).length()>96000 or not spec.get("elements") is Array or spec.elements.size()>32:return {"ok":false,"errors":["Presentation exceeds its bounded document budget."]}
+	var stages: Array[int]=[]
+	for element in spec.elements:
+		if not element is Dictionary:return {"ok":false,"errors":["Presentation elements must be objects."]}
+		var stage:=int(element.get("stage",0))
+		if stage<0 or stage>6:return {"ok":false,"errors":["Invalid presentation stage."]}
+		if stage not in stages:stages.append(stage)
+	stages.sort()
+	var document: Dictionary={}
+	var rendered: Array=[]
+	var accepted: Array=[]
+	var errors: Array[String]=[]
+	var ids: Dictionary={}
+	for stage in stages:
+		var part:={"title":spec.get("title",""),"layout":spec.get("layout","auto"),"elements":spec.elements.filter(func(element):return int(element.get("stage",0))==stage or element.get("persistent",false))}
+		var handwritten: Array=[]
+		for beat in spec.get("beats",[]):
+			if not beat is Dictionary:continue
+			var action: Variant=beat.get("teacher_action",{})
+			if action is Dictionary and action.get("op","")=="write" and str(action.get("text","")).is_empty():
+				var target:=str(action.get("target",""))
+				if target not in handwritten and part.elements.any(func(element):return str(element.id)==target and element.kind in ["text","equation"]):handwritten.append(target)
+		part._handwritten_ids=handwritten
+		var checked:=_compile_stage(part,segment)
+		if document.is_empty():document=checked.duplicate(false)
+		errors.append_array(checked.get("errors",[]))
+		for element: Dictionary in checked.get("elements",[]):
+			if ids.has(element.id):
+				if not element.persistent:errors.append("Duplicate presentation element ID: "+str(element.id))
+				continue
+			ids[element.id]=true;rendered.append(element)
+		for element in checked.get("accepted",[]):
+			if not accepted.any(func(previous):return previous.id==element.id):accepted.append(element)
+	document.elements=rendered;document.accepted=accepted;document.errors=errors;document.source_spec=spec
+	document.ok=not rendered.is_empty() and errors.is_empty()
+	for field in ["concept_ids","prerequisites","source_text","concept_family","reviewed_template","semantic_roles","claims"]:
+		if spec.has(field):document[field]=spec[field]
+	return Presentation.compile_beats(spec,document)
+
+static func validate_education(document: Dictionary,stage: Dictionary,item: Dictionary) -> Dictionary:
+	return Presentation.validate_education(document,stage,item)
+
+static func apply_beat(document: Dictionary,index: int) -> Dictionary:
+	return Presentation.apply_beat(document,index)
+
+static func build(stage: Dictionary,item: Dictionary,fallback_diagram: String="",previous_commands: Dictionary={}) -> Dictionary:
+	var original: Variant=item.get("original_slide",item.get("slide",{}))
+	var source: Variant=Presentation.legacy_beats(item.get("slide",original),str(item.get("narration","")))
+	var authored:=compile(source,int(stage.get("index",0)))
+	var review:=validate_education(authored,stage,item)
+	if review.ok:
+		authored.origin="ai_presentation";authored.educational_validation=review
+		return authored
+	var facts:=Presentation.selected_facts(stage,item)
+	var spec: Dictionary={}
+	if facts.size()==1 and item.get("method","") not in ["independent_reading","independent_example"]:spec=Content.authored(facts[0],str(item.get("teacher_id","")))
+	if spec.is_empty():spec=Presentation.generic_spec(stage,item,facts,fallback_diagram)
+	var fallback:=compile(spec,int(stage.get("index",0)))
+	var validation:=validate_education(fallback,stage,item)
+	fallback.origin="reviewed_concept_presentation" if spec.get("reviewed_template",false) else "trusted_material"
+	fallback.authored_errors=review.errors;fallback.original_spec=original;fallback.educational_validation=validation
+	fallback.ok=bool(fallback.get("ok",false)) and bool(validation.ok)
+	if not validation.ok:fallback.errors.append_array(validation.errors)
+	return fallback

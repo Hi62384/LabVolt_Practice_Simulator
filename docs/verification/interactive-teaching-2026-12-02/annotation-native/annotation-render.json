@@ -1,0 +1,51 @@
+{
+	"captures": [
+		{
+			"beat": 0,
+			"handwritten_ids": [
+				"working-0"
+			],
+			"history_objects": 1,
+			"name": "worked-stage-0",
+			"text": "V = 12 V; R1 = 6 Ω\nI1 = 12/6 = 2 A",
+			"visible_ink": [
+				"annotation:a1b8c63e1a6e:0"
+			]
+		},
+		{
+			"beat": 1,
+			"handwritten_ids": [
+				"working-1"
+			],
+			"history_objects": 2,
+			"name": "worked-stage-1",
+			"text": "P1 = 12 × 2 = 24 W",
+			"visible_ink": [
+				"annotation:a1b8c63e1a6e:1"
+			]
+		},
+		{
+			"beat": 2,
+			"handwritten_ids": [
+				"ratio"
+			],
+			"history_objects": 2,
+			"name": "written-fraction-denominator",
+			"text": "",
+			"visible_ink": [
+				"annotation:6304a34986d2:2",
+				"annotation:6304a34986d2:0"
+			]
+		}
+	],
+	"checks": 284,
+	"complete_narration": "The diagram includes both branches; first calculate the current in branch one, not the total source current. This is the power in the first resistor alone. The added identical branch has the same two endpoints and therefore the same voltage. Add the two branch currents to get the current supplied before the split. The equivalent resistance is source voltage divided by total current; it is smaller than either branch resistance. With 12 V across 6 Ω, I = 2 A and P = 24 W; A second identical parallel branch adds 2 A, making 4 A total and Req = 3 Ω as shown.",
+	"failures": [],
+	"first_week_targets": 61,
+	"reachable_regions": {
+		"dr_volts": "[P: (20.0, 488.9937), S: (1560.0, 191.0063)]",
+		"mr_bro": "[P: (20.0, 378.3712), S: (1560.0, 301.6288)]"
+	},
+	"scope": "Production faculty action compiler, physical board glyphs and prepared renderer; controlled route/stroke timing; actual Dr Volts and Mr Bro model reach",
+	"source": "With 12 V across 6 Ω, I = 2 A and P = 24 W. A second identical parallel branch adds 2 A, making 4 A total and Req = 3 Ω."
+}

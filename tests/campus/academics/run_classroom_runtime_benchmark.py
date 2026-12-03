@@ -32,6 +32,15 @@ def revision(path: Path) -> str:
     ).strip()
 
 
+def source_receipt(project: Path) -> dict:
+    names = subprocess.check_output(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--",
+         "*.gd", "*.cs", "*.tscn", "project.godot"], cwd=project, text=True
+    ).splitlines()
+    return {name: hashlib.sha256((project / name).read_bytes()).hexdigest()
+            for name in sorted(set(names)) if (project / name).is_file()}
+
+
 def summarize(report: dict) -> dict:
     result = {"context": report["context"], "windows": {}}
     for row in report["windows"]:
@@ -64,6 +73,7 @@ def main() -> None:
     parser.add_argument("--xorg", default="/usr/bin/Xorg")
     parser.add_argument("--xorg-config", default="/etc/X11/xorg.conf")
     parser.add_argument("--headless", action="store_true")
+    parser.add_argument("--existing-display", action="store_true", help="Use an already running X server, for example xvfb-run in CI.")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -74,11 +84,15 @@ def main() -> None:
     env["DOTNET_ROOT"] = str(args.dotnet_root.resolve())
     env["PATH"] = str(args.dotnet_root.resolve()) + os.pathsep + env.get("PATH", "")
     env["LIBGL_ALWAYS_SOFTWARE"] = "1"
-    env["DISPLAY"] = f"127.0.0.1:{args.display}"
+    if args.existing_display:
+        if args.headless or not env.get("DISPLAY"):
+            parser.error("--existing-display requires a native DISPLAY and cannot be combined with --headless")
+    else:
+        env["DISPLAY"] = f"127.0.0.1:{args.display}"
     server = None
     xlog = None
     try:
-        if not args.headless:
+        if not args.headless and not args.existing_display:
             xlog = (output / "xorg-launch.log").open("w")
             server = subprocess.Popen(
                 [args.xorg, f":{args.display}", "-config", args.xorg_config,
@@ -143,6 +157,7 @@ def main() -> None:
                 command.append("--headless")
             command += ["--", f"seconds={args.seconds}", f"cycles={args.cycles}"]
             print(f"RUN {label} {revision(project)}", flush=True)
+            before = source_receipt(project)
             start = time.monotonic()
             with (folder / "engine.log").open("w") as log:
                 completed = subprocess.run(
@@ -160,6 +175,13 @@ def main() -> None:
             if completed.returncode or errors or "SCRIPT ERROR" in text or "Assertion failed" in text or "CLASSROOM_RUNTIME_BENCHMARK PASS" not in text:
                 raise RuntimeError(f"{label} failed ({completed.returncode}); inspect {folder / 'engine.log'}")
             report = json.loads((folder / "result.json").read_text())
+            after = source_receipt(project)
+            if before != after:
+                raise RuntimeError(f"{label} game source changed during benchmark")
+            receipt = {"head": revision(project), "sha256": before,
+                       "LP_NUM_THREADS": env.get("LP_NUM_THREADS"),
+                       "scope": "Game scripts, C# sources, scenes and project settings; before and after hashes match"}
+            (folder / "source-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
             results[label] = summarize(report)
             results[label]["elapsed_seconds"] = time.monotonic() - start
             print(f"PASS {label} {results[label]['elapsed_seconds']:.1f}s", flush=True)

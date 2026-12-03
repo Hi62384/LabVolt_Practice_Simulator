@@ -1,0 +1,40 @@
+{
+  "fixture_sha256": "7e1f75a57594879ba79158d7fd9770ce834fb28376656a4bf299f87c6a6a8c9f",
+  "check_only": false,
+  "revisions": {
+    "baseline": "e7a637ece55c83eb6170cb3481c272cbaf40bae3",
+    "updated": "69398270b36f91211db5360fb7d4d4498f80b6ba"
+  },
+  "source_sha256": {
+    "baseline": {
+      "scripts/campus/academics/educational_slide.gd": "c27c6c0727b9c17c190902b7f87128877b5700015a3ac6c825768ae541c8dc59",
+      "scripts/campus/academics/educational_slide_renderer.gd": "5bff8006e7746f69cb7c08297c497e7b8efb919ac87325b6ea7fd71a68a998ba",
+      "scripts/campus/academics/teaching_board.gd": "dc1aae2d0089cd55f39f47942abf033d0bb4d6bab750a85acd2ed09618414d32",
+      "scripts/campus/academics/lesson_board_state.gd": "d8f7929bf5678d89ca356c176f492bd53533e3bdf3dc50f954e652d683c87415",
+      "scripts/procedural_animation/canvas.gd": "7e8bec03a89bbb6d36bb398a4131936dc80f49885c74d89204089d67c6b9a84a",
+      "tests/campus/academics/render_presentation_comparison.gd": "7e1f75a57594879ba79158d7fd9770ce834fb28376656a4bf299f87c6a6a8c9f"
+    },
+    "updated": {
+      "scripts/campus/academics/educational_concept_visuals.gd": "d183c9c88bd4572a95b97af91857351e7086765d092cfe06d07f1280d2d31a2a",
+      "scripts/campus/academics/educational_digital_examples.gd": "681d64b7cd7ff8c9c3265e5441c0f91e54b5ce78f9f98dbe60c0b82996d15d3c",
+      "scripts/campus/academics/educational_digital_visuals.gd": "036909fb28a65ac777b23ab0c9cb1ee2b96f595906beedf7bc25cbdba753388f",
+      "scripts/campus/academics/educational_electrical_examples.gd": "f4bdb5901addfb3a884f09be01c61a02d093acc3730256416ea8b4c906a40017",
+      "scripts/campus/academics/educational_generated_math_examples.gd": "6a4eab05e28308e49d5020edc6277b0e804c7d7af53703632479c9fb3653236e",
+      "scripts/campus/academics/educational_math_concept_examples.gd": "06685eac43fd6f67f65f4cbc4f8801d35e401cab8310c1202c7125f7afb0200b",
+      "scripts/campus/academics/educational_math_support.gd": "b0c0ec2cc9f2f6b5a7f06945e244eb671c8820ecf6352aed847abf688bacba71",
+      "scripts/campus/academics/educational_presentation_content.gd": "186bcb31448c550aafffce27f8e2d0c4eafee1aeda5b4fbf13f0808cbe92fe5a",
+      "scripts/campus/academics/educational_presentation_plan.gd": "acf07459468aed136d3ea7bcc3354c77549f120741ff6b931261acc691b4bb5b",
+      "scripts/campus/academics/educational_semantic_review.gd": "8e20466bf4d0c5553f85e7dca4805300e518ba3bb617214418fe66b117e60d8c",
+      "scripts/campus/academics/educational_slide.gd": "50f90e4b6d940d025965ac31ce6f268e95e43c4c8777c9583bd380c3be5acc25",
+      "scripts/campus/academics/educational_slide_renderer.gd": "f434b3984ff5337e71b0426fca20cc168c5dc0bb819a98c246aa6747c80f8f3b",
+      "scripts/campus/academics/educational_switching_visuals.gd": "faa32569ff27f4483a181036872bd75c00ec442be4f6c04e65cef51fb4cd19cd",
+      "scripts/campus/academics/educational_worked_examples.gd": "1605ec07a388847b859e4d48d460ded1ab979f39e3c903de0d0e8ca8d025be0d",
+      "scripts/campus/academics/teaching_board.gd": "e80fd64a32c84a72b83e2899daa5347ebacac667b67cdb06c0dd0372160b1dfc",
+      "scripts/campus/academics/lesson_board_state.gd": "3bf1947a3c06581628c0a09267fd9c55abca7ab0f12425f7a731745750365a8f",
+      "scripts/procedural_animation/canvas.gd": "1689dea40ba38445c485be8618294e7dc25da138bcae6edc3c8f2fe9751d1b69",
+      "tests/campus/academics/render_presentation_comparison.gd": "7e1f75a57594879ba79158d7fd9770ce834fb28376656a4bf299f87c6a6a8c9f"
+    }
+  },
+  "same_source_and_inputs_verified": true,
+  "scope": "Same authoritative source and production Slides.build fallback rendered on the production physical board in an isolated native scene. No Main gameplay or AI provider."
+}

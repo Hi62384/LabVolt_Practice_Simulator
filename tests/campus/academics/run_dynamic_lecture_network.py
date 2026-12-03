@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,6 +26,47 @@ sys.path.insert(0, str(ROOT / "tests/campus/ai"))
 sys.path.insert(0, str(ROOT / "tests/menu_startup"))
 from openai_fixture_server import Handler
 from run_menu_routes import inspect, stop
+
+
+def source_receipt() -> dict:
+    files = (
+        "scripts/campus/academics/faculty.gd",
+        "scripts/campus/academics/lecture_runtime.gd",
+        "scripts/campus/academics/teacher_speech_player.gd",
+        "scripts/campus/academics/classroom_visuals.gd",
+        "scripts/campus/academics/teaching_board.gd",
+        "scripts/campus/academics/lesson_board_state.gd",
+        "scripts/campus/academics/board_commands.gd",
+        "scripts/campus/academics/board_equation_strokes.gd",
+        "scripts/campus/academics/board_primitives.gd",
+        "scripts/campus/academics/educational_slide.gd",
+        "scripts/campus/academics/educational_slide_renderer.gd",
+        "scripts/campus/academics/educational_presentation_plan.gd",
+        "scripts/campus/academics/educational_presentation_content.gd",
+        "scripts/campus/academics/educational_concept_visuals.gd",
+        "scripts/campus/academics/educational_worked_examples.gd",
+        "scripts/campus/academics/educational_electrical_examples.gd",
+        "scripts/campus/academics/educational_digital_examples.gd",
+        "scripts/campus/academics/educational_digital_visuals.gd",
+        "scripts/campus/academics/educational_switching_visuals.gd",
+        "scripts/campus/academics/educational_generated_math_examples.gd",
+        "scripts/campus/academics/educational_math_concept_examples.gd",
+        "scripts/campus/academics/educational_math_support.gd",
+        "scripts/campus/academics/educational_semantic_review.gd",
+        "scripts/campus/academics/classroom_event_journal.gd",
+        "scripts/procedural_animation/canvas.gd",
+        "scripts/procedural_animation/graph_geometry.gd",
+        "scripts/campus/academics/class_start/room_classes.gd",
+        "scripts/campus/academics/segment_minisegment_plan.gd",
+        "tests/campus/academics/test_dynamic_lecture_network.gd",
+        "tests/campus/academics/run_dynamic_lecture_network.py",
+        "tests/campus/ai/openai_fixture_server.py",
+    )
+    return {
+        "head": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+        "modified_tracked_paths": subprocess.check_output(["git", "diff", "HEAD", "--name-only"], cwd=ROOT, text=True).splitlines(),
+        "sha256": {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in files},
+    }
 
 
 def sample_process(pid: int) -> dict:
@@ -89,7 +131,12 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
     result = {"route": route, "native_rendering": args.native,
               "provider": "local HTTP fixture; semantic review mocked; one-second TTS tone",
               "guest_question_fixture_delay_ms": 1000,
-              "failure_injection": args.retry_failures, "course": args.course, "requested_teacher": args.teacher}
+              "failure_injection": args.retry_failures, "course": args.course, "requested_teacher": args.teacher,
+              "week": args.week, "visual_questions": args.visual_questions,
+              "native_guest": args.native and not args.headless_guest,
+              "native_settings": {"resolution": "1280x720", "graphics_preset": "Low", "mesa_threads": 4,
+                                  "renderer": "OpenGL compatibility / software Mesa"} if args.native else {},
+              "verification_scope": "representative instruction and interruption" if args.representative else "complete lecture and assessment"}
     started = time.monotonic()
     try:
         for role in ("host", "guest"):
@@ -98,13 +145,16 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
             profile.mkdir(exist_ok=True)
             peer_env = {**env, "XDG_DATA_HOME": str(profile), "APPDATA": str(profile),
                         "LOCALAPPDATA": str(profile), "LABVOLT_LECTURE_CAPTURE": str(output / role)}
+            peer_env["LABVOLT_LECTURE_RENDEZVOUS"] = str(output)
             command = [str(args.godot), "--path", str(ROOT), "--audio-driver", "Dummy", "--max-fps", "60"]
-            command += ["--rendering-method", "gl_compatibility", "--resolution", "1280x720"] if args.native else ["--headless"]
+            render_native = args.native and not (args.headless_guest and role == "guest")
+            command += ["--rendering-method", "gl_compatibility", "--resolution", "1280x720"] if render_native else ["--headless"]
             command += ["--script", "res://tests/campus/academics/test_dynamic_lecture_network.gd", "--", role, route]
             log_path = output / f"{role}.log"
             with log_path.open("w") as log:
                 process = subprocess.Popen(command, cwd=ROOT, env=peer_env, stdout=log, stderr=subprocess.STDOUT)
             record = {"role": role, "process": process, "log": log_path,
+                      "source_at_launch": source_receipt(), "native_rendering": render_native,
                       "peak_rss_bytes": 0, "cpu_seconds": 0.0}
             records.append(record)
             if role == "host":
@@ -163,6 +213,7 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
                                         for line in content.splitlines())
             before = record["exit_code_before_cleanup"]
             checked.update(role=record["role"], exit_code=record["process"].returncode,
+                           source_at_launch=record["source_at_launch"], native_rendering=record["native_rendering"],
                            exit_code_before_cleanup=before, cleanup_required=before is None,
                            peak_rss_bytes=record["peak_rss_bytes"], cpu_seconds=record["cpu_seconds"])
             if before is not None and before < 0:
@@ -191,9 +242,13 @@ def main() -> int:
     parser.add_argument("--route", choices=("formal", "room", "both"), default="both")
     parser.add_argument("--timeout", type=float, default=1000)
     parser.add_argument("--native", action="store_true")
+    parser.add_argument("--headless-guest", action="store_true", help="Render the host natively while the real ENet guest uses the headless renderer")
     parser.add_argument("--xorg-display", type=int, default=120)
     parser.add_argument("--retry-failures", action="store_true")
-    parser.add_argument("--course", choices=("ETY155", "ELM253"), default="ETY155")
+    parser.add_argument("--visual-questions", action="store_true", help="Request actual series/parallel board drawings and a follow-up during instruction")
+    parser.add_argument("--course", choices=("ETY155", "ELM253", "MTH147", "MTH255"), default="ETY155")
+    parser.add_argument("--week", type=int, default=1)
+    parser.add_argument("--representative", action="store_true", help="Stop after source-bearing instruction, a completed graphical/animated presentation, and concurrent question resumption; does not claim full curriculum or assessment coverage")
     parser.add_argument("--teacher", default="mr_stone", help="Teacher selected through the ordinary classroom desk route")
     parser.add_argument("--network-port", type=int, default=26370)
     parser.add_argument("--fixture-port", type=int, default=28773)
@@ -207,6 +262,8 @@ def main() -> int:
            "LABVOLT_LECTURE_TIMEOUT_SECONDS": str(args.timeout),
            "LABVOLT_LECTURE_NETWORK_PORT": str(args.network_port),
            "LABVOLT_LECTURE_COURSE": args.course, "LABVOLT_LECTURE_TEACHER": args.teacher,
+           "LABVOLT_LECTURE_WEEK": str(args.week), "LABVOLT_LECTURE_REPRESENTATIVE": "1" if args.representative else "0",
+           "LABVOLT_LECTURE_VISUAL_QUESTIONS": "1" if args.visual_questions else "0",
            "LABVOLT_LECTURE_FIXTURE_PORT": str(args.fixture_port),
            "LABVOLT_FIXTURE_EXPLANATIONS": "1", "LABVOLT_FIXTURE_FAILURE_RETRIES": "1" if args.retry_failures else "0"}
     os.environ["LABVOLT_FIXTURE_EXPLANATIONS"] = "1"

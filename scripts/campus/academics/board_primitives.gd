@@ -65,7 +65,7 @@ static func can_write_text(value: String) -> bool:
 		if character!=" " and EquationStrokes.glyph(character,GLYPHS).is_empty():return false
 	return true
 
-static func text_paths(value: String,preserve_case: bool=false) -> Array[PackedVector2Array]:
+static func text_paths(value: String,preserve_case: bool=false,glyphs: Variant=null) -> Array[PackedVector2Array]:
 	var paths: Array[PackedVector2Array] = []
 	var lines:=text_lines(value.left(MAX_TEXT))
 	var line_count := mini(3,lines.size())
@@ -81,10 +81,12 @@ static func text_paths(value: String,preserve_case: bool=false) -> Array[PackedV
 			var advance:=Handwriting.advance(character)*4.4
 			if character!=" ":
 				var definition:=EquationStrokes.glyph(character,GLYPHS)
+				var first:=paths.size()
 				for stroke in Handwriting.paths(character,definition):
 					var points:=PackedVector2Array()
 					for point in stroke:points.append(origin+Vector2(cursor+(point.x+(6.-point.y)*.06)*minf(4.4,(advance-2.)/4.),point.y*5.4))
 					if points.size()>1:paths.append(points)
+				if glyphs is Array and paths.size()>first:glyphs.append({"character":character,"first":first,"last":paths.size()})
 			cursor+=advance
 	return paths
 
@@ -152,6 +154,12 @@ static func equation_geometry(value: String) -> Dictionary:
 	return result
 
 static func equation_terms(value: String) -> Array[Dictionary]:
+	# The algebra parser has single-letter variables: P1 becomes P * 1.
+	# Engineering branch/component labels must keep their literal identity in
+	# physical ink. The existing text route preserves the complete expression,
+	# including explicit multiplication and units. Do not match atan2, 1e3,
+	# or a coefficient followed by its variable (2x).
+	if RegEx.create_from_string("(?<![A-Za-z0-9_.])[A-Za-z][0-9]+(?![A-Za-z0-9_])").search(value)!=null:return []
 	var parts:=value.split("=")
 	var terms: Array[Dictionary]=[]
 	if parts.is_empty() or parts.size()>3:return terms

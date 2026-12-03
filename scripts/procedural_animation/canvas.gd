@@ -3,6 +3,7 @@ extends Control
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Playback=preload("res://scripts/procedural_animation/playback.gd")
 const ExpressionView=preload("res://scripts/math_ui/expression_view.gd")
+const GraphGeometry=preload("res://scripts/procedural_animation/graph_geometry.gd")
 const INK:=Color("e2edf4")
 const ACCENT:=Color("46dfc1")
 const TICK:=1./24.
@@ -13,10 +14,49 @@ var plot_cache: Dictionary={}
 var shade_cache: Dictionary={}
 var notation_cache: Dictionary={}
 var sync_key:=""
+var checkpoint_revision:=-1
 var font: Font
 var data_status:=""
 var stage_clip:=Control.new()
 var artwork:=Node2D.new()
+var object_transform:=Transform2D.IDENTITY
+var focus_ids: Array[String]=[]
+var graph_planes: Array=[]
+
+func set_focus_ids(values: Array) -> void:
+	var next: Array[String]=[]
+	for value in values:
+		if value is String and player.objects.has(value) and value not in next:next.append(value)
+	if next==focus_ids:return
+	focus_ids=next
+	_queue_frame()
+
+func _is_highlighted(id: String) -> bool:
+	return id==player.highlight or id in focus_ids
+
+func _highlight_rect(item: Dictionary) -> Rect2:
+	# Draw in the object's local coordinates, before its animated transform.
+	# Signed line displacements and centered circles cannot use the same box.
+	var dims:=Vector2(player.property(item,"width"),player.property(item,"height"))
+	match str(item.type):
+		"line","arrow":return Rect2(Vector2.ZERO,Vector2.ZERO).expand(dims).grow(8.)
+		"circle":
+			var radius:=clampf(player.property(item,"radius"),.5,500.)
+			return Rect2(-Vector2.ONE*radius,Vector2.ONE*radius*2.)
+		"ellipse":return Rect2(-dims*.5,dims)
+		"path","polygon":
+			var points: PackedVector2Array=player.morph_points(item.id,item.get("easing","smooth")) if player.compiled.morph_tracks.has(item.id) else PackedVector2Array()
+			if points.is_empty():
+				for point in item.points:points.append(Vector2(point[0],point[1]))
+			if points.is_empty():return Rect2(Vector2.ZERO,Vector2.ONE)
+			var region:=Rect2(points[0],Vector2.ZERO)
+			for point in points:region=region.expand(point)
+			return region
+		"text","equation":
+			var font_size:=clampi(roundi(player.property(item,"font")),13,90)
+			var width:=minf(maxf(1.,dims.x),font.get_string_size(_caption(str(item.get("text",""))),HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x)
+			return Rect2(0.,-font.get_ascent(font_size),width,font.get_height(font_size))
+	return Rect2(Vector2.ZERO,dims.max(Vector2.ONE))
 
 func _ready() -> void:
 	mouse_filter=MOUSE_FILTER_IGNORE
@@ -37,8 +77,13 @@ func show_checkpoint(key: String,state: Dictionary) -> bool:
 		shade_cache.clear()
 		notation_cache.clear()
 		sync_key=key
-	elif absf(player.clock-float(state.time))>.4:player.seek(float(state.time))
+	elif int(state.get("revision",0))!=checkpoint_revision or absf(player.clock-float(state.time))>.4:
+		player.seek(float(state.time))
+	checkpoint_revision=int(state.get("revision",0))
 	player.playing=bool(state.playing)
+	player.speed=clampf(float(state.get("speed",1.)),.25,4.)
+	var focus:=str(state.get("highlight",""))
+	player.highlight=focus if player.objects.has(focus) else ""
 	if player.set_live_parameters(state.get("live_parameters",{})):
 		plot_cache.clear()
 		shade_cache.clear()
@@ -108,12 +153,14 @@ func _draw() -> void:
 
 func _draw_artwork() -> void:
 	if player.scene.is_empty() or font==null:return
+	graph_planes.clear()
 	var camera:=player.camera_transform()
 	for item in player.ordered:
 		if item.type in ["group","camera"] or not player.visible_at_time(item):continue
 		var pose:=_pose(item)
 		if float(pose.alpha)<=0.:continue
-		artwork.draw_set_transform_matrix(camera*pose.transform)
+		object_transform=camera*pose.transform
+		artwork.draw_set_transform_matrix(object_transform)
 		_draw_object(item,float(pose.alpha))
 
 func _pose(item: Dictionary) -> Dictionary:
@@ -140,8 +187,8 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 	var dims:=Vector2(player.property(item,"width"),player.property(item,"height")).clamp(Vector2.ONE,Vector2(1920.,1040.))
 	var radius:=clampf(player.property(item,"radius"),.5,500.)
 	var progress:=clampf(player.property(item,"progress"),0.,1.)
-	if item.id==player.highlight:
-		artwork.draw_rect(Rect2(Vector2(-8,-14),Vector2(maxf(dims.x,radius*2.),maxf(dims.y,radius*2.))).grow(10.),Color("ffc67177"),false,3.)
+	if _is_highlighted(str(item.id)):
+		artwork.draw_rect(_highlight_rect(item).grow(6.),Color("ffc67199"),false,3.)
 	match str(item.type):
 		"rectangle":
 			var box:=Rect2(Vector2.ZERO,dims)
@@ -224,28 +271,42 @@ func _trace(points: PackedVector2Array,ink: Color,width: float,progress: float,d
 		_line(points[i],points[i].lerp(points[i+1],minf(1.,work-i)),ink,width,dash,false)
 
 func _graph(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progress: float,alpha: float) -> void:
+	# Reserve real space for axes instead of painting tick values, axis labels
+	# and the waveform onto the same bottom row.
+	var inset:=GraphGeometry.INSET
+	var plot_size:=GraphGeometry.plot_size(dims)
+	if plot_size.x<GraphGeometry.MINIMUM_PLOT_SIZE.x or plot_size.y<GraphGeometry.MINIMUM_PLOT_SIZE.y:return
+	artwork.draw_set_transform_matrix(object_transform.translated_local(inset))
+	_graph_body(item,plot_size,pen,stroke,progress,alpha)
+	artwork.draw_set_transform_matrix(object_transform)
+
+func _graph_body(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progress: float,alpha: float) -> void:
 	var x0:=player.property(item,"x_min")
 	var x1:=player.property(item,"x_max")
 	var y0:=player.property(item,"y_min")
 	var y1:=player.property(item,"y_max")
 	if x1-x0<.0001 or y1-y0<.0001:return
 	var bounds:=Rect2(x0,y0,x1-x0,y1-y0)
-	if item.get("equal_axes",item.has("x_function")):
-		var units_per_pixel:=maxf(bounds.size.x/dims.x,bounds.size.y/dims.y)
-		var equal_size:=dims*units_per_pixel
-		bounds=Rect2(bounds.get_center()-equal_size*.5,equal_size)
-	artwork.draw_rect(Rect2(Vector2.ZERO,dims),Color("102f40"))
-	for i in range(1,8):
-		var gx:=dims.x*i/8.
-		artwork.draw_line(Vector2(gx,0.),Vector2(gx,dims.y),Color("254c5b"))
-	for j in range(1,5):
-		var gy:=dims.y*j/5.
-		artwork.draw_line(Vector2(0.,gy),Vector2(dims.x,gy),Color("254c5b"))
+	bounds=GraphGeometry.effective_bounds(bounds,dims,bool(item.get("equal_axes",item.has("x_function"))))
+	# Multiple traces on the exact same axes share one backing plane. A later
+	# phase curve or midline must not paint an opaque rectangle over earlier ink.
+	var plane: Array=[object_transform,bounds,dims]
+	var first_plane:=plane not in graph_planes
+	if first_plane:
+		graph_planes.append(plane)
+		artwork.draw_rect(Rect2(Vector2.ZERO,dims),Color("102f40"))
+		for i in range(1,8):
+			var gx:=dims.x*i/8.
+			artwork.draw_line(Vector2(gx,0.),Vector2(gx,dims.y),Color("254c5b"))
+		for j in range(1,5):
+			var gy:=dims.y*j/5.
+			artwork.draw_line(Vector2(0.,gy),Vector2(dims.x,gy),Color("254c5b"))
 	if item.has("shade"):
 		_draw_shaded_graph(item,bounds,dims,Vector2(x0,lerpf(x0,x1,progress)),alpha)
-	var axes:=Vector2(clampf(-bounds.position.x/bounds.size.x,0.,1.),clampf(bounds.end.y/bounds.size.y,0.,1.))*dims
-	artwork.draw_line(Vector2(0.,axes.y),Vector2(dims.x,axes.y),Color("87a5b1"),2.,true)
-	artwork.draw_line(Vector2(axes.x,0.),Vector2(axes.x,dims.y),Color("87a5b1"),2.,true)
+	if first_plane:
+		var axes:=Vector2(clampf(-bounds.position.x/bounds.size.x,0.,1.),clampf(bounds.end.y/bounds.size.y,0.,1.))*dims
+		artwork.draw_line(Vector2(0.,axes.y),Vector2(dims.x,axes.y),Color("87a5b1"),2.,true)
+		artwork.draw_line(Vector2(axes.x,0.),Vector2(axes.x,dims.y),Color("87a5b1"),2.,true)
 	var points:=PackedVector2Array()
 	if item.has("data_series"):
 		points=player.live_series.get(item.data_series,PackedVector2Array())
@@ -254,7 +315,7 @@ func _graph(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progress: fl
 	else:
 		points=_graph_points(item,x0,x1)
 	_draw_plot(points,bounds,dims,pen,stroke,progress,item.get("plot_style","line")=="scatter")
-	_draw_graph_limits(item,bounds,dims)
+	if first_plane:_draw_graph_limits(item,bounds,dims)
 
 func _draw_shaded_graph(item: Dictionary,bounds: Rect2,dims: Vector2,domain: Vector2,alpha: float) -> void:
 	var shade: Dictionary=item.shade
@@ -363,9 +424,17 @@ func _draw_plot(points: PackedVector2Array,bounds: Rect2,dims: Vector2,pen: Colo
 		previous=pixel
 
 func _draw_graph_limits(item: Dictionary,bounds: Rect2,dims: Vector2) -> void:
-	artwork.draw_string(font,Vector2(4,dims.y-8),"%.2f"%bounds.position.x,HORIZONTAL_ALIGNMENT_LEFT,90.,16,INK)
-	artwork.draw_string(font,Vector2(dims.x-72,dims.y-8),"%.2f"%bounds.end.x,HORIZONTAL_ALIGNMENT_RIGHT,68.,16,INK)
-	if item.has("x_label") and dims.x>=240.:
-		artwork.draw_string(font,Vector2(78.,dims.y-8),item.x_label,HORIZONTAL_ALIGNMENT_CENTER,dims.x-156.,16,INK)
+	artwork.draw_string(font,Vector2(0,dims.y+30),_axis_number(bounds.position.x),HORIZONTAL_ALIGNMENT_LEFT,100.,27,INK)
+	artwork.draw_string(font,Vector2(dims.x-100,dims.y+30),_axis_number(bounds.end.x),HORIZONTAL_ALIGNMENT_RIGHT,100.,27,INK)
+	artwork.draw_string(font,Vector2(-72.,24.),_axis_number(bounds.end.y),HORIZONTAL_ALIGNMENT_RIGHT,62.,27,INK)
+	artwork.draw_string(font,Vector2(-72.,dims.y),_axis_number(bounds.position.y),HORIZONTAL_ALIGNMENT_RIGHT,62.,27,INK)
+	if bounds.position.y<0. and bounds.end.y>0.:
+		var y:=bounds.end.y/bounds.size.y*dims.y
+		if y>36. and y<dims.y-36.:artwork.draw_string(font,Vector2(-44.,y+9.),"0",HORIZONTAL_ALIGNMENT_RIGHT,34.,27,INK)
+	if item.has("x_label") and dims.x>=160.:
+		artwork.draw_string(font,Vector2(0.,dims.y+63.),item.x_label,HORIZONTAL_ALIGNMENT_CENTER,dims.x,28,INK)
 	if item.has("y_label"):
-		artwork.draw_string(font,Vector2(9.,21.),item.y_label,HORIZONTAL_ALIGNMENT_LEFT,dims.x-18.,16,INK)
+		artwork.draw_string(font,Vector2(0.,-15.),item.y_label,HORIZONTAL_ALIGNMENT_LEFT,dims.x,28,INK)
+
+func _axis_number(value: float) -> String:
+	return str(roundi(value)) if is_equal_approx(value,roundf(value)) else "%.2f"%value

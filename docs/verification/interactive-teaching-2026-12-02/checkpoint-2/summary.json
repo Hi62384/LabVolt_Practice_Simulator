@@ -1,0 +1,68 @@
+[
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 12.98,
+    "markers": [
+      "CLASSROOM_DEBUG_ALLOCATION PASS"
+    ],
+    "test": "test_classroom_debug_allocation"
+  },
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 16.07,
+    "markers": [
+      "CLASSROOM_JOURNAL_EXPORT PASS"
+    ],
+    "test": "test_classroom_journal_export"
+  },
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 1.88,
+    "markers": [
+      "INTERACTIVE_PRESENTATION_RUNTIME PASS"
+    ],
+    "test": "test_interactive_presentation_runtime"
+  },
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 2.97,
+    "markers": [
+      "EDUCATIONAL_SLIDE PASS"
+    ],
+    "test": "test_educational_slide"
+  },
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 5.3,
+    "markers": [
+      "TEACHING_PRESENTATION_OVERHAUL LOCAL_FIXTURE PASS objects=2 profiles=21 registered_events=24 snapshot_bytes=20388"
+    ],
+    "test": "test_teaching_presentation_overhaul"
+  },
+  {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 1.85,
+    "markers": [
+      "BOARD_MEASURED_LAYOUT PASS checks=227 objects=16 text_pages=7 unchanged_font=38 exact_reach=true physical_edit=true shared_player_ink=true"
+    ],
+    "test": "test_board_measured_layout"
+  }
+]

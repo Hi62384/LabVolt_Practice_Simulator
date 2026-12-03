@@ -176,6 +176,7 @@ func build(owner: Node) -> void:
  speech_synth.pcm_ready.connect(_speech_pcm_ready)
  speech_synth.timing_ready.connect(_speech_timing_ready)
  speech_synth.segment_completed.connect(_speech_segment_completed)
+ speech_synth.chunk_outcome.connect(_speech_chunk_outcome)
  speech_synth.configure_provider(game.host_openai)
  var paused_queue:=Timer.new()
  paused_queue.process_mode=Node.PROCESS_MODE_ALWAYS
@@ -305,6 +306,7 @@ func _clear_speech() -> void:
  classroom_routes.clear();classroom_route_seen.clear();classroom_group_visits.clear();classroom_remote.clear();classroom_motion_seq.clear();classroom_remote_seq.clear();classroom_last_positions.clear()
 func _exit_tree() -> void:
  DossierStore.poll_save(true)
+ ClassDebugLog.close_all()
 
 func _save_memory() -> void:
  _persist_memory(false)
@@ -654,6 +656,7 @@ func _process(delta: float) -> void:
    conversation_prune_clock=0.
    _prune_conversation_contexts()
   _next_question()
+  _advance_question_visuals()
   _sync_board_interruptions()
   character_generation_clock+=delta
   if character_generation_clock>=1.0:
@@ -763,7 +766,7 @@ func _process(delta: float) -> void:
     if not rendered_tip.is_finite():return
     var writing_arm:=model.get_node_or_null("Body/ArmR") as Node3D
     if not is_instance_valid(writing_arm):return
-    if multiplayer.is_server() and not game.lecture_classes.lecture_paused(room) and not lesson_question_active(room):
+    if multiplayer.is_server() and not game.lecture_classes.lecture_paused(room) and (not lesson_question_active(room) or _question_visual_drawing(room)):
      # Follow the reachable writing region using ordinary collision-checked
      # movement; the authored shoulder, hand and limb sizes are unchanged.
      var room_data: Dictionary=game.campus.registry.get_room(room)
@@ -1097,6 +1100,9 @@ func _character_lecture_cue(activity: Dictionary,board: Dictionary,now: float,id
 
 func lecture_segment_idle(room: String,state: Dictionary) -> bool:
  if simulation_paused_at_ms>=0 or (is_inside_tree() and get_tree().paused):return false
+ if state.has("question_visual_transaction"):
+  _advance_question_visual(room,state)
+  if state.has("question_visual_transaction"):return false
  if lesson_question_active(room):
   if state.has("lecture_slide_inspection"):state.lecture_slide_inspection.sample_ms=Time.get_ticks_msec()
   LectureRuntime.processing(state,Time.get_ticks_msec(),true)
@@ -1105,7 +1111,7 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   if answering:_publish_lecture_display(room,state)
   return false
  if LectureRuntime.processing(state,Time.get_ticks_msec()):return false
- if state.get("ai_waiting",false) or state.get("npc_voice_question",false):return false
+ if state.get("ai_waiting",false) or state.get("npc_voice_question",false) or state.get("presentation_annotation_busy",false):return false
  if LessonBoardState.visual_pending(state,Time.get_unix_time_from_system()):return false
  if state.has("lecture_animation_pending"):
   var playback: RefCounted=state.get("visual_playback")
@@ -1140,10 +1146,28 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   var unseen: bool=not delivery.get("presented",false)
   pending.action.audio_presented=bool(delivery.get("audio",false))
   pending.action.caption_presented=bool(delivery.get("caption",false))
-  LectureRuntime.metric(state,"audio_playback_ms",float(delivery.get("audio_playback_ms",0)))
-  LectureRuntime.metric(state,"caption_visible_ms",float(delivery.get("caption_visible_ms",0)))
   if pending.get("action",{}).get("visual_required",false) or pending.get("action",{}).get("visual_started",false):
    pending.action.visual_completed=bool(pending.action.get("visual_started",false)) and not pending.action.has("delivery_fallback")
+  if int(pending.get("action",{}).get("presentation_version",1))>=2:
+   var shown: Dictionary=state.get("lecture_presentation_slide",{})
+   var expected: Array=shown.get("beats",[])
+   var seen: Dictionary=state.get("presentation_beats_seen",{})
+   var complete: bool=not expected.is_empty() and str(shown.get("id",""))==str(pending.get("presentation_id","")) and int(shown.get("beat_index",-1))==expected.size()-1
+   for beat_index in expected.size():
+    if not seen.has(beat_index):complete=false
+   # The existing final processing interval is part of delivered teaching.
+   # Keep its pending receipt until learners have had that inspection time;
+   # a question pauses this same interval instead of crediting unseen work.
+   if complete and not cancelled and not unseen and not pending.get("final_processing_started",false):
+    pending.final_processing_started=true
+    LectureRuntime.begin_processing(state,pending.action,Time.get_ticks_msec())
+    if LectureRuntime.processing(state,Time.get_ticks_msec()):return false
+   pending.action.presentation_complete=complete and not cancelled and not unseen
+   pending.action.teacher_action_results=state.get("presentation_teacher_action_results",{}).duplicate(true)
+   pending.action.visual_completed=bool(pending.action.visual_completed) and complete
+   if not complete:_debug_event(room,"presentation_incomplete",{"presentation_id":pending.get("presentation_id",""),"seen_beats":seen.keys(),"expected_beats":expected.size(),"serial":serial})
+  LectureRuntime.metric(state,"audio_playback_ms",float(delivery.get("audio_playback_ms",0)))
+  LectureRuntime.metric(state,"caption_visible_ms",float(delivery.get("caption_visible_ms",0)))
   var visual_missing: bool=pending.get("action",{}).get("visual_required",false) and not pending.action.get("visual_completed",false)
   if visual_missing:cancelled=true
   if pending.get("action",{}).get("delivery_mode","")=="independent_material":
@@ -1187,7 +1211,7 @@ func lecture_segment_idle(room: String,state: Dictionary) -> bool:
   else:state.erase("lecture_check_prompt")
   state.erase("lecture_retry_action")
   LectureRuntime.delivered(state,Time.get_ticks_msec())
-  LectureRuntime.begin_processing(state,pending.action,Time.get_ticks_msec())
+  if not pending.get("final_processing_started",false):LectureRuntime.begin_processing(state,pending.action,Time.get_ticks_msec())
   var selected: Dictionary=pending.get("action",{}).get("selected_student",{})
   if selected.get("npc",false):_answer_directed_lecture_question(room,state,selected,str(pending.get("line","")))
   _publish_lecture_display(room,state)
@@ -1448,7 +1472,7 @@ func _sync_board_interruptions() -> void:
   if state.is_empty() and game.school.phase=="lesson" and str(game.school.activity.get("room",{}).get("id",""))==room:
    state=game.school.activity
   if state.is_empty() or (not state.has("lecture_board_note") and not state.has("lecture_presentation_slide")):continue
-  var question_active:=lesson_question_active(room)
+  var question_active:=lesson_question_active(room) and not _question_visual_drawing(room)
   if question_active and state.has("lecture_slide_inspection"):state.lecture_slide_inspection.sample_ms=Time.get_ticks_msec()
   if LessonBoardState.set_pause(state,"question",question_active,Time.get_unix_time_from_system()):
    _debug_event(room,"board_interruption",{"paused":question_active,"remaining":LessonBoardState.remaining(state.get("lecture_board_note",{}),Time.get_unix_time_from_system())})
@@ -1949,7 +1973,7 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
  action.actual_narration=line
  var presentation_action:=LessonBoardState.presentation_action(action,bool(board.get("has_board",true)))
  var visual_executor:=str(presentation_action.get("type",executor))
- var automatic: bool=action.get("prepared_slide",{}).get("ok",false) and is_instance_valid(_lecture_stroke_board(room)) and executor not in ["classroom_event","physical_demo","procedural_animation"]
+ var automatic: bool=action.get("prepared_slide",{}).get("ok",false) and is_instance_valid(_lecture_stroke_board(room)) and executor not in ["classroom_event","physical_demo"]
  if automatic:
   presentation_action.type="static_slide";presentation_action.erase("delivery_fallback")
   visual_executor="static_slide"
@@ -2029,8 +2053,8 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   line="We can continue using the material already on the board." if executor=="erase_board" else str(ClassLessonPlan.grounded_delivery(board,action,"").text)
   action.delivery_fallback=visual_fallback
   LectureRuntime.metric(state,"visual_fallbacks")
- if not action.is_empty():action.delivery_method=visual_executor
- if executor=="procedural_animation":
+ if not action.is_empty():action.delivery_method="interactive_presentation" if automatic and int(action.prepared_slide.get("presentation_version",1))>=2 else visual_executor
+ if executor=="procedural_animation" and not automatic:
   if action.get("type","")=="procedural_animation":
    var animation_started:=false
    if generated_visual_allowed and generated_visual is Dictionary and generated_visual.get("op","")=="create" and generated_visual.get("scene") is Dictionary:
@@ -2067,12 +2091,20 @@ func _generate_ai_lesson(room: String,activity: Dictionary,state: Dictionary,key
   else:slide.id=key
   slide.segment=int(board.get("index",0))
   state.lecture_presentation_slide=slide
+  if automatic:
+   state.presentation_beats_seen={}
+   state.presentation_teacher_action_results={}
+   if not Visuals.prepare_presentation(state,slide,game.lecture_classes._now()):
+    _release_lesson_wait(room,state,key,true)
+    state.lecture_delivery_failed=true;state.preparation_failed=true
+    state.ai_status="The interactive presentation could not be prepared. Retry preparation."
+    return
   _publish_lecture_display(room,state)
   if automatic:
    # Store only plain host state. The director polls it; no suspended timer
    # survives a scene/class teardown, or consumes inspection time during Q&A.
    _stand_beside_slide(room,id,str(slide.id))
-   state.lecture_slide_inspection={"slide_id":str(slide.id),"class_id":class_id,"generation":generation,"segment":int(board.get("index",0)),"key":key,"sample_ms":Time.get_ticks_msec(),"started_ms":Time.get_ticks_msec(),"remaining_ms":2500,"unready_ms":0,"action":action,"line":line,"source":str(result.get("source","")),"unavailable":unavailable}
+   state.lecture_slide_inspection={"slide_id":str(slide.id),"class_id":class_id,"generation":generation,"segment":int(board.get("index",0)),"key":key,"sample_ms":Time.get_ticks_msec(),"started_ms":Time.get_ticks_msec(),"remaining_ms":clampi(int(slide.get("inspection_ms",2500)),2500,6000),"unready_ms":0,"action":action,"line":line,"source":str(result.get("source","")),"unavailable":unavailable}
    return
  elif not state.get("lecture_presentation_slide",{}).get("automatic",false) and state.erase("lecture_presentation_slide"):
   _publish_lecture_display(room,state)
@@ -2122,6 +2154,9 @@ func _complete_lesson_presentation(room: String,activity: Dictionary,state: Dict
  var id:=str(activity.get("teacher",""))
  var class_id:=str(activity.get("id",""))
  action.actual_narration=line
+ if action.get("automatic_slide",false):
+  action.presentation_version=int(state.get("lecture_presentation_slide",{}).get("presentation_version",1))
+  _presentation_part_started(room,state,0)
  var serial:=_finish_lesson_cue(room,activity,state,key,board,formal,line,writing_point)
  _debug_event(room,"speech_queued",{"request_id":key,"serial":serial,"dialogue":line,"source":result.get("source",""),"action":action,"unavailable":unavailable,"visual_fallback":visual_fallback})
  if bool(ClassDebugLog.sessions.get(class_id,{}).get("detailed_recording",false)):
@@ -2130,19 +2165,20 @@ func _complete_lesson_presentation(room: String,activity: Dictionary,state: Dict
   if serial<=0:
    if str(ai_stage.get(room,""))==key:ai_stage.erase(room)
    return
-  state.lecture_delivery_pending={"serial":serial,"segment":int(board.get("index",0)),"key":key,"queued_at_ms":Time.get_ticks_msec(),"action":action.duplicate(true),"line":line,"unavailable":unavailable,"material_started":visual_executor=="static_slide" and not state.get("lecture_presentation_slide",{}).is_empty(),"cancel_revision":speech_player.cancellation_revision(room)}
+  state.lecture_delivery_pending={"serial":serial,"segment":int(board.get("index",0)),"key":key,"queued_at_ms":Time.get_ticks_msec(),"action":action.duplicate(true),"line":line,"unavailable":unavailable,"material_started":visual_executor=="static_slide" and not state.get("lecture_presentation_slide",{}).is_empty(),"cancel_revision":speech_player.cancellation_revision(room),"presentation_id":state.get("lecture_presentation_slide",{}).get("id","")}
   # Keep the host-only receipt by reference: cancellation and the end of the
   # actual results display resolve it after this narration was queued.
   if not visual_receipt.is_empty():state.lecture_delivery_pending.visual_receipt=visual_receipt
  if result.has("prepared"):character_interaction.record(result,not unavailable)
  _prefetch_lesson_content(room,state,board,action,id)
 
-## Apply validated contextual edits after the original stroke and speech settle.
-func _queue_question_board(state: Dictionary,command: Variant,segment: int) -> bool:
+## Validate each contextual edit atomically before reserving its response layer.
+func _queue_question_board(state: Dictionary,command: Variant,segment: int,request_id: String="") -> bool:
  var queue: Array=state.get_or_add("question_board_queue",[])
  var commands: Array=command if command is Array else [command]
  if commands.is_empty() or queue.size()+commands.size()>4:return false
- var note: Dictionary=state.get("lecture_board_note",{}).duplicate(true)
+ var new_layer: bool=not request_id.is_empty() and not state.has("question_visual_transaction") and commands.all(func(item):return item is Dictionary and item.get("op","")=="draw")
+ var note: Dictionary={} if new_layer else state.get("lecture_board_note",{}).duplicate(true)
  for entry: Dictionary in queue:
   note=LessonBoardState.prepare_note(note,"preview:"+str(entry.seq),segment,{"board_command":entry.command},0.)
   if note.is_empty():return false
@@ -2153,39 +2189,216 @@ func _queue_question_board(state: Dictionary,command: Variant,segment: int) -> b
   serial+=1
   note=LessonBoardState.prepare_note(note,"preview:"+str(serial),segment,{"board_command":item},0.)
   if note.is_empty():return false
-  validated.append({"seq":serial,"command":item.duplicate(true),"segment":segment})
+  validated.append({"seq":serial,"command":item.duplicate(true),"segment":segment,"request_id":request_id})
  state.question_board_serial=serial
+ if new_layer:state.question_visual_new_layer=true
  queue.append_array(validated)
  return true
+
+## The accepted visual response owns a separate interruption transaction. It is
+## started by the question path, never queued behind the narration it suspended.
+func _begin_question_visual(room: String,state: Dictionary,request_id: String,segment: int) -> Dictionary:
+ var transaction: Dictionary=state.get("question_visual_transaction",{})
+ if not transaction.is_empty():
+  transaction.phase="starting";transaction.remaining_ms=3000;transaction.sample_ms=Time.get_ticks_msec()
+  return transaction
+ var activity:=_ai_activity(room)
+ var now:=Time.get_unix_time_from_system()
+ LessonBoardState.set_pause(state,"question",true,now)
+ transaction=LectureRuntime.question_visual_transaction(str(activity.get("id","")),int(activity.get("_lecture_generation",0)),segment,request_id,Time.get_ticks_msec())
+ transaction.presentation=Visuals.presentation_checkpoint(state)
+ transaction.annotation=state.get("lecture_board_note",{}).duplicate(true)
+ transaction.pause_reasons=state.get("_board_pause_reasons",{}).duplicate()
+ transaction.board_point=state.get("lecture_board_point",Vector3.INF)
+ var previous: RefCounted=state.get("visual_playback")
+ if previous!=null:previous.playing=false
+ state.question_visual_transaction=transaction
+ var slide: Dictionary=state.get("lecture_presentation_slide",{})
+ if not slide.is_empty():slide.hidden=true
+ # Work on a separate document, keeping the suspended original stroke exact.
+ var temporary: Dictionary={} if state.get("question_visual_new_layer",false) else transaction.annotation.duplicate(true)
+ state.erase("question_visual_new_layer")
+ temporary.erase("paused_at");temporary.duration=0.;temporary.finish_at=now
+ temporary.active_id="";temporary.owner="question:"+request_id
+ state.lecture_board_note=temporary
+ state.erase("_board_pause_reasons")
+ _set_hand_hold(room,true)
+ transaction.suspended_serials=[]
+ if is_instance_valid(speech_player):
+  for snapshot: Dictionary in speech_player.suspended.get(room,[]):
+   var original:=int(snapshot.get("presentation",{}).get("serial",0))
+   if original>0 and original not in transaction.suspended_serials:transaction.suspended_serials.append(original)
+   for queued: Dictionary in snapshot.get("queued",[]):
+    if int(queued.get("serial",0))>0 and int(queued.serial) not in transaction.suspended_serials:transaction.suspended_serials.append(int(queued.serial))
+ _debug_event(room,"question_visual_accepted",{"request_id":request_id,"segment":segment,"presentation_id":slide.get("id",""),"checkpoint":transaction.presentation,"annotation_id":transaction.annotation.get("id","")})
+ _publish_lecture_display(room,state)
+ return transaction
+
+func _question_visual_drawing(room: String,key: String="") -> bool:
+ var transaction: Dictionary=_lecture_host_state(room).get("question_visual_transaction",{})
+ if transaction.is_empty() or transaction.get("phase","") not in ["starting","approaching","drawing"]:return false
+ return key.is_empty() or str(transaction.get("route_key",""))==key
+
+func _board_operation_owned(room: String,state: Dictionary,key: String,action: Dictionary) -> bool:
+ if action.has("question_request_id"):
+  var transaction: Dictionary=state.get("question_visual_transaction",{})
+  return not transaction.is_empty() and transaction.get("request_id","")==action.question_request_id and transaction.get("route_key","")==key and _question_visual_current(room,state,transaction)
+ if action.has("presentation_id"):
+  var slide: Dictionary=state.get("lecture_presentation_slide",{})
+  if action.has("presentation_generation") and not _presentation_action_current(room,state,str(action.presentation_id),int(action.get("beat_index",-2)),int(action.presentation_generation)):return false
+  return str(slide.get("id",""))==str(action.presentation_id) and int(slide.get("beat_index",-1))==int(action.get("beat_index",-2)) and not state.has("question_visual_transaction")
+ return str(ai_stage.get(room,""))==key
+
+func _question_visual_current(room: String,state: Dictionary,transaction: Dictionary) -> bool:
+ var activity:=_ai_activity(room)
+ return is_same(_lecture_host_state(room),state) and activity.get("phase","")=="lesson" and LectureRuntime.question_visual_current(transaction,str(activity.get("id","")),int(activity.get("_lecture_generation",0)),int(state.get("lecture_segment",transaction.get("segment",0))))
 
 func _perform_question_board(room: String,state: Dictionary) -> void:
  if state.get("question_board_busy",false):return
  var queue: Array=state.get("question_board_queue",[])
  if queue.is_empty():return
  state.question_board_busy=true
- var entry: Dictionary=queue.pop_front()
+ var transaction: Dictionary=state.get("question_visual_transaction",{})
+ var owned:=not transaction.is_empty()
  var activity:=_ai_activity(room)
  var old_key:=str(ai_stage.get(room,""))
- var key:=str(activity.get("id",""))+":question_board:"+str(entry.seq)
- ai_stage[room]=key
  var formal:=is_same(state,game.school.activity)
- var point:=await _write_lesson_note(room,str(activity.get("teacher","")),key,state,int(entry.segment),{"type":"draw_board","board_command":entry.command},formal)
- if str(ai_stage.get(room,""))==key:
-  if old_key.is_empty():ai_stage.erase(room)
-  else:ai_stage[room]=old_key
- state.question_board_busy=false
- if not point.is_finite():
-  if (lesson_question_active(room) or game.lecture_classes.lecture_paused(room)) and str(_ai_activity(room).get("id",""))==str(activity.get("id","")):
-   queue.push_front(entry)
-   _debug_event(room,"board_edit_deferred",{"command":entry.command,"sequence":entry.seq})
-  else:
-   state.question_board_error="The teacher could not reach the board for edit "+str(entry.seq)
-   _debug_event(room,"board_edit_failed",{"command":entry.command,"sequence":entry.seq,"error":state.question_board_error})
- else:
+ while not queue.is_empty():
+  var entry: Dictionary=queue.pop_front()
+  var key:=str(activity.get("id",""))+":question_board:"+str(entry.seq)
+  if owned:
+   if not _question_visual_current(room,state,transaction):break
+   transaction.phase="approaching";transaction.route_key=key
+  else:ai_stage[room]=key
+  var action:={"type":"draw_board","board_command":entry.command}
+  if owned:
+   action.question_request_id=transaction.request_id
+   # Enlarge only a standalone fresh sketch. A multi-edit batch has
+   # already been validated at its original packing scale.
+   action.prefer_large_semantic=queue.is_empty() and LessonBoardState.settled_objects(state.get("lecture_board_note",{})).is_empty()
+  _debug_event(room,"question_visual_drawing_requested" if owned else "board_edit_requested",{"request_id":transaction.get("request_id",""),"command":entry.command,"sequence":entry.seq})
+  var point:=await _write_lesson_note(room,str(activity.get("teacher","")),key,state,int(entry.segment),action,formal)
+  if not owned and str(ai_stage.get(room,""))==key:
+   if old_key.is_empty():ai_stage.erase(room)
+   else:ai_stage[room]=old_key
+  if owned and not _question_visual_current(room,state,transaction):break
+  if not point.is_finite():
+   state.question_board_error="The teacher could not complete the requested board edit."
+   if owned:
+    transaction.phase="failed";transaction.error=state.question_board_error;transaction.started_ms=Time.get_ticks_msec()
+    queue.clear()
+   elif lesson_question_active(room) or game.lecture_classes.lecture_paused(room):queue.push_front(entry)
+   _debug_event(room,"board_edit_failed",{"request_id":transaction.get("request_id",""),"command":entry.command,"sequence":entry.seq,"error":state.question_board_error})
+   break
   state.erase("question_board_error")
-  _debug_event(room,"board_edit_started",{"command":entry.command,"sequence":entry.seq})
+  if owned:
+   transaction.phase="drawing";transaction.started_ms=Time.get_ticks_msec()
+   state.lecture_board_note.owner="question:"+str(transaction.request_id)
+  _debug_event(room,"question_visual_drawing_started" if owned else "board_edit_started",{"request_id":transaction.get("request_id",""),"command":entry.command,"sequence":entry.seq,"note_id":state.get("lecture_board_note",{}).get("id","")})
+  if not owned:break
+  # Wait for the actual stroke document. Only simulation time counts; a
+  # provider answer may play alongside this stroke, while teaching stays held.
+  var elapsed_ms:=0
+  var last_ms:=Time.get_ticks_msec()
+  var deadline_ms:=clampi(ceili(float(state.lecture_board_note.get("duration",0.))*1000.)+12000,15000,120000)
+  while _question_visual_current(room,state,transaction) and LessonBoardState.remaining(state.get("lecture_board_note",{}),Time.get_unix_time_from_system())>0.:
+   await get_tree().create_timer(.05,false).timeout
+   var now_ms:=Time.get_ticks_msec()
+   if not get_tree().paused:elapsed_ms+=clampi(now_ms-last_ms,0,1000)
+   last_ms=now_ms
+   if elapsed_ms>deadline_ms:
+    transaction.phase="failed";transaction.error="The requested drawing did not finish."
+    queue.clear();break
+  if not _question_visual_current(room,state,transaction) or transaction.get("phase","")=="failed":break
+  transaction.completed_ms=Time.get_ticks_msec()
+  _debug_event(room,"question_visual_drawing_completed",{"request_id":transaction.request_id,"sequence":entry.seq,"note_id":state.get("lecture_board_note",{}).get("id","")})
+ state.question_board_busy=false
+ if owned and is_same(state.get("question_visual_transaction",{}),transaction):
+  if transaction.get("phase","")!="failed":transaction.phase="inspecting"
+  transaction.sample_ms=Time.get_ticks_msec();transaction.remaining_ms=3000
+  _publish_lecture_display(room,state)
+
+func _advance_question_visuals() -> void:
+ for room in LECTURE_ROOMS+["ac_lab","dc_lab"]:
+  var state:=_lecture_host_state(room)
+  if state.has("question_visual_transaction"):_advance_question_visual(room,state)
+
+func _advance_question_visual(room: String,state: Dictionary) -> void:
+ var transaction: Dictionary=state.get("question_visual_transaction",{})
+ if transaction.is_empty():return
+ if not _question_visual_current(room,state,transaction):
+  transaction.phase="cancelled";transaction.error="The class or presentation changed before this visual response finished."
+  _finish_question_visual(room,state,transaction,false)
+  return
+ if state.get("question_board_busy",false):return
+ if not state.get("question_board_queue",[]).is_empty():
+  _perform_question_board(room,state)
+  return
+ if transaction.get("phase","")=="demonstrating":
+  var now_ms:=Time.get_ticks_msec()
+  var elapsed:=clampi(now_ms-int(transaction.get("sample_ms",now_ms)),0,1000)
+  transaction.sample_ms=now_ms
+  if not get_tree().paused and not game.lecture_classes.lecture_paused(room):transaction.animation_remaining_ms=maxi(0,int(transaction.get("animation_remaining_ms",3000))-elapsed)
+  if int(transaction.animation_remaining_ms)>0:return
+  transaction.phase="inspecting";transaction.completed_ms=now_ms
+  var playback: RefCounted=state.get("visual_playback")
+  if playback!=null:playback.playing=false
+  _debug_event(room,"question_visual_animation_completed",{"request_id":transaction.request_id,"checkpoint":playback.snapshot() if playback!=null else {}})
+  _publish_lecture_display(room,state)
+ var answering: bool=room in ai_busy.values() or questions.any(func(entry):return entry.get("room")==room and not entry.has("student")) or _lecture_recording_pending(room)
+ if is_instance_valid(speech_player):
+  for serial in transaction.get("reply_serials",[]):
+   if speech_player.has_utterance(room,int(serial)):answering=true;break
+ # A raised hand gives a longer explicit follow-up opportunity. Typed/nearby
+ # questions still receive the full inspection interval after the answer.
+ if _hand_hold_active(room):answering=true
+ var visible:=_question_visual_visible(room,state)
+ if not visible:transaction.erase("visible_observed")
+ elif not transaction.get("visible_observed",false):
+  transaction.visible_observed=true;transaction.sample_ms=Time.get_ticks_msec()
+ var status:=LectureRuntime.advance_question_visual(transaction,Time.get_ticks_msec(),visible,answering,get_tree().paused or game.lecture_classes.lecture_paused(room))
+ if status=="waiting":return
+ if status=="unavailable":transaction.phase="failed";transaction.error="The requested illustration could not be observed on the teaching board."
+ _finish_question_visual(room,state,transaction,true)
+
+func _question_visual_visible(room: String,state: Dictionary) -> bool:
+ var surface: Node=_lecture_stroke_board(room)
+ if not is_instance_valid(surface):return false
+ var local_viewer: bool=game.front.in_game and game.campus.registry.room_contains(room,game.player.global_position)
+ if not local_viewer:return true
+ if not bool(surface.get("active")):return false
+ if state.get("question_visual_transaction",{}).get("mode","")=="animation":return bool(surface.get("animation_active"))
+ var shown: Dictionary=surface.get("document_note")
+ return str(shown.get("id",""))==str(state.get("lecture_board_note",{}).get("id","")) and bool(surface.get("document_finished"))
+
+func _finish_question_visual(room: String,state: Dictionary,transaction: Dictionary,restore: bool) -> void:
+ if not is_same(state.get("question_visual_transaction",{}),transaction):return
+ var final_note: Dictionary=state.get("lecture_board_note",{})
+ var history: Array=state.get_or_add("lecture_question_visuals",[])
+ var animation: RefCounted=state.get("visual_playback")
+ history.append({"request_id":transaction.get("request_id",""),"segment":transaction.get("segment",-1),"note":final_note.duplicate(true),"animation":animation.snapshot() if animation!=null and not animation.scene.is_empty() else {},"completed":transaction.get("phase","") not in ["failed","cancelled"],"error":transaction.get("error",""),"completed_ms":transaction.get("completed_ms",0)})
+ while history.size()>16:history.pop_front()
+ _debug_event(room,"question_visual_resolved",{"request_id":transaction.get("request_id",""),"restored":restore,"inspection_ms":3000-int(transaction.get("remaining_ms",3000)),"error":transaction.get("error",""),"note":final_note})
+ state.erase("question_visual_transaction")
+ state.erase("question_board_busy");state.erase("question_board_queue")
+ if restore:
+  state.lecture_board_note=transaction.get("annotation",{}).duplicate(true)
+  state.lecture_board_point=transaction.get("board_point",Vector3.INF)
+  state._board_pause_reasons=transaction.get("pause_reasons",{}).duplicate()
+  Visuals.restore_presentation_checkpoint(state,transaction.get("presentation",{}),game.lecture_classes._now())
+  _publish_lecture_display(room,state)
+ if not restore and is_instance_valid(speech_player):
+  var cancelled: Array=transaction.get("suspended_serials",[]).duplicate()
+  cancelled.append_array(transaction.get("reply_serials",[]))
+  for serial in cancelled:
+   speech_player.cancel_utterance(room,int(serial))
+   if multiplayer.is_server():
+    for peer in _voice_recipients(room):_voice_cancel.rpc_id(peer,room,int(serial))
+ _set_hand_hold(room,_hand_hold_active(room))
+ if restore:resume_voice_channel(room,room)
 
 func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,segment: int,action: Dictionary,formal: bool) -> Vector3:
+ if (action.has("question_request_id") or action.has("presentation_id")) and not _board_operation_owned(room,state,key,action):return Vector3.INF
  var model: Node3D=_moving_teacher(room)
  var board: Node3D=game.school_world.teaching_board if formal and is_instance_valid(game.school_world) else game.lecture_classes.signs.get(room,{}).get("board")
  if not is_instance_valid(model) or not is_instance_valid(board):return Vector3.INF
@@ -2205,6 +2418,7 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
  if candidate.is_empty():
   _debug_event(room,"board_layout_rejected",{"command":action.get("board_command",{}),"region":action.get("board_region",Rect2()),"occupied":LessonBoardState.settled_objects(prior).size(),"reason":"No valid, collision-free ink layout for this action."})
   return Vector3.INF
+ if action.has("presentation_id"):candidate.owner="teacher:"+str(action.presentation_id)
  if candidate.get("metadata_only",false):
   state.lecture_board_note=candidate
   var focus: Vector3=board.to_global(board.physical_trace_local_position(LessonBoardState.focus_offset(candidate)))
@@ -2255,11 +2469,11 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
    if paused_elapsed>0:
     deadline+=paused_elapsed;hard_deadline+=paused_elapsed;progress_at+=paused_elapsed;route_tick+=paused_elapsed
     route_pause_total=simulation_paused_total_ms
-   if not is_instance_valid(model) or str(ai_stage.get(room,""))!=key or game.lecture_classes.lecture_paused(room) or str(classroom_routes.get(room,{}).get("key",""))!="board:"+key:return Vector3.INF
+   if not is_instance_valid(model) or not _board_operation_owned(room,state,key,action) or game.lecture_classes.lecture_paused(room) or str(classroom_routes.get(room,{}).get("key",""))!="board:"+key:return Vector3.INF
    var current_tick:=Time.get_ticks_msec()
    var elapsed:=maxi(0,current_tick-route_tick)
    route_tick=current_tick
-   if lesson_question_active(room):
+   if lesson_question_active(room) and not _question_visual_drawing(room,key):
     # Keep the same approach and selected board operation while answering.
     # A question must not exhaust the route timeout or turn the resumed
     # operation into a duplicate request rejected by classroom_route_seen.
@@ -2273,7 +2487,7 @@ func _write_lesson_note(room: String,id: String,key: String,state: Dictionary,se
     if current_tick-progress_at>2500 or current_tick>=hard_deadline:return Vector3.INF
     deadline=mini(hard_deadline,current_tick+2500)
     planned.until=deadline+3500
- if not is_instance_valid(model):return Vector3.INF
+ if not is_instance_valid(model) or not _board_operation_owned(room,state,key,action):return Vector3.INF
  model.rotation.y=PI if direction_to_room>0. else 0.
  candidate.finish_at=Time.get_unix_time_from_system()+float(candidate.duration)
  state.erase("_board_pause_reasons")
@@ -2448,7 +2662,7 @@ func _step_classroom_routes(delta: float) -> void:
   var event_key: String=str(activity.get("id",""))+":"+str(round.event_id) if round!=null and is_instance_valid(round) and not round.closed else ""
   if classroom_group_visits.has(room) and str(classroom_group_visits[room].get("event",""))!=event_key:classroom_group_visits.erase(room)
   var route: Dictionary=classroom_routes.get(room,{})
-  if str(route.get("key","")).begins_with("board:") and lesson_question_active(room):continue
+  if str(route.get("key","")).begins_with("board:") and lesson_question_active(room) and not _question_visual_drawing(room,str(route.key).trim_prefix("board:")):continue
   var valid: bool=activity.get("phase","")=="lesson" and str(activity.get("teacher",""))==str(model.get_meta("faculty_id",""))
   if not route.is_empty() and str(route.get("phase",""))!="return":
    var peer:=int(route.get("peer",0))
@@ -2754,6 +2968,9 @@ func invite_question(room: String,id: String,peer: int,class_id: String) -> void
  elif game.session.online and game.session.peer_connected_now(peer):_question_invited.rpc_id(peer,room,class_id)
 
 func _set_hand_hold(room: String,held: bool) -> void:
+ # An expiring hand invitation cannot release a visual response still in flight.
+ var state:=_lecture_host_state(room)
+ held=held or state.has("question_visual_transaction") or state.get("presentation_annotation_busy",false) or room in ai_busy.values() or _lecture_recording_pending(room) or questions.any(func(entry: Dictionary):return entry.get("room")==room and not entry.has("student"))
  if is_instance_valid(speech_player):speech_player.set_interruption_hold(room,held)
  if game.session.online and multiplayer.is_server():
   for peer in _voice_recipients(room):_voice_hand_hold.rpc_id(peer,room,held)
@@ -3935,15 +4152,23 @@ func _hand_hold_active(room: String) -> bool:
  return false
 
 func lesson_question_active(room: String) -> bool:
+ var state:=_lecture_host_state(room)
+ if state.has("question_visual_transaction"):return true
  if bool(_ai_activity(room).get("npc_voice_question",false)):return true
  if _hand_hold_active(room):return true
- if is_instance_valid(speech_player) and speech_player.has_suspended(room):return true
- return room in ai_busy.values() or questions.any(func(entry: Dictionary):return entry.get("room")==room and not entry.has("student"))
+ # A physical annotation holds narration at its current part, but must not
+ # pause its own walking/stroke clock as though that hold were a question.
+ if is_instance_valid(speech_player) and speech_player.has_suspended(room) and not state.get("presentation_annotation_busy",false):return true
+ return room in ai_busy.values() or _lecture_recording_pending(room) or questions.any(func(entry: Dictionary):return entry.get("room")==room and not entry.has("student"))
 
 func _reserve_question(peer: int,room: String,busy_channel: String,actor: String,stamp: Dictionary,context: Dictionary) -> int:
  question_sequence+=1
  ai_busy[peer]=busy_channel;question_channels[peer]=actor
  question_owners[peer]={"owner":question_sequence,"epoch":character_epoch,"stamp":stamp,"context":context,"room":room,"channel":busy_channel if busy_channel!="ambient" else actor}
+ if busy_channel==room and _ai_activity(room).get("phase","")=="lesson":
+  if is_instance_valid(speech_player):speech_player.pause_for_interruption(room)
+  if game.session.online:
+   for recipient in _voice_recipients(room):_voice_pause.rpc_id(recipient,room,true)
  return question_sequence
 
 func _question_owned(peer: int,epoch: int,owner: int) -> bool:
@@ -4048,13 +4273,35 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  if current_class.get("phase","")=="office_hours":valid=valid and _office_question_in_range(peer,room,voice_context)
  if not valid:character_interaction.record(result,false);return
  var plan: Dictionary=result.get("plan",{})
+ var requested_visual_failed:=false
  if plan.get("action")!=null:
   var live: Dictionary=game.lecture_classes.classes.get(room,{})
   var applied:=false
   if permitted and can_show and plan.action is Dictionary and plan.action.get("op","")=="board":
-   applied=_queue_question_board(lesson_state,plan.action.get("commands",plan.action.get("command")),int(stage.get("index",0)))
+   var request_id:=str(result.get("event_id","question:"+str(timing.get("owner",0))))
+   applied=_queue_question_board(lesson_state,plan.action.get("commands",plan.action.get("command")),int(stage.get("index",0)),request_id)
+   if applied:
+    var transaction:=_begin_question_visual(room,lesson_state,request_id,int(stage.get("index",0)))
+    _perform_question_board(room,lesson_state)
+    # The answer accompanies a drawing that has actually begun. Starting it
+    # here avoids the suspended-speech/readiness circular dependency.
+    while bool(extra._valid.call()) and is_same(lesson_state.get("question_visual_transaction",{}),transaction) and transaction.get("phase","") in ["starting","approaching"]:
+     await get_tree().create_timer(.05,false).timeout
+    if not bool(extra._valid.call()):character_interaction.record(result,false);return
+    applied=transaction.get("phase","")!="failed" and int(transaction.get("started_ms",0))>0
+   requested_visual_failed=not applied
   elif permitted and can_show:
+   var demonstration: Dictionary={}
+   if plan.action is Dictionary and plan.action.get("op","")=="create":
+    demonstration=_begin_question_visual(room,lesson_state,str(result.get("event_id","visual:"+str(timing.get("owner",0)))),int(stage.get("index",0)))
    applied=Visuals.apply(lesson_state,plan.action,game.lecture_classes._now(),is_same(lesson_state,game.school.activity))
+   if not demonstration.is_empty():
+    demonstration.phase="demonstrating" if applied else "failed"
+    demonstration.mode="animation"
+    demonstration.started_ms=Time.get_ticks_msec();demonstration.sample_ms=Time.get_ticks_msec()
+    demonstration.animation_remaining_ms=clampi(roundi(float(plan.action.get("scene",{}).get("duration",3.))*1000.),1000,15000)
+    if not applied:demonstration.error="The requested animation was not valid."
+    requested_visual_failed=not applied
    if applied:_publish_lecture_display(room,lesson_state)
   prepared.extra.executed_action={"action":"visual_plan","succeeded":applied}
   _debug_event(room,"visual_command",{"action":plan.action,"accepted":applied})
@@ -4073,7 +4320,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
   _report_voice_stage(peer,voice_context,"response_failed",str(result.get("technical_status","Character response unavailable.")))
   _context_question_status(peer,room,id,str(result.get("technical_status","Character response unavailable.")),voice_context)
   return
- var reply:=str(result.line)
+ var reply: String="I couldn't complete that drawing on the board. Please ask me to try it again." if requested_visual_failed else str(result.line)
  _debug_event(room,"student_dialogue",{"question":question if peer==multiplayer.get_unique_id() else "[remote player transcript omitted]","reply":reply if peer==multiplayer.get_unique_id() else "[remote player reply omitted]","speaker":id,"local_speaker":peer==multiplayer.get_unique_id(),"source":result.get("source",""),"event_id":result.get("event_id","")})
  if peer==multiplayer.get_unique_id():_record_campus_conversation("student_dialogue",{"room":room,"speaker":id,"question":question,"reply":reply,"source":result.get("source",""),"event_id":result.get("event_id","")})
  # Ordinary conversation already answered the question. Only explicit
@@ -4082,7 +4329,10 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  _context_question_status(peer,room,id,reply,voice_context,true)
  if not reply.is_empty():
   _publish_attention(room,id,pos)
-  if current_class.get("phase","")=="lesson":present_class_reaction(room,id,reply,3,str(result.event_id),timing,peer,voice_context)
+  if current_class.get("phase","")=="lesson":
+   present_class_reaction(room,id,reply,3,str(result.event_id),timing,peer,voice_context)
+   var transaction: Dictionary=lesson_state.get("question_visual_transaction",{})
+   if not transaction.is_empty():transaction.reply_serials.append(int(speech_serial.get(room,0)))
   else:
    var serial:=_next_speech(room)
    _track_character_audio(room,serial,str(result.event_id),timing)
@@ -4713,14 +4963,154 @@ func _record_speech_lifecycle(channel: String,serial: int,stage: String,details:
  if stage=="part_started":
   var lesson:=_lecture_host_state(str(item.room))
   var delivery: Dictionary=lesson.get("lecture_delivery_pending",{})
-  var slide: Dictionary=lesson.get("lecture_presentation_slide",{})
-  if int(delivery.get("serial",-1))==serial and delivery.get("action",{}).get("automatic_slide",false) and slide.get("automatic",false):
-   var focus:=preload("res://scripts/campus/academics/educational_slide.gd").focus_for(slide,int(details.get("index",0)))
-   if not focus.is_empty() and slide.get("highlight_id","")!=focus:
-    slide.highlight_id=focus
-    _publish_lecture_display(str(item.room),lesson)
-    _debug_event(str(item.room),"slide_highlight",{"slide_id":slide.id,"element_id":focus,"serial":serial,"part":details.get("index",0)})
+  if int(delivery.get("serial",-1))==serial and delivery.get("action",{}).get("automatic_slide",false):
+   _presentation_part_started(str(item.room),lesson,int(details.get("index",0)),serial)
  if stage in ["completed","cancelled"]:diagnostic_utterances.erase(key)
+
+## A real audio/caption part starts one validated narration beat. Geometry and
+## animation identities are stable, so this only publishes changed state.
+func _presentation_part_started(room: String,state: Dictionary,part_index: int,serial: int=0) -> void:
+ var slide: Dictionary=state.get("lecture_presentation_slide",{})
+ if not slide.get("automatic",false) or state.has("question_visual_transaction"):return
+ if int(slide.get("presentation_version",1))<2:
+  var focus:=preload("res://scripts/campus/academics/educational_slide.gd").focus_for(slide,part_index)
+  if not focus.is_empty() and slide.get("highlight_id","")!=focus:
+   slide.highlight_id=focus;_publish_lecture_display(room,state)
+  return
+ var mapping: Array=slide.get("part_beats",[])
+ if part_index<0 or part_index>=mapping.size():
+  _debug_event(room,"presentation_reference_failed",{"slide_id":slide.get("id",""),"serial":serial,"part":part_index,"reason":"No validated narration-to-beat mapping."})
+  return
+ var index:=int(mapping[part_index])
+ if not Visuals.apply_presentation_beat(state,index,game.lecture_classes._now()):return
+ slide=state.lecture_presentation_slide
+ state.get_or_add("presentation_beats_seen",{})[index]=true
+ var beat: Dictionary=slide.beats[index]
+ _debug_event(room,"presentation_beat_started",{"presentation_id":slide.id,"beat_id":beat.get("id",""),"beat_index":index,"serial":serial,"part":part_index,"focus_ids":beat.get("focus_ids",[]),"visible_ids":slide.get("visible_ids",[]),"animation_commands":beat.get("animation_commands",[]),"teacher_action":beat.get("teacher_action",{})})
+ _publish_lecture_display(room,state)
+ # Initial caption/audio acceptance is synchronous. Start physical action on
+ # the next tick so the exact utterance part exists before suspending it.
+ _perform_presentation_teacher_action.call_deferred(room,state,slide,beat,index)
+
+func _presentation_action_current(room: String,state: Dictionary,slide_id: String,index: int,generation: int) -> bool:
+ var slide: Dictionary=state.get("lecture_presentation_slide",{})
+ return is_same(_lecture_host_state(room),state) and _ai_activity(room).get("phase","")=="lesson" and int(_ai_activity(room).get("_lecture_generation",0))==generation and str(slide.get("id",""))==slide_id and int(slide.get("beat_index",-1))==index
+
+func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: Dictionary,beat: Dictionary,index: int) -> void:
+ var action: Dictionary=beat.get("teacher_action",{})
+ if action.is_empty():return
+ var generation:=int(_ai_activity(room).get("_lecture_generation",0))
+ var slide_id:=str(slide.get("id",""))
+ if not _presentation_action_current(room,state,slide_id,index,generation):return
+ var reference:=LessonBoardState.presentation_reference(state.get("lecture_board_note",{}),slide,str(action.get("target","")),Time.get_unix_time_from_system())
+ if reference.has("fallback_reason"):_debug_event(room,"presentation_reference_fallback",{"presentation_id":slide_id,"beat_index":index,"target":action.get("target",""),"operation":action.get("op",""),"reason":reference.fallback_reason,"exact":false})
+ var region: Variant=reference.get("rect")
+ var surface: Node3D=_lecture_stroke_board(room)
+ var teacher:=str(_ai_activity(room).get("teacher",""))
+ var model:=_model_for_room(room,teacher)
+ if not region is Rect2 or not is_instance_valid(surface) or not is_instance_valid(model):
+  _debug_event(room,"presentation_teacher_action",{"presentation_id":slide_id,"beat_index":index,"action":action,"succeeded":false,"reason":"The referenced teaching surface or instructor is unavailable."})
+  return
+ var point: Vector3=surface.to_global(surface.physical_trace_local_position(region.get_center()-LessonBoardState.TRACE_ORIGIN))
+ if action.get("op","")=="point":
+  _character_gesture(room,model,"steady",false,"point",point)
+  return
+ var key:="annotation:%s:%d"%[str(slide.id).sha256_text().left(12),index]
+ var command: Dictionary={"op":"draw","id":key,"color":"#176678","width":3.,"group":"annotation:"+slide_id.sha256_text().left(12)}
+ var targets: Array=[str(action.get("target",""))]
+ if action.get("op","")=="connect":targets.append(str(action.get("to","")))
+ var persistent:=true
+ for target in targets:
+  var element_id:=str(slide.get("references",{}).get(target,{}).get("element_id",""))
+  if not slide.get("elements",[]).any(func(element):return str(element.id)==element_id and element.get("persistent",false)):persistent=false
+ var write_action:={"type":"draw_board","presentation_id":slide_id,"presentation_stage":int(slide.get("active_stage",0)),"presentation_targets":targets,"presentation_persistent":persistent,"beat_index":index,"presentation_generation":generation}
+ if action.get("op","")=="write":
+  var text:=str(action.get("text",""))
+  var implicit:=text.is_empty()
+  for element: Dictionary in slide.get("elements",[]):
+   if text.is_empty() and str(element.get("id",""))==str(reference.get("element_id","")):
+    text=str(element.get("text",""))
+    if implicit and str(action.target)==str(element.id):
+     write_action.presentation_replaces=str(element.id)
+     write_action.presentation_text_region=region
+  if text.is_empty():return
+  command.text=text;command.position=[region.get_center().x,region.get_center().y]
+ elif action.get("op","") in ["circle","underline"]:
+  var box: Rect2=region.grow(8.).intersection(Rect2(20,20,1560,660))
+  command.shape="ellipse" if action.op=="circle" else "line"
+  command.rect=[box.position.x,box.position.y if action.op=="circle" else box.end.y-2.,box.end.x,box.end.y]
+ elif action.get("op","")=="connect":
+  var destination_reference:=LessonBoardState.presentation_reference(state.get("lecture_board_note",{}),slide,str(action.get("to","")),Time.get_unix_time_from_system())
+  if destination_reference.has("fallback_reason"):_debug_event(room,"presentation_reference_fallback",{"presentation_id":slide_id,"beat_index":index,"target":action.get("to",""),"operation":"connect","reason":destination_reference.fallback_reason,"exact":false})
+  var destination: Variant=destination_reference.get("rect")
+  if not destination is Rect2:return
+  command.paths=[[[region.get_center().x,region.get_center().y],[destination.get_center().x,destination.get_center().y]]]
+ elif action.get("op","")=="erase_annotation":
+  var erased: Array=[]
+  for item: Dictionary in LessonBoardState.settled_objects(state.get("lecture_board_note",{})):
+   if LessonBoardState.annotation_visible(item,slide) and item.get("presentation_id","")==slide_id and str(action.get("target","")) in item.get("presentation_targets",[]):erased.append(str(item.id))
+  if erased.is_empty():return
+  command={};write_action.type="erase_board";write_action.object_ids=erased
+ else:return
+ if not command.is_empty():write_action.board_command=command
+ var owner:={"presentation_id":slide_id,"beat_index":index,"generation":generation}
+ var previous_owner: Dictionary=state.get("presentation_annotation_owner",{})
+ if state.get("presentation_annotation_busy",false) and previous_owner==owner:return
+ state.presentation_annotation_owner=owner
+ state.presentation_annotation_busy=true
+ var serial:=int(state.get("lecture_delivery_pending",{}).get("serial",0))
+ _set_hand_hold(room,true)
+ var written:=Vector3.INF
+ var completed:=false
+ var attempt:=0
+ var reason:="The instructor could not reach the annotation."
+ while _presentation_action_current(room,state,slide_id,index,generation):
+  if lesson_question_active(room) or game.lecture_classes.lecture_paused(room) or LessonBoardState.remaining(state.get("lecture_board_note",{}),Time.get_unix_time_from_system())>0.:
+   await get_tree().create_timer(.05,false).timeout
+   continue
+  var route_key:=key+":route:"+str(attempt)
+  written=await _write_lesson_note(room,teacher,route_key,state,int(slide.get("segment",0)),write_action,is_same(state,game.school.activity))
+  if not written.is_finite():
+   # A requested drawing can temporarily take the physical route. Continue
+   # this same beat after its independent checkpoint has been restored.
+   if state.has("question_visual_transaction") and attempt<4:attempt+=1;continue
+   break
+  var note: Dictionary=state.get("lecture_board_note",{})
+  _character_gesture(room,model,"steady",false,"erase_board" if write_action.type=="erase_board" else "write_board",written)
+  _publish_lecture_display(room,state)
+  var remaining_ms:=clampi(ceili(float(note.get("duration",0.))*1000.)+12000,15000,120000)
+  var sampled:=Time.get_ticks_msec()
+  while _presentation_action_current(room,state,slide_id,index,generation):
+   await get_tree().create_timer(.05,false).timeout
+   var now:=Time.get_ticks_msec()
+   var elapsed:=clampi(now-sampled,0,1000);sampled=now
+   if lesson_question_active(room) or game.lecture_classes.lecture_paused(room) or get_tree().paused:continue
+   if str(state.get("lecture_board_note",{}).get("id",""))!=route_key:reason="The annotation lost ownership of the physical board.";break
+   if LessonBoardState.remaining(state.lecture_board_note,Time.get_unix_time_from_system())<=0.:completed=true;break
+   remaining_ms-=elapsed
+   if remaining_ms<=0:reason="The annotation did not finish.";break
+  break
+ var current:=_presentation_action_current(room,state,slide_id,index,generation)
+ var owns_hold:=is_same(state.get("presentation_annotation_owner",{}),owner)
+ if owns_hold:
+  state.erase("presentation_annotation_busy")
+  state.erase("presentation_annotation_owner")
+ if current and owns_hold:state.get_or_add("presentation_teacher_action_results",{})[index]={"op":action.op,"target":action.target,"succeeded":completed,"reason":"" if completed else reason,"reference_exact":bool(reference.get("exact",true))}
+ if current and owns_hold and not completed:
+  var failed_note: Dictionary=state.get("lecture_board_note",{})
+  for item: Dictionary in failed_note.get("objects",[]):
+   if str(item.get("id",""))==key:
+    item.presentation_failed=true
+    failed_note.annotation_revision=int(failed_note.get("annotation_revision",0))+1
+ if current and owns_hold:_publish_lecture_display(room,state)
+ _debug_event(room,"presentation_teacher_action",{"presentation_id":slide_id,"beat_index":index,"action":action,"succeeded":completed,"reason":"" if completed else reason,"command":command,"serial":serial})
+ if not current and serial>0 and is_instance_valid(speech_player):
+  speech_player.cancel_utterance(room,serial)
+  if multiplayer.is_server():
+   for peer in _voice_recipients(room):_voice_cancel.rpc_id(peer,room,serial)
+ if owns_hold:
+  _set_hand_hold(room,_hand_hold_active(room))
+  if current:resume_voice_channel(room,room)
 
 func _record_campus_conversation(kind: String,data: Dictionary) -> void:
  if not multiplayer.is_server():return
@@ -4787,7 +5177,8 @@ func _broadcast_reaction(room: String,id: String,text: String,point: Vector3,ser
  # Never promise remote audio when the host has already rejected the voice.
  var route: Dictionary=speech_routes.get(_voice_key(room,serial),{})
  var provider:=not route.is_empty() and _speech_route_current(room,serial,route)
- var audio_delivery: Dictionary=route.get("audio_delivery",{}) if provider else {}
+ var audio_delivery: Dictionary=route.get("audio_delivery",{}).duplicate(false) if provider else {}
+ if priority==2:audio_delivery.merge(LectureRuntime.presentation_speech_options(_lecture_host_state(room).get("lecture_presentation_slide",{}),CharacterSpeech.complete(SpeechMath.display(text))))
  var pose: Dictionary=reaction_pose.get(room,{})
  var gesture:=str(pose.get("gesture","")) if int(pose.get("speech_serial",-1))==serial else ""
  var gesture_point: Vector3=pose.get("point",Vector3.INF)
@@ -4913,7 +5304,14 @@ func _show_reaction(room: String,id: String,text: String,point: Vector3,serial: 
   if stream!=null:_character_audio_ready(room,serial)
   if provider:delivery=audio_delivery.duplicate(true)
   var lecture_caption:=_lesson_caption_fallback(room,priority,local_room)
-  if not speech_player.accept(room,str(Roster.entry(id).name),serial,text,priority,root,stream,1.0,{"expect_audio":provider or use_openai,"authoritative_audio":multiplayer.is_server(),"character_id":id,"conversation_id":str(_ai_activity(room).get("id","")),"delivery":delivery,"lecture_caption_fallback":lecture_caption}):return
+  var options:={"expect_audio":provider or use_openai,"authoritative_audio":multiplayer.is_server(),"character_id":id,"conversation_id":str(_ai_activity(room).get("id","")),"delivery":delivery,"lecture_caption_fallback":lecture_caption}
+  if priority==2:
+   var slide: Dictionary=_lecture_host_state(room).get("lecture_presentation_slide",{})
+   options.merge(LectureRuntime.presentation_speech_options(slide,text))
+   # Reliable host metadata preserves the same audio/caption beat spacing on guests.
+   for option in ["presentation_parts","part_pause_ms"]:
+    if audio_delivery.has(option):options[option]=audio_delivery[option]
+  if not speech_player.accept(room,str(Roster.entry(id).name),serial,text,priority,root,stream,1.0,options):return
   if provider:
    pending_voice[_voice_key(room,serial)]={"serial":serial,"teacher":id,"text":text,"priority":priority,"at":Time.get_ticks_msec(),"room":room}
    return
@@ -5066,7 +5464,8 @@ func _speech_completed(channel: String,serial: int,key: String,stream: AudioStre
   for peer in recipients:
    if game.session.online and game.session.peer_connected_now(int(peer)):_voice_cancel.rpc_id(int(peer),channel,serial)
   return
- if status=="segments_ok" and route.get("segmented",false):
+ if status in ["segments_ok","segments_partial"] and route.get("segmented",false):
+  if status=="segments_partial":_report_reply_stage(channel,serial,"tts_partial",status)
   route.generation_complete=true
   if int(route.get("sending",0))==0:speech_routes.erase(token)
   return
@@ -5089,6 +5488,13 @@ func _speech_completed(channel: String,serial: int,key: String,stream: AudioStre
   for peer in recipients:
    if _speech_route_recipient(int(peer),route):_voice_fallback.rpc_id(int(peer),channel,serial)
   return
+ if not route.get("segmented",false) and stream.has_meta("speech_parts"):
+  var metadata: Variant=stream.get_meta("speech_parts")
+  var texts: Array=metadata.get("texts",[]) if metadata is Dictionary else []
+  var cached: Dictionary=SpeechPlayer._cached_segments(stream," ".join(texts))
+  for index in cached:
+   var part: Dictionary=cached[index]
+   _speech_segment_completed(channel,serial,key,part.stream,"ok",int(index),cached.size(),str(part.text))
  if route.get("segmented",false):
   # Parts already reached their listeners. The assembled WAV is only cached;
   # replaying it here would repeat both audio and subtitles.
@@ -5108,20 +5514,29 @@ func _speech_completed(channel: String,serial: int,key: String,stream: AudioStre
  if available.is_empty():speech_routes.erase(token);return
  for peer in available:_send_voice_clip_to(int(peer),channel,serial,stream,route)
 
+func _speech_chunk_outcome(details: Dictionary) -> void:
+ var channel:=str(details.get("channel",""))
+ var route: Dictionary=speech_routes.get(_voice_key(channel,int(details.get("utterance_serial",0))),{})
+ var room:=str(route.get("room",voice_channel_rooms.get(channel,channel)))
+ _debug_event(room,"speech_chunk",details)
+
 func _speech_segment_completed(channel: String,serial: int,key: String,stream: AudioStreamWAV,status: String,index: int,total: int,text: String) -> void:
  if not is_instance_valid(speech_player) or total<2 or total>SpeechPlayer.MAX_SEGMENTS or index<0 or index>=total:return
  var token:=_voice_key(channel,serial)
  var route: Dictionary=speech_routes.get(token,{})
  if route.is_empty():return
- if status!="ok" or stream==null or not _speech_route_current(channel,serial,route):
-  _speech_completed(channel,serial,key,null,status if status!="ok" else "cancelled");return
+ if not _speech_route_current(channel,serial,route):
+  _speech_completed(channel,serial,key,null,"cancelled");return
  var segments: Dictionary=route.get_or_add("segments",{})
  if segments.has(index):return
- if not SpeechPlayer.valid_stream(stream):
-  _speech_completed(channel,serial,key,null,"invalid audio");return
- route.segmented=true
- route.last_progress=Time.get_ticks_msec()
- segments[index]=true
+ route.segmented=true;route.last_progress=Time.get_ticks_msec();segments[index]=true
+ if status!="ok" or not SpeechPlayer.valid_stream(stream):
+  var reason: String=status if status!="ok" else "invalid audio"
+  speech_player.fail_segment(channel,serial,index,total,text,reason)
+  _report_reply_stage(channel,serial,"tts_partial",reason)
+  for peer in route.get("peers",[]):
+   if _speech_route_recipient(int(peer),route):_voice_segment_fallback.rpc_id(int(peer),channel,serial,index,total,text,reason)
+  return
  _character_audio_ready(channel,serial)
  speech_player.deliver_segment(channel,serial,stream,index,total,text)
  var metadata:={"segment_index":index,"segment_total":total,"segment_text":text}
@@ -5170,6 +5585,17 @@ func _voice_cancel(channel: String,serial: int) -> void:
 func _voice_fallback(channel: String,serial: int) -> void:
  pending_voice.erase(_voice_key(channel,serial));voice_transfer.cancel(channel,serial)
  if is_instance_valid(speech_player):speech_player.fail_stream(channel,serial,"Speech unavailable; dialogue preserved.")
+
+@rpc("authority","call_remote","reliable")
+func _voice_segment_fallback(channel: String,serial: int,index: int,total: int,text: String,reason: String) -> void:
+ var token:=_voice_key(channel,serial)
+ if not is_instance_valid(speech_player) or not pending_voice.has(token) or total<2 or total>SpeechPlayer.MAX_SEGMENTS or index<0 or index>=total:return
+ var waiting: Dictionary=pending_voice[token]
+ var parts: Dictionary=waiting.get_or_add("received_segments",{})
+ if parts.has(index):return
+ if not speech_player.fail_segment(channel,serial,index,total,text,reason):return
+ parts[index]=true;waiting.at=Time.get_ticks_msec()
+ if parts.size()==total:pending_voice.erase(token)
 
 @rpc("authority","call_remote","reliable")
 func _voice_chunk(channel: String,serial: int,total: int,offset: int,rate: int,stereo: bool,chunk: PackedByteArray,metadata: Dictionary={}) -> void:
@@ -5323,7 +5749,10 @@ func resume_voice_target(target: Dictionary,peer: int=0,context: Dictionary={}) 
  resume_voice_channel(_voice_channel(target),str(target.get("room","")))
 
 func resume_voice_channel(channel: String,room: String) -> void:
- if channel==room and (_lecture_recording_pending(room) or _hand_hold_active(room)):return
+ if channel==room:
+  var state:=_lecture_host_state(room)
+  if state.has("question_visual_transaction") or state.get("presentation_annotation_busy",false) or _lecture_recording_pending(room) or _hand_hold_active(room) or room in ai_busy.values() or questions.any(func(entry: Dictionary):return entry.get("room")==room and not entry.has("student")):return
+  _set_hand_hold(room,false)
  if is_instance_valid(speech_player):speech_player.resume_suspended(channel)
  if multiplayer.is_server() and game.session.online:
   for peer in _voice_recipients(room):_voice_pause.rpc_id(peer,channel,false)

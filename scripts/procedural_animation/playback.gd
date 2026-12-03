@@ -8,6 +8,8 @@ var objects: Dictionary={}
 var ordered: Array=[]
 var inputs: Array=[]
 var revision:=0
+# Changes to playback controls do not invalidate compiled drawing geometry.
+var scene_revision:=0
 var clock:=0.
 var speed:=1.
 var playing:=true
@@ -26,6 +28,7 @@ func load_scene(value: Variant) -> bool:
 	highlight=""
 	history.clear()
 	revision+=1
+	scene_revision+=1
 	return true
 
 func _install(value: Dictionary) -> void:
@@ -153,6 +156,7 @@ func command(action: Variant) -> bool:
 			scene=scene.duplicate(false)
 			scene.layout=value
 			compiled.scene=scene
+			scene_revision+=1
 		"clear":
 			_remember(snapshot())
 			playing=false
@@ -163,6 +167,7 @@ func command(action: Variant) -> bool:
 			live_parameters.clear()
 			live_series.clear()
 			highlight=""
+			scene_revision+=1
 		_:
 			return false
 	revision+=1
@@ -197,6 +202,7 @@ func _edit(action: Dictionary,op: String) -> bool:
 	seek(at)
 	if not objects.has(highlight):highlight=""
 	revision+=1
+	scene_revision+=1
 	return true
 
 func _remember(checkpoint: Dictionary) -> void:
@@ -204,7 +210,7 @@ func _remember(checkpoint: Dictionary) -> void:
 	history.append(checkpoint)
 
 func snapshot() -> Dictionary:
-	return {"scene":scene.duplicate(true),"time":clock,"playing":playing,"speed":speed,"highlight":highlight,"revision":revision}
+	return {"scene":scene.duplicate(true),"time":clock,"playing":playing,"speed":speed,"highlight":highlight,"revision":revision,"scene_revision":scene_revision,"live_parameters":live_parameters.duplicate(),"live_series":live_series.duplicate()}
 
 func restore_checkpoint(value: Dictionary) -> bool:
 	if not Document._number(value.get("time"),0.,180.) or not Document._number(value.get("speed"),.25,4.) or not value.get("playing") is bool:return false
@@ -216,7 +222,10 @@ func restore_checkpoint(value: Dictionary) -> bool:
 	speed=float(value.speed)
 	highlight=str(value.get("highlight",""))
 	if not objects.has(highlight):highlight=""
+	set_live_parameters(value.get("live_parameters",{}))
+	set_live_series(value.get("live_series",{}))
 	revision+=1
+	scene_revision+=1
 	return true
 
 func camera_transform() -> Transform2D:

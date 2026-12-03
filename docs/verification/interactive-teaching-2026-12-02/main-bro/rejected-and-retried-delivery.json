@@ -1,0 +1,1106 @@
+[
+  {
+    "at": 1796252555.02366,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "authored_errors": [
+        "Invalid title, layout or element count.",
+        "Instruction needs coordinated narration beats and visual references."
+      ],
+      "elapsed_ms": 3081,
+      "layout": "diagram_focus",
+      "minisegment": "m2",
+      "origin": "trusted_material",
+      "repair_errors": [],
+      "room": "elm253_lecture",
+      "segment": 4,
+      "slide_id": "17330c67ac18ee60c6da1ba8d4a5fbc1:4:5:m2",
+      "teacher": "mr_bro",
+      "title": "Electrical power"
+    },
+    "monotonic_us": 583598506,
+    "sequence": 1599,
+    "type": "slide_ready"
+  },
+  {
+    "at": 1796252555.0254,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "animation_commands": [],
+      "beat_id": "beat-0",
+      "beat_index": 0,
+      "focus_ids": [
+        "demo",
+        "step-0"
+      ],
+      "minisegment": "m2",
+      "part": 0,
+      "presentation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1:4:5:m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 0,
+      "teacher": "mr_bro",
+      "teacher_action": {
+        "op": "point",
+        "target": "demo"
+      },
+      "visible_ids": [
+        "demo",
+        "step-0"
+      ]
+    },
+    "monotonic_us": 583600246,
+    "sequence": 1600,
+    "type": "presentation_beat_started"
+  },
+  {
+    "at": 1796252555.03291,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "from": "point",
+      "minisegment": "m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "teacher": "mr_bro",
+      "to": "point"
+    },
+    "monotonic_us": 583607751,
+    "sequence": 1601,
+    "type": "gesture_transition"
+  },
+  {
+    "at": 1796252555.03353,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "from": "point",
+      "minisegment": "m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "teacher": "mr_bro",
+      "to": "point"
+    },
+    "monotonic_us": 583608377,
+    "sequence": 1602,
+    "type": "gesture_transition"
+  },
+  {
+    "at": 1796252555.03487,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "expects_audio": true,
+      "minisegment": "m2",
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 50,
+      "speaker": "Mr Bro",
+      "stage": "accepted",
+      "tracking_only": false,
+      "week": 1
+    },
+    "monotonic_us": 583609710,
+    "sequence": 1603,
+    "type": "utterance_accepted"
+  },
+  {
+    "at": 1796252555.03624,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "action": {
+        "type": "consult_notes",
+        "minisegment_id": "m2",
+        "concept_ids": [
+          "objective:ELM253:1:predict:concept:electrical-power"
+        ],
+        "presentation_complete": null,
+        "presentation_version": 2,
+        "visual_completed": null,
+        "audio_presented": null,
+        "caption_presented": null
+      },
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "minisegment": "m2",
+      "request_id": "17330c67ac18ee60c6da1ba8d4a5fbc1:4:1:36",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 50,
+      "source": "validated_segment_plan",
+      "teacher": "mr_bro",
+      "unavailable": false,
+      "visual_fallback": ""
+    },
+    "monotonic_us": 583611082,
+    "sequence": 1604,
+    "type": "speech_queued"
+  },
+  {
+    "at": 1796252555.04667,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "at_ms": 583621,
+      "attempt": 1,
+      "channel": "elm253_lecture",
+      "code": "",
+      "correlation_id": "voice-699989aeb1978403-3-40",
+      "index": 0,
+      "minisegment": "m2",
+      "model": "gpt-4o-mini-tts",
+      "request_id": "voice-699989aeb1978403-3-40-part-0",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "simulation_paused": false,
+      "stage": "requested",
+      "teacher": "mr_bro",
+      "total": 2,
+      "utterance_key": "mr_bro:openai:b3c752b154a728b8fc5d09858d9afe58d99a1567e1aee6b954117bd3b6626793",
+      "utterance_serial": 50,
+      "voice": "ash"
+    },
+    "monotonic_us": 583621515,
+    "sequence": 1605,
+    "type": "speech_chunk"
+  },
+  {
+    "at": 1796252555.04907,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "minisegment": "m2",
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 50,
+      "speaker": "Mr Bro",
+      "stage": "audio_ready",
+      "week": 1
+    },
+    "monotonic_us": 583623909,
+    "sequence": 1606,
+    "type": "utterance_audio_ready"
+  },
+  {
+    "at": 1796252555.05356,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "duration_ms": 1000,
+      "index": 0,
+      "minisegment": "m2",
+      "mode": "audio",
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 50,
+      "speaker": "Mr Bro",
+      "spoken_text": "Voltage measures energy per charge and current measures charge per time.",
+      "stage": "part_started",
+      "week": 1
+    },
+    "monotonic_us": 583628406,
+    "sequence": 1607,
+    "type": "utterance_part_started"
+  },
+  {
+    "at": 1796252555.05396,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "at_ms": 583628,
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "minisegment": "m2",
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 50,
+      "speaker": "Mr Bro",
+      "stage": "playback_started",
+      "week": 1
+    },
+    "monotonic_us": 583628802,
+    "sequence": 1608,
+    "type": "utterance_playback_started"
+  },
+  {
+    "at": 1796252555.05491,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "at_ms": 583629,
+      "attempt": 1,
+      "channel": "elm253_lecture",
+      "code": "",
+      "correlation_id": "voice-699989aeb1978403-3-40",
+      "index": 0,
+      "minisegment": "m2",
+      "model": "gpt-4o-mini-tts",
+      "request_id": "voice-699989aeb1978403-3-40-part-0",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "simulation_paused": false,
+      "stage": "verified",
+      "teacher": "mr_bro",
+      "total": 2,
+      "utterance_key": "mr_bro:openai:b3c752b154a728b8fc5d09858d9afe58d99a1567e1aee6b954117bd3b6626793",
+      "utterance_serial": 50,
+      "voice": "ash"
+    },
+    "monotonic_us": 583629760,
+    "sequence": 1609,
+    "type": "speech_chunk"
+  },
+  {
+    "at": 1796252555.05562,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "at_ms": 583630,
+      "attempt": 1,
+      "channel": "elm253_lecture",
+      "code": "",
+      "correlation_id": "voice-699989aeb1978403-3-40",
+      "index": 1,
+      "minisegment": "m2",
+      "model": "gpt-4o-mini-tts",
+      "request_id": "voice-699989aeb1978403-3-40-part-1",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "simulation_paused": false,
+      "stage": "requested",
+      "teacher": "mr_bro",
+      "total": 2,
+      "utterance_key": "mr_bro:openai:b3c752b154a728b8fc5d09858d9afe58d99a1567e1aee6b954117bd3b6626793",
+      "utterance_serial": 50,
+      "voice": "ash"
+    },
+    "monotonic_us": 583630467,
+    "sequence": 1610,
+    "type": "speech_chunk"
+  },
+  {
+    "at": 1796252555.06963,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "campus_student_20",
+      "from": "think",
+      "minisegment": "m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "teacher": "mr_bro",
+      "to": ""
+    },
+    "monotonic_us": 583644477,
+    "sequence": 1612,
+    "type": "student_gesture_transition"
+  },
+  {
+    "at": 1796252555.15497,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "minisegment": "m2",
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 50,
+      "speaker": "Mr Bro",
+      "stage": "audio_ready",
+      "week": 1
+    },
+    "monotonic_us": 583729822,
+    "sequence": 1613,
+    "type": "utterance_audio_ready"
+  },
+  {
+    "at": 1796252555.15589,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "at_ms": 583730,
+      "attempt": 1,
+      "channel": "elm253_lecture",
+      "code": "",
+      "correlation_id": "voice-699989aeb1978403-3-40",
+      "index": 1,
+      "minisegment": "m2",
+      "model": "gpt-4o-mini-tts",
+      "request_id": "voice-699989aeb1978403-3-40-part-1",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "simulation_paused": false,
+      "stage": "verified",
+      "teacher": "mr_bro",
+      "total": 2,
+      "utterance_key": "mr_bro:openai:b3c752b154a728b8fc5d09858d9afe58d99a1567e1aee6b954117bd3b6626793",
+      "utterance_serial": 50,
+      "voice": "ash"
+    },
+    "monotonic_us": 583730744,
+    "sequence": 1614,
+    "type": "speech_chunk"
+  },
+  {
+    "at": 1796252556.08788,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "after_index": 0,
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "duration_ms": 650,
+      "minisegment": "m2",
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 50,
+      "speaker": "Mr Bro",
+      "stage": "processing_interval",
+      "week": 1
+    },
+    "monotonic_us": 584662767,
+    "sequence": 1617,
+    "type": "utterance_processing_interval"
+  },
+  {
+    "at": 1796252556.76012,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "duration_ms": 1000,
+      "index": 1,
+      "minisegment": "m2",
+      "mode": "audio",
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 50,
+      "speaker": "Mr Bro",
+      "spoken_text": "Their product therefore measures energy per time, which is power in watts.",
+      "stage": "part_started",
+      "week": 1
+    },
+    "monotonic_us": 585335041,
+    "sequence": 1618,
+    "type": "utterance_part_started"
+  },
+  {
+    "at": 1796252556.76069,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "animation_commands": [],
+      "beat_id": "beat-1",
+      "beat_index": 1,
+      "focus_ids": [
+        "demo",
+        "step-1"
+      ],
+      "minisegment": "m2",
+      "part": 1,
+      "presentation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1:4:5:m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 50,
+      "teacher": "mr_bro",
+      "teacher_action": {
+        "op": "point",
+        "target": "demo"
+      },
+      "visible_ids": [
+        "demo",
+        "step-1"
+      ]
+    },
+    "monotonic_us": 585335614,
+    "sequence": 1619,
+    "type": "presentation_beat_started"
+  },
+  {
+    "at": 1796252556.7638,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "from": "point",
+      "minisegment": "m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "teacher": "mr_bro",
+      "to": "point"
+    },
+    "monotonic_us": 585338720,
+    "sequence": 1620,
+    "type": "gesture_transition"
+  },
+  {
+    "at": 1796252558.92228,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "audio": false,
+      "audio_failed": false,
+      "audio_playback_ms": 1038.0,
+      "cancelled": false,
+      "caption": false,
+      "caption_visible_ms": 0.0,
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "minisegment": "m2",
+      "modes": [
+        "audio"
+      ],
+      "presented": false,
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 50,
+      "speaker": "Mr Bro",
+      "stage": "completed",
+      "virtual_audio": false,
+      "week": 1
+    },
+    "monotonic_us": 587497300,
+    "sequence": 1622,
+    "type": "utterance_completed"
+  },
+  {
+    "at": 1796252558.92552,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "activity_mode": "instruction",
+      "engine": {
+        "node_count": 30704.0,
+        "object_count": 88827.0,
+        "physics_process_ms": 7.873,
+        "process_ms": 50.715,
+        "static_memory_bytes": 919874794.0
+      },
+      "frame_ms": 1629.834,
+      "mode": "active_lecture",
+      "monotonic_us": 587500387,
+      "nearby_events": [
+        {
+          "monotonic_us": 587497300,
+          "sequence": 1622,
+          "session": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+          "type": "utterance_completed"
+        }
+      ],
+      "nearby_measured_cost_ms": {
+        "classroom_events": 2.903,
+        "classroom_views": 1.556,
+        "faculty_expression_and_board_pose": 2.11,
+        "faculty_host_housekeeping": 0.182,
+        "faculty_lecture_director": 0.026,
+        "faculty_routes_and_seats": 1.649,
+        "faculty_total": 4.077,
+        "faculty_voice_and_transfer": 0.024,
+        "room_classes_total": 11.524,
+        "speech_playback": 2.559,
+        "student_render_and_pose": 5.062,
+        "tts_processing": 0.1
+      },
+      "session_ids": [
+        "17330c67ac18ee60c6da1ba8d4a5fbc1"
+      ]
+    },
+    "monotonic_us": 587500538,
+    "sequence": 1623,
+    "type": "frame_spike"
+  },
+  {
+    "at": 1796252559.02165,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "action": {
+        "type": "consult_notes",
+        "minisegment_id": "m2",
+        "concept_ids": [
+          "objective:ELM253:1:predict:concept:electrical-power"
+        ],
+        "presentation_complete": false,
+        "presentation_version": 2,
+        "visual_completed": true,
+        "audio_presented": false,
+        "caption_presented": false
+      },
+      "cancelled": false,
+      "completed": false,
+      "coverage_after": 28,
+      "coverage_before": 28,
+      "delivery": {
+        "audio": false,
+        "audio_failed": false,
+        "audio_playback_ms": 1038.0,
+        "cancelled": false,
+        "caption": false,
+        "caption_visible_ms": 0.0,
+        "modes": [
+          "audio"
+        ],
+        "presented": false,
+        "virtual_audio": false
+      },
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "duration_ms": 3982,
+      "minisegment": "m2",
+      "request_id": "17330c67ac18ee60c6da1ba8d4a5fbc1:4:1:36",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 50,
+      "teacher": "mr_bro",
+      "unseen": true
+    },
+    "monotonic_us": 587596671,
+    "sequence": 1624,
+    "type": "speech_delivery_result"
+  },
+  {
+    "at": 1796252559.31832,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "campus_student_05",
+      "from": "",
+      "minisegment": "m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "teacher": "mr_bro",
+      "to": "sleep"
+    },
+    "monotonic_us": 587893358,
+    "sequence": 1626,
+    "type": "student_gesture_transition"
+  },
+  {
+    "at": 1796252560.68874,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "action": {
+        "type": "consult_notes",
+        "minisegment_id": "m2",
+        "concept_ids": [
+          "objective:ELM253:1:predict:concept:electrical-power"
+        ],
+        "presentation_complete": false,
+        "presentation_version": 2,
+        "visual_completed": true,
+        "audio_presented": false,
+        "caption_presented": false
+      },
+      "minisegment": "m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "selection": {
+        "minisegment_id": "m2",
+        "plan_revision": 1,
+        "purpose": "Explain the meaning and application of Electrical power",
+        "reason": "validated segment plan",
+        "segment": 4,
+        "selected": "consult_notes"
+      },
+      "teacher": "mr_bro"
+    },
+    "monotonic_us": 589263839,
+    "sequence": 1628,
+    "type": "activity_selected"
+  },
+  {
+    "at": 1796252561.38494,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "elapsed_ms": 671,
+      "local_viewer": true,
+      "minisegment": "m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "slide_id": "17330c67ac18ee60c6da1ba8d4a5fbc1:4:5:m2",
+      "teacher": "mr_bro"
+    },
+    "monotonic_us": 589960068,
+    "sequence": 1630,
+    "type": "slide_visible"
+  },
+  {
+    "at": 1796252564.03691,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "authored_errors": [
+        "Invalid title, layout or element count.",
+        "Instruction needs coordinated narration beats and visual references."
+      ],
+      "elapsed_ms": 3324,
+      "layout": "diagram_focus",
+      "minisegment": "m2",
+      "origin": "trusted_material",
+      "repair_errors": [],
+      "room": "elm253_lecture",
+      "segment": 4,
+      "slide_id": "17330c67ac18ee60c6da1ba8d4a5fbc1:4:5:m2",
+      "teacher": "mr_bro",
+      "title": "Electrical power"
+    },
+    "monotonic_us": 592612158,
+    "sequence": 1633,
+    "type": "slide_ready"
+  },
+  {
+    "at": 1796252564.03816,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "animation_commands": [],
+      "beat_id": "beat-0",
+      "beat_index": 0,
+      "focus_ids": [
+        "demo",
+        "step-0"
+      ],
+      "minisegment": "m2",
+      "part": 0,
+      "presentation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1:4:5:m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 0,
+      "teacher": "mr_bro",
+      "teacher_action": {
+        "op": "point",
+        "target": "demo"
+      },
+      "visible_ids": [
+        "demo",
+        "step-0"
+      ]
+    },
+    "monotonic_us": 592613408,
+    "sequence": 1634,
+    "type": "presentation_beat_started"
+  },
+  {
+    "at": 1796252564.0413,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "from": "point",
+      "minisegment": "m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "teacher": "mr_bro",
+      "to": "point"
+    },
+    "monotonic_us": 592616541,
+    "sequence": 1635,
+    "type": "gesture_transition"
+  },
+  {
+    "at": 1796252564.0421,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "from": "point",
+      "minisegment": "m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "teacher": "mr_bro",
+      "to": "point"
+    },
+    "monotonic_us": 592617348,
+    "sequence": 1636,
+    "type": "gesture_transition"
+  },
+  {
+    "at": 1796252564.04361,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "expects_audio": false,
+      "minisegment": "m2",
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 51,
+      "speaker": "Mr Bro",
+      "stage": "accepted",
+      "tracking_only": false,
+      "week": 1
+    },
+    "monotonic_us": 592618861,
+    "sequence": 1637,
+    "type": "utterance_accepted"
+  },
+  {
+    "at": 1796252564.04652,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "duration_ms": 1000,
+      "index": 0,
+      "minisegment": "m2",
+      "mode": "audio",
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 51,
+      "speaker": "Mr Bro",
+      "spoken_text": "Voltage measures energy per charge and current measures charge per time.",
+      "stage": "part_started",
+      "week": 1
+    },
+    "monotonic_us": 592621766,
+    "sequence": 1638,
+    "type": "utterance_part_started"
+  },
+  {
+    "at": 1796252564.04673,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "at_ms": 592621,
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "minisegment": "m2",
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 51,
+      "speaker": "Mr Bro",
+      "stage": "playback_started",
+      "week": 1
+    },
+    "monotonic_us": 592621974,
+    "sequence": 1639,
+    "type": "utterance_playback_started"
+  },
+  {
+    "at": 1796252564.04805,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "action": {
+        "type": "consult_notes",
+        "minisegment_id": "m2",
+        "concept_ids": [
+          "objective:ELM253:1:predict:concept:electrical-power"
+        ],
+        "presentation_complete": false,
+        "presentation_version": 2,
+        "visual_completed": true,
+        "audio_presented": false,
+        "caption_presented": false
+      },
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "minisegment": "m2",
+      "request_id": "17330c67ac18ee60c6da1ba8d4a5fbc1:4:1:36",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 51,
+      "source": "presentation_retry",
+      "teacher": "mr_bro",
+      "unavailable": false,
+      "visual_fallback": ""
+    },
+    "monotonic_us": 592623299,
+    "sequence": 1640,
+    "type": "speech_queued"
+  },
+  {
+    "at": 1796252564.0552,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "minisegment": "m2",
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 51,
+      "speaker": "Mr Bro",
+      "stage": "audio_ready",
+      "week": 1
+    },
+    "monotonic_us": 592630448,
+    "sequence": 1641,
+    "type": "utterance_audio_ready"
+  },
+  {
+    "at": 1796252564.0559,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "minisegment": "m2",
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 51,
+      "speaker": "Mr Bro",
+      "stage": "audio_ready",
+      "week": 1
+    },
+    "monotonic_us": 592631145,
+    "sequence": 1642,
+    "type": "utterance_audio_ready"
+  },
+  {
+    "at": 1796252564.51896,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "campus_student_07",
+      "from": "phone",
+      "minisegment": "m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "teacher": "mr_bro",
+      "to": ""
+    },
+    "monotonic_us": 593094229,
+    "sequence": 1645,
+    "type": "student_gesture_transition"
+  },
+  {
+    "at": 1796252565.01433,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "after_index": 0,
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "duration_ms": 650,
+      "minisegment": "m2",
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 51,
+      "speaker": "Mr Bro",
+      "stage": "processing_interval",
+      "week": 1
+    },
+    "monotonic_us": 593589620,
+    "sequence": 1646,
+    "type": "utterance_processing_interval"
+  },
+  {
+    "at": 1796252565.67023,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "duration_ms": 1000,
+      "index": 1,
+      "minisegment": "m2",
+      "mode": "audio",
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 51,
+      "speaker": "Mr Bro",
+      "spoken_text": "Their product therefore measures energy per time, which is power in watts.",
+      "stage": "part_started",
+      "week": 1
+    },
+    "monotonic_us": 594245547,
+    "sequence": 1648,
+    "type": "utterance_part_started"
+  },
+  {
+    "at": 1796252565.67083,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "animation_commands": [],
+      "beat_id": "beat-1",
+      "beat_index": 1,
+      "focus_ids": [
+        "demo",
+        "step-1"
+      ],
+      "minisegment": "m2",
+      "part": 1,
+      "presentation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1:4:5:m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 51,
+      "teacher": "mr_bro",
+      "teacher_action": {
+        "op": "point",
+        "target": "demo"
+      },
+      "visible_ids": [
+        "demo",
+        "step-1"
+      ]
+    },
+    "monotonic_us": 594246153,
+    "sequence": 1649,
+    "type": "presentation_beat_started"
+  },
+  {
+    "at": 1796252565.67418,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "from": "point",
+      "minisegment": "m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "teacher": "mr_bro",
+      "to": "point"
+    },
+    "monotonic_us": 594249498,
+    "sequence": 1650,
+    "type": "gesture_transition"
+  },
+  {
+    "at": 1796252566.52262,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "campus_student_05",
+      "from": "sleep",
+      "minisegment": "m2",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "teacher": "mr_bro",
+      "to": ""
+    },
+    "monotonic_us": 595097978,
+    "sequence": 1651,
+    "type": "student_gesture_transition"
+  },
+  {
+    "at": 1796252566.69903,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "actor": "mr_bro",
+      "audio": true,
+      "audio_failed": false,
+      "audio_playback_ms": 2002.0,
+      "cancelled": false,
+      "caption": false,
+      "caption_visible_ms": 0.0,
+      "channel": "elm253_lecture",
+      "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "conversation_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+      "course": "ELM253",
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "minisegment": "m2",
+      "modes": [
+        "audio"
+      ],
+      "presented": true,
+      "priority": 2,
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 51,
+      "speaker": "Mr Bro",
+      "stage": "completed",
+      "virtual_audio": false,
+      "week": 1
+    },
+    "monotonic_us": 595274395,
+    "sequence": 1652,
+    "type": "utterance_completed"
+  },
+  {
+    "at": 1796252566.88763,
+    "class_id": "17330c67ac18ee60c6da1ba8d4a5fbc1",
+    "data": {
+      "action": {
+        "type": "consult_notes",
+        "minisegment_id": "m2",
+        "concept_ids": [
+          "objective:ELM253:1:predict:concept:electrical-power"
+        ],
+        "presentation_complete": true,
+        "presentation_version": 2,
+        "visual_completed": true,
+        "audio_presented": true,
+        "caption_presented": false
+      },
+      "cancelled": false,
+      "completed": true,
+      "coverage_after": 29,
+      "coverage_before": 28,
+      "delivery": {
+        "audio": true,
+        "audio_failed": false,
+        "audio_playback_ms": 2002.0,
+        "cancelled": false,
+        "caption": false,
+        "caption_visible_ms": 0.0,
+        "modes": [
+          "audio"
+        ],
+        "presented": true,
+        "virtual_audio": false
+      },
+      "dialogue": "Voltage measures energy per charge and current measures charge per time. Their product therefore measures energy per time, which is power in watts.",
+      "duration_ms": 2835,
+      "minisegment": "m2",
+      "request_id": "17330c67ac18ee60c6da1ba8d4a5fbc1:4:1:36",
+      "room": "elm253_lecture",
+      "segment": 4,
+      "serial": 51,
+      "teacher": "mr_bro",
+      "unseen": false
+    },
+    "monotonic_us": 595463007,
+    "sequence": 1653,
+    "type": "speech_delivery_result"
+  }
+]

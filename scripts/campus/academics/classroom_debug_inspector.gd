@@ -132,7 +132,7 @@ func build() -> void:
 	# One view is created for the visible section. Hidden raw JSON editors are
 	# neither allocated nor populated. Their text buffers are released on exit.
 	tab_view.tab_changed.connect(func(_tab: int):page_index=0;rendered_signature="";section_requested.emit();refresh(false))
-	status_label=Label.new();status_label.text="Host-only diagnostics; oldest events may be dropped at retention limit.";status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;shell.add_child(status_label)
+	status_label=Label.new();status_label.text="Host-only diagnostics. The inspector shows recent events; full exports read the recorded class history.";status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;shell.add_child(status_label)
 	close_requested.connect(func():sample_player.stop();_release_views();hide())
 	visibility_changed.connect(func():
 		if not visible:sample_player.stop();_release_views())
@@ -407,7 +407,7 @@ func _restore_expanded(item: TreeItem,states: Dictionary,path: String="") -> voi
 func _start_export(scope: String) -> void:
 	if export_thread!=null:status_label.text="An export is already running.";return
 	capture_requested.emit()
-	var prepared:=Log.prepare_export(selected_id,scope)
+	var prepared:=Log.prepare_export(selected_id,scope,true)
 	if not prepared.get("ok",false):status_label.text=str(prepared.get("error","Export failed."));return
 	export_thread=Thread.new()
 	var payload: Dictionary=prepared.session

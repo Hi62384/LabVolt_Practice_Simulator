@@ -217,6 +217,16 @@ func _run() -> void:
 	log=await _request_log()
 	var visual_wire:=_wire(log,"HTTP_FIXTURE_VISUAL_LONG")
 	check(not visual_wire.is_empty() and int(visual_wire.body.max_output_tokens)>=1800,"visual generation receives its larger output budget")
+	var drawing_requests:=[
+		{"question":"Please draw a series circuit on the board and explain the single current path.","op":"draw","id":"fixture_series"},
+		{"question":"Please draw a parallel circuit on the board and explain its separate branches.","op":"draw","id":"fixture_parallel"},
+		{"question":"Please highlight that parallel circuit and explain why both branches share the same voltage.","op":"highlight","id":"fixture_parallel"}]
+	for request: Dictionary in drawing_requests:
+		var drawing_turn:=await pipeline.prepare(client,Profiles.teacher("dr_volts"),"drawing-speaker",activity,str(request.question),{"wants_visual":true})
+		var drawing:=await pipeline.generate(client,drawing_turn)
+		var action: Dictionary=drawing.get("plan",{}).get("action",{})
+		check(drawing.source=="ai" and action.get("op","")=="board" and action.get("command",{}).get("op","")==request.op and action.get("command",{}).get("id","")==request.id,"Requested circuit and follow-up retain their exact board action through real HTTP and character generation")
+	evidence.requested_board_actions=drawing_requests.size()
 	check(client.configure("gpt-3.5-turbo",16,"",true)==OK,"legacy chat transport can be exercised separately")
 	var legacy_limit: Dictionary=await client.respond_character(DIRECT_INSTRUCTIONS,_base_context(),"HTTP_FIXTURE_CHAT_LIMIT")
 	check(not legacy_limit.get("ok",true) and "output token limit" in str(legacy_limit.get("error","")),"legacy chat finish_reason length is rejected as incomplete output")

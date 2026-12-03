@@ -48,7 +48,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
-          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/components" --cases test_predefined_curriculum test_predefined_plan_content test_segment_minisegment_plan test_educational_slide test_classroom_debug_allocation test_progressive_presentations test_whiteboard_snapshot test_teaching_presentation_overhaul test_voice_speech_scheduler test_equation_board_strokes test_lecture_interruptions test_lecture_delivery test_assessment_curriculum test_classroom_performance_capture test_chat_network
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/components" --cases test_interactive_presentation_quality test_presentation_preparation test_generated_math_teaching test_educational_digital_examples test_educational_math_concepts test_educational_switching_visuals test_interactive_presentation_runtime test_interactive_presentation_delivery test_presentation_physical_actions test_presentation_annotation_rendering test_question_visual_transactions test_presentation_transport test_classroom_journal_export test_speech_chunk_recovery test_speech_playback_frame_stall test_predefined_curriculum test_predefined_plan_content test_segment_minisegment_plan test_educational_slide test_classroom_debug_allocation test_progressive_presentations test_whiteboard_snapshot test_teaching_presentation_overhaul test_voice_speech_scheduler test_equation_board_strokes test_lecture_interruptions test_lecture_delivery test_assessment_curriculum test_classroom_performance_capture test_chat_network
           if ($LASTEXITCODE) { throw 'Focused classroom regression failed' }
       - uses: actions/upload-artifact@v4
         if: always()
@@ -58,7 +58,7 @@ jobs:
           if-no-files-found: warn
   verify:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 100
     env:
       GODOT_VERSION: 4.5.1
     steps:
@@ -176,6 +176,43 @@ jobs:
         run: |
           python tests/campus/academics/run_recorded_voice_pipeline.py --godot "$env:GODOT" --output "$env:RUNNER_TEMP/npc-logs/recorded-voice"
           if ($LASTEXITCODE) { throw 'Recorded voice pipeline regression' }
+      - name: All supported weeks and both teacher presentation preparations
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $folder = "$env:RUNNER_TEMP/npc-logs/all-weeks"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          & $env:GODOT --headless --path . --script res://tests/campus/academics/test_presentation_preparation.gd -- --all-weeks "--report=$folder/report.json" 2>&1 | Tee-Object -FilePath "$folder/run.log"
+          if ($LASTEXITCODE) { throw "All-week preparation failure" }
+          if (!(Test-Path "$folder/report.json") -or (Select-String -Path "$folder/run.log" -Pattern "SCRIPT ERROR|Parse Error" -Quiet)) { throw "Incomplete or erroneous preparation report" }
+      - name: Complete ELM253 classroom lecture and assessment - Mr Bro
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT)) { $env:DOTNET_ROOT = Split-Path (Get-Command dotnet).Source }
+          python tests/campus/academics/run_dynamic_lecture_network.py --godot "$env:GODOT" --dotnet-root "$env:DOTNET_ROOT" --output "$env:RUNNER_TEMP/npc-logs/elm253-bro" --timeout 1500 --route room --course ELM253 --teacher mr_bro
+          if ($LASTEXITCODE) { throw "Classroom integration regression: elm253-bro" }
+      - name: Complete ELM253 classroom lecture and assessment - Dr Volts, requested drawings
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT)) { $env:DOTNET_ROOT = Split-Path (Get-Command dotnet).Source }
+          python tests/campus/academics/run_dynamic_lecture_network.py --godot "$env:GODOT" --dotnet-root "$env:DOTNET_ROOT" --output "$env:RUNNER_TEMP/npc-logs/elm253-volts" --timeout 1500 --route room --course ELM253 --teacher dr_volts --visual-questions
+          if ($LASTEXITCODE) { throw "Classroom integration regression: elm253-volts" }
+      - name: Representative formal DC lecture
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT)) { $env:DOTNET_ROOT = Split-Path (Get-Command dotnet).Source }
+          python tests/campus/academics/run_dynamic_lecture_network.py --godot "$env:GODOT" --dotnet-root "$env:DOTNET_ROOT" --output "$env:RUNNER_TEMP/npc-logs/ety155-formal" --timeout 360 --route formal --course ETY155 --representative
+          if ($LASTEXITCODE) { throw "Classroom integration regression: ety155-formal" }
+      - name: Representative mathematics lecture
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT)) { $env:DOTNET_ROOT = Split-Path (Get-Command dotnet).Source }
+          python tests/campus/academics/run_dynamic_lecture_network.py --godot "$env:GODOT" --dotnet-root "$env:DOTNET_ROOT" --output "$env:RUNNER_TEMP/npc-logs/mth147-formal" --timeout 360 --route formal --course MTH147 --representative
+          if ($LASTEXITCODE) { throw "Classroom integration regression: mth147-formal" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

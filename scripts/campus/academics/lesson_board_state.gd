@@ -36,15 +36,115 @@ static func visible_slide(activity: Dictionary,segment: int) -> Dictionary:
 	if slide.is_empty() or int(slide.get("segment",-1))!=segment:return {}
 	var id:=str(slide.get("id",""))
 	if slide.get("automatic",false) and not id.is_empty() and activity.get("visual_replaces_slide_id","")==id:return {}
-	return slide.duplicate(true)
+	# Prepared geometry is immutable. Replicate one document plus small playback
+	# checkpoints instead of recursively copying its paths at each view refresh.
+	var result:=slide.duplicate(false)
+	# Physical ink and prepared text are one presentation checkpoint. Derive
+	# replacement glyphs from the actual note, including its first published
+	# stroke, instead of keeping a second flag that can outlive a failed write.
+	result.handwritten_ids=handwritten_ids(activity.get("lecture_board_note",{}),result,Time.get_unix_time_from_system())
+	var animations: Dictionary={}
+	var paused:=activity.has("question_visual_transaction") or slide.has("paused_at") or bool(activity.get("presentation_suspended",false))
+	for animation_id: String in activity.get("presentation_playbacks",{}):
+		var model: RefCounted=activity.presentation_playbacks[animation_id]
+		animations[animation_id]={"scene":model.scene,"time":model.clock,"playing":model.playing and not paused,"speed":model.speed,"highlight":model.highlight,"revision":model.revision,"scene_revision":model.scene_revision,"live_parameters":model.live_parameters,"live_series":model.live_series}
+	if not animations.is_empty():result.animation_states=animations
+	return result
 
-static func project_slide(slide: Dictionary,host_now: float) -> Dictionary:
+const PREPARED_GEOMETRY_FIELDS:=["id","automatic","ok","presentation_version","document_revision","title","heading","layout","elements","references","initial_visible_ids","_geometry_key"]
+const PREPARED_STATE_FIELDS:=["segment","hidden","presentation_revision","beat_index","active_stage","highlight_id","highlight_ids","visible_ids","handwritten_ids","expanded_animation","duration","finish_at","paused_at","inspection_ms"]
+const PREPARED_ELEMENT_FIELDS:=["id","kind","rect","text","font_size","line_height","paths","color","width","persistent","stage","reveal_beat"]
+
+## Only renderer data crosses the classroom boundary. Authored prompts,
+## alternate narration, validation and future beat instructions stay on host.
+## Paths and measured text are immutable after compilation and can be shared.
+static func prepared_slide_geometry(slide: Dictionary) -> Dictionary:
+	var result: Dictionary={}
+	for field in PREPARED_GEOMETRY_FIELDS:
+		if field not in ["elements","references"] and slide.has(field):result[field]=slide[field]
+	var elements: Array=[]
+	for source: Dictionary in slide.get("elements",[]):
+		var element: Dictionary={}
+		for field in PREPARED_ELEMENT_FIELDS:
+			if source.has(field):element[field]=source[field]
+		# Live scenes belong to animation_states. Legacy prepared callers without
+		# playback models can still display their compiled paused demonstration.
+		if source.has("scene") and not slide.get("animation_states",{}).has(str(source.get("id",""))):element.scene=source.scene
+		elements.append(element)
+	result.elements=elements
+	var references: Dictionary={}
+	for id in slide.get("references",{}):
+		var reference: Dictionary={}
+		for field in ["element_id","rect","kind","object_id"]:
+			if slide.references[id].has(field):reference[field]=slide.references[id][field]
+		references[id]=reference
+	result.references=references
+	return result
+
+## Cache by immutable container identity as well as explicit document revision.
+## A repaired/replaced same-ID document must never reuse an older peer baseline.
+static func prepare_slide_transport(slide: Dictionary,context: String,previous: Dictionary={}) -> Dictionary:
+	if not slide.get("automatic",false):return {}
+	var signature: Array=[context,str(slide.get("id","")),slide.get("document_revision",1)]
+	if previous.get("signature",[])==signature and is_same(previous.get("elements"),slide.get("elements")) and is_same(previous.get("references"),slide.get("references")):
+		return previous
+	var revision:=int(previous.get("revision",0))+1
+	var geometry:=prepared_slide_geometry(slide)
+	var key:=context+":"+str(slide.get("id",""))+":"+str(slide.get("document_revision",1))+":"+str(revision)
+	geometry._geometry_key=key
+	return {"signature":signature,"elements":slide.get("elements"),"references":slide.get("references"),"revision":revision,"key":key,"geometry":geometry}
+
+static func slide_transport_receipt(slide: Dictionary) -> Dictionary:
+	if not slide.get("automatic",false):return {}
+	var scenes: Dictionary={}
+	for id in slide.get("animation_states",{}):
+		var state: Dictionary=slide.animation_states[id]
+		scenes[id]=int(state.get("scene_revision",state.get("revision",0)))
+	return {"geometry_key":str(slide.get("_geometry_key","")),"scenes":scenes}
+
+static func project_slide(slide: Dictionary,host_now: float,include_geometry: bool=true,scene_revisions: Dictionary={},geometry: Dictionary={}) -> Dictionary:
 	if slide.is_empty() or not is_finite(host_now):return {}
-	var result:=slide.duplicate(true)
+	if not slide.get("automatic",false):
+		var legacy:=slide.duplicate(true)
+		legacy.clock_at=host_now;legacy.erase("_received_at")
+		return legacy
+	if geometry.is_empty():geometry=prepared_slide_geometry(slide)
+	var result: Dictionary=geometry.duplicate(false) if include_geometry else {"id":slide.get("id",""),"automatic":true,"_geometry_key":geometry.get("_geometry_key",""),"document_revision":slide.get("document_revision",1)}
+	for field in PREPARED_STATE_FIELDS:
+		if slide.has(field):result[field]=slide[field]
+	var states: Dictionary={}
+	for id in slide.get("animation_states",{}):
+		var source: Dictionary=slide.animation_states[id]
+		var state:=source.duplicate(false)
+		if not include_geometry and int(scene_revisions.get(id,-1))==int(source.get("scene_revision",source.get("revision",0))):state.erase("scene")
+		states[id]=state
+	if not states.is_empty():result.animation_states=states
 	result.clock_at=host_now;result.erase("_received_at")
 	return result
 
-static func receive_slide(slide: Dictionary,local_now: float) -> Dictionary:
+static func receive_slide(slide: Dictionary,local_now: float,previous: Dictionary={}) -> Dictionary:
+	if slide.get("automatic",false):
+		if not is_finite(local_now):return {}
+		var same: bool=str(slide.get("id",""))==str(previous.get("id","")) and str(slide.get("_geometry_key",""))==str(previous.get("_geometry_key","")) and slide.get("document_revision",1)==previous.get("document_revision",1)
+		var result: Dictionary={}
+		if not slide.has("elements"):
+			if not same or not previous.has("elements"):return {}
+			# Copy only immutable fields. Absent hidden/paused flags in a fresh
+			# checkpoint intentionally clear their prior values.
+			for field in PREPARED_GEOMETRY_FIELDS:
+				if previous.has(field):result[field]=previous[field]
+		result.merge(slide,true)
+		var states: Dictionary={}
+		for id in slide.get("animation_states",{}):
+			var state: Dictionary=slide.animation_states[id].duplicate(false)
+			if not state.has("scene"):
+				var old: Dictionary=previous.get("animation_states",{}).get(id,{})
+				if not same or not old.has("scene") or int(old.get("scene_revision",old.get("revision",-1)))!=int(state.get("scene_revision",state.get("revision",0))):return {}
+				state.scene=old.scene
+			states[id]=state
+		if not states.is_empty():result.animation_states=states
+		if result.has("clock_at"):result._received_at=local_now
+		return result
 	return receive_note(slide,local_now)
 
 static func remaining(note: Dictionary,local_now: float) -> float:
@@ -52,6 +152,89 @@ static func remaining(note: Dictionary,local_now: float) -> float:
 	if not note.has("paused_at") and note.has("clock_at") and note.has("_received_at"):
 		reference=float(note.clock_at)+maxf(0.,local_now-float(note._received_at))
 	return clampf(float(note.get("finish_at",0.))-reference,0.,float(note.get("duration",0.)))
+
+## Keep every stage's strokes in the note/history, but render annotations only
+## with their owned visible targets. Ordinary student or question ink is not
+## presentation-owned and remains independent of prepared slide changes.
+static func annotation_visible(item: Dictionary,slide: Dictionary) -> bool:
+	var owner:=str(item.get("presentation_id",""))
+	if owner.is_empty():return true
+	if item.get("presentation_failed",false) or owner!=str(slide.get("id","")):return false
+	if not item.get("presentation_persistent",false) and int(item.get("presentation_stage",0))!=int(slide.get("active_stage",0)):return false
+	var visible: Array=slide.get("visible_ids",slide.get("initial_visible_ids",[]))
+	for target in item.get("presentation_targets",[]):
+		var element:=str(slide.get("references",{}).get(str(target),{}).get("element_id",""))
+		if element.is_empty() or element not in visible:return false
+		if not str(slide.get("expanded_animation","")).is_empty() and element!=str(slide.expanded_animation):return false
+	return true
+
+static func handwritten_ids(note: Dictionary,slide: Dictionary,now: float) -> Array[String]:
+	var result: Array[String]=[]
+	var finished:=remaining(note,now)<=0.
+	for item: Dictionary in note.get("objects",[]):
+		var id:=str(item.get("presentation_replaces",""))
+		if id.is_empty() or id in result or not annotation_visible(item,slide):continue
+		if finished and ((note.get("erasing",false) and item.id in note.get("target_ids",[])) or item.id in note.get("retired_ids",[]) or item.id==note.get("replaced_id","")):continue
+		result.append(id)
+	return result
+
+## Map immutable source references to the actual fitted pen geometry once per
+## write. Glyph path ranges survive uniform fitting and board translation.
+## At most 90 physical glyphs can produce fewer than 128 named/token entries.
+static func _annotation_reference_rects(item: Dictionary,owner: String) -> Dictionary:
+	var result:={owner:Layout.ink_bounds(item.paths,item.position,3.)}
+	var notation:=Primitives.equation_geometry(str(item.text))
+	var glyphs: Array=notation.get("glyphs",[])
+	if glyphs.is_empty():
+		glyphs=[]
+		Primitives.text_paths(str(item.text),true,glyphs)
+	var characters:=""
+	for glyph: Dictionary in glyphs:characters+=str(glyph.character)
+	var aliases:={"pi":"π","alpha":"α","beta":"β","gamma":"γ","delta":"δ","epsilon":"ε","theta":"θ","lambda":"λ","mu":"μ","rho":"ρ","sigma":"σ","phi":"φ","omega":"ω","sqrt":"√"}
+	var cursor:=0
+	var token_index:=0
+	for token: RegExMatch in RegEx.create_from_string("[A-Za-zΔΩ]+|[0-9]+(?:[.][0-9]+)?").search_all(str(item.text)):
+		var word:=token.get_string()
+		var printed:=str(aliases.get(word,word))
+		var first:=characters.find(printed,cursor)
+		if first<0 and word.is_valid_float():
+			printed=String.num(float(word),10)
+			first=characters.find(printed,cursor)
+		if first>=0 and first+printed.length()<=glyphs.size():
+			var paths: Array=[]
+			for index in range(first,first+printed.length()):
+				for path_index in range(int(glyphs[index].first),int(glyphs[index].last)):
+					if path_index<item.paths.size():paths.append(item.paths[path_index])
+			var region:=Layout.ink_bounds(paths,item.position,3.)
+			if region.has_area():
+				result[owner+"."+word]=region
+				result[owner+".token_"+str(token_index)]=region
+			cursor=first+printed.length()
+		token_index+=1
+		if token_index>=63:break
+	return result
+
+static func handwritten_reference_rects(note: Dictionary,slide: Dictionary,now: float) -> Dictionary:
+	var result: Dictionary={}
+	var replaced:=handwritten_ids(note,slide,now)
+	for item: Dictionary in note.get("objects",[]):
+		if str(item.get("presentation_replaces","")) not in replaced or not annotation_visible(item,slide):continue
+		for id in item.get("presentation_reference_rects",{}):
+			if slide.get("references",{}).has(id):result[id]=item.presentation_reference_rects[id]
+	return result
+
+static func presentation_reference(note: Dictionary,slide: Dictionary,id: String,now: float) -> Dictionary:
+	var source: Dictionary=slide.get("references",{}).get(id,{})
+	if source.is_empty():return {}
+	var physical:=handwritten_reference_rects(note,slide,now)
+	var owner:=str(source.get("element_id",""))
+	if not physical.has(owner):return source
+	var result:=source.duplicate(false)
+	result.rect=physical.get(id,physical[owner])
+	result.handwritten=true
+	result.exact=physical.has(id)
+	if not result.exact:result.fallback_reason="The written token could not be mapped; target the complete handwritten expression."
+	return result
 
 ## A board revision contains settled objects plus one bounded in-progress action.
 ## The host creates this before approaching the board and starts its clock only
@@ -63,7 +246,7 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 	var obstacles: Array[Dictionary]=objects.duplicate()
 	for item: Dictionary in external:obstacles.append(item)
 	if action.has("board_command"):
-		var compiled:=Commands.compile(objects,action.board_command,segment,action.get("board_region",Layout.CANVAS),external)
+		var compiled:=Commands.compile(objects,action.board_command,segment,action.get("board_region",Layout.CANVAS),external,action.get("presentation_text_region",Rect2()),bool(action.get("prefer_large_semantic",false)))
 		if compiled.is_empty() and action.get("auto_retire_local",false) and action.board_command.get("op","")=="draw":
 			var retired: Array[String]=[]
 			for old: Dictionary in objects:
@@ -80,6 +263,12 @@ static func prepare_note(previous: Dictionary,key: String,segment: int,action: D
 			return {"id":key,"segment":segment,"objects":compiled.items,"target_ids":[],"active_id":"","erasing":false,"duration":.01,"finish_at":now+.01,"focus":compiled.focus,"object_version":1,"metadata_only":true,"text":"","trace":PackedVector2Array(),"extra_traces":[]}
 		if compiled.has("item"):
 			var item: Dictionary=compiled.item
+			# Attach ownership before the first stroke checkpoint is published.
+			# Late metadata edits could be missed by the renderer's note cache.
+			if action.has("presentation_id"):
+				for field in ["presentation_id","presentation_stage","presentation_targets","presentation_persistent","presentation_replaces"]:
+					if action.has(field):item[field]=action[field].duplicate() if action[field] is Array else action[field]
+				if not str(action.get("presentation_replaces","")).is_empty():item.presentation_reference_rects=_annotation_reference_rects(item,str(action.presentation_replaces))
 			if action.get("auto_retire_local",false):item.local_teaching=true
 			if action.has("expected_fact_id") and not compiled.get("instant",false):
 				item.fact_id=str(action.expected_fact_id)

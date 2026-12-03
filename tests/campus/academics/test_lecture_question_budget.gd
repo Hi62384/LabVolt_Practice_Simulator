@@ -201,13 +201,35 @@ func natural_onsets() -> void:
 	check(int(state._lecture_question_budget.total) == 1 and faculty.replies.size() == 1,"A new class retained the former class's exhausted allowance.")
 	finish_reply()
 	state = state_for()
+	# Audio can finish just before the host processes its delivery receipt.
+	# An admitted onset in that gap owns the lesson even without a clip to
+	# suspend; neither recording nor answering may credit the pending action.
+	start_action(state); speech._finished(ROOM,serial)
+	var pending: Dictionary = state.lecture_delivery_pending.duplicate(true)
 	check(begin_voice(2,"between-presentations"),"A voice turn between presentations was rejected.")
 	router._interrupt_host(2,"between-presentations")
 	check(int(state._lecture_question_budget.total) == 1 and not speech.has_suspended(ROOM),"An onset without active speech created a suspension.")
-	start_action(state); speech._finished(ROOM,serial)
-	check(faculty.lecture_segment_idle(ROOM,state),"The intervening presented action did not complete.")
+	check(not faculty.lecture_segment_idle(ROOM,state) and state.lecture_delivery_pending == pending and int(state.lecture_metrics.delivered_actions) == 0 and state.lecture_taught_facts.is_empty(),"An admitted recording released or credited the exact pending delivery receipt.")
 	router._deliver(2,"between-presentations",wav)
-	check(int(state._lecture_question_budget.total) == 0 and faculty.replies.size() == 1,"One recording was charged again after an intervening completed action.")
+	check(int(state._lecture_question_budget.total) == 1 and faculty.replies.size() == 1,"Submitting one admitted recording spent another interruption opportunity.")
+	check(not faculty.lecture_segment_idle(ROOM,state) and state.lecture_delivery_pending == pending and int(state.lecture_metrics.delivered_actions) == 0 and state.lecture_taught_facts.is_empty(),"Answering the admitted recording released or credited its pending teaching receipt.")
+	finish_reply()
+	check(faculty.lecture_segment_idle(ROOM,state) and int(state.lecture_metrics.delivered_actions) == 1 and state.lecture_taught_facts.has("ohm-fact") and not state.has("lecture_delivery_pending"),"Releasing the accepted reply did not complete exactly the already-presented action.")
+	check(faculty.lecture_segment_idle(ROOM,state) and int(state.lecture_metrics.delivered_actions) == 1,"A repeated idle check credited the same completed action again.")
+
+func admission_accounting_idempotency() -> void:
+	# Exercise only the admission accounting boundary, independently of the
+	# scheduler's recording/reply hold above. This production metric entry
+	# point models a changed authoritative completion count; it does not claim
+	# that the scheduler may deliver teaching over an admitted recording.
+	var state := state_for()
+	check(begin_voice(2,"accounting-boundary"),"A recording for the admission accounting boundary was rejected.")
+	router._interrupt_host(2,"accounting-boundary")
+	check(int(state._lecture_question_budget.total) == 1,"The accounting fixture did not reserve exactly one onset.")
+	Runtime.delivered(state,Time.get_ticks_msec())
+	router._deliver(2,"accounting-boundary",wav)
+	check(int(state._lecture_question_budget.completed) == 1 and int(state._lecture_question_budget.total) == 0 and faculty.replies.size() == 1,"One recording was charged again across the completed-action accounting boundary.")
+	check(faculty._lecture_question_admission(2,ROOM,{"token":"accounting-boundary"}) == "duplicate" and int(state._lecture_question_budget.total) == 0 and faculty.replies.size() == 1,"Repeated submission reopened a carried recording's admission charge.")
 	finish_reply()
 
 func manual_session(peer: int,nonce: String) -> void:
@@ -322,7 +344,7 @@ func run() -> void:
 	var microphone := Microphone.new(); game.add_child(microphone); router.microphone = microphone
 	audio.format = AudioStreamWAV.FORMAT_16_BITS; audio.mix_rate = 16000
 	var pcm := PackedByteArray(); pcm.resize(320000); audio.data = pcm; wav = TeacherAI.wav_16k(pcm.slice(0,6400))
-	queue_and_resume(false); queue_and_resume(true); natural_onsets(); simultaneous_recording(); manual_and_exclusions(); guest_projection_policy()
+	queue_and_resume(false); queue_and_resume(true); natural_onsets(); admission_accounting_idempotency(); simultaneous_recording(); manual_and_exclusions(); guest_projection_policy()
 	speech.clear_session(); router.queue_free(); speech.queue_free(); anchor.queue_free(); game.queue_free(); await process_frame
 	print("LECTURE_QUESTION_BUDGET %s (%d checks; formal/room, two identities, onset/delivery, manual routing, finite drain and exact action resumption)" % ["PASS" if failures.is_empty() else "FAIL",checks])
 	quit(0 if failures.is_empty() else 1)

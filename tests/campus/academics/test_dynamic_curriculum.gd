@@ -240,6 +240,7 @@ func test_debug_export() -> void:
 			check(not "fixture_secret" in json and not "fixturesecret123456789" in json and not "private_fixture" in json,"Debug export leaked a credential fixture")
 		DirAccess.remove_absolute(str(exported.path)+".json")
 		DirAccess.remove_absolute(str(exported.path)+".txt")
+	log._close_journal(log.sessions.get(id,{}))
 	log.sessions.erase(id);log.order.erase(id)
 
 func test_coverage(presentation: Dictionary) -> void:
@@ -262,6 +263,8 @@ func test_coverage(presentation: Dictionary) -> void:
 		var actions:=0
 		while int(state.get("lecture_completed_segment",-1))!=index and actions<stage.steps.size()*10:
 			var action:=Plan.next_action(stage,state,person,"neutral")
+			check(not action.is_empty(),"No ready presentation for "+str(presentation.get("course_id",""))+":"+str(presentation.get("week",0))+" "+str(stage.get("title",""))+": "+str(state.get("lecture_segment_plans",{}).get(str(index),{}).get("presentation_errors",[])))
+			if action.is_empty():break
 			var grounded:=Plan.grounded_delivery(stage,action,"")
 			if action.get("delivery_mode","")=="independent_material":action.delivery_method="static_slide";action.material_presented=true
 			action.delivery_validated=grounded.validated;action.covered_fact_ids=grounded.fact_ids

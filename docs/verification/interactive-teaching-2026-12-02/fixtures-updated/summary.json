@@ -1,0 +1,44 @@
+[
+  {
+    "test": "test_character_prior_learning",
+    "exit_code": 0,
+    "passed": true,
+    "markers": [
+      "CHARACTER_PRIOR_LEARNING PASS checks=70 source=persisted_host_outcomes_to_real_prepare student=campus_student_00"
+    ],
+    "known_environment_errors": [
+      "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+      "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+      "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+    ],
+    "unexpected_errors": []
+  },
+  {
+    "test": "test_teacher_class_call_prompt",
+    "exit_code": 0,
+    "passed": true,
+    "markers": [
+      "TEACHER_CLASS_CALL_PROMPT PASS (local provider fixture; no live AI or voice)"
+    ],
+    "known_environment_errors": [
+      "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+      "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+      "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+    ],
+    "unexpected_errors": []
+  },
+  {
+    "test": "test_lesson_board_progression",
+    "exit_code": 0,
+    "passed": true,
+    "markers": [
+      "LESSON_BOARD_PROGRESSION PASS"
+    ],
+    "known_environment_errors": [
+      "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+      "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+      "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+    ],
+    "unexpected_errors": []
+  }
+]

@@ -10,6 +10,8 @@ var failures: Array[String] = []
 class SchoolState extends Node:
 	var local_identity := ""
 	var identities: Dictionary = {}
+	var activity: Dictionary = {}
+	var presentation: Dictionary = {}
 	func formal_active() -> bool:
 		return false
 
@@ -29,6 +31,8 @@ class ClassState extends Node:
 		return inside and room == ROOM
 	func _position(_peer: int) -> Vector3:
 		return position
+	func lecture_paused(_room: String) -> bool:
+		return false
 
 class FrontState extends RefCounted:
 	var in_game := true
@@ -98,6 +102,12 @@ func _surface(name_value: String, api: MultiplayerAPI, identity: String) -> Dict
 	faculty._build_conversation_ui()
 	faculty.speech_player = SpeechState.new()
 	faculty.add_child(faculty.speech_player)
+	# Accepted manual turns require their selected actor to exist in the room.
+	# This fixture holds generation, so a real scene-tree model is sufficient.
+	var teacher := Node3D.new()
+	teacher.set_meta("faculty_id", "mr_bro")
+	faculty.add_child(teacher)
+	faculty.lecture_models[ROOM] = teacher
 	var barrier := TransportBarrier.new()
 	barrier.name = "TransportBarrier"
 	branch.add_child(barrier)
@@ -182,6 +192,11 @@ func _run() -> void:
 		await _flush_remote(client, 1)
 		_check(server.faculty.questions.is_empty() and server.faculty.ai_busy.is_empty() and server.faculty.last_dialogue.is_empty() and server.faculty.lesson_feedback.is_empty(), "Host rejects typed, microphone, action and lesson feedback requests after teacher rotation in transit")
 		server.game.lecture_classes.classes[ROOM].teacher = "mr_bro"
+		# The transit mismatch retires the old authenticated conversation. A
+		# fresh user selection must establish a new nonce before valid requests.
+		client.faculty.open_conversation(ROOM)
+		await _flush_remote(client, 101)
+		_check(server.faculty.manual_conversations.has(guest), "Returning to the teacher requires a fresh authenticated conversation")
 		# The production scheduler has independent actor lanes. Hold this guest's
 		# actual lane so RPC validation can be inspected without starting AI work;
 		# an unrelated provider.busy flag intentionally does not block every NPC.

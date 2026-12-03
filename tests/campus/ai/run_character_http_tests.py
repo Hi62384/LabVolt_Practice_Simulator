@@ -47,7 +47,7 @@ def main() -> int:
     tests = [] if args.only_character else ["test_host_openai_client", "test_teacher_ai", "test_openai_evaluation"]
     tests.extend(["test_character_http_transport", "test_character_background_http", "test_text_stream_http"])
     if args.only_lecture:
-        tests = ["test_lecture_response_limits", "test_semantic_context_budget", "test_speech_transcript"]
+        tests = ["test_lecture_response_limits", "test_semantic_context_budget", "test_speech_transcript", "test_assessment_provider_contract"]
     summary = {"source": "actual loopback HTTP, authored provider fixture; not live AI", "tests": []}
     try:
         for test in tests:

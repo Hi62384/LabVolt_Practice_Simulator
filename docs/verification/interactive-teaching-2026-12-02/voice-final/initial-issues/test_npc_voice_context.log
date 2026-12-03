@@ -1,0 +1,29 @@
+ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)
+ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:738)
+ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:321)
+Godot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org
+
+SCRIPT ERROR: Invalid access to property or key 'lecture_classes' on a base object of type 'Node (Game)'.
+          at: Probe._lecture_host_state (res://scripts/campus/academics/faculty.gd:1236)
+          GDScript backtrace (most recent call first):
+              [0] _lecture_host_state (res://scripts/campus/academics/faculty.gd:1236)
+              [1] lesson_question_active (res://scripts/campus/academics/faculty.gd:4151)
+              [2] run (res://tests/campus/academics/test_npc_voice_context.gd:68)
+SCRIPT ERROR: Invalid access to property or key 'lecture_classes' on a base object of type 'Node (Game)'.
+          at: Probe._lecture_host_state (res://scripts/campus/academics/faculty.gd:1236)
+          GDScript backtrace (most recent call first):
+              [0] _lecture_host_state (res://scripts/campus/academics/faculty.gd:1236)
+              [1] lesson_question_active (res://scripts/campus/academics/faculty.gd:4151)
+              [2] run (res://tests/campus/academics/test_npc_voice_context.gd:70)
+SCRIPT ERROR: Invalid access to property or key 'lecture_classes' on a base object of type 'Node (Game)'.
+          at: Probe._lecture_host_state (res://scripts/campus/academics/faculty.gd:1236)
+          GDScript backtrace (most recent call first):
+              [0] _lecture_host_state (res://scripts/campus/academics/faculty.gd:1236)
+              [1] _lecture_question_state (res://scripts/campus/academics/faculty.gd:3958)
+              [2] _lecture_recording_pending (res://scripts/campus/academics/faculty.gd:4033)
+              [3] lesson_question_active (res://scripts/campus/academics/faculty.gd:4158)
+              [4] run (res://tests/campus/academics/test_npc_voice_context.gd:70)
+NPC_VOICE_CONTEXT PASS (addressed speech, stale turns, session reservations, student lecture gate, class phase cancellation)

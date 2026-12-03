@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "repository_path_base": ".",
+  "original_results_preserved_verbatim": true,
+  "copy_integrity": "All copied file SHA-256 hashes matched their source files at packaging.",
+  "result": {
+    "latest_cases_passed": 3,
+    "latest_cases_failed": 0,
+    "baseline_cases_failed": 3,
+    "baseline_revision": "e7a637ece55c83eb6170cb3481c272cbaf40bae3",
+    "cases": [
+      "test_character_prior_learning",
+      "test_teacher_class_call_prompt",
+      "test_lesson_board_progression"
+    ]
+  },
+  "notes": [
+    "Both current and baseline summaries and logs are copied byte for byte.",
+    "These are corrections to pre-existing baseline fixtures, distinct from the NPC voice context dependency and microphone cleanup described in voice-final.",
+    "Prior learning retains all knowledge boundaries and adds an authored secondary-subject assertion; class call supplies required state/provider dependencies; progression uses actual cue boundaries without expecting repeated completed narration."
+  ],
+  "source_to_repository": {
+    "/tmp/labvolt-runtime-fixture-refreshed/summary.json": "docs/verification/interactive-teaching-2026-12-02/legacy-fixtures-final/summary.json",
+    "/tmp/labvolt-runtime-fixture-baseline/summary.json": "docs/verification/interactive-teaching-2026-12-02/legacy-fixtures-final/baseline/summary.json",
+    "/tmp/labvolt-runtime-fixture-refreshed/test_character_prior_learning.log": "docs/verification/interactive-teaching-2026-12-02/legacy-fixtures-final/cases/test_character_prior_learning.log",
+    "/tmp/labvolt-runtime-fixture-baseline/test_character_prior_learning.log": "docs/verification/interactive-teaching-2026-12-02/legacy-fixtures-final/baseline/test_character_prior_learning.log",
+    "/tmp/labvolt-runtime-fixture-refreshed/test_teacher_class_call_prompt.log": "docs/verification/interactive-teaching-2026-12-02/legacy-fixtures-final/cases/test_teacher_class_call_prompt.log",
+    "/tmp/labvolt-runtime-fixture-baseline/test_teacher_class_call_prompt.log": "docs/verification/interactive-teaching-2026-12-02/legacy-fixtures-final/baseline/test_teacher_class_call_prompt.log",
+    "/tmp/labvolt-runtime-fixture-refreshed/test_lesson_board_progression.log": "docs/verification/interactive-teaching-2026-12-02/legacy-fixtures-final/cases/test_lesson_board_progression.log",
+    "/tmp/labvolt-runtime-fixture-baseline/test_lesson_board_progression.log": "docs/verification/interactive-teaching-2026-12-02/legacy-fixtures-final/baseline/test_lesson_board_progression.log"
+  }
+}

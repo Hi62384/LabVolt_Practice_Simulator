@@ -1,0 +1,6381 @@
+{
+	"after_main_free": {
+		"draw_calls": 0,
+		"nodes": 3,
+		"objects": 2809,
+		"orphan_nodes": 0,
+		"physics_ms": 0.036,
+		"primitives": 0,
+		"process_ms": 22.393,
+		"render_cpu_ms": 65.4120025634766,
+		"render_gpu_ms": 78.0759963989258,
+		"render_objects": 0,
+		"resources": 738,
+		"static_bytes": 332775194
+	},
+	"cleanup_cycles": [
+		{
+			"cycle": 1,
+			"draw_calls": 260,
+			"milliseconds": 1513.33,
+			"nodes": 29867,
+			"objects": 76565,
+			"orphan_nodes": 0,
+			"physics_ms": 3.551,
+			"primitives": 10618,
+			"process_ms": 1192.649,
+			"render_cpu_ms": 91.2600021362305,
+			"render_gpu_ms": 85.5640029907227,
+			"render_objects": 308,
+			"resources": 1112,
+			"retained_sessions": 2,
+			"static_bytes": 612760429
+		},
+		{
+			"cycle": 2,
+			"draw_calls": 260,
+			"milliseconds": 1548.062,
+			"nodes": 29867,
+			"objects": 76662,
+			"orphan_nodes": 0,
+			"physics_ms": 3.677,
+			"primitives": 10618,
+			"process_ms": 1187.396,
+			"render_cpu_ms": 56.5050010681152,
+			"render_gpu_ms": 71.5609970092773,
+			"render_objects": 308,
+			"resources": 1112,
+			"retained_sessions": 3,
+			"static_bytes": 616964749
+		},
+		{
+			"cycle": 3,
+			"draw_calls": 260,
+			"milliseconds": 1393.906,
+			"nodes": 29867,
+			"objects": 76759,
+			"orphan_nodes": 0,
+			"physics_ms": 3.23,
+			"primitives": 10618,
+			"process_ms": 1063.451,
+			"render_cpu_ms": 102.583000183105,
+			"render_gpu_ms": 104.399002075195,
+			"render_objects": 308,
+			"resources": 1112,
+			"retained_sessions": 4,
+			"static_bytes": 621133657
+		},
+		{
+			"cycle": 4,
+			"draw_calls": 260,
+			"milliseconds": 2410.345,
+			"nodes": 29867,
+			"objects": 76856,
+			"orphan_nodes": 0,
+			"physics_ms": 3.265,
+			"primitives": 10618,
+			"process_ms": 96.579,
+			"render_cpu_ms": 75.088996887207,
+			"render_gpu_ms": 80.1080017089844,
+			"render_objects": 308,
+			"resources": 1112,
+			"retained_sessions": 5,
+			"static_bytes": 625320077
+		},
+		{
+			"cycle": 5,
+			"draw_calls": 260,
+			"milliseconds": 1545.696,
+			"nodes": 29867,
+			"objects": 76953,
+			"orphan_nodes": 0,
+			"physics_ms": 5.373,
+			"primitives": 10618,
+			"process_ms": 87.997,
+			"render_cpu_ms": 94.4609985351562,
+			"render_gpu_ms": 100.36799621582,
+			"render_objects": 308,
+			"resources": 1112,
+			"retained_sessions": 6,
+			"static_bytes": 629516189
+		},
+		{
+			"cycle": 6,
+			"draw_calls": 260,
+			"milliseconds": 1452.538,
+			"nodes": 29867,
+			"objects": 77042,
+			"orphan_nodes": 0,
+			"physics_ms": 12.392,
+			"primitives": 10618,
+			"process_ms": 1068.144,
+			"render_cpu_ms": 74.8990020751953,
+			"render_gpu_ms": 87.3280029296875,
+			"render_objects": 308,
+			"resources": 1112,
+			"retained_sessions": 6,
+			"static_bytes": 626858849
+		},
+		{
+			"cycle": 7,
+			"draw_calls": 260,
+			"milliseconds": 2149.649,
+			"nodes": 29867,
+			"objects": 77131,
+			"orphan_nodes": 0,
+			"physics_ms": 3.67,
+			"primitives": 10618,
+			"process_ms": 1814.71,
+			"render_cpu_ms": 58.4059982299805,
+			"render_gpu_ms": 63.6319999694824,
+			"render_objects": 308,
+			"resources": 1112,
+			"retained_sessions": 6,
+			"static_bytes": 627437781
+		},
+		{
+			"cycle": 8,
+			"draw_calls": 260,
+			"milliseconds": 1279.299,
+			"nodes": 29867,
+			"objects": 77220,
+			"orphan_nodes": 0,
+			"physics_ms": 3.97,
+			"primitives": 10618,
+			"process_ms": 976.355,
+			"render_cpu_ms": 76.1890029907227,
+			"render_gpu_ms": 77.7129974365234,
+			"render_objects": 308,
+			"resources": 1112,
+			"retained_sessions": 6,
+			"static_bytes": 627678021
+		}
+	],
+	"context": {
+		"adapter": "llvmpipe (LLVM 19.1.7, 256 bits)",
+		"cleanup_cycles": 8,
+		"course": "ELM253",
+		"display": "X11",
+		"engine": "4.5.1-stable (official)",
+		"fixture_seed": 123456,
+		"limitations": "Controlled real Main with synthetic local captions, board commands, context requests and PCM processing. Automatic lecture progression held for equivalent actions. No live provider, TTS, microphone hardware or target-PC GPU claim. Render GPU monitors may be zero under software rendering.",
+		"max_fps": 0,
+		"npc_count": 6,
+		"processor": "INTEL(R) XEON(R) PLATINUM 8573C",
+		"renderer": "gl_compatibility",
+		"seconds_per_window": 6.0,
+		"source_revision": "a1198e48f549e9fa047366c7635187d1b3283c90",
+		"teacher": "mr_bro",
+		"week": 1,
+		"window": [
+			1280,
+			720
+		]
+	},
+	"failures": [],
+	"operations": [
+		{
+			"milliseconds": 12.07,
+			"name": "animation_entry",
+			"window": "animation"
+		},
+		{
+			"milliseconds": 146.315,
+			"name": "paused_closed_entry",
+			"window": "paused_closed"
+		},
+		{
+			"milliseconds": 147.828,
+			"name": "active_summary_entry",
+			"window": "active_summary"
+		},
+		{
+			"milliseconds": 10.252,
+			"name": "paused_summary_entry",
+			"window": "paused_summary"
+		},
+		{
+			"milliseconds": 53.597,
+			"name": "active_raw_entry",
+			"window": "active_raw"
+		},
+		{
+			"milliseconds": 7.818,
+			"name": "paused_raw_entry",
+			"window": "paused_raw"
+		},
+		{
+			"milliseconds": 107.858,
+			"name": "export_entry",
+			"window": "export"
+		},
+		{
+			"milliseconds": 8.715,
+			"name": "closed_after_export_entry",
+			"window": "closed_after_export"
+		}
+	],
+	"total_context_probes": 33,
+	"windows": [
+		{
+			"after": {
+				"draw_calls": 262,
+				"nodes": 29779,
+				"objects": 75458,
+				"orphan_nodes": 0,
+				"physics_ms": 6.347,
+				"primitives": 10938,
+				"process_ms": 130.115,
+				"render_cpu_ms": 50.367000579834,
+				"render_gpu_ms": 65.7249984741211,
+				"render_objects": 342,
+				"resources": 1093,
+				"static_bytes": 588080965
+			},
+			"before": {
+				"draw_calls": 262,
+				"nodes": 29779,
+				"objects": 75460,
+				"orphan_nodes": 0,
+				"physics_ms": 6.323,
+				"primitives": 10938,
+				"process_ms": 131.873,
+				"render_cpu_ms": 82.0080032348633,
+				"render_gpu_ms": 98.9059982299805,
+				"render_objects": 342,
+				"resources": 1093,
+				"static_bytes": 588310245
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 262.0,
+					"mean": 262.0,
+					"min": 262.0
+				},
+				"nodes": {
+					"max": 29779.0,
+					"mean": 29779.0,
+					"min": 29779.0
+				},
+				"objects": {
+					"max": 75461.0,
+					"mean": 75460.2096774193,
+					"min": 75458.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 22.818,
+					"mean": 8.36966129032258,
+					"min": 3.614
+				},
+				"primitives": {
+					"max": 10938.0,
+					"mean": 10937.1290322581,
+					"min": 10932.0
+				},
+				"process_ms": {
+					"max": 163.604,
+					"mean": 119.429887096774,
+					"min": 99.75
+				},
+				"render_cpu_ms": {
+					"max": 97.9570007324219,
+					"mean": 67.5049517231603,
+					"min": 42.7649993896484
+				},
+				"render_gpu_ms": {
+					"max": 116.283996582031,
+					"mean": 80.366000083185,
+					"min": 51.117000579834
+				},
+				"render_objects": {
+					"max": 342.0,
+					"mean": 341.564516129032,
+					"min": 339.0
+				},
+				"resources": {
+					"max": 1093.0,
+					"mean": 1093.0,
+					"min": 1093.0
+				},
+				"static_bytes": {
+					"max": 589080337.0,
+					"mean": 588509171.516129,
+					"min": 587787553.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 10.2133317914497,
+				"max_frame_ms": 174.899,
+				"median_frame_ms": 95.514,
+				"one_percent_low_fps": 5.71758557796214,
+				"p95_frame_ms": 133.462,
+				"p99_frame_ms": 174.899,
+				"point_one_percent_low_fps": 5.71758557796214,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 62,
+				"spike_count": 62,
+				"spikes_per_second": 10.2133317914497,
+				"window_seconds": 6.070497
+			},
+			"name": "no_lecture",
+			"raw_frame_ms": [
+				101.785,
+				151.065,
+				108.22,
+				174.899,
+				166.737,
+				101.382,
+				90.876,
+				113.319,
+				103.862,
+				99.37,
+				111.146,
+				91.284,
+				87.224,
+				113.954,
+				93.993,
+				100.165,
+				91.309,
+				89.304,
+				96.809,
+				87.084,
+				89.039,
+				94.991,
+				96.037,
+				83.125,
+				80.341,
+				91.269,
+				89.693,
+				74.94,
+				99.805,
+				82.628,
+				104.705,
+				79.854,
+				90.893,
+				69.379,
+				88.154,
+				81.041,
+				83.7,
+				88.043,
+				103.658,
+				90.077,
+				99.41,
+				107.213,
+				83.977,
+				104.958,
+				133.462,
+				99.709,
+				104.255,
+				86.794,
+				99.571,
+				113.999,
+				98.94,
+				103.804,
+				94.854,
+				93.527,
+				112.032,
+				70.429,
+				79.695,
+				62.181,
+				100.314,
+				97.826,
+				89.987,
+				98.401
+			],
+			"subsystem_costs": {
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				}
+			},
+			"workload": {
+				"pcm_blocks": 303,
+				"pcm_bytes": 193920
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 499,
+				"nodes": 30533,
+				"objects": 77603,
+				"orphan_nodes": 0,
+				"physics_ms": 5.698,
+				"primitives": 115500,
+				"process_ms": 221.087,
+				"render_cpu_ms": 90.8489990234375,
+				"render_gpu_ms": 96.0630035400391,
+				"render_objects": 619,
+				"resources": 1112,
+				"static_bytes": 610935249
+			},
+			"before": {
+				"draw_calls": 262,
+				"nodes": 29884,
+				"objects": 75802,
+				"orphan_nodes": 0,
+				"physics_ms": 6.347,
+				"primitives": 10938,
+				"process_ms": 130.115,
+				"render_cpu_ms": 50.367000579834,
+				"render_gpu_ms": 65.7249984741211,
+				"render_objects": 342,
+				"resources": 1112,
+				"static_bytes": 600073437
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 519.0,
+					"mean": 498.644444444444,
+					"min": 496.0
+				},
+				"nodes": {
+					"max": 30533.0,
+					"mean": 30533.0,
+					"min": 30533.0
+				},
+				"objects": {
+					"max": 77605.0,
+					"mean": 77603.1555555556,
+					"min": 77602.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 14.695,
+					"mean": 5.7798,
+					"min": 3.446
+				},
+				"primitives": {
+					"max": 122940.0,
+					"mean": 116505.911111111,
+					"min": 114912.0
+				},
+				"process_ms": {
+					"max": 1492.231,
+					"mean": 168.972844444444,
+					"min": 115.522
+				},
+				"render_cpu_ms": {
+					"max": 190.050994873047,
+					"mean": 92.627355617947,
+					"min": 40.6349983215332
+				},
+				"render_gpu_ms": {
+					"max": 185.059997558594,
+					"mean": 97.5083335876465,
+					"min": 49.8390007019043
+				},
+				"render_objects": {
+					"max": 8644.0,
+					"mean": 1916.08888888889,
+					"min": 616.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 610902997.0,
+					"mean": 610397275.577778,
+					"min": 609671797.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 7.39285534744942,
+				"max_frame_ms": 379.025,
+				"median_frame_ms": 126.982,
+				"one_percent_low_fps": 2.63834839390542,
+				"p95_frame_ms": 179.0,
+				"p99_frame_ms": 379.025,
+				"point_one_percent_low_fps": 2.63834839390542,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 45,
+				"spike_count": 45,
+				"spikes_per_second": 7.39285534744942,
+				"window_seconds": 6.086958
+			},
+			"name": "idle_classroom",
+			"raw_frame_ms": [
+				379.025,
+				122.673,
+				134.675,
+				130.604,
+				137.61,
+				140.024,
+				120.687,
+				138.202,
+				126.982,
+				129.624,
+				127.1,
+				115.555,
+				115.543,
+				116.932,
+				120.38,
+				117.543,
+				124.135,
+				144.03,
+				169.481,
+				179.0,
+				116.728,
+				134.781,
+				113.463,
+				117.569,
+				115.127,
+				113.9,
+				100.374,
+				129.385,
+				133.938,
+				141.062,
+				138.665,
+				111.568,
+				106.619,
+				121.019,
+				123.353,
+				117.609,
+				125.936,
+				129.308,
+				128.175,
+				125.774,
+				139.329,
+				104.664,
+				142.851,
+				134.546,
+				231.41
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 0.234,
+					"mean_ms_when_called": 0.0812,
+					"samples": 45
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 1.915,
+					"mean_ms_when_called": 1.6906,
+					"samples": 5
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 3.108,
+					"mean_ms_when_called": 0.502363636363636,
+					"samples": 22
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 0.88,
+					"mean_ms_when_called": 0.363333333333333,
+					"samples": 45
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 0.713,
+					"mean_ms_when_called": 0.498666666666667,
+					"samples": 6
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.075,
+					"samples": 1
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.902,
+					"mean_ms_when_called": 0.379177777777778,
+					"samples": 45
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.692,
+					"mean_ms_when_called": 0.232044444444444,
+					"samples": 45
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 0.072,
+					"mean_ms_when_called": 0.0279111111111111,
+					"samples": 45
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.391,
+					"mean_ms_when_called": 0.391,
+					"samples": 1
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.289,
+					"mean_ms_when_called": 0.0943333333333333,
+					"samples": 45
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 1.51,
+					"mean_ms_when_called": 0.841133333333333,
+					"samples": 45
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.091,
+					"mean_ms_when_called": 0.026,
+					"samples": 45
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 4.56528888888889,
+					"samples": 45
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 0.01,
+					"mean_ms_when_called": 0.00842222222222223,
+					"samples": 45
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 3.56284444444444,
+					"samples": 45
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 0.013,
+					"mean_ms_when_called": 0.0107333333333333,
+					"samples": 45
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				}
+			},
+			"workload": {
+				"pcm_blocks": 303,
+				"pcm_bytes": 193920
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 503,
+				"nodes": 30534,
+				"objects": 77610,
+				"orphan_nodes": 0,
+				"physics_ms": 19.657,
+				"primitives": 116044,
+				"process_ms": 188.684,
+				"render_cpu_ms": 120.626998901367,
+				"render_gpu_ms": 123.672996520996,
+				"render_objects": 844,
+				"resources": 1112,
+				"static_bytes": 610665125
+			},
+			"before": {
+				"draw_calls": 499,
+				"nodes": 30533,
+				"objects": 77603,
+				"orphan_nodes": 0,
+				"physics_ms": 5.698,
+				"primitives": 115500,
+				"process_ms": 221.087,
+				"render_cpu_ms": 90.8489990234375,
+				"render_gpu_ms": 96.0630035400391,
+				"render_objects": 619,
+				"resources": 1112,
+				"static_bytes": 610961665
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 504.0,
+					"mean": 503.410256410256,
+					"min": 499.0
+				},
+				"nodes": {
+					"max": 30534.0,
+					"mean": 30533.9743589744,
+					"min": 30533.0
+				},
+				"objects": {
+					"max": 77610.0,
+					"mean": 77609.7948717949,
+					"min": 77602.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 19.657,
+					"mean": 10.3059487179487,
+					"min": 3.486
+				},
+				"primitives": {
+					"max": 116056.0,
+					"mean": 116036.205128205,
+					"min": 115500.0
+				},
+				"process_ms": {
+					"max": 221.087,
+					"mean": 170.254948717949,
+					"min": 138.119
+				},
+				"render_cpu_ms": {
+					"max": 188.375,
+					"mean": 103.630256652832,
+					"min": 81.3759994506836
+				},
+				"render_gpu_ms": {
+					"max": 200.307006835938,
+					"mean": 109.553846897223,
+					"min": 80.9710006713867
+				},
+				"render_objects": {
+					"max": 845.0,
+					"mean": 838.74358974359,
+					"min": 619.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 612612493.0,
+					"mean": 611848815.871795,
+					"min": 610562789.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 6.43549701343435,
+				"max_frame_ms": 231.038,
+				"median_frame_ms": 143.283,
+				"one_percent_low_fps": 4.32829231554982,
+				"p95_frame_ms": 225.103,
+				"p99_frame_ms": 231.038,
+				"point_one_percent_low_fps": 4.32829231554982,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 39,
+				"spike_count": 39,
+				"spikes_per_second": 6.43549701343435,
+				"window_seconds": 6.060138
+			},
+			"name": "instruction",
+			"raw_frame_ms": [
+				117.415,
+				144.359,
+				143.283,
+				148.739,
+				140.367,
+				133.325,
+				135.964,
+				134.406,
+				123.476,
+				133.471,
+				155.717,
+				185.306,
+				137.685,
+				124.126,
+				128.881,
+				123.627,
+				146.699,
+				211.871,
+				208.116,
+				191.192,
+				194.371,
+				208.958,
+				225.103,
+				185.407,
+				124.233,
+				150.391,
+				140.412,
+				129.781,
+				125.18,
+				125.272,
+				152.977,
+				150.58,
+				220.102,
+				231.038,
+				179.874,
+				125.241,
+				154.192,
+				127.56,
+				141.441
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 1.673,
+					"mean_ms_when_called": 0.106702380952381,
+					"samples": 84
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 8.058,
+					"mean_ms_when_called": 2.6034,
+					"samples": 10
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 7.548,
+					"mean_ms_when_called": 0.72947619047619,
+					"samples": 42
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 3.557,
+					"mean_ms_when_called": 0.488130952380952,
+					"samples": 84
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 0.824,
+					"mean_ms_when_called": 0.494,
+					"samples": 11
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.05,
+					"samples": 2
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 8.114,
+					"mean_ms_when_called": 0.534464285714286,
+					"samples": 84
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 4.716,
+					"mean_ms_when_called": 0.395095238095238,
+					"samples": 84
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 1.481,
+					"mean_ms_when_called": 0.0510833333333333,
+					"samples": 84
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.423,
+					"mean_ms_when_called": 0.407,
+					"samples": 2
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.487,
+					"mean_ms_when_called": 0.125607142857143,
+					"samples": 84
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 9.581,
+					"mean_ms_when_called": 1.27135714285714,
+					"samples": 84
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0272380952380952,
+					"samples": 84
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 4.24929761904762,
+					"samples": 84
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 3.202,
+					"mean_ms_when_called": 0.113666666666667,
+					"samples": 84
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 2.83860714285714,
+					"samples": 84
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 1.557,
+					"mean_ms_when_called": 0.0293452380952381,
+					"samples": 84
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				}
+			},
+			"workload": {
+				"captions": 4,
+				"context_cpu_ms": 31.012,
+				"context_max_chars": 12379,
+				"context_requests": 3,
+				"pcm_blocks": 304,
+				"pcm_bytes": 194560
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 503,
+				"nodes": 30544,
+				"objects": 77637,
+				"orphan_nodes": 0,
+				"physics_ms": 3.242,
+				"primitives": 116044,
+				"process_ms": 156.861,
+				"render_cpu_ms": 116.555999755859,
+				"render_gpu_ms": 117.676002502441,
+				"render_objects": 844,
+				"resources": 1112,
+				"static_bytes": 612505597
+			},
+			"before": {
+				"draw_calls": 503,
+				"nodes": 30534,
+				"objects": 77610,
+				"orphan_nodes": 0,
+				"physics_ms": 19.657,
+				"primitives": 116044,
+				"process_ms": 188.684,
+				"render_cpu_ms": 120.626998901367,
+				"render_gpu_ms": 123.672996520996,
+				"render_objects": 844,
+				"resources": 1112,
+				"static_bytes": 610695781
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 504.0,
+					"mean": 503.125,
+					"min": 503.0
+				},
+				"nodes": {
+					"max": 30544.0,
+					"mean": 30544.0,
+					"min": 30544.0
+				},
+				"objects": {
+					"max": 77637.0,
+					"mean": 77636.975,
+					"min": 77636.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 20.959,
+					"mean": 9.97295000000001,
+					"min": 3.242
+				},
+				"primitives": {
+					"max": 124072.0,
+					"mean": 117047.5,
+					"min": 116044.0
+				},
+				"process_ms": {
+					"max": 207.666,
+					"mean": 163.237725,
+					"min": 122.384
+				},
+				"render_cpu_ms": {
+					"max": 177.134994506836,
+					"mean": 103.921949768066,
+					"min": 68.0110015869141
+				},
+				"render_gpu_ms": {
+					"max": 173.64599609375,
+					"mean": 107.864999771118,
+					"min": 71.0019989013672
+				},
+				"render_objects": {
+					"max": 8872.0,
+					"mean": 1847.5,
+					"min": 844.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 612490625.0,
+					"mean": 611872560.3,
+					"min": 611142945.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 6.66152951715402,
+				"max_frame_ms": 267.209,
+				"median_frame_ms": 128.936,
+				"one_percent_low_fps": 3.74238891654098,
+				"p95_frame_ms": 257.442,
+				"p99_frame_ms": 267.209,
+				"point_one_percent_low_fps": 3.74238891654098,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 40,
+				"spike_count": 40,
+				"spikes_per_second": 6.66152951715402,
+				"window_seconds": 6.004627
+			},
+			"name": "animation",
+			"raw_frame_ms": [
+				151.035,
+				140.924,
+				148.482,
+				115.805,
+				117.579,
+				127.635,
+				124.978,
+				127.46,
+				86.516,
+				116.646,
+				130.237,
+				120.646,
+				121.338,
+				155.652,
+				144.162,
+				175.471,
+				198.055,
+				205.313,
+				242.454,
+				257.442,
+				195.737,
+				177.157,
+				267.209,
+				260.256,
+				212.479,
+				119.938,
+				133.153,
+				125.394,
+				132.573,
+				123.109,
+				122.438,
+				118.197,
+				108.663,
+				163.568,
+				148.89,
+				115.665,
+				124.461,
+				123.685,
+				106.185,
+				118.04
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 1.673,
+					"mean_ms_when_called": 0.0959919354838709,
+					"samples": 124
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 8.058,
+					"mean_ms_when_called": 2.57228571428571,
+					"samples": 14
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 8.479,
+					"mean_ms_when_called": 0.849709677419355,
+					"samples": 62
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 3.758,
+					"mean_ms_when_called": 0.505370967741935,
+					"samples": 124
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 2.284,
+					"mean_ms_when_called": 0.5871875,
+					"samples": 16
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.05,
+					"samples": 2
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 8.114,
+					"mean_ms_when_called": 0.604975806451613,
+					"samples": 124
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 4.716,
+					"mean_ms_when_called": 0.345169354838709,
+					"samples": 124
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 1.481,
+					"mean_ms_when_called": 0.0434032258064516,
+					"samples": 124
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.423,
+					"mean_ms_when_called": 0.407,
+					"samples": 2
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 3.847,
+					"mean_ms_when_called": 0.189983870967742,
+					"samples": 124
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 9.581,
+					"mean_ms_when_called": 1.32866935483871,
+					"samples": 124
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0267177419354838,
+					"samples": 124
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 3.87962903225806,
+					"samples": 124
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 3.202,
+					"mean_ms_when_called": 0.122395161290323,
+					"samples": 124
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 2.3980564516129,
+					"samples": 124
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 1.557,
+					"mean_ms_when_called": 0.023016129032258,
+					"samples": 124
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				}
+			},
+			"workload": {
+				"captions": 4,
+				"context_cpu_ms": 29.102,
+				"context_max_chars": 12379,
+				"context_requests": 3,
+				"pcm_blocks": 301,
+				"pcm_bytes": 192640
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 506,
+				"nodes": 30545,
+				"objects": 77639,
+				"orphan_nodes": 0,
+				"physics_ms": 4.685,
+				"primitives": 124084,
+				"process_ms": 148.927,
+				"render_cpu_ms": 86.6389999389648,
+				"render_gpu_ms": 96.2570037841797,
+				"render_objects": 8873,
+				"resources": 1112,
+				"static_bytes": 613787213
+			},
+			"before": {
+				"draw_calls": 503,
+				"nodes": 30544,
+				"objects": 77634,
+				"orphan_nodes": 0,
+				"physics_ms": 3.242,
+				"primitives": 116044,
+				"process_ms": 156.861,
+				"render_cpu_ms": 116.555999755859,
+				"render_gpu_ms": 117.676002502441,
+				"render_objects": 844,
+				"resources": 1112,
+				"static_bytes": 612526965
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 506.0,
+					"mean": 505.547619047619,
+					"min": 503.0
+				},
+				"nodes": {
+					"max": 30545.0,
+					"mean": 30544.9761904762,
+					"min": 30544.0
+				},
+				"objects": {
+					"max": 77639.0,
+					"mean": 77638.8571428571,
+					"min": 77633.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 16.112,
+					"mean": 6.03133333333333,
+					"min": 3.242
+				},
+				"primitives": {
+					"max": 124084.0,
+					"mean": 123649.142857143,
+					"min": 116044.0
+				},
+				"process_ms": {
+					"max": 252.761,
+					"mean": 173.571595238095,
+					"min": 143.512
+				},
+				"render_cpu_ms": {
+					"max": 175.916000366211,
+					"mean": 96.3326423281715,
+					"min": 70.6999969482422
+				},
+				"render_gpu_ms": {
+					"max": 179.07600402832,
+					"mean": 102.025095440093,
+					"min": 75.2050018310547
+				},
+				"render_objects": {
+					"max": 8873.0,
+					"mean": 8438.40476190476,
+					"min": 844.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 613767393.0,
+					"mean": 613166113.095238,
+					"min": 612527709.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 6.98039903949709,
+				"max_frame_ms": 313.999,
+				"median_frame_ms": 135.9525,
+				"one_percent_low_fps": 3.18472351822776,
+				"p95_frame_ms": 182.008,
+				"p99_frame_ms": 313.999,
+				"point_one_percent_low_fps": 3.18472351822776,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 42,
+				"spike_count": 42,
+				"spikes_per_second": 6.98039903949709,
+				"window_seconds": 6.016848
+			},
+			"name": "drawing",
+			"raw_frame_ms": [
+				129.704,
+				163.595,
+				136.944,
+				197.879,
+				138.771,
+				125.601,
+				132.704,
+				177.668,
+				313.999,
+				182.008,
+				124.522,
+				159.027,
+				132.615,
+				122.29,
+				120.163,
+				136.07,
+				135.835,
+				134.343,
+				138.079,
+				117.437,
+				150.128,
+				122.778,
+				136.141,
+				105.671,
+				138.196,
+				128.929,
+				136.391,
+				145.191,
+				155.928,
+				136.925,
+				130.032,
+				132.367,
+				180.083,
+				155.077,
+				124.101,
+				158.604,
+				127.289,
+				147.359,
+				129.948,
+				118.863,
+				104.674,
+				132.919
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 1.673,
+					"mean_ms_when_called": 0.0934578313253012,
+					"samples": 166
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 8.058,
+					"mean_ms_when_called": 2.30435,
+					"samples": 20
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 8.479,
+					"mean_ms_when_called": 0.792987951807229,
+					"samples": 83
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 3.758,
+					"mean_ms_when_called": 0.482530120481928,
+					"samples": 166
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 2.284,
+					"mean_ms_when_called": 0.585285714285714,
+					"samples": 21
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.0413333333333333,
+					"samples": 3
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 8.114,
+					"mean_ms_when_called": 0.526096385542169,
+					"samples": 166
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 4.716,
+					"mean_ms_when_called": 0.317379518072289,
+					"samples": 166
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 1.481,
+					"mean_ms_when_called": 0.0466987951807229,
+					"samples": 166
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.576,
+					"mean_ms_when_called": 0.463333333333333,
+					"samples": 3
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 3.847,
+					"mean_ms_when_called": 0.178060240963855,
+					"samples": 166
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 9.581,
+					"mean_ms_when_called": 1.25578915662651,
+					"samples": 166
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0259518072289156,
+					"samples": 166
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 3.54562048192771,
+					"samples": 166
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 3.202,
+					"mean_ms_when_called": 0.136572289156626,
+					"samples": 166
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 2.1404578313253,
+					"samples": 166
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 1.557,
+					"mean_ms_when_called": 0.0201867469879518,
+					"samples": 166
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				}
+			},
+			"workload": {
+				"board_updates": 3,
+				"captions": 4,
+				"context_cpu_ms": 16.102,
+				"context_max_chars": 12601,
+				"context_requests": 3,
+				"pcm_blocks": 300,
+				"pcm_bytes": 192000
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 507,
+				"nodes": 30545,
+				"objects": 77637,
+				"orphan_nodes": 0,
+				"physics_ms": 9.626,
+				"primitives": 116092,
+				"process_ms": 157.037,
+				"render_cpu_ms": 128.110992431641,
+				"render_gpu_ms": 128.759994506836,
+				"render_objects": 848,
+				"resources": 1112,
+				"static_bytes": 612712133
+			},
+			"before": {
+				"draw_calls": 506,
+				"nodes": 30545,
+				"objects": 77639,
+				"orphan_nodes": 0,
+				"physics_ms": 4.685,
+				"primitives": 124084,
+				"process_ms": 148.927,
+				"render_cpu_ms": 86.6389999389648,
+				"render_gpu_ms": 96.2570037841797,
+				"render_objects": 8873,
+				"resources": 1112,
+				"static_bytes": 613818033
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 507.0,
+					"mean": 504.787878787879,
+					"min": 503.0
+				},
+				"nodes": {
+					"max": 30545.0,
+					"mean": 30545.0,
+					"min": 30545.0
+				},
+				"objects": {
+					"max": 77639.0,
+					"mean": 77637.3333333333,
+					"min": 77637.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 63.052,
+					"mean": 17.7936363636364,
+					"min": 4.583
+				},
+				"primitives": {
+					"max": 124084.0,
+					"mean": 117688.727272727,
+					"min": 116044.0
+				},
+				"process_ms": {
+					"max": 356.111,
+					"mean": 220.334181818182,
+					"min": 148.927
+				},
+				"render_cpu_ms": {
+					"max": 211.108001708984,
+					"mean": 121.083272529371,
+					"min": 66.3519973754883
+				},
+				"render_gpu_ms": {
+					"max": 217.169006347656,
+					"mean": 126.366363063003,
+					"min": 73.6589965820312
+				},
+				"render_objects": {
+					"max": 8873.0,
+					"mean": 2472.06060606061,
+					"min": 844.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 614563101.0,
+					"mean": 613366076.151515,
+					"min": 612154949.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 5.46761893810887,
+				"max_frame_ms": 362.566,
+				"median_frame_ms": 169.745,
+				"one_percent_low_fps": 2.75811852186912,
+				"p95_frame_ms": 287.941,
+				"p99_frame_ms": 362.566,
+				"point_one_percent_low_fps": 2.75811852186912,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 33,
+				"spike_count": 33,
+				"spikes_per_second": 5.46761893810887,
+				"window_seconds": 6.035534
+			},
+			"name": "questions",
+			"raw_frame_ms": [
+				129.243,
+				222.761,
+				218.665,
+				227.121,
+				188.782,
+				186.886,
+				141.322,
+				161.499,
+				146.789,
+				184.949,
+				199.33,
+				171.239,
+				156.127,
+				248.118,
+				157.521,
+				131.711,
+				232.741,
+				362.566,
+				193.5,
+				224.792,
+				287.941,
+				197.799,
+				140.852,
+				140.421,
+				152.402,
+				169.745,
+				153.879,
+				176.279,
+				149.983,
+				159.06,
+				140.955,
+				144.158,
+				136.398
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 1.673,
+					"mean_ms_when_called": 0.0943892215568862,
+					"samples": 167
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 8.058,
+					"mean_ms_when_called": 2.30435,
+					"samples": 20
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 8.479,
+					"mean_ms_when_called": 0.792987951807229,
+					"samples": 83
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 3.758,
+					"mean_ms_when_called": 0.481688622754491,
+					"samples": 167
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 2.284,
+					"mean_ms_when_called": 0.585285714285714,
+					"samples": 21
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.0413333333333333,
+					"samples": 3
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 8.114,
+					"mean_ms_when_called": 0.52340119760479,
+					"samples": 167
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 4.716,
+					"mean_ms_when_called": 0.316796407185629,
+					"samples": 167
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 1.481,
+					"mean_ms_when_called": 0.0465748502994012,
+					"samples": 167
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.576,
+					"mean_ms_when_called": 0.463333333333333,
+					"samples": 3
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 3.847,
+					"mean_ms_when_called": 0.177706586826347,
+					"samples": 167
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 9.581,
+					"mean_ms_when_called": 1.25149101796407,
+					"samples": 167
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0259461077844311,
+					"samples": 167
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 3.53479640718563,
+					"samples": 167
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 3.202,
+					"mean_ms_when_called": 0.136407185628742,
+					"samples": 167
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 2.13364670658683,
+					"samples": 167
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 1.557,
+					"mean_ms_when_called": 0.0201317365269461,
+					"samples": 167
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				},
+				"paused_lecture:classroom_events": {
+					"max_ms": 0.626,
+					"mean_ms_when_called": 0.11528125,
+					"samples": 32
+				},
+				"paused_lecture:classroom_publish": {
+					"max_ms": 4.553,
+					"mean_ms_when_called": 2.501,
+					"samples": 4
+				},
+				"paused_lecture:classroom_simulation": {
+					"max_ms": 13.763,
+					"mean_ms_when_called": 1.8874375,
+					"samples": 16
+				},
+				"paused_lecture:classroom_views": {
+					"max_ms": 5.568,
+					"mean_ms_when_called": 0.529375,
+					"samples": 32
+				},
+				"paused_lecture:debug_capture": {
+					"max_ms": 0.6,
+					"mean_ms_when_called": 0.4656,
+					"samples": 5
+				},
+				"paused_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 7.048,
+					"mean_ms_when_called": 0.85484375,
+					"samples": 32
+				},
+				"paused_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.62,
+					"mean_ms_when_called": 0.23559375,
+					"samples": 32
+				},
+				"paused_lecture:faculty_lecture_director": {
+					"max_ms": 2.746,
+					"mean_ms_when_called": 0.11259375,
+					"samples": 32
+				},
+				"paused_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.741,
+					"mean_ms_when_called": 0.20440625,
+					"samples": 32
+				},
+				"paused_lecture:faculty_total": {
+					"max_ms": 10.042,
+					"mean_ms_when_called": 1.54184375,
+					"samples": 32
+				},
+				"paused_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.12,
+					"mean_ms_when_called": 0.03478125,
+					"samples": 32
+				},
+				"paused_lecture:room_classes_total": {
+					"max_ms": 27.911,
+					"mean_ms_when_called": 3.8609375,
+					"samples": 32
+				},
+				"paused_lecture:speech_playback": {
+					"max_ms": 2.999,
+					"mean_ms_when_called": 0.19934375,
+					"samples": 32
+				},
+				"paused_lecture:student_render_and_pose": {
+					"max_ms": 10.345,
+					"mean_ms_when_called": 1.7026875,
+					"samples": 32
+				},
+				"paused_lecture:tts_processing": {
+					"max_ms": 0.024,
+					"mean_ms_when_called": 0.0110625,
+					"samples": 32
+				}
+			},
+			"workload": {
+				"captions": 4,
+				"context_cpu_ms": 16.168,
+				"context_max_chars": 12601,
+				"context_requests": 3,
+				"pcm_blocks": 302,
+				"pcm_bytes": 193280
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 510,
+				"nodes": 30545,
+				"objects": 77639,
+				"orphan_nodes": 0,
+				"physics_ms": 3.98,
+				"primitives": 124060,
+				"process_ms": 193.746,
+				"render_cpu_ms": 97.9690017700195,
+				"render_gpu_ms": 111.623001098633,
+				"render_objects": 8805,
+				"resources": 1112,
+				"static_bytes": 613968697
+			},
+			"before": {
+				"draw_calls": 507,
+				"nodes": 30545,
+				"objects": 77637,
+				"orphan_nodes": 0,
+				"physics_ms": 9.626,
+				"primitives": 116092,
+				"process_ms": 157.037,
+				"render_cpu_ms": 128.110992431641,
+				"render_gpu_ms": 128.759994506836,
+				"render_objects": 848,
+				"resources": 1112,
+				"static_bytes": 612753177
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 510.0,
+					"mean": 509.529411764706,
+					"min": 507.0
+				},
+				"nodes": {
+					"max": 30545.0,
+					"mean": 30545.0,
+					"min": 30545.0
+				},
+				"objects": {
+					"max": 77639.0,
+					"mean": 77638.9117647059,
+					"min": 77636.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 26.121,
+					"mean": 12.3866470588235,
+					"min": 3.852
+				},
+				"primitives": {
+					"max": 124132.0,
+					"mean": 123637.176470588,
+					"min": 116092.0
+				},
+				"process_ms": {
+					"max": 277.332,
+					"mean": 193.804911764706,
+					"min": 150.556
+				},
+				"render_cpu_ms": {
+					"max": 237.513000488281,
+					"mean": 114.485001059139,
+					"min": 89.9100036621094
+				},
+				"render_gpu_ms": {
+					"max": 247.647003173828,
+					"mean": 124.547146516688,
+					"min": 102.763999938965
+				},
+				"render_objects": {
+					"max": 8877.0,
+					"mean": 8382.5,
+					"min": 848.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 613942661.0,
+					"mean": 613326608.764706,
+					"min": 612746745.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 5.56792873051225,
+				"max_frame_ms": 292.845,
+				"median_frame_ms": 162.3395,
+				"one_percent_low_fps": 3.41477573460363,
+				"p95_frame_ms": 284.397,
+				"p99_frame_ms": 292.845,
+				"point_one_percent_low_fps": 3.41477573460363,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 34,
+				"spike_count": 34,
+				"spikes_per_second": 5.56792873051225,
+				"window_seconds": 6.1064
+			},
+			"name": "active_closed",
+			"raw_frame_ms": [
+				144.993,
+				163.388,
+				163.071,
+				160.282,
+				165.023,
+				156.449,
+				146.484,
+				136.967,
+				152.57,
+				150.219,
+				156.537,
+				145.787,
+				168.512,
+				150.735,
+				229.32,
+				262.138,
+				254.523,
+				145.714,
+				284.397,
+				146.24,
+				211.615,
+				292.845,
+				183.182,
+				248.182,
+				204.74,
+				163.793,
+				133.602,
+				161.608,
+				159.106,
+				205.671,
+				152.166,
+				177.53,
+				172.972,
+				156.039
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 1.819,
+					"mean_ms_when_called": 0.102702564102564,
+					"samples": 195
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 13.906,
+					"mean_ms_when_called": 2.7505652173913,
+					"samples": 23
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 8.479,
+					"mean_ms_when_called": 0.761072164948454,
+					"samples": 97
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 5.707,
+					"mean_ms_when_called": 0.502246153846154,
+					"samples": 195
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 3.329,
+					"mean_ms_when_called": 0.68892,
+					"samples": 25
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.0413333333333333,
+					"samples": 3
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 8.114,
+					"mean_ms_when_called": 0.531435897435897,
+					"samples": 195
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 4.716,
+					"mean_ms_when_called": 0.347784615384615,
+					"samples": 195
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 1.481,
+					"mean_ms_when_called": 0.0437897435897436,
+					"samples": 195
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.576,
+					"mean_ms_when_called": 0.463333333333333,
+					"samples": 3
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 3.847,
+					"mean_ms_when_called": 0.191092307692308,
+					"samples": 195
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 9.581,
+					"mean_ms_when_called": 1.29219487179487,
+					"samples": 195
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0259179487179487,
+					"samples": 195
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 3.56159487179487,
+					"samples": 195
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 14.374,
+					"mean_ms_when_called": 0.205276923076923,
+					"samples": 195
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 2.06404102564102,
+					"samples": 195
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 1.557,
+					"mean_ms_when_called": 0.0191025641025641,
+					"samples": 195
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				},
+				"paused_lecture:classroom_events": {
+					"max_ms": 0.626,
+					"mean_ms_when_called": 0.108947368421053,
+					"samples": 38
+				},
+				"paused_lecture:classroom_publish": {
+					"max_ms": 4.553,
+					"mean_ms_when_called": 2.3638,
+					"samples": 5
+				},
+				"paused_lecture:classroom_simulation": {
+					"max_ms": 13.763,
+					"mean_ms_when_called": 1.66847368421053,
+					"samples": 19
+				},
+				"paused_lecture:classroom_views": {
+					"max_ms": 5.568,
+					"mean_ms_when_called": 0.504552631578947,
+					"samples": 38
+				},
+				"paused_lecture:debug_capture": {
+					"max_ms": 0.6,
+					"mean_ms_when_called": 0.4656,
+					"samples": 5
+				},
+				"paused_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 7.048,
+					"mean_ms_when_called": 0.775263157894737,
+					"samples": 38
+				},
+				"paused_lecture:faculty_host_housekeeping": {
+					"max_ms": 1.682,
+					"mean_ms_when_called": 0.274052631578947,
+					"samples": 38
+				},
+				"paused_lecture:faculty_lecture_director": {
+					"max_ms": 2.746,
+					"mean_ms_when_called": 0.0988421052631579,
+					"samples": 38
+				},
+				"paused_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.741,
+					"mean_ms_when_called": 0.192868421052632,
+					"samples": 38
+				},
+				"paused_lecture:faculty_total": {
+					"max_ms": 10.042,
+					"mean_ms_when_called": 1.47373684210526,
+					"samples": 38
+				},
+				"paused_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.12,
+					"mean_ms_when_called": 0.0328421052631579,
+					"samples": 38
+				},
+				"paused_lecture:room_classes_total": {
+					"max_ms": 27.911,
+					"mean_ms_when_called": 3.84923684210526,
+					"samples": 38
+				},
+				"paused_lecture:speech_playback": {
+					"max_ms": 2.999,
+					"mean_ms_when_called": 0.182631578947368,
+					"samples": 38
+				},
+				"paused_lecture:student_render_and_pose": {
+					"max_ms": 10.345,
+					"mean_ms_when_called": 1.85123684210526,
+					"samples": 38
+				},
+				"paused_lecture:tts_processing": {
+					"max_ms": 0.024,
+					"mean_ms_when_called": 0.010921052631579,
+					"samples": 38
+				}
+			},
+			"workload": {
+				"board_updates": 3,
+				"captions": 4,
+				"context_cpu_ms": 40.169,
+				"context_max_chars": 12602,
+				"context_requests": 3,
+				"pcm_blocks": 306,
+				"pcm_bytes": 195840
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 508,
+				"nodes": 30545,
+				"objects": 77639,
+				"orphan_nodes": 0,
+				"physics_ms": 0.042,
+				"primitives": 116104,
+				"process_ms": 134.114,
+				"render_cpu_ms": 98.7870025634766,
+				"render_gpu_ms": 101.033996582031,
+				"render_objects": 849,
+				"resources": 1112,
+				"static_bytes": 614861785
+			},
+			"before": {
+				"draw_calls": 510,
+				"nodes": 30545,
+				"objects": 77637,
+				"orphan_nodes": 0,
+				"physics_ms": 3.98,
+				"primitives": 124060,
+				"process_ms": 193.746,
+				"render_cpu_ms": 97.9690017700195,
+				"render_gpu_ms": 111.623001098633,
+				"render_objects": 8805,
+				"resources": 1112,
+				"static_bytes": 613997461
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 510.0,
+					"mean": 508.044444444444,
+					"min": 508.0
+				},
+				"nodes": {
+					"max": 30545.0,
+					"mean": 30545.0,
+					"min": 30545.0
+				},
+				"objects": {
+					"max": 77639.0,
+					"mean": 77638.9777777778,
+					"min": 77638.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 5.312,
+					"mean": 1.47484444444444,
+					"min": 0.042
+				},
+				"primitives": {
+					"max": 124060.0,
+					"mean": 116280.8,
+					"min": 116104.0
+				},
+				"process_ms": {
+					"max": 357.613,
+					"mean": 194.539488888889,
+					"min": 134.114
+				},
+				"render_cpu_ms": {
+					"max": 213.714996337891,
+					"mean": 122.227600097656,
+					"min": 81.629997253418
+				},
+				"render_gpu_ms": {
+					"max": 198.908004760742,
+					"mean": 123.918578253852,
+					"min": 81.5260009765625
+				},
+				"render_objects": {
+					"max": 8805.0,
+					"mean": 1025.8,
+					"min": 849.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 614841965.0,
+					"mean": 614475221.177778,
+					"min": 614002101.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 7.4395708458759,
+				"max_frame_ms": 240.394,
+				"median_frame_ms": 125.101,
+				"one_percent_low_fps": 4.1598375999401,
+				"p95_frame_ms": 219.138,
+				"p99_frame_ms": 240.394,
+				"point_one_percent_low_fps": 4.1598375999401,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 45,
+				"spike_count": 45,
+				"spikes_per_second": 7.4395708458759,
+				"window_seconds": 6.048736
+			},
+			"name": "paused_closed",
+			"raw_frame_ms": [
+				146.836,
+				125.101,
+				137.22,
+				219.138,
+				179.032,
+				197.774,
+				183.79,
+				240.394,
+				223.997,
+				184.888,
+				163.232,
+				168.328,
+				131.257,
+				132.669,
+				136.671,
+				124.356,
+				125.787,
+				134.035,
+				145.558,
+				178.365,
+				160.157,
+				135.365,
+				94.4,
+				104.0,
+				116.132,
+				96.26,
+				97.929,
+				99.836,
+				110.052,
+				98.089,
+				118.799,
+				100.322,
+				89.339,
+				111.993,
+				101.161,
+				108.345,
+				134.34,
+				133.785,
+				112.104,
+				107.511,
+				69.215,
+				117.727,
+				124.225,
+				116.487,
+				112.735
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 1.819,
+					"mean_ms_when_called": 0.102510204081633,
+					"samples": 196
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 13.906,
+					"mean_ms_when_called": 2.7505652173913,
+					"samples": 23
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 8.479,
+					"mean_ms_when_called": 0.756632653061225,
+					"samples": 98
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 5.707,
+					"mean_ms_when_called": 0.501505102040816,
+					"samples": 196
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 3.329,
+					"mean_ms_when_called": 0.68892,
+					"samples": 25
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.0413333333333333,
+					"samples": 3
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 8.114,
+					"mean_ms_when_called": 0.529984693877551,
+					"samples": 196
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 4.716,
+					"mean_ms_when_called": 0.347780612244898,
+					"samples": 196
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 1.481,
+					"mean_ms_when_called": 0.0436989795918367,
+					"samples": 196
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.576,
+					"mean_ms_when_called": 0.463333333333333,
+					"samples": 3
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 3.847,
+					"mean_ms_when_called": 0.191525510204082,
+					"samples": 196
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 9.581,
+					"mean_ms_when_called": 1.29077551020408,
+					"samples": 196
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0259183673469388,
+					"samples": 196
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 3.56193367346939,
+					"samples": 196
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 14.374,
+					"mean_ms_when_called": 0.204729591836735,
+					"samples": 196
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 2.06727551020408,
+					"samples": 196
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 1.557,
+					"mean_ms_when_called": 0.0190663265306122,
+					"samples": 196
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				},
+				"paused_lecture:classroom_events": {
+					"max_ms": 0.626,
+					"mean_ms_when_called": 0.108947368421053,
+					"samples": 38
+				},
+				"paused_lecture:classroom_publish": {
+					"max_ms": 4.553,
+					"mean_ms_when_called": 2.3638,
+					"samples": 5
+				},
+				"paused_lecture:classroom_simulation": {
+					"max_ms": 13.763,
+					"mean_ms_when_called": 1.66847368421053,
+					"samples": 19
+				},
+				"paused_lecture:classroom_views": {
+					"max_ms": 5.568,
+					"mean_ms_when_called": 0.504552631578947,
+					"samples": 38
+				},
+				"paused_lecture:debug_capture": {
+					"max_ms": 0.6,
+					"mean_ms_when_called": 0.4656,
+					"samples": 5
+				},
+				"paused_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 7.048,
+					"mean_ms_when_called": 0.775263157894737,
+					"samples": 38
+				},
+				"paused_lecture:faculty_host_housekeeping": {
+					"max_ms": 1.682,
+					"mean_ms_when_called": 0.274052631578947,
+					"samples": 38
+				},
+				"paused_lecture:faculty_lecture_director": {
+					"max_ms": 2.746,
+					"mean_ms_when_called": 0.0988421052631579,
+					"samples": 38
+				},
+				"paused_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.741,
+					"mean_ms_when_called": 0.192868421052632,
+					"samples": 38
+				},
+				"paused_lecture:faculty_total": {
+					"max_ms": 10.042,
+					"mean_ms_when_called": 1.47373684210526,
+					"samples": 38
+				},
+				"paused_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.12,
+					"mean_ms_when_called": 0.0328421052631579,
+					"samples": 38
+				},
+				"paused_lecture:room_classes_total": {
+					"max_ms": 27.911,
+					"mean_ms_when_called": 3.84923684210526,
+					"samples": 38
+				},
+				"paused_lecture:speech_playback": {
+					"max_ms": 2.999,
+					"mean_ms_when_called": 0.182631578947368,
+					"samples": 38
+				},
+				"paused_lecture:student_render_and_pose": {
+					"max_ms": 10.345,
+					"mean_ms_when_called": 1.85123684210526,
+					"samples": 38
+				},
+				"paused_lecture:tts_processing": {
+					"max_ms": 0.024,
+					"mean_ms_when_called": 0.010921052631579,
+					"samples": 38
+				},
+				"tree_paused:debug_capture": {
+					"max_ms": 0.691,
+					"mean_ms_when_called": 0.562833333333333,
+					"samples": 6
+				},
+				"tree_paused:tts_processing": {
+					"max_ms": 0.137,
+					"mean_ms_when_called": 0.0180909090909091,
+					"samples": 44
+				}
+			},
+			"workload": {
+				"pcm_blocks": 302,
+				"pcm_bytes": 193280
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 626,
+				"nodes": 30644,
+				"objects": 78202,
+				"orphan_nodes": 0,
+				"physics_ms": 3.297,
+				"primitives": 128270,
+				"process_ms": 166.957,
+				"render_cpu_ms": 107.112998962402,
+				"render_gpu_ms": 94.6119995117188,
+				"render_objects": 9988,
+				"resources": 1112,
+				"static_bytes": 618156097
+			},
+			"before": {
+				"draw_calls": 508,
+				"nodes": 30545,
+				"objects": 77639,
+				"orphan_nodes": 0,
+				"physics_ms": 0.042,
+				"primitives": 116104,
+				"process_ms": 134.114,
+				"render_cpu_ms": 98.7870025634766,
+				"render_gpu_ms": 101.033996582031,
+				"render_objects": 849,
+				"resources": 1112,
+				"static_bytes": 614900101
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 632.0,
+					"mean": 630.189189189189,
+					"min": 626.0
+				},
+				"nodes": {
+					"max": 30644.0,
+					"mean": 30644.0,
+					"min": 30644.0
+				},
+				"objects": {
+					"max": 78202.0,
+					"mean": 78201.972972973,
+					"min": 78201.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 6.01,
+					"mean": 3.71194594594595,
+					"min": 0.042
+				},
+				"primitives": {
+					"max": 131934.0,
+					"mean": 130593.459459459,
+					"min": 128270.0
+				},
+				"process_ms": {
+					"max": 378.025,
+					"mean": 196.850783783784,
+					"min": 134.114
+				},
+				"render_cpu_ms": {
+					"max": 177.716003417969,
+					"mean": 107.903081120671,
+					"min": 64.6569976806641
+				},
+				"render_gpu_ms": {
+					"max": 180.326995849609,
+					"mean": 111.062784658896,
+					"min": 63.3250007629395
+				},
+				"render_objects": {
+					"max": 9994.0,
+					"mean": 9719.24324324324,
+					"min": 9381.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 619486121.0,
+					"mean": 617680492.891892,
+					"min": 616983849.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 6.14355665438509,
+				"max_frame_ms": 385.436,
+				"median_frame_ms": 155.293,
+				"one_percent_low_fps": 2.5944644506481,
+				"p95_frame_ms": 205.692,
+				"p99_frame_ms": 385.436,
+				"point_one_percent_low_fps": 2.5944644506481,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 37,
+				"spike_count": 37,
+				"spikes_per_second": 6.14355665438509,
+				"window_seconds": 6.02257
+			},
+			"name": "active_summary",
+			"raw_frame_ms": [
+				385.436,
+				157.984,
+				159.554,
+				166.483,
+				205.692,
+				183.5,
+				155.293,
+				149.767,
+				150.782,
+				116.217,
+				143.109,
+				162.497,
+				137.933,
+				145.562,
+				137.982,
+				146.251,
+				158.723,
+				173.871,
+				159.372,
+				163.007,
+				149.425,
+				156.525,
+				150.035,
+				148.833,
+				149.399,
+				177.841,
+				153.171,
+				165.196,
+				146.649,
+				168.242,
+				174.38,
+				144.981,
+				151.736,
+				158.549,
+				144.226,
+				151.793,
+				172.574
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 1.819,
+					"mean_ms_when_called": 0.0989270386266095,
+					"samples": 233
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 13.906,
+					"mean_ms_when_called": 2.6545,
+					"samples": 28
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 8.479,
+					"mean_ms_when_called": 0.723068965517242,
+					"samples": 116
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 5.707,
+					"mean_ms_when_called": 0.479703862660944,
+					"samples": 233
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 3.329,
+					"mean_ms_when_called": 0.675966666666667,
+					"samples": 30
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.03425,
+					"samples": 4
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 8.114,
+					"mean_ms_when_called": 0.489171673819742,
+					"samples": 233
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 4.716,
+					"mean_ms_when_called": 0.334660944206008,
+					"samples": 233
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 1.481,
+					"mean_ms_when_called": 0.0409570815450643,
+					"samples": 233
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.93,
+					"mean_ms_when_called": 0.58,
+					"samples": 4
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 3.847,
+					"mean_ms_when_called": 0.184463519313305,
+					"samples": 233
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 9.581,
+					"mean_ms_when_called": 1.21516309012876,
+					"samples": 233
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0259613733905579,
+					"samples": 233
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 3.36923175965665,
+					"samples": 233
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 14.374,
+					"mean_ms_when_called": 0.198673819742489,
+					"samples": 233
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 1.9256008583691,
+					"samples": 233
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 1.557,
+					"mean_ms_when_called": 0.0178240343347639,
+					"samples": 233
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				},
+				"paused_lecture:classroom_events": {
+					"max_ms": 0.626,
+					"mean_ms_when_called": 0.108947368421053,
+					"samples": 38
+				},
+				"paused_lecture:classroom_publish": {
+					"max_ms": 4.553,
+					"mean_ms_when_called": 2.3638,
+					"samples": 5
+				},
+				"paused_lecture:classroom_simulation": {
+					"max_ms": 13.763,
+					"mean_ms_when_called": 1.66847368421053,
+					"samples": 19
+				},
+				"paused_lecture:classroom_views": {
+					"max_ms": 5.568,
+					"mean_ms_when_called": 0.504552631578947,
+					"samples": 38
+				},
+				"paused_lecture:debug_capture": {
+					"max_ms": 0.6,
+					"mean_ms_when_called": 0.4656,
+					"samples": 5
+				},
+				"paused_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 7.048,
+					"mean_ms_when_called": 0.775263157894737,
+					"samples": 38
+				},
+				"paused_lecture:faculty_host_housekeeping": {
+					"max_ms": 1.682,
+					"mean_ms_when_called": 0.274052631578947,
+					"samples": 38
+				},
+				"paused_lecture:faculty_lecture_director": {
+					"max_ms": 2.746,
+					"mean_ms_when_called": 0.0988421052631579,
+					"samples": 38
+				},
+				"paused_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.741,
+					"mean_ms_when_called": 0.192868421052632,
+					"samples": 38
+				},
+				"paused_lecture:faculty_total": {
+					"max_ms": 10.042,
+					"mean_ms_when_called": 1.47373684210526,
+					"samples": 38
+				},
+				"paused_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.12,
+					"mean_ms_when_called": 0.0328421052631579,
+					"samples": 38
+				},
+				"paused_lecture:room_classes_total": {
+					"max_ms": 27.911,
+					"mean_ms_when_called": 3.84923684210526,
+					"samples": 38
+				},
+				"paused_lecture:speech_playback": {
+					"max_ms": 2.999,
+					"mean_ms_when_called": 0.182631578947368,
+					"samples": 38
+				},
+				"paused_lecture:student_render_and_pose": {
+					"max_ms": 10.345,
+					"mean_ms_when_called": 1.85123684210526,
+					"samples": 38
+				},
+				"paused_lecture:tts_processing": {
+					"max_ms": 0.024,
+					"mean_ms_when_called": 0.010921052631579,
+					"samples": 38
+				},
+				"tree_paused:debug_capture": {
+					"max_ms": 0.691,
+					"mean_ms_when_called": 0.562833333333333,
+					"samples": 6
+				},
+				"tree_paused:tts_processing": {
+					"max_ms": 0.137,
+					"mean_ms_when_called": 0.0180909090909091,
+					"samples": 44
+				}
+			},
+			"workload": {
+				"board_updates": 3,
+				"captions": 4,
+				"context_cpu_ms": 14.394,
+				"context_max_chars": 12601,
+				"context_requests": 3,
+				"pcm_blocks": 301,
+				"pcm_bytes": 192640
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 629,
+				"nodes": 30644,
+				"objects": 78202,
+				"orphan_nodes": 0,
+				"physics_ms": 3.041,
+				"primitives": 128234,
+				"process_ms": 163.383,
+				"render_cpu_ms": 110.063003540039,
+				"render_gpu_ms": 110.041999816895,
+				"render_objects": 9919,
+				"resources": 1112,
+				"static_bytes": 619427617
+			},
+			"before": {
+				"draw_calls": 626,
+				"nodes": 30644,
+				"objects": 78202,
+				"orphan_nodes": 0,
+				"physics_ms": 3.297,
+				"primitives": 128270,
+				"process_ms": 166.957,
+				"render_cpu_ms": 107.112998962402,
+				"render_gpu_ms": 94.6119995117188,
+				"render_objects": 9988,
+				"resources": 1112,
+				"static_bytes": 618198397
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 629.0,
+					"mean": 626.8,
+					"min": 626.0
+				},
+				"nodes": {
+					"max": 30644.0,
+					"mean": 30644.0,
+					"min": 30644.0
+				},
+				"objects": {
+					"max": 78202.0,
+					"mean": 78201.9714285714,
+					"min": 78201.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 17.61,
+					"mean": 6.21168571428571,
+					"min": 3.041
+				},
+				"primitives": {
+					"max": 128282.0,
+					"mean": 128020.571428571,
+					"min": 127670.0
+				},
+				"process_ms": {
+					"max": 254.003,
+					"mean": 182.652457142857,
+					"min": 150.157
+				},
+				"render_cpu_ms": {
+					"max": 154.354995727539,
+					"mean": 113.944942801339,
+					"min": 95.7210006713867
+				},
+				"render_gpu_ms": {
+					"max": 150.682998657227,
+					"mean": 110.35805707659,
+					"min": 95.0059967041016
+				},
+				"render_objects": {
+					"max": 9989.0,
+					"mean": 9725.37142857143,
+					"min": 9377.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 619401581.0,
+					"mean": 618864523.4,
+					"min": 618203057.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 5.8246400580467,
+				"max_frame_ms": 302.808,
+				"median_frame_ms": 160.735,
+				"one_percent_low_fps": 3.30242265726137,
+				"p95_frame_ms": 268.44,
+				"p99_frame_ms": 302.808,
+				"point_one_percent_low_fps": 3.30242265726137,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 35,
+				"spike_count": 35,
+				"spikes_per_second": 5.8246400580467,
+				"window_seconds": 6.008955
+			},
+			"name": "active_summary_steady",
+			"raw_frame_ms": [
+				151.097,
+				170.847,
+				148.185,
+				194.667,
+				188.13,
+				302.808,
+				268.44,
+				259.208,
+				251.417,
+				162.896,
+				180.731,
+				135.341,
+				158.882,
+				165.352,
+				165.304,
+				160.735,
+				163.307,
+				140.235,
+				150.495,
+				154.051,
+				151.191,
+				156.837,
+				151.484,
+				149.468,
+				142.014,
+				148.14,
+				155.113,
+				164.019,
+				144.541,
+				167.018,
+				172.594,
+				154.046,
+				171.634,
+				163.458,
+				145.27
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 1.819,
+					"mean_ms_when_called": 0.0958432835820896,
+					"samples": 268
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 13.906,
+					"mean_ms_when_called": 2.734875,
+					"samples": 32
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 8.479,
+					"mean_ms_when_called": 0.701925373134328,
+					"samples": 134
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 5.707,
+					"mean_ms_when_called": 0.481205223880597,
+					"samples": 268
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 3.329,
+					"mean_ms_when_called": 0.714205882352941,
+					"samples": 34
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.03425,
+					"samples": 4
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 8.114,
+					"mean_ms_when_called": 0.47601119402985,
+					"samples": 268
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 4.716,
+					"mean_ms_when_called": 0.329242537313433,
+					"samples": 268
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 1.481,
+					"mean_ms_when_called": 0.0392126865671641,
+					"samples": 268
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.93,
+					"mean_ms_when_called": 0.58,
+					"samples": 4
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 6.921,
+					"mean_ms_when_called": 0.219593283582089,
+					"samples": 268
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 9.581,
+					"mean_ms_when_called": 1.23544402985075,
+					"samples": 268
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.131,
+					"mean_ms_when_called": 0.0261231343283582,
+					"samples": 268
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 3.29757089552239,
+					"samples": 268
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 14.374,
+					"mean_ms_when_called": 0.19530223880597,
+					"samples": 268
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 1.85438805970149,
+					"samples": 268
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 1.557,
+					"mean_ms_when_called": 0.0168358208955223,
+					"samples": 268
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				},
+				"paused_lecture:classroom_events": {
+					"max_ms": 0.626,
+					"mean_ms_when_called": 0.108947368421053,
+					"samples": 38
+				},
+				"paused_lecture:classroom_publish": {
+					"max_ms": 4.553,
+					"mean_ms_when_called": 2.3638,
+					"samples": 5
+				},
+				"paused_lecture:classroom_simulation": {
+					"max_ms": 13.763,
+					"mean_ms_when_called": 1.66847368421053,
+					"samples": 19
+				},
+				"paused_lecture:classroom_views": {
+					"max_ms": 5.568,
+					"mean_ms_when_called": 0.504552631578947,
+					"samples": 38
+				},
+				"paused_lecture:debug_capture": {
+					"max_ms": 0.6,
+					"mean_ms_when_called": 0.4656,
+					"samples": 5
+				},
+				"paused_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 7.048,
+					"mean_ms_when_called": 0.775263157894737,
+					"samples": 38
+				},
+				"paused_lecture:faculty_host_housekeeping": {
+					"max_ms": 1.682,
+					"mean_ms_when_called": 0.274052631578947,
+					"samples": 38
+				},
+				"paused_lecture:faculty_lecture_director": {
+					"max_ms": 2.746,
+					"mean_ms_when_called": 0.0988421052631579,
+					"samples": 38
+				},
+				"paused_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.741,
+					"mean_ms_when_called": 0.192868421052632,
+					"samples": 38
+				},
+				"paused_lecture:faculty_total": {
+					"max_ms": 10.042,
+					"mean_ms_when_called": 1.47373684210526,
+					"samples": 38
+				},
+				"paused_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.12,
+					"mean_ms_when_called": 0.0328421052631579,
+					"samples": 38
+				},
+				"paused_lecture:room_classes_total": {
+					"max_ms": 27.911,
+					"mean_ms_when_called": 3.84923684210526,
+					"samples": 38
+				},
+				"paused_lecture:speech_playback": {
+					"max_ms": 2.999,
+					"mean_ms_when_called": 0.182631578947368,
+					"samples": 38
+				},
+				"paused_lecture:student_render_and_pose": {
+					"max_ms": 10.345,
+					"mean_ms_when_called": 1.85123684210526,
+					"samples": 38
+				},
+				"paused_lecture:tts_processing": {
+					"max_ms": 0.024,
+					"mean_ms_when_called": 0.010921052631579,
+					"samples": 38
+				},
+				"tree_paused:debug_capture": {
+					"max_ms": 0.691,
+					"mean_ms_when_called": 0.562833333333333,
+					"samples": 6
+				},
+				"tree_paused:tts_processing": {
+					"max_ms": 0.137,
+					"mean_ms_when_called": 0.0180909090909091,
+					"samples": 44
+				}
+			},
+			"workload": {
+				"board_updates": 3,
+				"captions": 4,
+				"context_cpu_ms": 13.891,
+				"context_max_chars": 12601,
+				"context_requests": 3,
+				"pcm_blocks": 301,
+				"pcm_bytes": 192640
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 627,
+				"nodes": 30644,
+				"objects": 78202,
+				"orphan_nodes": 0,
+				"physics_ms": 0.099,
+				"primitives": 120278,
+				"process_ms": 197.754,
+				"render_cpu_ms": 121.542999267578,
+				"render_gpu_ms": 122.898002624512,
+				"render_objects": 1963,
+				"resources": 1112,
+				"static_bytes": 618025113
+			},
+			"before": {
+				"draw_calls": 629,
+				"nodes": 30644,
+				"objects": 78202,
+				"orphan_nodes": 0,
+				"physics_ms": 3.041,
+				"primitives": 128234,
+				"process_ms": 163.383,
+				"render_cpu_ms": 110.063003540039,
+				"render_gpu_ms": 110.041999816895,
+				"render_objects": 9919,
+				"resources": 1112,
+				"static_bytes": 619469917
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 627.0,
+					"mean": 627.0,
+					"min": 627.0
+				},
+				"nodes": {
+					"max": 30644.0,
+					"mean": 30644.0,
+					"min": 30644.0
+				},
+				"objects": {
+					"max": 78202.0,
+					"mean": 78201.976744186,
+					"min": 78201.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 4.151,
+					"mean": 1.05593023255814,
+					"min": 0.036
+				},
+				"primitives": {
+					"max": 120278.0,
+					"mean": 120278.0,
+					"min": 120278.0
+				},
+				"process_ms": {
+					"max": 202.358,
+					"mean": 165.53811627907,
+					"min": 141.229
+				},
+				"render_cpu_ms": {
+					"max": 177.38200378418,
+					"mean": 118.189767704454,
+					"min": 95.1129989624023
+				},
+				"render_gpu_ms": {
+					"max": 167.880004882812,
+					"mean": 116.155069218125,
+					"min": 94.2409973144531
+				},
+				"render_objects": {
+					"max": 1963.0,
+					"mean": 1963.0,
+					"min": 1963.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 620057693.0,
+					"mean": 619096050.116279,
+					"min": 617673793.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 7.16263529676713,
+				"max_frame_ms": 205.884,
+				"median_frame_ms": 136.023,
+				"one_percent_low_fps": 4.85710400031085,
+				"p95_frame_ms": 183.125,
+				"p99_frame_ms": 205.884,
+				"point_one_percent_low_fps": 4.85710400031085,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 43,
+				"spike_count": 43,
+				"spikes_per_second": 7.16263529676713,
+				"window_seconds": 6.003377
+			},
+			"name": "paused_summary",
+			"raw_frame_ms": [
+				141.615,
+				120.474,
+				140.5,
+				142.162,
+				135.556,
+				138.465,
+				129.482,
+				133.131,
+				128.273,
+				136.023,
+				142.673,
+				143.674,
+				138.197,
+				130.021,
+				141.122,
+				146.315,
+				124.009,
+				126.803,
+				127.961,
+				127.173,
+				124.208,
+				142.607,
+				116.046,
+				149.908,
+				119.843,
+				143.531,
+				183.125,
+				164.153,
+				205.884,
+				170.439,
+				113.855,
+				146.444,
+				198.069,
+				130.116,
+				117.598,
+				130.809,
+				151.571,
+				137.504,
+				135.28,
+				124.833,
+				129.081,
+				141.728,
+				133.116
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 1.819,
+					"mean_ms_when_called": 0.0958432835820896,
+					"samples": 268
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 13.906,
+					"mean_ms_when_called": 2.734875,
+					"samples": 32
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 8.479,
+					"mean_ms_when_called": 0.701925373134328,
+					"samples": 134
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 5.707,
+					"mean_ms_when_called": 0.481205223880597,
+					"samples": 268
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 3.329,
+					"mean_ms_when_called": 0.714205882352941,
+					"samples": 34
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.03425,
+					"samples": 4
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 8.114,
+					"mean_ms_when_called": 0.47601119402985,
+					"samples": 268
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 4.716,
+					"mean_ms_when_called": 0.329242537313433,
+					"samples": 268
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 1.481,
+					"mean_ms_when_called": 0.0392126865671641,
+					"samples": 268
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.93,
+					"mean_ms_when_called": 0.58,
+					"samples": 4
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 6.921,
+					"mean_ms_when_called": 0.219593283582089,
+					"samples": 268
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 9.581,
+					"mean_ms_when_called": 1.23544402985075,
+					"samples": 268
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.131,
+					"mean_ms_when_called": 0.0261231343283582,
+					"samples": 268
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 3.29757089552239,
+					"samples": 268
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 14.374,
+					"mean_ms_when_called": 0.19530223880597,
+					"samples": 268
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 1.85438805970149,
+					"samples": 268
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 1.557,
+					"mean_ms_when_called": 0.0168358208955223,
+					"samples": 268
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				},
+				"paused_lecture:classroom_events": {
+					"max_ms": 0.626,
+					"mean_ms_when_called": 0.108947368421053,
+					"samples": 38
+				},
+				"paused_lecture:classroom_publish": {
+					"max_ms": 4.553,
+					"mean_ms_when_called": 2.3638,
+					"samples": 5
+				},
+				"paused_lecture:classroom_simulation": {
+					"max_ms": 13.763,
+					"mean_ms_when_called": 1.66847368421053,
+					"samples": 19
+				},
+				"paused_lecture:classroom_views": {
+					"max_ms": 5.568,
+					"mean_ms_when_called": 0.504552631578947,
+					"samples": 38
+				},
+				"paused_lecture:debug_capture": {
+					"max_ms": 0.6,
+					"mean_ms_when_called": 0.4656,
+					"samples": 5
+				},
+				"paused_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 7.048,
+					"mean_ms_when_called": 0.775263157894737,
+					"samples": 38
+				},
+				"paused_lecture:faculty_host_housekeeping": {
+					"max_ms": 1.682,
+					"mean_ms_when_called": 0.274052631578947,
+					"samples": 38
+				},
+				"paused_lecture:faculty_lecture_director": {
+					"max_ms": 2.746,
+					"mean_ms_when_called": 0.0988421052631579,
+					"samples": 38
+				},
+				"paused_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.741,
+					"mean_ms_when_called": 0.192868421052632,
+					"samples": 38
+				},
+				"paused_lecture:faculty_total": {
+					"max_ms": 10.042,
+					"mean_ms_when_called": 1.47373684210526,
+					"samples": 38
+				},
+				"paused_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.12,
+					"mean_ms_when_called": 0.0328421052631579,
+					"samples": 38
+				},
+				"paused_lecture:room_classes_total": {
+					"max_ms": 27.911,
+					"mean_ms_when_called": 3.84923684210526,
+					"samples": 38
+				},
+				"paused_lecture:speech_playback": {
+					"max_ms": 2.999,
+					"mean_ms_when_called": 0.182631578947368,
+					"samples": 38
+				},
+				"paused_lecture:student_render_and_pose": {
+					"max_ms": 10.345,
+					"mean_ms_when_called": 1.85123684210526,
+					"samples": 38
+				},
+				"paused_lecture:tts_processing": {
+					"max_ms": 0.024,
+					"mean_ms_when_called": 0.010921052631579,
+					"samples": 38
+				},
+				"tree_paused:debug_capture": {
+					"max_ms": 1.427,
+					"mean_ms_when_called": 0.693916666666667,
+					"samples": 12
+				},
+				"tree_paused:tts_processing": {
+					"max_ms": 1.527,
+					"mean_ms_when_called": 0.0356206896551724,
+					"samples": 87
+				}
+			},
+			"workload": {
+				"pcm_blocks": 300,
+				"pcm_bytes": 192000
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 579,
+				"nodes": 30637,
+				"objects": 77911,
+				"orphan_nodes": 0,
+				"physics_ms": 3.086,
+				"primitives": 127892,
+				"process_ms": 159.011,
+				"render_cpu_ms": 108.025001525879,
+				"render_gpu_ms": 107.092002868652,
+				"render_objects": 9667,
+				"resources": 1112,
+				"static_bytes": 620622393
+			},
+			"before": {
+				"draw_calls": 627,
+				"nodes": 30644,
+				"objects": 78202,
+				"orphan_nodes": 0,
+				"physics_ms": 0.099,
+				"primitives": 120278,
+				"process_ms": 197.754,
+				"render_cpu_ms": 121.542999267578,
+				"render_gpu_ms": 122.898002624512,
+				"render_objects": 1963,
+				"resources": 1112,
+				"static_bytes": 618063685
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 602.0,
+					"mean": 579.702702702703,
+					"min": 578.0
+				},
+				"nodes": {
+					"max": 30637.0,
+					"mean": 30637.0,
+					"min": 30637.0
+				},
+				"objects": {
+					"max": 77911.0,
+					"mean": 77910.972972973,
+					"min": 77910.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 7.996,
+					"mean": 4.62005405405406,
+					"min": 0.099
+				},
+				"primitives": {
+					"max": 128750.0,
+					"mean": 127648.432432432,
+					"min": 127278.0
+				},
+				"process_ms": {
+					"max": 214.093,
+					"mean": 187.224378378378,
+					"min": 159.011
+				},
+				"render_cpu_ms": {
+					"max": 155.440994262695,
+					"mean": 114.666513391443,
+					"min": 94.4649963378906
+				},
+				"render_gpu_ms": {
+					"max": 151.371002197266,
+					"mean": 111.877135818069,
+					"min": 93.8679962158203
+				},
+				"render_objects": {
+					"max": 9766.0,
+					"mean": 9397.75675675676,
+					"min": 9054.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 620593249.0,
+					"mean": 619982327.054054,
+					"min": 619260285.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 6.02781199873449,
+				"max_frame_ms": 220.732,
+				"median_frame_ms": 160.747,
+				"one_percent_low_fps": 4.53038073319682,
+				"p95_frame_ms": 220.223,
+				"p99_frame_ms": 220.732,
+				"point_one_percent_low_fps": 4.53038073319682,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 37,
+				"spike_count": 37,
+				"spikes_per_second": 6.02781199873449,
+				"window_seconds": 6.138214
+			},
+			"name": "active_raw",
+			"raw_frame_ms": [
+				220.223,
+				220.732,
+				162.851,
+				171.511,
+				170.401,
+				168.769,
+				169.32,
+				165.123,
+				212.722,
+				206.154,
+				158.646,
+				147.595,
+				143.79,
+				147.875,
+				142.451,
+				160.747,
+				185.818,
+				156.578,
+				156.515,
+				160.604,
+				131.687,
+				138.482,
+				210.949,
+				157.701,
+				156.291,
+				136.975,
+				161.774,
+				148.624,
+				158.642,
+				156.652,
+				167.082,
+				164.961,
+				155.7,
+				173.769,
+				145.513,
+				179.316,
+				165.671
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 1.819,
+					"mean_ms_when_called": 0.0929803278688525,
+					"samples": 305
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 13.906,
+					"mean_ms_when_called": 2.61318918918919,
+					"samples": 37
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 8.479,
+					"mean_ms_when_called": 0.712355263157895,
+					"samples": 152
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 5.707,
+					"mean_ms_when_called": 0.466632786885246,
+					"samples": 305
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 23.706,
+					"mean_ms_when_called": 1.27887179487179,
+					"samples": 39
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.0298,
+					"samples": 5
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 8.114,
+					"mean_ms_when_called": 0.462295081967213,
+					"samples": 305
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 4.716,
+					"mean_ms_when_called": 0.323832786885246,
+					"samples": 305
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 1.481,
+					"mean_ms_when_called": 0.0379442622950819,
+					"samples": 305
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.93,
+					"mean_ms_when_called": 0.6372,
+					"samples": 5
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 6.921,
+					"mean_ms_when_called": 0.208744262295082,
+					"samples": 305
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 9.581,
+					"mean_ms_when_called": 1.19567213114754,
+					"samples": 305
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.131,
+					"mean_ms_when_called": 0.0258885245901639,
+					"samples": 305
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 3.18548524590164,
+					"samples": 305
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 14.374,
+					"mean_ms_when_called": 0.192803278688525,
+					"samples": 305
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 1.76110819672131,
+					"samples": 305
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 1.557,
+					"mean_ms_when_called": 0.0160655737704918,
+					"samples": 305
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				},
+				"paused_lecture:classroom_events": {
+					"max_ms": 0.626,
+					"mean_ms_when_called": 0.108947368421053,
+					"samples": 38
+				},
+				"paused_lecture:classroom_publish": {
+					"max_ms": 4.553,
+					"mean_ms_when_called": 2.3638,
+					"samples": 5
+				},
+				"paused_lecture:classroom_simulation": {
+					"max_ms": 13.763,
+					"mean_ms_when_called": 1.66847368421053,
+					"samples": 19
+				},
+				"paused_lecture:classroom_views": {
+					"max_ms": 5.568,
+					"mean_ms_when_called": 0.504552631578947,
+					"samples": 38
+				},
+				"paused_lecture:debug_capture": {
+					"max_ms": 0.6,
+					"mean_ms_when_called": 0.4656,
+					"samples": 5
+				},
+				"paused_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 7.048,
+					"mean_ms_when_called": 0.775263157894737,
+					"samples": 38
+				},
+				"paused_lecture:faculty_host_housekeeping": {
+					"max_ms": 1.682,
+					"mean_ms_when_called": 0.274052631578947,
+					"samples": 38
+				},
+				"paused_lecture:faculty_lecture_director": {
+					"max_ms": 2.746,
+					"mean_ms_when_called": 0.0988421052631579,
+					"samples": 38
+				},
+				"paused_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.741,
+					"mean_ms_when_called": 0.192868421052632,
+					"samples": 38
+				},
+				"paused_lecture:faculty_total": {
+					"max_ms": 10.042,
+					"mean_ms_when_called": 1.47373684210526,
+					"samples": 38
+				},
+				"paused_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.12,
+					"mean_ms_when_called": 0.0328421052631579,
+					"samples": 38
+				},
+				"paused_lecture:room_classes_total": {
+					"max_ms": 27.911,
+					"mean_ms_when_called": 3.84923684210526,
+					"samples": 38
+				},
+				"paused_lecture:speech_playback": {
+					"max_ms": 2.999,
+					"mean_ms_when_called": 0.182631578947368,
+					"samples": 38
+				},
+				"paused_lecture:student_render_and_pose": {
+					"max_ms": 10.345,
+					"mean_ms_when_called": 1.85123684210526,
+					"samples": 38
+				},
+				"paused_lecture:tts_processing": {
+					"max_ms": 0.024,
+					"mean_ms_when_called": 0.010921052631579,
+					"samples": 38
+				},
+				"tree_paused:debug_capture": {
+					"max_ms": 1.427,
+					"mean_ms_when_called": 0.693916666666667,
+					"samples": 12
+				},
+				"tree_paused:tts_processing": {
+					"max_ms": 1.527,
+					"mean_ms_when_called": 0.0356206896551724,
+					"samples": 87
+				}
+			},
+			"workload": {
+				"board_updates": 3,
+				"captions": 4,
+				"context_cpu_ms": 15.758,
+				"context_max_chars": 12600,
+				"context_requests": 3,
+				"pcm_blocks": 307,
+				"pcm_bytes": 196480
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 584,
+				"nodes": 30637,
+				"objects": 77911,
+				"orphan_nodes": 0,
+				"physics_ms": 3.093,
+				"primitives": 130666,
+				"process_ms": 177.473,
+				"render_cpu_ms": 108.732002258301,
+				"render_gpu_ms": 114.694000244141,
+				"render_objects": 9599,
+				"resources": 1112,
+				"static_bytes": 622450429
+			},
+			"before": {
+				"draw_calls": 579,
+				"nodes": 30637,
+				"objects": 77911,
+				"orphan_nodes": 0,
+				"physics_ms": 3.086,
+				"primitives": 127892,
+				"process_ms": 159.011,
+				"render_cpu_ms": 108.025001525879,
+				"render_gpu_ms": 107.092002868652,
+				"render_objects": 9667,
+				"resources": 1112,
+				"static_bytes": 620664693
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 585.0,
+					"mean": 581.868421052632,
+					"min": 578.0
+				},
+				"nodes": {
+					"max": 30637.0,
+					"mean": 30637.0,
+					"min": 30637.0
+				},
+				"objects": {
+					"max": 77911.0,
+					"mean": 77910.9736842105,
+					"min": 77910.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 12.53,
+					"mean": 5.20763157894737,
+					"min": 3.086
+				},
+				"primitives": {
+					"max": 131554.0,
+					"mean": 129524.578947368,
+					"min": 127278.0
+				},
+				"process_ms": {
+					"max": 179.812,
+					"mean": 169.181078947368,
+					"min": 154.943
+				},
+				"render_cpu_ms": {
+					"max": 146.119995117188,
+					"mean": 110.893341466,
+					"min": 85.2210006713867
+				},
+				"render_gpu_ms": {
+					"max": 146.781997680664,
+					"mean": 107.553131304289,
+					"min": 84.3690032958984
+				},
+				"render_objects": {
+					"max": 9672.0,
+					"mean": 9394.68421052631,
+					"min": 9054.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 622426465.0,
+					"mean": 621604243.315789,
+					"min": 620657601.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 6.31235841836883,
+				"max_frame_ms": 222.291,
+				"median_frame_ms": 155.9185,
+				"one_percent_low_fps": 4.49860768092275,
+				"p95_frame_ms": 187.668,
+				"p99_frame_ms": 222.291,
+				"point_one_percent_low_fps": 4.49860768092275,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 38,
+				"spike_count": 38,
+				"spikes_per_second": 6.31235841836883,
+				"window_seconds": 6.019937
+			},
+			"name": "active_raw_steady",
+			"raw_frame_ms": [
+				145.108,
+				187.668,
+				178.852,
+				129.143,
+				126.917,
+				162.304,
+				140.575,
+				145.063,
+				222.291,
+				147.9,
+				155.699,
+				167.445,
+				143.49,
+				152.951,
+				143.411,
+				168.479,
+				170.234,
+				162.7,
+				167.715,
+				152.629,
+				169.341,
+				159.515,
+				144.491,
+				149.979,
+				150.222,
+				162.671,
+				145.512,
+				156.138,
+				185.867,
+				146.196,
+				156.348,
+				154.263,
+				147.708,
+				178.206,
+				157.305,
+				177.287,
+				157.357,
+				150.957
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 1.819,
+					"mean_ms_when_called": 0.091728862973761,
+					"samples": 343
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 13.906,
+					"mean_ms_when_called": 2.50495238095238,
+					"samples": 42
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 8.479,
+					"mean_ms_when_called": 0.692035087719298,
+					"samples": 171
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 5.707,
+					"mean_ms_when_called": 0.456227405247814,
+					"samples": 343
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 24.488,
+					"mean_ms_when_called": 2.24063636363636,
+					"samples": 44
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.0298,
+					"samples": 5
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 8.114,
+					"mean_ms_when_called": 0.441787172011662,
+					"samples": 343
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 4.716,
+					"mean_ms_when_called": 0.318743440233236,
+					"samples": 343
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 1.481,
+					"mean_ms_when_called": 0.0375947521865888,
+					"samples": 343
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.93,
+					"mean_ms_when_called": 0.6372,
+					"samples": 5
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 6.921,
+					"mean_ms_when_called": 0.201338192419825,
+					"samples": 343
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 9.581,
+					"mean_ms_when_called": 1.15752186588921,
+					"samples": 343
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.543,
+					"mean_ms_when_called": 0.0272886297376093,
+					"samples": 343
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 3.08160932944606,
+					"samples": 343
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 14.374,
+					"mean_ms_when_called": 0.191973760932945,
+					"samples": 343
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 1.69196209912536,
+					"samples": 343
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 1.557,
+					"mean_ms_when_called": 0.0157696793002915,
+					"samples": 343
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				},
+				"paused_lecture:classroom_events": {
+					"max_ms": 0.626,
+					"mean_ms_when_called": 0.108947368421053,
+					"samples": 38
+				},
+				"paused_lecture:classroom_publish": {
+					"max_ms": 4.553,
+					"mean_ms_when_called": 2.3638,
+					"samples": 5
+				},
+				"paused_lecture:classroom_simulation": {
+					"max_ms": 13.763,
+					"mean_ms_when_called": 1.66847368421053,
+					"samples": 19
+				},
+				"paused_lecture:classroom_views": {
+					"max_ms": 5.568,
+					"mean_ms_when_called": 0.504552631578947,
+					"samples": 38
+				},
+				"paused_lecture:debug_capture": {
+					"max_ms": 0.6,
+					"mean_ms_when_called": 0.4656,
+					"samples": 5
+				},
+				"paused_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 7.048,
+					"mean_ms_when_called": 0.775263157894737,
+					"samples": 38
+				},
+				"paused_lecture:faculty_host_housekeeping": {
+					"max_ms": 1.682,
+					"mean_ms_when_called": 0.274052631578947,
+					"samples": 38
+				},
+				"paused_lecture:faculty_lecture_director": {
+					"max_ms": 2.746,
+					"mean_ms_when_called": 0.0988421052631579,
+					"samples": 38
+				},
+				"paused_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.741,
+					"mean_ms_when_called": 0.192868421052632,
+					"samples": 38
+				},
+				"paused_lecture:faculty_total": {
+					"max_ms": 10.042,
+					"mean_ms_when_called": 1.47373684210526,
+					"samples": 38
+				},
+				"paused_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.12,
+					"mean_ms_when_called": 0.0328421052631579,
+					"samples": 38
+				},
+				"paused_lecture:room_classes_total": {
+					"max_ms": 27.911,
+					"mean_ms_when_called": 3.84923684210526,
+					"samples": 38
+				},
+				"paused_lecture:speech_playback": {
+					"max_ms": 2.999,
+					"mean_ms_when_called": 0.182631578947368,
+					"samples": 38
+				},
+				"paused_lecture:student_render_and_pose": {
+					"max_ms": 10.345,
+					"mean_ms_when_called": 1.85123684210526,
+					"samples": 38
+				},
+				"paused_lecture:tts_processing": {
+					"max_ms": 0.024,
+					"mean_ms_when_called": 0.010921052631579,
+					"samples": 38
+				},
+				"tree_paused:debug_capture": {
+					"max_ms": 1.427,
+					"mean_ms_when_called": 0.693916666666667,
+					"samples": 12
+				},
+				"tree_paused:tts_processing": {
+					"max_ms": 1.527,
+					"mean_ms_when_called": 0.0356206896551724,
+					"samples": 87
+				}
+			},
+			"workload": {
+				"board_updates": 3,
+				"captions": 4,
+				"context_cpu_ms": 15.877,
+				"context_max_chars": 12601,
+				"context_requests": 3,
+				"pcm_blocks": 301,
+				"pcm_bytes": 192640
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 582,
+				"nodes": 30637,
+				"objects": 77911,
+				"orphan_nodes": 0,
+				"physics_ms": 0.035,
+				"primitives": 122712,
+				"process_ms": 154.376,
+				"render_cpu_ms": 87.8170013427734,
+				"render_gpu_ms": 79.5869979858398,
+				"render_objects": 1644,
+				"resources": 1112,
+				"static_bytes": 621066637
+			},
+			"before": {
+				"draw_calls": 584,
+				"nodes": 30637,
+				"objects": 77911,
+				"orphan_nodes": 0,
+				"physics_ms": 3.093,
+				"primitives": 130666,
+				"process_ms": 177.473,
+				"render_cpu_ms": 108.732002258301,
+				"render_gpu_ms": 114.694000244141,
+				"render_objects": 9599,
+				"resources": 1112,
+				"static_bytes": 622492729
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 582.0,
+					"mean": 582.0,
+					"min": 582.0
+				},
+				"nodes": {
+					"max": 30637.0,
+					"mean": 30637.0,
+					"min": 30637.0
+				},
+				"objects": {
+					"max": 77911.0,
+					"mean": 77910.976744186,
+					"min": 77910.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 3.278,
+					"mean": 0.671209302325581,
+					"min": 0.035
+				},
+				"primitives": {
+					"max": 122712.0,
+					"mean": 122711.441860465,
+					"min": 122710.0
+				},
+				"process_ms": {
+					"max": 216.937,
+					"mean": 170.705418604651,
+					"min": 152.082
+				},
+				"render_cpu_ms": {
+					"max": 193.815002441406,
+					"mean": 119.37381407272,
+					"min": 87.8170013427734
+				},
+				"render_gpu_ms": {
+					"max": 197.054992675781,
+					"mean": 116.74146430437,
+					"min": 79.5869979858398
+				},
+				"render_objects": {
+					"max": 1644.0,
+					"mean": 1643.72093023256,
+					"min": 1643.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 622648133.0,
+					"mean": 621009093.465116,
+					"min": 620253653.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 7.16596320794509,
+				"max_frame_ms": 217.251,
+				"median_frame_ms": 138.612,
+				"one_percent_low_fps": 4.60297075732678,
+				"p95_frame_ms": 161.673,
+				"p99_frame_ms": 217.251,
+				"point_one_percent_low_fps": 4.60297075732678,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 43,
+				"spike_count": 43,
+				"spikes_per_second": 7.16596320794509,
+				"window_seconds": 6.000589
+			},
+			"name": "paused_raw",
+			"raw_frame_ms": [
+				146.446,
+				134.54,
+				152.398,
+				122.858,
+				150.063,
+				126.094,
+				140.907,
+				144.609,
+				161.673,
+				139.73,
+				159.437,
+				123.307,
+				145.971,
+				146.484,
+				148.674,
+				130.561,
+				163.314,
+				135.551,
+				217.251,
+				129.504,
+				121.517,
+				131.728,
+				135.017,
+				152.919,
+				138.612,
+				138.497,
+				133.16,
+				113.548,
+				128.574,
+				151.205,
+				135.552,
+				136.291,
+				148.02,
+				150.332,
+				154.812,
+				153.423,
+				139.057,
+				101.601,
+				136.627,
+				120.978,
+				114.747,
+				139.774,
+				105.226
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 1.819,
+					"mean_ms_when_called": 0.091728862973761,
+					"samples": 343
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 13.906,
+					"mean_ms_when_called": 2.50495238095238,
+					"samples": 42
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 8.479,
+					"mean_ms_when_called": 0.692035087719298,
+					"samples": 171
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 5.707,
+					"mean_ms_when_called": 0.456227405247814,
+					"samples": 343
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 24.488,
+					"mean_ms_when_called": 2.24063636363636,
+					"samples": 44
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.0298,
+					"samples": 5
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 8.114,
+					"mean_ms_when_called": 0.441787172011662,
+					"samples": 343
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 4.716,
+					"mean_ms_when_called": 0.318743440233236,
+					"samples": 343
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 1.481,
+					"mean_ms_when_called": 0.0375947521865888,
+					"samples": 343
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.93,
+					"mean_ms_when_called": 0.6372,
+					"samples": 5
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 6.921,
+					"mean_ms_when_called": 0.201338192419825,
+					"samples": 343
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 9.581,
+					"mean_ms_when_called": 1.15752186588921,
+					"samples": 343
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.543,
+					"mean_ms_when_called": 0.0272886297376093,
+					"samples": 343
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 3.08160932944606,
+					"samples": 343
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 14.374,
+					"mean_ms_when_called": 0.191973760932945,
+					"samples": 343
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 1.69196209912536,
+					"samples": 343
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 1.557,
+					"mean_ms_when_called": 0.0157696793002915,
+					"samples": 343
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				},
+				"paused_lecture:classroom_events": {
+					"max_ms": 0.626,
+					"mean_ms_when_called": 0.108947368421053,
+					"samples": 38
+				},
+				"paused_lecture:classroom_publish": {
+					"max_ms": 4.553,
+					"mean_ms_when_called": 2.3638,
+					"samples": 5
+				},
+				"paused_lecture:classroom_simulation": {
+					"max_ms": 13.763,
+					"mean_ms_when_called": 1.66847368421053,
+					"samples": 19
+				},
+				"paused_lecture:classroom_views": {
+					"max_ms": 5.568,
+					"mean_ms_when_called": 0.504552631578947,
+					"samples": 38
+				},
+				"paused_lecture:debug_capture": {
+					"max_ms": 0.6,
+					"mean_ms_when_called": 0.4656,
+					"samples": 5
+				},
+				"paused_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 7.048,
+					"mean_ms_when_called": 0.775263157894737,
+					"samples": 38
+				},
+				"paused_lecture:faculty_host_housekeeping": {
+					"max_ms": 1.682,
+					"mean_ms_when_called": 0.274052631578947,
+					"samples": 38
+				},
+				"paused_lecture:faculty_lecture_director": {
+					"max_ms": 2.746,
+					"mean_ms_when_called": 0.0988421052631579,
+					"samples": 38
+				},
+				"paused_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.741,
+					"mean_ms_when_called": 0.192868421052632,
+					"samples": 38
+				},
+				"paused_lecture:faculty_total": {
+					"max_ms": 10.042,
+					"mean_ms_when_called": 1.47373684210526,
+					"samples": 38
+				},
+				"paused_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.12,
+					"mean_ms_when_called": 0.0328421052631579,
+					"samples": 38
+				},
+				"paused_lecture:room_classes_total": {
+					"max_ms": 27.911,
+					"mean_ms_when_called": 3.84923684210526,
+					"samples": 38
+				},
+				"paused_lecture:speech_playback": {
+					"max_ms": 2.999,
+					"mean_ms_when_called": 0.182631578947368,
+					"samples": 38
+				},
+				"paused_lecture:student_render_and_pose": {
+					"max_ms": 10.345,
+					"mean_ms_when_called": 1.85123684210526,
+					"samples": 38
+				},
+				"paused_lecture:tts_processing": {
+					"max_ms": 0.024,
+					"mean_ms_when_called": 0.010921052631579,
+					"samples": 38
+				},
+				"tree_paused:debug_capture": {
+					"max_ms": 26.262,
+					"mean_ms_when_called": 3.58394117647059,
+					"samples": 17
+				},
+				"tree_paused:tts_processing": {
+					"max_ms": 1.527,
+					"mean_ms_when_called": 0.0296384615384615,
+					"samples": 130
+				}
+			},
+			"workload": {
+				"pcm_blocks": 300,
+				"pcm_bytes": 192000
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 579,
+				"nodes": 30637,
+				"objects": 77911,
+				"orphan_nodes": 0,
+				"physics_ms": 8.906,
+				"primitives": 128038,
+				"process_ms": 163.249,
+				"render_cpu_ms": 68.3710021972656,
+				"render_gpu_ms": 65.7990036010742,
+				"render_objects": 9740,
+				"resources": 1112,
+				"static_bytes": 622604413
+			},
+			"before": {
+				"draw_calls": 582,
+				"nodes": 30637,
+				"objects": 77911,
+				"orphan_nodes": 0,
+				"physics_ms": 0.035,
+				"primitives": 122712,
+				"process_ms": 154.376,
+				"render_cpu_ms": 87.8170013427734,
+				"render_gpu_ms": 79.5869979858398,
+				"render_objects": 1644,
+				"resources": 1112,
+				"static_bytes": 621104841
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 582.0,
+					"mean": 578.725,
+					"min": 578.0
+				},
+				"nodes": {
+					"max": 30637.0,
+					"mean": 30637.0,
+					"min": 30637.0
+				},
+				"objects": {
+					"max": 77913.0,
+					"mean": 77911.1,
+					"min": 77911.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 8.906,
+					"mean": 4.337475,
+					"min": 0.034
+				},
+				"primitives": {
+					"max": 130586.0,
+					"mean": 127865.5,
+					"min": 127422.0
+				},
+				"process_ms": {
+					"max": 272.634,
+					"mean": 180.2515,
+					"min": 139.035
+				},
+				"render_cpu_ms": {
+					"max": 143.477005004883,
+					"mean": 104.754075050354,
+					"min": 68.3710021972656
+				},
+				"render_gpu_ms": {
+					"max": 140.001998901367,
+					"mean": 102.525474357605,
+					"min": 65.7990036010742
+				},
+				"render_objects": {
+					"max": 9740.0,
+					"mean": 9488.075,
+					"min": 9126.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 634944513.0,
+					"mean": 622805141.2,
+					"min": 621470209.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 6.56490947564263,
+				"max_frame_ms": 279.451,
+				"median_frame_ms": 152.585,
+				"one_percent_low_fps": 3.5784448794243,
+				"p95_frame_ms": 185.32,
+				"p99_frame_ms": 279.451,
+				"point_one_percent_low_fps": 3.5784448794243,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 40,
+				"spike_count": 40,
+				"spikes_per_second": 6.56490947564263,
+				"window_seconds": 6.093001
+			},
+			"name": "export",
+			"raw_frame_ms": [
+				279.451,
+				173.844,
+				177.861,
+				188.465,
+				151.626,
+				153.544,
+				163.125,
+				131.138,
+				173.503,
+				159.259,
+				154.445,
+				146.661,
+				158.522,
+				118.173,
+				113.858,
+				124.0,
+				144.786,
+				145.79,
+				133.748,
+				136.39,
+				120.914,
+				129.334,
+				185.32,
+				148.601,
+				145.202,
+				140.429,
+				134.656,
+				164.826,
+				179.131,
+				163.739,
+				160.994,
+				174.867,
+				161.681,
+				155.32,
+				98.728,
+				112.601,
+				141.229,
+				138.719,
+				154.583,
+				153.938
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 1.819,
+					"mean_ms_when_called": 0.0905065274151436,
+					"samples": 383
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 13.906,
+					"mean_ms_when_called": 2.41087234042553,
+					"samples": 47
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 8.479,
+					"mean_ms_when_called": 0.666528795811518,
+					"samples": 191
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 5.707,
+					"mean_ms_when_called": 0.449396866840731,
+					"samples": 383
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 24.488,
+					"mean_ms_when_called": 2.46688,
+					"samples": 50
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.0265,
+					"samples": 6
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 8.114,
+					"mean_ms_when_called": 0.427989556135771,
+					"samples": 383
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 4.716,
+					"mean_ms_when_called": 0.309156657963447,
+					"samples": 383
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 1.481,
+					"mean_ms_when_called": 0.0363550913838119,
+					"samples": 383
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.93,
+					"mean_ms_when_called": 0.602666666666667,
+					"samples": 6
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 6.921,
+					"mean_ms_when_called": 0.193483028720626,
+					"samples": 383
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 9.581,
+					"mean_ms_when_called": 1.11947780678851,
+					"samples": 383
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.543,
+					"mean_ms_when_called": 0.0276187989556135,
+					"samples": 383
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 2.97664490861619,
+					"samples": 383
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 14.374,
+					"mean_ms_when_called": 0.189710182767624,
+					"samples": 383
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 1.62385639686684,
+					"samples": 383
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 1.557,
+					"mean_ms_when_called": 0.015177545691906,
+					"samples": 383
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				},
+				"paused_lecture:classroom_events": {
+					"max_ms": 0.626,
+					"mean_ms_when_called": 0.108947368421053,
+					"samples": 38
+				},
+				"paused_lecture:classroom_publish": {
+					"max_ms": 4.553,
+					"mean_ms_when_called": 2.3638,
+					"samples": 5
+				},
+				"paused_lecture:classroom_simulation": {
+					"max_ms": 13.763,
+					"mean_ms_when_called": 1.66847368421053,
+					"samples": 19
+				},
+				"paused_lecture:classroom_views": {
+					"max_ms": 5.568,
+					"mean_ms_when_called": 0.504552631578947,
+					"samples": 38
+				},
+				"paused_lecture:debug_capture": {
+					"max_ms": 0.6,
+					"mean_ms_when_called": 0.4656,
+					"samples": 5
+				},
+				"paused_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 7.048,
+					"mean_ms_when_called": 0.775263157894737,
+					"samples": 38
+				},
+				"paused_lecture:faculty_host_housekeeping": {
+					"max_ms": 1.682,
+					"mean_ms_when_called": 0.274052631578947,
+					"samples": 38
+				},
+				"paused_lecture:faculty_lecture_director": {
+					"max_ms": 2.746,
+					"mean_ms_when_called": 0.0988421052631579,
+					"samples": 38
+				},
+				"paused_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.741,
+					"mean_ms_when_called": 0.192868421052632,
+					"samples": 38
+				},
+				"paused_lecture:faculty_total": {
+					"max_ms": 10.042,
+					"mean_ms_when_called": 1.47373684210526,
+					"samples": 38
+				},
+				"paused_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.12,
+					"mean_ms_when_called": 0.0328421052631579,
+					"samples": 38
+				},
+				"paused_lecture:room_classes_total": {
+					"max_ms": 27.911,
+					"mean_ms_when_called": 3.84923684210526,
+					"samples": 38
+				},
+				"paused_lecture:speech_playback": {
+					"max_ms": 2.999,
+					"mean_ms_when_called": 0.182631578947368,
+					"samples": 38
+				},
+				"paused_lecture:student_render_and_pose": {
+					"max_ms": 10.345,
+					"mean_ms_when_called": 1.85123684210526,
+					"samples": 38
+				},
+				"paused_lecture:tts_processing": {
+					"max_ms": 0.024,
+					"mean_ms_when_called": 0.010921052631579,
+					"samples": 38
+				},
+				"tree_paused:debug_capture": {
+					"max_ms": 26.262,
+					"mean_ms_when_called": 3.58394117647059,
+					"samples": 17
+				},
+				"tree_paused:tts_processing": {
+					"max_ms": 1.527,
+					"mean_ms_when_called": 0.0296384615384615,
+					"samples": 130
+				}
+			},
+			"workload": {
+				"board_updates": 3,
+				"captions": 4,
+				"context_cpu_ms": 14.63,
+				"context_max_chars": 12601,
+				"context_requests": 3,
+				"pcm_blocks": 304,
+				"pcm_bytes": 194560
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 506,
+				"nodes": 30631,
+				"objects": 77895,
+				"orphan_nodes": 0,
+				"physics_ms": 4.456,
+				"primitives": 124012,
+				"process_ms": 142.485,
+				"render_cpu_ms": 80.0230026245117,
+				"render_gpu_ms": 94.995002746582,
+				"render_objects": 8801,
+				"resources": 1112,
+				"static_bytes": 617205497
+			},
+			"before": {
+				"draw_calls": 579,
+				"nodes": 30637,
+				"objects": 77911,
+				"orphan_nodes": 0,
+				"physics_ms": 8.906,
+				"primitives": 128038,
+				"process_ms": 163.249,
+				"render_cpu_ms": 68.3710021972656,
+				"render_gpu_ms": 65.7990036010742,
+				"render_objects": 9740,
+				"resources": 1112,
+				"static_bytes": 622646713
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 506.0,
+					"mean": 505.622222222222,
+					"min": 505.0
+				},
+				"nodes": {
+					"max": 30631.0,
+					"mean": 30631.0,
+					"min": 30631.0
+				},
+				"objects": {
+					"max": 77895.0,
+					"mean": 77894.9777777778,
+					"min": 77894.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 5.877,
+					"mean": 4.424,
+					"min": 3.149
+				},
+				"primitives": {
+					"max": 124084.0,
+					"mean": 123832.0,
+					"min": 123472.0
+				},
+				"process_ms": {
+					"max": 166.953,
+					"mean": 147.431577777778,
+					"min": 121.797
+				},
+				"render_cpu_ms": {
+					"max": 112.182998657227,
+					"mean": 88.1994216918945,
+					"min": 70.6520004272461
+				},
+				"render_gpu_ms": {
+					"max": 122.807998657227,
+					"mean": 94.7570446438259,
+					"min": 73.9290008544922
+				},
+				"render_objects": {
+					"max": 8873.0,
+					"mean": 8621.0,
+					"min": 8261.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 619299353.0,
+					"mean": 618474525.444444,
+					"min": 616921857.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 7.45598977767233,
+				"max_frame_ms": 173.451,
+				"median_frame_ms": 132.091,
+				"one_percent_low_fps": 5.76531700595557,
+				"p95_frame_ms": 158.786,
+				"p99_frame_ms": 173.451,
+				"point_one_percent_low_fps": 5.76531700595557,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 45,
+				"spike_count": 45,
+				"spikes_per_second": 7.45598977767233,
+				"window_seconds": 6.035416
+			},
+			"name": "closed_after_export",
+			"raw_frame_ms": [
+				128.215,
+				131.008,
+				113.82,
+				124.42,
+				122.958,
+				122.724,
+				128.008,
+				128.19,
+				113.769,
+				110.39,
+				137.366,
+				173.451,
+				129.138,
+				128.818,
+				141.38,
+				134.746,
+				133.557,
+				126.181,
+				132.091,
+				144.279,
+				156.197,
+				125.918,
+				121.485,
+				112.955,
+				121.765,
+				135.336,
+				129.476,
+				136.492,
+				127.133,
+				160.963,
+				154.01,
+				138.057,
+				134.426,
+				143.951,
+				144.781,
+				158.786,
+				141.167,
+				144.293,
+				124.483,
+				137.004,
+				144.728,
+				149.267,
+				142.627,
+				116.554,
+				129.053
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 1.819,
+					"mean_ms_when_called": 0.0896518691588785,
+					"samples": 428
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 13.906,
+					"mean_ms_when_called": 2.39769230769231,
+					"samples": 52
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 8.479,
+					"mean_ms_when_called": 0.643588785046729,
+					"samples": 214
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 5.707,
+					"mean_ms_when_called": 0.444443925233645,
+					"samples": 428
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 24.488,
+					"mean_ms_when_called": 2.25273214285714,
+					"samples": 56
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.0241428571428571,
+					"samples": 7
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 8.114,
+					"mean_ms_when_called": 0.413329439252337,
+					"samples": 428
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 4.716,
+					"mean_ms_when_called": 0.302623831775701,
+					"samples": 428
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 2.092,
+					"mean_ms_when_called": 0.0403504672897195,
+					"samples": 428
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.93,
+					"mean_ms_when_called": 0.589142857142857,
+					"samples": 7
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 6.921,
+					"mean_ms_when_called": 0.189058411214953,
+					"samples": 428
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 9.581,
+					"mean_ms_when_called": 1.09635981308411,
+					"samples": 428
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.543,
+					"mean_ms_when_called": 0.0285490654205607,
+					"samples": 428
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 2.91381308411215,
+					"samples": 428
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 14.374,
+					"mean_ms_when_called": 0.189252336448598,
+					"samples": 428
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 1.57993925233645,
+					"samples": 428
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 1.557,
+					"mean_ms_when_called": 0.0147359813084112,
+					"samples": 428
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0508901098901099,
+					"samples": 91
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.249010989010989,
+					"samples": 91
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.059,
+					"mean_ms_when_called": 0.0335555555555556,
+					"samples": 9
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.105,
+					"mean_ms_when_called": 0.0240769230769231,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.244989010989011,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.119,
+					"mean_ms_when_called": 0.0124505494505495,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.2,
+					"mean_ms_when_called": 0.058967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.133,
+					"mean_ms_when_called": 0.46821978021978,
+					"samples": 91
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.0326483516483516,
+					"samples": 91
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.405967032967033,
+					"samples": 91
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.0096304347826087,
+					"samples": 92
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.034,
+					"mean_ms_when_called": 0.00900000000000001,
+					"samples": 91
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0129130434782609,
+					"samples": 92
+				},
+				"paused_lecture:classroom_events": {
+					"max_ms": 0.626,
+					"mean_ms_when_called": 0.108947368421053,
+					"samples": 38
+				},
+				"paused_lecture:classroom_publish": {
+					"max_ms": 4.553,
+					"mean_ms_when_called": 2.3638,
+					"samples": 5
+				},
+				"paused_lecture:classroom_simulation": {
+					"max_ms": 13.763,
+					"mean_ms_when_called": 1.66847368421053,
+					"samples": 19
+				},
+				"paused_lecture:classroom_views": {
+					"max_ms": 5.568,
+					"mean_ms_when_called": 0.504552631578947,
+					"samples": 38
+				},
+				"paused_lecture:debug_capture": {
+					"max_ms": 0.6,
+					"mean_ms_when_called": 0.4656,
+					"samples": 5
+				},
+				"paused_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 7.048,
+					"mean_ms_when_called": 0.775263157894737,
+					"samples": 38
+				},
+				"paused_lecture:faculty_host_housekeeping": {
+					"max_ms": 1.682,
+					"mean_ms_when_called": 0.274052631578947,
+					"samples": 38
+				},
+				"paused_lecture:faculty_lecture_director": {
+					"max_ms": 2.746,
+					"mean_ms_when_called": 0.0988421052631579,
+					"samples": 38
+				},
+				"paused_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.741,
+					"mean_ms_when_called": 0.192868421052632,
+					"samples": 38
+				},
+				"paused_lecture:faculty_total": {
+					"max_ms": 10.042,
+					"mean_ms_when_called": 1.47373684210526,
+					"samples": 38
+				},
+				"paused_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.12,
+					"mean_ms_when_called": 0.0328421052631579,
+					"samples": 38
+				},
+				"paused_lecture:room_classes_total": {
+					"max_ms": 27.911,
+					"mean_ms_when_called": 3.84923684210526,
+					"samples": 38
+				},
+				"paused_lecture:speech_playback": {
+					"max_ms": 2.999,
+					"mean_ms_when_called": 0.182631578947368,
+					"samples": 38
+				},
+				"paused_lecture:student_render_and_pose": {
+					"max_ms": 10.345,
+					"mean_ms_when_called": 1.85123684210526,
+					"samples": 38
+				},
+				"paused_lecture:tts_processing": {
+					"max_ms": 0.024,
+					"mean_ms_when_called": 0.010921052631579,
+					"samples": 38
+				},
+				"tree_paused:debug_capture": {
+					"max_ms": 26.262,
+					"mean_ms_when_called": 3.58394117647059,
+					"samples": 17
+				},
+				"tree_paused:tts_processing": {
+					"max_ms": 1.527,
+					"mean_ms_when_called": 0.0296384615384615,
+					"samples": 130
+				}
+			},
+			"workload": {
+				"board_updates": 3,
+				"captions": 4,
+				"context_cpu_ms": 14.924,
+				"context_max_chars": 12601,
+				"context_requests": 3,
+				"pcm_blocks": 302,
+				"pcm_bytes": 193280
+			}
+		},
+		{
+			"after": {
+				"draw_calls": 260,
+				"nodes": 29867,
+				"objects": 77221,
+				"orphan_nodes": 0,
+				"physics_ms": 12.219,
+				"primitives": 10618,
+				"process_ms": 149.906,
+				"render_cpu_ms": 74.3889999389648,
+				"render_gpu_ms": 82.9029998779297,
+				"render_objects": 308,
+				"resources": 1112,
+				"static_bytes": 628168689
+			},
+			"before": {
+				"draw_calls": 260,
+				"nodes": 29867,
+				"objects": 77220,
+				"orphan_nodes": 0,
+				"physics_ms": 3.97,
+				"primitives": 10618,
+				"process_ms": 976.355,
+				"render_cpu_ms": 76.1890029907227,
+				"render_gpu_ms": 77.7129974365234,
+				"render_objects": 308,
+				"resources": 1112,
+				"static_bytes": 627678981
+			},
+			"engine_monitors": {
+				"draw_calls": {
+					"max": 260.0,
+					"mean": 260.0,
+					"min": 260.0
+				},
+				"nodes": {
+					"max": 29867.0,
+					"mean": 29867.0,
+					"min": 29867.0
+				},
+				"objects": {
+					"max": 77221.0,
+					"mean": 77220.9666666667,
+					"min": 77220.0
+				},
+				"orphan_nodes": {
+					"max": 0.0,
+					"mean": 0.0,
+					"min": 0.0
+				},
+				"physics_ms": {
+					"max": 12.219,
+					"mean": 6.40286666666667,
+					"min": 3.295
+				},
+				"primitives": {
+					"max": 10624.0,
+					"mean": 10619.8,
+					"min": 10618.0
+				},
+				"process_ms": {
+					"max": 976.355,
+					"mean": 160.8798,
+					"min": 110.901
+				},
+				"render_cpu_ms": {
+					"max": 119.947998046875,
+					"mean": 76.8643334706624,
+					"min": 58.5929985046387
+				},
+				"render_gpu_ms": {
+					"max": 131.175003051758,
+					"mean": 82.0699006398519,
+					"min": 57.773998260498
+				},
+				"render_objects": {
+					"max": 311.0,
+					"mean": 308.9,
+					"min": 308.0
+				},
+				"resources": {
+					"max": 1112.0,
+					"mean": 1112.0,
+					"min": 1112.0
+				},
+				"static_bytes": {
+					"max": 628155085.0,
+					"mean": 627920238.066667,
+					"min": 627682117.0
+				}
+			},
+			"frame_timing": {
+				"average_fps": 9.91230583031917,
+				"max_frame_ms": 155.536,
+				"median_frame_ms": 99.1525,
+				"one_percent_low_fps": 6.42937969344718,
+				"p95_frame_ms": 117.794,
+				"p99_frame_ms": 155.536,
+				"point_one_percent_low_fps": 6.42937969344718,
+				"point_one_percent_sample_count": 1,
+				"sample_count": 30,
+				"spike_count": 30,
+				"spikes_per_second": 9.91230583031917,
+				"window_seconds": 3.026541
+			},
+			"name": "after_class_cleanup",
+			"raw_frame_ms": [
+				86.896,
+				95.585,
+				99.724,
+				93.593,
+				113.065,
+				90.91,
+				95.971,
+				105.412,
+				101.347,
+				104.298,
+				107.259,
+				90.447,
+				84.135,
+				115.081,
+				117.794,
+				104.2,
+				94.632,
+				88.212,
+				105.907,
+				155.536,
+				97.1,
+				99.548,
+				88.757,
+				93.208,
+				98.757,
+				110.533,
+				88.669,
+				101.001,
+				107.11,
+				91.854
+			],
+			"subsystem_costs": {
+				"active_lecture:classroom_events": {
+					"max_ms": 1.819,
+					"mean_ms_when_called": 0.0865043478260869,
+					"samples": 460
+				},
+				"active_lecture:classroom_publish": {
+					"max_ms": 13.906,
+					"mean_ms_when_called": 2.39769230769231,
+					"samples": 52
+				},
+				"active_lecture:classroom_simulation": {
+					"max_ms": 8.479,
+					"mean_ms_when_called": 0.643588785046729,
+					"samples": 214
+				},
+				"active_lecture:classroom_views": {
+					"max_ms": 5.707,
+					"mean_ms_when_called": 0.431423913043478,
+					"samples": 460
+				},
+				"active_lecture:debug_capture": {
+					"max_ms": 24.488,
+					"mean_ms_when_called": 2.25273214285714,
+					"samples": 56
+				},
+				"active_lecture:faculty_dossier_save_dispatch": {
+					"max_ms": 0.075,
+					"mean_ms_when_called": 0.0241428571428571,
+					"samples": 7
+				},
+				"active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 8.114,
+					"mean_ms_when_called": 0.386106521739131,
+					"samples": 460
+				},
+				"active_lecture:faculty_host_housekeeping": {
+					"max_ms": 4.716,
+					"mean_ms_when_called": 0.293141304347826,
+					"samples": 460
+				},
+				"active_lecture:faculty_lecture_director": {
+					"max_ms": 6.075,
+					"mean_ms_when_called": 0.052432608695652,
+					"samples": 460
+				},
+				"active_lecture:faculty_relationship_save_dispatch": {
+					"max_ms": 0.93,
+					"mean_ms_when_called": 0.589142857142857,
+					"samples": 7
+				},
+				"active_lecture:faculty_routes_and_seats": {
+					"max_ms": 6.921,
+					"mean_ms_when_called": 0.180732608695652,
+					"samples": 460
+				},
+				"active_lecture:faculty_total": {
+					"max_ms": 9.581,
+					"mean_ms_when_called": 1.06005869565217,
+					"samples": 460
+				},
+				"active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.543,
+					"mean_ms_when_called": 0.0280130434782608,
+					"samples": 460
+				},
+				"active_lecture:room_classes_total": {
+					"max_ms": 109.486,
+					"mean_ms_when_called": 2.7402152173913,
+					"samples": 460
+				},
+				"active_lecture:speech_playback": {
+					"max_ms": 14.374,
+					"mean_ms_when_called": 0.176608695652174,
+					"samples": 460
+				},
+				"active_lecture:student_render_and_pose": {
+					"max_ms": 108.78,
+					"mean_ms_when_called": 1.47084782608696,
+					"samples": 460
+				},
+				"active_lecture:tts_processing": {
+					"max_ms": 1.557,
+					"mean_ms_when_called": 0.0142717391304347,
+					"samples": 460
+				},
+				"no_active_lecture:classroom_events": {
+					"max_ms": 0.212,
+					"mean_ms_when_called": 0.0496301369863014,
+					"samples": 146
+				},
+				"no_active_lecture:classroom_views": {
+					"max_ms": 0.731,
+					"mean_ms_when_called": 0.24922602739726,
+					"samples": 146
+				},
+				"no_active_lecture:debug_capture": {
+					"max_ms": 0.393,
+					"mean_ms_when_called": 0.0723333333333333,
+					"samples": 18
+				},
+				"no_active_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 0.206,
+					"mean_ms_when_called": 0.023931506849315,
+					"samples": 146
+				},
+				"no_active_lecture:faculty_host_housekeeping": {
+					"max_ms": 0.721,
+					"mean_ms_when_called": 0.208794520547945,
+					"samples": 146
+				},
+				"no_active_lecture:faculty_lecture_director": {
+					"max_ms": 0.187,
+					"mean_ms_when_called": 0.0134109589041096,
+					"samples": 146
+				},
+				"no_active_lecture:faculty_routes_and_seats": {
+					"max_ms": 1.919,
+					"mean_ms_when_called": 0.0747123287671233,
+					"samples": 146
+				},
+				"no_active_lecture:faculty_total": {
+					"max_ms": 2.954,
+					"mean_ms_when_called": 0.439095890410959,
+					"samples": 146
+				},
+				"no_active_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.456,
+					"mean_ms_when_called": 0.027986301369863,
+					"samples": 146
+				},
+				"no_active_lecture:room_classes_total": {
+					"max_ms": 1.08,
+					"mean_ms_when_called": 0.411616438356164,
+					"samples": 146
+				},
+				"no_active_lecture:speech_playback": {
+					"max_ms": 0.088,
+					"mean_ms_when_called": 0.00886394557823129,
+					"samples": 147
+				},
+				"no_active_lecture:student_render_and_pose": {
+					"max_ms": 0.041,
+					"mean_ms_when_called": 0.00903424657534246,
+					"samples": 146
+				},
+				"no_active_lecture:tts_processing": {
+					"max_ms": 0.123,
+					"mean_ms_when_called": 0.0116462585034013,
+					"samples": 147
+				},
+				"paused_lecture:classroom_events": {
+					"max_ms": 0.626,
+					"mean_ms_when_called": 0.108947368421053,
+					"samples": 38
+				},
+				"paused_lecture:classroom_publish": {
+					"max_ms": 4.553,
+					"mean_ms_when_called": 2.3638,
+					"samples": 5
+				},
+				"paused_lecture:classroom_simulation": {
+					"max_ms": 13.763,
+					"mean_ms_when_called": 1.66847368421053,
+					"samples": 19
+				},
+				"paused_lecture:classroom_views": {
+					"max_ms": 5.568,
+					"mean_ms_when_called": 0.504552631578947,
+					"samples": 38
+				},
+				"paused_lecture:debug_capture": {
+					"max_ms": 0.6,
+					"mean_ms_when_called": 0.4656,
+					"samples": 5
+				},
+				"paused_lecture:faculty_expression_and_board_pose": {
+					"max_ms": 7.048,
+					"mean_ms_when_called": 0.775263157894737,
+					"samples": 38
+				},
+				"paused_lecture:faculty_host_housekeeping": {
+					"max_ms": 1.682,
+					"mean_ms_when_called": 0.274052631578947,
+					"samples": 38
+				},
+				"paused_lecture:faculty_lecture_director": {
+					"max_ms": 2.746,
+					"mean_ms_when_called": 0.0988421052631579,
+					"samples": 38
+				},
+				"paused_lecture:faculty_routes_and_seats": {
+					"max_ms": 0.741,
+					"mean_ms_when_called": 0.192868421052632,
+					"samples": 38
+				},
+				"paused_lecture:faculty_total": {
+					"max_ms": 10.042,
+					"mean_ms_when_called": 1.47373684210526,
+					"samples": 38
+				},
+				"paused_lecture:faculty_voice_and_transfer": {
+					"max_ms": 0.12,
+					"mean_ms_when_called": 0.0328421052631579,
+					"samples": 38
+				},
+				"paused_lecture:room_classes_total": {
+					"max_ms": 27.911,
+					"mean_ms_when_called": 3.84923684210526,
+					"samples": 38
+				},
+				"paused_lecture:speech_playback": {
+					"max_ms": 2.999,
+					"mean_ms_when_called": 0.182631578947368,
+					"samples": 38
+				},
+				"paused_lecture:student_render_and_pose": {
+					"max_ms": 10.345,
+					"mean_ms_when_called": 1.85123684210526,
+					"samples": 38
+				},
+				"paused_lecture:tts_processing": {
+					"max_ms": 0.024,
+					"mean_ms_when_called": 0.010921052631579,
+					"samples": 38
+				},
+				"tree_paused:debug_capture": {
+					"max_ms": 26.262,
+					"mean_ms_when_called": 3.58394117647059,
+					"samples": 17
+				},
+				"tree_paused:tts_processing": {
+					"max_ms": 1.527,
+					"mean_ms_when_called": 0.0296384615384615,
+					"samples": 130
+				}
+			},
+			"workload": {
+				"pcm_blocks": 151,
+				"pcm_bytes": 96640
+			}
+		}
+	]
+}

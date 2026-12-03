@@ -44,7 +44,7 @@ static func context(objects: Array) -> Array:
 	return output
 
 ## Compile atomically without mutating the existing board or running model code.
-static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Layout.CANVAS,blocked: Array=[]) -> Dictionary:
+static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Layout.CANVAS,blocked: Array=[],text_region: Rect2=Rect2(),prefer_large_semantic: bool=false) -> Dictionary:
 	if not command is Dictionary or JSON.stringify(command).length()>18000:return {}
 	var op:=str(command.get("op",""))
 	var id:=str(command.get("id",""))
@@ -66,7 +66,7 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 		var clean: Dictionary=command.duplicate(true)
 		clean.erase("retire_ids")
 		var remaining:=objects.filter(func(old):return old.id not in retired)
-		var built:=compile(remaining,clean,segment,area,blocked)
+		var built:=compile(remaining,clean,segment,area,blocked,text_region,prefer_large_semantic)
 		if built.is_empty():return {}
 		built.retire_ids=retired
 		return built
@@ -168,6 +168,21 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 			kind=content.kind
 			paths=content.paths
 		if paths.is_empty():return {}
+		if command.has("text") and text_region.has_area():
+			# A prepared write owns a measured text target. Fit complete glyphs
+			# inside both that target and actual arm reach, with ordinary overlap
+			# checks still applied below. Never shrink an unreadable note to fit.
+			var available:=text_region.intersection(area).grow(-6.)
+			var local:=_bounds(paths,Vector2.ZERO)
+			if not available.has_area() or not local.has_area():return {}
+			var scale_value:=minf(1.45,minf(available.size.x/local.size.x,available.size.y/local.size.y))
+			if scale_value<.8:return {}
+			var half:=local.size*scale_value*.5
+			pos=Vector2(clampf(pos.x,available.position.x+half.x,available.end.x-half.x),clampf(pos.y,available.position.y+half.y,available.end.y-half.y))
+			for index in paths.size():
+				var fitted:=PackedVector2Array()
+				for point in paths[index]:fitted.append((point-local.get_center())*scale_value)
+				paths[index]=fitted
 		if not command.has("position") and command.get("layout","")!="auto":
 			var local:=Layout.ink_bounds(paths)
 			pos=Layout.place(local.size,objects+blocked,area,[id])
@@ -178,7 +193,7 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 				paths[path_index]=recentered
 	var auto_layout: bool=is_semantic or (command.get("layout","")=="auto" and shape!="connect" and str(command.get("group",existing.get("group",""))).is_empty())
 	if auto_layout:
-		var placed:=_pack(paths,objects+blocked,area,id)
+		var placed:=_pack(paths,objects+blocked,area,id,prefer_large_semantic and is_semantic)
 		if placed.is_empty():return {}
 		paths.assign(placed.paths)
 		pos=placed.position
@@ -199,10 +214,22 @@ static func compile(objects: Array,command: Variant,segment: int,area: Rect2=Lay
 	return {"item":item}
 
 ## Pack a complete sketch atomically: never move individual strokes apart.
-static func _pack(paths: Array[PackedVector2Array],objects: Array,area: Rect2,id: String) -> Dictionary:
+static func _pack(paths: Array[PackedVector2Array],objects: Array,area: Rect2,id: String,prefer_large: bool=false) -> Dictionary:
 	if paths.is_empty() or not area.has_area():return {}
-	var center:=_bounds(paths,Vector2.ZERO).get_center()
-	for scale_value: float in [1.,.9,.8,.7,.65]:
+	var bounds:=_bounds(paths,Vector2.ZERO)
+	var center:=bounds.get_center()
+	var scales: Array[float]=[1.,.9,.8,.7,.65]
+	if prefer_large and bounds.has_area():
+		# Fresh standalone question diagrams can use more of the physical
+		# writing band. Preserve aspect ratio and the original stroke budget;
+		# every candidate still passes the same exact occupancy/reach tests.
+		var room:=area.size-Vector2.ONE*(Layout.MARGIN*2.)
+		var fit:=minf(2.,minf(room.x/bounds.size.x,room.y/bounds.size.y))
+		if fit>1.05:
+			scales.push_front(lerpf(1.,fit,.33))
+			scales.push_front(lerpf(1.,fit,.67))
+			scales.push_front(fit)
+	for scale_value: float in scales:
 		var scaled: Array[PackedVector2Array]=[]
 		for path in paths:
 			var stroke:=PackedVector2Array()

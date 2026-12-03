@@ -10,6 +10,7 @@ const BENCH_PARAMETERS:=["bench_hz","bench_voltage_v","bench_current_a","bench_p
 const MAX_SLIDE_VISUALS:=8
 const BoardState=preload("res://scripts/campus/academics/lesson_board_state.gd")
 const BoardCommands=preload("res://scripts/campus/academics/board_commands.gd")
+const EducationalSlide=preload("res://scripts/campus/academics/educational_slide.gd")
 const SCHEMA:="Scene: {version:1,title:string,subtitle?:string,duration:1..180,loop?:bool,parameters?:{id:[initial,min,max]},objects:[object,...]}. Canvas 960x520. Reserve y=0..90 for scene title, leave margins, place labels at y>=100. Objects: {id,type,x?,y?,width?,height?,radius?,rotation?,scale?,alpha?,color?,fill?,stroke?,font?,layer?,progress?,bind...}. Types rectangle, ellipse, circle, polygon, path, line, arrow, text, equation, graph, particles, group. x/y are origin, width/height are signed displacement for line/arrow. Text baseline at origin, needs width and font. Colors are hex RGB/RGBA. For polygon/path set points:[[x,y],...]. For graph set function with u as horizontal variable and x_min,x_max,y_min,y_max. Optional parent is group id. Optional bindings is {property: formula} with numeric parameters and t (seconds), u, pi, tau, functions sin,cos,pow,sqrt,exp,lerpf,clampf. Optional tracks is {property:[[time,value],...]}; smooth or linear easing. A label can show a parameter as {name}. Use 3–12 well spaced objects with legible high-contrast colors. No resources, code, scripts, URLs, or external data."
 
 static func requested(question: String,active: bool) -> bool:
@@ -216,6 +217,7 @@ static func _activate_animation_display(activity: Dictionary) -> void:
 	else:activity.erase("visual_replaces_slide_id")
 
 static func restore_educational_slide(activity: Dictionary) -> bool:
+	if activity.has("question_visual_transaction"):return false
 	var slide: Dictionary=activity.get("lecture_presentation_slide",{})
 	if not slide.get("automatic",false):return false
 	var override: bool=not str(slide.get("id","")).is_empty() and activity.get("visual_replaces_slide_id","")==slide.get("id")
@@ -244,6 +246,11 @@ static func apply(activity: Dictionary,action: Variant,now: float,formal_lesson:
 		activity.visual_surface=action.value
 		_activate_animation_display(activity)
 		return true
+	# Ordinary demonstration controls address the prepared slide's embedded
+	# scene. A new, explicitly requested scene can still temporarily fill it.
+	if action.get("op","")!="create" and not activity.has("visual_replaces_slide_id"):
+		var target:=_presentation_target(activity,action)
+		if not target.is_empty():return presentation_command(activity,target,action,now)
 	if model==null:model=Playback.new()
 	advance(activity,now,false,formal_lesson)
 	if not model.command(action):return false
@@ -254,11 +261,134 @@ static func apply(activity: Dictionary,action: Variant,now: float,formal_lesson:
 	return true
 
 static func advance(activity: Dictionary,now: float,suspended := false,formal_lesson:=false) -> void:
+	var last_presentation:=float(activity.get("presentation_clock",now))
+	var presentation_suspended:=suspended or activity.has("question_visual_transaction") or bool(activity.get("presentation_annotation_busy",false)) or bool(activity.get("lecture_presentation_slide",{}).get("hidden",false))
+	activity.presentation_suspended=presentation_suspended
+	for embedded: RefCounted in activity.get("presentation_playbacks",{}).values():
+		if not presentation_suspended and (formal_lesson or activity.get("phase","")=="lesson"):
+			embedded.advance(maxf(0.,now-last_presentation))
+	activity.presentation_clock=now
 	var model: RefCounted=activity.get("visual_playback")
 	if model==null:return
 	var last:=float(activity.get("visual_clock",now))
-	if not suspended and (formal_lesson or activity.get("phase","")=="lesson"):model.advance(maxf(0.,now-last))
+	var answering_visual: bool=activity.get("question_visual_transaction",{}).get("phase","")=="demonstrating"
+	if (not suspended or answering_visual) and (formal_lesson or activity.get("phase","")=="lesson"):model.advance(maxf(0.,now-last))
 	activity.visual_clock=now
+
+## A prepared presentation owns independent reusable animation players. Static
+## geometry is immutable; only the small beat/playback state changes at runtime.
+static func prepare_presentation(activity: Dictionary,slide: Dictionary,now: float) -> bool:
+	var players: Dictionary={}
+	for element: Dictionary in slide.get("elements",[]):
+		if element.get("kind","")!="animation":continue
+		var player:=Playback.new()
+		if not player.load_scene(element.get("scene",{})):return false
+		player.playing=false
+		players[str(element.id)]=player
+	activity.lecture_presentation_slide=slide.duplicate(false)
+	activity.presentation_playbacks=players
+	activity.presentation_clock=now
+	activity.erase("visual_replaces_slide_id")
+	return true
+
+static func apply_presentation_beat(activity: Dictionary,index: int,now: float) -> bool:
+	var slide: Dictionary=activity.get("lecture_presentation_slide",{})
+	var beats: Array=slide.get("beats",[])
+	if index<0 or index>=beats.size() or int(slide.get("beat_index",-1))==index:return false
+	advance(activity,now,true,true)
+	var next:=EducationalSlide.apply_beat(slide,index)
+	if next.is_empty():return false
+	var checkpoints: Dictionary={}
+	for action: Dictionary in beats[index].get("animation_commands",[]):
+		var target:=str(action.get("target",""))
+		var model: RefCounted=activity.get("presentation_playbacks",{}).get(target)
+		if model==null:return false
+		if not checkpoints.has(target):checkpoints[target]=model.snapshot()
+		if not model.command(action.get("command",{})):
+			for previous: String in checkpoints:activity.presentation_playbacks[previous].restore_checkpoint(checkpoints[previous])
+			return false
+	# Static references and animation subobjects share the same precise IDs.
+	for player: RefCounted in activity.get("presentation_playbacks",{}).values():
+		if not player.highlight.is_empty():player.command({"op":"highlight","id":""})
+	for reference: String in next.get("highlight_ids",[]):
+		var parts:=reference.split(".",false,1)
+		if parts.size()==2 and activity.get("presentation_playbacks",{}).has(parts[0]):
+			activity.presentation_playbacks[parts[0]].command({"op":"highlight","id":parts[1]})
+	next.presentation_revision=int(slide.get("presentation_revision",0))+1
+	activity.lecture_presentation_slide=next
+	return true
+
+static func _presentation_target(activity: Dictionary,action: Dictionary) -> String:
+	var players: Dictionary=activity.get("presentation_playbacks",{})
+	var explicit:=str(action.get("target",""))
+	if not explicit.is_empty():return explicit if players.has(explicit) else ""
+	var id:=str(action.get("id",""))
+	if "." in id and players.has(id.get_slice(".",0)):return id.get_slice(".",0)
+	var slide: Dictionary=activity.get("lecture_presentation_slide",{})
+	for focus: String in slide.get("highlight_ids",[]):
+		var owner:=focus.get_slice(".",0)
+		if players.has(owner):return owner
+	for element: Dictionary in slide.get("elements",[]):
+		if players.has(str(element.id)) and str(element.id) in slide.get("visible_ids",slide.get("initial_visible_ids",[])):return str(element.id)
+	return str(players.keys()[0]) if players.size()==1 else ""
+
+static func presentation_command(activity: Dictionary,target: String,action: Dictionary,now: float) -> bool:
+	var model: RefCounted=activity.get("presentation_playbacks",{}).get(target)
+	if model==null:return false
+	var command:=action.duplicate(false)
+	command.erase("target")
+	if str(command.get("id","")).begins_with(target+"."):command.id=str(command.id).trim_prefix(target+".")
+	if command.get("op","")=="layout":
+		if command.get("value") not in ["full","left","right"]:return false
+		var slide: Dictionary=activity.get("lecture_presentation_slide",{})
+		slide.expanded_animation=target if command.value=="full" else ""
+		slide.presentation_revision=int(slide.get("presentation_revision",0))+1
+		return true
+	if not model.command(command):return false
+	activity.presentation_clock=now
+	return true
+
+static func presentation_state(activity: Dictionary,include_scene: bool=true,suspended: bool=false) -> Dictionary:
+	var result: Dictionary={}
+	for id: String in activity.get("presentation_playbacks",{}):
+		var model: RefCounted=activity.presentation_playbacks[id]
+		var state:={"time":model.clock,"playing":model.playing and not suspended,"speed":model.speed,"highlight":model.highlight,"revision":model.revision,"scene_revision":model.scene_revision,"live_parameters":model.live_parameters,"live_series":model.live_series}
+		if include_scene:state.scene=model.scene
+		result[id]=state
+	return result
+
+static func presentation_checkpoint(activity: Dictionary) -> Dictionary:
+	var result:={"slide":activity.get("lecture_presentation_slide",{}).duplicate(false),"animations":presentation_state(activity),"clock":activity.get("presentation_clock",0.)}
+	var temporary: RefCounted=activity.get("visual_playback")
+	if temporary!=null and not temporary.scene.is_empty():result.temporary_animation=temporary.snapshot()
+	for key in ["visual_replaces_slide_id","visual_surface"]:
+		if activity.has(key):result[key]=activity[key]
+	return result
+
+static func restore_presentation_checkpoint(activity: Dictionary,checkpoint: Dictionary,now: float) -> bool:
+	var slide: Dictionary=checkpoint.get("slide",{})
+	if slide.is_empty():return false
+	var players: Dictionary={}
+	for id: String in checkpoint.get("animations",{}):
+		var player:=Playback.new()
+		if not player.restore_checkpoint(checkpoint.animations[id]):return false
+		players[id]=player
+	activity.lecture_presentation_slide=slide.duplicate(false)
+	activity.presentation_playbacks=players
+	activity.presentation_clock=now
+	if checkpoint.has("temporary_animation"):
+		var temporary:=Playback.new()
+		if temporary.restore_checkpoint(checkpoint.temporary_animation):activity.visual_playback=temporary
+	else:
+		var temporary: RefCounted=activity.get("visual_playback")
+		if temporary!=null:temporary.playing=false
+	for key in ["visual_replaces_slide_id","visual_surface"]:
+		if checkpoint.has(key):activity[key]=checkpoint[key]
+		else:activity.erase(key)
+	activity.visual_clock=now
+	# Deliberately never replace lecture_board_note or independent annotation
+	# layers here: restoring prepared material cannot erase a student's drawing.
+	return true
 
 static func uses_bench(activity: Dictionary) -> bool:
 	var model: RefCounted=activity.get("visual_playback")

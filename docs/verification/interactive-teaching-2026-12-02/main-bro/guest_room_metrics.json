@@ -1,0 +1,46 @@
+{
+	"action_types": {
+
+	},
+	"board_samples": 5891,
+	"completed": true,
+	"current_event": "",
+	"early_submit_seconds": 1197.606,
+	"elapsed_seconds": 730.574,
+	"events": {
+
+	},
+	"first_audio_seconds": 0.311,
+	"frames_per_second": {
+		"median": 60.0,
+		"minimum": 11.0,
+		"samples": 669,
+		"scope": "One-second FPS samples while teaching or assessing; full Main scene with headless renderer"
+	},
+	"initial_assessment_seconds": 1198.99,
+	"live_ai": false,
+	"pauses": 4,
+	"phase": "complete",
+	"public_samples": 6095,
+	"public_snapshot_bytes": {
+		"maximum": 109400,
+		"median": 72880,
+		"samples": 669,
+		"scope": "Serialized current classroom projection"
+	},
+	"rendering_backend": "headless",
+	"resumes": 4,
+	"retry_count": 0,
+	"score": 16.6666666666667,
+	"slide_samples": 5827,
+	"speech_cancelled": 0,
+	"speech_finished": 61,
+	"speech_started": 62,
+	"synthetic_audio": true,
+	"waiting_for": "",
+	"wire_bytes": {
+		"received": 495292451,
+		"scope": "Complete ENet peer process, including avatar and classroom traffic",
+		"sent": 4884223
+	}
+}

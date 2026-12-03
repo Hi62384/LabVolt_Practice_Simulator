@@ -25,6 +25,18 @@ func run() -> void:
 	var note_in_reach:=State.prepare_note({},"reachable",0,{"type":"write_board","board_text":"I = V/R","objective_curriculum":true,"board_region":limited},100.)
 	if not check(not note_in_reach.is_empty() and limited.encloses(Layout.object_bounds(note_in_reach.objects[0])),"Host reach restriction must constrain automatic writing"):return
 	if not check(State.prepare_note({},"unreachable",0,{"type":"write_board","board_text":"I = V/R","objective_curriculum":true,"board_region":Rect2(20,400,10,10)},100.).is_empty(),"Unreadable or unreachable geometry must fail instead of being shrunk"):return
+	# A standalone requested circuit should grow in a free writing band without
+	# changing normal prepared diagram scale or colliding with reserved ink.
+	var wide_reach:=Rect2(20,340,1560,340)
+	for shape in ["series","parallel"]:
+		var cmd:={"op":"draw","id":"larger-"+shape,"lesson_diagram":shape}
+		var compact:=State.prepare_note({},"compact",0,{"board_command":cmd,"board_region":wide_reach},100.)
+		var expanded:=State.prepare_note({},"expanded",0,{"board_command":cmd,"board_region":wide_reach,"prefer_large_semantic":true},100.)
+		if not check(not compact.is_empty() and not expanded.is_empty(),"Standalone circuit did not fit a wide reachable band"):return
+		if not check(expanded.objects[0].size.x>compact.objects[0].size.x*1.2 and wide_reach.encloses(Layout.object_bounds(expanded.objects[0])),"Requested circuit did not enlarge safely"):return
+		var obstruction:={"id":"reserved","position":Vector2(420,510),"size":Vector2(800,340)}
+		var fitted:=State.prepare_note({},"obstruction",0,{"board_command":cmd,"board_region":wide_reach,"prefer_large_semantic":true,"external_board_objects":[obstruction]},100.)
+		if not check(not fitted.is_empty() and wide_reach.encloses(Layout.object_bounds(fitted.objects[0])) and not Layout.object_bounds(fitted.objects[0]).intersects(Layout.object_bounds(obstruction)),"Larger question diagram ignored reserved ink"):return
 	var first:=State.prepare_note({},"first",0,{"board_command":{"op":"draw","id":"equation","text":"I = V/R","position":[400,500]}},100.)
 	if not check(not first.is_empty(),"Explicit initial equation"):return
 	if not check(State.prepare_note(first,"overlap",0,{"board_command":{"op":"draw","id":"overlap","text":"V = IR","position":[400,500]}},100.).is_empty(),"Unrelated explicit drawings must reject overlap"):return

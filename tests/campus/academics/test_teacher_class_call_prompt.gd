@@ -9,8 +9,12 @@ class Session:
  var poses:={}
  var online:=false
 class School:
+ extends Node
  var identities:={1:"alice"}
  var local_identity:="class-call-host"
+ var activity:={}
+ var presentation:={}
+ func formal_active() -> bool:return false
 class OfflineClient:
  extends Node
  var busy:=false
@@ -39,6 +43,7 @@ class Classes:
  var classes:={"ac_lab":{"id":"class-1","teacher":"jeff","phase":"lesson","course":"ETY155","students":{"alice":{"peer":1,"done":false}}}}
  var classroom_events: Node
  func _inside(peer: int,room: String) -> bool:return peer==1 and room=="ac_lab"
+ func lecture_paused(_room: String) -> bool:return false
 class Round:
  extends RefCounted
  var event_id:="event-1"
@@ -47,6 +52,8 @@ class Round:
 class EventService:
  extends Node
  var rooms:={}
+ var game: Node
+ func activity_in_room(room: String) -> Dictionary:return game.lecture_classes.classes.get(room,{})
 class Events:
  extends Node
  var enabled:=true
@@ -68,12 +75,13 @@ func _initialize() -> void:call_deferred("run")
 func run() -> void:
  create_timer(8.).timeout.connect(func():quit(1))
  var game:=Game.new();root.add_child(game)
+ game.add_child(game.school)
  game.add_child(game.host_openai)
  game.add_child(game.player);game.player.position=Vector3(0,0,2)
  game.add_child(game.school_world.teacher)
  game.add_child(game.school_world.dc_instructor)
  var model:=Node3D.new();model.name="InstructorModel";model.set_meta("faculty_id","jeff");game.school_world.teacher.add_child(model)
- var events:=Events.new();game.add_child(events);events.service=EventService.new();events.add_child(events.service);game.lecture_classes.classroom_events=events
+ var events:=Events.new();game.add_child(events);events.service=EventService.new();events.service.game=game;events.add_child(events.service);game.lecture_classes.classroom_events=events
  var hands:=Hands.new();assert(hands.begin(true,"event-1",["alice"]));assert(hands.call_student(true,"event-1","alice"))
  events.service.rooms["ac_lab"]={"class_id":"class-1","hands":hands,"round":Round.new()}
  var faculty:=Faculty.new();faculty.process_mode=Node.PROCESS_MODE_DISABLED;game.add_child(faculty);faculty.game=game;faculty.current={"ac_lab":"jeff"}

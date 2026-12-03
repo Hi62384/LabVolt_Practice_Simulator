@@ -4,6 +4,7 @@ const PUBLIC_ACTIVITY_FIELDS:=["mode","course_id","kind","week","difficulty","ro
 	"ai_teaching","teaching_seconds","assessment_seconds","ai_status","assessment_status","lecture_break",
 	"lecture_segment","lecture_curriculum","unattended","preparation_failed","ordinary_lecture","ordinary_lab"]
 const DISTRIBUTION_ATTEMPTS:=3
+const INSPECTION_SAMPLE_CAP_MS:=1000
 
 static func public_activity(activity: Dictionary) -> Dictionary:
 	var result:={}
@@ -61,7 +62,8 @@ static func delivered(state: Dictionary,now_ms: int) -> void:
 ## A short review interval follows completed instructional beats; it is
 ## deliberately separate from stalls and provider latency.
 static func begin_processing(state: Dictionary,action: Dictionary,now_ms: int) -> void:
-	if not action.get("segment_plan",false) or (not action.get("curriculum_fact",false) and not action.get("clarification_review",false)):return
+	if not action.get("segment_plan",false) and int(action.get("presentation_version",1))<2:return
+	if not action.get("curriculum_fact",false) and not action.get("clarification_review",false):return
 	if action.get("delivery_mode","")=="independent_material":return
 	var duration:=2500 if action.get("automatic_slide",false) else 1400 if action.get("visual_completed",false) else 700
 	state.lecture_processing_until=now_ms+duration
@@ -101,8 +103,13 @@ static func shift_class_timers(state: Dictionary,seconds: float,pause_started: f
 	for key in ["deadline","teaching_started_at","lesson_tick","next_hand","social_next","last_social_at","player_greeting_next","enrollment_retry_at","unattended_at"]:
 		if state.has(key) and float(state[key])>0.:state[key]=float(state[key])+seconds
 	var ms:=roundi(seconds*1000.)
-	var inspection: Dictionary=state.get("lecture_slide_inspection",{})
-	if inspection.has("sample_ms"):inspection.sample_ms=int(inspection.sample_ms)+ms
+	# Both inspection clocks must exclude explicit simulation pauses. A visual
+	# request may be created during the pause, so never shift its sample into
+	# the future. The slide timer uses the same monotonic clock.
+	var resumed_ms:=Time.get_ticks_msec()
+	for field in ["lecture_slide_inspection","question_visual_transaction"]:
+		var inspection: Dictionary=state.get(field,{})
+		if inspection.has("sample_ms"):inspection.sample_ms=mini(resumed_ms,int(inspection.sample_ms)+ms)
 	for key in ["lecture_answer_until","lecture_processing_until","lecture_delivery_retry_at","question_pause_sample","lecture_last_delivery_ms"]:
 		if int(state.get(key,0))>0:state[key]=int(state[key])+ms
 	for member: Dictionary in state.get("classmates",{}).values():
@@ -117,10 +124,10 @@ static func shift_class_timers(state: Dictionary,seconds: float,pause_started: f
 
 ## Host-clock slide inspection: no SceneTreeTimer or captured coroutine ownership.
 static func advance_slide_inspection(inspection: Dictionary,now_ms: int,visible: bool,paused: bool) -> String:
-	# The classroom director normally samples at 500 ms. Discard a long
-	# unsampled gap instead of crediting a simulation pause or stalled frame.
-	var elapsed:=now_ms-int(inspection.get("sample_ms",now_ms))
-	if elapsed<0 or elapsed>1000:elapsed=0
+	# A slow frame still leaves the same board visible. Cap its contribution
+	# instead of dropping every sample on a machine rendering below one FPS.
+	# Explicit pauses are excluded below and by shift_class_timers.
+	var elapsed:=clampi(now_ms-int(inspection.get("sample_ms",now_ms)),0,INSPECTION_SAMPLE_CAP_MS)
 	inspection.sample_ms=now_ms
 	if paused:return "waiting"
 	if not visible:
@@ -129,3 +136,39 @@ static func advance_slide_inspection(inspection: Dictionary,now_ms: int,visible:
 	inspection.unready_ms=0
 	inspection.remaining_ms=maxi(0,int(inspection.get("remaining_ms",2500))-elapsed)
 	return "ready" if int(inspection.remaining_ms)==0 else "waiting"
+
+## Request-owned clock and checkpoint identity. The faculty keeps Node and
+## playback ownership outside this pure-data countdown, which is regression-tested.
+static func question_visual_transaction(class_id: String,generation: int,segment: int,request_id: String,now_ms: int) -> Dictionary:
+	return {"class_id":class_id,"generation":generation,"segment":segment,"request_id":request_id,"phase":"starting","accepted_ms":now_ms,"sample_ms":now_ms,"remaining_ms":3000,"reply_serials":[]}
+
+static func question_visual_current(transaction: Dictionary,class_id: String,generation: int,segment: int) -> bool:
+	return not transaction.is_empty() and str(transaction.get("class_id",""))==class_id and int(transaction.get("generation",-1))==generation and int(transaction.get("segment",-1))==segment
+
+static func advance_question_visual(transaction: Dictionary,now_ms: int,visible: bool,answering: bool,paused: bool) -> String:
+	var elapsed:=clampi(now_ms-int(transaction.get("sample_ms",now_ms)),0,INSPECTION_SAMPLE_CAP_MS)
+	transaction.sample_ms=now_ms
+	if paused or answering:return "waiting"
+	if transaction.get("phase","")=="failed":return "failed"
+	if transaction.get("phase","")!="inspecting":return "waiting"
+	if not visible:
+		transaction.unready_ms=int(transaction.get("unready_ms",0))+elapsed
+		return "unavailable" if int(transaction.unready_ms)>=6000 else "waiting"
+	transaction.unready_ms=0
+	transaction.remaining_ms=maxi(0,int(transaction.get("remaining_ms",3000))-elapsed)
+	return "ready" if int(transaction.remaining_ms)==0 else "waiting"
+
+## Preserve exact validated speech part boundaries even with a caption-only or
+## cached-audio presentation. Pause only at the end of a meaningful beat.
+static func presentation_speech_options(slide: Dictionary,text: String) -> Dictionary:
+	if int(slide.get("presentation_version",1))<2:return {}
+	var parts:=preload("res://scripts/campus/academics/character_speech.gd").sentence_parts(text,true)
+	var mapping: Array=slide.get("part_beats",[])
+	var beats: Array=slide.get("beats",[])
+	if parts.size()!=mapping.size() or " ".join(parts)!=text.strip_edges():return {}
+	var pauses: Array[int]=[]
+	for index in parts.size():
+		var beat:=int(mapping[index])
+		if beat<0 or beat>=beats.size():return {}
+		pauses.append(clampi(int(beats[beat].get("inspection_ms",0)),0,5000) if index+1<mapping.size() and mapping[index+1]!=mapping[index] else 0)
+	return {"presentation_parts":parts,"part_pause_ms":pauses}

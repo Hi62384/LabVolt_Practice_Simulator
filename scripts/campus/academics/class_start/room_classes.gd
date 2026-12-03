@@ -43,6 +43,9 @@ var check_clock := 0.0
 var publish_clock := 0.0
 var received_at := 0
 var sent_animation_revisions: Dictionary={}
+var sent_presentation_revisions: Dictionary={}
+var presentation_geometry_cache: Dictionary={}
+var presentation_resync_at: Dictionary={}
 var classroom_events: Node
 var classroom_students: Node3D
 var lesson_projector: Node3D
@@ -497,7 +500,7 @@ func _process(delta: float) -> void:
 		if check_clock>=.2:
 			var simulation_started:=Time.get_ticks_usec()
 			_sync_formal_students(_now(),check_clock)
-			if school.formal_active() and school.phase=="lesson" and school.activity.has("visual_playback"):
+			if school.formal_active() and school.phase=="lesson" and (school.activity.has("visual_playback") or school.activity.has("presentation_playbacks")):
 				var formal_room:=str(school.activity.get("room",{}).get("id",""))
 				Visuals.advance(school.activity,_now(),lecture_paused(formal_room) or game.faculty.lesson_question_active(formal_room),true)
 			for room in classes:
@@ -522,7 +525,7 @@ func _process(delta: float) -> void:
 					Visuals.update_bench(activity,reading)
 			_publish()
 			_publish_formal_students()
-			if school.formal_active() and school.phase=="lesson" and school.activity.has("visual_playback"):school.broadcast()
+			if school.formal_active() and school.phase=="lesson" and (school.activity.has("visual_playback") or school.activity.has("presentation_playbacks")):school.broadcast()
 			record_classroom_cost("classroom_publish",publish_started)
 	if is_instance_valid(classroom_events):
 		var events_started:=Time.get_ticks_usec()
@@ -988,6 +991,7 @@ func _reset() -> void:
 	unattended.clear()
 	public_classes.clear()
 	sent_animation_revisions.clear()
+	sent_presentation_revisions.clear();presentation_geometry_cache.clear();presentation_resync_at.clear()
 	if is_instance_valid(picker):
 		picker.queue_free()
 		picker=null
@@ -1109,7 +1113,7 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	if wanted.call("Curriculum"):
 		sections.Curriculum={"source":source,"recipe":presentation.get("curriculum_recipe",{}),"stages":stages,"provenance":presentation.get("curriculum_provenance",""),"taught_facts":taught,"uncovered":uncovered,"objective_progress":LessonPlan.objective_progress(presentation,state)}
 	if wanted.call("Segments"):
-		sections.Segments={"current":stage,"planned":stages,"pending_delivery":semantic.semantic(pending),"selection":state.get("lecture_debug_selection",{}),"retry":semantic.semantic(state.get("lecture_retry_action",{})),"segment_plans":SegmentPlan.diagnostic_plans(state.get("lecture_segment_plans",state.get("segment_plans",{}))),"current_minisegment":state.get("lecture_current_minisegment",{}),"concept_delivery":state.get("lecture_concept_progress",state.get("concept_progress",{})),"generation_status":state.get("lecture_plan_status",""),"note":"Planned content and actual completed delivery are tracked separately. Expanding a plan shows its instructions and completion evidence."}
+		sections.Segments={"current":stage,"planned":stages,"pending_delivery":semantic.semantic(pending),"selection":state.get("lecture_debug_selection",{}),"retry":semantic.semantic(state.get("lecture_retry_action",{})),"segment_plans":state.get("lecture_segment_plans",state.get("segment_plans",{})),"current_minisegment":state.get("lecture_current_minisegment",{}),"concept_delivery":state.get("lecture_concept_progress",state.get("concept_progress",{})),"generation_status":state.get("lecture_plan_status",""),"note":"Planned content and actual completed delivery are tracked separately. Expanding a plan shows its instructions and completion evidence."}
 	if wanted.call("Students"):
 		var participants: Array=[]
 		for student: Dictionary in students.values():participants.append({"peer":student.get("peer",0),"done":student.get("done",false),"signed":student.get("signed",true)})
@@ -1179,8 +1183,11 @@ static func lesson_duration(activity: Dictionary) -> float:
 
 func _publish() -> void:
 	var next_sent: Dictionary={}
+	var next_presentations: Dictionary={}
 	var stages: Dictionary={}
+	var projected_stages: Dictionary={}
 	var classmate_views: Dictionary={}
+	var host_now:=Time.get_unix_time_from_system()
 	for room in classes:
 		var activity: Dictionary=classes[room]
 		if activity.phase!="lesson" or not activity.has("visual_slides"):continue
@@ -1198,9 +1205,20 @@ func _publish() -> void:
 			var stage: Dictionary={}
 			if in_room and activity.phase=="lesson":
 				if not stages.has(room):stages[room]=_stage(activity)
-				stage=stages[room].duplicate(true)
-				if stage.has("board_note"):stage.board_note=LessonBoardState.project_note(stage.board_note,Time.get_unix_time_from_system())
-				if stage.has("presentation_slide"):stage.presentation_slide=LessonBoardState.project_slide(stage.presentation_slide,Time.get_unix_time_from_system())
+				if not projected_stages.has(room):
+					var shared: Dictionary=stages[room].duplicate(false)
+					if shared.has("board_note"):shared.board_note=LessonBoardState.project_note(shared.board_note,host_now)
+					if shared.get("presentation_slide",{}).get("automatic",false):
+						var context:="%s:%d:%d"%[activity.id,int(activity.get("_lecture_generation",0)),int(shared.get("index",0))]
+						presentation_geometry_cache[room]=LessonBoardState.prepare_slide_transport(shared.presentation_slide,context,presentation_geometry_cache.get(room,{}))
+					projected_stages[room]=shared
+				stage=projected_stages[room].duplicate(false)
+				if stage.has("presentation_slide"):
+					var geometry: Dictionary=presentation_geometry_cache.get(room,{}) if stage.presentation_slide.get("automatic",false) else {}
+					var known: Dictionary=sent_presentation_revisions.get(peer,{}).get(room,{})
+					var full: bool=geometry.is_empty() or known.get("geometry_key","")!=geometry.get("key","")
+					stage.presentation_slide=LessonBoardState.project_slide(stage.presentation_slide,host_now,full,known.get("scenes",{}),geometry.get("geometry",{}))
+					if stage.presentation_slide.get("automatic",false):next_presentations.get_or_add(peer,{})[room]=LessonBoardState.slide_transport_receipt(stage.presentation_slide)
 			public[room]={"id":activity.id,"number":activity.room.number,"course":activity.course,"teacher":activity.get("teacher",""),"week":activity.week,"title":activity.title,"phase":activity.phase,"seconds":maxf(0.0,float(activity.deadline)-float(activity.get("unattended_at",simulation_pause_started if simulation_pause_started>=0. else _now()))),"signed":not student.is_empty(),"done":student.get("done",false),"stage":stage,"ai_status":activity.get("ai_status",""),"ai_teaching":activity.get("ai_teaching",false),"unattended":lecture_paused(room),"preparation_failed":bool(activity.get("preparation_failed",false))}
 			public[room].coverage_driven=LessonPlan.coverage_driven(activity,activity.get("teaching",{}))
 			if activity.phase=="lesson" and is_instance_valid(classroom_events) and classroom_events.teaching_break_remaining(str(activity.id),_now())>0.:
@@ -1223,22 +1241,59 @@ func _publish() -> void:
 		if int(peer)==multiplayer.get_unique_id():receive(public)
 		elif game.session.online and game.session.peer_connected_now(int(peer)):receive.rpc_id(int(peer),public)
 	sent_animation_revisions=next_sent
+	sent_presentation_revisions=next_presentations
+	for room in presentation_geometry_cache.keys():
+		if not classes.has(room) or classes[room].get("phase","")!="lesson":presentation_geometry_cache.erase(room)
+	for key in presentation_resync_at.keys():
+		if host_now*1000.-float(presentation_resync_at[key])>30000.:presentation_resync_at.erase(key)
 
 @rpc("authority","call_remote","reliable")
 func receive(public: Dictionary) -> void:
+	var missing: Array=[]
 	for room in public:
+		var previous: Dictionary=public_classes.get(room,{})
+		var same_class: bool=previous.get("id","")==public[room].get("id","")
 		var stage: Dictionary=public[room].get("stage",{})
 		if stage.has("board_note"):stage.board_note=LessonBoardState.receive_note(stage.board_note,Time.get_unix_time_from_system())
-		if stage.has("presentation_slide"):stage.presentation_slide=LessonBoardState.receive_slide(stage.presentation_slide,Time.get_unix_time_from_system())
+		if stage.has("presentation_slide"):
+			var packet: Dictionary=stage.presentation_slide
+			stage.presentation_slide=LessonBoardState.receive_slide(packet,Time.get_unix_time_from_system(),previous.get("stage",{}).get("presentation_slide",{}) if same_class else {})
+			if stage.presentation_slide.is_empty() and not packet.is_empty():missing.append({"room":room,"id":public[room].get("id",""),"geometry":packet.get("_geometry_key","")})
 		var next: Dictionary=public[room].get("animation",{})
 		if next.is_empty() or next.has("scene"):continue
-		var previous: Dictionary=public_classes.get(room,{})
 		var animation: Dictionary=previous.get("animation",{})
-		if previous.get("id","")==public[room].id and animation.get("revision",-1)==next.revision and animation.has("scene"):
+		if same_class and animation.get("revision",-1)==next.revision and animation.has("scene"):
 			next.scene=animation.scene
 		else:public[room].erase("animation")
 	public_classes=public
 	received_at=Time.get_ticks_msec()
+	for item: Dictionary in missing:_request_presentation_snapshot(str(item.room),str(item.id),str(item.geometry))
+
+func _request_presentation_snapshot(room: String,class_id: String,geometry_key: String) -> void:
+	var now:=Time.get_unix_time_from_system()*1000.
+	var key:="receive:"+room
+	if now-float(presentation_resync_at.get(key,0.))<1000.:return
+	presentation_resync_at[key]=now
+	if multiplayer.is_server():
+		_resend_presentation_to.call_deferred(multiplayer.get_unique_id(),room)
+	elif game.session.online:_presentation_resync.rpc_id(1,room,class_id,geometry_key)
+
+func _resend_presentation_to(peer: int,room: String) -> void:
+	sent_presentation_revisions.get(peer,{}).erase(room)
+	_publish()
+
+@rpc("any_peer","call_remote","reliable")
+func _presentation_resync(room: String,class_id: String,geometry_key: String) -> void:
+	if not multiplayer.is_server():return
+	var peer:=multiplayer.get_remote_sender_id()
+	if not game.session.roster.has(peer) or not classes.has(room) or str(classes[room].get("id",""))!=class_id or classes[room].get("phase","")!="lesson" or not _inside(peer,room):return
+	if geometry_key.length()>512:return
+	var key:="send:%d:%s"%[peer,room]
+	var now:=Time.get_unix_time_from_system()*1000.
+	if now-float(presentation_resync_at.get(key,0.))<500.:return
+	presentation_resync_at[key]=now
+	sent_presentation_revisions.get(peer,{}).erase(room)
+	_publish.call_deferred()
 
 func _build_sign(room: String) -> void:
 	var info: Dictionary=game.campus.registry.get_room(room)

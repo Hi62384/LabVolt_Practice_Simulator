@@ -1,0 +1,93 @@
+{
+  "presentations": 1784,
+  "invalid": 0,
+  "statistics": {
+    "animated_presentations": 337,
+    "animation": 1317,
+    "diagram": 139,
+    "equation_without_diagram": 101,
+    "invalid": 0,
+    "parameterized_presentations": 102,
+    "static_embedded_presentations": 932,
+    "text_only": 227
+  },
+  "full_report_sha256": "329b0fc31d9e3815ce6483ce404cdb597a0cad0394c9a5d79c9abc1fa2f0ac8c",
+  "scope": "Actual Provider.lesson supported authoritative weeks, both teachers, deterministic preparation and recognized semantic checks; not proof of all possible rendered or generated content",
+  "courses": {
+    "ELM253": {
+      "weeks": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "count": 506
+    },
+    "ETY155": {
+      "weeks": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "count": 379
+    },
+    "MTH147": {
+      "weeks": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "count": 301
+    },
+    "MTH255": {
+      "weeks": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "count": 398
+    },
+    "DGS266": {
+      "weeks": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "count": 200
+    }
+  }
+}

@@ -1,0 +1,3670 @@
+{
+	"accepted_document": {
+		"accepted": [
+			{
+				"id": "demo",
+				"kind": "animation",
+				"scene": {
+					"duration": 8.0,
+					"loop": true,
+					"objects": [
+						{
+							"color": "82c8dc",
+							"id": "wire",
+							"points": [
+								[
+									100,
+									255
+								],
+								[
+									100,
+									175
+								],
+								[
+									830,
+									175
+								],
+								[
+									830,
+									400
+								],
+								[
+									555,
+									400
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "82c8dc",
+							"id": "wire_return",
+							"points": [
+								[
+									425,
+									400
+								],
+								[
+									100,
+									400
+								],
+								[
+									100,
+									280
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "ffc671",
+							"id": "load",
+							"points": [
+								[
+									555,
+									400
+								],
+								[
+									540,
+									380
+								],
+								[
+									520,
+									420
+								],
+								[
+									500,
+									380
+								],
+								[
+									480,
+									420
+								],
+								[
+									460,
+									380
+								],
+								[
+									440,
+									420
+								],
+								[
+									425,
+									400
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "load_label",
+							"text": "Resistive load",
+							"type": "text",
+							"width": 850.0,
+							"x": 455.0,
+							"y": 465.0
+						},
+						{
+							"color": "ffc671",
+							"height": 75.0,
+							"id": "counting_point",
+							"stroke": 4.0,
+							"type": "line",
+							"width": 0.0,
+							"x": 470.0,
+							"y": 135.0
+						},
+						{
+							"color": "ffc671",
+							"font": 32,
+							"id": "count_label",
+							"text": "Count charge crossing here",
+							"type": "text",
+							"width": 850.0,
+							"x": 275.0,
+							"y": 110.0
+						},
+						{
+							"color": "46dfc1",
+							"height": 0.0,
+							"id": "current_direction",
+							"stroke": 4.0,
+							"type": "arrow",
+							"width": 170.0,
+							"x": 550.0,
+							"y": 225.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "current_label",
+							"text": "Current →",
+							"type": "text",
+							"width": 850.0,
+							"x": 550.0,
+							"y": 278.0
+						},
+						{
+							"color": "82c8dc",
+							"height": 0.0,
+							"id": "electron_direction",
+							"stroke": 4.0,
+							"type": "arrow",
+							"width": -170.0,
+							"x": 350.0,
+							"y": 225.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "electron_label",
+							"text": "Electron drift ←",
+							"type": "text",
+							"width": 850.0,
+							"x": 210.0,
+							"y": 278.0
+						},
+						{
+							"color": "ffc671",
+							"id": "source",
+							"points": [
+								[
+									60,
+									255
+								],
+								[
+									140,
+									255
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "ffc671",
+							"height": 0.0,
+							"id": "source_negative",
+							"stroke": 4.0,
+							"type": "line",
+							"width": 50.0,
+							"x": 75.0,
+							"y": 280.0
+						},
+						{
+							"color": "ffc671",
+							"font": 30,
+							"id": "positive",
+							"text": "+",
+							"type": "text",
+							"width": 850.0,
+							"x": 145.0,
+							"y": 263.0
+						},
+						{
+							"color": "ffc671",
+							"font": 30,
+							"id": "negative",
+							"text": "−",
+							"type": "text",
+							"width": 850.0,
+							"x": 140.0,
+							"y": 290.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "source_label",
+							"text": "Battery supplies energy",
+							"type": "text",
+							"width": 850.0,
+							"x": 40.0,
+							"y": 465.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 30,
+							"id": "direction_note",
+							"text": "Opposite directions in this same top wire",
+							"type": "text",
+							"width": 850.0,
+							"x": 200.0,
+							"y": 340.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 0, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_0",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 104, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_1",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 208, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_2",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 312, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_3",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 416, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_4",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 520, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_5",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 624, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_6",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						}
+					],
+					"parameters": {
+
+					},
+					"title": "Charge flow in a complete path",
+					"version": 1
+				},
+				"stage": 0
+			},
+			{
+				"id": "meaning",
+				"kind": "text",
+				"stage": 0,
+				"text": "Current = charge passing per second\nNot the speed of one electron\nCharge: coulombs (C)\nClosed path + energy source"
+			}
+		],
+		"active_stage": 0,
+		"authored_errors": [
+			"Invalid title, layout or element count.",
+			"Instruction needs coordinated narration beats and visual references.",
+			"Charge-flow teaching needs a wire, marked counting section, and moving charge."
+		],
+		"automatic": true,
+		"beat_index": -1,
+		"beats": [
+			{
+				"animation_commands": [],
+				"focus_ids": [
+					"demo.wire",
+					"demo.counting_point"
+				],
+				"id": "wire",
+				"inspection_ms": 450,
+				"narration": "Alright, look at this wire and the marked counting line.",
+				"reveal_ids": [
+					"demo"
+				],
+				"stage": 0,
+				"teacher_action": {
+					"op": "point",
+					"target": "demo.wire"
+				}
+			},
+			{
+				"animation_commands": [
+					{
+						"command": {
+							"op": "play"
+						},
+						"target": "demo"
+					}
+				],
+				"focus_ids": [
+					"demo.counting_point",
+					"meaning"
+				],
+				"id": "rate",
+				"inspection_ms": 700,
+				"narration": "Current tells us how much charge crosses that line each second, not how fast one electron moves.",
+				"reveal_ids": [
+					"meaning"
+				],
+				"stage": 0,
+				"teacher_action": {
+					"op": "point",
+					"target": "demo.counting_point"
+				}
+			},
+			{
+				"animation_commands": [],
+				"focus_ids": [
+					"demo.wire",
+					"demo.source"
+				],
+				"id": "path",
+				"inspection_ms": 450,
+				"narration": "A complete conducting path lets charge circulate, while the source supplies energy.",
+				"reveal_ids": [],
+				"stage": 0,
+				"teacher_action": {
+					"op": "point",
+					"target": "demo.wire"
+				}
+			},
+			{
+				"animation_commands": [],
+				"focus_ids": [
+					"demo.current_direction",
+					"demo.electron_direction"
+				],
+				"id": "direction",
+				"inspection_ms": 450,
+				"narration": "The green arrow is conventional current; the electrons in this metal drift the other way.",
+				"reveal_ids": [],
+				"stage": 0,
+				"teacher_action": {
+					"op": "point",
+					"target": "demo.current_direction"
+				}
+			}
+		],
+		"concept_family": "current",
+		"concept_ids": [
+			"current-and-charge-flow"
+		],
+		"educational_validation": {
+			"checked_beats": 4,
+			"errors": [],
+			"families": [
+				"current"
+			],
+			"kind": "deterministic_educational_review",
+			"ok": true,
+			"structural": true
+		},
+		"elements": [
+			{
+				"id": "demo",
+				"kind": "animation",
+				"persistent": false,
+				"rect": {
+					"position": [
+						42.0,
+						145.0
+					],
+					"size": [
+						939.919982910156,
+						520.0
+					]
+				},
+				"scene": {
+					"duration": 8.0,
+					"loop": true,
+					"objects": [
+						{
+							"color": "82c8dc",
+							"id": "wire",
+							"points": [
+								[
+									100,
+									255
+								],
+								[
+									100,
+									175
+								],
+								[
+									830,
+									175
+								],
+								[
+									830,
+									400
+								],
+								[
+									555,
+									400
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "82c8dc",
+							"id": "wire_return",
+							"points": [
+								[
+									425,
+									400
+								],
+								[
+									100,
+									400
+								],
+								[
+									100,
+									280
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "ffc671",
+							"id": "load",
+							"points": [
+								[
+									555,
+									400
+								],
+								[
+									540,
+									380
+								],
+								[
+									520,
+									420
+								],
+								[
+									500,
+									380
+								],
+								[
+									480,
+									420
+								],
+								[
+									460,
+									380
+								],
+								[
+									440,
+									420
+								],
+								[
+									425,
+									400
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "load_label",
+							"text": "Resistive load",
+							"type": "text",
+							"width": 850.0,
+							"x": 455.0,
+							"y": 465.0
+						},
+						{
+							"color": "ffc671",
+							"height": 75.0,
+							"id": "counting_point",
+							"stroke": 4.0,
+							"type": "line",
+							"width": 0.0,
+							"x": 470.0,
+							"y": 135.0
+						},
+						{
+							"color": "ffc671",
+							"font": 32,
+							"id": "count_label",
+							"text": "Count charge crossing here",
+							"type": "text",
+							"width": 850.0,
+							"x": 275.0,
+							"y": 110.0
+						},
+						{
+							"color": "46dfc1",
+							"height": 0.0,
+							"id": "current_direction",
+							"stroke": 4.0,
+							"type": "arrow",
+							"width": 170.0,
+							"x": 550.0,
+							"y": 225.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "current_label",
+							"text": "Current →",
+							"type": "text",
+							"width": 850.0,
+							"x": 550.0,
+							"y": 278.0
+						},
+						{
+							"color": "82c8dc",
+							"height": 0.0,
+							"id": "electron_direction",
+							"stroke": 4.0,
+							"type": "arrow",
+							"width": -170.0,
+							"x": 350.0,
+							"y": 225.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "electron_label",
+							"text": "Electron drift ←",
+							"type": "text",
+							"width": 850.0,
+							"x": 210.0,
+							"y": 278.0
+						},
+						{
+							"color": "ffc671",
+							"id": "source",
+							"points": [
+								[
+									60,
+									255
+								],
+								[
+									140,
+									255
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "ffc671",
+							"height": 0.0,
+							"id": "source_negative",
+							"stroke": 4.0,
+							"type": "line",
+							"width": 50.0,
+							"x": 75.0,
+							"y": 280.0
+						},
+						{
+							"color": "ffc671",
+							"font": 30,
+							"id": "positive",
+							"text": "+",
+							"type": "text",
+							"width": 850.0,
+							"x": 145.0,
+							"y": 263.0
+						},
+						{
+							"color": "ffc671",
+							"font": 30,
+							"id": "negative",
+							"text": "−",
+							"type": "text",
+							"width": 850.0,
+							"x": 140.0,
+							"y": 290.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "source_label",
+							"text": "Battery supplies energy",
+							"type": "text",
+							"width": 850.0,
+							"x": 40.0,
+							"y": 465.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 30,
+							"id": "direction_note",
+							"text": "Opposite directions in this same top wire",
+							"type": "text",
+							"width": 850.0,
+							"x": 200.0,
+							"y": 340.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 0, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_0",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 104, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_1",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 208, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_2",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 312, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_3",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 416, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_4",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 520, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_5",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 624, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_6",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						}
+					],
+					"parameters": {
+
+					},
+					"title": "Charge flow in a complete path",
+					"version": 1
+				},
+				"stage": 0
+			},
+			{
+				"font_size": 34,
+				"id": "meaning",
+				"kind": "text",
+				"line_height": 54.0,
+				"persistent": false,
+				"rect": {
+					"position": [
+						1009.91998291016,
+						145.0
+					],
+					"size": [
+						548.080017089844,
+						290.0
+					]
+				},
+				"stage": 0,
+				"text": "Current = charge passing per\nsecond\nNot the speed of one electron\nCharge: coulombs (C)\nClosed path + energy source"
+			}
+		],
+		"errors": [],
+		"focus_ids": [],
+		"heading": {
+			"font_size": 46,
+			"line_height": 71.0,
+			"rect": {
+				"position": [
+					42.0,
+					20.0
+				],
+				"size": [
+					1516.0,
+					91.0
+				]
+			},
+			"text": "Current and charge flow"
+		},
+		"id": "current-charge-flow-comparison",
+		"initial_visible_ids": [
+			"demo"
+		],
+		"layout": "diagram_focus",
+		"narration": "Alright, look at this wire and the marked counting line. Current tells us how much charge crosses that line each second, not how fast one electron moves. A complete conducting path lets charge circulate, while the source supplies energy. The green arrow is conventional current; the electrons in this metal drift the other way.",
+		"ok": true,
+		"origin": "reviewed_concept_presentation",
+		"original_spec": {
+
+		},
+		"part_beats": [
+			0,
+			1,
+			2,
+			3
+		],
+		"prerequisites": [
+			"charge"
+		],
+		"presentation_version": 2,
+		"references": {
+			"demo": {
+				"element_id": "demo",
+				"kind": "animation",
+				"rect": {
+					"position": [
+						42.0,
+						145.0
+					],
+					"size": [
+						939.919982910156,
+						520.0
+					]
+				}
+			},
+			"demo.carrier_0": {
+				"element_id": "demo",
+				"kind": "circle",
+				"object_id": "carrier_0",
+				"rect": {
+					"position": [
+						42.0,
+						313.945251464844
+					],
+					"size": [
+						7.83266830444336,
+						15.6653442382812
+					]
+				}
+			},
+			"demo.carrier_1": {
+				"element_id": "demo",
+				"kind": "circle",
+				"object_id": "carrier_1",
+				"rect": {
+					"position": [
+						42.0,
+						313.945251464844
+					],
+					"size": [
+						7.83266830444336,
+						15.6653442382812
+					]
+				}
+			},
+			"demo.carrier_2": {
+				"element_id": "demo",
+				"kind": "circle",
+				"object_id": "carrier_2",
+				"rect": {
+					"position": [
+						42.0,
+						313.945251464844
+					],
+					"size": [
+						7.83266830444336,
+						15.6653442382812
+					]
+				}
+			},
+			"demo.carrier_3": {
+				"element_id": "demo",
+				"kind": "circle",
+				"object_id": "carrier_3",
+				"rect": {
+					"position": [
+						42.0,
+						313.945251464844
+					],
+					"size": [
+						7.83266830444336,
+						15.6653442382812
+					]
+				}
+			},
+			"demo.carrier_4": {
+				"element_id": "demo",
+				"kind": "circle",
+				"object_id": "carrier_4",
+				"rect": {
+					"position": [
+						42.0,
+						313.945251464844
+					],
+					"size": [
+						7.83266830444336,
+						15.6653442382812
+					]
+				}
+			},
+			"demo.carrier_5": {
+				"element_id": "demo",
+				"kind": "circle",
+				"object_id": "carrier_5",
+				"rect": {
+					"position": [
+						42.0,
+						313.945251464844
+					],
+					"size": [
+						7.83266830444336,
+						15.6653442382812
+					]
+				}
+			},
+			"demo.carrier_6": {
+				"element_id": "demo",
+				"kind": "circle",
+				"object_id": "carrier_6",
+				"rect": {
+					"position": [
+						42.0,
+						313.945251464844
+					],
+					"size": [
+						7.83266830444336,
+						15.6653442382812
+					]
+				}
+			},
+			"demo.count_label": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "count_label",
+				"rect": {
+					"position": [
+						311.247894287109,
+						226.806838989258
+					],
+					"size": [
+						670.672119140625,
+						43.0796661376953
+					]
+				}
+			},
+			"demo.counting_point": {
+				"element_id": "demo",
+				"kind": "line",
+				"object_id": "counting_point",
+				"rect": {
+					"position": [
+						496.294647216797,
+						276.740081787109
+					],
+					"size": [
+						11.7489929199219,
+						85.1802368164062
+					]
+				}
+			},
+			"demo.current_direction": {
+				"element_id": "demo",
+				"kind": "arrow",
+				"object_id": "current_direction",
+				"rect": {
+					"position": [
+						574.621337890625,
+						364.857574462891
+					],
+					"size": [
+						178.193176269531,
+						11.7489929199219
+					]
+				}
+			},
+			"demo.current_label": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "current_label",
+				"rect": {
+					"position": [
+						580.495788574219,
+						391.292846679688
+					],
+					"size": [
+						401.424194335938,
+						43.0796508789062
+					]
+				}
+			},
+			"demo.direction_note": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "direction_note",
+				"rect": {
+					"position": [
+						237.816665649414,
+						453.954162597656
+					],
+					"size": [
+						744.103332519531,
+						41.1214904785156
+					]
+				}
+			},
+			"demo.electron_direction": {
+				"element_id": "demo",
+				"kind": "arrow",
+				"object_id": "electron_direction",
+				"rect": {
+					"position": [
+						212.360488891602,
+						364.857574462891
+					],
+					"size": [
+						178.193161010742,
+						11.7489929199219
+					]
+				}
+			},
+			"demo.electron_label": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "electron_label",
+				"rect": {
+					"position": [
+						247.607498168945,
+						391.292846679688
+					],
+					"size": [
+						734.3125,
+						43.0796508789062
+					]
+				}
+			},
+			"demo.load": {
+				"element_id": "demo",
+				"kind": "path",
+				"object_id": "load",
+				"rect": {
+					"position": [
+						452.235900878906,
+						516.615478515625
+					],
+					"size": [
+						139.029846191406,
+						50.912353515625
+					]
+				}
+			},
+			"demo.load_label": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "load_label",
+				"rect": {
+					"position": [
+						487.48291015625,
+						574.381408691406
+					],
+					"size": [
+						494.437072753906,
+						43.0796508789062
+					]
+				}
+			},
+			"demo.negative": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "negative",
+				"rect": {
+					"position": [
+						179.071655273438,
+						405.0
+					],
+					"size": [
+						802.848327636719,
+						41.1214904785156
+					]
+				}
+			},
+			"demo.positive": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "positive",
+				"rect": {
+					"position": [
+						183.967071533203,
+						378.564758300781
+					],
+					"size": [
+						797.952880859375,
+						41.1214904785156
+					]
+				}
+			},
+			"demo.source": {
+				"element_id": "demo",
+				"kind": "path",
+				"object_id": "source",
+				"rect": {
+					"position": [
+						94.8704986572266,
+						394.230102539062
+					],
+					"size": [
+						90.0756683349609,
+						11.7489929199219
+					]
+				}
+			},
+			"demo.source_label": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "source_label",
+				"rect": {
+					"position": [
+						81.163330078125,
+						574.381408691406
+					],
+					"size": [
+						832.220825195312,
+						43.0796508789062
+					]
+				}
+			},
+			"demo.source_negative": {
+				"element_id": "demo",
+				"kind": "line",
+				"object_id": "source_negative",
+				"rect": {
+					"position": [
+						109.556747436523,
+						418.707153320312
+					],
+					"size": [
+						60.7031707763672,
+						11.7489929199219
+					]
+				}
+			},
+			"demo.wire": {
+				"element_id": "demo",
+				"kind": "path",
+				"object_id": "wire",
+				"rect": {
+					"position": [
+						134.033828735352,
+						315.903411865234
+					],
+					"size": [
+						726.479797363281,
+						232.042755126953
+					]
+				}
+			},
+			"demo.wire_return": {
+				"element_id": "demo",
+				"kind": "path",
+				"object_id": "wire_return",
+				"rect": {
+					"position": [
+						134.033828735352,
+						418.707153320312
+					],
+					"size": [
+						329.951110839844,
+						129.239013671875
+					]
+				}
+			},
+			"meaning": {
+				"element_id": "meaning",
+				"kind": "text",
+				"rect": {
+					"position": [
+						1009.91998291016,
+						145.0
+					],
+					"size": [
+						548.080017089844,
+						290.0
+					]
+				}
+			}
+		},
+		"reviewed_template": true,
+		"segment": 0,
+		"source_spec": {
+			"beats": [
+				{
+					"animation_commands": [],
+					"focus_ids": [
+						"demo.wire",
+						"demo.counting_point"
+					],
+					"id": "wire",
+					"inspection_ms": 450,
+					"narration": "Alright, look at this wire and the marked counting line.",
+					"reveal_ids": [
+						"demo"
+					],
+					"stage": 0,
+					"teacher_action": {
+						"op": "point",
+						"target": "demo.wire"
+					}
+				},
+				{
+					"animation_commands": [
+						{
+							"command": {
+								"op": "play"
+							},
+							"target": "demo"
+						}
+					],
+					"focus_ids": [
+						"demo.counting_point",
+						"meaning"
+					],
+					"id": "rate",
+					"inspection_ms": 700,
+					"narration": "Current tells us how much charge crosses that line each second, not how fast one electron moves.",
+					"reveal_ids": [
+						"meaning"
+					],
+					"stage": 0,
+					"teacher_action": {
+						"op": "point",
+						"target": "demo.counting_point"
+					}
+				},
+				{
+					"animation_commands": [],
+					"focus_ids": [
+						"demo.wire",
+						"demo.source"
+					],
+					"id": "path",
+					"inspection_ms": 450,
+					"narration": "A complete conducting path lets charge circulate, while the source supplies energy.",
+					"reveal_ids": [],
+					"stage": 0,
+					"teacher_action": {
+						"op": "point",
+						"target": "demo.wire"
+					}
+				},
+				{
+					"animation_commands": [],
+					"focus_ids": [
+						"demo.current_direction",
+						"demo.electron_direction"
+					],
+					"id": "direction",
+					"inspection_ms": 450,
+					"narration": "The green arrow is conventional current; the electrons in this metal drift the other way.",
+					"reveal_ids": [],
+					"stage": 0,
+					"teacher_action": {
+						"op": "point",
+						"target": "demo.current_direction"
+					}
+				}
+			],
+			"concept_family": "current",
+			"concept_ids": [
+				"current-and-charge-flow"
+			],
+			"elements": [
+				{
+					"id": "demo",
+					"kind": "animation",
+					"scene": {
+						"duration": 8.0,
+						"loop": true,
+						"objects": [
+							{
+								"color": "82c8dc",
+								"id": "wire",
+								"points": [
+									[
+										100,
+										255
+									],
+									[
+										100,
+										175
+									],
+									[
+										830,
+										175
+									],
+									[
+										830,
+										400
+									],
+									[
+										555,
+										400
+									]
+								],
+								"stroke": 5.0,
+								"type": "path"
+							},
+							{
+								"color": "82c8dc",
+								"id": "wire_return",
+								"points": [
+									[
+										425,
+										400
+									],
+									[
+										100,
+										400
+									],
+									[
+										100,
+										280
+									]
+								],
+								"stroke": 5.0,
+								"type": "path"
+							},
+							{
+								"color": "ffc671",
+								"id": "load",
+								"points": [
+									[
+										555,
+										400
+									],
+									[
+										540,
+										380
+									],
+									[
+										520,
+										420
+									],
+									[
+										500,
+										380
+									],
+									[
+										480,
+										420
+									],
+									[
+										460,
+										380
+									],
+									[
+										440,
+										420
+									],
+									[
+										425,
+										400
+									]
+								],
+								"stroke": 5.0,
+								"type": "path"
+							},
+							{
+								"color": "e2edf4",
+								"font": 32,
+								"id": "load_label",
+								"text": "Resistive load",
+								"type": "text",
+								"width": 850.0,
+								"x": 455.0,
+								"y": 465.0
+							},
+							{
+								"color": "ffc671",
+								"height": 75.0,
+								"id": "counting_point",
+								"stroke": 4.0,
+								"type": "line",
+								"width": 0.0,
+								"x": 470.0,
+								"y": 135.0
+							},
+							{
+								"color": "ffc671",
+								"font": 32,
+								"id": "count_label",
+								"text": "Count charge crossing here",
+								"type": "text",
+								"width": 850.0,
+								"x": 275.0,
+								"y": 110.0
+							},
+							{
+								"color": "46dfc1",
+								"height": 0.0,
+								"id": "current_direction",
+								"stroke": 4.0,
+								"type": "arrow",
+								"width": 170.0,
+								"x": 550.0,
+								"y": 225.0
+							},
+							{
+								"color": "e2edf4",
+								"font": 32,
+								"id": "current_label",
+								"text": "Current →",
+								"type": "text",
+								"width": 850.0,
+								"x": 550.0,
+								"y": 278.0
+							},
+							{
+								"color": "82c8dc",
+								"height": 0.0,
+								"id": "electron_direction",
+								"stroke": 4.0,
+								"type": "arrow",
+								"width": -170.0,
+								"x": 350.0,
+								"y": 225.0
+							},
+							{
+								"color": "e2edf4",
+								"font": 32,
+								"id": "electron_label",
+								"text": "Electron drift ←",
+								"type": "text",
+								"width": 850.0,
+								"x": 210.0,
+								"y": 278.0
+							},
+							{
+								"color": "ffc671",
+								"id": "source",
+								"points": [
+									[
+										60,
+										255
+									],
+									[
+										140,
+										255
+									]
+								],
+								"stroke": 5.0,
+								"type": "path"
+							},
+							{
+								"color": "ffc671",
+								"height": 0.0,
+								"id": "source_negative",
+								"stroke": 4.0,
+								"type": "line",
+								"width": 50.0,
+								"x": 75.0,
+								"y": 280.0
+							},
+							{
+								"color": "ffc671",
+								"font": 30,
+								"id": "positive",
+								"text": "+",
+								"type": "text",
+								"width": 850.0,
+								"x": 145.0,
+								"y": 263.0
+							},
+							{
+								"color": "ffc671",
+								"font": 30,
+								"id": "negative",
+								"text": "−",
+								"type": "text",
+								"width": 850.0,
+								"x": 140.0,
+								"y": 290.0
+							},
+							{
+								"color": "e2edf4",
+								"font": 32,
+								"id": "source_label",
+								"text": "Battery supplies energy",
+								"type": "text",
+								"width": 850.0,
+								"x": 40.0,
+								"y": 465.0
+							},
+							{
+								"color": "e2edf4",
+								"font": 30,
+								"id": "direction_note",
+								"text": "Opposite directions in this same top wire",
+								"type": "text",
+								"width": 850.0,
+								"x": 200.0,
+								"y": 340.0
+							},
+							{
+								"bindings": {
+									"x": "830 - fmod(t * 65 + 0, 730)"
+								},
+								"color": "82c8dc",
+								"fill": "82c8dc",
+								"id": "carrier_0",
+								"radius": 8.0,
+								"type": "circle",
+								"x": 0.0,
+								"y": 175.0
+							},
+							{
+								"bindings": {
+									"x": "830 - fmod(t * 65 + 104, 730)"
+								},
+								"color": "82c8dc",
+								"fill": "82c8dc",
+								"id": "carrier_1",
+								"radius": 8.0,
+								"type": "circle",
+								"x": 0.0,
+								"y": 175.0
+							},
+							{
+								"bindings": {
+									"x": "830 - fmod(t * 65 + 208, 730)"
+								},
+								"color": "82c8dc",
+								"fill": "82c8dc",
+								"id": "carrier_2",
+								"radius": 8.0,
+								"type": "circle",
+								"x": 0.0,
+								"y": 175.0
+							},
+							{
+								"bindings": {
+									"x": "830 - fmod(t * 65 + 312, 730)"
+								},
+								"color": "82c8dc",
+								"fill": "82c8dc",
+								"id": "carrier_3",
+								"radius": 8.0,
+								"type": "circle",
+								"x": 0.0,
+								"y": 175.0
+							},
+							{
+								"bindings": {
+									"x": "830 - fmod(t * 65 + 416, 730)"
+								},
+								"color": "82c8dc",
+								"fill": "82c8dc",
+								"id": "carrier_4",
+								"radius": 8.0,
+								"type": "circle",
+								"x": 0.0,
+								"y": 175.0
+							},
+							{
+								"bindings": {
+									"x": "830 - fmod(t * 65 + 520, 730)"
+								},
+								"color": "82c8dc",
+								"fill": "82c8dc",
+								"id": "carrier_5",
+								"radius": 8.0,
+								"type": "circle",
+								"x": 0.0,
+								"y": 175.0
+							},
+							{
+								"bindings": {
+									"x": "830 - fmod(t * 65 + 624, 730)"
+								},
+								"color": "82c8dc",
+								"fill": "82c8dc",
+								"id": "carrier_6",
+								"radius": 8.0,
+								"type": "circle",
+								"x": 0.0,
+								"y": 175.0
+							}
+						],
+						"parameters": {
+
+						},
+						"title": "Charge flow in a complete path",
+						"version": 1
+					},
+					"stage": 0
+				},
+				{
+					"id": "meaning",
+					"kind": "text",
+					"stage": 0,
+					"text": "Current = charge passing per second\nNot the speed of one electron\nCharge: coulombs (C)\nClosed path + energy source"
+				}
+			],
+			"layout": "auto",
+			"prerequisites": [
+				"charge"
+			],
+			"reviewed_template": true,
+			"source_text": "Imagine drawing a line across a wire and counting how much charge crosses it each second. That rate is current, not the speed of an individual electron. A closed conducting path allows charge to circulate, and a source supplies energy.",
+			"title": "Current and charge flow"
+		},
+		"source_text": "Imagine drawing a line across a wire and counting how much charge crosses it each second. That rate is current, not the speed of an individual electron. A closed conducting path allows charge to circulate, and a source supplies energy.",
+		"title": "Current and charge flow"
+	},
+	"adapter": "llvmpipe (LLVM 19.1.7, 256 bits)",
+	"animation_time": 3.0,
+	"camera_distance_m": 6.5,
+	"complete_narration": "Alright, look at this wire and the marked counting line. Current tells us how much charge crosses that line each second, not how fast one electron moves. A complete conducting path lets charge circulate, while the source supplies energy. The green arrow is conventional current; the electrons in this metal drift the other way.",
+	"concept_family": "current",
+	"display": "X11",
+	"engine": "4.5.1-stable (official)",
+	"input_item": {
+		"completion_requirements": [
+			"current-and-charge-flow"
+		],
+		"concept_ids": [
+			"current-and-charge-flow"
+		],
+		"diagram": "conductor",
+		"id": "current-comparison",
+		"method": "explain",
+		"narration": "Imagine drawing a line across a wire and counting how much charge crosses it each second. That rate is current, not the speed of an individual electron. A closed conducting path allows charge to circulate, and a source supplies energy.",
+		"teacher_id": "mr_bro"
+	},
+	"input_stage": {
+		"course": "ELM253",
+		"id": "ELM253:1:quantities",
+		"index": 0,
+		"prerequisites": [
+			"charge"
+		],
+		"title": "Electrical quantities",
+		"trusted_facts": [
+			{
+				"id": "current-and-charge-flow",
+				"requires": [
+					"charge"
+				],
+				"slug": "current-and-charge-flow",
+				"text": "Imagine drawing a line across a wire and counting how much charge crosses it each second. That rate is current, not the speed of an individual electron. A closed conducting path allows charge to circulate, and a source supplies energy.",
+				"title": "Current and charge flow"
+			}
+		]
+	},
+	"origin": "reviewed_concept_presentation",
+	"presentation_id": "current-charge-flow-comparison",
+	"presentation_version": 2,
+	"rendered_document": {
+		"accepted": [
+			{
+				"id": "demo",
+				"kind": "animation",
+				"scene": {
+					"duration": 8.0,
+					"loop": true,
+					"objects": [
+						{
+							"color": "82c8dc",
+							"id": "wire",
+							"points": [
+								[
+									100,
+									255
+								],
+								[
+									100,
+									175
+								],
+								[
+									830,
+									175
+								],
+								[
+									830,
+									400
+								],
+								[
+									555,
+									400
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "82c8dc",
+							"id": "wire_return",
+							"points": [
+								[
+									425,
+									400
+								],
+								[
+									100,
+									400
+								],
+								[
+									100,
+									280
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "ffc671",
+							"id": "load",
+							"points": [
+								[
+									555,
+									400
+								],
+								[
+									540,
+									380
+								],
+								[
+									520,
+									420
+								],
+								[
+									500,
+									380
+								],
+								[
+									480,
+									420
+								],
+								[
+									460,
+									380
+								],
+								[
+									440,
+									420
+								],
+								[
+									425,
+									400
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "load_label",
+							"text": "Resistive load",
+							"type": "text",
+							"width": 850.0,
+							"x": 455.0,
+							"y": 465.0
+						},
+						{
+							"color": "ffc671",
+							"height": 75.0,
+							"id": "counting_point",
+							"stroke": 4.0,
+							"type": "line",
+							"width": 0.0,
+							"x": 470.0,
+							"y": 135.0
+						},
+						{
+							"color": "ffc671",
+							"font": 32,
+							"id": "count_label",
+							"text": "Count charge crossing here",
+							"type": "text",
+							"width": 850.0,
+							"x": 275.0,
+							"y": 110.0
+						},
+						{
+							"color": "46dfc1",
+							"height": 0.0,
+							"id": "current_direction",
+							"stroke": 4.0,
+							"type": "arrow",
+							"width": 170.0,
+							"x": 550.0,
+							"y": 225.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "current_label",
+							"text": "Current →",
+							"type": "text",
+							"width": 850.0,
+							"x": 550.0,
+							"y": 278.0
+						},
+						{
+							"color": "82c8dc",
+							"height": 0.0,
+							"id": "electron_direction",
+							"stroke": 4.0,
+							"type": "arrow",
+							"width": -170.0,
+							"x": 350.0,
+							"y": 225.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "electron_label",
+							"text": "Electron drift ←",
+							"type": "text",
+							"width": 850.0,
+							"x": 210.0,
+							"y": 278.0
+						},
+						{
+							"color": "ffc671",
+							"id": "source",
+							"points": [
+								[
+									60,
+									255
+								],
+								[
+									140,
+									255
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "ffc671",
+							"height": 0.0,
+							"id": "source_negative",
+							"stroke": 4.0,
+							"type": "line",
+							"width": 50.0,
+							"x": 75.0,
+							"y": 280.0
+						},
+						{
+							"color": "ffc671",
+							"font": 30,
+							"id": "positive",
+							"text": "+",
+							"type": "text",
+							"width": 850.0,
+							"x": 145.0,
+							"y": 263.0
+						},
+						{
+							"color": "ffc671",
+							"font": 30,
+							"id": "negative",
+							"text": "−",
+							"type": "text",
+							"width": 850.0,
+							"x": 140.0,
+							"y": 290.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "source_label",
+							"text": "Battery supplies energy",
+							"type": "text",
+							"width": 850.0,
+							"x": 40.0,
+							"y": 465.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 30,
+							"id": "direction_note",
+							"text": "Opposite directions in this same top wire",
+							"type": "text",
+							"width": 850.0,
+							"x": 200.0,
+							"y": 340.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 0, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_0",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 104, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_1",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 208, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_2",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 312, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_3",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 416, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_4",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 520, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_5",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 624, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_6",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						}
+					],
+					"parameters": {
+
+					},
+					"title": "Charge flow in a complete path",
+					"version": 1
+				},
+				"stage": 0
+			},
+			{
+				"id": "meaning",
+				"kind": "text",
+				"stage": 0,
+				"text": "Current = charge passing per second\nNot the speed of one electron\nCharge: coulombs (C)\nClosed path + energy source"
+			}
+		],
+		"active_stage": 0,
+		"animation_states": {
+			"demo": {
+				"highlight": "electron_direction",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"playing": false,
+				"revision": 14,
+				"scene": {
+					"duration": 8.0,
+					"loop": true,
+					"objects": [
+						{
+							"color": "82c8dc",
+							"id": "wire",
+							"points": [
+								[
+									100,
+									255
+								],
+								[
+									100,
+									175
+								],
+								[
+									830,
+									175
+								],
+								[
+									830,
+									400
+								],
+								[
+									555,
+									400
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "82c8dc",
+							"id": "wire_return",
+							"points": [
+								[
+									425,
+									400
+								],
+								[
+									100,
+									400
+								],
+								[
+									100,
+									280
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "ffc671",
+							"id": "load",
+							"points": [
+								[
+									555,
+									400
+								],
+								[
+									540,
+									380
+								],
+								[
+									520,
+									420
+								],
+								[
+									500,
+									380
+								],
+								[
+									480,
+									420
+								],
+								[
+									460,
+									380
+								],
+								[
+									440,
+									420
+								],
+								[
+									425,
+									400
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "load_label",
+							"text": "Resistive load",
+							"type": "text",
+							"width": 850.0,
+							"x": 455.0,
+							"y": 465.0
+						},
+						{
+							"color": "ffc671",
+							"height": 75.0,
+							"id": "counting_point",
+							"stroke": 4.0,
+							"type": "line",
+							"width": 0.0,
+							"x": 470.0,
+							"y": 135.0
+						},
+						{
+							"color": "ffc671",
+							"font": 32,
+							"id": "count_label",
+							"text": "Count charge crossing here",
+							"type": "text",
+							"width": 850.0,
+							"x": 275.0,
+							"y": 110.0
+						},
+						{
+							"color": "46dfc1",
+							"height": 0.0,
+							"id": "current_direction",
+							"stroke": 4.0,
+							"type": "arrow",
+							"width": 170.0,
+							"x": 550.0,
+							"y": 225.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "current_label",
+							"text": "Current →",
+							"type": "text",
+							"width": 850.0,
+							"x": 550.0,
+							"y": 278.0
+						},
+						{
+							"color": "82c8dc",
+							"height": 0.0,
+							"id": "electron_direction",
+							"stroke": 4.0,
+							"type": "arrow",
+							"width": -170.0,
+							"x": 350.0,
+							"y": 225.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "electron_label",
+							"text": "Electron drift ←",
+							"type": "text",
+							"width": 850.0,
+							"x": 210.0,
+							"y": 278.0
+						},
+						{
+							"color": "ffc671",
+							"id": "source",
+							"points": [
+								[
+									60,
+									255
+								],
+								[
+									140,
+									255
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "ffc671",
+							"height": 0.0,
+							"id": "source_negative",
+							"stroke": 4.0,
+							"type": "line",
+							"width": 50.0,
+							"x": 75.0,
+							"y": 280.0
+						},
+						{
+							"color": "ffc671",
+							"font": 30,
+							"id": "positive",
+							"text": "+",
+							"type": "text",
+							"width": 850.0,
+							"x": 145.0,
+							"y": 263.0
+						},
+						{
+							"color": "ffc671",
+							"font": 30,
+							"id": "negative",
+							"text": "−",
+							"type": "text",
+							"width": 850.0,
+							"x": 140.0,
+							"y": 290.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "source_label",
+							"text": "Battery supplies energy",
+							"type": "text",
+							"width": 850.0,
+							"x": 40.0,
+							"y": 465.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 30,
+							"id": "direction_note",
+							"text": "Opposite directions in this same top wire",
+							"type": "text",
+							"width": 850.0,
+							"x": 200.0,
+							"y": 340.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 0, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_0",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 104, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_1",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 208, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_2",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 312, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_3",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 416, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_4",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 520, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_5",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 624, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_6",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						}
+					],
+					"parameters": {
+
+					},
+					"title": "Charge flow in a complete path",
+					"version": 1
+				},
+				"scene_revision": 1,
+				"speed": 1.0,
+				"time": 3.0
+			}
+		},
+		"authored_errors": [
+			"Invalid title, layout or element count.",
+			"Instruction needs coordinated narration beats and visual references.",
+			"Charge-flow teaching needs a wire, marked counting section, and moving charge."
+		],
+		"automatic": true,
+		"beat_index": 3,
+		"beats": [
+			{
+				"animation_commands": [],
+				"focus_ids": [
+					"demo.wire",
+					"demo.counting_point"
+				],
+				"id": "wire",
+				"inspection_ms": 450,
+				"narration": "Alright, look at this wire and the marked counting line.",
+				"reveal_ids": [
+					"demo"
+				],
+				"stage": 0,
+				"teacher_action": {
+					"op": "point",
+					"target": "demo.wire"
+				}
+			},
+			{
+				"animation_commands": [
+					{
+						"command": {
+							"op": "play"
+						},
+						"target": "demo"
+					}
+				],
+				"focus_ids": [
+					"demo.counting_point",
+					"meaning"
+				],
+				"id": "rate",
+				"inspection_ms": 700,
+				"narration": "Current tells us how much charge crosses that line each second, not how fast one electron moves.",
+				"reveal_ids": [
+					"meaning"
+				],
+				"stage": 0,
+				"teacher_action": {
+					"op": "point",
+					"target": "demo.counting_point"
+				}
+			},
+			{
+				"animation_commands": [],
+				"focus_ids": [
+					"demo.wire",
+					"demo.source"
+				],
+				"id": "path",
+				"inspection_ms": 450,
+				"narration": "A complete conducting path lets charge circulate, while the source supplies energy.",
+				"reveal_ids": [],
+				"stage": 0,
+				"teacher_action": {
+					"op": "point",
+					"target": "demo.wire"
+				}
+			},
+			{
+				"animation_commands": [],
+				"focus_ids": [
+					"demo.current_direction",
+					"demo.electron_direction"
+				],
+				"id": "direction",
+				"inspection_ms": 450,
+				"narration": "The green arrow is conventional current; the electrons in this metal drift the other way.",
+				"reveal_ids": [],
+				"stage": 0,
+				"teacher_action": {
+					"op": "point",
+					"target": "demo.current_direction"
+				}
+			}
+		],
+		"concept_family": "current",
+		"concept_ids": [
+			"current-and-charge-flow"
+		],
+		"educational_validation": {
+			"checked_beats": 4,
+			"errors": [],
+			"families": [
+				"current"
+			],
+			"kind": "deterministic_educational_review",
+			"ok": true,
+			"structural": true
+		},
+		"elements": [
+			{
+				"id": "demo",
+				"kind": "animation",
+				"persistent": false,
+				"rect": {
+					"position": [
+						42.0,
+						145.0
+					],
+					"size": [
+						939.919982910156,
+						520.0
+					]
+				},
+				"scene": {
+					"duration": 8.0,
+					"loop": true,
+					"objects": [
+						{
+							"color": "82c8dc",
+							"id": "wire",
+							"points": [
+								[
+									100,
+									255
+								],
+								[
+									100,
+									175
+								],
+								[
+									830,
+									175
+								],
+								[
+									830,
+									400
+								],
+								[
+									555,
+									400
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "82c8dc",
+							"id": "wire_return",
+							"points": [
+								[
+									425,
+									400
+								],
+								[
+									100,
+									400
+								],
+								[
+									100,
+									280
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "ffc671",
+							"id": "load",
+							"points": [
+								[
+									555,
+									400
+								],
+								[
+									540,
+									380
+								],
+								[
+									520,
+									420
+								],
+								[
+									500,
+									380
+								],
+								[
+									480,
+									420
+								],
+								[
+									460,
+									380
+								],
+								[
+									440,
+									420
+								],
+								[
+									425,
+									400
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "load_label",
+							"text": "Resistive load",
+							"type": "text",
+							"width": 850.0,
+							"x": 455.0,
+							"y": 465.0
+						},
+						{
+							"color": "ffc671",
+							"height": 75.0,
+							"id": "counting_point",
+							"stroke": 4.0,
+							"type": "line",
+							"width": 0.0,
+							"x": 470.0,
+							"y": 135.0
+						},
+						{
+							"color": "ffc671",
+							"font": 32,
+							"id": "count_label",
+							"text": "Count charge crossing here",
+							"type": "text",
+							"width": 850.0,
+							"x": 275.0,
+							"y": 110.0
+						},
+						{
+							"color": "46dfc1",
+							"height": 0.0,
+							"id": "current_direction",
+							"stroke": 4.0,
+							"type": "arrow",
+							"width": 170.0,
+							"x": 550.0,
+							"y": 225.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "current_label",
+							"text": "Current →",
+							"type": "text",
+							"width": 850.0,
+							"x": 550.0,
+							"y": 278.0
+						},
+						{
+							"color": "82c8dc",
+							"height": 0.0,
+							"id": "electron_direction",
+							"stroke": 4.0,
+							"type": "arrow",
+							"width": -170.0,
+							"x": 350.0,
+							"y": 225.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "electron_label",
+							"text": "Electron drift ←",
+							"type": "text",
+							"width": 850.0,
+							"x": 210.0,
+							"y": 278.0
+						},
+						{
+							"color": "ffc671",
+							"id": "source",
+							"points": [
+								[
+									60,
+									255
+								],
+								[
+									140,
+									255
+								]
+							],
+							"stroke": 5.0,
+							"type": "path"
+						},
+						{
+							"color": "ffc671",
+							"height": 0.0,
+							"id": "source_negative",
+							"stroke": 4.0,
+							"type": "line",
+							"width": 50.0,
+							"x": 75.0,
+							"y": 280.0
+						},
+						{
+							"color": "ffc671",
+							"font": 30,
+							"id": "positive",
+							"text": "+",
+							"type": "text",
+							"width": 850.0,
+							"x": 145.0,
+							"y": 263.0
+						},
+						{
+							"color": "ffc671",
+							"font": 30,
+							"id": "negative",
+							"text": "−",
+							"type": "text",
+							"width": 850.0,
+							"x": 140.0,
+							"y": 290.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 32,
+							"id": "source_label",
+							"text": "Battery supplies energy",
+							"type": "text",
+							"width": 850.0,
+							"x": 40.0,
+							"y": 465.0
+						},
+						{
+							"color": "e2edf4",
+							"font": 30,
+							"id": "direction_note",
+							"text": "Opposite directions in this same top wire",
+							"type": "text",
+							"width": 850.0,
+							"x": 200.0,
+							"y": 340.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 0, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_0",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 104, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_1",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 208, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_2",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 312, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_3",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 416, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_4",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 520, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_5",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						},
+						{
+							"bindings": {
+								"x": "830 - fmod(t * 65 + 624, 730)"
+							},
+							"color": "82c8dc",
+							"fill": "82c8dc",
+							"id": "carrier_6",
+							"radius": 8.0,
+							"type": "circle",
+							"x": 0.0,
+							"y": 175.0
+						}
+					],
+					"parameters": {
+
+					},
+					"title": "Charge flow in a complete path",
+					"version": 1
+				},
+				"stage": 0
+			},
+			{
+				"font_size": 34,
+				"id": "meaning",
+				"kind": "text",
+				"line_height": 54.0,
+				"persistent": false,
+				"rect": {
+					"position": [
+						1009.91998291016,
+						145.0
+					],
+					"size": [
+						548.080017089844,
+						290.0
+					]
+				},
+				"stage": 0,
+				"text": "Current = charge passing per\nsecond\nNot the speed of one electron\nCharge: coulombs (C)\nClosed path + energy source"
+			}
+		],
+		"errors": [],
+		"focus_ids": [],
+		"handwritten_ids": [],
+		"heading": {
+			"font_size": 46,
+			"line_height": 71.0,
+			"rect": {
+				"position": [
+					42.0,
+					20.0
+				],
+				"size": [
+					1516.0,
+					91.0
+				]
+			},
+			"text": "Current and charge flow"
+		},
+		"highlight_id": "demo.current_direction",
+		"highlight_ids": [
+			"demo.current_direction",
+			"demo.electron_direction"
+		],
+		"id": "current-charge-flow-comparison",
+		"initial_visible_ids": [
+			"demo"
+		],
+		"layout": "diagram_focus",
+		"narration": "Alright, look at this wire and the marked counting line. Current tells us how much charge crosses that line each second, not how fast one electron moves. A complete conducting path lets charge circulate, while the source supplies energy. The green arrow is conventional current; the electrons in this metal drift the other way.",
+		"ok": true,
+		"origin": "reviewed_concept_presentation",
+		"original_spec": {
+
+		},
+		"part_beats": [
+			0,
+			1,
+			2,
+			3
+		],
+		"prerequisites": [
+			"charge"
+		],
+		"presentation_revision": 4,
+		"presentation_version": 2,
+		"references": {
+			"demo": {
+				"element_id": "demo",
+				"kind": "animation",
+				"rect": {
+					"position": [
+						42.0,
+						145.0
+					],
+					"size": [
+						939.919982910156,
+						520.0
+					]
+				}
+			},
+			"demo.carrier_0": {
+				"element_id": "demo",
+				"kind": "circle",
+				"object_id": "carrier_0",
+				"rect": {
+					"position": [
+						42.0,
+						313.945251464844
+					],
+					"size": [
+						7.83266830444336,
+						15.6653442382812
+					]
+				}
+			},
+			"demo.carrier_1": {
+				"element_id": "demo",
+				"kind": "circle",
+				"object_id": "carrier_1",
+				"rect": {
+					"position": [
+						42.0,
+						313.945251464844
+					],
+					"size": [
+						7.83266830444336,
+						15.6653442382812
+					]
+				}
+			},
+			"demo.carrier_2": {
+				"element_id": "demo",
+				"kind": "circle",
+				"object_id": "carrier_2",
+				"rect": {
+					"position": [
+						42.0,
+						313.945251464844
+					],
+					"size": [
+						7.83266830444336,
+						15.6653442382812
+					]
+				}
+			},
+			"demo.carrier_3": {
+				"element_id": "demo",
+				"kind": "circle",
+				"object_id": "carrier_3",
+				"rect": {
+					"position": [
+						42.0,
+						313.945251464844
+					],
+					"size": [
+						7.83266830444336,
+						15.6653442382812
+					]
+				}
+			},
+			"demo.carrier_4": {
+				"element_id": "demo",
+				"kind": "circle",
+				"object_id": "carrier_4",
+				"rect": {
+					"position": [
+						42.0,
+						313.945251464844
+					],
+					"size": [
+						7.83266830444336,
+						15.6653442382812
+					]
+				}
+			},
+			"demo.carrier_5": {
+				"element_id": "demo",
+				"kind": "circle",
+				"object_id": "carrier_5",
+				"rect": {
+					"position": [
+						42.0,
+						313.945251464844
+					],
+					"size": [
+						7.83266830444336,
+						15.6653442382812
+					]
+				}
+			},
+			"demo.carrier_6": {
+				"element_id": "demo",
+				"kind": "circle",
+				"object_id": "carrier_6",
+				"rect": {
+					"position": [
+						42.0,
+						313.945251464844
+					],
+					"size": [
+						7.83266830444336,
+						15.6653442382812
+					]
+				}
+			},
+			"demo.count_label": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "count_label",
+				"rect": {
+					"position": [
+						311.247894287109,
+						226.806838989258
+					],
+					"size": [
+						670.672119140625,
+						43.0796661376953
+					]
+				}
+			},
+			"demo.counting_point": {
+				"element_id": "demo",
+				"kind": "line",
+				"object_id": "counting_point",
+				"rect": {
+					"position": [
+						496.294647216797,
+						276.740081787109
+					],
+					"size": [
+						11.7489929199219,
+						85.1802368164062
+					]
+				}
+			},
+			"demo.current_direction": {
+				"element_id": "demo",
+				"kind": "arrow",
+				"object_id": "current_direction",
+				"rect": {
+					"position": [
+						574.621337890625,
+						364.857574462891
+					],
+					"size": [
+						178.193176269531,
+						11.7489929199219
+					]
+				}
+			},
+			"demo.current_label": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "current_label",
+				"rect": {
+					"position": [
+						580.495788574219,
+						391.292846679688
+					],
+					"size": [
+						401.424194335938,
+						43.0796508789062
+					]
+				}
+			},
+			"demo.direction_note": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "direction_note",
+				"rect": {
+					"position": [
+						237.816665649414,
+						453.954162597656
+					],
+					"size": [
+						744.103332519531,
+						41.1214904785156
+					]
+				}
+			},
+			"demo.electron_direction": {
+				"element_id": "demo",
+				"kind": "arrow",
+				"object_id": "electron_direction",
+				"rect": {
+					"position": [
+						212.360488891602,
+						364.857574462891
+					],
+					"size": [
+						178.193161010742,
+						11.7489929199219
+					]
+				}
+			},
+			"demo.electron_label": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "electron_label",
+				"rect": {
+					"position": [
+						247.607498168945,
+						391.292846679688
+					],
+					"size": [
+						734.3125,
+						43.0796508789062
+					]
+				}
+			},
+			"demo.load": {
+				"element_id": "demo",
+				"kind": "path",
+				"object_id": "load",
+				"rect": {
+					"position": [
+						452.235900878906,
+						516.615478515625
+					],
+					"size": [
+						139.029846191406,
+						50.912353515625
+					]
+				}
+			},
+			"demo.load_label": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "load_label",
+				"rect": {
+					"position": [
+						487.48291015625,
+						574.381408691406
+					],
+					"size": [
+						494.437072753906,
+						43.0796508789062
+					]
+				}
+			},
+			"demo.negative": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "negative",
+				"rect": {
+					"position": [
+						179.071655273438,
+						405.0
+					],
+					"size": [
+						802.848327636719,
+						41.1214904785156
+					]
+				}
+			},
+			"demo.positive": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "positive",
+				"rect": {
+					"position": [
+						183.967071533203,
+						378.564758300781
+					],
+					"size": [
+						797.952880859375,
+						41.1214904785156
+					]
+				}
+			},
+			"demo.source": {
+				"element_id": "demo",
+				"kind": "path",
+				"object_id": "source",
+				"rect": {
+					"position": [
+						94.8704986572266,
+						394.230102539062
+					],
+					"size": [
+						90.0756683349609,
+						11.7489929199219
+					]
+				}
+			},
+			"demo.source_label": {
+				"element_id": "demo",
+				"kind": "text",
+				"object_id": "source_label",
+				"rect": {
+					"position": [
+						81.163330078125,
+						574.381408691406
+					],
+					"size": [
+						832.220825195312,
+						43.0796508789062
+					]
+				}
+			},
+			"demo.source_negative": {
+				"element_id": "demo",
+				"kind": "line",
+				"object_id": "source_negative",
+				"rect": {
+					"position": [
+						109.556747436523,
+						418.707153320312
+					],
+					"size": [
+						60.7031707763672,
+						11.7489929199219
+					]
+				}
+			},
+			"demo.wire": {
+				"element_id": "demo",
+				"kind": "path",
+				"object_id": "wire",
+				"rect": {
+					"position": [
+						134.033828735352,
+						315.903411865234
+					],
+					"size": [
+						726.479797363281,
+						232.042755126953
+					]
+				}
+			},
+			"demo.wire_return": {
+				"element_id": "demo",
+				"kind": "path",
+				"object_id": "wire_return",
+				"rect": {
+					"position": [
+						134.033828735352,
+						418.707153320312
+					],
+					"size": [
+						329.951110839844,
+						129.239013671875
+					]
+				}
+			},
+			"meaning": {
+				"element_id": "meaning",
+				"kind": "text",
+				"rect": {
+					"position": [
+						1009.91998291016,
+						145.0
+					],
+					"size": [
+						548.080017089844,
+						290.0
+					]
+				}
+			}
+		},
+		"reviewed_template": true,
+		"segment": 0,
+		"source_spec": {
+			"beats": [
+				{
+					"animation_commands": [],
+					"focus_ids": [
+						"demo.wire",
+						"demo.counting_point"
+					],
+					"id": "wire",
+					"inspection_ms": 450,
+					"narration": "Alright, look at this wire and the marked counting line.",
+					"reveal_ids": [
+						"demo"
+					],
+					"stage": 0,
+					"teacher_action": {
+						"op": "point",
+						"target": "demo.wire"
+					}
+				},
+				{
+					"animation_commands": [
+						{
+							"command": {
+								"op": "play"
+							},
+							"target": "demo"
+						}
+					],
+					"focus_ids": [
+						"demo.counting_point",
+						"meaning"
+					],
+					"id": "rate",
+					"inspection_ms": 700,
+					"narration": "Current tells us how much charge crosses that line each second, not how fast one electron moves.",
+					"reveal_ids": [
+						"meaning"
+					],
+					"stage": 0,
+					"teacher_action": {
+						"op": "point",
+						"target": "demo.counting_point"
+					}
+				},
+				{
+					"animation_commands": [],
+					"focus_ids": [
+						"demo.wire",
+						"demo.source"
+					],
+					"id": "path",
+					"inspection_ms": 450,
+					"narration": "A complete conducting path lets charge circulate, while the source supplies energy.",
+					"reveal_ids": [],
+					"stage": 0,
+					"teacher_action": {
+						"op": "point",
+						"target": "demo.wire"
+					}
+				},
+				{
+					"animation_commands": [],
+					"focus_ids": [
+						"demo.current_direction",
+						"demo.electron_direction"
+					],
+					"id": "direction",
+					"inspection_ms": 450,
+					"narration": "The green arrow is conventional current; the electrons in this metal drift the other way.",
+					"reveal_ids": [],
+					"stage": 0,
+					"teacher_action": {
+						"op": "point",
+						"target": "demo.current_direction"
+					}
+				}
+			],
+			"concept_family": "current",
+			"concept_ids": [
+				"current-and-charge-flow"
+			],
+			"elements": [
+				{
+					"id": "demo",
+					"kind": "animation",
+					"scene": {
+						"duration": 8.0,
+						"loop": true,
+						"objects": [
+							{
+								"color": "82c8dc",
+								"id": "wire",
+								"points": [
+									[
+										100,
+										255
+									],
+									[
+										100,
+										175
+									],
+									[
+										830,
+										175
+									],
+									[
+										830,
+										400
+									],
+									[
+										555,
+										400
+									]
+								],
+								"stroke": 5.0,
+								"type": "path"
+							},
+							{
+								"color": "82c8dc",
+								"id": "wire_return",
+								"points": [
+									[
+										425,
+										400
+									],
+									[
+										100,
+										400
+									],
+									[
+										100,
+										280
+									]
+								],
+								"stroke": 5.0,
+								"type": "path"
+							},
+							{
+								"color": "ffc671",
+								"id": "load",
+								"points": [
+									[
+										555,
+										400
+									],
+									[
+										540,
+										380
+									],
+									[
+										520,
+										420
+									],
+									[
+										500,
+										380
+									],
+									[
+										480,
+										420
+									],
+									[
+										460,
+										380
+									],
+									[
+										440,
+										420
+									],
+									[
+										425,
+										400
+									]
+								],
+								"stroke": 5.0,
+								"type": "path"
+							},
+							{
+								"color": "e2edf4",
+								"font": 32,
+								"id": "load_label",
+								"text": "Resistive load",
+								"type": "text",
+								"width": 850.0,
+								"x": 455.0,
+								"y": 465.0
+							},
+							{
+								"color": "ffc671",
+								"height": 75.0,
+								"id": "counting_point",
+								"stroke": 4.0,
+								"type": "line",
+								"width": 0.0,
+								"x": 470.0,
+								"y": 135.0
+							},
+							{
+								"color": "ffc671",
+								"font": 32,
+								"id": "count_label",
+								"text": "Count charge crossing here",
+								"type": "text",
+								"width": 850.0,
+								"x": 275.0,
+								"y": 110.0
+							},
+							{
+								"color": "46dfc1",
+								"height": 0.0,
+								"id": "current_direction",
+								"stroke": 4.0,
+								"type": "arrow",
+								"width": 170.0,
+								"x": 550.0,
+								"y": 225.0
+							},
+							{
+								"color": "e2edf4",
+								"font": 32,
+								"id": "current_label",
+								"text": "Current →",
+								"type": "text",
+								"width": 850.0,
+								"x": 550.0,
+								"y": 278.0
+							},
+							{
+								"color": "82c8dc",
+								"height": 0.0,
+								"id": "electron_direction",
+								"stroke": 4.0,
+								"type": "arrow",
+								"width": -170.0,
+								"x": 350.0,
+								"y": 225.0
+							},
+							{
+								"color": "e2edf4",
+								"font": 32,
+								"id": "electron_label",
+								"text": "Electron drift ←",
+								"type": "text",
+								"width": 850.0,
+								"x": 210.0,
+								"y": 278.0
+							},
+							{
+								"color": "ffc671",
+								"id": "source",
+								"points": [
+									[
+										60,
+										255
+									],
+									[
+										140,
+										255
+									]
+								],
+								"stroke": 5.0,
+								"type": "path"
+							},
+							{
+								"color": "ffc671",
+								"height": 0.0,
+								"id": "source_negative",
+								"stroke": 4.0,
+								"type": "line",
+								"width": 50.0,
+								"x": 75.0,
+								"y": 280.0
+							},
+							{
+								"color": "ffc671",
+								"font": 30,
+								"id": "positive",
+								"text": "+",
+								"type": "text",
+								"width": 850.0,
+								"x": 145.0,
+								"y": 263.0
+							},
+							{
+								"color": "ffc671",
+								"font": 30,
+								"id": "negative",
+								"text": "−",
+								"type": "text",
+								"width": 850.0,
+								"x": 140.0,
+								"y": 290.0
+							},
+							{
+								"color": "e2edf4",
+								"font": 32,
+								"id": "source_label",
+								"text": "Battery supplies energy",
+								"type": "text",
+								"width": 850.0,
+								"x": 40.0,
+								"y": 465.0
+							},
+							{
+								"color": "e2edf4",
+								"font": 30,
+								"id": "direction_note",
+								"text": "Opposite directions in this same top wire",
+								"type": "text",
+								"width": 850.0,
+								"x": 200.0,
+								"y": 340.0
+							},
+							{
+								"bindings": {
+									"x": "830 - fmod(t * 65 + 0, 730)"
+								},
+								"color": "82c8dc",
+								"fill": "82c8dc",
+								"id": "carrier_0",
+								"radius": 8.0,
+								"type": "circle",
+								"x": 0.0,
+								"y": 175.0
+							},
+							{
+								"bindings": {
+									"x": "830 - fmod(t * 65 + 104, 730)"
+								},
+								"color": "82c8dc",
+								"fill": "82c8dc",
+								"id": "carrier_1",
+								"radius": 8.0,
+								"type": "circle",
+								"x": 0.0,
+								"y": 175.0
+							},
+							{
+								"bindings": {
+									"x": "830 - fmod(t * 65 + 208, 730)"
+								},
+								"color": "82c8dc",
+								"fill": "82c8dc",
+								"id": "carrier_2",
+								"radius": 8.0,
+								"type": "circle",
+								"x": 0.0,
+								"y": 175.0
+							},
+							{
+								"bindings": {
+									"x": "830 - fmod(t * 65 + 312, 730)"
+								},
+								"color": "82c8dc",
+								"fill": "82c8dc",
+								"id": "carrier_3",
+								"radius": 8.0,
+								"type": "circle",
+								"x": 0.0,
+								"y": 175.0
+							},
+							{
+								"bindings": {
+									"x": "830 - fmod(t * 65 + 416, 730)"
+								},
+								"color": "82c8dc",
+								"fill": "82c8dc",
+								"id": "carrier_4",
+								"radius": 8.0,
+								"type": "circle",
+								"x": 0.0,
+								"y": 175.0
+							},
+							{
+								"bindings": {
+									"x": "830 - fmod(t * 65 + 520, 730)"
+								},
+								"color": "82c8dc",
+								"fill": "82c8dc",
+								"id": "carrier_5",
+								"radius": 8.0,
+								"type": "circle",
+								"x": 0.0,
+								"y": 175.0
+							},
+							{
+								"bindings": {
+									"x": "830 - fmod(t * 65 + 624, 730)"
+								},
+								"color": "82c8dc",
+								"fill": "82c8dc",
+								"id": "carrier_6",
+								"radius": 8.0,
+								"type": "circle",
+								"x": 0.0,
+								"y": 175.0
+							}
+						],
+						"parameters": {
+
+						},
+						"title": "Charge flow in a complete path",
+						"version": 1
+					},
+					"stage": 0
+				},
+				{
+					"id": "meaning",
+					"kind": "text",
+					"stage": 0,
+					"text": "Current = charge passing per second\nNot the speed of one electron\nCharge: coulombs (C)\nClosed path + energy source"
+				}
+			],
+			"layout": "auto",
+			"prerequisites": [
+				"charge"
+			],
+			"reviewed_template": true,
+			"source_text": "Imagine drawing a line across a wire and counting how much charge crosses it each second. That rate is current, not the speed of an individual electron. A closed conducting path allows charge to circulate, and a source supplies energy.",
+			"title": "Current and charge flow"
+		},
+		"source_text": "Imagine drawing a line across a wire and counting how much charge crosses it each second. That rate is current, not the speed of an individual electron. A closed conducting path allows charge to circulate, and a source supplies energy.",
+		"title": "Current and charge flow",
+		"visible_ids": [
+			"demo",
+			"meaning"
+		]
+	},
+	"renderer": "gl_compatibility",
+	"reviewed_template": true,
+	"scope": "Same authoritative source and production Slides.build fallback rendered on the production physical board in an isolated native scene. No Main gameplay or AI provider.",
+	"selected_beat_id": "direction",
+	"selected_beat_index": 3,
+	"selected_narration": "The green arrow is conventional current; the electrons in this metal drift the other way.",
+	"source_fact": {
+		"id": "current-and-charge-flow",
+		"requires": [
+			"charge"
+		],
+		"slug": "current-and-charge-flow",
+		"text": "Imagine drawing a line across a wire and counting how much charge crosses it each second. That rate is current, not the speed of an individual electron. A closed conducting path allows charge to circulate, and a source supplies energy.",
+		"title": "Current and charge flow"
+	},
+	"source_path": "res://assets/campus/curricula/lecture_requirements.json",
+	"source_revision": "69398270b36f91211db5360fb7d4d4498f80b6ba",
+	"source_segment": "ELM253:1:quantities",
+	"source_text_sha256": "d2731992a9d68aa3757605d6e5e9790115fc5ec6d0070e170d808c9b2b6ab48b",
+	"window": [
+		1280,
+		720
+	]
+}

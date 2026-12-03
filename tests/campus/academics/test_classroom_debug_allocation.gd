@@ -8,6 +8,32 @@ func _initialize() -> void:run.call_deferred()
 
 func run() -> void:
 	create_timer(25.).timeout.connect(func():printerr("CLASSROOM_DEBUG_ALLOCATION TIMEOUT");quit(1))
+	# Prepared geometry, source specs and beats are immutable after install;
+	# repeated inspector captures must reuse their redacted views while keeping
+	# completion evidence current. A new plan revision invalidates that cache.
+	var authored:={"instance":1,"revision":1,"prepared_ms":5,"segment_id":"first","source_version":"source-v1","cursor":0,"minisegments":[{"id":"current","status":"planned","narration":"Charge crosses the marked wire.","prepared_slide":{"source_spec":{"text":"Charge and time.","api_key":"sk-proj-private-test-key-123456789"},"elements":[{"id":"wire","paths":[range(1000)],"command":{"diagram":"wire"}}],"beats":[{"id":"count","focus_ids":["wire"],"narration":"Count the charge."}]}}]}
+	var authored_sections:={"Overview":{"course":"ELM253"},"Segments":{"segment_plans":{"0":authored}}}
+	Log.snapshot("cached-plans",authored_sections,true)
+	var cached: Dictionary=Log.sessions["cached-plans"]
+	var builds: int=cached.plan_snapshot_cache_builds
+	var first_plan: Dictionary=cached.snapshot.Segments.segment_plans["0"]
+	for i in 25:
+		authored.cursor=i
+		authored.minisegments[0].status="executing"
+		authored.minisegments[0].instructional_evidence={"caption_presented":true,"spoken_words":i+1}
+		Log.snapshot("cached-plans",authored_sections,true)
+	assert(cached.plan_snapshot_cache_builds==builds,"Unchanged authored presentations must not be sanitized repeatedly")
+	assert(cached.snapshot.Segments.segment_plans["0"].cursor==24)
+	assert(cached.snapshot.Segments.segment_plans["0"].minisegments[0].instructional_evidence.spoken_words==25)
+	assert(first_plan.cursor==0 and first_plan.minisegments[0].status=="planned","Old diagnostic snapshots retain exact evidence")
+	var cached_json:=JSON.stringify(cached.snapshot)
+	assert(not "private-test" in cached_json and not '"paths"' in cached_json)
+	assert("source_spec" in cached_json and "Count the charge." in cached_json,"Immutable authored evidence survives compact geometry")
+	authored.revision=2
+	authored.minisegments[0].narration="Use the repaired marked wire."
+	Log.snapshot("cached-plans",authored_sections,true)
+	assert(cached.plan_snapshot_cache_builds>builds and cached.snapshot.Segments.segment_plans["0"].minisegments[0].narration==authored.minisegments[0].narration)
+	assert(not Log.prepare_export("cached-plans","performance").session.has("_plan_snapshot_cache"))
 	var snapshot: Dictionary={}
 	var entries: Array=[]
 	for i in 100:entries.append({"id":i,"content":"Educational explanation with units, relationship and worked example. ".repeat(10),"trace":range(100)})
@@ -88,7 +114,7 @@ func run() -> void:
 	# Retention of instructional receipts is independent of the 600-event ring.
 	for i in 1200:Log.record("timeline-fixture","speech_delivery_result",{"completed":true,"dialogue":"Teaching turn "+str(i),"segment":0})
 	var timeline:=Log.prepare_export("timeline-fixture","conversation")
-	assert(timeline.ok and timeline.session.timeline_complete and timeline.session.teaching_timeline.size()==1200)
+	assert(timeline.ok and timeline.session.timeline_complete and timeline.session.teaching_timeline.size()==1200,"Journal burst: "+JSON.stringify({"count":timeline.get("session",{}).get("timeline_count",0),"retained":timeline.get("session",{}).get("teaching_timeline",[]).size(),"lost":timeline.get("session",{}).get("timeline_lost",0),"error":timeline.get("session",{}).get("timeline_error","")}))
 	assert(timeline.session.teaching_timeline[0].sequence==1 and timeline.session.teaching_timeline[-1].sequence==1200)
 	assert(Log.sessions["timeline-fixture"].events.size()==Log.MAX_EVENTS and not timeline.session.has("timeline_path"))
 	var oldest_page:=Log.timeline_page(Log.sessions["timeline-fixture"],29,40)

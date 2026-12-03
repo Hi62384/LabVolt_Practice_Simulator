@@ -1,5 +1,5 @@
 extends SceneTree
-## Controlled real-Main CPU/render benchmark, compatible with ffe4820 and the
+## Controlled real-Main CPU/render benchmark, compatible with e7a637e and the
 ## updated classroom. All external AI and hardware microphone access are off.
 ## The scene, NPC simulation, board compilation/rendering, captions, context
 ## retrieval, PCM processor, inspector and export use their production paths.
@@ -9,6 +9,7 @@ const Characters=preload("res://scripts/campus/academics/class_character_profile
 const Legacy=preload("res://tests/campus/academics/dossier/legacy_population_fixture.gd")
 const Capture=preload("res://scripts/campus/academics/classroom_performance_capture.gd")
 const PCM=preload("res://scripts/campus/computers/MicrophoneCaptureProcessor.cs")
+const Visuals=preload("res://scripts/campus/academics/classroom_visuals.gd")
 const ROOM:="elm253_lecture"
 var game: Node
 var classes: Node
@@ -87,12 +88,19 @@ func _workload(delta: float,teach: bool) -> void:
 		window_counts.captions=int(window_counts.get("captions",0))+1
 	if now>=context_due:
 		context_due=now+2200;_context_probe()
-	if now>=board_due:
+	if now>=board_due and current_window not in ["instruction","animation","questions"]:
 		board_due=now+2400
 		var previous: Dictionary=state.get("lecture_board_note",{})
 		previous.finish_at=Time.get_unix_time_from_system()-.1
 		board_voltage=not board_voltage
 		_write({"op":"replace","id":"quantity_0","text":"V = E/Q" if board_voltage else "I = Q/t","position":[200,140],"color":"#193f67","width":3.})
+
+func _animation(active: bool) -> void:
+	var command:={"op":"clear"}
+	if active:
+		command={"op":"create","scene":{"version":1,"title":"Controlled sine demonstration","duration":8.,"loop":true,"objects":[{"id":"wave","type":"graph","x":100.,"y":150.,"width":760.,"height":280.,"x_min":0.,"x_max":8.,"y_min":-1.2,"y_max":1.2,"function":"sin(tau*u/8)","x_label":"time (s)","y_label":"current (A)","bindings":{"progress":"fmod(t,8)/8"}},{"id":"carrier","type":"circle","x":150.,"y":460.,"radius":12.,"bindings":{"x":"150+600*fmod(t,8)/8"}}]}}
+	_check(Visuals.apply(state,command,Time.get_unix_time_from_system()),"Controlled animation command")
+	_publish()
 
 func _measure(name: String,teach:=false,operation: Callable=Callable(),duration: float=-1.) -> void:
 	current_window=name
@@ -202,6 +210,18 @@ func run() -> void:
 	await _measure("no_lecture")
 	if not _start_class(0):quit(1);return
 	report.context.npc_count=state.classmates.size()
+	# Separate these workloads so extra drawing or a paused question does not
+	# disappear inside a single 'active lecture' average. Both revisions run
+	# the same existing procedural scene and real classroom caller paths.
+	await _measure("idle_classroom")
+	await _measure("instruction",true)
+	await _measure("animation",true,func():_animation(true))
+	_animation(false)
+	await _measure("drawing",true)
+	state.lecture_board_note.finish_at=Time.get_unix_time_from_system()-1.
+	game.faculty.ai_busy[-101]=ROOM
+	await _measure("questions",true)
+	game.faculty.ai_busy.erase(-101)
 	await _measure("active_closed",true)
 	if DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw

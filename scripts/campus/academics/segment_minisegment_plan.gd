@@ -61,7 +61,7 @@ static func prepared_count(presentation: Dictionary,state: Dictionary) -> int:
 		var stage: Dictionary=stages[index]
 		if not enabled(stage):count+=1;continue
 		var plan: Dictionary=state.get("lecture_segment_plans",{}).get(str(index),{})
-		if plan.get("segment_id","")==stage.get("id","") and plan.get("source_version","")==source and plan.get("validation",{}).get("semantic","") in ["reviewed","authoritative_local_material"]:count+=1
+		if plan.get("segment_id","")==stage.get("id","") and plan.get("source_version","")==source and plan.get("validation",{}).get("semantic","") in ["reviewed","authoritative_local_material"] and plan.get("presentation_ready",true):count+=1
 	return count
 
 static func teacher_context(person: Dictionary,mood: String="neutral") -> Dictionary:
@@ -103,7 +103,7 @@ Return JSON only: {"version":1,"segment_id":"supplied id","source_version":"supp
 	if stage.get("has_board",true):
 		var region: Rect2=stage.get("planning_board_region",BoardLayout.CANVAS)
 		context.physical_board={"region":[region.position.x,region.position.y,region.end.x,region.end.y],"objects":BoardCommands.context(BoardState.settled_objects(state.get("lecture_board_note",{})))}
-		instructions+="Each instructional minisegment MUST include a complete independent educational slide: slide:{title:'descriptive title',layout:'auto'|'diagram_focus'|'comparison'|'stacked'|'grid',elements:[{id:'unique',kind:'text'|'equation',text:'short readable note or equation'},{id:'visual',kind:'diagram',command:{circuit:...}}]}. Use 1 to 4 elements. Include slide.focus_ids: one existing element ID per spoken sentence (up to six) in order. Each sentence should explain that visual; never reference a visual not on this slide. "+BoardCommands.SEMANTIC_SCHEMA+" A diagram command may also use lesson_diagram, symbol, shape or validated paths. Use relevant diagrams generously; explain symbols and units. Worked examples must show the problem, substitution and answer. Split overloaded teaching into additional minisegments instead of shrinking text. All slide elements are visible before narration. Narrate one small idea at a time, using short sentences referring to visible elements. Do NOT require the teacher to draw the slide or reuse previous slides. Each slide stands alone. Use ordinary explain/analogy/work_example methods; physical board commands are optional supplementary interaction. Never reveal private assessments.\n"
+		instructions+="Create one coordinated educational presentation in slide:{title,layout:'auto',elements,beats}. Elements use stable id, kind:'text'|'equation'|'diagram'|'animation', stage:0..5. Text/equation contains concise text; diagram contains a validated command; animation contains scene using the existing bounded procedural animation format (version:1,title,duration:1..180,loop,parameters,objects with stable ids and numeric properties, approved math bindings/tracks). Never generate scripts. Embed motion alongside equations when quantities change: charge carriers through a marked wire section, sine tracing, branch currents, charging curves or mathematical transformations. A table of definitions is not a substitute for an explanatory illustration. "+BoardCommands.SEMANTIC_SCHEMA+" Each beat is {id,narration,stage,focus_ids,reveal_ids,animation_commands:[{target:animationElementId,command:{op:'play'|'pause'|'seek'|'speed'|'parameter'|'highlight',...}}],teacher_action:{op:'point'|'write'|'circle'|'underline',target:reference},inspection_ms:0..3500}. Use one to six short beats, normally one natural sentence per beat; their joined narration MUST equal the minisegment narration. focus_ids references exact visible elements or animation subobjects as element.object; equation variables can use element.variable. reveal_ids contains element ids that appear with this beat. Reveal the problem, formula, substitution and answer step by step. At most four elements per stage; add another stage instead of deleting facts or shrinking labels. State why a calculation step helps. Start with a concrete idea a 12-year-old can understand, then name the technical term. Avoid dense definitions, jargon chains, or reading source paragraphs. Keep the teacher's actual personality; Mr Bro is terse and informal, not an eager professional tutor. Preserve all required scientific qualifications. Physical drawing and live annotations remain available; preserve the selected teaching method. Never reveal private assessments.\n"
 	if not part.is_empty():
 		context.plan_part=part
 		instructions+="This is one contiguous portion of the same segment, not a new lesson. Use the prior portion summary and established concepts to continue naturally. Author only the supplied requirements. Prefix NEW board object IDs with the supplied part namespace; keep existing IDs for edits. Do not finish the whole segment or repeat its introduction unless this is the last portion. Return the same complete JSON envelope for this portion.\n"
@@ -258,9 +258,11 @@ static func validate(response: String,stage: Dictionary,state: Dictionary={},max
 		ids[id]=true;signatures[signature]=true
 		var item: Dictionary=entry.duplicate(true)
 		if item.has("slide"):
+			item.original_slide=item.slide.duplicate(true)
 			var reviewed_slide:=Slide.repair(item.slide,int(stage.get("index",0)))
 			if reviewed_slide.get("ok",false):
-				item.slide={"title":reviewed_slide.title,"layout":reviewed_slide.layout,"elements":reviewed_slide.accepted,"focus_ids":reviewed_slide.get("focus_ids",[])}
+				item.slide=item.slide.duplicate(true)
+				item.slide.elements=reviewed_slide.accepted
 				item.slide_validation={"ok":true,"repairs":reviewed_slide.get("repair_errors",[])}
 			else:
 				item.slide_validation={"ok":false,"errors":reviewed_slide.get("errors",[])}
@@ -505,13 +507,19 @@ static func diagnostic_plans(plans: Dictionary) -> Dictionary:
 
 static func install(state: Dictionary,stage: Dictionary,plan: Dictionary) -> void:
 	var commands: Dictionary={}
+	var presentation_errors: Array=[]
 	for item: Dictionary in plan.get("minisegments",[]):
 		if not item.get("completion_requirements",[]).is_empty() or item.get("method","") in INDEPENDENT:
+			item.teacher_id=str(plan.get("teacher",{}).get("id",""))
 			var diagram:=""
 			for fact: Dictionary in stage.get("trusted_facts",[]):
 				if str(fact.id) in item.concept_ids and diagram.is_empty():diagram=_diagram_for(fact)
 			item.prepared_slide=Slide.build(stage,item,diagram,commands)
-			item.slide_preparation={"ok":item.prepared_slide.get("ok",false),"origin":item.prepared_slide.get("origin",""),"errors":item.prepared_slide.get("errors",[]),"authored_errors":item.prepared_slide.get("authored_errors",[])}
+			item.slide_preparation={"ok":item.prepared_slide.get("ok",false),"origin":item.prepared_slide.get("origin",""),"errors":item.prepared_slide.get("errors",[]),"authored_errors":item.prepared_slide.get("authored_errors",[]),"educational":item.prepared_slide.get("educational_validation",{})}
+			if item.prepared_slide.get("ok",false):
+				item.original_narration=item.narration
+				item.narration=str(item.prepared_slide.get("narration",item.narration))
+			else:presentation_errors.append({"id":item.id,"errors":item.slide_preparation.errors})
 		var visual: Dictionary=item.get("visual_action",{})
 		if visual.get("op","")=="board" and visual.get("command") is Dictionary:
 			var command: Dictionary=visual.command
@@ -523,7 +531,9 @@ static func install(state: Dictionary,stage: Dictionary,plan: Dictionary) -> voi
 	plan.instance=int(state.lecture_plan_instance)
 	plans[key(stage)]=plan
 	plan.prepared_ms=Time.get_ticks_msec()
-	state.lecture_plan_status="ready"
+	plan.presentation_errors=presentation_errors
+	plan.presentation_ready=presentation_errors.is_empty()
+	state.lecture_plan_status="ready" if presentation_errors.is_empty() else "presentation_repair_required"
 	var ledger: Dictionary=state.get_or_add("lecture_concept_progress",{})
 	for id in stage.get("required_fact_ids",[]):
 		var receipt: Dictionary=ledger.get_or_add(str(id),{})
@@ -643,6 +653,7 @@ static func next_action(stage: Dictionary,state: Dictionary,person: Dictionary) 
 	var plan:=current(state,stage)
 	if plan.is_empty() or int(plan.cursor)>=plan.minisegments.size():return {}
 	var item: Dictionary=plan.minisegments[int(plan.cursor)]
+	if item.has("prepared_slide") and not item.prepared_slide.get("ok",false):return {}
 	var facts: Array=[]
 	for fact: Dictionary in stage.get("trusted_facts",[]):
 		if str(fact.id) in item.concept_ids:facts.append(str(fact.text))
@@ -712,6 +723,7 @@ static func finish(state: Dictionary,segment: int,action: Dictionary,successful:
 	if int(action.get("plan_instance",-1))!=int(plan.get("instance",0)) or action.get("source_version","")!=plan.source_version:return false
 	var item: Dictionary=plan.minisegments[int(plan.cursor)]
 	if item.id!=action.get("minisegment_id",""):return false
+	if int(action.get("presentation_version",0))>=2 and not action.get("presentation_complete",false):return false
 	if not successful or not action.get("delivery_validated",false) or (item.get("visual_action",{}).get("op","")=="board" and not action.get("visual_completed",false)):
 		item.status="interrupted" if not successful else "failed"
 		item.failed_attempts=int(item.get("failed_attempts",0))+1

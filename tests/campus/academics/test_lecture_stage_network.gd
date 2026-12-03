@@ -20,7 +20,7 @@ class RegistryFixture extends RefCounted:
 	func room_contains(room: String,point: Vector3) -> bool:return room==ROOM and point.distance_to(Vector3.ZERO)<2.
 
 class StudentsFixture extends Node3D:
-	func snapshot(_activity: Dictionary,_now: float) -> Dictionary:return {}
+	func snapshot(_activity: Dictionary,_now: float) -> Array:return []
 	func record_quiz_rivals(_activity: Dictionary,_scores: Dictionary) -> void:pass
 
 class FacultyFixture extends Node:
@@ -92,7 +92,7 @@ func run() -> void:
 		{"title":"Voltage","class_objective":"concept","text":"Potential difference","duration_seconds":30.}]}
 	var activity:={"id":"room-class","course":"ETY155","course_id":"ETY155","kind":"lecture","title":"Circuit quantities",
 		"phase":"lesson","week":1,"difficulty":0,"room":{"number":"M201","id":ROOM},"students":{"guest":{"peer":peer}},
-		"teaching":presentation,"deadline":host.classes._now()+420.,"ai_teaching":true}
+		"teaching":presentation,"deadline":host.classes._now()+420.,"ai_teaching":true,"lecture_curriculum":"transport_fixture"}
 	var stroke:={"id":"current-trace","segment":0,"trace":PackedVector2Array([Vector2.ZERO,Vector2(70.,0.),Vector2(70.,35.)]),
 		"extra_traces":[PackedVector2Array([Vector2(0.,-40.),Vector2(70.,-40.)])],
 		"duration":40.,"finish_at":Time.get_unix_time_from_system()+30.}
@@ -247,9 +247,11 @@ func verify_compact_documents(host: GameFixture,guest: GameFixture,prior_activit
 	notes.append(note)
 	notes.append(BoardState.prepare_note(note,"compact-erasing",0,{"type":"erase_board","object_ids":[text_id]},now))
 	notes.append(BoardState.prepare_note(note,"compact-clearing",0,{"type":"erase_board","erase_all":true},now))
-	notes.append(BoardState.prepare_note(note,"compact-replacing",0,{"type":"write_board","fact":"P = V^2 / R","preserve_object_ids":[text_id]},now))
-	for phased: Dictionary in notes.slice(3):
-		if phased.get("phases",[]).size()!=3:fail("The network fixture did not create erase/travel/contact phases.");return false
+	notes.append(BoardState.prepare_note(note,"compact-replacing",0,{"board_command":{"op":"replace","id":str(note.active_id),"text":"P = V^2 / R"}},now))
+	# Clearing can use one continuous sweep; replacement still exercises the
+	# separate eraser, lifted travel and writing phases on both actual peers.
+	if notes[3].get("phases",[]).is_empty() or notes[4].get("phases",[]).size()!=3:
+		fail("The network fixture did not create erase/travel/contact phases.");return false
 	var saved_bytes:=0
 	for formal in [false,true]:
 		var state:=prior_activity.duplicate(true)
@@ -258,6 +260,7 @@ func verify_compact_documents(host: GameFixture,guest: GameFixture,prior_activit
 		if formal:host.school.activity=state;host.classes.classes={}
 		else:host.classes.classes={ROOM:state}
 		for original: Dictionary in notes:
+			var host_aliases: Array=[original.has("trace"),original.has("extra_traces")]
 			original.finish_at=Time.get_unix_time_from_system()+float(original.duration)*.75
 			state.lecture_board_note=original
 			if formal:host.school.broadcast()
@@ -272,10 +275,11 @@ func verify_compact_documents(host: GameFixture,guest: GameFixture,prior_activit
 				fail("The compact projection duplicates or loses the modern object's paths.");return false
 			if received.get("phases",[])!=original.get("phases",[]):
 				fail("The guest lost authoritative erasure or lifted travel phases.");return false
-			if not original.has("trace") or not original.has("extra_traces"):
+			if host_aliases!=[original.has("trace"),original.has("extra_traces")]:
 				fail("Public projection mutated the host's legacy aliases.");return false
 			var before:=received.duplicate(true)
-			before.trace=original.trace;before.extra_traces=original.extra_traces
+			if original.has("trace"):before.trace=original.trace
+			if original.has("extra_traces"):before.extra_traces=original.extra_traces
 			saved_bytes+=var_to_bytes(before).size()-var_to_bytes(received).size()
 			host_board.show_board_note(original);guest_board.show_board_note(received)
 			if host_board.initial_stroke_target(original).distance_to(guest_board.initial_stroke_target(received))>.00001:
@@ -525,6 +529,17 @@ func verify_break(host: GameFixture, prior_activity: Dictionary) -> bool:
 	var activity:=prior_activity.duplicate(true)
 	activity.teacher="stanley"
 	activity.lecture_segment=0
+	activity.phase="lesson"
+	activity.kind="lecture"
+	# This tests the legacy boundary scheduler. Prepared curricula own their
+	# activity schedule and must never receive an extra random interlude.
+	activity.teaching={"stages":[{"title":"Current","text":"Current is charge passing a point.","duration_seconds":30.},{"title":"Voltage","text":"Voltage compares two points.","duration_seconds":30.}]}
+	activity.lecture_metrics={"delivered_actions":Events.MIN_DELIVERED_ACTIONS_BEFORE_BREAK,"delivered_instruction_words":Events.MIN_DELIVERED_WORDS_BEFORE_BREAK}
+	var announcements_before:=host.faculty.announcements
+	var predefined:=activity.duplicate(true)
+	predefined.id="prepared-boundary-fixture"
+	predefined.teaching.stages[0].predefined_curriculum=true
+	if events.teaching_boundary(ROOM,predefined,100.) or host.faculty.announcements!=announcements_before:return false
 	var rng:=RandomNumberGenerator.new()
 	var profiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
 	var characters=preload("res://scripts/campus/academics/class_character_profile.gd")
@@ -543,7 +558,7 @@ func verify_break(host: GameFixture, prior_activity: Dictionary) -> bool:
 	var started:=events.teaching_boundary(ROOM,activity,100.)
 	var holding:=events.teaching_boundary(ROOM,activity,119.9)
 	var resumed:=not events.teaching_boundary(ROOM,activity,120.)
-	return started and holding and resumed and host.faculty.announcements==1 and events.teaching_break_remaining(str(activity.id),120.)==0.
+	return started and holding and resumed and host.faculty.announcements==announcements_before+1 and events.teaching_break_remaining(str(activity.id),120.)==0.
 
 func until(check: Callable) -> bool:
 	var deadline:=Time.get_ticks_msec()+5000

@@ -27,6 +27,20 @@ func run() -> void:
 	if not check(not logarithm.get("paths",[]).is_empty() and glyph(logarithm,"2").get_center().y>glyph(logarithm,"g").get_center().y,"The logarithm base is not a lower script"):return
 	var radical:=Primitives.equation_geometry("y = sqrt(x)")
 	if not check(not radical.get("paths",[]).is_empty() and radical.rules.size()==1 and radical.glyphs.any(func(item):return item.character=="√"),"A square root lost its radical or overbar"):return
+	# Indexed circuit quantities are labels, not products of a variable and
+	# its branch number. Verify real physical glyph input, including the unit
+	# and explicit multiplication sign from the authoritative worked example.
+	for value in ["P1 = 12 × 2 = 24 W","I1 = 12/6 = 2 A","V2 = I2 * R2"]:
+		var literal:=Primitives.for_action({"fact":value})
+		var letters: Array=[]
+		Primitives.text_paths(value,true,letters)
+		var written:=""
+		for item: Dictionary in letters:written+=str(item.character)
+		if not check(Primitives.equation_geometry(value).is_empty() and literal.kind=="text" and literal.text==value and not literal.paths.is_empty(),"Indexed quantity was interpreted as multiplication: "+value):return
+		if not check(written==value.replace(" ",""),"Literal engineering ink changed a branch label, multiplication sign or unit: "+value):return
+	if not check(not Primitives.equation_terms("y = atan2(x,2)").is_empty(),"Indexed-label guard misclassified atan2"):return
+	for value in ["y = 2x","y = 1e3","y = 1e-3"]:
+		if not verify(value):return
 	for value in ["I = V / R^2","P = V^2 / R","y = x^2 / t","ω = 2*pi*f","y = sqrt(x)","y = log(x,2)","y = exp(x)","y = 1e-3","z = (x+1)/(t-2)","12^2 / 6 = 24"]:
 		if not verify(value):return
 	for letter in "abcdefghijklmnopqrstuvwxyz":
