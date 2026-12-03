@@ -57,7 +57,7 @@ func mount(owner_ui: Node) -> Control:
 	var panels=preload("res://scripts/electronics/contextual_panels/panel_host.gd").new()
 	var panel_parent: Control = workspace.sidebar if workspace.maker else workspace.canvas
 	panel_parent.add_child(panels)
-	panels.configure(workspace,{"profile":{} if host.designing else host.profile.data,"catalog":catalog,"limits":{} if host.designing else stock,"creative":host.designing or (host.creative and not physical),"analyzer_allowed":host.creative or host.designing or host.profile.data.get("analyzer",false)},{"record_instance":record_instance,"validate_property":validate_property,"apply_property":apply_property,"validate_port":validate_port,"apply_port":apply_port,"open_projects":func():host.open("kits",host.bench)})
+	panels.configure(workspace,{"profile":{} if host.designing else host.profile.data,"catalog":catalog,"limits":{} if host.designing else stock,"creative":host.designing or (host.creative and not physical),"analyzer_allowed":host.creative or host.designing or host.profile.data.get("analyzer",false)},{"record_instance":record_instance,"validate_property":validate_property,"apply_property":apply_property,"apply_passive_configuration":apply_passive_configuration if host.designing else Callable(),"validate_port":validate_port,"apply_port":apply_port,"open_projects":func():host.open("kits",host.bench)})
 	workspace.set_meta("panels",panels)
 	# Circuit design offers a free analyzer without buying the lab tool.
 	# Activate its probe/measurement backend immediately on entering the
@@ -268,6 +268,33 @@ func apply_property(payload: Dictionary) -> Dictionary:
 			var result := accept_candidate(candidate)
 			if result.ok: host.canvas.refresh_selection()
 			return result
+	return {"ok":false,"error":"Component no longer exists"}
+
+func apply_passive_configuration(payload: Dictionary) -> Dictionary:
+	if not host.designing or host.canvas.read_only:return {"ok":false,"error":"Purchased ranges cannot be modified."}
+	var candidate: Dictionary=host.canvas.board.duplicate(true)
+	var values=preload("res://scripts/electronics/component_values/values.gd")
+	var passive=preload("res://scripts/electronics/component_values/adjustable_passive.gd")
+	var catalog: Dictionary=preload("res://scripts/electronics_catalog.gd").all()
+	for part in candidate.parts:
+		if str(part.id)!=str(payload.get("id","")):continue
+		var resolved: Dictionary=values.resolve(str(part.type),catalog)
+		if not resolved.ok:return resolved
+		if not passive.supports(resolved.entry):return {"ok":false,"error":"Not an adjustable passive component"}
+		var checked: Dictionary=values.configure(resolved.base_id,payload.get("settings",{}),catalog)
+		if not checked.ok:return checked
+		part.type=checked.id
+		part.setting=passive.default_setting(checked.entry)
+		if not candidate.has("controls"):candidate.controls={}
+		candidate.controls["board/"+str(part.id)]={"setting":part.setting}
+		var error := Model.validate(candidate,{},true)
+		if not error.is_empty():return {"ok":false,"error":error}
+		host.canvas.commit();host.canvas.reset_interaction();host.canvas.board=candidate
+		var result := accept_candidate(candidate)
+		if result.ok:
+			refresh_maker_catalog()
+			host.canvas.refresh_selection()
+		return result
 	return {"ok":false,"error":"Component no longer exists"}
 
 func recall() -> void:

@@ -13,6 +13,22 @@ static func catalog(board: Dictionary) -> Dictionary:
 	var entries := preload("res://scripts/electronics/component_values/values.gd").augment(Custom.catalog(board.get("definitions",{})),board.get("parts",[]).map(func(part):return str(part.get("type",""))))
 	if Debug.contains(board):entries.merge(Debug.entries())
 	return entries
+# Validation and rendering only need models that are actually on the board.
+static func used_catalog(board: Dictionary) -> Dictionary:
+	var entries := {}
+	var definitions: Dictionary=board.get("definitions",{})
+	var debug := Debug.entries()
+	for part in board.get("parts",[]):
+		if not part is Dictionary:continue
+		var type := str(part.get("type",""))
+		if entries.has(type):continue
+		var entry: Dictionary
+		if debug.has(type):entry=debug[type]
+		elif type.begins_with("ic:"):entry=Custom.catalog_entry(definitions.get(type))
+		else:entry=Catalog.simulation_entry(type)
+		if not entry.is_empty():entries[type]=entry
+	return entries
+
 static func pins(part: Dictionary) -> Array:return part.get("pins",[part.get("a",""),part.get("b","")])
 static func manual_input_type(type: String) -> String:
 	if type=="button_nc":return "button"
@@ -76,7 +92,7 @@ static func validate(board: Dictionary,available: Dictionary={},unlimited := fal
 		if not program is Dictionary or not program.get("run",true) is bool:return "Invalid device program"
 		if not preload("res://scripts/inventory_authority/firmware_schema.gd").part(program):return "Invalid device source or compiled image"
 		if not preload("res://scripts/firmware_runtime.gd").compile(str(program.get("firmware",""))).ok:return "Invalid embedded firmware"
-	var catalog := catalog(board);var ids := {};var counts := {};var holes := {};var expanded_count := 0
+	var catalog := used_catalog(board);var ids := {};var counts := {};var holes := {};var expanded_count := 0
 	for p in board.parts:
 		if not p is Dictionary:return "Invalid component"
 		if not p.get("a") is String or not p.get("b") is String or not valid_hole(board,str(p.a)) or not valid_hole(board,str(p.b)):

@@ -96,7 +96,7 @@ func _selection_changed(ids: Array) -> void:
 			if definition.is_empty():definition=preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type))
 			var state: Dictionary=part.duplicate()
 			state.merge(workspace.canvas.board.get("controls",{}).get("board/"+str(part.id),{}),true)
-			inspector.bind_selection(state,definition,actions.get("validate_property",Callable()),workspace.maker and workspace.canvas.physical_kit)
+			inspector.bind_selection(state,definition,actions.get("validate_property",Callable()),workspace.maker and workspace.canvas.physical_kit, actions.get("apply_passive_configuration",Callable()).is_valid())
 			return
 	inspector.bind_selection({})
 
@@ -116,6 +116,10 @@ func _inspector_action(op: String, payload: Dictionary) -> void:
 				var input_type := preload("res://scripts/breadboard_model.gd").manual_input_type(str(part.type))
 				workspace.canvas._apply_manual_input("board/"+str(part.id),input_type,{"passive_value":payload.raw})
 				break
+		"passive_config":
+			if actions.get("apply_passive_configuration",Callable()).is_valid():
+				var result: Dictionary=actions.apply_passive_configuration.call(payload)
+				if not result.get("ok",false):set_status("invalid",str(result.get("error","Invalid adjustment range")))
 		"property":
 			if actions.get("apply_property",Callable()).is_valid():
 				var result: Dictionary=actions.apply_property.call(payload)

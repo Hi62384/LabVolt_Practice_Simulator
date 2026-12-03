@@ -547,7 +547,7 @@ func _draw() -> void:
 		var wire: Array=board.wires[index]
 		var key := preload("res://scripts/breadboard_model.gd").wire_key(wire)
 		draw_line(at(wire[0]),at(wire[1]),Color.from_string(str(board.get("wire_colors",{}).get(key,"e3ab5c")),Color("e3ab5c")),3*zoom,true)
-	var catalog := {} if board.parts.is_empty() else BoardModel.catalog(board)
+	var catalog := BoardModel.used_catalog(board)
 	for part in board.parts:
 		if _draw_workspace_part(part, catalog.get(part.type, {}), font): continue
 		if part.type in ["native_uno","native_pico","native_nano"]:

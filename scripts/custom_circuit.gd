@@ -7,12 +7,15 @@ static func is_pcb(id: String, definitions: Dictionary) -> bool:
 	var blueprint: Variant=definitions.get(id)
 	return blueprint is Dictionary and blueprint.get("package","")=="PCB"
 
+static func catalog_entry(bp: Variant) -> Dictionary:
+	if not bp is Dictionary or not bp.get("pins") is Array or bp.pins.any(func(pin):return not pin is Dictionary):return {}
+	return {"name":str(bp.get("name","Custom IC")),"kind":"module","category":str(bp.get("package","IC")),"space":6 if bp.get("package","IC")=="PCB" else 3,"rarity":"Custom","price":0,"rating":"Reusable circuit · revision %d"%int(bp.get("revision",1)),"pins":bp.get("pins",[]).map(func(pin):return str(pin.get("name","pin")))}
+
 static func catalog(definitions: Dictionary) -> Dictionary:
 	var result := Catalog.all()
 	for id in definitions:
-		var bp=definitions[id]
-		if not bp is Dictionary or not bp.get("pins") is Array or bp.pins.any(func(pin):return not pin is Dictionary):continue
-		result[id]={"name":str(bp.get("name","Custom IC")),"kind":"module","category":str(bp.get("package","IC")),"space":6 if bp.get("package","IC")=="PCB" else 3,"rarity":"Custom","price":0,"rating":"Reusable circuit · revision %d"%int(bp.get("revision",1)),"pins":bp.get("pins",[]).map(func(pin):return str(pin.get("name","pin")))}
+		var entry := catalog_entry(definitions[id])
+		if not entry.is_empty():result[id]=entry
 	var configured_ids: Array=[]
 	for bp in definitions.values():
 		if not bp is Dictionary or not bp.get("parts",[]) is Array:continue
@@ -45,7 +48,7 @@ static func validate(id: String,definitions: Dictionary,ancestors: Array=[],budg
 	if not bp.get("exposed",[]) is Array:return "Invalid exposed component list"
 	for visible_id in bp.get("exposed",[]):
 		if not visible_id is String or not bp.parts.any(func(part):return part is Dictionary and str(part.get("id",""))==visible_id):return "Exposed component does not exist"
-	var builtin_catalog: Dictionary=preload("res://scripts/electronics/component_values/values.gd").augment(Catalog.all(),bp.parts.map(func(part):return str(part.get("type","")) if part is Dictionary else ""))
+	var builtin_catalog := {}
 	var names := {};var ids := {};var chain := ancestors.duplicate();chain.append(id)
 	for pin in bp.pins:
 		if not pin is Dictionary or str(pin.get("name","")).is_empty() or str(pin.get("node","")).is_empty() or names.has(str(pin.name)):return "Pins need unique names and assigned nodes"
@@ -72,7 +75,10 @@ static func validate(id: String,definitions: Dictionary,ancestors: Array=[],budg
 			if not part.get("nodes") is Array or part.nodes.size()!=definitions[type].pins.size():return "Custom IC pin count mismatch"
 			if part.nodes.any(func(pin):return not pin is String or pin.is_empty()):return "Custom IC has an invalid internal terminal"
 		else:
-			if not builtin_catalog.has(type):return "Unsupported internal component"
+			if not builtin_catalog.has(type):
+				var model := Catalog.simulation_entry(type)
+				if model.is_empty():return "Unsupported internal component"
+				builtin_catalog[type]=model
 			if preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(builtin_catalog[type]) and part.has("setting") and not preload("res://scripts/electronics/component_values/adjustable_passive.gd").valid_setting(part.setting):return "Invalid packaged adjustable setting"
 			if not part.get("nodes",[part.get("a",""),part.get("b","")]) is Array:return "Invalid internal pin list"
 			if part.get("nodes",[part.get("a",""),part.get("b","")]).size()!=builtin_catalog[type].pins.size():return "Internal pin count mismatch"
