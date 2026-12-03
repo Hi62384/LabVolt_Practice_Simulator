@@ -182,9 +182,12 @@ func _build_local_voice_settings() -> void:
 	var mode:=_openai_choice(self,"Speech provider",LocalSpeech.MODES.duplicate(),preferences.mode)
 	var threads:=_openai_choice(self,"Local CPU threads",[1,2,3,4],preferences.threads)
 	var status:=_label("Local assets available." if LocalSpeech.assets_available() else "Local assets missing. Install Kokoro in the Windows launcher.",13,T.MUTED,self,true)
-	_label("Kokoro is optional and experimental. It never switches to paid speech automatically; text and transcription can still use cloud APIs. CPU synthesis may be slower than real time.",13,T.MUTED,self,true)
+	var fallback:=CheckBox.new()
+	fallback.text="Allow paid cloud speech after local engine failure"
+	fallback.button_pressed=bool(preferences.paid_fallback);add_child(fallback)
+	_label("Off by default. If explicitly enabled, a later utterance may use the configured cloud voice when the local engine is unavailable. The existing utterance finishes with captions rather than changing speaker mid-sentence. Cloud speech must also be enabled. Text and transcription can still use cloud APIs.",13,T.MUTED,self,true)
 	_button(self,"Save voice engine settings","check",func():
-		var saved:=LocalSpeech.save_preferences(str(mode.get_selected_metadata()),int(threads.get_selected_metadata()))
+		var saved:=LocalSpeech.save_preferences(str(mode.get_selected_metadata()),int(threads.get_selected_metadata()),fallback.button_pressed)
 		status.text="Saved. Restart to use the selected engine and CPU limit." if saved==OK else "Voice settings could not be saved."
 	)
 	_button(self,"Clear saved speech audio","close",func():

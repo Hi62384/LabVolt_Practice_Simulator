@@ -15,6 +15,10 @@ var heartbeat_at:=0
 var completed_count:=0
 var cancelled_count:=0
 var last_metrics: Dictionary={}
+var cloud_fallback: Node
+var paid_fallback_enabled:=false
+var paid_fallback_requests:=0
+var fallback_pending: Dictionary={}
 
 const SETTINGS_PATH:="user://local_speech.cfg"
 const MODES:=["Launcher default","Kokoro (local only)","OpenAI (cloud)"]
@@ -24,13 +28,14 @@ static func preferences() -> Dictionary:
 	config.load(SETTINGS_PATH)
 	var mode:=str(config.get_value("speech","mode",MODES[0]))
 	var default_threads:=clampi(int(OS.get_environment("LABVOLT_KOKORO_THREADS")),1,4) if OS.has_environment("LABVOLT_KOKORO_THREADS") else 2
-	return {"mode":mode if mode in MODES else MODES[0],"threads":clampi(int(config.get_value("speech","threads",default_threads)),1,4)}
+	return {"mode":mode if mode in MODES else MODES[0],"threads":clampi(int(config.get_value("speech","threads",default_threads)),1,4),"paid_fallback":bool(config.get_value("speech","paid_fallback",false))}
 
-static func save_preferences(mode: String,threads: int) -> Error:
+static func save_preferences(mode: String,threads: int,paid_fallback: bool=false) -> Error:
 	if mode not in MODES:return ERR_INVALID_PARAMETER
 	var config:=ConfigFile.new()
 	config.set_value("speech","mode",mode)
 	config.set_value("speech","threads",clampi(threads,1,4))
+	config.set_value("speech","paid_fallback",paid_fallback)
 	return config.save(SETTINGS_PATH)
 
 static func selected() -> bool:
@@ -44,6 +49,23 @@ static func assets_available() -> bool:
 		var path:=OS.get_environment(name).strip_edges()
 		if path.is_empty() or not FileAccess.file_exists(path):return false
 	return true
+
+# A fallback is selected only for a NEW utterance after an engine-level
+# failure. In-progress local sentences never silently change voice identity.
+# The actual cloud model is resolved upstream before the cache key is built.
+func configure_cloud_fallback(client: Node,allowed: bool=false) -> void:
+	cloud_fallback=client
+	paid_fallback_enabled=allowed
+
+func fallback_model() -> String:
+	if not paid_fallback_enabled or not is_instance_valid(cloud_fallback):return ""
+	if not failed and assets_available() and (worker_pid<=0 or OS.is_process_running(worker_pid)):return ""
+	if not bool(cloud_fallback.get("enabled")) or not bool(cloud_fallback.get("tts_enabled")) or not cloud_fallback.configured():return ""
+	return str(cloud_fallback.get("tts_model"))
+
+func allow_prefetch(delivery: Dictionary) -> bool:
+	# A failure must never turn speculative local work into paid requests.
+	return str(delivery.get("provider",""))=="kokoro"
 
 func provider_name() -> String:return "kokoro"
 # Selection and readiness are different. Missing assets produce a visible
@@ -103,7 +125,21 @@ func _result(code: String,error: String) -> Dictionary:
 	return {"ok":false,"code":code,"error":error,"provider":"kokoro","retryable":false}
 
 func speak(text: String,_draft: Dictionary={},_voice: Variant="alloy",delivery: Dictionary={}) -> Dictionary:
-	if str(delivery.get("provider",""))!="kokoro" or str(delivery.get("model",""))!=Profiles.MODEL:return _result("kokoro_profile_invalid","Invalid local voice identity.")
+	if str(delivery.get("provider","openai"))!="kokoro":
+		var selected_model:=fallback_model()
+		if selected_model.is_empty() or str(delivery.get("model",""))!=selected_model or not delivery.get("ok",false):return _result("paid_fallback_disabled","Cloud fallback is not enabled or the selected cloud voice is unavailable.")
+		var id:=str(delivery.get("request_id",""))
+		if id.is_empty() or fallback_pending.has(id):return _result("kokoro_request_invalid","Duplicate or missing fallback request ID.")
+		var guard: Variant=delivery.get("_valid")
+		if guard is Callable and (not guard.is_valid() or not bool(guard.call())):return {"ok":false,"canceled":true}
+		fallback_pending[id]=true
+		paid_fallback_requests+=1
+		# Retain the actual cloud delivery/model in both the request and cache.
+		var result: Dictionary=await cloud_fallback.speak(text,_draft,_voice,delivery)
+		fallback_pending.erase(id)
+		result.paid_fallback=true
+		return result
+	if str(delivery.get("model",""))!=Profiles.MODEL:return _result("kokoro_profile_invalid","Invalid local voice identity.")
 	if text.strip_edges().is_empty() or text.length()>1600:return _result("kokoro_text_invalid","Local speech exceeds its text budget.")
 	if jobs.size()>=MAX_PENDING:return _result("kokoro_queue_full","Local speech queue is full.")
 	if not _ensure_worker():return _result("kokoro_unavailable",last_error)
@@ -166,6 +202,7 @@ func _cleanup(stem: String) -> void:
 		DirAccess.remove_absolute(stem+suffix)
 
 func cancel_speech_request(request_id: String) -> void:
+	if fallback_pending.has(request_id) and is_instance_valid(cloud_fallback):cloud_fallback.cancel_speech_request(request_id)
 	var token:=str(jobs.get(request_id,""))
 	if token.is_empty():return
 	jobs.erase(request_id)
@@ -177,9 +214,12 @@ func cancel_speech_request(request_id: String) -> void:
 	DirAccess.remove_absolute(stem+".wav")
 
 func diagnostics() -> Dictionary:
-	return {"provider":"kokoro","worker_running":worker_pid>0 and OS.is_process_running(worker_pid),"queued":jobs.size(),"completed":completed_count,"cancelled":cancelled_count,"last_error":last_error,"last_metrics":last_metrics}
+	return {"provider":"kokoro","worker_running":worker_pid>0 and OS.is_process_running(worker_pid),"queued":jobs.size(),"completed":completed_count,"cancelled":cancelled_count,"last_error":last_error,"last_metrics":last_metrics,"paid_fallback_enabled":paid_fallback_enabled,"paid_fallback_model":fallback_model(),"paid_fallback_requests":paid_fallback_requests}
 
 func _exit_tree() -> void:
+	if is_instance_valid(cloud_fallback):
+		for id: String in fallback_pending.keys():cloud_fallback.cancel_speech_request(id)
+	fallback_pending.clear()
 	if worker_pid>0 and OS.is_process_running(worker_pid):OS.kill(worker_pid)
 	if not directory.is_empty():
 		for filename: String in DirAccess.get_files_at(directory):DirAccess.remove_absolute(directory.path_join(filename))

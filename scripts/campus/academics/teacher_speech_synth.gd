@@ -111,6 +111,7 @@ func _lookup_part(signature: String) -> AudioStreamWAV:
 func prefetch_sentence(owner: String,index: int,text: String,delivery: Dictionary,guard: Callable) -> void:
 	if not is_inside_tree() or not is_instance_valid(provider) or legacy_enabled or owner.is_empty() or index<0 or index>=Speech.MAX_SEGMENTS or text.is_empty() or text.length()>Speech.MAX_PART_TEXT:return
 	if not bool(delivery.get("ok",false)) or not guard.is_valid() or not bool(guard.call()):return
+	if provider.has_method("allow_prefetch") and not provider.allow_prefetch(delivery):return
 	var signature:=part_signature(text,delivery)
 	if _lookup_part(signature)!=null:return
 	var entries:=0
@@ -388,6 +389,7 @@ func _record_chunk(job: Dictionary,index: int,details: Dictionary,stage: String,
 	if result.has("error"):event.error=str(result.error).left(240)
 	if result.get("local_metrics") is Dictionary:event.local_metrics=result.local_metrics.duplicate()
 	if result.get("cache_hit",false):event.cache_hit=true
+	if result.get("paid_fallback",false):event.paid_fallback=true
 	recent_chunk_outcomes.append(event)
 	while recent_chunk_outcomes.size()>48:recent_chunk_outcomes.pop_front()
 	chunk_outcome.emit(event)

@@ -185,6 +185,7 @@ func build(owner: Node) -> void:
   kokoro_provider.name="KokoroSpeechProvider"
   kokoro_provider.process_mode=Node.PROCESS_MODE_ALWAYS
   add_child(kokoro_provider)
+  kokoro_provider.configure_cloud_fallback(game.host_openai,bool(KokoroProvider.preferences().paid_fallback))
   speech_synth.configure_provider(kokoro_provider)
  else:speech_synth.configure_provider(game.host_openai)
  if multiplayer.is_server():speech_synth.enable_persistent_cache()
@@ -5234,7 +5235,10 @@ func _voice_recipients(room: String) -> Array[int]:
  return recipients
 
 func _speech_model() -> String:
- return KokoroProfiles.MODEL if is_instance_valid(kokoro_provider) else str(game.host_openai.tts_model)
+ if is_instance_valid(kokoro_provider):
+  var fallback: String=kokoro_provider.fallback_model()
+  return KokoroProfiles.MODEL if fallback.is_empty() else fallback
+ return str(game.host_openai.tts_model)
 
 func _uses_class_voice() -> bool:
  if is_instance_valid(kokoro_provider):return true
