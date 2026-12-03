@@ -3959,7 +3959,7 @@ func _classmate_reply(room: String,class_id: String,actor: String,line: String,s
  voice_channel_rooms[channel]=room
  var text:=CharacterSpeech.complete(SpeechMath.display(line))
  speech_player.configure(bool(game.client_preferences.values.teacher_speech),bool(game.client_preferences.values.teacher_subtitles))
- if not speech_player.accept(channel,str(profile.name),serial,text,3,model,null,1.0,{"expect_audio":provider,"character_id":actor,"conversation_id":class_id,"authoritative_audio":multiplayer.is_server(),"muted":tracking_only,"show_subtitles":not tracking_only}):return
+ if not speech_player.accept(channel,str(profile.name),serial,text,3,model,null,1.0,{"expect_audio":provider,"character_id":actor,"conversation_id":class_id,"authoritative_audio":multiplayer.is_server(),"muted":tracking_only,"show_subtitles":not tracking_only,"reply_caption_fallback":not tracking_only,"reply_caption_range":7.2}):return
  _character_gesture(channel,model,mood,raised,gesture)
  reaction_pose[channel].speech_serial=serial;reaction_pose[channel].erase("requested_pose")
  reaction_pose[channel].affect=affect;reaction_pose[channel].person_id=actor
@@ -5352,7 +5352,7 @@ func _show_reaction(room: String,id: String,text: String,point: Vector3,serial: 
   if stream!=null:_character_audio_ready(room,serial)
   if provider:delivery=audio_delivery.duplicate(true)
   var lecture_caption:=_lesson_caption_fallback(room,priority,local_room)
-  var options:={"expect_audio":provider or use_openai,"authoritative_audio":multiplayer.is_server(),"character_id":id,"conversation_id":str(_ai_activity(room).get("id","")),"delivery":delivery,"lecture_caption_fallback":lecture_caption}
+  var options:={"expect_audio":provider or use_openai,"authoritative_audio":multiplayer.is_server(),"character_id":id,"conversation_id":str(_ai_activity(room).get("id","")),"delivery":delivery,"lecture_caption_fallback":lecture_caption,"reply_caption_fallback":priority==3,"reply_caption_range":16.0}
   if priority==2:
    var slide: Dictionary=_lecture_host_state(room).get("lecture_presentation_slide",{})
    options.merge(LectureRuntime.presentation_speech_options(slide,text))
@@ -6010,7 +6010,7 @@ func _ambient_speech(target: Dictionary,line: String,mood: String,affect: Dictio
  if not is_instance_valid(model):return
  var channel:=_voice_channel(target)
  speech_player.configure(bool(game.client_preferences.values.teacher_speech),bool(game.client_preferences.values.teacher_subtitles))
- if not speech_player.accept(channel,str(target.get("name","")),serial,line,3,model,null,1.0,{"expect_audio":provider,"authoritative_audio":multiplayer.is_server(),"character_id":str(target.id)}):return
+ if not speech_player.accept(channel,str(target.get("name","")),serial,line,3,model,null,1.0,{"expect_audio":provider,"authoritative_audio":multiplayer.is_server(),"character_id":str(target.id),"reply_caption_fallback":true,"reply_caption_range":12.0}):return
  if provider:pending_voice[_voice_key(channel,serial)]={"serial":serial,"teacher":str(target.id),"text":line,"priority":3,"at":Time.get_ticks_msec(),"room":str(target.room)}
  _character_gesture(channel,model,mood,false)
  reaction_pose[channel].speech_serial=serial;reaction_pose[channel].affect=affect;reaction_pose[channel].person_id=str(target.id)
