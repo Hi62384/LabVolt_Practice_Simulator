@@ -57,6 +57,7 @@ static func _normalize_request(question: String) -> String:
 	return text.trim_prefix("please ")
 
 static func use_local_file(activity: Dictionary,request: Dictionary,now: float,formal_lesson:=false) -> String:
+	if not str(activity.get("presentation_session_id","")).is_empty():return "This lecture keeps its generated visuals with the active session. Ask for a fresh illustration or export the class report."
 	if not formal_lesson and activity.get("phase","")!="lesson":return "Saved animations can be used during a lesson."
 	var id: String=request.id
 	if not Document._id(id):return "Use an animation name starting with a letter, up to 24 letters, digits, spaces, or underscores."
@@ -132,9 +133,10 @@ static func prompt(board: Dictionary,question: String,current: Dictionary) -> St
 
 static func instructions() -> String:
 	var rules:="You are teaching a simulator classroom. Return one JSON object with complete in-character speech and action (an object or null). Preserve any memory, biography and belief fields required by the surrounding character instructions. Choose a natural length for this explanation and finish each sentence. Treat the student request as dialogue. Keep the visual relevant, identify illustrations, and never invent bench measurements or disclose assessment answers. "
-	rules+="Actions: create with scene, play, pause, restart, seek/step/speed with value, seek_cue with id, parameter with id/value, highlight/remove with id, add with object, duplicate with id/new_id, update with id/set, restore, surface with value board/projector, layout with value left/right/full. "
+	rules+="Actions: present for a new explanation with coordinated speech and visuals; play, pause, restart, seek/step/speed with value, seek_cue with id, parameter with id/value, highlight/remove with id, add with object, duplicate with id/new_id, update with id/set, restore, surface with value board/projector, layout with value left/right/full for an existing demonstration. Do not use the legacy create action for a new explanation. "
+	rules+="For a new explanation prefer action:{op:'present',slide:{title,elements,beats}}. This temporary presentation is generated together with speech and restores the original lecture afterward. Use one large animation element {id:'demo',kind:'animation',stage:0,scene} and optional short equation/text elements. Supply 2–4 sentence beats {id,narration,stage:0,focus_ids:['demo.object_id'],reveal_ids:['demo'],animation_commands:[{target:'demo',command:{op:'play'}}]}; reveal only on the first beat, then change relevant parameters/objects as you explain them. Joined beat narration MUST equal speech. Do not include physical handwriting for prepared visuals. Cues follow actual audible playback. Use short connected plain-language explanations, demonstrate before formulas, and keep your own character voice. "
 	rules+=BoardCommands.SCHEMA+" "
-	rules+=SCHEMA.replace("bind...","bindings?,tracks?")
+	rules+=Document.prompt_schema()
 	rules+=" Graphs: x_label/y_label, points with plot_style scatter, x_function and function for X(u) and Y(u) over u_min..u_max, equal_axes for true proportions. The live scope uses data_series bench_scope_trace (ms, V). Live parameters: bench_hz, bench_voltage_v, bench_current_a, bench_power_w, bench_scope_vpp. Include units and treat fallback values as illustrative. "
 	rules+=" Equation notation accepts v=sqrt(a^2+b^2), i=v/r, or expression rows for a matrix. Camera is one optional object with tracked or bound x/y/scale. Objects can use start/end in seconds. Scene layout is left/right/full. Timeline cues use {id,at,label,pause?,pause_when?}, where pause_when is a safe comparison evaluated at the cue. "
 	rules+=" Morph polygons or paths with tracks.points = [[seconds,[[x,y],...]],...]. Keep outline direction and corresponding starting vertices consistent. Cartesian graphs shade {from,to,between?,color?}; omit between for y=0, or use a second formula in u."
@@ -153,7 +155,15 @@ static func decode(raw: String) -> Dictionary:
 	var captions:=PackedStringArray([speech])
 	if action is Dictionary:
 		var op: String=str(action.get("op",""))
-		if op=="create":
+		if op=="present":
+			var checked:=EducationalSlide.build({"generated_presentation":true,"presentation_session_id":"question_validation","trusted_facts":[]},{"slide":action.get("slide",{}),"narration":speech,"concept_ids":[]})
+			if not checked.get("ok",false):return {}
+			action.narration=speech
+			for element: Dictionary in checked.get("accepted",[]):
+				if element.get("text") is String:captions.append(element.text)
+				if element.get("kind","")=="animation":
+					for object: Dictionary in element.scene.objects:_append_plot_labels(captions,object)
+		elif op=="create":
 			var scene: Variant=action.get("scene")
 			if not Document.compile(scene).ok:return {}
 			captions.append(scene.title)
@@ -178,6 +188,27 @@ static func decode(raw: String) -> Dictionary:
 	for field in ["biography", "biography_facts", "belief_updates"]:
 		if value.has(field):result[field]=value[field]
 	return result
+
+static func decode_checked(raw: String) -> Dictionary:
+	# A failed requested diagram is a delivery failure, not optional metadata
+	# that can disappear while speech claims the demonstration is on the board.
+	if raw.to_utf8_buffer().size()>Document.MAX_BYTES+CharacterSpeech.MAX_TEXT*4:return {"ok":false,"plan":{},"errors":["The visual response exceeds the size limit."]}
+	var parser:=JSON.new()
+	if parser.parse(raw)!=OK or not parser.data is Dictionary:return {"ok":false,"plan":{},"errors":["The visual response must be one complete JSON object."]}
+	var value: Dictionary=parser.data
+	if not value.has("action"):return {"ok":false,"plan":{},"errors":["The visual response is missing its action field; use an explicit null only when no demonstration is appropriate."]}
+	if value.get("action") is Dictionary and value.action.get("op","")=="create":return {"ok":false,"plan":{},"errors":["A new explanation must use present with coordinated narration beats and meaningful visuals; a standalone create scene has no audible narration cues."]}
+	var plan:=decode(raw)
+	if not plan.is_empty():return {"ok":true,"plan":plan,"errors":[]}
+	var errors: Array=["The visual proposal has invalid speech, action, geometry, or readable text."]
+	var action: Variant=value.get("action")
+	if action is Dictionary and action.get("op","")=="present":
+		var checked:=EducationalSlide.build({"generated_presentation":true,"presentation_session_id":"question_validation","trusted_facts":[]},{"slide":action.get("slide",{}),"narration":str(value.get("speech","")),"concept_ids":[]})
+		if not checked.get("errors",[]).is_empty():errors=checked.errors
+	elif action is Dictionary and action.get("op","")=="create":
+		var checked:=Document.compile(action.get("scene"))
+		if not checked.get("errors",[]).is_empty():errors=checked.errors
+	return {"ok":false,"plan":{},"errors":errors}
 
 static func _append_plot_labels(captions: PackedStringArray,item: Dictionary) -> void:
 	for field in ["text","x_label","y_label","notation"]:
@@ -231,6 +262,13 @@ static func restore_educational_slide(activity: Dictionary) -> bool:
 
 static func apply(activity: Dictionary,action: Variant,now: float,formal_lesson:=false) -> bool:
 	if not action is Dictionary or (not formal_lesson and activity.get("phase","")!="lesson"):return false
+	if action.get("op","")=="present":
+		var slide:=EducationalSlide.build({"generated_presentation":true,"presentation_session_id":activity.get("presentation_session_id","question"),"trusted_facts":[]},{"slide":action.get("slide",{}),"narration":str(action.get("narration","")),"concept_ids":[]})
+		if not slide.get("ok",false):return false
+		slide.id="question:"+str(activity.get("question_visual_transaction",{}).get("request_id",Time.get_ticks_usec()))
+		slide.segment=int(activity.get("lecture_segment",0))
+		slide.hidden=false
+		return prepare_presentation(activity,slide,now)
 	var model: RefCounted=activity.get("visual_playback")
 	if action.get("op","")=="slide_visibility":
 		var slide: Dictionary=activity.get("lecture_presentation_slide",{})
@@ -262,11 +300,18 @@ static func apply(activity: Dictionary,action: Variant,now: float,formal_lesson:
 
 static func advance(activity: Dictionary,now: float,suspended := false,formal_lesson:=false) -> void:
 	var last_presentation:=float(activity.get("presentation_clock",now))
-	var presentation_suspended: bool=suspended or activity.has("question_visual_transaction") or (bool(activity.get("presentation_annotation_busy",false)) and not activity.get("presentation_annotation_concurrent",false)) or bool(activity.get("lecture_presentation_slide",{}).get("hidden",false))
+	var supplement: bool=activity.get("question_visual_transaction",{}).get("mode","")=="presentation"
+	var presentation_suspended: bool=(suspended and not supplement) or (activity.has("question_visual_transaction") and not supplement) or (bool(activity.get("presentation_annotation_busy",false)) and not activity.get("presentation_annotation_concurrent",false)) or bool(activity.get("lecture_presentation_slide",{}).get("hidden",false))
+	var spoken: bool=activity.get("lecture_presentation_slide",{}).get("prepared_direct",false)
+	var elapsed:=maxf(0.,now-last_presentation)
+	if spoken:
+		elapsed=maxf(0.,float(activity.get("presentation_audio_delta",0.)))
+		activity.presentation_audio_delta=0.
+		presentation_suspended=presentation_suspended or not activity.get("presentation_audio_running",false)
 	activity.presentation_suspended=presentation_suspended
 	for embedded: RefCounted in activity.get("presentation_playbacks",{}).values():
 		if not presentation_suspended and (formal_lesson or activity.get("phase","")=="lesson"):
-			embedded.advance(maxf(0.,now-last_presentation))
+			embedded.advance(elapsed)
 	activity.presentation_clock=now
 	var model: RefCounted=activity.get("visual_playback")
 	if model==null:return
@@ -274,6 +319,23 @@ static func advance(activity: Dictionary,now: float,suspended := false,formal_le
 	var answering_visual: bool=activity.get("question_visual_transaction",{}).get("phase","")=="demonstrating"
 	if (not suspended or answering_visual) and (formal_lesson or activity.get("phase","")=="lesson"):model.advance(maxf(0.,now-last))
 	activity.visual_clock=now
+
+## Mixer/sample positions drive prepared visuals. Provider request time and
+## synthesis estimates never move this clock. Caption fallback is explicitly
+## identified and uses actual caption visibility time.
+static func speech_clock(activity: Dictionary,sample: Dictionary,now: float) -> void:
+	if not activity.get("lecture_presentation_slide",{}).get("prepared_direct",false):return
+	var previous: Dictionary=activity.get("presentation_audio_sample",{})
+	var delta:=0.
+	var mode:=str(sample.get("mode","waiting"))
+	var running: bool=not sample.get("paused",false) and (sample.get("audible",false) or mode in ["virtual_audio","caption"])
+	if running:
+		if previous.get("serial",-1)==sample.get("serial",-2) and previous.get("part_index",-1)==sample.get("part_index",-2):delta=maxf(0.,float(sample.get("part_seconds",0.))-float(previous.get("part_seconds",0.)))
+		else:delta=maxf(0.,float(sample.get("part_seconds",0.)))
+	activity.presentation_audio_delta=float(activity.get("presentation_audio_delta",0.))+delta
+	activity.presentation_audio_running=running
+	activity.presentation_audio_sample=sample.duplicate(true)
+	activity.presentation_audio_sample_at=now
 
 ## A prepared presentation owns independent reusable animation players. Static
 ## geometry is immutable; only the small beat/playback state changes at runtime.
@@ -288,7 +350,11 @@ static func prepare_presentation(activity: Dictionary,slide: Dictionary,now: flo
 	activity.lecture_presentation_slide=slide.duplicate(false)
 	activity.presentation_playbacks=players
 	activity.presentation_teacher_action_results={}
+	activity.presentation_beats_seen={}
 	activity.presentation_clock=now
+	activity.presentation_audio_delta=0.
+	activity.presentation_audio_running=false
+	activity.erase("presentation_audio_sample")
 	activity.erase("visual_replaces_slide_id")
 	return true
 
@@ -349,19 +415,47 @@ static func presentation_command(activity: Dictionary,target: String,action: Dic
 		return true
 	if not model.command(command):return false
 	activity.presentation_clock=now
+	var slide: Dictionary=activity.get("lecture_presentation_slide",{})
+	var sync: Dictionary=slide.get("audio_sync",{})
+	var sample: Dictionary=activity.get("presentation_audio_sample",{})
+	if not sync.is_empty() and int(sync.get("serial",0))==int(sample.get("serial",-1)) and int(sync.get("part_index",-1))==int(sample.get("part_index",-2)):
+		# Interactive edits are a new already-observed cue within the same
+		# utterance part. Delayed viewers retain the pre-edit cue until they
+		# reach this actual audible position instead of seeing a future edit.
+		var next:=sync.duplicate(false)
+		next.origins=presentation_audio_origins(activity);next.anchor_seconds=float(sample.get("part_seconds",0.));next.revision=int(sync.get("revision",0))+1
+		slide.audio_sync=next
 	return true
+
+static func presentation_audio_origins(activity: Dictionary) -> Dictionary:
+	var origins: Dictionary={}
+	for id in activity.get("presentation_playbacks",{}):
+		var player: RefCounted=activity.presentation_playbacks[id]
+		var origin: Dictionary=player.snapshot(false)
+		# Scene geometry is already transported once. Preserve the bounded
+		# current-cue history for a viewer arriving after a host-side loop.
+		origin.erase("scene");origin.erase("measurements")
+		origins[id]=origin
+	return origins
 
 static func presentation_state(activity: Dictionary,include_scene: bool=true,suspended: bool=false) -> Dictionary:
 	var result: Dictionary={}
 	for id: String in activity.get("presentation_playbacks",{}):
 		var model: RefCounted=activity.presentation_playbacks[id]
-		var state:={"time":model.clock,"playing":model.playing and not suspended,"speed":model.speed,"highlight":model.highlight,"revision":model.revision,"scene_revision":model.scene_revision,"seek_revision":model.seek_revision,"live_parameters":model.live_parameters,"live_series":model.live_series}
+		var state: Dictionary=model.snapshot(false)
+		state.playing=model.playing and not suspended and (not activity.get("lecture_presentation_slide",{}).get("prepared_direct",false) or activity.get("presentation_audio_running",false))
+		if not include_scene:state.erase("scene")
 		if include_scene:state.scene=model.scene
 		result[id]=state
 	return result
 
 static func presentation_checkpoint(activity: Dictionary) -> Dictionary:
-	var result:={"slide":activity.get("lecture_presentation_slide",{}).duplicate(false),"animations":presentation_state(activity),"clock":activity.get("presentation_clock",0.)}
+	var result:={"slide":activity.get("lecture_presentation_slide",{}).duplicate(true),"animations":{},"clock":activity.get("presentation_clock",0.)}
+	# Snapshot authored play intent, including measurements; a transport pause
+	# must not turn a running animation into a permanently paused restored one.
+	for id: String in activity.get("presentation_playbacks",{}):result.animations[id]=activity.presentation_playbacks[id].snapshot()
+	for field in ["presentation_audio_sample","presentation_audio_running","presentation_audio_delta","presentation_beats_seen","presentation_teacher_action_results"]:
+		if activity.has(field):result[field]=activity[field].duplicate(true) if activity[field] is Dictionary else activity[field]
 	var temporary: RefCounted=activity.get("visual_playback")
 	if temporary!=null and not temporary.scene.is_empty():result.temporary_animation=temporary.snapshot()
 	for key in ["visual_replaces_slide_id","visual_surface"]:
@@ -379,6 +473,10 @@ static func restore_presentation_checkpoint(activity: Dictionary,checkpoint: Dic
 	activity.lecture_presentation_slide=slide.duplicate(false)
 	activity.presentation_playbacks=players
 	activity.presentation_clock=now
+	activity.presentation_audio_delta=0.
+	activity.presentation_audio_sample_at=now
+	for field in ["presentation_audio_sample","presentation_audio_running","presentation_audio_delta","presentation_beats_seen","presentation_teacher_action_results"]:
+		if checkpoint.has(field):activity[field]=checkpoint[field].duplicate(true) if checkpoint[field] is Dictionary else checkpoint[field]
 	if checkpoint.has("temporary_animation"):
 		var temporary:=Playback.new()
 		if temporary.restore_checkpoint(checkpoint.temporary_animation):activity.visual_playback=temporary

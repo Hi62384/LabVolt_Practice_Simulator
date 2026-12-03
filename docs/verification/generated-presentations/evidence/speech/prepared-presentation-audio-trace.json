@@ -1,0 +1,774 @@
+{
+	"animation_seconds": 0.75,
+	"audio_seconds": 0.75,
+	"events": [
+		{
+			"details": {
+				"actor": "mr_bro",
+				"conversation_id": "prepared-audio-clock",
+				"dialogue": "Watch the charge move while I explain. Now compare the faster charge movement. The same clock measures both examples.",
+				"expects_audio": true,
+				"priority": 2,
+				"speaker": "Mr Bro",
+				"tracking_only": false
+			},
+			"stage": "accepted"
+		},
+		{
+			"details": {
+				"at_ms": 3844,
+				"index": 0,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.0,
+					"buffered_seconds": 0.0,
+					"clock_source": "none",
+					"mode": "waiting",
+					"part_duration_seconds": 0.0,
+					"part_index": 0,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": "initial_audio_wait"
+				},
+				"reason": "initial_audio_wait"
+			},
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"channel": "elm253_lecture",
+				"duration_ms": 237,
+				"ended_at_ms": 4081,
+				"intentional": false,
+				"part_index": 0,
+				"provider": "unknown",
+				"ready_parts": 1,
+				"reason": "initial_audio_wait",
+				"started_at_ms": 3844,
+				"total_parts": 3,
+				"utterance_serial": 1
+			},
+			"stage": "speech_gap"
+		},
+		{
+			"details": {
+				"at_ms": 4082,
+				"index": 0,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.0,
+					"buffered_seconds": 0.25,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.25,
+					"part_index": 0,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": "playback_buffering"
+				},
+				"reason": "playback_buffering"
+			},
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"audible": false,
+				"duration_ms": 250,
+				"index": 0,
+				"mode": "audio",
+				"spoken_text": "Watch the charge move while I explain."
+			},
+			"stage": "part_started"
+		},
+		{
+			"details": {
+				"at_ms": 4083,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 0,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.0433023332762122,
+					"buffered_seconds": 0.206697666723788,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.25,
+					"part_index": 0,
+					"part_seconds": 0.0433023332762122,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "Watch the charge move while I explain."
+			},
+			"stage": "part_audible"
+		},
+		{
+			"details": {
+				"at_ms": 4143,
+				"index": 0,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.100916000834465,
+					"buffered_seconds": 0.149083999165535,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.25,
+					"part_index": 0,
+					"part_seconds": 0.100916000834465,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"reason": "interruption"
+			},
+			"stage": "part_progress"
+		},
+		{
+			"details": {
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.100916000834465,
+					"buffered_seconds": 0.149083999165535,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.25,
+					"part_index": 0,
+					"part_seconds": 0.100916000834465,
+					"paused": true,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"playback_seconds": 0.096000000834465
+			},
+			"stage": "paused"
+		},
+		{
+			"details": {
+				"playback_seconds": 0.096000000834465
+			},
+			"stage": "resumed"
+		},
+		{
+			"details": {
+				"at_ms": 4515,
+				"delivered": true,
+				"index": 0,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.25,
+					"buffered_seconds": 0.0,
+					"clock_source": "mixer_position",
+					"final": true,
+					"mode": "audio",
+					"part_duration_seconds": 0.25,
+					"part_index": 0,
+					"part_seconds": 0.25,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				}
+			},
+			"stage": "part_completed"
+		},
+		{
+			"details": {
+				"at_ms": 4516,
+				"index": 1,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.183,
+					"buffered_seconds": 0.0,
+					"clock_source": "none",
+					"mode": "waiting",
+					"part_duration_seconds": 0.0,
+					"part_index": 1,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": "audio_starvation"
+				},
+				"reason": "audio_starvation"
+			},
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"channel": "elm253_lecture",
+				"duration_ms": 221,
+				"ended_at_ms": 4737,
+				"intentional": false,
+				"part_index": 1,
+				"provider": "unknown",
+				"ready_parts": 2,
+				"reason": "audio_starvation",
+				"started_at_ms": 4516,
+				"total_parts": 3,
+				"utterance_serial": 1
+			},
+			"stage": "speech_gap"
+		},
+		{
+			"details": {
+				"at_ms": 4738,
+				"index": 1,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.183,
+					"buffered_seconds": 0.25,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.25,
+					"part_index": 1,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": "playback_buffering"
+				},
+				"reason": "playback_buffering"
+			},
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"audible": false,
+				"duration_ms": 250,
+				"index": 1,
+				"mode": "audio",
+				"spoken_text": "Now compare the faster charge movement."
+			},
+			"stage": "part_started"
+		},
+		{
+			"details": {
+				"at_ms": 4751,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 1,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.242821333276212,
+					"buffered_seconds": 0.440178666723788,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.25,
+					"part_index": 1,
+					"part_seconds": 0.0598213332762122,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "Now compare the faster charge movement."
+			},
+			"stage": "part_audible"
+		},
+		{
+			"details": {
+				"at_ms": 4981,
+				"delivered": true,
+				"index": 1,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.433,
+					"buffered_seconds": 0.293383332538605,
+					"clock_source": "mixer_position",
+					"final": true,
+					"mode": "audio",
+					"part_duration_seconds": 0.25,
+					"part_index": 1,
+					"part_seconds": 0.25,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				}
+			},
+			"stage": "part_completed"
+		},
+		{
+			"details": {
+				"at_ms": 4983,
+				"index": 2,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.43,
+					"buffered_seconds": 0.25,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.25,
+					"part_index": 2,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": "playback_buffering"
+				},
+				"reason": "playback_buffering"
+			},
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"audible": false,
+				"duration_ms": 250,
+				"index": 2,
+				"mode": "audio",
+				"spoken_text": "The same clock measures both examples."
+			},
+			"stage": "part_started"
+		},
+		{
+			"details": {
+				"at_ms": 5001,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 2,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.458704333276212,
+					"buffered_seconds": 0.221295666723788,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.25,
+					"part_index": 2,
+					"part_seconds": 0.0287043332762122,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "The same clock measures both examples."
+			},
+			"stage": "part_audible"
+		},
+		{
+			"details": {
+				"at_ms": 5263,
+				"delivered": true,
+				"index": 2,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.68,
+					"buffered_seconds": 0.120358999165535,
+					"clock_source": "mixer_position",
+					"final": true,
+					"mode": "audio",
+					"part_duration_seconds": 0.25,
+					"part_index": 2,
+					"part_seconds": 0.25,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				}
+			},
+			"stage": "part_completed"
+		},
+		{
+			"details": {
+				"audio": true,
+				"audio_failed": false,
+				"audio_playback_ms": 680.0,
+				"cancelled": false,
+				"caption": false,
+				"caption_visible_ms": 0.0,
+				"modes": [
+					"audio"
+				],
+				"presented": true,
+				"virtual_audio": false
+			},
+			"stage": "completed"
+		}
+	],
+	"passed": true,
+	"publications": [
+		{
+			"demo": {
+				"highlight": "",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.0
+				},
+				"motion_history": {
+
+				},
+				"playing": false,
+				"revision": 1,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.0
+			}
+		},
+		{
+			"demo": {
+				"highlight": "clock",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.0
+				},
+				"motion_history": {
+
+				},
+				"playing": false,
+				"revision": 4,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.0
+			}
+		},
+		{
+			"demo": {
+				"highlight": "clock",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.0
+				},
+				"motion_history": {
+
+				},
+				"playing": true,
+				"revision": 4,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.0
+			}
+		},
+		{
+			"demo": {
+				"highlight": "clock",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.100916000834465
+				},
+				"motion_history": {
+
+				},
+				"playing": true,
+				"revision": 4,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.100916000834465
+			}
+		},
+		{
+			"demo": {
+				"highlight": "clock",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.100916000834465
+				},
+				"motion_history": {
+
+				},
+				"playing": false,
+				"revision": 4,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.100916000834465
+			}
+		},
+		{
+			"demo": {
+				"highlight": "clock",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.25
+				},
+				"motion_history": {
+
+				},
+				"playing": true,
+				"revision": 4,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.25
+			}
+		},
+		{
+			"demo": {
+				"highlight": "clock",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.25
+				},
+				"motion_history": {
+
+				},
+				"playing": false,
+				"revision": 4,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.25
+			}
+		},
+		{
+			"demo": {
+				"highlight": "clock",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.25
+				},
+				"motion_history": {
+
+				},
+				"playing": false,
+				"revision": 4,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.25
+			}
+		},
+		{
+			"demo": {
+				"highlight": "clock",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.25
+				},
+				"motion_history": {
+
+				},
+				"playing": false,
+				"revision": 8,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.25
+			}
+		},
+		{
+			"demo": {
+				"highlight": "clock",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.25
+				},
+				"motion_history": {
+
+				},
+				"playing": true,
+				"revision": 8,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.25
+			}
+		},
+		{
+			"demo": {
+				"highlight": "clock",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.5
+				},
+				"motion_history": {
+
+				},
+				"playing": true,
+				"revision": 8,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.5
+			}
+		},
+		{
+			"demo": {
+				"highlight": "clock",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.5
+				},
+				"motion_history": {
+
+				},
+				"playing": false,
+				"revision": 8,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.5
+			}
+		},
+		{
+			"demo": {
+				"highlight": "clock",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.5
+				},
+				"motion_history": {
+
+				},
+				"playing": false,
+				"revision": 12,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.5
+			}
+		},
+		{
+			"demo": {
+				"highlight": "clock",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.5
+				},
+				"motion_history": {
+
+				},
+				"playing": true,
+				"revision": 12,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.5
+			}
+		},
+		{
+			"demo": {
+				"highlight": "clock",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.75
+				},
+				"motion_history": {
+
+				},
+				"playing": true,
+				"revision": 12,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.75
+			}
+		},
+		{
+			"demo": {
+				"highlight": "clock",
+				"live_parameters": {
+
+				},
+				"live_series": {
+
+				},
+				"measurements": {
+					"elapsed": 0.75
+				},
+				"motion_history": {
+
+				},
+				"playing": false,
+				"revision": 12,
+				"scene_revision": 1,
+				"seek_revision": 1,
+				"speed": 1.0,
+				"time": 0.75
+			}
+		}
+	],
+	"source": "actual Godot PCM and Faculty/Visuals lifecycle with deterministic scene, no live AI/TTS"
+}

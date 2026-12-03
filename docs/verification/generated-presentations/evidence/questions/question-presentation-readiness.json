@@ -1,0 +1,5317 @@
+{
+	"cases": [
+		{
+			"events": [
+				{
+					"data": {
+						"annotation_id": "prior-annotation",
+						"checkpoint": {
+							"animations": {
+								"illustration": {
+									"highlight": "",
+									"live_parameters": {
+
+									},
+									"live_series": {
+
+									},
+									"measurements": {
+
+									},
+									"motion_history": {
+
+									},
+									"playing": false,
+									"revision": 1,
+									"scene": {
+										"duration": 6.0,
+										"loop": false,
+										"measurements": [],
+										"objects": [
+											{
+												"color": "46dfc1",
+												"fill": "164944",
+												"height": 90,
+												"id": "unknown_one",
+												"type": "rectangle",
+												"width": 120,
+												"x": 75,
+												"y": 220
+											},
+											{
+												"color": "46dfc1",
+												"fill": "164944",
+												"height": 90,
+												"id": "unknown_two",
+												"type": "rectangle",
+												"width": 120,
+												"x": 195,
+												"y": 220
+											},
+											{
+												"color": "ffc671",
+												"end": 2,
+												"fill": "4b3b23",
+												"height": 90,
+												"id": "left_three",
+												"type": "rectangle",
+												"width": 90,
+												"x": 315,
+												"y": 220
+											},
+											{
+												"color": "82c8dc",
+												"fill": "253b50",
+												"height": 90,
+												"id": "eight_units",
+												"type": "rectangle",
+												"width": 240,
+												"x": 550,
+												"y": 220
+											},
+											{
+												"color": "ffc671",
+												"end": 2,
+												"fill": "4b3b23",
+												"height": 90,
+												"id": "right_three",
+												"type": "rectangle",
+												"width": 90,
+												"x": 790,
+												"y": 220
+											},
+											{
+												"color": "46dfc1",
+												"font": 38,
+												"id": "x_first",
+												"text": "x",
+												"type": "text",
+												"width": 860,
+												"x": 125.0,
+												"y": 275.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 38,
+												"id": "x_second",
+												"text": "x",
+												"type": "text",
+												"width": 860,
+												"x": 245.0,
+												"y": 275.0
+											},
+											{
+												"color": "ffc671",
+												"end": 2,
+												"font": 38,
+												"id": "three_left",
+												"text": "3",
+												"type": "text",
+												"width": 860,
+												"x": 345.0,
+												"y": 275.0
+											},
+											{
+												"color": "e2edf4",
+												"font": 48,
+												"id": "equal_sign",
+												"text": "=",
+												"type": "text",
+												"width": 860,
+												"x": 455.0,
+												"y": 275.0
+											},
+											{
+												"color": "82c8dc",
+												"end": 2,
+												"font": 36,
+												"id": "eleven_right",
+												"text": "11",
+												"type": "text",
+												"width": 860,
+												"x": 690.0,
+												"y": 365.0
+											},
+											{
+												"color": "e2edf4",
+												"end": 2,
+												"font": 28,
+												"id": "step_one",
+												"text": "2x + 3 = 11",
+												"type": "text",
+												"width": 860,
+												"x": 270.0,
+												"y": 135.0
+											},
+											{
+												"color": "e2edf4",
+												"end": 4,
+												"font": 28,
+												"id": "step_two",
+												"start": 2,
+												"text": "2x = 8",
+												"type": "text",
+												"width": 860,
+												"x": 325.0,
+												"y": 135.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 36,
+												"id": "step_three",
+												"start": 4,
+												"text": "x = 4",
+												"type": "text",
+												"width": 860,
+												"x": 325.0,
+												"y": 135.0
+											},
+											{
+												"color": "e2edf4",
+												"font": 28,
+												"id": "reason",
+												"text": "Use the same operation on both sides",
+												"type": "text",
+												"width": 860,
+												"x": 170.0,
+												"y": 450.0
+											},
+											{
+												"color": "82c8dc",
+												"height": 100.0,
+												"id": "divide_mark",
+												"layer": 2,
+												"start": 4,
+												"stroke": 4,
+												"type": "line",
+												"width": 0.0,
+												"x": 670.0,
+												"y": 215.0
+											},
+											{
+												"color": "82c8dc",
+												"end": 4,
+												"font": 36,
+												"id": "eight_result",
+												"start": 2,
+												"text": "8",
+												"type": "text",
+												"width": 860,
+												"x": 655.0,
+												"y": 365.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 36,
+												"id": "four_result_a",
+												"start": 4,
+												"text": "4",
+												"type": "text",
+												"width": 860,
+												"x": 595.0,
+												"y": 365.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 36,
+												"id": "four_result_b",
+												"start": 4,
+												"text": "4",
+												"type": "text",
+												"width": 860,
+												"x": 720.0,
+												"y": 365.0
+											}
+										],
+										"parameters": {
+
+										},
+										"subtitle": "Deterministic verification fixture · no live AI or speech",
+										"title": "An equation keeps both sides equal",
+										"version": 1
+									},
+									"scene_revision": 1,
+									"seek_revision": 1,
+									"speed": 1.0,
+									"time": 1.25
+								}
+							},
+							"clock": 1796289230.10262,
+							"presentation_audio_delta": 0.0,
+							"presentation_audio_running": false,
+							"presentation_beats_seen": {
+
+							},
+							"presentation_teacher_action_results": {
+
+							},
+							"slide": {
+								"accepted": [
+									{
+										"id": "illustration",
+										"kind": "animation",
+										"scene": {
+											"duration": 6.0,
+											"loop": false,
+											"measurements": [],
+											"objects": [
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_one",
+													"type": "rectangle",
+													"width": 120,
+													"x": 75,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_two",
+													"type": "rectangle",
+													"width": 120,
+													"x": 195,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "left_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 315,
+													"y": 220
+												},
+												{
+													"color": "82c8dc",
+													"fill": "253b50",
+													"height": 90,
+													"id": "eight_units",
+													"type": "rectangle",
+													"width": 240,
+													"x": 550,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "right_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 790,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_first",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 125.0,
+													"y": 275.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_second",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 245.0,
+													"y": 275.0
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"font": 38,
+													"id": "three_left",
+													"text": "3",
+													"type": "text",
+													"width": 860,
+													"x": 345.0,
+													"y": 275.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 48,
+													"id": "equal_sign",
+													"text": "=",
+													"type": "text",
+													"width": 860,
+													"x": 455.0,
+													"y": 275.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 2,
+													"font": 36,
+													"id": "eleven_right",
+													"text": "11",
+													"type": "text",
+													"width": 860,
+													"x": 690.0,
+													"y": 365.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 2,
+													"font": 28,
+													"id": "step_one",
+													"text": "2x + 3 = 11",
+													"type": "text",
+													"width": 860,
+													"x": 270.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 4,
+													"font": 28,
+													"id": "step_two",
+													"start": 2,
+													"text": "2x = 8",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "step_three",
+													"start": 4,
+													"text": "x = 4",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 28,
+													"id": "reason",
+													"text": "Use the same operation on both sides",
+													"type": "text",
+													"width": 860,
+													"x": 170.0,
+													"y": 450.0
+												},
+												{
+													"color": "82c8dc",
+													"height": 100.0,
+													"id": "divide_mark",
+													"layer": 2,
+													"start": 4,
+													"stroke": 4,
+													"type": "line",
+													"width": 0.0,
+													"x": 670.0,
+													"y": 215.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 4,
+													"font": 36,
+													"id": "eight_result",
+													"start": 2,
+													"text": "8",
+													"type": "text",
+													"width": 860,
+													"x": 655.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_a",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 595.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_b",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 720.0,
+													"y": 365.0
+												}
+											],
+											"parameters": {
+
+											},
+											"subtitle": "Deterministic verification fixture · no live AI or speech",
+											"title": "An equation keeps both sides equal",
+											"version": 1
+										},
+										"stage": 0
+									}
+								],
+								"active_stage": 0,
+								"automatic": true,
+								"beat_index": -1,
+								"beats": [
+									{
+										"animation_commands": [
+											{
+												"command": {
+													"op": "play"
+												},
+												"target": "illustration"
+											}
+										],
+										"focus_ids": [
+											"illustration.unknown_one",
+											"illustration.eight_units"
+										],
+										"hide_ids": [],
+										"id": "explain_0",
+										"inspection_ms": 0,
+										"narration": "Two equal unknown parts and three extra units have the same total as eleven units.",
+										"reveal_ids": [
+											"illustration"
+										],
+										"stage": 0
+									},
+									{
+										"animation_commands": [],
+										"focus_ids": [
+											"illustration.step_two",
+											"illustration.left_three"
+										],
+										"hide_ids": [],
+										"id": "explain_1",
+										"inspection_ms": 0,
+										"narration": "Take three units away from both sides. Two equal parts now make eight units, so the equality still holds.",
+										"reveal_ids": [],
+										"stage": 0
+									},
+									{
+										"animation_commands": [],
+										"focus_ids": [
+											"illustration.step_three",
+											"illustration.divide_mark"
+										],
+										"hide_ids": [],
+										"id": "explain_2",
+										"inspection_ms": 0,
+										"narration": "Split each side into two equal parts. Each unknown part is four units; putting four back into the original equation gives eleven.",
+										"reveal_ids": [],
+										"stage": 0
+									}
+								],
+								"educational_validation": {
+									"checked_beats": 3,
+									"errors": [],
+									"families": [],
+									"kind": "deterministic_educational_review",
+									"ok": true,
+									"structural": true
+								},
+								"elements": [
+									{
+										"id": "illustration",
+										"kind": "animation",
+										"persistent": false,
+										"presentation_mode": true,
+										"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]",
+										"scene": {
+											"duration": 6.0,
+											"loop": false,
+											"measurements": [],
+											"objects": [
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_one",
+													"type": "rectangle",
+													"width": 120,
+													"x": 75,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_two",
+													"type": "rectangle",
+													"width": 120,
+													"x": 195,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "left_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 315,
+													"y": 220
+												},
+												{
+													"color": "82c8dc",
+													"fill": "253b50",
+													"height": 90,
+													"id": "eight_units",
+													"type": "rectangle",
+													"width": 240,
+													"x": 550,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "right_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 790,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_first",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 125.0,
+													"y": 275.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_second",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 245.0,
+													"y": 275.0
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"font": 38,
+													"id": "three_left",
+													"text": "3",
+													"type": "text",
+													"width": 860,
+													"x": 345.0,
+													"y": 275.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 48,
+													"id": "equal_sign",
+													"text": "=",
+													"type": "text",
+													"width": 860,
+													"x": 455.0,
+													"y": 275.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 2,
+													"font": 36,
+													"id": "eleven_right",
+													"text": "11",
+													"type": "text",
+													"width": 860,
+													"x": 690.0,
+													"y": 365.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 2,
+													"font": 28,
+													"id": "step_one",
+													"text": "2x + 3 = 11",
+													"type": "text",
+													"width": 860,
+													"x": 270.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 4,
+													"font": 28,
+													"id": "step_two",
+													"start": 2,
+													"text": "2x = 8",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "step_three",
+													"start": 4,
+													"text": "x = 4",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 28,
+													"id": "reason",
+													"text": "Use the same operation on both sides",
+													"type": "text",
+													"width": 860,
+													"x": 170.0,
+													"y": 450.0
+												},
+												{
+													"color": "82c8dc",
+													"height": 100.0,
+													"id": "divide_mark",
+													"layer": 2,
+													"start": 4,
+													"stroke": 4,
+													"type": "line",
+													"width": 0.0,
+													"x": 670.0,
+													"y": 215.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 4,
+													"font": 36,
+													"id": "eight_result",
+													"start": 2,
+													"text": "8",
+													"type": "text",
+													"width": 860,
+													"x": 655.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_a",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 595.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_b",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 720.0,
+													"y": 365.0
+												}
+											],
+											"parameters": {
+
+											},
+											"subtitle": "Deterministic verification fixture · no live AI or speech",
+											"title": "An equation keeps both sides equal",
+											"version": 1
+										},
+										"stage": 0
+									}
+								],
+								"errors": [],
+								"focus_ids": [],
+								"generation_validation": {
+									"changing_geometry": false,
+									"dynamic_required": false,
+									"errors": [],
+									"evidence": "deterministic_document_review",
+									"meaningful_commands": 1,
+									"ok": true,
+									"visible_geometry": true
+								},
+								"heading": {
+									"font_size": 38,
+									"line_height": 60.0,
+									"rect": "[P: (24.0, 2.0), S: (1552.0, 80.0)]",
+									"text": "An equation keeps both sides equal"
+								},
+								"id": "original-before-question",
+								"initial_visible_ids": [
+									"illustration"
+								],
+								"layout": "diagram_focus",
+								"narration": "Two equal unknown parts and three extra units have the same total as eleven units. Take three units away from both sides. Two equal parts now make eight units, so the equality still holds. Split each side into two equal parts. Each unknown part is four units; putting four back into the original equation gives eleven.",
+								"ok": true,
+								"origin": "ai_session_presentation",
+								"part_beats": [
+									0,
+									1,
+									1,
+									2,
+									2
+								],
+								"prepared_direct": true,
+								"presentation_version": 2,
+								"references": {
+									"illustration": {
+										"element_id": "illustration",
+										"kind": "animation",
+										"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]"
+									},
+									"illustration.divide_mark": {
+										"element_id": "illustration",
+										"kind": "line",
+										"object_id": "divide_mark",
+										"rect": "[P: (1052.253, 287.4567), S: (8.093628, 142.9883)]"
+									},
+									"illustration.eight_result": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "eight_result",
+										"rect": "[P: (1032.019, 437.1897), S: (36.42151, 75.54102)]"
+									},
+									"illustration.eight_units": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "eight_units",
+										"rect": "[P: (890.3794, 294.2014), S: (331.8407, 129.4988)]"
+									},
+									"illustration.eleven_right": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "eleven_right",
+										"rect": "[P: (1079.232, 437.1897), S: (63.40051, 75.54102)]"
+									},
+									"illustration.equal_sign": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "equal_sign",
+										"rect": "[P: (762.2295, 298.2482), S: (44.5152, 98.47308)]"
+									},
+									"illustration.four_result_a": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "four_result_a",
+										"rect": "[P: (951.082, 437.1897), S: (36.42157, 75.54102)]"
+									},
+									"illustration.four_result_b": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "four_result_b",
+										"rect": "[P: (1119.7, 437.1897), S: (36.42151, 75.54102)]"
+									},
+									"illustration.left_three": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "left_three",
+										"rect": "[P: (573.3771, 294.2014), S: (129.4988, 129.4988)]"
+									},
+									"illustration.reason": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "reason",
+										"rect": "[P: (377.7798, 563.9907), S: (698.7541, 60.70258)]"
+									},
+									"illustration.right_three": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "right_three",
+										"rect": "[P: (1214.126, 294.2014), S: (129.4988, 129.4988)]"
+									},
+									"illustration.step_one": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "step_one",
+										"rect": "[P: (512.6745, 139.0726), S: (195.5972, 60.70258)]"
+									},
+									"illustration.step_three": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "step_three",
+										"rect": "[P: (586.8665, 126.9321), S: (116.0093, 75.54099)]"
+									},
+									"illustration.step_two": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "step_two",
+										"rect": "[P: (586.8665, 139.0726), S: (111.9625, 60.70258)]"
+									},
+									"illustration.three_left": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "three_left",
+										"rect": "[P: (613.8455, 313.0866), S: (37.77051, 79.58783)]"
+									},
+									"illustration.unknown_one": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "unknown_one",
+										"rect": "[P: (249.63, 294.2014), S: (169.9672, 129.4988)]"
+									},
+									"illustration.unknown_two": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "unknown_two",
+										"rect": "[P: (411.5035, 294.2014), S: (169.9672, 129.4988)]"
+									},
+									"illustration.x_first": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "x_first",
+										"rect": "[P: (317.0773, 313.0866), S: (36.42154, 79.58783)]"
+									},
+									"illustration.x_second": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "x_second",
+										"rect": "[P: (478.9508, 313.0866), S: (36.42157, 79.58783)]"
+									}
+								},
+								"segment": 0,
+								"semantic_roles": {
+
+								},
+								"session_id": "fixture_math147_equation_balance",
+								"source_spec": {
+									"beats": [
+										{
+											"animation_commands": [
+												{
+													"command": {
+														"op": "play"
+													},
+													"target": "illustration"
+												}
+											],
+											"focus_ids": [
+												"illustration.unknown_one",
+												"illustration.eight_units"
+											],
+											"id": "explain_0",
+											"inspection_ms": 0,
+											"narration": "Two equal unknown parts and three extra units have the same total as eleven units.",
+											"reveal_ids": [
+												"illustration"
+											],
+											"stage": 0
+										},
+										{
+											"animation_commands": [],
+											"focus_ids": [
+												"illustration.step_two",
+												"illustration.left_three"
+											],
+											"id": "explain_1",
+											"inspection_ms": 0,
+											"narration": "Take three units away from both sides. Two equal parts now make eight units, so the equality still holds.",
+											"reveal_ids": [],
+											"stage": 0
+										},
+										{
+											"animation_commands": [],
+											"focus_ids": [
+												"illustration.step_three",
+												"illustration.divide_mark"
+											],
+											"id": "explain_2",
+											"inspection_ms": 0,
+											"narration": "Split each side into two equal parts. Each unknown part is four units; putting four back into the original equation gives eleven.",
+											"reveal_ids": [],
+											"stage": 0
+										}
+									],
+									"elements": [
+										{
+											"id": "illustration",
+											"kind": "animation",
+											"scene": {
+												"duration": 6.0,
+												"loop": false,
+												"measurements": [],
+												"objects": [
+													{
+														"color": "46dfc1",
+														"fill": "164944",
+														"height": 90,
+														"id": "unknown_one",
+														"type": "rectangle",
+														"width": 120,
+														"x": 75,
+														"y": 220
+													},
+													{
+														"color": "46dfc1",
+														"fill": "164944",
+														"height": 90,
+														"id": "unknown_two",
+														"type": "rectangle",
+														"width": 120,
+														"x": 195,
+														"y": 220
+													},
+													{
+														"color": "ffc671",
+														"end": 2,
+														"fill": "4b3b23",
+														"height": 90,
+														"id": "left_three",
+														"type": "rectangle",
+														"width": 90,
+														"x": 315,
+														"y": 220
+													},
+													{
+														"color": "82c8dc",
+														"fill": "253b50",
+														"height": 90,
+														"id": "eight_units",
+														"type": "rectangle",
+														"width": 240,
+														"x": 550,
+														"y": 220
+													},
+													{
+														"color": "ffc671",
+														"end": 2,
+														"fill": "4b3b23",
+														"height": 90,
+														"id": "right_three",
+														"type": "rectangle",
+														"width": 90,
+														"x": 790,
+														"y": 220
+													},
+													{
+														"color": "46dfc1",
+														"font": 38,
+														"id": "x_first",
+														"text": "x",
+														"type": "text",
+														"width": 860,
+														"x": 125.0,
+														"y": 275.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 38,
+														"id": "x_second",
+														"text": "x",
+														"type": "text",
+														"width": 860,
+														"x": 245.0,
+														"y": 275.0
+													},
+													{
+														"color": "ffc671",
+														"end": 2,
+														"font": 38,
+														"id": "three_left",
+														"text": "3",
+														"type": "text",
+														"width": 860,
+														"x": 345.0,
+														"y": 275.0
+													},
+													{
+														"color": "e2edf4",
+														"font": 48,
+														"id": "equal_sign",
+														"text": "=",
+														"type": "text",
+														"width": 860,
+														"x": 455.0,
+														"y": 275.0
+													},
+													{
+														"color": "82c8dc",
+														"end": 2,
+														"font": 36,
+														"id": "eleven_right",
+														"text": "11",
+														"type": "text",
+														"width": 860,
+														"x": 690.0,
+														"y": 365.0
+													},
+													{
+														"color": "e2edf4",
+														"end": 2,
+														"font": 28,
+														"id": "step_one",
+														"text": "2x + 3 = 11",
+														"type": "text",
+														"width": 860,
+														"x": 270.0,
+														"y": 135.0
+													},
+													{
+														"color": "e2edf4",
+														"end": 4,
+														"font": 28,
+														"id": "step_two",
+														"start": 2,
+														"text": "2x = 8",
+														"type": "text",
+														"width": 860,
+														"x": 325.0,
+														"y": 135.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 36,
+														"id": "step_three",
+														"start": 4,
+														"text": "x = 4",
+														"type": "text",
+														"width": 860,
+														"x": 325.0,
+														"y": 135.0
+													},
+													{
+														"color": "e2edf4",
+														"font": 28,
+														"id": "reason",
+														"text": "Use the same operation on both sides",
+														"type": "text",
+														"width": 860,
+														"x": 170.0,
+														"y": 450.0
+													},
+													{
+														"color": "82c8dc",
+														"height": 100.0,
+														"id": "divide_mark",
+														"layer": 2,
+														"start": 4,
+														"stroke": 4,
+														"type": "line",
+														"width": 0.0,
+														"x": 670.0,
+														"y": 215.0
+													},
+													{
+														"color": "82c8dc",
+														"end": 4,
+														"font": 36,
+														"id": "eight_result",
+														"start": 2,
+														"text": "8",
+														"type": "text",
+														"width": 860,
+														"x": 655.0,
+														"y": 365.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 36,
+														"id": "four_result_a",
+														"start": 4,
+														"text": "4",
+														"type": "text",
+														"width": 860,
+														"x": 595.0,
+														"y": 365.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 36,
+														"id": "four_result_b",
+														"start": 4,
+														"text": "4",
+														"type": "text",
+														"width": 860,
+														"x": 720.0,
+														"y": 365.0
+													}
+												],
+												"parameters": {
+
+												},
+												"subtitle": "Deterministic verification fixture · no live AI or speech",
+												"title": "An equation keeps both sides equal",
+												"version": 1
+											},
+											"stage": 0
+										}
+									],
+									"layout": "auto",
+									"prepared_direct": true,
+									"semantic_roles": {
+
+									},
+									"session_id": "fixture_math147_equation_balance",
+									"title": "An equation keeps both sides equal"
+								},
+								"title": "An equation keeps both sides equal"
+							}
+						},
+						"presentation_id": "original-before-question",
+						"request_id": "e7771cab068e92b3:1",
+						"segment": 0
+					},
+					"kind": "question_visual_accepted"
+				},
+				{
+					"data": {
+						"request_id": "e7771cab068e92b3:1",
+						"slide_id": "question:e7771cab068e92b3:1",
+						"wait_ms": 1
+					},
+					"kind": "question_presentation_ready"
+				},
+				{
+					"data": {
+						"accepted": true,
+						"action": {
+							"narration": "The real part moves three units to the right. The imaginary part moves four units up, so this arrow represents three plus four j. The arrow has length five because the two parts are perpendicular. Its direction can change without changing that length. Multiplying by j turns the arrow ninety degrees. The result is four units left on the real axis and three units up on the imaginary axis.",
+							"op": "present",
+							"slide": {
+								"beats": [
+									{
+										"animation_commands": [
+											{
+												"command": {
+													"op": "play"
+												},
+												"target": "illustration"
+											}
+										],
+										"focus_ids": [
+											"illustration.initial_horizontal",
+											"illustration.initial_vertical"
+										],
+										"id": "explain_0",
+										"inspection_ms": 0.0,
+										"narration": "The real part moves three units to the right. The imaginary part moves four units up, so this arrow represents three plus four j.",
+										"reveal_ids": [
+											"illustration"
+										],
+										"stage": 0.0
+									},
+									{
+										"animation_commands": [],
+										"focus_ids": [
+											"illustration.complex_vector",
+											"illustration.constant_length"
+										],
+										"id": "explain_1",
+										"inspection_ms": 0.0,
+										"narration": "The arrow has length five because the two parts are perpendicular. Its direction can change without changing that length.",
+										"reveal_ids": [],
+										"stage": 0.0
+									},
+									{
+										"animation_commands": [],
+										"focus_ids": [
+											"illustration.ending_value",
+											"illustration.complex_vector"
+										],
+										"id": "explain_2",
+										"inspection_ms": 0.0,
+										"narration": "Multiplying by j turns the arrow ninety degrees. The result is four units left on the real axis and three units up on the imaginary axis.",
+										"reveal_ids": [],
+										"stage": 0.0
+									}
+								],
+								"elements": [
+									{
+										"id": "illustration",
+										"kind": "animation",
+										"scene": {
+											"duration": 6.0,
+											"loop": false,
+											"measurements": [],
+											"objects": [
+												{
+													"color": "82c8dc",
+													"height": 0.0,
+													"id": "real_axis",
+													"stroke": 4.0,
+													"type": "arrow",
+													"width": 570.0,
+													"x": 190.0,
+													"y": 290.0
+												},
+												{
+													"color": "82c8dc",
+													"height": -365.0,
+													"id": "imaginary_axis",
+													"stroke": 4.0,
+													"type": "arrow",
+													"width": 0.0,
+													"x": 450.0,
+													"y": 475.0
+												},
+												{
+													"color": "41627e",
+													"id": "constant_length",
+													"radius": 165.0,
+													"type": "circle",
+													"x": 450.0,
+													"y": 290.0
+												},
+												{
+													"bindings": {
+														"height": "-33*(3*sin(pi*.5*clampf((t-1)/3,0,1))+4*cos(pi*.5*clampf((t-1)/3,0,1)))",
+														"width": "33*(3*cos(pi*.5*clampf((t-1)/3,0,1))-4*sin(pi*.5*clampf((t-1)/3,0,1)))"
+													},
+													"color": "46dfc1",
+													"height": -132.0,
+													"id": "complex_vector",
+													"stroke": 4.0,
+													"type": "arrow",
+													"width": 99.0,
+													"x": 450.0,
+													"y": 290.0
+												},
+												{
+													"color": "82c8dc",
+													"font": 28.0,
+													"id": "real_label",
+													"text": "Real",
+													"type": "text",
+													"width": 860.0,
+													"x": 785.0,
+													"y": 300.0
+												},
+												{
+													"color": "82c8dc",
+													"font": 25.0,
+													"id": "imaginary_label",
+													"text": "Imaginary",
+													"type": "text",
+													"width": 860.0,
+													"x": 400.0,
+													"y": 112.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 28.0,
+													"id": "starting_value",
+													"text": "Start: 3 + 4j",
+													"type": "text",
+													"width": 860.0,
+													"x": 65.0,
+													"y": 135.0
+												},
+												{
+													"color": "ffc671",
+													"font": 28.0,
+													"id": "ending_value",
+													"start": 4.0,
+													"text": "After ×j: −4 + 3j",
+													"type": "text",
+													"width": 860.0,
+													"x": 70.0,
+													"y": 180.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 28.0,
+													"id": "length_note",
+													"text": "Length stays 5",
+													"type": "text",
+													"width": 860.0,
+													"x": 60.0,
+													"y": 435.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 28.0,
+													"id": "rotation_note",
+													"text": "Multiplying by j rotates 90°",
+													"type": "text",
+													"width": 860.0,
+													"x": 75.0,
+													"y": 480.0
+												},
+												{
+													"color": "ffc671",
+													"end": 1.0,
+													"height": 0.0,
+													"id": "initial_horizontal",
+													"stroke": 4.0,
+													"type": "line",
+													"width": 99.0,
+													"x": 450.0,
+													"y": 290.0
+												},
+												{
+													"color": "b4adff",
+													"end": 1.0,
+													"height": -132.0,
+													"id": "initial_vertical",
+													"stroke": 4.0,
+													"type": "line",
+													"width": 0.0,
+													"x": 549.0,
+													"y": 290.0
+												},
+												{
+													"color": "ffc671",
+													"end": 1.0,
+													"font": 28.0,
+													"id": "three_real",
+													"text": "3",
+													"type": "text",
+													"width": 860.0,
+													"x": 495.0,
+													"y": 330.0
+												},
+												{
+													"color": "b4adff",
+													"end": 1.0,
+													"font": 28.0,
+													"id": "four_imaginary",
+													"text": "4j",
+													"type": "text",
+													"width": 860.0,
+													"x": 565.0,
+													"y": 220.0
+												}
+											],
+											"parameters": {
+
+											},
+											"subtitle": "Deterministic verification fixture · no live AI or speech",
+											"title": "Real and imaginary parts are perpendicular",
+											"version": 1.0
+										},
+										"stage": 0.0
+									}
+								],
+								"layout": "auto",
+								"prepared_direct": true,
+								"semantic_roles": {
+
+								},
+								"title": "Real and imaginary parts are perpendicular"
+							}
+						}
+					},
+					"kind": "visual_command"
+				},
+				{
+					"data": {
+						"event_id": "e7771cab068e92b3:1",
+						"local_speaker": true,
+						"question": "Show me a new diagram for this example.",
+						"reply": "The real part moves three units to the right. The imaginary part moves four units up, so this arrow represents three plus four j. The arrow has length five because the two parts are perpendicular. Its direction can change without changing that length. Multiplying by j turns the arrow ninety degrees. The result is four units left on the real axis and three units up on the imaginary axis.",
+						"source": "ai",
+						"speaker": "mr_bro"
+					},
+					"kind": "student_dialogue"
+				},
+				{
+					"data": {
+						"error": "",
+						"inspection_ms": 0,
+						"note": {
+							"active_id": "",
+							"duration": 0.0,
+							"finish_at": 1796289230.12952,
+							"id": "prior-annotation",
+							"objects": [],
+							"owner": "question:e7771cab068e92b3:1"
+						},
+						"request_id": "e7771cab068e92b3:1",
+						"restored": true
+					},
+					"kind": "question_visual_resolved"
+				}
+			],
+			"name": "delayed-ready",
+			"spoken": [
+				{
+					"priority": 3,
+					"text": "The real part moves three units to the right. The imaginary part moves four units up, so this arrow represents three plus four j. The arrow has length five because the two parts are perpendicular. Its direction can change without changing that length. Multiplying by j turns the arrow ninety degrees. The result is four units left on the real axis and three units up on the imaginary axis."
+				}
+			]
+		},
+		{
+			"events": [
+				{
+					"data": {
+						"annotation_id": "prior-annotation",
+						"checkpoint": {
+							"animations": {
+								"illustration": {
+									"highlight": "",
+									"live_parameters": {
+
+									},
+									"live_series": {
+
+									},
+									"measurements": {
+
+									},
+									"motion_history": {
+
+									},
+									"playing": false,
+									"revision": 1,
+									"scene": {
+										"duration": 6.0,
+										"loop": false,
+										"measurements": [],
+										"objects": [
+											{
+												"color": "46dfc1",
+												"fill": "164944",
+												"height": 90,
+												"id": "unknown_one",
+												"type": "rectangle",
+												"width": 120,
+												"x": 75,
+												"y": 220
+											},
+											{
+												"color": "46dfc1",
+												"fill": "164944",
+												"height": 90,
+												"id": "unknown_two",
+												"type": "rectangle",
+												"width": 120,
+												"x": 195,
+												"y": 220
+											},
+											{
+												"color": "ffc671",
+												"end": 2,
+												"fill": "4b3b23",
+												"height": 90,
+												"id": "left_three",
+												"type": "rectangle",
+												"width": 90,
+												"x": 315,
+												"y": 220
+											},
+											{
+												"color": "82c8dc",
+												"fill": "253b50",
+												"height": 90,
+												"id": "eight_units",
+												"type": "rectangle",
+												"width": 240,
+												"x": 550,
+												"y": 220
+											},
+											{
+												"color": "ffc671",
+												"end": 2,
+												"fill": "4b3b23",
+												"height": 90,
+												"id": "right_three",
+												"type": "rectangle",
+												"width": 90,
+												"x": 790,
+												"y": 220
+											},
+											{
+												"color": "46dfc1",
+												"font": 38,
+												"id": "x_first",
+												"text": "x",
+												"type": "text",
+												"width": 860,
+												"x": 125.0,
+												"y": 275.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 38,
+												"id": "x_second",
+												"text": "x",
+												"type": "text",
+												"width": 860,
+												"x": 245.0,
+												"y": 275.0
+											},
+											{
+												"color": "ffc671",
+												"end": 2,
+												"font": 38,
+												"id": "three_left",
+												"text": "3",
+												"type": "text",
+												"width": 860,
+												"x": 345.0,
+												"y": 275.0
+											},
+											{
+												"color": "e2edf4",
+												"font": 48,
+												"id": "equal_sign",
+												"text": "=",
+												"type": "text",
+												"width": 860,
+												"x": 455.0,
+												"y": 275.0
+											},
+											{
+												"color": "82c8dc",
+												"end": 2,
+												"font": 36,
+												"id": "eleven_right",
+												"text": "11",
+												"type": "text",
+												"width": 860,
+												"x": 690.0,
+												"y": 365.0
+											},
+											{
+												"color": "e2edf4",
+												"end": 2,
+												"font": 28,
+												"id": "step_one",
+												"text": "2x + 3 = 11",
+												"type": "text",
+												"width": 860,
+												"x": 270.0,
+												"y": 135.0
+											},
+											{
+												"color": "e2edf4",
+												"end": 4,
+												"font": 28,
+												"id": "step_two",
+												"start": 2,
+												"text": "2x = 8",
+												"type": "text",
+												"width": 860,
+												"x": 325.0,
+												"y": 135.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 36,
+												"id": "step_three",
+												"start": 4,
+												"text": "x = 4",
+												"type": "text",
+												"width": 860,
+												"x": 325.0,
+												"y": 135.0
+											},
+											{
+												"color": "e2edf4",
+												"font": 28,
+												"id": "reason",
+												"text": "Use the same operation on both sides",
+												"type": "text",
+												"width": 860,
+												"x": 170.0,
+												"y": 450.0
+											},
+											{
+												"color": "82c8dc",
+												"height": 100.0,
+												"id": "divide_mark",
+												"layer": 2,
+												"start": 4,
+												"stroke": 4,
+												"type": "line",
+												"width": 0.0,
+												"x": 670.0,
+												"y": 215.0
+											},
+											{
+												"color": "82c8dc",
+												"end": 4,
+												"font": 36,
+												"id": "eight_result",
+												"start": 2,
+												"text": "8",
+												"type": "text",
+												"width": 860,
+												"x": 655.0,
+												"y": 365.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 36,
+												"id": "four_result_a",
+												"start": 4,
+												"text": "4",
+												"type": "text",
+												"width": 860,
+												"x": 595.0,
+												"y": 365.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 36,
+												"id": "four_result_b",
+												"start": 4,
+												"text": "4",
+												"type": "text",
+												"width": 860,
+												"x": 720.0,
+												"y": 365.0
+											}
+										],
+										"parameters": {
+
+										},
+										"subtitle": "Deterministic verification fixture · no live AI or speech",
+										"title": "An equation keeps both sides equal",
+										"version": 1
+									},
+									"scene_revision": 1,
+									"seek_revision": 1,
+									"speed": 1.0,
+									"time": 1.25
+								}
+							},
+							"clock": 1796289230.15327,
+							"presentation_audio_delta": 0.0,
+							"presentation_audio_running": false,
+							"presentation_beats_seen": {
+
+							},
+							"presentation_teacher_action_results": {
+
+							},
+							"slide": {
+								"accepted": [
+									{
+										"id": "illustration",
+										"kind": "animation",
+										"scene": {
+											"duration": 6.0,
+											"loop": false,
+											"measurements": [],
+											"objects": [
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_one",
+													"type": "rectangle",
+													"width": 120,
+													"x": 75,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_two",
+													"type": "rectangle",
+													"width": 120,
+													"x": 195,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "left_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 315,
+													"y": 220
+												},
+												{
+													"color": "82c8dc",
+													"fill": "253b50",
+													"height": 90,
+													"id": "eight_units",
+													"type": "rectangle",
+													"width": 240,
+													"x": 550,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "right_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 790,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_first",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 125.0,
+													"y": 275.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_second",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 245.0,
+													"y": 275.0
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"font": 38,
+													"id": "three_left",
+													"text": "3",
+													"type": "text",
+													"width": 860,
+													"x": 345.0,
+													"y": 275.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 48,
+													"id": "equal_sign",
+													"text": "=",
+													"type": "text",
+													"width": 860,
+													"x": 455.0,
+													"y": 275.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 2,
+													"font": 36,
+													"id": "eleven_right",
+													"text": "11",
+													"type": "text",
+													"width": 860,
+													"x": 690.0,
+													"y": 365.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 2,
+													"font": 28,
+													"id": "step_one",
+													"text": "2x + 3 = 11",
+													"type": "text",
+													"width": 860,
+													"x": 270.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 4,
+													"font": 28,
+													"id": "step_two",
+													"start": 2,
+													"text": "2x = 8",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "step_three",
+													"start": 4,
+													"text": "x = 4",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 28,
+													"id": "reason",
+													"text": "Use the same operation on both sides",
+													"type": "text",
+													"width": 860,
+													"x": 170.0,
+													"y": 450.0
+												},
+												{
+													"color": "82c8dc",
+													"height": 100.0,
+													"id": "divide_mark",
+													"layer": 2,
+													"start": 4,
+													"stroke": 4,
+													"type": "line",
+													"width": 0.0,
+													"x": 670.0,
+													"y": 215.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 4,
+													"font": 36,
+													"id": "eight_result",
+													"start": 2,
+													"text": "8",
+													"type": "text",
+													"width": 860,
+													"x": 655.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_a",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 595.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_b",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 720.0,
+													"y": 365.0
+												}
+											],
+											"parameters": {
+
+											},
+											"subtitle": "Deterministic verification fixture · no live AI or speech",
+											"title": "An equation keeps both sides equal",
+											"version": 1
+										},
+										"stage": 0
+									}
+								],
+								"active_stage": 0,
+								"automatic": true,
+								"beat_index": -1,
+								"beats": [
+									{
+										"animation_commands": [
+											{
+												"command": {
+													"op": "play"
+												},
+												"target": "illustration"
+											}
+										],
+										"focus_ids": [
+											"illustration.unknown_one",
+											"illustration.eight_units"
+										],
+										"hide_ids": [],
+										"id": "explain_0",
+										"inspection_ms": 0,
+										"narration": "Two equal unknown parts and three extra units have the same total as eleven units.",
+										"reveal_ids": [
+											"illustration"
+										],
+										"stage": 0
+									},
+									{
+										"animation_commands": [],
+										"focus_ids": [
+											"illustration.step_two",
+											"illustration.left_three"
+										],
+										"hide_ids": [],
+										"id": "explain_1",
+										"inspection_ms": 0,
+										"narration": "Take three units away from both sides. Two equal parts now make eight units, so the equality still holds.",
+										"reveal_ids": [],
+										"stage": 0
+									},
+									{
+										"animation_commands": [],
+										"focus_ids": [
+											"illustration.step_three",
+											"illustration.divide_mark"
+										],
+										"hide_ids": [],
+										"id": "explain_2",
+										"inspection_ms": 0,
+										"narration": "Split each side into two equal parts. Each unknown part is four units; putting four back into the original equation gives eleven.",
+										"reveal_ids": [],
+										"stage": 0
+									}
+								],
+								"educational_validation": {
+									"checked_beats": 3,
+									"errors": [],
+									"families": [],
+									"kind": "deterministic_educational_review",
+									"ok": true,
+									"structural": true
+								},
+								"elements": [
+									{
+										"id": "illustration",
+										"kind": "animation",
+										"persistent": false,
+										"presentation_mode": true,
+										"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]",
+										"scene": {
+											"duration": 6.0,
+											"loop": false,
+											"measurements": [],
+											"objects": [
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_one",
+													"type": "rectangle",
+													"width": 120,
+													"x": 75,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_two",
+													"type": "rectangle",
+													"width": 120,
+													"x": 195,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "left_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 315,
+													"y": 220
+												},
+												{
+													"color": "82c8dc",
+													"fill": "253b50",
+													"height": 90,
+													"id": "eight_units",
+													"type": "rectangle",
+													"width": 240,
+													"x": 550,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "right_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 790,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_first",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 125.0,
+													"y": 275.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_second",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 245.0,
+													"y": 275.0
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"font": 38,
+													"id": "three_left",
+													"text": "3",
+													"type": "text",
+													"width": 860,
+													"x": 345.0,
+													"y": 275.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 48,
+													"id": "equal_sign",
+													"text": "=",
+													"type": "text",
+													"width": 860,
+													"x": 455.0,
+													"y": 275.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 2,
+													"font": 36,
+													"id": "eleven_right",
+													"text": "11",
+													"type": "text",
+													"width": 860,
+													"x": 690.0,
+													"y": 365.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 2,
+													"font": 28,
+													"id": "step_one",
+													"text": "2x + 3 = 11",
+													"type": "text",
+													"width": 860,
+													"x": 270.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 4,
+													"font": 28,
+													"id": "step_two",
+													"start": 2,
+													"text": "2x = 8",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "step_three",
+													"start": 4,
+													"text": "x = 4",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 28,
+													"id": "reason",
+													"text": "Use the same operation on both sides",
+													"type": "text",
+													"width": 860,
+													"x": 170.0,
+													"y": 450.0
+												},
+												{
+													"color": "82c8dc",
+													"height": 100.0,
+													"id": "divide_mark",
+													"layer": 2,
+													"start": 4,
+													"stroke": 4,
+													"type": "line",
+													"width": 0.0,
+													"x": 670.0,
+													"y": 215.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 4,
+													"font": 36,
+													"id": "eight_result",
+													"start": 2,
+													"text": "8",
+													"type": "text",
+													"width": 860,
+													"x": 655.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_a",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 595.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_b",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 720.0,
+													"y": 365.0
+												}
+											],
+											"parameters": {
+
+											},
+											"subtitle": "Deterministic verification fixture · no live AI or speech",
+											"title": "An equation keeps both sides equal",
+											"version": 1
+										},
+										"stage": 0
+									}
+								],
+								"errors": [],
+								"focus_ids": [],
+								"generation_validation": {
+									"changing_geometry": false,
+									"dynamic_required": false,
+									"errors": [],
+									"evidence": "deterministic_document_review",
+									"meaningful_commands": 1,
+									"ok": true,
+									"visible_geometry": true
+								},
+								"heading": {
+									"font_size": 38,
+									"line_height": 60.0,
+									"rect": "[P: (24.0, 2.0), S: (1552.0, 80.0)]",
+									"text": "An equation keeps both sides equal"
+								},
+								"id": "original-before-question",
+								"initial_visible_ids": [
+									"illustration"
+								],
+								"layout": "diagram_focus",
+								"narration": "Two equal unknown parts and three extra units have the same total as eleven units. Take three units away from both sides. Two equal parts now make eight units, so the equality still holds. Split each side into two equal parts. Each unknown part is four units; putting four back into the original equation gives eleven.",
+								"ok": true,
+								"origin": "ai_session_presentation",
+								"part_beats": [
+									0,
+									1,
+									1,
+									2,
+									2
+								],
+								"prepared_direct": true,
+								"presentation_version": 2,
+								"references": {
+									"illustration": {
+										"element_id": "illustration",
+										"kind": "animation",
+										"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]"
+									},
+									"illustration.divide_mark": {
+										"element_id": "illustration",
+										"kind": "line",
+										"object_id": "divide_mark",
+										"rect": "[P: (1052.253, 287.4567), S: (8.093628, 142.9883)]"
+									},
+									"illustration.eight_result": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "eight_result",
+										"rect": "[P: (1032.019, 437.1897), S: (36.42151, 75.54102)]"
+									},
+									"illustration.eight_units": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "eight_units",
+										"rect": "[P: (890.3794, 294.2014), S: (331.8407, 129.4988)]"
+									},
+									"illustration.eleven_right": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "eleven_right",
+										"rect": "[P: (1079.232, 437.1897), S: (63.40051, 75.54102)]"
+									},
+									"illustration.equal_sign": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "equal_sign",
+										"rect": "[P: (762.2295, 298.2482), S: (44.5152, 98.47308)]"
+									},
+									"illustration.four_result_a": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "four_result_a",
+										"rect": "[P: (951.082, 437.1897), S: (36.42157, 75.54102)]"
+									},
+									"illustration.four_result_b": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "four_result_b",
+										"rect": "[P: (1119.7, 437.1897), S: (36.42151, 75.54102)]"
+									},
+									"illustration.left_three": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "left_three",
+										"rect": "[P: (573.3771, 294.2014), S: (129.4988, 129.4988)]"
+									},
+									"illustration.reason": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "reason",
+										"rect": "[P: (377.7798, 563.9907), S: (698.7541, 60.70258)]"
+									},
+									"illustration.right_three": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "right_three",
+										"rect": "[P: (1214.126, 294.2014), S: (129.4988, 129.4988)]"
+									},
+									"illustration.step_one": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "step_one",
+										"rect": "[P: (512.6745, 139.0726), S: (195.5972, 60.70258)]"
+									},
+									"illustration.step_three": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "step_three",
+										"rect": "[P: (586.8665, 126.9321), S: (116.0093, 75.54099)]"
+									},
+									"illustration.step_two": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "step_two",
+										"rect": "[P: (586.8665, 139.0726), S: (111.9625, 60.70258)]"
+									},
+									"illustration.three_left": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "three_left",
+										"rect": "[P: (613.8455, 313.0866), S: (37.77051, 79.58783)]"
+									},
+									"illustration.unknown_one": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "unknown_one",
+										"rect": "[P: (249.63, 294.2014), S: (169.9672, 129.4988)]"
+									},
+									"illustration.unknown_two": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "unknown_two",
+										"rect": "[P: (411.5035, 294.2014), S: (169.9672, 129.4988)]"
+									},
+									"illustration.x_first": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "x_first",
+										"rect": "[P: (317.0773, 313.0866), S: (36.42154, 79.58783)]"
+									},
+									"illustration.x_second": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "x_second",
+										"rect": "[P: (478.9508, 313.0866), S: (36.42157, 79.58783)]"
+									}
+								},
+								"segment": 0,
+								"semantic_roles": {
+
+								},
+								"session_id": "fixture_math147_equation_balance",
+								"source_spec": {
+									"beats": [
+										{
+											"animation_commands": [
+												{
+													"command": {
+														"op": "play"
+													},
+													"target": "illustration"
+												}
+											],
+											"focus_ids": [
+												"illustration.unknown_one",
+												"illustration.eight_units"
+											],
+											"id": "explain_0",
+											"inspection_ms": 0,
+											"narration": "Two equal unknown parts and three extra units have the same total as eleven units.",
+											"reveal_ids": [
+												"illustration"
+											],
+											"stage": 0
+										},
+										{
+											"animation_commands": [],
+											"focus_ids": [
+												"illustration.step_two",
+												"illustration.left_three"
+											],
+											"id": "explain_1",
+											"inspection_ms": 0,
+											"narration": "Take three units away from both sides. Two equal parts now make eight units, so the equality still holds.",
+											"reveal_ids": [],
+											"stage": 0
+										},
+										{
+											"animation_commands": [],
+											"focus_ids": [
+												"illustration.step_three",
+												"illustration.divide_mark"
+											],
+											"id": "explain_2",
+											"inspection_ms": 0,
+											"narration": "Split each side into two equal parts. Each unknown part is four units; putting four back into the original equation gives eleven.",
+											"reveal_ids": [],
+											"stage": 0
+										}
+									],
+									"elements": [
+										{
+											"id": "illustration",
+											"kind": "animation",
+											"scene": {
+												"duration": 6.0,
+												"loop": false,
+												"measurements": [],
+												"objects": [
+													{
+														"color": "46dfc1",
+														"fill": "164944",
+														"height": 90,
+														"id": "unknown_one",
+														"type": "rectangle",
+														"width": 120,
+														"x": 75,
+														"y": 220
+													},
+													{
+														"color": "46dfc1",
+														"fill": "164944",
+														"height": 90,
+														"id": "unknown_two",
+														"type": "rectangle",
+														"width": 120,
+														"x": 195,
+														"y": 220
+													},
+													{
+														"color": "ffc671",
+														"end": 2,
+														"fill": "4b3b23",
+														"height": 90,
+														"id": "left_three",
+														"type": "rectangle",
+														"width": 90,
+														"x": 315,
+														"y": 220
+													},
+													{
+														"color": "82c8dc",
+														"fill": "253b50",
+														"height": 90,
+														"id": "eight_units",
+														"type": "rectangle",
+														"width": 240,
+														"x": 550,
+														"y": 220
+													},
+													{
+														"color": "ffc671",
+														"end": 2,
+														"fill": "4b3b23",
+														"height": 90,
+														"id": "right_three",
+														"type": "rectangle",
+														"width": 90,
+														"x": 790,
+														"y": 220
+													},
+													{
+														"color": "46dfc1",
+														"font": 38,
+														"id": "x_first",
+														"text": "x",
+														"type": "text",
+														"width": 860,
+														"x": 125.0,
+														"y": 275.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 38,
+														"id": "x_second",
+														"text": "x",
+														"type": "text",
+														"width": 860,
+														"x": 245.0,
+														"y": 275.0
+													},
+													{
+														"color": "ffc671",
+														"end": 2,
+														"font": 38,
+														"id": "three_left",
+														"text": "3",
+														"type": "text",
+														"width": 860,
+														"x": 345.0,
+														"y": 275.0
+													},
+													{
+														"color": "e2edf4",
+														"font": 48,
+														"id": "equal_sign",
+														"text": "=",
+														"type": "text",
+														"width": 860,
+														"x": 455.0,
+														"y": 275.0
+													},
+													{
+														"color": "82c8dc",
+														"end": 2,
+														"font": 36,
+														"id": "eleven_right",
+														"text": "11",
+														"type": "text",
+														"width": 860,
+														"x": 690.0,
+														"y": 365.0
+													},
+													{
+														"color": "e2edf4",
+														"end": 2,
+														"font": 28,
+														"id": "step_one",
+														"text": "2x + 3 = 11",
+														"type": "text",
+														"width": 860,
+														"x": 270.0,
+														"y": 135.0
+													},
+													{
+														"color": "e2edf4",
+														"end": 4,
+														"font": 28,
+														"id": "step_two",
+														"start": 2,
+														"text": "2x = 8",
+														"type": "text",
+														"width": 860,
+														"x": 325.0,
+														"y": 135.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 36,
+														"id": "step_three",
+														"start": 4,
+														"text": "x = 4",
+														"type": "text",
+														"width": 860,
+														"x": 325.0,
+														"y": 135.0
+													},
+													{
+														"color": "e2edf4",
+														"font": 28,
+														"id": "reason",
+														"text": "Use the same operation on both sides",
+														"type": "text",
+														"width": 860,
+														"x": 170.0,
+														"y": 450.0
+													},
+													{
+														"color": "82c8dc",
+														"height": 100.0,
+														"id": "divide_mark",
+														"layer": 2,
+														"start": 4,
+														"stroke": 4,
+														"type": "line",
+														"width": 0.0,
+														"x": 670.0,
+														"y": 215.0
+													},
+													{
+														"color": "82c8dc",
+														"end": 4,
+														"font": 36,
+														"id": "eight_result",
+														"start": 2,
+														"text": "8",
+														"type": "text",
+														"width": 860,
+														"x": 655.0,
+														"y": 365.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 36,
+														"id": "four_result_a",
+														"start": 4,
+														"text": "4",
+														"type": "text",
+														"width": 860,
+														"x": 595.0,
+														"y": 365.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 36,
+														"id": "four_result_b",
+														"start": 4,
+														"text": "4",
+														"type": "text",
+														"width": 860,
+														"x": 720.0,
+														"y": 365.0
+													}
+												],
+												"parameters": {
+
+												},
+												"subtitle": "Deterministic verification fixture · no live AI or speech",
+												"title": "An equation keeps both sides equal",
+												"version": 1
+											},
+											"stage": 0
+										}
+									],
+									"layout": "auto",
+									"prepared_direct": true,
+									"semantic_roles": {
+
+									},
+									"session_id": "fixture_math147_equation_balance",
+									"title": "An equation keeps both sides equal"
+								},
+								"title": "An equation keeps both sides equal"
+							}
+						},
+						"presentation_id": "original-before-question",
+						"request_id": "287de4ff0134a188:1",
+						"segment": 0
+					},
+					"kind": "question_visual_accepted"
+				},
+				{
+					"data": {
+						"error": "The question changed before its visual explanation was ready.",
+						"inspection_ms": 0,
+						"note": {
+							"active_id": "",
+							"duration": 0.0,
+							"finish_at": 1796289230.16847,
+							"id": "prior-annotation",
+							"objects": [],
+							"owner": "question:287de4ff0134a188:1"
+						},
+						"request_id": "287de4ff0134a188:1",
+						"restored": true
+					},
+					"kind": "question_visual_resolved"
+				}
+			],
+			"name": "cancelled-owner",
+			"records": [
+				{
+					"delivered": false,
+					"event_id": "287de4ff0134a188:1",
+					"line": "The real part moves three units to the right. The imaginary part moves four units up, so this arrow represents three plus four j. The arrow has length five because the two parts are perpendicular. Its direction can change without changing that length. Multiplying by j turns the arrow ninety degrees. The result is four units left on the real axis and three units up on the imaginary axis.",
+					"source": "ai"
+				}
+			]
+		},
+		{
+			"events": [
+				{
+					"data": {
+						"annotation_id": "prior-annotation",
+						"checkpoint": {
+							"animations": {
+								"illustration": {
+									"highlight": "",
+									"live_parameters": {
+
+									},
+									"live_series": {
+
+									},
+									"measurements": {
+
+									},
+									"motion_history": {
+
+									},
+									"playing": false,
+									"revision": 1,
+									"scene": {
+										"duration": 6.0,
+										"loop": false,
+										"measurements": [],
+										"objects": [
+											{
+												"color": "46dfc1",
+												"fill": "164944",
+												"height": 90,
+												"id": "unknown_one",
+												"type": "rectangle",
+												"width": 120,
+												"x": 75,
+												"y": 220
+											},
+											{
+												"color": "46dfc1",
+												"fill": "164944",
+												"height": 90,
+												"id": "unknown_two",
+												"type": "rectangle",
+												"width": 120,
+												"x": 195,
+												"y": 220
+											},
+											{
+												"color": "ffc671",
+												"end": 2,
+												"fill": "4b3b23",
+												"height": 90,
+												"id": "left_three",
+												"type": "rectangle",
+												"width": 90,
+												"x": 315,
+												"y": 220
+											},
+											{
+												"color": "82c8dc",
+												"fill": "253b50",
+												"height": 90,
+												"id": "eight_units",
+												"type": "rectangle",
+												"width": 240,
+												"x": 550,
+												"y": 220
+											},
+											{
+												"color": "ffc671",
+												"end": 2,
+												"fill": "4b3b23",
+												"height": 90,
+												"id": "right_three",
+												"type": "rectangle",
+												"width": 90,
+												"x": 790,
+												"y": 220
+											},
+											{
+												"color": "46dfc1",
+												"font": 38,
+												"id": "x_first",
+												"text": "x",
+												"type": "text",
+												"width": 860,
+												"x": 125.0,
+												"y": 275.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 38,
+												"id": "x_second",
+												"text": "x",
+												"type": "text",
+												"width": 860,
+												"x": 245.0,
+												"y": 275.0
+											},
+											{
+												"color": "ffc671",
+												"end": 2,
+												"font": 38,
+												"id": "three_left",
+												"text": "3",
+												"type": "text",
+												"width": 860,
+												"x": 345.0,
+												"y": 275.0
+											},
+											{
+												"color": "e2edf4",
+												"font": 48,
+												"id": "equal_sign",
+												"text": "=",
+												"type": "text",
+												"width": 860,
+												"x": 455.0,
+												"y": 275.0
+											},
+											{
+												"color": "82c8dc",
+												"end": 2,
+												"font": 36,
+												"id": "eleven_right",
+												"text": "11",
+												"type": "text",
+												"width": 860,
+												"x": 690.0,
+												"y": 365.0
+											},
+											{
+												"color": "e2edf4",
+												"end": 2,
+												"font": 28,
+												"id": "step_one",
+												"text": "2x + 3 = 11",
+												"type": "text",
+												"width": 860,
+												"x": 270.0,
+												"y": 135.0
+											},
+											{
+												"color": "e2edf4",
+												"end": 4,
+												"font": 28,
+												"id": "step_two",
+												"start": 2,
+												"text": "2x = 8",
+												"type": "text",
+												"width": 860,
+												"x": 325.0,
+												"y": 135.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 36,
+												"id": "step_three",
+												"start": 4,
+												"text": "x = 4",
+												"type": "text",
+												"width": 860,
+												"x": 325.0,
+												"y": 135.0
+											},
+											{
+												"color": "e2edf4",
+												"font": 28,
+												"id": "reason",
+												"text": "Use the same operation on both sides",
+												"type": "text",
+												"width": 860,
+												"x": 170.0,
+												"y": 450.0
+											},
+											{
+												"color": "82c8dc",
+												"height": 100.0,
+												"id": "divide_mark",
+												"layer": 2,
+												"start": 4,
+												"stroke": 4,
+												"type": "line",
+												"width": 0.0,
+												"x": 670.0,
+												"y": 215.0
+											},
+											{
+												"color": "82c8dc",
+												"end": 4,
+												"font": 36,
+												"id": "eight_result",
+												"start": 2,
+												"text": "8",
+												"type": "text",
+												"width": 860,
+												"x": 655.0,
+												"y": 365.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 36,
+												"id": "four_result_a",
+												"start": 4,
+												"text": "4",
+												"type": "text",
+												"width": 860,
+												"x": 595.0,
+												"y": 365.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 36,
+												"id": "four_result_b",
+												"start": 4,
+												"text": "4",
+												"type": "text",
+												"width": 860,
+												"x": 720.0,
+												"y": 365.0
+											}
+										],
+										"parameters": {
+
+										},
+										"subtitle": "Deterministic verification fixture · no live AI or speech",
+										"title": "An equation keeps both sides equal",
+										"version": 1
+									},
+									"scene_revision": 1,
+									"seek_revision": 1,
+									"speed": 1.0,
+									"time": 1.25
+								}
+							},
+							"clock": 1796289230.18659,
+							"presentation_audio_delta": 0.0,
+							"presentation_audio_running": false,
+							"presentation_beats_seen": {
+
+							},
+							"presentation_teacher_action_results": {
+
+							},
+							"slide": {
+								"accepted": [
+									{
+										"id": "illustration",
+										"kind": "animation",
+										"scene": {
+											"duration": 6.0,
+											"loop": false,
+											"measurements": [],
+											"objects": [
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_one",
+													"type": "rectangle",
+													"width": 120,
+													"x": 75,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_two",
+													"type": "rectangle",
+													"width": 120,
+													"x": 195,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "left_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 315,
+													"y": 220
+												},
+												{
+													"color": "82c8dc",
+													"fill": "253b50",
+													"height": 90,
+													"id": "eight_units",
+													"type": "rectangle",
+													"width": 240,
+													"x": 550,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "right_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 790,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_first",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 125.0,
+													"y": 275.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_second",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 245.0,
+													"y": 275.0
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"font": 38,
+													"id": "three_left",
+													"text": "3",
+													"type": "text",
+													"width": 860,
+													"x": 345.0,
+													"y": 275.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 48,
+													"id": "equal_sign",
+													"text": "=",
+													"type": "text",
+													"width": 860,
+													"x": 455.0,
+													"y": 275.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 2,
+													"font": 36,
+													"id": "eleven_right",
+													"text": "11",
+													"type": "text",
+													"width": 860,
+													"x": 690.0,
+													"y": 365.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 2,
+													"font": 28,
+													"id": "step_one",
+													"text": "2x + 3 = 11",
+													"type": "text",
+													"width": 860,
+													"x": 270.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 4,
+													"font": 28,
+													"id": "step_two",
+													"start": 2,
+													"text": "2x = 8",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "step_three",
+													"start": 4,
+													"text": "x = 4",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 28,
+													"id": "reason",
+													"text": "Use the same operation on both sides",
+													"type": "text",
+													"width": 860,
+													"x": 170.0,
+													"y": 450.0
+												},
+												{
+													"color": "82c8dc",
+													"height": 100.0,
+													"id": "divide_mark",
+													"layer": 2,
+													"start": 4,
+													"stroke": 4,
+													"type": "line",
+													"width": 0.0,
+													"x": 670.0,
+													"y": 215.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 4,
+													"font": 36,
+													"id": "eight_result",
+													"start": 2,
+													"text": "8",
+													"type": "text",
+													"width": 860,
+													"x": 655.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_a",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 595.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_b",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 720.0,
+													"y": 365.0
+												}
+											],
+											"parameters": {
+
+											},
+											"subtitle": "Deterministic verification fixture · no live AI or speech",
+											"title": "An equation keeps both sides equal",
+											"version": 1
+										},
+										"stage": 0
+									}
+								],
+								"active_stage": 0,
+								"automatic": true,
+								"beat_index": -1,
+								"beats": [
+									{
+										"animation_commands": [
+											{
+												"command": {
+													"op": "play"
+												},
+												"target": "illustration"
+											}
+										],
+										"focus_ids": [
+											"illustration.unknown_one",
+											"illustration.eight_units"
+										],
+										"hide_ids": [],
+										"id": "explain_0",
+										"inspection_ms": 0,
+										"narration": "Two equal unknown parts and three extra units have the same total as eleven units.",
+										"reveal_ids": [
+											"illustration"
+										],
+										"stage": 0
+									},
+									{
+										"animation_commands": [],
+										"focus_ids": [
+											"illustration.step_two",
+											"illustration.left_three"
+										],
+										"hide_ids": [],
+										"id": "explain_1",
+										"inspection_ms": 0,
+										"narration": "Take three units away from both sides. Two equal parts now make eight units, so the equality still holds.",
+										"reveal_ids": [],
+										"stage": 0
+									},
+									{
+										"animation_commands": [],
+										"focus_ids": [
+											"illustration.step_three",
+											"illustration.divide_mark"
+										],
+										"hide_ids": [],
+										"id": "explain_2",
+										"inspection_ms": 0,
+										"narration": "Split each side into two equal parts. Each unknown part is four units; putting four back into the original equation gives eleven.",
+										"reveal_ids": [],
+										"stage": 0
+									}
+								],
+								"educational_validation": {
+									"checked_beats": 3,
+									"errors": [],
+									"families": [],
+									"kind": "deterministic_educational_review",
+									"ok": true,
+									"structural": true
+								},
+								"elements": [
+									{
+										"id": "illustration",
+										"kind": "animation",
+										"persistent": false,
+										"presentation_mode": true,
+										"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]",
+										"scene": {
+											"duration": 6.0,
+											"loop": false,
+											"measurements": [],
+											"objects": [
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_one",
+													"type": "rectangle",
+													"width": 120,
+													"x": 75,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_two",
+													"type": "rectangle",
+													"width": 120,
+													"x": 195,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "left_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 315,
+													"y": 220
+												},
+												{
+													"color": "82c8dc",
+													"fill": "253b50",
+													"height": 90,
+													"id": "eight_units",
+													"type": "rectangle",
+													"width": 240,
+													"x": 550,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "right_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 790,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_first",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 125.0,
+													"y": 275.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_second",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 245.0,
+													"y": 275.0
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"font": 38,
+													"id": "three_left",
+													"text": "3",
+													"type": "text",
+													"width": 860,
+													"x": 345.0,
+													"y": 275.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 48,
+													"id": "equal_sign",
+													"text": "=",
+													"type": "text",
+													"width": 860,
+													"x": 455.0,
+													"y": 275.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 2,
+													"font": 36,
+													"id": "eleven_right",
+													"text": "11",
+													"type": "text",
+													"width": 860,
+													"x": 690.0,
+													"y": 365.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 2,
+													"font": 28,
+													"id": "step_one",
+													"text": "2x + 3 = 11",
+													"type": "text",
+													"width": 860,
+													"x": 270.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 4,
+													"font": 28,
+													"id": "step_two",
+													"start": 2,
+													"text": "2x = 8",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "step_three",
+													"start": 4,
+													"text": "x = 4",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 28,
+													"id": "reason",
+													"text": "Use the same operation on both sides",
+													"type": "text",
+													"width": 860,
+													"x": 170.0,
+													"y": 450.0
+												},
+												{
+													"color": "82c8dc",
+													"height": 100.0,
+													"id": "divide_mark",
+													"layer": 2,
+													"start": 4,
+													"stroke": 4,
+													"type": "line",
+													"width": 0.0,
+													"x": 670.0,
+													"y": 215.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 4,
+													"font": 36,
+													"id": "eight_result",
+													"start": 2,
+													"text": "8",
+													"type": "text",
+													"width": 860,
+													"x": 655.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_a",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 595.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_b",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 720.0,
+													"y": 365.0
+												}
+											],
+											"parameters": {
+
+											},
+											"subtitle": "Deterministic verification fixture · no live AI or speech",
+											"title": "An equation keeps both sides equal",
+											"version": 1
+										},
+										"stage": 0
+									}
+								],
+								"errors": [],
+								"focus_ids": [],
+								"generation_validation": {
+									"changing_geometry": false,
+									"dynamic_required": false,
+									"errors": [],
+									"evidence": "deterministic_document_review",
+									"meaningful_commands": 1,
+									"ok": true,
+									"visible_geometry": true
+								},
+								"heading": {
+									"font_size": 38,
+									"line_height": 60.0,
+									"rect": "[P: (24.0, 2.0), S: (1552.0, 80.0)]",
+									"text": "An equation keeps both sides equal"
+								},
+								"id": "original-before-question",
+								"initial_visible_ids": [
+									"illustration"
+								],
+								"layout": "diagram_focus",
+								"narration": "Two equal unknown parts and three extra units have the same total as eleven units. Take three units away from both sides. Two equal parts now make eight units, so the equality still holds. Split each side into two equal parts. Each unknown part is four units; putting four back into the original equation gives eleven.",
+								"ok": true,
+								"origin": "ai_session_presentation",
+								"part_beats": [
+									0,
+									1,
+									1,
+									2,
+									2
+								],
+								"prepared_direct": true,
+								"presentation_version": 2,
+								"references": {
+									"illustration": {
+										"element_id": "illustration",
+										"kind": "animation",
+										"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]"
+									},
+									"illustration.divide_mark": {
+										"element_id": "illustration",
+										"kind": "line",
+										"object_id": "divide_mark",
+										"rect": "[P: (1052.253, 287.4567), S: (8.093628, 142.9883)]"
+									},
+									"illustration.eight_result": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "eight_result",
+										"rect": "[P: (1032.019, 437.1897), S: (36.42151, 75.54102)]"
+									},
+									"illustration.eight_units": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "eight_units",
+										"rect": "[P: (890.3794, 294.2014), S: (331.8407, 129.4988)]"
+									},
+									"illustration.eleven_right": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "eleven_right",
+										"rect": "[P: (1079.232, 437.1897), S: (63.40051, 75.54102)]"
+									},
+									"illustration.equal_sign": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "equal_sign",
+										"rect": "[P: (762.2295, 298.2482), S: (44.5152, 98.47308)]"
+									},
+									"illustration.four_result_a": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "four_result_a",
+										"rect": "[P: (951.082, 437.1897), S: (36.42157, 75.54102)]"
+									},
+									"illustration.four_result_b": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "four_result_b",
+										"rect": "[P: (1119.7, 437.1897), S: (36.42151, 75.54102)]"
+									},
+									"illustration.left_three": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "left_three",
+										"rect": "[P: (573.3771, 294.2014), S: (129.4988, 129.4988)]"
+									},
+									"illustration.reason": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "reason",
+										"rect": "[P: (377.7798, 563.9907), S: (698.7541, 60.70258)]"
+									},
+									"illustration.right_three": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "right_three",
+										"rect": "[P: (1214.126, 294.2014), S: (129.4988, 129.4988)]"
+									},
+									"illustration.step_one": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "step_one",
+										"rect": "[P: (512.6745, 139.0726), S: (195.5972, 60.70258)]"
+									},
+									"illustration.step_three": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "step_three",
+										"rect": "[P: (586.8665, 126.9321), S: (116.0093, 75.54099)]"
+									},
+									"illustration.step_two": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "step_two",
+										"rect": "[P: (586.8665, 139.0726), S: (111.9625, 60.70258)]"
+									},
+									"illustration.three_left": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "three_left",
+										"rect": "[P: (613.8455, 313.0866), S: (37.77051, 79.58783)]"
+									},
+									"illustration.unknown_one": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "unknown_one",
+										"rect": "[P: (249.63, 294.2014), S: (169.9672, 129.4988)]"
+									},
+									"illustration.unknown_two": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "unknown_two",
+										"rect": "[P: (411.5035, 294.2014), S: (169.9672, 129.4988)]"
+									},
+									"illustration.x_first": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "x_first",
+										"rect": "[P: (317.0773, 313.0866), S: (36.42154, 79.58783)]"
+									},
+									"illustration.x_second": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "x_second",
+										"rect": "[P: (478.9508, 313.0866), S: (36.42157, 79.58783)]"
+									}
+								},
+								"segment": 0,
+								"semantic_roles": {
+
+								},
+								"session_id": "fixture_math147_equation_balance",
+								"source_spec": {
+									"beats": [
+										{
+											"animation_commands": [
+												{
+													"command": {
+														"op": "play"
+													},
+													"target": "illustration"
+												}
+											],
+											"focus_ids": [
+												"illustration.unknown_one",
+												"illustration.eight_units"
+											],
+											"id": "explain_0",
+											"inspection_ms": 0,
+											"narration": "Two equal unknown parts and three extra units have the same total as eleven units.",
+											"reveal_ids": [
+												"illustration"
+											],
+											"stage": 0
+										},
+										{
+											"animation_commands": [],
+											"focus_ids": [
+												"illustration.step_two",
+												"illustration.left_three"
+											],
+											"id": "explain_1",
+											"inspection_ms": 0,
+											"narration": "Take three units away from both sides. Two equal parts now make eight units, so the equality still holds.",
+											"reveal_ids": [],
+											"stage": 0
+										},
+										{
+											"animation_commands": [],
+											"focus_ids": [
+												"illustration.step_three",
+												"illustration.divide_mark"
+											],
+											"id": "explain_2",
+											"inspection_ms": 0,
+											"narration": "Split each side into two equal parts. Each unknown part is four units; putting four back into the original equation gives eleven.",
+											"reveal_ids": [],
+											"stage": 0
+										}
+									],
+									"elements": [
+										{
+											"id": "illustration",
+											"kind": "animation",
+											"scene": {
+												"duration": 6.0,
+												"loop": false,
+												"measurements": [],
+												"objects": [
+													{
+														"color": "46dfc1",
+														"fill": "164944",
+														"height": 90,
+														"id": "unknown_one",
+														"type": "rectangle",
+														"width": 120,
+														"x": 75,
+														"y": 220
+													},
+													{
+														"color": "46dfc1",
+														"fill": "164944",
+														"height": 90,
+														"id": "unknown_two",
+														"type": "rectangle",
+														"width": 120,
+														"x": 195,
+														"y": 220
+													},
+													{
+														"color": "ffc671",
+														"end": 2,
+														"fill": "4b3b23",
+														"height": 90,
+														"id": "left_three",
+														"type": "rectangle",
+														"width": 90,
+														"x": 315,
+														"y": 220
+													},
+													{
+														"color": "82c8dc",
+														"fill": "253b50",
+														"height": 90,
+														"id": "eight_units",
+														"type": "rectangle",
+														"width": 240,
+														"x": 550,
+														"y": 220
+													},
+													{
+														"color": "ffc671",
+														"end": 2,
+														"fill": "4b3b23",
+														"height": 90,
+														"id": "right_three",
+														"type": "rectangle",
+														"width": 90,
+														"x": 790,
+														"y": 220
+													},
+													{
+														"color": "46dfc1",
+														"font": 38,
+														"id": "x_first",
+														"text": "x",
+														"type": "text",
+														"width": 860,
+														"x": 125.0,
+														"y": 275.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 38,
+														"id": "x_second",
+														"text": "x",
+														"type": "text",
+														"width": 860,
+														"x": 245.0,
+														"y": 275.0
+													},
+													{
+														"color": "ffc671",
+														"end": 2,
+														"font": 38,
+														"id": "three_left",
+														"text": "3",
+														"type": "text",
+														"width": 860,
+														"x": 345.0,
+														"y": 275.0
+													},
+													{
+														"color": "e2edf4",
+														"font": 48,
+														"id": "equal_sign",
+														"text": "=",
+														"type": "text",
+														"width": 860,
+														"x": 455.0,
+														"y": 275.0
+													},
+													{
+														"color": "82c8dc",
+														"end": 2,
+														"font": 36,
+														"id": "eleven_right",
+														"text": "11",
+														"type": "text",
+														"width": 860,
+														"x": 690.0,
+														"y": 365.0
+													},
+													{
+														"color": "e2edf4",
+														"end": 2,
+														"font": 28,
+														"id": "step_one",
+														"text": "2x + 3 = 11",
+														"type": "text",
+														"width": 860,
+														"x": 270.0,
+														"y": 135.0
+													},
+													{
+														"color": "e2edf4",
+														"end": 4,
+														"font": 28,
+														"id": "step_two",
+														"start": 2,
+														"text": "2x = 8",
+														"type": "text",
+														"width": 860,
+														"x": 325.0,
+														"y": 135.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 36,
+														"id": "step_three",
+														"start": 4,
+														"text": "x = 4",
+														"type": "text",
+														"width": 860,
+														"x": 325.0,
+														"y": 135.0
+													},
+													{
+														"color": "e2edf4",
+														"font": 28,
+														"id": "reason",
+														"text": "Use the same operation on both sides",
+														"type": "text",
+														"width": 860,
+														"x": 170.0,
+														"y": 450.0
+													},
+													{
+														"color": "82c8dc",
+														"height": 100.0,
+														"id": "divide_mark",
+														"layer": 2,
+														"start": 4,
+														"stroke": 4,
+														"type": "line",
+														"width": 0.0,
+														"x": 670.0,
+														"y": 215.0
+													},
+													{
+														"color": "82c8dc",
+														"end": 4,
+														"font": 36,
+														"id": "eight_result",
+														"start": 2,
+														"text": "8",
+														"type": "text",
+														"width": 860,
+														"x": 655.0,
+														"y": 365.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 36,
+														"id": "four_result_a",
+														"start": 4,
+														"text": "4",
+														"type": "text",
+														"width": 860,
+														"x": 595.0,
+														"y": 365.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 36,
+														"id": "four_result_b",
+														"start": 4,
+														"text": "4",
+														"type": "text",
+														"width": 860,
+														"x": 720.0,
+														"y": 365.0
+													}
+												],
+												"parameters": {
+
+												},
+												"subtitle": "Deterministic verification fixture · no live AI or speech",
+												"title": "An equation keeps both sides equal",
+												"version": 1
+											},
+											"stage": 0
+										}
+									],
+									"layout": "auto",
+									"prepared_direct": true,
+									"semantic_roles": {
+
+									},
+									"session_id": "fixture_math147_equation_balance",
+									"title": "An equation keeps both sides equal"
+								},
+								"title": "An equation keeps both sides equal"
+							}
+						},
+						"presentation_id": "original-before-question",
+						"request_id": "20c632a2b4b9daca:1",
+						"segment": 0
+					},
+					"kind": "question_visual_accepted"
+				},
+				{
+					"data": {
+						"request_id": "20c632a2b4b9daca:1",
+						"slide_id": "question:20c632a2b4b9daca:1",
+						"wait_ms": 35
+					},
+					"kind": "question_presentation_readiness_failed"
+				},
+				{
+					"data": {
+						"error": "The supplementary visual did not become ready on the teaching board.",
+						"inspection_ms": 0,
+						"note": {
+							"active_id": "",
+							"duration": 0.0,
+							"finish_at": 1796289230.20126,
+							"id": "prior-annotation",
+							"objects": [],
+							"owner": "question:20c632a2b4b9daca:1"
+						},
+						"request_id": "20c632a2b4b9daca:1",
+						"restored": true
+					},
+					"kind": "question_visual_resolved"
+				},
+				{
+					"data": {
+						"accepted": false,
+						"action": {
+							"narration": "The real part moves three units to the right. The imaginary part moves four units up, so this arrow represents three plus four j. The arrow has length five because the two parts are perpendicular. Its direction can change without changing that length. Multiplying by j turns the arrow ninety degrees. The result is four units left on the real axis and three units up on the imaginary axis.",
+							"op": "present",
+							"slide": {
+								"beats": [
+									{
+										"animation_commands": [
+											{
+												"command": {
+													"op": "play"
+												},
+												"target": "illustration"
+											}
+										],
+										"focus_ids": [
+											"illustration.initial_horizontal",
+											"illustration.initial_vertical"
+										],
+										"id": "explain_0",
+										"inspection_ms": 0.0,
+										"narration": "The real part moves three units to the right. The imaginary part moves four units up, so this arrow represents three plus four j.",
+										"reveal_ids": [
+											"illustration"
+										],
+										"stage": 0.0
+									},
+									{
+										"animation_commands": [],
+										"focus_ids": [
+											"illustration.complex_vector",
+											"illustration.constant_length"
+										],
+										"id": "explain_1",
+										"inspection_ms": 0.0,
+										"narration": "The arrow has length five because the two parts are perpendicular. Its direction can change without changing that length.",
+										"reveal_ids": [],
+										"stage": 0.0
+									},
+									{
+										"animation_commands": [],
+										"focus_ids": [
+											"illustration.ending_value",
+											"illustration.complex_vector"
+										],
+										"id": "explain_2",
+										"inspection_ms": 0.0,
+										"narration": "Multiplying by j turns the arrow ninety degrees. The result is four units left on the real axis and three units up on the imaginary axis.",
+										"reveal_ids": [],
+										"stage": 0.0
+									}
+								],
+								"elements": [
+									{
+										"id": "illustration",
+										"kind": "animation",
+										"scene": {
+											"duration": 6.0,
+											"loop": false,
+											"measurements": [],
+											"objects": [
+												{
+													"color": "82c8dc",
+													"height": 0.0,
+													"id": "real_axis",
+													"stroke": 4.0,
+													"type": "arrow",
+													"width": 570.0,
+													"x": 190.0,
+													"y": 290.0
+												},
+												{
+													"color": "82c8dc",
+													"height": -365.0,
+													"id": "imaginary_axis",
+													"stroke": 4.0,
+													"type": "arrow",
+													"width": 0.0,
+													"x": 450.0,
+													"y": 475.0
+												},
+												{
+													"color": "41627e",
+													"id": "constant_length",
+													"radius": 165.0,
+													"type": "circle",
+													"x": 450.0,
+													"y": 290.0
+												},
+												{
+													"bindings": {
+														"height": "-33*(3*sin(pi*.5*clampf((t-1)/3,0,1))+4*cos(pi*.5*clampf((t-1)/3,0,1)))",
+														"width": "33*(3*cos(pi*.5*clampf((t-1)/3,0,1))-4*sin(pi*.5*clampf((t-1)/3,0,1)))"
+													},
+													"color": "46dfc1",
+													"height": -132.0,
+													"id": "complex_vector",
+													"stroke": 4.0,
+													"type": "arrow",
+													"width": 99.0,
+													"x": 450.0,
+													"y": 290.0
+												},
+												{
+													"color": "82c8dc",
+													"font": 28.0,
+													"id": "real_label",
+													"text": "Real",
+													"type": "text",
+													"width": 860.0,
+													"x": 785.0,
+													"y": 300.0
+												},
+												{
+													"color": "82c8dc",
+													"font": 25.0,
+													"id": "imaginary_label",
+													"text": "Imaginary",
+													"type": "text",
+													"width": 860.0,
+													"x": 400.0,
+													"y": 112.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 28.0,
+													"id": "starting_value",
+													"text": "Start: 3 + 4j",
+													"type": "text",
+													"width": 860.0,
+													"x": 65.0,
+													"y": 135.0
+												},
+												{
+													"color": "ffc671",
+													"font": 28.0,
+													"id": "ending_value",
+													"start": 4.0,
+													"text": "After ×j: −4 + 3j",
+													"type": "text",
+													"width": 860.0,
+													"x": 70.0,
+													"y": 180.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 28.0,
+													"id": "length_note",
+													"text": "Length stays 5",
+													"type": "text",
+													"width": 860.0,
+													"x": 60.0,
+													"y": 435.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 28.0,
+													"id": "rotation_note",
+													"text": "Multiplying by j rotates 90°",
+													"type": "text",
+													"width": 860.0,
+													"x": 75.0,
+													"y": 480.0
+												},
+												{
+													"color": "ffc671",
+													"end": 1.0,
+													"height": 0.0,
+													"id": "initial_horizontal",
+													"stroke": 4.0,
+													"type": "line",
+													"width": 99.0,
+													"x": 450.0,
+													"y": 290.0
+												},
+												{
+													"color": "b4adff",
+													"end": 1.0,
+													"height": -132.0,
+													"id": "initial_vertical",
+													"stroke": 4.0,
+													"type": "line",
+													"width": 0.0,
+													"x": 549.0,
+													"y": 290.0
+												},
+												{
+													"color": "ffc671",
+													"end": 1.0,
+													"font": 28.0,
+													"id": "three_real",
+													"text": "3",
+													"type": "text",
+													"width": 860.0,
+													"x": 495.0,
+													"y": 330.0
+												},
+												{
+													"color": "b4adff",
+													"end": 1.0,
+													"font": 28.0,
+													"id": "four_imaginary",
+													"text": "4j",
+													"type": "text",
+													"width": 860.0,
+													"x": 565.0,
+													"y": 220.0
+												}
+											],
+											"parameters": {
+
+											},
+											"subtitle": "Deterministic verification fixture · no live AI or speech",
+											"title": "Real and imaginary parts are perpendicular",
+											"version": 1.0
+										},
+										"stage": 0.0
+									}
+								],
+								"layout": "auto",
+								"prepared_direct": true,
+								"semantic_roles": {
+
+								},
+								"title": "Real and imaginary parts are perpendicular"
+							}
+						}
+					},
+					"kind": "visual_command"
+				},
+				{
+					"data": {
+						"error": "The supplementary visual did not become ready on the teaching board.",
+						"event_id": "20c632a2b4b9daca:1"
+					},
+					"kind": "question_visual_failed"
+				},
+				{
+					"data": {
+						"event_id": "20c632a2b4b9daca:1",
+						"local_speaker": true,
+						"question": "Show me a new diagram for this example.",
+						"reply": "I couldn't prepare that visual explanation. Please ask me to try that demonstration again.",
+						"source": "visual_unavailable",
+						"speaker": "mr_bro"
+					},
+					"kind": "student_dialogue"
+				}
+			],
+			"name": "never-ready",
+			"records": [
+				{
+					"delivered": true,
+					"event_id": "20c632a2b4b9daca:1",
+					"line": "I couldn't prepare that visual explanation. Please ask me to try that demonstration again.",
+					"source": "visual_unavailable"
+				}
+			],
+			"spoken": [
+				{
+					"priority": 3,
+					"text": "I couldn't prepare that visual explanation. Please ask me to try that demonstration again."
+				}
+			]
+		},
+		{
+			"events": [
+				{
+					"data": {
+						"annotation_id": "prior-annotation",
+						"checkpoint": {
+							"animations": {
+								"illustration": {
+									"highlight": "",
+									"live_parameters": {
+
+									},
+									"live_series": {
+
+									},
+									"measurements": {
+
+									},
+									"motion_history": {
+
+									},
+									"playing": false,
+									"revision": 1,
+									"scene": {
+										"duration": 6.0,
+										"loop": false,
+										"measurements": [],
+										"objects": [
+											{
+												"color": "46dfc1",
+												"fill": "164944",
+												"height": 90,
+												"id": "unknown_one",
+												"type": "rectangle",
+												"width": 120,
+												"x": 75,
+												"y": 220
+											},
+											{
+												"color": "46dfc1",
+												"fill": "164944",
+												"height": 90,
+												"id": "unknown_two",
+												"type": "rectangle",
+												"width": 120,
+												"x": 195,
+												"y": 220
+											},
+											{
+												"color": "ffc671",
+												"end": 2,
+												"fill": "4b3b23",
+												"height": 90,
+												"id": "left_three",
+												"type": "rectangle",
+												"width": 90,
+												"x": 315,
+												"y": 220
+											},
+											{
+												"color": "82c8dc",
+												"fill": "253b50",
+												"height": 90,
+												"id": "eight_units",
+												"type": "rectangle",
+												"width": 240,
+												"x": 550,
+												"y": 220
+											},
+											{
+												"color": "ffc671",
+												"end": 2,
+												"fill": "4b3b23",
+												"height": 90,
+												"id": "right_three",
+												"type": "rectangle",
+												"width": 90,
+												"x": 790,
+												"y": 220
+											},
+											{
+												"color": "46dfc1",
+												"font": 38,
+												"id": "x_first",
+												"text": "x",
+												"type": "text",
+												"width": 860,
+												"x": 125.0,
+												"y": 275.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 38,
+												"id": "x_second",
+												"text": "x",
+												"type": "text",
+												"width": 860,
+												"x": 245.0,
+												"y": 275.0
+											},
+											{
+												"color": "ffc671",
+												"end": 2,
+												"font": 38,
+												"id": "three_left",
+												"text": "3",
+												"type": "text",
+												"width": 860,
+												"x": 345.0,
+												"y": 275.0
+											},
+											{
+												"color": "e2edf4",
+												"font": 48,
+												"id": "equal_sign",
+												"text": "=",
+												"type": "text",
+												"width": 860,
+												"x": 455.0,
+												"y": 275.0
+											},
+											{
+												"color": "82c8dc",
+												"end": 2,
+												"font": 36,
+												"id": "eleven_right",
+												"text": "11",
+												"type": "text",
+												"width": 860,
+												"x": 690.0,
+												"y": 365.0
+											},
+											{
+												"color": "e2edf4",
+												"end": 2,
+												"font": 28,
+												"id": "step_one",
+												"text": "2x + 3 = 11",
+												"type": "text",
+												"width": 860,
+												"x": 270.0,
+												"y": 135.0
+											},
+											{
+												"color": "e2edf4",
+												"end": 4,
+												"font": 28,
+												"id": "step_two",
+												"start": 2,
+												"text": "2x = 8",
+												"type": "text",
+												"width": 860,
+												"x": 325.0,
+												"y": 135.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 36,
+												"id": "step_three",
+												"start": 4,
+												"text": "x = 4",
+												"type": "text",
+												"width": 860,
+												"x": 325.0,
+												"y": 135.0
+											},
+											{
+												"color": "e2edf4",
+												"font": 28,
+												"id": "reason",
+												"text": "Use the same operation on both sides",
+												"type": "text",
+												"width": 860,
+												"x": 170.0,
+												"y": 450.0
+											},
+											{
+												"color": "82c8dc",
+												"height": 100.0,
+												"id": "divide_mark",
+												"layer": 2,
+												"start": 4,
+												"stroke": 4,
+												"type": "line",
+												"width": 0.0,
+												"x": 670.0,
+												"y": 215.0
+											},
+											{
+												"color": "82c8dc",
+												"end": 4,
+												"font": 36,
+												"id": "eight_result",
+												"start": 2,
+												"text": "8",
+												"type": "text",
+												"width": 860,
+												"x": 655.0,
+												"y": 365.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 36,
+												"id": "four_result_a",
+												"start": 4,
+												"text": "4",
+												"type": "text",
+												"width": 860,
+												"x": 595.0,
+												"y": 365.0
+											},
+											{
+												"color": "46dfc1",
+												"font": 36,
+												"id": "four_result_b",
+												"start": 4,
+												"text": "4",
+												"type": "text",
+												"width": 860,
+												"x": 720.0,
+												"y": 365.0
+											}
+										],
+										"parameters": {
+
+										},
+										"subtitle": "Deterministic verification fixture · no live AI or speech",
+										"title": "An equation keeps both sides equal",
+										"version": 1
+									},
+									"scene_revision": 1,
+									"seek_revision": 1,
+									"speed": 1.0,
+									"time": 1.25
+								}
+							},
+							"clock": 1796289230.26132,
+							"presentation_audio_delta": 0.0,
+							"presentation_audio_running": false,
+							"presentation_beats_seen": {
+
+							},
+							"presentation_teacher_action_results": {
+
+							},
+							"slide": {
+								"accepted": [
+									{
+										"id": "illustration",
+										"kind": "animation",
+										"scene": {
+											"duration": 6.0,
+											"loop": false,
+											"measurements": [],
+											"objects": [
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_one",
+													"type": "rectangle",
+													"width": 120,
+													"x": 75,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_two",
+													"type": "rectangle",
+													"width": 120,
+													"x": 195,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "left_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 315,
+													"y": 220
+												},
+												{
+													"color": "82c8dc",
+													"fill": "253b50",
+													"height": 90,
+													"id": "eight_units",
+													"type": "rectangle",
+													"width": 240,
+													"x": 550,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "right_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 790,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_first",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 125.0,
+													"y": 275.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_second",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 245.0,
+													"y": 275.0
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"font": 38,
+													"id": "three_left",
+													"text": "3",
+													"type": "text",
+													"width": 860,
+													"x": 345.0,
+													"y": 275.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 48,
+													"id": "equal_sign",
+													"text": "=",
+													"type": "text",
+													"width": 860,
+													"x": 455.0,
+													"y": 275.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 2,
+													"font": 36,
+													"id": "eleven_right",
+													"text": "11",
+													"type": "text",
+													"width": 860,
+													"x": 690.0,
+													"y": 365.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 2,
+													"font": 28,
+													"id": "step_one",
+													"text": "2x + 3 = 11",
+													"type": "text",
+													"width": 860,
+													"x": 270.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 4,
+													"font": 28,
+													"id": "step_two",
+													"start": 2,
+													"text": "2x = 8",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "step_three",
+													"start": 4,
+													"text": "x = 4",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 28,
+													"id": "reason",
+													"text": "Use the same operation on both sides",
+													"type": "text",
+													"width": 860,
+													"x": 170.0,
+													"y": 450.0
+												},
+												{
+													"color": "82c8dc",
+													"height": 100.0,
+													"id": "divide_mark",
+													"layer": 2,
+													"start": 4,
+													"stroke": 4,
+													"type": "line",
+													"width": 0.0,
+													"x": 670.0,
+													"y": 215.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 4,
+													"font": 36,
+													"id": "eight_result",
+													"start": 2,
+													"text": "8",
+													"type": "text",
+													"width": 860,
+													"x": 655.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_a",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 595.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_b",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 720.0,
+													"y": 365.0
+												}
+											],
+											"parameters": {
+
+											},
+											"subtitle": "Deterministic verification fixture · no live AI or speech",
+											"title": "An equation keeps both sides equal",
+											"version": 1
+										},
+										"stage": 0
+									}
+								],
+								"active_stage": 0,
+								"automatic": true,
+								"beat_index": -1,
+								"beats": [
+									{
+										"animation_commands": [
+											{
+												"command": {
+													"op": "play"
+												},
+												"target": "illustration"
+											}
+										],
+										"focus_ids": [
+											"illustration.unknown_one",
+											"illustration.eight_units"
+										],
+										"hide_ids": [],
+										"id": "explain_0",
+										"inspection_ms": 0,
+										"narration": "Two equal unknown parts and three extra units have the same total as eleven units.",
+										"reveal_ids": [
+											"illustration"
+										],
+										"stage": 0
+									},
+									{
+										"animation_commands": [],
+										"focus_ids": [
+											"illustration.step_two",
+											"illustration.left_three"
+										],
+										"hide_ids": [],
+										"id": "explain_1",
+										"inspection_ms": 0,
+										"narration": "Take three units away from both sides. Two equal parts now make eight units, so the equality still holds.",
+										"reveal_ids": [],
+										"stage": 0
+									},
+									{
+										"animation_commands": [],
+										"focus_ids": [
+											"illustration.step_three",
+											"illustration.divide_mark"
+										],
+										"hide_ids": [],
+										"id": "explain_2",
+										"inspection_ms": 0,
+										"narration": "Split each side into two equal parts. Each unknown part is four units; putting four back into the original equation gives eleven.",
+										"reveal_ids": [],
+										"stage": 0
+									}
+								],
+								"educational_validation": {
+									"checked_beats": 3,
+									"errors": [],
+									"families": [],
+									"kind": "deterministic_educational_review",
+									"ok": true,
+									"structural": true
+								},
+								"elements": [
+									{
+										"id": "illustration",
+										"kind": "animation",
+										"persistent": false,
+										"presentation_mode": true,
+										"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]",
+										"scene": {
+											"duration": 6.0,
+											"loop": false,
+											"measurements": [],
+											"objects": [
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_one",
+													"type": "rectangle",
+													"width": 120,
+													"x": 75,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"fill": "164944",
+													"height": 90,
+													"id": "unknown_two",
+													"type": "rectangle",
+													"width": 120,
+													"x": 195,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "left_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 315,
+													"y": 220
+												},
+												{
+													"color": "82c8dc",
+													"fill": "253b50",
+													"height": 90,
+													"id": "eight_units",
+													"type": "rectangle",
+													"width": 240,
+													"x": 550,
+													"y": 220
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"fill": "4b3b23",
+													"height": 90,
+													"id": "right_three",
+													"type": "rectangle",
+													"width": 90,
+													"x": 790,
+													"y": 220
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_first",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 125.0,
+													"y": 275.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 38,
+													"id": "x_second",
+													"text": "x",
+													"type": "text",
+													"width": 860,
+													"x": 245.0,
+													"y": 275.0
+												},
+												{
+													"color": "ffc671",
+													"end": 2,
+													"font": 38,
+													"id": "three_left",
+													"text": "3",
+													"type": "text",
+													"width": 860,
+													"x": 345.0,
+													"y": 275.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 48,
+													"id": "equal_sign",
+													"text": "=",
+													"type": "text",
+													"width": 860,
+													"x": 455.0,
+													"y": 275.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 2,
+													"font": 36,
+													"id": "eleven_right",
+													"text": "11",
+													"type": "text",
+													"width": 860,
+													"x": 690.0,
+													"y": 365.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 2,
+													"font": 28,
+													"id": "step_one",
+													"text": "2x + 3 = 11",
+													"type": "text",
+													"width": 860,
+													"x": 270.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"end": 4,
+													"font": 28,
+													"id": "step_two",
+													"start": 2,
+													"text": "2x = 8",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "step_three",
+													"start": 4,
+													"text": "x = 4",
+													"type": "text",
+													"width": 860,
+													"x": 325.0,
+													"y": 135.0
+												},
+												{
+													"color": "e2edf4",
+													"font": 28,
+													"id": "reason",
+													"text": "Use the same operation on both sides",
+													"type": "text",
+													"width": 860,
+													"x": 170.0,
+													"y": 450.0
+												},
+												{
+													"color": "82c8dc",
+													"height": 100.0,
+													"id": "divide_mark",
+													"layer": 2,
+													"start": 4,
+													"stroke": 4,
+													"type": "line",
+													"width": 0.0,
+													"x": 670.0,
+													"y": 215.0
+												},
+												{
+													"color": "82c8dc",
+													"end": 4,
+													"font": 36,
+													"id": "eight_result",
+													"start": 2,
+													"text": "8",
+													"type": "text",
+													"width": 860,
+													"x": 655.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_a",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 595.0,
+													"y": 365.0
+												},
+												{
+													"color": "46dfc1",
+													"font": 36,
+													"id": "four_result_b",
+													"start": 4,
+													"text": "4",
+													"type": "text",
+													"width": 860,
+													"x": 720.0,
+													"y": 365.0
+												}
+											],
+											"parameters": {
+
+											},
+											"subtitle": "Deterministic verification fixture · no live AI or speech",
+											"title": "An equation keeps both sides equal",
+											"version": 1
+										},
+										"stage": 0
+									}
+								],
+								"errors": [],
+								"focus_ids": [],
+								"generation_validation": {
+									"changing_geometry": false,
+									"dynamic_required": false,
+									"errors": [],
+									"evidence": "deterministic_document_review",
+									"meaningful_commands": 1,
+									"ok": true,
+									"visible_geometry": true
+								},
+								"heading": {
+									"font_size": 38,
+									"line_height": 60.0,
+									"rect": "[P: (24.0, 2.0), S: (1552.0, 80.0)]",
+									"text": "An equation keeps both sides equal"
+								},
+								"id": "original-before-question",
+								"initial_visible_ids": [
+									"illustration"
+								],
+								"layout": "diagram_focus",
+								"narration": "Two equal unknown parts and three extra units have the same total as eleven units. Take three units away from both sides. Two equal parts now make eight units, so the equality still holds. Split each side into two equal parts. Each unknown part is four units; putting four back into the original equation gives eleven.",
+								"ok": true,
+								"origin": "ai_session_presentation",
+								"part_beats": [
+									0,
+									1,
+									1,
+									2,
+									2
+								],
+								"prepared_direct": true,
+								"presentation_version": 2,
+								"references": {
+									"illustration": {
+										"element_id": "illustration",
+										"kind": "animation",
+										"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]"
+									},
+									"illustration.divide_mark": {
+										"element_id": "illustration",
+										"kind": "line",
+										"object_id": "divide_mark",
+										"rect": "[P: (1052.253, 287.4567), S: (8.093628, 142.9883)]"
+									},
+									"illustration.eight_result": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "eight_result",
+										"rect": "[P: (1032.019, 437.1897), S: (36.42151, 75.54102)]"
+									},
+									"illustration.eight_units": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "eight_units",
+										"rect": "[P: (890.3794, 294.2014), S: (331.8407, 129.4988)]"
+									},
+									"illustration.eleven_right": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "eleven_right",
+										"rect": "[P: (1079.232, 437.1897), S: (63.40051, 75.54102)]"
+									},
+									"illustration.equal_sign": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "equal_sign",
+										"rect": "[P: (762.2295, 298.2482), S: (44.5152, 98.47308)]"
+									},
+									"illustration.four_result_a": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "four_result_a",
+										"rect": "[P: (951.082, 437.1897), S: (36.42157, 75.54102)]"
+									},
+									"illustration.four_result_b": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "four_result_b",
+										"rect": "[P: (1119.7, 437.1897), S: (36.42151, 75.54102)]"
+									},
+									"illustration.left_three": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "left_three",
+										"rect": "[P: (573.3771, 294.2014), S: (129.4988, 129.4988)]"
+									},
+									"illustration.reason": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "reason",
+										"rect": "[P: (377.7798, 563.9907), S: (698.7541, 60.70258)]"
+									},
+									"illustration.right_three": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "right_three",
+										"rect": "[P: (1214.126, 294.2014), S: (129.4988, 129.4988)]"
+									},
+									"illustration.step_one": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "step_one",
+										"rect": "[P: (512.6745, 139.0726), S: (195.5972, 60.70258)]"
+									},
+									"illustration.step_three": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "step_three",
+										"rect": "[P: (586.8665, 126.9321), S: (116.0093, 75.54099)]"
+									},
+									"illustration.step_two": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "step_two",
+										"rect": "[P: (586.8665, 139.0726), S: (111.9625, 60.70258)]"
+									},
+									"illustration.three_left": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "three_left",
+										"rect": "[P: (613.8455, 313.0866), S: (37.77051, 79.58783)]"
+									},
+									"illustration.unknown_one": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "unknown_one",
+										"rect": "[P: (249.63, 294.2014), S: (169.9672, 129.4988)]"
+									},
+									"illustration.unknown_two": {
+										"element_id": "illustration",
+										"kind": "rectangle",
+										"object_id": "unknown_two",
+										"rect": "[P: (411.5035, 294.2014), S: (169.9672, 129.4988)]"
+									},
+									"illustration.x_first": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "x_first",
+										"rect": "[P: (317.0773, 313.0866), S: (36.42154, 79.58783)]"
+									},
+									"illustration.x_second": {
+										"element_id": "illustration",
+										"kind": "text",
+										"object_id": "x_second",
+										"rect": "[P: (478.9508, 313.0866), S: (36.42157, 79.58783)]"
+									}
+								},
+								"segment": 0,
+								"semantic_roles": {
+
+								},
+								"session_id": "fixture_math147_equation_balance",
+								"source_spec": {
+									"beats": [
+										{
+											"animation_commands": [
+												{
+													"command": {
+														"op": "play"
+													},
+													"target": "illustration"
+												}
+											],
+											"focus_ids": [
+												"illustration.unknown_one",
+												"illustration.eight_units"
+											],
+											"id": "explain_0",
+											"inspection_ms": 0,
+											"narration": "Two equal unknown parts and three extra units have the same total as eleven units.",
+											"reveal_ids": [
+												"illustration"
+											],
+											"stage": 0
+										},
+										{
+											"animation_commands": [],
+											"focus_ids": [
+												"illustration.step_two",
+												"illustration.left_three"
+											],
+											"id": "explain_1",
+											"inspection_ms": 0,
+											"narration": "Take three units away from both sides. Two equal parts now make eight units, so the equality still holds.",
+											"reveal_ids": [],
+											"stage": 0
+										},
+										{
+											"animation_commands": [],
+											"focus_ids": [
+												"illustration.step_three",
+												"illustration.divide_mark"
+											],
+											"id": "explain_2",
+											"inspection_ms": 0,
+											"narration": "Split each side into two equal parts. Each unknown part is four units; putting four back into the original equation gives eleven.",
+											"reveal_ids": [],
+											"stage": 0
+										}
+									],
+									"elements": [
+										{
+											"id": "illustration",
+											"kind": "animation",
+											"scene": {
+												"duration": 6.0,
+												"loop": false,
+												"measurements": [],
+												"objects": [
+													{
+														"color": "46dfc1",
+														"fill": "164944",
+														"height": 90,
+														"id": "unknown_one",
+														"type": "rectangle",
+														"width": 120,
+														"x": 75,
+														"y": 220
+													},
+													{
+														"color": "46dfc1",
+														"fill": "164944",
+														"height": 90,
+														"id": "unknown_two",
+														"type": "rectangle",
+														"width": 120,
+														"x": 195,
+														"y": 220
+													},
+													{
+														"color": "ffc671",
+														"end": 2,
+														"fill": "4b3b23",
+														"height": 90,
+														"id": "left_three",
+														"type": "rectangle",
+														"width": 90,
+														"x": 315,
+														"y": 220
+													},
+													{
+														"color": "82c8dc",
+														"fill": "253b50",
+														"height": 90,
+														"id": "eight_units",
+														"type": "rectangle",
+														"width": 240,
+														"x": 550,
+														"y": 220
+													},
+													{
+														"color": "ffc671",
+														"end": 2,
+														"fill": "4b3b23",
+														"height": 90,
+														"id": "right_three",
+														"type": "rectangle",
+														"width": 90,
+														"x": 790,
+														"y": 220
+													},
+													{
+														"color": "46dfc1",
+														"font": 38,
+														"id": "x_first",
+														"text": "x",
+														"type": "text",
+														"width": 860,
+														"x": 125.0,
+														"y": 275.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 38,
+														"id": "x_second",
+														"text": "x",
+														"type": "text",
+														"width": 860,
+														"x": 245.0,
+														"y": 275.0
+													},
+													{
+														"color": "ffc671",
+														"end": 2,
+														"font": 38,
+														"id": "three_left",
+														"text": "3",
+														"type": "text",
+														"width": 860,
+														"x": 345.0,
+														"y": 275.0
+													},
+													{
+														"color": "e2edf4",
+														"font": 48,
+														"id": "equal_sign",
+														"text": "=",
+														"type": "text",
+														"width": 860,
+														"x": 455.0,
+														"y": 275.0
+													},
+													{
+														"color": "82c8dc",
+														"end": 2,
+														"font": 36,
+														"id": "eleven_right",
+														"text": "11",
+														"type": "text",
+														"width": 860,
+														"x": 690.0,
+														"y": 365.0
+													},
+													{
+														"color": "e2edf4",
+														"end": 2,
+														"font": 28,
+														"id": "step_one",
+														"text": "2x + 3 = 11",
+														"type": "text",
+														"width": 860,
+														"x": 270.0,
+														"y": 135.0
+													},
+													{
+														"color": "e2edf4",
+														"end": 4,
+														"font": 28,
+														"id": "step_two",
+														"start": 2,
+														"text": "2x = 8",
+														"type": "text",
+														"width": 860,
+														"x": 325.0,
+														"y": 135.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 36,
+														"id": "step_three",
+														"start": 4,
+														"text": "x = 4",
+														"type": "text",
+														"width": 860,
+														"x": 325.0,
+														"y": 135.0
+													},
+													{
+														"color": "e2edf4",
+														"font": 28,
+														"id": "reason",
+														"text": "Use the same operation on both sides",
+														"type": "text",
+														"width": 860,
+														"x": 170.0,
+														"y": 450.0
+													},
+													{
+														"color": "82c8dc",
+														"height": 100.0,
+														"id": "divide_mark",
+														"layer": 2,
+														"start": 4,
+														"stroke": 4,
+														"type": "line",
+														"width": 0.0,
+														"x": 670.0,
+														"y": 215.0
+													},
+													{
+														"color": "82c8dc",
+														"end": 4,
+														"font": 36,
+														"id": "eight_result",
+														"start": 2,
+														"text": "8",
+														"type": "text",
+														"width": 860,
+														"x": 655.0,
+														"y": 365.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 36,
+														"id": "four_result_a",
+														"start": 4,
+														"text": "4",
+														"type": "text",
+														"width": 860,
+														"x": 595.0,
+														"y": 365.0
+													},
+													{
+														"color": "46dfc1",
+														"font": 36,
+														"id": "four_result_b",
+														"start": 4,
+														"text": "4",
+														"type": "text",
+														"width": 860,
+														"x": 720.0,
+														"y": 365.0
+													}
+												],
+												"parameters": {
+
+												},
+												"subtitle": "Deterministic verification fixture · no live AI or speech",
+												"title": "An equation keeps both sides equal",
+												"version": 1
+											},
+											"stage": 0
+										}
+									],
+									"layout": "auto",
+									"prepared_direct": true,
+									"semantic_roles": {
+
+									},
+									"session_id": "fixture_math147_equation_balance",
+									"title": "An equation keeps both sides equal"
+								},
+								"title": "An equation keeps both sides equal"
+							}
+						},
+						"presentation_id": "original-before-question",
+						"request_id": "e85a4b8a0e153392:1",
+						"segment": 0
+					},
+					"kind": "question_visual_accepted"
+				},
+				{
+					"data": {
+						"error": "",
+						"inspection_ms": 0,
+						"note": {
+							"active_id": "",
+							"duration": 0.0,
+							"finish_at": 1796289230.28289,
+							"id": "prior-annotation",
+							"objects": [],
+							"owner": "question:e85a4b8a0e153392:1"
+						},
+						"request_id": "newer-question",
+						"restored": true
+					},
+					"kind": "question_visual_resolved"
+				}
+			],
+			"name": "superseded-same-dictionary",
+			"records": [
+				{
+					"delivered": false,
+					"event_id": "e85a4b8a0e153392:1",
+					"line": "The real part moves three units to the right. The imaginary part moves four units up, so this arrow represents three plus four j. The arrow has length five because the two parts are perpendicular. Its direction can change without changing that length. Multiplying by j turns the arrow ninety degrees. The result is four units left on the real axis and three units up on the imaginary axis.",
+					"source": "ai"
+				}
+			]
+		}
+	],
+	"checks": 26,
+	"failures": [],
+	"passed": true,
+	"source": "Actual question handler and readiness wait; controlled provider/board receipt with accelerated timeout; no native-render or speech-output claim."
+}

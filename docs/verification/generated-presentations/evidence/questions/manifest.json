@@ -1,0 +1,68 @@
+{
+  "evidence_kind": "deterministic_provider_and_native_pcm_regression",
+  "live_ai": false,
+  "network_transport_test": false,
+  "native_render_readiness_test": false,
+  "engine": "Godot 4.5.1 stable Mono",
+  "audio_driver": "Dummy",
+  "source_hash_observed_at_utc": "2026-12-03T09:15:27.737571+00:00",
+  "source_hash_semantics": "Observed immediately after the final logged runs; not a claim that all repository source was frozen.",
+  "runs": [
+    {
+      "script": "test_question_visual_failures.gd",
+      "exit_code": 0,
+      "elapsed_seconds": 4.29,
+      "passed": true,
+      "checks": 43
+    },
+    {
+      "script": "test_question_presentation_readiness.gd",
+      "exit_code": 0,
+      "elapsed_seconds": 4.295,
+      "passed": true,
+      "checks": 26
+    },
+    {
+      "script": "test_question_presentation_audio_clock.gd",
+      "exit_code": 0,
+      "elapsed_seconds": 6.542,
+      "passed": true,
+      "original_audio_seconds": 1.0,
+      "original_animation_seconds": 1.0
+    }
+  ],
+  "expected_startup_errors": [
+    "Linux CEF GDExtension has no compatible library",
+    "Linux CEF dynamic library unavailable",
+    "Linux CEF extension loading failed"
+  ],
+  "source_sha256": {
+    "tests/campus/academics/test_question_visual_failures.gd": "0bb1c693a1028de116d7c4a6074df69e172ae71ad0018f90437adfae07d78ab1",
+    "tests/campus/academics/test_question_presentation_audio_clock.gd": "b0cd19c716c02af1a6cb046e455af2c88ef841386a783eefb587630505a7c919",
+    "tests/campus/academics/generated_presentation_fixtures.gd": "49f67820951ce5d0730e30b20cdc27ecaf741f41ebb0b57ba8260dbb9ca2f21d",
+    "scripts/campus/academics/classroom_visuals.gd": "fc2cb6e9764d42d1f9f8c15f5cb28463a57e1a60510bbe441b7cc304811b8a77",
+    "scripts/campus/academics/character_interaction.gd": "1aa6f975313cc2b35a36a94a93cae8f4714fb3a86cfc6c0dd2d3e77ad15fb7d5",
+    "scripts/campus/academics/faculty.gd": "78a959f89bd285522f76ddb032c313f93c983c6f44b5e860033e96f34334de4b",
+    "scripts/campus/academics/teacher_speech_player.gd": "76424799afffd8b02895b6718f3e5dce9d0d29bd9d6fc9e7beb329e38659273b",
+    "scripts/campus/academics/character_speech.gd": "1a07e96cfc4fa6f6f0df8af25b17eb9d14ce45c0b1b46871e0cb6d096e0193e5",
+    "scripts/campus/academics/lecture_runtime.gd": "394317cd407c77b4ac5502b424a61943bbae07662bb80d9de1f23917456eae4d",
+    "scripts/campus/academics/educational_slide.gd": "d45132fe181f152030d451c80d415a0b84818f08d1c16767019d7f5ed48bb535",
+    "scripts/campus/academics/educational_presentation_plan.gd": "e9a2a50e6b7fbe2d60052ec5abe94c3d1fcc0a89cb4de5acf189149288849387",
+    "scripts/procedural_animation/playback.gd": "bafe26ce9c0cf6c37bd04f410fad1b3ae8e7f5c17fd8c3f8c5b3b72f624544e6",
+    "scripts/procedural_animation/document.gd": "9053880e14ea4798a6b6fd51fd96bfeacbeb2fdc0c05377642822ba1746143a4",
+    "tests/campus/academics/test_question_presentation_readiness.gd": "d9bf03bc3ad7179dc674e24a5a5fa16272b3bcaf68636a1d6abf5abbf3bdac60",
+    "scripts/campus/academics/teaching_board.gd": "4bf0922599b4bd23fb1ef6e3e96d76c9f639505203b602d4c4182243c969770a"
+  },
+  "artifact_sha256": {
+    "question-presentation-readiness-run.json": "54ddff7a7ca60052793414d1e0f5f48b0c76be8c74456b25217eddbc13e99999",
+    "question-visual-failures-run.json": "376ee0c029ba4cedfd930ff441ddd953a061105b595af2781b366d5af9f02be5",
+    "question-presentation-readiness.log": "a8b7b42066cea4425defe20b45e79137280228f2c6f2d22f74ffc4152222a720",
+    "question-presentation-audio-clock.json": "3e05cb085430ce439e0f3c2711e3ccbd0b75762043e03dc8639f1f8231368972",
+    "question-visual-failures.log": "874abbb4833194157ab5f27039d5e29ee3a1705e48fc687cbdbc660a626c210d",
+    "question-presentation-readiness.json": "8af7d299de6bebb3174778cce0e8b3066897125cc0d55641b399c00a385c3adb",
+    "question-presentation-audio-clock.log": "b19745472f3250647630e9e79237c57f944d9af1156d4de4dc0c6d269503161c",
+    "question-presentation-audio-clock-run.json": "2d5de8eb51c6e637297de14098b2be588ed6ce60b5353928425b935ba8b0e7c7",
+    "question-visual-failures.json": "e7bef67a9660006ef20314ec28af23640d4b8fb4c975e240ae8a00c2c0c91748"
+  },
+  "readiness_scope": "The question regression uses a controlled board receipt and accelerated timeout; native renderer receipt verification is preserved independently under evidence/engine."
+}

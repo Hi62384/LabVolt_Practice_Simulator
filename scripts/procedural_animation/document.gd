@@ -2,16 +2,19 @@ extends RefCounted
 ## Versioned document validator and compiler. Coordinates use logical pixels
 ## in a shared 960 × 520 canvas. Rejected documents never replace live state.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
+const MotionMath=preload("res://scripts/procedural_animation/motion_math.gd")
 const MathParser=preload("res://scripts/mth147/parser.gd")
 const SIZE:=Vector2(960.,520.)
 const MAX_BYTES:=12000
 const OBJECTS:=36
-const KINDS:=["rectangle","ellipse","circle","polygon","path","line","arrow","text","equation","graph","particles","group","camera"]
-const PROPERTIES:={"x":0.,"y":0.,"width":120.,"height":72.,"rotation":0.,"scale":1.,"alpha":1.,"stroke":3.,"progress":1.,"font":30.,"radius":18.,"x_min":-6.28,"x_max":6.28,"y_min":-1.5,"y_max":1.5,"u_min":0.,"u_max":TAU}
+const KINDS:=["rectangle","ellipse","circle","polygon","path","line","arrow","text","equation","graph","particles","group","camera","point","arc","grid","coil","component","value","table"]
+const PROPERTIES:={"x":0.,"y":0.,"width":120.,"height":72.,"rotation":0.,"scale":1.,"alpha":1.,"stroke":3.,"progress":1.,"font":30.,"radius":18.,"x_min":-6.28,"x_max":6.28,"y_min":-1.5,"y_max":1.5,"u_min":0.,"u_max":TAU,"rate":.2,"phase":0.,"amplitude":.15,"value":0.,"angle_start":0.,"angle_end":360.,"turns":6.,"secondary_turns":4.,"rows":4.,"columns":8.,"jitter":0.,"closed_state":1.}
 const COLORS:=["071a28","102a39","e2edf4","82c8dc","46dfc1","ffc671","ff8184","b4adff"]
 const LAYOUTS:=["right","left","full"]
-const ROOT_FIELDS:=["version","title","subtitle","duration","loop","parameters","objects","layout","cues"]
-const META_FIELDS:=["id","type","parent","text","notation","color","fill","points","function","x_function","x_label","y_label","plot_style","equal_axes","data_series","shade","count","bindings","tracks","dash","easing","layer","start","end"]
+const ROOT_FIELDS:=["version","title","subtitle","duration","loop","parameters","objects","layout","cues","measurements"]
+const META_FIELDS:=["id","type","parent","text","notation","color","fill","points","function","x_function","x_label","y_label","plot_style","equal_axes","data_series","shade","count","bindings","tracks","dash","easing","layer","start","end","motion","closed","carrier","follow","anchor","symbol","unit","precision","cells","clip"]
+const COMPONENTS:=["resistor","capacitor","inductor","battery","ac_source","switch","diode","led","transistor","transformer","motor","meter","ground","and","or","not","xor","nand","nor"]
+const CAPABILITIES:=["labels","geometry","path_motion","hierarchy","relative_layout","keyframes","parameter_animation","graph","parametric_graph","graph_shading","live_data","equation","dynamic_values","measurement","particle_crossings","stopwatch","electrical_symbols","magnetic_windings","digital_symbols","camera","morph","checkpoint","conditional_cues","clipping","tables"]
 static var id_pattern:=RegEx.create_from_string("^[a-z][a-z0-9_]{0,23}$")
 
 static func parse(source: String) -> Dictionary:
@@ -45,6 +48,26 @@ static func compile(raw: Variant) -> Dictionary:
 		if not _id(id) or id in names or id in Formula.FUNCTIONS or not p is Array or p.size()!=3:return _fail("Invalid parameter.")
 		if not _number(p[1],-10000.,10000.) or not _number(p[2],float(p[1]),10000.) or not _number(p[0],float(p[1]),float(p[2])):return _fail("Invalid parameter range.")
 		names.append(id)
+	var parameter_names:=names.duplicate()
+	var measurements: Variant=raw.get("measurements",[])
+	if not measurements is Array or measurements.size()>12:return _fail("Invalid measurement count.")
+	var measure_programs: Dictionary={}
+	for measure in measurements:
+		if not measure is Dictionary or not _known(measure,["id","type","source","at","start","end","direction","weight","unit","expression","target"]):return _fail("Unknown measurement fields.")
+		if not _id(measure.get("id")) or measure.id in names or measure.id in Formula.FUNCTIONS:return _fail("Invalid measurement identity.")
+		if measure.get("type") not in ["elapsed","crossings","derived","distance","angle"]:return _fail("Unknown measurement type.")
+		if not _text(measure.get("unit",""),16):return _fail("Invalid measurement unit.")
+		if not _number(measure.get("start",0.),0.,raw.duration) or not _number(measure.get("end",raw.duration),float(measure.get("start",0.)),raw.duration):return _fail("Invalid measurement interval.")
+		if measure.type=="derived":
+			var program:=Formula.compile(measure.get("expression"),names)
+			if program==null:return _fail("Derived measurements must use parameters or earlier measurements: "+str(measure.id))
+			measure_programs[measure.id]=program
+		elif measure.type=="crossings":
+			if not _id(measure.get("source")) or not _number(measure.get("at"),0.,1.) or measure.get("direction","net") not in ["net","forward","backward","total"]:return _fail("Invalid crossing detector.")
+			if not _number(measure.get("weight",1.),-1000000.,1000000.):return _fail("Invalid crossing weight.")
+		elif measure.type in ["distance","angle"]:
+			if not _id(measure.get("source")) or not _id(measure.get("target")):return _fail("A geometric measurement needs two objects.")
+		names.append(measure.id)
 	var cue_conditions: Dictionary={}
 	for cue in cues:
 		if not cue.has("pause_when"):continue
@@ -61,6 +84,9 @@ static func compile(raw: Variant) -> Dictionary:
 	var notation: Dictionary={}
 	var morph_tracks: Dictionary={}
 	var camera_id:=""
+	var paths: Dictionary={}
+	var followers: Dictionary={}
+	var anchors: Dictionary={}
 	var complexity:=0
 	for object in value:
 		if not object is Dictionary or not _known(object,META_FIELDS+PROPERTIES.keys()):return _fail("Unknown object fields.")
@@ -68,7 +94,7 @@ static func compile(raw: Variant) -> Dictionary:
 		var kind: Variant=object.get("type")
 		if not _id(id) or objects.has(id) or not kind in KINDS:return _fail("Invalid object identity or type.")
 		if kind=="camera":
-			if not camera_id.is_empty() or not _known(object,["id","type","x","y","scale","easing","tracks","bindings"]):
+			if not camera_id.is_empty() or not _known(object,["id","type","x","y","scale","easing","tracks","bindings","follow","anchor"]):
 				return _fail("Only one independent camera is supported.")
 			camera_id=id
 		if not _text(object.get("text",""),160) or not _text(object.get("parent",""),24):return _fail("Invalid object text or parent.")
@@ -78,6 +104,34 @@ static func compile(raw: Variant) -> Dictionary:
 			if parsed.is_empty():return _fail("Invalid mathematical notation.")
 			notation[id]=parsed
 			complexity+=4
+		if object.has("unit") and (kind not in ["value","component"] or not _text(object.unit,16)):return _fail("Invalid display unit.")
+		if not _number(object.get("precision",2),0.,6.) or int(object.get("precision",2))!=float(object.get("precision",2)):return _fail("Invalid numerical precision.")
+		if object.has("motion") and (kind!="particles" or object.motion not in ["flow","oscillate","thermal"]):return _fail("Invalid particle motion.")
+		if object.has("carrier") and (kind!="particles" or object.carrier not in ["packet","electron"]):return _fail("Invalid charge carrier.")
+		if not object.get("closed",false) is bool:return _fail("Invalid closed-path flag.")
+		if object.has("symbol") and (kind!="component" or object.symbol not in COMPONENTS):return _fail("Unknown component symbol.")
+		if kind=="component" and not object.has("symbol"):return _fail("Component needs a symbol.")
+		if object.has("clip"):
+			var region: Variant=object.clip
+			if kind!="group" or not region is Array or region.size()!=4 or region.any(func(v):return not _number(v,-1920.,1920.)) or float(region[2])<=0. or float(region[3])<=0.:return _fail("Invalid group clipping region.")
+		if object.has("cells"):
+			var cells: Variant=object.cells
+			if kind!="table" or not cells is Array or cells.is_empty() or cells.size()>6:return _fail("Invalid table rows.")
+			for row in cells:
+				if not row is Array or row.is_empty() or row.size()>5 or row.any(func(cell):return not _text(cell,48)):return _fail("Invalid table cells.")
+		if object.has("follow"):
+			var follow: Variant=object.follow
+			if not follow is Dictionary or not _known(follow,["path","progress","rotate"]) or not _id(follow.get("path")) or not follow.get("rotate",false) is bool:return _fail("Invalid path follower.")
+			var route:=Formula.compile(follow.get("progress"),names)
+			if route==null:return _fail("Invalid path progress expression.")
+			followers[id]=route
+		if object.has("anchor"):
+			var anchor: Variant=object.anchor
+			if not anchor is Dictionary or not _known(anchor,["to","side","offset"]) or not _id(anchor.get("to")) or anchor.get("side","center") not in ["center","top","bottom","left","right"]:return _fail("Invalid relative anchor.")
+			var offset: Variant=anchor.get("offset",[0.,0.])
+			if not offset is Array or offset.size()!=2 or offset.any(func(v):return not _number(v,-1920.,1920.)):return _fail("Invalid anchor offset.")
+			anchors[id]=anchor
+		if object.has("anchor") and object.has("follow"):return _fail("Choose one relative positioning rule.")
 		if not _number(object.get("start",0.),0.,raw.duration) or not _number(object.get("end",raw.duration),float(object.get("start",0.)),raw.duration):
 			return _fail("Invalid object visibility interval.")
 		for field in ["x_label","y_label"]:
@@ -90,7 +144,13 @@ static func compile(raw: Variant) -> Dictionary:
 		if not _number(object.get("layer",0.),-32.,32.) or not object.get("dash",false) is bool or object.get("easing","smooth") not in ["linear","smooth"]:return _fail("Invalid object styles.")
 		var points: Variant=object.get("points",[])
 		if not _valid_points(points):return _fail("Invalid points.")
-		if kind=="particles" and not _number(object.get("count",12),1.,48.):return _fail("Invalid particle count.")
+		if kind=="particles":
+			if not _number(object.get("count",12),1.,48.) or int(object.get("count",12))!=float(object.get("count",12)):return _fail("Invalid particle count.")
+			if object.get("motion","")=="thermal" and not points.is_empty():return _fail("Thermal motion uses the enclosing region, not a path.")
+			if object.get("motion","") in ["flow","oscillate"] and points.size()<2:return _fail("Directed particle motion needs a conducting path.")
+		if kind in ["particles","path","polygon"] and points.size()>=2:
+			paths[id]=MotionMath.compile_path(points,bool(object.get("closed",kind=="polygon")))
+			if float(paths[id].length)<.001:return _fail("A motion path must have nonzero length.")
 		if kind in ["polygon","path"] and points.size()<(3 if kind=="polygon" else 2):return _fail("Too few path points.")
 		if object.has("data_series"):
 			if kind!="graph" or object.has("function") or not points.is_empty() or not _id(object.data_series):return _fail("Invalid graph data source.")
@@ -109,7 +169,7 @@ static func compile(raw: Variant) -> Dictionary:
 					programs[id+":plot_x"]=x_plot
 					expressions+=" "+object.x_function
 					complexity+=3
-				animated_plots[id]=_uses_time(expressions)
+				animated_plots[id]=_uses_time(expressions) or _uses_measurements(expressions,measurements)
 			elif object.has("function"):return _fail("A graph must choose points or formulas.")
 			complexity+=4
 		if object.has("shade"):
@@ -124,7 +184,7 @@ static func compile(raw: Variant) -> Dictionary:
 			var boundary:=Formula.compile(baseline,names)
 			if boundary==null:return _fail("Invalid second curve.")
 			programs[id+":shade"]=boundary
-			animated_shades[id]=animated_plots[id] or _uses_time(baseline)
+			animated_shades[id]=animated_plots[id] or _uses_time(baseline) or _uses_measurements(baseline,measurements)
 			complexity+=7
 		var bindings: Variant=object.get("bindings",{})
 		var tracks: Variant=object.get("tracks",{})
@@ -137,9 +197,11 @@ static func compile(raw: Variant) -> Dictionary:
 			if not PROPERTIES.has(field) or tracks.has(field):return _fail("Invalid bound property.")
 			var program:=Formula.compile(bindings[field],names)
 			if program==null:return _fail("Invalid formula on "+id+"."+field)
+			if kind=="particles" and field in ["rate","phase","amplitude"] and (Formula.compile(bindings[field],parameter_names)==null or _uses_time(bindings[field]) or RegEx.create_from_string("\\bu\\b").search(bindings[field])!=null):return _fail("Measured particle motion uses parameters, not time or measurement feedback.")
 			programs[id+":"+field]=program
 		for field in tracks:
 			var frames: Variant=tracks[field]
+			if kind=="particles" and field in ["rate","phase","amplitude"]:return _fail("Change measured motion with parameter commands so crossing history is preserved.")
 			if field=="points":
 				if kind not in ["polygon","path"]:return _fail("Only paths and polygons can morph.")
 				var morph:=_morph_frames(points,frames,float(raw.duration),kind=="polygon")
@@ -154,7 +216,23 @@ static func compile(raw: Variant) -> Dictionary:
 				last=float(frame[0])
 		objects[id]=object
 		complexity+=1+bindings.size()
-	if complexity>90:return _fail("Scene exceeds the rendering budget.")
+	for measure in measurements:
+		if measure.type=="crossings":
+			var source: Dictionary=objects.get(measure.source,{})
+			if source.get("type")!="particles" or source.get("motion","") not in ["flow","oscillate"] or not paths.has(measure.source):return _fail("A crossing detector needs directed path particles.")
+			if measure.get("unit","")=="C" and (source.get("carrier","") not in ["packet","electron"] or float(measure.get("weight",1.))==0.):return _fail("A charge measurement must declare nonzero electron charge or explicitly illustrative charge packets.")
+			if source.get("carrier","")=="electron" and measure.get("unit","")=="C" and absf(absf(float(measure.get("weight",1.)))/1.602176634e-19-1.)>1e-6:return _fail("An individual electron carries 1.602176634e-19 coulombs in magnitude; use packet carriers for illustrative coulombs.")
+		elif measure.type in ["distance","angle"]:
+			if not objects.has(measure.source) or not objects.has(measure.target):return _fail("Unknown geometric measurement target.")
+	for id in followers:
+		var path_id: String=objects[id].follow.path
+		if not paths.has(path_id) or objects[path_id].type!="path" or id==path_id:return _fail("Path follower references an unknown path.")
+	for id in anchors:
+		if not objects.has(anchors[id].to) or anchors[id].to==id:return _fail("Unknown relative anchor target.")
+	for id in objects:
+		if _relative_cycle(id,objects,[]):return _fail("Relative transforms must form an acyclic hierarchy.")
+	complexity+=measurements.size()*2
+	if complexity>120:return _fail("Scene exceeds the rendering budget.")
 	for object in value:
 		var parent: String=object.get("parent","")
 		var visited: Array=[object.id]
@@ -163,7 +241,7 @@ static func compile(raw: Variant) -> Dictionary:
 			visited.append(parent)
 			parent=objects[parent].get("parent","")
 	if JSON.stringify(raw).to_utf8_buffer().size()>MAX_BYTES:return _fail("Scene is too large.")
-	return {"ok":true,"scene":raw.duplicate(true),"programs":programs,"names":names,"animated_plots":animated_plots,"animated_shades":animated_shades,"series":series,"camera_id":camera_id,"notation":notation,"cue_conditions":cue_conditions,"morph_tracks":morph_tracks}
+	return {"ok":true,"scene":raw.duplicate(true),"programs":programs,"names":names,"animated_plots":animated_plots,"animated_shades":animated_shades,"series":series,"camera_id":camera_id,"notation":notation,"cue_conditions":cue_conditions,"morph_tracks":morph_tracks,"parameter_names":parameter_names,"measure_programs":measure_programs,"paths":paths,"followers":followers,"anchors":anchors,"has_motion":_has_motion(raw)}
 
 static func _uses_time(source: String) -> bool:
 	return Formula.token.search_all(source).any(func(word: RegExMatch):return word.get_string()=="t")
@@ -279,3 +357,148 @@ static func _color(value: Variant) -> bool:
 
 static func _fail(message: String) -> Dictionary:
 	return {"ok":false,"error":message}
+
+static func _relative_cycle(id: String,objects: Dictionary,visited: Array) -> bool:
+	if id in visited or visited.size()>8:return true
+	var item: Dictionary=objects[id]
+	var chain:=visited.duplicate();chain.append(id)
+	for dependency in [str(item.get("parent","")),str(item.get("anchor",{}).get("to","")),str(item.get("follow",{}).get("path",""))]:
+		if dependency.is_empty():continue
+		if not objects.has(dependency) or _relative_cycle(dependency,objects,chain):return true
+	return false
+
+static func supported_capabilities() -> Array:
+	return CAPABILITIES.duplicate()
+
+static func prompt_schema() -> String:
+	return """Animation scene v1: {version:1,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},objects:[...],measurements:[...]}. Logical canvas 960x520; artwork y=90..465. Max 36 objects,12KB,12 parameters,12 measurements. RGB/RGBA hex colors. Object {id,type,x,y,width,height,radius,font,color,fill,alpha,rotation(degrees),scale,layer,start,end,parent}; types rectangle,ellipse,circle,point,arc,line,arrow,path,polygon,particles,group,camera,text,equation,value,table,graph,grid,coil,component. path/polygon use points:[[x,y],...], max64. Text/equation text <=160 chars; equation notation accepts math strings/fractions/exponents/radicals or <=4x4 matrix. Text substitutes {parameter_or_measurement}. value uses value,unit,precision:0..6. table uses cells:[[short text,...],...]. graph: function:'sin(u)' or points or data_series; x_function optional parametric, x_min,x_max,y_min,y_max,u_min,u_max,x_label,y_label,equal_axes,plot_style:'line'|'scatter',shade:{between:'0',from,to,color}. Bind numeric properties with bindings:{property:'safe formula'} OR tracks:{property:[[seconds,value],...]}; easing linear/smooth. t=time,u=graph coordinate,pi,tau,parameters,measurements. Functions sin cos tan atan2 absf sqrt pow exp log minf maxf clampf floorf roundf lerpf; no code. progress reveals paths; alpha reveals objects. Path morphs: tracks.points:[[time,[[x,y],...]],...]. group propagates transform; clip:[x,y,w,h] masks group. anchor:{to:object_id,side:'top'|'bottom'|'left'|'right'|'center',offset:[x,y]} or follow:{path:path_object_id,progress:'t*.1',rotate:true}. camera x,y=focus and scale=zoom. particles: points, count:1..48, motion:'flow'|'oscillate'|'thermal',rate:cycles/sec,phase,amplitude:normalized path fraction,closed:false,carrier:'packet'|'electron'; flow follows arclength across complete path, oscillate reverses drift, thermal moves in width/height. Bind rate/phase/amplitude to parameters only; change parameters with commands to preserve motion and counts. coil: turns,width,height. component symbol: resistor capacitor inductor battery ac_source switch diode led transistor transformer motor meter ground and or not xor nand nor; switch closed_state=0/1, transformer turns and secondary_turns. Measurements in dependency order: {id,type:'elapsed',start,end,unit:'s'}; {id,type:'crossings',source:particle_id,at:normalized detector position,start,end,direction:'net'|'forward'|'backward'|'total',weight:charge_per_carrier,unit:'C'}; {id,type:'derived',expression:'charge/maxf(seconds,.001)',unit:'A'}; distance/angle use source,target IDs. Electron weight magnitude must equal 1.602176634e-19 C; use labelled packets for illustrative coulombs. Counters measure actual path crossings, never invent totals. Commands play,pause,restart,seek,parameter{id,value},highlight{id},add{object},remove{id},update{id,set},duplicate{id,new_id},speed,restore. Use measured variables in equations. Geometry/symbols alone do not solve arbitrary circuits; supply independently verified relationships."""
+
+static func quality_report(raw: Variant) -> Dictionary:
+	var checked:=compile(raw)
+	var issues: Array=[]
+	if not checked.ok:
+		issues.append({"category":"structural","field":"scene","message":checked.error})
+		return {"ok":false,"issues":issues,"capabilities":[]}
+	var capabilities: Array[String]=[]
+	var graphic_count:=0
+	var text_characters:=0
+	var labels: Array=[]
+	for item: Dictionary in checked.scene.objects:
+		var kind:=str(item.type)
+		if kind in ["text","equation","value","table"]:
+			text_characters+=str(item.get("text","")).length()
+			if float(item.get("font",30.))<18.:issues.append({"category":"visual","field":str(item.id)+".font","message":"Text is too small for classroom viewing."})
+			if kind=="text" and str(item.get("text","")).length()>90:issues.append({"category":"visual","field":str(item.id)+".text","message":"Use short labels; put narration in its speech beat."})
+		else:
+			if kind not in ["group","camera"] and float(item.get("alpha",1.))>0.:graphic_count+=1
+		if kind=="graph":
+			_capability(capabilities,"graph")
+			if float(item.get("width",120.))<164. or float(item.get("height",72.))<167.:issues.append({"category":"visual","field":str(item.id),"message":"Graph is too small after reserving readable axis labels."})
+			if float(item.get("x_max",6.28))<=float(item.get("x_min",-6.28)) or float(item.get("y_max",1.5))<=float(item.get("y_min",-1.5)):issues.append({"category":"scientific","field":str(item.id),"message":"Graph axis ranges must increase."})
+			if item.has("function") and not _finite_graph(checked,item):issues.append({"category":"scientific","field":str(item.id),"message":"Graph has no finite values in its displayed domain."})
+			if item.has("points") and item.points.size()<2 and item.get("plot_style","line")=="line":issues.append({"category":"visual","field":str(item.id),"message":"A line graph requires at least two points."})
+		if kind=="text":_capability(capabilities,"labels")
+		if kind=="equation":_capability(capabilities,"equation")
+		if kind=="value":_capability(capabilities,"dynamic_values")
+		if kind=="component":_capability(capabilities,"electrical_symbols" if item.symbol not in ["and","or","not","xor","nand","nor"] else "digital_symbols")
+		if kind=="coil":_capability(capabilities,"magnetic_windings")
+		if kind in ["circle","arc","path","polygon","rectangle","ellipse","line","arrow","point","grid"]:_capability(capabilities,"geometry")
+		if kind=="particles" and item.get("motion","") in ["flow","oscillate"]:_capability(capabilities,"path_motion")
+		if item.has("follow"):_capability(capabilities,"path_motion")
+		if item.has("parent"):_capability(capabilities,"hierarchy")
+		if item.has("anchor"):_capability(capabilities,"relative_layout")
+		if item.has("bindings"):_capability(capabilities,"parameter_animation")
+		if item.has("tracks"):_capability(capabilities,"keyframes")
+		if item.has("clip"):_capability(capabilities,"clipping")
+		if item.has("data_series"):_capability(capabilities,"live_data")
+		if item.has("x_function"):_capability(capabilities,"parametric_graph")
+		if item.has("shade"):_capability(capabilities,"graph_shading")
+		if kind=="camera":_capability(capabilities,"camera")
+		if kind=="table":_capability(capabilities,"tables")
+		if item.get("tracks",{}).has("points"):_capability(capabilities,"morph")
+		if item.has("color") and _contrast(Color(item.color),Color("0b2030"))<2.5:issues.append({"category":"visual","field":str(item.id)+".color","message":"Artwork has insufficient contrast against the stage."})
+		if kind=="text" and not item.has("parent") and not item.has("anchor") and not item.has("follow") and not item.has("bindings"):
+			var font_size:=float(item.get("font",30.))
+			var region:=Rect2(float(item.get("x",0.)),float(item.get("y",0.))-font_size,minf(float(item.get("width",120.)),str(item.get("text","")).length()*font_size*.54),font_size*1.18)
+			for previous: Dictionary in labels:
+				if region.intersects(previous.rect) and _intervals_overlap(item,previous.item):issues.append({"category":"visual","field":str(item.id),"message":"Label overlaps "+str(previous.item.id)+"."})
+			labels.append({"rect":region,"item":item})
+	if graphic_count==0:issues.append({"category":"visual","field":"objects","message":"No visible explanatory geometry or graph."})
+	if text_characters>420:issues.append({"category":"visual","field":"objects","message":"Excessive text density."})
+	for measure: Dictionary in checked.scene.get("measurements",[]):
+		_capability(capabilities,"measurement")
+		if measure.type=="crossings":_capability(capabilities,"particle_crossings")
+		if measure.type=="elapsed":_capability(capabilities,"stopwatch")
+	issues.append_array(_static_bounds_issues(checked))
+	return {"ok":issues.is_empty(),"issues":issues,"capabilities":capabilities}
+
+static func _capability(values: Array[String],value: String) -> void:
+	if value not in values:values.append(value)
+
+static func _intervals_overlap(a: Dictionary,b: Dictionary) -> bool:
+	return float(a.get("start",0.))<float(b.get("end",INF)) and float(b.get("start",0.))<float(a.get("end",INF))
+
+static func _contrast(a: Color,b: Color) -> float:
+	var la:=a.srgb_to_linear().get_luminance()
+	var lb:=b.srgb_to_linear().get_luminance()
+	return (maxf(la,lb)+.05)/(minf(la,lb)+.05)
+
+static func _uses_measurements(source: String,measurements: Array) -> bool:
+	var ids: Array=[]
+	for measure: Dictionary in measurements:ids.append(measure.id)
+	return Formula.token.search_all(source).any(func(word: RegExMatch):return word.get_string() in ids)
+
+static func _has_motion(raw: Dictionary) -> bool:
+	if not raw.get("measurements",[]).is_empty() or not raw.get("cues",[]).is_empty():return true
+	for item: Dictionary in raw.objects:
+		if item.type=="particles" or not item.get("tracks",{}).is_empty() or item.has("start") or item.has("end"):return true
+		for expression in item.get("bindings",{}).values():
+			if _uses_time(expression):return true
+		if _uses_time(str(item.get("function",""))) or _uses_time(str(item.get("x_function",""))) or _uses_time(str(item.get("shade",{}).get("between",""))):return true
+		if item.has("follow") and _uses_time(str(item.follow.progress)):return true
+	return false
+
+static func _finite_graph(checked: Dictionary,item: Dictionary) -> bool:
+	var inputs: Array=[0.,0.,PI,TAU]
+	for id in checked.names.slice(4):inputs.append(float(checked.scene.get("parameters",{}).get(id,[0.])[0]))
+	var minimum:=float(item.get("u_min",0.)) if item.has("x_function") else float(item.get("x_min",-6.28))
+	var maximum:=float(item.get("u_max",TAU)) if item.has("x_function") else float(item.get("x_max",6.28))
+	for at in [0.,float(checked.scene.duration)*.5,float(checked.scene.duration)]:
+		inputs[0]=at
+		for measure: Dictionary in checked.scene.get("measurements",[]):
+			var slot: int=checked.names.find(measure.id)
+			if measure.type=="elapsed":inputs[slot]=maxf(0.,minf(at,float(measure.get("end",checked.scene.duration)))-float(measure.get("start",0.)))
+			elif measure.type=="derived":inputs[slot]=Formula.value(checked.measure_programs[measure.id],inputs,0.)
+		for sample in 9:
+			inputs[1]=lerpf(minimum,maximum,float(sample)/8.)
+			if not is_finite(Formula.value(checked.programs[item.id+":plot"],inputs,NAN)):continue
+			if item.has("x_function") and not is_finite(Formula.value(checked.programs[item.id+":plot_x"],inputs,NAN)):continue
+			return true
+	return false
+
+static func _static_bounds_issues(checked: Dictionary) -> Array:
+	var issues: Array=[]
+	# Camera movement and intentional clipping can admit offstage objects.
+	# Their visible composition needs frame-sequence review; do not pretend
+	# a few samples prove bounds for an arbitrary mathematical trajectory.
+	if not str(checked.camera_id).is_empty():return issues
+	var playback_script: Script=load("res://scripts/procedural_animation/playback.gd")
+	var player: RefCounted=playback_script.new()
+	if not player.load_scene(checked.scene):return issues
+	var stage:=Rect2(0.,76.,960.,427.)
+	for item: Dictionary in checked.scene.objects:
+		if item.type in ["group","camera"] or not _static_placement(item,player.objects):continue
+		var pose: Dictionary=player.object_pose(item)
+		var bounds: Rect2=(pose.transform as Transform2D)*(player.object_bounds(item) as Rect2)
+		if not bounds.has_area():bounds=bounds.grow(maxf(2.,float(item.get("stroke",3.))))
+		# A backing plane may deliberately extend to every cropped edge.
+		if item.type=="rectangle" and bounds.encloses(stage):continue
+		if not stage.encloses(bounds):issues.append({"category":"visual","field":str(item.id),"message":"Authored geometry extends outside the visible 960 by427 artwork region (y76..503)."})
+	return issues
+
+static func _static_placement(item: Dictionary,objects: Dictionary) -> bool:
+	if item.has("follow") or item.has("anchor") or item.has("clip"):return false
+	for field in ["x","y","width","height","radius","rotation","scale","font","points"]:
+		if item.get("bindings",{}).has(field) or item.get("tracks",{}).has(field):return false
+	var parent:=str(item.get("parent",""))
+	return parent.is_empty() or _static_placement(objects[parent],objects)

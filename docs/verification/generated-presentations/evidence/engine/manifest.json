@@ -1,0 +1,234 @@
+{
+  "scope": "Packaged engine evidence. Log copies are not reruns; the native first-render receipt separately pins its relevant files before and after execution. Current source hashes below describe packaging time only.",
+  "head_at_packaging": "9ee4c32a6bfb642fb008d6d3accfb56060ddc25e",
+  "source_sha256_at_packaging": {
+    "scripts/procedural_animation/document.gd": "9053880e14ea4798a6b6fd51fd96bfeacbeb2fdc0c05377642822ba1746143a4",
+    "scripts/procedural_animation/playback.gd": "bafe26ce9c0cf6c37bd04f410fad1b3ae8e7f5c17fd8c3f8c5b3b72f624544e6",
+    "scripts/procedural_animation/motion_math.gd": "c2d982bc73202c061483e165de13755e56e2f86929a52440ed8abd41cb15aca8",
+    "scripts/procedural_animation/canvas.gd": "170f37d2ab17243e2f1ed824fc4ef3a6e2c66f9762fa349ad391d82b1b0dbe86",
+    "scripts/campus/academics/teaching_board.gd": "4bf0922599b4bd23fb1ef6e3e96d76c9f639505203b602d4c4182243c969770a",
+    "tests/procedural_animation/test_measured_motion.gd": "f400526f4ddd5a0aec4da79285c9af7ee0c8cb1849a4debb59549f33d90fff59",
+    "tests/campus/academics/test_presentation_first_render.gd": "6f5a617286eefef43d8d36e64366c3e3022f26a49626cc38683797a2e0822648"
+  },
+  "files": {
+    "measured-motion-format.log": {
+      "bytes": 697,
+      "sha256": "f3baa522fbc9fe91bcc5366da0d285faf0a1e10c633e6be19231f819b8be9944",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/engine-final/measured-motion-format.log",
+      "copied_without_rerunning": true,
+      "markers": [
+        "MEASUREMENT_SEEK_BENCHMARK particles=48 seconds=120 elapsed_us=77",
+        "MEASURED_PROCEDURAL_MOTION PASS checks=72"
+      ],
+      "unexpected_errors": [],
+      "known_environment_exclusions": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "passed": true,
+      "source_scope": "Focused rerun after the fix indicated in ENGINE_AND_RUNTIME.md; no claim of complete final-source coverage."
+    },
+    "dynamic-curriculum-format.log": {
+      "bytes": 3126,
+      "sha256": "d8d14c11677193f5bb59040c45b65de69cd7e2e3f6eab0e6e934befd04e4ff72",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/engine-final/dynamic-curriculum-format.log",
+      "copied_without_rerunning": true,
+      "markers": [
+        "DYNAMIC_CURRICULUM PASS"
+      ],
+      "unexpected_errors": [],
+      "known_environment_exclusions": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "passed": true,
+      "source_scope": "Focused rerun after the fix indicated in ENGINE_AND_RUNTIME.md; no claim of complete final-source coverage."
+    },
+    "measurement-transport.log": {
+      "bytes": 797,
+      "sha256": "53097a8dd17f49c52fa2898ed0a707847292a1a1dfba57b6bf70ba7ba250024b",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/engine-final/measurement-transport.log",
+      "copied_without_rerunning": true,
+      "markers": [
+        "MEASUREMENT_TRANSPORT PASS {\"charge_C\":3.0,\"checks\":22,\"delta_bytes\":1188,\"full_bytes\":3188,\"scope\":\"Production slide projections over real two-peer ENet, plus question and late-join checkpoint restoration\"}"
+      ],
+      "unexpected_errors": [],
+      "known_environment_exclusions": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "passed": true,
+      "source_scope": "Historical focused run from the same implementation; exact invocation source identity is not reconstructed by this copy."
+    },
+    "presentation-transport.log": {
+      "bytes": 804,
+      "sha256": "526ce7604a493807b3ac7ad357daab14a879faec9993f03eb5f03c9f5e7ac42d",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/engine-final/presentation-transport.log",
+      "copied_without_rerunning": true,
+      "markers": [
+        "PRESENTATION_TRANSPORT PASS {\"checks\":50,\"first_slide_bytes\":13700,\"legacy_slide_bytes\":44140,\"repeat_slide_bytes\":940,\"scope\":\"Actual ENet room/formal snapshots, three peers in one SceneTree; no Main or provider\"}"
+      ],
+      "unexpected_errors": [],
+      "known_environment_exclusions": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "passed": true,
+      "source_scope": "Historical focused run from the same implementation; exact invocation source identity is not reconstructed by this copy."
+    },
+    "fresh-generation.log": {
+      "bytes": 671,
+      "sha256": "78bd64d36588d6bb86035a4b3dcdd8b4c3732adc0aca91033caf568c788b8bde",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/engine-final/fresh-generation.log",
+      "copied_without_rerunning": true,
+      "markers": [
+        "FRESH_PRESENTATION_GENERATION PASS (40 checks; mocked provider, no live AI claim)"
+      ],
+      "unexpected_errors": [],
+      "known_environment_exclusions": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "passed": true,
+      "source_scope": "Historical focused run from the same implementation; exact invocation source identity is not reconstructed by this copy."
+    },
+    "legacy-animation-board.log": {
+      "bytes": 632,
+      "sha256": "13d192000d71d48a0b959984eebe7e1d42cb5d2901c5b52e5ad4b7af24a1843d",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/engine-final/legacy-animation-board.log",
+      "copied_without_rerunning": true,
+      "markers": [
+        "PROCEDURAL_ANIMATION_ENGINE_AND_BOARD PASS"
+      ],
+      "unexpected_errors": [],
+      "known_environment_exclusions": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "passed": true,
+      "source_scope": "Historical focused run from the same implementation; exact invocation source identity is not reconstructed by this copy."
+    },
+    "educational-slide.log": {
+      "bytes": 612,
+      "sha256": "f14feade4d2e440faa1a2522ab3c5dd32368cfe6c34bcecac9fba5de86e7e255",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/engine-final/test_educational_slide.log",
+      "copied_without_rerunning": true,
+      "markers": [
+        "EDUCATIONAL_SLIDE PASS"
+      ],
+      "unexpected_errors": [],
+      "known_environment_exclusions": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "passed": true,
+      "source_scope": "Focused rerun after the fix indicated in ENGINE_AND_RUNTIME.md; no claim of complete final-source coverage."
+    },
+    "interactive-presentation-runtime.log": {
+      "bytes": 734,
+      "sha256": "03cd6fd87c935641b30c2d751986861e86b58c521a44cf61b5de8cfdad89508c",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/engine-final/test_interactive_presentation_runtime.log",
+      "copied_without_rerunning": true,
+      "markers": [
+        "INTERACTIVE_PRESENTATION_RUNTIME PASS"
+      ],
+      "unexpected_errors": [],
+      "known_environment_exclusions": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "passed": true,
+      "source_scope": "Focused rerun after the fix indicated in ENGINE_AND_RUNTIME.md; no claim of complete final-source coverage."
+    },
+    "first-render-headless.log": {
+      "bytes": 944,
+      "sha256": "93130a5c2bae54191113b795b86f9af92acdc489d0fb3782670b722ae0a4ac2c",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/engine-final/test_presentation_first_render.log",
+      "copied_without_rerunning": true,
+      "markers": [
+        "PRESENTATION_FIRST_RENDER PASS {\"backend\":\"headless\",\"checks\":8,\"failures\":[],\"native\":false,\"observations\":[{\"frame\":0,\"label\":\"configured\",\"readiness\":{\"backend\":\"headless\",\"generation\":1,\"id\":\"first\",\"mode\":\"logical_headless\",\"ready\":true,\"rendered\":false}}],\"passed\":true,\"scope\":\"Headless logical-authority readiness only; no rendered-frame claim.\"}"
+      ],
+      "unexpected_errors": [],
+      "known_environment_exclusions": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "passed": true,
+      "source_scope": "Focused rerun after the fix indicated in ENGINE_AND_RUNTIME.md; no claim of complete final-source coverage."
+    },
+    "first-render-native.log": {
+      "bytes": 1588,
+      "sha256": "5770749449aadcc626693572033e98e2d531bf85ff6d75b8e0a73df8d5fe6e7b",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/first-render/native.log",
+      "copied_without_rerunning": true,
+      "markers": [
+        "PRESENTATION_FIRST_RENDER PASS {\"backend\":\"X11\",\"checks\":26,\"failures\":[],\"native\":true,\"observations\":[{\"frame\":0,\"label\":\"configured\",\"readiness\":{\"backend\":\"X11\",\"generation\":1,\"id\":\"first\",\"mode\":\"waiting\",\"ready\":false,\"rendered\":false}},{\"frame\":1,\"label\":\"rendered\",\"readiness\":{\"backend\":\"X11\",\"generation\":1,\"id\":\"first\",\"mode\":\"rendered_frame\",\"ready\":true,\"rendered\":true}},{\"frame\":7,\"label\":\"reactivated\",\"readiness\":{\"backend\":\"X11\",\"generation\":11,\"id\":\"disabled\",\"mode\":\"rendered_frame\",\"ready\":true,\"rendered\":true}}],\"passed\":true,\"scope\":\"Actual production board draw and viewport readback; narration readiness uses the production inspection gate. No live AI, TTS or audible speech.\"}"
+      ],
+      "unexpected_errors": [],
+      "known_environment_exclusions": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "passed": true,
+      "source_scope": "Focused rerun after the fix indicated in ENGINE_AND_RUNTIME.md; no claim of complete final-source coverage."
+    },
+    "first-render-trace.json": {
+      "bytes": 879,
+      "sha256": "6f59d9c2f4ac48df1e5a12ce59c50777f52a822ab6e38d070e1fabaddf05f910",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/first-render/trace.json",
+      "copied_without_rerunning": true
+    },
+    "first-render-verification.json": {
+      "bytes": 1663,
+      "sha256": "b2b6c29d842c5c1754b1488370b95102b504206f52c852492636e9aa1724862b",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/first-render/verification.json",
+      "copied_without_rerunning": true
+    },
+    "historical-log-receipt.json": {
+      "bytes": 2786,
+      "sha256": "7b6b3321ef861784f8de20ad4d7a5a8d022822e1a34db65a72fc32b47c1abd02",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/engine-final/manifest.json",
+      "copied_without_rerunning": true
+    },
+    "receiver-geometry.log": {
+      "bytes": 1770,
+      "sha256": "e2ebeab9dbff4faf264014d97d131e721535ebc125d3b137f5cd3b8162a24b8a",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/engine-final/receiver-geometry.log",
+      "copied_without_rerunning": true,
+      "passed": true,
+      "markers": [
+        "PRESENTATION_AUDIO_RECEIVER_GEOMETRY PASS {\"checks\":49,\"failures\":[],\"observations\":[{\"case\":\"scene_revision_and_measured_history\",\"crossings\":6.0,\"revision\":3,\"time\":2.0},{\"animation_seconds\":0.75,\"case\":\"within_part_anchor\",\"crossings\":2.0,\"part_seconds\":0.75},{\"case\":\"loop_history\",\"local_wrapped_crossings\":2.0,\"local_wrapped_time\":0.5,\"origin_expected_crossings\":10.0,\"origin_received_crossings\":10.0},{\"case\":\"late_join_after_host_loop\",\"crossings\":10.0,\"local_time\":3.0,\"origin_history_segments\":2},{\"animation_seconds\":1.0,\"case\":\"conditional_stop\",\"crossings\":2.0,\"heard_seconds\":3.0},{\"after_crossings\":5.0,\"before_crossings\":6.0,\"case\":\"same_clock_history_redraw\",\"frame_changed\":1},{\"animation_seconds\":4.0,\"case\":\"receiver_canvas_caller_cost\",\"crossings\":8.0,\"cue_count\":64,\"elapsed_us\":13114,\"mean_us_per_call\":65.57,\"scope\":\"Warmed production receiver.project plus Canvas.show_checkpoint and redraw scheduling; no rasterization, PCM or network timing and no performance threshold.\",\"updates\":200,\"utterance_count\":32}],\"passed\":true,\"scope\":\"Production receiver, Playback and actual Canvas model with deterministic sample cursors; no native PCM or network claim.\"}"
+      ],
+      "unexpected_errors": [],
+      "known_environment_exclusions": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "source_scope": "Relevant source hashes collected immediately after the successful focused run. This is not a before/after full-Main performance receipt."
+    },
+    "receiver-geometry.json": {
+      "bytes": 1368,
+      "sha256": "8b54a9d67d9204d1af11afccd7ae8c4e4452b216d8bad476040c0cb8882e1b3d",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/engine-final/receiver-geometry.json",
+      "copied_without_rerunning": true
+    },
+    "receiver-geometry-verification.json": {
+      "bytes": 2310,
+      "sha256": "0cb324afa9adf6c62e0051da59738046ded809275b8a58f5b995fa751ca109c9",
+      "source": "/workspace/scratch/4583e44c3386/qa-evidence/engine-final/receiver-geometry-verification.json",
+      "copied_without_rerunning": true
+    }
+  },
+  "supplemental_receiver_verification": "receiver-geometry-verification.json"
+}

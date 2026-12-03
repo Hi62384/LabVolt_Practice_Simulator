@@ -118,6 +118,12 @@ func run() -> void:
 	for i in 200:surface.show_presentation_slide(guest)
 	var update_ms:=float(Time.get_ticks_usec()-started)/1000.
 	check(is_same(original,surface.automatic_slide_view) and original.geometry_builds==1,"Unchanged checkpoint rebuilt complete slide")
+	if DisplayServer.get_name()!="headless":
+		check(not surface.automatic_slide_ready("rms-presentation"),"Configuring the physical board fabricated a rendered frame")
+		await RenderingServer.frame_post_draw
+		await process_frame
+	else:
+		check(surface.automatic_slide_readiness("rms-presentation").mode=="logical_headless" and not surface.automatic_slide_readiness("rms-presentation").rendered,"Headless readiness was not distinguished from a rendered frame")
 	check(surface.automatic_slide_ready("rms-presentation"),"Physical board did not accept interactive presentation")
 	view.queue_free();late.queue_free();surface.queue_free();await process_frame
 	print("INTERACTIVE_PRESENTATION_RUNTIME_DATA "+JSON.stringify({"unchanged_board_updates":200,"update_ms":update_ms,"curve_samples":97}))

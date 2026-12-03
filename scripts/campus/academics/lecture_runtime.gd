@@ -73,6 +73,13 @@ static func begin_processing(state: Dictionary,action: Dictionary,now_ms: int) -
 	if not action.get("segment_plan",false) and int(action.get("presentation_version",1))<2:return
 	if not action.get("curriculum_fact",false) and not action.get("clarification_review",false):return
 	if action.get("delivery_mode","")=="independent_material":return
+	if action.get("prepared_slide",{}).get("prepared_direct",false):
+		var beats: Array=action.prepared_slide.get("beats",[])
+		var pause_ms:=int(beats.back().get("inspection_ms",0)) if not beats.is_empty() else 0
+		if pause_ms>0:
+			state.lecture_processing_until=now_ms+pause_ms
+			metric(state,"planned_processing_ms",pause_ms)
+		return
 	var duration:=2500 if action.get("automatic_slide",false) else 1400 if action.get("visual_completed",false) else 700
 	state.lecture_processing_until=now_ms+duration
 	metric(state,"planned_processing_ms",duration)
@@ -175,13 +182,17 @@ static func annotation_overlaps_speech(action: Dictionary) -> bool:
 ## cached-audio presentation. Pause only at the end of a meaningful beat.
 static func presentation_speech_options(slide: Dictionary,text: String) -> Dictionary:
 	if int(slide.get("presentation_version",1))<2:return {}
-	var parts:=preload("res://scripts/campus/academics/character_speech.gd").sentence_parts(text,true)
+	var speech=preload("res://scripts/campus/academics/character_speech.gd")
 	var mapping: Array=slide.get("part_beats",[])
 	var beats: Array=slide.get("beats",[])
-	if parts.size()!=mapping.size() or " ".join(parts)!=text.strip_edges():return {}
+	var parts: Variant=slide.get("presentation_parts")
+	if parts==null:
+		var narrations: Array=beats.map(func(beat):return str(beat.get("narration","")))
+		parts=speech.presentation_parts(text,narrations)
+	if not speech.valid_presentation_parts(parts,text) or parts.size()!=mapping.size():return {}
 	var pauses: Array[int]=[]
 	for index in parts.size():
 		var beat:=int(mapping[index])
 		if beat<0 or beat>=beats.size():return {}
 		pauses.append(clampi(int(beats[beat].get("inspection_ms",0)),0,5000) if index+1<mapping.size() and mapping[index+1]!=mapping[index] else 0)
-	return {"presentation_parts":parts,"part_pause_ms":pauses}
+	return {"presentation_parts":parts.duplicate(),"part_pause_ms":pauses}

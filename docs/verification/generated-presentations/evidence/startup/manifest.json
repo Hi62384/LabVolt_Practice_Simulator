@@ -1,0 +1,267 @@
+{
+  "collection": "startup",
+  "packaged_at_utc": "2026-12-03T09:24:52.924958+00:00",
+  "artifact_policy": "Only named logs, summary JSON, deterministic traces and native screenshots. User data, identities, memory stores, configuration secrets and relay databases are excluded.",
+  "source_hash_limit": "Top-level source hashes are packaging observations for historical evidence. The final-native and final-build receipts separately retain actual before/after hashes, named input scope and changed-during-run checks. The superseded-source-change attempt passed menu behavior but failed the source-stability acceptance gate.",
+  "sensitive_pattern_scan": {
+    "files_checked": 21,
+    "pattern_names": [
+      "provider_key",
+      "github_token",
+      "private_key",
+      "bearer_value",
+      "sensitive_assignment"
+    ],
+    "matches": 0,
+    "limit": "A bounded pattern scan, not a proof against all possible secrets."
+  },
+  "source_sha256_observed_at_packaging": {
+    "scenes/Main.tscn": "e3077b03076ad1906cdca6bae958a013699bbf149556493bd91ae498d5b45e99",
+    "tests/menu_startup/render_gameplay_startup.gd": "653214cda20d91fc1efe4749094d82695268c4d24efe87aca545753cc15456eb",
+    "tests/menu_startup/test_menu_routes.gd": "1436994e9ded01b0cd273e3414a2cc665d6a209098bc59fe73cee9f56d3f014e",
+    "tests/menu_startup/run_menu_routes.py": "5a2e47c663ee9364fbd7fbcb89ca278b347dc6be2b3c77965f9d1c35f759df20",
+    "relay/worker.mjs": "9f81d808d58c6dd10f743f671cf10a7a75015797892ac2cc4661068cb01fdc7e",
+    "relay/wrangler.jsonc": "ef4105e8fe0a98396206b3f1f25f675caf46b4f9515767cf919d125182eec006"
+  },
+  "artifacts": [
+    {
+      "artifact": "menu-native/result.json",
+      "source_file": "qa-evidence/menu-native/result.json",
+      "source_mtime_utc": "2026-12-03T08:36:01.327404+00:00",
+      "sha256": "8300917d621cd5612007fea9fdcc47238265093d34cc492359f4bdc7ab6347bf",
+      "bytes": 754,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "menu-native/menu-routes.log",
+      "source_file": "qa-evidence/menu-native/menu-routes.log",
+      "source_mtime_utc": "2026-12-03T08:35:59.726885+00:00",
+      "sha256": "460a771d501b5f801d65ca6089080b29e4620a602be8632bcbbcf4b0373da0f0",
+      "bytes": 2412,
+      "non_cef_diagnostics": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.",
+        "WARNING: Screen-space reflections (SSR) can only be enabled when using the Forward+ renderer.",
+        "WARNING: Screen-space ambient occlusion (SSAO) can only be enabled when using the Forward+ renderer.",
+        "WARNING: Screen-space indirect lighting (SSIL) can only be enabled when using the Forward+ renderer.",
+        "WARNING: SDFGI can only be enabled when using the Forward+ renderer.",
+        "WARNING: Volumetric fog can only be enabled when using the Forward+ renderer."
+      ]
+    },
+    {
+      "artifact": "menu-native/relay.log",
+      "source_file": "qa-evidence/menu-native/relay.log",
+      "source_mtime_utc": "2026-12-03T08:35:56.070895+00:00",
+      "sha256": "299fd3831760e6e4b036f7c30c0f08debe9b562629a57cd5a4105ed65a91e7ab",
+      "bytes": 5072,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "menu-native/native-gameplay.json",
+      "source_file": "qa-evidence/menu-native/native-gameplay.json",
+      "source_mtime_utc": "2026-12-03T08:35:59.070980+00:00",
+      "sha256": "ee8f336fc798826a827ea2ba0ea8b78ac33bb5ff45b4d896600573f2da6c0ac9",
+      "bytes": 470,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "menu-native/startup-menu.png",
+      "source_file": "qa-evidence/menu-native/startup-menu.png",
+      "source_mtime_utc": "2026-12-03T08:35:45.692590+00:00",
+      "sha256": "f68db42044269f5b1b597b68f5a1f56128c91a37dd4d4afb4b37b3ecbda2defb",
+      "bytes": 648386,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "menu-native/singleplayer-gameplay.png",
+      "source_file": "qa-evidence/menu-native/singleplayer-gameplay.png",
+      "source_mtime_utc": "2026-12-03T08:35:49.097566+00:00",
+      "sha256": "1bdbfe51b29d4fc63373ca604cf12199adbf76a9a659755665e65fcdc48035c1",
+      "bytes": 609190,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "menu-native/host-gameplay.png",
+      "source_file": "qa-evidence/menu-native/host-gameplay.png",
+      "source_mtime_utc": "2026-12-03T08:35:58.251387+00:00",
+      "sha256": "5da26a41a709bc6c3e0a830b01630bf3c1d72bc65951df7774d8b9f6a365ff9a",
+      "bytes": 617313,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "menu-headless/result.json",
+      "source_file": "qa-evidence/menu-headless/result.json",
+      "source_mtime_utc": "2026-12-03T08:25:49.518258+00:00",
+      "sha256": "39c63c85395c4f27a0253b454e0d632f056f43e28566afac85449773a9df95c5",
+      "bytes": 745,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "menu-headless/menu-routes.log",
+      "source_file": "qa-evidence/menu-headless/menu-routes.log",
+      "source_mtime_utc": "2026-12-03T08:25:48.757420+00:00",
+      "sha256": "c67c7bfe8e568349f1a5fc704b55e5e91cef8280b1b6d5eaee8ca5c3581d269e",
+      "bytes": 606,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "menu-headless/relay.log",
+      "source_file": "qa-evidence/menu-headless/relay.log",
+      "source_mtime_utc": "2026-12-03T08:25:47.061430+00:00",
+      "sha256": "fd7b88fba4d4d20457cef2a16e140e71589eb579390e8fee3997a1e6f4ecc4ea",
+      "bytes": 5072,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "final-build/build.log",
+      "source_file": "qa-evidence/final-build/build.log",
+      "source_mtime_utc": "2026-12-03T09:19:27.091349+00:00",
+      "sha256": "5e8befbd32d9b613619e428a9c81c7b0eff32a146fe0f601df75d6a59c5065e2",
+      "bytes": 875,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "final-build/result.json",
+      "source_file": "qa-evidence/final-build/result.json",
+      "source_mtime_utc": "2026-12-03T09:23:42.512636+00:00",
+      "sha256": "06a8e149f626b5974b748cbb6cbb429f0e07f3e6369f3624e8703a6e5831495a",
+      "bytes": 190366,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "final-native/result.json",
+      "source_file": "qa-evidence/final-startup/result.json",
+      "source_mtime_utc": "2026-12-03T09:23:28.949035+00:00",
+      "sha256": "14200e619022f2b656f167e113c1f67971c7c9bfdc2f67e5f277112b05b358c3",
+      "bytes": 754,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "final-native/verification.json",
+      "source_file": "qa-evidence/final-startup/verification.json",
+      "source_mtime_utc": "2026-12-03T09:23:29.072476+00:00",
+      "sha256": "2816352fbfc9bc0c302be448ca2641235d75c43152bee0e41864ef22c42cd0e2",
+      "bytes": 191973,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "final-native/menu-routes.log",
+      "source_file": "qa-evidence/final-startup/menu-routes.log",
+      "source_mtime_utc": "2026-12-03T09:23:27.514654+00:00",
+      "sha256": "460a771d501b5f801d65ca6089080b29e4620a602be8632bcbbcf4b0373da0f0",
+      "bytes": 2412,
+      "non_cef_diagnostics": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.",
+        "WARNING: Screen-space reflections (SSR) can only be enabled when using the Forward+ renderer.",
+        "WARNING: Screen-space ambient occlusion (SSAO) can only be enabled when using the Forward+ renderer.",
+        "WARNING: Screen-space indirect lighting (SSIL) can only be enabled when using the Forward+ renderer.",
+        "WARNING: SDFGI can only be enabled when using the Forward+ renderer.",
+        "WARNING: Volumetric fog can only be enabled when using the Forward+ renderer."
+      ]
+    },
+    {
+      "artifact": "final-native/relay.log",
+      "source_file": "qa-evidence/final-startup/relay.log",
+      "source_mtime_utc": "2026-12-03T09:23:23.234671+00:00",
+      "sha256": "bacf8aa42ed5fddaecea0c1c400bc1ed4ab15d6e52df4198a36e382b69f186e2",
+      "bytes": 5085,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "final-native/runner.log",
+      "source_file": "qa-evidence/final-startup/runner.log",
+      "source_mtime_utc": "2026-12-03T09:23:28.960083+00:00",
+      "sha256": "14200e619022f2b656f167e113c1f67971c7c9bfdc2f67e5f277112b05b358c3",
+      "bytes": 754,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "final-native/native-gameplay.json",
+      "source_file": "qa-evidence/final-startup/native-gameplay.json",
+      "source_mtime_utc": "2026-12-03T09:23:26.872522+00:00",
+      "sha256": "ee8f336fc798826a827ea2ba0ea8b78ac33bb5ff45b4d896600573f2da6c0ac9",
+      "bytes": 470,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "final-native/startup-menu.png",
+      "source_file": "qa-evidence/final-startup/startup-menu.png",
+      "source_mtime_utc": "2026-12-03T09:23:15.707857+00:00",
+      "sha256": "f68db42044269f5b1b597b68f5a1f56128c91a37dd4d4afb4b37b3ecbda2defb",
+      "bytes": 648386,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "final-native/singleplayer-gameplay.png",
+      "source_file": "qa-evidence/final-startup/singleplayer-gameplay.png",
+      "source_mtime_utc": "2026-12-03T09:23:19.297060+00:00",
+      "sha256": "1bdbfe51b29d4fc63373ca604cf12199adbf76a9a659755665e65fcdc48035c1",
+      "bytes": 609190,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "final-native/host-gameplay.png",
+      "source_file": "qa-evidence/final-startup/host-gameplay.png",
+      "source_mtime_utc": "2026-12-03T09:23:25.898989+00:00",
+      "sha256": "2f052be8542bb6d8ccabd71987d423797314949078a9ecd25299001e9186ca4b",
+      "bytes": 616979,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded-source-change/result.json",
+      "source_file": "qa-evidence/final-startup-source-changed/result.json",
+      "source_mtime_utc": "2026-12-03T09:21:12.379580+00:00",
+      "sha256": "c2b5e5e74e0cac8b3c7568d9bd5a563897c17ae22971dc788b8b714da83536c9",
+      "bytes": 753,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded-source-change/verification.json",
+      "source_file": "qa-evidence/final-startup-source-changed/verification.json",
+      "source_mtime_utc": "2026-12-03T09:21:12.476691+00:00",
+      "sha256": "49cfa06453d0bbba3bfe6cbd3d2a0dc638e21309c45223e7bd7c5f4e66062019",
+      "bytes": 191824,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded-source-change/menu-routes.log",
+      "source_file": "qa-evidence/final-startup-source-changed/menu-routes.log",
+      "source_mtime_utc": "2026-12-03T09:21:10.835149+00:00",
+      "sha256": "460a771d501b5f801d65ca6089080b29e4620a602be8632bcbbcf4b0373da0f0",
+      "bytes": 2412,
+      "non_cef_diagnostics": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.",
+        "WARNING: Screen-space reflections (SSR) can only be enabled when using the Forward+ renderer.",
+        "WARNING: Screen-space ambient occlusion (SSAO) can only be enabled when using the Forward+ renderer.",
+        "WARNING: Screen-space indirect lighting (SSIL) can only be enabled when using the Forward+ renderer.",
+        "WARNING: SDFGI can only be enabled when using the Forward+ renderer.",
+        "WARNING: Volumetric fog can only be enabled when using the Forward+ renderer."
+      ]
+    },
+    {
+      "artifact": "superseded-source-change/relay.log",
+      "source_file": "qa-evidence/final-startup-source-changed/relay.log",
+      "source_mtime_utc": "2026-12-03T09:21:07.651158+00:00",
+      "sha256": "f411409e5b43a24dda144812e4b7b4d85bbe37fa91f33f359cca40ade8b3019b",
+      "bytes": 5085,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded-source-change/runner.log",
+      "source_file": "qa-evidence/final-startup-source-changed/runner.log",
+      "source_mtime_utc": "2026-12-03T09:21:12.388545+00:00",
+      "sha256": "c2b5e5e74e0cac8b3c7568d9bd5a563897c17ae22971dc788b8b714da83536c9",
+      "bytes": 753,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded-source-change/native-gameplay.json",
+      "source_file": "qa-evidence/final-startup-source-changed/native-gameplay.json",
+      "source_mtime_utc": "2026-12-03T09:21:10.312469+00:00",
+      "sha256": "ee8f336fc798826a827ea2ba0ea8b78ac33bb5ff45b4d896600573f2da6c0ac9",
+      "bytes": 470,
+      "non_cef_diagnostics": []
+    }
+  ],
+  "final_native_verification": "final-native/verification.json",
+  "final_build_verification": "final-build/result.json"
+}

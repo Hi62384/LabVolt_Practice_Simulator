@@ -1,0 +1,167 @@
+{
+  "format": 1,
+  "scope": "Final full Main loopback ENet and actual PCM verification; controlled local provider, explicit ELM253 Week 1 subset.",
+  "files": {
+    "earlier-defects.json": {
+      "sha256": "10994e7463bee6e4ea349dca16027c3ff947806a8be2a6d6057c96baabebee24",
+      "bytes": 12583,
+      "kind": "derived_summary",
+      "inputs": [
+        "qa-evidence/fresh-main-native/room/result.json",
+        "qa-evidence/fresh-main-native/room/host/host_room_metrics.json",
+        "qa-evidence/remote-audio-clock-repro.json",
+        "qa-evidence/fresh-main-native-recovered/room/result.json"
+      ]
+    },
+    "fixture-export.log": {
+      "sha256": "ee56883041c7ce9d48c33be900e845e7860233220171b2c9eb811a06996e6be2",
+      "bytes": 663,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/fresh-main-delayed-native/fixture-export.log",
+      "original_sha256": "ee56883041c7ce9d48c33be900e845e7860233220171b2c9eb811a06996e6be2"
+    },
+    "fixture-validation.json": {
+      "sha256": "8df03e211643550f35e94f78d47fa8caa6c1d6fec16982c630e966fd1cb82a15",
+      "bytes": 1827,
+      "kind": "derived_summary",
+      "inputs": [
+        "qa-evidence/fresh-main-delayed-native/fresh-fixture-export.json (test-authored items omitted; validation retained)"
+      ]
+    },
+    "guest-charge-board.png": {
+      "sha256": "23746aa050b4d606b206c6501adafab480a85ee5ec5f8c13e934adcb2b71c895",
+      "bytes": 79719,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/fresh-main-delayed-native/room/guest/guest_room_graphical_instruction_board_texture.png",
+      "original_sha256": "23746aa050b4d606b206c6501adafab480a85ee5ec5f8c13e934adcb2b71c895"
+    },
+    "guest-charge-capture.json": {
+      "sha256": "59a589864570a2eccd0249debabc96ea8f38b3e7c35097c9c05955989170fea3",
+      "bytes": 756,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/fresh-main-delayed-native/room/guest/guest_room_graphical_instruction_capture.json",
+      "original_sha256": "59a589864570a2eccd0249debabc96ea8f38b3e7c35097c9c05955989170fea3"
+    },
+    "guest-metrics.json": {
+      "sha256": "9589998c30f97c4d220dadd3d4e76a1d6478b6bf04f1cfd9e06eba8023455c19",
+      "bytes": 30755,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/fresh-main-delayed-native/room/guest/guest_room_metrics.json",
+      "original_sha256": "9589998c30f97c4d220dadd3d4e76a1d6478b6bf04f1cfd9e06eba8023455c19"
+    },
+    "guest-node-board.png": {
+      "sha256": "0ca9db3f1cae6f8cceba290349f240c100900f254ec5f64f64af7d48833d0529",
+      "bytes": 43151,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/fresh-main-delayed-native/room/guest/guest_room_representative_board_texture.png",
+      "original_sha256": "0ca9db3f1cae6f8cceba290349f240c100900f254ec5f64f64af7d48833d0529"
+    },
+    "guest-room-capture.json": {
+      "sha256": "55b747ecaa2ebcebfc51d5cbd4dc329d85869e3640e0de701df1ee2365232042",
+      "bytes": 736,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/fresh-main-delayed-native/room/guest/guest_room_representative_capture.json",
+      "original_sha256": "55b747ecaa2ebcebfc51d5cbd4dc329d85869e3640e0de701df1ee2365232042"
+    },
+    "guest-room.png": {
+      "sha256": "7604f88a861d6fcd2417fdfc09c617ff3c420d154eac1bd1228c4b76fc8b29bd",
+      "bytes": 211024,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/fresh-main-delayed-native/room/guest/guest_room_representative.png",
+      "original_sha256": "7604f88a861d6fcd2417fdfc09c617ff3c420d154eac1bd1228c4b76fc8b29bd"
+    },
+    "guest.log": {
+      "sha256": "b9cb0467da9a3b40758362c7f4f579006823d0513bceb3f6cb08ad5ef9801cad",
+      "bytes": 27264,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/fresh-main-delayed-native/room/guest.log",
+      "original_sha256": "b9cb0467da9a3b40758362c7f4f579006823d0513bceb3f6cb08ad5ef9801cad"
+    },
+    "host-metrics.json": {
+      "sha256": "7e2b12891b9aedb34e1e901eae1c8c7d4d3f4ba2a4fcc07590c20b9266f5dcc5",
+      "bytes": 41605,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/fresh-main-delayed-native/room/host/host_room_metrics.json",
+      "original_sha256": "7e2b12891b9aedb34e1e901eae1c8c7d4d3f4ba2a4fcc07590c20b9266f5dcc5"
+    },
+    "host-room-capture.json": {
+      "sha256": "f4855bdac54e86267765f4deeb11c6ffafe9b0cefd6c4273d7072d2e297e15e5",
+      "bytes": 737,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/fresh-main-delayed-native/room/host/host_room_representative_capture.json",
+      "original_sha256": "f4855bdac54e86267765f4deeb11c6ffafe9b0cefd6c4273d7072d2e297e15e5"
+    },
+    "host-room.png": {
+      "sha256": "988640204998ee86741d6d28dc327ea044441587990012041dcbaaf57b50ad97",
+      "bytes": 258947,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/fresh-main-delayed-native/room/host/host_room_representative.png",
+      "original_sha256": "988640204998ee86741d6d28dc327ea044441587990012041dcbaaf57b50ad97"
+    },
+    "host.log": {
+      "sha256": "abb47f268c5daca1d896ab130d9b68cc1e2e9a6b997601957faf6fe12c1ad9e4",
+      "bytes": 41388,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/fresh-main-delayed-native/room/host.log",
+      "original_sha256": "abb47f268c5daca1d896ab130d9b68cc1e2e9a6b997601957faf6fe12c1ad9e4"
+    },
+    "main-result.json": {
+      "sha256": "bd44d5004eeaa0db73a8e853a4b4733cc61eb04b57ab311968715a74bfed9fcf",
+      "bytes": 19593,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/fresh-main-delayed-native/room/result.json",
+      "original_sha256": "bd44d5004eeaa0db73a8e853a4b4733cc61eb04b57ab311968715a74bfed9fcf"
+    },
+    "nested-resume.log": {
+      "sha256": "727fdd18e7a05baa2c12a99d5749a954ebe8c09476c6439b503e98f1d690c4dc",
+      "bytes": 697,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/final-network-regressions/test_speech_nested_resume.log",
+      "original_sha256": "727fdd18e7a05baa2c12a99d5749a954ebe8c09476c6439b503e98f1d690c4dc"
+    },
+    "pcm-result.json": {
+      "sha256": "79e8896a3e9669a315cd9595dd4ec5b82c611178a884e99b7766793fd5545a35",
+      "bytes": 1743,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/final-network-regressions/result.json",
+      "original_sha256": "79e8896a3e9669a315cd9595dd4ec5b82c611178a884e99b7766793fd5545a35"
+    },
+    "remote-clock-trace.json": {
+      "sha256": "047785b898b1babf30b465dd40238aef13b64ff823ee3c7addd35f3985e3694d",
+      "bytes": 5872,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/final-network-regressions/remote-presentation-audio-trace.json",
+      "original_sha256": "047785b898b1babf30b465dd40238aef13b64ff823ee3c7addd35f3985e3694d"
+    },
+    "remote-clock.log": {
+      "sha256": "0731acf4567c0e6630ecca173ba451f02a2c442a3f6f4484c443d36cf7585b2f",
+      "bytes": 720,
+      "kind": "unchanged_copy",
+      "original_path": "qa-evidence/final-network-regressions/test_remote_presentation_audio_clock.log",
+      "original_sha256": "0731acf4567c0e6630ecca173ba451f02a2c442a3f6f4484c443d36cf7585b2f"
+    },
+    "source-provenance.json": {
+      "sha256": "63bdb45e8bf2bd3e25775bc5c0d241003a3ebcc658348fbd96938bcf6c50c100",
+      "bytes": 18917,
+      "kind": "derived_summary",
+      "inputs": [
+        "main-result.json",
+        "pcm-result.json",
+        "fixture-validation.json",
+        "working-tree source files verified during packaging"
+      ]
+    },
+    "verification-summary.json": {
+      "sha256": "d274836bc36b4186a565e382d30bda02866f91d4955bd4ab16f6834c71c467d5",
+      "bytes": 3650,
+      "kind": "derived_summary",
+      "inputs": [
+        "main-result.json",
+        "host-metrics.json",
+        "guest-metrics.json",
+        "pcm-result.json"
+      ]
+    }
+  },
+  "manifest_note": "The manifest hashes every packaged file except itself. main-result.json and source-provenance.json retain exact source receipts. Derived summaries are labeled and retain their inputs."
+}

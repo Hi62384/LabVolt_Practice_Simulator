@@ -1,0 +1,35 @@
+{
+  "passed": true,
+  "scope": "Actual Godot PCM and production receiver/renderer with deterministic fixtures, not live AI or voice-quality evidence",
+  "tests": [
+    {
+      "name": "test_speech_nested_resume",
+      "exit_code": 0,
+      "wall_seconds": 2.2509755040000528,
+      "pass_lines": [
+        "SPEECH_NESTED_RESUME PASS concurrent answers, native PCM, exact original resume and independent manual hold"
+      ],
+      "script_errors": [],
+      "passed": true
+    },
+    {
+      "name": "test_remote_presentation_audio_clock",
+      "exit_code": 0,
+      "wall_seconds": 2.8856590630002756,
+      "pass_lines": [
+        "REMOTE_PRESENTATION_AUDIO_CLOCK PASS (32 checks; delayed PCM, early cues, starvation, interruption, exact tails and stale serials)"
+      ],
+      "script_errors": [],
+      "passed": true
+    }
+  ],
+  "source_sha256": {
+    "scripts/campus/academics/teacher_speech_player.gd": "76424799afffd8b02895b6718f3e5dce9d0d29bd9d6fc9e7beb329e38659273b",
+    "scripts/campus/academics/presentation_audio_receiver.gd": "17764f5be2ef3ef0503683bc63392d2d7dac8f82356fcdbd7003f68e8a04d3b7",
+    "scripts/campus/academics/educational_slide_renderer.gd": "7706f292fc6201eb66d4ef2cd8582ad3a04bce9bdd2d4585172ed9e851958ad8",
+    "scripts/procedural_animation/playback.gd": "bafe26ce9c0cf6c37bd04f410fad1b3ae8e7f5c17fd8c3f8c5b3b72f624544e6",
+    "scripts/procedural_animation/canvas.gd": "66c594f553db457ec8953c8684f3408b7a0955b659536a473a7fedc123260d05",
+    "tests/campus/academics/test_speech_nested_resume.gd": "9225991346c46eddfe80e03e3db05608d7332cb7a60115fbbff4fdfccc4d7112",
+    "tests/campus/academics/test_remote_presentation_audio_clock.gd": "3359d47caa20e4915046c173f83cd4595be638812f695702d0af73002fdeace2"
+  }
+}

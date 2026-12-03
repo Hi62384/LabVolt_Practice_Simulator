@@ -1,0 +1,4002 @@
+{
+	"events": [
+		{
+			"details": {
+				"actor": "mr_bro",
+				"conversation_id": "question-clock-class",
+				"dialogue": "Follow the original current through this wire. Now compare the current with its measured time.",
+				"expects_audio": true,
+				"priority": 2,
+				"speaker": "Mr Bro",
+				"tracking_only": false
+			},
+			"serial": 1,
+			"stage": "accepted"
+		},
+		{
+			"details": {
+				"at_ms": 3835,
+				"index": 0,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.0,
+					"buffered_seconds": 0.0,
+					"clock_source": "none",
+					"mode": "waiting",
+					"part_duration_seconds": 0.0,
+					"part_index": 0,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": "initial_audio_wait"
+				},
+				"reason": "initial_audio_wait"
+			},
+			"serial": 1,
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"at_ms": 3839,
+				"index": 0,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.0,
+					"buffered_seconds": 0.8,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.8,
+					"part_index": 0,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": "playback_buffering"
+				},
+				"reason": "playback_buffering"
+			},
+			"serial": 1,
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"audible": false,
+				"duration_ms": 800,
+				"index": 0,
+				"mode": "audio",
+				"spoken_text": "Follow the original current through this wire."
+			},
+			"serial": 1,
+			"stage": "part_started"
+		},
+		{
+			"details": {
+				"at_ms": 3840,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 0,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.0568633332762122,
+					"buffered_seconds": 0.743136666723788,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.8,
+					"part_index": 0,
+					"part_seconds": 0.0568633332762122,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "Follow the original current through this wire."
+			},
+			"serial": 1,
+			"stage": "part_audible"
+		},
+		{
+			"details": {
+				"at_ms": 3911,
+				"index": 0,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.125568000834465,
+					"buffered_seconds": 0.674431999165535,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.8,
+					"part_index": 0,
+					"part_seconds": 0.125568000834465,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"reason": "interruption"
+			},
+			"serial": 1,
+			"stage": "part_progress"
+		},
+		{
+			"details": {
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.125568000834465,
+					"buffered_seconds": 0.674431999165535,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.8,
+					"part_index": 0,
+					"part_seconds": 0.125568000834465,
+					"paused": true,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"playback_seconds": 0.096000000834465
+			},
+			"serial": 1,
+			"stage": "paused"
+		},
+		{
+			"details": {
+				"actor": "mr_bro",
+				"conversation_id": "question-clock-class",
+				"dialogue": "Let us use a different moving object to explain the current. Its own measured time makes the comparison clear.",
+				"expects_audio": true,
+				"priority": 3,
+				"speaker": "Mr Bro",
+				"tracking_only": false
+			},
+			"serial": 2,
+			"stage": "accepted"
+		},
+		{
+			"details": {
+				"at_ms": 3915,
+				"index": 0,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.0,
+					"buffered_seconds": 0.0,
+					"clock_source": "none",
+					"mode": "waiting",
+					"part_duration_seconds": 0.0,
+					"part_index": 0,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 2,
+					"wait_ms": 0,
+					"wait_reason": "initial_audio_wait"
+				},
+				"reason": "initial_audio_wait"
+			},
+			"serial": 2,
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"channel": "elm253_lecture",
+				"duration_ms": 87,
+				"ended_at_ms": 4002,
+				"intentional": false,
+				"part_index": 0,
+				"provider": "unknown",
+				"ready_parts": 1,
+				"reason": "initial_audio_wait",
+				"started_at_ms": 3915,
+				"total_parts": 2,
+				"utterance_serial": 2
+			},
+			"serial": 2,
+			"stage": "speech_gap"
+		},
+		{
+			"details": {
+				"at_ms": 4002,
+				"index": 0,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.0,
+					"buffered_seconds": 0.2,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.2,
+					"part_index": 0,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 2,
+					"wait_ms": 0,
+					"wait_reason": "playback_buffering"
+				},
+				"reason": "playback_buffering"
+			},
+			"serial": 2,
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"audible": false,
+				"duration_ms": 200,
+				"index": 0,
+				"mode": "audio",
+				"spoken_text": "Let us use a different moving object to explain the current."
+			},
+			"serial": 2,
+			"stage": "part_started"
+		},
+		{
+			"details": {
+				"at_ms": 4007,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 0,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.0382853332762122,
+					"buffered_seconds": 0.361714666723788,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.2,
+					"part_index": 0,
+					"part_seconds": 0.0382853332762122,
+					"paused": false,
+					"serial": 2,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "Let us use a different moving object to explain the current."
+			},
+			"serial": 2,
+			"stage": "part_audible"
+		},
+		{
+			"details": {
+				"at_ms": 4256,
+				"delivered": true,
+				"index": 0,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.2,
+					"buffered_seconds": 0.281354999165535,
+					"clock_source": "mixer_position",
+					"final": true,
+					"mode": "audio",
+					"part_duration_seconds": 0.2,
+					"part_index": 0,
+					"part_seconds": 0.2,
+					"paused": false,
+					"serial": 2,
+					"wait_ms": 0,
+					"wait_reason": ""
+				}
+			},
+			"serial": 2,
+			"stage": "part_completed"
+		},
+		{
+			"details": {
+				"at_ms": 4257,
+				"index": 1,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.2,
+					"buffered_seconds": 0.2,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.2,
+					"part_index": 1,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 2,
+					"wait_ms": 0,
+					"wait_reason": "playback_buffering"
+				},
+				"reason": "playback_buffering"
+			},
+			"serial": 2,
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"audible": false,
+				"duration_ms": 200,
+				"index": 1,
+				"mode": "audio",
+				"spoken_text": "Its own measured time makes the comparison clear."
+			},
+			"serial": 2,
+			"stage": "part_started"
+		},
+		{
+			"details": {
+				"at_ms": 4270,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 1,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.221486333276212,
+					"buffered_seconds": 0.178513666723788,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.2,
+					"part_index": 1,
+					"part_seconds": 0.0214863332762122,
+					"paused": false,
+					"serial": 2,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "Its own measured time makes the comparison clear."
+			},
+			"serial": 2,
+			"stage": "part_audible"
+		},
+		{
+			"details": {
+				"at_ms": 4539,
+				"delivered": true,
+				"index": 1,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.4,
+					"buffered_seconds": 0.0,
+					"clock_source": "mixer_position",
+					"final": true,
+					"mode": "audio",
+					"part_duration_seconds": 0.2,
+					"part_index": 1,
+					"part_seconds": 0.2,
+					"paused": false,
+					"serial": 2,
+					"wait_ms": 0,
+					"wait_reason": ""
+				}
+			},
+			"serial": 2,
+			"stage": "part_completed"
+		},
+		{
+			"details": {
+				"audio": true,
+				"audio_failed": false,
+				"audio_playback_ms": 400.0,
+				"cancelled": false,
+				"caption": false,
+				"caption_visible_ms": 0.0,
+				"modes": [
+					"audio"
+				],
+				"presented": true,
+				"virtual_audio": false
+			},
+			"serial": 2,
+			"stage": "completed"
+		},
+		{
+			"details": {
+				"playback_seconds": 0.096000000834465
+			},
+			"serial": 1,
+			"stage": "resumed"
+		},
+		{
+			"details": {
+				"at_ms": 4608,
+				"index": 0,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.175946335042,
+					"buffered_seconds": 0.624053664958,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.8,
+					"part_index": 0,
+					"part_seconds": 0.175946335042,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"reason": "interruption"
+			},
+			"serial": 1,
+			"stage": "part_progress"
+		},
+		{
+			"details": {
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.175946335042,
+					"buffered_seconds": 0.624053664958,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.8,
+					"part_index": 0,
+					"part_seconds": 0.175946335042,
+					"paused": true,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"playback_seconds": 0.101333335042
+			},
+			"serial": 1,
+			"stage": "paused"
+		},
+		{
+			"details": {
+				"actor": "mr_bro",
+				"conversation_id": "question-clock-class",
+				"dialogue": "This explanation will be replaced by the follow-up. Its unused second sentence must never play.",
+				"expects_audio": true,
+				"priority": 3,
+				"speaker": "Mr Bro",
+				"tracking_only": false
+			},
+			"serial": 3,
+			"stage": "accepted"
+		},
+		{
+			"details": {
+				"at_ms": 4612,
+				"index": 0,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.0,
+					"buffered_seconds": 0.0,
+					"clock_source": "none",
+					"mode": "waiting",
+					"part_duration_seconds": 0.0,
+					"part_index": 0,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 3,
+					"wait_ms": 0,
+					"wait_reason": "initial_audio_wait"
+				},
+				"reason": "initial_audio_wait"
+			},
+			"serial": 3,
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"at_ms": 4614,
+				"index": 0,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.0,
+					"buffered_seconds": 0.4,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.4,
+					"part_index": 0,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 3,
+					"wait_ms": 0,
+					"wait_reason": "playback_buffering"
+				},
+				"reason": "playback_buffering"
+			},
+			"serial": 3,
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"audible": false,
+				"duration_ms": 400,
+				"index": 0,
+				"mode": "audio",
+				"spoken_text": "This explanation will be replaced by the follow-up."
+			},
+			"serial": 3,
+			"stage": "part_started"
+		},
+		{
+			"details": {
+				"at_ms": 4621,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 0,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.0937903332762122,
+					"buffered_seconds": 0.306209666723788,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.4,
+					"part_index": 0,
+					"part_seconds": 0.0937903332762122,
+					"paused": false,
+					"serial": 3,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "This explanation will be replaced by the follow-up."
+			},
+			"serial": 3,
+			"stage": "part_audible"
+		},
+		{
+			"details": {
+				"audio": false,
+				"audio_failed": false,
+				"audio_playback_ms": 0.0,
+				"cancelled": true,
+				"caption": false,
+				"caption_visible_ms": 0.0,
+				"modes": [],
+				"presented": false,
+				"virtual_audio": false
+			},
+			"serial": 3,
+			"stage": "cancelled"
+		},
+		{
+			"details": {
+				"actor": "mr_bro",
+				"conversation_id": "question-clock-class",
+				"dialogue": "Instead compare a faster moving charge in the same wire. The new clock makes this alternate explanation explicit.",
+				"expects_audio": true,
+				"priority": 3,
+				"speaker": "Mr Bro",
+				"tracking_only": false
+			},
+			"serial": 4,
+			"stage": "accepted"
+		},
+		{
+			"details": {
+				"at_ms": 4684,
+				"index": 0,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.0,
+					"buffered_seconds": 0.0,
+					"clock_source": "none",
+					"mode": "waiting",
+					"part_duration_seconds": 0.0,
+					"part_index": 0,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 4,
+					"wait_ms": 0,
+					"wait_reason": "initial_audio_wait"
+				},
+				"reason": "initial_audio_wait"
+			},
+			"serial": 4,
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"at_ms": 4686,
+				"index": 0,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.0,
+					"buffered_seconds": 0.2,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.2,
+					"part_index": 0,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 4,
+					"wait_ms": 0,
+					"wait_reason": "playback_buffering"
+				},
+				"reason": "playback_buffering"
+			},
+			"serial": 4,
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"audible": false,
+				"duration_ms": 200,
+				"index": 0,
+				"mode": "audio",
+				"spoken_text": "Instead compare a faster moving charge in the same wire."
+			},
+			"serial": 4,
+			"stage": "part_started"
+		},
+		{
+			"details": {
+				"at_ms": 4687,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 0,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.0664113332762122,
+					"buffered_seconds": 0.333588666723788,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.2,
+					"part_index": 0,
+					"part_seconds": 0.0664113332762122,
+					"paused": false,
+					"serial": 4,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "Instead compare a faster moving charge in the same wire."
+			},
+			"serial": 4,
+			"stage": "part_audible"
+		},
+		{
+			"details": {
+				"at_ms": 4918,
+				"delivered": true,
+				"index": 0,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.2,
+					"buffered_seconds": 0.2,
+					"clock_source": "mixer_position",
+					"final": true,
+					"mode": "audio",
+					"part_duration_seconds": 0.2,
+					"part_index": 0,
+					"part_seconds": 0.2,
+					"paused": false,
+					"serial": 4,
+					"wait_ms": 0,
+					"wait_reason": ""
+				}
+			},
+			"serial": 4,
+			"stage": "part_completed"
+		},
+		{
+			"details": {
+				"at_ms": 4920,
+				"index": 1,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.2,
+					"buffered_seconds": 0.2,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.2,
+					"part_index": 1,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 4,
+					"wait_ms": 0,
+					"wait_reason": "playback_buffering"
+				},
+				"reason": "playback_buffering"
+			},
+			"serial": 4,
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"audible": false,
+				"duration_ms": 200,
+				"index": 1,
+				"mode": "audio",
+				"spoken_text": "The new clock makes this alternate explanation explicit."
+			},
+			"serial": 4,
+			"stage": "part_started"
+		},
+		{
+			"details": {
+				"at_ms": 4932,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 1,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.231898333276212,
+					"buffered_seconds": 0.168101666723788,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.2,
+					"part_index": 1,
+					"part_seconds": 0.0318983332762122,
+					"paused": false,
+					"serial": 4,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "The new clock makes this alternate explanation explicit."
+			},
+			"serial": 4,
+			"stage": "part_audible"
+		},
+		{
+			"details": {
+				"at_ms": 5201,
+				"delivered": true,
+				"index": 1,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.4,
+					"buffered_seconds": 0.011976999165535,
+					"clock_source": "mixer_position",
+					"final": true,
+					"mode": "audio",
+					"part_duration_seconds": 0.2,
+					"part_index": 1,
+					"part_seconds": 0.2,
+					"paused": false,
+					"serial": 4,
+					"wait_ms": 0,
+					"wait_reason": ""
+				}
+			},
+			"serial": 4,
+			"stage": "part_completed"
+		},
+		{
+			"details": {
+				"audio": true,
+				"audio_failed": false,
+				"audio_playback_ms": 400.0,
+				"cancelled": false,
+				"caption": false,
+				"caption_visible_ms": 0.0,
+				"modes": [
+					"audio"
+				],
+				"presented": true,
+				"virtual_audio": false
+			},
+			"serial": 4,
+			"stage": "completed"
+		},
+		{
+			"details": {
+				"playback_seconds": 0.101333335042
+			},
+			"serial": 1,
+			"stage": "resumed"
+		},
+		{
+			"details": {
+				"at_ms": 5932,
+				"delivered": true,
+				"index": 0,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.8,
+					"buffered_seconds": 0.2,
+					"clock_source": "mixer_position",
+					"final": true,
+					"mode": "audio",
+					"part_duration_seconds": 0.8,
+					"part_index": 0,
+					"part_seconds": 0.8,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				}
+			},
+			"serial": 1,
+			"stage": "part_completed"
+		},
+		{
+			"details": {
+				"at_ms": 5934,
+				"index": 1,
+				"playback": {
+					"audible": false,
+					"audible_seconds": 0.8,
+					"buffered_seconds": 0.2,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.2,
+					"part_index": 1,
+					"part_seconds": 0.0,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": "playback_buffering"
+				},
+				"reason": "playback_buffering"
+			},
+			"serial": 1,
+			"stage": "speech_wait_started"
+		},
+		{
+			"details": {
+				"audible": false,
+				"duration_ms": 200,
+				"index": 1,
+				"mode": "audio",
+				"spoken_text": "Now compare the current with its measured time."
+			},
+			"serial": 1,
+			"stage": "part_started"
+		},
+		{
+			"details": {
+				"at_ms": 5953,
+				"audible": true,
+				"clock_source": "mixer_position",
+				"index": 1,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 0.828229333276212,
+					"buffered_seconds": 0.171770666723788,
+					"clock_source": "mixer_position",
+					"mode": "audio",
+					"part_duration_seconds": 0.2,
+					"part_index": 1,
+					"part_seconds": 0.0282293332762122,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				},
+				"spoken_text": "Now compare the current with its measured time."
+			},
+			"serial": 1,
+			"stage": "part_audible"
+		},
+		{
+			"details": {
+				"at_ms": 6215,
+				"delivered": true,
+				"index": 1,
+				"mode": "audio",
+				"playback": {
+					"audible": true,
+					"audible_seconds": 1.0,
+					"buffered_seconds": 0.036278999165535,
+					"clock_source": "mixer_position",
+					"final": true,
+					"mode": "audio",
+					"part_duration_seconds": 0.2,
+					"part_index": 1,
+					"part_seconds": 0.2,
+					"paused": false,
+					"serial": 1,
+					"wait_ms": 0,
+					"wait_reason": ""
+				}
+			},
+			"serial": 1,
+			"stage": "part_completed"
+		},
+		{
+			"details": {
+				"audio": true,
+				"audio_failed": false,
+				"audio_playback_ms": 1000.0,
+				"cancelled": false,
+				"caption": false,
+				"caption_visible_ms": 0.0,
+				"modes": [
+					"audio"
+				],
+				"presented": true,
+				"virtual_audio": false
+			},
+			"serial": 1,
+			"stage": "completed"
+		}
+	],
+	"original_animation_seconds": 1.0,
+	"original_audio_seconds": 1.0,
+	"passed": true,
+	"publications": [
+		{
+			"animations": {
+				"demo": {
+					"highlight": "",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.0
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 1,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.0
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.0
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.0
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.0
+					},
+					"motion_history": {
+
+					},
+					"playing": true,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.0
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.125568000834465
+					},
+					"motion_history": {
+
+					},
+					"playing": true,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.125568000834465
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.125568000834465
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.125568000834465
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.125568000834465
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.125568000834465
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.0
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 1,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.0
+				}
+			},
+			"id": "question:complete-question"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.0
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.0
+				}
+			},
+			"id": "question:complete-question"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.0
+					},
+					"motion_history": {
+
+					},
+					"playing": true,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.0
+				}
+			},
+			"id": "question:complete-question"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.2
+					},
+					"motion_history": {
+
+					},
+					"playing": true,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.2
+				}
+			},
+			"id": "question:complete-question"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.2
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.2
+				}
+			},
+			"id": "question:complete-question"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "clock",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.2
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 6,
+					"scene_revision": 2,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.2
+				}
+			},
+			"id": "question:complete-question"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "clock",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.2
+					},
+					"motion_history": {
+
+					},
+					"playing": true,
+					"revision": 6,
+					"scene_revision": 2,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.2
+				}
+			},
+			"id": "question:complete-question"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "clock",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.4
+					},
+					"motion_history": {
+
+					},
+					"playing": true,
+					"revision": 6,
+					"scene_revision": 2,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.4
+				}
+			},
+			"id": "question:complete-question"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "clock",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.4
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 6,
+					"scene_revision": 2,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.4
+				}
+			},
+			"id": "question:complete-question"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.125568000834465
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 1,
+					"scene_revision": 1,
+					"seek_revision": 2,
+					"speed": 1.0,
+					"time": 0.125568000834465
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.175946335042
+					},
+					"motion_history": {
+
+					},
+					"playing": true,
+					"revision": 1,
+					"scene_revision": 1,
+					"seek_revision": 2,
+					"speed": 1.0,
+					"time": 0.175946335042
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.175946335042
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 1,
+					"scene_revision": 1,
+					"seek_revision": 2,
+					"speed": 1.0,
+					"time": 0.175946335042
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.175946335042
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 1,
+					"scene_revision": 1,
+					"seek_revision": 2,
+					"speed": 1.0,
+					"time": 0.175946335042
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.0
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 1,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.0
+				}
+			},
+			"id": "question:obsolete-answer"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.0
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.0
+				}
+			},
+			"id": "question:obsolete-answer"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.0
+					},
+					"motion_history": {
+
+					},
+					"playing": true,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.0
+				}
+			},
+			"id": "question:obsolete-answer"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.0
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.0
+				}
+			},
+			"id": "question:obsolete-answer"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.0
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 1,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.0
+				}
+			},
+			"id": "question:replacement-answer"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.0
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.0
+				}
+			},
+			"id": "question:replacement-answer"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.0
+					},
+					"motion_history": {
+
+					},
+					"playing": true,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.0
+				}
+			},
+			"id": "question:replacement-answer"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.2
+					},
+					"motion_history": {
+
+					},
+					"playing": true,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.2
+				}
+			},
+			"id": "question:replacement-answer"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.2
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 3,
+					"scene_revision": 1,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.2
+				}
+			},
+			"id": "question:replacement-answer"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "clock",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.2
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 6,
+					"scene_revision": 2,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.2
+				}
+			},
+			"id": "question:replacement-answer"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "clock",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.2
+					},
+					"motion_history": {
+
+					},
+					"playing": true,
+					"revision": 6,
+					"scene_revision": 2,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.2
+				}
+			},
+			"id": "question:replacement-answer"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "clock",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.4
+					},
+					"motion_history": {
+
+					},
+					"playing": true,
+					"revision": 6,
+					"scene_revision": 2,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.4
+				}
+			},
+			"id": "question:replacement-answer"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "clock",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.4
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 6,
+					"scene_revision": 2,
+					"seek_revision": 1,
+					"speed": 1.0,
+					"time": 0.4
+				}
+			},
+			"id": "question:replacement-answer"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.175946335042
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 1,
+					"scene_revision": 1,
+					"seek_revision": 3,
+					"speed": 1.0,
+					"time": 0.175946335042
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.8
+					},
+					"motion_history": {
+
+					},
+					"playing": true,
+					"revision": 1,
+					"scene_revision": 1,
+					"seek_revision": 3,
+					"speed": 1.0,
+					"time": 0.8
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "dot",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.8
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 1,
+					"scene_revision": 1,
+					"seek_revision": 3,
+					"speed": 1.0,
+					"time": 0.8
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "clock",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.8
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 4,
+					"scene_revision": 2,
+					"seek_revision": 3,
+					"speed": 1.0,
+					"time": 0.8
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "clock",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 0.8
+					},
+					"motion_history": {
+
+					},
+					"playing": true,
+					"revision": 4,
+					"scene_revision": 2,
+					"seek_revision": 3,
+					"speed": 1.0,
+					"time": 0.8
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "clock",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 1.0
+					},
+					"motion_history": {
+
+					},
+					"playing": true,
+					"revision": 4,
+					"scene_revision": 2,
+					"seek_revision": 3,
+					"speed": 1.0,
+					"time": 1.0
+				}
+			},
+			"id": "original-lecture"
+		},
+		{
+			"animations": {
+				"demo": {
+					"highlight": "clock",
+					"live_parameters": {
+
+					},
+					"live_series": {
+
+					},
+					"measurements": {
+						"elapsed": 1.0
+					},
+					"motion_history": {
+
+					},
+					"playing": false,
+					"revision": 4,
+					"scene_revision": 2,
+					"seek_revision": 3,
+					"speed": 1.0,
+					"time": 1.0
+				}
+			},
+			"id": "original-lecture"
+		}
+	],
+	"question_events": [
+		{
+			"data": {
+				"action": {
+					"actual_narration": "Follow the original current through this wire. Now compare the current with its measured time.",
+					"automatic_slide": true,
+					"covered_fact_ids": [
+						"current"
+					],
+					"curriculum_fact": true,
+					"delivery_validated": true,
+					"expected_fact_id": "current",
+					"presentation_version": 2,
+					"type": "explain",
+					"visual_required": true,
+					"visual_started": true
+				},
+				"dialogue": "Follow the original current through this wire. Now compare the current with its measured time.",
+				"request_id": "question-clock",
+				"serial": 1,
+				"source": "fixture",
+				"unavailable": false,
+				"visual_fallback": ""
+			},
+			"kind": "speech_queued"
+		},
+		{
+			"data": {
+				"animation_commands": [
+					{
+						"command": {
+							"op": "play"
+						},
+						"target": "demo"
+					}
+				],
+				"beat_id": "observe",
+				"beat_index": 0,
+				"focus_ids": [
+					"demo.dot"
+				],
+				"part": 0,
+				"presentation_id": "original-lecture",
+				"serial": 1,
+				"teacher_action": {
+
+				},
+				"visible_ids": [
+					"demo"
+				]
+			},
+			"kind": "presentation_beat_started"
+		},
+		{
+			"data": {
+				"annotation_id": "existing-annotation",
+				"checkpoint": {
+					"animations": {
+						"demo": {
+							"highlight": "dot",
+							"live_parameters": {
+
+							},
+							"live_series": {
+
+							},
+							"measurements": {
+								"elapsed": 0.125568000834465
+							},
+							"motion_history": {
+
+							},
+							"playing": true,
+							"revision": 3,
+							"scene": {
+								"duration": 4.0,
+								"measurements": [
+									{
+										"end": 4.0,
+										"id": "elapsed",
+										"start": 0.0,
+										"type": "elapsed",
+										"unit": "s"
+									}
+								],
+								"objects": [
+									{
+										"bindings": {
+											"x": "120+40*t*gain"
+										},
+										"fill": "46dfc1",
+										"id": "dot",
+										"radius": 32.0,
+										"type": "circle",
+										"x": 120.0,
+										"y": 240.0
+									},
+									{
+										"bindings": {
+											"value": "elapsed"
+										},
+										"id": "clock",
+										"type": "value",
+										"unit": "s",
+										"x": 660.0,
+										"y": 240.0
+									}
+								],
+								"parameters": {
+									"gain": [
+										1.0,
+										0.5,
+										6.0
+									]
+								},
+								"title": "The original current",
+								"version": 1
+							},
+							"scene_revision": 1,
+							"seek_revision": 1,
+							"speed": 1.0,
+							"time": 0.125568000834465
+						}
+					},
+					"clock": 1796289230.12541,
+					"presentation_audio_delta": 0.0,
+					"presentation_audio_running": false,
+					"presentation_audio_sample": {
+						"audible": true,
+						"audible_seconds": 0.125568000834465,
+						"buffered_seconds": 0.674431999165535,
+						"clock_source": "mixer_position",
+						"mode": "audio",
+						"part_duration_seconds": 0.8,
+						"part_index": 0,
+						"part_seconds": 0.125568000834465,
+						"paused": true,
+						"serial": 1,
+						"wait_ms": 0,
+						"wait_reason": ""
+					},
+					"presentation_beats_seen": {
+						"0": true
+					},
+					"presentation_teacher_action_results": {
+
+					},
+					"slide": {
+						"accepted": [
+							{
+								"id": "demo",
+								"kind": "animation",
+								"persistent": true,
+								"scene": {
+									"duration": 4.0,
+									"measurements": [
+										{
+											"end": 4.0,
+											"id": "elapsed",
+											"start": 0.0,
+											"type": "elapsed",
+											"unit": "s"
+										}
+									],
+									"objects": [
+										{
+											"bindings": {
+												"x": "120+40*t*gain"
+											},
+											"fill": "46dfc1",
+											"id": "dot",
+											"radius": 32.0,
+											"type": "circle",
+											"x": 120.0,
+											"y": 240.0
+										},
+										{
+											"bindings": {
+												"value": "elapsed"
+											},
+											"id": "clock",
+											"type": "value",
+											"unit": "s",
+											"x": 660.0,
+											"y": 240.0
+										}
+									],
+									"parameters": {
+										"gain": [
+											1.0,
+											0.5,
+											6.0
+										]
+									},
+									"title": "The original current",
+									"version": 1
+								}
+							}
+						],
+						"active_stage": 0,
+						"audio_sync": {
+							"origins": {
+								"demo": {
+									"playing": true,
+									"speed": 1.0,
+									"time": 0.0
+								}
+							},
+							"part_duration_seconds": 0.8,
+							"part_index": 0,
+							"serial": 1
+						},
+						"automatic": true,
+						"beat_index": 0,
+						"beats": [
+							{
+								"animation_commands": [
+									{
+										"command": {
+											"op": "play"
+										},
+										"target": "demo"
+									}
+								],
+								"focus_ids": [
+									"demo.dot"
+								],
+								"hide_ids": [],
+								"id": "observe",
+								"inspection_ms": 0,
+								"narration": "Follow the original current through this wire.",
+								"reveal_ids": [
+									"demo"
+								],
+								"stage": 0
+							},
+							{
+								"animation_commands": [
+									{
+										"command": {
+											"id": "gain",
+											"op": "parameter",
+											"value": 2.0
+										},
+										"target": "demo"
+									}
+								],
+								"focus_ids": [
+									"demo.clock"
+								],
+								"hide_ids": [],
+								"id": "compare",
+								"inspection_ms": 0,
+								"narration": "Now compare the current with its measured time.",
+								"reveal_ids": [],
+								"stage": 0
+							}
+						],
+						"educational_validation": {
+							"checked_beats": 2,
+							"errors": [],
+							"families": [],
+							"kind": "deterministic_educational_review",
+							"ok": true,
+							"structural": true
+						},
+						"elements": [
+							{
+								"id": "demo",
+								"kind": "animation",
+								"persistent": true,
+								"presentation_mode": true,
+								"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]",
+								"scene": {
+									"duration": 4.0,
+									"measurements": [
+										{
+											"end": 4.0,
+											"id": "elapsed",
+											"start": 0.0,
+											"type": "elapsed",
+											"unit": "s"
+										}
+									],
+									"objects": [
+										{
+											"bindings": {
+												"x": "120+40*t*gain"
+											},
+											"fill": "46dfc1",
+											"id": "dot",
+											"radius": 32.0,
+											"type": "circle",
+											"x": 120.0,
+											"y": 240.0
+										},
+										{
+											"bindings": {
+												"value": "elapsed"
+											},
+											"id": "clock",
+											"type": "value",
+											"unit": "s",
+											"x": 660.0,
+											"y": 240.0
+										}
+									],
+									"parameters": {
+										"gain": [
+											1.0,
+											0.5,
+											6.0
+										]
+									},
+									"title": "The original current",
+									"version": 1
+								},
+								"stage": 0
+							}
+						],
+						"errors": [],
+						"focus_ids": [],
+						"generation_validation": {
+							"changing_geometry": true,
+							"dynamic_required": false,
+							"errors": [],
+							"evidence": "deterministic_document_review",
+							"meaningful_commands": 2,
+							"ok": true,
+							"visible_geometry": true
+						},
+						"heading": {
+							"font_size": 38,
+							"line_height": 60.0,
+							"rect": "[P: (24.0, 2.0), S: (1552.0, 80.0)]",
+							"text": "The original current"
+						},
+						"highlight_id": "demo.dot",
+						"highlight_ids": [
+							"demo.dot"
+						],
+						"id": "original-lecture",
+						"initial_visible_ids": [
+							"demo"
+						],
+						"layout": "diagram_focus",
+						"narration": "Follow the original current through this wire. Now compare the current with its measured time.",
+						"ok": true,
+						"origin": "ai_session_presentation",
+						"part_beats": [
+							0,
+							1
+						],
+						"prepared_direct": true,
+						"presentation_revision": 1,
+						"presentation_version": 2,
+						"references": {
+							"demo": {
+								"element_id": "demo",
+								"kind": "animation",
+								"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]"
+							},
+							"demo.clock": {
+								"element_id": "demo",
+								"kind": "value",
+								"object_id": "clock",
+								"rect": "[P: (1038.763, 276.6651), S: (118.7073, 64.74942)]"
+							},
+							"demo.dot": {
+								"element_id": "demo",
+								"kind": "circle",
+								"object_id": "dot",
+								"rect": "[P: (267.1663, 278.0141), S: (94.42624, 94.42624)]"
+							}
+						},
+						"segment": 0,
+						"session_id": "question-clock-session",
+						"source_spec": {
+							"beats": [
+								{
+									"animation_commands": [
+										{
+											"command": {
+												"op": "play"
+											},
+											"target": "demo"
+										}
+									],
+									"focus_ids": [
+										"demo.dot"
+									],
+									"id": "observe",
+									"narration": "Follow the original current through this wire.",
+									"reveal_ids": [
+										"demo"
+									],
+									"stage": 0
+								},
+								{
+									"animation_commands": [
+										{
+											"command": {
+												"id": "gain",
+												"op": "parameter",
+												"value": 2.0
+											},
+											"target": "demo"
+										}
+									],
+									"focus_ids": [
+										"demo.clock"
+									],
+									"id": "compare",
+									"narration": "Now compare the current with its measured time.",
+									"stage": 0
+								}
+							],
+							"elements": [
+								{
+									"id": "demo",
+									"kind": "animation",
+									"persistent": true,
+									"scene": {
+										"duration": 4.0,
+										"measurements": [
+											{
+												"end": 4.0,
+												"id": "elapsed",
+												"start": 0.0,
+												"type": "elapsed",
+												"unit": "s"
+											}
+										],
+										"objects": [
+											{
+												"bindings": {
+													"x": "120+40*t*gain"
+												},
+												"fill": "46dfc1",
+												"id": "dot",
+												"radius": 32.0,
+												"type": "circle",
+												"x": 120.0,
+												"y": 240.0
+											},
+											{
+												"bindings": {
+													"value": "elapsed"
+												},
+												"id": "clock",
+												"type": "value",
+												"unit": "s",
+												"x": 660.0,
+												"y": 240.0
+											}
+										],
+										"parameters": {
+											"gain": [
+												1.0,
+												0.5,
+												6.0
+											]
+										},
+										"title": "The original current",
+										"version": 1
+									}
+								}
+							],
+							"layout": "auto",
+							"prepared_direct": true,
+							"session_id": "question-clock-session",
+							"title": "The original current"
+						},
+						"title": "The original current",
+						"visible_ids": [
+							"demo"
+						]
+					}
+				},
+				"presentation_id": "original-lecture",
+				"request_id": "complete-question",
+				"segment": 0
+			},
+			"kind": "question_visual_accepted"
+		},
+		{
+			"data": {
+				"animation_commands": [
+					{
+						"command": {
+							"op": "play"
+						},
+						"target": "demo"
+					}
+				],
+				"beat_id": "observe",
+				"beat_index": 0,
+				"focus_ids": [
+					"demo.dot"
+				],
+				"part": 0,
+				"presentation_id": "question:complete-question",
+				"serial": 2,
+				"teacher_action": {
+
+				},
+				"visible_ids": [
+					"demo"
+				]
+			},
+			"kind": "presentation_beat_started"
+		},
+		{
+			"data": {
+				"animation_commands": [
+					{
+						"command": {
+							"id": "gain",
+							"op": "parameter",
+							"value": 4.0
+						},
+						"target": "demo"
+					}
+				],
+				"beat_id": "compare",
+				"beat_index": 1,
+				"focus_ids": [
+					"demo.clock"
+				],
+				"part": 1,
+				"presentation_id": "question:complete-question",
+				"serial": 2,
+				"teacher_action": {
+
+				},
+				"visible_ids": [
+					"demo"
+				]
+			},
+			"kind": "presentation_beat_started"
+		},
+		{
+			"data": {
+				"expected_beats": 2,
+				"presentation": {
+					"animations": {
+						"demo": {
+							"highlight": "clock",
+							"live_parameters": {
+
+							},
+							"live_series": {
+
+							},
+							"measurements": {
+								"elapsed": 0.4
+							},
+							"motion_history": {
+
+							},
+							"playing": true,
+							"revision": 6,
+							"scene": {
+								"duration": 4.0,
+								"measurements": [
+									{
+										"end": 4.0,
+										"id": "elapsed",
+										"start": 0.0,
+										"type": "elapsed",
+										"unit": "s"
+									}
+								],
+								"objects": [
+									{
+										"bindings": {
+											"x": "120+40*t*gain"
+										},
+										"fill": "46dfc1",
+										"id": "dot",
+										"radius": 32.0,
+										"type": "circle",
+										"x": 120.0,
+										"y": 240.0
+									},
+									{
+										"bindings": {
+											"value": "elapsed"
+										},
+										"id": "clock",
+										"type": "value",
+										"unit": "s",
+										"x": 660.0,
+										"y": 240.0
+									}
+								],
+								"parameters": {
+									"gain": [
+										4.0,
+										0.5,
+										6.0
+									]
+								},
+								"title": "An additional explanation",
+								"version": 1
+							},
+							"scene_revision": 2,
+							"seek_revision": 1,
+							"speed": 1.0,
+							"time": 0.4
+						}
+					},
+					"clock": 1796289230.75439,
+					"presentation_audio_delta": 0.0,
+					"presentation_audio_running": false,
+					"presentation_audio_sample": {
+
+					},
+					"presentation_beats_seen": {
+						"0": true,
+						"1": true
+					},
+					"presentation_teacher_action_results": {
+
+					},
+					"slide": {
+						"accepted": [
+							{
+								"id": "demo",
+								"kind": "animation",
+								"persistent": true,
+								"scene": {
+									"duration": 4.0,
+									"measurements": [
+										{
+											"end": 4.0,
+											"id": "elapsed",
+											"start": 0.0,
+											"type": "elapsed",
+											"unit": "s"
+										}
+									],
+									"objects": [
+										{
+											"bindings": {
+												"x": "120+40*t*gain"
+											},
+											"fill": "46dfc1",
+											"id": "dot",
+											"radius": 32.0,
+											"type": "circle",
+											"x": 120.0,
+											"y": 240.0
+										},
+										{
+											"bindings": {
+												"value": "elapsed"
+											},
+											"id": "clock",
+											"type": "value",
+											"unit": "s",
+											"x": 660.0,
+											"y": 240.0
+										}
+									],
+									"parameters": {
+										"gain": [
+											3.0,
+											0.5,
+											6.0
+										]
+									},
+									"title": "An additional explanation",
+									"version": 1
+								}
+							}
+						],
+						"active_stage": 0,
+						"audio_sync": {
+							"origins": {
+								"demo": {
+									"playing": true,
+									"speed": 1.0,
+									"time": 0.2
+								}
+							},
+							"part_duration_seconds": 0.2,
+							"part_index": 1,
+							"serial": 2
+						},
+						"automatic": true,
+						"beat_index": 1,
+						"beats": [
+							{
+								"animation_commands": [
+									{
+										"command": {
+											"op": "play"
+										},
+										"target": "demo"
+									}
+								],
+								"focus_ids": [
+									"demo.dot"
+								],
+								"hide_ids": [],
+								"id": "observe",
+								"inspection_ms": 0,
+								"narration": "Let us use a different moving object to explain the current.",
+								"reveal_ids": [
+									"demo"
+								],
+								"stage": 0
+							},
+							{
+								"animation_commands": [
+									{
+										"command": {
+											"id": "gain",
+											"op": "parameter",
+											"value": 4.0
+										},
+										"target": "demo"
+									}
+								],
+								"focus_ids": [
+									"demo.clock"
+								],
+								"hide_ids": [],
+								"id": "compare",
+								"inspection_ms": 0,
+								"narration": "Its own measured time makes the comparison clear.",
+								"reveal_ids": [],
+								"stage": 0
+							}
+						],
+						"educational_validation": {
+							"checked_beats": 2,
+							"errors": [],
+							"families": [],
+							"kind": "deterministic_educational_review",
+							"ok": true,
+							"structural": true
+						},
+						"elements": [
+							{
+								"id": "demo",
+								"kind": "animation",
+								"persistent": true,
+								"presentation_mode": true,
+								"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]",
+								"scene": {
+									"duration": 4.0,
+									"measurements": [
+										{
+											"end": 4.0,
+											"id": "elapsed",
+											"start": 0.0,
+											"type": "elapsed",
+											"unit": "s"
+										}
+									],
+									"objects": [
+										{
+											"bindings": {
+												"x": "120+40*t*gain"
+											},
+											"fill": "46dfc1",
+											"id": "dot",
+											"radius": 32.0,
+											"type": "circle",
+											"x": 120.0,
+											"y": 240.0
+										},
+										{
+											"bindings": {
+												"value": "elapsed"
+											},
+											"id": "clock",
+											"type": "value",
+											"unit": "s",
+											"x": 660.0,
+											"y": 240.0
+										}
+									],
+									"parameters": {
+										"gain": [
+											3.0,
+											0.5,
+											6.0
+										]
+									},
+									"title": "An additional explanation",
+									"version": 1
+								},
+								"stage": 0
+							}
+						],
+						"errors": [],
+						"focus_ids": [],
+						"generation_validation": {
+							"changing_geometry": true,
+							"dynamic_required": false,
+							"errors": [],
+							"evidence": "deterministic_document_review",
+							"meaningful_commands": 2,
+							"ok": true,
+							"visible_geometry": true
+						},
+						"heading": {
+							"font_size": 38,
+							"line_height": 60.0,
+							"rect": "[P: (24.0, 2.0), S: (1552.0, 80.0)]",
+							"text": "An additional explanation"
+						},
+						"hidden": false,
+						"highlight_id": "demo.clock",
+						"highlight_ids": [
+							"demo.clock"
+						],
+						"id": "question:complete-question",
+						"initial_visible_ids": [
+							"demo"
+						],
+						"layout": "diagram_focus",
+						"narration": "Let us use a different moving object to explain the current. Its own measured time makes the comparison clear.",
+						"ok": true,
+						"origin": "ai_session_presentation",
+						"part_beats": [
+							0,
+							1
+						],
+						"prepared_direct": true,
+						"presentation_revision": 2,
+						"presentation_version": 2,
+						"references": {
+							"demo": {
+								"element_id": "demo",
+								"kind": "animation",
+								"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]"
+							},
+							"demo.clock": {
+								"element_id": "demo",
+								"kind": "value",
+								"object_id": "clock",
+								"rect": "[P: (1038.763, 276.6651), S: (118.7073, 64.74942)]"
+							},
+							"demo.dot": {
+								"element_id": "demo",
+								"kind": "circle",
+								"object_id": "dot",
+								"rect": "[P: (267.1663, 278.0141), S: (94.42624, 94.42624)]"
+							}
+						},
+						"segment": 0,
+						"session_id": "question",
+						"source_spec": {
+							"beats": [
+								{
+									"animation_commands": [
+										{
+											"command": {
+												"op": "play"
+											},
+											"target": "demo"
+										}
+									],
+									"focus_ids": [
+										"demo.dot"
+									],
+									"id": "observe",
+									"narration": "Let us use a different moving object to explain the current.",
+									"reveal_ids": [
+										"demo"
+									],
+									"stage": 0
+								},
+								{
+									"animation_commands": [
+										{
+											"command": {
+												"id": "gain",
+												"op": "parameter",
+												"value": 4.0
+											},
+											"target": "demo"
+										}
+									],
+									"focus_ids": [
+										"demo.clock"
+									],
+									"id": "compare",
+									"narration": "Its own measured time makes the comparison clear.",
+									"stage": 0
+								}
+							],
+							"elements": [
+								{
+									"id": "demo",
+									"kind": "animation",
+									"persistent": true,
+									"scene": {
+										"duration": 4.0,
+										"measurements": [
+											{
+												"end": 4.0,
+												"id": "elapsed",
+												"start": 0.0,
+												"type": "elapsed",
+												"unit": "s"
+											}
+										],
+										"objects": [
+											{
+												"bindings": {
+													"x": "120+40*t*gain"
+												},
+												"fill": "46dfc1",
+												"id": "dot",
+												"radius": 32.0,
+												"type": "circle",
+												"x": 120.0,
+												"y": 240.0
+											},
+											{
+												"bindings": {
+													"value": "elapsed"
+												},
+												"id": "clock",
+												"type": "value",
+												"unit": "s",
+												"x": 660.0,
+												"y": 240.0
+											}
+										],
+										"parameters": {
+											"gain": [
+												3.0,
+												0.5,
+												6.0
+											]
+										},
+										"title": "An additional explanation",
+										"version": 1
+									}
+								}
+							],
+							"layout": "auto",
+							"prepared_direct": true,
+							"session_id": "question",
+							"title": "An additional explanation"
+						},
+						"title": "An additional explanation",
+						"visible_ids": [
+							"demo"
+						]
+					}
+				},
+				"receipt": {
+					"audio": true,
+					"audio_failed": false,
+					"audio_playback_ms": 400.0,
+					"cancelled": false,
+					"caption": false,
+					"caption_visible_ms": 0.0,
+					"modes": [
+						"audio"
+					],
+					"presented": true,
+					"virtual_audio": false
+				},
+				"request_id": "complete-question",
+				"seen_beats": [
+					0,
+					1
+				]
+			},
+			"kind": "question_presentation_completed"
+		},
+		{
+			"data": {
+				"error": "",
+				"inspection_ms": 3000,
+				"note": {
+					"active_id": "",
+					"duration": 0.0,
+					"erasing": false,
+					"extra_traces": [],
+					"finish_at": 1796289230.12494,
+					"focus": "(76.46, 76.71001)",
+					"id": "existing-annotation",
+					"metadata_only": false,
+					"object_version": 1,
+					"objects": [
+						{
+							"color": "#192b39",
+							"creation_order": 1,
+							"fact_id": "",
+							"group": "",
+							"highlighted": false,
+							"id": "prior",
+							"kind": "equation",
+							"label": "",
+							"paths": [
+								"[(-44.46, -14.06), (-34.62, -14.06)]",
+								"[(-39.54, -14.06), (-39.54, 14.05999)]",
+								"[(-44.46, 14.05999), (-34.62, 14.05999)]",
+								"[(-21.56, -4.686668), (-3.52, -4.686668)]",
+								"[(-21.56, 4.686665), (-3.52, 4.686665)]",
+								"[(16.62, -44.71), (26.46, -16.59), (36.3, -44.71)]",
+								"[(19.08, 44.71), (19.08, 17.52733), (26.46, 17.52733), (29.96304, 17.69606), (32.60017, 18.57714), (34.37136, 20.17061), (35.27664, 22.47645), (35.316, 25.49466), (34.50912, 27.81926), (32.48209, 29.54395), (29.23489, 30.66874), (24.76752, 31.19365), (19.08, 31.11866)]",
+								"[(26.46, 31.11866), (35.80801, 44.71)]",
+								"[(5.459999, 0.710003), (44.46, 0.710003)]"
+							],
+							"persistent": false,
+							"position": "(76.46, 76.71001)",
+							"segment": 0,
+							"selected": false,
+							"shape": "",
+							"size": "(94.92, 95.42001)",
+							"slot": -1,
+							"text": "I = V / R",
+							"width": 2.4
+						}
+					],
+					"owner": "question:complete-question",
+					"segment": 0,
+					"target_ids": [],
+					"text": "I = V / R",
+					"trace": "[]"
+				},
+				"request_id": "complete-question",
+				"restored": true
+			},
+			"kind": "question_visual_resolved"
+		},
+		{
+			"data": {
+				"annotation_id": "existing-annotation",
+				"checkpoint": {
+					"animations": {
+						"demo": {
+							"highlight": "dot",
+							"live_parameters": {
+
+							},
+							"live_series": {
+
+							},
+							"measurements": {
+								"elapsed": 0.175946335042
+							},
+							"motion_history": {
+
+							},
+							"playing": true,
+							"revision": 1,
+							"scene": {
+								"duration": 4.0,
+								"measurements": [
+									{
+										"end": 4.0,
+										"id": "elapsed",
+										"start": 0.0,
+										"type": "elapsed",
+										"unit": "s"
+									}
+								],
+								"objects": [
+									{
+										"bindings": {
+											"x": "120+40*t*gain"
+										},
+										"fill": "46dfc1",
+										"id": "dot",
+										"radius": 32.0,
+										"type": "circle",
+										"x": 120.0,
+										"y": 240.0
+									},
+									{
+										"bindings": {
+											"value": "elapsed"
+										},
+										"id": "clock",
+										"type": "value",
+										"unit": "s",
+										"x": 660.0,
+										"y": 240.0
+									}
+								],
+								"parameters": {
+									"gain": [
+										1.0,
+										0.5,
+										6.0
+									]
+								},
+								"title": "The original current",
+								"version": 1
+							},
+							"scene_revision": 1,
+							"seek_revision": 2,
+							"speed": 1.0,
+							"time": 0.175946335042
+						}
+					},
+					"clock": 1796289230.82235,
+					"presentation_audio_delta": 0.0,
+					"presentation_audio_running": false,
+					"presentation_audio_sample": {
+						"audible": true,
+						"audible_seconds": 0.175946335042,
+						"buffered_seconds": 0.624053664958,
+						"clock_source": "mixer_position",
+						"mode": "audio",
+						"part_duration_seconds": 0.8,
+						"part_index": 0,
+						"part_seconds": 0.175946335042,
+						"paused": true,
+						"serial": 1,
+						"wait_ms": 0,
+						"wait_reason": ""
+					},
+					"presentation_beats_seen": {
+						"0": true
+					},
+					"presentation_teacher_action_results": {
+
+					},
+					"slide": {
+						"accepted": [
+							{
+								"id": "demo",
+								"kind": "animation",
+								"persistent": true,
+								"scene": {
+									"duration": 4.0,
+									"measurements": [
+										{
+											"end": 4.0,
+											"id": "elapsed",
+											"start": 0.0,
+											"type": "elapsed",
+											"unit": "s"
+										}
+									],
+									"objects": [
+										{
+											"bindings": {
+												"x": "120+40*t*gain"
+											},
+											"fill": "46dfc1",
+											"id": "dot",
+											"radius": 32.0,
+											"type": "circle",
+											"x": 120.0,
+											"y": 240.0
+										},
+										{
+											"bindings": {
+												"value": "elapsed"
+											},
+											"id": "clock",
+											"type": "value",
+											"unit": "s",
+											"x": 660.0,
+											"y": 240.0
+										}
+									],
+									"parameters": {
+										"gain": [
+											1.0,
+											0.5,
+											6.0
+										]
+									},
+									"title": "The original current",
+									"version": 1
+								}
+							}
+						],
+						"active_stage": 0,
+						"audio_sync": {
+							"origins": {
+								"demo": {
+									"playing": true,
+									"speed": 1.0,
+									"time": 0.0
+								}
+							},
+							"part_duration_seconds": 0.8,
+							"part_index": 0,
+							"serial": 1
+						},
+						"automatic": true,
+						"beat_index": 0,
+						"beats": [
+							{
+								"animation_commands": [
+									{
+										"command": {
+											"op": "play"
+										},
+										"target": "demo"
+									}
+								],
+								"focus_ids": [
+									"demo.dot"
+								],
+								"hide_ids": [],
+								"id": "observe",
+								"inspection_ms": 0,
+								"narration": "Follow the original current through this wire.",
+								"reveal_ids": [
+									"demo"
+								],
+								"stage": 0
+							},
+							{
+								"animation_commands": [
+									{
+										"command": {
+											"id": "gain",
+											"op": "parameter",
+											"value": 2.0
+										},
+										"target": "demo"
+									}
+								],
+								"focus_ids": [
+									"demo.clock"
+								],
+								"hide_ids": [],
+								"id": "compare",
+								"inspection_ms": 0,
+								"narration": "Now compare the current with its measured time.",
+								"reveal_ids": [],
+								"stage": 0
+							}
+						],
+						"educational_validation": {
+							"checked_beats": 2,
+							"errors": [],
+							"families": [],
+							"kind": "deterministic_educational_review",
+							"ok": true,
+							"structural": true
+						},
+						"elements": [
+							{
+								"id": "demo",
+								"kind": "animation",
+								"persistent": true,
+								"presentation_mode": true,
+								"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]",
+								"scene": {
+									"duration": 4.0,
+									"measurements": [
+										{
+											"end": 4.0,
+											"id": "elapsed",
+											"start": 0.0,
+											"type": "elapsed",
+											"unit": "s"
+										}
+									],
+									"objects": [
+										{
+											"bindings": {
+												"x": "120+40*t*gain"
+											},
+											"fill": "46dfc1",
+											"id": "dot",
+											"radius": 32.0,
+											"type": "circle",
+											"x": 120.0,
+											"y": 240.0
+										},
+										{
+											"bindings": {
+												"value": "elapsed"
+											},
+											"id": "clock",
+											"type": "value",
+											"unit": "s",
+											"x": 660.0,
+											"y": 240.0
+										}
+									],
+									"parameters": {
+										"gain": [
+											1.0,
+											0.5,
+											6.0
+										]
+									},
+									"title": "The original current",
+									"version": 1
+								},
+								"stage": 0
+							}
+						],
+						"errors": [],
+						"focus_ids": [],
+						"generation_validation": {
+							"changing_geometry": true,
+							"dynamic_required": false,
+							"errors": [],
+							"evidence": "deterministic_document_review",
+							"meaningful_commands": 2,
+							"ok": true,
+							"visible_geometry": true
+						},
+						"heading": {
+							"font_size": 38,
+							"line_height": 60.0,
+							"rect": "[P: (24.0, 2.0), S: (1552.0, 80.0)]",
+							"text": "The original current"
+						},
+						"hidden": false,
+						"highlight_id": "demo.dot",
+						"highlight_ids": [
+							"demo.dot"
+						],
+						"id": "original-lecture",
+						"initial_visible_ids": [
+							"demo"
+						],
+						"layout": "diagram_focus",
+						"narration": "Follow the original current through this wire. Now compare the current with its measured time.",
+						"ok": true,
+						"origin": "ai_session_presentation",
+						"part_beats": [
+							0,
+							1
+						],
+						"prepared_direct": true,
+						"presentation_revision": 1,
+						"presentation_version": 2,
+						"references": {
+							"demo": {
+								"element_id": "demo",
+								"kind": "animation",
+								"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]"
+							},
+							"demo.clock": {
+								"element_id": "demo",
+								"kind": "value",
+								"object_id": "clock",
+								"rect": "[P: (1038.763, 276.6651), S: (118.7073, 64.74942)]"
+							},
+							"demo.dot": {
+								"element_id": "demo",
+								"kind": "circle",
+								"object_id": "dot",
+								"rect": "[P: (267.1663, 278.0141), S: (94.42624, 94.42624)]"
+							}
+						},
+						"segment": 0,
+						"session_id": "question-clock-session",
+						"source_spec": {
+							"beats": [
+								{
+									"animation_commands": [
+										{
+											"command": {
+												"op": "play"
+											},
+											"target": "demo"
+										}
+									],
+									"focus_ids": [
+										"demo.dot"
+									],
+									"id": "observe",
+									"narration": "Follow the original current through this wire.",
+									"reveal_ids": [
+										"demo"
+									],
+									"stage": 0
+								},
+								{
+									"animation_commands": [
+										{
+											"command": {
+												"id": "gain",
+												"op": "parameter",
+												"value": 2.0
+											},
+											"target": "demo"
+										}
+									],
+									"focus_ids": [
+										"demo.clock"
+									],
+									"id": "compare",
+									"narration": "Now compare the current with its measured time.",
+									"stage": 0
+								}
+							],
+							"elements": [
+								{
+									"id": "demo",
+									"kind": "animation",
+									"persistent": true,
+									"scene": {
+										"duration": 4.0,
+										"measurements": [
+											{
+												"end": 4.0,
+												"id": "elapsed",
+												"start": 0.0,
+												"type": "elapsed",
+												"unit": "s"
+											}
+										],
+										"objects": [
+											{
+												"bindings": {
+													"x": "120+40*t*gain"
+												},
+												"fill": "46dfc1",
+												"id": "dot",
+												"radius": 32.0,
+												"type": "circle",
+												"x": 120.0,
+												"y": 240.0
+											},
+											{
+												"bindings": {
+													"value": "elapsed"
+												},
+												"id": "clock",
+												"type": "value",
+												"unit": "s",
+												"x": 660.0,
+												"y": 240.0
+											}
+										],
+										"parameters": {
+											"gain": [
+												1.0,
+												0.5,
+												6.0
+											]
+										},
+										"title": "The original current",
+										"version": 1
+									}
+								}
+							],
+							"layout": "auto",
+							"prepared_direct": true,
+							"session_id": "question-clock-session",
+							"title": "The original current"
+						},
+						"title": "The original current",
+						"visible_ids": [
+							"demo"
+						]
+					}
+				},
+				"presentation_id": "original-lecture",
+				"request_id": "obsolete-answer",
+				"segment": 0
+			},
+			"kind": "question_visual_accepted"
+		},
+		{
+			"data": {
+				"animation_commands": [
+					{
+						"command": {
+							"op": "play"
+						},
+						"target": "demo"
+					}
+				],
+				"beat_id": "observe",
+				"beat_index": 0,
+				"focus_ids": [
+					"demo.dot"
+				],
+				"part": 0,
+				"presentation_id": "question:obsolete-answer",
+				"serial": 3,
+				"teacher_action": {
+
+				},
+				"visible_ids": [
+					"demo"
+				]
+			},
+			"kind": "presentation_beat_started"
+		},
+		{
+			"data": {
+				"animation_commands": [
+					{
+						"command": {
+							"op": "play"
+						},
+						"target": "demo"
+					}
+				],
+				"beat_id": "observe",
+				"beat_index": 0,
+				"focus_ids": [
+					"demo.dot"
+				],
+				"part": 0,
+				"presentation_id": "question:replacement-answer",
+				"serial": 4,
+				"teacher_action": {
+
+				},
+				"visible_ids": [
+					"demo"
+				]
+			},
+			"kind": "presentation_beat_started"
+		},
+		{
+			"data": {
+				"animation_commands": [
+					{
+						"command": {
+							"id": "gain",
+							"op": "parameter",
+							"value": 5.0
+						},
+						"target": "demo"
+					}
+				],
+				"beat_id": "compare",
+				"beat_index": 1,
+				"focus_ids": [
+					"demo.clock"
+				],
+				"part": 1,
+				"presentation_id": "question:replacement-answer",
+				"serial": 4,
+				"teacher_action": {
+
+				},
+				"visible_ids": [
+					"demo"
+				]
+			},
+			"kind": "presentation_beat_started"
+		},
+		{
+			"data": {
+				"expected_beats": 2,
+				"presentation": {
+					"animations": {
+						"demo": {
+							"highlight": "clock",
+							"live_parameters": {
+
+							},
+							"live_series": {
+
+							},
+							"measurements": {
+								"elapsed": 0.4
+							},
+							"motion_history": {
+
+							},
+							"playing": true,
+							"revision": 6,
+							"scene": {
+								"duration": 4.0,
+								"measurements": [
+									{
+										"end": 4.0,
+										"id": "elapsed",
+										"start": 0.0,
+										"type": "elapsed",
+										"unit": "s"
+									}
+								],
+								"objects": [
+									{
+										"bindings": {
+											"x": "120+40*t*gain"
+										},
+										"fill": "46dfc1",
+										"id": "dot",
+										"radius": 32.0,
+										"type": "circle",
+										"x": 120.0,
+										"y": 240.0
+									},
+									{
+										"bindings": {
+											"value": "elapsed"
+										},
+										"id": "clock",
+										"type": "value",
+										"unit": "s",
+										"x": 660.0,
+										"y": 240.0
+									}
+								],
+								"parameters": {
+									"gain": [
+										5.0,
+										0.5,
+										6.0
+									]
+								},
+								"title": "An additional explanation",
+								"version": 1
+							},
+							"scene_revision": 2,
+							"seek_revision": 1,
+							"speed": 1.0,
+							"time": 0.4
+						}
+					},
+					"clock": 1796289231.4167,
+					"presentation_audio_delta": 0.0,
+					"presentation_audio_running": false,
+					"presentation_audio_sample": {
+
+					},
+					"presentation_beats_seen": {
+						"0": true,
+						"1": true
+					},
+					"presentation_teacher_action_results": {
+
+					},
+					"slide": {
+						"accepted": [
+							{
+								"id": "demo",
+								"kind": "animation",
+								"persistent": true,
+								"scene": {
+									"duration": 4.0,
+									"measurements": [
+										{
+											"end": 4.0,
+											"id": "elapsed",
+											"start": 0.0,
+											"type": "elapsed",
+											"unit": "s"
+										}
+									],
+									"objects": [
+										{
+											"bindings": {
+												"x": "120+40*t*gain"
+											},
+											"fill": "46dfc1",
+											"id": "dot",
+											"radius": 32.0,
+											"type": "circle",
+											"x": 120.0,
+											"y": 240.0
+										},
+										{
+											"bindings": {
+												"value": "elapsed"
+											},
+											"id": "clock",
+											"type": "value",
+											"unit": "s",
+											"x": 660.0,
+											"y": 240.0
+										}
+									],
+									"parameters": {
+										"gain": [
+											4.0,
+											0.5,
+											6.0
+										]
+									},
+									"title": "An additional explanation",
+									"version": 1
+								}
+							}
+						],
+						"active_stage": 0,
+						"audio_sync": {
+							"origins": {
+								"demo": {
+									"playing": true,
+									"speed": 1.0,
+									"time": 0.2
+								}
+							},
+							"part_duration_seconds": 0.2,
+							"part_index": 1,
+							"serial": 4
+						},
+						"automatic": true,
+						"beat_index": 1,
+						"beats": [
+							{
+								"animation_commands": [
+									{
+										"command": {
+											"op": "play"
+										},
+										"target": "demo"
+									}
+								],
+								"focus_ids": [
+									"demo.dot"
+								],
+								"hide_ids": [],
+								"id": "observe",
+								"inspection_ms": 0,
+								"narration": "Instead compare a faster moving charge in the same wire.",
+								"reveal_ids": [
+									"demo"
+								],
+								"stage": 0
+							},
+							{
+								"animation_commands": [
+									{
+										"command": {
+											"id": "gain",
+											"op": "parameter",
+											"value": 5.0
+										},
+										"target": "demo"
+									}
+								],
+								"focus_ids": [
+									"demo.clock"
+								],
+								"hide_ids": [],
+								"id": "compare",
+								"inspection_ms": 0,
+								"narration": "The new clock makes this alternate explanation explicit.",
+								"reveal_ids": [],
+								"stage": 0
+							}
+						],
+						"educational_validation": {
+							"checked_beats": 2,
+							"errors": [],
+							"families": [],
+							"kind": "deterministic_educational_review",
+							"ok": true,
+							"structural": true
+						},
+						"elements": [
+							{
+								"id": "demo",
+								"kind": "animation",
+								"persistent": true,
+								"presentation_mode": true,
+								"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]",
+								"scene": {
+									"duration": 4.0,
+									"measurements": [
+										{
+											"end": 4.0,
+											"id": "elapsed",
+											"start": 0.0,
+											"type": "elapsed",
+											"unit": "s"
+										}
+									],
+									"objects": [
+										{
+											"bindings": {
+												"x": "120+40*t*gain"
+											},
+											"fill": "46dfc1",
+											"id": "dot",
+											"radius": 32.0,
+											"type": "circle",
+											"x": 120.0,
+											"y": 240.0
+										},
+										{
+											"bindings": {
+												"value": "elapsed"
+											},
+											"id": "clock",
+											"type": "value",
+											"unit": "s",
+											"x": 660.0,
+											"y": 240.0
+										}
+									],
+									"parameters": {
+										"gain": [
+											4.0,
+											0.5,
+											6.0
+										]
+									},
+									"title": "An additional explanation",
+									"version": 1
+								},
+								"stage": 0
+							}
+						],
+						"errors": [],
+						"focus_ids": [],
+						"generation_validation": {
+							"changing_geometry": true,
+							"dynamic_required": false,
+							"errors": [],
+							"evidence": "deterministic_document_review",
+							"meaningful_commands": 2,
+							"ok": true,
+							"visible_geometry": true
+						},
+						"heading": {
+							"font_size": 38,
+							"line_height": 60.0,
+							"rect": "[P: (24.0, 2.0), S: (1552.0, 80.0)]",
+							"text": "An additional explanation"
+						},
+						"hidden": false,
+						"highlight_id": "demo.clock",
+						"highlight_ids": [
+							"demo.clock"
+						],
+						"id": "question:replacement-answer",
+						"initial_visible_ids": [
+							"demo"
+						],
+						"layout": "diagram_focus",
+						"narration": "Instead compare a faster moving charge in the same wire. The new clock makes this alternate explanation explicit.",
+						"ok": true,
+						"origin": "ai_session_presentation",
+						"part_beats": [
+							0,
+							1
+						],
+						"prepared_direct": true,
+						"presentation_revision": 2,
+						"presentation_version": 2,
+						"references": {
+							"demo": {
+								"element_id": "demo",
+								"kind": "animation",
+								"rect": "[P: (20.0, 104.0), S: (1560.0, 576.0)]"
+							},
+							"demo.clock": {
+								"element_id": "demo",
+								"kind": "value",
+								"object_id": "clock",
+								"rect": "[P: (1038.763, 276.6651), S: (118.7073, 64.74942)]"
+							},
+							"demo.dot": {
+								"element_id": "demo",
+								"kind": "circle",
+								"object_id": "dot",
+								"rect": "[P: (267.1663, 278.0141), S: (94.42624, 94.42624)]"
+							}
+						},
+						"segment": 0,
+						"session_id": "question",
+						"source_spec": {
+							"beats": [
+								{
+									"animation_commands": [
+										{
+											"command": {
+												"op": "play"
+											},
+											"target": "demo"
+										}
+									],
+									"focus_ids": [
+										"demo.dot"
+									],
+									"id": "observe",
+									"narration": "Instead compare a faster moving charge in the same wire.",
+									"reveal_ids": [
+										"demo"
+									],
+									"stage": 0
+								},
+								{
+									"animation_commands": [
+										{
+											"command": {
+												"id": "gain",
+												"op": "parameter",
+												"value": 5.0
+											},
+											"target": "demo"
+										}
+									],
+									"focus_ids": [
+										"demo.clock"
+									],
+									"id": "compare",
+									"narration": "The new clock makes this alternate explanation explicit.",
+									"stage": 0
+								}
+							],
+							"elements": [
+								{
+									"id": "demo",
+									"kind": "animation",
+									"persistent": true,
+									"scene": {
+										"duration": 4.0,
+										"measurements": [
+											{
+												"end": 4.0,
+												"id": "elapsed",
+												"start": 0.0,
+												"type": "elapsed",
+												"unit": "s"
+											}
+										],
+										"objects": [
+											{
+												"bindings": {
+													"x": "120+40*t*gain"
+												},
+												"fill": "46dfc1",
+												"id": "dot",
+												"radius": 32.0,
+												"type": "circle",
+												"x": 120.0,
+												"y": 240.0
+											},
+											{
+												"bindings": {
+													"value": "elapsed"
+												},
+												"id": "clock",
+												"type": "value",
+												"unit": "s",
+												"x": 660.0,
+												"y": 240.0
+											}
+										],
+										"parameters": {
+											"gain": [
+												4.0,
+												0.5,
+												6.0
+											]
+										},
+										"title": "An additional explanation",
+										"version": 1
+									}
+								}
+							],
+							"layout": "auto",
+							"prepared_direct": true,
+							"session_id": "question",
+							"title": "An additional explanation"
+						},
+						"title": "An additional explanation",
+						"visible_ids": [
+							"demo"
+						]
+					}
+				},
+				"receipt": {
+					"audio": true,
+					"audio_failed": false,
+					"audio_playback_ms": 400.0,
+					"cancelled": false,
+					"caption": false,
+					"caption_visible_ms": 0.0,
+					"modes": [
+						"audio"
+					],
+					"presented": true,
+					"virtual_audio": false
+				},
+				"request_id": "replacement-answer",
+				"seen_beats": [
+					0,
+					1
+				]
+			},
+			"kind": "question_presentation_completed"
+		},
+		{
+			"data": {
+				"error": "",
+				"inspection_ms": 3000,
+				"note": {
+					"active_id": "",
+					"duration": 0.0,
+					"erasing": false,
+					"extra_traces": [],
+					"finish_at": 1796289230.8218,
+					"focus": "(76.46, 76.71001)",
+					"id": "existing-annotation",
+					"metadata_only": false,
+					"object_version": 1,
+					"objects": [
+						{
+							"color": "#192b39",
+							"creation_order": 1,
+							"fact_id": "",
+							"group": "",
+							"highlighted": false,
+							"id": "prior",
+							"kind": "equation",
+							"label": "",
+							"paths": [
+								"[(-44.46, -14.06), (-34.62, -14.06)]",
+								"[(-39.54, -14.06), (-39.54, 14.05999)]",
+								"[(-44.46, 14.05999), (-34.62, 14.05999)]",
+								"[(-21.56, -4.686668), (-3.52, -4.686668)]",
+								"[(-21.56, 4.686665), (-3.52, 4.686665)]",
+								"[(16.62, -44.71), (26.46, -16.59), (36.3, -44.71)]",
+								"[(19.08, 44.71), (19.08, 17.52733), (26.46, 17.52733), (29.96304, 17.69606), (32.60017, 18.57714), (34.37136, 20.17061), (35.27664, 22.47645), (35.316, 25.49466), (34.50912, 27.81926), (32.48209, 29.54395), (29.23489, 30.66874), (24.76752, 31.19365), (19.08, 31.11866)]",
+								"[(26.46, 31.11866), (35.80801, 44.71)]",
+								"[(5.459999, 0.710003), (44.46, 0.710003)]"
+							],
+							"persistent": false,
+							"position": "(76.46, 76.71001)",
+							"segment": 0,
+							"selected": false,
+							"shape": "",
+							"size": "(94.92, 95.42001)",
+							"slot": -1,
+							"text": "I = V / R",
+							"width": 2.4
+						}
+					],
+					"owner": "question:obsolete-answer",
+					"segment": 0,
+					"target_ids": [],
+					"text": "I = V / R",
+					"trace": "[]"
+				},
+				"request_id": "replacement-answer",
+				"restored": true
+			},
+			"kind": "question_visual_resolved"
+		},
+		{
+			"data": {
+				"animation_commands": [
+					{
+						"command": {
+							"id": "gain",
+							"op": "parameter",
+							"value": 2.0
+						},
+						"target": "demo"
+					}
+				],
+				"beat_id": "compare",
+				"beat_index": 1,
+				"focus_ids": [
+					"demo.clock"
+				],
+				"part": 1,
+				"presentation_id": "original-lecture",
+				"serial": 1,
+				"teacher_action": {
+
+				},
+				"visible_ids": [
+					"demo"
+				]
+			},
+			"kind": "presentation_beat_started"
+		}
+	],
+	"source": "real Faculty question transactions, validated generated-scene schema and native PCM; no live AI provider"
+}

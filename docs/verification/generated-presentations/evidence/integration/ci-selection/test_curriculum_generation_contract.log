@@ -1,0 +1,10 @@
+ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)
+ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:738)
+ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:321)
+Godot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org
+
+CURRICULUM_GENERATION_CONTRACT_METRICS {"elapsed_ms":6617.88,"live_ai":false,"maxima":{"encoded_chars":19653,"facts_per_stage":10,"input_token_upper_bound":20789,"output_tokens":10000,"portions_per_stage":3,"prompt_chars":19105,"wire_chars":19732},"totals":{"generation_entry_probes":189,"portions":315,"requirements":802,"stages":189,"teacher_prompt_variants":2026,"weeks":50},"unresolved_mapping":0}
+CURRICULUM_GENERATION_CONTRACT PASS (45643 checks)

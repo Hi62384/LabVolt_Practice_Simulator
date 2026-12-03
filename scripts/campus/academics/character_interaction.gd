@@ -333,6 +333,26 @@ func generate(client: Node, prepared: Dictionary) -> Dictionary:
 		result.fallback_reason="assessment_answer_blocked"
 		result.technical_status="The instructor cannot provide assessment answers."
 		return result
+	var visual_check: Dictionary={}
+	if wants_visual:
+		visual_check=Visuals.decode_checked(str(response.get("text","")))
+		if not visual_check.ok:
+			# Repair this question's joint speech/visual response once. Never
+			# restart the lesson or keep a claim about a rejected demonstration.
+			var repair_instructions:=instructions+" Repair only this supplementary explanation. The host rejected its visual proposal: "+str(visual_check.errors).left(1800)+". Return complete speech plus its valid action together, preserving the student's question and supplied facts. Do not replace a failed requested demonstration with action:null."
+			response=await _respond_turn(client,repair_instructions,prepared.context,prepared,str(prepared.safe_question),true,"question_visual_repair")
+			_measure(prepared,response,"question_visual_repair")
+			if not _current(prepared):return _cancel_result(result,prepared)
+			if response.get("ok",false):
+				visual_check=Visuals.decode_checked(str(response.get("text","")))
+				if visual_check.ok and visual_check.plan.get("action")==null:visual_check={"ok":false,"errors":["The repaired response omitted the requested demonstration."]}
+				if visual_check.ok:
+					details=Mind.decode_dialogue(str(response.get("text","")))
+					candidate=Speech.complete(str(details.get("speech","")))
+			else:visual_check={"ok":false,"errors":[str(response.get("error","The visual repair request failed."))]}
+		if not visual_check.ok:
+			visual_failure(result," ".join(visual_check.get("errors",[])))
+			return result
 	_resolve_delivery(prepared,details)
 	result.line=candidate
 	result.source="ai";result.fallback_reason=""
@@ -342,9 +362,18 @@ func generate(client: Node, prepared: Dictionary) -> Dictionary:
 	if not result.nonverbal.is_empty() and not extra.get("official_communication",false) and not bool(extra.get("executed_action",{}).get("accepted",false)):
 		turn.pose=str(result.nonverbal[0])
 	result.delivery=details.get("delivery",{})
-	# An invalid optional visual proposal never discards valid spoken dialogue.
-	if wants_visual:result.plan=Visuals.decode(str(response.get("text","")))
+	if wants_visual:
+		result.plan=visual_check.plan
+		result.visual_status="validated" if result.plan.get("action")!=null else "not_requested"
 	return result
+
+static func visual_failure(result: Dictionary,error: String) -> void:
+	result.line="I couldn't prepare that visual explanation. Please ask me to try that demonstration again."
+	result.plan={};result.source="visual_unavailable";result.fallback_reason="visual_validation_failed"
+	result.visual_status="failed";result.visual_error=error.left(2400);result.silent=false
+	# Optional biography/belief proposals in the rejected answer were not said.
+	# Only the student's actually heard facts and the delivered error survive.
+	result.turn.details={"speech":result.line,"memories":result.turn.get("interpretation",{}).get("memories",[])}
 
 func record(result: Dictionary, delivered := true) -> bool:
 	var prepared: Dictionary = result.prepared
@@ -376,6 +405,8 @@ func record(result: Dictionary, delivered := true) -> bool:
 		mind.commit_delivery(prepared.person,str(prepared.identity),turn,delivered and result.source=="ai" and not str(result.line).is_empty())
 	var trace := {"event_id": result.event_id, "character": prepared.person.id, "speaker": prepared.identity, "interpretation": turn.interpretation, "interpretation_source": prepared.interpretation_source, "emotion": turn.get("emotions", {}), "strategy": turn.get("strategy", ""), "reason": turn.get("reason", ""), "retrieved_context": prepared.context, "source": result.source, "fallback_reason": result.fallback_reason, "speech": result.line if delivered else "", "delivered": delivered, "memory_recorded": recorded, "duration_ms": Time.get_ticks_msec() - int(prepared.started), "action": prepared.extra.get("executed_action", {}),"measurements":prepared.get("measurements",[]),"usage":_usage(prepared),"request_count":prepared.get("request_count",0),"request_attempts":prepared.get("request_attempts",0),"retrieval_ms":prepared.context.get("_retrieval",{}).get("duration_ms",0.0),"persistence":brain.diagnostics(),"nonverbal":result.get("nonverbal",[])}
 	diagnostics.append(trace)
+	if result.has("visual_status"):trace.visual_status=result.visual_status
+	if result.has("visual_error"):trace.visual_error=result.visual_error
 	trace.timing=_response_timing(prepared)
 	if _pending_audio_measurements.has(str(result.event_id)):
 		trace.timing.merge(_pending_audio_measurements[str(result.event_id)],true)

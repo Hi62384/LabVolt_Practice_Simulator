@@ -22,12 +22,12 @@ static func complete(text: String, limit := MAX_TEXT) -> String:
 # current delta could still become a decimal, abbreviation or ellipsis.
 # Long replies retain the first five sentence boundaries and coalesce the
 # remainder to bound voice-session startup costs and memory.
-static func sentence_parts(text: String, complete_field: bool=true) -> Array[String]:
+static func sentence_parts(text: String, complete_field: bool=true, limit: int=MAX_SENTENCE_PARTS) -> Array[String]:
 	var parts: Array[String]=[]
 	var clean:=text.replace("\r"," ").replace("\n"," ")
 	var start:=0
 	var i:=0
-	while i<clean.length() and parts.size()<MAX_SENTENCE_PARTS-1:
+	while i<clean.length() and parts.size()<maxi(1,limit)-1:
 		if clean[i] not in ".!?":
 			i+=1;continue
 		var end:=i+1
@@ -38,7 +38,7 @@ static func sentence_parts(text: String, complete_field: bool=true) -> Array[Str
 		if clean[i]==".":
 			var before:=clean.substr(start,i-start+1).strip_edges()
 			var token:=before.get_slice(" ",before.get_slice_count(" ")-1).to_lower()
-			if token in ["mr.","mrs.","ms.","dr.","prof.","st.","vs.","etc.","e.g.","i.e.","a.m.","p.m.","a.c.","d.c."] or (token.length()==2 and token[0].to_lower()!=token[0].to_upper()):
+			if token in ["mr.","mrs.","ms.","dr.","prof.","st.","vs.","etc.","e.g.","i.e.","a.m.","p.m.","a.c.","d.c."] or _name_initial(before,clean.substr(end)):
 				i=end;continue
 			# Do not divide a dotted initialism, e.g. U.S. or Ph.D.
 			if token.count(".")>1 and not token.ends_with("...") and RegEx.create_from_string("^[a-z.]+$").search(token)!=null:
@@ -50,6 +50,68 @@ static func sentence_parts(text: String, complete_field: bool=true) -> Array[Str
 		var remainder:=clean.substr(start).strip_edges()
 		if not remainder.is_empty():parts.append(remainder)
 	return parts
+
+## A prepared presentation owns its cue boundaries. Ordinary dialogue retains
+## the six-part default above; a presentation may use up to sixteen bounded
+## provider renders and must never combine narration from different beats.
+static func presentation_text(text: String) -> String:
+	return RegEx.create_from_string("\\s+").sub(text," ",true).strip_edges()
+
+static func valid_presentation_parts(parts: Variant,text: String) -> bool:
+	if not parts is Array or parts.is_empty() or parts.size()>MAX_SEGMENTS or text.length()>MAX_TEXT:return false
+	for part in parts:
+		if not part is String or part.is_empty() or part!=part.strip_edges() or part.length()>MAX_PART_TEXT:return false
+	return presentation_text(" ".join(parts))==presentation_text(text)
+
+static func presentation_parts(text: String,beat_texts: Array=[]) -> Array[String]:
+	var result: Array[String]=[]
+	var clean:=presentation_text(text)
+	if clean.is_empty() or text.length()>MAX_TEXT:return result
+	var groups: Array[String]=[]
+	if beat_texts.is_empty():groups.append(clean)
+	else:
+		if beat_texts.size()>MAX_SEGMENTS:return result
+		for beat in beat_texts:
+			if not beat is String:return result
+			var group:=presentation_text(beat)
+			if group.is_empty():return result
+			groups.append(group)
+		if " ".join(groups)!=clean:return result
+	var chunks: Array[Dictionary]=[]
+	for group_index in groups.size():
+		for sentence in sentence_parts(groups[group_index],true,MAX_SEGMENTS+1):
+			for chunk in bounded_parts(sentence):chunks.append({"text":chunk,"group":group_index})
+	# Prefer sentence boundaries where they fit. If a valid many-beat document
+	# has more sentences than provider slots, coalesce only within a beat.
+	while chunks.size()>MAX_SEGMENTS:
+		var merge_at:=-1
+		var shortest:=MAX_PART_TEXT+1
+		for index in chunks.size()-1:
+			if chunks[index].group!=chunks[index+1].group:continue
+			var length:=str(chunks[index].text).length()+1+str(chunks[index+1].text).length()
+			if length<shortest:shortest=length;merge_at=index
+		if merge_at<0:return result
+		chunks[merge_at].text+=" "+str(chunks[merge_at+1].text)
+		chunks.remove_at(merge_at+1)
+	for chunk: Dictionary in chunks:result.append(str(chunk.text))
+	# A hard split inside an unbroken token cannot preserve exact spoken text.
+	# Reject that contract instead of silently inserting a new word boundary.
+	if not valid_presentation_parts(result,clean):result.clear()
+	return result
+
+static func _name_initial(before: String,after: String) -> bool:
+	# A mathematical variable or unit at a sentence end is not a person's
+	# initial: "four j. Now...", "12 V. Compare...", "the value of A. Then...".
+	# Preserve initials only in a plausible capitalized name/title sequence.
+	var words:=before.split(" ",false)
+	if words.is_empty():return false
+	var token:=str(words[-1])
+	if token.length()!=2 or token[1]!="." or token[0].to_upper()!=token[0] or token[0].to_lower()==token[0]:return false
+	var following:=after.strip_edges().get_slice(" ",0)
+	if following.is_empty() or following[0].to_upper()!=following[0] or following[0].to_lower()==following[0]:return false
+	if words.size()==1:return true
+	var previous:=str(words[-2])
+	return previous.to_lower() in ["mr.","mrs.","ms.","dr.","prof.","professor","doctor"] or (previous[0].to_upper()==previous[0] and previous[0].to_lower()!=previous[0])
 
 # Preserve the complete authoritative line; only provider renders are split.
 # Prefer a nearby sentence boundary, then whitespace, then a hard character

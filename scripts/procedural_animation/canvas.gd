@@ -3,12 +3,18 @@ extends Control
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Playback=preload("res://scripts/procedural_animation/playback.gd")
 const ExpressionView=preload("res://scripts/math_ui/expression_view.gd")
+const PresentationLayout=preload("res://scripts/procedural_animation/presentation_layout.gd")
 const GraphGeometry=preload("res://scripts/procedural_animation/graph_geometry.gd")
 const INK:=Color("e2edf4")
 const ACCENT:=Color("46dfc1")
 signal frame_changed
 var player:=Playback.new()
 @export var show_progress:=true
+var presentation_mode:=false:
+	set(value):
+		if presentation_mode==value:return
+		presentation_mode=value
+		if is_node_ready():_redraw_frame()
 # Signed remaining phase error in animation seconds, consumed gradually.
 var clock_error:=0.
 var checkpoint_time:=NAN
@@ -25,6 +31,9 @@ var artwork:=Node2D.new()
 var object_transform:=Transform2D.IDENTITY
 var focus_ids: Array[String]=[]
 var graph_planes: Array=[]
+var surface: Node2D
+var clip_nodes: Dictionary={}
+var shape_cache: Dictionary={}
 
 func set_focus_ids(values: Array) -> void:
 	var next: Array[String]=[]
@@ -56,6 +65,17 @@ func _highlight_rect(item: Dictionary) -> Rect2:
 			var region:=Rect2(points[0],Vector2.ZERO)
 			for point in points:region=region.expand(point)
 			return region
+		"value":
+			var font_size:=clampi(roundi(player.property(item,"font")),18,90)
+			var caption:=player.formatted_value(player.property(item,"value"),int(item.get("precision",2)))
+			if not str(item.get("unit","")).is_empty():caption+=" "+str(item.unit)
+			var number_width:=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x
+			var label:=_caption(str(item.get("text","")))
+			if label.is_empty():return Rect2(0.,-font.get_ascent(font_size),minf(dims.x,number_width),font.get_height(font_size))
+			var label_size:=maxi(18,roundi(font_size*.67))
+			var label_width:=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1.,label_size).x
+			var top:=-float(font_size)-12.-font.get_ascent(label_size)
+			return Rect2(0.,top,minf(dims.x,maxf(number_width,label_width)),font.get_descent(font_size)-top)
 		"text","equation":
 			var font_size:=clampi(roundi(player.property(item,"font")),13,90)
 			var width:=minf(maxf(1.,dims.x),font.get_string_size(_caption(str(item.get("text",""))),HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x)
@@ -86,8 +106,10 @@ func show_checkpoint(key: String,state: Dictionary) -> bool:
 		plot_cache.clear()
 		shade_cache.clear()
 		notation_cache.clear()
+		shape_cache.clear()
 		sync_key=key
 		clock_error=0.
+		_setup_clip_nodes()
 	elif changed_clock:
 		if next_revision!=checkpoint_revision or not next_playing or not checkpoint_playing:
 			# Explicit seek/restart, or a pause/resume boundary.
@@ -109,6 +131,9 @@ func show_checkpoint(key: String,state: Dictionary) -> bool:
 	var previous_focus:=player.highlight
 	player.highlight=focus if player.objects.has(focus) else ""
 	var parameters_changed:=player.set_live_parameters(state.get("live_parameters",{}))
+	var previous_motion_revision: int=player.motion_revision
+	if state.has("motion_history"):
+		if not player.set_motion_history(state.motion_history):return false
 	if parameters_changed:
 		plot_cache.clear()
 		shade_cache.clear()
@@ -116,7 +141,7 @@ func show_checkpoint(key: String,state: Dictionary) -> bool:
 	player.set_live_series(state.get("live_series",{}))
 	var status:=str(state.get("data_status",""))
 	var has_cues: bool=not player.scene.get("cues",[]).is_empty()
-	var frame_dirty:=changed_scene or changed_clock or previous_speed!=player.speed or previous_focus!=player.highlight or parameters_changed or previous_series!=player.live_series
+	var frame_dirty:=changed_scene or changed_clock or previous_speed!=player.speed or previous_focus!=player.highlight or parameters_changed or previous_series!=player.live_series or previous_motion_revision!=player.motion_revision
 	if changed_scene or status!=data_status or had_cues!=has_cues:
 		data_status=status
 		_redraw_frame()
@@ -129,16 +154,29 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree() or player.scene.is_empty() or not player.playing:return
 	if delta<=0. or not is_finite(delta):return
 	var previous_cue:=player.cue_label()
+	var previous_clock:=player.clock
 	# Correct drift by at most 20% of the ordinary step. A late packet
 	# cannot reverse the animation or repeatedly reset a loop.
 	var correction:=clampf(clock_error,-delta*player.speed*.2,delta*player.speed*.2)
 	clock_error-=correction
 	player.advance(delta+correction/player.speed)
-	artwork.queue_redraw()
+	if is_equal_approx(player.clock,previous_clock):return
+	if not show_progress and not player.compiled.get("has_motion",true):return
+	_queue_artwork()
 	if show_progress or player.cue_label()!=previous_cue:queue_redraw()
 	frame_changed.emit()
 
 func _redraw_frame() -> void:
+	if presentation_mode:
+		var view:=PresentationLayout.FOCUSED_SOURCE
+		var transform:=PresentationLayout.transform(Rect2(Vector2.ZERO,size),true)
+		var zoom:=transform.get_scale().x
+		stage_clip.position=(size-view.size*zoom)*.5
+		stage_clip.size=view.size*zoom
+		artwork.position=-view.position*zoom
+		artwork.scale=Vector2.ONE*zoom
+		_queue_frame()
+		return
 	var zoom:=minf(size.x/Document.SIZE.x,size.y/Document.SIZE.y)
 	var offset:=(size-Document.SIZE*zoom)*.5
 	var footer:=503. if data_status.is_empty() else 480.
@@ -151,10 +189,21 @@ func _redraw_frame() -> void:
 
 func _queue_frame() -> void:
 	queue_redraw()
+	_queue_artwork()
+
+func _queue_artwork() -> void:
+	_update_clip_nodes()
 	artwork.queue_redraw()
+	for entry: Dictionary in clip_nodes.values():entry.canvas.queue_redraw()
 
 func _draw() -> void:
 	if player.scene.is_empty() or font==null:return
+	if presentation_mode:
+		draw_rect(Rect2(Vector2.ZERO,size),Color("0b2030"))
+		draw_set_transform_matrix(PresentationLayout.transform(Rect2(Vector2.ZERO,size),true))
+		for x in range(32,960,48):
+			for y in range(100,490,48):draw_circle(Vector2(x,y),1.,Color("214354"))
+		return
 	var zoom:=minf(size.x/Document.SIZE.x,size.y/Document.SIZE.y)
 	if zoom<=0.:return
 	var offset:=(size-Document.SIZE*zoom)*.5
@@ -185,31 +234,73 @@ func _draw() -> void:
 			draw_line(Vector2(marker_x,502.),Vector2(marker_x,512.),Color("ffc671"),2.,true)
 
 func _draw_artwork() -> void:
+	_draw_pass("",artwork)
+
+func _draw_pass(clip_id: String,target: Node2D) -> void:
 	if player.scene.is_empty() or font==null:return
+	surface=target
 	graph_planes.clear()
 	var camera:=player.camera_transform()
+	var local:=Transform2D.IDENTITY if clip_id.is_empty() else (clip_nodes[clip_id].transform as Transform2D).affine_inverse()
 	for item in player.ordered:
-		if item.type in ["group","camera"] or not player.visible_at_time(item):continue
+		if item.type in ["group","camera"] or not player.visible_at_time(item) or _clip_owner(item)!=clip_id:continue
 		var pose:=_pose(item)
 		if float(pose.alpha)<=0.:continue
-		object_transform=camera*pose.transform
-		artwork.draw_set_transform_matrix(object_transform)
+		object_transform=local*camera*pose.transform
+		surface.draw_set_transform_matrix(object_transform)
 		_draw_object(item,float(pose.alpha))
 
 func _pose(item: Dictionary) -> Dictionary:
-	var position:=Vector2(player.property(item,"x"),player.property(item,"y"))
-	var scale_value:=clampf(player.property(item,"scale"),.02,8.)
-	var alpha:=clampf(player.property(item,"alpha"),0.,1.)
-	var transform:=Transform2D(deg_to_rad(player.property(item,"rotation")),Vector2.ONE*scale_value,0.,position)
+	return player.object_pose(item)
+
+func _clip_owner(item: Dictionary) -> String:
 	var parent: String=item.get("parent","")
 	while not parent.is_empty():
 		var group: Dictionary=player.objects[parent]
-		if not player.visible_at_time(group):return {"transform":transform,"alpha":0.}
-		var amount:=clampf(player.property(group,"scale"),.02,8.)
-		transform=Transform2D(deg_to_rad(player.property(group,"rotation")),Vector2.ONE*amount,0.,Vector2(player.property(group,"x"),player.property(group,"y")))*transform
-		alpha*=clampf(player.property(group,"alpha"),0.,1.)
-		parent=group.get("parent","")
-	return {"transform":transform,"alpha":alpha}
+		if group.has("clip"):return parent
+		parent=str(group.get("parent",""))
+	return ""
+
+func _setup_clip_nodes() -> void:
+	for entry: Dictionary in clip_nodes.values():
+		if is_instance_valid(entry.clip):entry.clip.queue_free()
+	clip_nodes.clear()
+	for item: Dictionary in player.ordered:
+		if item.type!="group" or not item.has("clip"):continue
+		var mask:=Control.new()
+		mask.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		mask.clip_contents=true
+		var canvas:=Node2D.new()
+		mask.add_child(canvas)
+		var id:=str(item.id)
+		canvas.draw.connect(func():_draw_pass(id,canvas))
+		clip_nodes[id]={"clip":mask,"canvas":canvas,"transform":Transform2D.IDENTITY}
+	for id in clip_nodes:
+		var ancestor:=_clip_owner(player.objects[id])
+		var parent: Node=artwork if ancestor.is_empty() else clip_nodes[ancestor].canvas
+		parent.add_child(clip_nodes[id].clip)
+	_update_clip_nodes()
+
+func _update_clip_nodes() -> void:
+	if player.scene.is_empty():return
+	for id in clip_nodes:
+		var item: Dictionary=player.objects[id]
+		var rect: Array=item.clip
+		var pose:=player.object_pose(item)
+		clip_nodes[id].transform=player.camera_transform()*pose.transform*Transform2D(0.,Vector2(float(rect[0]),float(rect[1])))
+	for id in clip_nodes:
+		var item: Dictionary=player.objects[id]
+		var rect: Array=item.clip
+		var entry: Dictionary=clip_nodes[id]
+		var transform: Transform2D=entry.transform
+		var ancestor:=_clip_owner(item)
+		if not ancestor.is_empty():transform=(clip_nodes[ancestor].transform as Transform2D).affine_inverse()*transform
+		entry.clip.position=transform.origin
+		entry.clip.rotation=transform.get_rotation()
+		entry.clip.scale=transform.get_scale()
+		entry.clip.size=Vector2(float(rect[2]),float(rect[3]))
+		entry.clip.z_index=clampi(int(item.get("layer",0)),-32,32)
+		entry.clip.visible=player.visible_at_time(item) and float(player.object_pose(item).alpha)>0.
 
 func _draw_object(item: Dictionary,alpha: float) -> void:
 	var pen:=Color(item.get("color","e2edf4"))
@@ -221,22 +312,27 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 	var radius:=clampf(player.property(item,"radius"),.5,500.)
 	var progress:=clampf(player.property(item,"progress"),0.,1.)
 	if _is_highlighted(str(item.id)):
-		artwork.draw_rect(_highlight_rect(item).grow(6.),Color("ffc67199"),false,3.)
+		surface.draw_rect(_highlight_rect(item).grow(6.),Color("ffc67199"),false,3.)
 	match str(item.type):
 		"rectangle":
 			var box:=Rect2(Vector2.ZERO,dims)
-			if fill.a>0.:artwork.draw_rect(box,fill)
-			artwork.draw_rect(box,pen,false,stroke)
-		"circle":
-			if fill.a>0.:artwork.draw_circle(Vector2.ZERO,radius,fill,true,-1.,true)
-			artwork.draw_arc(Vector2.ZERO,radius,0.,TAU*progress,48,pen,stroke,true)
+			if fill.a>0.:surface.draw_rect(box,fill)
+			surface.draw_rect(box,pen,false,stroke)
+		"circle","point":
+			if item.type=="point":fill=pen
+			if fill.a>0.:surface.draw_circle(Vector2.ZERO,radius,fill,true,-1.,true)
+			surface.draw_arc(Vector2.ZERO,radius,0.,TAU*progress,48,pen,stroke,true)
+		"arc":
+			var from:=deg_to_rad(player.property(item,"angle_start"))
+			var to:=deg_to_rad(player.property(item,"angle_end"))
+			surface.draw_arc(Vector2.ZERO,radius,from,lerpf(from,to,progress),64,pen,stroke,true)
 		"ellipse":
 			var outline:=PackedVector2Array()
 			for i in 49:
 				var angle:=TAU*float(i)/48.*progress
 				outline.append(Vector2(cos(angle),sin(angle))*dims*.5)
-			if fill.a>0. and progress>=1.:artwork.draw_colored_polygon(outline.slice(0,-1),fill)
-			artwork.draw_polyline(outline,pen,stroke,true)
+			if fill.a>0. and progress>=1.:surface.draw_colored_polygon(outline.slice(0,-1),fill)
+			surface.draw_polyline(outline,pen,stroke,true)
 		"line","arrow":
 			var endpoint:=Vector2(player.property(item,"width"),player.property(item,"height"))
 			_line(Vector2.ZERO,endpoint*progress,pen,stroke,item.get("dash",false),item.type=="arrow")
@@ -248,7 +344,7 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 				for p in item.points:points.append(Vector2(p[0],p[1]))
 			if item.type=="polygon":
 				if fill.a>0. and (not morphing or not Geometry2D.triangulate_polygon(points).is_empty()):
-					artwork.draw_colored_polygon(points,fill)
+					surface.draw_colored_polygon(points,fill)
 				if morphing:points=points.duplicate()
 				points.append(points[0])
 			_trace(points,pen,stroke,progress,item.get("dash",false))
@@ -257,15 +353,23 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 			var font_size:=clampi(roundi(player.property(item,"font")),13,90)
 			if ast.is_empty():
 				var label:=_caption(str(item.get("text","")))
-				artwork.draw_string(font,Vector2.ZERO,label.substr(0,ceili(label.length()*progress)),HORIZONTAL_ALIGNMENT_LEFT,dims.x,font_size,pen)
+				surface.draw_string(font,Vector2.ZERO,label.substr(0,ceili(label.length()*progress)),HORIZONTAL_ALIGNMENT_LEFT,dims.x,font_size,pen)
 			else:_draw_notation(item.id,ast,font_size,dims.x,progress,pen)
 		"graph":_graph(item,dims,pen,stroke,progress,alpha)
 		"particles":
-			var count:=int(item.get("count",12))
-			var phase:=player.clock*.4
-			for i in count:
-				var p:=Vector2(fposmod(float(i)/count+phase,1.)*dims.x,fposmod(i*.618,1.)*dims.y)
-				artwork.draw_circle(p,minf(20.,radius),pen,true,-1.,true)
+			for sample: Dictionary in player.particle_samples(item):
+				if sample.visible:surface.draw_circle(sample.position,minf(20.,radius),pen,true,-1.,true)
+		"value":
+			var label:=str(item.get("text",""))
+			var font_size:=clampi(roundi(player.property(item,"font")),18,90)
+			if not label.is_empty():surface.draw_string(font,Vector2(0.,-font_size-12.),_caption(label),HORIZONTAL_ALIGNMENT_LEFT,dims.x,maxi(18,roundi(font_size*.67)),pen)
+			var caption:=player.formatted_value(player.property(item,"value"),int(item.get("precision",2)))
+			if not str(item.get("unit","")).is_empty():caption+=" "+str(item.unit)
+			surface.draw_string(font,Vector2.ZERO,caption,HORIZONTAL_ALIGNMENT_LEFT,dims.x,font_size,pen)
+		"grid":_draw_grid(item,dims,pen,stroke)
+		"coil":_draw_coil(Vector2.ZERO,dims,clampi(roundi(player.property(item,"turns")),1,32),pen,stroke)
+		"component":_draw_component(item,dims,pen,stroke,fill)
+		"table":_draw_table(item,dims,pen,stroke)
 
 func _draw_notation(id: String,ast: Dictionary,font_size: int,width: float,progress: float,ink: Color) -> void:
 	const LAYOUT_FONT:=30
@@ -281,27 +385,33 @@ func _draw_notation(id: String,ast: Dictionary,font_size: int,width: float,progr
 	for i in ceili(float(operations.size())*progress):
 		var operation: Array=operations[i]
 		if operation[0]=="text":
-			artwork.draw_string(font,(operation[2]-anchor)*ratio,operation[1],HORIZONTAL_ALIGNMENT_LEFT,-1.,maxi(1,roundi(float(operation[3])*ratio)),ink)
-		else:artwork.draw_line((operation[1]-anchor)*ratio,(operation[2]-anchor)*ratio,ink,maxf(1.,ratio*1.5),true)
+			surface.draw_string(font,(operation[2]-anchor)*ratio,operation[1],HORIZONTAL_ALIGNMENT_LEFT,-1.,maxi(1,roundi(float(operation[3])*ratio)),ink)
+		else:surface.draw_line((operation[1]-anchor)*ratio,(operation[2]-anchor)*ratio,ink,maxf(1.,ratio*1.5),true)
 
 func _caption(text: String) -> String:
 	for id in player.compiled.names:
 		var slot: int=player.compiled.names.find(id)
-		if text.contains("{"+id+"}"):text=text.replace("{"+id+"}","%.2f"%float(player.inputs[slot]))
+		if text.contains("{"+id+"}"):text=text.replace("{"+id+"}",player.formatted_value(float(player.inputs[slot]),2))
 	return text
 
 func _line(from: Vector2,to: Vector2,ink: Color,width: float,dash: bool,arrow: bool) -> void:
 	if from.is_equal_approx(to):return
-	if dash:artwork.draw_dashed_line(from,to,ink,width,12.)
-	else:artwork.draw_line(from,to,ink,width,true)
+	if dash:surface.draw_dashed_line(from,to,ink,width,12.)
+	else:surface.draw_line(from,to,ink,width,true)
 	if arrow:
 		var heading:=(to-from).normalized()
-		artwork.draw_colored_polygon(PackedVector2Array([to,to-heading.rotated(.44)*18,to-heading.rotated(-.44)*18]),ink)
+		surface.draw_colored_polygon(PackedVector2Array([to,to-heading.rotated(.44)*18,to-heading.rotated(-.44)*18]),ink)
 
 func _trace(points: PackedVector2Array,ink: Color,width: float,progress: float,dash: bool) -> void:
-	var work:=float(points.size()-1)*progress
-	for i in mini(ceili(work),points.size()-1):
-		_line(points[i],points[i].lerp(points[i+1],minf(1.,work-i)),ink,width,dash,false)
+	var total:=0.
+	for i in range(1,points.size()):total+=points[i-1].distance_to(points[i])
+	var remaining:=total*progress
+	for i in range(1,points.size()):
+		if remaining<=0.:break
+		var span:=points[i-1].distance_to(points[i])
+		if span<=.00001:continue
+		_line(points[i-1],points[i-1].lerp(points[i],minf(1.,remaining/span)),ink,width,dash,false)
+		remaining-=span
 
 func _graph(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progress: float,alpha: float) -> void:
 	# Reserve real space for axes instead of painting tick values, axis labels
@@ -309,9 +419,9 @@ func _graph(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progress: fl
 	var inset:=GraphGeometry.INSET
 	var plot_size:=GraphGeometry.plot_size(dims)
 	if plot_size.x<GraphGeometry.MINIMUM_PLOT_SIZE.x or plot_size.y<GraphGeometry.MINIMUM_PLOT_SIZE.y:return
-	artwork.draw_set_transform_matrix(object_transform.translated_local(inset))
+	surface.draw_set_transform_matrix(object_transform.translated_local(inset))
 	_graph_body(item,plot_size,pen,stroke,progress,alpha)
-	artwork.draw_set_transform_matrix(object_transform)
+	surface.draw_set_transform_matrix(object_transform)
 
 func _graph_body(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progress: float,alpha: float) -> void:
 	var x0:=player.property(item,"x_min")
@@ -327,24 +437,24 @@ func _graph_body(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progres
 	var first_plane:=plane not in graph_planes
 	if first_plane:
 		graph_planes.append(plane)
-		artwork.draw_rect(Rect2(Vector2.ZERO,dims),Color("102f40"))
+		surface.draw_rect(Rect2(Vector2.ZERO,dims),Color("102f40"))
 		for i in range(1,8):
 			var gx:=dims.x*i/8.
-			artwork.draw_line(Vector2(gx,0.),Vector2(gx,dims.y),Color("254c5b"))
+			surface.draw_line(Vector2(gx,0.),Vector2(gx,dims.y),Color("254c5b"))
 		for j in range(1,5):
 			var gy:=dims.y*j/5.
-			artwork.draw_line(Vector2(0.,gy),Vector2(dims.x,gy),Color("254c5b"))
+			surface.draw_line(Vector2(0.,gy),Vector2(dims.x,gy),Color("254c5b"))
 	if item.has("shade"):
 		_draw_shaded_graph(item,bounds,dims,Vector2(x0,lerpf(x0,x1,progress)),alpha)
 	if first_plane:
 		var axes:=Vector2(clampf(-bounds.position.x/bounds.size.x,0.,1.),clampf(bounds.end.y/bounds.size.y,0.,1.))*dims
-		artwork.draw_line(Vector2(0.,axes.y),Vector2(dims.x,axes.y),Color("87a5b1"),2.,true)
-		artwork.draw_line(Vector2(axes.x,0.),Vector2(axes.x,dims.y),Color("87a5b1"),2.,true)
+		surface.draw_line(Vector2(0.,axes.y),Vector2(dims.x,axes.y),Color("87a5b1"),2.,true)
+		surface.draw_line(Vector2(axes.x,0.),Vector2(axes.x,dims.y),Color("87a5b1"),2.,true)
 	var points:=PackedVector2Array()
 	if item.has("data_series"):
 		points=player.live_series.get(item.data_series,PackedVector2Array())
 		if points.is_empty():
-			artwork.draw_string(font,Vector2(12.,30.),"Waiting for live data",HORIZONTAL_ALIGNMENT_LEFT,dims.x-24.,20,INK)
+			surface.draw_string(font,Vector2(12.,30.),"Waiting for live data",HORIZONTAL_ALIGNMENT_LEFT,dims.x-24.,20,INK)
 	else:
 		points=_graph_points(item,x0,x1)
 	_draw_plot(points,bounds,dims,pen,stroke,progress,item.get("plot_style","line")=="scatter")
@@ -364,7 +474,7 @@ func _draw_shaded_graph(item: Dictionary,bounds: Rect2,dims: Vector2,domain: Vec
 		shade_cache[item.id]=cached
 	var ink:=Color(shade.get("color","46dfc15c"))
 	ink.a*=alpha
-	if cached.mesh!=null:artwork.draw_mesh(cached.mesh,null,Transform2D.IDENTITY,ink)
+	if cached.mesh!=null:surface.draw_mesh(cached.mesh,null,Transform2D.IDENTITY,ink)
 	if shade.has("between"):
 		ink.a=.8*alpha
 		_draw_plot(cached.boundary,bounds,dims,ink,2.,1.,false)
@@ -452,22 +562,182 @@ func _draw_plot(points: PackedVector2Array,bounds: Rect2,dims: Vector2,pen: Colo
 			previous=Vector2.INF
 			continue
 		var pixel:=(point-origin)*gain
-		if scatter:artwork.draw_circle(pixel,maxf(2.5,stroke),pen,true,-1.,true)
-		elif previous.is_finite():artwork.draw_line(previous,pixel,pen,stroke,true)
+		if scatter:surface.draw_circle(pixel,maxf(2.5,stroke),pen,true,-1.,true)
+		elif previous.is_finite():surface.draw_line(previous,pixel,pen,stroke,true)
 		previous=pixel
 
 func _draw_graph_limits(item: Dictionary,bounds: Rect2,dims: Vector2) -> void:
-	artwork.draw_string(font,Vector2(0,dims.y+30),_axis_number(bounds.position.x),HORIZONTAL_ALIGNMENT_LEFT,100.,27,INK)
-	artwork.draw_string(font,Vector2(dims.x-100,dims.y+30),_axis_number(bounds.end.x),HORIZONTAL_ALIGNMENT_RIGHT,100.,27,INK)
-	artwork.draw_string(font,Vector2(-72.,24.),_axis_number(bounds.end.y),HORIZONTAL_ALIGNMENT_RIGHT,62.,27,INK)
-	artwork.draw_string(font,Vector2(-72.,dims.y),_axis_number(bounds.position.y),HORIZONTAL_ALIGNMENT_RIGHT,62.,27,INK)
+	surface.draw_string(font,Vector2(0,dims.y+30),_axis_number(bounds.position.x),HORIZONTAL_ALIGNMENT_LEFT,100.,27,INK)
+	surface.draw_string(font,Vector2(dims.x-100,dims.y+30),_axis_number(bounds.end.x),HORIZONTAL_ALIGNMENT_RIGHT,100.,27,INK)
+	surface.draw_string(font,Vector2(-72.,24.),_axis_number(bounds.end.y),HORIZONTAL_ALIGNMENT_RIGHT,62.,27,INK)
+	surface.draw_string(font,Vector2(-72.,dims.y),_axis_number(bounds.position.y),HORIZONTAL_ALIGNMENT_RIGHT,62.,27,INK)
 	if bounds.position.y<0. and bounds.end.y>0.:
 		var y:=bounds.end.y/bounds.size.y*dims.y
-		if y>36. and y<dims.y-36.:artwork.draw_string(font,Vector2(-44.,y+9.),"0",HORIZONTAL_ALIGNMENT_RIGHT,34.,27,INK)
+		if y>36. and y<dims.y-36.:surface.draw_string(font,Vector2(-44.,y+9.),"0",HORIZONTAL_ALIGNMENT_RIGHT,34.,27,INK)
 	if item.has("x_label") and dims.x>=160.:
-		artwork.draw_string(font,Vector2(0.,dims.y+63.),item.x_label,HORIZONTAL_ALIGNMENT_CENTER,dims.x,28,INK)
+		surface.draw_string(font,Vector2(0.,dims.y+63.),item.x_label,HORIZONTAL_ALIGNMENT_CENTER,dims.x,28,INK)
 	if item.has("y_label"):
-		artwork.draw_string(font,Vector2(0.,-15.),item.y_label,HORIZONTAL_ALIGNMENT_LEFT,dims.x,28,INK)
+		surface.draw_string(font,Vector2(0.,-15.),item.y_label,HORIZONTAL_ALIGNMENT_LEFT,dims.x,28,INK)
 
 func _axis_number(value: float) -> String:
 	return str(roundi(value)) if is_equal_approx(value,roundf(value)) else "%.2f"%value
+
+func _draw_grid(item: Dictionary,dims: Vector2,ink: Color,stroke: float) -> void:
+	var columns:=clampi(roundi(player.property(item,"columns")),1,24)
+	var rows:=clampi(roundi(player.property(item,"rows")),1,16)
+	for column in columns+1:
+		var x:=dims.x*float(column)/columns
+		surface.draw_line(Vector2(x,0.),Vector2(x,dims.y),ink,stroke,true)
+	for row in rows+1:
+		var y:=dims.y*float(row)/rows
+		surface.draw_line(Vector2(0.,y),Vector2(dims.x,y),ink,stroke,true)
+
+func _draw_coil(origin: Vector2,dims: Vector2,turns: int,ink: Color,stroke: float) -> void:
+	var key: Array=["coil",origin,dims,turns]
+	if not shape_cache.has(key):
+		var points:=PackedVector2Array()
+		var horizontal:=dims.x>dims.y*1.15
+		var coil_size:=Vector2(dims.y,dims.x) if horizontal else dims
+		for turn in turns:
+			for step in 17:
+				var angle:=TAU*float(step)/16.
+				var point:=Vector2(coil_size.x*(.5+.5*cos(angle)),coil_size.y*(float(turn)+float(step)/16.)/turns+coil_size.y/float(turns)*.16*sin(angle))
+				points.append(origin+(Vector2(point.y,point.x) if horizontal else point))
+		if shape_cache.size()>=128:shape_cache.clear()
+		shape_cache[key]=points
+	surface.draw_polyline(shape_cache[key],ink,stroke,true)
+
+func _draw_component(item: Dictionary,dims: Vector2,ink: Color,stroke: float,fill: Color) -> void:
+	var symbol:=str(item.symbol)
+	var center:=dims*.5
+	var left:=Vector2(0.,center.y)
+	var right:=Vector2(dims.x,center.y)
+	var a:=Vector2(dims.x*.24,center.y)
+	var b:=Vector2(dims.x*.76,center.y)
+	if symbol=="transformer":
+		var core:=Rect2(dims*Vector2(.28,.12),dims*Vector2(.44,.76))
+		surface.draw_rect(core,Color("446477"),false,maxf(12.,dims.x*.055))
+		surface.draw_rect(core,Color("b4c4d1"),false,2.)
+		_draw_coil(Vector2(dims.x*.16,dims.y*.22),Vector2(dims.x*.24,dims.y*.56),clampi(roundi(player.property(item,"turns")),1,24),Color("ffc671"),stroke)
+		_draw_coil(Vector2(dims.x*.60,dims.y*.22),Vector2(dims.x*.24,dims.y*.56),clampi(roundi(player.property(item,"secondary_turns")),1,24),Color("82c8dc"),stroke)
+		var sign_value:=signf(player.property(item,"value"))
+		if sign_value!=0.:
+			var y:=core.position.y
+			_line(Vector2(core.get_center().x-30.*sign_value,y),Vector2(core.get_center().x+30.*sign_value,y),ACCENT,stroke,false,true)
+		return
+	if symbol in ["and","or","not","xor","nand","nor"]:
+		_draw_gate(symbol,dims,ink,stroke)
+		return
+	if symbol=="ground":
+		_line(Vector2(center.x,0.),Vector2(center.x,dims.y*.45),ink,stroke,false,false)
+		for i in 3:
+			var half:=dims.x*(.4-.1*i)
+			_line(Vector2(center.x-half,dims.y*(.45+.18*i)),Vector2(center.x+half,dims.y*(.45+.18*i)),ink,stroke,false,false)
+		return
+	_line(left,a,ink,stroke,false,false)
+	_line(b,right,ink,stroke,false,false)
+	match symbol:
+		"resistor":
+			var points:=PackedVector2Array([a])
+			for i in 9:points.append(Vector2(lerpf(a.x,b.x,(float(i)+.5)/9.),center.y+(-1. if i%2==0 else 1.)*dims.y*.25))
+			points.append(b);surface.draw_polyline(points,ink,stroke,true)
+		"capacitor","battery":
+			var plate_a:=center.x-dims.x*.07
+			var plate_b:=center.x+dims.x*.07
+			_line(a,Vector2(plate_a,center.y),ink,stroke,false,false)
+			_line(Vector2(plate_b,center.y),b,ink,stroke,false,false)
+			_line(Vector2(plate_a,dims.y*.12),Vector2(plate_a,dims.y*.88),ink,stroke,false,false)
+			_line(Vector2(plate_b,dims.y*(.12 if symbol=="capacitor" else .3)),Vector2(plate_b,dims.y*(.88 if symbol=="capacitor" else .7)),ink,stroke,false,false)
+			if symbol=="battery":
+				surface.draw_string(font,Vector2(plate_a-12.,-5.),"+",HORIZONTAL_ALIGNMENT_LEFT,24.,24,ink)
+				surface.draw_string(font,Vector2(plate_b-8.,-5.),"−",HORIZONTAL_ALIGNMENT_LEFT,24.,24,ink)
+		"inductor":
+			var points:=PackedVector2Array([a])
+			for i in 65:
+				var p:=float(i)/64.
+				points.append(Vector2(lerpf(a.x,b.x,p),center.y-absf(sin(p*PI*4.))*dims.y*.34))
+			surface.draw_polyline(points,ink,stroke,true)
+		"switch":
+			surface.draw_circle(a,maxf(3.,stroke*1.4),ink)
+			surface.draw_circle(b,maxf(3.,stroke*1.4),ink)
+			_line(a,b+Vector2(0.,-dims.y*.4*(1.-clampf(player.property(item,"closed_state"),0.,1.))),ink,stroke,false,false)
+		"diode","led":
+			var tip:=Vector2(b.x,center.y)
+			var triangle:=PackedVector2Array([Vector2(a.x,dims.y*.18),tip,Vector2(a.x,dims.y*.82),Vector2(a.x,dims.y*.18)])
+			surface.draw_polyline(triangle,ink,stroke,true)
+			_line(Vector2(b.x,dims.y*.18),Vector2(b.x,dims.y*.82),ink,stroke,false,false)
+			if symbol=="led":
+				_line(Vector2(center.x,-2.),Vector2(center.x+dims.x*.13,-dims.y*.25),ink,stroke*.8,false,true)
+				_line(Vector2(center.x+dims.x*.14,2.),Vector2(center.x+dims.x*.27,-dims.y*.21),ink,stroke*.8,false,true)
+		"transistor":
+			var base_x:=dims.x*.43
+			_line(a,Vector2(base_x,center.y),ink,stroke,false,false)
+			_line(Vector2(base_x,dims.y*.16),Vector2(base_x,dims.y*.84),ink,stroke,false,false)
+			_line(Vector2(base_x,dims.y*.35),Vector2(b.x,dims.y*.05),ink,stroke,false,false)
+			_line(Vector2(base_x,dims.y*.65),Vector2(b.x,dims.y*.95),ink,stroke,false,true)
+		"ac_source","motor","meter":
+			var radius:=minf(dims.x*.26,dims.y*.44)
+			surface.draw_arc(center,radius,0.,TAU,48,ink,stroke,true)
+			if symbol=="ac_source":
+				var points:=PackedVector2Array()
+				for i in 33:
+					var p:=float(i)/32.
+					points.append(center+Vector2((p-.5)*radius*1.5,-sin(p*TAU)*radius*.45))
+				surface.draw_polyline(points,ink,stroke,true)
+			else:
+				surface.draw_string(font,center+Vector2(-12.,10.),"M" if symbol=="motor" else str(item.get("unit","V")),HORIZONTAL_ALIGNMENT_LEFT,radius*1.8,30,ink)
+
+func _draw_gate(symbol: String,dims: Vector2,ink: Color,stroke: float) -> void:
+	var a:=dims.x*.20
+	var b:=dims.x*.76
+	var upper:=dims.y*.14
+	var lower:=dims.y*.86
+	if symbol=="not":
+		var triangle:=PackedVector2Array([Vector2(a,upper),Vector2(b,dims.y*.5),Vector2(a,lower),Vector2(a,upper)])
+		surface.draw_polyline(triangle,ink,stroke,true)
+		_line(Vector2(0.,dims.y*.5),Vector2(a,dims.y*.5),ink,stroke,false,false)
+	elif symbol in ["and","nand"]:
+		var outline:=PackedVector2Array([Vector2(a,lower),Vector2(a,upper),Vector2((a+b)*.5,upper)])
+		for i in 33:
+			var angle:=-PI*.5+PI*float(i)/32.
+			outline.append(Vector2((a+b)*.5+cos(angle)*(b-a)*.5,dims.y*.5+sin(angle)*(lower-upper)*.5))
+		outline.append(Vector2(a,lower));surface.draw_polyline(outline,ink,stroke,true)
+	else:
+		var outline:=PackedVector2Array()
+		for i in 25:
+			var t:=float(i)/24.
+			outline.append(Vector2(lerpf(a,b,t),lerpf(upper,dims.y*.5,t*t)))
+		for i in 25:
+			var t:=float(i)/24.
+			outline.append(Vector2(lerpf(b,a,t),lerpf(dims.y*.5,lower,1.-(1.-t)*(1.-t))))
+		for i in 25:
+			var t:=float(i)/24.
+			outline.append(Vector2(a+sin(t*PI)*dims.x*.12,lerpf(lower,upper,t)))
+		surface.draw_polyline(outline,ink,stroke,true)
+		if symbol=="xor":
+			var extra:=PackedVector2Array()
+			for i in 25:
+				var t:=float(i)/24.
+				extra.append(Vector2(a-dims.x*.07+sin(t*PI)*dims.x*.12,lerpf(lower,upper,t)))
+			surface.draw_polyline(extra,ink,stroke,true)
+	if symbol!="not":
+		for row in [.32,.68]:_line(Vector2(0.,dims.y*float(row)),Vector2(a+dims.x*.08 if symbol in ["or","xor","nor"] else a,dims.y*float(row)),ink,stroke,false,false)
+	var output:=b
+	if symbol in ["not","nand","nor"]:
+		var radius:=maxf(4.,dims.x*.035)
+		surface.draw_arc(Vector2(b+radius,dims.y*.5),radius,0.,TAU,24,ink,stroke,true)
+		output+=radius*2.
+	_line(Vector2(output,dims.y*.5),Vector2(dims.x,dims.y*.5),ink,stroke,false,false)
+
+func _draw_table(item: Dictionary,dims: Vector2,ink: Color,stroke: float) -> void:
+	var rows: Array=item.get("cells",[])
+	if rows.is_empty():return
+	var columns:=0
+	for row: Array in rows:columns=maxi(columns,row.size())
+	var cell:=Vector2(dims.x/columns,dims.y/rows.size())
+	var font_size:=clampi(roundi(player.property(item,"font")),18,48)
+	for y in rows.size():
+		for x in columns:
+			var box:=Rect2(Vector2(x,y)*cell,cell)
+			surface.draw_rect(box,ink,false,stroke)
+			if x<rows[y].size():surface.draw_string(font,box.position+Vector2(8.,cell.y*.5+font_size*.35),_caption(str(rows[y][x])),HORIZONTAL_ALIGNMENT_LEFT,cell.x-16.,font_size,ink)

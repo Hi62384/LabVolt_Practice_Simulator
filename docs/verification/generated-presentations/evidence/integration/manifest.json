@@ -1,0 +1,222 @@
+{
+  "source_commit_before_working_changes": "9ee4c32a6bfb642fb008d6d3accfb56060ddc25e",
+  "provenance": "Raw outputs copied after the runs. Current source hashes below are observed at packaging, not a claim that these historical runs pinned the final source. Final native startup and Main network runs have their own source receipts.",
+  "suites": [
+    {
+      "suite": "receiver-integration",
+      "tests": 4,
+      "passed": 4,
+      "scope": "Controlled regression; not live AI, voice quality or Windows runtime evidence"
+    },
+    {
+      "suite": "semantic-flexibility",
+      "tests": 3,
+      "passed": 3,
+      "scope": "Controlled regression; not live AI, voice quality or Windows runtime evidence"
+    },
+    {
+      "suite": "question-failure-regressions",
+      "tests": 5,
+      "passed": 5,
+      "scope": "Controlled regression; not live AI, voice quality or Windows runtime evidence"
+    },
+    {
+      "suite": "ci-selection",
+      "tests": 9,
+      "passed": 9,
+      "elapsed_seconds_sum": 26.658,
+      "scope": "Exact nine-case selection registered for the existing Windows CI job, executed locally on Linux using installed .NET/Godot. Does not claim GitHub Actions or Windows execution."
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "ci-environment-attempt/summary.json",
+      "bytes": 5068,
+      "sha256": "94b61ae7419fd40cacddbea40de776bcd9e7fa15a6fedc9cdbd15d59aad8db04"
+    },
+    {
+      "path": "ci-environment-attempt/test_curriculum_generation_contract.log",
+      "bytes": 1546,
+      "sha256": "111e5f9b56e492e1f659d6f9af1b41bdb344b7a7c6918862b87b4898c078d78b"
+    },
+    {
+      "path": "ci-environment-attempt/test_fresh_presentation_generation.log",
+      "bytes": 1546,
+      "sha256": "c25a6d50b62aef03d44f15a27a19233ed7538de493bd4460bc2c6cb16bc6ba46"
+    },
+    {
+      "path": "ci-environment-attempt/test_generated_presentation_fixtures.log",
+      "bytes": 1546,
+      "sha256": "22bdb599d51025b21ed1a09a3ee7838b910fe231a41d5162986a5eaeb7981b49"
+    },
+    {
+      "path": "ci-environment-attempt/test_generated_semantic_flexibility.log",
+      "bytes": 1546,
+      "sha256": "10258e24ef91d9e7affac096bbcbb4ba87fded6647bd9c24719c779853010a66"
+    },
+    {
+      "path": "ci-environment-attempt/test_presentation_audio_receiver_geometry.log",
+      "bytes": 1546,
+      "sha256": "244af9c02484c3e64b42f2bf7fe432fbbf56f862fb2cb85d7662454fdb8dd32b"
+    },
+    {
+      "path": "ci-environment-attempt/test_question_presentation_readiness.log",
+      "bytes": 1546,
+      "sha256": "dfa8a036fba162f43837a8a5b1711d461438a8a3ec4e17bf2e856301986963db"
+    },
+    {
+      "path": "ci-environment-attempt/test_question_visual_failures.log",
+      "bytes": 1546,
+      "sha256": "ec030d427fec84b98b19f2d4f51d141b44546acb906e68120adc5d773a073a7c"
+    },
+    {
+      "path": "ci-environment-attempt/test_remote_presentation_audio_clock.log",
+      "bytes": 1546,
+      "sha256": "4a6fdb0e121b43ebd7d730ace73f82319aca52da8970138ecf017276380cae00"
+    },
+    {
+      "path": "ci-environment-attempt/test_speech_nested_resume.log",
+      "bytes": 1546,
+      "sha256": "9c8d30d03cfa52571674c57c2526d01bcc28aa22941e83e5ce34ce805981823b"
+    },
+    {
+      "path": "ci-selection/summary.json",
+      "bytes": 5046,
+      "sha256": "80db1ba582c15f6bcf30f671cfec31efc99ba61d1713f731e0af224b6bcd61d0"
+    },
+    {
+      "path": "ci-selection/test_curriculum_generation_contract.log",
+      "bytes": 1042,
+      "sha256": "99b31b612dadcb5cee9e0c4355b95c1e28d346f98a03211e271e02314fec344d"
+    },
+    {
+      "path": "ci-selection/test_fresh_presentation_generation.log",
+      "bytes": 671,
+      "sha256": "78bd64d36588d6bb86035a4b3dcdd8b4c3732adc0aca91033caf568c788b8bde"
+    },
+    {
+      "path": "ci-selection/test_generated_presentation_fixtures.log",
+      "bytes": 669,
+      "sha256": "685c890c33b0b908ba05f202aa2a55a5051b68a0df7d3474e8b8416bca423600"
+    },
+    {
+      "path": "ci-selection/test_generated_semantic_flexibility.log",
+      "bytes": 648,
+      "sha256": "d1faf53dacdaa4b03d29e3c45b0bb79e6a03dacec43c86773890b672626a7c73"
+    },
+    {
+      "path": "ci-selection/test_presentation_audio_receiver_geometry.log",
+      "bytes": 1770,
+      "sha256": "f3801fe4b44ae719bf7cf0221f1f1ca4fa0f3ede10dd73719c4a38666be92c22"
+    },
+    {
+      "path": "ci-selection/test_question_presentation_readiness.log",
+      "bytes": 721,
+      "sha256": "a8b7b42066cea4425defe20b45e79137280228f2c6f2d22f74ffc4152222a720"
+    },
+    {
+      "path": "ci-selection/test_question_visual_failures.log",
+      "bytes": 709,
+      "sha256": "874abbb4833194157ab5f27039d5e29ee3a1705e48fc687cbdbc660a626c210d"
+    },
+    {
+      "path": "ci-selection/test_remote_presentation_audio_clock.log",
+      "bytes": 720,
+      "sha256": "0731acf4567c0e6630ecca173ba451f02a2c442a3f6f4484c443d36cf7585b2f"
+    },
+    {
+      "path": "ci-selection/test_speech_nested_resume.log",
+      "bytes": 697,
+      "sha256": "727fdd18e7a05baa2c12a99d5749a954ebe8c09476c6439b503e98f1d690c4dc"
+    },
+    {
+      "path": "question-failure-regressions/summary.json",
+      "bytes": 1364,
+      "sha256": "a890e7e92340e1dd52d1344ef002604963725d71e2b5941638c95606999a8870"
+    },
+    {
+      "path": "question-failure-regressions/test_character_dossier_pipeline.log",
+      "bytes": 719,
+      "sha256": "da11e0ef308b7c6f96c56ae01391bb6d6852620c2dede4244287d02aa499784d"
+    },
+    {
+      "path": "question-failure-regressions/test_character_interaction_pipeline.log",
+      "bytes": 671,
+      "sha256": "04e97ccaf7008bde98ace4b9fc5028c83738bee38d3603ed98f3dfe9d38b6348"
+    },
+    {
+      "path": "question-failure-regressions/test_character_request_accounting.log",
+      "bytes": 980,
+      "sha256": "90adcd89b3578d31186c88ea09504af5c06fa1108b92a941e402e6f8edfad823"
+    },
+    {
+      "path": "question-failure-regressions/test_fresh_presentation_generation.log",
+      "bytes": 671,
+      "sha256": "78bd64d36588d6bb86035a4b3dcdd8b4c3732adc0aca91033caf568c788b8bde"
+    },
+    {
+      "path": "question-failure-regressions/test_lecture_question_fallback.log",
+      "bytes": 646,
+      "sha256": "fd726ce0b9a459ea08b3f73187a93caef4dab60b574d5d5453840ca92c29e842"
+    },
+    {
+      "path": "receiver-integration/summary.json",
+      "bytes": 1328,
+      "sha256": "cee109aa8b2719c78a5b1cc64e00ec411879d9cd4f6848a613f3dc865039053d"
+    },
+    {
+      "path": "receiver-integration/test_fresh_presentation_generation.log",
+      "bytes": 671,
+      "sha256": "78bd64d36588d6bb86035a4b3dcdd8b4c3732adc0aca91033caf568c788b8bde"
+    },
+    {
+      "path": "receiver-integration/test_lecture_snapshot_privacy.log",
+      "bytes": 696,
+      "sha256": "7ca2354d790d1d60f9c7c4713381a0cf2cbcc73b2f15837e25356017be6cb1e0"
+    },
+    {
+      "path": "receiver-integration/test_prepared_presentation_audio_clock.log",
+      "bytes": 725,
+      "sha256": "97bcee985ea709520a73af94f1fa21add7717ac7df756b48484e8b0423fa1419"
+    },
+    {
+      "path": "receiver-integration/test_presentation_transport.log",
+      "bytes": 804,
+      "sha256": "7be2e6ce1dfde1ce04a672192d4bc857410cf9a8ff05afbea01f9292829ba2fb"
+    },
+    {
+      "path": "semantic-flexibility/summary.json",
+      "bytes": 818,
+      "sha256": "0cf607dcb2659b66e6c22df17dc19f6f09071b63152c8cbd9d1be364cf215a60"
+    },
+    {
+      "path": "semantic-flexibility/test_generated_presentation_fixtures.log",
+      "bytes": 669,
+      "sha256": "685c890c33b0b908ba05f202aa2a55a5051b68a0df7d3474e8b8416bca423600"
+    },
+    {
+      "path": "semantic-flexibility/test_generated_semantic_flexibility.log",
+      "bytes": 648,
+      "sha256": "d1faf53dacdaa4b03d29e3c45b0bb79e6a03dacec43c86773890b672626a7c73"
+    },
+    {
+      "path": "semantic-flexibility/test_interactive_presentation_quality.log",
+      "bytes": 672,
+      "sha256": "f865851dedac4151d7f5be19cdb4f2e793dcc2db00b38f7de8a0741d7ac33c00"
+    }
+  ],
+  "packaging_observed_source_sha256": {
+    "scripts/campus/academics/presentation_audio_receiver.gd": "17764f5be2ef3ef0503683bc63392d2d7dac8f82356fcdbd7003f68e8a04d3b7",
+    "scripts/campus/academics/presentation_generation.gd": "808e7faf3acb0e90dc6e09f1d7d5f742832c04fb1df6b9027aacf0e07ca80e36",
+    "scripts/campus/academics/faculty.gd": "044216d35171d9e574e7679f9d3c0990b7cdaf41c80b495236c6e3541a1e86cb",
+    "scripts/campus/academics/classroom_visuals.gd": "bbf3959b3468bf2d2a82ace4c41822cdb87c209dfd6ca889b1fbb5808d7f9444",
+    "scripts/campus/academics/teacher_speech_player.gd": "76424799afffd8b02895b6718f3e5dce9d0d29bd9d6fc9e7beb329e38659273b",
+    "tests/campus/academics/run_voice_pipeline_tests.py": "c81f3c7e9702a43932dd79485a0e7d58dd406f45d987e9bfdb074ae9c32d1e66",
+    ".github/workflows/npc-runtime-regression.yml": "76b51089dfad33d85128e5bd0fc018acc5e3e9cfee15d083bb3548ee9f0c39c0"
+  },
+  "environment_attempt": {
+    "directory": "ci-environment-attempt",
+    "accepted": false,
+    "cause": "The initial local shell invocation omitted DOTNET_ROOT and the installed dotnet directory from PATH. All nine launches failed to load hostfxr before any test executed. The configured rerun passed. Windows CI already uses actions/setup-dotnet."
+  }
+}

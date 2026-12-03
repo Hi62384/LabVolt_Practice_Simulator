@@ -11,6 +11,7 @@ const WorkedExamples=preload("res://scripts/campus/academics/educational_worked_
 const MathSupport=preload("res://scripts/campus/academics/educational_math_support.gd")
 const SemanticReview=preload("res://scripts/campus/academics/educational_semantic_review.gd")
 const Playback=preload("res://scripts/procedural_animation/playback.gd")
+const PresentationLayout=preload("res://scripts/procedural_animation/presentation_layout.gd")
 const Content=preload("res://scripts/campus/academics/educational_presentation_content.gd")
 
 static func _references(block: Dictionary) -> Dictionary:
@@ -18,22 +19,10 @@ static func _references(block: Dictionary) -> Dictionary:
 	for key in block.get("subreferences",{}):refs[str(block.id)+"."+str(key)]={"element_id":str(block.id),"rect":block.subreferences[key],"kind":"circuit_component"}
 	if block.kind=="animation":
 		var cell: Rect2=block.rect
-		var scale_value:=minf(cell.size.x/960.,cell.size.y/520.)
-		var origin:=cell.get_center()-Vector2(960,520)*scale_value*.5
+		var player:=Playback.new()
+		if not player.load_scene(block.scene):return refs
 		for object: Dictionary in block.scene.objects:
-			var rect:=Rect2(Vector2(float(object.get("x",0.)),float(object.get("y",0.))),Vector2(maxf(16.,float(object.get("width",36.))),maxf(24.,float(object.get("height",36.)))))
-			if object.type in ["line","arrow"]:
-				rect=Rect2(Vector2(float(object.get("x",0.)),float(object.get("y",0.))),Vector2(float(object.get("width",0.)),float(object.get("height",0.)))).abs().grow(6.)
-			if object.type in ["circle","ellipse"]:
-				var radius:=float(object.get("radius",18.));rect=Rect2(rect.position-Vector2.ONE*radius,Vector2.ONE*radius*2.)
-			if object.type=="group":rect=Rect2(Vector2(40,95),Vector2(880,380))
-			if object.type in ["path","polygon"] and not object.get("points",[]).is_empty():
-				var points: Array=object.points
-				var local:=Rect2(Vector2(float(points[0][0]),float(points[0][1])),Vector2.ZERO)
-				for point in points:local=local.expand(Vector2(float(point[0]),float(point[1])))
-				rect=Rect2(rect.position+local.position,local.size).grow(6.)
-			if object.type in ["text","equation"]:rect.position.y-=float(object.get("font",30.));rect.size.y=float(object.get("font",30.))+12.
-			refs[str(block.id)+"."+str(object.id)]={"element_id":str(block.id),"object_id":str(object.id),"rect":Rect2(origin+rect.position*scale_value,rect.size*scale_value).intersection(cell),"kind":str(object.type)}
+			refs[str(block.id)+"."+str(object.id)]={"element_id":str(block.id),"object_id":str(object.id),"rect":PresentationLayout.object_reference(player,str(object.id),cell,block.get("presentation_mode",false)),"kind":str(object.type)}
 	for item in block.get("refs",[]):
 		if not item is Dictionary or not item.get("id") is String or not item.get("rect") is Array or item.rect.size()!=4:continue
 		var box: Array=item.rect
@@ -81,23 +70,28 @@ static func compile_beats(spec: Dictionary,document: Dictionary) -> Dictionary:
 			var player:=Playback.new();player.load_scene(element.scene);simulators[element.id]=player
 	document.references=refs
 	var value: Variant=spec.get("beats")
-	if not value is Array or value.is_empty() or value.size()>6:
-		errors.append("Use one to six reachable narration beats.");document.ok=false;document.errors=errors;return document
+	if not value is Array or value.is_empty() or value.size()>12:
+		errors.append("Use one to twelve reachable narration beats.");document.ok=false;document.errors=errors;return document
 	var visible: Array=[]
 	var previous_stage:=-1
 	var cursor:=0
 	for raw in value:
 		if not raw is Dictionary:errors.append("Narration beat is not an object.");continue
 		var beat: Dictionary=raw.duplicate(true)
-		var id:=str(beat.get("id",""));var text:=SpeechMath.display(str(beat.get("narration",""))).replace("\r"," ").replace("\n"," ").strip_edges()
+		var id:=str(beat.get("id",""));var text:=Speech.presentation_text(SpeechMath.display(str(beat.get("narration",""))))
 		var stage:=int(beat.get("stage",0))
 		if id.is_empty() or ids.has(id) or text.length()<8 or text.length()>1800:errors.append("Invalid narration beat identity or length.");continue
 		if stage<previous_stage:errors.append("Presentation stages cannot run backward.")
 		if stage!=previous_stage:visible=visible.filter(func(target):return document.elements.any(func(element):return element.id==target and element.get("persistent",false)))
 		previous_stage=stage
 		var reveal: Variant=beat.get("reveal_ids",[])
+		var hide: Variant=beat.get("hide_ids",[])
 		var focus: Variant=beat.get("focus_ids",[])
 		if not reveal is Array or not focus is Array or focus.is_empty():errors.append("Every narration beat needs explicit visual references.");continue
+		if not hide is Array:errors.append("Hidden element IDs must be an array.");continue
+		for target in hide:
+			if not target is String or not refs.has(str(target)) or str(refs[str(target)].element_id)!=str(target):errors.append("Unknown hidden element: "+str(target));continue
+			visible.erase(target)
 		for target in reveal:
 			if not target is String:errors.append("Reveal references must be stable string IDs.");continue
 			if not refs.has(str(target)) or str(refs[target].element_id)!=str(target):errors.append("Unknown reveal element: "+str(target));continue
@@ -129,7 +123,9 @@ static func compile_beats(spec: Dictionary,document: Dictionary) -> Dictionary:
 			# An AI plan may ask to copy its own prose. Keep that material as
 			# a prepared reveal and point at it; reserve handwriting for math,
 			# short labels and explicit educational annotations.
-			if teacher.op=="write":
+			if document.get("prepared_direct",false) and teacher.op!="point" and (not teacher.get("live_annotation",false) or (teacher.op=="write" and str(teacher.get("text","")).is_empty())):
+				beat.teacher_action={"op":"point","target":str(teacher.target)}
+			elif teacher.op=="write":
 				var target_id:=str(teacher.target)
 				var target_ref: Dictionary=refs.get(target_id,{})
 				var explicit:=str(teacher.get("text",""))
@@ -142,14 +138,19 @@ static func compile_beats(spec: Dictionary,document: Dictionary) -> Dictionary:
 							break
 				elif explicit.length()>80 and MathSupport.has_prose(explicit):copy_prose=true
 				if copy_prose:beat.teacher_action={"op":"point","target":target_id}
-		beat.id=id;beat.narration=text;beat.stage=stage;beat.inspection_ms=clampi(int(beat.get("inspection_ms",450)),0,3500)
-		beat.reveal_ids=reveal;beat.focus_ids=focus;beat.animation_commands=commands
+		beat.id=id;beat.narration=text;beat.stage=stage
+		beat.inspection_ms=clampi(int(beat.get("inspection_ms",0)),0,1500 if document.get("prepared_direct",false) else 3500)
+		if document.get("prepared_direct",false) and str(beat.get("observation_reason","")).strip_edges().is_empty():beat.inspection_ms=0
+		beat.reveal_ids=reveal;beat.hide_ids=hide;beat.focus_ids=focus;beat.animation_commands=commands
 		ids[id]=true;starts.append(cursor);texts.append(text);cursor+=text.length()+1;beats.append(beat)
 	var narration:=" ".join(texts)
+	var parts:=Speech.presentation_parts(narration,texts)
+	if parts.is_empty():errors.append("Presentation narration must fit sixteen exact speech parts of at most 1600 characters without crossing a beat boundary.")
 	var mapping: Array[int]=[]
 	var offset:=0
-	for part in Speech.sentence_parts(narration):
+	for part in parts:
 		var start:=narration.find(part,offset)
+		if start<0:errors.append("A presentation speech part does not match its narration.");continue
 		var end:=start+part.length()
 		var owner:=0
 		for i in starts.size():
@@ -158,7 +159,7 @@ static func compile_beats(spec: Dictionary,document: Dictionary) -> Dictionary:
 		mapping.append(owner);offset=end
 	for i in beats.size():
 		if i not in mapping:errors.append("Narration beat has no delivered speech chunk: "+str(beats[i].id))
-	document.merge({"presentation_version":2,"beats":beats,"narration":narration,"part_beats":mapping,"initial_visible_ids":beats[0].get("reveal_ids",[]) if not beats.is_empty() else [],"beat_index":-1,"active_stage":0,"errors":errors},true)
+	document.merge({"presentation_version":2,"beats":beats,"narration":narration,"presentation_parts":parts,"part_beats":mapping,"initial_visible_ids":beats[0].get("reveal_ids",[]) if not beats.is_empty() else [],"beat_index":-1,"active_stage":0,"errors":errors},true)
 	document.ok=bool(document.get("ok",false)) and errors.is_empty()
 	return document
 
@@ -174,7 +175,12 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 	if int(document.get("presentation_version",0))<2 or document.get("beats",[]).is_empty():errors.append("Instruction needs coordinated narration beats and visual references.")
 	var families: Array[String]=[]
 	for fact in selected_facts(stage,item):
-		var kind:=Content.family(str(fact.get("title",fact.get("focus",""))))
+		var title:=str(fact.get("title",fact.get("focus","")))
+		var kind:=Content.family(title)
+		# A single ideal conducting node does not require parallel loads. The
+		# legacy illustration selector groups these topics for its canned art;
+		# that grouping must not become a scientific requirement for new scenes.
+		if kind=="parallel" and not "parallel" in title.to_lower() and ["electrical node","node potential","connections in a drawing"].any(func(term):return term in title.to_lower()):kind="node"
 		if not kind.is_empty() and kind not in families:families.append(kind)
 	var elements: Array=document.get("elements",[])
 	var source:=""
@@ -196,7 +202,15 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 	errors.append_array(SemanticReview.visible_artwork(document))
 	var objects: Dictionary={}
 	for scene: Dictionary in scenes:
-		for object: Dictionary in scene.get("objects",[]):objects[str(object.id)]=object
+		for object: Dictionary in scene.get("objects",[]):
+			objects[str(object.id)]=object
+			# Equations embedded in the arbitrary scene are just as visible as
+			# top-level slide elements, and must satisfy the same checks.
+			if object.get("type","") in ["text","equation"]:
+				var exact_text:=str(object.get("text",""))
+				source+=" "+exact_text
+				if not numeric_equations_agree(exact_text):errors.append("Incorrect numerical equality in scene object "+str(object.id))
+				if not SemanticReview.equation_units(exact_text,families.any(func(kind):return kind in ["current","ampere","voltage","resistance","series","parallel","sine","rms"])):errors.append("Electrical variable and its displayed unit disagree in scene object "+str(object.id))
 	# Authors may use their own IDs. Explicit roles resolve to existing typed
 	# geometry, so an arbitrary label cannot impersonate a wire or a graph.
 	var roles: Variant=document.get("semantic_roles",{})
@@ -234,7 +248,7 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 			"current","ampere":
 				var wire: bool=objects.has("wire") and objects.wire.type in ["path","line","rectangle","polygon"]
 				var counting: bool=objects.has("counting_point") and objects.counting_point.type=="line"
-				var motion: bool=objects.values().any(func(object):return object.get("type","")=="particles" or not object.get("bindings",{}).is_empty() or not object.get("tracks",{}).is_empty())
+				var motion: bool=objects.values().any(func(object):return object.get("type","")=="particles" or object.has("follow") or not object.get("bindings",{}).is_empty() or not object.get("tracks",{}).is_empty())
 				if not wire or not counting or not motion:errors.append("Charge-flow teaching needs a wire, marked counting section, and moving charge.")
 				if kind=="ampere" and (not ("ΔQ" in source or "Q /" in source) or not "C/s" in source):errors.append("Amperes need the visible charge/time relationship and unit meaning.")
 			"voltage":
@@ -243,6 +257,13 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 				if not objects.has("resistor") and not diagrams.any(func(command):return command.has("circuit")):errors.append("Resistance needs a resistor in its circuit, not three text boxes.")
 			"parallel","series":
 				if not diagrams.any(func(command):return _topology_supports(command,kind)):errors.append("Circuit topology needs an actual "+kind+" circuit with identifiable shared nodes.")
+			"node":
+				var circuit: bool=diagrams.any(func(command):return command.has("circuit") or command.get("lesson_diagram","")=="parallel")
+				var conductor: bool=objects.has("wire") and objects.wire.type in ["path","line","polygon"]
+				var point_ids: Dictionary={}
+				for object: Dictionary in objects.values():
+					if object.get("type","") in ["circle","ellipse","point"]:point_ids[str(object.id)]=true
+				if not circuit and (not conductor or point_ids.size()<2):errors.append("An electrical node needs a conducting path with identifiable points, or an actual circuit showing shared nodes.")
 			"sine":
 				if not scenes.any(func(scene):return scene.objects.any(func(object):return object.get("type","")=="graph" and "sin(" in str(object.get("function","")))):errors.append("Sinusoidal AC needs a smooth mathematical sine waveform and readable axes.")
 			"rms":
@@ -498,6 +519,7 @@ static func apply_beat(document: Dictionary,index: int) -> Dictionary:
 	var active_stage:=int(beats[index].get("stage",0))
 	var visible: Array=[]
 	for i in range(index+1):
+		for id in beats[i].get("hide_ids",[]):visible.erase(id)
 		for id in beats[i].get("reveal_ids",[]):
 			if id in visible:continue
 			if document.elements.any(func(element):return element.id==id and (int(element.get("stage",0))==active_stage or element.get("persistent",false))):visible.append(id)

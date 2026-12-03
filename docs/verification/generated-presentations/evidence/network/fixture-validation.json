@@ -1,0 +1,58 @@
+{
+  "errors": [],
+  "name": "elm253-w1-quantities-nodes",
+  "scope": "Seven unchanged ELM253 Week 1 requirements: five quantities and two nodes concepts. Test-authored presentations, mocked semantic review and synthetic PCM; not complete curriculum, live AI or voice-quality evidence.",
+  "source_ids": [
+    "objective:ELM253:1:quantities:concept:charge",
+    "objective:ELM253:1:quantities:concept:current-and-charge-flow",
+    "objective:ELM253:1:quantities:concept:ampere",
+    "objective:ELM253:1:quantities:concept:voltage-and-energy",
+    "objective:ELM253:1:quantities:concept:resistance",
+    "objective:ELM253:1:nodes:concept:electrical-node",
+    "objective:ELM253:1:nodes:concept:series-path"
+  ],
+  "validation": [
+    {
+      "beats": 2,
+      "compiled": true,
+      "fact_id": "objective:ELM253:1:quantities:concept:charge",
+      "source_unchanged": true
+    },
+    {
+      "beats": 2,
+      "compiled": true,
+      "fact_id": "objective:ELM253:1:quantities:concept:current-and-charge-flow",
+      "source_unchanged": true
+    },
+    {
+      "beats": 2,
+      "compiled": true,
+      "fact_id": "objective:ELM253:1:quantities:concept:ampere",
+      "source_unchanged": true
+    },
+    {
+      "beats": 2,
+      "compiled": true,
+      "fact_id": "objective:ELM253:1:quantities:concept:voltage-and-energy",
+      "source_unchanged": true
+    },
+    {
+      "beats": 2,
+      "compiled": true,
+      "fact_id": "objective:ELM253:1:quantities:concept:resistance",
+      "source_unchanged": true
+    },
+    {
+      "beats": 2,
+      "compiled": true,
+      "fact_id": "objective:ELM253:1:nodes:concept:electrical-node",
+      "source_unchanged": true
+    },
+    {
+      "beats": 2,
+      "compiled": true,
+      "fact_id": "objective:ELM253:1:nodes:concept:series-path",
+      "source_unchanged": true
+    }
+  ]
+}

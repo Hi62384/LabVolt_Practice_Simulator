@@ -502,11 +502,13 @@ func _process(delta: float) -> void:
 			_sync_formal_students(_now(),check_clock)
 			if school.formal_active() and school.phase=="lesson" and (school.activity.has("visual_playback") or school.activity.has("presentation_playbacks")):
 				var formal_room:=str(school.activity.get("room",{}).get("id",""))
+				game.faculty.sync_presentation_speech(formal_room,school.activity)
 				Visuals.advance(school.activity,_now(),lecture_paused(formal_room) or game.faculty.lesson_question_active(formal_room),true)
 			for room in classes:
 				if lecture_paused(room):continue
 				classroom_students.step(classes[room],_now(),check_clock,room)
 				_hand_turn(room,classes[room],_now())
+				game.faculty.sync_presentation_speech(room,classes[room])
 				Visuals.advance(classes[room],_now(),game.faculty.lesson_question_active(room))
 			var ac: Dictionary=classes.get("ac_lab",{})
 			var dc: Dictionary=classes.get("dc_lab",{})
@@ -1134,9 +1136,14 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 		sections.Whiteboard.slide_inspection=semantic.semantic(state.get("lecture_slide_inspection",{}))
 	if wanted.call("Animation"):
 		sections.Animation={"description":Visuals.description(state)}
+		sections.Animation.session_id=state.get("presentation_session_id","")
+		sections.Animation.speech_clock=state.get("presentation_audio_sample",{})
+		sections.Animation.validation=state.get("lecture_presentation_slide",{}).get("generation_validation",{})
+		if full:sections.Animation.presentation=Visuals.presentation_checkpoint(state)
 		if full or (debug_open() and debug_inspector.raw_json):sections.Animation.checkpoint=Visuals.view(state,false,true) if state.has("visual_playback") else {}
 	if wanted.call("AI"):
 		sections.AI={"metrics":state.get("lecture_metrics",{}),"model":game.host_openai.model,"status":state.get("ai_status","")}
+		sections.AI.presentation_generation=state.get("presentation_generation",{})
 		if game.host_openai.has_method("request_diagnostics"):sections.AI.requests=game.host_openai.request_diagnostics()
 	if wanted.call("Validation"):
 		sections.Validation={"source_errors":source.get("errors",[]),"curriculum_error":state.get("curriculum_error",presentation.get("curriculum_error","")),"preparation_failed":state.get("preparation_failed",false),"uncovered":uncovered,"plan_validation":state.get("lecture_segment_plans",{}).get(str(segment),{}).get("validation",{})}
@@ -1163,7 +1170,7 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 		var microphone:=get_tree().root.get_node_or_null("MicrophoneCapture")
 		sections["Microphone / STT"]={"local_capture":microphone.diagnostic if is_instance_valid(microphone) else {"active":false},"local_input_device":AudioServer.input_device,"input_mix_rate_hz":AudioServer.get_mix_rate(),"output_pcm":"16 kHz signed PCM16 mono","recognition_model":game.host_openai.stt_model,"local_voice_router":faculty.natural_voice.diagnostic if is_instance_valid(faculty.natural_voice) else {},"scope":"Host-local microphone and NPC router; no raw audio exported."}
 	if wanted.call("Audio"):
-		sections.Audio={"tts_model":game.host_openai.tts_model,"synthesis":faculty.speech_synth.diagnostics() if is_instance_valid(faculty.speech_synth) else {},"playback":{"active":faculty.speech_player.active.keys(),"queued":faculty.speech_player.queued.keys(),"suspended":faculty.speech_player.suspended.keys(),"pending_network":faculty.pending_voice.size(),"recent_streams":faculty.speech_player.recent_streaming_diagnostics} if is_instance_valid(faculty.speech_player) else {}}
+		sections.Audio={"tts_model":game.host_openai.tts_model,"synthesis":faculty.speech_synth.diagnostics() if is_instance_valid(faculty.speech_synth) else {},"playback":faculty.speech_player.diagnostics() if is_instance_valid(faculty.speech_player) else {},"pending_network":faculty.pending_voice.size()}
 	DebugLog.snapshot(id,sections,true)
 
 func _stage(activity: Dictionary) -> Dictionary:
@@ -1258,6 +1265,8 @@ func receive(public: Dictionary) -> void:
 		if stage.has("presentation_slide"):
 			var packet: Dictionary=stage.presentation_slide
 			stage.presentation_slide=LessonBoardState.receive_slide(packet,Time.get_unix_time_from_system(),previous.get("stage",{}).get("presentation_slide",{}) if same_class else {})
+			var faculty: Node=game.get("faculty")
+			if not multiplayer.is_server() and is_instance_valid(faculty) and faculty.has_method("receive_presentation_audio_cue"):faculty.receive_presentation_audio_cue(str(room),str(public[room].get("id","")),stage.presentation_slide)
 			if stage.presentation_slide.is_empty() and not packet.is_empty():missing.append({"room":room,"id":public[room].get("id",""),"geometry":packet.get("_geometry_key","")})
 		var next: Dictionary=public[room].get("animation",{})
 		if next.is_empty() or next.has("scene"):continue
@@ -1385,17 +1394,19 @@ func _update_views() -> void:
 		var teaching: bool=info.get("phase","")=="lesson" and not event_board_active and stage_ready and in_room
 		var animation: Dictionary=info.get("animation",{})
 		var board: Node3D=sign.board
+		var display_stage: Dictionary=info.get("stage",{}).duplicate(false)
+		if display_stage.has("presentation_slide") and is_instance_valid(game.faculty):display_stage.presentation_slide=game.faculty.remote_presentation_slide(str(room),str(info.get("id","")),display_stage.presentation_slide)
 		# A temporary presentation never owns the synchronized physical ink.
 		var use_board: bool=info.get("phase","")=="lesson" and in_room and stage_ready
 		if board.active!=use_board:board.set_room_active(use_board)
-		var lesson_key := "%s:%d:%s:%s:%s" % [info.id,int(info.stage.get("index",0)),str(info.stage.get("presentation_slide",{}).get("id","")),str(info.stage.get("focus_slide","")),str(projected_event)] if use_board else ""
+		var lesson_key := "%s:%d:%s:%s:%s" % [info.id,int(display_stage.get("index",0)),str(display_stage.get("presentation_slide",{}).get("id","")),str(display_stage.get("focus_slide","")),str(projected_event)] if use_board else ""
 		if sign.lesson_key!=lesson_key:
 			sign.lesson_key=lesson_key
-			if use_board:board.show_content(info.course,"lesson",info.title,info.stage,"Room "+str(info.number))
+			if use_board:board.show_content(info.course,"lesson",info.title,display_stage,"Room "+str(info.number))
 			sign.erase("visual_received")
 		if use_board:
 			board.show_board_note(info.stage.get("board_note",{}))
-			board.show_presentation_slide(info.stage.get("presentation_slide",{}) if teaching else {})
+			board.show_presentation_slide(display_stage.get("presentation_slide",{}) if teaching else {})
 			var key:="%s:%d:%s"%[info.id,int(animation.get("revision",0)),str(animation.get("playing",false))]
 			var visual_stamp:=[received_at,key,teaching]
 			if sign.get("visual_received",[])!=visual_stamp:

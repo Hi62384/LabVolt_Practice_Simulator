@@ -1,0 +1,344 @@
+{
+  "route": "room",
+  "native_rendering": true,
+  "provider": "local HTTP fixture; semantic review mocked; one-second TTS tone",
+  "guest_question_fixture_delay_ms": 1000,
+  "guest_pcm_availability_delay_ms": 450,
+  "failure_injection": true,
+  "course": "ELM253",
+  "requested_teacher": "dr_volts",
+  "week": 1,
+  "visual_questions": false,
+  "native_guest": true,
+  "native_settings": {
+    "resolution": "1280x720",
+    "graphics_preset": "Low",
+    "mesa_threads": 4,
+    "renderer": "OpenGL compatibility / software Mesa"
+  },
+  "verification_scope": "representative instruction and interruption",
+  "source_subset": "elm253-w1-quantities-nodes",
+  "source_scope": "Seven unchanged ELM253 Week 1 requirements: five quantities and two nodes concepts. Test-authored presentations, mocked semantic review and synthetic PCM; not complete curriculum, live AI or voice-quality evidence.",
+  "fixture_source_validation": [
+    {
+      "beats": 2,
+      "compiled": true,
+      "fact_id": "objective:ELM253:1:quantities:concept:charge",
+      "source_unchanged": true
+    },
+    {
+      "beats": 2,
+      "compiled": true,
+      "fact_id": "objective:ELM253:1:quantities:concept:current-and-charge-flow",
+      "source_unchanged": true
+    },
+    {
+      "beats": 2,
+      "compiled": true,
+      "fact_id": "objective:ELM253:1:quantities:concept:ampere",
+      "source_unchanged": true
+    },
+    {
+      "beats": 2,
+      "compiled": true,
+      "fact_id": "objective:ELM253:1:quantities:concept:voltage-and-energy",
+      "source_unchanged": true
+    },
+    {
+      "beats": 2,
+      "compiled": true,
+      "fact_id": "objective:ELM253:1:quantities:concept:resistance",
+      "source_unchanged": true
+    },
+    {
+      "beats": 2,
+      "compiled": true,
+      "fact_id": "objective:ELM253:1:nodes:concept:electrical-node",
+      "source_unchanged": true
+    },
+    {
+      "beats": 2,
+      "compiled": true,
+      "fact_id": "objective:ELM253:1:nodes:concept:series-path",
+      "source_unchanged": true
+    }
+  ],
+  "peers": [
+    {
+      "pass_found": true,
+      "expected_pass": "DYNAMIC_LECTURE_HOST PASS",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "role": "host",
+      "exit_code": 0,
+      "source_at_launch": {
+        "head": "9ee4c32a6bfb642fb008d6d3accfb56060ddc25e",
+        "modified_tracked_paths": [
+          "scripts/campus/academics/class_start/room_classes.gd",
+          "scripts/campus/academics/classroom_visuals.gd",
+          "scripts/campus/academics/faculty.gd",
+          "scripts/campus/academics/lesson_board_state.gd",
+          "scripts/campus/academics/teacher_speech_player.gd",
+          "scripts/campus/academics/teaching_board.gd",
+          "scripts/procedural_animation/README.md",
+          "scripts/procedural_animation/canvas.gd",
+          "scripts/procedural_animation/playback.gd",
+          "scripts/school_session.gd",
+          "scripts/school_world.gd",
+          "tests/campus/academics/run_dynamic_lecture_network.py",
+          "tests/campus/academics/test_dynamic_lecture_network.gd",
+          "tests/campus/academics/test_educational_slide.gd",
+          "tests/campus/academics/test_interactive_presentation_runtime.gd",
+          "tests/campus/ai/openai_fixture_server.py",
+          "tests/procedural_animation/test_measured_motion.gd"
+        ],
+        "sha256": {
+          "scripts/campus/academics/faculty.gd": "044216d35171d9e574e7679f9d3c0990b7cdaf41c80b495236c6e3541a1e86cb",
+          "scripts/campus/academics/lecture_runtime.gd": "394317cd407c77b4ac5502b424a61943bbae07662bb80d9de1f23917456eae4d",
+          "scripts/campus/academics/teacher_speech_player.gd": "76424799afffd8b02895b6718f3e5dce9d0d29bd9d6fc9e7beb329e38659273b",
+          "scripts/campus/academics/presentation_audio_receiver.gd": "17764f5be2ef3ef0503683bc63392d2d7dac8f82356fcdbd7003f68e8a04d3b7",
+          "scripts/campus/academics/classroom_visuals.gd": "bbf3959b3468bf2d2a82ace4c41822cdb87c209dfd6ca889b1fbb5808d7f9444",
+          "scripts/campus/academics/teaching_board.gd": "4bf0922599b4bd23fb1ef6e3e96d76c9f639505203b602d4c4182243c969770a",
+          "scripts/campus/academics/lesson_board_state.gd": "ae2de89da2172accf198b1c84cee963d92a5939558af007cbac5fbf74792a464",
+          "scripts/campus/academics/board_commands.gd": "f24d64a39e20738db5a131a845a396830faf084d6f55bc5af1aec90401947d3b",
+          "scripts/campus/academics/board_equation_strokes.gd": "725d99514ed2121bb808fa80c578590d4cc07785f1e8ddf8d7ceae6e80e2635b",
+          "scripts/campus/academics/board_primitives.gd": "ea0bb8772e0e5a618255c6bb9494cd2763827ffd11aff02beff5274ac6518750",
+          "scripts/campus/academics/educational_slide.gd": "d45132fe181f152030d451c80d415a0b84818f08d1c16767019d7f5ed48bb535",
+          "scripts/campus/academics/educational_slide_renderer.gd": "7706f292fc6201eb66d4ef2cd8582ad3a04bce9bdd2d4585172ed9e851958ad8",
+          "scripts/campus/academics/educational_presentation_plan.gd": "e9a2a50e6b7fbe2d60052ec5abe94c3d1fcc0a89cb4de5acf189149288849387",
+          "scripts/campus/academics/educational_presentation_content.gd": "16e6c6773fd86e055ad0507f3704c24cc3ba6311dff0385fbf32d01976e113f8",
+          "scripts/campus/academics/educational_concept_visuals.gd": "0c7fb94f681a25c16deb318d40d4360f618019f79af9710e13ebbdb2280b0985",
+          "scripts/campus/academics/educational_worked_examples.gd": "f5e409e936b0a8de5702e5c60739eef1d52068579056533c223ece7df38d32e4",
+          "scripts/campus/academics/educational_electrical_examples.gd": "f46bcb50b8f785f3c89ec98b739ffbb5c9d20c37ab30b20a3e95997c74bff041",
+          "scripts/campus/academics/educational_digital_examples.gd": "681d64b7cd7ff8c9c3265e5441c0f91e54b5ce78f9f98dbe60c0b82996d15d3c",
+          "scripts/campus/academics/educational_digital_visuals.gd": "ef9bcee02d35faf853c8fc9f15d245a167ae4b34697c5b518cffbcb914bfd5ba",
+          "scripts/campus/academics/educational_switching_visuals.gd": "af79fabb868b49493eff14d88bd5488d2b89741c45a7e28c7499044f837c2396",
+          "scripts/campus/academics/educational_generated_math_examples.gd": "a1e61f1115c420a14939b5d4fbbfffbefa5ba81a465e02636d53f14861d31a0d",
+          "scripts/campus/academics/educational_math_concept_examples.gd": "6c8dd1d21ec82cd9941c7fef733c6b4af4e226891c95fbb4d34bc449fe59887c",
+          "scripts/campus/academics/educational_math_support.gd": "8574e2ea754c711617b0fa81db1c418f069fdb3aceb69a2a4515f0b5ed141a9c",
+          "scripts/campus/academics/educational_semantic_review.gd": "bde24431444a6695fefa7191332d30726d4186c10c38a044344c1fcb2d8ccefb",
+          "scripts/campus/academics/classroom_event_journal.gd": "62145efe182dba89da0c29ef253b0549eb8bd01e6a28927476aa021c1f728212",
+          "scripts/procedural_animation/canvas.gd": "66c594f553db457ec8953c8684f3408b7a0955b659536a473a7fedc123260d05",
+          "scripts/procedural_animation/playback.gd": "bafe26ce9c0cf6c37bd04f410fad1b3ae8e7f5c17fd8c3f8c5b3b72f624544e6",
+          "scripts/procedural_animation/graph_geometry.gd": "e1d335692592b97c7b7be640f918b25311eaa5b55c878970d8aa8f597c24991f",
+          "scripts/campus/academics/class_start/room_classes.gd": "f6e23b311f00aef7bc16af79b07fdaaef599706bc14ea018b6d517be808746a3",
+          "scripts/campus/academics/segment_minisegment_plan.gd": "f5cab1427579d826ffcb9275efb4a185e8c7a9566fb4db47d3780d80e1529e29",
+          "tests/campus/academics/test_dynamic_lecture_network.gd": "360497c9f2816074b9445317ee465f462e62a1e5497e32b216cfec1480e8d310",
+          "tests/campus/academics/dynamic_lecture_fixtures.gd": "8301d7f024b948e3a666ee92f124ff008f8cb7a5aa6015a42018d7177b0162ba",
+          "tests/campus/academics/export_dynamic_lecture_fixtures.gd": "7047e8466d55dd111773921f307f99bd90da63ac3fbee046f90805ca3d7e65a1",
+          "tests/campus/academics/delayed_guest_speech_player.gd": "3a59e44a6256edd9bf840534fb8694bc3d8f76799ce290abb0f9c154f18bc066",
+          "tests/campus/academics/run_dynamic_lecture_network.py": "f8e93aad2fa87e5ba1445a5d80b336cd369e42c7e4e2bb3867f18f21c5a923e2",
+          "tests/campus/ai/openai_fixture_server.py": "eab1a373ef5e1cd320c26ac314058a25a80714500c7ca8e1d3b8eee8d6c65189"
+        }
+      },
+      "native_rendering": true,
+      "exit_code_before_cleanup": 0,
+      "cleanup_required": false,
+      "peak_rss_bytes": 2039029760,
+      "cpu_seconds": 182.53
+    },
+    {
+      "pass_found": true,
+      "expected_pass": "DYNAMIC_LECTURE_GUEST PASS",
+      "unexpected_errors": [],
+      "known_environment_errors": [
+        "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+        "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+        "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+      ],
+      "role": "guest",
+      "exit_code": 0,
+      "source_at_launch": {
+        "head": "9ee4c32a6bfb642fb008d6d3accfb56060ddc25e",
+        "modified_tracked_paths": [
+          "scripts/campus/academics/class_start/room_classes.gd",
+          "scripts/campus/academics/classroom_visuals.gd",
+          "scripts/campus/academics/faculty.gd",
+          "scripts/campus/academics/lesson_board_state.gd",
+          "scripts/campus/academics/teacher_speech_player.gd",
+          "scripts/campus/academics/teaching_board.gd",
+          "scripts/procedural_animation/README.md",
+          "scripts/procedural_animation/canvas.gd",
+          "scripts/procedural_animation/playback.gd",
+          "scripts/school_session.gd",
+          "scripts/school_world.gd",
+          "tests/campus/academics/run_dynamic_lecture_network.py",
+          "tests/campus/academics/test_dynamic_lecture_network.gd",
+          "tests/campus/academics/test_educational_slide.gd",
+          "tests/campus/academics/test_interactive_presentation_runtime.gd",
+          "tests/campus/ai/openai_fixture_server.py",
+          "tests/procedural_animation/test_measured_motion.gd"
+        ],
+        "sha256": {
+          "scripts/campus/academics/faculty.gd": "044216d35171d9e574e7679f9d3c0990b7cdaf41c80b495236c6e3541a1e86cb",
+          "scripts/campus/academics/lecture_runtime.gd": "394317cd407c77b4ac5502b424a61943bbae07662bb80d9de1f23917456eae4d",
+          "scripts/campus/academics/teacher_speech_player.gd": "76424799afffd8b02895b6718f3e5dce9d0d29bd9d6fc9e7beb329e38659273b",
+          "scripts/campus/academics/presentation_audio_receiver.gd": "17764f5be2ef3ef0503683bc63392d2d7dac8f82356fcdbd7003f68e8a04d3b7",
+          "scripts/campus/academics/classroom_visuals.gd": "bbf3959b3468bf2d2a82ace4c41822cdb87c209dfd6ca889b1fbb5808d7f9444",
+          "scripts/campus/academics/teaching_board.gd": "4bf0922599b4bd23fb1ef6e3e96d76c9f639505203b602d4c4182243c969770a",
+          "scripts/campus/academics/lesson_board_state.gd": "ae2de89da2172accf198b1c84cee963d92a5939558af007cbac5fbf74792a464",
+          "scripts/campus/academics/board_commands.gd": "f24d64a39e20738db5a131a845a396830faf084d6f55bc5af1aec90401947d3b",
+          "scripts/campus/academics/board_equation_strokes.gd": "725d99514ed2121bb808fa80c578590d4cc07785f1e8ddf8d7ceae6e80e2635b",
+          "scripts/campus/academics/board_primitives.gd": "ea0bb8772e0e5a618255c6bb9494cd2763827ffd11aff02beff5274ac6518750",
+          "scripts/campus/academics/educational_slide.gd": "d45132fe181f152030d451c80d415a0b84818f08d1c16767019d7f5ed48bb535",
+          "scripts/campus/academics/educational_slide_renderer.gd": "7706f292fc6201eb66d4ef2cd8582ad3a04bce9bdd2d4585172ed9e851958ad8",
+          "scripts/campus/academics/educational_presentation_plan.gd": "e9a2a50e6b7fbe2d60052ec5abe94c3d1fcc0a89cb4de5acf189149288849387",
+          "scripts/campus/academics/educational_presentation_content.gd": "16e6c6773fd86e055ad0507f3704c24cc3ba6311dff0385fbf32d01976e113f8",
+          "scripts/campus/academics/educational_concept_visuals.gd": "0c7fb94f681a25c16deb318d40d4360f618019f79af9710e13ebbdb2280b0985",
+          "scripts/campus/academics/educational_worked_examples.gd": "f5e409e936b0a8de5702e5c60739eef1d52068579056533c223ece7df38d32e4",
+          "scripts/campus/academics/educational_electrical_examples.gd": "f46bcb50b8f785f3c89ec98b739ffbb5c9d20c37ab30b20a3e95997c74bff041",
+          "scripts/campus/academics/educational_digital_examples.gd": "681d64b7cd7ff8c9c3265e5441c0f91e54b5ce78f9f98dbe60c0b82996d15d3c",
+          "scripts/campus/academics/educational_digital_visuals.gd": "ef9bcee02d35faf853c8fc9f15d245a167ae4b34697c5b518cffbcb914bfd5ba",
+          "scripts/campus/academics/educational_switching_visuals.gd": "af79fabb868b49493eff14d88bd5488d2b89741c45a7e28c7499044f837c2396",
+          "scripts/campus/academics/educational_generated_math_examples.gd": "a1e61f1115c420a14939b5d4fbbfffbefa5ba81a465e02636d53f14861d31a0d",
+          "scripts/campus/academics/educational_math_concept_examples.gd": "6c8dd1d21ec82cd9941c7fef733c6b4af4e226891c95fbb4d34bc449fe59887c",
+          "scripts/campus/academics/educational_math_support.gd": "8574e2ea754c711617b0fa81db1c418f069fdb3aceb69a2a4515f0b5ed141a9c",
+          "scripts/campus/academics/educational_semantic_review.gd": "bde24431444a6695fefa7191332d30726d4186c10c38a044344c1fcb2d8ccefb",
+          "scripts/campus/academics/classroom_event_journal.gd": "62145efe182dba89da0c29ef253b0549eb8bd01e6a28927476aa021c1f728212",
+          "scripts/procedural_animation/canvas.gd": "66c594f553db457ec8953c8684f3408b7a0955b659536a473a7fedc123260d05",
+          "scripts/procedural_animation/playback.gd": "bafe26ce9c0cf6c37bd04f410fad1b3ae8e7f5c17fd8c3f8c5b3b72f624544e6",
+          "scripts/procedural_animation/graph_geometry.gd": "e1d335692592b97c7b7be640f918b25311eaa5b55c878970d8aa8f597c24991f",
+          "scripts/campus/academics/class_start/room_classes.gd": "f6e23b311f00aef7bc16af79b07fdaaef599706bc14ea018b6d517be808746a3",
+          "scripts/campus/academics/segment_minisegment_plan.gd": "f5cab1427579d826ffcb9275efb4a185e8c7a9566fb4db47d3780d80e1529e29",
+          "tests/campus/academics/test_dynamic_lecture_network.gd": "360497c9f2816074b9445317ee465f462e62a1e5497e32b216cfec1480e8d310",
+          "tests/campus/academics/dynamic_lecture_fixtures.gd": "8301d7f024b948e3a666ee92f124ff008f8cb7a5aa6015a42018d7177b0162ba",
+          "tests/campus/academics/export_dynamic_lecture_fixtures.gd": "7047e8466d55dd111773921f307f99bd90da63ac3fbee046f90805ca3d7e65a1",
+          "tests/campus/academics/delayed_guest_speech_player.gd": "3a59e44a6256edd9bf840534fb8694bc3d8f76799ce290abb0f9c154f18bc066",
+          "tests/campus/academics/run_dynamic_lecture_network.py": "f8e93aad2fa87e5ba1445a5d80b336cd369e42c7e4e2bb3867f18f21c5a923e2",
+          "tests/campus/ai/openai_fixture_server.py": "eab1a373ef5e1cd320c26ac314058a25a80714500c7ca8e1d3b8eee8d6c65189"
+        }
+      },
+      "native_rendering": true,
+      "exit_code_before_cleanup": 0,
+      "cleanup_required": false,
+      "peak_rss_bytes": 2025373696,
+      "cpu_seconds": 143.68
+    }
+  ],
+  "passed": true,
+  "wall_seconds": 98.0943197659999,
+  "fixture_request_counts": {
+    "responses": 8,
+    "speech": 31,
+    "fresh_segment_plan": 5,
+    "assessment": 2,
+    "segment_review": 3,
+    "assessment_review": 2
+  },
+  "fixture_requests_total": 51,
+  "fresh_generation_evidence": [
+    {
+      "session_id": "54eafdec50127f1ab7f0bae05b5658da",
+      "segment_id": "topic-86ef7ad6eefbe017",
+      "source_version": "b007a83dce3987be305c8932e0dda4040236442cc3e7f1ad308ec5eafb2da92e",
+      "requirement_ids": [
+        "objective:ELM253:1:quantities:concept:charge",
+        "objective:ELM253:1:quantities:concept:current-and-charge-flow",
+        "objective:ELM253:1:quantities:concept:ampere",
+        "objective:ELM253:1:quantities:concept:voltage-and-energy"
+      ],
+      "portion": {
+        "count": 2,
+        "index": 1,
+        "namespace": "p1_a1_",
+        "previous_narration_end": "",
+        "retained_ids": []
+      },
+      "injected_invalid_slides": true,
+      "returned_valid_ids": [
+        "objective:ELM253:1:quantities:concept:charge"
+      ]
+    },
+    {
+      "session_id": "54eafdec50127f1ab7f0bae05b5658da",
+      "segment_id": "topic-9737e9194180536e",
+      "source_version": "b007a83dce3987be305c8932e0dda4040236442cc3e7f1ad308ec5eafb2da92e",
+      "requirement_ids": [
+        "objective:ELM253:1:nodes:concept:electrical-node",
+        "objective:ELM253:1:nodes:concept:series-path"
+      ],
+      "portion": {
+        "count": 1,
+        "index": 1,
+        "namespace": "p1_a1_",
+        "previous_narration_end": "",
+        "retained_ids": []
+      },
+      "injected_invalid_slides": false,
+      "returned_valid_ids": [
+        "objective:ELM253:1:nodes:concept:electrical-node",
+        "objective:ELM253:1:nodes:concept:series-path"
+      ]
+    },
+    {
+      "session_id": "54eafdec50127f1ab7f0bae05b5658da",
+      "segment_id": "topic-86ef7ad6eefbe017",
+      "source_version": "b007a83dce3987be305c8932e0dda4040236442cc3e7f1ad308ec5eafb2da92e",
+      "requirement_ids": [
+        "objective:ELM253:1:quantities:concept:current-and-charge-flow",
+        "objective:ELM253:1:quantities:concept:ampere",
+        "objective:ELM253:1:quantities:concept:voltage-and-energy"
+      ],
+      "portion": {
+        "count": 2,
+        "index": 1,
+        "namespace": "p1_a2_",
+        "previous_narration_end": "",
+        "retained_ids": [
+          "p1_a1_charge"
+        ]
+      },
+      "injected_invalid_slides": true,
+      "returned_valid_ids": []
+    },
+    {
+      "session_id": "54eafdec50127f1ab7f0bae05b5658da",
+      "segment_id": "topic-86ef7ad6eefbe017",
+      "source_version": "b007a83dce3987be305c8932e0dda4040236442cc3e7f1ad308ec5eafb2da92e",
+      "requirement_ids": [
+        "objective:ELM253:1:quantities:concept:current-and-charge-flow",
+        "objective:ELM253:1:quantities:concept:ampere",
+        "objective:ELM253:1:quantities:concept:voltage-and-energy"
+      ],
+      "portion": {
+        "count": 2,
+        "index": 1,
+        "namespace": "p1_a3_",
+        "previous_narration_end": "",
+        "retained_ids": [
+          "p1_a1_charge"
+        ]
+      },
+      "injected_invalid_slides": false,
+      "returned_valid_ids": [
+        "objective:ELM253:1:quantities:concept:current-and-charge-flow",
+        "objective:ELM253:1:quantities:concept:ampere",
+        "objective:ELM253:1:quantities:concept:voltage-and-energy"
+      ]
+    },
+    {
+      "session_id": "54eafdec50127f1ab7f0bae05b5658da",
+      "segment_id": "topic-86ef7ad6eefbe017",
+      "source_version": "b007a83dce3987be305c8932e0dda4040236442cc3e7f1ad308ec5eafb2da92e",
+      "requirement_ids": [
+        "objective:ELM253:1:quantities:concept:resistance"
+      ],
+      "portion": {
+        "count": 2,
+        "index": 2,
+        "namespace": "p2_a1_",
+        "previous_narration_end": "nd. Voltage tells us how much electrical energy is transferred per coulomb between two points. A one volt difference means one joule per coulomb. Reversing the order of the two reference points reverses the voltage sign.",
+        "retained_ids": []
+      },
+      "injected_invalid_slides": false,
+      "returned_valid_ids": [
+        "objective:ELM253:1:quantities:concept:resistance"
+      ]
+    }
+  ],
+  "focused_retry_verified": true
+}

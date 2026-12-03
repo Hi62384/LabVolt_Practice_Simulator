@@ -1,0 +1,399 @@
+{
+  "collection": "regressions",
+  "packaged_at_utc": "2026-12-03T09:24:52.923541+00:00",
+  "artifact_policy": "Only named logs, summary JSON, deterministic traces and native screenshots. User data, identities, memory stores, configuration secrets and relay databases are excluded.",
+  "source_hash_limit": "Source hashes were observed during packaging, after the historical tests. They are not a source-pinned-before-and-after execution claim.",
+  "sensitive_pattern_scan": {
+    "files_checked": 38,
+    "pattern_names": [
+      "provider_key",
+      "github_token",
+      "private_key",
+      "bearer_value",
+      "sensitive_assignment"
+    ],
+    "matches": 0,
+    "limit": "A bounded pattern scan, not a proof against all possible secrets."
+  },
+  "source_sha256_observed_at_packaging": {
+    "scripts/campus/academics/faculty.gd": "044216d35171d9e574e7679f9d3c0990b7cdaf41c80b495236c6e3541a1e86cb",
+    "scripts/campus/academics/segment_minisegment_plan.gd": "f5cab1427579d826ffcb9275efb4a185e8c7a9566fb4db47d3780d80e1529e29",
+    "scripts/campus/academics/educational_presentation_plan.gd": "e9a2a50e6b7fbe2d60052ec5abe94c3d1fcc0a89cb4de5acf189149288849387",
+    "scripts/procedural_animation/playback.gd": "bafe26ce9c0cf6c37bd04f410fad1b3ae8e7f5c17fd8c3f8c5b3b72f624544e6"
+  },
+  "artifacts": [
+    {
+      "artifact": "logs/test_board_measured_layout.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_board_measured_layout.log",
+      "source_mtime_utc": "2026-12-03T08:36:29.501510+00:00",
+      "sha256": "f12f8d1837211ba6a53ee4a9e7c8538d33e60e818aceeda67e563d2555bd4487",
+      "bytes": 728,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_character_dossier_pipeline.log",
+      "source_file": "qa-evidence/question-failure-regressions/test_character_dossier_pipeline.log",
+      "source_mtime_utc": "2026-12-03T08:55:17.945045+00:00",
+      "sha256": "da11e0ef308b7c6f96c56ae01391bb6d6852620c2dede4244287d02aa499784d",
+      "bytes": 719,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_character_interaction_pipeline.log",
+      "source_file": "qa-evidence/question-failure-regressions/test_character_interaction_pipeline.log",
+      "source_mtime_utc": "2026-12-03T08:55:14.642159+00:00",
+      "sha256": "04e97ccaf7008bde98ace4b9fc5028c83738bee38d3603ed98f3dfe9d38b6348",
+      "bytes": 671,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_character_request_accounting.log",
+      "source_file": "qa-evidence/question-failure-regressions/test_character_request_accounting.log",
+      "source_mtime_utc": "2026-12-03T08:55:16.199952+00:00",
+      "sha256": "90adcd89b3578d31186c88ea09504af5c06fa1108b92a941e402e6f8edfad823",
+      "bytes": 980,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_curriculum_teacher_profiles.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_curriculum_teacher_profiles.log",
+      "source_mtime_utc": "2026-12-03T08:36:06.515228+00:00",
+      "sha256": "06dac8c619e1c07345073d3a06d552455be75fd9c44b57b7d8a3c1534e3a8023",
+      "bytes": 4488,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_dynamic_curriculum.log",
+      "source_file": "qa-evidence/engine-final/dynamic-curriculum-format.log",
+      "source_mtime_utc": "2026-12-03T09:03:27.231751+00:00",
+      "sha256": "d8d14c11677193f5bb59040c45b65de69cd7e2e3f6eab0e6e934befd04e4ff72",
+      "bytes": 3126,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded/lecture-regressions-final/test_dynamic_curriculum.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_dynamic_curriculum.log",
+      "source_mtime_utc": "2026-12-03T08:36:00.674715+00:00",
+      "sha256": "bb7739a34e31254737292a8ad2d06c2e6c6d7283b4de6db2503c541a7d8fe4b0",
+      "bytes": 4128,
+      "non_cef_diagnostics": [
+        "ERROR: String formatting error: unsupported format character."
+      ]
+    },
+    {
+      "artifact": "logs/test_educational_slide.log",
+      "source_file": "qa-evidence/presentation-core-final/test_educational_slide.log",
+      "source_mtime_utc": "2026-12-03T08:27:52.038634+00:00",
+      "sha256": "f14feade4d2e440faa1a2522ab3c5dd32368cfe6c34bcecac9fba5de86e7e255",
+      "bytes": 612,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded/presentation-core/test_educational_slide.log",
+      "source_file": "qa-evidence/presentation-core/test_educational_slide.log",
+      "source_mtime_utc": "2026-12-03T08:25:57.755030+00:00",
+      "sha256": "97ab89308a0fa5e38c6e712d717415656114b5bdf21a4222c43590364fd5e367",
+      "bytes": 800,
+      "non_cef_diagnostics": [
+        "SCRIPT ERROR: Parse Error: Cannot infer the type of \"focused\" variable because the value doesn't have a set type."
+      ]
+    },
+    {
+      "artifact": "logs/test_faculty.log",
+      "source_file": "qa-evidence/presentation-core-final/test_faculty.log",
+      "source_mtime_utc": "2026-12-03T08:28:06.778316+00:00",
+      "sha256": "6b176f91edc6c758cc7384b415a465ecf10919d4ae0aba906153342a8ffb7ec7",
+      "bytes": 644,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded/presentation-core/test_faculty.log",
+      "source_file": "qa-evidence/presentation-core/test_faculty.log",
+      "source_mtime_utc": "2026-12-03T08:26:07.770392+00:00",
+      "sha256": "6606d3559f11a2dcfee4c028b5236e9ca51674ee0ace78918e20469971db552a",
+      "bytes": 1201,
+      "non_cef_diagnostics": [
+        "SCRIPT ERROR: Parse Error: Cannot infer the type of \"focused\" variable because the value doesn't have a set type.",
+        "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+      ]
+    },
+    {
+      "artifact": "logs/test_fresh_presentation_generation.log",
+      "source_file": "qa-evidence/question-failure-regressions/test_fresh_presentation_generation.log",
+      "source_mtime_utc": "2026-12-03T08:55:22.560084+00:00",
+      "sha256": "78bd64d36588d6bb86035a4b3dcdd8b4c3732adc0aca91033caf568c788b8bde",
+      "bytes": 671,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded/presentation-core-final/test_fresh_presentation_generation.log",
+      "source_file": "qa-evidence/presentation-core-final/test_fresh_presentation_generation.log",
+      "source_mtime_utc": "2026-12-03T08:27:25.786083+00:00",
+      "sha256": "1f6ba1b1c4beabdc2edeabfdd3e8d9630e100a16aa3ddbd24a108742ced41355",
+      "bytes": 9559,
+      "non_cef_diagnostics": [
+        "ERROR: Fresh generation/targeted repair failed: [\"p1_a2_first: Presentation: Title does not fit at a readable size.; Unknown reveal element: motion; Animation command has no declared target.; Missing narration-referenced object: motion.moving; Animation command has no declared target.; Missing narration-referenced object: motion.track; A generated explanation needs relevant visible geometry; text/equations alone are not a presentation.\", \"p1_a2_second: Dependencies must refer to earlier valid minisegments.\", \"Missing meaningful instructional delivery: first, second\"]",
+        "ERROR: Repair regenerated the already accepted concept.",
+        "ERROR: A failed repair did not retain the already validated concept.",
+        "ERROR: Explicit retry regenerated an accepted portion instead of only missing work.",
+        "ERROR: Review recovery regenerated a complete composition unnecessarily.",
+        "ERROR: Direct visual fixture failed: [\"Title does not fit at a readable size.\", \"Unknown reveal element: motion\", \"Animation command has no declared target.\", \"Missing narration-referenced object: motion.moving\", \"Animation command has no declared target.\", \"Missing narration-referenced object: motion.track\", \"A generated explanation needs relevant visible geometry; text/equations alone are not a presentation.\"]",
+        "ERROR: Prepared content entered slow handwriting or an unexplained pause.",
+        "ERROR: Supplementary answers cannot use the same coordinated presentation format.",
+        "SCRIPT ERROR: Invalid access to property or key 'motion' on a base object of type 'Dictionary'.",
+        "ERROR: BUG: Unreferenced static string to 0: Variant",
+        "WARNING: A Thread object is being destroyed without its completion having been realized.",
+        "ERROR: 7 RID allocations of type '23NavMeshGeometryParser2D' were leaked at exit.",
+        "ERROR: 6 RID allocations of type '23NavMeshGeometryParser3D' were leaked at exit.",
+        "ERROR: Can't emit non-existing signal \"\".",
+        "ERROR: BUG: Unreferenced static string to 0: servers",
+        "ERROR: Can't emit non-existing signal \"\".",
+        "ERROR: Can't emit non-existing signal \"\".",
+        "ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools11BucketLargeE",
+        "ERROR: Can't emit non-existing signal \"\".",
+        "ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools12BucketMediumE",
+        "ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools11BucketSmallE",
+        "ERROR: Can't emit non-existing signal \"\".",
+        "ERROR: BUG: Unreferenced static string to 0: current_animation_changed",
+        "ERROR: BUG: Unreferenced static string to 0: autoshrink_changed",
+        "ERROR: BUG: Unreferenced static string to 0: interface_added",
+        "ERROR: BUG: Unreferenced static string to 0: size_changed",
+        "ERROR: BUG: Unreferenced static string to 0: SceneReplicationInterface",
+        "ERROR: BUG: Unreferenced static string to 0: physics_frame",
+        "ERROR: BUG: Unreferenced static string to 0: bus_renamed",
+        "ERROR: BUG: Unreferenced static string to 0: bus_layout_changed",
+        "ERROR: BUG: Unreferenced static string to 0: node_changed",
+        "ERROR: BUG: Unreferenced static string to 0: SceneCacheInterface",
+        "ERROR: BUG: Unreferenced static string to 0: ThemeContext",
+        "ERROR: Can't emit non-existing signal \"\".",
+        "ERROR: BUG: Unreferenced static string to 0: SceneRPCInterface",
+        "ERROR: BUG: Unreferenced static string to 0: animation_player_changed",
+        "ERROR: BUG: Unreferenced static string to 0: fallback_changed",
+        "ERROR: BUG: Unreferenced static string to 0: animation_libraries_updated",
+        "ERROR: BUG: Unreferenced static string to 0: mixer_applied",
+        "ERROR: BUG: Unreferenced static string to 0: mixer_updated",
+        "ERROR: BUG: Unreferenced static string to 0: animation_list_changed",
+        "ERROR: BUG: Unreferenced static string to 0: caches_cleared",
+        "ERROR: BUG: Unreferenced static string to 0: _recognize_path",
+        "ERROR: BUG: Unreferenced static string to 0: _exists",
+        "ERROR: Can't emit non-existing signal \"\".",
+        "ERROR: BUG: Unreferenced static string to 0: _shortcut_input",
+        "ERROR: BUG: Unreferenced static string to 0: _input",
+        "ERROR: BUG: Unreferenced static string to 0: _physics_process",
+        "ERROR: BUG: Unreferenced static string to 0: _unhandled_key_input",
+        "ERROR: BUG: Unreferenced static string to 0: _enter_tree",
+        "ERROR: BUG: Unreferenced static string to 0: _unhandled_input",
+        "ERROR: BUG: Unreferenced static string to 0: child_order_changed",
+        "ERROR: BUG: Unreferenced static string to 0: child_entered_tree",
+        "ERROR: Pages in use exist at exit in PagedAllocator: N10StringName5_DataE"
+      ]
+    },
+    {
+      "artifact": "logs/test_interactive_presentation_delivery.log",
+      "source_file": "qa-evidence/presentation-core/test_interactive_presentation_delivery.log",
+      "source_mtime_utc": "2026-12-03T08:25:45.453490+00:00",
+      "sha256": "e00dc4e9b03e38678c9d6f66cac18f731054d49d75e08e2e95056ed41c5ed605",
+      "bytes": 705,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_interactive_presentation_quality.log",
+      "source_file": "qa-evidence/presentation-core-final/test_interactive_presentation_quality.log",
+      "source_mtime_utc": "2026-12-03T08:28:09.604400+00:00",
+      "sha256": "f865851dedac4151d7f5be19cdb4f2e793dcc2db00b38f7de8a0741d7ac33c00",
+      "bytes": 672,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_lecture_coverage.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_lecture_coverage.log",
+      "source_mtime_utc": "2026-12-03T08:35:49.383544+00:00",
+      "sha256": "d3f6e1b5ee453657f67c9bfede607377e49da2c051b7146688cc217d6337c4f3",
+      "bytes": 611,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_lecture_delivery.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_lecture_delivery.log",
+      "source_mtime_utc": "2026-12-03T08:35:23.056533+00:00",
+      "sha256": "9e908e667209b5b6fd4a5fcb5b486afbd7cf947feb44eb648b8e4c576b898b99",
+      "bytes": 611,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_lecture_erase_selection.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_lecture_erase_selection.log",
+      "source_mtime_utc": "2026-12-03T08:36:28.603585+00:00",
+      "sha256": "b836a449a3dfe00e66569d29cc989a30b7a71639bccd5772d0a56dcb933c8668",
+      "bytes": 691,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_lecture_hand_invitation.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_lecture_hand_invitation.log",
+      "source_mtime_utc": "2026-12-03T08:35:34.442609+00:00",
+      "sha256": "db2c929c3c9f186fc49d03834fbb041b2298974e47c13a5e794c8fc67ed454c3",
+      "bytes": 702,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_lecture_hand_projection.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_lecture_hand_projection.log",
+      "source_mtime_utc": "2026-12-03T08:35:37.212276+00:00",
+      "sha256": "3a90556368dc41c42c99bca9ff32ba66aaca798a2ca4f4f9679373f9373c1335",
+      "bytes": 628,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_lecture_interruptions.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_lecture_interruptions.log",
+      "source_mtime_utc": "2026-12-03T08:35:31.771616+00:00",
+      "sha256": "7af372f59a8a5e9ebb5a96b7ed4b67a79c132c636712d3462e7ad9aa60a21c56",
+      "bytes": 4209,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_lecture_presentation_delivery.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_lecture_presentation_delivery.log",
+      "source_mtime_utc": "2026-12-03T08:35:28.428840+00:00",
+      "sha256": "1a1dea0d5f6b0160d660abb3fb13a1f2ff0c8cb02ae096f086759cac770db9ce",
+      "bytes": 663,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_lecture_question_budget.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_lecture_question_budget.log",
+      "source_mtime_utc": "2026-12-03T08:35:41.004703+00:00",
+      "sha256": "b2a783da07af1fb34fc32aae4916a932e6ef0f34d6bf15958914b42a7f5419af",
+      "bytes": 734,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_lecture_question_fallback.log",
+      "source_file": "qa-evidence/question-failure-regressions/test_lecture_question_fallback.log",
+      "source_mtime_utc": "2026-12-03T08:55:21.174658+00:00",
+      "sha256": "fd726ce0b9a459ea08b3f73187a93caef4dab60b574d5d5453840ca92c29e842",
+      "bytes": 646,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_lecture_snapshot_privacy.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_lecture_snapshot_privacy.log",
+      "source_mtime_utc": "2026-12-03T08:36:40.431178+00:00",
+      "sha256": "7ca2354d790d1d60f9c7c4713381a0cf2cbcc73b2f15837e25356017be6cb1e0",
+      "bytes": 696,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_predefined_curriculum.log",
+      "source_file": "qa-evidence/presentation-core-final/test_predefined_curriculum.log",
+      "source_mtime_utc": "2026-12-03T08:28:08.543350+00:00",
+      "sha256": "f217c1308d6bd1a0071d07d735c9e53eede970f333ec1dd79fc524278f948ff2",
+      "bytes": 775,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_predefined_plan_content.log",
+      "source_file": "qa-evidence/presentation-core/test_predefined_plan_content.log",
+      "source_mtime_utc": "2026-12-03T08:26:01.375216+00:00",
+      "sha256": "0bc8310eb815b780fdd6d07fc829023181a688d7f7a7fb674096bd3c28e002e1",
+      "bytes": 785,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_presentation_annotation_rendering.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_presentation_annotation_rendering.log",
+      "source_mtime_utc": "2026-12-03T08:36:37.555210+00:00",
+      "sha256": "8cf03f499c8dd0b6e04e9e22d9ab4ba0997b6a21ecad9eb45cb9a53ef37062d5",
+      "bytes": 670,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_presentation_physical_actions.log",
+      "source_file": "qa-evidence/presentation-core-final/test_presentation_physical_actions.log",
+      "source_mtime_utc": "2026-12-03T08:27:50.102574+00:00",
+      "sha256": "b470b11203cebcdb229eb126447c0e51c9b66044df6237b1d4a02281e46aee0c",
+      "bytes": 731,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded/presentation-core/test_presentation_physical_actions.log",
+      "source_file": "qa-evidence/presentation-core/test_presentation_physical_actions.log",
+      "source_mtime_utc": "2026-12-03T08:25:54.998889+00:00",
+      "sha256": "1674f8d661d58444c1eac2012a692e3003aa6be7cf0a96df97075c8d59710979",
+      "bytes": 949,
+      "non_cef_diagnostics": [
+        "SCRIPT ERROR: Parse Error: Cannot infer the type of \"focused\" variable because the value doesn't have a set type.",
+        "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+      ]
+    },
+    {
+      "artifact": "logs/test_presentation_preparation.log",
+      "source_file": "qa-evidence/presentation-core/test_presentation_preparation.log",
+      "source_mtime_utc": "2026-12-03T08:25:31.954035+00:00",
+      "sha256": "4bde0dd1a5513388dc198261d94c5e983f8ed94124973d327c3fa3582018a2aa",
+      "bytes": 861,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_progressive_presentations.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_progressive_presentations.log",
+      "source_mtime_utc": "2026-12-03T08:36:12.343540+00:00",
+      "sha256": "42a4a7a97ec3cd04af7c8cce2fddfc6ce5578536201ec641f2d25fb582cd625b",
+      "bytes": 1265,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_question_visual_transactions.log",
+      "source_file": "qa-evidence/fresh-and-questions/test_question_visual_transactions.log",
+      "source_mtime_utc": "2026-12-03T08:32:53.686764+00:00",
+      "sha256": "171f0282628ea0e687556df99f783291e0f97179f6e9b562d3342a290095491c",
+      "bytes": 698,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "superseded/presentation-core/test_question_visual_transactions.log",
+      "source_file": "qa-evidence/presentation-core/test_question_visual_transactions.log",
+      "source_mtime_utc": "2026-12-03T08:25:50.197603+00:00",
+      "sha256": "1674f8d661d58444c1eac2012a692e3003aa6be7cf0a96df97075c8d59710979",
+      "bytes": 949,
+      "non_cef_diagnostics": [
+        "SCRIPT ERROR: Parse Error: Cannot infer the type of \"focused\" variable because the value doesn't have a set type.",
+        "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+      ]
+    },
+    {
+      "artifact": "logs/test_segment_minisegment_plan.log",
+      "source_file": "qa-evidence/presentation-core/test_segment_minisegment_plan.log",
+      "source_mtime_utc": "2026-12-03T08:25:28.894824+00:00",
+      "sha256": "43a0497860bc5bc4c92ec2a180cd68e4e8fc33bb6b6d16350efbc0c053d51faa",
+      "bytes": 1296,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_teaching_presentation_overhaul.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_teaching_presentation_overhaul.log",
+      "source_mtime_utc": "2026-12-03T08:36:09.014720+00:00",
+      "sha256": "9cd33ae6337d63de941fd6d32522f6af63401a4ed8b3d555d049ab1c4223843a",
+      "bytes": 703,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_unattended_lecture_lifecycle.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_unattended_lecture_lifecycle.log",
+      "source_mtime_utc": "2026-12-03T08:36:27.232737+00:00",
+      "sha256": "aa2caf13ebca99e49bebf9c57b005b2be359a171645e81ca4b6d19a28db7d74a",
+      "bytes": 693,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "logs/test_whiteboard_snapshot.log",
+      "source_file": "qa-evidence/lecture-regressions-final/test_whiteboard_snapshot.log",
+      "source_mtime_utc": "2026-12-03T08:36:32.546951+00:00",
+      "sha256": "efb2f27b9e66f348bb4599392ae8a3e7e1774ac29031dae496aded55ada090d3",
+      "bytes": 614,
+      "non_cef_diagnostics": []
+    }
+  ],
+  "generated_summary_sha256": "d4ef9752b34fbc7e4922ae830d5c3bda85b704334c5d4d5eac72da26a5d438f3"
+}

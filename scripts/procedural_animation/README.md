@@ -4,20 +4,82 @@ Mount the renderer in a Control or in a SubViewport for a 3D display. Its 960 ×
 
 ## Author a scene
 
-A version 1 scene contains a title, a duration in seconds, and objects with stable IDs. The frame header occupies the first 90 logical pixels. Set loop for repeating motion. The optional parameters dictionary maps names to [initial, minimum, maximum].
+A version 1 scene contains a title, a duration in seconds, and objects with stable IDs. Artwork occupies logical coordinates `x=0..960, y=76..503`; the remaining space belongs to the standalone frame. Set loop for repeating motion. The optional parameters dictionary maps names to `[initial, minimum, maximum]`.
 
 An object has an ID, a type, an origin (x and y), and relevant numeric properties such as radius, rotation, width, or alpha. A group can pass its transform and opacity to children. The layer controls draw order. Color and fill use RGB or RGBA hex notation.
 
-Bindings let numeric properties refer to parameters, time in seconds (t), constants pi and tau, and approved math functions. A graph function uses u as the horizontal coordinate. Tracks use ordered [time, value] keyframes with linear or smooth interpolation. Each property accepts one binding or track. Objects can use progress to reveal text or trace curves. Labels can display parameter values by putting the name in braces.
+Bindings let numeric properties refer to parameters, time in seconds (`t`), constants `pi` and `tau`, measurements, and approved math functions. A graph function uses `u` as the horizontal coordinate. Tracks use ordered `[time, value]` keyframes with linear or smooth interpolation. Each property accepts one binding or track. Objects can use progress to reveal text or trace curves. Labels can display parameters or measurements with `{name}`.
 
 The [animation fixture](../../tests/procedural_animation/test_animation.gd) combines a rotating arrow, a moving marker, a plot, and an equation using the same general-purpose renderer.
 
+## Bounded scene contract
+
+`Document.prompt_schema()` provides the compact generation contract. `Document.supported_capabilities()` is the machine-readable capability vocabulary; callers should query it instead of maintaining another list. `Document.compile(raw)` performs structural validation and compilation. `Document.quality_report(raw)` adds deterministic visual checks and returns `{ok, issues:[{category, field, message}], capabilities}`.
+
+| Resource | Bound |
+| --- | --- |
+| UTF-8 scene JSON | 12,000 bytes |
+| Scene duration | 1–180 seconds |
+| Objects / parameters / measurements / cues | 36 / 12 / 12 / 12 |
+| Object or parameter ID | `[a-z][a-z0-9_]{0,23}` |
+| Polyline vertices / particles per source | 64 / 48 |
+| Animation channels per object / numeric keyframes per channel | 12 / 24 |
+| Morph keyframes / table cells | 12 / 6 rows × 5 columns |
+| Expression length / parenthesis depth | 144 characters / 8 |
+| Live graph series / samples per series | 4 / 128 |
+| Recorded motion changes per source, including initial state | 128 |
+
+The compiler also enforces an aggregate rendering complexity budget. Expressions expose only numbers and allowlisted math functions, without objects, resources, or script execution. Nonfinite evaluation uses the supplied fallback; finite expression outputs are bounded to ±1,000,000. Use `pow(a,b)` for powers.
+
+Geometry includes paths, polygons, rectangles, circles, ellipses, points, arcs, lines, arrows, grids, text, equations, value readouts, tables, graphs, coils and component symbols. A `group` supplies nested transforms/opacity and optional local `clip:[x,y,width,height]`. `anchor:{to,side,offset}` attaches an object to another object's bounds. `follow:{path,progress,rotate}` samples an authored polyline by normalized arc length. Follow, anchor and parent references must be acyclic. A camera can use the same positioning rules. Explicit visibility intervals are `[start,end)`; omitting `end` keeps the last frame visible.
+
+## Measurements from moving carriers
+
+Directed particles supply `points`, `motion:"flow"` or `"oscillate"`, and a bounded `rate` in cycles per second. `phase` is a normalized path-position offset; oscillation `amplitude` is a fraction of path length. Flow traverses the entire polyline at constant arc-length speed. An open source replenishes carriers with distinct generation numbers. Open-path oscillation hides carriers beyond a terminal instead of wrapping them to the other end. `motion:"thermal"` provides a deterministic bounded illustration and cannot serve as a crossing source.
+
+This small scene measures eight illustrative packets crossing a detector in four seconds. At 0.5 C per packet the result is 4 C, and the derived average current is 1 A:
+
+```json
+{
+  "version": 1, "title": "Measure transferred charge", "duration": 4,
+  "parameters": {"rate": [0.25, 0, 2]},
+  "objects": [
+    {"id":"wire","type":"path","x":140,"y":220,"points":[[0,0],[600,0]],"color":"82c8dc"},
+    {"id":"carriers","type":"particles","x":140,"y":220,"points":[[0,0],[600,0]],"count":8,"motion":"flow","carrier":"packet","bindings":{"rate":"rate"}},
+    {"id":"detector","type":"line","x":440,"y":170,"width":0,"height":100,"color":"ffc671"},
+    {"id":"charge","type":"value","x":140,"y":350,"width":300,"text":"Illustrative packets","unit":"C","bindings":{"value":"q"}},
+    {"id":"result","type":"value","x":540,"y":350,"width":300,"text":"Average current","unit":"A","bindings":{"value":"current"}}
+  ],
+  "measurements": [
+    {"id":"q","type":"crossings","source":"carriers","at":0.5,"start":0,"end":4,"direction":"net","weight":0.5,"unit":"C"},
+    {"id":"seconds","type":"elapsed","start":0,"end":4,"unit":"s"},
+    {"id":"current","type":"derived","expression":"q/maxf(seconds,0.001)","unit":"A"}
+  ]
+}
+```
+
+Crossing measurements count actual detector events over `(start,end]`, excluding a carrier initially resting on the detector. `direction` selects `net`, `forward`, `backward` or `total`; optional signed `weight` converts events to a quantity. Sinusoidal counting includes reversals and excludes tangencies. Counts use analytic events, so a long seek and many small advances agree. `elapsed` uses the same simulation clock. `derived` may refer to parameters and earlier measurements. `distance` and `angle` use the transformed origins of `source` and `target`; distance is in logical pixels unless calibrated by a derived expression.
+
+Change measured rates with parameter commands. Time-dependent motion-rate expressions, measured feedback into rate, and rate keyframes are rejected because they require a different integration model. Rate changes preserve carrier position and prior counts. A measurement's population/path cannot be rewritten after playback begins. Checkpoints retain the piecewise motion history, and authoritative history replacement invalidates cached crossing totals.
+
 ## Play, edit, and reuse
 
-Load a dictionary with Playback.load_scene or validate JSON with Document.parse. Call advance(delta) from the consumer clock or seek to a specific time. The command API supports create, play, pause, seek, step, restart, speed, highlight, parameter, add, remove, update, duplicate, clear, and restore. An invalid edit preserves the live scene. Use snapshot and restore_checkpoint to transfer playback state. The storage module saves named checkpoints under the game's user-data directory.
+Load a dictionary with `Playback.load_scene` or validate JSON with `Document.parse`. Call `advance(delta)` from the consumer clock or seek to a specific time. The command API supports create, play, pause, seek, step, restart, speed, highlight, parameter, add, remove, update, duplicate, clear, and restore. An invalid edit preserves the live scene. Use `snapshot()` and `restore_checkpoint()` to transfer playback state. `snapshot(false)` shares the immutable scene dictionary for frequent in-process projections while copying mutable state. Its motion history must accompany compact network updates. The storage module saves explicitly named standalone checkpoints under the game's user-data directory.
 
 Mount canvas.gd in the display container and call show_checkpoint(revision_key, snapshot). A new key reloads the specification. Later checkpoints with the same key can correct drift. The surface emits frame_changed so a 3D display can redraw when needed. The consumer owns proximity, input, and display policy.
 
 ## Classroom adapter
 
-The room class host validates and moderates generated plans. The AI can supply typed data and commands. A playback belongs to its class. The host sends the scene when its revision changes or a player enters the room. Later updates carry playback state. Each client calculates movement locally. The regular teacher dialogue and the static portion of the board remain available. The renderer evaluates illustrative equations from the scene.
+The room class host validates and reviews generated plans. The AI supplies typed data and commands. A playback belongs to its class. The host sends the scene when its revision changes or a player enters the room; later updates carry playback and measurement history. Each client calculates movement locally. Fresh prepared presentations use actual speech playback/caption progress as their authoritative clock. Question pauses preserve the clock, beat, parameters and history. Prepared documents belong to the current session and do not use the standalone named-scene cache.
+
+For a prepared presentation containing one animation, `presentation_layout.gd` maps the same artwork region into the larger board area. Both rendering and teacher-reference bounds use that transform. The outer slide supplies the title, so the scene does not repeat its frame header.
+
+## Scientific and verification limits
+
+Component and winding tools draw supplied circuit/field relationships; they do not solve arbitrary circuits, magnetic materials, transformer loading or logic propagation. Formulas, topology, polarity, units, initial conditions and ideal assumptions need source-grounded review. For individual electrons, a direct charge counter requires the elementary-charge magnitude; larger packets must be labelled illustrative. Derived expressions do not perform dimensional analysis.
+
+Particle paths and follower routes use their compiled authored geometry. Parent transforms may animate; following a simultaneously morphed route is not supported. A group clipping mask constrains drawing, not the underlying physical model. Geometric and event determinism do not establish scientific correctness of the supplied model.
+
+Quality checks reject text-only scenes, unreadable small text, excessive labels, several static overlap/contrast/bounds problems, and unusable graph domains. Sampled finite graph checks do not prove correctness across every continuous parameter or camera position. Native frame sequences and seated-view inspection remain necessary. Fixture coverage is evidence for the tested composition, not evidence that every future AI response will pass.
+
+Focused regressions are `test_measured_motion.gd` (analytic events, reversal, controls, checkpoints, hierarchy and renderer bounds) and `test_measurement_transport.gd` (production projections over ENet, question restoration and late join). The numerical kernels are bounded analytic calculations; the long-seek test reports their runtime without an environment-specific performance assertion. Any future expensive integration or solver belongs in C# under the repository performance policy.

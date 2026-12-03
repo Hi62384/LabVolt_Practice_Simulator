@@ -1,0 +1,35 @@
+{
+  "passed": true,
+  "checks": 49,
+  "unexpected_errors": [],
+  "numeric_values_finite": true,
+  "known_environment_exclusions": [
+    "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+    "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+    "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+  ],
+  "source_sha256_at_verification": {
+    "scripts/campus/academics/presentation_audio_receiver.gd": "17764f5be2ef3ef0503683bc63392d2d7dac8f82356fcdbd7003f68e8a04d3b7",
+    "scripts/campus/academics/classroom_visuals.gd": "bbf3959b3468bf2d2a82ace4c41822cdb87c209dfd6ca889b1fbb5808d7f9444",
+    "scripts/procedural_animation/canvas.gd": "66c594f553db457ec8953c8684f3408b7a0955b659536a473a7fedc123260d05",
+    "scripts/procedural_animation/playback.gd": "bafe26ce9c0cf6c37bd04f410fad1b3ae8e7f5c17fd8c3f8c5b3b72f624544e6",
+    "scripts/procedural_animation/document.gd": "9053880e14ea4798a6b6fd51fd96bfeacbeb2fdc0c05377642822ba1746143a4",
+    "scripts/procedural_animation/motion_math.gd": "c2d982bc73202c061483e165de13755e56e2f86929a52440ed8abd41cb15aca8",
+    "scripts/procedural_animation/formula.gd": "f6a0a9ac5d86eae9fdc95f8c17720667a3906e96f7e1c8d05d76dcf8badb5938",
+    "tests/campus/academics/test_presentation_audio_receiver_geometry.gd": "ffbe8b05ac40c05cc2b66c6607c51f5c759e220ab8a9f5a6dd3f91ef4dd53cd5"
+  },
+  "source_receipt_scope": "Relevant source hashes collected immediately after the successful focused run. This is not a before/after full-Main performance receipt.",
+  "head_at_verification": "9ee4c32a6bfb642fb008d6d3accfb56060ddc25e",
+  "command": [
+    "Godot 4.5.1 Mono",
+    "--headless",
+    "--path",
+    "/workspace/scratch/4583e44c3386/LabVolt",
+    "--audio-driver",
+    "Dummy",
+    "--script",
+    "res://tests/campus/academics/test_presentation_audio_receiver_geometry.gd"
+  ],
+  "scope": "Production receiver, Playback and actual Canvas model with deterministic sample cursors; no native PCM or network claim.",
+  "caller_cost_scope": "200 warmed receiver.project + Canvas.show_checkpoint calls; no rasterization/PCM/network cost, no initial compilation, no performance threshold; not part of earlier Main benchmark."
+}
