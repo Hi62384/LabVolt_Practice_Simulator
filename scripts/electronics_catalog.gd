@@ -72,6 +72,7 @@ static func all() -> Dictionary:
 	entries.merge(preload("res://scripts/commercial_devices/catalog.gd").all(),false)
 	entries.merge(preload("res://scripts/firmware_backends/native_boards.gd").catalog(),false)
 	entries.merge(preload("res://scripts/physical_resistors.gd").catalog_entries(),false)
+	entries.merge(preload("res://scripts/electronics/component_values/passive_catalog.gd").entries(),false)
 	var tiers := {"Rare":["ssd1306","hd44780_20x4","ws2812","native_nano"],"Epic":["native_uno","pca9685","xpt2046"],"Legendary":["native_pico","ili9341"]}
 	for tier in tiers:
 		for id in tiers[tier]:

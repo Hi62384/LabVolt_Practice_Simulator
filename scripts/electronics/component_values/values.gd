@@ -106,6 +106,7 @@ static func format_value(value: float, unit: String = "") -> String:
 	return _plain(str(result.canonical),-exponent)+(" "+prefix+unit if not unit.is_empty() else "")
 
 static func fields(entry: Dictionary) -> Dictionary:
+	if entry.get("fixed_catalog_variant",false):return {}
 	var out := {}
 	var kind := str(entry.get("kind",""))
 	if kind=="portable_source":

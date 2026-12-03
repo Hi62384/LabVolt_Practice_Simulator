@@ -51,8 +51,11 @@ static func _drawing(entry: Dictionary) -> String:
 		"V","portable_source":
 			return _rect(32, 23, 33, 10, METAL, 3) + _rect(22, 30, 53, 46, "31485d", 6) + _rect(27, 35, 43, 22, "be8148", 2) + '<path d="M35 46h10m-5 -5v10m14 -5h9" stroke="#fff1c6" stroke-width="3"/>'
 		"C", "capacitor":
+			if entry.get("passive_family","")=="ceramic":return _header(pins,70)+_circle(48,43,24,"b58c50")+_rect(35,27,25,7,"d3ad79",3)
+			if entry.get("passive_family","")=="film":return _header(pins,70)+_rect(20,28,56,42,"bd7550",5)
 			return _header(pins, 70) + _rect(29, 30, 38, 39, "386276", 6) + _circle(48, 31, 16, "9aadb3") + _rect(35, 48, 4, 16, "6595a7", 2)
 		"polar_cap":
+			if entry.get("passive_family","")=="supercap":return _header(pins,75)+_rect(22,22,52,50,"294758",5)+_rect(60,24,8,46,"b7c5c4",2)
 			return _header(pins, 75) + _rect(28, 26, 40, 48, "294758", 7) + _rect(54, 27, 9, 44, "b7c5c4", 2) + '<ellipse cx="48" cy="26" rx="20" ry="8" fill="#b7c5c4"/><path d="M42 24l12 4m-8 3l4-10m6 23h5m-5 11h5" stroke="#647881" stroke-width="2"/>'
 		"variable_cap":
 			var art := _header(pins, 76) + _rect(24, 67, 48, 9, "527183", 3)
