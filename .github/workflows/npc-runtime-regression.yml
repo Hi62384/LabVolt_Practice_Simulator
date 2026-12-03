@@ -111,6 +111,8 @@ jobs:
         run: |
           python tools/kokoro/test_worker.py
           if ($LASTEXITCODE) { throw 'Local worker IPC regression failed' }
+          python tests/campus/academics/test_dynamic_lecture_runner.py
+          if ($LASTEXITCODE) { throw 'Classroom runner text-boundary regression failed' }
           foreach ($path in @('scripts/campus/academics/faculty.gd', 'scripts/campus/academics/lesson_board_state.gd', 'scripts/campus/academics/kokoro_speech_provider.gd', 'scripts/campus/academics/persistent_speech_cache.gd')) {
             $parse = & $env:GODOT --headless --path . --check-only --script $path 2>&1
             $parse | Write-Host

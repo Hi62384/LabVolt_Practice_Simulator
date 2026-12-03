@@ -1,0 +1,127 @@
+"""Runner text-boundary regressions; no Godot gameplay or network peers."""
+import io
+import itertools
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+import run_dynamic_lecture_network as runner
+
+
+class BeforePeers(Exception):
+    pass
+
+
+class RunnerEncodingTests(unittest.TestCase):
+    def setUp(self):
+        self.output = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        text = "Electron drift ←; 1 × 10^-3 ≤ α; β and Ω."
+        fact = {"id": "requirement", "title": "α and β", "text": text,
+                "kind": "formula", "requires": ["Ω"]}
+        self.fixture = {
+            "scope": "Text boundary only", "source_version": "fixture-source",
+            "source_ids": [fact["id"]], "source_requirements": [fact],
+            "items": {fact["id"]: {"narration": text, "slide": {"text": text}}},
+            "activities": {fact["id"]: [{"material": text}]},
+            "validation": [{"fact_id": fact["id"], "compiled": True, "source_unchanged": True}],
+            "errors": [],
+        }
+        self.payload = json.dumps(self.fixture, ensure_ascii=False).encode("utf-8")
+        self.exporter_output = "DYNAMIC_LECTURE_FIXTURES PASS\n"
+
+    def startup(self):
+        payload = self.output / "exporter-payload.json"
+        payload.write_bytes(self.payload)
+        real_run = subprocess.run
+
+        def export(command, **kwargs):
+            # Replace Godot only: keep the real child stdout pipe, decoding,
+            # export-file loading and main() source guards under test.
+            target = command[command.index("--") + 1]
+            code = ("from pathlib import Path; import sys; "
+                    "Path(sys.argv[1]).write_bytes(Path(sys.argv[2]).read_bytes()); "
+                    "sys.stdout.buffer.write(bytes.fromhex(sys.argv[3]))")
+            return real_run([sys.executable, "-c", code, target, str(payload),
+                             self.exporter_output.encode("utf-8").hex()], **kwargs)
+
+        self.enterContext(patch.dict(os.environ))
+        self.enterContext(patch.object(sys, "argv", ["runner", "--godot", "unused-godot",
+                         "--dotnet-root", str(self.output), "--output", str(self.output)]))
+        # Exercise the Windows default even when this test runs on UTF-8 hosts.
+        self.enterContext(patch.object(io, "text_encoding", side_effect=lambda encoding, stacklevel=2: encoding or "cp1252"))
+        self.enterContext(patch.object(subprocess, "_text_encoding", return_value="cp1252"))
+        self.enterContext(patch.object(runner.subprocess, "run", side_effect=export))
+        self.enterContext(patch.multiple(runner.Handler, fresh_items={}, fresh_activities={},
+                                        fresh_requirements={}, fresh_source_version=""))
+        self.server = self.enterContext(patch.object(runner, "ThreadingHTTPServer", side_effect=BeforePeers))
+        return runner.main()
+
+    def assert_preserved(self):
+        self.server.assert_called_once()
+        self.assertEqual(runner.Handler.fresh_requirements,
+                         {fact["id"]: fact for fact in self.fixture["source_requirements"]})
+        self.assertEqual(runner.Handler.fresh_items, self.fixture["items"])
+        self.assertEqual(runner.Handler.fresh_activities, self.fixture["activities"])
+        self.assertEqual(runner.Handler.fresh_source_version, self.fixture["source_version"])
+        self.assertEqual((self.output / "fixture-export.log").read_text(encoding="utf-8"), self.exporter_output)
+
+    def test_utf8_fixture_survives_cp1252_defaults(self):
+        with self.assertRaises(BeforePeers):
+            self.startup()
+        self.assert_preserved()
+
+    def test_unicode_exporter_output_is_preserved(self):
+        self.exporter_output += "Exported ← × ≤ α β Ω\n"
+        with self.assertRaises(BeforePeers):
+            self.startup()
+        self.assert_preserved()
+
+    def test_invalid_utf8_fixture_is_rejected_before_peers(self):
+        self.payload = self.payload.replace("←".encode("utf-8"), b"\xff", 1)
+        with self.assertRaises(UnicodeDecodeError) as error:
+            self.startup()
+        self.assertEqual(error.exception.object[error.exception.start], 0xff)
+        self.server.assert_not_called()
+        self.assertEqual(runner.Handler.fresh_requirements, {})
+
+    def test_progress_survives_redirected_cp1252_stdout(self):
+        args = SimpleNamespace(output=self.output, godot=Path("unused-godot"), native=False,
+                               headless_guest=False, retry_failures=False, source_subset=None,
+                               fixture_export=self.fixture, guest_audio_delay_ms=0, course="ELM253",
+                               teacher="mr_bro", week=1, visual_questions=False,
+                               representative=False, timeout=1000)
+        host_log = 'DYNAMIC_LECTURE_HOST_READY\nDYNAMIC_LECTURE_HOST PASS {"unit":"Ω"}\n'
+
+        def peer(command, *, stdout, **_kwargs):
+            host = command[-2] == "host"
+            # Native children write UTF-8 bytes directly to the log descriptor.
+            stdout.buffer.write((host_log if host else "DYNAMIC_LECTURE_GUEST PASS\n").encode("utf-8"))
+            stdout.flush()
+            polls = itertools.chain([None, None] if host else [None], itertools.repeat(0))
+            return SimpleNamespace(pid=123, returncode=0, poll=Mock(side_effect=polls))
+
+        self.enterContext(patch.object(runner.subprocess, "Popen", side_effect=peer))
+        self.enterContext(patch.object(runner, "source_receipt", return_value={}))
+        self.enterContext(patch.object(runner, "sample_process", return_value={}))
+        self.enterContext(patch.object(runner.time, "monotonic", side_effect=itertools.count(0, 25)))
+        self.enterContext(patch.object(runner.time, "sleep"))
+        self.enterContext(patch.multiple(runner.Handler, requests=[], request_sequence=0,
+                                        request_limit=4096, fresh_generation_evidence=[], lecture_failures={}))
+        buffer = io.BytesIO()
+        console = self.enterContext(io.TextIOWrapper(buffer, encoding="cp1252"))
+        with patch.object(sys, "stdout", console):
+            result = runner.run_pair(args, "room", {})
+        console.flush()
+        self.assertTrue(result["passed"])
+        self.assertIn(r'"unit":"\u03a9"', buffer.getvalue().decode("cp1252"))
+        self.assertEqual((self.output / "room/host.log").read_text(encoding="utf-8"), host_log)
+
+
+if __name__ == "__main__":
+    unittest.main()
