@@ -24,6 +24,13 @@ character-voice studio support are unfinished. No live model or game benchmark
 has yet been performed. Requests use a per-process local spool and cancellation
 discards output; an already executing ONNX operation cannot be preempted.
 
+## Deterministic worker verification
+
+Run python tools/kokoro/test_worker.py from the repository root. These tests
+use an injected synthetic waveform and validate the IPC, not ONNX inference.
+The native profile and persistent-cache cases are registered in the existing
+voice regression runner.
+
 ## Upstream and distribution review
 
 - https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1
