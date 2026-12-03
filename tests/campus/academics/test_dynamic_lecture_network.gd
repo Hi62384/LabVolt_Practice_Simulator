@@ -813,6 +813,7 @@ func observe() -> void:
 func observe_preclass_failure(taught: Dictionary) -> bool:
 	if not check(failure_injection,"Unexpected fresh preparation failure: "+str(state.get("lecture_plan_status",""))+" "+str(state.get("ai_status",""))):return false
 	if not check(taught.is_empty() and assessment_for(1).is_empty() and state.get("lecture_delivery_pending",{}).is_empty() and not state.get("lecture_preparation_ready",false),"Failed fresh preparation started teaching, coverage, or assessment"):return false
+	if not check(int(state.get("lecture_preparation",{}).get("pending",-1))==0 and not state.get("lecture_preparation_failures",{}).is_empty(),"Failed preparation left phantom active requests or lost its per-segment failure report"):return false
 	var retained: Array=[]
 	for draft: Dictionary in state.get("lecture_presentation_drafts",{}).values():
 		for portion: Dictionary in draft.get("portions",{}).values():retained.append_array(portion.get("retained",[]))

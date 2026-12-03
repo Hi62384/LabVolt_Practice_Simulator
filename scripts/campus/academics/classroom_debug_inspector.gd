@@ -104,8 +104,26 @@ func build() -> void:
 		var enabled:=not bool(Log.sessions[selected_id].get("detailed_recording",false))
 		Log.set_detailed(selected_id,enabled)
 		status_label.text="Detailed recording "+("enabled" if enabled else "disabled"))
-	var clear:=Button.new();clear.text="Clear events";actions.add_child(clear)
-	clear.pressed.connect(func():Log.clear_history(selected_id);refresh();status_label.text="Event history cleared.")
+	var clear:=Button.new();clear.text="Clear session events";actions.add_child(clear)
+	clear.pressed.connect(func():
+		if export_thread!=null:status_label.text="Finish the current export before clearing its source.";return
+		Log.clear_history(selected_id);rendered_signature="";refresh()
+		status_label.text="Session history cleared; ongoing events are recorded internally.")
+	var open_reports:=Button.new();open_reports.text="Open reports folder";actions.add_child(open_reports)
+	open_reports.pressed.connect(func():
+		var folder:=ProjectSettings.globalize_path(Log.REPORT_FOLDER)
+		var error:=DirAccess.make_dir_recursive_absolute(folder)
+		if error==OK:error=OS.shell_open(folder)
+		if error!=OK:status_label.text="Could not open reports folder: "+error_string(error))
+	var delete_reports:=Button.new();delete_reports.text="Delete exported reports…";actions.add_child(delete_reports)
+	var delete_dialog:=ConfirmationDialog.new();delete_dialog.dialog_text="Delete all exported classroom diagnostic TXT, JSON and JSONL reports? Active internal recordings and other files will not be deleted.";add_child(delete_dialog)
+	delete_reports.pressed.connect(func():
+		if export_thread!=null:status_label.text="Finish the current export before deleting reports.";return
+		delete_dialog.popup_centered())
+	delete_dialog.confirmed.connect(func():
+		if export_thread!=null:status_label.text="Finish the current export before deleting reports.";return
+		var result:=Log.clear_exported_reports()
+		status_label.text="Removed %d report files; %d could not be deleted."%[int(result.removed),int(result.failed)] if str(result.error).is_empty() else str(result.error))
 	var sample:=Button.new();sample.text="Toggle local mic sample";actions.add_child(sample)
 	sample.pressed.connect(func():
 		if not Log.sessions.has(selected_id):return
@@ -427,7 +445,7 @@ func _start_export(scope: String) -> void:
 	if not prepared.get("ok",false):status_label.text=str(prepared.get("error","Export failed."));return
 	export_thread=Thread.new()
 	var payload: Dictionary=prepared.session
-	var folder:=ProjectSettings.globalize_path("user://classroom_debug")
+	var folder:=ProjectSettings.globalize_path(Log.REPORT_FOLDER)
 	var error:=export_thread.start(func():return Log.write_export(payload,folder))
 	if error!=OK:export_thread=null;status_label.text=error_string(error);return
 	status_label.text="Exporting diagnostics…"

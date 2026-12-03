@@ -981,8 +981,10 @@ func _session_leaving() -> void:
 			if student.done:continue
 			if int(student.peer)==1 and int(student.paper)>0:_settle(activity,identity,false,"Session ended before the assessment was completed.")
 			else:_withdraw_unissued(activity,identity,false)
+	DebugLog.finish_all_sessions()
 
 func _reset() -> void:
+	DebugLog.finish_all_sessions()
 	if multiplayer.is_server():lab_practice.finish()
 	if is_instance_valid(classroom_events):
 		classroom_events.disable()

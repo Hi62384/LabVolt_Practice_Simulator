@@ -15,6 +15,7 @@ func run() -> void:
 	# Reproduce a worker briefly starved by native rendering without relying
 	# on the host scheduler's timing. Small receipts have a bounded byte budget.
 	var burst:=Log.ensure("small-receipt-burst")
+	check(str(burst.timeline_path).begins_with(Log.JOURNAL_FOLDER+"/"),"Internal timeline shares the report directory")
 	var delayed:=DelayedJournal.new()
 	check(delayed.start(burst.timeline_path)==OK,"Delayed journal failed to start")
 	burst._journal=delayed
@@ -24,6 +25,19 @@ func run() -> void:
 	delayed.release.post()
 	var burst_export:=Log.prepare_export("small-receipt-burst","full")
 	check(burst_export.ok and burst_export.session.timeline_complete and burst_export.session.teaching_timeline.size()==1200,"Burst receipts were not written completely")
+	# The writer is still alive, but both Windows file handles must be idle.
+	var journal_path:=ProjectSettings.globalize_path(str(burst.timeline_path))
+	var move_data:=DirAccess.rename_absolute(journal_path,journal_path+".probe")
+	check(move_data==OK,"Idle live timeline retained a file lock")
+	if move_data==OK:check(DirAccess.rename_absolute(journal_path+".probe",journal_path)==OK,"Could not restore timeline probe")
+	var move_index:=DirAccess.rename_absolute(journal_path+".index",journal_path+".index.probe")
+	check(move_index==OK,"Idle live index retained a file lock")
+	if move_index==OK:check(DirAccess.rename_absolute(journal_path+".index.probe",journal_path+".index")==OK,"Could not restore index probe")
+	Log.finish_conversation_session("small-receipt-burst")
+	check(not burst.active and not burst.has("_journal"),"Ended diagnostic session kept its writer")
+	var finished_count:=int(burst.timeline_count)
+	Log.record("small-receipt-burst","late_callback",{})
+	check(int(burst.timeline_count)==finished_count and not burst.has("_journal"),"Late callback reopened an ended diagnostic session")
 	var bounded:=DelayedJournal.new()
 	check(bounded.start(ProjectSettings.globalize_path("user://journal-test/budget.jsonl"))==OK,"Budget journal failed to start")
 	check(not bounded.append({"data":"too large"},bounded.MAX_PENDING_BYTES+1),"Pending memory budget must remain bounded")
@@ -81,6 +95,16 @@ func run() -> void:
 				index+=1
 			file.close()
 			check(index==1200,"Companion timeline lost events")
+		for suffix in [".json",".txt",".jsonl"]:
+			check(not FileAccess.file_exists(str(result.path)+suffix+".part"),"Export left an incomplete temporary report")
+			var output_path:=str(result.path)+suffix
+			var moved:=DirAccess.rename_absolute(output_path,output_path+".probe")
+			check(moved==OK,"Published report still has an open handle")
+			if moved==OK:check(DirAccess.rename_absolute(output_path+".probe",output_path)==OK,"Could not restore report probe")
+		var unrelated:=FileAccess.open("user://journal-test/do-not-delete.txt",FileAccess.WRITE)
+		if unrelated!=null:unrelated.store_string("unrelated");unrelated.close()
+		var cleared:=Log.clear_exported_reports("user://journal-test")
+		check(int(cleared.removed)==3 and int(cleared.failed)==0 and FileAccess.file_exists("user://journal-test/do-not-delete.txt"),"Report cleanup removed unrelated data or missed exported files")
 	var earliest:=Log.timeline_page(Log.sessions["long-class"],30,40)
 	check(earliest.events.size()==40 and earliest.events[0].sequence==1,"Disk index could not retrieve earliest page")
 	Log.close_all()

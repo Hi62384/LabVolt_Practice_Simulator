@@ -2,6 +2,8 @@ extends RefCounted
 ## Private, bounded application diagnostics. No RPCs and no arbitrary objects,
 ## callbacks, audio, request headers, account identity keys or credentials.
 const MAX_SESSIONS:=6
+const REPORT_FOLDER:="user://classroom_debug"
+const JOURNAL_FOLDER:="user://classroom_debug_internal"
 const MAX_EVENTS:=600
 const MAX_BYTES:=4000000
 const MAX_EVENT_BYTES:=96000
@@ -129,12 +131,13 @@ static func ensure(id: String) -> Dictionary:
 			_close_journal(sessions[old_id])
 			sessions.erase(old_id)
 		order.append(id)
-		sessions[id]={"timeline_offsets":[],"timeline_path":"user://classroom_debug/timeline_"+id.sha256_text().left(16)+"_"+str(Time.get_ticks_usec())+".jsonl","timeline_count":0,"timeline_bytes":0,"timeline_lost":0,"id":id,"started_at":Time.get_unix_time_from_system(),"active":true,"snapshot":{},"events":[],"event_sizes":[],"event_bytes":0,"dropped_events":0,"next_sequence":0,"section_revisions":{}}
+		sessions[id]={"timeline_offsets":[],"timeline_path":JOURNAL_FOLDER+"/timeline_"+id.sha256_text().left(16)+"_"+str(Time.get_ticks_usec())+".jsonl","timeline_count":0,"timeline_bytes":0,"timeline_lost":0,"id":id,"started_at":Time.get_unix_time_from_system(),"active":true,"snapshot":{},"events":[],"event_sizes":[],"event_bytes":0,"dropped_events":0,"next_sequence":0,"section_revisions":{}}
 	return sessions[id]
 
 static func record(id: String,kind: String,data: Dictionary) -> void:
 	if id.is_empty():return
 	var session:=ensure(id)
+	if not session.get("active",false):return
 	session.next_sequence=int(session.next_sequence)+1
 	var event:={"sequence":session.next_sequence,"at":Time.get_unix_time_from_system(),"monotonic_us":Time.get_ticks_usec(),"type":kind,"class_id":id,"data":safe(data,0,not bool(session.get("detailed_recording",false)))}
 	var bytes:=JSON.stringify(event).length()
@@ -284,10 +287,18 @@ static func conversation_session(id: String) -> void:
 	if not session.snapshot.has("Overview"):session.snapshot.Overview={"course":"Campus conversations","room":"All local rooms"}
 
 static func finish_conversation_session(id: String) -> void:
-	if not sessions.has(id):return
-	sessions[id].active=false
-	sessions[id].ended_at=Time.get_unix_time_from_system()
+	_finish_session(id)
+
+static func _finish_session(id: String) -> void:
+	if not sessions.has(id) or not sessions[id].active:return
 	record(id,"session_ended",{})
+	var session: Dictionary=sessions[id]
+	session.active=false
+	session.ended_at=Time.get_unix_time_from_system()
+	_close_journal(session)
+
+static func finish_all_sessions() -> void:
+	for id in order:_finish_session(id)
 
 static func snapshot_overview(id: String,current: Dictionary) -> void:
 	var session:=ensure(id)
@@ -386,9 +397,7 @@ static func _safe_segment_plans(session: Dictionary,plans: Dictionary) -> Dictio
 static func finish_absent(active: Array[String]) -> void:
 	for id in order:
 		if sessions[id].active and not sessions[id].get("conversation_session",false) and id not in active:
-			sessions[id].active=false
-			sessions[id].ended_at=Time.get_unix_time_from_system()
-			record(id,"session_ended",{})
+			_finish_session(id)
 
 static func mark_problem(id: String) -> void:
 	if not sessions.has(id):return
@@ -466,7 +475,27 @@ static func prepare_export(id: String,scope: String="full",defer_timeline: bool=
 static func export_session(id: String,scope: String="full") -> Dictionary:
 	var prepared:=prepare_export(id,scope)
 	if not prepared.ok:return prepared
-	return write_export(prepared.session,ProjectSettings.globalize_path("user://classroom_debug"))
+	return write_export(prepared.session,ProjectSettings.globalize_path(REPORT_FOLDER))
+
+## Delete only explicitly exported diagnostic report filenames. Never touch
+## unrelated saves, the live journal, indexes, or private microphone WAVs.
+static func clear_exported_reports(folder: String=REPORT_FOLDER) -> Dictionary:
+	var directory:=DirAccess.open(folder)
+	if directory==null:return {"removed":0,"failed":0,"error":"" if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(folder)) else "Unable to open report folder."}
+	var pattern:=RegEx.create_from_string("^[0-9a-f]{16}_[0-9]+_[0-9]+_(full|performance|stt|curriculum|whiteboard|marked|replay|conversation)\\.(json|txt|jsonl)$")
+	var removed:=0
+	var failed:=0
+	for name in directory.get_files():
+		if pattern.search(name)==null:continue
+		if directory.remove(name)==OK:removed+=1
+		else:failed+=1
+	return {"removed":removed,"failed":failed,"error":""}
+
+static func _export_failure(path: String,message: String,published: Array=[]) -> Dictionary:
+	for suffix in [".json",".txt",".jsonl"]:
+		if FileAccess.file_exists(path+suffix+".part"):DirAccess.remove_absolute(path+suffix+".part")
+		if suffix in published and FileAccess.file_exists(path+suffix):DirAccess.remove_absolute(path+suffix)
+	return {"ok":false,"error":message}
 
 static func write_export(session: Dictionary,folder: String) -> Dictionary:
 	# The inspector invokes this on a worker: no archive parsing or large JSON
@@ -487,13 +516,20 @@ static func write_export(session: Dictionary,folder: String) -> Dictionary:
 		session.reproduction=preload("res://scripts/campus/academics/classroom_report_replay.gd").verify(session)
 	var name:=id.sha256_text().left(16)+"_"+str(int(Time.get_unix_time_from_system()))+"_"+str(Time.get_ticks_usec())+"_"+scope
 	var path:=folder+"/"+name
-	var file:=FileAccess.open(path+".json",FileAccess.WRITE)
-	if file==null:return {"ok":false,"error":error_string(FileAccess.get_open_error())}
+	# Write into temporary files. Final names are never exposed while open,
+	# and a failed export cannot leave a seemingly complete partial bundle.
+	var suffixes: Array=[".json",".txt"]
+	if session.has("teaching_timeline"):suffixes.append(".jsonl")
+	for suffix in suffixes:
+		if FileAccess.file_exists(path+suffix):return {"ok":false,"error":"Report filename already exists."}
+	var file:=FileAccess.open(path+".json.part",FileAccess.WRITE)
+	if file==null:return _export_failure(path,error_string(FileAccess.get_open_error()))
 	file.store_string(JSON.stringify(session,"\t"));file.flush()
-	if file.get_error()!=OK:return {"ok":false,"error":"Writing diagnostic JSON failed."}
+	var write_error:=file.get_error()
 	file.close()
-	file=FileAccess.open(path+".txt",FileAccess.WRITE)
-	if file==null:return {"ok":false,"error":error_string(FileAccess.get_open_error())}
+	if write_error!=OK:return _export_failure(path,"Writing diagnostic JSON failed.")
+	file=FileAccess.open(path+".txt.part",FileAccess.WRITE)
+	if file==null:return _export_failure(path,error_string(FileAccess.get_open_error()))
 	file.store_string("CLASSROOM DEBUG REPORT\nSession: "+id+"\n")
 	for section in session.snapshot:
 		file.store_string("\n=== "+str(section)+" ===\n"+JSON.stringify(session.snapshot[section],"\t")+"\n")
@@ -503,14 +539,17 @@ static func write_export(session: Dictionary,folder: String) -> Dictionary:
 		file.store_string("\n=== TEACHING AND CONVERSATION TIMELINE ===\n")
 		file.store_string("Complete: "+str(session.get("timeline_complete",false))+"; omitted events: "+str(session.get("timeline_lost",0))+"\n")
 		for event in session.teaching_timeline:file.store_string(JSON.stringify(event)+"\n")
-	file.flush()
-	if file.get_error()!=OK:return {"ok":false,"error":"Writing diagnostic report failed."}
-	file.close()
+	file.flush();write_error=file.get_error();file.close()
+	if write_error!=OK:return _export_failure(path,"Writing diagnostic report failed.")
 	if session.has("teaching_timeline"):
-		file=FileAccess.open(path+".jsonl",FileAccess.WRITE)
-		if file==null:return {"ok":false,"error":error_string(FileAccess.get_open_error())}
+		file=FileAccess.open(path+".jsonl.part",FileAccess.WRITE)
+		if file==null:return _export_failure(path,error_string(FileAccess.get_open_error()))
 		for event in session.teaching_timeline:file.store_string(JSON.stringify(event)+"\n")
-		file.flush()
-		if file.get_error()!=OK:return {"ok":false,"error":"Writing diagnostic timeline failed."}
-		file.close()
+		file.flush();write_error=file.get_error();file.close()
+		if write_error!=OK:return _export_failure(path,"Writing diagnostic timeline failed.")
+	var published: Array=[]
+	for suffix in suffixes:
+		var rename_error:=DirAccess.rename_absolute(path+suffix+".part",path+suffix)
+		if rename_error!=OK:return _export_failure(path,"Could not publish the closed report: "+error_string(rename_error),published)
+		published.append(suffix)
 	return {"ok":true,"path":path,"timeline_path":path+".jsonl" if session.has("teaching_timeline") else "","timeline_complete":session.get("timeline_complete",false)}

@@ -70,42 +70,59 @@ func close() -> void:
 		_thread=null
 
 func _run() -> void:
-	var file:=FileAccess.open(path,FileAccess.READ_WRITE if FileAccess.file_exists(path) else FileAccess.WRITE)
-	var index:=FileAccess.open(index_path,FileAccess.READ_WRITE if FileAccess.file_exists(index_path) else FileAccess.WRITE)
-	var writable:=file!=null and index!=null
-	if writable:
-		file.seek_end();index.seek_end()
-		_mutex.lock();_bytes=file.get_length();_mutex.unlock()
-	if not writable:
-		_mutex.lock();_error="Unable to open diagnostic journal: "+error_string(FileAccess.get_open_error());_mutex.unlock()
+	var writable:=true
 	while true:
 		_wake.wait()
+		# Coalesce nearby events on this background worker. Idle sessions hold
+		# no OS file handles and never create an empty journal.
+		OS.delay_usec(10000)
 		_mutex.lock()
 		var batch:=_pending
 		_pending=[]
 		_pending_bytes=0
 		var stopping:=_stopping
+		var committed:=_written
 		_mutex.unlock()
 		var written:=0
 		var failed:=0
 		var bytes:=0
-		for event: Dictionary in batch:
-			if not writable:failed+=1;continue
-			var line:=(JSON.stringify(event)+"\n").to_utf8_buffer()
-			var offset:=file.get_position()
-			file.store_buffer(line)
-			index.store_64(offset)
-			if file.get_error()!=OK or index.get_error()!=OK:
-				writable=false;failed+=1
-			else:written+=1;bytes+=line.size()
-		if writable and not batch.is_empty():
-			file.flush();index.flush()
-			if file.get_error()!=OK or index.get_error()!=OK:
-				writable=false;failed+=written;written=0;bytes=0
+		var initial_bytes:=-1
+		if not batch.is_empty() and writable:
+			var data_exists:=FileAccess.file_exists(path)
+			var index_exists:=FileAccess.file_exists(index_path)
+			# External deletion or a mismatched index must not silently turn
+			# an incomplete history into a new apparently complete journal.
+			if data_exists!=index_exists or (committed>0 and not data_exists):
+				writable=false
+			else:
+				var file:=FileAccess.open(path,FileAccess.READ_WRITE if data_exists else FileAccess.WRITE)
+				var index:=FileAccess.open(index_path,FileAccess.READ_WRITE if index_exists else FileAccess.WRITE)
+				if file==null or index==null:
+					writable=false
+				elif index.get_length()!=committed*8 or (committed>0 and file.get_length()==0):
+					writable=false
+				else:
+					initial_bytes=file.get_length()
+					file.seek_end();index.seek_end()
+					for event: Dictionary in batch:
+						if not writable:failed+=1;continue
+						var line:=(JSON.stringify(event)+"\n").to_utf8_buffer()
+						var offset:=file.get_position()
+						file.store_buffer(line)
+						index.store_64(offset)
+						if file.get_error()!=OK or index.get_error()!=OK:
+							writable=false;failed+=1
+						else:written+=1;bytes+=line.size()
+					file.flush();index.flush()
+					if file.get_error()!=OK or index.get_error()!=OK:
+						writable=false;failed+=written;written=0;bytes=0
+				# Completion is published only after BOTH files are closed.
+				if file!=null:file.close()
+				if index!=null:index.close()
+		if not writable:failed=maxi(failed,batch.size()-written)
 		_mutex.lock()
+		if initial_bytes>=0:_bytes=initial_bytes
 		_written+=written;_failed+=failed;_bytes+=bytes
-		if failed>0 and _error.is_empty():_error="Diagnostic journal write or flush failed."
+		if failed>0 and _error.is_empty():_error="Diagnostic journal storage unavailable, removed, or inconsistent."
 		_mutex.unlock()
 		if stopping:break
-	if file!=null:file.close()
-	if index!=null:index.close()
