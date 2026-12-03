@@ -21,15 +21,18 @@ def main():
     parser.add_argument("--voices", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--threads", type=int, default=2, choices=range(1, 5))
-    parser.add_argument("--fp32", action="store_true")
+    parser.add_argument("--fp32", action="store_true", help="Retained compatibility flag; FP32 is now the default")
+    parser.add_argument("--int8", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     start = time.perf_counter()
-    render = worker.render_engine(args.model, args.voices, args.threads, worker.FULL_MODEL_HASH if args.fp32 else worker.MODEL_HASH)
+    render = worker.render_engine(args.model, args.voices, args.threads, worker.INT8_MODEL_HASH if args.int8 else worker.MODEL_HASH)
     startup = time.perf_counter() - start
     results = []
     for identity, base, secondary, mix, speed, text in SAMPLES:
-        request = dict(text=text, base=base, secondary=secondary, mix=mix, lang="en-us", speed=speed, sentence_pause=.35, priority=2)
+        request = dict(text=text, base=base, secondary=secondary, mix=mix, lang="en-us", speed=speed, sentence_pause=.35, priority=2,
+                       pitch_semitones={"mr_bro":-1.1,"dr_volts":.4,"ms_bird_heart":.2,"chad":-.35}[identity],
+                       brightness_db={"mr_bro":-1.2,"dr_volts":.8,"ms_bird_heart":-.3,"chad":.7}[identity], lecture=True)
         worker.validate(request)
         start = time.perf_counter()
         cpu = time.process_time()
@@ -42,8 +45,9 @@ def main():
         with wave.open(str(args.output / (identity + ".wav")), "wb") as audio:
             audio.setnchannels(1); audio.setsampwidth(2); audio.setframerate(rate); audio.writeframes(pcm)
         results.append(dict(identity=identity, seconds=elapsed, cpu_seconds=cpu, audio_seconds=duration,
-                            real_time_factor=elapsed / duration, words_per_minute=len(text.split()) * 60 / duration))
-    report = dict(precision="fp32" if args.fp32 else "int8", threads=args.threads, model_load_seconds=startup, samples=results)
+                            real_time_factor=elapsed / duration, words_per_minute=len(text.split()) * 60 / duration,
+                            peak_memory_bytes=worker.memory_bytes()))
+    report = dict(precision="int8" if args.int8 else "fp32", threads=args.threads, model_load_seconds=startup, samples=results)
     (args.output / "metrics.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report))
 if __name__ == "__main__":

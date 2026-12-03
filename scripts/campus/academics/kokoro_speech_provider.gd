@@ -84,7 +84,7 @@ func _ensure_worker() -> bool:
 	# The worker verifies the model and voices and restricts CPU inference.
 	var threads:=int(preferences().threads)
 	if not _write(directory.path_join("heartbeat"),"1"):return false
-	worker_pid=OS.create_process(python,PackedStringArray([script,"--spool",directory,"--model",model,"--voices",voices,"--threads",str(threads)]),false)
+	worker_pid=OS.create_process(python,PackedStringArray(["-I",script,"--spool",directory,"--model",model,"--voices",voices,"--threads",str(threads)]),false)
 	if worker_pid<=0:
 		last_error="Could not start the local Kokoro worker."
 		failed=true
@@ -117,7 +117,14 @@ func speak(text: String,_draft: Dictionary={},_voice: Variant="alloy",delivery: 
 	var pause:=.37 if delivery.get("projection","")=="lecture" else .22
 	if mood in ["sad","tired","disappointed","confused","bored"]:pause+=.13
 	elif mood in ["excited","angry","irritated"]:pause=maxf(.12,pause-.08)
-	var payload:={"text":Transcript.spoken_form(text),"base":voice.get("base",""),"secondary":voice.get("secondary",""),"mix":voice.get("mix",0.),
+	var pitch_delta:=0.
+	var brightness_delta:=0.
+	var intensity:=clampf(float(delivery.get("intensity",.5)),0.,1.)
+	if mood in ["happy","excited","amused","interested","confident"]:pitch_delta=.45*intensity;brightness_delta=.55*intensity
+	elif mood in ["sad","tired","bored","disappointed"]:pitch_delta=-.55*intensity;brightness_delta=-.65*intensity
+	elif mood in ["angry","extremely angry","irritated","stressed"]:pitch_delta=.3*intensity;brightness_delta=.8*intensity
+	elif mood in ["anxious","confused","embarrassed"]:pitch_delta=.35*intensity
+	var payload:={"pitch_semitones":clampf(float(voice.get("pitch_semitones",0.))+pitch_delta,-2.,2.),"brightness_db":clampf(float(voice.get("brightness_db",0.))+brightness_delta,-2.5,2.5),"dynamic_range":clampf(float(voice.get("dynamic_range",1.)),.85,1.15),"lecture":delivery.get("projection","")=="lecture","text":Transcript.spoken_form(text),"base":voice.get("base",""),"secondary":voice.get("secondary",""),"mix":voice.get("mix",0.),
 		"lang":voice.get("lang","en-us"),"speed":clampf(float(delivery.get("speed",1.)),.65,1.25),"sentence_pause":pause,
 		"priority":clampi(int(delivery.get("local_priority",0)),0,14),"created_ms":now}
 	jobs[request_id]=token
@@ -142,7 +149,7 @@ func speak(text: String,_draft: Dictionary={},_voice: Variant="alloy",delivery: 
 			_cleanup(stem)
 			if not Player.valid_stream(stream):return _result("kokoro_audio_unavailable","Local synthesis did not return valid audio.")
 			completed_count+=1
-			last_metrics={"synthesis_ms":response.get("synthesis_ms",0),"audio_ms":response.get("audio_ms",0),"real_time_factor":response.get("real_time_factor",0.),"queue_and_render_ms":Time.get_ticks_msec()-now}
+			last_metrics={"synthesis_ms":response.get("synthesis_ms",0),"audio_ms":response.get("audio_ms",0),"real_time_factor":response.get("real_time_factor",0.),"cpu_ms":response.get("cpu_ms",0),"peak_memory_bytes":response.get("peak_memory_bytes"),"queue_and_render_ms":Time.get_ticks_msec()-now}
 			return {"ok":true,"provider":"kokoro","stream":stream,"local_metrics":last_metrics.duplicate()}
 		if not OS.is_process_running(worker_pid):
 			failed=true

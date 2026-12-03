@@ -3,8 +3,10 @@ extends RefCounted
 ## The versioned table and scoped-ID selection are stable across sessions.
 ## These are candidate blends, not acoustically auditioned assignments.
 const Design=preload("res://scripts/campus/academics/character_voice_design.gd")
-const MODEL:="kokoro-v1.0-int8-onnx-0.6.1-labvolt2"
-const VERSION:=1
+const MODEL:="kokoro-v1.0-fp32-onnx-0.6.1-labvolt3"
+const VERSION:=2
+# Stable subtle pitch (semitones), spectral tilt (dB), gain (dB) and range.
+const DELIVERY:={"mr_bro":[-1.1,-1.2,-1.,1.02],"dr_volts":[.4,.8,0.,1.07],"chad":[-.35,.7,.5,1.05],"mr_stone":[-1.,-.7,0.,.94],"ms_bird_heart":[.2,-.3,-1.,.95],"bill_nye":[.3,.5,-.5,1.04],"mr_apple":[-.2,-.5,-.5,.97],"ms_clocks":[.45,.2,-.3,1.02],"mr_phillips":[-.25,-.1,0.,1.],"mr_gusto":[.2,.6,.1,1.04],"mr_hamstrings":[-.65,-.6,.3,1.03],"mr_allu":[.1,.3,-.4,1.],"bill":[-.4,-.5,-.3,1.],"brian":[.25,.4,-.2,1.],"stanley":[-.55,-.8,-1.,.96],"ms_rivera":[.3,.2,-.3,1.],"mr_blake":[.15,.4,0.,1.03],"josh_wildes":[.5,.5,-.5,1.],"bradley":[-.15,-.2,-.4,1.],"jeff":[-.7,-.4,-.6,.97],"ms_lunch":[-.3,-.3,-.8,.94]}
 const AUTHORED:={
 	"mr_bro":["am_onyx","am_michael",.28],
 	"dr_volts":["am_echo","am_puck",.32],
@@ -44,5 +46,9 @@ static func resolve(person: Dictionary) -> Dictionary:
 		var a:=int(digest[1])%pool.size()
 		var b:=(a+1+int(digest[2])%(pool.size()-1))%pool.size()
 		blend=[pool[a],pool[b],.15+float(int(digest[3])%36)*.01]
+	var tone: Array=DELIVERY.get(id,[])
+	if tone.is_empty():
+		var hash_bytes: PackedByteArray=(str(person.get("voice_scope",""))+":"+id).sha256_buffer()
+		tone=[(float(hash_bytes[4])/255.-.5)*1.2,(float(hash_bytes[5])/255.-.5)*1.2,-.5,.97+float(hash_bytes[6])/255.*.06]
 	return {"ok":true,"provider":"kokoro","model":MODEL,"voice":blend[0],"voice_type":"preset","character_id":id,"profile_version":VERSION,"identity":identity,
-		"local_voice":{"base":blend[0],"secondary":blend[1],"mix":blend[2],"lang":"en-us","profile_version":VERSION}}
+		"local_voice":{"base":blend[0],"secondary":blend[1],"mix":blend[2],"lang":"en-us","pitch_semitones":tone[0],"brightness_db":tone[1],"volume_db":tone[2],"dynamic_range":tone[3],"profile_version":VERSION}}

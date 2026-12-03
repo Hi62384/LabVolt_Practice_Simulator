@@ -32,14 +32,20 @@ jobs:
       - name: Record real CPU synthesis measurements
         shell: pwsh
         run: |
-          $runtime = "$env:RUNNER_TEMP/kokoro-install/kokoro-0.6.1-cpu-win64-v1"
-          & "$runtime/python.exe" -I "$PWD/tools/kokoro/benchmark.py" --model "$runtime/kokoro-v1.0.int8.onnx" --voices "$runtime/voices-v1.0.bin" --output "$env:RUNNER_TEMP/kokoro-benchmark"
-          if ($LASTEXITCODE) { throw 'CPU synthesis benchmark failed' }
-          $fp32 = "$env:RUNNER_TEMP/kokoro-v1.0.onnx"
-          curl.exe -fL --retry 2 --output "$fp32" "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.onnx"
-          if ($LASTEXITCODE) { throw 'FP32 comparison asset download failed' }
-          & "$runtime/python.exe" -I "$PWD/tools/kokoro/benchmark.py" --fp32 --model "$fp32" --voices "$runtime/voices-v1.0.bin" --output "$env:RUNNER_TEMP/kokoro-benchmark/fp32"
+          $runtime = "$env:RUNNER_TEMP/kokoro-install/kokoro-0.6.1-cpu-win64-v2"
+          & "$runtime/python.exe" -I "$PWD/tools/kokoro/benchmark.py" --model "$runtime/kokoro-v1.0.onnx" --voices "$runtime/voices-v1.0.bin" --output "$env:RUNNER_TEMP/kokoro-benchmark/fp32"
           if ($LASTEXITCODE) { throw 'FP32 CPU synthesis benchmark failed' }
+          & "$runtime/python.exe" "$PWD/tools/kokoro/test_worker.py"
+          if ($LASTEXITCODE) { throw 'Local audio waveform regressions failed' }
+          # INT8/FP32 were compared at a47a338; keep the slow quantized
+          # benchmark optional instead of rerunning it for every source edit.
+          if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            $int8 = "$env:RUNNER_TEMP/kokoro-v1.0.int8.onnx"
+            curl.exe -fL --retry 2 --output "$int8" "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.int8.onnx"
+            if ($LASTEXITCODE) { throw 'INT8 comparison asset download failed' }
+            & "$runtime/python.exe" -I "$PWD/tools/kokoro/benchmark.py" --int8 --model "$int8" --voices "$runtime/voices-v1.0.bin" --output "$env:RUNNER_TEMP/kokoro-benchmark/int8"
+            if ($LASTEXITCODE) { throw 'INT8 CPU synthesis benchmark failed' }
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

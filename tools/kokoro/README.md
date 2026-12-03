@@ -1,52 +1,19 @@
-# Experimental local Kokoro provider (developer setup)
+# Local Kokoro voice engine
 
-This checkpoint adds an opt-in CPU worker and host speech routing. It is not a
-released launcher component. No third-party binaries, model, voice assets or
-runtime have been redistributed. Do not present it as an installed game feature
-until the packaging and runtime acceptance tests are complete.
+The Windows launcher installs a pinned optional runtime directly from upstream publishers. After installation, speech inference is offline; text intelligence and speech recognition retain the host's configured services. There is no automatic paid fallback. Local and cloud character speech have separate persistent cache identities. Install/update via **Local voices** in the launcher, and select the engine and CPU thread budget in host AI Settings (restart applies the choice).
 
-* Set LABVOLT_SPEECH_PROVIDER=kokoro to select local classroom speech.
-* Set LABVOLT_KOKORO_PYTHON to the full path to an isolated Python 3.12 executable
-  with kokoro-onnx==0.6.0 and its dependencies installed.
-* Set LABVOLT_KOKORO_MODEL and LABVOLT_KOKORO_VOICES to the full paths to
-  kokoro-v1.0.int8.onnx and voices-v1.0.bin from the upstream model-files-v1.1
-  release. The worker verifies the precise expected hashes before loading.
-* LABVOLT_KOKORO_THREADS accepts 1–4 (default 1). LABVOLT_KOKORO_WORKER optionally
-  specifies an absolute worker.py path for an external development installation.
-* Remove LABVOLT_SPEECH_PROVIDER to use the original cloud provider.
-  Local failures never silently invoke OpenAI. AI dialogue and STT retain their
-  existing configuration and can still incur charges.
+## Model selection based on measured CPU inference
 
-The voice assignments are versioned candidate blends; they have not been
-auditioned. Emotion uses existing pace and mixer controls plus sentence pauses,
-not native instruction following. Independent pitch/timbre processing and
-character-voice studio support are unfinished. No live model or game benchmark
-has yet been performed. Requests use a per-process local spool and cancellation
-discards output; an already executing ONNX operation cannot be preempted.
+Windows CI run 47045862496 (two threads, four identical-text samples) measured INT8 5.99–6.61 real-time factor versus FP32 0.459–0.508. FP32 took 2.19–2.59 seconds for approximately five seconds of speech, despite its larger 325,505,369-byte model file. FP32 is the installed default; INT8 is retained for an explicit benchmark, not silently selected because it is smaller. This is not a guarantee for other CPUs or in-game frame performance. The installer runs a real synthesis and records its CPU result; benchmark artifacts contain waveform samples, timing, CPU seconds, peak working set and WPM. Listen to the actual samples to evaluate naturalness.
 
-## Deterministic worker verification
+## Profiles and emotional delivery
 
-Run python tools/kokoro/test_worker.py from the repository root. These tests
-use an injected synthetic waveform and validate the IPC, not ONNX inference.
-The native profile and persistent-cache cases are registered in the existing
-voice regression runner.
+The shared worker uses stable authored faculty blends and deterministic scoped student blends. A bounded waveform-similarity overlap/add stage adjusts pitch independently of duration; gentle spectral tilt and range shaping complement the existing expressive mixer. Lecture pace is corrected within bounded time-stretch limits using actual audio duration. Mood-dependent timing and mild pitch/brightness changes are heuristic, not native instruction-driven emotions. No individual voice is claimed acoustically verified solely from numeric waveform checks.
 
-## Upstream and distribution review
+## Development setup
 
-- https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1
-- https://pypi.org/project/kokoro-onnx/0.6.0/
-- https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md
-- https://github.com/espeak-ng/espeak-ng
+The pinned launcher runtime contains Python 3.12.10, kokoro-onnx 0.6.1, CPU ONNX Runtime and pronunciation dependencies. For a source development run set LABVOLT_SPEECH_PROVIDER=kokoro and absolute paths LABVOLT_KOKORO_PYTHON, LABVOLT_KOKORO_MODEL (FP32 kokoro-v1.0.onnx), LABVOLT_KOKORO_VOICES (voices-v1.0.bin), and LABVOLT_KOKORO_WORKER (worker.py). Set LABVOLT_KOKORO_THREADS=1–4. Test the worker with python tools/kokoro/test_worker.py using NumPy for audio shaping assertions. Run benchmark.py with --model, --voices, --output; use --int8 for the pinned quantized export.
 
-The upstream project identifies its Python implementation as MIT and the model
-as Apache-2.0. eSpeak NG is GPL-3.0-or-later. These are not a completed
-redistribution audit. Before launcher distribution, inventory and pin every
-runtime and phonemizer dependency, verify the exact voice asset licensing,
-collect all required notices and applicable corresponding source, verify
-download and install integrity, and benchmark int8 against FP32 on target
-Windows CPUs. The worker's model hash pins the selected int8 export; no speed
-or quality advantage has been asserted without measurements.
+## Distribution and licensing
 
-
-### Host selection and performance limits
-The game settings can explicitly select the local-only engine or cloud speech, or inherit the launcher default. Save the setting and restart. The CPU thread budget is 1–4. A missing or slow local engine never silently uses paid speech. The Windows runner measured 5.99–6.57 real-time factors for the original INT8 worker on two CPU threads; faster-than-real-time delivery has not been established. CI compares the pinned FP32 model separately before a production model choice is made. Local voices remain opt-in.
+The launcher downloads the original hash-pinned Python, PyPI wheels and Kokoro release assets from their publishers. The repository does not redistribute those binaries or model weights in the base game. Exact filenames, sizes and digests are in launcher/kokoro-runtime.json. Python and wheel distributions' license files and notices are preserved on extraction; do not rehost those archives without evaluating their respective redistribution obligations. Kokoro model weights: Apache-2.0 (https://huggingface.co/hexgrad/Kokoro-82M); kokoro-onnx wrapper: MIT (https://github.com/thewh1teagle/kokoro-onnx); ONNX Runtime: MIT (https://github.com/microsoft/onnxruntime); Python: PSF and bundled notices (https://docs.python.org/3.12/license.html); NumPy: BSD-3-Clause plus bundled libraries' notices (https://numpy.org/doc/stable/license.html); phonemizer and eSpeak NG include GPL licensing and corresponding-source requirements for redistribution (https://github.com/bootphon/phonemizer and https://github.com/espeak-ng/espeak-ng). The separate espeakng-loader wrapper has its own license; its bundled native eSpeak code retains its own license. Original upstream source and package metadata are available at the project links, PyPI and exact upstream releases. Voice vectors are from the pinned upstream release, not custom recordings; verify any future additional voice assets independently. This direct-download design avoids rehosting a third-party binary bundle. A redistribution of the resulting installed directory would require a separate completed license/source review.

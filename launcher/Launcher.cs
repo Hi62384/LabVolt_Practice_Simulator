@@ -482,7 +482,7 @@ sealed class Launcher : Form
     {
         string prompt = kokoro.Installed
             ? "Kokoro is installed. Yes: use local voices. No: use OpenAI voices (charges may apply). Cancel: keep your choice."
-            : "Download optional CPU-only Kokoro voices (about 181 MB, plus extracted files). No Python setup needed. Dialogue text stays local during synthesis. The download comes directly from Python.org, PyPI and the Kokoro release. Kokoro model: Apache-2.0; ONNX wrapper: MIT; phonemizer and eSpeak have separate GPL terms. Continue?";
+            : "Download optional CPU-only Kokoro voices (about 395 MB, plus extracted files). No Python setup needed. Dialogue text stays local during synthesis. The download comes directly from Python.org, PyPI and the Kokoro release. Kokoro model: Apache-2.0; ONNX wrapper: MIT; phonemizer and eSpeak have separate GPL terms. Continue?";
         var choice = MessageBox.Show(this, prompt, "Optional local NPC speech", kokoro.Installed ? MessageBoxButtons.YesNoCancel : MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
         if (choice == DialogResult.Cancel) return;
         play.Enabled = check.Enabled = localVoices.Enabled = false;

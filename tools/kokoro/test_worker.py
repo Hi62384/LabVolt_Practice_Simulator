@@ -64,6 +64,26 @@ class WorkerTests(unittest.TestCase):
             self.assertFalse((self.root / ("a" * 32 + ".wav")).exists())
             self.assertFalse(request.exists())
 
+    def test_independent_pitch_duration_and_timbre(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("NumPy is included in the installed runtime")
+        rate = 24000
+        source = np.sin(2 * np.pi * 220 * np.arange(rate) / rate).astype(np.float32) * .2
+        for pitch in [-1.5, -.5, .5, 1.5]:
+            output = worker.shape_waveform(source, rate, dict(text="Hello", pitch_semitones=pitch), np)
+            self.assertEqual(len(output), rate)
+            peak = int(np.argmax(np.abs(np.fft.rfft(output * np.hanning(rate)))))
+            self.assertLess(abs(peak - 220 * 2 ** (pitch / 12)), 5)
+            self.assertTrue(np.isfinite(output).all())
+        output = worker.shape_waveform(source, rate, dict(text="one two three four five six seven eight", lecture=True), np)
+        self.assertEqual(len(output), round(1.5 * rate))
+        high = np.sin(2 * np.pi * 4000 * np.arange(rate) / rate).astype(np.float32) * .2
+        brighter = worker.shape_waveform(high, rate, dict(text="Hello", brightness_db=2), np)
+        self.assertGreater(float(np.std(brighter)), float(np.std(high)))
+        self.assertEqual(len(brighter), rate)
+
     def test_asset_hash_and_heartbeat(self):
         asset = self.root / "asset"
         asset.write_bytes(b"fixture")

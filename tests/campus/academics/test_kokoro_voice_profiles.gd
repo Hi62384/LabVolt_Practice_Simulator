@@ -21,6 +21,7 @@ func _initialize() -> void:
 	var sad:=Delivery.build({"id":"mr_bro"},Profiles.MODEL,2,"sad")
 	assert(calm.ok and sad.ok and calm.local_voice==sad.local_voice)
 	assert(not calm.expressive_supported)
+	assert(calm.local_voice.pitch_semitones<0. and calm.local_voice.has_all(["brightness_db","volume_db","dynamic_range"]))
 	assert(Synth.part_signature("Hello.",calm)!=Synth.part_signature("Hello.",sad))
 	print("PASS Kokoro profile identity and provider isolation (no live inference)")
 	quit()

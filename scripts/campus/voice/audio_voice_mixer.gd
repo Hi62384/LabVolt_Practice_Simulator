@@ -25,6 +25,7 @@ static func normalise(stream: AudioStreamWAV,delivery: Dictionary={}) -> AudioSt
 	if bool(stream.get_meta("voice_normalized",false)):return stream
 	var projection:=str(delivery.get("projection","normal"))
 	stream.set_meta("voice_projection",projection)
+	if delivery.get("provider","")=="kokoro":stream.set_meta("teacher_speech_gain",db_to_linear(clampf(float(delivery.get("local_voice",{}).get("volume_db",0.)),-6.,3.)))
 	stream.set_meta("voice_intensity",clampf(float(delivery.get("intensity",.5)),0.,1.))
 	var dsp:=processor()
 	if dsp==null:

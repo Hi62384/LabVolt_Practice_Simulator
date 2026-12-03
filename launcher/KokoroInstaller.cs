@@ -27,7 +27,7 @@ sealed class KokoroManifest
 }
 sealed class KokoroInstaller
 {
-    public const string Version = "kokoro-0.6.1-cpu-win64-v1";
+    public const string Version = "kokoro-0.6.1-cpu-win64-v2";
     readonly string root;
     readonly Action<string> report;
     readonly Action<int> progress;
@@ -55,7 +55,7 @@ sealed class KokoroInstaller
         get
         {
             return File.Exists(Path.Combine(Runtime, "ready")) &&
-                new[] { "python.exe", "worker.py", "kokoro-v1.0.int8.onnx", "voices-v1.0.bin",
+                new[] { "python.exe", "worker.py", "kokoro-v1.0.onnx", "voices-v1.0.bin",
                     "Lib/site-packages/kokoro_onnx/__init__.py" }.All(name => File.Exists(Path.Combine(Runtime, name)));
         }
     }
@@ -72,14 +72,14 @@ sealed class KokoroInstaller
         // Export installed asset paths even when the launcher defaults to cloud.
         launch.EnvironmentVariables["LABVOLT_KOKORO_PYTHON"] = Path.Combine(Runtime, "python.exe");
         launch.EnvironmentVariables["LABVOLT_KOKORO_WORKER"] = Path.Combine(Runtime, "worker.py");
-        launch.EnvironmentVariables["LABVOLT_KOKORO_MODEL"] = Path.Combine(Runtime, "kokoro-v1.0.int8.onnx");
+        launch.EnvironmentVariables["LABVOLT_KOKORO_MODEL"] = Path.Combine(Runtime, "kokoro-v1.0.onnx");
         launch.EnvironmentVariables["LABVOLT_KOKORO_VOICES"] = Path.Combine(Runtime, "voices-v1.0.bin");
         launch.EnvironmentVariables["LABVOLT_KOKORO_THREADS"] = "2";
     }
     public void Remove()
     {
         // Only delete installer-owned paths; never touch the game or saves.
-        foreach (var folder in new[] { Runtime, Runtime + ".staging", Path.Combine(root, "downloads") })
+        foreach (var folder in new[] { Runtime, Runtime + ".staging", Path.Combine(root, "kokoro-0.6.1-cpu-win64-v1"), Path.Combine(root, "downloads") })
             if (Directory.Exists(folder)) Directory.Delete(folder, true);
         SelectLocal(false);
     }
@@ -226,7 +226,7 @@ sealed class KokoroInstaller
             // A real synthesis must succeed before the installer marks this
             // version ready, so a missing native dependency cannot silently activate.
             report("Checking local voice synthesis on your CPU…");
-            var start = new ProcessStartInfo(Path.Combine(staging, "python.exe"), "-I worker.py --self-test --model kokoro-v1.0.int8.onnx --voices voices-v1.0.bin --threads 2")
+            var start = new ProcessStartInfo(Path.Combine(staging, "python.exe"), "-I worker.py --self-test --self-test-report performance.json --model kokoro-v1.0.onnx --voices voices-v1.0.bin --threads 2")
                 { WorkingDirectory = staging, UseShellExecute = false, CreateNoWindow = true };
             using (var process = Process.Start(start))
             {
@@ -237,7 +237,10 @@ sealed class KokoroInstaller
             if (Directory.Exists(Runtime)) Directory.Delete(Runtime, true);
             Directory.Move(staging, Runtime);
             SelectLocal(true);
-            progress(100); report("Local Kokoro voices installed and selected.");
+            progress(100);
+            var measured = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(Path.Combine(Runtime, "performance.json")));
+            double rtf = Convert.ToDouble(measured["real_time_factor"]);
+            report("Local Kokoro installed and selected. CPU test: " + rtf.ToString("0.00") + "x real time." + (rtf > 1.0 ? " Your CPU may need longer to generate dialogue." : ""));
         }
         finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
     }
