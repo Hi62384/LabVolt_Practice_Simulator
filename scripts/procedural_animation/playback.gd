@@ -1,6 +1,7 @@
 extends RefCounted
 ## Playback and editable scene state. Consumers own the clock and authority.
 const Document=preload("res://scripts/procedural_animation/document.gd")
+const MotionMath=preload("res://scripts/procedural_animation/motion_math.gd")
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 var compiled: Dictionary={}
 var scene: Dictionary={}
@@ -20,6 +21,11 @@ var highlight:=""
 var history: Array[Dictionary]=[]
 var live_parameters: Dictionary={}
 var live_series: Dictionary={}
+# Piecewise motion parameters preserve already observed events when a live
+# parameter changes. This is bounded, serializable, and independent of FPS.
+var motion_history: Dictionary={}
+var measurements: Dictionary={}
+const MAX_MOTION_SEGMENTS:=128
 
 func load_scene(value: Variant) -> bool:
 	var checked:=Document.compile(value)
@@ -30,6 +36,7 @@ func load_scene(value: Variant) -> bool:
 	speed=1.
 	highlight=""
 	history.clear()
+	seek(0.)
 	revision+=1
 	scene_revision+=1
 	seek_revision+=1
@@ -46,9 +53,12 @@ func _install(value: Dictionary) -> void:
 		return str(a.id)<str(b.id) if first==second else first<second)
 	for item in ordered:objects[item.id]=item
 	inputs=[0.,0.,PI,TAU]
-	for id in compiled.names.slice(4):inputs.append(float(scene.parameters[id][0]))
+	for id in compiled.names.slice(4):inputs.append(float(scene.get("parameters",{}).get(id,[0.])[0]))
 	live_parameters.clear()
 	live_series.clear()
+	motion_history.clear()
+	measurements.clear()
+	_reset_motion()
 
 func set_live_series(values: Dictionary) -> void:
 	var next: Dictionary={}
@@ -65,7 +75,7 @@ func set_live_series(values: Dictionary) -> void:
 		if valid:next[id]=points
 	live_series=next
 
-func set_live_parameters(values: Dictionary) -> bool:
+func set_live_parameters(values: Dictionary,record_motion: bool=true) -> bool:
 	var next: Dictionary={}
 	var parameters: Dictionary=scene.get("parameters",{})
 	for id in parameters:
@@ -73,10 +83,14 @@ func set_live_parameters(values: Dictionary) -> bool:
 		var value: Variant=values.get(id)
 		if Document._number(value,float(bounds[1]),float(bounds[2])):next[id]=float(value)
 	if next==live_parameters:return false
+	for entries: Array in motion_history.values():
+		if entries.size()>=MAX_MOTION_SEGMENTS and float(entries[-1].at)<clock:return false
 	live_parameters=next
-	for slot in range(4,inputs.size()):
+	for slot in range(4,compiled.parameter_names.size()):
 		var id: String=compiled.names[slot]
 		inputs[slot]=float(next.get(id,parameters[id][0]))
+	if record_motion:_capture_motion_changes()
+	_refresh_measurements()
 	return true
 
 func advance(seconds: float) -> void:
@@ -95,7 +109,9 @@ func advance(seconds: float) -> void:
 	if is_finite(pause_at) and target>=pause_at:
 		seek(pause_clock)
 		playing=false
-	else:seek(target)
+	else:
+		if scene.get("loop",false) and target>duration:_reset_motion()
+		seek(target)
 
 func _cue_should_pause(id: String,at: float) -> bool:
 	var condition: Expression=compiled.cue_conditions.get(id)
@@ -110,6 +126,7 @@ func seek(at: float) -> void:
 	var length:=float(scene.duration)
 	clock=fposmod(at,length) if scene.get("loop",false) and at>length else clampf(at,0.,length)
 	inputs[0]=clock
+	_refresh_measurements()
 
 func command(action: Variant) -> bool:
 	if not action is Dictionary or action.size()>5:return false
@@ -131,6 +148,7 @@ func command(action: Variant) -> bool:
 		"play","pause","restart":
 			playing=op!="pause"
 			if op=="restart":
+				_reset_motion()
 				seek(0.)
 				seek_revision+=1
 		"seek","step","speed":
@@ -175,6 +193,8 @@ func command(action: Variant) -> bool:
 			objects.clear()
 			live_parameters.clear()
 			live_series.clear()
+			motion_history.clear()
+			measurements.clear()
 			highlight=""
 			scene_revision+=1
 		_:
@@ -186,6 +206,8 @@ func _edit(action: Dictionary,op: String) -> bool:
 	var next:=scene.duplicate(true)
 	var id:=str(action.get("id",""))
 	if op=="parameter":
+		for entries: Array in motion_history.values():
+			if entries.size()>=MAX_MOTION_SEGMENTS and float(entries[-1].at)<clock:return false
 		if not next.get("parameters",{}).has(id):return false
 		next.parameters[id][0]=action.get("value")
 	elif op=="add":
@@ -207,7 +229,17 @@ func _edit(action: Dictionary,op: String) -> bool:
 	if not compiled_next.ok:return false
 	_remember(snapshot())
 	var at:=clock
+	var previous_motion:=motion_history.duplicate(true)
+	var previous_live:=live_parameters.duplicate()
 	_install(compiled_next)
+	clock=at
+	inputs[0]=at
+	if op!="parameter":set_live_parameters(previous_live,false)
+	# Existing carriers retain their phase. A rate change starts one new
+	# continuous segment; it does not rewrite charge that already passed.
+	for source in previous_motion:
+		if motion_history.has(source):motion_history[source]=previous_motion[source]
+	_capture_motion_changes()
 	seek(at)
 	if not objects.has(highlight):highlight=""
 	revision+=1
@@ -218,20 +250,23 @@ func _remember(checkpoint: Dictionary) -> void:
 	if history.size()>=6:history.pop_front()
 	history.append(checkpoint)
 
-func snapshot() -> Dictionary:
-	return {"scene":scene.duplicate(true),"time":clock,"playing":playing,"speed":speed,"highlight":highlight,"revision":revision,"scene_revision":scene_revision,"seek_revision":seek_revision,"live_parameters":live_parameters.duplicate(),"live_series":live_series.duplicate()}
+func snapshot(copy_scene: bool=true) -> Dictionary:
+	return {"scene":scene.duplicate(true) if copy_scene else scene,"time":clock,"playing":playing,"speed":speed,"highlight":highlight,"revision":revision,"scene_revision":scene_revision,"seek_revision":seek_revision,"live_parameters":live_parameters.duplicate(),"live_series":live_series.duplicate(),"motion_history":motion_history.duplicate(true),"measurements":measurements.duplicate()}
 
 func restore_checkpoint(value: Dictionary) -> bool:
 	if not Document._number(value.get("time"),0.,180.) or not Document._number(value.get("speed"),.25,4.) or not value.get("playing") is bool:return false
 	var checked:=Document.compile(value.get("scene"))
 	if not checked.ok:return false
+	if value.has("motion_history") and not _valid_motion_history(value.motion_history,checked.scene):return false
 	_install(checked)
 	seek(float(value.time))
 	playing=value.playing
 	speed=float(value.speed)
 	highlight=str(value.get("highlight",""))
 	if not objects.has(highlight):highlight=""
-	set_live_parameters(value.get("live_parameters",{}))
+	set_live_parameters(value.get("live_parameters",{}),false)
+	if value.has("motion_history") and not set_motion_history(value.motion_history):return false
+	seek(float(value.time))
 	set_live_series(value.get("live_series",{}))
 	revision+=1
 	scene_revision+=1
@@ -243,7 +278,7 @@ func camera_transform() -> Transform2D:
 	if id.is_empty():return Transform2D.IDENTITY
 	var camera: Dictionary=objects[id]
 	var center:=Vector2(Document.SIZE.x*.5,278.)
-	var target:=Vector2(property(camera,"x",center.x),property(camera,"y",center.y))
+	var target: Vector2=object_pose(camera).transform.origin if camera.has("follow") or camera.has("anchor") else Vector2(property(camera,"x",center.x),property(camera,"y",center.y))
 	var zoom:=clampf(property(camera,"scale",1.),.25,4.)
 	return Transform2D(Vector2(zoom,0.),Vector2(0.,zoom),center-target*zoom)
 
@@ -307,3 +342,180 @@ func sample_point(id: String,argument: float) -> Vector2:
 	var y:=sample(id,argument)
 	if not compiled.programs.has(id+":plot_x"):return Vector2(argument,y)
 	return Vector2(sample(id,argument,"plot_x"),y)
+
+func _reset_motion() -> void:
+	motion_history.clear()
+	for item: Dictionary in ordered:
+		if item.type!="particles" or item.get("motion","") not in ["flow","oscillate"]:continue
+		var state:=_motion_parameters(item)
+		state.at=0.
+		state.cycles=-float(item.get("start",0.))*float(state.rate)
+		motion_history[item.id]=[state]
+
+func _motion_parameters(item: Dictionary) -> Dictionary:
+	return {"rate":clampf(property(item,"rate"),-20.,20.),"phase":clampf(property(item,"phase"),-10000.,10000.),"amplitude":clampf(property(item,"amplitude"),0.,4.)}
+
+func _capture_motion_changes() -> void:
+	for id in motion_history:
+		var history_for_source: Array=motion_history[id]
+		var current: Dictionary=_motion_segment(id,clock)
+		var next:=_motion_parameters(objects[id])
+		if is_equal_approx(float(current.rate),float(next.rate)) and is_equal_approx(float(current.phase),float(next.phase)) and is_equal_approx(float(current.amplitude),float(next.amplitude)):continue
+		next.at=clock
+		next.cycles=MotionMath.cycles(current,clock)
+		while not history_for_source.is_empty() and float(history_for_source[-1].at)>=clock:history_for_source.pop_back()
+		# A full history stays unchanged: commands reject new parameter edits
+		# before this bound, rather than silently discarding recoverable time.
+		if history_for_source.size()<MAX_MOTION_SEGMENTS:history_for_source.append(next)
+
+func _motion_segment(id: String,at: float) -> Dictionary:
+	var segments: Array=motion_history.get(id,[])
+	if segments.is_empty():return {"at":0.,"cycles":0.,"rate":.2,"phase":0.,"amplitude":.15}
+	for i in range(segments.size()-1,-1,-1):
+		if float(segments[i].at)<=at:return segments[i]
+	return segments[0]
+
+static func _valid_motion_history(value: Variant,document: Dictionary) -> bool:
+	if not value is Dictionary or value.size()>Document.OBJECTS:return false
+	var allowed: Dictionary={}
+	for item: Dictionary in document.objects:
+		if item.type=="particles" and item.get("motion","") in ["flow","oscillate"]:allowed[item.id]=true
+	if value.size()!=allowed.size():return false
+	for id in value:
+		if not allowed.has(id):return false
+		var segments: Variant=value[id]
+		if not segments is Array or segments.is_empty() or segments.size()>MAX_MOTION_SEGMENTS:return false
+		var previous:=-1.
+		for segment in segments:
+			if not segment is Dictionary or not Document._known(segment,["at","cycles","rate","phase","amplitude"]):return false
+			if not Document._number(segment.get("at"),0.,float(document.duration)) or float(segment.at)<=previous:return false
+			if not Document._number(segment.get("cycles"),-100000.,100000.) or not Document._number(segment.get("rate"),-20.,20.) or not Document._number(segment.get("phase"),-10000.,10000.) or not Document._number(segment.get("amplitude"),0.,4.):return false
+			previous=float(segment.at)
+		if float(segments[0].at)!=0.:return false
+	return true
+
+func set_motion_history(value: Variant) -> bool:
+	if not _valid_motion_history(value,scene):return false
+	if motion_history==value:return true
+	motion_history=value.duplicate(true)
+	_refresh_measurements()
+	return true
+
+func particle_samples(item: Dictionary) -> Array[Dictionary]:
+	var samples: Array[Dictionary]=[]
+	var count:=int(item.get("count",12))
+	var motion:=str(item.get("motion","legacy"))
+	var width:=maxf(1.,property(item,"width"))
+	var height:=maxf(1.,property(item,"height"))
+	var has_path: bool=compiled.paths.has(item.id)
+	var state: Dictionary=_motion_segment(item.id,clock)
+	var phase:=MotionMath.coordinate(state,clock,motion)
+	for i in count:
+		var point:=Vector2.ZERO
+		var visible:=true
+		var generation:=0
+		if has_path:
+			var at:=float(i)/float(count)+phase
+			var wrapped:=motion=="flow" or bool(item.get("closed",false))
+			visible=wrapped or (at>=0. and at<=1.)
+			generation=floori(at) if motion=="flow" else 0
+			point=MotionMath.path_sample(compiled.paths[item.id],at,wrapped).position
+		elif motion=="thermal":
+			# Fixed, bounded phases create deterministic random-looking motion;
+			# ions can remain stationary separate circle/grid objects.
+			var speed_factor:=maxf(.01,absf(property(item,"rate")))
+			point=Vector2(.5+.47*sin(float(i)*2.399963+clock*speed_factor*(2.+float(i%5)*.17)),.5+.47*cos(float(i)*3.883222+clock*speed_factor*(2.3+float(i%7)*.13)))*Vector2(width,height)
+		else:point=Vector2(fposmod(float(i)/count+clock*.4,1.)*width,fposmod(i*.618,1.)*height)
+		samples.append({"position":point,"visible":visible,"generation":generation,"index":i})
+	return samples
+
+func _refresh_measurements() -> void:
+	measurements.clear()
+	if compiled.is_empty():return
+	for measure: Dictionary in scene.get("measurements",[]):
+		var from:=float(measure.get("start",0.))
+		var to:=minf(clock,float(measure.get("end",scene.duration)))
+		var result:=0.
+		match str(measure.type):
+			"elapsed":result=maxf(0.,to-from)
+			"crossings":
+				var source: Dictionary=objects[measure.source]
+				from=maxf(from,float(source.get("start",0.)))
+				to=minf(to,float(source.get("end",scene.duration)))
+				var counts:=MotionMath.count_crossings(motion_history.get(source.id,[]),from,to,int(source.get("count",12)),float(measure.at),str(source.motion),bool(source.get("closed",false)))
+				match str(measure.get("direction","net")):
+					"net":result=float(counts.x-counts.y)
+					"forward":result=float(counts.x)
+					"backward":result=float(counts.y)
+					"total":result=float(counts.x+counts.y)
+				result*=float(measure.get("weight",1.))
+			"derived":result=Formula.value(compiled.measure_programs[measure.id],inputs,0.)
+			"distance","angle":
+				var a:=object_pose(objects[measure.source]).transform.origin as Vector2
+				var b:=object_pose(objects[measure.target]).transform.origin as Vector2
+				result=a.distance_to(b) if measure.type=="distance" else rad_to_deg((b-a).angle())
+		measurements[measure.id]=result
+		var slot: int=compiled.names.find(measure.id)
+		if slot>=0:inputs[slot]=result
+
+func object_pose(item: Dictionary) -> Dictionary:
+	var position:=Vector2(property(item,"x"),property(item,"y"))
+	var rotation:=deg_to_rad(property(item,"rotation"))
+	if item.has("follow"):
+		var follow: Dictionary=item.follow
+		var path_object: Dictionary=objects[follow.path]
+		var at:=Formula.value(compiled.followers[item.id],inputs,0.)
+		var point:=MotionMath.path_sample(compiled.paths[follow.path],at,bool(path_object.get("closed",false)))
+		var path_pose:=object_pose(path_object)
+		position+=path_pose.transform*point.position
+		if follow.get("rotate",false):rotation+=float(point.angle)+path_pose.transform.get_rotation()
+	elif item.has("anchor"):
+		var anchor: Dictionary=item.anchor
+		var target: Dictionary=objects[anchor.to]
+		var target_pose:=object_pose(target)
+		var bounds:=object_bounds(target)
+		var location:=bounds.get_center()
+		match str(anchor.get("side","center")):
+			"top":location.y=bounds.position.y
+			"bottom":location.y=bounds.end.y
+			"left":location.x=bounds.position.x
+			"right":location.x=bounds.end.x
+		var offset: Array=anchor.get("offset",[0.,0.])
+		position+=target_pose.transform*location+Vector2(offset[0],offset[1])
+	var scale_value:=clampf(property(item,"scale"),.02,8.)
+	var alpha:=clampf(property(item,"alpha"),0.,1.)
+	var transform:=Transform2D(rotation,Vector2.ONE*scale_value,0.,position)
+	var parent: String=item.get("parent","")
+	if not parent.is_empty():
+		var group: Dictionary=objects[parent]
+		var pose:=object_pose(group)
+		if not visible_at_time(group):return {"transform":transform,"alpha":0.}
+		# Relative references use world coordinates. Convert to parent local
+		# coordinates first so a shared ancestor isn't applied twice.
+		if item.has("anchor") or item.has("follow"):
+			transform.origin=pose.transform.affine_inverse()*transform.origin
+			if item.get("follow",{}).get("rotate",false):
+				transform=Transform2D(rotation-pose.transform.get_rotation(),Vector2.ONE*scale_value,0.,transform.origin)
+		transform=pose.transform*transform
+		alpha*=float(pose.alpha)
+	return {"transform":transform,"alpha":alpha}
+
+func object_bounds(item: Dictionary) -> Rect2:
+	var dims:=Vector2(property(item,"width"),property(item,"height"))
+	match str(item.type):
+		"circle","point","arc":
+			var radius:=maxf(.5,property(item,"radius"))
+			return Rect2(-Vector2.ONE*radius,Vector2.ONE*radius*2.)
+		"ellipse":return Rect2(-dims*.5,dims)
+		"line","arrow":return Rect2(Vector2.ZERO,Vector2.ZERO).expand(dims)
+		"path","polygon","particles":
+			if compiled.paths.has(item.id):
+				var points: PackedVector2Array=compiled.paths[item.id].points
+				var box:=Rect2(points[0],Vector2.ZERO)
+				for point in points:box=box.expand(point)
+				return box
+	return Rect2(Vector2.ZERO,dims)
+
+func formatted_value(value: float,precision: int=2) -> String:
+	if absf(value)>0. and (absf(value)<pow(10.,-precision) or absf(value)>=1e6):return "%.*e"%[precision,value]
+	return "%.*f"%[precision,value]
