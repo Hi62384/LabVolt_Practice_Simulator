@@ -72,7 +72,7 @@ func diagnostics() -> Dictionary:
 	var jobs: Array=[]
 	for job in cloud_active.values():jobs.append({"character_id":job.id,"request_id":job.request_id,"age_ms":Time.get_ticks_msec()-int(job.created),"attempt":job.attempts,"state":"generating"})
 	for job in cloud_pending:jobs.append({"character_id":job.id,"request_id":job.request_id,"age_ms":Time.get_ticks_msec()-int(job.created),"attempt":job.attempts,"state":"queued"})
-	return {"provider":"legacy_offline" if legacy_enabled else "openai","active":cloud_active.size(),"queued":cloud_pending.size(),"jobs":jobs,"last_error":last_error,"last_failure":last_failure.duplicate(true),"last_synthesis_ms":last_synthesis_ms,"prefetch_active":prefetch_running.size(),"prefetch_turns":prefetch_turns.size(),"prefetch_hits":prefetch_hits,"part_cache_hits":part_cache_hits,"persistent_cache":persistent_cache.diagnostics() if persistent_cache!=null else {},"recent_chunks":recent_chunk_outcomes.duplicate(true)}
+	return {"provider":"legacy_offline" if legacy_enabled else str(provider.provider_name()) if is_instance_valid(provider) and provider.has_method("provider_name") else "openai","local_worker":provider.diagnostics() if is_instance_valid(provider) and provider.has_method("provider_name") else {},"active":cloud_active.size(),"queued":cloud_pending.size(),"jobs":jobs,"last_error":last_error,"last_failure":last_failure.duplicate(true),"last_synthesis_ms":last_synthesis_ms,"prefetch_active":prefetch_running.size(),"prefetch_turns":prefetch_turns.size(),"prefetch_hits":prefetch_hits,"part_cache_hits":part_cache_hits,"persistent_cache":persistent_cache.diagnostics() if persistent_cache!=null else {},"recent_chunks":recent_chunk_outcomes.duplicate(true)}
 
 
 # Match the actual provider inputs, not transient job IDs, timestamps or
@@ -164,7 +164,7 @@ func _pump_prefetch() -> void:
 
 func _render_prefetch(entry: Dictionary) -> void:
 	var details: Dictionary=entry.delivery.duplicate(true)
-	details.request_id=entry.request_id;details.correlation_id=entry.owner
+	details.request_id=entry.request_id;details.correlation_id=entry.owner;details.local_priority=0
 	details._valid=_prefetch_valid.bind(entry)
 	details._audio_ready=_prefetch_audio_ready.bind(entry)
 	var result: Dictionary=await provider.speak(str(entry.text),{},details.get("voice","alloy"),details)
@@ -251,6 +251,7 @@ func request(room: String,serial: int,id: String,text: String,key: String,priori
 	var details:=Delivery.for_text(delivery,text)
 	var request_id:="voice-%s-%d-%d"%[instance_id,session_epoch,request_serial]
 	details.request_id=request_id
+	details.local_priority=clampi(priority,0,14)
 	details.correlation_id=request_id;details.retry_count=0
 	var job:={"room":room,"serial":serial,"id":id,"text":text,"key":key,"priority":clampi(priority,0,14),"delivery":details,"request_id":request_id,
 		"created":now,"ready_at":now,"attempts":0,"epoch":session_epoch}
@@ -385,6 +386,8 @@ func _record_chunk(job: Dictionary,index: int,details: Dictionary,stage: String,
 	if str(event.code).is_empty() and stage in ["rejected","caption_fallback"]:
 		event.code="cancelled" if result.get("canceled",false) else "invalid_audio" if result.get("ok",false) else "speech_provider_error"
 	if result.has("error"):event.error=str(result.error).left(240)
+	if result.get("local_metrics") is Dictionary:event.local_metrics=result.local_metrics.duplicate()
+	if result.get("cache_hit",false):event.cache_hit=true
 	recent_chunk_outcomes.append(event)
 	while recent_chunk_outcomes.size()>48:recent_chunk_outcomes.pop_front()
 	chunk_outcome.emit(event)

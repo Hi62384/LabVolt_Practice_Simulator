@@ -12,6 +12,9 @@ const VoicePolicy=preload("res://scripts/campus/academics/teacher_voice_policy.g
 const SpeechPlayer=preload("res://scripts/campus/academics/teacher_speech_player.gd")
 const VoiceMixer=preload("res://scripts/campus/voice/audio_voice_mixer.gd")
 const SpeechSynth=preload("res://scripts/campus/academics/teacher_speech_synth.gd")
+const KokoroProvider=preload("res://scripts/campus/academics/kokoro_speech_provider.gd")
+const KokoroProfiles=preload("res://scripts/campus/academics/kokoro_voice_profiles.gd")
+var kokoro_provider: Node
 const LECTURE_ROOMS := ["elm253_lecture","ety155_lecture","lecture_north_west","lecture_north_east","lecture_north_annex"]
 const LectureDirector=preload("res://scripts/campus/academics/lecture_director.gd")
 const ClassroomRoute=preload("res://scripts/campus/academics/classroom_teacher_route.gd")
@@ -177,7 +180,13 @@ func build(owner: Node) -> void:
  speech_synth.timing_ready.connect(_speech_timing_ready)
  speech_synth.segment_completed.connect(_speech_segment_completed)
  speech_synth.chunk_outcome.connect(_speech_chunk_outcome)
- speech_synth.configure_provider(game.host_openai)
+ if multiplayer.is_server() and KokoroProvider.selected():
+  kokoro_provider=KokoroProvider.new()
+  kokoro_provider.name="KokoroSpeechProvider"
+  kokoro_provider.process_mode=Node.PROCESS_MODE_ALWAYS
+  add_child(kokoro_provider)
+  speech_synth.configure_provider(kokoro_provider)
+ else:speech_synth.configure_provider(game.host_openai)
  if multiplayer.is_server():speech_synth.enable_persistent_cache()
  var paused_queue:=Timer.new()
  paused_queue.process_mode=Node.PROCESS_MODE_ALWAYS
@@ -1406,7 +1415,7 @@ func _prefetch_prepared_speech(room: String,state: Dictionary,board: Dictionary,
  if not previous.is_empty():speech_synth.discard_prefetch(str(previous.get("owner","")))
  state.erase("lecture_audio_prefetch")
  var emotion:=character_mind.context(Characters.teacher(teacher),Time.get_ticks_msec())
- var delivery:=Characters.speech(Characters.teacher(teacher),str(game.host_openai.tts_model),2,str(emotion.emotion),emotion.emotions)
+ var delivery:=Characters.speech(Characters.teacher(teacher),_speech_model(),2,str(emotion.emotion),emotion.emotions)
  if not delivery.get("ok",false):return
  _educational_voice_delivery(delivery)
  var key:=_provider_speech_key(teacher,line,delivery)
@@ -3918,7 +3927,7 @@ func _notify_classmate(peer: int,room: String,class_id: String,actor: String,lin
  if speak:
   _track_character_audio(channel,serial,event_id,timing)
   _track_manual_speech(peer,voice_context,channel,serial,true)
- var delivery:=Characters.speech(Classmates.profile_for(actor),game.host_openai.tts_model,3,mood,affect) if speak and _uses_class_voice() else {}
+ var delivery:=Characters.speech(Classmates.profile_for(actor),_speech_model(),3,mood,affect) if speak and _uses_class_voice() else {}
  var provider:=bool(delivery.get("ok",false))
  if local:_classmate_reply(room,class_id,actor,line,speak,mood,raised,serial,provider,gesture,affect,false,voice_context)
  else:
@@ -4898,7 +4907,7 @@ func _prefetch_character_sentence(event_id: String,index: int,text: String,prepa
  var turn: Dictionary=prepared.get("turn",{})
  var mood:=str(turn.get("emotion",emotional.get("emotion","steady")))
  var affect: Dictionary=turn.get("emotions",emotional.get("emotions",{}))
- var delivery:=Characters.speech(prepared.person,str(game.host_openai.tts_model),3,mood,affect)
+ var delivery:=Characters.speech(prepared.person,_speech_model(),3,mood,affect)
  if delivery.get("ok",false):speech_synth.prefetch_sentence(event_id,index,text,delivery,guard)
 
 func _mark_character_response_ready(result: Dictionary,timing: Dictionary) -> void:
@@ -5174,7 +5183,8 @@ func _provider_speech_key(id: String,text: String,delivery: Dictionary) -> Strin
   "voice":delivery.get("voice",""),"voice_type":delivery.get("voice_type","preset"),"profile_version":delivery.get("profile_version",0),
   "delivery_key":delivery.get("delivery_key",""),"instructions":delivery.get("instructions",""),"speed":delivery.get("speed",1.),
   "projection":delivery.get("projection","normal"),"intensity":delivery.get("intensity",.5)}
- return id+":openai:"+JSON.stringify(stable).sha256_text()
+ stable.local_voice=delivery.get("local_voice",{})
+ return id+":"+str(stable.provider)+":"+JSON.stringify(stable).sha256_text()
 
 func _broadcast_reaction(room: String,id: String,text: String,point: Vector3,serial: int,priority: int) -> void:
  if not game.session.online:return
@@ -5200,7 +5210,11 @@ func _voice_recipients(room: String) -> Array[int]:
    recipients.append(int(peer))
  return recipients
 
+func _speech_model() -> String:
+ return KokoroProfiles.MODEL if is_instance_valid(kokoro_provider) else str(game.host_openai.tts_model)
+
 func _uses_class_voice() -> bool:
+ if is_instance_valid(kokoro_provider):return true
  return is_instance_valid(game.host_openai) and game.host_openai.tts_enabled and game.host_openai.enabled and game.host_openai.configured()
 
 func present_class_call(room: String,id: String,peer: int) -> void:
@@ -5303,7 +5317,7 @@ func _show_reaction(room: String,id: String,text: String,point: Vector3,serial: 
   speech_player.configure(bool(game.client_preferences.values.teacher_speech),bool(game.client_preferences.values.teacher_subtitles))
   var local_room: String=game.campus.registry.locate(game.player.global_position)
   var use_openai: bool=multiplayer.is_server() and _uses_class_voice() and (local_room==room or not _voice_recipients(room).is_empty())
-  var delivery:=Characters.speech(Characters.teacher(id),str(game.host_openai.tts_model),priority,mood,affect) if use_openai else {}
+  var delivery:=Characters.speech(Characters.teacher(id),_speech_model(),priority,mood,affect) if use_openai else {}
   if use_openai and not bool(delivery.get("ok",false)):use_openai=false
   if priority==2 and _ai_activity(room).get("phase","")=="lesson" and bool(delivery.get("ok",false)):_educational_voice_delivery(delivery)
   var key:=_provider_speech_key(id,text,delivery) if use_openai else speech_cache_key(id,text)
@@ -5907,7 +5921,7 @@ func present_student_speech(room: String,class_id: String,actor: String,line: St
  if not is_instance_valid(model) or person.is_empty():return
  var channel:="classmate:"+actor
  var serial:=_next_speech(channel)
- var delivery:=Characters.speech(person,game.host_openai.tts_model,priority,mood,affect)
+ var delivery:=Characters.speech(person,_speech_model(),priority,mood,affect)
  var activity:=_ai_activity(room)
  if priority==0 and activity.get("phase","") in ["lesson","assignment"]:delivery.projection="whisper"
  var radius:=5.0 if delivery.get("projection","")=="whisper" else 12.0
@@ -5955,7 +5969,7 @@ func _present_ambient_speech(target: Dictionary,line: String,mood: String,affect
  if peer==multiplayer.get_unique_id():local_nearby=true
  var local_audible: bool=local_nearby and bool(game.client_preferences.values.teacher_speech)
  if not local_nearby and peers.is_empty():return
- var delivery:=Characters.speech(Characters.teacher(str(target.id)),game.host_openai.tts_model,3,mood,affect)
+ var delivery:=Characters.speech(Characters.teacher(str(target.id)),_speech_model(),3,mood,affect)
  var provider:=_uses_class_voice() and bool(delivery.get("ok",false)) and (local_audible or not peers.is_empty())
  if local_nearby:_ambient_speech(target,line,mood,affect,serial,provider)
  for recipient in peers:_ambient_speech.rpc_id(recipient,target,line,mood,affect,serial,provider)
