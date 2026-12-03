@@ -16,6 +16,7 @@ const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 const Models=preload("res://scripts/campus/ai/openai_models.gd")
 const MAX_PREFETCH_ACTIVE:=2
 const MAX_PREFETCH_ENTRIES:=12
+const PART_LOOKAHEAD:=2
 const MAX_PART_CACHE:=32
 const MAX_PART_CACHE_BYTES:=32000000
 const MAX_JOBS:=6
@@ -70,7 +71,7 @@ func configure_provider(client: Node,mode: String="openai") -> void:
 
 func diagnostics() -> Dictionary:
 	var jobs: Array=[]
-	for job in cloud_active.values():jobs.append({"character_id":job.id,"request_id":job.request_id,"age_ms":Time.get_ticks_msec()-int(job.created),"attempt":job.attempts,"state":"generating"})
+	for job in cloud_active.values():jobs.append({"character_id":job.id,"request_id":job.request_id,"age_ms":Time.get_ticks_msec()-int(job.created),"attempt":job.attempts,"state":"generating","parts_started":job.get("started_parts",{}).size(),"parts_ready":job.get("part_streams",{}).size(),"parts_failed":job.get("part_failures",{}).size(),"lookahead_limit":PART_LOOKAHEAD})
 	for job in cloud_pending:jobs.append({"character_id":job.id,"request_id":job.request_id,"age_ms":Time.get_ticks_msec()-int(job.created),"attempt":job.attempts,"state":"queued"})
 	return {"provider":"legacy_offline" if legacy_enabled else str(provider.provider_name()) if is_instance_valid(provider) and provider.has_method("provider_name") else "openai","local_worker":provider.diagnostics() if is_instance_valid(provider) and provider.has_method("provider_name") else {},"active":cloud_active.size(),"queued":cloud_pending.size(),"jobs":jobs,"last_error":last_error,"last_failure":last_failure.duplicate(true),"last_synthesis_ms":last_synthesis_ms,"prefetch_active":prefetch_running.size(),"prefetch_turns":prefetch_turns.size(),"prefetch_hits":prefetch_hits,"part_cache_hits":part_cache_hits,"persistent_cache":persistent_cache.diagnostics() if persistent_cache!=null else {},"recent_chunks":recent_chunk_outcomes.duplicate(true)}
 
@@ -377,7 +378,7 @@ static func _safe_to_retry(result: Dictionary) -> bool:
 	# provider usage; callers cap attempts and never repeat published audio.
 	# Transcript rejection has its own single, accuracy-preserving repair.
 	if bool(result.get("canceled",false)) or result.get("ok",false):return false
-	return int(result.get("status",0)) in [429,502,503,504] or str(result.get("code","")) in ["429","rate_limit_exceeded","queue_full","server_error","service_unavailable","speech_connection_timeout","speech_transport_closed","speech_transport_connect","speech_generation_timeout","speech_request_timeout"] or str(result.get("error","")).to_lower()=="busy"
+	return int(result.get("status",0)) in [429,502,503,504] or str(result.get("code","")) in ["429","rate_limit_exceeded","queue_full","server_error","service_unavailable","speech_connection_timeout","speech_transport_closed","speech_transport_connect","speech_generation_timeout","speech_request_timeout","kokoro_worker_exited","kokoro_queue_full","kokoro_restart_cooldown","kokoro_timeout"] or str(result.get("error","")).to_lower()=="busy"
 
 func _job_current(job: Dictionary) -> bool:
 	return is_inside_tree() and int(job.epoch)==session_epoch and cloud_active.has(job.request_id) and cloud_keys.has(job.key)
@@ -437,8 +438,8 @@ static func speech_parts(text: String) -> Array[String]:
 
 func _run_segmented(job: Dictionary) -> void:
 	job.attempts=int(job.attempts)+1
-	job.part_streams={};job.started_parts={};job.finished_parts={};job.part_failures={};job.failure_status="speech_provider_error"
-	_start_part(job,0)
+	job.part_streams={};job.started_parts={};job.finished_parts={};job.part_failures={};job.failure_status="speech_provider_error";job.next_publish_part=0
+	_pump_parts(job)
 	while is_inside_tree() and int(job.epoch)==session_epoch and cloud_active.has(job.request_id) and job.finished_parts.size()<job.parts.size():await get_tree().process_frame
 	if not is_inside_tree() or int(job.epoch)!=session_epoch or not cloud_active.has(job.request_id):return
 	cloud_active.erase(job.request_id)
@@ -452,6 +453,28 @@ func _run_segmented(job: Dictionary) -> void:
 		# A whole-utterance failure would close the route and discard valid parts.
 		_complete_cloud(job,null,"segments_partial")
 	_pump_cloud.call_deferred()
+
+func _pump_parts(job: Dictionary) -> void:
+	if not _job_current(job):return
+	# Prepare the following complete sentence while the current one is being
+	# synthesized. Previously that request began only after the first result,
+	# so a short spoken sentence could empty the buffer on every transition.
+	# The window is bounded per utterance and the provider retains its own lane
+	# limits; it does not synthesize every future lecture beat speculatively.
+	for index in job.parts.size():
+		if job.started_parts.size()-job.finished_parts.size()>=PART_LOOKAHEAD:return
+		if not job.started_parts.has(index):_start_part(job,index)
+
+func _publish_parts(job: Dictionary) -> void:
+	# Results may complete out of order, but both audio and failure receipts
+	# keep their original narration indices for playback and multiplayer peers.
+	while _job_current(job) and int(job.next_publish_part)<job.parts.size():
+		var index:=int(job.next_publish_part)
+		if not job.part_streams.has(index) and not job.part_failures.has(index):return
+		var stream: AudioStreamWAV=job.part_streams.get(index)
+		var status: String="ok" if stream!=null else str(job.part_failures[index])
+		job.next_publish_part=index+1
+		for listener: Dictionary in cloud_keys.get(job.key,[]):segment_completed.emit(str(listener.room),int(listener.serial),str(job.key),stream,status,index,job.parts.size(),str(job.parts[index]))
 
 func _start_part(job: Dictionary,index: int) -> void:
 	if not _job_current(job) or job.started_parts.has(index):return
@@ -487,7 +510,8 @@ func _start_part(job: Dictionary,index: int) -> void:
 			details.instructions=str(details.get("instructions",""))+" Pronounce the supplied math-friendly words literally. Do not add, omit, or change any number, operator, unit, or qualification."
 		_record_chunk(job,index,details,"retry_scheduled",result)
 		var backoff:=0 if repair else clampi(int(result.get("retry_after_ms",250*attempt)),0,15000)
-		if backoff>0:await get_tree().create_timer(float(backoff)*.001,true,false,true).timeout
+		var retry_at:=Time.get_ticks_msec()+backoff
+		while _job_current(job) and Time.get_ticks_msec()<retry_at:await get_tree().process_frame
 		result={}
 	if not _job_current(job):return
 	if not job.part_streams.has(index):
@@ -495,12 +519,12 @@ func _start_part(job: Dictionary,index: int) -> void:
 		job.part_failures[index]=job.failure_status
 		last_error=str(last_failure.error)
 		_record_chunk(job,index,details,"caption_fallback",result)
-		for listener: Dictionary in cloud_keys.get(job.key,[]):segment_completed.emit(str(listener.room),int(listener.serial),str(job.key),null,str(job.failure_status),index,job.parts.size(),str(job.parts[index]))
+		_publish_parts(job)
 	job.finished_parts[index]=true
 	job.last_progress=Time.get_ticks_msec()
 	# A failed sentence owns only its caption interval. Later sentences keep
 	# their independently validated audio and their original sequence positions.
-	if index+1<job.parts.size():_start_part(job,index+1)
+	_pump_parts(job)
 
 func _part_details(job: Dictionary,index: int) -> Dictionary:
 	var details: Dictionary=job.delivery.duplicate(true)
@@ -531,10 +555,7 @@ func _part_audio_ready(result: Dictionary,job: Dictionary,index: int) -> void:
 	job.part_streams[index]=stream
 	job.last_progress=Time.get_ticks_msec()
 	if index==0:last_synthesis_ms=Time.get_ticks_msec()-int(job.created)
-	for listener: Dictionary in cloud_keys.get(job.key,[]):segment_completed.emit(str(listener.room),int(listener.serial),str(job.key),stream,"ok",index,job.parts.size(),str(job.parts[index]))
-	# Start the next part while this verified part plays and the previous
-	# transport drains final accounting. Provider lane limits still apply.
-	if index+1<job.parts.size():_start_part.call_deferred(job,index+1)
+	_publish_parts(job)
 
 func _combine_parts(job: Dictionary) -> AudioStreamWAV:
 	var first: AudioStreamWAV=job.part_streams[0]

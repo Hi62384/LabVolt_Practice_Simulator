@@ -38,7 +38,7 @@ static func sentence_parts(text: String, complete_field: bool=true) -> Array[Str
 		if clean[i]==".":
 			var before:=clean.substr(start,i-start+1).strip_edges()
 			var token:=before.get_slice(" ",before.get_slice_count(" ")-1).to_lower()
-			if token in ["mr.","mrs.","ms.","dr.","prof.","st.","vs.","etc.","e.g.","i.e.","a.m.","p.m.","a.c.","d.c."] or (token.length()==2 and token[0].to_lower()!=token[0].to_upper()):
+			if token in ["mr.","mrs.","ms.","dr.","prof.","st.","vs.","etc.","e.g.","i.e.","a.m.","p.m.","a.c.","d.c."] or _name_initial(before,clean.substr(end)):
 				i=end;continue
 			# Do not divide a dotted initialism, e.g. U.S. or Ph.D.
 			if token.count(".")>1 and not token.ends_with("...") and RegEx.create_from_string("^[a-z.]+$").search(token)!=null:
@@ -50,6 +50,20 @@ static func sentence_parts(text: String, complete_field: bool=true) -> Array[Str
 		var remainder:=clean.substr(start).strip_edges()
 		if not remainder.is_empty():parts.append(remainder)
 	return parts
+
+static func _name_initial(before: String,after: String) -> bool:
+	# A mathematical variable or unit at a sentence end is not a person's
+	# initial: "four j. Now...", "12 V. Compare...", "the value of A. Then...".
+	# Preserve initials only in a plausible capitalized name/title sequence.
+	var words:=before.split(" ",false)
+	if words.is_empty():return false
+	var token:=str(words[-1])
+	if token.length()!=2 or token[1]!="." or token[0].to_upper()!=token[0] or token[0].to_lower()==token[0]:return false
+	var following:=after.strip_edges().get_slice(" ",0)
+	if following.is_empty() or following[0].to_upper()!=following[0] or following[0].to_lower()==following[0]:return false
+	if words.size()==1:return true
+	var previous:=str(words[-2])
+	return previous.to_lower() in ["mr.","mrs.","ms.","dr.","prof.","professor","doctor"] or (previous[0].to_upper()==previous[0] and previous[0].to_lower()!=previous[0])
 
 # Preserve the complete authoritative line; only provider renders are split.
 # Prefer a nearby sentence boundary, then whitespace, then a hard character

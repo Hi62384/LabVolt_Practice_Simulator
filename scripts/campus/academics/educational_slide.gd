@@ -4,9 +4,11 @@ const Commands=preload("res://scripts/campus/academics/board_commands.gd")
 const EquationLayout=preload("res://scripts/campus/academics/educational_equation_layout.gd")
 const Layout=preload("res://scripts/campus/academics/board_layout.gd")
 const AnimationDocument=preload("res://scripts/procedural_animation/document.gd")
+const PresentationLayout=preload("res://scripts/procedural_animation/presentation_layout.gd")
 const Presentation=preload("res://scripts/campus/academics/educational_presentation_plan.gd")
 const Content=preload("res://scripts/campus/academics/educational_presentation_content.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
+const Generation=preload("res://scripts/campus/academics/presentation_generation.gd")
 const CONTENT:=Rect2(42,145,1516,520)
 const TITLE:=Rect2(42,20,1516,112)
 const MAX_ELEMENTS:=4
@@ -47,7 +49,8 @@ static func _compile_stage(spec: Variant,segment: int) -> Dictionary:
 	var elements: Variant=spec.get("elements")
 	var layout:=str(spec.get("layout","auto"))
 	if not title is String or title.length()>160 or not elements is Array or elements.is_empty() or elements.size()>MAX_ELEMENTS or layout not in ["auto","diagram_focus","comparison","stacked","grid"]:return {"ok":false,"errors":["Invalid title, layout or element count."]}
-	var heading:=_text(title,TITLE,46)
+	var focused: bool=spec.get("prepared_direct",false) and spec.get("_single_animation",false) and elements.size()==1 and elements[0] is Dictionary and elements[0].get("kind","")=="animation"
+	var heading:=_text(title,PresentationLayout.FOCUSED_TITLE if focused else TITLE,38 if focused else 46)
 	if heading.is_empty():return {"ok":false,"errors":["Title does not fit at a readable size."]}
 	var ordered: Array=elements.duplicate(true)
 	var handwritten: Array=spec.get("_handwritten_ids",[])
@@ -65,6 +68,7 @@ static func _compile_stage(spec: Variant,segment: int) -> Dictionary:
 			if ordered[i] is Dictionary and ordered[i].get("kind","") in ["diagram","animation"]:
 				var diagram: Variant=ordered.pop_at(i);ordered.push_front(diagram);break
 	var regions:=_regions(ordered.size(),layout)
+	if focused:regions=[PresentationLayout.FOCUSED_CONTENT]
 	var rendered: Array=[]
 	var accepted: Array=[]
 	var errors: Array[String]=[]
@@ -90,7 +94,7 @@ static func _compile_stage(spec: Variant,segment: int) -> Dictionary:
 				block.rect.position.y=cell.end.y-block.rect.size.y
 		elif kind=="animation":
 			var built:=AnimationDocument.compile(raw.get("scene",{}))
-			if built.get("ok",false):block={"rect":cell,"scene":built.scene}
+			if built.get("ok",false):block={"rect":cell,"scene":built.scene,"presentation_mode":focused}
 		else:
 			var command: Variant=raw.get("command")
 			if command is Dictionary:
@@ -218,12 +222,12 @@ static func compile(spec: Variant,segment: int) -> Dictionary:
 	var errors: Array[String]=[]
 	var ids: Dictionary={}
 	for stage in stages:
-		var part:={"title":spec.get("title",""),"layout":spec.get("layout","auto"),"elements":spec.elements.filter(func(element):return int(element.get("stage",0))==stage or element.get("persistent",false))}
+		var part:={"title":spec.get("title",""),"layout":spec.get("layout","auto"),"prepared_direct":spec.get("prepared_direct",false),"_single_animation":spec.elements.size()==1,"elements":spec.elements.filter(func(element):return int(element.get("stage",0))==stage or element.get("persistent",false))}
 		var handwritten: Array=[]
 		for beat in spec.get("beats",[]):
 			if not beat is Dictionary:continue
 			var action: Variant=beat.get("teacher_action",{})
-			if action is Dictionary and action.get("op","")=="write" and str(action.get("text","")).is_empty():
+			if not spec.get("prepared_direct",false) and action is Dictionary and action.get("op","")=="write" and str(action.get("text","")).is_empty():
 				var target:=str(action.get("target",""))
 				if target not in handwritten and part.elements.any(func(element):return str(element.id)==target and element.kind in ["text","equation"]):handwritten.append(target)
 		part._handwritten_ids=handwritten
@@ -239,7 +243,7 @@ static func compile(spec: Variant,segment: int) -> Dictionary:
 			if not accepted.any(func(previous):return previous.id==element.id):accepted.append(element)
 	document.elements=rendered;document.accepted=accepted;document.errors=errors;document.source_spec=spec
 	document.ok=not rendered.is_empty() and errors.is_empty()
-	for field in ["concept_ids","prerequisites","source_text","concept_family","reviewed_template","semantic_roles","claims"]:
+	for field in ["concept_ids","prerequisites","source_text","concept_family","reviewed_template","semantic_roles","claims","prepared_direct","session_id"]:
 		if spec.has(field):document[field]=spec[field]
 	return Presentation.compile_beats(spec,document)
 
@@ -251,9 +255,27 @@ static func apply_beat(document: Dictionary,index: int) -> Dictionary:
 
 static func build(stage: Dictionary,item: Dictionary,fallback_diagram: String="",previous_commands: Dictionary={}) -> Dictionary:
 	var original: Variant=item.get("original_slide",item.get("slide",{}))
-	var source: Variant=Presentation.legacy_beats(item.get("slide",original),str(item.get("narration","")))
+	var generated: bool=stage.get("generated_presentation",false)
+	var source: Variant=item.get("slide",original) if generated else Presentation.legacy_beats(item.get("slide",original),str(item.get("narration","")))
+	if generated and source is Dictionary:
+		source=source.duplicate(true)
+		source.prepared_direct=true
+		source.session_id=str(stage.get("presentation_session_id",""))
 	var authored:=compile(source,int(stage.get("index",0)))
 	var review:=validate_education(authored,stage,item)
+	if generated:
+		var quality:=Generation.quality(authored,stage,item)
+		if not quality.ok:review.errors.append_array(quality.errors)
+		review.ok=review.errors.is_empty()
+		authored.origin="ai_session_presentation"
+		authored.educational_validation=review
+		authored.generation_validation=quality
+		authored.session_id=str(stage.get("presentation_session_id",""))
+		authored.ok=bool(authored.get("ok",false)) and bool(review.ok)
+		if not authored.ok:
+			authored.errors=review.errors
+			authored.recovery="regenerate_failed_minisegment"
+		return authored
 	if review.ok:
 		authored.origin="ai_presentation";authored.educational_validation=review
 		return authored

@@ -25,6 +25,8 @@ var live_series: Dictionary={}
 # parameter changes. This is bounded, serializable, and independent of FPS.
 var motion_history: Dictionary={}
 var measurements: Dictionary={}
+var motion_revision:=0
+var measurement_cache: Dictionary={}
 const MAX_MOTION_SEGMENTS:=128
 
 func load_scene(value: Variant) -> bool:
@@ -117,8 +119,13 @@ func _cue_should_pause(id: String,at: float) -> bool:
 	var condition: Expression=compiled.cue_conditions.get(id)
 	if condition==null:return true
 	inputs[0]=at
+	var original_clock:=clock
+	clock=at
+	_refresh_measurements()
 	var pause:=absf(Formula.value(condition,inputs,0.))>0.
+	clock=original_clock
 	inputs[0]=clock
+	_refresh_measurements()
 	return pause
 
 func seek(at: float) -> void:
@@ -203,18 +210,19 @@ func command(action: Variant) -> bool:
 	return true
 
 func _edit(action: Dictionary,op: String) -> bool:
+	if op=="parameter":return _parameter(action)
 	var next:=scene.duplicate(true)
 	var id:=str(action.get("id",""))
-	if op=="parameter":
-		for entries: Array in motion_history.values():
-			if entries.size()>=MAX_MOTION_SEGMENTS and float(entries[-1].at)<clock:return false
-		if not next.get("parameters",{}).has(id):return false
-		next.parameters[id][0]=action.get("value")
-	elif op=="add":
+	if op=="add":
 		next.objects.append(action.get("object"))
 	else:
 		var index: int=next.objects.find_custom(func(item):return item.id==id)
 		if index<0:return false
+		if op=="update" and clock>0. and scene.get("measurements",[]).any(func(measure):return measure.get("type")=="crossings" and measure.get("source")==id):
+			var patch: Variant=action.get("set")
+			if patch is Dictionary:
+				for key in ["count","points","closed","carrier","motion"]:
+					if patch.has(key) and patch[key]!=next.objects[index].get(key):return false
 		match op:
 			"remove":next.objects.remove_at(index)
 			"duplicate":
@@ -345,6 +353,8 @@ func sample_point(id: String,argument: float) -> Vector2:
 
 func _reset_motion() -> void:
 	motion_history.clear()
+	motion_revision+=1
+	measurement_cache.clear()
 	for item: Dictionary in ordered:
 		if item.type!="particles" or item.get("motion","") not in ["flow","oscillate"]:continue
 		var state:=_motion_parameters(item)
@@ -366,7 +376,9 @@ func _capture_motion_changes() -> void:
 		while not history_for_source.is_empty() and float(history_for_source[-1].at)>=clock:history_for_source.pop_back()
 		# A full history stays unchanged: commands reject new parameter edits
 		# before this bound, rather than silently discarding recoverable time.
-		if history_for_source.size()<MAX_MOTION_SEGMENTS:history_for_source.append(next)
+		if history_for_source.size()<MAX_MOTION_SEGMENTS:
+			history_for_source.append(next)
+			motion_revision+=1
 
 func _motion_segment(id: String,at: float) -> Dictionary:
 	var segments: Array=motion_history.get(id,[])
@@ -398,6 +410,7 @@ func set_motion_history(value: Variant) -> bool:
 	if not _valid_motion_history(value,scene):return false
 	if motion_history==value:return true
 	motion_history=value.duplicate(true)
+	motion_revision+=1
 	_refresh_measurements()
 	return true
 
@@ -442,7 +455,7 @@ func _refresh_measurements() -> void:
 				var source: Dictionary=objects[measure.source]
 				from=maxf(from,float(source.get("start",0.)))
 				to=minf(to,float(source.get("end",scene.duration)))
-				var counts:=MotionMath.count_crossings(motion_history.get(source.id,[]),from,to,int(source.get("count",12)),float(measure.at),str(source.motion),bool(source.get("closed",false)))
+				var counts:=_measured_crossings(measure,source,from,to)
 				match str(measure.get("direction","net")):
 					"net":result=float(counts.x-counts.y)
 					"forward":result=float(counts.x)
@@ -507,6 +520,23 @@ func object_bounds(item: Dictionary) -> Rect2:
 			var radius:=maxf(.5,property(item,"radius"))
 			return Rect2(-Vector2.ONE*radius,Vector2.ONE*radius*2.)
 		"ellipse":return Rect2(-dims*.5,dims)
+		"text","equation","value":
+			var font: Font=ThemeDB.fallback_font
+			var font_size:=clampi(roundi(property(item,"font")),13,90)
+			var caption:=str(item.get("text",""))
+			for id in compiled.names:
+				caption=caption.replace("{"+id+"}",formatted_value(float(inputs[compiled.names.find(id)]),2))
+			if item.type=="value":
+				var number:=formatted_value(property(item,"value"),int(item.get("precision",2)))
+				if not str(item.get("unit","")).is_empty():number+=" "+str(item.unit)
+				var value_width:=font.get_string_size(number,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x
+				if caption.is_empty():return Rect2(0.,-font.get_ascent(font_size),minf(dims.x,value_width),font.get_height(font_size))
+				var label_size:=maxi(18,roundi(font_size*.67))
+				var label_width:=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,label_size).x
+				var top:=-float(font_size)-12.-font.get_ascent(label_size)
+				return Rect2(0.,top,minf(dims.x,maxf(label_width,value_width)),font.get_descent(font_size)-top)
+			var width:=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x
+			return Rect2(0.,-font.get_ascent(font_size),minf(dims.x,width),font.get_height(font_size))
 		"line","arrow":return Rect2(Vector2.ZERO,Vector2.ZERO).expand(dims)
 		"path","polygon","particles":
 			if compiled.paths.has(item.id):
@@ -519,3 +549,57 @@ func object_bounds(item: Dictionary) -> Rect2:
 func formatted_value(value: float,precision: int=2) -> String:
 	if absf(value)>0. and (absf(value)<pow(10.,-precision) or absf(value)>=1e6):return "%.*e"%[precision,value]
 	return "%.*f"%[precision,value]
+
+func _parameter(action: Dictionary) -> bool:
+	var id:=str(action.get("id",""))
+	var parameters: Dictionary=scene.get("parameters",{})
+	if not parameters.has(id):return false
+	var bounds: Array=parameters[id]
+	var value: Variant=action.get("value")
+	if not Document._number(value,float(bounds[1]),float(bounds[2])):return false
+	if float(value)==float(bounds[0]) and not live_parameters.has(id):return true
+	for entries: Array in motion_history.values():
+		if entries.size()>=MAX_MOTION_SEGMENTS and float(entries[-1].at)<clock:return false
+	_remember(snapshot())
+	# Expressions and geometry do not depend on an initial parameter value.
+	# Keep them compiled and replace only this small immutable parameter map.
+	scene=scene.duplicate(false)
+	scene.parameters=parameters.duplicate(true)
+	scene.parameters[id][0]=float(value)
+	compiled.scene=scene
+	live_parameters.erase(id)
+	inputs[compiled.names.find(id)]=float(value)
+	_capture_motion_changes()
+	_refresh_measurements()
+	revision+=1
+	scene_revision+=1
+	return true
+
+func _measured_crossings(measure: Dictionary,source: Dictionary,from: float,to: float) -> Vector2i:
+	if to<=from:return Vector2i.ZERO
+	var segments: Array=motion_history.get(source.id,[])
+	if segments.is_empty():return Vector2i.ZERO
+	var cached: Dictionary=measurement_cache.get(measure.id,{})
+	var count:=int(source.get("count",12))
+	var at:=float(measure.at)
+	var motion:=str(source.motion)
+	var closed:=bool(source.get("closed",false))
+	if int(cached.get("revision",-1))!=motion_revision:
+		var prefixes: Array[Vector2i]=[Vector2i.ZERO]
+		var previous_size:=int(cached.get("size",0))
+		if previous_size==segments.size() and float(cached.get("last",{}).get("at",-1.))==float(segments[-1].at):
+			# Replacing the active rate at the same instant keeps all completed
+			# segments, and therefore their measured prefix, unchanged.
+			prefixes.assign(cached.prefixes)
+		elif previous_size>0 and previous_size+1==segments.size() and cached.get("last",{})==segments[-2]:
+			prefixes.assign(cached.prefixes)
+		for index in range(prefixes.size()-1,segments.size()-1):
+			var start:=maxf(from,float(segments[index].at))
+			var finish:=minf(float(measure.get("end",scene.duration)),minf(float(source.get("end",scene.duration)),float(segments[index+1].at)))
+			prefixes.append(prefixes[-1]+MotionMath.count_crossings([segments[index]],start,finish,count,at,motion,closed))
+		cached={"revision":motion_revision,"prefixes":prefixes,"size":segments.size(),"last":segments[-1].duplicate()}
+		measurement_cache[measure.id]=cached
+	var active:=segments.size()-1
+	while active>0 and float(segments[active].at)>=to:active-=1
+	var beginning:=maxf(from,float(segments[active].at))
+	return cached.prefixes[active]+MotionMath.count_crossings([segments[active]],beginning,to,count,at,motion,closed)

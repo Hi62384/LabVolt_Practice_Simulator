@@ -10,6 +10,12 @@ var directory:=""
 var worker_pid:=-1
 var failed:=false
 var last_error:=""
+var last_failure_code:=""
+var restart_after_ms:=0
+var consecutive_worker_failures:=0
+var worker_starts:=0
+var worker_restarts:=0
+var worker_epoch:=0
 var jobs: Dictionary={}
 var heartbeat_at:=0
 var completed_count:=0
@@ -119,6 +125,27 @@ func provider_name() -> String:return "kokoro"
 # local failure instead of switching to a paid provider.
 func configured() -> bool:return true
 
+func _ready() -> void:
+	# The worker lease must remain alive while the game is paused in a menu or
+	# diagnostic inspector. A scene pause is not the end of the host process.
+	process_mode=Node.PROCESS_MODE_ALWAYS
+
+func _paths_for_worker() -> Dictionary:
+	return runtime_paths()
+
+func _mark_worker_failed(code: String,message: String,stop: bool=false) -> void:
+	if not failed:
+		consecutive_worker_failures+=1
+		restart_after_ms=Time.get_ticks_msec()+mini(15000,250*(1<<mini(consecutive_worker_failures-1,6)))
+	failed=true;last_failure_code=code;last_error=message
+	if stop and worker_pid>0 and OS.is_process_running(worker_pid):OS.kill(worker_pid)
+
+func _clear_worker_directory() -> void:
+	if directory.is_empty():return
+	for filename: String in DirAccess.get_files_at(directory):DirAccess.remove_absolute(directory.path_join(filename))
+	DirAccess.remove_absolute(directory)
+	directory=""
+
 func _write(path: String,value: String) -> bool:
 	var f:=FileAccess.open(path+".tmp",FileAccess.WRITE)
 	if f==null:return false
@@ -132,31 +159,38 @@ func _write(path: String,value: String) -> bool:
 	return DirAccess.rename_absolute(path+".tmp",path)==OK
 
 func _ensure_worker() -> bool:
-	if failed:return false
 	if worker_pid>0:
-		if OS.is_process_running(worker_pid):return true
-		last_error="Kokoro worker exited."
-		failed=true
+		if OS.is_process_running(worker_pid) and not failed:return true
+		if not failed:_mark_worker_failed("kokoro_worker_exited","Kokoro worker exited. The next bounded retry will restart it.")
+	# Finish all old waiters before changing the spool directory. Otherwise a
+	# late result from the dead worker could attach to a new utterance/worker.
+	if not jobs.is_empty() or Time.get_ticks_msec()<restart_after_ms:
+		last_failure_code="kokoro_restart_cooldown"
 		return false
-	var paths:=runtime_paths()
+	var paths:=_paths_for_worker()
 	if paths.is_empty():
-		last_error="Local Kokoro is not installed. Open AI Settings, select Kokoro, and finish the local voice installation."
-		failed=true
+		_mark_worker_failed("kokoro_unavailable","Local Kokoro is not installed. Open AI Settings, select Kokoro, and finish the local voice installation.")
 		return false
+	_clear_worker_directory()
 	var python:=str(paths.python)
 	var model:=str(paths.model)
 	var voices:=str(paths.voices)
 	var script:=str(paths.worker)
 	directory=ProjectSettings.globalize_path("user://kokoro_jobs/"+Crypto.new().generate_random_bytes(16).hex_encode())
-	if DirAccess.make_dir_recursive_absolute(directory)!=OK:return false
+	if DirAccess.make_dir_recursive_absolute(directory)!=OK:
+		_mark_worker_failed("kokoro_input_error","Could not create the local speech queue.")
+		return false
 	# The worker verifies the model and voices and restricts CPU inference.
 	var threads:=int(preferences().threads)
-	if not _write(directory.path_join("heartbeat"),"1"):return false
+	if not _write(directory.path_join("heartbeat"),"1"):
+		_mark_worker_failed("kokoro_input_error","Could not initialize the local speech worker lease.")
+		return false
 	worker_pid=OS.create_process(python,PackedStringArray(["-I",script,"--spool",directory,"--model",model,"--voices",voices,"--threads",str(threads)]),false)
 	if worker_pid<=0:
-		last_error="Could not start the local Kokoro worker."
-		failed=true
+		_mark_worker_failed("kokoro_unavailable","Could not start the local Kokoro worker.")
 		return false
+	if worker_starts>0:worker_restarts+=1
+	worker_starts+=1;worker_epoch+=1;failed=false;heartbeat_at=Time.get_ticks_msec()
 	return true
 
 func _process(_delta: float) -> void:
@@ -168,7 +202,9 @@ func _process(_delta: float) -> void:
 
 func _result(code: String,error: String) -> Dictionary:
 	last_error=error
-	return {"ok":false,"code":code,"error":error,"provider":"kokoro","retryable":false}
+	last_failure_code=code
+	var retryable:=code in ["kokoro_worker_exited","kokoro_queue_full","kokoro_restart_cooldown","kokoro_timeout"]
+	return {"ok":false,"code":code,"error":error,"provider":"kokoro","retryable":retryable,"retry_after_ms":maxi(250,restart_after_ms-Time.get_ticks_msec()) if retryable else 0}
 
 func speak(text: String,_draft: Dictionary={},_voice: Variant="alloy",delivery: Dictionary={}) -> Dictionary:
 	if str(delivery.get("provider","openai"))!="kokoro":
@@ -188,11 +224,12 @@ func speak(text: String,_draft: Dictionary={},_voice: Variant="alloy",delivery: 
 	if str(delivery.get("model",""))!=Profiles.MODEL:return _result("kokoro_profile_invalid","Invalid local voice identity.")
 	if text.strip_edges().is_empty() or text.length()>1600:return _result("kokoro_text_invalid","Local speech exceeds its text budget.")
 	if jobs.size()>=MAX_PENDING:return _result("kokoro_queue_full","Local speech queue is full.")
-	if not _ensure_worker():return _result("kokoro_unavailable",last_error)
+	if not _ensure_worker():return _result(last_failure_code if not last_failure_code.is_empty() else "kokoro_unavailable",last_error)
 	var request_id:=str(delivery.get("request_id",""))
 	if request_id.is_empty() or jobs.has(request_id):return _result("kokoro_request_invalid","Duplicate or missing local request ID.")
 	var token:=Crypto.new().generate_random_bytes(16).hex_encode()
 	var stem:=directory.path_join(token)
+	var request_epoch:=worker_epoch
 	var now:=Time.get_ticks_msec()
 	var voice: Dictionary=delivery.get("local_voice",{})
 	var mood:=str(delivery.get("mood","steady"))
@@ -229,18 +266,20 @@ func speak(text: String,_draft: Dictionary={},_voice: Variant="alloy",delivery: 
 					if size<=Player.MAX_WAV_BYTES+128:stream=AudioStreamWAV.load_from_file(stem+".wav")
 			jobs.erase(request_id)
 			_cleanup(stem)
+			if response is Dictionary and not response.get("ok",false):return _result("kokoro_render_failed","Local synthesis could not render this sentence.")
 			if not Player.valid_stream(stream):return _result("kokoro_audio_unavailable","Local synthesis did not return valid audio.")
 			completed_count+=1
+			consecutive_worker_failures=0;last_failure_code="";last_error=""
 			last_metrics={"synthesis_ms":response.get("synthesis_ms",0),"audio_ms":response.get("audio_ms",0),"real_time_factor":response.get("real_time_factor",0.),"cpu_ms":response.get("cpu_ms",0),"peak_memory_bytes":response.get("peak_memory_bytes"),"queue_and_render_ms":Time.get_ticks_msec()-now}
 			return {"ok":true,"provider":"kokoro","stream":stream,"local_metrics":last_metrics.duplicate()}
-		if not OS.is_process_running(worker_pid):
-			failed=true
-			last_error="Local Kokoro worker exited before producing speech."
+		if request_epoch!=worker_epoch or not OS.is_process_running(worker_pid):
+			_mark_worker_failed("kokoro_worker_exited","Local Kokoro worker exited before producing speech. A bounded retry can restart it.")
 			break
 		await get_tree().create_timer(.06,true,false,true).timeout
 	if jobs.get(request_id,"")==token:
 		cancel_speech_request(request_id)
-		return _result("kokoro_unavailable",last_error if failed else "Local synthesis timed out.")
+		if not failed:_mark_worker_failed("kokoro_timeout","Local synthesis timed out; the stalled worker was stopped for recovery.",true)
+		return _result(last_failure_code,last_error)
 	return {"ok":false,"canceled":true,"code":"kokoro_cancelled","provider":"kokoro"}
 
 func _cleanup(stem: String) -> void:
@@ -260,13 +299,11 @@ func cancel_speech_request(request_id: String) -> void:
 	DirAccess.remove_absolute(stem+".wav")
 
 func diagnostics() -> Dictionary:
-	return {"provider":"kokoro","worker_running":worker_pid>0 and OS.is_process_running(worker_pid),"queued":jobs.size(),"completed":completed_count,"cancelled":cancelled_count,"last_error":last_error,"last_metrics":last_metrics,"paid_fallback_enabled":paid_fallback_enabled,"paid_fallback_model":fallback_model(),"paid_fallback_requests":paid_fallback_requests}
+	return {"provider":"kokoro","worker_running":worker_pid>0 and OS.is_process_running(worker_pid),"worker_starts":worker_starts,"worker_restarts":worker_restarts,"restart_in_ms":maxi(0,restart_after_ms-Time.get_ticks_msec()),"consecutive_worker_failures":consecutive_worker_failures,"queued":jobs.size(),"completed":completed_count,"cancelled":cancelled_count,"last_error":last_error,"last_failure_code":last_failure_code,"last_metrics":last_metrics,"paid_fallback_enabled":paid_fallback_enabled,"paid_fallback_model":fallback_model(),"paid_fallback_requests":paid_fallback_requests}
 
 func _exit_tree() -> void:
 	if is_instance_valid(cloud_fallback):
 		for id: String in fallback_pending.keys():cloud_fallback.cancel_speech_request(id)
 	fallback_pending.clear()
 	if worker_pid>0 and OS.is_process_running(worker_pid):OS.kill(worker_pid)
-	if not directory.is_empty():
-		for filename: String in DirAccess.get_files_at(directory):DirAccess.remove_absolute(directory.path_join(filename))
-		DirAccess.remove_absolute(directory)
+	_clear_worker_directory()

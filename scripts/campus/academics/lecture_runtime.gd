@@ -73,6 +73,13 @@ static func begin_processing(state: Dictionary,action: Dictionary,now_ms: int) -
 	if not action.get("segment_plan",false) and int(action.get("presentation_version",1))<2:return
 	if not action.get("curriculum_fact",false) and not action.get("clarification_review",false):return
 	if action.get("delivery_mode","")=="independent_material":return
+	if action.get("prepared_slide",{}).get("prepared_direct",false):
+		var beats: Array=action.prepared_slide.get("beats",[])
+		var pause_ms:=int(beats.back().get("inspection_ms",0)) if not beats.is_empty() else 0
+		if pause_ms>0:
+			state.lecture_processing_until=now_ms+pause_ms
+			metric(state,"planned_processing_ms",pause_ms)
+		return
 	var duration:=2500 if action.get("automatic_slide",false) else 1400 if action.get("visual_completed",false) else 700
 	state.lecture_processing_until=now_ms+duration
 	metric(state,"planned_processing_ms",duration)

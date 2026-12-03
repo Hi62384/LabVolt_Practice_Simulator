@@ -1,6 +1,7 @@
 extends Control
 ## One prepared composition with independent animation children. Highlighting
 ## updates only the narration checkpoint; it never recompiles static paths.
+const PresentationLayout=preload("res://scripts/procedural_animation/presentation_layout.gd")
 const MotionCanvas=preload("res://scripts/procedural_animation/canvas.gd")
 const INK:=Color("192b39")
 const ACCENT:=Color("176678")
@@ -59,6 +60,7 @@ func _sync_animations() -> void:
 			view.frame_changed.connect(func():frame_changed.emit())
 			animation_views[id]=view
 		var region: Rect2=CONTENT if str(document.get("expanded_animation",""))==id else element.rect
+		view.presentation_mode=bool(element.get("presentation_mode",false))
 		view.position=region.position
 		view.size=region.size
 		view.visible=_shown(element)
@@ -75,9 +77,21 @@ func _sync_animations() -> void:
 
 func _draw() -> void:
 	if document.is_empty():return
-	draw_rect(Rect2(0,0,1600,700),Color("fafbf8"))
-	_draw_text(document.get("heading",{}),ACCENT)
-	draw_line(Vector2(42,136),Vector2(1558,136),Color("a9c9c8"),2.,true)
+	var focused: bool=document.get("elements",[]).any(func(element):return element.get("kind","")=="animation" and element.get("presentation_mode",false) and _shown(element))
+	if focused:
+		draw_rect(Rect2(0,0,1600,700),Color("0b2030"))
+		_draw_text(document.get("heading",{}),Color("e2edf4"))
+		var subtitle:=""
+		for element: Dictionary in document.get("elements",[]):
+			if not element.get("presentation_mode",false) or not _shown(element):continue
+			var scene: Dictionary=document.get("animation_states",{}).get(element.id,{}).get("scene",element.get("scene",{}))
+			subtitle=str(scene.get("subtitle",""));break
+		if not subtitle.is_empty():draw_string(ThemeDB.fallback_font,Vector2(36.,88.),subtitle,HORIZONTAL_ALIGNMENT_LEFT,1528.,20,Color("a8c7d7"))
+		draw_line(Vector2(24,98),Vector2(1576,98),Color("2d5969"),2.,true)
+	else:
+		draw_rect(Rect2(0,0,1600,700),Color("fafbf8"))
+		_draw_text(document.get("heading",{}),ACCENT)
+		draw_line(Vector2(42,136),Vector2(1558,136),Color("a9c9c8"),2.,true)
 	var references: Dictionary=document.get("references",{})
 	var focus: Array=document.get("highlight_ids",[]).duplicate()
 	if focus.is_empty() and not str(document.get("highlight_id","")).is_empty():focus.append(str(document.highlight_id))

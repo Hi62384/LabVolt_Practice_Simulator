@@ -6,6 +6,7 @@ const MAX_FORMULA:=100
 const Primitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const Commands=preload("res://scripts/campus/academics/board_commands.gd")
 const Layout=preload("res://scripts/campus/academics/board_layout.gd")
+const PresentationLayout=preload("res://scripts/procedural_animation/presentation_layout.gd")
 const Eraser=preload("res://scripts/campus/academics/board_eraser.gd")
 const MAX_OBJECTS:=Commands.LIMIT
 const SLOTS:=[Vector2(420,600),Vector2(1180,600),Vector2(420,425),Vector2(1180,425)]
@@ -49,16 +50,18 @@ static func visible_slide(activity: Dictionary,segment: int) -> Dictionary:
 	var reserved:=pending_write_target(activity,result)
 	if not reserved.is_empty() and reserved not in result.handwritten_ids:result.handwritten_ids.append(reserved)
 	var animations: Dictionary={}
-	var paused:=activity.has("question_visual_transaction") or slide.has("paused_at") or bool(activity.get("presentation_suspended",false))
+	var paused: bool=(activity.has("question_visual_transaction") and activity.question_visual_transaction.get("mode","")!="presentation") or slide.has("paused_at") or bool(activity.get("presentation_suspended",false))
 	for animation_id: String in activity.get("presentation_playbacks",{}):
 		var model: RefCounted=activity.presentation_playbacks[animation_id]
-		animations[animation_id]={"scene":model.scene,"time":model.clock,"playing":model.playing and not paused,"speed":model.speed,"highlight":model.highlight,"revision":model.revision,"scene_revision":model.scene_revision,"seek_revision":model.seek_revision,"live_parameters":model.live_parameters,"live_series":model.live_series}
+		var checkpoint: Dictionary=model.snapshot(false)
+		checkpoint.playing=model.playing and not paused and (not slide.get("prepared_direct",false) or activity.get("presentation_audio_running",false))
+		animations[animation_id]=checkpoint
 	if not animations.is_empty():result.animation_states=animations
 	return result
 
-const PREPARED_GEOMETRY_FIELDS:=["id","automatic","ok","presentation_version","document_revision","title","heading","layout","elements","references","initial_visible_ids","_geometry_key"]
+const PREPARED_GEOMETRY_FIELDS:=["id","automatic","ok","presentation_version","prepared_direct","document_revision","title","heading","layout","elements","references","initial_visible_ids","_geometry_key"]
 const PREPARED_STATE_FIELDS:=["segment","hidden","presentation_revision","beat_index","active_stage","highlight_id","highlight_ids","visible_ids","handwritten_ids","expanded_animation","duration","finish_at","paused_at","inspection_ms"]
-const PREPARED_ELEMENT_FIELDS:=["id","kind","rect","text","font_size","line_height","math_operations","paths","color","width","persistent","stage","reveal_beat"]
+const PREPARED_ELEMENT_FIELDS:=["id","kind","rect","text","font_size","line_height","math_operations","paths","color","width","persistent","stage","reveal_beat","presentation_mode"]
 
 ## Only renderer data crosses the classroom boundary. Authored prompts,
 ## alternate narration, validation and future beat instructions stay on host.
@@ -257,11 +260,18 @@ static func handwritten_reference_rects(note: Dictionary,slide: Dictionary,now: 
 			if slide.get("references",{}).has(id):result[id]=item.presentation_reference_rects[id]
 	return result
 
-static func presentation_reference(note: Dictionary,slide: Dictionary,id: String,now: float) -> Dictionary:
+static func presentation_reference(note: Dictionary,slide: Dictionary,id: String,now: float,players: Dictionary={}) -> Dictionary:
 	var source: Dictionary=slide.get("references",{}).get(id,{})
 	if source.is_empty():return {}
-	var physical:=handwritten_reference_rects(note,slide,now)
 	var owner:=str(source.get("element_id",""))
+	if source.has("object_id") and players.has(owner):
+		for element: Dictionary in slide.get("elements",[]):
+			if str(element.id)!=owner or element.kind!="animation":continue
+			var current:=source.duplicate(false)
+			current.rect=PresentationLayout.object_reference(players[owner],str(source.object_id),element.rect,element.get("presentation_mode",false))
+			current.exact=true
+			return current
+	var physical:=handwritten_reference_rects(note,slide,now)
 	if not physical.has(owner):return source
 	var result:=source.duplicate(false)
 	result.rect=physical.get(id,physical[owner])

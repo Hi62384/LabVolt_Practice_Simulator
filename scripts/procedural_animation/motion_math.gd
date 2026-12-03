@@ -16,8 +16,13 @@ static func path_sample(path: Dictionary,progress: float,wrap: bool=false) -> Di
 	var points: PackedVector2Array=path.points
 	var fraction:=fposmod(progress,1.) if wrap else clampf(progress,0.,1.)
 	var at:=fraction*float(path.length)
-	var index:=1
-	while index<distances.size()-1 and distances[index]<at:index+=1
+	var low:=1
+	var high:=distances.size()-1
+	while low<high:
+		var middle: int=(low+high)/2
+		if distances[middle]<at:low=middle+1
+		else:high=middle
+	var index:=low
 	var span:=float(distances[index]-distances[index-1])
 	var weight:=(at-float(distances[index-1]))/span if span>EPS else 0.
 	var delta:=points[index]-points[index-1]

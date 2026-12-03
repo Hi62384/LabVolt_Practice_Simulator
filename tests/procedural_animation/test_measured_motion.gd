@@ -1,6 +1,7 @@
 extends SceneTree
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Playback=preload("res://scripts/procedural_animation/playback.gd")
+const Layout=preload("res://scripts/procedural_animation/presentation_layout.gd")
 const Canvas=preload("res://scripts/procedural_animation/canvas.gd")
 var checks:=0
 
@@ -41,6 +42,7 @@ func run() -> void:
 	expect(player.command({"op":"parameter","id":"drive","value":1.}),"Change current during measurement")
 	expect(player.particle_samples(player.objects.charges)==positions_before,"Rate change preserves every carrier position")
 	expect(player.measurements.crossings==4.,"Changing rate does not rewrite prior crossings")
+	expect(not player.command({"op":"update","id":"charges","set":{"count":8}}),"Changing particle population cannot rewrite an active measurement")
 	player.advance(1.)
 	expect(player.measurements.crossings==8.,"New rate only affects the next second")
 	expect(is_equal_approx(player.measurements.current,2./3.),"Average current includes both measured intervals")
@@ -63,11 +65,23 @@ func run() -> void:
 	_frames_and_reverse()
 	_follow_and_anchor()
 	_validation()
+	var paused:=Playback.new()
+	var cue_scene:=scene();cue_scene.cues=[{"id":"charge_cue","at":2.,"label":"Inspect measured charge","pause":true,"pause_when":"charge>=1"}]
+	expect(paused.load_scene(cue_scene),"Measurement-driven pause condition compiles")
+	paused.advance(8.)
+	expect(not paused.playing and paused.clock==2. and paused.measurements.charge==1.,"Conditional cue uses the charge at its exact event time, not a stale previous frame")
 	var canvas:=Canvas.new()
 	canvas.size=Vector2(960.,520.)
 	root.add_child(canvas)
 	expect(canvas.show_checkpoint("measured",checkpoint),"Renderer accepts measured checkpoint")
 	expect(canvas._caption("Q={charge} C")=="Q=2.00 C","Caption uses the measured quantity")
+	var highlight: Rect2=canvas._highlight_rect(canvas.player.objects.charge_value)
+	expect(highlight.end.y<15. and highlight.position.y<0.,"Value focus bounds follow glyph ascent/descent, not a large box below the number")
+	canvas.presentation_mode=true;canvas.size=Layout.FOCUSED_CONTENT.size
+	var mapping:=Layout.transform(Layout.FOCUSED_CONTENT,true)
+	var actual:=canvas.artwork.position+canvas.stage_clip.position
+	expect((actual+Layout.FOCUSED_CONTENT.position-mapping.origin).length()<.001,"Focus renderer and compiled reference transform have identical offsets")
+	expect(is_equal_approx(canvas.artwork.scale.x,mapping.get_scale().x) and mapping.get_scale().x>1.3,"Single-scene board preserves geometry and enlarges diagrams by over30percent")
 	var primitives:=_all_primitives()
 	expect(canvas.show_checkpoint("primitives",_checkpoint(primitives)),"Every new primitive loads in the real renderer")
 	for i in 3:await process_frame
@@ -168,6 +182,12 @@ func _validation() -> void:
 	var invisible:={"version":1,"title":"Only prose","duration":4.,"objects":[{"id":"paragraph","type":"text","text":"A static sentence.","x":50.,"y":140.}]}
 	expect(not Document.quality_report(invisible).ok,"A paragraph is not an explanatory scene")
 	expect(Document.prompt_schema().length()<4000,"AI schema remains compact")
+	var empty_plot:={"version":1,"title":"Invalid plot","duration":4.,"objects":[{"id":"plot","type":"graph","x":80.,"y":120.,"width":600.,"height":300.,"function":"sqrt(-1)"}]}
+	expect(not Document.quality_report(empty_plot).ok,"Valid syntax without any finite plotted values fails scientific review")
+	empty_plot.objects[0].function="u";empty_plot.objects[0].x_max=-7.
+	expect(not Document.quality_report(empty_plot).ok,"Reversed graph axes cannot silently render nothing")
+	empty_plot.objects[0].x_max=6.28;empty_plot.objects[0].width=100.
+	expect(not Document.quality_report(empty_plot).ok,"Axis labels cannot consume an unreadably tiny graph")
 
 func _all_primitives() -> Dictionary:
 	return {"version":1,"title":"Reusable tools","duration":8.,"objects":[

@@ -3,12 +3,18 @@ extends Control
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Playback=preload("res://scripts/procedural_animation/playback.gd")
 const ExpressionView=preload("res://scripts/math_ui/expression_view.gd")
+const PresentationLayout=preload("res://scripts/procedural_animation/presentation_layout.gd")
 const GraphGeometry=preload("res://scripts/procedural_animation/graph_geometry.gd")
 const INK:=Color("e2edf4")
 const ACCENT:=Color("46dfc1")
 signal frame_changed
 var player:=Playback.new()
 @export var show_progress:=true
+var presentation_mode:=false:
+	set(value):
+		if presentation_mode==value:return
+		presentation_mode=value
+		if is_node_ready():_redraw_frame()
 # Signed remaining phase error in animation seconds, consumed gradually.
 var clock_error:=0.
 var checkpoint_time:=NAN
@@ -27,6 +33,7 @@ var focus_ids: Array[String]=[]
 var graph_planes: Array=[]
 var surface: Node2D
 var clip_nodes: Dictionary={}
+var shape_cache: Dictionary={}
 
 func set_focus_ids(values: Array) -> void:
 	var next: Array[String]=[]
@@ -58,6 +65,17 @@ func _highlight_rect(item: Dictionary) -> Rect2:
 			var region:=Rect2(points[0],Vector2.ZERO)
 			for point in points:region=region.expand(point)
 			return region
+		"value":
+			var font_size:=clampi(roundi(player.property(item,"font")),18,90)
+			var caption:=player.formatted_value(player.property(item,"value"),int(item.get("precision",2)))
+			if not str(item.get("unit","")).is_empty():caption+=" "+str(item.unit)
+			var number_width:=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x
+			var label:=_caption(str(item.get("text","")))
+			if label.is_empty():return Rect2(0.,-font.get_ascent(font_size),minf(dims.x,number_width),font.get_height(font_size))
+			var label_size:=maxi(18,roundi(font_size*.67))
+			var label_width:=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1.,label_size).x
+			var top:=-float(font_size)-12.-font.get_ascent(label_size)
+			return Rect2(0.,top,minf(dims.x,maxf(number_width,label_width)),font.get_descent(font_size)-top)
 		"text","equation":
 			var font_size:=clampi(roundi(player.property(item,"font")),13,90)
 			var width:=minf(maxf(1.,dims.x),font.get_string_size(_caption(str(item.get("text",""))),HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x)
@@ -88,6 +106,7 @@ func show_checkpoint(key: String,state: Dictionary) -> bool:
 		plot_cache.clear()
 		shade_cache.clear()
 		notation_cache.clear()
+		shape_cache.clear()
 		sync_key=key
 		clock_error=0.
 		_setup_clip_nodes()
@@ -134,16 +153,29 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree() or player.scene.is_empty() or not player.playing:return
 	if delta<=0. or not is_finite(delta):return
 	var previous_cue:=player.cue_label()
+	var previous_clock:=player.clock
 	# Correct drift by at most 20% of the ordinary step. A late packet
 	# cannot reverse the animation or repeatedly reset a loop.
 	var correction:=clampf(clock_error,-delta*player.speed*.2,delta*player.speed*.2)
 	clock_error-=correction
 	player.advance(delta+correction/player.speed)
+	if is_equal_approx(player.clock,previous_clock):return
+	if not show_progress and not player.compiled.get("has_motion",true):return
 	_queue_artwork()
 	if show_progress or player.cue_label()!=previous_cue:queue_redraw()
 	frame_changed.emit()
 
 func _redraw_frame() -> void:
+	if presentation_mode:
+		var view:=PresentationLayout.FOCUSED_SOURCE
+		var transform:=PresentationLayout.transform(Rect2(Vector2.ZERO,size),true)
+		var zoom:=transform.get_scale().x
+		stage_clip.position=(size-view.size*zoom)*.5
+		stage_clip.size=view.size*zoom
+		artwork.position=-view.position*zoom
+		artwork.scale=Vector2.ONE*zoom
+		_queue_frame()
+		return
 	var zoom:=minf(size.x/Document.SIZE.x,size.y/Document.SIZE.y)
 	var offset:=(size-Document.SIZE*zoom)*.5
 	var footer:=503. if data_status.is_empty() else 480.
@@ -165,6 +197,12 @@ func _queue_artwork() -> void:
 
 func _draw() -> void:
 	if player.scene.is_empty() or font==null:return
+	if presentation_mode:
+		draw_rect(Rect2(Vector2.ZERO,size),Color("0b2030"))
+		draw_set_transform_matrix(PresentationLayout.transform(Rect2(Vector2.ZERO,size),true))
+		for x in range(32,960,48):
+			for y in range(100,490,48):draw_circle(Vector2(x,y),1.,Color("214354"))
+		return
 	var zoom:=minf(size.x/Document.SIZE.x,size.y/Document.SIZE.y)
 	if zoom<=0.:return
 	var offset:=(size-Document.SIZE*zoom)*.5
@@ -260,6 +298,7 @@ func _update_clip_nodes() -> void:
 		entry.clip.rotation=transform.get_rotation()
 		entry.clip.scale=transform.get_scale()
 		entry.clip.size=Vector2(float(rect[2]),float(rect[3]))
+		entry.clip.z_index=clampi(int(item.get("layer",0)),-32,32)
 		entry.clip.visible=player.visible_at_time(item) and float(player.object_pose(item).alpha)>0.
 
 func _draw_object(item: Dictionary,alpha: float) -> void:
@@ -553,12 +592,19 @@ func _draw_grid(item: Dictionary,dims: Vector2,ink: Color,stroke: float) -> void
 		surface.draw_line(Vector2(0.,y),Vector2(dims.x,y),ink,stroke,true)
 
 func _draw_coil(origin: Vector2,dims: Vector2,turns: int,ink: Color,stroke: float) -> void:
-	var points:=PackedVector2Array()
-	for turn in turns:
-		for step in 17:
-			var angle:=TAU*float(step)/16.
-			points.append(origin+Vector2(dims.x*(.5+.5*cos(angle)),dims.y*(float(turn)+float(step)/16.)/turns+dims.y/float(turns)*.16*sin(angle)))
-	surface.draw_polyline(points,ink,stroke,true)
+	var key: Array=["coil",origin,dims,turns]
+	if not shape_cache.has(key):
+		var points:=PackedVector2Array()
+		var horizontal:=dims.x>dims.y*1.15
+		var coil_size:=Vector2(dims.y,dims.x) if horizontal else dims
+		for turn in turns:
+			for step in 17:
+				var angle:=TAU*float(step)/16.
+				var point:=Vector2(coil_size.x*(.5+.5*cos(angle)),coil_size.y*(float(turn)+float(step)/16.)/turns+coil_size.y/float(turns)*.16*sin(angle))
+				points.append(origin+(Vector2(point.y,point.x) if horizontal else point))
+		if shape_cache.size()>=128:shape_cache.clear()
+		shape_cache[key]=points
+	surface.draw_polyline(shape_cache[key],ink,stroke,true)
 
 func _draw_component(item: Dictionary,dims: Vector2,ink: Color,stroke: float,fill: Color) -> void:
 	var symbol:=str(item.symbol)

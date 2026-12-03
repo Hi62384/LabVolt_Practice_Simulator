@@ -220,6 +220,7 @@ static func compile(raw: Variant) -> Dictionary:
 		if measure.type=="crossings":
 			var source: Dictionary=objects.get(measure.source,{})
 			if source.get("type")!="particles" or source.get("motion","") not in ["flow","oscillate"] or not paths.has(measure.source):return _fail("A crossing detector needs directed path particles.")
+			if measure.get("unit","")=="C" and (source.get("carrier","") not in ["packet","electron"] or float(measure.get("weight",1.))==0.):return _fail("A charge measurement must declare nonzero electron charge or explicitly illustrative charge packets.")
 			if source.get("carrier","")=="electron" and measure.get("unit","")=="C" and absf(absf(float(measure.get("weight",1.)))/1.602176634e-19-1.)>1e-6:return _fail("An individual electron carries 1.602176634e-19 coulombs in magnitude; use packet carriers for illustrative coulombs.")
 		elif measure.type in ["distance","angle"]:
 			if not objects.has(measure.source) or not objects.has(measure.target):return _fail("Unknown geometric measurement target.")
@@ -240,7 +241,7 @@ static func compile(raw: Variant) -> Dictionary:
 			visited.append(parent)
 			parent=objects[parent].get("parent","")
 	if JSON.stringify(raw).to_utf8_buffer().size()>MAX_BYTES:return _fail("Scene is too large.")
-	return {"ok":true,"scene":raw.duplicate(true),"programs":programs,"names":names,"animated_plots":animated_plots,"animated_shades":animated_shades,"series":series,"camera_id":camera_id,"notation":notation,"cue_conditions":cue_conditions,"morph_tracks":morph_tracks,"parameter_names":parameter_names,"measure_programs":measure_programs,"paths":paths,"followers":followers,"anchors":anchors}
+	return {"ok":true,"scene":raw.duplicate(true),"programs":programs,"names":names,"animated_plots":animated_plots,"animated_shades":animated_shades,"series":series,"camera_id":camera_id,"notation":notation,"cue_conditions":cue_conditions,"morph_tracks":morph_tracks,"parameter_names":parameter_names,"measure_programs":measure_programs,"paths":paths,"followers":followers,"anchors":anchors,"has_motion":_has_motion(raw)}
 
 static func _uses_time(source: String) -> bool:
 	return Formula.token.search_all(source).any(func(word: RegExMatch):return word.get_string()=="t")
@@ -390,7 +391,13 @@ static func quality_report(raw: Variant) -> Dictionary:
 			if kind=="text" and str(item.get("text","")).length()>90:issues.append({"category":"visual","field":str(item.id)+".text","message":"Use short labels; put narration in its speech beat."})
 		else:
 			if kind not in ["group","camera"] and float(item.get("alpha",1.))>0.:graphic_count+=1
-		if kind=="graph":_capability(capabilities,"graph")
+		if kind=="graph":
+			_capability(capabilities,"graph")
+			if float(item.get("width",120.))<164. or float(item.get("height",72.))<167.:issues.append({"category":"visual","field":str(item.id),"message":"Graph is too small after reserving readable axis labels."})
+			if float(item.get("x_max",6.28))<=float(item.get("x_min",-6.28)) or float(item.get("y_max",1.5))<=float(item.get("y_min",-1.5)):issues.append({"category":"scientific","field":str(item.id),"message":"Graph axis ranges must increase."})
+			if item.has("function") and not _finite_graph(checked,item):issues.append({"category":"scientific","field":str(item.id),"message":"Graph has no finite values in its displayed domain."})
+			if item.has("points") and item.points.size()<2 and item.get("plot_style","line")=="line":issues.append({"category":"visual","field":str(item.id),"message":"A line graph requires at least two points."})
+		if kind=="text":_capability(capabilities,"labels")
 		if kind=="equation":_capability(capabilities,"equation")
 		if kind=="value":_capability(capabilities,"dynamic_values")
 		if kind=="component":_capability(capabilities,"electrical_symbols" if item.symbol not in ["and","or","not","xor","nand","nor"] else "digital_symbols")
@@ -422,6 +429,7 @@ static func quality_report(raw: Variant) -> Dictionary:
 		_capability(capabilities,"measurement")
 		if measure.type=="crossings":_capability(capabilities,"particle_crossings")
 		if measure.type=="elapsed":_capability(capabilities,"stopwatch")
+	issues.append_array(_static_bounds_issues(checked))
 	return {"ok":issues.is_empty(),"issues":issues,"capabilities":capabilities}
 
 static func _capability(values: Array[String],value: String) -> void:
@@ -439,3 +447,58 @@ static func _uses_measurements(source: String,measurements: Array) -> bool:
 	var ids: Array=[]
 	for measure: Dictionary in measurements:ids.append(measure.id)
 	return Formula.token.search_all(source).any(func(word: RegExMatch):return word.get_string() in ids)
+
+static func _has_motion(raw: Dictionary) -> bool:
+	if not raw.get("measurements",[]).is_empty() or not raw.get("cues",[]).is_empty():return true
+	for item: Dictionary in raw.objects:
+		if item.type=="particles" or not item.get("tracks",{}).is_empty() or item.has("start") or item.has("end"):return true
+		for expression in item.get("bindings",{}).values():
+			if _uses_time(expression):return true
+		if _uses_time(str(item.get("function",""))) or _uses_time(str(item.get("x_function",""))) or _uses_time(str(item.get("shade",{}).get("between",""))):return true
+		if item.has("follow") and _uses_time(str(item.follow.progress)):return true
+	return false
+
+static func _finite_graph(checked: Dictionary,item: Dictionary) -> bool:
+	var inputs: Array=[0.,0.,PI,TAU]
+	for id in checked.names.slice(4):inputs.append(float(checked.scene.get("parameters",{}).get(id,[0.])[0]))
+	var minimum:=float(item.get("u_min",0.)) if item.has("x_function") else float(item.get("x_min",-6.28))
+	var maximum:=float(item.get("u_max",TAU)) if item.has("x_function") else float(item.get("x_max",6.28))
+	for at in [0.,float(checked.scene.duration)*.5,float(checked.scene.duration)]:
+		inputs[0]=at
+		for measure: Dictionary in checked.scene.get("measurements",[]):
+			var slot: int=checked.names.find(measure.id)
+			if measure.type=="elapsed":inputs[slot]=maxf(0.,minf(at,float(measure.get("end",checked.scene.duration)))-float(measure.get("start",0.)))
+			elif measure.type=="derived":inputs[slot]=Formula.value(checked.measure_programs[measure.id],inputs,0.)
+		for sample in 9:
+			inputs[1]=lerpf(minimum,maximum,float(sample)/8.)
+			if not is_finite(Formula.value(checked.programs[item.id+":plot"],inputs,NAN)):continue
+			if item.has("x_function") and not is_finite(Formula.value(checked.programs[item.id+":plot_x"],inputs,NAN)):continue
+			return true
+	return false
+
+static func _static_bounds_issues(checked: Dictionary) -> Array:
+	var issues: Array=[]
+	# Camera movement and intentional clipping can admit offstage objects.
+	# Their visible composition needs frame-sequence review; do not pretend
+	# a few samples prove bounds for an arbitrary mathematical trajectory.
+	if not str(checked.camera_id).is_empty():return issues
+	var playback_script: Script=load("res://scripts/procedural_animation/playback.gd")
+	var player: RefCounted=playback_script.new()
+	if not player.load_scene(checked.scene):return issues
+	var stage:=Rect2(0.,76.,960.,427.)
+	for item: Dictionary in checked.scene.objects:
+		if item.type in ["group","camera"] or not _static_placement(item,player.objects):continue
+		var pose: Dictionary=player.object_pose(item)
+		var bounds: Rect2=(pose.transform as Transform2D)*(player.object_bounds(item) as Rect2)
+		if not bounds.has_area():bounds=bounds.grow(maxf(2.,float(item.get("stroke",3.))))
+		# A backing plane may deliberately extend to every cropped edge.
+		if item.type=="rectangle" and bounds.encloses(stage):continue
+		if not stage.encloses(bounds):issues.append({"category":"visual","field":str(item.id),"message":"Authored geometry extends outside the visible 960 by427 artwork region (y76..503)."})
+	return issues
+
+static func _static_placement(item: Dictionary,objects: Dictionary) -> bool:
+	if item.has("follow") or item.has("anchor") or item.has("clip"):return false
+	for field in ["x","y","width","height","radius","rotation","scale","font","points"]:
+		if item.get("bindings",{}).has(field) or item.get("tracks",{}).has(field):return false
+	var parent:=str(item.get("parent",""))
+	return parent.is_empty() or _static_placement(objects[parent],objects)
