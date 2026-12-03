@@ -927,6 +927,8 @@ func resume_unattended_lecture(room: String,class_id: String,seconds: float) -> 
 
 func terminate_unattended_lecture(room: String,class_id: String) -> void:
  if not multiplayer.is_server():return
+ for request_key in segment_plan_requests.keys():
+  if str(request_key).begins_with(room+":"+class_id+":"):segment_plan_requests.erase(request_key)
  _cancel_room_speech(room)
  ai_stage.erase(room);lecture_cues.erase(room)
  classroom_routes.erase(room);classroom_group_visits.erase(room);classroom_route_seen.erase(room)
@@ -1376,9 +1378,9 @@ func retry_lecture_preparation(room: String,expected_class: String) -> bool:
  if is_same(state,game.school.activity):planner.retry(game.school.formal_assessment_plan)
  else:planner.retry(state.get("assessment_plan_state",{}))
  LectureRuntime.retry_distribution(state)
- state.ai_status="Retrying class preparation…"
+ state.ai_status="Retrying unfinished class material…"
  if _ai_activity(room).get("phase","") in ["arrival","travel"]:
-  state.erase("lecture_preparation");state.erase("lecture_preparation_ready")
+  state.erase("lecture_preparation");state.erase("lecture_preparation_ready");state.erase("lecture_preparation_failures")
   state.erase("preparation_failed")
  for field in ["lecture_delivery_failed","lecture_delivery_attempts","lecture_delivery_retry_at"]:state.erase(field)
  LectureRuntime.metric(state,"manual_preparation_retries")
@@ -1545,7 +1547,8 @@ func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,for
   _publish_lecture_display(room,state)
   return true
  if expired:
-  state.preparation_failed=true
+  progress.ready=ready;progress.pending=0
+  state.preparation_failed=true;state.ai_waiting=false
   state.lecture_plan_status="preparation_timeout"
   state.ai_status="Visual lecture preparation timed out. Validated segments are kept for this session; retry the unfinished material."
   _debug_event(room,"lecture_preparation_failed",{"reason":"deadline","ready":ready,"total":stages.size(),"session_id":state.presentation_session_id,"fallback_used":false})
@@ -1558,9 +1561,22 @@ func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,for
  var active:=0
  for request_key in segment_plan_requests:
   if str(request_key).begins_with(prefix):active+=1
+ var failed: Dictionary=state.get_or_add("lecture_preparation_failures",{})
+ if not failed.is_empty():
+  progress.ready=ready;progress.pending=active;progress.failed=failed.size()
+  state.lecture_plan_status="preparation_draining" if active>0 else "presentation_repair_required"
+  state.ai_waiting=active>0
+  if active==0:state.preparation_failed=true
+  var status:="Preparation failed: %d/%d ready, %d failed"%[ready,stages.size(),failed.size()]
+  if active>0:status+="; finishing %d active request(s)."%active
+  else:status+=". Open F8 to retry unfinished material or cancel."
+  if str(state.get("ai_status",""))!=status:
+   state.ai_status=status
+   _publish_lecture_display(room,state)
+  return false
  var started:=0
  for index in stages.size():
-  if active+started>=2 or state.get("preparation_failed",false):break
+  if active+started>=2 or state.get("preparation_failed",false) or not failed.is_empty():break
   var stage: Dictionary=stages[index]
   if not SegmentPlan.enabled(stage):continue
   if segment_plan_requests.has(prefix+str(index)):continue
@@ -1586,7 +1602,7 @@ func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,for
  progress.pending=0
  for request_key in segment_plan_requests:
   if str(request_key).begins_with(prefix):progress.pending+=1
- if not state.get("preparation_failed",false):
+ if not state.get("preparation_failed",false) and failed.is_empty():
   var status:="Preparing lecture: %d / %d segments (%d in progress)"%[int(progress.ready),int(progress.total),int(progress.pending)]
   status+=" · fresh diagrams, narration and animation"
   if str(state.get("ai_status",""))!=status:
@@ -1655,10 +1671,17 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
   else:
    result={"ok":false,"error":"The generated presentation failed its final layout validation.","errors":result.plan.get("presentation_errors",[])}
  if not result.get("ok",false):
-  state.lecture_plan_status="presentation_repair_required"
-  state.preparation_failed=true
-  state.ai_status=str(result.get("error","The visual lesson could not be prepared."))+" Retry preparation to regenerate the failed material."
-  state.get_or_add("presentation_generation",{}).failure={"segment":int(request.segment),"errors":result.get("errors",[]),"recovery":result.get("recovery","retry_failed_portion")}
+  var failure:={"segment":int(request.segment),"title":board.get("title",""),"errors":result.get("errors",[]),"recovery":result.get("recovery","retry_failed_portion")}
+  state.get_or_add("presentation_generation",{}).failure=failure
+  if preclass:
+   # Stop launching paid work, but let the already-owned requests finish.
+   # The preparation scheduler updates counts and exposes one retry action.
+   state.get_or_add("lecture_preparation_failures",{})[str(request.segment)]=failure
+   state.lecture_plan_status="preparation_draining"
+  else:
+   state.lecture_plan_status="presentation_repair_required"
+   state.preparation_failed=true;state.ai_waiting=false
+   state.ai_status=str(result.get("error","The visual lesson could not be prepared."))+" Open F8 to retry preparation."
   _debug_event(room,"segment_plan_failed",{"segment":int(request.segment),"request_id":request_key,"session_id":board.presentation_session_id,"errors":result.get("errors",[]),"recovery":result.get("recovery","retry_failed_portion"),"fallback_used":false})
  segment_plan_requests.erase(request_key)
  _publish_lecture_display(room,state)

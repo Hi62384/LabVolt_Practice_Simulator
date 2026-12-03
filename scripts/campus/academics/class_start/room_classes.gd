@@ -1024,6 +1024,7 @@ func _toggle_debug() -> void:
 		debug_inspector.hide()
 		add_child(debug_inspector);debug_inspector.build()
 		debug_inspector.capture_requested.connect(func():_capture_classroom_debug())
+		debug_inspector.recovery_requested.connect(_recover_debug_class)
 		debug_inspector.section_requested.connect(func():debug_live_snapshot_us=0;_capture_classroom_debug(false))
 		# Native X, in-window Close, Escape/F8, and any external hide all
 		# converge on the same idempotent input restoration.
@@ -1040,6 +1041,29 @@ func _toggle_debug() -> void:
 	debug_inspector.rendered_signature=""
 	debug_inspector.refresh()
 	debug_inspector.popup_centered_clamped(Vector2i(1100,740),.90)
+
+## The host may explicitly retry or cancel an unstarted room class from
+## diagnostics. A selected archived session can never control another class.
+func _recover_debug_class(id: String,action: String) -> void:
+	if not multiplayer.is_server() or not is_instance_valid(debug_inspector):return
+	var room: String=str(DebugLog.sessions.get(id,{}).get("snapshot",{}).get("Overview",{}).get("room",""))
+	var state: Dictionary=game.faculty._lecture_host_state(room)
+	if state.is_empty() or str(game.faculty._ai_activity(room).get("id",""))!=id:
+		debug_inspector.status_label.text="This class is no longer active.";return
+	if action=="retry":
+		if not game.faculty.retry_lecture_preparation(room,id):
+			debug_inspector.status_label.text="Preparation is not in a retryable state.";return
+		debug_inspector.status_label.text="Retrying only unfinished material."
+	elif action=="cancel":
+		# The room-started arrival phase has no issued assessment or grade.
+		# Formal scheduled classes retain their existing school exit controls.
+		if not classes.has(room) or state.get("phase","")!="arrival":
+			debug_inspector.status_label.text="Only an unstarted room class can be cancelled here.";return
+		DebugLog.record(id,"preparation_cancelled",{"reason":"host_cancelled"})
+		_terminate_unattended(room,{"id":id,"formal":false,"activity":state})
+		unattended.erase(room)
+		debug_inspector.status_label.text="Class cancelled. No assessment was started."
+	_capture_classroom_debug()
 
 func _capture_classroom_debug(full:=true) -> void:
 	if not multiplayer.is_server() or not is_instance_valid(game.faculty):return
@@ -1097,6 +1121,8 @@ func _capture_debug_session(id: String,room: String,state: Dictionary,presentati
 	overview.npc_student_count=classmates.size()
 	overview.pause_reason="unattended" if lecture_paused(room) else ("question" if faculty.lesson_question_active(room) else ("tree_paused" if get_tree().paused else "none"))
 	overview.preparation=state.get("lecture_preparation",{})
+	overview.preparation_failures=state.get("lecture_preparation_failures",{})
+	overview.can_cancel_preparation=classes.has(room) and phase=="arrival"
 	overview.processing=state.has("lecture_processing_until") or state.has("lecture_processing_remaining_ms")
 	overview.activity_mode="question" if overview.pause_reason=="question" else "paused" if overview.paused else "erasing" if LessonBoardState.remaining(note,Time.get_unix_time_from_system())>0. and note.get("erasing",false) else "drawing" if LessonBoardState.remaining(note,Time.get_unix_time_from_system())>0. else "slide_inspection" if state.has("lecture_slide_inspection") else "reflection" if overview.processing else "instruction"
 	var previous: Dictionary=session.snapshot.get("Overview",{})
@@ -1429,12 +1455,17 @@ func _update_views() -> void:
 		if info.phase=="lesson":title="Preparing lecture" if not stage_ready else ("Lesson paused" if info.get("unattended",false) else str(info.get("stage",{}).get("teaching_step",{}).get("title",title)))
 		var text := "%s · %s\n%s · Week %d   %d:%02d" % [title,info.number,info.course,info.week,seconds/60,seconds%60]
 		var stage: Dictionary=info.get("stage",{})
-		if info.phase=="lesson" and not stage_ready:
+		if info.phase=="arrival" and info.get("preparation_failed",false):
+			text="Preparation failed · %s\n%s · Week %d"%[info.number,info.course,info.week]
+		elif info.phase=="arrival" and seconds==0 and info.get("ai_teaching",false):
+			text="Preparing lecture · %s\n%s · Week %d"%[info.number,info.course,info.week]
+		elif info.phase=="lesson" and not stage_ready:
 			text="%s · %s\n%s · Week %d"%[title,info.number,info.course,info.week]
 		elif info.phase=="lesson" and (info.get("ai_teaching",false) or info.get("coverage_driven",false)) and str(stage.get("class_objective",""))!="":
 			text="%s · %s\n%s · Week %d   Segment %d / %d" %[title,info.number,info.course,info.week,int(stage.get("index",0))+1,int(stage.get("count",1))]
 		if not str(stage.get("activity_label","")).is_empty():text+="\nActivity: "+str(stage.activity_label)
 		if not str(info.get("ai_status","")).is_empty():text+="\n"+str(info.ai_status)
+		if info.get("preparation_failed",false) and multiplayer.is_server():text+="\n[F8] Retry preparation or cancel"
 		if teaching and not info.get("unattended",false) and stage.get("awaiting_answer",false):text+="\nTeacher is waiting for an answer"
 		if teaching and info.signed:text+="\n[%s] %s"%[OS.get_keycode_string(game.player.keys.raise_hand),"Lower hand" if multiplayer.get_unique_id() in info.get("raised_peers",[]) else "Raise hand"]
 		var label: Label=cards[room].get_child(0)

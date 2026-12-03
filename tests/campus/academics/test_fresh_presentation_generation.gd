@@ -16,6 +16,7 @@ class Provider extends Node:
 	var always_invalid:=false
 	var stale_session:=false
 	var content_only:=false
+	var beat_only:=false
 	var invalid_ids: Array=[]
 	var review_failure:=false
 	var generation_calls:=0
@@ -39,6 +40,7 @@ class Provider extends Node:
 			var fact: Dictionary=context.requirements[index]
 			var entry: Dictionary=load("res://tests/campus/academics/test_fresh_presentation_generation.gd").example(str(fact.id))
 			if always_invalid or str(fact.id) in invalid_ids or (first_invalid and index==1):entry.erase("slide")
+			if beat_only:entry.erase("narration")
 			entries.append(entry)
 		first_invalid=false
 		if generation_calls==cancel_on_generation and not guard_lease.is_empty():guard_lease.active=false
@@ -131,9 +133,10 @@ func run() -> void:
 	provider.review_failure=false;provider.requests.clear()
 	var review_recovery:=await Plans.generate_fresh(provider,stage,recovery_state,person,"neutral",func():return true)
 	check(review_recovery.get("ok",false) and provider.requests.size()==1 and provider.requests[0].purpose=="segment_review","Review recovery regenerated a complete composition unnecessarily.")
-	provider.content_only=true;provider.requests.clear()
+	provider.content_only=true;provider.beat_only=true;provider.requests.clear()
 	var host_owned:=await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)
-	check(host_owned.get("ok",false) and host_owned.get("plan",{}).get("session_id","")==session,"Content-only JSON did not acquire current host-owned identity.")
+	check(host_owned.get("ok",false) and host_owned.get("plan",{}).get("session_id","")==session,"Content-only JSON with beat-only narration did not acquire current host-owned identity.")
+	provider.beat_only=false
 	check(not Plans.decode_generated_response("{broken",stage).get("ok",false),"Malformed JSON was accepted.")
 	check(not Plans.decode_generated_response(JSON.stringify({"session_id":"wrong","minisegments":[example()]}),stage).get("ok",false),"Explicit stale identity was accepted.")
 	var independent_stage:=stage.duplicate(true)

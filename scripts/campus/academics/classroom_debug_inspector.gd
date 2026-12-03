@@ -13,6 +13,8 @@ var frame_graph: Control
 var sample_player: AudioStreamPlayer
 var status_label: Label
 var close_button: Button
+var retry_button: Button
+var cancel_preparation_button: Button
 var selected_id:=""
 var refreshing:=false
 var raw_json:=false
@@ -34,6 +36,7 @@ var export_thread: Thread
 var export_result: Dictionary={}
 signal section_requested
 signal capture_requested
+signal recovery_requested(id: String,action: String)
 
 func build() -> void:
 	title="Classroom debug inspector (host)"
@@ -77,6 +80,16 @@ func build() -> void:
 	var export:=Button.new();export.text="Export JSON + report";bar.add_child(export)
 	export.pressed.connect(func():_start_export("full"))
 	var actions:=HFlowContainer.new();shell.add_child(actions)
+	retry_button=Button.new();retry_button.text="Retry preparation";actions.add_child(retry_button)
+	retry_button.hide()
+	retry_button.pressed.connect(func():recovery_requested.emit(selected_id,"retry"))
+	cancel_preparation_button=Button.new();cancel_preparation_button.text="Cancel unstarted class";actions.add_child(cancel_preparation_button)
+	cancel_preparation_button.hide()
+	var cancel_dialog:=ConfirmationDialog.new();cancel_dialog.dialog_text="Cancel this unstarted class? Prepared material for this class will be discarded.";add_child(cancel_dialog)
+	cancel_preparation_button.pressed.connect(func():
+		cancel_dialog.set_meta("class_id",selected_id)
+		cancel_dialog.popup_centered())
+	cancel_dialog.confirmed.connect(func():recovery_requested.emit(str(cancel_dialog.get_meta("class_id","")),"cancel"))
 	var summary:=Button.new();summary.text="Copy summary";actions.add_child(summary)
 	summary.pressed.connect(func():
 		capture_requested.emit()
@@ -323,6 +336,9 @@ func refresh(_all_tabs:=true) -> void:
 			session_picker.set_item_metadata(session_picker.item_count-1,id)
 			if id==selected_id:session_picker.select(session_picker.item_count-1)
 	var selected: Dictionary=Log.sessions.get(selected_id,{})
+	var overview: Dictionary=selected.get("snapshot",{}).get("Overview",{})
+	retry_button.visible=selected.get("active",false) and overview.get("preparation_failed",false)
+	cancel_preparation_button.visible=selected.get("active",false) and overview.get("can_cancel_preparation",false)
 	var planned: Array=selected.get("snapshot",{}).get("Curriculum",{}).get("stages",[])
 	if selected_segment>=planned.size():selected_segment=-1
 	var segment_signature:=selected_id+":"+str(planned.size())+":"+str(selected_segment)
