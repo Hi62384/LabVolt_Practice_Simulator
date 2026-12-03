@@ -116,6 +116,7 @@ static func valid(value: Variant) -> bool:
 		if not invention_id is String or not str(invention_id).begins_with("inv:") or str(invention_id).length()>64 or assembly.validate(str(invention_id),inventions,value.get("blueprints",{}))!="":return false
 	for invention_id in invention_copies:
 		if not inventions.has(invention_id) or not quantity(invention_copies[invention_id],100):return false
+	if not preload("res://scripts/electronics/component_values/invention_settings.gd").valid(value):return false
 	if value.has("dorm") and not Dorm.valid(value.dorm,value.get("inventory",{}),value.get("component_instances",{})):return false
 	for key in ["blueprints","applied_trades","pending_trade","authority_credentials"]:
 		if not value.get(key,{}) is Dictionary:return false

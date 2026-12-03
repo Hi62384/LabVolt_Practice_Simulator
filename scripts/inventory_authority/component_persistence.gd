@@ -26,7 +26,10 @@ static func passive_states(board: Dictionary) -> Dictionary:
 # Assign real stock identities before deployment, respecting reserved/dorm stock.
 # Avoid generating a new identity for an already allocated instance.
 static func ensure_adjustable(profile: Dictionary,design: Dictionary,unavailable: Array=[]) -> bool:
-	var states := passive_states(design)
+	var defaults := design.duplicate(true)
+	defaults.erase("controls")
+	for part in defaults.get("parts",[]):part.erase("setting")
+	var states := passive_states(defaults)
 	if states.is_empty():return false
 	var wanted := {}
 	var templates := {}
@@ -136,8 +139,62 @@ static func materialize(profile: Dictionary,design: Dictionary,unavailable: Arra
 					if "board/"+str(part.id)==device and part.has("setting"):restored_setting=float(part.setting);break
 			result.controls[device].setting=restored_setting
 	return result
+# Save off-bench knob edits to owned instances, without assigning identities to
+# unrelated components or replacing their EEPROM/calibration data.
+static func _remember_kit_passives(profile: Dictionary,design: Dictionary,unavailable: Array) -> Dictionary:
+	var settings := passive_states(design)
+	if settings.is_empty():return {"ok":true,"board":design}
+	ensure_adjustable(profile,design,unavailable)
+	var assigned := materialize(profile,design,unavailable)
+	var result := design.duplicate(true)
+	var owned: Dictionary=profile.get("component_instances",{}).duplicate(true)
+	for part in result.get("parts",[]):
+		var root := "board/"+str(part.id)
+		var leaves := {}
+		for device in settings:
+			if device==root or device.begins_with(root+"/"):leaves[device]=device
+		if leaves.is_empty():continue
+		var instance := str(assigned.get("instance_ids",{}).get(str(part.id),""))
+		if not owned.has(instance):return {"ok":false,"error":"Not enough unreserved adjustable components"}
+		if not result.has("instance_ids"):result.instance_ids={}
+		result.instance_ids[str(part.id)]=instance
+		var record: Dictionary=owned[instance]
+		if not result.has("controls"):result.controls={}
+		for device in leaves:
+			var setting: float=float(assigned.get("controls",{}).get(device,{}).get("setting",settings[device].setting))
+			var state := {"schema":1,"model":"adjustable_passive","setting":setting}
+			record.component_runtime[record.root+str(device).trim_prefix(root)]=state
+			result.controls[device]={"setting":setting}
+	if not registry(owned,profile.inventory):return {"ok":false,"error":"Invalid adjustable component inventory"}
+	profile.component_instances=owned
+	return {"ok":true,"board":result}
+
+static func sync_kit_adjustables(profile: Dictionary,previous: Dictionary,candidate: Dictionary,unavailable: Array=[]) -> Dictionary:
+	var before: Dictionary=profile.get("component_instances",{}).duplicate(true)
+	var prior := _remember_kit_passives(profile,previous,unavailable)
+	if not prior.ok:
+		profile.component_instances=before
+		return prior
+	var updated := candidate.duplicate(true)
+	# Keep migrated bindings when a legacy board is edited for the first time.
+	var previous_types := {}
+	for part in previous.get("parts",[]):previous_types[str(part.id)]=str(part.type)
+	if not updated.has("instance_ids"):updated.instance_ids={}
+	for part in updated.get("parts",[]):
+		var id := str(part.id)
+		var instance := str(prior.board.get("instance_ids",{}).get(id,""))
+		if previous_types.get(id,"")==str(part.type) and not instance.is_empty() and not updated.instance_ids.has(id) and instance not in updated.instance_ids.values():
+			updated.instance_ids[id]=instance
+	var next := _remember_kit_passives(profile,updated,unavailable)
+	if not next.ok:profile.component_instances=before
+	return next
+
 static func retain(profile: Dictionary,board: Dictionary,states: Dictionary) -> String:
 	var runtime := capture(states)
+	# Preserve stored nonvolatile data if the active simulator has not published it yet.
+	for device in board.get("component_runtime",{}):
+		var prior: Variant=board.component_runtime[device]
+		if not passive_valid(prior) and not runtime.has(device):runtime[device]=prior
 	runtime.merge(passive_states(board),true)
 	runtime.merge(preload("res://scripts/physical_resistors.gd").parameters(board),false)
 	if not valid(runtime):return "Nonvolatile component state exceeds persistence limits"

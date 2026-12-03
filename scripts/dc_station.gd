@@ -158,6 +158,15 @@ func _forget_replaced_board_state(next_board: Dictionary) -> void:
 		if not current.is_empty():
 			for field in ["pressed","setting","source_voltage","source_frequency","source_wave"]:
 				current.erase(field)
+		# Reinstall the newly selected physical knob's own persisted setting,
+		# not the previous component's live control state.
+		if not current.is_empty() and next_instances.has(id):
+			for state_id in next_board.get("component_runtime",{}):
+				if str(state_id)!=prefix and not str(state_id).begins_with(prefix+"/"):continue
+				var saved: Variant=next_board.component_runtime[state_id]
+				if not preload("res://scripts/inventory_authority/component_persistence.gd").passive_valid(saved):continue
+				if not next_board.has("controls"):next_board.controls={}
+				next_board.controls[state_id]={"setting":saved.setting}
 		for key in solver.memory.keys():
 			if str(key)==prefix or str(key).begins_with(prefix+"/"):solver.memory.erase(key)
 		for key in solver.battery_discharge.keys():

@@ -116,6 +116,8 @@ func _initialize() -> void:
 	search=Query.search_owned(owned,catalog,"R","2.5 kΩ")
 	assert(search.error=="" and search.rows[0].instance_id=="unit" and close(float(search.rows[0].value),2500,1e-8))
 	_check_ac()
+	_check_kit()
+	_check_led()
 	print("ADJUSTABLE_PASSIVES PASS")
 	quit()
 
@@ -145,3 +147,33 @@ func _check_ac() -> void:
 		var reactance := omega*coil-(1.0/(omega*capacitance) if capacitance>0.0 else 0.0)
 		var expected := 5.0/sqrt(10000.0+reactance*reactance)
 		assert(absf(peak-expected)/expected<.035,"AC analytical current mismatch")
+
+func _check_kit() -> void:
+	var profile := {"inventory":{"variable_resistor":2},"component_instances":{}}
+	var before := Board.empty()
+	var first := Board.empty()
+	first.parts=[{"id":"a","type":"variable_resistor","a":"A1","b":"F1"},{"id":"b","type":"variable_resistor","a":"A2","b":"F2"}]
+	first.controls={"board/a":{"setting":.2},"board/b":{"setting":.8}}
+	var saved := Persistent.sync_kit_adjustables(profile,before,first)
+	assert(saved.ok,str(saved))
+	var removed := Persistent.sync_kit_adjustables(profile,saved.board,before)
+	assert(removed.ok)
+	var restore := Board.empty()
+	restore.parts=[{"id":"c","type":"variable_resistor","a":"A3","b":"F3"}]
+	restore.instance_ids={"c":saved.board.instance_ids.a}
+	var placed := Persistent.sync_kit_adjustables(profile,before,restore)
+	assert(placed.ok and close(float(Board.expand(placed.board).parts[0].value),2000,1e-8))
+	assert(Board.used_catalog(first).size()==1 and Board.used_catalog(first).has("variable_resistor"))
+
+func _check_led() -> void:
+	var solver := Solver.new()
+	var model := Catalog.simulation_entry("variable_resistor")
+	var led := Catalog.simulation_entry("led")
+	var parts: Array=[{"id":"s","kind":"V","a":"p","b":"n","value":5.0,"resistance":0.0}]
+	parts.append_array(Models.expand(led,"led",["x","n"],{}))
+	for resistance in [100.0,330.0,1000.0,5000.0]:
+		var circuit := parts.duplicate(true)
+		circuit.append_array(Models.expand(model,"knob",["p","x"],{"setting":Passive.setting(model,resistance)}))
+		var solved := solver.solve(circuit,[],.0001)
+		assert(solved.ok,str(solved))
+		assert(close(absf(float(solved.i.knob)),3.2/(resistance+10.0),.00001))

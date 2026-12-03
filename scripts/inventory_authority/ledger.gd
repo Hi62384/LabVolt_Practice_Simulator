@@ -453,6 +453,23 @@ func transact(peer: int,id: String,op: String,args: Array,live_design: Dictionar
 			for key in a.profile.get("blueprints",{}):
 				if not Profile.same(p.data.get("blueprints",{}).get(key),a.profile.blueprints[key]):return failure("Blueprint identity conflict")
 			_sync_upgraded_templates(p.data)
+			if not creative:
+				for kit_id in p.data.kits:
+					if not a.profile.kits.has(kit_id):continue
+					var previous: Dictionary=a.profile.kits[kit_id].board
+					var candidate: Dictionary=p.data.kits[kit_id].board
+					if Profile.same(previous,candidate):continue
+					var deployed := false
+					for record in deployment_slots(deployment).values():
+						if str(record.get("kit",""))==str(kit_id):deployed=true;break
+					if deployed:continue
+					if Persistent.passive_states(previous).is_empty() and Persistent.passive_states(candidate).is_empty():continue
+					var board_error := Board.validate(candidate,p.data.kits[kit_id].items,false)
+					if not board_error.is_empty():return failure(board_error)
+					var unavailable: Array=Dorm.packed_instance_ids(p.data,str(kit_id))+deployment.get("instance_ids",[])
+					var synced := Persistent.sync_kit_adjustables(p.data,previous,candidate,unavailable)
+					if not synced.ok:return failure(str(synced.error))
+					p.data.kits[kit_id].board=synced.board
 			for key in a.profile.get("ic_library",{}):
 				if a.profile.ic_library[key].get("manufactured",false): p.mark_manufactured(key)
 			if not Profile.valid(p.data):return failure("Invalid profile metadata")
@@ -703,6 +720,18 @@ func materialize(peer: int,design: Dictionary,slot: int = -1) -> Dictionary:
 		result.component_runtime=p.kits.get(kit_id,{}).get("board",{}).get("component_runtime",{}).duplicate(true)
 		result.instance_ids={}
 	return result
+func save_invention_passives(peer: int,updates: Array) -> String:
+	if account(peer).is_empty():return "Profile is not bound"
+	var next := state.duplicate(true)
+	var target: Dictionary=next.accounts[bindings[peer]]
+	var error := preload("res://scripts/electronics/component_values/invention_settings.gd").apply_updates(target.profile,updates)
+	if not error.is_empty():return error
+	if Profile.same(target.profile,account(peer).profile):return ""
+	if not Profile.valid(target.profile):return "Invalid invention control snapshot"
+	target.revision+=1
+	if not persist(next):return "Could not save invention settings"
+	return ""
+
 func capture_components(peer: int,board: Dictionary,states: Dictionary,slot: int = -1) -> String:
 	if account(peer).is_empty():return "Profile is not bound"
 	var next := state.duplicate(true);var target: Dictionary=next.accounts[bindings[peer]]

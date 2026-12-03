@@ -423,10 +423,27 @@ func capture_components(peer: int,board: Dictionary,states: Dictionary,slot: int
 	if error=="" and int(ledger.account(peer).get("revision",-1))!=revision_before:send_snapshot(peer,ledger.snapshot(peer))
 	return error
 
+func save_invention_passives(peer: int,updates: Array) -> String:
+	if not multiplayer.is_server():return "Only the host can save invention controls"
+	if game.session.online:
+		if not healthy:return "Host inventory store is unavailable"
+		var before: int=int(ledger.account(peer).get("revision",-1))
+		var error: String=ledger.save_invention_passives(peer,updates)
+		if error.is_empty() and int(ledger.account(peer).get("revision",-1))!=before:send_snapshot(peer,ledger.snapshot(peer))
+		return error
+	if peer!=1:return "Invalid local invention owner"
+	var p=game.electronics.profile
+	var before: Dictionary=p.data.duplicate(true)
+	var error := preload("res://scripts/electronics/component_values/invention_settings.gd").apply_updates(p.data,updates)
+	if not error.is_empty():p.data=before;return error
+	if p.save()!=OK:p.data=before;return "Could not save invention settings"
+	return ""
+
 func checkpoint_world() -> void:
 	var transport=multiplayer.multiplayer_peer
 	if transport!=null and transport.get_connection_status()!=MultiplayerPeer.CONNECTION_CONNECTED:return
 	if not multiplayer.is_server() or not game.dc_lab.has_method("checkpoint_inventory"):return
+	if is_instance_valid(game.invention_world) and game.invention_world.has_method("checkpoint_passives"):game.invention_world.checkpoint_passives()
 	var error: String=game.dc_lab.checkpoint_inventory()
 	if error!="":game.ui.log_message(error)
 	if game.front.in_game:game.dc_lab.checkpoint_carried_pcbs()

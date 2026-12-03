@@ -995,6 +995,7 @@ func _finish_discard(id: String) -> String:
 	if not error.is_empty():return error
 	var before: Dictionary=profile.data.duplicate(true)
 	profile.data.invention_copies.erase(id)
+	profile.data.get("invention_passive_settings",{}).erase(id)
 	if profile.save()!=OK:
 		profile.data=before
 		return "Could not save the copy discard; no copies were removed."

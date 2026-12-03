@@ -78,6 +78,23 @@ func input_states() -> Dictionary:
 		states[id]=state
 	return states
 
+func passive_settings() -> Dictionary:
+	var result := {}
+	var states := input_states()
+	for entry in inputs:
+		if entry.has("passive") and str(entry.id).begins_with("board/pcb/"):
+			result[str(entry.id).trim_prefix("board/pcb/")]=states[entry.id].setting
+	return result
+
+func restore_passive_settings(settings: Dictionary) -> void:
+	if not is_instance_valid(station):return
+	for entry in inputs:
+		if not entry.has("passive") or not str(entry.id).begins_with("board/pcb/"):continue
+		var relative := str(entry.id).trim_prefix("board/pcb/")
+		if not settings.has(relative) or not preload("res://scripts/electronics/component_values/adjustable_passive.gd").valid_setting(settings[relative]):continue
+		if not station.board.has("controls"):station.board.controls={}
+		station.board.controls[entry.id]={"setting":settings[relative]}
+
 func close() -> void:
 	# Called explicitly by the owning world while the script instance is alive.
 	# A closed PCB must not accept input or restart simulation on its next tick.

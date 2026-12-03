@@ -18,6 +18,8 @@ var local_hold: Dictionary={}
 var send_clock:=0.0
 var sync_clock:=0.0
 var pending_motion: Dictionary={}
+var pending_passives: Dictionary={}
+var passive_clock:=0.0
 var sent_structure: Dictionary={}
 var structural_additions: Dictionary={}
 var structural_removals: Array=[]
@@ -27,6 +29,8 @@ var last_placement_result := ""
 func build(owner_game: Node) -> void:
 	game=owner_game
 	game.session.restarted.connect(func():
+		checkpoint_passives()
+		pending_passives.clear()
 		placed.clear()
 		local_hold.clear()
 		_close_simulators()
@@ -71,6 +75,7 @@ func _roster_changed() -> void:
 	_sync()
 
 func _remove_placed(key: String) -> void:
+	if pending_passives.has(key):checkpoint_passives()
 	placed.erase(key)
 	if simulators.has(key) and is_instance_valid(simulators[key].runtime) and simulators[key].runtime.has_method("close"):
 		simulators[key].runtime.close()
@@ -179,6 +184,7 @@ func _apply(peer: int,action: Dictionary) -> void:
 			if mounted.size()!=1:_placement_result(peer,"The blueprint needs one mapped PCB.");return
 			pcb_runtime=PCBRun.new()
 			if not pcb_runtime.configure(str(mounted[0].ref),profile.get("blueprints",{}),mounted[0].pin_map):_placement_result(peer,"The mounted PCB could not start.");return
+			pcb_runtime.restore_passive_settings(profile.get("invention_passive_settings",{}).get(id,{}).get(str(slot),{}))
 		var bounds:=_bounds(parts)
 		var pose:=_pose(peer)
 		var position:=_placement(pose,peer,bounds)
@@ -194,7 +200,7 @@ func _apply(peer: int,action: Dictionary) -> void:
 			elif part.type=="switch":features["switch_"+str(part.control).to_lower()]=true
 		Model.connect_wheels(parts)
 		var key:=_key(peer,id,slot)
-		placed[key]={"owner":peer,"id":id,"name":str(designs[id].name),"parts":parts,"bounds":bounds,"features":features,"controls":designs[id].controls.duplicate(true),"drive":drive,"state":{"A":false,"B":false},"effective":{"A":false,"B":false},"pcb_voltage":{"A":0.0,"B":0.0},"pcb_error":"","pcb_inputs":pcb_runtime.inputs.duplicate(true) if wants_pcb else [],"pcb_controls":pcb_runtime.input_states() if wants_pcb else {},"expiry":{"A":0,"B":0},"holder":{"A":0,"B":0},"position":position,"yaw":0.0,"angle":0.0}
+		placed[key]={"owner":peer,"id":id,"slot":slot,"name":str(designs[id].name),"parts":parts,"bounds":bounds,"features":features,"controls":designs[id].controls.duplicate(true),"drive":drive,"state":{"A":false,"B":false},"effective":{"A":false,"B":false},"pcb_voltage":{"A":0.0,"B":0.0},"pcb_error":"","pcb_inputs":pcb_runtime.inputs.duplicate(true) if wants_pcb else [],"pcb_controls":pcb_runtime.input_states() if wants_pcb else {},"expiry":{"A":0,"B":0},"holder":{"A":0,"B":0},"position":position,"yaw":0.0,"angle":0.0}
 		placed[key]["hinge_angles"]={}
 		visuals[key]=_create_view(key,placed[key])
 		if wants_pcb:simulators[key]={"runtime":pcb_runtime,"clock":0.0}
@@ -217,6 +223,9 @@ func _apply(peer: int,action: Dictionary) -> void:
 		return
 	if op=="pickup":
 		if peer!=int(item.owner):return
+		if pending_passives.has(key):
+			checkpoint_passives()
+			if pending_passives.has(key):notice("Could not save the invention settings; retrieve it again after saving succeeds.");return
 		_remove_placed(key);_sync();return
 	if op=="pcb_input":
 		if not simulators.has(key) or not action.get("id") is String or not action.get("pressed") is bool or not action.get("reverse",false) is bool or not action.get("command",{}) is Dictionary or action.get("command",{}).size()>8:return
@@ -264,6 +273,8 @@ func _apply(peer: int,action: Dictionary) -> void:
 			if item.get("pcb_controls",{})!=current:
 				item.pcb_controls=current
 				pending_motion[key]=true
+		if input_record.has("passive") and item.has("slot") and simulators[key].runtime.has_method("passive_settings"):
+			pending_passives[key]={"peer":int(item.owner),"id":str(item.id),"slot":int(item.slot),"settings":simulators[key].runtime.passive_settings()}
 		if holdable:
 			if action.pressed:pcb_holders[holder_key]={"peer":peer,"expiry":Time.get_ticks_msec()+650,"key":key,"id":input_id,"command":command_data.duplicate(true)}
 			else:pcb_holders.erase(holder_key)
@@ -533,8 +544,30 @@ func _release_pcb(holder_key: String) -> void:
 				pending_motion[holder.key]=true
 	pcb_holders.erase(holder_key)
 
+func checkpoint_passives() -> void:
+	if pending_passives.is_empty() or not is_instance_valid(game) or not multiplayer.is_server():return
+	var peers := {}
+	for key in pending_passives:
+		var entry: Dictionary=pending_passives[key]
+		if not peers.has(entry.peer):peers[entry.peer]=[]
+		peers[entry.peer].append(key)
+	for peer in peers:
+		var updates: Array=[]
+		for key in peers[peer]:
+			var entry: Dictionary=pending_passives[key]
+			updates.append({"id":entry.id,"slot":entry.slot,"settings":entry.settings})
+		var error: String=game.electronics_trade.authority.save_invention_passives(int(peer),updates)
+		if error.is_empty():
+			for key in peers[peer]:pending_passives.erase(key)
+		else:notice(error)
+
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(game) or not multiplayer.is_server():return
+	if not pending_passives.is_empty():
+		passive_clock+=delta
+		if passive_clock>=1.0:
+			passive_clock=0.0
+			checkpoint_passives()
 	var now:=Time.get_ticks_msec()
 	for holder_key in pcb_holders.keys():
 		var holder: Dictionary=pcb_holders[holder_key]

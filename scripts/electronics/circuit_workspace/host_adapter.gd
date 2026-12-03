@@ -202,11 +202,23 @@ func accept_candidate(candidate: Dictionary) -> Dictionary:
 		host.canvas.read_only=waiting
 		host.canvas.queue_redraw()
 		return {"ok":true}
+	var previous_instances: Dictionary=host.profile.data.get("component_instances",{}).duplicate(true)
+	if not host.designing and not host.creative and not host.profile.authority_submit.is_valid():
+		var unavailable: Array=Dorm.packed_instance_ids(host.profile.data,kit_id)
+		for station in host.game.dc_lab.benches:
+			if str(station.board.get("authority_kit_id",""))!=kit_id:unavailable.append_array(station.board.get("instance_ids",{}).values())
+		var synced := preload("res://scripts/inventory_authority/component_persistence.gd").sync_kit_adjustables(host.profile.data,previous,candidate,unavailable)
+		if not synced.ok:
+			host.canvas.history=accepted_history.duplicate(true);host.canvas.future=accepted_future.duplicate(true)
+			host.canvas.reset_interaction();host.canvas.board=previous.duplicate(true);host.canvas.queue_redraw();workspace.notify(str(synced.error));return synced
+		candidate=synced.board
 	if not host.designing:kit.board=candidate.duplicate(true)
 	var saved: bool=_save_draft(candidate) if host.designing else host.profile.save()==OK
 	if not saved:
 		host.canvas.history=accepted_history.duplicate(true);host.canvas.future=accepted_future.duplicate(true)
-		if not host.designing:kit.board=previous
+		if not host.designing:
+			kit.board=previous
+			host.profile.data.component_instances=previous_instances
 		host.canvas.reset_interaction();host.canvas.board=previous.duplicate(true);workspace.notify("Save failed · edit reverted");host.canvas.queue_redraw();return {"ok":false,"error":"Save failed"}
 	host.canvas.reset_interaction();host.canvas.board=candidate.duplicate(true);host.canvas.queue_redraw()
 	host.canvas.capture.samples.clear()
