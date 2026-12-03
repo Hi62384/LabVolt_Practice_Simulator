@@ -106,6 +106,9 @@ func _run() -> void:
 	canvas.read_only=true
 	assert(not canvas.change_selected_wire_color(key,"ee0000"),"Read-only boards must not be editable")
 	canvas.read_only=false
+	# Repeated confirmation of the same color must not consume another Undo.
+	var unchanged_history: int=canvas.history.size()
+	assert(canvas.change_selected_wire_color(key,"34b86a") and canvas.history.size()==unchanged_history)
 	canvas.undo()
 	assert(canvas.board==before and not panels.inspector.visible)
 	canvas.redo()
@@ -119,7 +122,32 @@ func _run() -> void:
 	# A second wire must still use the placement default, not the edited color.
 	workspace.choose_component("wire")
 	click_board(canvas,canvas.at("F4"));click_board(canvas,canvas.at("F9"))
-	assert(canvas.board.wire_colors[Board.wire_key(["F4","F9"])]=="27a3ff")
+	var second_key:=Board.wire_key(["F4","F9"])
+	assert(canvas.board.wire_colors[second_key]=="27a3ff")
+	workspace._choose_mode("select")
+	click_board(canvas,(canvas.at("A4")+canvas.at("A9"))*.5)
+	canvas.copy_selected()
+	assert(canvas.paste_selected())
+	var copied: Dictionary=canvas.wire_selection()
+	assert(not copied.is_empty() and copied.key!=key and copied.color=="34b86a")
+	assert(canvas.board.wire_colors[key]=="34b86a" and canvas.board.wire_colors[second_key]=="27a3ff")
+	canvas.undo()
+	# Reposition a wire endpoint without losing its stored color.
+	click_board(canvas,canvas.at("A9"))
+	assert(canvas.hidden_wire_index>=0)
+	click_board(canvas,canvas.at("A10"))
+	var moved_key:=Board.wire_key(["A4","A10"])
+	assert(canvas.board.wire_colors[moved_key]=="34b86a" and not canvas.board.wire_colors.has(key))
+	canvas.undo()
+	# A legacy board without explicit wire color opens with its real gold tint.
+	canvas.board.wire_colors.erase(second_key)
+	click_board(canvas,(canvas.at("F4")+canvas.at("F9"))*.5)
+	var legacy:=panels.inspector.find_child("SelectedWireColor",true,false) as ColorPickerButton
+	assert(legacy!=null and legacy.color.to_html(false)=="e3ab5c")
+	# A stale popup must not recolor a different wire if the array is replaced.
+	canvas.board.wires.reverse()
+	assert(not canvas.change_selected_wire_color(second_key,"ee0000"))
+	canvas.board.wires.reverse()
 	workspace._choose_mode("select")
 	workspace.canvas.selected=["test_led"]
 	workspace.canvas.refresh_selection()

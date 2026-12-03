@@ -8,7 +8,11 @@ var fitted:=false
 var manual_view := false
 var last_rows:=0
 var placement_turns:=0
-var selected_wire:=-1
+var _selected_wire_key := ""
+var selected_wire := -1:
+	set(value):
+		selected_wire=value
+		_selected_wire_key=WireBoard.wire_key(board.wires[value]) if value>=0 and value<board.wires.size() else ""
 var message:=""
 var context: PopupMenu
 var wire_context: PopupMenu
@@ -110,7 +114,7 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			return
 	if not read_only and event is InputEventMouseButton and event.pressed:
-		if event.button_index==MOUSE_BUTTON_RIGHT and first=="" and selected_wire>=0 and selected_wire<board.wires.size():
+		if event.button_index==MOUSE_BUTTON_RIGHT and first=="" and not wire_selection().is_empty():
 			var wire: Array=board.wires[selected_wire]
 			wire_context.clear();wire_context.add_item(str(wire[0])+" ↔ "+str(wire[1]),0);wire_context.set_item_disabled(0,true);wire_context.add_item("Copy",1);wire_context.add_item("Delete",2)
 			wire_context.position=Vector2i(get_global_mouse_position());wire_context.popup();accept_event();return
@@ -159,6 +163,7 @@ func wire_selection() -> Dictionary:
 	if selected_wire<0 or selected_wire>=board.wires.size():return {}
 	var wire: Array=board.wires[selected_wire]
 	var key:=WireBoard.wire_key(wire)
+	if key!=_selected_wire_key:return {}
 	return {"type":"wire","key":key,"a":wire[0],"b":wire[1],"color":str(board.get("wire_colors",{}).get(key,"e3ab5c"))}
 
 func change_selected_wire_color(key: String, color: String) -> bool:
@@ -174,19 +179,25 @@ func change_selected_wire_color(key: String, color: String) -> bool:
 	design_changed.emit(board)
 	# The existing save/host acknowledgement path can replace the board and
 	# reset selection. Rebind only a confirmed, still-present editable wire.
-	if not read_only:
-		for index in board.wires.size():
-			if WireBoard.wire_key(board.wires[index])==key:
-				select_wire(index)
-				break
+	if read_only:
+		queue_redraw()
+		return true # Await the authoritative physical-board receipt.
+	for index in board.wires.size():
+		if WireBoard.wire_key(board.wires[index])==key:
+			select_wire(index)
+			return str(board.get("wire_colors",{}).get(key,"e3ab5c"))==color.to_lower()
+	selected_wire=-1
+	selection_updated.emit(selected.duplicate())
 	queue_redraw()
-	return true
+	return false
 
 func delete_selected() -> void:
 	if read_only:return
-	if selected_wire>=0 and selected_wire<board.wires.size():
+	if not wire_selection().is_empty():
 		commit();_remove_wire(selected_wire);selected_wire=-1;design_changed.emit(board);queue_redraw()
-	else:super.delete_selected()
+	else:
+		selected_wire=-1
+		super.delete_selected()
 	selection_updated.emit(selected.duplicate())
 
 func undo() -> void:
@@ -203,7 +214,7 @@ func refresh_selection() -> void:
 	selected_wire=-1;selection_updated.emit(selected.duplicate());queue_redraw()
 
 func copy_selected() -> void:
-	if selected_wire>=0 and selected_wire<board.wires.size():
+	if not wire_selection().is_empty():
 		wire_clipboard=board.wires[selected_wire].duplicate();clipboard=[]
 		wire_clipboard_color=str(wire_selection().get("color","e3ab5c"))
 	else:wire_clipboard=[];wire_clipboard_color="";super.copy_selected()
@@ -251,7 +262,7 @@ func _draw() -> void:
 		if pin.y >= 0.0:
 			draw_line(pin,viewport_top,tint,maxf(2.0,3.8*zoom),true)
 		draw_circle(pin,4.5*zoom,tint,true,-1,true)
-	if selected_wire>=0 and selected_wire<board.wires.size() and selected_wire!=hidden_wire_index:
+	if not wire_selection().is_empty() and selected_wire!=hidden_wire_index:
 		var wire: Array=board.wires[selected_wire]
 		for hole in wire:draw_arc(at(hole),maxf(6.0,7.0*zoom),0,TAU,24,Color("8de4cc"),2,true)
 	if maker: return
