@@ -69,3 +69,7 @@ records apply to checkpoint 4, not automatically to these new edits. Godot and
 fresh complete-game verification are still required before the final merge.
 
 Additional recovery: exact generated scientific-notation and supported complex-conversion problem forms now have bounded, source-derived workings, closing results and matching diagrams. Added regressions for signed normalization, quadrants, and unsupported units. Runtime verification of this new source remains outstanding.
+
+## Frozen-source CI gates
+
+The existing NPC verification workflow reuses its imported project to exercise all supported weeks, complete ELM253 room-route lectures with both teachers (including Dr Volts drawing requests and follow-up), and representative ETY155 and MTH147 formal routes. Logs and reports are retained as artifacts. Its original startup and component regression checks remain enabled. These headless local-provider runs do not replace native visual inspection, live provider tests, or a controlled final performance comparison. Results are pending; no merge is authorized on the basis of this workflow configuration alone.
