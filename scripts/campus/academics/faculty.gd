@@ -2188,6 +2188,9 @@ func _begin_question_visual(room: String,state: Dictionary,request_id: String,se
  # Work on a separate document, keeping the suspended original stroke exact.
  var temporary: Dictionary={} if state.get("question_visual_new_layer",false) else transaction.annotation.duplicate(true)
  state.erase("question_visual_new_layer")
+ # The route can reach its hold before the awaited writer publishes ink.
+ # Even an empty response layer must already belong to this segment.
+ temporary.segment=segment
  temporary.erase("paused_at");temporary.duration=0.;temporary.finish_at=now
  temporary.active_id="";temporary.owner="question:"+request_id
  state.lecture_board_note=temporary
@@ -2229,14 +2232,19 @@ func _perform_question_board(room: String,state: Dictionary) -> void:
  state.question_board_busy=true
  var transaction: Dictionary=state.get("question_visual_transaction",{})
  var owned:=not transaction.is_empty()
+ # Follow-ups reuse the transaction to preserve the lecture checkpoint.
+ # Freeze this request's ownership across both the approach and stroke waits.
+ var request_id:=str(transaction.get("request_id",""))
+ var current:=func():return is_same(state.get("question_visual_transaction",{}),transaction) and str(transaction.get("request_id",""))==request_id and _question_visual_current(room,state,transaction)
  var activity:=_ai_activity(room)
  var old_key:=str(ai_stage.get(room,""))
  var formal:=is_same(state,game.school.activity)
  while not queue.is_empty():
+  if owned and not bool(current.call()):break
   var entry: Dictionary=queue.pop_front()
+  if owned and str(entry.get("request_id",""))!=request_id:continue
   var key:=str(activity.get("id",""))+":question_board:"+str(entry.seq)
   if owned:
-   if not _question_visual_current(room,state,transaction):break
    transaction.phase="approaching";transaction.route_key=key
   else:ai_stage[room]=key
   var action:={"type":"draw_board","board_command":entry.command}
@@ -2250,7 +2258,7 @@ func _perform_question_board(room: String,state: Dictionary) -> void:
   if not owned and str(ai_stage.get(room,""))==key:
    if old_key.is_empty():ai_stage.erase(room)
    else:ai_stage[room]=old_key
-  if owned and not _question_visual_current(room,state,transaction):break
+  if owned and not bool(current.call()):break
   if not point.is_finite():
    state.question_board_error="The teacher could not complete the requested board edit."
    if owned:
@@ -2270,19 +2278,27 @@ func _perform_question_board(room: String,state: Dictionary) -> void:
   var elapsed_ms:=0
   var last_ms:=Time.get_ticks_msec()
   var deadline_ms:=clampi(ceili(float(state.lecture_board_note.get("duration",0.))*1000.)+12000,15000,120000)
-  while _question_visual_current(room,state,transaction) and LessonBoardState.remaining(state.get("lecture_board_note",{}),Time.get_unix_time_from_system())>0.:
+  while bool(current.call()) and LessonBoardState.remaining(state.get("lecture_board_note",{}),Time.get_unix_time_from_system())>0.:
    await get_tree().create_timer(.05,false).timeout
+   if not bool(current.call()):break
    var now_ms:=Time.get_ticks_msec()
    if not get_tree().paused:elapsed_ms+=clampi(now_ms-last_ms,0,1000)
    last_ms=now_ms
    if elapsed_ms>deadline_ms:
     transaction.phase="failed";transaction.error="The requested drawing did not finish."
     queue.clear();break
-  if not _question_visual_current(room,state,transaction) or transaction.get("phase","")=="failed":break
+  if not bool(current.call()) or transaction.get("phase","")=="failed":break
   transaction.completed_ms=Time.get_ticks_msec()
   _debug_event(room,"question_visual_drawing_completed",{"request_id":transaction.request_id,"sequence":entry.seq,"note_id":state.get("lecture_board_note",{}).get("id","")})
+ if owned:
+  # A different transaction may already have its own writer. A reused one
+  # still awaits this writer's lock, but must retain only its own queued edits.
+  if not is_same(state.get("question_visual_transaction",{}),transaction):return
+  if str(transaction.get("request_id",""))!=request_id:
+   for index in range(queue.size()-1,-1,-1):
+    if str(queue[index].get("request_id",""))==request_id:queue.remove_at(index)
  state.question_board_busy=false
- if owned and is_same(state.get("question_visual_transaction",{}),transaction):
+ if owned and bool(current.call()):
   if transaction.get("phase","")!="failed":transaction.phase="inspecting"
   transaction.sample_ms=Time.get_ticks_msec();transaction.remaining_ms=3000
   _publish_lecture_display(room,state)
@@ -2707,8 +2723,8 @@ func _step_classroom_routes(delta: float) -> void:
    if str(route.key).begins_with("board:") and event_key.is_empty():
     var lecture_state: Dictionary=game.school.activity if str(game.school.assessment_id)==str(activity.get("id","")) else game.lecture_classes.classes.get(room,{})
     var note: Dictionary=lecture_state.get("lecture_board_note",{})
-    if not note.is_empty() and int(note.segment)==int(lecture_state.get("lecture_segment",0)):
-     if note.has("paused_at") or Time.get_unix_time_from_system()<float(note.finish_at):continue
+    if not note.is_empty() and int(note.get("segment",-1))==int(lecture_state.get("lecture_segment",0)):
+     if note.has("paused_at") or Time.get_unix_time_from_system()<float(note.get("finish_at",0.)):continue
      # Stay near the explanation instead of walking back and forth after
      # every object. Face the class once the marker has finished moving.
      if not attention.has(room):

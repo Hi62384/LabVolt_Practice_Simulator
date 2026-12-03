@@ -4,10 +4,26 @@ extends SceneTree
 const Fixtures=preload("res://tests/campus/academics/dynamic_lecture_fixtures.gd")
 const Predefined=preload("res://scripts/campus/academics/predefined_curriculum.gd")
 const Slides=preload("res://scripts/campus/academics/educational_slide.gd")
+const Full=preload("res://tests/campus/academics/full_dynamic_lecture_fixtures.gd")
 
 func _initialize() -> void:
 	var args:=OS.get_cmdline_user_args()
-	if args.size()!=1:printerr("Use -- output.json");quit(2);return
+	if args.is_empty():printerr("Use -- output.json [--course=CODE --week=N --teacher=ID]");quit(2);return
+	if args.size()>1:
+		var course:="";var week:=1;var teacher:="mr_stone"
+		for argument in args.slice(1):
+			if argument.begins_with("--course="):course=argument.trim_prefix("--course=")
+			elif argument.begins_with("--week="):week=argument.trim_prefix("--week=").to_int()
+			elif argument.begins_with("--teacher="):teacher=argument.trim_prefix("--teacher=")
+			else:printerr("Unknown fixture export option: "+argument);quit(2);return
+		if course not in ["ELM253","ETY155","MTH147","MTH255"] or week<1 or week>14:printerr("Unsupported fixture course/week");quit(2);return
+		var exported:=Full.build(course,week,teacher)
+		var output:=FileAccess.open(args[0],FileAccess.WRITE)
+		if output==null:exported.errors.append("Could not write fixture export.")
+		else:output.store_string(JSON.stringify(exported,"\t"));output.close()
+		if not exported.errors.is_empty():printerr(JSON.stringify(exported.errors))
+		print("DYNAMIC_LECTURE_FIXTURES ","PASS" if exported.errors.is_empty() else "FAIL"," (",exported.items.size()," unchanged requirements, ",exported.segments," main segments; ",course," week ",week,")")
+		quit(0 if exported.errors.is_empty() else 1);return
 	var full:=Fixtures.original_source()
 	var source:=Fixtures.subset(full)
 	var curriculum:=Predefined.from_source(source)
@@ -26,7 +42,7 @@ func _initialize() -> void:
 	if source.facts.size()!=7 or source.objectives.size()!=2 or items.size()!=7:errors.append("Fixture subset has the wrong size.")
 	var file:=FileAccess.open(args[0],FileAccess.WRITE)
 	if file==null:errors.append("Could not write fixture export.")
-	else:file.store_string(JSON.stringify({"name":Fixtures.NAME,"scope":Fixtures.SCOPE,"source_ids":Fixtures.IDS,"items":items,"validation":evidence,"errors":errors},"\t"));file.close()
+	else:file.store_string(JSON.stringify({"name":Fixtures.NAME,"scope":Fixtures.SCOPE,"source_ids":Fixtures.IDS,"source_requirements":source.facts,"items":items,"validation":evidence,"errors":errors},"\t"));file.close()
 	if not errors.is_empty():printerr(JSON.stringify(errors))
 	print("DYNAMIC_LECTURE_FIXTURES ","PASS" if errors.is_empty() else "FAIL"," (7 unchanged requirements, 2 main segments)")
 	quit(0 if errors.is_empty() else 1)

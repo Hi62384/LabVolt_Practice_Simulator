@@ -97,7 +97,7 @@ func run() -> void:
 			check(index==1200,"Companion timeline lost events")
 		for suffix in [".json",".txt",".jsonl"]:
 			check(not FileAccess.file_exists(str(result.path)+suffix+".part"),"Export left an incomplete temporary report")
-			var output_path:=str(result.path)+suffix
+			var output_path: String=str(result.path)+str(suffix)
 			var moved:=DirAccess.rename_absolute(output_path,output_path+".probe")
 			check(moved==OK,"Published report still has an open handle")
 			if moved==OK:check(DirAccess.rename_absolute(output_path+".probe",output_path)==OK,"Could not restore report probe")

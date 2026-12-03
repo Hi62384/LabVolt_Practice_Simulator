@@ -59,9 +59,14 @@ def source_receipt() -> dict:
         "scripts/procedural_animation/playback.gd",
         "scripts/procedural_animation/graph_geometry.gd",
         "scripts/campus/academics/class_start/room_classes.gd",
+        "scripts/campus_course_provider.gd",
+        "scripts/campus/academics/curriculum_sources.gd",
+        "scripts/campus/academics/curriculum_objective_source.gd",
+        "scripts/campus/academics/curriculum_validator.gd",
         "scripts/campus/academics/segment_minisegment_plan.gd",
         "tests/campus/academics/test_dynamic_lecture_network.gd",
         "tests/campus/academics/dynamic_lecture_fixtures.gd",
+        "tests/campus/academics/full_dynamic_lecture_fixtures.gd",
         "tests/campus/academics/export_dynamic_lecture_fixtures.gd",
         "tests/campus/academics/delayed_guest_speech_player.gd",
         "tests/campus/academics/run_dynamic_lecture_network.py",
@@ -127,12 +132,16 @@ def check_stop_request(output: Path) -> None:
 
 def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
     output = args.output / route
+    # Existing profiles, captures and rendezvous markers belong to a previous
+    # run. Never let them satisfy this run's classroom or peer assertions.
+    if output.exists() and any(output.iterdir()):
+        raise RuntimeError(f"Classroom output already contains a run: {output}; choose a new --output directory")
     output.mkdir(parents=True, exist_ok=True)
     Handler.requests.clear()
     Handler.request_sequence = 0
     Handler.request_limit = 4096
     Handler.fresh_generation_evidence.clear()
-    Handler.lecture_failures = {"segment_plan": 2 if args.retry_failures else 0,
+    Handler.lecture_failures = {"segment_plan": 2 if args.retry_failures and args.source_subset else 0,
                                 "assessment": 3 if args.retry_failures and not args.source_subset else 0}
     records = []
     result = {"route": route, "native_rendering": args.native,
@@ -145,9 +154,8 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
               "native_settings": {"resolution": "1280x720", "graphics_preset": "Low", "mesa_threads": 4,
                                   "renderer": "OpenGL compatibility / software Mesa"} if args.native else {},
               "verification_scope": "representative instruction and interruption" if args.representative else "complete lecture and assessment"}
-    if args.source_subset:
-        result.update(source_subset=args.source_subset, source_scope=args.fixture_export["scope"],
-                      fixture_source_validation=args.fixture_export["validation"])
+    result.update(source_subset=args.source_subset, source_scope=args.fixture_export["scope"],
+                  fixture_source_validation=args.fixture_export["validation"])
     started = time.monotonic()
     try:
         for role in ("host", "guest"):
@@ -190,6 +198,10 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
                 record["peak_rss_bytes"] = max(record["peak_rss_bytes"], metrics.get("rss_bytes", 0))
                 record["cpu_seconds"] = max(record["cpu_seconds"], metrics.get("cpu_seconds", 0))
                 content = record["log"].read_text(errors="replace")
+                failure_lines = [line for line in content.splitlines() if line.startswith("DYNAMIC_LECTURE_FAILURE ")]
+                if failure_lines:
+                    failure = json.loads(failure_lines[-1].split(" ", 1)[1])
+                    raise RuntimeError(f"{record['role']}: {failure.get('failure', 'classroom failure')}")
                 if "SCRIPT ERROR:" in content or "DYNAMIC_LECTURE FAIL" in content:
                     raise RuntimeError(f"{record['role']} reported a classroom error; see its log")
                 if record["process"].poll() not in (None, 0):
@@ -303,18 +315,39 @@ def main() -> int:
     os.environ["LABVOLT_FIXTURE_EXPLANATIONS"] = "1"
     os.environ["LABVOLT_FIXTURE_LECTURE_RENDEZVOUS"] = "1"
     Handler.fresh_items = {}
-    if args.source_subset:
-        export_path = args.output / "fresh-fixture-export.json"
-        exported = subprocess.run([str(args.godot), "--headless", "--path", str(ROOT), "--script",
-            "res://tests/campus/academics/export_dynamic_lecture_fixtures.gd", "--", str(export_path)],
-            cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
-        (args.output / "fixture-export.log").write_text(exported.stdout)
-        if exported.returncode or "DYNAMIC_LECTURE_FIXTURES PASS" not in exported.stdout:
-            raise RuntimeError("Fresh fixture production compilation failed; see fixture-export.log")
-        args.fixture_export = json.loads(export_path.read_text())
-        if args.fixture_export.get("errors"):
-            raise RuntimeError("Fresh fixture export retained validation errors")
-        Handler.fresh_items = args.fixture_export["items"]
+    Handler.fresh_activities = {}
+    Handler.fresh_requirements = {}
+    Handler.fresh_source_version = ""
+    # Every HTTP/ENet scenario uses fresh generation. Export and compile the
+    # exact selected source before either Main peer starts, including full
+    # weeks and representative runs that do not request a source subset.
+    export_path = args.output / "fresh-fixture-export.json"
+    export_command = [str(args.godot), "--headless", "--path", str(ROOT), "--script",
+                      "res://tests/campus/academics/export_dynamic_lecture_fixtures.gd", "--", str(export_path)]
+    if not args.source_subset:
+        export_command += [f"--course={args.course}", f"--week={args.week}", f"--teacher={args.teacher}"]
+    exported = subprocess.run(export_command, cwd=ROOT, env=env, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+    (args.output / "fixture-export.log").write_text(exported.stdout)
+    if exported.returncode or "DYNAMIC_LECTURE_FIXTURES PASS" not in exported.stdout or "SCRIPT ERROR:" in exported.stdout:
+        raise RuntimeError("Fresh fixture production compilation failed; see fixture-export.log")
+    args.fixture_export = json.loads(export_path.read_text())
+    if args.fixture_export.get("errors") or not args.fixture_export.get("items"):
+        raise RuntimeError("Fresh fixture export retained validation errors or contained no instruction")
+    source_ids = args.fixture_export["source_ids"]
+    if not source_ids or len(set(source_ids)) != len(source_ids) or set(source_ids) != set(args.fixture_export["items"]):
+        raise RuntimeError("Fresh fixture did not cover every unchanged selected requirement")
+    for field in ("validation", "source_requirements"):
+        id_key = "fact_id" if field == "validation" else "id"
+        row_ids = [row.get(id_key) for row in args.fixture_export.get(field, [])]
+        if len(row_ids) != len(source_ids) or set(row_ids) != set(source_ids):
+            raise RuntimeError(f"Fresh fixture {field} did not verify every selected requirement exactly once")
+    if any(row.get("compiled") is not True or row.get("source_unchanged") is not True for row in args.fixture_export["validation"]):
+        raise RuntimeError("Fresh fixture export did not verify its source and presentation")
+    Handler.fresh_items = args.fixture_export["items"]
+    Handler.fresh_activities = args.fixture_export.get("activities", {})
+    Handler.fresh_requirements = {fact["id"]: fact for fact in args.fixture_export["source_requirements"]}
+    Handler.fresh_source_version = args.fixture_export.get("source_version", "")
     display = None
     class QuietHandler(Handler):
         def log_message(self, *_args):

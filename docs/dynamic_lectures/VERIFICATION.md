@@ -176,11 +176,30 @@ existing collision-checked navigator with bounded replanning for transient
 obstructions. Reaching a real lap checkpoint resets consecutive navigation
 failures; unrelated crossings do not accumulate into an unfair opt-out.
 
-Ordinary AI-enabled lectures prepare actual authored assessments after
+The original verification described this assessment behavior: ordinary
+AI-enabled lectures prepare actual authored assessments after
 coverage completes. Incomplete or invalid AI papers do not silently become
 course-engine papers. Explicit offline teaching retains its labelled trusted
 offline assessment path. Official exams, extra assessment slots and labs keep
 their existing policies.
+
+**Current assessment policy — December 3, 2026.** Commit
+`9ac371dd8dbc0deea010450433b5621c2591b690` added assessment candidate
+preparation before predefined-curriculum lectures and reconciliation against
+the material actually delivered before papers can be issued. After three
+rejected provider attempts, an unavailable provider, or the bounded candidate
+deadline, this route may prepare a source-validated local paper. Its provenance
+is explicitly `validated_local`, its review method is
+`deterministic_catalogue`, and `ai_authored_assessment` is false. It still uses
+the `lecture.authored.v2` engine, requires at least six validated questions and
+coverage of every required objective, and cannot start the assessment timer
+before complete teaching coverage and usable papers. If a complete local paper
+cannot be validated, preparation remains failed. This is a narrower,
+machine-markable recovery format; it does not establish AI-authored mixed-paper
+quality. The ordinary successful-provider integration still requires an
+AI-authored paper. Full-source failure injection checks the bounded local
+recovery; the separate source-subset scenario retains its explicit retry of
+fresh presentation preparation.
 
 Authored papers combine conceptual questions, calculations, formula
 applications, explanations, scenarios and supported diagram interpretation.

@@ -118,8 +118,8 @@ Return JSON only: {"version":1,"segment_id":"supplied id","source_version":"supp
 		context.physical_board={"region":[region.position.x,region.position.y,region.end.x,region.end.y],"objects":BoardCommands.context(BoardState.settled_objects(state.get("lecture_board_note",{})))}
 		instructions+="Create one coordinated educational presentation in slide:{title,layout:'auto',elements,beats}. Elements use stable id, kind:'text'|'equation'|'diagram'|'animation', stage:0..5. Text/equation contains concise text; diagram contains a validated command; animation contains scene using the existing bounded procedural animation format (version:1,title,duration:1..180,loop,parameters,objects with stable ids and numeric properties, approved math bindings/tracks). Never generate scripts. Embed motion alongside equations when quantities change: charge carriers through a marked wire section, sine tracing, branch currents, charging curves or mathematical transformations. A table of definitions is not a substitute for an explanatory illustration. "+BoardCommands.SEMANTIC_SCHEMA+" Each beat is {id,narration,stage,focus_ids,reveal_ids,animation_commands:[{target:animationElementId,command:{op:'play'|'pause'|'seek'|'speed'|'parameter'|'highlight',...}}],teacher_action:{op:'point'|'write'|'circle'|'underline',target:reference},inspection_ms:0..3500}. Use one to six short beats, normally one natural sentence per beat; their joined narration MUST equal the minisegment narration. focus_ids references exact visible elements or animation subobjects as element.object; equation variables can use element.variable. reveal_ids contains element ids that appear with this beat. Reveal the problem, formula, substitution and answer step by step. At most four elements per stage; add another stage instead of deleting facts or shrinking labels. State why a calculation step helps. Start with a concrete idea a 12-year-old can understand, then name the technical term. Avoid dense definitions, jargon chains, or reading source paragraphs. Keep the teacher's actual personality; Mr Bro is terse and informal, not an eager professional tutor. Preserve all required scientific qualifications. Write only a useful equation, short label, calculation or sketch; never transcribe spoken sentences. Mark an existing visual during speech when supplementary, but finish any required new equation before reading it. Physical drawing and live annotations remain available; preserve the selected teaching method. Never reveal private assessments.\n"
 	if not part.is_empty():
-		context.plan_part=part
-		instructions+="This is one contiguous portion of the same segment, not a new lesson. Use the prior portion summary and established concepts to continue naturally. Author only the supplied requirements. "+("Keep stable short local object IDs within each animation; the host assigns minisegment IDs." if stage.get("generated_presentation",false) else "Prefix NEW board object IDs with the supplied part namespace; keep existing IDs for edits.")+" Do not finish the whole segment or repeat its introduction unless this is the last portion. Return the same complete JSON envelope for this portion.\n"
+		context.plan_part=part.duplicate(true)
+		instructions+="This is one contiguous portion of the same segment, not a new lesson. Use any supplied prior portion summary and the established concepts to continue naturally. Author only the supplied requirements. "+("Keep stable short local object IDs within each animation; the host assigns minisegment IDs." if stage.get("generated_presentation",false) else "Prefix NEW board object IDs with the supplied part namespace; keep existing IDs for edits.")+" Do not finish the whole segment or repeat its introduction unless this is the last portion. Return the same complete JSON envelope for this portion.\n"
 	if not feedback.is_empty():
 		context.validation_feedback=feedback.get("errors",[])
 		context.previous_valid_minisegments=feedback.get("valid_minisegments",[])
@@ -134,6 +134,14 @@ Return JSON only: {"version":1,"segment_id":"supplied id","source_version":"supp
 	if not _fits_prompt(text):
 		context.classroom.erase("previous_topics");context.teacher.erase("activity_preferences")
 		removed.append("optional_history_and_activity_weights")
+		text=instructions+JSON.stringify(context)
+	if not _fits_prompt(text):
+		# Continuity hints can grow after an actual portion is generated.
+		# They are optional; preserve the complete required and prerequisite
+		# material, source ownership and teacher identity within the wire limit.
+		context.erase("upcoming_segments")
+		if context.has("plan_part"):context.plan_part.erase("previous_narration_end")
+		removed.append("optional_transition_hints")
 		text=instructions+JSON.stringify(context)
 	if not _fits_prompt(text):
 		for requirement: Dictionary in requirements:
