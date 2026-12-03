@@ -31,6 +31,20 @@ var queued: Dictionary={}
 var awaiting: Dictionary={}
 var suspended: Dictionary={}
 var interruption_holds: Dictionary={}
+# Each entry belongs to a specific utterance, not a room-wide pause. A
+# question can interrupt the utterance without blocking its answer.
+var annotation_boundaries: Dictionary={}
+
+func set_annotation_boundary(channel: String,serial: int,last_part: int,held: bool) -> void:
+	if serial<=0:return
+	var key:=channel+"|"+str(serial)
+	if held:
+		if not was_cancelled(channel,serial) and not presentation_results.has(key):annotation_boundaries[key]=last_part
+	else:annotation_boundaries.erase(key)
+
+func _annotation_blocked(channel: String,item: Dictionary) -> bool:
+	var key:=channel+"|"+str(item.serial)
+	return annotation_boundaries.has(key) and int(item.get("segment_index",0))>int(annotation_boundaries[key])
 signal utterance_lifecycle(channel: String,serial: int,stage: String,details: Dictionary)
 var subtitles: Dictionary={}
 var presentations: Dictionary={}
@@ -272,6 +286,7 @@ func _presentation_part(item: Dictionary,mode: String,delivered: bool,elapsed_ms
 	if delivered and mode not in modes:modes.append(mode)
 
 func _remember_presentation(channel: String,item: Dictionary,cancelled: bool=false) -> void:
+	annotation_boundaries.erase(channel+"|"+str(item.serial))
 	var modes: Array=item.get("presentation_modes",[])
 	presentation_results[channel+"|"+str(item.serial)]={"presented":not cancelled and not item.get("presentation_failed",false) and not modes.is_empty(),"audio":modes==["audio"] and not item.get("presentation_failed",false),"caption":"caption" in modes,"virtual_audio":"virtual_audio" in modes,"cancelled":cancelled,"modes":modes.duplicate(),"audio_failed":bool(item.get("audio_failed",false)),"audio_playback_ms":float(item.get("audio_playback_ms",0.)),"caption_visible_ms":float(item.get("caption_visible_ms",0.))}
 	while presentation_results.size()>512:presentation_results.erase(presentation_results.keys()[0])
@@ -299,6 +314,8 @@ func cancel_utterance(channel: String,serial: int) -> void:
 func cancel(channel: String) -> void:
 	paused_completions.erase(channel)
 	interruption_holds.erase(channel)
+	for key in annotation_boundaries.keys():
+		if str(key).begins_with(channel+"|"):annotation_boundaries.erase(key)
 	var serials: Dictionary={}
 	if presentations.has(channel):serials[int(presentations[channel].serial)]=true
 	for item in queued.get(channel,[]):serials[int(item.serial)]=true
@@ -320,7 +337,7 @@ func clear_session() -> void:
 	for source in [active,queued,awaiting,suspended,subtitles,presentations]:
 		for channel in source.keys():channels[channel]=true
 	for channel in channels:cancel(channel)
-	last_serial.clear();cancel_revisions.clear();cancelled_serials.clear();presentation_results.clear();cached.clear();cache_order.clear();cache_bytes=0;subtitle_winner=""
+	last_serial.clear();cancel_revisions.clear();cancelled_serials.clear();annotation_boundaries.clear();presentation_results.clear();cached.clear();cache_order.clear();cache_bytes=0;subtitle_winner=""
 
 func pause_for_interruption(channel: String) -> bool:
 	if not active.has(channel) and not presentations.has(channel):return false
@@ -422,6 +439,9 @@ func _start(channel: String,item: Dictionary) -> void:
 		return
 	_clear_subtitle(channel)
 	var now:=_playback_clock_ms()
+	if _annotation_blocked(channel,item):
+		presentations[channel]={"serial":item.serial,"priority":item.priority,"item":item,"annotation_wait":true,"processing":true,"waiting":false,"until":now,"started":now}
+		return
 	if int(item.get("processing_until",0))>now:
 		presentations[channel]={"serial":item.serial,"priority":item.priority,"item":item,"processing":true,"waiting":false,"until":item.processing_until,"started":now}
 		return
@@ -751,6 +771,10 @@ func _process_playback(delta: float) -> void:
 		if not has_audio and now>=int(subtitle.until):_clear_subtitle(channel)
 	for channel in presentations.keys():
 		if not presentations.has(channel):continue
+		if bool(presentations[channel].get("annotation_wait",false)):
+			var item: Dictionary=presentations[channel].item
+			if not _annotation_blocked(channel,item):_start(channel,item)
+			continue
 		if bool(presentations[channel].get("blocked_speaker",false)):
 			var item: Dictionary=presentations[channel].item
 			var identity:=str(item.options.get("character_id",item.teacher))

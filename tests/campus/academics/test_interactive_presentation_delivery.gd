@@ -71,6 +71,14 @@ func run() -> void:
 	faculty._complete_lesson_presentation(ROOM,state,state,"test-cue",{"index":0},true,slide.narration,Vector3.INF,action,{"source":"fixture"},false,"","static_slide",{})
 	var serial:=int(state.lecture_delivery_pending.serial)
 	if not check(state.lecture_presentation_slide.visible_ids.has("given") and not state.lecture_presentation_slide.visible_ids.has("result"),"Final answer was visible before its explanation"):return
+	if not check(Runtime.annotation_overlaps_speech({"op":"circle"}) and Runtime.annotation_overlaps_speech({"op":"write","text":"2 A"}) and not Runtime.annotation_overlaps_speech({"op":"write","target":"result"}),"Annotation classification allows a required formula to be narrated before writing"):return
+	speech.set_annotation_boundary(ROOM,serial,0,true)
+	var boundary_deadline:=Time.get_ticks_msec()+7000
+	while not speech.presentations.get(ROOM,{}).get("annotation_wait",false) and Time.get_ticks_msec()<boundary_deadline:await create_timer(.02).timeout
+	if not check(speech.presentations.get(ROOM,{}).get("annotation_wait",false) and state.lecture_presentation_slide.beat_index==0,"Concurrent mark interrupted current speech or permitted premature beat transition"):return
+	await create_timer(.12).timeout
+	if not check(state.lecture_presentation_slide.beat_index==0,"Annotation boundary did not keep the current slide"):return
+	speech.set_annotation_boundary(ROOM,serial,0,false)
 	var deadline:=Time.get_ticks_msec()+25000
 	var interrupted:=false
 	while Time.get_ticks_msec()<deadline and speech.presentation_result(ROOM,serial).is_empty():

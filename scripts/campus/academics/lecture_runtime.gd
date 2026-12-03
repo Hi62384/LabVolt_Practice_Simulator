@@ -166,6 +166,11 @@ static func advance_question_visual(transaction: Dictionary,now_ms: int,visible:
 	transaction.remaining_ms=maxi(0,int(transaction.get("remaining_ms",3000))-elapsed)
 	return "ready" if int(transaction.remaining_ms)==0 else "waiting"
 
+## Marks on an already visible visual may accompany speech. An implicit
+## handwriting replacement is not readable until its strokes finish.
+static func annotation_overlaps_speech(action: Dictionary) -> bool:
+	return str(action.get("op","")) in ["circle","underline","connect"] or (action.get("op","")=="write" and not str(action.get("text","")).is_empty() and str(action.text).length()<=32)
+
 ## Preserve exact validated speech part boundaries even with a caption-only or
 ## cached-audio presentation. Pause only at the end of a meaningful beat.
 static func presentation_speech_options(slide: Dictionary,text: String) -> Dictionary:

@@ -2362,7 +2362,7 @@ func _advance_question_visual(room: String,state: Dictionary) -> void:
  # Count the visual inspection and idle follow-up concurrently; actual
  # recording/typing still suspends inspection and restoration.
  var hand_held:=_hand_hold_active(room)
- if hand_held and _hand_hold_active(room,false):answering=true
+ if hand_held and _hand_hold_state(room,false):answering=true
  var visible:=_question_visual_visible(room,state)
  if not visible:transaction.erase("visible_observed")
  elif not transaction.get("visible_observed",false):
@@ -2981,7 +2981,7 @@ func invite_question(room: String,id: String,peer: int,class_id: String) -> void
 func _set_hand_hold(room: String,held: bool) -> void:
  # An expiring hand invitation cannot release a visual response still in flight.
  var state:=_lecture_host_state(room)
- held=held or state.has("question_visual_transaction") or state.get("presentation_annotation_busy",false) or room in ai_busy.values() or _lecture_recording_pending(room) or questions.any(func(entry: Dictionary):return entry.get("room")==room and not entry.has("student"))
+ held=held or state.has("question_visual_transaction") or (state.get("presentation_annotation_busy",false) and not state.get("presentation_annotation_concurrent",false)) or room in ai_busy.values() or _lecture_recording_pending(room) or questions.any(func(entry: Dictionary):return entry.get("room")==room and not entry.has("student"))
  if is_instance_valid(speech_player):speech_player.set_interruption_hold(room,held)
  if game.session.online and multiplayer.is_server():
   for peer in _voice_recipients(room):_voice_hand_hold.rpc_id(peer,room,held)
@@ -4135,7 +4135,10 @@ func cancel_hand_invitation(peer: int,room: String,class_id: String) -> void:
  _set_hand_hold(room,false)
  _debug_event(room,"hand_invitation_cancelled",{"peer":peer,"class_id":class_id})
 
-func _hand_hold_active(room: String,include_idle_followup: bool=true) -> bool:
+func _hand_hold_active(room: String) -> bool:
+ return _hand_hold_state(room,true)
+
+func _hand_hold_state(room: String,include_idle_followup: bool) -> bool:
  if not multiplayer.is_server():return false
  var activity:=_ai_activity(room)
  var now:=Time.get_ticks_msec()
@@ -5079,7 +5082,12 @@ func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: 
  state.presentation_annotation_owner=owner
  state.presentation_annotation_busy=true
  var serial:=int(state.get("lecture_delivery_pending",{}).get("serial",0))
- _set_hand_hold(room,true)
+ var last_part: int=slide.get("part_beats",[]).rfind(index)
+ var concurrent:=serial>0 and last_part>=0 and is_instance_valid(speech_player) and LectureRuntime.annotation_overlaps_speech(action)
+ state.presentation_annotation_concurrent=concurrent
+ if concurrent:_set_annotation_boundary(room,serial,last_part,true)
+ else:_set_hand_hold(room,true)
+ _debug_event(room,"presentation_annotation_begin",{"serial":serial,"beat_index":index,"concurrent_speech":concurrent,"last_part":last_part})
  var written:=Vector3.INF
  var completed:=false
  var attempt:=0
@@ -5114,6 +5122,7 @@ func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: 
  var owns_hold:=is_same(state.get("presentation_annotation_owner",{}),owner)
  if owns_hold:
   state.erase("presentation_annotation_busy")
+  state.erase("presentation_annotation_concurrent")
   state.erase("presentation_annotation_owner")
  if current and owns_hold:state.get_or_add("presentation_teacher_action_results",{})[index]={"op":action.op,"target":action.target,"succeeded":completed,"reason":"" if completed else reason,"reference_exact":bool(reference.get("exact",true))}
  if current and owns_hold and not completed:
@@ -5128,9 +5137,19 @@ func _perform_presentation_teacher_action(room: String,state: Dictionary,slide: 
   speech_player.cancel_utterance(room,serial)
   if multiplayer.is_server():
    for peer in _voice_recipients(room):_voice_cancel.rpc_id(peer,room,serial)
+ if concurrent:_set_annotation_boundary(room,serial,last_part,false)
  if owns_hold:
   _set_hand_hold(room,_hand_hold_active(room))
   if current:resume_voice_channel(room,room)
+
+func _set_annotation_boundary(room: String,serial: int,last_part: int,held: bool) -> void:
+ if is_instance_valid(speech_player):speech_player.set_annotation_boundary(room,serial,last_part,held)
+ if multiplayer.is_server() and game.session.online:
+  for peer in _voice_recipients(room):_voice_annotation_boundary.rpc_id(peer,room,serial,last_part,held)
+
+@rpc("authority","call_remote","reliable")
+func _voice_annotation_boundary(room: String,serial: int,last_part: int,held: bool) -> void:
+ if is_instance_valid(speech_player):speech_player.set_annotation_boundary(room,serial,last_part,held)
 
 func _record_campus_conversation(kind: String,data: Dictionary) -> void:
  if not multiplayer.is_server():return
@@ -5776,7 +5795,7 @@ func resume_voice_target(target: Dictionary,peer: int=0,context: Dictionary={}) 
 func resume_voice_channel(channel: String,room: String) -> void:
  if channel==room:
   var state:=_lecture_host_state(room)
-  if state.has("question_visual_transaction") or state.get("presentation_annotation_busy",false) or _lecture_recording_pending(room) or _hand_hold_active(room) or room in ai_busy.values() or questions.any(func(entry: Dictionary):return entry.get("room")==room and not entry.has("student")):return
+  if state.has("question_visual_transaction") or (state.get("presentation_annotation_busy",false) and not state.get("presentation_annotation_concurrent",false)) or _lecture_recording_pending(room) or _hand_hold_active(room) or room in ai_busy.values() or questions.any(func(entry: Dictionary):return entry.get("room")==room and not entry.has("student")):return
   _set_hand_hold(room,false)
  if is_instance_valid(speech_player):speech_player.resume_suspended(channel)
  if multiplayer.is_server() and game.session.online:
