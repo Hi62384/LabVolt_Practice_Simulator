@@ -91,7 +91,13 @@ func run() -> void:
 								Plans.install(isolated,stage,forced.plan)
 								if not forced.plan.get("presentation_ready",false) or forced.plan.validation.source_recovered_ids!=stage.required_fact_ids:
 									row.errors.append({"phase":"forced_reference_installation","segment":stage.id,"errors":forced.plan.get("presentation_errors",[])})
-								else:report.forced_reference_stages+=1
+								else:
+									for entry: Dictionary in forced.plan.minisegments:
+										var trusted: Array=stage.trusted_facts.filter(func(fact):return entry.concept_ids==[str(fact.id)])
+										if trusted.size()!=1 or entry.narration!=Plans.SpeechText.presentation_text(Plans.SpeechMathText.display(str(trusted[0].text))):
+											row.errors.append({"phase":"forced_reference_content","segment":stage.id,"item":entry.id})
+									if isolated.has("lecture_taught_facts"):row.errors.append({"phase":"forced_reference_premature_receipt","segment":stage.id})
+									report.forced_reference_stages+=1
 						var result:=await Plans.generate_resilient(fixture,stage,planning,Characters.teacher(str(teacher)),"neutral",func():return true,policy)
 						if not result.get("ok",false):
 							row.errors.append({"phase":"production_generation","segment":stage.id,"errors":result.get("errors",[result.get("error","unknown")])})
@@ -105,6 +111,9 @@ func run() -> void:
 							for id in entry.get("completion_requirements",[]):covered[str(id)]=true
 							if entry.get("origin","")=="source_recovery":
 								if not entry.prepared_slide.get("source_recovery",false):row.errors.append({"phase":"recovery_provenance","segment":stage.id,"item":entry.id})
+								var trusted: Array=stage.trusted_facts.filter(func(fact):return entry.concept_ids==[str(fact.id)])
+								if trusted.size()!=1 or entry.narration!=Plans.SpeechText.presentation_text(Plans.SpeechMathText.display(str(trusted[0].text))):
+									row.errors.append({"phase":"recovery_content","segment":stage.id,"item":entry.id})
 								if entry.prepared_slide.get("origin","")=="source_recovery_reference":row.reference_only_facts+=entry.completion_requirements.size()
 						if covered.size()!=stage.required_fact_ids.size() or not stage.required_fact_ids.all(func(id):return covered.has(str(id))):row.errors.append({"phase":"source_coverage","segment":stage.id})
 						var recovery_ids: Array=result.plan.get("validation",{}).get("source_recovered_ids",[])
@@ -113,6 +122,7 @@ func run() -> void:
 							row.recovered_stages.append({"segment":stage.id,"facts":recovery_ids,"reason":result.plan.get("recovery_reason",""),"errors":result.plan.get("recovery_errors",[])})
 						row.stages+=1
 					if row.stages!=presentation.stages.size():row.errors.append({"phase":"coverage","expected":presentation.stages.size(),"ready":row.stages})
+					if session_state.has("lecture_taught_facts"):row.errors.append({"phase":"premature_delivery_receipt"})
 					row.generation_requests=fixture.generated;row.review_requests=fixture.reviewed
 				row.passed=row.errors.is_empty()
 				report.classes.append(row);report.stages+=int(row.stages);report.facts+=int(row.facts)

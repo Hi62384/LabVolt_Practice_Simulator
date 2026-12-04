@@ -101,8 +101,11 @@ def main():
         recovered = set(completed["source_recovered_ids"])
         if covered | recovered != set(ids) or len({row["session_id"] for row in evidence}) != 1:
             raise RuntimeError("Fresh requests and explicit source recovery did not cover the exact curriculum")
-        if expected_recovery is not None and expected_recovery not in recovered:
-            raise RuntimeError("The persistently invalid concept did not exercise source recovery")
+        if expected_recovery is not None and recovered != {expected_recovery}:
+            raise RuntimeError(
+                f"One persistently invalid concept must recover alone, not trigger cascading fallback: "
+                f"expected {expected_recovery}, recovered {sorted(recovered)}"
+            )
         if not data["errors"] and expected_recovery is None and recovered:
             raise RuntimeError("An otherwise healthy lecture unexpectedly used source recovery")
         report = {"passed": True, "course": args.course, "week": args.week, "teacher": args.teacher,

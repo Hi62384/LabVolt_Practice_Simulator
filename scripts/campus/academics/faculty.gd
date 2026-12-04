@@ -1706,6 +1706,17 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
   result.plan.request_id=request_key
   result.plan.prepared_before_class=preclass
   SegmentPlan.install(state,board,result.plan)
+  if not result.plan.get("presentation_ready",false):
+   # The final compilation/admission boundary also gets deterministic
+   # recovery. Preserve reviewed entries that recompile successfully.
+   var install_failure: Dictionary={"ok":false,"error":"The generated presentation failed its final layout validation.","errors":result.plan.get("presentation_errors",[]),"reviewed_plan":result.plan}
+   var replacement: Dictionary=SegmentPlan.recover_from_source(board,planning_state,person,mood,install_failure,guard)
+   if replacement.get("ok",false):
+    replacement.plan.generation_ms=Time.get_ticks_msec()-int(request.started_ms)
+    replacement.plan.request_id=request_key
+    replacement.plan.prepared_before_class=preclass
+    SegmentPlan.install(state,board,replacement.plan)
+    result=replacement
   if result.plan.get("presentation_ready",false):
    if not preclass:state.erase("ai_status");state.erase("preparation_failed")
    _record_source_recovery(room,state,board,result.plan)

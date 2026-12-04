@@ -62,6 +62,7 @@ static func preparation_context(presentation: Dictionary,index: int) -> Dictiona
 ## current session/source, not arbitrary provider-supplied provenance fields.
 static func prepared_for_session(plan: Dictionary,stage: Dictionary,source: String,session: String) -> bool:
 	if plan.get("segment_id","")!=stage.get("id","") or plan.get("source_version","")!=source or plan.get("session_id","")!=session or not plan.get("presentation_ready",false):return false
+	if plan.has("minisegments") and not _installed_coverage(plan,stage):return false
 	var validation: Dictionary=plan.get("validation",{})
 	if validation.get("semantic","")=="reviewed":return true
 	return validation.get("semantic","")=="authoritative_local_material" and validation.get("presentation_mode","")=="resilient_source_recovery" and plan.get("origin","") in ["mixed_repair","source_recovery"] and not validation.get("source_recovered_ids",[]).is_empty()
@@ -74,7 +75,10 @@ static func prepared_count(presentation: Dictionary,state: Dictionary) -> int:
 		var stage: Dictionary=stages[index]
 		if not enabled(stage):count+=1;continue
 		var plan: Dictionary=state.get("lecture_segment_plans",{}).get(str(index),{})
-		if plan.get("segment_id","")==stage.get("id","") and plan.get("source_version","")==source and plan.get("validation",{}).get("semantic","") in ["reviewed","authoritative_local_material"] and plan.get("presentation_ready",true) and (str(state.get("presentation_session_id","")).is_empty() or plan.get("session_id","")==state.presentation_session_id):count+=1
+		var session: String=str(state.get("presentation_session_id",""))
+		if not session.is_empty():
+			if prepared_for_session(plan,stage,source,session):count+=1
+		elif plan.get("segment_id","")==stage.get("id","") and plan.get("source_version","")==source and plan.get("validation",{}).get("semantic","") in ["reviewed","authoritative_local_material"] and plan.get("presentation_ready",true):count+=1
 	return count
 
 ## Content rejections belong to their segment. Transport/provider errors
@@ -334,9 +338,9 @@ static func validate(response: String,stage: Dictionary,state: Dictionary={},max
 		var signature:=str(narration).to_lower().strip_edges()
 		if signatures.has(signature):error="Duplicate narration adds no educational progress."
 		if error.is_empty() and stage.get("generated_presentation",false) and (teaching or method in INDEPENDENT):
-			if entry.get("slide") is Dictionary:entry.slide=Slide.normalize_generated(entry.slide)
-			var composition:=Slide.build(stage,entry)
+			var composition: Dictionary=Slide.build(stage,entry)
 			if not composition.get("ok",false):error="Presentation: "+"; ".join(composition.get("errors",["Missing coordinated visual presentation."]))
+			else:entry.slide=composition.source_spec.duplicate(true)
 		if not error.is_empty():errors.append("%s: %s"%[id,error]);continue
 		if board_action:preview=next_preview
 		ids[id]=true;signatures[signature]=true
@@ -520,7 +524,7 @@ static func _record_rejected_reply(record: Dictionary,response: Dictionary,error
 ## explicitly classified content/size failures; outages, rejected credentials
 ## and refusals remain bounded terminal failures until the user reconnects.
 static func _repairable_provider_reply(response: Dictionary) -> bool:
-	return str(response.get("code","")) in ["output_token_limit","response_text_size","response_size","response_empty_text"]
+	return str(response.get("code","")) in ["output_token_limit","response_text_size","response_size","response_empty_text","incomplete_response"]
 
 static func _transient_retry_ms(response: Dictionary) -> int:
 	if response.get("ok",false) or response.get("canceled",false) or response.get("cancelled",false) or response.get("code","") in ["insufficient_quota","billing_hard_limit_reached","response_refusal"]:return 0
@@ -529,7 +533,7 @@ static func _transient_retry_ms(response: Dictionary) -> int:
 		return clampi(int(response.get("retry_after_ms",1000)),250,30000)
 	return 0
 
-static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,person: Dictionary,mood: String,guard: Callable) -> Dictionary:
+static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,person: Dictionary,mood: String,guard: Callable,compact: bool=false) -> Dictionary:
 	var facts: Array=stage.get("trusted_facts",[])
 	if facts.is_empty() or facts.size()>MAX_PARTS*PART_FACTS:return _failure("The segment exceeds the bounded preparation size.")
 	if not stage.get("generated_presentation",false) or str(stage.get("presentation_session_id","")).is_empty():return _failure("A fresh lecture session identity is required.")
@@ -557,9 +561,10 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 		# requirement. Further focused requests require real coverage progress.
 		# Never bypass validation or loop on a provider outage.
 		var partial_structural_progress:=false
-		var compact: bool=state.get("_lecture_compact_repair",false)
-		var focused_repair:=compact
-		var stalled:=0
+		var focused_repair: bool=compact
+		var focused_attempts: Dictionary={}
+		var source_only: Dictionary={}
+		var review_only_attempts: int=0
 		var provider_unavailable:=false
 		var transient_retry_ms:=0
 		var attempts:=PART_FACTS*2+2 if compact else Generation.MAX_REQUESTS_PER_PORTION+PART_FACTS
@@ -573,10 +578,25 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 					if concept not in established:established.append(concept)
 			requested.trusted_facts=portion.trusted_facts.filter(func(fact):return str(fact.id) not in established)
 			if compact:
-				if attempt>0:
-					stalled=0 if partial_structural_progress else stalled+1
-					if stalled>=2:break
-				if requested.trusted_facts.size()>1:requested.trusted_facts=requested.trusted_facts.slice(0,1)
+				# Each stubborn fact gets its own two-attempt budget. Reserve
+				# failed facts for exact-source delivery, but continue generating
+				# later concepts in the portion, including their dependents.
+				for missing: Dictionary in requested.trusted_facts:
+					var missing_id: String=str(missing.id)
+					if source_only.has(missing_id):continue
+					if int(focused_attempts.get(missing_id,0))<2:break
+					source_only[missing_id]=true
+					simulated.lecture_taught_facts[missing_id]=true
+					var prior: Array=portion.get_or_add("prerequisite_material",[])
+					if not prior.any(func(fact):return fact.get("id","")==missing_id):prior.append({"id":missing_id,"text":missing.text})
+				requested.trusted_facts=requested.trusted_facts.filter(func(fact):return not source_only.has(str(fact.id))).slice(0,1)
+				if requested.trusted_facts.is_empty():
+					if not source_only.is_empty():break
+					review_only_attempts+=1
+					if review_only_attempts>2:break
+				else:
+					var next_id: String=str(requested.trusted_facts[0].id)
+					focused_attempts[next_id]=int(focused_attempts.get(next_id,0))+1
 				requested.compact_repair=true
 			elif attempt>=Generation.MAX_REQUESTS_PER_PORTION:
 				if not focused_repair and requested.trusted_facts.size()>1:
@@ -616,7 +636,8 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 				if not prepared.ok:
 					if not compact:return _failure(str(prepared.error)).merged({"generation_requests":diagnostics})
 					feedback={"errors":[str(prepared.error)]}
-					break
+					saved.feedback=feedback
+					continue
 				var response: Dictionary=await client.respond_lecture_content(prepared.text,90.,10000,"segment_plan",guard)
 				attempt_record=Generation.request_record(response,portion_index+1,int(saved.attempts),prepared.chars)
 				attempt_record.final_message_count=response.get("final_message_count",0)
@@ -633,7 +654,13 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 						saved.feedback=feedback
 						_record_rejected_reply(attempt_record,response,feedback.errors)
 						continue
-					# Provider outages are not content errors or automatic retry loops.
+					# A refusal is specific to the content, not an outage.
+					# Never repeatedly request the refused compact concept.
+					if response.get("code","")=="response_refusal":
+						if compact:
+							focused_attempts[str(requested.trusted_facts[0].id)]=2
+							continue
+						break
 					provider_unavailable=true
 					transient_retry_ms=_transient_retry_ms(response)
 					break
@@ -650,7 +677,12 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 					if not entry is Dictionary:continue
 					if compact and (Actions.executor(str(entry.get("method",""))) in NON_TEACHING or entry.get("method","") in INDEPENDENT):continue
 					if not entry.get("concept_ids") is Array or entry.concept_ids.is_empty() or entry.concept_ids.any(func(id):return id not in requested.required_fact_ids):continue
-					var candidate: Dictionary=entry.duplicate(true)
+					# Provider output is content, never runtime state.
+					# Discard attempted provenance, receipt or executor overrides.
+					var candidate: Dictionary={}
+					for field in ["method","purpose","concept_ids","depends_on","narration","slide","material","task","question","think_seconds","board_text","diagram","visual_action"]:
+						if entry.has(field):candidate[field]=entry[field]
+					if candidate.get("method","")=="discussion":candidate.erase("question")
 					candidate.id="p%d_a%d_m%d"%[portion_index+1,saved.attempts,entry_index+1]
 					var slide: Variant=candidate.get("slide")
 					if slide is Dictionary and slide.get("beats") is Array and not slide.beats.is_empty() and slide.beats.all(func(beat):return beat is Dictionary and beat.get("narration") is String):
@@ -696,6 +728,8 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 					retained=structural_items
 					feedback={"errors":checked.get("errors",[checked.get("error","Review unavailable.")])}
 					saved.retained=retained;saved.feedback=feedback
+					var approved_so_far: Array=checked.get("reviewed_valid_minisegments",[])
+					if not approved_so_far.is_empty():saved.reviewed=approved_so_far.duplicate(true)
 					if checked.get("provider_unavailable",false):
 						provider_unavailable=true
 						transient_retry_ms=int(checked.get("transient_retry_ms",0))
@@ -811,9 +845,7 @@ static func generate_resilient(client: Node,stage: Dictionary,state: Dictionary,
 			if retry_ms>0 and client.is_inside_tree():
 				await client.get_tree().create_timer(float(retry_ms)/1000.,true).timeout
 			if not guard.call():return {"ok":false,"cancelled":true,"generation_requests":diagnostics}
-			state._lecture_compact_repair=true
-			result=await generate_fresh(client,stage,state,person,mood,guard)
-			state.erase("_lecture_compact_repair")
+			result=await generate_fresh(client,stage,state,person,mood,guard,true)
 			diagnostics.append_array(result.get("generation_requests",[]))
 			result.generation_requests=diagnostics
 			if not guard.call() or result.get("cancelled",false):return result
@@ -844,6 +876,11 @@ static func recover_from_source(stage: Dictionary,state: Dictionary,person: Dict
 	var drafts: Dictionary=state.get("lecture_presentation_drafts",{})
 	var draft: Dictionary=drafts.get(str(stage.id),{})
 	var approved: Array=[]
+	# Installation can independently fail after a fully reviewed plan.
+	# Only host-owned, exact-session reviewed candidates may be reused.
+	var reviewed_plan: Dictionary=failure.get("reviewed_plan",{})
+	if reviewed_plan.get("session_id","")==stage.presentation_session_id and reviewed_plan.get("source_version","")==stage.get("source_fingerprint","") and reviewed_plan.get("segment_id","")==stage.id and reviewed_plan.get("validation",{}).get("semantic","")=="reviewed":
+		approved.append_array(reviewed_plan.get("minisegments",[]))
 	if draft.get("session_id","")==stage.presentation_session_id and draft.get("source_version","")==stage.get("source_fingerprint",""):
 		for saved: Dictionary in draft.get("portions",{}).values():
 			var accepted: Dictionary=saved.get("accepted",{})
@@ -1126,6 +1163,19 @@ static func diagnostic_plans(plans: Dictionary) -> Dictionary:
 		output[key]=projected
 	return output
 
+static func _installed_coverage(plan: Dictionary,stage: Dictionary) -> bool:
+	var required: Array=stage.get("required_fact_ids",[])
+	if plan.get("required_concepts",[])!=required:return false
+	var seen: Dictionary={}
+	for item: Dictionary in plan.get("minisegments",[]):
+		var concepts: Array=item.get("completion_requirements",[])
+		if concepts.is_empty():continue
+		if not item.get("prepared_slide",{}).get("ok",false):return false
+		for id in concepts:
+			if id not in required:return false
+			seen[id]=true
+	return seen.size()==required.size()
+
 static func install(state: Dictionary,stage: Dictionary,plan: Dictionary) -> void:
 	var commands: Dictionary={}
 	var presentation_errors: Array=[]
@@ -1150,14 +1200,21 @@ static func install(state: Dictionary,stage: Dictionary,plan: Dictionary) -> voi
 			if command.get("op","") in ["draw","replace"]:commands[str(command.get("id",""))]=command.duplicate(true)
 		if plan.get("origin","")=="ai":item.origin="ai_reviewed"
 		elif plan.get("origin","")=="local_fallback":item.origin="local_fallback"
+	if stage.get("generated_presentation",false) and not _installed_coverage(plan,stage):
+		presentation_errors.append({"errors":["Compiled plan does not cover every required concept."]})
+	plan.prepared_ms=Time.get_ticks_msec()
+	plan.presentation_errors=presentation_errors
+	plan.presentation_ready=presentation_errors.is_empty()
+	if not plan.presentation_ready:
+		# Installation is atomic: do not publish a broken replacement or
+		# mark its concepts as planned/delivered.
+		state.lecture_plan_status="presentation_repair_required"
+		return
 	var plans: Dictionary=state.get_or_add("lecture_segment_plans",{})
 	state.lecture_plan_instance=int(state.get("lecture_plan_instance",0))+1
 	plan.instance=int(state.lecture_plan_instance)
 	plans[key(stage)]=plan
-	plan.prepared_ms=Time.get_ticks_msec()
-	plan.presentation_errors=presentation_errors
-	plan.presentation_ready=presentation_errors.is_empty()
-	state.lecture_plan_status="ready" if presentation_errors.is_empty() else "presentation_repair_required"
+	state.lecture_plan_status="ready"
 	var ledger: Dictionary=state.get_or_add("lecture_concept_progress",{})
 	for id in stage.get("required_fact_ids",[]):
 		var receipt: Dictionary=ledger.get_or_add(str(id),{})
@@ -1238,7 +1295,8 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		record.purpose="segment_review";requests.append(record)
 		if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"review_requests":requests}
 		if not result.get("ok",false):
-			return _failure("Semantic review unavailable: "+str(result.get("error","provider error"))).merged({"review_requests":requests,"review_unavailable":true,"provider_unavailable":not _repairable_provider_reply(result),"transient_retry_ms":_transient_retry_ms(result)})
+			var already_reviewed: Array=plan.minisegments.filter(func(item):return reviewed.get(item.id,false))
+			return _failure("Semantic review unavailable: "+str(result.get("error","provider error"))).merged({"review_requests":requests,"review_unavailable":true,"provider_unavailable":not _repairable_provider_reply(result) and result.get("code","")!="response_refusal","transient_retry_ms":_transient_retry_ms(result),"reviewed_valid_minisegments":already_reviewed})
 		var parsed: Variant=JSON.parse_string(str(result.get("text","")))
 		if not parsed is Dictionary or not parsed.get("decisions") is Array or parsed.decisions.size()!=group.size():
 			_record_rejected_reply(record,result,["Semantic review returned an incomplete decision list."])

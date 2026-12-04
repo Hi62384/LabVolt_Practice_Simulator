@@ -55,6 +55,7 @@ func run() -> void:
 	classes._send("start",room,{"kind":"lecture","course_id":course,"week":week,"difficulty":0,"teacher_override":teacher,"npc_student_count":0})
 	if not check(classes.classes.has(room),"Ordinary room start rejected"):return
 	state=classes.classes[room]
+	if not check(state.get("teacher","")==teacher and state.get("course","")==course and int(state.get("week",0))==week,"Runtime class does not match the requested teacher/course/week"):return
 	classes._send("sign",room,{})
 	if not check(state.students.size()==1,"Singleplayer attendance was rejected"):return
 	var instructor: Node=game.faculty

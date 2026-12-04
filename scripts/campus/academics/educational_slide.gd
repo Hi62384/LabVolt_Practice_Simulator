@@ -82,9 +82,57 @@ static func _normalize_scene_style(scene: Dictionary) -> void:
 				var font_size:=clampi(roundi(float(object.get("font",30.))),13,90)
 				object.width=maxf(120.,ceilf(ThemeDB.fallback_font.get_string_size(object.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x)+2.)
 
+static func _valid_stage(value: Variant) -> bool:
+	return AnimationDocument._number(value,0.,6.) and float(value)==float(int(value))
+
+static func _string_references(value: Variant) -> bool:
+	return value is Array and value.size()<=64 and value.all(func(ref):return ref is String and not ref.is_empty() and ref.length()<=160)
+
+## AI replies are untrusted JSON. Establish their container/scalar types
+## before normalization, layout, playback simulation or semantic checks.
+## Rejection is ordinary repair feedback, never a script exception.
+static func generated_input_error(spec: Variant) -> String:
+	if not spec is Dictionary:return "Presentation must be an object."
+	if not spec.get("title") is String or str(spec.title).strip_edges().is_empty() or str(spec.title).length()>160:return "Presentation needs a readable title."
+	var elements: Variant=spec.get("elements")
+	if not elements is Array or elements.is_empty() or elements.size()>32:return "Presentation needs one to 32 element objects."
+	var beats: Variant=spec.get("beats")
+	if not beats is Array or beats.is_empty() or beats.size()>12:return "Presentation needs one to twelve narration beats."
+	if spec.has("semantic_roles"):
+		var roles: Variant=spec.semantic_roles
+		if not roles is Dictionary or roles.size()>32:return "Semantic roles must be a dictionary of references."
+		for role in roles:
+			if not roles[role] is String:return "Semantic role references must be strings."
+	if spec.has("claims") and (not spec.claims is Array or spec.claims.size()>32):return "Numeric claims must be an array of claim objects."
+	for element in elements:
+		if not element is Dictionary:return "Every element must be an object."
+		if not element.get("id") is String or str(element.id).is_empty() or not element.get("kind") is String:return "Element IDs and kinds must be strings."
+		if not _valid_stage(element.get("stage",0)):return "Element stage must be an integer from zero to six."
+		if not element.get("persistent",false) is bool:return "Element persistence must be a boolean."
+		if element.has("refs") and not element.refs is Array:return "Element references must be an array."
+		if element.kind=="animation" and not element.get("scene") is Dictionary:return "Animation scene must be an object."
+		if element.kind=="diagram" and not element.get("command") is Dictionary:return "Diagram command must be an object."
+		if element.kind in ["text","equation"] and not element.get("text") is String:return "Visible text must be a string."
+	for beat in beats:
+		if not beat is Dictionary:return "Every narration beat must be an object."
+		if not beat.get("id") is String or str(beat.id).is_empty() or not beat.get("narration") is String:return "Beat ID and narration must be strings."
+		if not _valid_stage(beat.get("stage",0)):return "Narration stage must be an integer from zero to six."
+		for field in ["focus_ids","reveal_ids","hide_ids"]:
+			if not _string_references(beat.get(field,[])):return "Beat "+field+" must contain only string references."
+		var commands: Variant=beat.get("animation_commands",[])
+		if not commands is Array or commands.size()>8:return "Animation commands must be an array of at most eight commands."
+		for action in commands:
+			if not action is Dictionary or not action.get("target") is String or not action.get("command") is Dictionary or not action.command.get("op") is String:return "Animation commands need a string target and a command object."
+		var teacher: Variant=beat.get("teacher_action",{})
+		if not teacher is Dictionary:return "Teacher action must be an object."
+		if not teacher.is_empty() and (not teacher.get("op") is String or not teacher.get("target") is String):return "Teacher action requires string operation and target."
+		if teacher.has("to") and not teacher.to is String:return "Teacher action endpoint must be a string."
+		if not AnimationDocument._number(beat.get("inspection_ms",0),0.,3500.):return "Inspection time must be a finite number."
+	return ""
+
 static func normalize_generated(spec: Dictionary) -> Dictionary:
-	var result:=spec.duplicate(true)
-	if not result.get("elements") is Array or not result.get("beats") is Array:return result
+	var result: Dictionary=spec.duplicate(true)
+	if not generated_input_error(result).is_empty():return result
 	SemanticVisuals.expand(result)
 	var by_id: Dictionary={}
 	var declared: Dictionary={}
@@ -365,8 +413,8 @@ static func compile(spec: Variant,segment: int) -> Dictionary:
 	var stages: Array[int]=[]
 	for element in spec.elements:
 		if not element is Dictionary:return {"ok":false,"errors":["Presentation elements must be objects."]}
-		var stage:=int(element.get("stage",0))
-		if stage<0 or stage>6:return {"ok":false,"errors":["Invalid presentation stage."]}
+		if not _valid_stage(element.get("stage",0)):return {"ok":false,"errors":["Invalid presentation stage."]}
+		var stage: int=int(element.get("stage",0))
 		if stage not in stages:stages.append(stage)
 	stages.sort()
 	var direct: bool=spec.get("prepared_direct",false)
@@ -487,12 +535,22 @@ static func build(stage: Dictionary,item: Dictionary,fallback_diagram: String=""
 	var original: Variant=item.get("original_slide",item.get("slide",{}))
 	var generated: bool=stage.get("generated_presentation",false)
 	var source: Variant=item.get("slide",original) if generated else Presentation.legacy_beats(item.get("slide",original),str(item.get("narration","")))
-	if generated and source is Dictionary:
+	if generated:
+		var shape_error: String=generated_input_error(source)
+		if not shape_error.is_empty():
+			return {"ok":false,"errors":[shape_error],"origin":"ai_session_presentation","recovery":"regenerate_failed_minisegment","session_id":str(stage.get("presentation_session_id",""))}
 		source=normalize_generated(source)
 		source.prepared_direct=true
 		source.session_id=str(stage.get("presentation_session_id",""))
-	var authored:=compile(source,int(stage.get("index",0)))
-	var review:=validate_education(authored,stage,item)
+	var authored: Dictionary=compile(source,int(stage.get("index",0)))
+	# A structurally invalid partial document is not a safe input to the
+	# semantic and quality reviewers. Return precise compiler diagnostics.
+	if generated and not authored.get("ok",false):
+		authored.origin="ai_session_presentation"
+		authored.recovery="regenerate_failed_minisegment"
+		authored.session_id=str(stage.get("presentation_session_id",""))
+		return authored
+	var review: Dictionary=validate_education(authored,stage,item)
 	if generated:
 		var quality:=Generation.quality(authored,stage,item)
 		if not quality.ok:review.errors.append_array(quality.errors)

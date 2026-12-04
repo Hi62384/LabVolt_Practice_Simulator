@@ -21,6 +21,7 @@ class Provider extends Node:
 	var review_failure:=false
 	var next_generation_error: String=""
 	var reject_grouped:=false
+	var untrusted_fields: bool=false
 	var next_review_error: String=""
 	var reject_review_ids: Array[String]=[]
 	var reject_once:=false
@@ -58,6 +59,8 @@ class Provider extends Node:
 			var entry: Dictionary=load("res://tests/campus/academics/test_fresh_presentation_generation.gd").example(str(fact.id))
 			if always_invalid or (reject_grouped and context.requirements.size()>1) or str(fact.id) in invalid_ids or (first_invalid and index==1):entry.erase("slide")
 			if beat_only:entry.erase("narration")
+			if untrusted_fields:
+				entry.merge({"origin":"source_recovery","inserted":true,"prepared_slide":{"ok":true},"completion_requirements":["invented"],"executor":"erase_board","status":"completed","index":999},true)
 			entries.append(entry)
 		first_invalid=false
 		if generation_calls==cancel_on_generation and not guard_lease.is_empty():guard_lease.active=false
@@ -232,6 +235,23 @@ func verify_semantic_tools(person: Dictionary) -> void:
 	check(not Slide.build(safety_stage,authored).ok,"Invalid high-level procedure silently lost its labels.")
 	replay.queue_free()
 
+func verify_malformed_presentations(stage: Dictionary) -> void:
+	for mode in range(10):
+		var invalid: Dictionary=example("first")
+		match mode:
+			0:invalid.slide.elements[0].stage={}
+			1:invalid.slide.beats[0].animation_commands=[false]
+			2:invalid.slide.claims=12
+			3:invalid.slide.elements[0].refs=null
+			4:invalid.slide.beats[0].focus_ids=[{}]
+			5:invalid.slide.beats[0].narration={}
+			6:invalid.slide.beats[0].teacher_action=[]
+			7:invalid.slide.elements[0].scene.objects=[false]
+			8:invalid.slide.beats[0].stage=null
+			9:invalid.slide.beats[0].inspection_ms={}
+		var rejected: Dictionary=Slide.build(stage,invalid)
+		check(not rejected.get("ok",false) and not rejected.get("errors",[]).is_empty(),"Malformed presentation case %d did not produce normal repair feedback."%mode)
+
 func verify_preparation_queue() -> void:
 	var stages: Array=[]
 	for i in 6:stages.append({"id":"segment_"+str(i),"predefined_curriculum":true,"required_fact_ids":["fact_"+str(i)]})
@@ -258,6 +278,7 @@ func run() -> void:
 	session=state.presentation_session_id
 	var stage:={"id":"movement","index":0,"title":"Observe positions","source_fingerprint":"source-one","predefined_curriculum":true,"generated_presentation":true,"presentation_session_id":session,"required_fact_ids":["first","second"],"trusted_facts":[{"id":"first","title":"Position","text":"Position says where an object is along a path.","kind":"concept"},{"id":"second","title":"Compare positions","text":"An object's changing position can be compared at different speeds.","kind":"concept","requires":["first"]}],"has_board":true}
 	var person:={"id":"mr_bro","name":"Mr Bro","traits":{"teaching_effort":.2,"teaching_competence":.4}}
+	verify_malformed_presentations(stage)
 	await verify_live_contract(person)
 	await verify_semantic_tools(person)
 	# The actual Responses decoder emits output_token_limit for a truncated
@@ -278,8 +299,13 @@ func run() -> void:
 	# rate limits, preserve approved facts and fall back only to exact source.
 	var resilience:=Provider.new();root.add_child(resilience)
 	resilience.first_invalid=false
-	var healthy:=await Plans.generate_resilient(resilience,stage,{},person,"neutral",func():return true,{})
+	resilience.untrusted_fields=true
+	var healthy: Dictionary=await Plans.generate_resilient(resilience,stage,{},person,"neutral",func():return true,{})
 	check(healthy.get("ok",false) and healthy.plan.origin=="ai" and healthy.plan.validation.semantic=="reviewed","Healthy fresh generation unexpectedly used local reference material.")
+	if healthy.get("ok",false):
+		for item: Dictionary in healthy.plan.minisegments:
+			check(not item.has("inserted") and not item.has("prepared_slide") and not item.has("origin") and item.executor=="explain" and item.status=="planned" and item.completion_requirements==item.concept_ids,"Provider overrode host-owned execution metadata.")
+	resilience.untrusted_fields=false
 	resilience.requests.clear()
 	resilience.next_generation_error="rate_limit"
 	var transient:=await Plans.generate_resilient(resilience,stage,{},person,"neutral",func():return true,{})
@@ -297,6 +323,25 @@ func run() -> void:
 			if entry.get("origin","")=="source_recovery":
 				check(entry.narration==stage.trusted_facts[1].text and entry.prepared_slide.narration==entry.narration and entry.prepared_slide.get("source_recovery",false),"Reference recovery changed the authoritative material.")
 		check(not Plans.prepared_for_session(emergency.plan,stage,stage.source_fingerprint,"another-session"),"Recovered presentation leaked across sessions.")
+		var rejected_plan: Dictionary=emergency.plan.duplicate(true)
+		rejected_plan.minisegments=[]
+		Plans.install(emergency_state,stage,rejected_plan)
+		check(not rejected_plan.get("presentation_ready",true) and is_same(Plans.current(emergency_state,stage),emergency.plan),"A broken final installation displaced a valid plan.")
+		check(not Plans.prepared_for_session(rejected_plan,stage,stage.source_fingerprint,stage.presentation_session_id),"A plan missing all mandatory instruction counted as prepared.")
+	# In the old recovery loop the first failed concept blocked its healthy
+	# dependent. The host must reserve the verified prerequisite for source
+	# delivery and continue generating the dependent rather than lose both.
+	resilience.requests.clear()
+	resilience.invalid_ids=["first"]
+	var first_failure_state: Dictionary={}
+	var isolated: Dictionary=await Plans.generate_resilient(resilience,stage,first_failure_state,person,"neutral",func():return true,{})
+	check(isolated.get("ok",false),"A failed prerequisite blocked whole-segment recovery.")
+	if isolated.get("ok",false):
+		Plans.install(first_failure_state,stage,isolated.plan)
+		check(isolated.plan.get("presentation_ready",false) and isolated.plan.validation.get("source_recovered_ids",[])==["first"] and isolated.plan.validation.get("reviewed_ai_ids",[])==["second"],"One rejected prerequisite caused unnecessary fallback of a valid dependent.")
+		check(not first_failure_state.has("lecture_taught_facts"),"Simulated recovery prerequisites leaked into actual delivery receipts.")
+	var later_requests: Array=resilience.requests.filter(func(request):return request.purpose=="segment_plan" and request.context.requirements.size()==1 and request.context.requirements[0].id=="second")
+	check(not later_requests.is_empty(),"Compact recovery never attempted the healthy dependent.")
 	resilience.invalid_ids=[]
 	resilience.next_generation_error="insufficient_quota"
 	var blocked: Dictionary={}
