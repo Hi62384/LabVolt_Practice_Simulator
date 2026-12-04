@@ -107,7 +107,7 @@ func verify_live_contract(person: Dictionary) -> void:
 		check(Visuals.prepare_presentation(activity,presentation,0.),"Recorded moving scene did not prepare.")
 		check(not activity.presentation_playbacks.current_scene.playing,"Auto-play started before narration.")
 		check(Visuals.apply_presentation_beat(activity,0,0.) and activity.presentation_playbacks.current_scene.playing,"First audible beat did not start the prepared animation.")
-	var paused:=original.slide.duplicate(true)
+	var paused: Dictionary=original.slide.duplicate(true)
 	paused.beats[0].animation_commands=[{"target":"current_scene","command":{"op":"pause"}}]
 	check(Slide.normalize_generated(paused).beats[0].animation_commands==paused.beats[0].animation_commands,"Explicit pause was overridden.")
 	var wrong:=original.duplicate(true)
