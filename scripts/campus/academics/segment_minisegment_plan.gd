@@ -806,7 +806,7 @@ static func generate_resilient(client: Node,stage: Dictionary,state: Dictionary,
 		if not guard.call() or result.get("cancelled",false):return result
 		if result.get("ok",false):return result
 		var retry_ms:=int(result.get("transient_retry_ms",0))
-		var try_compact:=not result.get("provider_unavailable",false) or retry_ms>0
+		var try_compact: bool=not bool(result.get("provider_unavailable",false)) or retry_ms>0
 		if try_compact:
 			if retry_ms>0 and client.is_inside_tree():
 				await client.get_tree().create_timer(float(retry_ms)/1000.,true).timeout

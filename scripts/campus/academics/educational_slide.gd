@@ -427,7 +427,7 @@ static func _source_reference_spec(stage: Dictionary,fact: Dictionary,material: 
 	var pages: Array[String]=[]
 	var page:=""
 	for word in material.split(" ",false):
-		var candidate:=word if page.is_empty() else page+" "+word
+		var candidate: String=word if page.is_empty() else page+" "+word
 		if Layout.text_pages(candidate,font,34,width,capacity).size()<=1 and candidate.length()<=1700:
 			page=candidate
 			continue
