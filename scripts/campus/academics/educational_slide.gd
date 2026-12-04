@@ -8,6 +8,7 @@ const PresentationLayout=preload("res://scripts/procedural_animation/presentatio
 const Presentation=preload("res://scripts/campus/academics/educational_presentation_plan.gd")
 const Content=preload("res://scripts/campus/academics/educational_presentation_content.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
+const SpeechMath=preload("res://scripts/campus/academics/speech_math.gd")
 const Generation=preload("res://scripts/campus/academics/presentation_generation.gd")
 const SemanticVisuals=preload("res://scripts/campus/academics/semantic_visual_authoring.gd")
 const CONTENT:=Rect2(42,145,1516,520)
@@ -93,6 +94,7 @@ static func normalize_generated(spec: Dictionary) -> Dictionary:
 		by_id[raw.id]=raw
 		if raw.get("kind","")=="animation" and raw.get("scene") is Dictionary and raw.scene.get("objects") is Array:
 			_normalize_scene_style(raw.scene)
+			SemanticVisuals.repair_label_spacing(raw.scene)
 			animation_ids[raw.id]=raw.scene
 			for object in raw.scene.objects:
 				# An unambiguous spelling alias, not a change of geometry.
@@ -408,6 +410,64 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 
 static func apply_beat(document: Dictionary,index: int) -> Dictionary:
 	return Presentation.apply_beat(document,index)
+
+## Emergency course-reference pages. No provider-authored content is admitted
+## here: narration and displayed text are the exact trusted source packet.
+## A new document is compiled per session, using a reference illustration only
+## if it also passes the normal generated presentation checks. This is an
+## explicitly degraded presentation, not an AI-generated quality pass.
+static func _source_reference_spec(stage: Dictionary,fact: Dictionary,material: String,visual: Dictionary) -> Dictionary:
+	var width:=CONTENT.size.x-24.
+	if not visual.is_empty():width=CONTENT.size.x*(1.-.62)-28.-24.
+	var font: Font=ThemeDB.fallback_font
+	var capacity:=maxi(1,floori((CONTENT.size.y-20.)/(ceilf(font.get_height(34))+7.)))
+	var pages:=Layout.text_pages(material,font,34,width,capacity)
+	if pages.is_empty() or pages.size()>7 or Speech.presentation_text(" ".join(pages))!=material:return {}
+	var title:="Course reference: "+str(fact.get("title",stage.get("title","Key idea")))
+	if title.length()>90:title="Course reference"
+	var elements: Array=[]
+	if not visual.is_empty():
+		var graphic:=visual.duplicate(true)
+		graphic.id="reference_visual";graphic.stage=0;graphic.persistent=true
+		elements.append(graphic)
+	var beats: Array=[]
+	for index in pages.size():
+		var id:="reference_"+str(index)
+		var line:=Speech.presentation_text(pages[index])
+		if line.length()<8 or line.length()>1800:return {}
+		elements.append({"id":id,"kind":"text","stage":index,"text":pages[index]})
+		var focus: Array=[id]
+		var reveal: Array=[id]
+		if not visual.is_empty():
+			focus.push_front("reference_visual")
+			if index==0:reveal.push_front("reference_visual")
+		beats.append({"id":"reference_beat_"+str(index),"stage":index,"narration":line,"focus_ids":focus,"reveal_ids":reveal})
+	return {"title":title,"layout":"stacked" if visual.is_empty() else "diagram_focus","elements":elements,"beats":beats,"prepared_direct":true,"session_id":str(stage.get("presentation_session_id",""))}
+
+static func source_reference(stage: Dictionary,fact: Dictionary) -> Dictionary:
+	var material:=Speech.presentation_text(SpeechMath.display(str(fact.get("text",""))))
+	if material.length()<8 or material.length()>Speech.MAX_TEXT:return {"ok":false,"errors":["Trusted source packet cannot fit bounded reference delivery."]}
+	var graphic:=Content.generic_visual(fact)
+	if not graphic.is_empty():
+		var illustrated:=_source_reference_spec(stage,fact,material,graphic)
+		if not illustrated.is_empty():
+			var candidate:={"method":"consult_notes","concept_ids":[str(fact.id)],"narration":material,"slide":illustrated}
+			var checked:=build(stage,candidate)
+			if checked.get("ok",false) and checked.get("narration","")==material:
+				checked.origin="source_recovery_visual"
+				checked.source_recovery=true
+				return checked
+	# No dubious illustration, invented formula or failed provider text is
+	# substituted. The learner still receives all authoritative material and
+	# normal narration-synchronized page reveals, not a skipped concept.
+	var spec:=_source_reference_spec(stage,fact,material,{})
+	if spec.is_empty():return {"ok":false,"errors":["Trusted source could not be laid out without losing material."]}
+	var compiled:=compile(spec,int(stage.get("index",0)))
+	if not compiled.get("ok",false) or compiled.get("narration","")!=material:return {"ok":false,"errors":compiled.get("errors",["Reference narration differs from the trusted source."])}
+	compiled.origin="source_recovery_reference"
+	compiled.source_recovery=true
+	compiled.educational_validation={"ok":true,"kind":"exact_authoritative_source_delivery","visual_quality_degraded":true}
+	return compiled
 
 static func build(stage: Dictionary,item: Dictionary,fallback_diagram: String="",previous_commands: Dictionary={}) -> Dictionary:
 	var original: Variant=item.get("original_slide",item.get("slide",{}))

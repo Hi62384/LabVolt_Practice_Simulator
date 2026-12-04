@@ -144,6 +144,42 @@ static func _numbered_steps(text: String) -> Array:
 		result.append(matched.get_string(2))
 	return result
 
+## Resolve small, unambiguous label collisions without moving the actual
+## graph, circuit, component, or motion geometry. All normal validation still
+## runs after this bounded normalization. Labels tied to animated or relative
+## geometry keep their authored positions.
+static func _label_rect(label: Dictionary) -> Rect2:
+	var size:=float(label.get("font",30.))
+	return Rect2(float(label.get("x",0.)),float(label.get("y",0.))-size,minf(float(label.get("width",120.)),str(label.get("text","")).length()*size*.54),size*1.18)
+
+static func repair_label_spacing(scene: Dictionary) -> void:
+	if not scene.get("objects") is Array:return
+	var labels: Array=[]
+	for raw in scene.objects:
+		if not raw is Dictionary or raw.get("type","")!="text" or not raw.get("text") is String:continue
+		if raw.has("parent") or raw.has("anchor") or raw.has("follow") or raw.has("bindings") or raw.has("tracks") or not Document._number(raw.get("rotation",0.),0.,0.):continue
+		if not Document._number(raw.get("x"),-1920.,1920.) or not Document._number(raw.get("y"),-1920.,1920.) or not Document._number(raw.get("font",30.),18.,90.) or not Document._number(raw.get("width",120.),1.,1920.):continue
+		labels.append(raw)
+	for index in labels.size():
+		var label: Dictionary=labels[index]
+		var rect:=_label_rect(label)
+		var collisions:=labels.slice(0,index).filter(func(other):return Document._intervals_overlap(label,other) and rect.intersects(_label_rect(other)))
+		if collisions.is_empty():continue
+		var original:=Vector2(float(label.x),float(label.y))
+		var size:=float(label.get("font",30.))
+		var font: Font=ThemeDB.fallback_font
+		var drawn_width:=minf(float(label.get("width",120.)),font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,int(size)).x)
+		var found:=false
+		for distance in [size+5.,size*1.5+5.,size*2.+5.]:
+			for offset in [Vector2(0.,distance),Vector2(0.,-distance),Vector2(distance,0.),Vector2(-distance,0.)]:
+				var target: Vector2=original+offset
+				if target.x<4. or target.x+drawn_width>956. or target.y-font.get_ascent(int(size))<77. or target.y+font.get_descent(int(size))>502.:continue
+				var trial:=Rect2(rect.position+offset,rect.size)
+				if labels.any(func(other):return not is_same(other,label) and Document._intervals_overlap(label,other) and trial.intersects(_label_rect(other))):continue
+				label.x=target.x;label.y=target.y;found=true
+				break
+			if found:break
+
 static func expand(spec: Dictionary) -> void:
 	if not spec.get("elements") is Array:return
 	for element in spec.elements:

@@ -57,6 +57,15 @@ static func preparation_context(presentation: Dictionary,index: int) -> Dictiona
 		for id in stages[i].get("required_fact_ids",[]):known[str(id)]=true
 	return {"lecture_taught_facts":known,"lecture_classroom_quizzes":0 if index==stages.size()-1 else 1}
 
+## A source-recovered plan is not an AI semantic-review pass. Admission is
+## restricted to the explicitly host-constructed recovery mode and exact
+## current session/source, not arbitrary provider-supplied provenance fields.
+static func prepared_for_session(plan: Dictionary,stage: Dictionary,source: String,session: String) -> bool:
+	if plan.get("segment_id","")!=stage.get("id","") or plan.get("source_version","")!=source or plan.get("session_id","")!=session or not plan.get("presentation_ready",false):return false
+	var validation: Dictionary=plan.get("validation",{})
+	if validation.get("semantic","")=="reviewed":return true
+	return validation.get("semantic","")=="authoritative_local_material" and validation.get("presentation_mode","")=="resilient_source_recovery" and plan.get("origin","") in ["mixed_repair","source_recovery"] and not validation.get("source_recovered_ids",[]).is_empty()
+
 static func prepared_count(presentation: Dictionary,state: Dictionary) -> int:
 	var count:=0
 	var stages: Array=presentation.get("stages",[])
@@ -85,7 +94,7 @@ static func preparation_candidates(presentation: Dictionary,state: Dictionary,ac
 	for index in stages.size():
 		if index in active or failures.has(str(index)) or not enabled(stages[index]):continue
 		var previous: Dictionary=state.get("lecture_segment_plans",{}).get(str(index),{})
-		if previous.get("segment_id","")==stages[index].get("id","") and previous.get("source_version","")==source and previous.get("session_id","")==state.get("presentation_session_id","") and previous.get("presentation_ready",false) and previous.get("validation",{}).get("semantic","")=="reviewed":continue
+		if prepared_for_session(previous,stages[index],source,str(state.get("presentation_session_id",""))):continue
 		result.append(index)
 		if result.size()+active.size()>=capacity:break
 	return result
@@ -101,6 +110,7 @@ static func available_methods(stage: Dictionary) -> Array[String]:
 	var result: Array[String]=[]
 	for method in Actions.capabilities(Actions.EXECUTORS):
 		var executor:=Actions.executor(str(method))
+		if stage.get("compact_repair",false) and (executor in NON_TEACHING or method in INDEPENDENT):continue
 		if stage.get("generated_presentation",false) and method not in ["explain","brief_explanation","detailed_explanation","analogy","comparison","work_example","derive_formula","misconception","consult_notes","read_notes","custom"] and executor not in NON_TEACHING and method not in INDEPENDENT:continue
 		if method=="classroom_quiz" and not stage.get("planning_allow_quiz",true):continue
 		if executor=="classroom_event" and (not EVENTS.has(method) or not stage.get("classroom_events_available",false) or int(stage.get("participant_count",0))< (2 if method in ["group_practice","classroom_quiz"] else 1)):continue
@@ -144,6 +154,9 @@ Return JSON only: {"version":1,"segment_id":"supplied id","source_version":"supp
 		context.plan_part=part.duplicate(true)
 		if stage.get("generated_presentation",false):
 			instructions+="Continue the same lesson; no repeated introduction, no future facts. Use short local visual IDs. Host assigns minisegment IDs.\n"
+			if stage.get("compact_repair",false):
+				context.recovery_mode="single_required_concept"
+				instructions+="Recovery mode: prepare exactly the supplied single concept. Omit activities and elaborate scenes. Use a simple relevant diagram, graph, or structured procedure, plus exact equations and concise narrated steps. If motion is required, use one simple timed graph, particle flow, or changing parameter. No optional edits, extra objects, or complex scene transitions.\n"
 		else:instructions+="This is one contiguous portion of the same segment, not a new lesson. Use any supplied prior portion summary and the established concepts to continue naturally. Author only the supplied requirements. Prefix NEW board object IDs with the supplied part namespace; keep existing IDs for edits. Do not finish the whole segment or repeat its introduction unless this is the last portion. Return the same complete JSON envelope for this portion.\n"
 	if not feedback.is_empty():
 		# Long cascades of missing-object errors are useful in diagnostics but
@@ -509,6 +522,13 @@ static func _record_rejected_reply(record: Dictionary,response: Dictionary,error
 static func _repairable_provider_reply(response: Dictionary) -> bool:
 	return str(response.get("code","")) in ["output_token_limit","response_text_size","response_size","response_empty_text"]
 
+static func _transient_retry_ms(response: Dictionary) -> int:
+	if response.get("ok",false) or response.get("canceled",false) or response.get("cancelled",false) or response.get("code","") in ["insufficient_quota","billing_hard_limit_reached","response_refusal"]:return 0
+	var status:=int(response.get("status",0))
+	if response.get("retryable",false) or status==429 or status in [500,502,503,504]:
+		return clampi(int(response.get("retry_after_ms",1000)),250,30000)
+	return 0
+
 static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,person: Dictionary,mood: String,guard: Callable) -> Dictionary:
 	var facts: Array=stage.get("trusted_facts",[])
 	if facts.is_empty() or facts.size()>MAX_PARTS*PART_FACTS:return _failure("The segment exceeds the bounded preparation size.")
@@ -536,9 +556,13 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 		# requirement. Further focused requests require real coverage progress.
 		# Never bypass validation or loop on a provider outage.
 		var partial_structural_progress:=false
-		var focused_repair:=false
+		var compact: bool=state.get("_lecture_compact_repair",false)
+		var focused_repair:=compact
+		var stalled:=0
 		var provider_unavailable:=false
-		for attempt in Generation.MAX_REQUESTS_PER_PORTION+PART_FACTS:
+		var transient_retry_ms:=0
+		var attempts:=PART_FACTS*2+2 if compact else Generation.MAX_REQUESTS_PER_PORTION+PART_FACTS
+		for attempt in attempts:
 			if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"generation_requests":diagnostics}
 			if accepted.get("ok",false):break
 			var requested:=portion.duplicate(true)
@@ -547,13 +571,31 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 				for concept in item.get("completion_requirements",item.get("concept_ids",[])):
 					if concept not in established:established.append(concept)
 			requested.trusted_facts=portion.trusted_facts.filter(func(fact):return str(fact.id) not in established)
-			if attempt>=Generation.MAX_REQUESTS_PER_PORTION:
+			if compact:
+				if attempt>0:
+					stalled=0 if partial_structural_progress else stalled+1
+					if stalled>=2:break
+				if requested.trusted_facts.size()>1:requested.trusted_facts=requested.trusted_facts.slice(0,1)
+				requested.compact_repair=true
+			elif attempt>=Generation.MAX_REQUESTS_PER_PORTION:
 				if not focused_repair and requested.trusted_facts.size()>1:
 					focused_repair=true
 				elif not partial_structural_progress:break
 				if focused_repair and requested.trusted_facts.size()>1:requested.trusted_facts=requested.trusted_facts.slice(0,1)
 			partial_structural_progress=false
 			requested.required_fact_ids=requested.trusted_facts.map(func(fact):return str(fact.id))
+			if compact:
+				# Keep every required prerequisite's actual source, including
+				# already accepted facts in the current portion. Drop only
+				# unrelated planning history to give a difficult concept room.
+				var required: Array=[]
+				for fact: Dictionary in requested.trusted_facts:
+					for id in fact.get("requires",[]):
+						if id not in required:required.append(id)
+				var prerequisites: Array=portion.get("prerequisite_material",[]).duplicate(true)
+				for fact: Dictionary in portion.trusted_facts:
+					if str(fact.id) in established and not prerequisites.any(func(prior):return prior.get("id","")==fact.id):prerequisites.append({"id":fact.id,"text":fact.text})
+				requested.prerequisite_material=prerequisites.filter(func(prior):return str(prior.get("id","")) in required)
 			var entries:=retained.duplicate(true)
 			var attempt_record: Dictionary={}
 			if not requested.trusted_facts.is_empty():
@@ -589,6 +631,7 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 						continue
 					# Provider outages are not content errors or automatic retry loops.
 					provider_unavailable=true
+					transient_retry_ms=_transient_retry_ms(response)
 					break
 				var payload:=decode_generated_response(str(response.get("text","")),stage)
 				if not payload.get("ok",false):
@@ -601,6 +644,7 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 				for entry_index in payload.minisegments.size():
 					var entry: Variant=payload.minisegments[entry_index]
 					if not entry is Dictionary:continue
+					if compact and (Actions.executor(str(entry.get("method",""))) in NON_TEACHING or entry.get("method","") in INDEPENDENT):continue
 					if not entry.get("concept_ids") is Array or entry.concept_ids.is_empty() or entry.concept_ids.any(func(id):return id not in requested.required_fact_ids):continue
 					var candidate: Dictionary=entry.duplicate(true)
 					candidate.id="p%d_a%d_m%d"%[portion_index+1,saved.attempts,entry_index+1]
@@ -650,6 +694,7 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 					saved.retained=retained;saved.feedback=feedback
 					if checked.get("provider_unavailable",false):
 						provider_unavailable=true
+						transient_retry_ms=int(checked.get("transient_retry_ms",0))
 						break
 					continue
 			if not guard.call():return {"ok":false,"cancelled":true,"generation_requests":diagnostics}
@@ -657,6 +702,10 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 			retained=checked.get("reviewed_valid_minisegments",checked.get("valid_minisegments",[]))
 			feedback={"errors":checked.get("errors",[checked.get("error","Invalid presentation.")])}
 			if checked.has("reviewed_valid_minisegments"):
+				# These entries, unlike the merely structurally valid draft,
+				# were actually accepted by the reviewer. They may survive
+				# a later failed concept's authoritative-source recovery.
+				saved.reviewed=checked.reviewed_valid_minisegments.duplicate(true)
 				# The semantic reviewer may reject optional practice even
 				# when all instruction is sound. Never re-buy or re-review
 				# the identical approved composition just for that omission.
@@ -676,7 +725,7 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 			saved.retained=retained;saved.feedback=feedback
 		saved.retained=retained;saved.feedback=feedback
 		if not accepted.get("ok",false):
-			return {"ok":false,"error":"Fresh presentation preparation failed for "+str(portion.get("title","this segment"))+".","errors":feedback.get("errors",["No validated generated presentation was returned."]),"generation_requests":diagnostics,"retained_minisegments":all_items+retained,"recovery":"retry_failed_portion","failed_portion":portion_index+1,"provider_unavailable":provider_unavailable}
+			return {"ok":false,"error":"Fresh presentation preparation failed for "+str(portion.get("title","this segment"))+".","errors":feedback.get("errors",["No validated generated presentation was returned."]),"generation_requests":diagnostics,"retained_minisegments":all_items+retained,"recovery":"retry_failed_portion","failed_portion":portion_index+1,"provider_unavailable":provider_unavailable,"transient_retry_ms":transient_retry_ms}
 		all_items.append_array(accepted.plan.minisegments)
 		saved.accepted=accepted
 		for item: Dictionary in accepted.plan.minisegments:
@@ -713,6 +762,117 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 		final_result.plan.generation_ms=Time.get_ticks_msec()-started_ms
 		final_result.plan.generation_portions=total
 	return final_result
+
+## Live reliability pipeline: grouped fresh generation, bounded compact
+## concept repair (or one delayed transient retry), then authoritative-source
+## recovery only for concepts that still cannot be validated. The original
+## strict entry point stays available for measuring generation quality.
+static func generate_resilient(client: Node,stage: Dictionary,state: Dictionary,person: Dictionary,mood: String,guard: Callable,policy: Dictionary={}) -> Dictionary:
+	if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true}
+	var result: Dictionary={"ok":false,"error":"Presentation provider is unavailable.","provider_unavailable":true}
+	var diagnostics: Array=[]
+	if is_instance_valid(client) and not policy.get("provider_blocked",false):
+		result=await generate_fresh(client,stage,state,person,mood,guard)
+		diagnostics.append_array(result.get("generation_requests",[]))
+		if not guard.call() or result.get("cancelled",false):return result
+		if result.get("ok",false):return result
+		var retry_ms:=int(result.get("transient_retry_ms",0))
+		var try_compact:=not result.get("provider_unavailable",false) or retry_ms>0
+		if try_compact:
+			if retry_ms>0 and client.is_inside_tree():
+				await client.get_tree().create_timer(float(retry_ms)/1000.,true).timeout
+			if not guard.call():return {"ok":false,"cancelled":true,"generation_requests":diagnostics}
+			state._lecture_compact_repair=true
+			result=await generate_fresh(client,stage,state,person,mood,guard)
+			state.erase("_lecture_compact_repair")
+			diagnostics.append_array(result.get("generation_requests",[]))
+			result.generation_requests=diagnostics
+			if not guard.call() or result.get("cancelled",false):return result
+			if result.get("ok",false):
+				result.plan.generation_requests=diagnostics
+				result.plan.validation.compact_repair=true
+				return result
+		if result.get("provider_unavailable",false):
+			# Do not repeatedly buy requests from a blocked provider for every
+			# remaining segment of the same class. Already approved work stays.
+			policy.provider_blocked=true
+			policy.reason=str(result.get("error","Provider unavailable."))
+	else:
+		result.error=str(policy.get("reason",result.error))
+	if not guard.call():return {"ok":false,"cancelled":true,"generation_requests":diagnostics}
+	result.generation_requests=diagnostics
+	return recover_from_source(stage,state,person,mood,result,guard)
+
+## This path is host-owned. Only explicitly reviewed entries from the exact
+## session's draft can be reused. Never copy unreviewed provider text into an
+## authoritative-source plan, including structurally valid retained entries.
+static func recover_from_source(stage: Dictionary,state: Dictionary,person: Dictionary,mood: String,failure: Dictionary,guard: Callable) -> Dictionary:
+	if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"generation_requests":failure.get("generation_requests",[])}
+	if not enabled(stage) or not stage.get("generated_presentation",false) or str(stage.get("presentation_session_id","")).is_empty():return failure
+	var facts: Array=stage.get("trusted_facts",[])
+	var required: Array=stage.get("required_fact_ids",[])
+	if facts.is_empty() or facts.map(func(fact):return str(fact.id))!=required:return failure
+	var drafts: Dictionary=state.get("lecture_presentation_drafts",{})
+	var draft: Dictionary=drafts.get(str(stage.id),{})
+	var approved: Array=[]
+	if draft.get("session_id","")==stage.presentation_session_id and draft.get("source_version","")==stage.get("source_fingerprint",""):
+		for saved: Dictionary in draft.get("portions",{}).values():
+			var accepted: Dictionary=saved.get("accepted",{})
+			if accepted.get("ok",false) and accepted.get("plan",{}).get("validation",{}).get("semantic","")=="reviewed":approved.append_array(accepted.plan.minisegments)
+			elif saved.has("reviewed"):approved.append_array(saved.reviewed)
+	var known: Dictionary=state.get("lecture_taught_facts",{}).duplicate()
+	for id in stage.get("prerequisites",[]):known[str(id)]=true
+	var entries: Array=[]
+	var covered: Array=[]
+	var recovered: Array=[]
+	var reused: Array=[]
+	var used_ids: Dictionary={}
+	var signatures: Dictionary={}
+	for index in facts.size():
+		if not guard.call():return {"ok":false,"cancelled":true,"generation_requests":failure.get("generation_requests",[])}
+		var fact: Dictionary=facts[index]
+		var id:=str(fact.id)
+		if id in covered:continue
+		if not fact.get("requires",[]).all(func(dependency):return known.has(str(dependency))):return _failure("Authoritative recovery lacks the prerequisite for "+id)
+		var selected: Dictionary={}
+		for candidate: Dictionary in approved:
+			var concepts: Array=candidate.get("completion_requirements",[])
+			if concepts.is_empty() or concepts[0]!=id or concepts!=required.slice(index,index+concepts.size()) or candidate.get("concept_ids",[])!=concepts:continue
+			if used_ids.has(str(candidate.id)) or signatures.has(str(candidate.get("narration","")).to_lower().strip_edges()):continue
+			var local_stage:=stage.duplicate(true)
+			local_stage.trusted_facts=facts.slice(index,index+concepts.size())
+			local_stage.required_fact_ids=concepts.duplicate()
+			var payload:={"version":VERSION,"segment_id":stage.id,"source_version":stage.source_fingerprint,"session_id":stage.presentation_session_id,"minisegments":_ordered_generated_entries([candidate],local_stage)}
+			var validated:=validate(JSON.stringify(payload),local_stage,{"lecture_taught_facts":known},MAX_ASSEMBLED_CHARS,true)
+			if not validated.get("ok",false):continue
+			selected=validated.plan.minisegments[0]
+			selected.origin="ai_reviewed"
+			break
+		if selected.is_empty():
+			var document:=Slide.source_reference(stage,fact)
+			if not document.get("ok",false):
+				return {"ok":false,"error":"The verified course reference could not be displayed for "+id,"errors":document.get("errors",[]),"generation_requests":failure.get("generation_requests",[])}
+			selected={"id":"source_recovery_"+str(index),"method":"consult_notes","executor":"explain","purpose":"Teach the exact verified course material for "+str(fact.get("title","this concept")),"concept_ids":[id],"completion_requirements":[id],"depends_on":[],"narration":document.narration,"status":"planned","origin":"source_recovery","prepared_slide":document}
+			recovered.append(id)
+		else:reused.append_array(selected.completion_requirements)
+		selected.index=entries.size()
+		entries.append(selected)
+		used_ids[str(selected.id)]=true
+		signatures[str(selected.narration).to_lower().strip_edges()]=true
+		for concept in selected.completion_requirements:
+			if concept in covered:return _failure("Authoritative recovery duplicated a required concept.")
+			covered.append(concept);known[str(concept)]=true
+	if covered!=required or entries.is_empty():return _failure("Authoritative recovery did not preserve complete ordered curriculum coverage.")
+	var plan:={"version":VERSION,"session_id":stage.presentation_session_id,"segment_id":stage.id,"source_version":stage.source_fingerprint,"minisegments":entries,"cursor":0,"revision":1,"revisions":[],"required_concepts":required.duplicate(),"origin":"source_recovery" if reused.is_empty() else "mixed_repair","teacher":teacher_context(person,mood),"validation":{"structural":true,"semantic":"authoritative_local_material","presentation_mode":"resilient_source_recovery","source_recovered_ids":recovered,"reviewed_ai_ids":reused},"recovery_reason":str(failure.get("error","Fresh generation exhausted its repair budget.")),"recovery_errors":failure.get("errors",[]),"generation_requests":failure.get("generation_requests",[])}
+	# A failed final assembly with every required explanation individually
+	# approved can still recover without discarding those explanations.
+	if recovered.is_empty():
+		plan.origin="ai"
+		plan.validation.semantic="reviewed"
+		plan.validation.presentation_mode="fresh_ai_composition"
+	if not guard.call():return {"ok":false,"cancelled":true,"generation_requests":failure.get("generation_requests",[])}
+	drafts.erase(str(stage.id))
+	return {"ok":true,"plan":plan,"generation_requests":failure.get("generation_requests",[]),"source_recovery":not recovered.is_empty()}
 
 static func _ordered_generated_entries(entries: Array,stage: Dictionary) -> Array:
 	var order: Dictionary={}
@@ -902,7 +1062,7 @@ static func _diagram_for(fact: Dictionary) -> String:
 	return ""
 
 static func prepared_origins(presentation: Dictionary,state: Dictionary) -> Dictionary:
-	var counts: Dictionary={"ai":0,"mixed_repair":0,"local_fallback":0}
+	var counts: Dictionary={"ai":0,"mixed_repair":0,"local_fallback":0,"source_recovery":0}
 	for index in presentation.get("stages",[]).size():
 		var stage: Dictionary=presentation.stages[index]
 		var plan: Dictionary=state.get("lecture_segment_plans",{}).get(str(index),{})
@@ -946,7 +1106,10 @@ static func install(state: Dictionary,stage: Dictionary,plan: Dictionary) -> voi
 			var diagram:=""
 			for fact: Dictionary in stage.get("trusted_facts",[]):
 				if str(fact.id) in item.concept_ids and diagram.is_empty():diagram=_diagram_for(fact)
-			item.prepared_slide=Slide.build(stage,item,diagram,commands)
+			if plan.get("validation",{}).get("presentation_mode","")=="resilient_source_recovery" and item.get("origin","")=="source_recovery":
+				var selected: Array=stage.get("trusted_facts",[]).filter(func(fact):return item.get("concept_ids",[])==[str(fact.id)])
+				item.prepared_slide=Slide.source_reference(stage,selected[0]) if selected.size()==1 else {"ok":false,"errors":["Source recovery item has no unique trusted source."]}
+			else:item.prepared_slide=Slide.build(stage,item,diagram,commands)
 			item.slide_preparation={"ok":item.prepared_slide.get("ok",false),"origin":item.prepared_slide.get("origin",""),"errors":item.prepared_slide.get("errors",[]),"authored_errors":item.prepared_slide.get("authored_errors",[]),"educational":item.prepared_slide.get("educational_validation",{})}
 			if item.prepared_slide.get("ok",false):
 				item.original_narration=item.narration
@@ -1046,7 +1209,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		record.purpose="segment_review";requests.append(record)
 		if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"review_requests":requests}
 		if not result.get("ok",false):
-			return _failure("Semantic review unavailable: "+str(result.get("error","provider error"))).merged({"review_requests":requests,"review_unavailable":true,"provider_unavailable":not _repairable_provider_reply(result)})
+			return _failure("Semantic review unavailable: "+str(result.get("error","provider error"))).merged({"review_requests":requests,"review_unavailable":true,"provider_unavailable":not _repairable_provider_reply(result),"transient_retry_ms":_transient_retry_ms(result)})
 		var parsed: Variant=JSON.parse_string(str(result.get("text","")))
 		if not parsed is Dictionary or not parsed.get("decisions") is Array or parsed.decisions.size()!=group.size():
 			_record_rejected_reply(record,result,["Semantic review returned an incomplete decision list."])

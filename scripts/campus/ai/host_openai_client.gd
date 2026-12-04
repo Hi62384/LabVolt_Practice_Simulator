@@ -995,7 +995,12 @@ func _read_response(result: int,code: int,body: PackedByteArray,path: String,req
 	if code==401:return {"ok":false,"error":"OpenAI rejected the API key."}
 	if code==403:return {"ok":false,"error":"This API key cannot access the selected model."}
 	if code==404:return {"ok":false,"error":"The selected OpenAI model was not found."}
-	if code==429:return {"ok":false,"error":"OpenAI is rate limiting this key. Try again later."}
+	if code==429:
+		var rejected: Variant=JSON.parse_string(body.get_string_from_utf8())
+		var provider_code:=""
+		if rejected is Dictionary and rejected.get("error") is Dictionary:provider_code=str(rejected.error.get("code",""))
+		if provider_code in ["insufficient_quota","billing_hard_limit_reached"]:return {"ok":false,"code":"insufficient_quota","error":"The API account has insufficient quota or has reached its billing limit."}
+		return {"ok":false,"code":"rate_limit","error":"OpenAI is rate limiting this key. Try again later."}
 	if code>=500:return {"ok":false,"error":"OpenAI is temporarily unavailable."}
 	if code==400 and path=="/responses":
 		var failure: Variant=JSON.parse_string(body.get_string_from_utf8())

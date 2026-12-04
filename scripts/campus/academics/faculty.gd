@@ -1389,7 +1389,7 @@ func retry_lecture_preparation(room: String,expected_class: String) -> bool:
  LectureRuntime.retry_distribution(state)
  state.ai_status="Retrying unfinished class material…"
  if _ai_activity(room).get("phase","") in ["arrival","travel"]:
-  state.erase("lecture_preparation");state.erase("lecture_preparation_ready");state.erase("lecture_preparation_failures")
+  state.erase("lecture_preparation");state.erase("lecture_preparation_ready");state.erase("lecture_preparation_failures");state.erase("lecture_recovery_policy")
   state.erase("preparation_failed")
  for field in ["lecture_delivery_failed","lecture_delivery_attempts","lecture_delivery_retry_at"]:state.erase(field)
  LectureRuntime.metric(state,"manual_preparation_retries")
@@ -1556,12 +1556,38 @@ func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,for
   _publish_lecture_display(room,state)
   return true
  if expired:
-  progress.ready=ready;progress.pending=0
-  state.preparation_failed=true;state.ai_waiting=false
-  state.lecture_plan_status="preparation_timeout"
-  state.ai_status="Visual lecture preparation timed out. Validated segments are kept for this session; retry the unfinished material."
-  _debug_event(room,"lecture_preparation_failed",{"reason":"deadline","ready":ready,"total":stages.size(),"session_id":state.presentation_session_id,"fallback_used":false})
-  _publish_lecture_display(room,state)
+  # The class-wide deadline bounds paid generation, not delivery of trusted
+  # material. Recover one unfinished segment per preparation tick, retaining
+  # the exact session and all already prepared plans.
+  progress.pending=0
+  state.lecture_plan_status="source_recovery"
+  state.ai_waiting=true
+  state.ai_status="Finishing verified course material: %d / %d segments."%[ready,stages.size()]
+  for index in stages.size():
+   var board:=SegmentPlan.preparation_stage(presentation,index)
+   if not SegmentPlan.enabled(board):continue
+   board.generated_presentation=true;board.presentation_session_id=state.presentation_session_id
+   if SegmentPlan.prepared_for_session(SegmentPlan.current(state,board),board,str(board.source_fingerprint),str(board.presentation_session_id)):continue
+   var planning:=SegmentPlan.preparation_context(presentation,index)
+   planning.lecture_presentation_drafts=state.get_or_add("lecture_presentation_drafts",{})
+   var person:=Characters.teacher(str(_ai_activity(room).get("teacher","")))
+   var recovered:=SegmentPlan.recover_from_source(board,planning,person,"neutral",{"ok":false,"error":"Preclass generation time budget reached."},func():return is_same(_lecture_host_state(room),state))
+   if recovered.get("ok",false):
+    recovered.plan.prepared_before_class=true
+    SegmentPlan.install(state,board,recovered.plan)
+    if recovered.plan.get("presentation_ready",false):
+     state.get_or_add("lecture_preparation_failures",{}).erase(str(index))
+     _record_source_recovery(room,state,board,recovered.plan)
+     progress.ready=SegmentPlan.prepared_count(presentation,state)
+     _publish_lecture_display(room,state)
+     return false
+   progress.ready=ready
+   state.preparation_failed=true;state.ai_waiting=false
+   state.lecture_plan_status="source_recovery_failed"
+   state.ai_status="The verified course reference could not be prepared. Open F8 for the exact problem."
+   _debug_event(room,"lecture_preparation_failed",{"reason":"source_recovery","segment":index,"errors":recovered.get("errors",[]),"ready":ready,"total":stages.size(),"session_id":state.presentation_session_id})
+   _publish_lecture_display(room,state)
+   return false
   return false
  # Give the actual instructor and room geometry a chance to spawn before
  # deciding whether board methods are available.
@@ -1615,13 +1641,21 @@ func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,for
   _publish_lecture_display(room,state)
  return false
 
+func _record_source_recovery(room: String,state: Dictionary,board: Dictionary,plan: Dictionary) -> void:
+ var ids: Array=plan.get("validation",{}).get("source_recovered_ids",[])
+ if ids.is_empty():return
+ var summary: Dictionary=state.get_or_add("lecture_recovery_summary",{})
+ summary[str(board.get("index",0))]={"recovered_ids":ids.duplicate(),"reason":plan.get("recovery_reason",""),"errors":plan.get("recovery_errors",[]),"reviewed_ai_ids":plan.get("validation",{}).get("reviewed_ai_ids",[])}
+ LectureRuntime.metric(state,"source_recovered_facts",float(ids.size()))
+ _debug_event(room,"segment_source_recovered",summary[str(board.get("index",0))].merged({"segment":int(board.get("index",0)),"session_id":board.get("presentation_session_id","")}))
+
 func _segment_plan_ready(room: String,state: Dictionary,board: Dictionary,formal: bool,preview: Dictionary={},preclass: bool=false) -> bool:
  if not SegmentPlan.enabled(board):return true
  board.generated_presentation=true
  board.presentation_session_id=str(state.get("presentation_session_id",""))
  var plan:=SegmentPlan.current(state,board)
  if not plan.is_empty():
-  if plan.get("source_version","")==board.get("source_fingerprint","") and plan.get("segment_id","")==board.get("id","") and plan.get("session_id","")==board.presentation_session_id and plan.get("presentation_ready",false) and plan.get("validation",{}).get("semantic","")=="reviewed":return true
+  if SegmentPlan.prepared_for_session(plan,board,str(board.get("source_fingerprint","")),str(board.presentation_session_id)):return true
   # A source revision invalidates only this segment's stale preparation. Do
   # not spin forever on a cached plan that can never pass the current guard.
   state.lecture_segment_plans.erase(SegmentPlan.key(board))
@@ -1650,10 +1684,12 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
  var client: Node=game.host_openai
  var result: Dictionary={"ok":false,"error":"Classroom AI must be connected to prepare a fresh visual lecture.","errors":["No presentation provider is available."],"recovery":"connect_provider_and_retry"}
  var use_ai: bool=state.get("ai_teaching",false) and is_instance_valid(client) and client.ready_for_class() and client.has_method("respond_lecture_content")
+ var mood:=str(character_mind.context(person,Time.get_ticks_msec()).get("emotion","neutral"))
  if use_ai:
-  var mood:=str(character_mind.context(person,Time.get_ticks_msec()).get("emotion","neutral"))
   _debug_event(room,"segment_plan_request",{"segment":int(request.segment),"request_id":request_key,"session_id":board.presentation_session_id,"segment_id":board.get("id",""),"mode":"fresh_ai_composition"})
-  result=await SegmentPlan.generate_fresh(client,board,planning_state,person,mood,guard)
+  result=await SegmentPlan.generate_resilient(client,board,planning_state,person,mood,guard,state.get_or_add("lecture_recovery_policy",{}))
+ else:
+  result=SegmentPlan.recover_from_source(board,planning_state,person,mood,result,guard)
  # Completed provider requests can incur usage even when a preparation
  # deadline cancels their owner. Retain their evidence in the original
  # session, without attaching it to a different class that has replaced it.
@@ -1672,6 +1708,7 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
   SegmentPlan.install(state,board,result.plan)
   if result.plan.get("presentation_ready",false):
    if not preclass:state.erase("ai_status");state.erase("preparation_failed")
+   _record_source_recovery(room,state,board,result.plan)
    _debug_event(room,"segment_plan_ready",{"request_id":request_key,"session_id":board.presentation_session_id,"segment":int(request.segment),"prepared_before_class":preclass,"origin":result.plan.origin,"minisegment_count":result.plan.minisegments.size(),"generation_ms":result.plan.generation_ms,"validation":result.plan.validation})
   else:
    result={"ok":false,"error":"The generated presentation failed its final layout validation.","errors":result.plan.get("presentation_errors",[])}
