@@ -2,14 +2,14 @@ name: Publish Windows game
 
 on:
   push:
-    branches: [windows-launcher]
+    branches: [windows-launcher, dev/regression-repair-20261204]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: windows-game-channel
+  group: windows-game-channel-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -247,6 +247,7 @@ jobs:
           overwrite: true
           retention-days: 3
   release:
+    if: github.ref == 'refs/heads/windows-launcher'
     needs: build
     runs-on: windows-latest
     timeout-minutes: 35

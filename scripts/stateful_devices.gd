@@ -1,13 +1,13 @@
 extends RefCounted
 # Step-bounded behavioral devices. State advances only on the authoritative station.
-static func tick(kind: String,n: Array,v: Dictionary,old: Dictionary,dt: float) -> Dictionary:
+static func tick(kind: String,n: Array,v: Dictionary,old: Dictionary,dt: float,config: Dictionary={}) -> Dictionary:
  var s := old.duplicate(true)
  var ground: String=n[0] if kind=="timer555" else n[6] if kind=="flip74" else n[7] if kind=="shift595" else n[1]
  var power: String=n[7] if kind=="timer555" else n[13] if kind=="flip74" else n[15] if kind=="shift595" else n[0]
  if not v.has(ground) or not v.has(power):return {"powered":false}
  var g := float(v[ground])
  var supply := float(v[power])-g
- var powered := supply>= (4.5 if kind=="timer555" else 2.0) and supply<= (16.0 if kind=="timer555" else 6.0)
+ var powered := supply>=float(config.get("vmin",4.5 if kind=="timer555" else 2.0)) and supply<=float(config.get("vmax",16.0 if kind=="timer555" else 6.0))
  s.powered=powered
  if not powered:return {"powered":false}
  var pins: Array=[]
@@ -51,8 +51,8 @@ static func tick(kind: String,n: Array,v: Dictionary,old: Dictionary,dt: float) 
      s.bits=0;s.byte=0
    s.clk=clk
  return s
-static func expand(kind: String,id: String,n: Array,state: Dictionary) -> Array:
- var out: Array=[{"id":id,"kind":"stateful","model":kind,"nodes":n}]
+static func expand(kind: String,id: String,n: Array,state: Dictionary,config: Dictionary={}) -> Array:
+ var out: Array=[{"id":id,"kind":"stateful","model":kind,"nodes":n,"config":config}]
  var ground: String=n[0] if kind=="timer555" else n[6] if kind=="flip74" else n[7] if kind=="shift595" else n[1]
  var supply: String=n[7] if kind=="timer555" else n[13] if kind=="flip74" else n[15] if kind=="shift595" else n[0]
  out.append({"id":id+"/power","kind":"R","a":supply,"b":ground,"value":2000.})
@@ -70,7 +70,7 @@ static func expand(kind: String,id: String,n: Array,state: Dictionary) -> Array:
   for bit in 8:driven[order[bit]]=(int(state.get("latched",0))&(1<<bit))!=0
   driven[8]=(int(state.get("shift",0))&128)!=0
  for index in driven:
-  out.append({"id":id+"/out"+str(index),"kind":"R","a":n[index],"b":supply if driven[index] else ground,"value":40. if state.get("powered",false) and (kind!="shift595" or index==8 or state.get("enabled",false)) else 1e12})
+  out.append({"id":id+"/out"+str(index),"kind":"R","a":n[index],"b":supply if driven[index] else ground,"value":float(config.get("driver",40.0)) if state.get("powered",false) and (kind!="shift595" or index==8 or state.get("enabled",false)) else 1e12})
  for index in n.size():
   if n[index] in [ground,supply] or driven.has(index) or (kind=="timer555" and index in [4,6]):continue
   out.append({"id":id+"/input"+str(index),"kind":"R","a":n[index],"b":ground,"value":1e9})

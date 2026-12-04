@@ -58,8 +58,8 @@ func run() -> void:
 	assert(not faculty._manual_target_current(1,room,"","","ms_lunch"),"Leaving range immediately revokes the session")
 	assert(not faculty._manual_question_request(1,faculty.manual_conversation_nonce,1,faculty.manual_conversation_nonce+":1","Hello from outside"))
 	assert(is_instance_valid(game.ac_laptops.keyboard_mesh) and game.ac_laptops.keyboard_mesh.get_surface_count()==1,"Real startup lost the shared keyboard mesh.")
-	var recognizer_ref:=weakref(faculty.voice_recognizer)
-	var segmenter_ref:=weakref(voice.segmenter)
+	var recognizer_ref: WeakRef=weakref(faculty.voice_recognizer)
+	var segmenter_ref: WeakRef=weakref(voice.segmenter)
 	game.queue_free();await process_frame
 	assert(recognizer_ref.get_ref()==null and segmenter_ref.get_ref()==null,"The real game leaked faculty/router native voice helpers at destruction.")
 	print("AMBIENT_MANUAL_CONVERSATION PASS (real model/collider/inspector, host range guard and native ownership)")

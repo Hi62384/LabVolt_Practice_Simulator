@@ -2,7 +2,7 @@ name: Verify circuits and inventions
 
 on:
   push:
-    branches: [windows-launcher, dev/electronics-passives-20261203]
+    branches: [windows-launcher, dev/electronics-passives-20261203, dev/regression-repair-20261204]
     paths:
       - 'scripts/electronics_solver.gd'
       - 'scripts/dc_station.gd'

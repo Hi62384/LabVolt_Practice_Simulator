@@ -90,6 +90,14 @@ func _run() -> void:
 	assert(canvas.hidden_wire_index>=0 and canvas.grabbed_hole=="F2",
 		"Explicit Alt-click should still permit moving an existing jumper endpoint")
 	canvas.cancel_grab()
+	canvas.board.wires.append(["B3","E6"])
+	canvas.selected_type="select"
+	var wire_events: Array=[]
+	canvas.selection_updated.connect(func(ids):wire_events.append(ids))
+	var wire_midpoint: Vector2=(canvas.at("B3")+canvas.at("E6"))*.5
+	canvas._gui_input(_click(wire_midpoint))
+	assert(canvas.selected_wire==canvas.board.wires.size()-1 and wire_events.back()==["wire:"+str(canvas.selected_wire)])
+	canvas.board.wires.pop_back();canvas.selected_wire=-1
 
 	canvas.selected_type="select"
 	var before: Dictionary=canvas.board.duplicate(true)

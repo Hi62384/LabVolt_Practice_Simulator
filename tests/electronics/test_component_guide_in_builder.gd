@@ -30,15 +30,31 @@ func _run() -> void:
 	panels.configure(workspace,{"catalog":catalogue,"profile":{},"creative":true,"limits":{}},{})
 	await process_frame
 	assert(workspace.mode_buttons.size()==2 and workspace.mode_buttons.has("select") and workspace.mode_buttons.has("interact"))
-	panels.picker._choose_or_configure("r1000_t5_w25","")
-	var nominal:=panels.picker.find_child("Property_value",true,false) as LineEdit
+	panels.picker.list_scroll.custom_minimum_size.y=80
+	panels.picker.list_scroll.size=Vector2(260,100)
+	await process_frame
+	panels.picker.list_scroll.scroll_vertical=100
+	var list_position: int=panels.picker.list_scroll.scroll_vertical
+	assert(list_position>0)
+	panels.picker._edit_configuration("r1000_t5_w25")
+	panels.picker.back.pressed.emit()
+	await process_frame
+	await process_frame
+	assert(panels.picker.list_scroll.scroll_vertical==list_position)
+	panels.picker._edit_configuration("r1000_t5_w25")
+	var nominal:=panels.picker.find_child("Property_value",true,false) as HSlider
 	assert(nominal!=null)
-	nominal.text="331 Ω"
+	nominal.value=460
+	var chosen_nominal: float=panels.picker.placement_settings["r1000_t5_w25"].value
 	var choose:=panels.picker.find_child("ConfirmComponentProperties",true,false) as Button
 	assert(choose!=null)
 	choose.pressed.emit()
 	assert(workspace.canvas.inventory_catalog.has(workspace.canvas.selected_type))
-	assert(is_equal_approx(float(workspace.canvas.inventory_catalog[workspace.canvas.selected_type].value),331.0))
+	assert(is_equal_approx(float(workspace.canvas.inventory_catalog[workspace.canvas.selected_type].value),chosen_nominal))
+	panels.picker._choose_or_configure("r1000_t5_w25","")
+	assert(is_equal_approx(float(workspace.canvas.inventory_catalog[workspace.canvas.selected_type].value),chosen_nominal))
+	panels.picker._edit_configuration("r1000_t5_w25")
+	assert(is_equal_approx(float(panels.picker.placement_settings["r1000_t5_w25"].value),chosen_nominal))
 	var host:=BuilderHost.new();root.add_child(host);host.canvas=workspace.canvas
 	var adapter:=Adapter.new();adapter.host=host
 	assert(adapter.validate_property({"type":"r1000"},"value","470 Ω").ok)
@@ -55,14 +71,22 @@ func _run() -> void:
 		if inspector_colors.get_item_text(i)=="Blue":inspector_colors.select(i);inspector_colors.item_selected.emit(i);break
 	assert(edits.size()==1 and edits[0].payload.value=="led_blue")
 	panels.inspector.bind_selection({})
-	panels.picker._choose_or_configure("signal_transformer","")
-	var primary:=panels.picker.find_child("Property_primary_turns",true,false) as LineEdit
-	var secondary:=panels.picker.find_child("Property_secondary_turns",true,false) as LineEdit
+	panels.inspector.bind_selection({"id":"resistor","type":"r1000_t5_w25"},catalogue["r1000_t5_w25"],adapter.validate_property,false,true)
+	var inspector_value:=panels.inspector.find_child("Property_value",true,false) as HSlider
+	assert(inspector_value!=null)
+	var before_edits:=edits.size()
+	inspector_value.value=minf(inspector_value.max_value,inspector_value.value+1)
+	assert(edits.size()==before_edits+1 and edits.back().op=="property")
+	panels.inspector.bind_selection({})
+	panels.picker._edit_configuration("signal_transformer")
+	var primary:=panels.picker.find_child("Property_primary_turns",true,false) as HSlider
+	var secondary:=panels.picker.find_child("Property_secondary_turns",true,false) as HSlider
 	assert(primary!=null and secondary!=null)
-	primary.text="200";secondary.text="300"
+	primary.value=575;secondary.value=620
+	var chosen_turns: float=panels.picker.placement_settings.signal_transformer.secondary_turns
 	(panels.picker.find_child("ConfirmComponentProperties",true,false) as Button).pressed.emit()
-	assert(workspace.canvas.inventory_catalog[workspace.canvas.selected_type].secondary_turns==300.0)
-	panels.picker._choose_or_configure("led","")
+	assert(workspace.canvas.inventory_catalog[workspace.canvas.selected_type].secondary_turns==chosen_turns)
+	panels.picker._edit_configuration("led")
 	var colors:=panels.picker.find_child("LEDColor",true,false) as OptionButton
 	assert(colors!=null and colors.item_count>=10)
 	var cyan:=-1
@@ -78,6 +102,12 @@ func _run() -> void:
 	assert(workspace.canvas.selected_type=="wire" and panels.picker.wire_color.visible)
 	panels.picker.wire_color.color_changed.emit(Color("27a3ff"))
 	assert(workspace.canvas.wire_color.is_equal_approx(Color("27a3ff")))
+	workspace.canvas.board.wires=[["A1","E5"]]
+	panels._selection_changed(["wire:0"])
+	var selected_wire_color:=panels.inspector.find_child("SelectedWireColor",true,false) as ColorPickerButton
+	assert(selected_wire_color!=null)
+	selected_wire_color.color_changed.emit(Color("27a3ff"))
+	assert(workspace.canvas.board.wire_colors[preload("res://scripts/breadboard_model.gd").wire_key(["A1","E5"])]=="27a3ff")
 	workspace.canvas.selected=["test_led"]
 	workspace.canvas.refresh_selection()
 	await process_frame

@@ -132,6 +132,7 @@ func _gui_input(event: InputEvent) -> void:
 	match selected_type:
 		"select":
 			selected.clear()
+			selected_wire=-1
 			lead_drag_hole = ""
 			# Test pins before bodies (including short, adjacent-hole parts).
 			if not hole.is_empty() and input_position.distance_to(at(hole)) <= 7.0*zoom:
@@ -147,12 +148,16 @@ func _gui_input(event: InputEvent) -> void:
 					if _body_at(part,input_position):
 						selected = [part.id]
 						break
+			if selected.is_empty():selected_wire=_wire_at(input_position)
 			moving = not selected.is_empty()
 			move_start = input_position
 			drag_preview = {}
-			selection_updated.emit(selected.duplicate())
+			selection_updated.emit(["wire:"+str(selected_wire)] if selected_wire>=0 else selected.duplicate())
 		"wire":
-			if not hole.is_empty():
+			if first.is_empty() and hole.is_empty() and _wire_at(input_position)>=0:
+				selected.clear();selected_wire=_wire_at(input_position);selected_type="select"
+				selection_updated.emit(["wire:"+str(selected_wire)])
+			elif not hole.is_empty():
 				if first.is_empty(): first = hole
 				elif hole != first: _connect_wire(hole)
 		"place":
@@ -588,7 +593,14 @@ func _draw_part(part: Dictionary, entry: Dictionary, ghost: bool) -> void:
 				var baseline := center+Vector2(-label_width*.5,-maxf(width.x,width.y)*.5-3)
 				draw_rect(Rect2(baseline+Vector2(-3,-font_size),Vector2(label_width+6,font_size+3)),Color("263a42"))
 				draw_string(font,baseline,label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,color)
-		"pot","variable_resistor","variable_cap","variable_inductor","photodiode":
+		"photodiode","photoresistor":
+			var radius:=maxf(5.0*zoom,width.y*.55)
+			draw_circle(Vector2.ZERO,radius,Color("a9d3dc",tint.a) if kind=="photodiode" else Color("d7bd84",tint.a),true,-1,true)
+			if kind=="photoresistor":
+				for i in 3:
+					var x:=(-.5+float(i)*.5)*radius
+					draw_line(Vector2(x-radius*.15,-radius*.55),Vector2(x+radius*.15,radius*.55),Color("7a3d31",tint.a),maxf(1.0,1.4*zoom),true)
+		"pot","variable_resistor","variable_cap","variable_inductor":
 			draw_style_box(style(Color("334a52",tint.a)),rect)
 			var radius := maxf(3*zoom,width.y*.52)
 			draw_circle(Vector2.ZERO,radius,Color("6c8995",tint.a),true,-1,true)
@@ -620,12 +632,12 @@ func _draw_part(part: Dictionary, entry: Dictionary, ghost: bool) -> void:
 				var x:=-coil_width*.5+coil_width*float(i)/6.0
 				draw_line(Vector2(x-zoom,-coil_height*.43),Vector2(x+zoom,coil_height*.43),Color("e4a268",tint.a),maxf(1.0,1.5*zoom),true)
 		"signal_transformer":
-			draw_style_box(style(Color("596970",tint.a)),rect)
-			draw_rect(rect.grow(-maxf(2.0,3.0*zoom)),Color("273840",tint.a))
+			draw_rect(rect,Color("87969a",tint.a),false,maxf(2.0,3.0*zoom))
 			for side in 2:
-				for i in 4:
-					var x:=width.x*(-.36+side*.45+i*.09)
-					draw_line(Vector2(x,-width.y*.32),Vector2(x,width.y*.32),Color("d68b4d",tint.a),maxf(1.5,2.5*zoom),true)
+				for i in 6:
+					var x:=width.x*(-.35+i*.14)
+					var y:=width.y*(-.42+side*.84)
+					draw_line(Vector2(x-zoom,y-3*zoom),Vector2(x+zoom,y+3*zoom),Color("d68b4d",tint.a),maxf(1.5,2.5*zoom),true)
 			draw_line(Vector2(0,-width.y*.42),Vector2(0,width.y*.42),Color("a8b8bb",tint.a),maxf(2.0,2.0*zoom))
 		"debug_meter","debug_source":
 			var text := "SRC" if kind=="debug_source" else "DMM"

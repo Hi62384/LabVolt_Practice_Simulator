@@ -98,6 +98,15 @@ func _selection_changed(ids: Array) -> void:
 		analyzer.close_panel()
 		picker.visible = ids.size() != 1
 	if ids.size()!=1:inspector.bind_selection({});return
+	if str(ids[0]).begins_with("wire:"):
+		var index:=str(ids[0]).trim_prefix("wire:").to_int()
+		var wires: Array=workspace.canvas.board.get("wires",[])
+		if index>=0 and index<wires.size():
+			var wire: Array=wires[index]
+			var key: String=preload("res://scripts/breadboard_model.gd").wire_key(wire)
+			var color:=Color.from_string(str(workspace.canvas.board.get("wire_colors",{}).get(key,"e3ab5c")),Color("e3ab5c"))
+			inspector.bind_wire(index,wire,color);return
+		inspector.bind_selection({});return
 	for part in workspace.canvas.board.get("parts",[]):
 		if str(part.get("id",""))==str(ids[0]):
 			var definition: Dictionary=context.get("catalog",{}).get(str(part.get("type","")),{})
@@ -116,7 +125,18 @@ func _inspector_action(op: String, payload: Dictionary) -> void:
 		"remove":workspace.canvas.delete_selected();inspector.bind_selection({})
 		"copy":workspace.canvas.copy_selected()
 		"code":workspace.canvas.code_requested.emit(str(payload.get("id","")))
-		"clear_selection":workspace.canvas.selected.clear();workspace.canvas.refresh_selection()
+		"clear_selection":workspace.canvas.selected.clear();workspace.canvas.selected_wire=-1;workspace.canvas.refresh_selection()
+		"wire_color":
+			if workspace.canvas.read_only:return
+			var index:=int(payload.get("index",-1))
+			var wires: Array=workspace.canvas.board.get("wires",[])
+			if index<0 or index>=wires.size():return
+			workspace.canvas.commit()
+			if not workspace.canvas.board.has("wire_colors"):workspace.canvas.board.wire_colors={}
+			var key: String=preload("res://scripts/breadboard_model.gd").wire_key(wires[index])
+			var color: Color=payload.color
+			workspace.canvas.board.wire_colors[key]=color.to_html(false)
+			workspace.canvas.design_changed.emit(workspace.canvas.board);workspace.canvas.queue_redraw()
 		"passive_value":
 			if workspace.canvas.read_only:return
 			for part in workspace.canvas.board.get("parts",[]):

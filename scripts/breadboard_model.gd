@@ -32,12 +32,13 @@ static func used_catalog(board: Dictionary) -> Dictionary:
 static func pins(part: Dictionary) -> Array:return part.get("pins",[part.get("a",""),part.get("b","")])
 static func manual_input_type(type: String) -> String:
 	if type=="button_nc":return "button"
-	if type in ["button","toggle","pot10k","variable_resistor","variable_cap","variable_inductor","photodiode","solar_panel"]:return type
+	if type in ["button","toggle","pot10k","variable_resistor","variable_cap","variable_inductor","photodiode","photoresistor","solar_panel"]:return type
 	if type in Sources.CONTROLS:return type
 	if type.begins_with("cv1:"):
 		var entry := Catalog.simulation_entry(type)
 		if entry.get("kind","")=="pot":return "pot10k"
 		if entry.get("kind","") in ["variable_resistor","variable_cap","variable_inductor"]:return str(entry.kind)
+		if entry.get("kind","") in ["photodiode","photoresistor","solar_panel"]:return str(entry.kind)
 		var mode := str(entry.get("source_mode",""))
 		if mode in Sources.CONTROLS:return mode
 	return ""

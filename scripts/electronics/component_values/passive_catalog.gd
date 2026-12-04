@@ -9,7 +9,7 @@ static func entries() -> Dictionary:
 	if _entries.is_empty():
 		_series("resistor","R","Ω","Resistor",1.0,1e8,-1,7)
 		_series("ceramic","C","F","Ceramic capacitor",1e-12,1e-7,-13,-8)
-		_series("film","C","F","Film capacitor",1e-9,1e-5,-10,-6)
+		_series("film","C","F","Film capacitor",1e-9,1.0,-10,-1)
 		_series("electrolytic","polar_cap","F","Electrolytic capacitor",1e-6,.1,-7,-2)
 		_series("bipolar","C","F","Non-polar electrolytic capacitor",1e-6,.001,-7,-4)
 		_series("supercap","polar_cap","F","Supercapacitor",.1,10.0,-2,0)
@@ -59,3 +59,5 @@ static func _series(family: String, kind: String, unit: String, label: String, m
 					space=3 if value>=1.0 else 2
 			if kind=="polar_cap":pins=["+","−"]
 			_entries[id]={"name":Values.format_value(value,unit)+" "+label,"category":"Basic","kind":kind,"unit":unit,"value":value,"rating":rating,"price":price,"space":space,"rarity":"Common","pins":pins,"passive_family":family,"fixed_catalog_variant":true}
+			if kind in ["C","polar_cap"]:
+				_entries[id].max_voltage={"ceramic":50.0,"film":63.0,"electrolytic":6.3 if value>=.022 else 16.0 if value>=.0047 else 25.0,"bipolar":25.0,"supercap":2.7}.get(family,25.0)

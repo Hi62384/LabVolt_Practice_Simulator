@@ -201,7 +201,7 @@ static func _fixed_parts(parts: Array, definitions: Dictionary, checked: Diction
 				fixed=_fixed_parts(definitions[id].get("parts",[]),definitions,checked)
 			else:
 				var model: Dictionary=catalog.simulation_entry(id)
-				fixed=model.get("source_mode","")=="battery_adjustable" or model.get("kind","") in ["R","C","L","D","LED","V","button","toggle","pot","variable_resistor","variable_cap","variable_inductor","photodiode","solar_panel","polar_cap","buzzer","seven_segment"]
+				fixed=model.get("source_mode","")=="battery_adjustable" or model.get("kind","") in ["R","C","L","D","LED","V","button","toggle","pot","variable_resistor","variable_cap","variable_inductor","photodiode","photoresistor","solar_panel","polar_cap","buzzer","seven_segment"]
 			checked[id]=fixed
 		if not checked[id]:return false
 	return true
@@ -340,7 +340,7 @@ func prepare_step(dt: float) -> void:
 				if str(device.model).begins_with("worker:"):
 					firmware_states[device.id]=preload("res://scripts/component_models/library.gd").tick(device.config,device.nodes,result.get("v",{}),firmware_states.get(device.id,{}),dt,result.get("i",{}),device.id)
 				else:
-					firmware_states[device.id]=preload("res://scripts/stateful_devices.gd").tick(device.model,device.nodes,result.get("v",{}),firmware_states.get(device.id,{}),dt)
+					firmware_states[device.id]=preload("res://scripts/stateful_devices.gd").tick(device.model,device.nodes,result.get("v",{}),firmware_states.get(device.id,{}),dt,device.get("config",{}))
 				continue
 			if device.kind!="controller":continue
 			live_ids[device.id]=true
@@ -504,14 +504,19 @@ func apply(action: Dictionary, preserve_board_leads := false) -> String:
 						var adjustment := preload("res://scripts/electronics/component_values/adjustable_passive.gd").adjust(model,part,control,action)
 						if not adjustment.ok:return str(adjustment.error)
 						control.setting=adjustment.setting
-					"pot10k","photodiode","solar_panel":
+					"pot10k","photodiode","photoresistor","solar_panel":
 						if not bool(action.get("pressed",true)):return ""
-						var default_setting := .65 if input_type in ["photodiode","solar_panel"] else .5
-						control.setting=clampf(float(control.get("setting",part.get("setting",default_setting)))+(-.05 if bool(action.get("reverse",false)) else .05),0,1)
+						var default_setting := .65 if input_type in ["photodiode","photoresistor","solar_panel"] else .5
+						var increment := .05
+						if input_type=="pot10k":
+							var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type))
+							increment=1.0/clampi(int(model.get("steps",20)),1,100)
+						control.setting=clampf(float(control.get("setting",part.get("setting",default_setting)))+(-increment if bool(action.get("reverse",false)) else increment),0,1)
 					_:
-						var io_defaults := preload("res://scripts/io_devices/controls.gd").defaults(str(part.type))
+						var io_kind:=str(preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type)).get("kind",part.type))
+						var io_defaults := preload("res://scripts/io_devices/controls.gd").defaults(io_kind)
 						if io_defaults.is_empty():return "This component has no manual control"
-						var io_change := preload("res://scripts/io_devices/controls.gd").apply(str(part.type),board.get("io_controls",{}).get(requested,io_defaults),action.get("command",{}))
+						var io_change := preload("res://scripts/io_devices/controls.gd").apply(io_kind,board.get("io_controls",{}).get(requested,io_defaults),action.get("command",{}))
 						if not io_change.ok:return str(io_change.error)
 						if not board.has("io_controls"):board.io_controls={}
 						board.io_controls[requested]=io_change.state

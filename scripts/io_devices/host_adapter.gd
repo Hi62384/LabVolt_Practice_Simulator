@@ -50,4 +50,7 @@ static func kinds(parts: Array,definitions: Dictionary,prefix: String="board/",d
 		var id := prefix+str(part.id);var type := str(part.type)
 		if type.begins_with("ic:") and definitions.has(type):out.merge(kinds(definitions[type].parts,definitions,id+"/",depth+1))
 		elif Catalog.supports(type):out[id]=type
+		elif type.begins_with("cv1:"):
+			var model: Dictionary=preload("res://scripts/electronics_catalog.gd").simulation_entry(type)
+			if Catalog.supports(str(model.get("kind",""))):out[id]=str(model.kind)
 	return out

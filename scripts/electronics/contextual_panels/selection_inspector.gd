@@ -10,6 +10,32 @@ var selected := {}
 var passive_model := {}
 var passive_readout: Label
 
+static func _property_choices(entry: Dictionary,key: String) -> Array:
+	var kind:=str(entry.get("kind",""))
+	if kind=="R" and key=="power_rating_w":return preload("res://scripts/physical_resistors.gd").POWER_RATINGS.duplicate()
+	if kind=="R" and key=="resistance_tolerance":return [.01,.05]
+	if kind=="LED" and key in ["max_voltage","brightness"]:
+		var ratings: Array=[]
+		for index in range(1,101):ratings.append(float(index))
+		return ratings
+	var families: Array=[]
+	if kind=="photoresistor" and key in ["light_resistance","dark_resistance"]:families=["resistor"]
+	if key in ["minimum","value"]:
+		if kind in ["R","pot","io_slider","variable_resistor"]:families=["resistor"]
+		elif kind in ["L","variable_inductor"]:families=["rf_inductor","choke"]
+		elif kind in ["C","polar_cap"]:families=[str(entry.get("passive_family","ceramic"))]
+		elif kind=="variable_cap":families=["ceramic","film","electrolytic","bipolar","supercap"]
+	if key=="steps":
+		var steps: Array=[]
+		for index in range(1,101):steps.append(float(index))
+		return steps
+	if families.is_empty():return []
+	var result: Array=[]
+	for candidate in preload("res://scripts/electronics/component_values/passive_catalog.gd").entries().values():
+		if candidate.get("passive_family","") in families and not result.has(candidate.value):result.append(candidate.value)
+	if key=="minimum":result.append(0.0)
+	result.sort();return result
+
 func _ready() -> void:
 	custom_minimum_size.x=260
 	var scroll := ScrollContainer.new()
@@ -19,6 +45,15 @@ func _ready() -> void:
 	content.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	scroll.add_child(content)
 	hide()
+
+func bind_wire(index: int,wire: Array,color: Color) -> void:
+	selected={"id":"wire:"+str(index)};passive_model={};passive_readout=null
+	for child in content.get_children():content.remove_child(child);child.queue_free()
+	show();content.add_child(UI.header("Wire","Selected wire",clear_selection))
+	content.add_child(UI.badge("%s ↔ %s"%[wire[0],wire[1]],"circuit"))
+	content.add_child(UI.text("Wire color"))
+	var picker:=ColorPickerButton.new();picker.name="SelectedWireColor";picker.accessibility_name="Selected wire color";picker.color=color;picker.edit_alpha=false;picker.custom_minimum_size.y=42;content.add_child(picker)
+	picker.color_changed.connect(func(value: Color):action_requested.emit("wire_color",{"index":index,"color":value}))
 
 func bind_selection(part: Dictionary, definition: Dictionary = {}, edit_validator: Callable = Callable(), read_only_nominal := false, allow_passive_configuration := false) -> void:
 	selected=part.duplicate(true);validator=edit_validator
@@ -64,13 +99,11 @@ func bind_selection(part: Dictionary, definition: Dictionary = {}, edit_validato
 		passive_model=definition.duplicate(true)
 		passive_readout=UI.text("Current value · "+preload("res://scripts/electronics/component_values/adjustable_passive.gd").display(definition,part))
 		content.add_child(passive_readout)
-		var direct := UI.field("Set current value",preload("res://scripts/electronics/component_values/adjustable_passive.gd").display(definition,part),"Enter a number with an optional engineering unit, then press Enter.")
-		content.add_child(direct)
-		direct.get_node("Input").text_submitted.connect(func(raw: String):
-			var result := preload("res://scripts/electronics/component_values/adjustable_passive.gd").adjust(definition,part,{},{"passive_value":raw})
-			if not result.ok:UI.field_error(direct,str(result.error));return
-			UI.field_error(direct,"")
-			action_requested.emit("passive_value",{"id":part.id,"raw":raw}))
+		var direct:=HSlider.new();direct.accessibility_name="Current adjustment";direct.min_value=0;direct.max_value=1;direct.step=1.0/maxf(1.0,float(definition.get("steps",20)));direct.value=clampf(float(part.get("setting",.5)),0,1);content.add_child(direct)
+		direct.value_changed.connect(func(value: float):
+			var actual:=lerpf(float(definition.minimum),float(definition.value),value)
+			passive_readout.text="Current value · "+Values.format_value(actual,str(definition.unit))
+			action_requested.emit("passive_value",{"id":part.id,"raw":str(actual)}))
 	var debug_settings := Debug.settings(kind)
 	for key in debug_settings:
 		var value: Variant=part.get("debug",{}).get(key,debug_settings[key])
@@ -91,15 +124,34 @@ func bind_selection(part: Dictionary, definition: Dictionary = {}, edit_validato
 		if read_only_field:
 			content.add_child(UI.text("%s · %s" % [spec.get("label",key),display]))
 			continue
-		var field := UI.field(str(spec.get("label",key)),display,str(spec.get("help","")))
-		field.get_node("Input").text=display
-		content.add_child(field)
-		if not passive_model.is_empty():passive_fields[key]=field.get_node("Input")
-		else:field.get_node("Input").text_submitted.connect(func(value: String):_submit_property(key,value,field))
+		var caption:=UI.text(str(spec.get("label",key))+" · "+display);content.add_child(caption)
+		var choices:=_property_choices(definition,str(key))
+		var low:=float(spec.minimum);var high:=float(spec.maximum)
+		var logarithmic:=low>0.0 and high/low>1000.0
+		var slider:=HSlider.new();slider.name="Property_"+str(key);slider.accessibility_name=str(spec.get("label",key));slider.min_value=0;slider.max_value=choices.size()-1 if not choices.is_empty() else 1000;slider.step=1;slider.custom_minimum_size.y=36;content.add_child(slider)
+		var position:=0.0
+		if not choices.is_empty():
+			var difference:=INF
+			for index in choices.size():
+				var distance:=absf(float(choices[index])-float(raw))/maxf(maxf(absf(float(choices[index])),absf(float(raw))),1e-30)
+				if distance<difference:difference=distance;position=index
+		else:position=(log(float(raw)/low)/log(high/low) if logarithmic else (float(raw)-low)/maxf(high-low,1e-30))*1000.0
+		slider.set_value_no_signal(clampf(position,0,slider.max_value))
+		if not passive_model.is_empty():passive_fields[key]=float(raw)
+		slider.value_changed.connect(func(index: float):
+			var fraction:=index/1000.0
+			var value:=float(choices[int(index)]) if not choices.is_empty() else low*pow(high/low,fraction) if logarithmic else lerpf(low,high,fraction)
+			if key in ["steps","primary_turns","secondary_turns"]:value=roundf(value)
+			else:value=Values.round_slider_value(value)
+			caption.text=str(spec.get("label",key))+" · "+Values.format_slider_value(value,str(spec.get("unit","")))
+			if not passive_model.is_empty():passive_fields[key]=value
+			elif validator.is_valid():
+				var result: Dictionary=validator.call(selected.duplicate(true),str(key),str(value))
+				if result.get("ok",false):action_requested.emit("property",{"id":selected.get("id",""),"key":key,"value":result.value}))
 	if not passive_fields.is_empty():
 		content.add_child(UI.action("Apply range and initial value","check",func():
 			var settings := {}
-			for key in passive_fields:settings[key]=passive_fields[key].text
+			for key in passive_fields:settings[key]=passive_fields[key]
 			action_requested.emit("passive_config",{"id":part.id,"settings":settings})))
 	var actions := HFlowContainer.new();content.add_child(actions)
 	if not definition.is_empty():
