@@ -251,25 +251,65 @@ func check_rooms(game: Node, classes: Node, faculty: Node) -> bool:
 		if not is_instance_valid(teacher) or not Route.clear_step(game,teacher.global_position,teacher.global_position):
 			push_error("%s has no teacher on a clear classroom floor" % room)
 			return false
-		if not await _prepare_smoke_segment(game,classes,faculty,room,activity):return false
-		var start: Vector3 = teacher.global_position
+		# Ordinary teachers spawn near the signup desk, often already outside
+		# the slide. A correct director need not move an unobstructing teacher.
+		# Exercise that no-op and a separate obstructed starting condition;
+		# never accept audio alone or count the fixture placement as walking.
+		var surface: Node3D=faculty._lecture_stroke_board(room) as Node3D
+		if not is_instance_valid(surface):
+			push_error(room+" has no teaching surface")
+			return false
+		var half_width: float=float(surface.writing_size.x)*.5
+		var safe_x:=half_width+.18
+		var original: Vector3=teacher.global_position
+		var already_clear:=absf(surface.to_local(original).x)>=safe_x
+		if already_clear:
+			if not faculty._stand_beside_slide(room,str(activity.teacher),"smoke-already-clear") or faculty.classroom_routes.has(room):
+				push_error(room+" tried to relocate a teacher already beside the slide")
+				return false
+		# Establish a collision-checked initial pose in front of the board,
+		# before delivery starts. All later movement must come from the normal
+		# Faculty route director and the actual Main-scene physics.
+		var toward:=surface.global_basis.z.normalized()
+		if toward.dot(center-surface.global_position)<0.:toward=-toward
+		var start:=Vector3.INF
+		for distance in [.95,1.25,1.65,2.1,2.5]:
+			var candidate:=surface.global_position+toward*float(distance)
+			candidate.y=original.y
+			if game.campus.registry.room_contains(room,candidate) and absf(surface.to_local(candidate).x)<half_width-.4 and Route.clear_step(game,candidate,candidate):
+				start=candidate
+				break
+		if not start.is_finite():
+			push_error(room+" has no clear floor position in front of the teaching surface for the motion fixture")
+			return false
+		faculty.set_process(false)
+		teacher.global_position=start
+		if not await _prepare_smoke_segment(game,classes,faculty,room,activity):
+			faculty.set_process(true)
+			return false
+		faculty.set_process(true)
 		faculty._direct_lectures()
 		var saw_playback := false
 		var moved := false
+		var cleared_slide := false
+		var saw_slide_route := false
 		var end := Time.get_ticks_msec()+14000
-		while Time.get_ticks_msec() < end and not(saw_playback and moved):
+		while Time.get_ticks_msec() < end and not(saw_playback and moved and cleared_slide and saw_slide_route):
 			await process_frame
 			var current: Vector3 = teacher.global_position
 			if not game.campus.registry.room_contains(room,current) or absf(current.y-start.y)>.02:
 				push_error("%s teacher left the classroom floor" % room)
 				return false
 			moved = moved or current.distance_to(start)>.25
+			cleared_slide=absf(surface.to_local(current).x)>=safe_x
+			saw_slide_route=saw_slide_route or str(faculty.classroom_route_seen.get(room,"")).begins_with("lecture:slide-side:")
 			var voice: Dictionary = faculty.speech_player.active.get(room,{})
 			var player := voice.get("player") as AudioStreamPlayer3D
 			if is_instance_valid(player) and player.stream is AudioStreamWAV and player.stream.data.size()>20000:
-				saw_playback = player.get_parent()==teacher
-		if not saw_playback or not moved:
-			push_error("%s did not move and play a real voice (motion %s, audio %s): %s" % [room,moved,saw_playback,str(activity.get("ai_status",""))])
+				saw_playback = saw_playback or player.get_parent()==teacher
+		print("LIVE_CLASSROOM_ROUTE ",JSON.stringify({"room":room,"teacher":str(activity.teacher),"original_spawn":original,"original_already_clear":already_clear,"fixture_start":start,"finish":teacher.global_position,"moved":moved,"cleared_slide":cleared_slide,"slide_route":saw_slide_route,"audio":saw_playback}))
+		if not saw_playback or not moved or not cleared_slide or not saw_slide_route:
+			push_error("%s did not walk clear of the slide and play a real voice (motion %s, clearance %s, slide route %s, audio %s): %s" % [room,moved,cleared_slide,saw_slide_route,saw_playback,str(activity.get("ai_status",""))])
 			return false
 		classes.classes.erase(room)
 		classes._publish()
