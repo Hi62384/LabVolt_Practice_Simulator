@@ -98,8 +98,13 @@ jobs:
           dotnet build CollegeSimulator.sln --configuration Debug --no-restore
           if ($LASTEXITCODE) { throw 'C# build failed' }
           if (!(Test-Path '.godot/mono/temp/bin/Debug/CollegeSimulator.dll')) { throw 'Missing Godot source-project Debug assembly' }
-          & $env:GODOT --headless --path . --import
-          if ($LASTEXITCODE) { throw 'Godot import failed' }
+          $importLog = "$env:RUNNER_TEMP/windows-source-import.log"
+          & $env:GODOT --headless --path . --import --log-file $importLog
+          if ($LASTEXITCODE -or !(Test-Path $importLog)) { throw 'Godot import failed' }
+          if (Select-String -Path $importLog -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) {
+            Select-String -Path $importLog -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' | Select-Object -First 50 | ForEach-Object { Write-Host $_.Line }
+            throw 'Godot import logged a script compilation failure'
+          }
           $originalAppData = $env:APPDATA
           $env:APPDATA = "$env:RUNNER_TEMP/menu-smoke-source"
           New-Item -ItemType Directory -Force $env:APPDATA | Out-Null

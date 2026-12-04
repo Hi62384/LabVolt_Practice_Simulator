@@ -206,6 +206,7 @@ func exercise_formal_assessment(game: Node,school: Node,client: Node,identity: S
 	formal_check(school.activity.get("assessment_status","")==expected_pending,"Assessment must own its pending status")
 	game.school_world.refresh()
 	formal_check(game.school_world.timer_label.text==expected_pending and school.class_progress_label()==expected_pending,"HUD must display the assessment status once, not append old teaching text: "+game.school_world.timer_label.text)
+	formal_check(game.school_world.whiteboard.text.begins_with("CLASS • "+expected_pending+"\n"),"Legacy whiteboard and HUD must consume the same pending status")
 	var pending_snapshot: Dictionary=school._public_state(2)
 	formal_check(pending_snapshot.activity.get("assessment_status","")==expected_pending and float(pending_snapshot.deadline)<=0.,"Guest must receive the same pending status and no running clock")
 	var timeout:=Time.get_ticks_msec()+25000
@@ -226,6 +227,7 @@ func exercise_formal_assessment(game: Node,school: Node,client: Node,identity: S
 	formal_check(str(guest.activity.get("ai_status","")).is_empty() and str(guest.activity.get("assessment_status","")).is_empty() and guest.deadline==deadline,"Guest projection must contain the ready state and original deadline")
 	game.school_world.refresh()
 	formal_check(game.school_world.timer_label.text=="Assignment · 20:00" and school.class_progress_label()==game.school_world.timer_label.text,"Ready HUD must show the full assessment clock without preparation text")
+	formal_check(game.school_world.whiteboard.text.begins_with("CLASS • Assignment · 20:00\n"),"Legacy whiteboard must consume the same ready status")
 	var assigned: Dictionary=school._individual_project(identity)
 	formal_check(assigned.get("ai_authored_assessment",false) and assigned.get("engine","")==Authored.ENGINE and assigned.get("assessment_id","")==old_project.get("assessment_id",""),"Authored paper must retain the official attempt identity")
 	formal_check(assigned.get("questions",[]).size()>=6 and assigned.get("questions",[])!=old_project.get("questions",[]),"Authored questions must replace the old seed-only paper")

@@ -31,6 +31,8 @@ on:
       - 'tests/campus/academics/test_audit_class_lifecycle.gd'
       - 'scripts/session.gd'
       - 'scripts/school_session.gd'
+      - 'scripts/school_world.gd'
+      - 'scripts/campus/academics/lecture_runtime.gd'
       - 'scripts/campus/academics/class_start/room_classes.gd'
       - 'scripts/campus/computers/computer_sessions.gd'
       - 'scripts/campus/phones/phone_network.gd'
@@ -89,8 +91,13 @@ jobs:
           if ($LASTEXITCODE) { throw 'C# restore failed' }
           dotnet build CollegeSimulator.sln --configuration Debug --no-restore
           if ($LASTEXITCODE) { throw 'C# build failed' }
-          & $env:GODOT --headless --path . --import
-          if ($LASTEXITCODE) { throw 'Godot import failed' }
+          $importLog = "$env:RUNNER_TEMP/circuit-source-import.log"
+          & $env:GODOT --headless --path . --import --log-file $importLog
+          if ($LASTEXITCODE -or !(Test-Path $importLog)) { throw 'Godot import failed' }
+          if (Select-String -Path $importLog -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) {
+            Select-String -Path $importLog -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' | Select-Object -First 50 | ForEach-Object { Write-Host $_.Line }
+            throw 'Godot import logged a script compilation failure'
+          }
       - name: Execute electrical and invention integration fixtures
         shell: pwsh
         run: |

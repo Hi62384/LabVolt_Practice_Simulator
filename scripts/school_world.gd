@@ -67,7 +67,9 @@ func refresh() -> void:
 	if old_phase!=school.phase and game.front.in_game and school.mode=="Class":game.sfx.play("bell")
 	old_phase=school.phase
 	# SchoolSession owns the complete host/guest progress text.
-	timer_label.text=school.class_progress_label()
+	# Reuse this single snapshot for the HUD, legacy board and teaching board.
+	var class_progress: String=school.class_progress_label()
+	timer_label.text=class_progress
 	for id in visuals.keys():
 		if not school.papers.has(id):
 			visuals[id].root.queue_free()

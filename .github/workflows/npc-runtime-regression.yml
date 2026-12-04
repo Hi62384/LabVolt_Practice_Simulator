@@ -114,6 +114,33 @@ jobs:
           & $env:GODOT --headless --path . --import --log-file "$env:RUNNER_TEMP/focused-logs/import.log"
           if ($LASTEXITCODE) { throw 'Focused Godot import failed' }
           if (Select-String -Path "$env:RUNNER_TEMP/focused-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Focused Godot import logged a script compilation failure' }
+          # Explicitly compile the complete changed dependency surface and test
+          # scripts, not just the import scene. Some --check-only failures
+          # are emitted as script errors even with a zero exit code.
+          $parseFailures = @()
+          $parsePaths = @(
+            'scripts/campus/academics/lecture_runtime.gd',
+            'scripts/school_session.gd',
+            'scripts/school_world.gd',
+            'scripts/game.gd',
+            'tests/campus/academics/completed_lecture_fixture.gd',
+            'tests/campus/academics/grounded_practice_fixture.gd',
+            'tests/campus/academics/test_lecture_runtime.gd',
+            'tests/campus/ai/test_ai_assessment_plan.gd',
+            'tests/campus/ai/test_formal_assessment_status.gd'
+          )
+          foreach ($path in $parsePaths) {
+            $log = "$env:RUNNER_TEMP/focused-logs/parse-$([IO.Path]::GetFileNameWithoutExtension($path)).log"
+            & $env:GODOT --headless --path . --check-only --script "res://$path" --log-file $log
+            if ($LASTEXITCODE -or !(Test-Path $log) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { $parseFailures += $path }
+          }
+          if ($parseFailures.Count) { throw "Godot classroom dependency/test compilation failed: $parseFailures" }
+      - name: Classroom progress and distribution state matrix
+        if: ${{ !cancelled() && steps.focused_import.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/progress-state" --cases test_lecture_runtime
+          if ($LASTEXITCODE) { throw 'Classroom progress/distribution regression failed' }
       - name: AI assessment and predefined curriculum lifecycle
         if: ${{ !cancelled() && steps.focused_import.outcome == 'success' }}
         shell: pwsh
@@ -161,7 +188,7 @@ jobs:
           }
           & $env:GODOT --headless --path . --script tests/campus/ai/test_api_session_budget.gd
           if ($LASTEXITCODE) { throw 'Session spending regression failed' }
-          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/overhaul" --cases test_kokoro_voice_profiles test_persistent_speech_cache test_lecture_runtime test_interactive_presentation_runtime test_presentation_annotation_rendering test_presentation_transport test_microphone_capture_lifecycle test_ambient_manual_conversation
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/overhaul" --cases test_kokoro_voice_profiles test_persistent_speech_cache test_interactive_presentation_runtime test_presentation_annotation_rendering test_presentation_transport test_microphone_capture_lifecycle test_ambient_manual_conversation
           if ($LASTEXITCODE) { throw 'Classroom overhaul regression failed' }
       - name: Focused lecture response and transcript tests
         shell: pwsh
