@@ -120,7 +120,7 @@ jobs:
           }
           & $env:GODOT --headless --path . --script tests/campus/ai/test_api_session_budget.gd
           if ($LASTEXITCODE) { throw 'Session spending regression failed' }
-          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/overhaul" --cases test_kokoro_voice_profiles test_persistent_speech_cache test_lecture_runtime test_interactive_presentation_runtime test_presentation_annotation_rendering test_presentation_transport
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/overhaul" --cases test_kokoro_voice_profiles test_persistent_speech_cache test_lecture_runtime test_interactive_presentation_runtime test_presentation_annotation_rendering test_presentation_transport test_microphone_capture_lifecycle test_ambient_manual_conversation
           if ($LASTEXITCODE) { throw 'Classroom overhaul regression failed' }
       - name: Focused lecture response and transcript tests
         shell: pwsh

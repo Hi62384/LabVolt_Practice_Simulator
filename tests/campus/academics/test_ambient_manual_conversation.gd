@@ -57,6 +57,7 @@ func run() -> void:
 	game.player.global_position=lunch.global_position+Vector3(30,0,0)
 	assert(not faculty._manual_target_current(1,room,"","","ms_lunch"),"Leaving range immediately revokes the session")
 	assert(not faculty._manual_question_request(1,faculty.manual_conversation_nonce,1,faculty.manual_conversation_nonce+":1","Hello from outside"))
+	assert(is_instance_valid(game.ac_laptops.keyboard_mesh) and game.ac_laptops.keyboard_mesh.get_surface_count()==1,"Real startup lost the shared keyboard mesh.")
 	var recognizer_ref:=weakref(faculty.voice_recognizer)
 	var segmenter_ref:=weakref(voice.segmenter)
 	game.queue_free();await process_frame

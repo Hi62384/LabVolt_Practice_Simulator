@@ -16,7 +16,7 @@ public partial class EquipmentSurfaceGeometry : RefCounted
         var mesh = node.Mesh;
         for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
         {
-            var arrays = mesh.SurfaceGetArrays(surface);
+            using var arrays = mesh.SurfaceGetArrays(surface);
             var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             var uv = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
             var indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
@@ -37,14 +37,29 @@ public partial class EquipmentSurfaceGeometry : RefCounted
 
     public void Clear() => surfaces.Clear();
 
+    public void Release()
+    {
+        surfaces.Clear();
+        Dispose();
+    }
+
+    // The receiver owns the native mesh before temporary C# references are
+    // disposed. Keep the mesh topology/UV generation identical.
+    public void BuildKeyboardMesh(MeshInstance3D receiver, Vector3 keySize, int columns, int rows)
+    {
+        using var key = new BoxMesh { Size = keySize };
+        using var mesh = KeyboardMesh(key, columns, rows);
+        receiver.Mesh = mesh;
+    }
+
     public ArrayMesh KeyboardMesh(BoxMesh key, int columns, int rows)
     {
-        var arrays = key.SurfaceGetArrays(0);
+        using var arrays = key.SurfaceGetArrays(0);
         var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
         var normals = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
         var coordinates = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
         var indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
-        var surface = new SurfaceTool();
+        using var surface = new SurfaceTool();
         surface.Begin(Mesh.PrimitiveType.Triangles);
         for (int row = 0; row < rows; row++)
         for (int column = 0; column < columns; column++)
@@ -109,7 +124,7 @@ public partial class EquipmentSurfaceGeometry : RefCounted
             var mesh = node.Mesh;
             for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
             {
-                var arrays = mesh.SurfaceGetArrays(surface);
+                using var arrays = mesh.SurfaceGetArrays(surface);
                 var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
                 var indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
                 for (int i = 0; i < vertices.Length; i++)
