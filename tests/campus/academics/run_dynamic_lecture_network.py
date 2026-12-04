@@ -24,7 +24,7 @@ from http.server import ThreadingHTTPServer
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests/campus/ai"))
 sys.path.insert(0, str(ROOT / "tests/menu_startup"))
-from openai_fixture_server import Handler
+from openai_fixture_server import Handler, FRESH_PLAN_PREFIXES, SEGMENT_REVIEW_PREFIXES
 from run_menu_routes import inspect, stop
 
 
@@ -102,9 +102,9 @@ def request_counts(requests: list[dict]) -> dict:
         purpose = path.rsplit("/", 1)[-1]
         if isinstance(value, str):
             for prefix, label in (
-                ("Create the complete connected teaching plan for the supplied fixed curriculum portion.", "fresh_segment_plan"),
+                (FRESH_PLAN_PREFIXES, "fresh_segment_plan"),
                 ("Create the COMPLETE ordered teaching plan", "segment_plan"),
-                ("Check these proposed teaching minisegments", "segment_review"),
+                (SEGMENT_REVIEW_PREFIXES, "segment_review"),
                 ("Author an ordered curriculum", "curriculum"),
                 ("Organize this shared course/week curriculum", "curriculum"),
                 ("Correct the previous outline.", "curriculum"),

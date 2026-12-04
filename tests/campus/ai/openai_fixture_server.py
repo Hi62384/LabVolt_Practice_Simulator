@@ -16,6 +16,18 @@ from lecture_curriculum_fixture import prefetch_variants
 from lecture_fixture_content import authored_assessment, assessment_context_from_prompt, review_decisions, _term_question
 
 
+# Shared by the transport fixture and request-accounting runner. Keep older
+# recorded prompt contracts readable without rejecting the current authoring API.
+FRESH_PLAN_PREFIXES = (
+    "Author a fresh connected plan of all supplied requirements, prerequisites first.",
+    "Create the complete connected teaching plan for the supplied fixed curriculum portion.",
+)
+SEGMENT_REVIEW_PREFIXES = (
+    "Review each minisegment against trusted_material, resources, units and established prerequisites.",
+    "Check these proposed teaching minisegments",
+)
+
+
 class Handler(BaseHTTPRequestHandler):
     # The fixture records only fake request bodies, never authorization headers.
     # Native transport tests inspect these to verify the real HTTP envelope.
@@ -343,7 +355,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._text(answer, usage=self.CHARACTER_USAGE)
         if self.path == "/v1/responses" and body.get("store") is False:
             request_input = body.get("input")
-            if isinstance(request_input, str) and request_input.startswith("Create the complete connected teaching plan for the supplied fixed curriculum portion."):
+            if isinstance(request_input, str) and request_input.startswith(FRESH_PLAN_PREFIXES):
                 context = json.loads(request_input[request_input.rfind("\n") + 1:])
                 requirements = context.get("requirements", [])
                 if self.fresh_source_version and context.get("source_version") != self.fresh_source_version:
@@ -434,7 +446,7 @@ class Handler(BaseHTTPRequestHandler):
                     authored = "{" + " " * max(0, 50000 - len(authored)) + authored[1:]
                     return self._text(authored, usage=self.BACKGROUND_USAGE, fixture_envelope_padding="x" * 280000)
                 return self._text(json.dumps(plan), usage=self.BACKGROUND_USAGE)
-            if isinstance(request_input, str) and request_input.startswith("Check these proposed teaching minisegments"):
+            if isinstance(request_input, str) and request_input.startswith(SEGMENT_REVIEW_PREFIXES):
                 items = json.loads(request_input[request_input.rfind("\n[") + 1:])
                 return self._text(json.dumps({"decisions": [{"id": item["id"], "valid": True,
                     "reason": "Explicitly mocked semantic review for transport testing."} for item in items]}), usage=self.BACKGROUND_USAGE)

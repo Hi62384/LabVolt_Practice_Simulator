@@ -1,5 +1,7 @@
 """Runner text-boundary regressions; no Godot gameplay or network peers."""
 import io
+import http.client
+import threading
 import itertools
 import json
 import os
@@ -121,6 +123,60 @@ class RunnerEncodingTests(unittest.TestCase):
         self.assertTrue(result["passed"])
         self.assertIn(r'"unit":"\u03a9"', buffer.getvalue().decode("cp1252"))
         self.assertEqual((self.output / "room/host.log").read_text(encoding="utf-8"), host_log)
+
+
+class LectureProtocolTests(unittest.TestCase):
+    def test_current_and_legacy_generation_and_review_contracts(self):
+        fact = {"id": "fixture:charge", "title": "Charge", "text": "Charge is measured in coulombs.",
+                "kind": "concept", "requires": []}
+        item = {"method": "explain", "concept_ids": [fact["id"]],
+                "slide": {"beats": [{"narration": fact["text"]}]}}
+        self.enterContext(patch.multiple(runner.Handler, fresh_items={fact["id"]: item},
+                                        fresh_activities={}, fresh_requirements={fact["id"]: fact},
+                                        fresh_source_version="source", fresh_generation_evidence=[],
+                                        requests=[], request_sequence=0, lecture_failures={}))
+        server = runner.ThreadingHTTPServer(("127.0.0.1", 0), runner.Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(server.shutdown)
+
+        def post(prompt):
+            connection = http.client.HTTPConnection(*server.server_address, timeout=5)
+            try:
+                connection.request("POST", "/v1/responses", json.dumps({"input": prompt, "store": False}),
+                                   {"Authorization": "Bearer sk-test-12345678901234567890",
+                                    "Content-Type": "application/json"})
+                response = connection.getresponse()
+                return response.status, json.loads(response.read())
+            finally:
+                connection.close()
+
+        context = {"segment_id": "segment", "source_version": "source",
+                   "session": {"session_id": "session"}, "requirements": [fact],
+                   "available_methods": ["explain"]}
+        # The first prefixes must be the actual current production prompts.
+        source = (Path(__file__).resolve().parents[3] / "scripts/campus/academics/segment_minisegment_plan.gd").read_text(encoding="utf-8")
+        self.assertIn('instructions="' + runner.FRESH_PLAN_PREFIXES[0], source)
+        self.assertIn('instruction:="' + runner.SEGMENT_REVIEW_PREFIXES[0], source)
+        for prefix in runner.FRESH_PLAN_PREFIXES:
+            status, reply = post(prefix + "\n" + json.dumps(context))
+            self.assertEqual(status, 200, reply)
+            plan = json.loads(reply["output"][0]["content"][0]["text"])
+            self.assertEqual(plan["minisegments"], [item])
+            self.assertEqual(plan["session_id"], "session")
+        for prefix in runner.SEGMENT_REVIEW_PREFIXES:
+            status, reply = post(prefix + "\n" + json.dumps([{"id": "m1"}]))
+            self.assertEqual(status, 200, reply)
+            decisions = json.loads(reply["output"][0]["content"][0]["text"])["decisions"]
+            self.assertEqual([(d["id"], d["valid"]) for d in decisions], [("m1", True)])
+        self.assertEqual(runner.request_counts(runner.Handler.requests),
+                         {"fresh_segment_plan": 2, "segment_review": 2})
+        self.assertEqual(len(runner.Handler.fresh_generation_evidence), 2)
+        # Source identity remains enforced, not simply accepted by prefix.
+        context["source_version"] = "wrong-source"
+        self.assertEqual(post(runner.FRESH_PLAN_PREFIXES[0] + "\n" + json.dumps(context))[0], 400)
 
 
 if __name__ == "__main__":

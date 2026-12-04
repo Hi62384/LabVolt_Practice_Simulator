@@ -340,7 +340,7 @@ func cancel_current(reset_segment: bool=true) -> void:
   elif game.session.online:_cancel.rpc_id(1,str(state.token))
   remote_turns.erase(peer)
  turn.clear();current.clear();listener={}
- if reset_segment:segmenter.Reset()
+ if reset_segment and is_instance_valid(segmenter):segmenter.Reset()
  faculty.voice_room="";faculty.voice_class="";faculty.voice_student=""
  _hint("")
  diagnostic.state="ready";diagnostic.target=""
@@ -483,7 +483,7 @@ func _context_cancelled(token: String,reason: String) -> void:
  # the local capture and UI. Do not send another cancellation to the host.
  if str(remote_turns.get(multiplayer.get_unique_id(),{}).get("token",""))!=token:return
  turn.clear();current.clear();remote_turns.erase(multiplayer.get_unique_id())
- if is_instance_valid(microphone):segmenter.Reset()
+ if is_instance_valid(segmenter):segmenter.Reset()
  if not hearing_manual:clear_hearing()
  faculty.voice_room="";faculty.voice_class="";faculty.voice_student=""
  diagnostic.state="cancelled";diagnostic.target="";diagnostic.reason=reason
@@ -592,7 +592,9 @@ func clear_session() -> void:
  turn.clear();current.clear();remote_turns.clear();transfers.clear();last_requests.clear();accepted_tokens.clear()
  if is_instance_valid(microphone):
   microphone.subscribe("npc_conversation",false)
-  segmenter.Reset()
+ # PREDELETE can release the native segmenter before _exit_tree. Reset
+ # independently of microphone ownership, and permit repeated teardown.
+ if is_instance_valid(segmenter):segmenter.Reset()
  capture_enabled=false;interrupt_key_held=false;armed_capture_epoch=-1;release_at=0
 
 func _notification(what: int) -> void:
