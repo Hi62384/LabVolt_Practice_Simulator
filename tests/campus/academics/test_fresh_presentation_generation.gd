@@ -125,6 +125,16 @@ func verify_live_contract(person: Dictionary) -> void:
 	check(styled.elements[0].scene.objects[0].stroke==10 and Slide.AnimationDocument.compile(styled.elements[0].scene).ok,"Observed SVG-style stroke/color alias did not compile.")
 	style.elements[0].scene.objects[0].color="#FF8184"
 	check(not Slide.AnimationDocument.compile(Slide.normalize_generated(style).elements[0].scene).ok,"Conflicting ink colors were silently overwritten.")
+	# A dark border on a bright solid node is visible, but dark standalone
+	# text or a dark outline around a dark/transparent fill must still fail.
+	var contrast_scene:={"version":1,"title":"Visible filled node","duration":2,"objects":[{"id":"node","type":"circle","x":480,"y":270,"radius":25,"fill":"#FACC15","color":"#111827"}]}
+	check(Slide.AnimationDocument.quality_report(contrast_scene).ok,"Visible filled node was rejected for its dark outline.")
+	contrast_scene.objects[0].fill="#111827"
+	check(not Slide.AnimationDocument.quality_report(contrast_scene).ok,"Low-contrast invisible shape bypassed visual validation.")
+	contrast_scene.objects[0].fill="#FACC15"
+	contrast_scene.objects.append({"id":"label","type":"text","x":200,"y":350,"width":400,"font":24,"text":"Node label","color":"#111827"})
+	check(not Slide.AnimationDocument.quality_report(contrast_scene).ok,"Low-contrast standalone label bypassed visual validation.")
+	check(float(normalized.elements[0].scene.objects[3].width)>120.,"Omitted label width still clips the actual generated text.")
 	var preview: Dictionary={}
 	var full: String="a".repeat(16543)
 	Plans._capture_reply_preview(preview,full)
