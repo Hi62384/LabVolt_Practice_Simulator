@@ -1,0 +1,100 @@
+name: Singleplayer lecture generation only
+on:
+  push:
+    branches: [dev/lecture-generation-verification-20261204]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lecture-generation-only-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  lecture:
+    name: ${{ matrix.case.name }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        case:
+          - name: All-week curriculum, generation and repair contracts
+            mode: contracts
+          - name: ELM253 week 1 - Mr Bro
+            mode: singleplayer
+            course: ELM253
+            week: 1
+            teacher: mr_bro
+          - name: ELM253 week 2 - Dr Volts
+            mode: singleplayer
+            course: ELM253
+            week: 2
+            teacher: dr_volts
+          - name: ETY155 week 1 - Mr Stone
+            mode: singleplayer
+            course: ETY155
+            week: 1
+            teacher: mr_stone
+          - name: MTH147 week 1 - Dr Volts
+            mode: singleplayer
+            course: MTH147
+            week: 1
+            teacher: dr_volts
+    env:
+      GODOT_VERSION: 4.5.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Build and import real Godot project
+        id: build
+        shell: pwsh
+        run: |
+          $engineDir = "$env:RUNNER_TEMP/godot-lecture"
+          $logs = "$env:RUNNER_TEMP/lecture-logs"
+          New-Item -ItemType Directory -Force $engineDir,$logs | Out-Null
+          $engine = "Godot_v$env:GODOT_VERSION-stable_mono_win64"
+          $base = "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION-stable"
+          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "$base/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
+          $godot = "$engineDir/$engine/$($engine)_console.exe"
+          "GODOT=$godot" >> $env:GITHUB_ENV
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+          & $godot --headless --path . --import --log-file "$logs/import.log"
+          if ($LASTEXITCODE -or (Select-String -Path "$logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Godot import failed' }
+      - name: Fresh curriculum and bounded repair regressions
+        if: ${{ matrix.case.mode == 'contracts' && !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/lecture-logs/generation" --cases test_predefined_curriculum test_predefined_plan_content test_segment_minisegment_plan test_curriculum_generation_contract test_fresh_presentation_generation test_fresh_presentation_activities test_generated_presentation_fixtures test_educational_slide test_educational_digital_examples test_educational_math_concepts test_generated_math_teaching test_generated_semantic_flexibility test_lecture_runtime test_lecture_coverage test_lecture_delivery test_lecture_presentation_delivery test_interactive_presentation_delivery test_question_visual_failures test_question_presentation_readiness
+          if ($LASTEXITCODE) { throw 'Lecture generation or delivery contract failed' }
+      - name: All supported weeks reference presentation validation
+        if: ${{ matrix.case.mode == 'contracts' && !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP/lecture-all-weeks-user"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $report = "$env:RUNNER_TEMP/lecture-logs/all-weeks.json"
+          $log = "$env:RUNNER_TEMP/lecture-logs/all-weeks.log"
+          & $env:GODOT --headless --path . --script res://tests/campus/academics/test_presentation_preparation.gd --log-file $log -- --all-weeks "--report=$report"
+          if ($LASTEXITCODE -or !(Test-Path $report) -or !(Select-String -Path $log -SimpleMatch 'PRESENTATION_PREPARATION PASS' -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Assertion failed' -Quiet)) { throw 'All-week reference validation failed' }
+      - name: Full offline lecture generation and playback
+        if: ${{ matrix.case.mode == 'singleplayer' && !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          python tests/campus/academics/run_singleplayer_lecture_generation.py --godot "$env:GODOT" --output "$env:RUNNER_TEMP/lecture-logs/singleplayer" --course "${{ matrix.case.course }}" --week "${{ matrix.case.week }}" --teacher "${{ matrix.case.teacher }}"
+          if ($LASTEXITCODE) { throw 'Singleplayer lecture generation or complete playback failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lecture-${{ matrix.case.mode }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/lecture-logs/
+          if-no-files-found: warn

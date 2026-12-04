@@ -502,6 +502,12 @@ static func _record_rejected_reply(record: Dictionary,response: Dictionary,error
 	record.validation_errors=errors.duplicate()
 	_capture_reply_preview(record,raw)
 
+## A completed transport can still return unusable content. Repair only
+## explicitly classified content/size failures; outages, rejected credentials
+## and refusals remain bounded terminal failures until the user reconnects.
+static func _repairable_provider_reply(response: Dictionary) -> bool:
+	return str(response.get("code","")) in ["output_token_limit","response_text_size","response_size","response_empty_text"]
+
 static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,person: Dictionary,mood: String,guard: Callable) -> Dictionary:
 	var facts: Array=stage.get("trusted_facts",[])
 	if facts.is_empty() or facts.size()>MAX_PARTS*PART_FACTS:return _failure("The segment exceeds the bounded preparation size.")
@@ -565,6 +571,13 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 				if not response.get("ok",false):
 					feedback={"errors":[str(response.get("error","Presentation generation failed."))]}
 					saved.feedback=feedback
+					if _repairable_provider_reply(response):
+						# A partial JSON document is never accepted. Ask for a compact
+						# complete replacement of only the still-missing requirements.
+						feedback.errors.append("Return complete compact JSON. Omit optional activities and duplicate fields; keep every required concept, accurate visuals, equations and concise narration.")
+						saved.feedback=feedback
+						_record_rejected_reply(attempt_record,response,feedback.errors)
+						continue
 					# Provider outages are not content errors or automatic retry loops.
 					provider_unavailable=true
 					break
@@ -1018,11 +1031,12 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 	var requests: Array=[]
 	for group: Array in batches:
 		if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"review_requests":requests}
-		var result: Dictionary=await client.respond_lecture_content(instruction+JSON.stringify(group),24.,maxi(900,group.size()*70),"segment_review",guard)
+		var result: Dictionary=await client.respond_lecture_content(instruction+JSON.stringify(group),24.,maxi(1800,group.size()*120),"segment_review",guard)
 		var record:=Generation.request_record(result,requests.size()+1,1,instruction.length()+JSON.stringify(group).length())
 		record.purpose="segment_review";requests.append(record)
 		if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"review_requests":requests}
-		if not result.get("ok",false):return _failure("Semantic review unavailable: "+str(result.get("error","provider error"))).merged({"review_requests":requests,"review_unavailable":true,"provider_unavailable":true})
+		if not result.get("ok",false):
+			return _failure("Semantic review unavailable: "+str(result.get("error","provider error"))).merged({"review_requests":requests,"review_unavailable":true,"provider_unavailable":not _repairable_provider_reply(result)})
 		var parsed: Variant=JSON.parse_string(str(result.get("text","")))
 		if not parsed is Dictionary or not parsed.get("decisions") is Array or parsed.decisions.size()!=group.size():
 			_record_rejected_reply(record,result,["Semantic review returned an incomplete decision list."])

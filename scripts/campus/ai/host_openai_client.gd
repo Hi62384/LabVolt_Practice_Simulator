@@ -1133,7 +1133,7 @@ func _decode_body(path: String, parsed: Dictionary,text_limit: int=MAX_TEXT_RESP
 func _text_result(value: String,text_limit: int=MAX_TEXT_RESPONSE_CHARS) -> Dictionary:
 	var answer:=value.strip_edges()
 	if answer.length()>clampi(text_limit,MAX_TEXT_RESPONSE_CHARS,int(LECTURE_RESPONSE_CHARS.segment_plan)):return {"ok":false,"error":"The response exceeds the bounded text budget. No partial response was accepted.","code":"response_text_size","response_text_chars":answer.length()}
-	return {"ok":true,"text":answer} if not answer.is_empty() else {"ok":false,"error":"OpenAI returned no text."}
+	return {"ok":true,"text":answer} if not answer.is_empty() else {"ok":false,"error":"OpenAI returned no text.","code":"response_empty_text"}
 
 func _mode_allowed(choice: String, mode: String) -> bool:
 	return mode=="standard" or (mode=="pro" and Models.has_pro_mode(choice))

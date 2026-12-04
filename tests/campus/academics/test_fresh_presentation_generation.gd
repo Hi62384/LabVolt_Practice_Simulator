@@ -19,6 +19,8 @@ class Provider extends Node:
 	var beat_only:=false
 	var invalid_ids: Array=[]
 	var review_failure:=false
+	var next_generation_error: String=""
+	var next_review_error: String=""
 	var reject_review_ids: Array[String]=[]
 	var reject_once:=false
 	var scripted_response:=""
@@ -32,6 +34,9 @@ class Provider extends Node:
 		requests.append({"purpose":purpose,"context":context})
 		if purpose=="segment_review":
 			review_calls+=1
+			if not next_review_error.is_empty():
+				var code:=next_review_error;next_review_error=""
+				return {"ok":false,"code":code,"error":"Controlled incomplete review."}
 			if review_failure:return {"ok":false,"error":"Controlled review outage."}
 			var decisions: Array=[]
 			for item in context:
@@ -42,6 +47,9 @@ class Provider extends Node:
 			if review_calls==cancel_on_review and not guard_lease.is_empty():guard_lease.active=false
 			return {"ok":true,"text":JSON.stringify({"decisions":decisions})}
 		generation_calls+=1
+		if not next_generation_error.is_empty():
+			var code:=next_generation_error;next_generation_error=""
+			return {"ok":false,"code":code,"error":"Controlled incomplete generated document.","partial_text":"{invalid"}
 		if not scripted_response.is_empty():return {"ok":true,"text":scripted_response}
 		var entries: Array=[]
 		for index in context.requirements.size():
@@ -251,6 +259,20 @@ func run() -> void:
 	var person:={"id":"mr_bro","name":"Mr Bro","traits":{"teaching_effort":.2,"teaching_competence":.4}}
 	await verify_live_contract(person)
 	await verify_semantic_tools(person)
+	# The actual Responses decoder emits output_token_limit for a truncated
+	# answer, not a transport outage. A bounded repair must reach validation.
+	var repair_provider:=Provider.new();root.add_child(repair_provider)
+	repair_provider.first_invalid=false
+	for code in ["output_token_limit","response_text_size","response_size","response_empty_text"]:
+		repair_provider.requests.clear()
+		repair_provider.next_generation_error=code
+		var repaired:=await Plans.generate_fresh(repair_provider,stage,{},person,"neutral",func():return true)
+		check(repaired.get("ok",false) and repair_provider.requests.filter(func(request):return request.purpose=="segment_plan").size()==2,code+": content error blocked lecture preparation instead of bounded repair.")
+		repair_provider.requests.clear()
+		repair_provider.next_review_error=code
+		var reviewed:=await Plans.generate_fresh(repair_provider,stage,{},person,"neutral",func():return true)
+		check(reviewed.get("ok",false) and repair_provider.requests.filter(func(request):return request.purpose=="segment_plan").size()==1 and repair_provider.requests.filter(func(request):return request.purpose=="segment_review").size()==2,code+": incomplete review regenerated instruction or blocked preparation.")
+	repair_provider.queue_free()
 	var provider:=Provider.new();root.add_child(provider)
 	var result:=await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)
 	check(result.get("ok",false),"Fresh generation/targeted repair failed: "+str(result.get("errors",[])))
