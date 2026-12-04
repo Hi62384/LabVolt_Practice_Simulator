@@ -294,8 +294,20 @@ static func authored(fact: Dictionary,teacher: String="") -> Dictionary:
 	return result
 
 static func generic_visual(fact: Dictionary,diagram: String="") -> Dictionary:
-	var exact_example:=ConceptVisuals.source_application(str(fact.get("text","")))
+	var source:=str(fact.get("text",""))
+	var body:=source.to_lower()
+	var exact_example:=ConceptVisuals.source_application(source)
 	if not exact_example.is_empty():return _element("demo","animation",exact_example)
+	if ("sine" in body or "sinusoid" in body) and "square" in body and ("rms" in body or "peak" in body):
+		return _element("demo","animation",ConceptVisuals.waveform_comparison())
+	if "rotating reference" in body:
+		var reference:=sine_scene()
+		for object: Dictionary in reference.objects:
+			if object.id=="wave":object.y_label="relative value"
+		return _element("demo","animation",reference)
+	if ("sinusoid" in body or "sine wave" in body or "cycle" in body or "period" in body) and ("frequency" in body or "hz" in body):
+		var periodic:=ConceptVisuals.periodic_example(source)
+		if not periodic.is_empty():return _element("demo","animation",periodic)
 	var switching:=SwitchingVisuals.build(fact)
 	if not switching.is_empty():return _element("demo","animation",switching)
 	var spatial_math:=ConceptVisuals.MathConcepts.build(fact)
@@ -349,6 +361,7 @@ static func generic_visual(fact: Dictionary,diagram: String="") -> Dictionary:
 		if "capacitor" in text and ("time constant" in text or "electric field" in text):kind="capacitor"
 		elif "inductor" in text and ("time constant" in text or "magnetic field" in text):kind="inductor"
 		elif "phasor" in text or "imaginary" in text or "reactive" in text or "impedance" in text or "admittance" in text or "reactance" in text:kind="complex"
+		elif "sinusoid" in text or "waveform" in text or ("frequency" in text and "period" in text):kind="wave"
 		elif "unit-circle" in text or "unit circle" in text or "angle families" in text:kind="trigonometry"
 		elif "parallel" in text or "same two nodes" in text or ("junction" in text and "current" in text) or "two unequal resistors connected across" in text:kind="parallel"
 		elif "primary" in text and "secondary" in text:kind="transformer"

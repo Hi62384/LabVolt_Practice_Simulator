@@ -3,6 +3,7 @@ extends SceneTree
 ## compiler, including adversarial science checks. No provider or template use.
 const Slides=preload("res://scripts/campus/academics/educational_slide.gd")
 const Plan=preload("res://scripts/campus/academics/educational_presentation_plan.gd")
+const Generation=preload("res://scripts/campus/academics/presentation_generation.gd")
 var checks:=0
 var failures: Array[String]=[]
 
@@ -50,5 +51,23 @@ func run() -> void:
 	wrong.item.slide.elements[0].scene.objects.remove_at(2)
 	wrong.item.slide.semantic_roles.point_b="scene.end_a"
 	check(not build(wrong).ok,"Aliasing one point under two roles must not invent two node points.")
+	for fact in [
+		{"title":"Vector addition","text":"Same-frequency phasors add by their real and imaginary components.","kind":"concept"},
+		{"title":"Frequency table","text":"Frequency is the count of each observed value.","kind":"concept"},
+		{"title":"Waveform calculation","text":"At 50 Hz the period is 0.020 s.","kind":"example"}
+	]:
+		check(not Generation.motion_required(fact),"Static relationship was classified as a time process: "+str(fact.title))
+	for fact in [
+		{"title":"Rotating reference","text":"A rotating reference supplies the common time dependence.","kind":"concept"},
+		{"title":"Signal reversal","text":"The signal changes between positive and negative values.","kind":"concept"},
+		{"title":"Charging","text":"The voltage changes over time.","kind":"concept"}
+	]:
+		check(Generation.motion_required(fact),"An actual temporal process lost its motion requirement: "+str(fact.title))
+	var static_relation:=node.duplicate(true)
+	static_relation.stage.trusted_facts[0]={"id":"required","title":"Frequency table","text":"Frequency is the count of each observed value.","kind":"concept"}
+	check(build(static_relation).ok,"A fixed geometric relationship was rejected solely for mentioning frequency.")
+	var dynamic_relation:=node.duplicate(true)
+	dynamic_relation.stage.trusted_facts[0]={"id":"required","title":"Signal reversal","text":"The signal changes between positive and negative values.","kind":"concept"}
+	check(not build(dynamic_relation).ok,"A play command on a stationary picture was accepted as motion.")
 	print("GENERATED_SEMANTIC_FLEXIBILITY ","PASS" if failures.is_empty() else "FAIL"," checks=",checks," live_ai=false")
 	quit(0 if failures.is_empty() else 1)

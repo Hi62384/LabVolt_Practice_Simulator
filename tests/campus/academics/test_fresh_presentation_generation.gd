@@ -20,6 +20,7 @@ class Provider extends Node:
 	var invalid_ids: Array=[]
 	var review_failure:=false
 	var next_generation_error: String=""
+	var reject_grouped:=false
 	var next_review_error: String=""
 	var reject_review_ids: Array[String]=[]
 	var reject_once:=false
@@ -55,7 +56,7 @@ class Provider extends Node:
 		for index in context.requirements.size():
 			var fact: Dictionary=context.requirements[index]
 			var entry: Dictionary=load("res://tests/campus/academics/test_fresh_presentation_generation.gd").example(str(fact.id))
-			if always_invalid or str(fact.id) in invalid_ids or (first_invalid and index==1):entry.erase("slide")
+			if always_invalid or (reject_grouped and context.requirements.size()>1) or str(fact.id) in invalid_ids or (first_invalid and index==1):entry.erase("slide")
 			if beat_only:entry.erase("narration")
 			entries.append(entry)
 		first_invalid=false
@@ -287,7 +288,14 @@ func run() -> void:
 		check(result.generation_requests.size()==3 and result.generation_requests[0].usage.input_tokens==100,"Generation/review usage evidence was lost.")
 	provider.always_invalid=true;provider.requests.clear()
 	var invalid:=await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)
-	check(not invalid.get("ok",false) and provider.requests.size()==2 and invalid.get("recovery","")=="retry_failed_portion","Failed generation silently used a fallback or retried without a bound.")
+	check(not invalid.get("ok",false) and provider.requests.size()==3 and invalid.get("recovery","")=="retry_failed_portion","Failed generation used a fallback or exceeded the grouped plus one failed focused request bound.")
+	provider.always_invalid=false;provider.reject_grouped=true;provider.requests.clear()
+	var focused:=await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)
+	var focused_requests: Array=provider.requests.filter(func(request):return request.purpose=="segment_plan")
+	check(focused.get("ok",false) and focused_requests.size()==4,"Grouped rejection did not recover through bounded individual concept generation.")
+	if focused_requests.size()==4:
+		check(focused_requests[2].context.requirements.size()==1 and focused_requests[2].context.requirements[0].id=="first" and focused_requests[3].context.requirements.size()==1 and focused_requests[3].context.requirements[0].id=="second","Focused repair regenerated accepted work or skipped a prerequisite.")
+	provider.reject_grouped=false
 	provider.always_invalid=false;provider.stale_session=true;provider.requests.clear()
 	check(not (await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)).get("ok",false),"A different session's provider output was accepted.")
 	provider.stale_session=false;provider.first_invalid=false;provider.invalid_ids=["second"];provider.requests.clear()

@@ -103,6 +103,33 @@ static func breadboard_nodes() -> Dictionary:
 		for hole in 5:objects.append({"id":"hole_"+str(group)+"_"+str(hole),"type":"circle","x":x+55.*hole,"y":y,"radius":10.,"color":"46dfc1","fill":"071a28"})
 	return _scene("Trace conducting strips rather than physical closeness",objects)
 
+## Source-independent comparison using normalized rather than invented
+## measured quantities. This is also useful in reference-fixture generation.
+static func waveform_comparison() -> Dictionary:
+	var sine:=_graph("sine","sin(tau*u)",0.,1.,-1.3,1.3)
+	sine.x=70.;sine.width=390.;sine.x_label="cycle fraction";sine.y_label="relative voltage"
+	var square:=_graph("square","0",0.,1.,-1.3,1.3,"ffc671")
+	square.erase("function");square.points=[[0,1],[.5,1],[.5,-1],[1,-1]]
+	square.x=500.;square.width=390.;square.x_label="cycle fraction";square.y_label="relative voltage"
+	return _scene("Equal peaks can give different RMS values",[sine,square,_label("sine_label","Sine: peak / √2",90,110,28),_label("square_label","Square: peak",530,110,28),_label("comparison","Equal peak does not mean equal RMS.",150,470,30)])
+
+static func periodic_example(source: String) -> Dictionary:
+	var hz:=RegEx.create_from_string("(?i)([0-9]+(?:[.][0-9]+)?)\\s*Hz\\b").search(source)
+	if hz==null:return {}
+	var frequency:=float(hz.get_string(1))
+	if frequency<=0. or frequency>1000000000.:return {}
+	var amplitude:=1.
+	var axis:="relative value"
+	var peak:=RegEx.create_from_string("(?i)([0-9]+(?:[.][0-9]+)?)\\s*V\\s*peak\\b").search(source)
+	if peak!=null:
+		amplitude=float(peak.get_string(1));axis="voltage (V)"
+		if amplitude<=0.:return {}
+	var period:=1./frequency
+	var curve:=_graph("cycle","%s*sin(tau*u/%s)"%[str(amplitude),str(period)],0.,period,-1.3*amplitude,1.3*amplitude)
+	curve.x_label="time (s)";curve.y_label=axis
+	curve.bindings={"progress":"clampf(t / 4, 0, 1)"}
+	return _scene("Period and frequency describe one cycle",[curve,_label("period","One cycle: T = 1/f = "+str(period)+" s",110,470,30)])
+
 static func waveform(source: String) -> Dictionary:
 	var offset:=2.;var amplitude:=3.;var period:=4.;var shift:=1.;var kind:="sin";var axis:="input t (time units)"
 	var supplied:="y = 2 + 3 sin(360(t − 1)/4)" in source

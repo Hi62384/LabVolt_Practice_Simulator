@@ -91,7 +91,7 @@ static func _practice(fact: Dictionary,index: int) -> Dictionary:
 	return {}
 
 static func _fixture_spec(spec: Dictionary,fact: Dictionary) -> Dictionary:
-	if str(fact.id)=="objective:ETY155:1:application:example:0":
+	if fact.get("kind","")=="example" and not spec.get("beats",[]).is_empty():
 		# Keep the complete spoken example while showing its exact unit
 		# equivalence separately from the short interpretation cue.
 		var equivalent:=RegEx.create_from_string("[0-9.]+ A = [0-9.]+ mA = [0-9.]+ µA").search(str(fact.text))
@@ -103,13 +103,13 @@ static func _fixture_spec(spec: Dictionary,fact: Dictionary) -> Dictionary:
 			var id:="equivalent_units"
 			spec.elements.append({"id":id,"kind":"equation","stage":stage,"text":equivalent.get_string().replace(" = ","\n= ")})
 			last.reveal_ids.append(id);last.focus_ids.append(id)
-	if str(fact.id).ends_with(":rms-meaning"):
+	if "rms meaning" in str(fact.get("title","")).to_lower():
 		# Trace this explicitly stated two-level example over its real time axis.
 		for element: Dictionary in spec.get("elements",[]):
 			if element.get("kind","")!="animation":continue
 			for object: Dictionary in element.scene.objects:
 				if object.get("type","")=="graph":object.bindings={"progress":"clampf(t / 2, 0, 1)"}
-	if str(fact.id).ends_with(":safe-measurement-sequence"):
+	if "safe measurement sequence" in str(fact.get("title","")).to_lower():
 		var diagram:={"id":"isolated_circuit","kind":"diagram","stage":0,"persistent":true,"command":{"circuit":{"terminals":["A","B"],"branches":[{"parts":[{"kind":"battery","label":"Supply"},{"kind":"switch","label":"Power isolated"}]},{"parts":[{"kind":"resistor","label":"Load"}]},{"parts":[{"kind":"voltmeter","label":"V mode"}]}]}}}
 		spec.elements.push_front(diagram)
 		for index in spec.beats.size():
