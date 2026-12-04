@@ -57,7 +57,11 @@ func update_models(game: Node,canvas: Control,result: Dictionary) -> void:
   var material: StandardMaterial3D=entry.mesh.material_override
   material.albedo_color=entry.color.darkened(.72).lerp(entry.color,1.0-exp(-strength))
   material.emission_enabled=active;material.emission=entry.color
-  material.emission_energy_multiplier=2.5*strength
+  material.emission_energy_multiplier=minf(200.0,2.5*strength*float(entry.get("brightness",1.0)))
+  if is_instance_valid(entry.get("light")):
+   entry.light.visible=active
+   entry.light.light_energy=minf(16.0,strength*float(entry.get("brightness",1.0))*.25)
+   entry.light.omni_range=clampf(.5+sqrt(float(entry.get("brightness",1.0)))*.3,.5,4.0)
  for id in native_lights:
   var entry: Dictionary=native_lights[id];var runtime: Dictionary=canvas.device_states.get(id,{})
   var on: bool=runtime.get("powered",false) and float(runtime.get("outputs",{}).get(entry.pin,0))>.5
@@ -150,8 +154,12 @@ func build_device(game: Node,device: Dictionary,model: Dictionary) -> void:
   game._cylinder(body,Vector3.ZERO,.013,.006,Color("3b332c"))
   var dome: MeshInstance3D=game._cylinder(body,Vector3(0,.009,0),.011,.022,Color("60332a"))
   dome.material_override=dome.material_override.duplicate()
-  lights[device.id]={"mesh":dome,"color":Color(str(model.get("color","ff493c")))}
- elif kind in ["button","toggle","pot","variable_cap","variable_inductor","photodiode"]:
+  var glow:=OmniLight3D.new();glow.light_color=Color(str(model.get("color","ff493c")));glow.visible=false;glow.position.y=.02;body.add_child(glow)
+  lights[device.id]={"mesh":dome,"light":glow,"color":Color(str(model.get("color","ff493c"))),"brightness":float(model.get("brightness",1.0))}
+ elif kind in ["photodiode","photoresistor"]:
+  var sensor: MeshInstance3D=game._cylinder(body,Vector3(0,.008,0),.012,.005,Color("a7d1dc") if kind=="photodiode" else Color("d7bd84"))
+  sensor.rotation.x=PI/2
+ elif kind in ["button","toggle","pot","variable_cap","variable_inductor"]:
   game._box(body,Vector3.ZERO,size,Color("252c31"))
   var knob: MeshInstance3D=game._cylinder(body,Vector3(0,.02,0),.012,.018,Color("b5bac0") if kind=="pot" else Color("c34b42"))
   if kind=="pot":game._box(knob,Vector3(0,.01,-.006),Vector3(.003,.002,.009),Color("202328"))
@@ -161,11 +169,12 @@ func build_device(game: Node,device: Dictionary,model: Dictionary) -> void:
   game._box(body,Vector3.ZERO,size,Color("243968"))
   for x in [-.024,0.0,.024]:game._box(body,Vector3(x,.007,0),Vector3(.001,.001,.059),Color("a4b6c7"))
  elif kind=="signal_transformer":
-  game._box(body,Vector3.ZERO,size,Color("58666b"))
   for side in [-1.0,1.0]:
-   for n in 4:
-    game._box(body,Vector3(side*size.x*.23+(n-1.5)*size.x*.045,size.y*.53,0),Vector3(size.x*.025,.003,size.z*.75),Color("c78349"))
-  game._box(body,Vector3(0,size.y*.54,0),Vector3(size.x*.06,.004,size.z*.9),Color("b2bfc0"))
+   game._box(body,Vector3(side*size.x*.43,0,0),Vector3(size.x*.14,size.y,size.z),Color("87969a"))
+   game._box(body,Vector3(0,0,side*size.z*.42),Vector3(size.x,size.y,size.z*.16),Color("87969a"))
+  for side in [-1.0,1.0]:
+   for n in 6:
+    game._box(body,Vector3((n-2.5)*size.x*.12,size.y*.53,side*size.z*.42),Vector3(size.x*.045,.004,size.z*.2),Color("c78349"))
  elif kind in ["C","L","polar_cap","buzzer","speaker"]:
   if kind=="C" and model.get("passive_family","")=="ceramic":
    var disc: MeshInstance3D=game._cylinder(body,Vector3(0,.008,0),size.x*.48,.005,Color("ba8c4d"));disc.rotation.x=PI/2

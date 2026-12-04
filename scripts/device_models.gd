@@ -19,7 +19,7 @@ static func expand(model: Dictionary,id: String,nodes: Array,state: Dictionary,v
 	if model.get("kind","")=="worker_model":return preload("res://scripts/component_models/library.gd").expand(model,id,nodes,state,voltages,runtime)
 	state=state.duplicate(true);state.merge(runtime.get("__inputs",{}).get(id,{}),true);state.merge(runtime.get("__programs",{}).get(id,{}),true)
 	var out: Array=[]
-	if model.kind in ["timer555","flip74","spi_display","shift595"]:return preload("res://scripts/stateful_devices.gd").expand(model.kind,id,nodes,runtime.get(id,{}))
+	if model.kind in ["timer555","flip74","spi_display","shift595"]:return preload("res://scripts/stateful_devices.gd").expand(model.kind,id,nodes,runtime.get(id,{}),model)
 	match str(model.kind):
 		"portable_source":
 			var voltage := preload("res://scripts/electronics/portable_sources.gd").voltage(model,state,float(runtime.get("__simulation_time",0.0)))
@@ -44,18 +44,21 @@ static func expand(model: Dictionary,id: String,nodes: Array,state: Dictionary,v
 			var illumination := clampf(float(state.get("setting",.65)),0,1)
 			out.append({"id":id,"kind":"I","a":nodes[1],"b":nodes[0],"value":float(model.value)*illumination})
 			out.append({"id":id+"/junction","kind":"D","a":nodes[0],"b":nodes[1],"vf":2.0 if model.kind=="solar_panel" else .61,"ron":3.0})
+		"photoresistor":
+			var illumination:=clampf(float(state.get("setting",.65)),0,1)
+			out.append({"id":id,"kind":"R","a":nodes[0],"b":nodes[1],"value":lerpf(float(model.get("dark_resistance",1000000.0)),float(model.get("light_resistance",1000.0)),illumination)})
 		"opamp":
-			out.append({"id":id,"kind":"E","a":nodes[4],"b":nodes[3],"cp":nodes[0],"cn":nodes[1],"high":nodes[2],"gain":100000.,"resistance":50.})
-			for pin in 3:out.append({"id":id+"/bias"+str(pin),"kind":"R","a":nodes[pin],"b":nodes[3],"value":1e7})
+			out.append({"id":id,"kind":"E","a":nodes[4],"b":nodes[3],"cp":nodes[0],"cn":nodes[1],"high":nodes[2],"gain":float(model.get("gain",100000.0)),"resistance":float(model.get("output_resistance",50.0))})
+			for pin in 3:out.append({"id":id+"/bias"+str(pin),"kind":"R","a":nodes[pin],"b":nodes[3],"value":float(model.get("input_resistance",1e7))})
 		"bjt":
 			var c: String=nodes[0];var b: String=nodes[1];var e: String=nodes[2]
 			var pnp: bool=model.get("polarity","NPN")=="PNP"
-			out.append({"id":id+"/be","kind":"D","a":e if pnp else b,"b":b if pnp else e,"vf":.65,"ron":2.})
-			out.append({"id":id+"/bc","kind":"D","a":c if pnp else b,"b":b if pnp else c,"vf":.65,"ron":2.})
-			out.append({"id":id+"/forward","kind":"F","a":b if pnp else c,"b":c if pnp else b,"control":id+"/be","gain":.99})
-			out.append({"id":id+"/reverse","kind":"F","a":b if pnp else e,"b":e if pnp else b,"control":id+"/bc","gain":.5})
-		"speaker":out.append({"id":id,"kind":"R","a":nodes[0],"b":nodes[1],"value":8.,"audio":true})
-		"buzzer":out.append({"id":id,"kind":"R","a":nodes[0],"b":nodes[1],"value":1000.})
+			out.append({"id":id+"/be","kind":"D","a":e if pnp else b,"b":b if pnp else e,"vf":float(model.get("junction_voltage",.65)),"ron":float(model.get("junction_resistance",2.0))})
+			out.append({"id":id+"/bc","kind":"D","a":c if pnp else b,"b":b if pnp else c,"vf":float(model.get("junction_voltage",.65)),"ron":float(model.get("junction_resistance",2.0))})
+			out.append({"id":id+"/forward","kind":"F","a":b if pnp else c,"b":c if pnp else b,"control":id+"/be","gain":float(model.get("forward_gain",.99))})
+			out.append({"id":id+"/reverse","kind":"F","a":b if pnp else e,"b":e if pnp else b,"control":id+"/bc","gain":float(model.get("reverse_gain",.5))})
+		"speaker":out.append({"id":id,"kind":"R","a":nodes[0],"b":nodes[1],"value":float(model.get("resistance",8.0)),"audio":true})
+		"buzzer":out.append({"id":id,"kind":"R","a":nodes[0],"b":nodes[1],"value":float(model.get("resistance",1000.0))})
 		"controller":
 			out.append({"id":id,"kind":"controller","nodes":nodes,"source":str(state.get("firmware",preload("res://scripts/firmware_runtime.gd").TEMPLATE)),"run":bool(state.get("run",true))})
 			out.append({"id":id+"/power","kind":"R","a":nodes[0],"b":nodes[1],"value":1000.0})
@@ -91,16 +94,17 @@ static func expand(model: Dictionary,id: String,nodes: Array,state: Dictionary,v
 					"OR":high=high_a or high_b
 					"XOR":high=high_a!=high_b
 					"NOT":high=not high_a
-				var valid := vcc>=2 and vcc<=6 and (va<=.3*vcc or va>=.7*vcc) and (vb<=.3*vcc or vb>=.7*vcc)
-				out.append({"id":id+"/out"+str(i),"kind":"R","a":nodes[gate[2]],"b":supply if high else ground,"value":40.0 if valid else 1e12})
+				var valid := vcc>=float(model.get("vmin",2.0)) and vcc<=float(model.get("vmax",6.0)) and (va<=.3*vcc or va>=.7*vcc) and (vb<=.3*vcc or vb>=.7*vcc)
+				out.append({"id":id+"/out"+str(i),"kind":"R","a":nodes[gate[2]],"b":supply if high else ground,"value":float(model.get("driver",40.0)) if valid else 1e12})
 		_:
 			var copy := model.duplicate(true);copy.id=id;copy.a=nodes[0];copy.b=nodes[1]
+			if copy.kind=="LED" and model.get("led_color_option",false):copy.ron=float(model.get("ron",10.0))/sqrt(maxf(1.0,float(model.get("brightness",1.0))))
 			if copy.kind=="R" and model.get("physical_resistor",false):
 				copy.nominal_value=model.value
 				var measured: Dictionary=runtime.get("__resistors",{}).get(id,{})
 				if preload("res://scripts/physical_resistors.gd").valid(measured) and measured.nominal==model.value and measured.tolerance==model.resistance_tolerance and measured.watts==model.power_rating_w:copy.value=measured.actual
 			if copy.kind in ["button","toggle"]:
 				var closed: bool=bool(state.get("pressed",false)) != bool(copy.get("normally_closed",false))
-				copy.kind="R";copy.value=.01 if closed else 1e12
+				copy.kind="R";copy.value=float(model.get("value",.01)) if closed else 1e12
 			out.append(copy)
 	return out

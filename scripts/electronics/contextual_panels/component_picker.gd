@@ -32,6 +32,10 @@ var placed_instances := {}
 var placing_type := ""
 var placing_instance := ""
 var configuring_type := ""
+var placement_settings := {}
+var placement_colors := {}
+var list_scroll: ScrollContainer
+var saved_list_scroll := 0
 var wire_color: ColorPickerButton
 const PAGE_SIZE := 40
 var page := 0
@@ -65,6 +69,9 @@ func _style_placement(button: Button) -> void:
 	var category := str(button.get_meta("placement_group",""))
 	var active_group := not category.is_empty() and category==str(VARIABLE_FAMILIES.get(catalog.get(placing_type,{}).get("kind",""),""))
 	var active_part: bool = not placing_type.is_empty() and button.get_meta("placement_type","")==placing_type and button.get_meta("placement_instance","")==placing_instance
+	if not active_part and placing_type.begins_with("cv1:"):
+		var resolved:=Values.resolve(placing_type,catalog)
+		active_part=resolved.get("ok",false) and button.get_meta("placement_type","")==resolved.get("base_id","") and button.get_meta("placement_instance","")==placing_instance
 	_compact_style(button,active_group or active_part)
 
 func _remaining(type_id: String, available: int, instance_id := "") -> int:
@@ -113,16 +120,17 @@ func _ready() -> void:
 		back.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		_compact_style(back)
 		back.pressed.connect(func():
-			configuring_type=""
-			family="All"
-			page=0
-			_refresh())
+			var returning_from_edit:=not configuring_type.is_empty()
+			if returning_from_edit:configuring_type=""
+			else:family="All";page=0
+			_refresh()
+			if returning_from_edit:_restore_list_scroll())
 		root.add_child(back)
 	else:
 		filters = HFlowContainer.new()
 		root.add_child(filters)
-	var scroll := ScrollContainer.new();scroll.custom_minimum_size.y=80 if persistent else 220;scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;root.add_child(scroll)
-	rows=VBoxContainer.new();rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(rows)
+	list_scroll=ScrollContainer.new();list_scroll.custom_minimum_size.y=80 if persistent else 220;list_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;list_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;root.add_child(list_scroll)
+	rows=VBoxContainer.new();rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL;list_scroll.add_child(rows)
 	if persistent:rows.add_theme_constant_override("separation",3)
 	page_controls=HBoxContainer.new();root.add_child(page_controls)
 	previous_page=UI.action("Previous","back",_move_page.bind(-1));page_controls.add_child(previous_page)
@@ -170,6 +178,15 @@ func _compact_row(title: String, detail: String, entry: Dictionary, select: Call
 	_style_placement(button)
 	button.accessibility_name=title+" "+detail
 	button.tooltip_text=button.accessibility_name
+	var editable:=persistent and creative and not physical_kit and not debug_source and not group and not type_id.is_empty() and not Values.fields(entry).is_empty()
+	if editable:
+		var summary:=PackedStringArray()
+		var settings: Dictionary=placement_settings.get(type_id,{})
+		for key in Values.fields(entry):
+			var spec: Dictionary=Values.fields(entry)[key]
+			summary.append(str(spec.label)+": "+Values.format_value(float(settings.get(key,spec.default)),str(spec.unit)))
+		if entry.get("led_color_option",false):summary.append("Color: "+str(catalog.get(placement_colors.get(type_id,type_id),entry).get("name","LED")))
+		button.tooltip_text=title+"\n"+"\n".join(summary)
 	rows.add_child(button)
 	button.pressed.connect(select)
 	var contents := HBoxContainer.new()
@@ -178,7 +195,7 @@ func _compact_row(title: String, detail: String, entry: Dictionary, select: Call
 	button.add_child(contents)
 	contents.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	contents.offset_left=5
-	contents.offset_right=-6
+	contents.offset_right=-60 if editable else -6
 	var preview := TextureRect.new()
 	preview.custom_minimum_size=Vector2(38,0)
 	preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
@@ -203,6 +220,12 @@ func _compact_row(title: String, detail: String, entry: Dictionary, select: Call
 		chevron.size_flags_horizontal=Control.SIZE_SHRINK_END
 		chevron.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		contents.add_child(chevron)
+	if editable:
+		var edit:=Button.new();edit.name="Edit_"+type_id;edit.text="Edit";edit.tooltip_text="Edit placement properties";edit.accessibility_name="Edit "+title+" placement properties"
+		_compact_style(edit);button.add_child(edit)
+		edit.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+		edit.offset_left=-56;edit.offset_right=-3;edit.offset_top=-14;edit.offset_bottom=14
+		edit.pressed.connect(func():_edit_configuration(type_id))
 
 func _category(entry: Dictionary) -> String:
 	var category := str(entry.get("category",""))
@@ -372,10 +395,21 @@ func _add_row(id: String, instance_id: String, value_text: String, available: in
 
 func _choose_or_configure(id: String,instance_id: String) -> void:
 	if persistent and creative and not physical_kit and not debug_source and not Values.fields(catalog.get(id,{})).is_empty():
-		configuring_type=id
-		_refresh()
+		var selected_id:=str(placement_colors.get(id,id))
+		var result:=Values.configure(selected_id,placement_settings.get(id,{}),catalog)
+		if not result.ok:feedback.text=str(result.error);return
+		chosen.emit(str(result.id),instance_id)
 		return
 	chosen.emit(id,instance_id)
+
+func _edit_configuration(id: String) -> void:
+	if is_instance_valid(list_scroll):saved_list_scroll=list_scroll.scroll_vertical
+	configuring_type=id
+	_refresh()
+
+func _restore_list_scroll() -> void:
+	await get_tree().process_frame
+	if is_instance_valid(list_scroll) and configuring_type.is_empty():list_scroll.scroll_vertical=saved_list_scroll
 
 func _show_configuration(id: String) -> void:
 	var entry: Dictionary=catalog.get(id,{})
@@ -389,24 +423,44 @@ func _show_configuration(id: String) -> void:
 		colors.sort_custom(func(a,b):return str(catalog[a].name)<str(catalog[b].name))
 		var selector:=OptionButton.new();selector.name="LEDColor";selector.accessibility_name="LED color"
 		for color_id in colors:selector.add_item(str(catalog[color_id].name).trim_suffix(" LED"))
-		selector.select(colors.find(id));rows.add_child(selector)
-		selector.item_selected.connect(func(index: int):configuring_type=str(colors[index]);_refresh())
+		selector.select(colors.find(str(placement_colors.get(id,id))));rows.add_child(selector)
+		selector.item_selected.connect(func(index: int):placement_colors[id]=str(colors[index]))
 	for key in fields:
 		var spec: Dictionary=fields[key]
-		var field:=UI.field(str(spec.label),Values.format_value(float(spec.default),str(spec.unit)),"Enter a value with an optional unit.")
-		var input: LineEdit=field.get_node("Input")
-		input.name="Property_"+str(key)
-		input.text=Values.format_value(float(spec.default),str(spec.unit))
-		inputs[str(key)]=input
-		rows.add_child(field)
+		var saved: Dictionary=placement_settings.get(id,{})
+		var value:=float(saved.get(key,spec.default))
+		var low:=float(spec.minimum);var high:=float(spec.maximum)
+		var logarithmic:=low>0.0 and high/low>1000.0
+		var choices:=preload("res://scripts/electronics/contextual_panels/selection_inspector.gd")._property_choices(entry,str(key))
+		var caption:=UI.text(str(spec.label)+" · "+Values.format_value(value,str(spec.unit)),"MutedLabel");rows.add_child(caption)
+		var input:=HSlider.new();input.name="Property_"+str(key);input.accessibility_name=str(spec.label);input.min_value=0;input.max_value=choices.size()-1 if not choices.is_empty() else 1000;input.step=1;input.custom_minimum_size.y=30
+		var position:=0.0
+		if not choices.is_empty():
+			var difference:=INF
+			for index in choices.size():
+				var distance:=absf(float(choices[index])-value)/maxf(maxf(absf(float(choices[index])),absf(value)),1e-30)
+				if distance<difference:difference=distance;position=index
+		else:position=(log(value/low)/log(high/low) if logarithmic else (value-low)/maxf(high-low,1e-30))*1000.0
+		input.set_value_no_signal(clampf(position,0,input.max_value));rows.add_child(input)
+		inputs[str(key)]=value
+		input.value_changed.connect(func(position_value: float):
+			var fraction:=position_value/1000.0
+			var next:=float(choices[int(position_value)]) if not choices.is_empty() else low*pow(high/low,fraction) if logarithmic else lerpf(low,high,fraction)
+			if key in ["steps","primary_turns","secondary_turns"]:next=roundf(next)
+			else:next=Values.round_slider_value(next)
+			inputs[str(key)]=next
+			var cache: Dictionary=placement_settings.get(id,{})
+			cache[str(key)]=next;placement_settings[id]=cache
+			caption.text=str(spec.label)+" · "+Values.format_slider_value(next,str(spec.unit)))
 	var place:=UI.action("Choose for placement","plus",func():
 		var settings:={}
-		for key in inputs:settings[key]=inputs[key].text
-		var result:=Values.configure(id,settings,catalog)
+		for key in inputs:settings[key]=inputs[key]
+		var result:=Values.configure(str(placement_colors.get(id,id)),settings,catalog)
 		if not result.ok:feedback.text=str(result.error);return
+		placement_settings[id]=settings.duplicate(true)
 		configuring_type=""
 		chosen.emit(str(result.id),"")
-		_refresh())
+		_refresh();_restore_list_scroll())
 	place.name="ConfirmComponentProperties"
 	rows.add_child(place)
 	feedback.text="Choose values, then select the mounting holes."

@@ -149,14 +149,18 @@ func _group_ratings() -> void:
 	for id in catalog:
 		var entry: Dictionary = catalog[id]
 		var kind := str(entry.get("kind",""))
-		var family := "LED" if entry.get("led_color_option",false) else "C" if kind in ["C","polar_cap"] else kind if kind in ["R","L","V","pot"] else str(id)
+		var family := "LED" if entry.get("led_color_option",false) else "C:"+str(entry.get("passive_family","electrolytic" if kind=="polar_cap" else "ceramic")) if kind in ["C","polar_cap"] else kind if kind in ["R","L","V","pot"] else str(id)
 		if not groups.has(family): groups[family] = []
 		groups[family].append(id)
 	for family in groups:
 		var ids: Array = groups[family]
 		var representative: String = ids[0]
 		if family == "R" and "r1000_t5_w25" in ids: representative = "r1000_t5_w25"
-		if family == "C" and "c0.1" in ids: representative = "c0.1"
+		if family == "C:ceramic" and "c0.1" in ids: representative = "c0.1"
+		if family.begins_with("C:") and family!="C:ceramic":
+			for candidate in ids:
+				if catalog[candidate].has("passive_family"):
+					representative=str(candidate);break
 		if family == "L" and "l1" in ids: representative = "l1"
 		if family == "LED" and "led" in ids: representative = "led"
 		grouped[representative] = ids
@@ -171,6 +175,9 @@ func _group_ratings() -> void:
 
 func _product_name(id: String) -> String:
 	var entry: Dictionary = catalog[id]
+	if entry.get("kind","") in ["C","polar_cap"]:
+		var family:=str(entry.get("passive_family","electrolytic" if entry.kind=="polar_cap" else "ceramic"))
+		return str(CAPACITOR_TYPES.get(family,"Capacitor")) + ("" if family=="supercap" else " capacitor")
 	if entry.get("fixed_catalog_variant",false):return str(entry.name)
 	return {"R":"Resistor","C":"Capacitor","L":"Inductor","V":"Battery","pot":"Potentiometer","LED":"LED"}.get(entry.get("kind"), str(entry.get("name",id)))
 
@@ -186,7 +193,7 @@ func _icon(parent: Node, entry: Dictionary, pixels: int) -> TextureRect:
 	return picture
 
 func _thumbnail(entry: Dictionary) -> Texture2D:
-	var key := str(entry.get("kind","")) + str(entry.get("worker_model","")) + str(entry.get("pins",[])) + str(entry.get("color","")) + str(entry.get("passive_family",""))
+	var key := str(entry.get("kind","")) + str(entry.get("worker_model","")) + str(entry.get("pins",[])) + str(entry.get("color","")) + str(entry.get("passive_family","")) + str(entry.get("source_mode",""))
 	var category := str(entry.get("category",""))
 	if category in ["IC","PCB"]: key += category + str(entry.get("name",""))
 	if entry.get("kind") == "R": key += str(entry.get("value")) + str(entry.get("resistance_tolerance"))
@@ -255,7 +262,10 @@ func _render_page() -> void:
 		item.tooltip_text="%s · %s"%[entry.get("name",id),entry.get("rarity","Common")]
 		item.accessibility_name=item.tooltip_text;product_buttons[id]=item
 		var row := HBoxContainer.new();row.mouse_filter=Control.MOUSE_FILTER_IGNORE;item.add_child(row);row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);row.offset_left=12;row.offset_right=-12;row.offset_top=10;row.offset_bottom=-10;row.add_theme_constant_override("separation",12)
-		_icon(row,entry,64)
+		var artwork_entry:=entry
+		if id=="c0.1":
+			artwork_entry=entry.duplicate();artwork_entry.passive_family="ceramic"
+		_icon(row,artwork_entry,64)
 		var text := VBoxContainer.new();text.mouse_filter=Control.MOUSE_FILTER_IGNORE;text.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(text)
 		var name_label := _label(text,_product_name(id),16)
 		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -327,16 +337,19 @@ func _select(id: String, exact_id := "") -> void:
 	ownership=_label(details,"")
 	var description: Dictionary=describe.call(id) if describe.is_valid() else {}
 	var specs: Array=description.get("fields",[]) if exact_id.is_empty() else []
-	if kind=="C" and exact_id.is_empty():
+	if kind in ["C","polar_cap"] and exact_id.is_empty():
 		_capacitor_controls(id)
 		specs=[]
 	if entry.get("led_color_option",false) and exact_id.is_empty():
 		_led_controls(id)
 		specs=[]
-	if kind in ["variable_resistor","variable_cap","variable_inductor","pot"] and exact_id.is_empty():
+	if kind in ["variable_resistor","variable_cap","variable_inductor","pot","io_slider"] and exact_id.is_empty():
 		_adjustable_controls(entry)
 		specs=[]
-	if specs.is_empty() and (not exact_id.is_empty() or (kind not in ["C","variable_resistor","variable_cap","variable_inductor","pot"] and not entry.get("led_color_option",false))):_label(details,"Fixed specification · sold as listed",14)
+	if kind=="portable_source" and entry.get("source_mode","") in ["battery_adjustable","battery_generator_adjustable"] and exact_id.is_empty():
+		_adjustable_controls(entry)
+		specs=specs.filter(func(spec):return spec.get("key","")=="frequency")
+	if specs.is_empty() and (not exact_id.is_empty() or (kind not in ["C","polar_cap","variable_resistor","variable_cap","variable_inductor","pot","io_slider","portable_source"] and not entry.get("led_color_option",false))):_label(details,"Fixed specification · sold as listed",14)
 	for spec in specs:
 		var key := str(spec.get("key",""))
 		if key.is_empty():continue
@@ -364,6 +377,7 @@ func _select(id: String, exact_id := "") -> void:
 		if kind == "V" and key == "value": choices = [1.5,3.0,3.7,4.5,5.0,6.0,9.0,12.0,24.0]
 		if kind == "L" and key == "value": choices = _preferred_values(["rf_inductor","choke"])
 		if kind == "pot" and key == "value": choices = _preferred_values(["resistor"])
+		if kind == "photoresistor" and key in ["light_resistance","dark_resistance"]: choices = _preferred_values(["resistor"])
 		if not choices.is_empty():
 			choices.sort()
 			var slider := HSlider.new()
@@ -385,9 +399,22 @@ func _select(id: String, exact_id := "") -> void:
 				current.text=format_choice.call(int(index))
 				_requote())
 			continue
-		var input := LineEdit.new();input.custom_minimum_size.y=44;input.max_length=80;input.text=str(spec.get("default",""));input.placeholder_text=str(spec.get("placeholder",""));input.tooltip_text=str(spec.get("help",""));input.accessibility_name=str(spec.get("label",key));details.add_child(input)
-		state.fields[key]=input.text;rating_fields.append(input)
-		input.text_changed.connect(func(value: String):state.fields[key]=value;_requote())
+		var parsed:=Values.parse(spec.get("default",0),str(spec.get("unit","")))
+		if not parsed.ok:continue
+		var low:=float(spec.get("minimum",0.0));var high:=float(spec.get("maximum",100.0))
+		var logarithmic:=low>0.0 and high/low>1000.0
+		var input:=HSlider.new();input.custom_minimum_size.y=36;input.min_value=0;input.max_value=1000;input.step=1
+		input.accessibility_name=str(spec.get("label",key));input.tooltip_text=str(spec.get("help",""));details.add_child(input);rating_fields.append(input)
+		var position:=log(float(parsed.value)/low)/log(high/low) if logarithmic else (float(parsed.value)-low)/maxf(high-low,1e-30)
+		input.set_value_no_signal(clampf(position*1000.0,0,1000))
+		var current:=_label(details,Values.format_value(float(parsed.value),str(spec.get("unit",""))),15)
+		state.fields[key]=float(parsed.value)
+		input.value_changed.connect(func(position_value: float):
+			var fraction:=position_value/1000.0
+			var value:=low*pow(high/low,fraction) if logarithmic else lerpf(low,high,fraction)
+			if key in ["primary_turns","secondary_turns","steps"]:value=roundf(value)
+			else:value=Values.round_slider_value(value)
+			state.fields[key]=value;current.text=Values.format_slider_value(value,str(spec.get("unit","")));_requote())
 	var count_label := _label(details,"Quantity · "+state.quantity_text,14)
 	quantity=HSlider.new();quantity.name="PurchaseQuantity";quantity.accessibility_name="Purchase quantity in whole units";quantity.custom_minimum_size.y=36
 	quantity.min_value=1;quantity.max_value=20;quantity.step=1;quantity.value=clampi(int(state.quantity_text),1,20);details.add_child(quantity)
@@ -421,19 +448,10 @@ func _nearest_choice(choices: Array,value: float) -> int:
 	return best
 
 func _capacitor_controls(id: String) -> void:
-	_label(details,"Capacitor type",14)
-	var selector:=OptionButton.new();selector.name="CapacitorType";selector.accessibility_name="Capacitor type"
-	var families: Array=[]
-	for family in CAPACITOR_TYPES:
-		if grouped[id].any(func(member):return catalog[member].get("passive_family","")==family):
-			families.append(family);selector.add_item(CAPACITOR_TYPES[family])
-	if families.is_empty():return
-	if capacitor_family not in families:capacitor_family=families[0]
-	selector.select(families.find(capacitor_family));details.add_child(selector);rating_fields.append(selector)
-	selector.item_selected.connect(func(index: int):capacitor_family=families[index];_select(id))
 	var variants: Array=[]
 	for member in grouped[id]:
-		if catalog[member].get("passive_family","")==capacitor_family:variants.append(member)
+		if catalog[member].has("passive_family"):variants.append(member)
+	if variants.is_empty():variants=grouped[id].duplicate()
 	variants.sort_custom(func(a,b):return float(catalog[a].value)<float(catalog[b].value))
 	var values: Array=variants.map(func(member):return float(catalog[member].value))
 	var selected:=_nearest_choice(values,1e-7)
@@ -444,11 +462,22 @@ func _capacitor_controls(id: String) -> void:
 	details.add_child(slider);rating_fields.append(slider)
 	purchase_variant=str(variants[selected])
 	rating_picture.texture=_thumbnail(catalog[purchase_variant])
-	var rating:=_label(details,str(catalog[purchase_variant].get("rating","")),14)
+	var rating:=_label(details,"",14)
+	var voltage_label:=_label(details,"",15)
+	var voltage:=HSlider.new();voltage.name="CapacitorVoltage";voltage.accessibility_name="Capacitor maximum voltage";voltage.custom_minimum_size.y=36
+	voltage.min_value=1;voltage.max_value=1000;voltage.step=.1;voltage.value=float(catalog[purchase_variant].get("max_voltage",25.0))
+	details.add_child(voltage);rating_fields.append(voltage)
+	state.fields["max_voltage"]=voltage.value;voltage_label.text="Maximum voltage · %s V"%str(voltage.value)
+	var update_rating:=func():
+		var description:=str(catalog[purchase_variant].get("rating",""))
+		var separator:=description.find(" · ")
+		rating.text=description.substr(separator+3) if separator>=0 else description
+	update_rating.call()
+	voltage.value_changed.connect(func(value: float):state.fields["max_voltage"]=value;voltage_label.text="Maximum voltage · %s V"%str(value);_requote())
 	slider.value_changed.connect(func(index: float):
 		purchase_variant=str(variants[int(index)])
 		current.text=Values.format_value(values[int(index)],"F")
-		rating.text=str(catalog[purchase_variant].get("rating",""))
+		update_rating.call()
 		rating_picture.texture=_thumbnail(catalog[purchase_variant])
 		_requote())
 
@@ -458,10 +487,13 @@ func _adjustable_controls(entry: Dictionary) -> void:
 	if kind=="variable_cap":families=["ceramic","film","electrolytic","bipolar","supercap"]
 	elif kind=="variable_inductor":families=["rf_inductor","choke"]
 	var choices:=_preferred_values(families)
-	choices.push_front(0.0)
+	if kind=="portable_source":
+		choices=[]
+		for index in 61:choices.append(float(index)*.5)
+	else:choices.push_front(0.0)
 	if choices.size()<2:return
 	var minimum_index:=_nearest_choice(choices,float(entry.get("minimum",0.0)))
-	var maximum_index:=_nearest_choice(choices,float(entry.value))
+	var maximum_index:=_nearest_choice(choices,float(entry.get("maximum",30.0) if kind=="portable_source" else entry.value))
 	minimum_index=mini(minimum_index,maximum_index)
 	var unit:=str(entry.unit)
 	_label(details,"Adjustment range",14)
@@ -472,24 +504,36 @@ func _adjustable_controls(entry: Dictionary) -> void:
 	var maximum_label:=_label(details,"",15)
 	var maximum:=HSlider.new();maximum.name="MaximumRating";maximum.accessibility_name="Maximum rating"
 	maximum.custom_minimum_size.y=36;maximum.max_value=choices.size()-1;maximum.step=1
-	if kind=="pot":maximum.min_value=1
+	if kind in ["pot","io_slider"]:maximum.min_value=1
 	maximum.value=maximum_index
 	details.add_child(maximum);rating_fields.append(maximum)
+	var steps_label:=_label(details,"",15)
+	var steps:=HSlider.new();steps.name="AdjustmentSteps";steps.accessibility_name="Number of adjustment steps"
+	steps.custom_minimum_size.y=36;steps.min_value=1;steps.max_value=100;steps.step=1;steps.value=clampi(int(entry.get("steps",60 if kind=="portable_source" else 20)),1,100)
+	details.add_child(steps);rating_fields.append(steps)
+	if kind=="variable_cap":
+		var voltage_label:=_label(details,"Maximum voltage · "+str(float(entry.get("max_voltage",50.0)))+" V",15)
+		var voltage:=HSlider.new();voltage.name="CapacitorVoltage";voltage.accessibility_name="Capacitor maximum voltage";voltage.custom_minimum_size.y=36;voltage.min_value=1;voltage.max_value=1000;voltage.step=.1;voltage.value=float(entry.get("max_voltage",50.0))
+		details.add_child(voltage);rating_fields.append(voltage);state.fields["max_voltage"]=voltage.value
+		voltage.value_changed.connect(func(value: float):state.fields["max_voltage"]=value;voltage_label.text="Maximum voltage · "+str(value)+" V";_requote())
 	var update:=func():
 		var low:=float(choices[int(minimum.value)])
 		var high:=float(choices[int(maximum.value)])
 		minimum_label.text="Minimum · "+Values.format_value(low,unit)
 		maximum_label.text="Maximum · "+Values.format_value(high,unit)
+		steps_label.text="Steps · "+str(int(steps.value))
 		state.fields["minimum"]=low;state.fields["value"]=high
-		if kind!="pot":
+		state.fields["steps"]=int(steps.value)
+		if kind not in ["pot","io_slider","portable_source"]:
 			state.fields["initial"]=low
-			state.fields["step"]=maxf(1e-12,(high-low)/20.0)
+			state.fields["step"]=maxf(1e-30,(high-low)/steps.value)
 	minimum.value_changed.connect(func(_value: float):
 		if minimum.value>maximum.value:maximum.set_value_no_signal(minimum.value)
 		update.call();_requote())
 	maximum.value_changed.connect(func(_value: float):
 		if maximum.value<minimum.value:minimum.set_value_no_signal(maximum.value)
 		update.call();_requote())
+	steps.value_changed.connect(func(_value: float):update.call();_requote())
 	update.call()
 
 func _led_controls(id: String) -> void:
@@ -503,6 +547,15 @@ func _led_controls(id: String) -> void:
 	selector.select(selected);purchase_variant=str(ids[selected])
 	rating_picture.texture=_thumbnail(catalog[purchase_variant])
 	details.add_child(selector);rating_fields.append(selector)
+	for specification in [["max_voltage","Maximum voltage"," V",5.0,1.0,100.0],["brightness","Maximum brightness","×",1.0,1.0,100.0]]:
+		var key: String=specification[0]
+		var caption:=_label(details,"",15)
+		var slider:=HSlider.new();slider.name="LED_"+key;slider.accessibility_name=str(specification[1]);slider.custom_minimum_size.y=36
+		slider.min_value=float(specification[4]);slider.max_value=float(specification[5]);slider.step=1;slider.value=float(specification[3]);details.add_child(slider);rating_fields.append(slider)
+		state.fields[key]=slider.value
+		caption.text=str(specification[1])+" · "+str(int(slider.value))+str(specification[2])
+		slider.value_changed.connect(func(value: float):
+			state.fields[key]=value;caption.text=str(specification[1])+" · "+str(int(value))+str(specification[2]);_requote())
 	selector.item_selected.connect(func(index: int):
 		purchase_variant=str(ids[index]);rating_picture.texture=_thumbnail(catalog[purchase_variant]);_requote())
 
@@ -591,7 +644,7 @@ func _requote() -> void:
 	if not error.is_empty():total.text=error;return
 	if not quote.is_valid():total.text="Pricing unavailable. Reopen when the host is ready.";return
 	# Raw field strings go to the canonical service. No electrical unit parser here.
-	last_quote=quote.call(purchase_variant,{},int(state.quantity_text)) if not purchase_variant.is_empty() else (quote.call(state.selected_id,state.fields.duplicate(true),int(state.quantity_text)) if restock_id.is_empty() else restock_quote.call(restock_id,{},int(state.quantity_text)))
+	last_quote=quote.call(purchase_variant,state.fields.duplicate(true),int(state.quantity_text)) if not purchase_variant.is_empty() else (quote.call(state.selected_id,state.fields.duplicate(true),int(state.quantity_text)) if restock_id.is_empty() else restock_quote.call(restock_id,{},int(state.quantity_text)))
 	if not last_quote.get("ok",false):total.text=str(last_quote.get("error","This specification is unavailable."));return
 	_refresh_ownership(str(last_quote.get("id",state.selected_id)))
 	if is_instance_valid(band_legend):

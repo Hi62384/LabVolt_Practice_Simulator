@@ -107,8 +107,15 @@ func _apply_manual_input(id: String, type: String, action: Dictionary) -> void:
 				BoardModel.Sources.adjust(source,control,action)
 				break
 		_:
-			var initial := .65 if type in ["photodiode","solar_panel"] else .5
-			control.setting=clampf(float(control.get("setting",initial))+(-.05 if action.reverse else .05),0,1)
+			var initial := .65 if type in ["photodiode","photoresistor","solar_panel"] else .5
+			var increment := .05
+			if type=="pot10k":
+				for device in BoardModel.devices(board):
+					if str(device.id)==id:
+						var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(device.part.type))
+						increment=1.0/clampi(int(model.get("steps",20)),1,100)
+						break
+			control.setting=clampf(float(control.get("setting",initial))+(-increment if action.reverse else increment),0,1)
 	board.controls[id]=control
 	for part in board.parts:
 		if "board/"+str(part.id)==id:part.merge(control,true)
@@ -572,7 +579,7 @@ func _draw() -> void:
 			draw_rect(Rect2(mid-Vector2(7,7)*zoom,Vector2(14,14)*zoom),Color("253037"))
 			var labels: Array=catalog[part.type].pins
 			for index in part.get("pins",[]).size():draw_string(font,at(part.pins[index])+Vector2(4,-4)*zoom,str(labels[index]),HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("244036"))
-		elif BoardModel.manual_input_type(str(part.type)) in ["pot10k","variable_resistor","variable_cap","variable_inductor","photodiode"]:
+		elif BoardModel.manual_input_type(str(part.type)) in ["pot10k","variable_resistor","variable_cap","variable_inductor","photodiode","photoresistor"]:
 			draw_circle(mid,12*zoom,Color("426c8d"))
 			var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type))
 			var default_value := preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(model)
@@ -1028,7 +1035,7 @@ func _draw_mounted_part(definition: Dictionary, child: Dictionary, outline: Rect
 			draw_circle(center,radius,Color("80d6a0") if pressed else Color("bd665b"),true,-1,true)
 		else:
 			var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(type)
-			var initial := .65 if input_type in ["photodiode","solar_panel"] else preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(model)
+			var initial := .65 if input_type in ["photodiode","photoresistor","solar_panel"] else preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(model)
 			var setting := float(control.get("setting",child.get("setting",initial)))
 			var direction := Vector2.UP.rotated(lerpf(-PI*.75,PI*.75,setting))
 			draw_circle(center,radius,Color("6c8995"),true,-1,true)
