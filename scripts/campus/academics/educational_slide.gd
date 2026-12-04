@@ -47,18 +47,78 @@ static func _regions(count: int,layout: String) -> Array[Rect2]:
 ## lifetime of a board slot. Infer omitted persistence only when an already
 ## revealed element is referenced again across stages, and never resurrect
 ## an explicitly hidden element or override an explicit persistence choice.
+## A scene reference is exactly animation_id.object_id. Some generated
+## documents interpret the old example "element.object" as a literal
+## namespace. Resolve that spelling only against a declared object.
+static func _canonical_reference(value: Variant,declared: Dictionary) -> Variant:
+	if not value is String:return value
+	var parts: PackedStringArray=value.split(".")
+	if parts.size()!=3 or parts[1]!="object":return value
+	var key:=parts[0]+"."+parts[2]
+	return key if declared.has(key) else value
+
+## Normalize clear, non-scientific authoring aliases before strict validation.
+## Keep unknown values and conflicting fields intact so they still fail.
+static func _normalize_scene_style(scene: Dictionary) -> void:
+	for object in scene.objects:
+		if not object is Dictionary:continue
+		var kind:=str(object.get("type",""))
+		if object.get("fill") is String and str(object.fill).strip_edges().to_lower()=="none":
+			object.fill="00000000"
+		if kind in ["path","polygon","line","arrow","rectangle","circle","ellipse","arc"] and AnimationDocument._color(object.get("stroke")):
+			# SVG-style stroke means ink, not width. An explicit, different
+			# color is ambiguous and must not be overwritten.
+			if not object.has("color") or (AnimationDocument._color(object.color) and Color(object.color)==Color(object.stroke)):
+				object.color=object.stroke
+				object.erase("stroke")
+				if kind in ["path","polygon"] and AnimationDocument._number(object.get("width"),.5,20.):
+					object.stroke=object.width
+		# In the renderer width limits the actual drawn text. An omitted width
+		# is not an instruction to clip every label at the 120px default.
+		if kind=="text" and not object.has("width") and object.get("text") is String and not "{" in object.text and not object.has("parent") and not object.has("anchor") and not object.has("follow") and object.get("bindings",{}) is Dictionary and object.get("tracks",{}) is Dictionary:
+			if not object.get("bindings",{}).has("width") and not object.get("tracks",{}).has("width") and AnimationDocument._number(object.get("font",30.),13.,90.):
+				var font_size:=clampi(roundi(float(object.get("font",30.))),13,90)
+				object.width=maxf(120.,ceilf(ThemeDB.fallback_font.get_string_size(object.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x)+2.)
+
 static func normalize_generated(spec: Dictionary) -> Dictionary:
 	var result:=spec.duplicate(true)
 	if not result.get("elements") is Array or not result.get("beats") is Array:return result
 	var by_id: Dictionary={}
+	var declared: Dictionary={}
+	var animation_ids: Dictionary={}
 	for raw in result.elements:
 		if not raw is Dictionary or not raw.get("id") is String:continue
 		by_id[raw.id]=raw
 		if raw.get("kind","")=="animation" and raw.get("scene") is Dictionary and raw.scene.get("objects") is Array:
+			_normalize_scene_style(raw.scene)
+			animation_ids[raw.id]=raw.scene
 			for object in raw.scene.objects:
 				# An unambiguous spelling alias, not a change of geometry.
-				if object is Dictionary and object.get("type","")=="component" and not object.has("symbol") and object.get("component") in AnimationDocument.COMPONENTS:
+				if not object is Dictionary:continue
+				if object.get("type","")=="component" and not object.has("symbol") and object.get("component") in AnimationDocument.COMPONENTS:
 					object.symbol=object.component;object.erase("component")
+				if object.get("id") is String:declared[str(raw.id)+"."+str(object.id)]=true
+	if result.get("semantic_roles") is Dictionary:
+		for role in result.semantic_roles:
+			result.semantic_roles[role]=_canonical_reference(result.semantic_roles[role],declared)
+	if result.get("claims") is Array:
+		for claim in result.claims:
+			if claim is Dictionary and claim.get("refs") is Array:
+				claim.refs=claim.refs.map(func(ref):return _canonical_reference(ref,declared))
+	# Authored control sequences are authoritative. For a moving scene with
+	# no explicit playback control, the first reveal starts it; runtime still
+	# applies the beat only on the corresponding audible narration.
+	var controlled: Dictionary={}
+	for beat in result.beats:
+		if not beat is Dictionary or not beat.get("animation_commands",[]) is Array:continue
+		for action in beat.get("animation_commands",[]):
+			if action is Dictionary and action.get("command") is Dictionary and action.command.get("op","") in ["play","pause","restart","seek","seek_cue","step","restore"]:
+				controlled[str(action.get("target",""))]=true
+	var auto_play: Dictionary={}
+	for id in animation_ids:
+		if controlled.has(id):continue
+		var checked:=AnimationDocument.compile(animation_ids[id])
+		if checked.get("ok",false) and checked.get("has_motion",false):auto_play[id]=true
 	var revealed: Dictionary={}
 	for beat in result.beats:
 		if not beat is Dictionary:continue
@@ -69,13 +129,22 @@ static func normalize_generated(spec: Dictionary) -> Dictionary:
 		if not hidden is Array or not shows is Array or not focuses is Array:continue
 		for target in hidden:
 			if target is String:revealed.erase(target)
-		var references: Array=focuses.duplicate()
+		beat.focus_ids=focuses.map(func(ref):return _canonical_reference(ref,declared))
+		var references: Array=beat.focus_ids.duplicate()
 		var commands: Variant=beat.get("animation_commands",[])
 		if commands is Array:
+			for target in shows:
+				if target is String and auto_play.has(target) and commands.size()<8:
+					commands.push_front({"target":target,"command":{"op":"play"}})
+					auto_play.erase(target)
+			if not commands.is_empty():beat.animation_commands=commands
 			for instruction in commands:
 				if instruction is Dictionary:references.append(instruction.get("target",""))
 		var teacher: Variant=beat.get("teacher_action",{})
-		if teacher is Dictionary:references.append_array([teacher.get("target",""),teacher.get("to","")])
+		if teacher is Dictionary:
+			for field in ["target","to"]:
+				if teacher.has(field):teacher[field]=_canonical_reference(teacher[field],declared)
+			references.append_array([teacher.get("target",""),teacher.get("to","")])
 		for ref in references:
 			if not ref is String:continue
 			var parent:=str(ref).get_slice(".",0)

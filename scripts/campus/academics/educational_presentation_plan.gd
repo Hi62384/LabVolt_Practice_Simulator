@@ -185,7 +185,7 @@ static func education_family(fact: Dictionary) -> String:
 static func visual_contract(fact: Dictionary) -> String:
 	if "connections in a drawing" in str(fact.get("title","")).to_lower():return "Compare an unconnected crossing with a marked junction, and trace source/load/return in a real circuit. Do not draw a continuous wire bypassing a component. Use diagram.command.circuit for actual circuit topology and simple geometry for crossing illustrations."
 	match education_family(fact):
-		"node":return "Show a conducting wire (path, line or polygon) and two distinct circle/ellipse/point markers on it. For an animation, map semantic_roles.wire to the wire as element.object; map point_a and point_b to the distinct markers. Or use a diagram.command.circuit with actual shared nodes. No need for parallel loads just to explain a node."
+		"node":return "Show a conducting wire (path, line or polygon) and two distinct circle/ellipse/point markers on it. For an animation, map semantic_roles.wire to e.g. node_scene.wire; map point_a and point_b to the distinct markers. Or use a diagram.command.circuit with actual shared nodes. No need for parallel loads just to explain a node."
 		"current","ampere":
 			return "Show a wire, a line marking the counting section and moving charge; map semantic_roles.wire and counting_point to the actual scene objects. For ampere also visibly include ΔQ/Δt and C/s."
 		"voltage":return "Show two identifiable reference points or a real circuit. Never depict a nonzero voltage across one uninterrupted ideal wire; use points on opposite sides of a component or clearly distinct nodes."
@@ -287,7 +287,7 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 				var point_ids: Dictionary={}
 				for object: Dictionary in objects.values():
 					if object.get("type","") in ["circle","ellipse","point"]:point_ids[str(object.id)]=true
-				if not circuit and (not conductor or point_ids.size()<2):errors.append("An electrical node needs a conducting path with identifiable points, or an actual circuit showing shared nodes. Use semantic_roles.wire = element.object for a path/line/polygon and two distinct circle/ellipse/point markers. Do not substitute text labels for geometry.")
+				if not circuit and (not conductor or point_ids.size()<2):errors.append("An electrical node needs a conducting path with identifiable points, or an actual circuit showing shared nodes. Use semantic_roles.wire = e.g. node_scene.wire for a path/line/polygon and two distinct circle/ellipse/point markers. Do not substitute text labels for geometry.")
 			"sine":
 				if not scenes.any(func(scene):return scene.objects.any(func(object):return object.get("type","")=="graph" and "sin(" in str(object.get("function","")))):errors.append("Sinusoidal AC needs a smooth mathematical sine waveform and readable axes.")
 			"rms":

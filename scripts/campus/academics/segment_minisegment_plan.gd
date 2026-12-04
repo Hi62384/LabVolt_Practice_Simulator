@@ -443,13 +443,22 @@ static func decode_generated_response(raw: String,stage: Dictionary) -> Dictiona
 	if not payload.get("minisegments") is Array or payload.minisegments.is_empty() or payload.minisegments.size()>MAX_MINISEGMENTS:return _failure("Return a bounded nonempty minisegments array.")
 	return {"ok":true,"minisegments":payload.minisegments}
 
+static func _capture_reply_preview(record: Dictionary,raw: String) -> void:
+	# Keep enough of a failed reply to replay its actual payload. Leave room
+	# for escaped JSON, error details and the journal's 96 KB event limit.
+	var preview:=raw.left(32000)
+	while JSON.stringify(preview).to_utf8_buffer().size()>56000:
+		preview=preview.left(maxi(1,preview.length()/2))
+	record.response_preview=preview
+	record.response_preview_truncated=preview.length()<raw.length()
+
 static func _record_rejected_reply(record: Dictionary,response: Dictionary,errors: Array) -> void:
 	# Generated curriculum reply only, no API headers or credentials. The
 	# diagnostic exporter applies its normal secret redaction to these fields.
 	var raw:=str(response.get("text",""))
 	record.validation_ok=false
 	record.validation_errors=errors.duplicate()
-	record.response_preview=raw.left(16000)
+	_capture_reply_preview(record,raw)
 
 static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,person: Dictionary,mood: String,guard: Callable) -> Dictionary:
 	var facts: Array=stage.get("trusted_facts",[])
@@ -521,7 +530,7 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 					saved.feedback=feedback
 					continue
 				# Retain the bounded reply only until local validation finishes.
-				attempt_record.response_preview=str(response.get("text","")).left(16000)
+				_capture_reply_preview(attempt_record,str(response.get("text","")))
 				for entry_index in payload.minisegments.size():
 					var entry: Variant=payload.minisegments[entry_index]
 					if not entry is Dictionary:continue
@@ -555,7 +564,9 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 			feedback={"errors":checked.get("errors",[])}
 			if not attempt_record.is_empty():
 				attempt_record.validation_ok=checked.get("ok",false)
-				if checked.get("ok",false):attempt_record.erase("response_preview")
+				if checked.get("ok",false):
+					attempt_record.erase("response_preview")
+					attempt_record.erase("response_preview_truncated")
 				else:attempt_record.validation_errors=feedback.errors.duplicate()
 			# Save before awaiting another provider operation: a deadline or
 			# interruption must not discard work already checked locally.
