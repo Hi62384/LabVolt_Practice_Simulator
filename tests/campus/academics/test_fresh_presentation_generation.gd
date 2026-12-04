@@ -19,6 +19,7 @@ class Provider extends Node:
 	var beat_only:=false
 	var invalid_ids: Array=[]
 	var review_failure:=false
+	var scripted_response:=""
 	var generation_calls:=0
 	var cancel_on_generation:=0
 	var review_calls:=0
@@ -35,6 +36,7 @@ class Provider extends Node:
 			if review_calls==cancel_on_review and not guard_lease.is_empty():guard_lease.active=false
 			return {"ok":true,"text":JSON.stringify({"decisions":decisions})}
 		generation_calls+=1
+		if not scripted_response.is_empty():return {"ok":true,"text":scripted_response}
 		var entries: Array=[]
 		for index in context.requirements.size():
 			var fact: Dictionary=context.requirements[index]
@@ -65,6 +67,80 @@ func check(value: bool,message: String) -> void:
 	checks+=1
 	if not value:failures.append(message);push_error(message)
 
+# Exact rejected third composition from the ELM253 W1 report on 8731688.
+# Only generated curriculum material is included; no session IDs, personal
+# interactions, provider IDs, account data or private diagnostic report.
+const LIVE_CURRENT_REPLY = """{"minisegments":[{"method":"explain","purpose":"Explain current as charge passing a point over time, then define one ampere using the same counting section.","concept_ids":["objective:ELM253:1:quantities:concept:current-and-charge-flow","objective:ELM253:1:quantities:concept:ampere"],"slide":{"title":"Current: charge passing a point","layout":"diagram_focus","elements":[{"id":"current_scene","kind":"animation","stage":0,"persistent":true,"scene":{"version":1,"title":"Charge moving around a closed conducting path","duration":8,"loop":true,"parameters":{"rate":[0.12,0.04,0.3]},"objects":[{"id":"wire","type":"path","points":[[170,180],[790,180],[790,390],[170,390],[170,180]],"stroke":12,"color":"#64D8FF","fill":"none"},{"id":"counting_point","type":"line","x":470,"y":155,"width":5,"height":260,"stroke":5,"color":"#FFCF56"},{"id":"charge_packets","type":"particles","points":[[170,180],[790,180],[790,390],[170,390],[170,180]],"count":8,"motion":"flow","rate":0.12,"carrier":"packet","closed":false,"color":"#FF78B4"},{"id":"wire_label","type":"text","x":245,"y":410,"text":"closed conducting path","font":22,"color":"#FFFFFF"},{"id":"point_label","type":"text","x":480,"y":125,"text":"counting section","font":20,"color":"#FFCF56"},{"id":"packet_label","type":"text","x":585,"y":215,"text":"illustrative charge packets","font":18,"color":"#FFB7D7"}]}},{"id":"current_equation","kind":"equation","stage":0,"text":"I = ΔQ/Δt","persistent":true},{"id":"ampere_equation","kind":"equation","stage":0,"text":"1 A = 1 C/s","persistent":true}],"semantic_roles":{"wire":"current_scene.object.wire","counting_point":"current_scene.object.counting_point"},"beats":[{"id":"b1","narration":"Look at the closed wire path, bro. Those pink markers are just illustrative packets of charge, moving around the path. The yellow line is our counting section: current tells us how much charge crosses that point in a given time. It is a rate, not the speed of one electron. The source supplies energy to the circuit, while charge circulates through the conducting path.","stage":0,"focus_ids":["current_scene.object.wire","current_scene.object.counting_point","current_scene.object.charge_packets"],"reveal_ids":["current_scene"],"animation_commands":[{"target":"current_scene","command":{"op":"play"}}]},{"id":"b2","narration":"We write that rate as I equals change in charge divided by change in time: ΔQ over Δt. Q is charge in coulombs, C; t is time in seconds, s; and I is current in amperes, A. One ampere means one coulomb crosses the counting point each second, so one A equals one C per s. That formula gives average current over the stated time interval, dude.","stage":0,"focus_ids":["current_scene.object.counting_point","current_equation","ampere_equation"],"reveal_ids":["current_equation","ampere_equation"]}]}}]}"""
+
+func verify_live_contract(person: Dictionary) -> void:
+	var envelope: Dictionary=JSON.parse_string(LIVE_CURRENT_REPLY)
+	var original: Dictionary=envelope.minisegments[0]
+	var current_id: String=original.concept_ids[0]
+	var ampere_id: String=original.concept_ids[1]
+	var stage:={"id":"live-current-replay","index":0,"title":"Current and charge flow","source_fingerprint":"live-current-fixture","predefined_curriculum":true,"generated_presentation":true,"presentation_session_id":"live-current-replay-session","required_fact_ids":[current_id,ampere_id],"trusted_facts":[{"id":current_id,"title":"Current and charge flow","kind":"concept","text":"Imagine drawing a line across a wire and counting how much charge crosses it each second. That rate is current, not the speed of an individual electron. A closed conducting path allows charge to circulate, and a source supplies energy.","requires":["objective:ELM253:1:quantities:concept:charge"]},{"id":ampere_id,"title":"Ampere","kind":"concept","text":"One ampere means one coulomb passes a point each second. The relation I = ΔQ/Δt is an average current over the stated interval, with I in amperes, Q in coulombs and t in seconds.","requires":[current_id,"objective:ELM253:1:quantities:concept:charge"]}],"has_board":true}
+	var existing:={"lecture_taught_facts":{"objective:ELM253:1:quantities:concept:charge":true}}
+	var raw_scene: Dictionary=original.slide.elements[0].scene
+	check(not Slide.AnimationDocument.compile(raw_scene).ok,"Raw report fixture must reproduce invalid fill syntax.")
+	var normalized:=Slide.normalize_generated(original.slide)
+	check(normalized.elements[0].scene.objects[0].fill=="00000000" and normalized.semantic_roles.wire=="current_scene.wire","No-fill and exact reference aliases were not normalized.")
+	check(normalized.beats[0].focus_ids==["current_scene.wire","current_scene.counting_point","current_scene.charge_packets"],"Canonical subobject references lost their target.")
+	check(original.slide.elements[0].scene.objects[0].fill=="none","Normalization mutated the original provider response.")
+	check(normalized==Slide.normalize_generated(normalized),"Generated normalization is not idempotent.")
+	var replay:=Provider.new()
+	root.add_child(replay)
+	replay.scripted_response=LIVE_CURRENT_REPLY
+	var repaired:=await Plans.generate_fresh(replay,stage,existing,person,"neutral",func():return true)
+	check(repaired.get("ok",false),"The recorded live response still fails the production preparation path: "+str(repaired.get("errors",[])))
+	check(replay.generation_calls==1,"Harmless aliases required another composition request.")
+	if repaired.get("ok",false):
+		check(repaired.plan.required_concepts==stage.required_fact_ids and repaired.plan.origin=="ai","Live replay changed required concepts or used non-AI fallback.")
+	var omitted:=original.duplicate(true)
+	omitted.slide.beats[0].erase("animation_commands")
+	var automatic:=Slide.normalize_generated(omitted.slide)
+	check(automatic.beats[0].get("animation_commands",[])==[{"target":"current_scene","command":{"op":"play"}}],"Moving scene without a play directive was not started on reveal.")
+	omitted.slide=automatic
+	omitted.narration=" ".join(automatic.beats.map(func(beat):return Plans.SpeechText.presentation_text(Plans.SpeechMathText.display(beat.narration))))
+	var presentation:=Slide.build(stage,omitted)
+	check(presentation.get("ok",false),"Automatic playback broke the actual presentation: "+str(presentation.get("errors",[])))
+	if presentation.get("ok",false):
+		var activity: Dictionary={}
+		check(Visuals.prepare_presentation(activity,presentation,0.),"Recorded moving scene did not prepare.")
+		check(not activity.presentation_playbacks.current_scene.playing,"Auto-play started before narration.")
+		check(Visuals.apply_presentation_beat(activity,0,0.) and activity.presentation_playbacks.current_scene.playing,"First audible beat did not start the prepared animation.")
+	var paused: Dictionary=original.slide.duplicate(true)
+	paused.beats[0].animation_commands=[{"target":"current_scene","command":{"op":"pause"}}]
+	check(Slide.normalize_generated(paused).beats[0].animation_commands==paused.beats[0].animation_commands,"Explicit pause was overridden.")
+	var wrong:=original.duplicate(true)
+	wrong.slide.semantic_roles.wire="current_scene.object.missing"
+	wrong.narration=omitted.narration
+	check(not Slide.build(stage,wrong).ok,"Unknown object alias was invented.")
+	var stationary:=omitted.duplicate(true)
+	stationary.slide.elements[0].scene.objects.remove_at(2)
+	stationary.slide.beats[0].focus_ids.erase("current_scene.charge_packets")
+	check(not Slide.build(stage,stationary).ok,"Static charge was accepted as actual motion.")
+	var style: Dictionary=original.slide.duplicate(true)
+	style.elements[0].scene.objects[0].stroke="#64D8FF"
+	style.elements[0].scene.objects[0].width=10
+	var styled:=Slide.normalize_generated(style)
+	check(styled.elements[0].scene.objects[0].stroke==10 and Slide.AnimationDocument.compile(styled.elements[0].scene).ok,"Observed SVG-style stroke/color alias did not compile.")
+	style.elements[0].scene.objects[0].color="#FF8184"
+	check(not Slide.AnimationDocument.compile(Slide.normalize_generated(style).elements[0].scene).ok,"Conflicting ink colors were silently overwritten.")
+	# A dark border on a bright solid node is visible, but dark standalone
+	# text or a dark outline around a dark/transparent fill must still fail.
+	var contrast_scene:={"version":1,"title":"Visible filled node","duration":2,"objects":[{"id":"node","type":"circle","x":480,"y":270,"radius":25,"fill":"#FACC15","color":"#111827"}]}
+	check(Slide.AnimationDocument.quality_report(contrast_scene).ok,"Visible filled node was rejected for its dark outline.")
+	contrast_scene.objects[0].fill="#111827"
+	check(not Slide.AnimationDocument.quality_report(contrast_scene).ok,"Low-contrast invisible shape bypassed visual validation.")
+	contrast_scene.objects[0].fill="#FACC15"
+	contrast_scene.objects.append({"id":"label","type":"text","x":200,"y":350,"width":400,"font":24,"text":"Node label","color":"#111827"})
+	check(not Slide.AnimationDocument.quality_report(contrast_scene).ok,"Low-contrast standalone label bypassed visual validation.")
+	check(float(normalized.elements[0].scene.objects[3].width)>120.,"Omitted label width still clips the actual generated text.")
+	var preview: Dictionary={}
+	var full: String="a".repeat(16543)
+	Plans._capture_reply_preview(preview,full)
+	check(preview.response_preview==full and not preview.response_preview_truncated,"Recorded 16.5K response would still be truncated.")
+	replay.queue_free()
+
 func run() -> void:
 	var state:={"voice_profile":"keep","lecture_segment_plans":{"old":{}},"lecture_preparation_ready":true}
 	var session:=Generation.ensure_session(state,"class-one","source-one")
@@ -75,6 +151,7 @@ func run() -> void:
 	session=state.presentation_session_id
 	var stage:={"id":"movement","index":0,"title":"Observe positions","source_fingerprint":"source-one","predefined_curriculum":true,"generated_presentation":true,"presentation_session_id":session,"required_fact_ids":["first","second"],"trusted_facts":[{"id":"first","title":"Position","text":"Position says where an object is along a path.","kind":"concept"},{"id":"second","title":"Compare positions","text":"An object's changing position can be compared at different speeds.","kind":"concept","requires":["first"]}],"has_board":true}
 	var person:={"id":"mr_bro","name":"Mr Bro","traits":{"teaching_effort":.2,"teaching_competence":.4}}
+	await verify_live_contract(person)
 	var provider:=Provider.new();root.add_child(provider)
 	var result:=await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)
 	check(result.get("ok",false),"Fresh generation/targeted repair failed: "+str(result.get("errors",[])))
