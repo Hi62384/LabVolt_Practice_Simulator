@@ -23,9 +23,10 @@ static func context(stage: Dictionary) -> Dictionary:
 
 static func instructions() -> String:
 	return """Compose new visuals and narration together; do not select a finished template. Vary examples, construction and explanation, not just colors. Teach intuitively before formulas.
-slide:{title,layout:'auto'|'diagram_focus'|'comparison',elements,beats,semantic_roles?,claims?}. Elements {id,kind:'flow'|'procedure'|'animation'|'diagram'|'equation'|'text',stage:0..6,persistent?:bool}; animation has scene; text/equation has text. Max 4 simultaneous elements, 32 total. Beat {id,narration,stage,focus_ids:[visible IDs],reveal_ids:[element IDs],hide_ids?:[element IDs],animation_commands?:[{target:animationId,command:{op,...}}],inspection_ms?:0..1500,observation_reason?:string}. Use 2–12 connected sentence-boundary beats (one for a brief bridge). Host joins narration and starts each beat on audible playback. Moving scenes auto-play on reveal unless controlled. No guessed timestamps or word-by-word audio. One elements array; no duplicate JSON keys. Reveal/hide top-level IDs; focus subobjects as scene_id.wire_id, never literal .object. Keep an element visible across related beats; advance stage only to replace content. semantic_roles map wire,counting_point,point_a,point_b,resistor to real geometry.
+slide:{title,layout:'auto'|'diagram_focus'|'comparison',elements,beats,semantic_roles?,claims?}. Elements {id,kind:'flow'|'procedure'|'plot'|'table'|'animation'|'diagram'|'equation'|'text',stage:0..6,persistent?:bool}; animation has scene; text/equation has text. Max 4 simultaneous elements, 32 total. Beat {id,narration,stage,focus_ids:[visible IDs],reveal_ids:[element IDs],hide_ids?:[element IDs],animation_commands?:[{target:animationId,command:{op,...}}],inspection_ms?:0..1500,observation_reason?:string}. Use 2–12 connected sentence-boundary beats (one for a brief bridge). Host joins narration and starts each beat on audible playback. Moving scenes auto-play on reveal unless controlled. No guessed timestamps or word-by-word audio. One elements array; no duplicate JSON keys. Reveal/hide top-level IDs; focus subobjects as scene_id.wire_id, never literal .object. Keep an element visible across related beats; advance stage only to replace content. semantic_roles map wire,counting_point,point_a,point_b,resistor to real geometry.
 Tools: {id:'f',kind:'flow',stage:0,flow:{axis:'horizontal',motion:'flow',carrier:'packet',count:6,rate:0.15,caption:'Illustrative charge packets'}} constructs a local path; focus f.wire, f.counting_point, f.packets or f.caption. Motion may be oscillate. Do not claim it measures a real total. {id:'p',kind:'procedure',stage:0,steps:['first step','next step']} auto-lays out 2–6 labels (≤64 chars); focus p.step_1 etc. Raw directed particles may use route:'wire_id' to follow a static line/path without points.
-Do NOT ask the teacher to trace or copy the prepared slide. Direct display; optional teacher_action points at an existing visual. Handwriting only additional short live_annotation:true with explicit text. Inspection defaults to zero; justify pauses. Use large readable diagrams, short bright labels and successive equations. Each requirement has motion_required: true requires actual time-driven motion or a changing parameter affecting the depicted relationship. False permits relevant fixed geometry, a labeled comparison or a structured table. Do not animate merely because a formula mentions frequency. Never substitute headings, unrelated artwork or repeated highlights for explanation.
+Prefer {id:'g',kind:'plot',stage:0,plot:{function:'sin(u)',x_range:[0,6.28],y_range:[-1.2,1.2],x_label:'angle (rad)',y_label:'sin(angle)',trace_seconds:4}} (or points:[[x,y],...] instead of function; optional parameters, equal_axes, plot_style). Focus g.curve. Use actual source quantities; tracing only reveals a curve. {id:'c',kind:'table',stage:0,cells:[['Quantity','Value'],['Resistance','20 Ω']]} lays out 2–6 rows, 2–5 columns of short cells; focus c.cells. Use genuine comparisons/related values. Fixed mathematical reasoning may use distinct equation elements revealed and focused in two or more narrated beats.
+Do NOT ask the teacher to trace or copy the prepared slide. Direct display; optional teacher_action points at an existing visual. Handwriting only additional short live_annotation:true with explicit text. Inspection defaults to zero; justify pauses. Use large readable diagrams, short bright labels and successive equations. Each requirement has motion_required: true requires actual time-driven motion or a changing parameter affecting the depicted relationship. False permits relevant fixed geometry, a genuine table or progressive equations for a fixed mathematical relationship; subject-specific visual requirements still apply. Do not animate merely because a formula mentions frequency. Never substitute headings, unrelated artwork or repeated highlights for explanation.
 Use real connected components, no bypasses or disconnected leads presented as connected. Charge packets are illustrative, electrons are not coulombs; no electron path through battery electrolyte. AC drift reverses; branch current splits/recombines. Transformers have separate windings and changing flux; induced voltage follows flux rate and polarity; ideal turns ratios require ideal assumptions. Counters use actual measurements. Preserve required numerical examples.
 Circuit element command:{circuit:{terminals:['A','B'],branches:[{parts:[{kind:'battery',label:'12 V'}]},{parts:[{kind:'resistor',label:'R1'}],current:'I1',reverse:false}]}}. 1–4 branches share terminals; 1–4 parts per branch in series; optional nodes:['C'] between parts. Kinds battery,source,resistor,capacitor,inductor,switch,diode,ammeter,voltmeter,wire. Series: source branch plus one branch with multiple series resistors. Parallel: source branch plus multiple resistor branches. Never add an empty wire bypass. Freehand drawings do not encode topology; use circuit for actual connections, separate scene for microscopic motion.
 """+Document.prompt_schema()
@@ -59,6 +60,31 @@ static func _scene_motion(scene: Dictionary) -> Dictionary:
 				if RegEx.create_from_string("\\b"+str(id)+"\\b").search(str(expression))!=null:parameters[str(id)]=true
 	return {"temporal":temporal,"parameters":parameters}
 
+## Distinct, focused equation reveals are a legitimate visual explanation
+## of static mathematical reasoning. Repeated or hidden expressions and a
+## single displayed answer are not a worked sequence.
+static func equation_progress(document: Dictionary) -> int:
+	var expressions: Dictionary={}
+	for element: Dictionary in document.get("elements",[]):
+		if element.get("kind","")!="equation":continue
+		var exact: String=str(element.get("text",""))
+		for original: Dictionary in document.get("accepted",[]):
+			if original.get("id","")==element.id:exact=str(original.get("text",exact));break
+		var normalized: String=RegEx.create_from_string("\\s+").sub(exact,"",true)
+		if normalized.length()>=3 and RegEx.create_from_string("[=≈≠≤≥<>]").search(normalized)!=null:expressions[str(element.id)]=normalized
+	var seen: Dictionary={}
+	var count: int=0
+	for beat: Dictionary in document.get("beats",[]):
+		var fresh: bool=false
+		for id in beat.get("reveal_ids",[]):
+			if not expressions.has(str(id)):continue
+			if not beat.get("focus_ids",[]).any(func(target):return str(target)==str(id) or str(target).begins_with(str(id)+".")):continue
+			var expression: String=expressions[str(id)]
+			if seen.has(expression):continue
+			seen[expression]=true;fresh=true
+		if fresh:count+=1
+	return count
+
 static func quality(document: Dictionary,stage: Dictionary,item: Dictionary) -> Dictionary:
 	var errors: Array[String]=[]
 	var elements: Array=document.get("elements",[])
@@ -82,15 +108,16 @@ static func quality(document: Dictionary,stage: Dictionary,item: Dictionary) -> 
 		for object: Dictionary in scene.get("objects",[]):
 			if object.get("type","") not in ["text","equation","value","group","camera"] and float(object.get("alpha",1.))>0.:visible_geometry=true
 		motion[id]=_scene_motion(scene)
-		motion[id].values={}
-		for parameter in scene.get("parameters",{}):motion[id].values[str(parameter)]=float(scene.parameters[parameter][0])
+		motion[id]["parameter_values"]={}
+		for parameter in scene.get("parameters",{}):motion[id]["parameter_values"][str(parameter)]=float(scene.parameters[parameter][0])
 		changing_geometry=changing_geometry or bool(motion[id].temporal) or not motion[id].parameters.is_empty()
-	if not visible_geometry:errors.append("A generated explanation needs relevant visible geometry or a structured table; text/equations alone are not a presentation.")
+	var reasoning_steps: int=equation_progress(document)
 	var dynamic:=false
 	var dynamic_ids: Array[String]=[]
 	for fact: Dictionary in stage.get("trusted_facts",[]):
 		if str(fact.get("id","")) in item.get("concept_ids",[]) and motion_required(fact):
 			dynamic=true;dynamic_ids.append(str(fact.id))
+	if not visible_geometry and (dynamic or reasoning_steps<2):errors.append("A generated explanation needs relevant geometry, a structured table, or two distinct narrated equation reveals for a fixed mathematical relationship.")
 	var meaningful_commands:=0
 	for beat: Dictionary in beats:
 		for action: Dictionary in beat.get("animation_commands",[]):
@@ -101,9 +128,9 @@ static func quality(document: Dictionary,stage: Dictionary,item: Dictionary) -> 
 			if motion[target].temporal and op in ["play","restart","seek","seek_cue","step"]:meaningful_commands+=1
 			elif op=="parameter":
 				var id:=str(command.get("id",""))
-				if motion[target].parameters.has(id) and not is_equal_approx(float(motion[target].values.get(id,0.)),float(command.get("value",0.))):
+				if motion[target].parameters.has(id) and not is_equal_approx(float(motion[target]["parameter_values"].get(id,0.)),float(command.get("value",0.))):
 					meaningful_commands+=1
-					motion[target].values[id]=float(command.value)
+					motion[target]["parameter_values"][id]=float(command.value)
 	if dynamic and meaningful_commands==0:errors.append("These requirements teach actual change: "+", ".join(dynamic_ids)+". Use a revealed scene with time-driven geometry or a parameter that changes the depicted relationship. Playing a stationary scene is not motion.")
 	if text_characters>1200:errors.append("Too much prepared text; explain through diagrams and short successive labels.")
 	if beats.is_empty():errors.append("No narration synchronization cues.")
@@ -113,7 +140,7 @@ static func quality(document: Dictionary,stage: Dictionary,item: Dictionary) -> 
 	# independently authored narration with a different template's explanation.
 	var spaces:=RegEx.create_from_string("\\s+")
 	if spaces.sub(expected," ",true)!=spaces.sub(actual," ",true):errors.append("The minisegment narration and its visual beats must be the same spoken explanation.")
-	return {"ok":errors.is_empty(),"errors":errors,"dynamic_required":dynamic,"visible_geometry":visible_geometry,"changing_geometry":changing_geometry,"meaningful_commands":meaningful_commands,"evidence":"deterministic_document_review"}
+	return {"ok":errors.is_empty(),"errors":errors,"dynamic_required":dynamic,"visible_geometry":visible_geometry,"equation_progress":reasoning_steps,"changing_geometry":changing_geometry,"meaningful_commands":meaningful_commands,"evidence":"deterministic_document_review"}
 
 static func request_record(response: Dictionary,portion: int,attempt: int,prompt_chars: int) -> Dictionary:
 	# HostOpenAIClient consumes private API metadata after recording it and

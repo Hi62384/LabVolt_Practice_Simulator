@@ -423,7 +423,23 @@ static func quality_report(raw: Variant) -> Dictionary:
 		if item.has("x_function"):_capability(capabilities,"parametric_graph")
 		if item.has("shade"):_capability(capabilities,"graph_shading")
 		if kind=="camera":_capability(capabilities,"camera")
-		if kind=="table":_capability(capabilities,"tables")
+		if kind=="table":
+			_capability(capabilities,"tables")
+			var cells: Array=item.get("cells",[])
+			var columns: int=0
+			for row: Array in cells:columns=maxi(columns,row.size())
+			if cells.size()>=2 and columns>=2 and float(item.get("alpha",1.))>0.:
+				graphic_count+=1
+				var font_size: int=clampi(roundi(float(item.get("font",30.))),18,48)
+				var width: float=float(item.get("width",120.))/float(columns)-16.
+				var height: float=float(item.get("height",72.))/float(cells.size())
+				for row: Array in cells:
+					for cell: String in row:
+						text_characters+=cell.length()
+						if ThemeDB.fallback_font.get_string_size(cell,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x>width or ThemeDB.fallback_font.get_height(font_size)>height:
+							issues.append({"category":"visual","field":str(item.id),"message":"Table cells do not fit at a readable size."})
+							break
+			else:issues.append({"category":"visual","field":str(item.id),"message":"A structured table needs at least two rows and two columns."})
 		if item.get("tracks",{}).has("points"):_capability(capabilities,"morph")
 		if item.has("color") and _contrast(Color(item.color),Color("0b2030"))<2.5:
 			# Dark outlines on visible filled shapes are intentional styling,

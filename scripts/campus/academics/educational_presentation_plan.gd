@@ -229,8 +229,11 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 			objects[str(object.id)]=object
 			# Equations embedded in the arbitrary scene are just as visible as
 			# top-level slide elements, and must satisfy the same checks.
-			if object.get("type","") in ["text","equation"]:
-				var exact_text:=str(object.get("text",""))
+			var visible_texts: Array[String]=[]
+			if object.get("type","") in ["text","equation"]:visible_texts.append(str(object.get("text","")))
+			elif object.get("type","")=="table":
+				for row: Array in object.get("cells",[]):visible_texts.append(" ".join(row))
+			for exact_text: String in visible_texts:
 				source+=" "+exact_text
 				if not numeric_equations_agree(exact_text):errors.append("Incorrect numerical equality in scene object "+str(object.id))
 				if not SemanticReview.equation_units(exact_text,families.any(func(kind):return kind in ["current","ampere","voltage","resistance","series","parallel","sine","rms"])):errors.append("Electrical variable and its displayed unit disagree in scene object "+str(object.id))

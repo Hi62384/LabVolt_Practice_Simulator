@@ -19,7 +19,46 @@ func fixture(title: String,objects: Array,roles: Dictionary,narrations: Array) -
 
 func build(value: Dictionary) -> Dictionary:return Slides.build(value.stage,value.item)
 
+func verify_semantic_authoring() -> void:
+	var fact: Dictionary={"id":"fact","title":"A comparison of counts","kind":"concept","text":"Case A has two objects; case B has four objects."}
+	var stage: Dictionary={"generated_presentation":true,"presentation_session_id":"semantic-tool-test","trusted_facts":[fact]}
+	var item: Dictionary={"method":"explain","concept_ids":["fact"],"narration":"Case A contains two objects and case B contains four.","slide":{"title":"Compare counts","elements":[{"id":"data","kind":"table","cells":[["Case","Count"],["A","2"],["B","4"]]}],"beats":[{"id":"show","narration":"Case A contains two objects and case B contains four.","reveal_ids":["data"],"focus_ids":["data.cells"]}]}}
+	var result: Dictionary=Slides.build(stage,item)
+	check(result.get("ok",false),"Standalone comparison table did not compile: "+str(result.get("errors",[])))
+	if result.get("ok",false):check(result.elements[0].scene.objects[0].cells==item.slide.elements[0].cells,"Table compilation changed supplied cell data.")
+	var broken: Dictionary=item.duplicate(true)
+	broken.slide.elements[0].cells=[["Case","Count"],["A","2+2=5"]]
+	check(not Slides.build(stage,broken).get("ok",false),"Incorrect arithmetic inside a table passed review.")
+	broken=item.duplicate(true)
+	broken.slide.elements[0].cells=[["Case","Count"],["A"]]
+	check(not Slides.build(stage,broken).get("ok",false),"Ragged high-level table silently invented cells.")
+	fact.title="Signal reversal";fact.text="The signal changes between positive and negative values."
+	item.narration="Trace the sinusoid as its value changes sign."
+	item.slide={"title":"Signal reversal","elements":[{"id":"signal","kind":"plot","plot":{"function":"sin(u)","x_range":[0.,6.28],"y_range":[-1.2,1.2],"x_label":"time (s)","y_label":"relative signal","trace_seconds":4.}}],"beats":[{"id":"show","narration":item.narration,"reveal_ids":["signal"],"focus_ids":["signal.curve"]}]}
+	result=Slides.build(stage,item)
+	check(result.get("ok",false),"Semantic plot failed dynamic presentation validation: "+str(result.get("errors",[])))
+	if result.get("ok",false):
+		check(result.elements[0].scene.objects[0].function=="sin(u)" and result.generation_validation.meaningful_commands>0,"Plot compiler changed the function or lost narration-synchronized motion.")
+	broken=item.duplicate(true);broken.slide.elements[0].plot.trace_seconds=0.
+	check(not Slides.build(stage,broken).get("ok",false),"Stationary plot was accepted for actual changing behavior.")
+	broken=item.duplicate(true);broken.slide.elements[0].plot.x_range=[5.,0.]
+	check(not Slides.build(stage,broken).get("ok",false),"Reversed plot range was accepted.")
+	fact.title="Solving an equation";fact.kind="example";fact.text="For 2x + 3 = 7, subtract 3 to get 2x = 4, then divide by 2 to get x = 2."
+	var lines: Array[String]=["Start with two x plus three equals seven.","Subtract three from both sides to isolate two x.","Divide both sides by two, leaving x equal to two."]
+	item.method="work_example";item.narration=" ".join(lines)
+	item.slide={"title":"Solving an equation","elements":[{"id":"given","kind":"equation","stage":0,"text":"2x + 3 = 7"},{"id":"subtract","kind":"equation","stage":1,"text":"2x = 4"},{"id":"result","kind":"equation","stage":2,"text":"x = 2"}],"beats":[]}
+	var equation_ids: Array[String]=["given","subtract","result"]
+	for index in lines.size():item.slide.beats.append({"id":"step"+str(index),"stage":index,"narration":lines[index],"focus_ids":[equation_ids[index]],"reveal_ids":[equation_ids[index]]})
+	result=Slides.build(stage,item)
+	check(result.get("ok",false) and result.get("generation_validation",{}).get("equation_progress",0)==3,"Valid staged algebra incorrectly required decorative geometry: "+str(result.get("errors",[])))
+	broken=item.duplicate(true)
+	for element: Dictionary in broken.slide.elements:element.text="x = 2"
+	check(not Slides.build(stage,broken).get("ok",false),"Repeated final answers were accepted as progressive reasoning.")
+	broken=item.duplicate(true);broken.slide.elements[1].text="7 - 3 = 5"
+	check(not Slides.build(stage,broken).get("ok",false),"False numerical equality escaped staged equation validation.")
+
 func run() -> void:
+	verify_semantic_authoring()
 	var wire:={"id":"arbitrary_route","type":"path","points":[[100,260],[850,260]],"color":"82c8dc","stroke":5}
 	var marker:={"id":"cross_section","type":"line","x":470,"y":210,"height":100,"width":0,"color":"ffc671","stroke":4}
 	var carrier:={"id":"packet","type":"point","radius":12,"color":"46dfc1","follow":{"path":"arbitrary_route","progress":"t/4"}}

@@ -112,6 +112,8 @@ static func generated_input_error(spec: Variant) -> String:
 		if element.has("refs") and not element.refs is Array:return "Element references must be an array."
 		if element.kind=="animation" and not element.get("scene") is Dictionary:return "Animation scene must be an object."
 		if element.kind=="diagram" and not element.get("command") is Dictionary:return "Diagram command must be an object."
+		if element.kind=="plot" and not element.get("plot") is Dictionary:return "Plot data must be an object."
+		if element.kind=="table" and not element.get("cells") is Array:return "Table data must contain rows."
 		if element.kind in ["text","equation"] and not element.get("text") is String:return "Visible text must be a string."
 	for beat in beats:
 		if not beat is Dictionary:return "Every narration beat must be an object."
@@ -132,7 +134,15 @@ static func generated_input_error(spec: Variant) -> String:
 
 static func normalize_generated(spec: Dictionary) -> Dictionary:
 	var result: Dictionary=spec.duplicate(true)
-	if not generated_input_error(result).is_empty():return result
+	# Partial authoring documents can be normalized without a title or
+	# narration. Full structural admission remains the responsibility of
+	# build(); malformed containers are never filled in with invented data.
+	if not result.get("elements") is Array or not result.get("beats") is Array:return result
+	if result.elements.size()>32 or result.beats.size()>12:return result
+	for element in result.elements:
+		if not element is Dictionary or not _valid_stage(element.get("stage",0)):return result
+	for beat in result.beats:
+		if not beat is Dictionary or not _valid_stage(beat.get("stage",0)):return result
 	SemanticVisuals.expand(result)
 	var by_id: Dictionary={}
 	var declared: Dictionary={}

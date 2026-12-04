@@ -180,6 +180,50 @@ static func repair_label_spacing(scene: Dictionary) -> void:
 				break
 			if found:break
 
+## Compose data-driven artwork without asking the provider to calculate
+## coordinates. All values, equations and axis units remain author-supplied.
+static func plot_scene(value: Variant) -> Dictionary:
+	if not value is Dictionary or not Document._known(value,["function","points","x_range","y_range","x_label","y_label","trace_seconds","parameters","plot_style","equal_axes"]):return {}
+	for field in ["x_range","y_range"]:
+		var bounds: Variant=value.get(field)
+		if not bounds is Array or bounds.size()!=2 or not Document._number(bounds[0],-5000.,5000.) or not Document._number(bounds[1],-5000.,5000.) or float(bounds[1])<=float(bounds[0]):return {}
+	for field in ["x_label","y_label"]:
+		var label: Variant=value.get(field)
+		if not label is String or label.strip_edges().is_empty() or label.length()>36 or "\n" in label:return {}
+	if value.has("function")==value.has("points"):return {}
+	if value.has("function") and (not value.function is String or value.function.is_empty()):return {}
+	if value.has("points") and not Document._valid_points(value.points):return {}
+	if value.get("plot_style","line") not in ["line","scatter"] or not value.get("equal_axes",false) is bool:return {}
+	if not Document._number(value.get("trace_seconds",0.),0.,20.):return {}
+	var trace: float=float(value.get("trace_seconds",0.))
+	if trace>0. and (trace<1. or value.get("plot_style","line")=="scatter"):return {}
+	var graph: Dictionary={"id":"curve","type":"graph","x":64.,"y":98.,"width":832.,"height":374.,"x_min":value.x_range[0],"x_max":value.x_range[1],"y_min":value.y_range[0],"y_max":value.y_range[1],"x_label":value.x_label,"y_label":value.y_label,"color":"46dfc1","stroke":4,"plot_style":value.get("plot_style","line"),"equal_axes":value.get("equal_axes",false)}
+	if value.has("function"):graph.function=value.function
+	else:graph.points=value.points.duplicate(true)
+	if trace>0.:graph.bindings={"progress":"clampf(t/"+str(trace)+",0,1)"}
+	var scene: Dictionary={"version":1,"title":"Function and relationship","duration":maxf(4.,trace),"loop":false,"objects":[graph],"parameters":value.get("parameters",{})}
+	return scene if Document.compile(scene).get("ok",false) else {}
+
+## Tables for actual comparisons, truth tables and values. Measure every
+## cell and retain its text verbatim, rather than clipping or guessing it.
+static func table_scene(value: Variant) -> Dictionary:
+	if not value is Array or value.size()<2 or value.size()>6:return {}
+	if not value[0] is Array or value[0].size()<2 or value[0].size()>5:return {}
+	var columns: int=value[0].size()
+	var font_size: int=32
+	var cell_width: float=840./float(columns)-16.
+	for row in value:
+		if not row is Array or row.size()!=columns:return {}
+		for cell in row:
+			if not cell is String or cell.strip_edges().is_empty() or cell.length()>48 or "\n" in cell or "{" in cell:return {}
+			var fit: int=_fit_font(cell,cell_width,32,22)
+			if fit==0:return {}
+			font_size=mini(font_size,fit)
+	var height: float=maxf(116.,float(value.size())*maxf(42.,float(font_size)+14.))
+	if height>382.:return {}
+	var scene: Dictionary={"version":1,"title":"Comparison table","duration":1.,"loop":false,"objects":[{"id":"cells","type":"table","x":60.,"y":290.-height*.5,"width":840.,"height":height,"font":font_size,"color":"e2edf4","stroke":2,"cells":value.duplicate(true)}]}
+	return scene if Document.compile(scene).get("ok",false) else {}
+
 static func expand(spec: Dictionary) -> void:
 	if not spec.get("elements") is Array:return
 	for element in spec.elements:
@@ -190,6 +234,10 @@ static func expand(spec: Dictionary) -> void:
 			scene=flow_scene(element.get("flow"))
 		elif kind=="procedure" and Document._known(element,["id","kind","stage","persistent","steps"]):
 			scene=procedure_scene(element.get("steps"))
+		elif kind=="plot" and Document._known(element,["id","kind","stage","persistent","plot"]):
+			scene=plot_scene(element.get("plot"))
+		elif kind=="table" and Document._known(element,["id","kind","stage","persistent","cells"]):
+			scene=table_scene(element.get("cells"))
 		elif kind=="text" and spec.elements.size()==1 and element.get("text") is String and Document._known(element,["id","kind","stage","persistent","text"]):
 			# The earlier authoring contract encouraged a plain numbered list.
 			# Promote it only when explicitly titled as an ordered procedure.
@@ -199,5 +247,5 @@ static func expand(spec: Dictionary) -> void:
 		if not scene.is_empty():
 			element.kind="animation"
 			element.scene=scene
-			for field in ["flow","steps","text"]:element.erase(field)
+			for field in ["flow","steps","text","plot","cells"]:element.erase(field)
 		if element.get("kind","")=="animation" and element.get("scene") is Dictionary:bind_routes(element.scene)
