@@ -179,77 +179,105 @@ func room_assessment() -> bool:
 	assert(reached,"Formal instructor did not walk clear of the slide")
 	assert(str(game.faculty.classroom_route_seen.get(lecture_room,"")).begins_with("lecture:slide-side:"))
 	print("AI_FORMAL_LECTURER_MOVEMENT PASS")
-	# Isolate the HTTP assessment lifecycle by using explicit *synthetic*
-	# delivery receipts for structurally valid, fixture-reviewed presentations.
-	# Do not bypass the current plan/cursor gate or weaken any production rule.
+	var passed:=await exercise_formal_assessment(game,school,client,identity)
+	var settled:=await drain_assessment_session(game,client)
+	return passed and settled
+
+var formal_failures: Array[String]=[]
+
+func formal_check(condition: bool,message: String) -> bool:
+	if not condition:
+		formal_failures.append(message)
+		push_error("AI_FORMAL_ASSESSMENT: "+message)
+	return condition
+
+func exercise_formal_assessment(game: Node,school: Node,client: Node,identity: String) -> bool:
+	# Explicit synthetic delivery on validated, fixture-reviewed plans.
+	# Actual narration, visuals and ENet are tested by native lecture peers.
 	if not await complete_assessment_fixture(school,client):return false
 	school.remaining=0.0
-	var old_project: Dictionary=school._individual_project(identity)
-	# Drive the real transition synchronously so stale narration callbacks do
-	# not conceal the preparation-status assertion between transition and UI.
-	school.set_process(false)
+	var old_project: Dictionary=school._individual_project(identity).duplicate(true)
 	var retry_status:="Retrying class preparation…"
+	var expected_pending:="Preparing and checking the assessment…"
 	school.activity.ai_status=retry_status
 	school.advance(0.0)
-	assert(school.phase=="lesson")
-	assert(school.activity.get("ai_status","")==retry_status)
-	assert(not school._formal_paper_exists(identity) and school.assessment_deadline<=0.)
+	formal_check(school.phase=="lesson","Pending authoring must not enter assignment")
+	formal_check(not school._formal_paper_exists(identity) and school.assessment_deadline<=0.,"Pending authoring must not issue a paper or start the clock")
+	formal_check(school.activity.get("assessment_status","")==expected_pending,"Assessment must own its pending status")
 	game.school_world.refresh()
-	var pending_status: String=str(school.activity.get("assessment_status",retry_status))
-	assert(not pending_status.is_empty())
-	assert(game.school_world.timer_label.text==school.class_progress_label())
-	assert(pending_status in game.school_world.timer_label.text)
-	timeout=Time.get_ticks_msec()+6000
+	formal_check(game.school_world.timer_label.text==expected_pending and school.class_progress_label()==expected_pending,"HUD must display the assessment status once, not append old teaching text: "+game.school_world.timer_label.text)
+	var pending_snapshot: Dictionary=school._public_state(2)
+	formal_check(pending_snapshot.activity.get("assessment_status","")==expected_pending and float(pending_snapshot.deadline)<=0.,"Guest must receive the same pending status and no running clock")
+	var timeout:=Time.get_ticks_msec()+25000
+	var premature:=false
 	while school.phase=="lesson" and Time.get_ticks_msec()<timeout:
-		school.activity.ai_status=retry_status
+		if school._formal_paper_exists(identity) or school.assessment_deadline>0.:premature=true
 		school.advance(0.0)
 		if school.phase=="assignment":break
+		if school.formal_assessment_plan.get("failed",false):break
 		await process_frame
-	assert(school.phase=="assignment")
-	assert(school._formal_paper_exists(identity) and school.assessment_deadline>0.)
-	assert(is_equal_approx(school.remaining,1200.))
-	assert(str(school.activity.get("ai_status","")).is_empty() and str(school.activity.get("assessment_status","")).is_empty())
+	formal_check(not premature,"Paper or deadline appeared before distribution")
+	if not formal_check(school.phase=="assignment","Authored assessment did not become ready: "+str(school.formal_assessment_plan.get("status",""))+" "+str(school.formal_assessment_plan.get("error",""))):return false
+	var deadline: float=school.assessment_deadline
+	formal_check(school._formal_paper_exists(identity) and deadline>0.,"Assignment must have an issued paper and a deadline")
+	formal_check(is_equal_approx(school.remaining,1200.),"New assessment must start at 1,200 seconds")
+	formal_check(str(school.activity.get("ai_status","")).is_empty() and str(school.activity.get("assessment_status","")).is_empty(),"Both preparation statuses must clear on issue")
+	var guest: Dictionary=school._public_state(2)
+	formal_check(str(guest.activity.get("ai_status","")).is_empty() and str(guest.activity.get("assessment_status","")).is_empty() and guest.deadline==deadline,"Guest projection must contain the ready state and original deadline")
 	game.school_world.refresh()
-	assert(game.school_world.timer_label.text==school.class_progress_label())
-	assert(retry_status not in game.school_world.timer_label.text)
-	print("AI_FORMAL_STATUS_READY PASS")
+	formal_check(game.school_world.timer_label.text=="Assignment · 20:00" and school.class_progress_label()==game.school_world.timer_label.text,"Ready HUD must show the full assessment clock without preparation text")
 	var assigned: Dictionary=school._individual_project(identity)
-	assert(assigned.ai_authored_assessment and assigned.engine==Authored.ENGINE and assigned.assessment_id==old_project.assessment_id)
-	assert(assigned.questions!=old_project.questions)
-	assert(assigned.assessment_policy.default_seconds==1200)
-	var payload:=preload("res://scripts/campus/academics/pending_assessment.gd").explanation_payload(assigned.questions,{})
-	var rubric:=preload("res://scripts/campus/academics/explanation_grading.gd")
-	assert(rubric.combine(school._objective_grade(assigned,{}),payload,rubric.blank_answers(payload)).score==0.)
-	for question in school.course_bridge.public_copy(assigned).questions:
-		assert(not question.has("answer") and not question.has("rubric") and not question.has("task"))
-	print("AI_FORMAL_ASSESSMENT PASS")
+	formal_check(assigned.get("ai_authored_assessment",false) and assigned.get("engine","")==Authored.ENGINE and assigned.get("assessment_id","")==old_project.get("assessment_id",""),"Authored paper must retain the official attempt identity")
+	formal_check(assigned.get("questions",[]).size()>=6 and assigned.get("questions",[])!=old_project.get("questions",[]),"Authored questions must replace the old seed-only paper")
+	formal_check(assigned.get("assessment_policy",{}).get("default_seconds",0)==1200,"Assessment policy must remain twenty minutes")
+	var measurements: Dictionary=school.formal_assessment_plan.get("metrics",{})
+	formal_check(int(measurements.get("requests",0))>=2 and int(measurements.get("cache_hits",0))==0,"Fresh HTTP generation and independent review must actually run")
+	if assigned.get("engine","")==Authored.ENGINE and not assigned.get("questions",[]).is_empty():
+		var payload:=preload("res://scripts/campus/academics/pending_assessment.gd").explanation_payload(assigned.questions,{})
+		var rubric:=preload("res://scripts/campus/academics/explanation_grading.gd")
+		var blank:=rubric.combine(school._objective_grade(assigned,{}),payload,rubric.blank_answers(payload))
+		formal_check(float(blank.get("score",-1.))==0.,"Blank authored work must grade zero")
+		for question: Dictionary in school.course_bridge.public_copy(assigned).questions:
+			formal_check(not question.has("answer") and not question.has("rubric") and not question.has("task"),"Public assessment must not expose answer keys or private tasks")
+	var issued: Array=school.papers.values().filter(func(paper):return str(paper.get("identity",""))==identity and str(paper.get("assessment_id",""))==school.assessment_id and not paper.get("lesson",true))
+	formal_check(issued.size()==1,"Exactly one assessment paper must exist for the host")
+	school.advance(0.)
+	formal_check(school.assessment_deadline==deadline and school._formal_paper_exists(identity),"Repeated progress ticks must not restart the timer or reissue the assessment")
+	formal_check(school.papers.values().filter(func(paper):return str(paper.get("identity",""))==identity and str(paper.get("assessment_id",""))==school.assessment_id and not paper.get("lesson",true)).size()==1,"Repeated progress ticks must not duplicate papers")
+	print("AI_FORMAL_ASSESSMENT_DIAGNOSTICS ",JSON.stringify({"failures":formal_failures,"phase":school.phase,"pending_status":expected_pending,"ready_label":game.school_world.timer_label.text,"requests":measurements.get("requests",0),"question_count":assigned.get("questions",[]).size(),"deadline_preserved":school.assessment_deadline==deadline}))
 	var capture_dir:=OS.get_environment("LABVOLT_STARTUP_CAPTURE")
 	if DisplayServer.get_name()!="headless" and not capture_dir.is_empty():
 		game.capture()
 		for frame in 2:await process_frame
 		await RenderingServer.frame_post_draw
-		assert(game.school_world.timer_label.is_visible_in_tree())
-		assert(game.school_world.timer_label.text==school.class_progress_label())
+		formal_check(game.school_world.timer_label.is_visible_in_tree() and game.school_world.timer_label.text==school.class_progress_label(),"Rendered HUD must match the current progress text")
 		var rendered:=root.get_texture().get_image()
-		assert(rendered!=null and not rendered.is_empty())
-		assert(rendered.save_png(capture_dir.path_join("formal_assessment_ready.png"))==OK)
-		print("AI_FORMAL_STATUS_RENDERED PASS")
-	# Distribution now announces the independent assessment through the normal
-	# character path. Stop test producers, cancel stale speech and let active
-	# local HTTP coroutines settle before destroying the actual Main scene.
+		if formal_check(rendered!=null and not rendered.is_empty(),"Native framebuffer must be available"):
+			formal_check(rendered.save_png(capture_dir.path_join("formal_assessment_ready.png"))==OK,"Native HUD capture must save")
+	if formal_failures.is_empty():
+		print("AI_FORMAL_STATUS_READY PASS")
+		print("AI_FORMAL_ASSESSMENT PASS")
+	return formal_failures.is_empty()
+
+func drain_assessment_session(game: Node,client: Node) -> bool:
+	# Invalidate the real session and its request guards even when an earlier
+	# assertion failed. Let requests unwind before destroying their owner.
+	for node: Node in [game.faculty,game.lecture_classes,game.school]:node.set_process(false)
 	game.front.in_game=false
-	for node: Node in [game.faculty,classes,school]:node.set_process(false)
-	game.faculty._clear_speech()
+	game.session.leave()
 	client.cancel_background_generation()
 	var settle_by:=Time.get_ticks_msec()+10000
-	while (game.faculty.character_jobs>0 or not client.active_requests.is_empty() or client.busy or client.background_busy or client.speech_busy) and Time.get_ticks_msec()<settle_by:
+	var settled:=false
+	while Time.get_ticks_msec()<settle_by:
+		settled=game.faculty.character_jobs==0 and game.faculty.segment_plan_requests.is_empty() and client.active_requests.is_empty() and not client.busy and not client.background_busy and not client.speech_busy
+		if settled:break
 		await process_frame
-	var settled: bool=game.faculty.character_jobs==0 and client.active_requests.is_empty() and not client.busy and not client.background_busy and not client.speech_busy
 	if not settled:push_error("AI_ASSESSMENT_PLAN could not drain active character/HTTP work before teardown")
 	else:print("AI_ASSESSMENT_PLAN_IDLE PASS")
+	await process_frame
+	await process_frame
 	game.queue_free()
-	await process_frame
-	await process_frame
+	for frame in 4:await process_frame
 	return settled
 
 func complete_assessment_fixture(school: Node,client: Node) -> bool:

@@ -22,6 +22,27 @@ static func public_activity(activity: Dictionary) -> Dictionary:
 	# grading state, callbacks, RNG, or host's pending delivery instructions.
 	return result.duplicate(true)
 
+## This is the complete classroom HUD label, not a fragment for a caller
+## to append to. Assessment readiness supersedes stale teaching retry text.
+## Keep legacy timed lessons readable; do not show preparation in assignment
+## or completion even if a delayed observer still has an old status value.
+static func progress_label(phase: String,remaining: float,activity: Dictionary,coverage: bool,stage: Dictionary={}) -> String:
+	var seconds:=maxi(0,ceili(remaining))
+	var clock:="%02d:%02d"%[floori(float(seconds)/60.),seconds%60]
+	var timed:=phase.capitalize()+" · "+clock
+	var preparation:=str(activity.get("ai_status","")).strip_edges()
+	if phase=="travel" and not preparation.is_empty():return "Class starts in "+clock+" · "+preparation
+	if phase!="lesson":return timed
+	var assessment:=str(activity.get("assessment_status","")).strip_edges()
+	if not assessment.is_empty():return assessment
+	if coverage:
+		if activity.get("lecture_break",false):return "Short lecture break"
+		if not preparation.is_empty():return preparation
+		if stage.is_empty():return "Preparing the lecture…"
+		if stage.get("awaiting_answer",false):return "Teacher is waiting for an answer"
+		return "Lesson · Segment %d / %d"%[int(stage.get("index",0))+1,int(stage.get("count",1))]
+	return timed if preparation.is_empty() else timed+"\n"+preparation
+
 static func distribute(state: Dictionary,participants: Array,issue: Callable,exists: Callable,now: float) -> bool:
 	var delivery: Dictionary=state.get_or_add("assessment_distribution",{"papers":{},"attempts":0,"next_retry":0.0})
 	var missing: Array=[]

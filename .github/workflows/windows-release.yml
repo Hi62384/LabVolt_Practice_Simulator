@@ -88,6 +88,7 @@ jobs:
           if ($i -eq 60) { throw 'Local relay did not start' }
           'LABVOLT_RELAY_URL=ws://127.0.0.1:8787' >> $env:GITHUB_ENV
       - name: Verify Play and export Windows game
+        id: export_verify
         shell: pwsh
         run: |
           $game = "$env:RUNNER_TEMP/game"
@@ -170,6 +171,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Bundle offline instructor voices
+        id: instructor_voices
+        if: ${{ !cancelled() && steps.export_verify.outcome == 'success' }}
         shell: pwsh
         run: |
           $game = "$env:RUNNER_TEMP/game"
@@ -181,7 +184,8 @@ jobs:
           $voiceArgs = @('--headless','--path',('"' + $game + '"'),'--script',('"' + $test + '"'),'--log-file',('"' + $log + '"'))
           $voiceTest = Start-Process -FilePath "$game/LabVolt.exe" -ArgumentList $voiceArgs -WindowStyle Hidden -Wait -PassThru
           if ($voiceTest.ExitCode -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'REAL_TEACHER_VOICES PASS' -Quiet)) { throw 'Exported instructor voices failed synthesis verification' }
-      - name: Verify live classroom playback, practical grading and reconnect
+      - name: Verify live classroom playback and practical grading
+        if: ${{ !cancelled() && steps.export_verify.outcome == 'success' && steps.instructor_voices.outcome == 'success' }}
         shell: pwsh
         run: |
           $tests = @{
@@ -196,6 +200,10 @@ jobs:
             & $env:GODOT --headless --path . --script "res://tests/campus/academics/$test.gd" --log-file $log
             if ($LASTEXITCODE -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch $tests[$test] -Quiet) -or (Select-String -Path $log -SimpleMatch 'SCRIPT ERROR:' -Quiet)) { throw "Classroom check failed: $test" }
           }
+      - name: Verify AI assessment lifecycle
+        if: ${{ !cancelled() && steps.export_verify.outcome == 'success' }}
+        shell: pwsh
+        run: |
           $env:APPDATA = "$env:RUNNER_TEMP/assessment-plan-appdata"
           $env:LABVOLT_TEST_OPENAI = '1'
           New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
@@ -203,15 +211,20 @@ jobs:
           try {
             Start-Sleep -Seconds 1
             $log = "$env:RUNNER_TEMP/ai-assessment-plan.log"
-            & $env:GODOT --headless --path . --script res://tests/campus/ai/test_ai_assessment_plan.gd --log-file $log --max-fps 120 --quit-after 7200
-            if ($LASTEXITCODE -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'AI_FORMAL_ASSESSMENT PASS' -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR:' -Quiet)) { throw 'AI assessment validation failed' }
+            & $env:GODOT --headless --path . --script res://tests/campus/ai/test_ai_assessment_plan.gd --log-file $log --max-fps 120 --quit-after 14400
+            if ($LASTEXITCODE -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'AI_FORMAL_ASSESSMENT PASS' -Quiet) -or !(Select-String -Path $log -SimpleMatch 'AI_ASSESSMENT_PLAN_IDLE PASS' -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR:|ERROR: .*resources still in use' -Quiet)) { throw 'AI assessment validation failed' }
           } finally {
             if (!$apiFixture.HasExited) { Stop-Process -Id $apiFixture.Id }
             Remove-Item Env:LABVOLT_TEST_OPENAI
           }
+      - name: Verify classroom reconnect and networking
+        if: ${{ !cancelled() && steps.export_verify.outcome == 'success' }}
+        shell: pwsh
+        run: |
           python -B tests/campus/academics/run_classroom_events_network.py events live-events assignment voice gym
           if ($LASTEXITCODE) { throw 'Campus networking checks failed' }
       - name: Bundle and verify offline firmware compilers
+        if: ${{ !cancelled() && steps.export_verify.outcome == 'success' }}
         shell: pwsh
         run: |
           $game = "$env:RUNNER_TEMP/game"

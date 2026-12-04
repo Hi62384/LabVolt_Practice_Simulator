@@ -1613,6 +1613,11 @@ func advance(delta: float) -> void:
 	elif phase=="lesson":
 		if (activity.get("ai_teaching",false) or (activity.get("kind","")=="lecture" and LecturePlan.coverage_driven(activity,presentation))) and not _prepare_formal_ai_assessments():return
 		if activity.get("kind","")=="lecture" and LecturePlan.coverage_driven(activity,presentation) and not _distribute_formal_assessment():return
+		# Only a successfully prepared/distributed paper reaches this transition.
+		# Clear both status channels for timed/native assessments as well as
+		# coverage-driven lectures, before broadcasting the new clock.
+		activity.erase("assessment_status")
+		activity.erase("ai_status")
 		phase="assignment"
 		remaining=assessment_seconds
 		assessment_deadline=_academic_now()+remaining
@@ -1705,7 +1710,7 @@ func _public_presentation(recipient: int=0,delta: bool=false) -> Dictionary:
 	if not str(activity.get("course_id","")).begins_with("MTH") and not LessonPlan.coverage_driven(activity,presentation):
 		return presentation.duplicate(true)
 	# Never transmit future worked solutions or the host's private practice key.
-	var safe := {"title":presentation.get("title",""),"course_id":activity.get("course_id",""),"duration_seconds":teaching_seconds,"current_only":true,"stages":[]}
+	var safe := {"title":presentation.get("title",""),"course_id":activity.get("course_id",""),"duration_seconds":teaching_seconds,"dynamic_curriculum":bool(presentation.get("dynamic_curriculum",false)),"current_only":true,"stages":[]}
 	if phase=="lesson":
 		var stage:=teaching_stage().duplicate(false)
 		var known: Dictionary=sent_presentation_revisions.get(recipient,{}) if delta else {}
@@ -2114,20 +2119,11 @@ func begin_lesson() -> bool:
 	return false
 
 func class_progress_label() -> String:
-	if phase=="travel" and not str(activity.get("ai_status","")).is_empty():
-		return "Class starts in %02d:%02d · %s"%[int(ceili(remaining))/60,int(ceili(remaining))%60,str(activity.ai_status)]
-	if phase=="lesson" and LecturePlan.coverage_driven(activity,presentation):
-		if activity.get("lecture_break",false):return "Short lecture break"
-		var preparing:=str(activity.get("assessment_status",""))
-		if not preparing.is_empty():return preparing
-		var preparation:=str(activity.get("ai_status",""))
-		if not preparation.is_empty():return preparation
-		var stage:=teaching_stage()
-		if stage.is_empty():return "Preparing the lecture…"
-		if stage.get("awaiting_answer",false):return "Teacher is waiting for an answer"
-		return "Lesson · Segment %d / %d"%[int(stage.get("index",0))+1,int(stage.get("count",1))]
-	var seconds:=maxi(0,ceili(remaining))
-	return "%s · %02d:%02d"%[phase.capitalize(),seconds/60,seconds%60]
+	var coverage:=phase=="lesson" and LecturePlan.coverage_driven(activity,presentation)
+	var stage: Dictionary={}
+	if coverage and not activity.get("lecture_break",false) and str(activity.get("assessment_status","")).strip_edges().is_empty() and str(activity.get("ai_status","")).strip_edges().is_empty():
+		stage=teaching_stage()
+	return LectureRuntime.progress_label(phase,remaining,activity,coverage,stage)
 
 func teaching_stage() -> Dictionary:
 	if presentation.get("current_only",false):return presentation.get("stages",[{}])[0] if not presentation.get("stages",[]).is_empty() else {}

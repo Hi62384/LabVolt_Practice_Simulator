@@ -23,7 +23,7 @@ static func prepare(activity: Dictionary) -> bool:
 			activity.private_event_used=[]
 			# The production event reservation holds the lesson while peers
 			# reconnect; no artificial wait flag substitutes for that lifecycle.
-			activity.lecture_curriculum="trusted_local"
+			activity.lecture_curriculum=str(activity.teaching.curriculum_provenance)
 			activity.ai_waiting=false
 			return true
 	return false

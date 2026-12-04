@@ -114,6 +114,32 @@ jobs:
           & $env:GODOT --headless --path . --import --log-file "$env:RUNNER_TEMP/focused-logs/import.log"
           if ($LASTEXITCODE) { throw 'Focused Godot import failed' }
           if (Select-String -Path "$env:RUNNER_TEMP/focused-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Focused Godot import logged a script compilation failure' }
+      - name: AI assessment and predefined curriculum lifecycle
+        if: ${{ !cancelled() && steps.focused_import.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $previousAppData = $env:APPDATA
+          $env:LABVOLT_TEST_OPENAI = '1'
+          $server = Start-Process python -ArgumentList 'tests/campus/ai/openai_fixture_server.py' -WindowStyle Hidden -PassThru
+          $failed = @()
+          try {
+            Start-Sleep -Seconds 1
+            foreach ($test in @('test_ai_assessment_plan','test_formal_assessment_status')) {
+              $env:APPDATA = "$env:RUNNER_TEMP/focused-$test-user"
+              New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+              $log = "$env:RUNNER_TEMP/focused-logs/$test.log"
+              & $env:GODOT --headless --path . --script "res://tests/campus/ai/$test.gd" --log-file $log --max-fps 120 --quit-after 14400
+              $marker = if ($test -eq 'test_ai_assessment_plan') { 'AI_ASSESSMENT_PLAN_IDLE PASS' } else { 'FORMAL_ASSESSMENT_STATUS PASS' }
+              $exit = $LASTEXITCODE
+              if ($exit -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch $marker -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR:|ERROR: .*resources still in use|ERROR: AI_FORMAL_ASSESSMENT:' -Quiet)) { $failed += $test }
+              if ($test -eq 'test_ai_assessment_plan' -and (Test-Path $log) -and !(Select-String -Path $log -SimpleMatch 'AI_FORMAL_ASSESSMENT PASS' -Quiet)) { $failed += 'formal-assessment' }
+            }
+          } finally {
+            if (!$server.HasExited) { Stop-Process -Id $server.Id }
+            Remove-Item Env:LABVOLT_TEST_OPENAI
+            $env:APPDATA = $previousAppData
+          }
+          if ($failed.Count) { throw "AI assessment lifecycle regressions failed: $failed" }
       - name: Digital timing and dependent worked-example regression
         if: ${{ !cancelled() && steps.focused_import.outcome == 'success' }}
         shell: pwsh
@@ -147,25 +173,6 @@ jobs:
         run: |
           python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/generated-presentations" --cases test_fresh_presentation_generation test_fresh_presentation_activities test_curriculum_generation_contract test_generated_presentation_fixtures test_acceptance_electron_sequences test_acceptance_measurement_sequences test_presentation_speech_contract test_presentation_speech_callers test_generated_semantic_flexibility test_presentation_audio_receiver_geometry test_remote_presentation_audio_clock test_question_visual_failures test_question_presentation_readiness test_speech_nested_resume
           if ($LASTEXITCODE) { throw 'Fresh presentation and audible receiver regression failed' }
-      - name: AI assessment and predefined curriculum lifecycle
-        if: ${{ !cancelled() && steps.focused_import.outcome == 'success' }}
-        shell: pwsh
-        run: |
-          $previousAppData = $env:APPDATA
-          $env:APPDATA = "$env:RUNNER_TEMP/focused-assessment-user"
-          $env:LABVOLT_TEST_OPENAI = '1'
-          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
-          $server = Start-Process python -ArgumentList 'tests/campus/ai/openai_fixture_server.py' -WindowStyle Hidden -PassThru
-          try {
-            Start-Sleep -Seconds 1
-            $log = "$env:RUNNER_TEMP/focused-logs/assessment.log"
-            & $env:GODOT --headless --path . --script res://tests/campus/ai/test_ai_assessment_plan.gd --log-file $log --max-fps 120 --quit-after 14400
-            if ($LASTEXITCODE -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'AI_FORMAL_ASSESSMENT PASS' -Quiet) -or !(Select-String -Path $log -SimpleMatch 'AI_ASSESSMENT_PLAN_IDLE PASS' -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR:|ERROR: .*resources still in use' -Quiet)) { throw 'AI assessment lifecycle regression failed' }
-          } finally {
-            if (!$server.HasExited) { Stop-Process -Id $server.Id }
-            Remove-Item Env:LABVOLT_TEST_OPENAI
-            $env:APPDATA = $previousAppData
-          }
       - name: Classroom route and controlled voice playback
         if: ${{ !cancelled() && steps.focused_import.outcome == 'success' }}
         shell: pwsh

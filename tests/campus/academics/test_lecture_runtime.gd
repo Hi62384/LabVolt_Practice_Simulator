@@ -4,7 +4,37 @@ const Cache=preload("res://scripts/campus/academics/lecture_content_cache.gd")
 
 func _initialize() -> void:call_deferred("run")
 
+func verify_progress_labels() -> void:
+	var retry:="Retrying class preparation…"
+	var preparing:="Preparing and checking the assessment…"
+	var failure:="Assessment papers could not be delivered. The host can retry preparation."
+	var stages:={"index":1,"count":4}
+	var cases: Array=[
+		["travel",61.,{},true,{},"Travel · 01:01"],
+		["travel",61.,{"ai_status":retry},true,{},"Class starts in 01:01 · "+retry],
+		["lesson",0.,{},true,{},"Preparing the lecture…"],
+		["lesson",0.,{"ai_status":retry},true,stages,retry],
+		["lesson",0.,{},true,stages,"Lesson · Segment 2 / 4"],
+		["lesson",0.,{},true,{"awaiting_answer":true},"Teacher is waiting for an answer"],
+		["lesson",0.,{"lecture_break":true,"ai_status":retry},true,stages,"Short lecture break"],
+		["lesson",42.,{"ai_status":retry},false,{},"Lesson · 00:42\n"+retry],
+		["lesson",0.,{"ai_status":retry,"assessment_status":preparing},true,stages,preparing],
+		["lesson",0.,{"ai_status":retry,"assessment_status":failure},true,{},failure],
+		["lesson",0.,{"ai_status":retry,"assessment_status":preparing},false,{},preparing],
+		["lesson",0.,{"ai_status":preparing,"assessment_status":preparing},true,{},preparing],
+		["assignment",1200.,{"ai_status":retry,"assessment_status":preparing},true,{},"Assignment · 20:00"],
+		["assignment",59.1,{},false,{},"Assignment · 01:00"],
+		["complete",0.,{"ai_status":retry},false,{},"Complete · 00:00"]]
+	for entry: Array in cases:
+		var activity: Dictionary=entry[2]
+		var label:=Runtime.progress_label(entry[0],entry[1],activity,entry[3],entry[4])
+		assert(label==entry[5],"Incorrect progress label: "+str(entry)+" got "+label)
+		var guest:=Runtime.public_activity(activity)
+		assert(Runtime.progress_label(entry[0],entry[1],guest,entry[3],entry[4])==label,"Guest progress projection disagrees with host")
+	print("LECTURE_PROGRESS_LABELS PASS (",cases.size()," host/guest states)")
+
 func run() -> void:
+	verify_progress_labels()
 	assert(Runtime.HAND_FOLLOWUP_GRACE_MS==1500)
 	assert(Runtime.hand_followup_deadline(1200,1500,180000,false)==1500)
 	assert(Runtime.hand_followup_deadline(1200,1500,180000,true)==2700)
