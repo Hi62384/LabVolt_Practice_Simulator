@@ -31,8 +31,67 @@ func verify_native_owner_lifetime() -> void:
  detached.free()
  assert(detached_processor.get_ref()==null and detached_activity.get_ref()==null,"Capture helpers are also released when their owner never entered the tree")
 
+# Independent native GDScript reference for the old keyboard geometry. Do
+# not reintroduce the old undisposed C# return-value path just to compare it.
+func reference_keyboard_mesh(key: BoxMesh,columns: int,rows: int) -> ArrayMesh:
+ var arrays:=key.surface_get_arrays(0)
+ var vertices: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+ var normals: PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+ var coordinates: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
+ var indices: PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+ var surface:=SurfaceTool.new()
+ surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+ for row in rows:
+  for column in columns:
+   var offset:=Vector3(-.174+column*.038,.031,-.108+row*.041)
+   for index in indices:
+    var uv:=coordinates[index]*.92+Vector2(.04+column,.04+row)
+    surface.set_uv(Vector2(uv.x/columns,uv.y/rows))
+    surface.set_normal(normals[index])
+    surface.add_vertex(vertices[index]+offset)
+ surface.index()
+ return surface.commit()
+
+func verify_other_native_owners() -> void:
+ var router: Node=preload("res://scripts/campus/voice/npc_voice_router.gd").new()
+ var segmenter_ref:=weakref(router.segmenter)
+ router.free()
+ assert(segmenter_ref.get_ref()==null,"Permanently destroying a voice router must release its segmenter.")
+ var ink: Control=preload("res://scripts/paper_ink.gd").new()
+ assert(ink.rasterizer==null,"Unused paper allocated a native renderer during startup.")
+ ink.rasterizer=preload("res://scripts/ui/paper_workspace/PaperStrokeCoverage.cs").new()
+ var renderer_ref:=weakref(ink.rasterizer)
+ var mask: Dictionary=ink.rasterizer.Rasterize(PackedVector2Array([Vector2(.2,.2),Vector2(.8,.8)]),Vector2(128,128),2.,.8)
+ assert(not mask.is_empty() and is_instance_valid(mask.texture),"Disposing temporary managed image wrappers invalidated the returned texture.")
+ ink.free()
+ assert(renderer_ref.get_ref()==null and is_instance_valid(mask.texture),"Paper ownership either leaked or freed a caller-owned mask.")
+ var geometry_script=preload("res://scripts/campus/items/EquipmentSurfaceGeometry.cs")
+ var geometry=geometry_script.new()
+ var geometry_ref:=weakref(geometry)
+ var old_key:=BoxMesh.new();old_key.size=Vector3(.029,.006,.027)
+ var reference:=reference_keyboard_mesh(old_key,10,4)
+ var receiver:=MeshInstance3D.new()
+ geometry.BuildKeyboardMesh(receiver,old_key.size,10,4)
+ geometry.Release();geometry=null
+ assert(geometry_ref.get_ref()==null,"Keyboard mesh worker was not released.")
+ assert(is_instance_valid(receiver.mesh) and receiver.mesh.get_surface_count()==1,"The completed keyboard mesh did not survive disposal of its builder.")
+ assert(receiver.mesh.get_aabb().is_equal_approx(reference.get_aabb()),"Keyboard mesh bounds changed.")
+ var actual: Array=receiver.mesh.surface_get_arrays(0)
+ var original: Array=reference.surface_get_arrays(0)
+ assert(actual[Mesh.ARRAY_INDEX]==original[Mesh.ARRAY_INDEX],"Keyboard mesh indexing changed during lifetime repair.")
+ for channel in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_NORMAL,Mesh.ARRAY_TEX_UV]:
+  assert(actual[channel].size()==original[channel].size(),"Keyboard mesh vertex count changed.")
+  for index in actual[channel].size():
+   assert(actual[channel][index].is_equal_approx(original[channel][index]),"Keyboard mesh coordinates, normals or UVs changed.")
+ receiver.free()
+ var editor: Control=preload("res://scripts/ui/store_bundles_equipment/mesh_editor.gd").new()
+ var editor_ref:=weakref(editor.geometry)
+ editor.free()
+ assert(editor_ref.get_ref()==null,"Permanent decoration editor destruction leaked its native geometry worker.")
+
 func run() -> void:
  verify_native_owner_lifetime()
+ verify_other_native_owners()
  # Capture classification must use full 20ms source blocks regardless of
  # render cadence, while explicit release retains the last partial block.
  assert(Capture.capture_chunk_size(800,48000)==0)
@@ -131,6 +190,7 @@ func run() -> void:
  for index in 99:assert(not vad.PushPcm(packet,false).has("audio"))
  var ended: Dictionary=vad.PushPcm(packet,false)
  assert(ended.has("audio") and not ended.continued and not ended.audio.is_empty())
+ vad.Release();vad=null
  # The final retry intentionally starts/stops a device within one frame.
  # Release synthetic playback and let AudioServer retire stopped streams
  # while the capture bus still exists before destroying the fixture.

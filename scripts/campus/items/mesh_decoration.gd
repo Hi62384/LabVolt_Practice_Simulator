@@ -5,7 +5,6 @@ const Geometry=preload("res://scripts/campus/items/EquipmentSurfaceGeometry.cs")
 const ShaderResource=preload("res://scripts/campus/items/mesh_decoration.gdshader")
 const CACHE_LIMIT:=48
 static var texture_cache: Dictionary={}
-static var depth_builder: RefCounted
 
 static func surfaces(root: Node3D, include_blockers := false) -> Dictionary:
 	var results: Dictionary={}
@@ -64,9 +63,10 @@ static func apply(root: Node3D, design: Array) -> void:
 				var bounds: AABB=relative*target.get_aabb()
 				if bounds.grow(.00005).intersects(projector_bounds):matches[id]=relative
 			if matches.is_empty():continue
-			if depth_builder==null:depth_builder=Geometry.new()
 			if blockers.is_empty():blockers.assign(surfaces(root,true).values())
+			var depth_builder:=Geometry.new()
 			var depth: Image=depth_builder.ProjectionDepth(blockers,from_world,frame.size,frame.thickness)
+			depth_builder.Release()
 			var visibility:=ImageTexture.create_from_image(depth)
 			for id in matches:
 				var target: MeshInstance3D=receivers[id]

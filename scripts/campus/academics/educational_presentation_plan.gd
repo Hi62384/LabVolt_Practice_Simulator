@@ -183,11 +183,12 @@ static func education_family(fact: Dictionary) -> String:
 	return kind
 
 static func visual_contract(fact: Dictionary) -> String:
+	if "safe measurement sequence" in str(fact.get("title","")).to_lower():return "Use a procedure element for ordered safety steps, including isolated power, output zero, suitable mode/connection before energizing. Use circuit topology for any depicted hookup, never loose leads that imply connection."
 	if "connections in a drawing" in str(fact.get("title","")).to_lower():return "Compare an unconnected crossing with a marked junction, and trace source/load/return in a real circuit. Do not draw a continuous wire bypassing a component. Use diagram.command.circuit for actual circuit topology and simple geometry for crossing illustrations."
 	match education_family(fact):
 		"node":return "Show a conducting wire (path, line or polygon) and two distinct circle/ellipse/point markers on it. For an animation, map semantic_roles.wire to e.g. node_scene.wire; map point_a and point_b to the distinct markers. Or use a diagram.command.circuit with actual shared nodes. No need for parallel loads just to explain a node."
 		"current","ampere":
-			return "Show a wire, a line marking the counting section and moving charge; map semantic_roles.wire and counting_point to the actual scene objects. For ampere also visibly include ΔQ/Δt and C/s."
+			return "Prefer kind:flow for a wire section with moving charge and counting marker. Map wire/counting_point to f.wire/f.counting_point. Also show the closed circuit when explaining circulation; for ampere show ΔQ/Δt and C/s."
 		"voltage":return "Show two identifiable reference points or a real circuit. Never depict a nonzero voltage across one uninterrupted ideal wire; use points on opposite sides of a component or clearly distinct nodes."
 		"resistance":return "Show a resistor in its circuit, or identify the actual resistor geometry with semantic_roles.resistor."
 		"series":return "Use diagram.command.circuit with one source branch and one load branch containing two or more series resistor parts; no bypass."

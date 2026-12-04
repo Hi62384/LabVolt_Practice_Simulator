@@ -410,3 +410,7 @@ func _notification(what: int) -> void:
  if is_instance_valid(processor):processor.Release()
  if is_instance_valid(activity):activity.Release()
  processor=null;activity=null
+ # The process-wide microphone autoload is the lifetime boundary for
+ # shared stateless audio DSP. Temporary capture fixtures never own it.
+ if name==&"MicrophoneCapture":
+  preload("res://scripts/campus/voice/audio_voice_mixer.gd").release_processor()

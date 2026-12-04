@@ -9,6 +9,7 @@ const Presentation=preload("res://scripts/campus/academics/educational_presentat
 const Content=preload("res://scripts/campus/academics/educational_presentation_content.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 const Generation=preload("res://scripts/campus/academics/presentation_generation.gd")
+const SemanticVisuals=preload("res://scripts/campus/academics/semantic_visual_authoring.gd")
 const CONTENT:=Rect2(42,145,1516,520)
 const TITLE:=Rect2(42,20,1516,112)
 const MAX_ELEMENTS:=4
@@ -83,6 +84,7 @@ static func _normalize_scene_style(scene: Dictionary) -> void:
 static func normalize_generated(spec: Dictionary) -> Dictionary:
 	var result:=spec.duplicate(true)
 	if not result.get("elements") is Array or not result.get("beats") is Array:return result
+	SemanticVisuals.expand(result)
 	var by_id: Dictionary={}
 	var declared: Dictionary={}
 	var animation_ids: Dictionary={}

@@ -19,6 +19,8 @@ class Provider extends Node:
 	var beat_only:=false
 	var invalid_ids: Array=[]
 	var review_failure:=false
+	var reject_review_ids: Array[String]=[]
+	var reject_once:=false
 	var scripted_response:=""
 	var generation_calls:=0
 	var cancel_on_generation:=0
@@ -32,7 +34,11 @@ class Provider extends Node:
 			review_calls+=1
 			if review_failure:return {"ok":false,"error":"Controlled review outage."}
 			var decisions: Array=[]
-			for item in context:decisions.append({"id":item.id,"valid":true,"reason":"Controlled fixture review."})
+			for item in context:
+				var once: bool=reject_once and str(item.id).ends_with("_m2")
+				var rejected: bool=item.id in reject_review_ids or once
+				if once:reject_once=false
+				decisions.append({"id":item.id,"valid":not rejected,"reason":"Controlled visual mismatch." if rejected else "Controlled fixture review."})
 			if review_calls==cancel_on_review and not guard_lease.is_empty():guard_lease.active=false
 			return {"ok":true,"text":JSON.stringify({"decisions":decisions})}
 		generation_calls+=1
@@ -141,7 +147,99 @@ func verify_live_contract(person: Dictionary) -> void:
 	check(preview.response_preview==full and not preview.response_preview_truncated,"Recorded 16.5K response would still be truncated.")
 	replay.queue_free()
 
+# Replays the actual rejected teaching entries from the later f052807 report.
+# No user conversation, API credentials or session metadata is included.
+const LIVE_ROUTE_ENTRY = """{"method":"explain","purpose":"Connect charge moving through a wire to current, then define one ampere as a measured rate of charge flow.","concept_ids":["objective:ELM253:1:quantities:concept:current-and-charge-flow","objective:ELM253:1:quantities:concept:ampere"],"slide":{"title":"Current: charge passing a point","layout":"diagram_focus","elements":[{"id":"path","kind":"diagram","stage":0,"persistent":true,"command":{"circuit":{"terminals":["A","B"],"branches":[{"parts":[{"kind":"battery","label":"source"}]},{"parts":[{"kind":"resistor","label":"load"}],"current":"I","reverse":false}]}}},{"id":"flow","kind":"animation","stage":0,"persistent":true,"scene":{"version":1,"title":"Charge crossing a wire section","duration":6,"loop":true,"parameters":{},"objects":[{"id":"wire","type":"line","x":170,"y":300,"width":620,"height":0,"color":"#82c8dc","stroke":8},{"id":"counting_point","type":"line","x":480,"y":258,"width":0,"height":84,"color":"#ffc671","stroke":4},{"id":"packets","type":"particles","x":170,"y":300,"width":620,"height":0,"color":"#46dfc1","count":6,"motion":"flow","rate":0.2,"carrier":"packet"},{"id":"caption","type":"text","x":480,"y":220,"text":"Illustrative charge packets","font":22,"color":"#e2edf4"}],"measurements":[]}},{"id":"rate","kind":"equation","stage":0,"persistent":true,"text":"I = ΔQ/Δt     1 A = 1 C/s"},{"id":"units","kind":"text","stage":0,"persistent":true,"text":"Q: charge (C)   t: time (s)   I: current (A)"}],"semantic_roles":{"wire":"flow.wire","counting_point":"flow.counting_point"},"beats":[{"id":"b1","narration":"Start with the wire, dude. That bright line marks one spot across it; the little packets are just an illustration of charge moving past.","stage":0,"focus_ids":["flow.wire","flow.counting_point","flow.packets","flow.caption"],"reveal_ids":["flow"]},{"id":"b2","narration":"Current is how much charge crosses that spot over time. It’s a rate—not how fast one electron is zipping along. Charge can circulate around a closed conducting path, while the source supplies energy to the circuit.","stage":0,"focus_ids":["flow.packets","flow.counting_point","path"],"reveal_ids":["path"]},{"id":"b3","narration":"Here’s the relationship: average current, I, equals the change in charge, ΔQ, divided by the time interval, Δt. Q is measured in coulombs, C; time in seconds, s; and current in amperes, A. One ampere means one coulomb passes the point each second: 1 A equals 1 C/s. Simple rate, bro.","stage":0,"focus_ids":["rate","units","flow.counting_point"],"reveal_ids":["rate","units"]}]}}"""
+const LIVE_PROCEDURE_ENTRY = """{"method":"brief_explanation","purpose":"Explain a safe, ordered measurement routine before energizing a circuit.","concept_ids":["objective:ELM253:1:meters:concept:safe-measurement-sequence"],"slide":{"title":"Safe measurement sequence","layout":"auto","elements":[{"id":"ssteps","kind":"text","stage":0,"text":"1 Predict quantity and range\\n2 Isolate power before changing leads\\n3 Reduce variable output to zero\\n4 Select mode and connection\\n5 Energize the intended circuit"}],"beats":[{"id":"s1","narration":"Before you touch the leads, predict what quantity you're measuring and what range you need. Then isolate power before changing leads, and reduce any variable output to zero.","stage":0,"focus_ids":["ssteps"],"reveal_ids":["ssteps"]},{"id":"s2","narration":"Next choose the suitable meter mode and make the right connection—voltmeter across, ammeter in series. Only then energize the intended circuit. Same way you don't crank gym gear blindly: set it up first, then go.","stage":0,"focus_ids":["ssteps"],"reveal_ids":[]}]}}"""
+
+func verify_semantic_tools(person: Dictionary) -> void:
+	var entry: Dictionary=JSON.parse_string(LIVE_ROUTE_ENTRY)
+	var original: Dictionary=entry.slide
+	var current_id: String=entry.concept_ids[0]
+	var ampere_id: String=entry.concept_ids[1]
+	var stage:={"id":"route-replay","index":0,"title":"Current and charge flow","source_fingerprint":"route-replay-source","predefined_curriculum":true,"generated_presentation":true,"presentation_session_id":"route-replay-session","required_fact_ids":[current_id,ampere_id],"trusted_facts":[{"id":current_id,"title":"Current and charge flow","kind":"concept","text":"Imagine drawing a line across a wire and counting how much charge crosses it each second. That rate is current, not the speed of an individual electron. A closed conducting path allows charge to circulate, and a source supplies energy."},{"id":ampere_id,"title":"Ampere","kind":"concept","text":"One ampere means one coulomb passes a point each second. The relation I = ΔQ/Δt is an average current over the stated interval, with I in amperes, Q in coulombs and t in seconds.","requires":[current_id]}],"has_board":true}
+	check(not Slide.AnimationDocument.compile(original.elements[1].scene).ok,"Original particle path failure did not reproduce.")
+	var normalized:=Slide.normalize_generated(original)
+	check(normalized.elements[1].scene.objects[2].points==[[0.,0.],[620.,0.]],"The reported particle strip did not inherit the matching wire path.")
+	check(not original.elements[1].scene.objects[2].has("points"),"Normalization mutated the original report fixture.")
+	check(normalized==Slide.normalize_generated(normalized),"Semantic expansion must be idempotent.")
+	var replay:=Provider.new();root.add_child(replay)
+	replay.scripted_response=JSON.stringify({"minisegments":[entry]})
+	var repaired:=await Plans.generate_fresh(replay,stage,{},person,"neutral",func():return true)
+	check(repaired.get("ok",false),"Actual report route still fails: "+str(repaired.get("errors",[])))
+	check(replay.generation_calls==1,"Local route compilation required another generation request.")
+	var simple: Dictionary=entry.duplicate(true)
+	simple.slide.elements[1]={"id":"flow","kind":"flow","stage":0,"persistent":true,"flow":{"axis":"horizontal","motion":"flow","carrier":"packet","count":6,"rate":.2,"caption":"Illustrative charge packets"}}
+	simple.narration=" ".join(simple.slide.beats.map(func(beat):return Plans.SpeechText.presentation_text(Plans.SpeechMathText.display(beat.narration))))
+	var compiled:=Slide.build(stage,simple)
+	check(compiled.ok,"High-level path-flow authoring did not compile: "+str(compiled.get("errors",[])))
+	if compiled.ok:
+		var activity: Dictionary={}
+		check(Visuals.prepare_presentation(activity,compiled,0.),"Semantic flow failed runtime preparation.")
+		var player: RefCounted=activity.presentation_playbacks.get("flow")
+		if player!=null:
+			var start: Vector2=player.particle_samples(player.objects.packets)[0].position
+			check(not player.playing and player.clock==0.,"Semantic flow ran before audible narration.")
+			check(Visuals.apply_presentation_beat(activity,0,0.),"Semantic flow beat could not start.")
+			player.advance(.25)
+			var finish: Vector2=player.particle_samples(player.objects.packets)[0].position
+			check(finish.x>start.x and is_equal_approx(finish.y,start.y),"Compiled charge particles did not move along their wire.")
+	var conflict: Dictionary=original.duplicate(true)
+	var route_scene: Dictionary=conflict.elements[1].scene
+	var other: Dictionary=route_scene.objects[0].duplicate(true)
+	other.id="other_wire";route_scene.objects.append(other)
+	check(not Slide.AnimationDocument.compile(Slide.normalize_generated(conflict).elements[1].scene).ok,"Ambiguous particle path was silently invented.")
+	route_scene.objects[2].route="wire"
+	check(Slide.AnimationDocument.compile(Slide.normalize_generated(conflict).elements[1].scene).ok,"Explicit route should disambiguate two lines.")
+	route_scene.objects[2].route="missing"
+	check(not Slide.AnimationDocument.compile(Slide.normalize_generated(conflict).elements[1].scene).ok,"Unknown route was silently accepted.")
+	var mismatch: Dictionary=original.duplicate(true)
+	mismatch.elements[1].scene.objects[2].x=200
+	check(not Slide.AnimationDocument.compile(Slide.normalize_generated(mismatch).elements[1].scene).ok,"Nonmatching particle geometry was attached to a random wire.")
+	var procedure: Dictionary=JSON.parse_string(LIVE_PROCEDURE_ENTRY)
+	var safety_id: String=procedure.concept_ids[0]
+	var safety_stage: Dictionary=stage.duplicate(true)
+	safety_stage.id="procedure-replay"
+	safety_stage.required_fact_ids=[safety_id]
+	safety_stage.trusted_facts=[{"id":safety_id,"title":"Safe measurement sequence","kind":"concept","text":"Predict the quantity and range, isolate power before changing leads and reduce variable output to zero. Select a suitable mode and connection before energizing the intended circuit."}]
+	replay.generation_calls=0
+	replay.scripted_response=JSON.stringify({"minisegments":[procedure]})
+	var safety:=await Plans.generate_fresh(replay,safety_stage,{},person,"neutral",func():return true)
+	check(safety.get("ok",false),"Actual ordered safety procedure was rejected: "+str(safety.get("errors",[])))
+	check(replay.generation_calls==1,"Ordered safety procedure consumed another generation request.")
+	if safety.get("ok",false):
+		Plans.install({},safety_stage,safety.plan)
+		var prepared: Dictionary=safety.plan.minisegments[0].prepared_slide
+		check(prepared.ok and prepared.references.has("ssteps.step_3") and prepared.references.has("ssteps.step_5"),"Prepared procedure does not contain real step references.")
+		var labels: Array=prepared.elements[0].scene.objects.filter(func(object):return object.type=="text").map(func(object):return object.text)
+		check(labels==["1. Predict quantity and range","2. Isolate power before changing leads","3. Reduce variable output to zero","4. Select mode and connection","5. Energize the intended circuit"],"Procedure changed or omitted the supplied safety steps.")
+	var authored: Dictionary=procedure.duplicate(true)
+	authored.slide.elements[0]={"id":"ssteps","kind":"procedure","stage":0,"steps":["Predict quantity and range","Isolate power before changing leads","Reduce variable output to zero","Select mode and connection","Energize the intended circuit"]}
+	authored.slide.beats[0].focus_ids=["ssteps.step_1","ssteps.step_2","ssteps.step_3"]
+	authored.slide.beats[1].focus_ids=["ssteps.step_4","ssteps.step_5"]
+	authored.narration=" ".join(authored.slide.beats.map(func(beat):return Plans.SpeechText.presentation_text(Plans.SpeechMathText.display(beat.narration))))
+	check(Slide.build(safety_stage,authored).ok,"Explicit semantic procedure did not compile.")
+	authored.slide.elements[0].steps=[" ".repeat(70),"Next"]
+	check(not Slide.build(safety_stage,authored).ok,"Invalid high-level procedure silently lost its labels.")
+	replay.queue_free()
+
+func verify_preparation_queue() -> void:
+	var stages: Array=[]
+	for i in 6:stages.append({"id":"segment_"+str(i),"predefined_curriculum":true,"required_fact_ids":["fact_"+str(i)]})
+	var presentation:={"stages":stages,"curriculum_source":{"source_version":"source"}}
+	var state:={"presentation_session_id":"session","lecture_segment_plans":{"1":{"segment_id":"segment_1","source_version":"source","session_id":"session","presentation_ready":true,"validation":{"semantic":"reviewed"}}},"lecture_preparation_failures":{"0":{"recovery":"retry_failed_portion"}}}
+	check(Plans.preparation_candidates(presentation,state,[2])==[3],"A failed content segment prevented the next independent request.")
+	state.lecture_preparation_failures["2"]={"recovery":"retry_failed_portion"}
+	check(Plans.preparation_candidates(presentation,state,[])==[3,4],"Two content failures stopped the remaining segments or exceeded concurrency.")
+	state.lecture_preparation_failures["2"].provider_unavailable=true
+	check(Plans.preparation_candidates(presentation,state,[]).is_empty(),"Provider outage continued launching paid work.")
+	state.lecture_preparation_failures.clear()
+	check(Plans.preparation_candidates(presentation,state,[])==[0,2],"Explicit retry did not select only missing work.")
+	state.preparation_failed=true
+	check(Plans.preparation_candidates(presentation,state,[]).is_empty(),"Terminal preparation resumed without explicit retry.")
+
 func run() -> void:
+	verify_preparation_queue()
 	var state:={"voice_profile":"keep","lecture_segment_plans":{"old":{}},"lecture_preparation_ready":true}
 	var session:=Generation.ensure_session(state,"class-one","source-one")
 	check(session.length()==32 and not state.has("lecture_segment_plans") and not state.has("lecture_preparation_ready"),"A new class reused old prepared content.")
@@ -152,6 +250,7 @@ func run() -> void:
 	var stage:={"id":"movement","index":0,"title":"Observe positions","source_fingerprint":"source-one","predefined_curriculum":true,"generated_presentation":true,"presentation_session_id":session,"required_fact_ids":["first","second"],"trusted_facts":[{"id":"first","title":"Position","text":"Position says where an object is along a path.","kind":"concept"},{"id":"second","title":"Compare positions","text":"An object's changing position can be compared at different speeds.","kind":"concept","requires":["first"]}],"has_board":true}
 	var person:={"id":"mr_bro","name":"Mr Bro","traits":{"teaching_effort":.2,"teaching_competence":.4}}
 	await verify_live_contract(person)
+	await verify_semantic_tools(person)
 	var provider:=Provider.new();root.add_child(provider)
 	var result:=await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)
 	check(result.get("ok",false),"Fresh generation/targeted repair failed: "+str(result.get("errors",[])))
@@ -213,6 +312,32 @@ func run() -> void:
 	provider.review_failure=false;provider.requests.clear()
 	var review_recovery:=await Plans.generate_fresh(provider,stage,recovery_state,person,"neutral",func():return true)
 	check(review_recovery.get("ok",false) and provider.requests.size()==1 and provider.requests[0].purpose=="segment_review","Review recovery regenerated a complete composition unnecessarily.")
+	check(review_outage.get("provider_unavailable",false),"A provider review outage was not propagated to the preparation scheduler.")
+	provider.requests.clear();provider.reject_once=true
+	var semantic_repair:=await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)
+	check(semantic_repair.get("ok",false),"A semantic rejection was not repaired in isolation: "+str(semantic_repair.get("errors",[])))
+	var semantic_generations: Array=provider.requests.filter(func(request):return request.purpose=="segment_plan")
+	check(semantic_generations.size()==2 and semantic_generations[1].context.requirements.size()==1 and semantic_generations[1].context.requirements[0].id=="second","A rejected semantic item regenerated accepted teaching.")
+	var semantic_reviews: Array=provider.requests.filter(func(request):return request.purpose=="segment_review")
+	check(semantic_reviews.size()==2 and semantic_reviews[0].context.size()==2 and semantic_reviews[1].context.size()==1 and semantic_reviews[1].context[0].id.begins_with("p1_a2_"),"Semantic repair purchased another review of unchanged approved teaching.")
+	# A different session or different authored candidate must not inherit
+	# an approval even when it happens to use the same minisegment ID.
+	if semantic_repair.get("ok",false):
+		var proof: Dictionary={}
+		var reviewed_plan: Dictionary=semantic_repair.plan.duplicate(true)
+		provider.requests.clear()
+		check((await Plans.review(provider,stage,reviewed_plan,func():return true,proof)).ok,"Approval fixture did not review.")
+		check(proof.size()==2,"Approval evidence is incomplete.")
+		provider.requests.clear()
+		check((await Plans.review(provider,stage,reviewed_plan,func():return true,proof)).ok and provider.requests.is_empty(),"Exact same reviewed composition was billed twice.")
+		reviewed_plan.minisegments[0].narration+=" An extra sentence."
+		check((await Plans.review(provider,stage,reviewed_plan,func():return true,proof)).ok and provider.requests.size()==1 and provider.requests[0].context.size()==1,"Changed narration reused an old reviewer approval.")
+		var another_session: Dictionary=stage.duplicate(true)
+		another_session.presentation_session_id="different-session"
+		provider.requests.clear()
+		check((await Plans.review(provider,another_session,reviewed_plan,func():return true,proof)).ok and provider.requests.size()==1 and provider.requests[0].context.size()==2,"A fresh class inherited another class's review approvals.")
+	var rejected_review: Array=semantic_repair.get("generation_requests",[]).filter(func(record):return record.get("response_preview_kind","")=="rejected_review_composition")
+	check(rejected_review.size()==1 and not rejected_review[0].get("validation_errors",[]).is_empty(),"Semantic rejection did not retain replayable evidence.")
 	provider.content_only=true;provider.beat_only=true;provider.requests.clear()
 	var host_owned:=await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)
 	check(host_owned.get("ok",false) and host_owned.get("plan",{}).get("session_id","")==session,"Content-only JSON with beat-only narration did not acquire current host-owned identity.")

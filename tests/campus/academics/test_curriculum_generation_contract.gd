@@ -176,6 +176,14 @@ func run() -> void:
 							check(context.prerequisite_material.any(func(material):return material.get("id", "") == earlier.id and material.get("text", "") == earlier.text), label + " omitted earlier source text from the actual prompt")
 						check(context.available_methods == methods and context.teacher.id == person.id, label + " lost teacher identity or changed allowed executors")
 						check(str(prompt.text).contains("Do NOT ask the teacher to trace or copy") and str(prompt.text).contains("not select a finished template"), label + " lacks direct-prepared presentation instructions")
+						# Exercise worst-case live repair feedback as well as pristine
+						# requests. Retained metadata must not evict the source.
+						var repair_part: Dictionary=part.duplicate(true)
+						repair_part.retained_ids=["p1_a1_m1","p1_a2_m2","p1_a2_m3"]
+						var feedback: Dictionary={"errors":["Animation flow: "+("Invalid object reference; missing geometry. ".repeat(80)),"Incorrect diagram: "+("Check circuit connections. ".repeat(70)), "Missing meaningful delivery: "+str(portion.required_fact_ids)]}
+						var repair:=Plans.prompt(portion,simulated,person,"steady",feedback,repair_part)
+						var repair_context:=_context(repair)
+						check(repair.ok and _required_content(repair_context.get("requirements",[]))==_required_content(context.requirements) and repair_context.get("prerequisite_material",[])==context.prerequisite_material,label+" repair exceeds budget or loses required facts: "+str(repair.get("error","")))
 						var second_portion := portion.duplicate(true)
 						second_portion.presentation_session_id = independent
 						var second_prompt := Plans.prompt(second_portion, simulated, person, "neutral", {}, part)
@@ -210,7 +218,11 @@ func run() -> void:
 			report.weeks.append({"id":week_key,"requirements":week_ids.size(),"stages":presentation.stages.size(),"source_version":source.source_version,"independent_session_ids_differ":session != independent})
 			report.totals.weeks += 1
 	check(_same_ids(routed.keys(), inventory.requirements.map(func(row):return str(row.id))), "Generation contract omitted one or more dynamically inventoried requirements")
-	check(report.totals.transition_compactions > 0, "The real long-portion request-budget recovery was not exercised")
+	# Force the optional history/transition boundary even if the compact
+	# production instructions make ordinary portions fit without pruning.
+	var stress_stage: Dictionary={"id":"budget-stress","title":"Budget stress","source_fingerprint":"source","presentation_session_id":"session","generated_presentation":true,"predefined_curriculum":true,"required_fact_ids":["fact"],"trusted_facts":[{"id":"fact","title":"Position","kind":"concept","text":"Position describes location."}],"upcoming_segments":[{"title":"Optional future topic".repeat(1500)}]}
+	var stress:=Plans.prompt(stress_stage,{},Characters.teacher("mr_bro"),"steady",{},{"previous_narration_end":"Optional transition".repeat(1500)})
+	check(stress.ok and "optional_transition_hints" in stress.removed_categories and _context(stress).get("requirements",[]).size()==1,"Oversized optional transition hints blocked required material.")
 	check(report.totals.stages == inventory.totals.segments and report.totals.weeks == inventory.totals.weeks, "Contract stage/week totals diverged from actual curriculum inventory")
 	report.totals.requirements = routed.size()
 	report.elapsed_ms = float(Time.get_ticks_usec() - started) / 1000.0
