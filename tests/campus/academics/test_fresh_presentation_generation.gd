@@ -19,6 +19,8 @@ class Provider extends Node:
 	var beat_only:=false
 	var invalid_ids: Array=[]
 	var review_failure:=false
+	var reject_review_ids: Array[String]=[]
+	var reject_once:=false
 	var scripted_response:=""
 	var generation_calls:=0
 	var cancel_on_generation:=0
@@ -32,7 +34,10 @@ class Provider extends Node:
 			review_calls+=1
 			if review_failure:return {"ok":false,"error":"Controlled review outage."}
 			var decisions: Array=[]
-			for item in context:decisions.append({"id":item.id,"valid":true,"reason":"Controlled fixture review."})
+			for item in context:
+				var rejected: bool=item.id in reject_review_ids or (reject_once and str(item.id).ends_with("_m2"))
+				decisions.append({"id":item.id,"valid":not rejected,"reason":"Controlled visual mismatch." if rejected else "Controlled fixture review."})
+			reject_once=false
 			if review_calls==cancel_on_review and not guard_lease.is_empty():guard_lease.active=false
 			return {"ok":true,"text":JSON.stringify({"decisions":decisions})}
 		generation_calls+=1
@@ -217,7 +222,23 @@ func verify_semantic_tools(person: Dictionary) -> void:
 	check(not Slide.build(safety_stage,authored).ok,"Invalid high-level procedure silently lost its labels.")
 	replay.queue_free()
 
+func verify_preparation_queue() -> void:
+	var stages: Array=[]
+	for i in 6:stages.append({"id":"segment_"+str(i),"predefined_curriculum":true,"required_fact_ids":["fact_"+str(i)]})
+	var presentation:={"stages":stages,"curriculum_source":{"source_version":"source"}}
+	var state:={"presentation_session_id":"session","lecture_segment_plans":{"1":{"segment_id":"segment_1","source_version":"source","session_id":"session","presentation_ready":true,"validation":{"semantic":"reviewed"}}},"lecture_preparation_failures":{"0":{"recovery":"retry_failed_portion"}}}
+	check(Plans.preparation_candidates(presentation,state,[2])==[3],"A failed content segment prevented the next independent request.")
+	state.lecture_preparation_failures["2"]={"recovery":"retry_failed_portion"}
+	check(Plans.preparation_candidates(presentation,state,[])==[3,4],"Two content failures stopped the remaining segments or exceeded concurrency.")
+	state.lecture_preparation_failures["2"].provider_unavailable=true
+	check(Plans.preparation_candidates(presentation,state,[]).is_empty(),"Provider outage continued launching paid work.")
+	state.lecture_preparation_failures.clear()
+	check(Plans.preparation_candidates(presentation,state,[])==[0,2],"Explicit retry did not select only missing work.")
+	state.preparation_failed=true
+	check(Plans.preparation_candidates(presentation,state,[]).is_empty(),"Terminal preparation resumed without explicit retry.")
+
 func run() -> void:
+	verify_preparation_queue()
 	var state:={"voice_profile":"keep","lecture_segment_plans":{"old":{}},"lecture_preparation_ready":true}
 	var session:=Generation.ensure_session(state,"class-one","source-one")
 	check(session.length()==32 and not state.has("lecture_segment_plans") and not state.has("lecture_preparation_ready"),"A new class reused old prepared content.")
@@ -290,6 +311,14 @@ func run() -> void:
 	provider.review_failure=false;provider.requests.clear()
 	var review_recovery:=await Plans.generate_fresh(provider,stage,recovery_state,person,"neutral",func():return true)
 	check(review_recovery.get("ok",false) and provider.requests.size()==1 and provider.requests[0].purpose=="segment_review","Review recovery regenerated a complete composition unnecessarily.")
+	check(review_outage.get("provider_unavailable",false),"A provider review outage was not propagated to the preparation scheduler.")
+	provider.requests.clear();provider.reject_once=true
+	var semantic_repair:=await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)
+	check(semantic_repair.get("ok",false),"A semantic rejection was not repaired in isolation: "+str(semantic_repair.get("errors",[])))
+	var semantic_generations: Array=provider.requests.filter(func(request):return request.purpose=="segment_plan")
+	check(semantic_generations.size()==2 and semantic_generations[1].context.requirements.size()==1 and semantic_generations[1].context.requirements[0].id=="second","A rejected semantic item regenerated accepted teaching.")
+	var rejected_review: Array=semantic_repair.get("generation_requests",[]).filter(func(record):return record.get("response_preview_kind","")=="rejected_review_composition")
+	check(rejected_review.size()==1 and not rejected_review[0].get("validation_errors",[]).is_empty(),"Semantic rejection did not retain replayable evidence.")
 	provider.content_only=true;provider.beat_only=true;provider.requests.clear()
 	var host_owned:=await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)
 	check(host_owned.get("ok",false) and host_owned.get("plan",{}).get("session_id","")==session,"Content-only JSON with beat-only narration did not acquire current host-owned identity.")

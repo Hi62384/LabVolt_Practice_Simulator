@@ -1558,30 +1558,14 @@ func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,for
  # deciding whether board methods are available.
  var teacher_model:=_moving_teacher(room)
  if not is_instance_valid(teacher_model) and now-int(progress.started_ms)<10000:return false
- var active:=0
+ var active: Array[int]=[]
  for request_key in segment_plan_requests:
-  if str(request_key).begins_with(prefix):active+=1
+  if str(request_key).begins_with(prefix):active.append(int(segment_plan_requests[request_key].get("segment",-1)))
  var failed: Dictionary=state.get_or_add("lecture_preparation_failures",{})
- if not failed.is_empty():
-  progress.ready=ready;progress.pending=active;progress.failed=failed.size()
-  state.lecture_plan_status="preparation_draining" if active>0 else "presentation_repair_required"
-  state.ai_waiting=active>0
-  if active==0:state.preparation_failed=true
-  var status:="Preparation failed: %d/%d ready, %d failed"%[ready,stages.size(),failed.size()]
-  if active>0:status+="; finishing %d active request(s)."%active
-  else:status+=". Open F8 to retry unfinished material or cancel."
-  if str(state.get("ai_status",""))!=status:
-   state.ai_status=status
-   _publish_lecture_display(room,state)
-  return false
- var started:=0
- for index in stages.size():
-  if active+started>=2 or state.get("preparation_failed",false) or not failed.is_empty():break
-  var stage: Dictionary=stages[index]
-  if not SegmentPlan.enabled(stage):continue
-  if segment_plan_requests.has(prefix+str(index)):continue
-  var previous: Dictionary=state.get("lecture_segment_plans",{}).get(str(index),{})
-  if previous.get("segment_id","")==stage.get("id","") and previous.get("source_version","")==presentation.get("curriculum_source",{}).get("source_version","") and previous.get("session_id","")==state.presentation_session_id and previous.get("presentation_ready",false):continue
+ # Independent preparation may continue past a rejected composition. All
+ # lessons still have to be ready before the actual class begins.
+ for index in SegmentPlan.preparation_candidates(presentation,state,active):
+  if state.get("preparation_failed",false) or SegmentPlan.preparation_provider_blocked(failed):break
   var board:=SegmentPlan.preparation_stage(presentation,index)
   var display_available:=is_instance_valid(_lecture_stroke_board(room))
   board.has_board=display_available and is_instance_valid(teacher_model)
@@ -1596,18 +1580,30 @@ func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,for
   board.procedural_animation_available=bool(state.get("ai_teaching",false)) and display_available and is_instance_valid(game.host_openai) and game.host_openai.ready_for_class()
   var preview:=SegmentPlan.preparation_context(presentation,index)
   _segment_plan_ready(room,state,board,formal,preview,true)
-  started+=1
  progress.ready=SegmentPlan.prepared_count(presentation,state)
  progress.origins=SegmentPlan.prepared_origins(presentation,state)
- progress.pending=0
+ active.clear()
  for request_key in segment_plan_requests:
-  if str(request_key).begins_with(prefix):progress.pending+=1
- if not state.get("preparation_failed",false) and failed.is_empty():
-  var status:="Preparing lecture: %d / %d segments (%d in progress)"%[int(progress.ready),int(progress.total),int(progress.pending)]
-  status+=" · fresh diagrams, narration and animation"
-  if str(state.get("ai_status",""))!=status:
-   state.ai_status=status
-   _publish_lecture_display(room,state)
+  if str(request_key).begins_with(prefix):active.append(int(segment_plan_requests[request_key].get("segment",-1)))
+ progress.pending=active.size();progress.failed=failed.size()
+ var blocked:=SegmentPlan.preparation_provider_blocked(failed)
+ var exhausted:=active.is_empty() and not failed.is_empty() and SegmentPlan.preparation_candidates(presentation,state,active).is_empty()
+ var status:=""
+ if exhausted:
+  state.preparation_failed=true;state.ai_waiting=false
+  state.lecture_plan_status="presentation_repair_required"
+  status="Preparation failed: %d/%d ready, %d failed. Open F8 to retry unfinished material or cancel."%[int(progress.ready),int(progress.total),failed.size()]
+ elif blocked:
+  state.lecture_plan_status="preparation_draining";state.ai_waiting=not active.is_empty()
+  status="Provider unavailable: %d/%d ready; finishing %d active request(s)."%[int(progress.ready),int(progress.total),active.size()]
+ else:
+  state.lecture_plan_status="generating"
+  status="Preparing lecture: %d / %d segments (%d in progress)"%[int(progress.ready),int(progress.total),active.size()]
+  if not failed.is_empty():status+=" · %d need repair; preparing remaining segments"%failed.size()
+  else:status+=" · fresh diagrams, narration and animation"
+ if str(state.get("ai_status",""))!=status:
+  state.ai_status=status
+  _publish_lecture_display(room,state)
  return false
 
 func _segment_plan_ready(room: String,state: Dictionary,board: Dictionary,formal: bool,preview: Dictionary={},preclass: bool=false) -> bool:
@@ -1671,13 +1667,13 @@ func _generate_segment_plan(room: String,state: Dictionary,board: Dictionary,per
   else:
    result={"ok":false,"error":"The generated presentation failed its final layout validation.","errors":result.plan.get("presentation_errors",[])}
  if not result.get("ok",false):
-  var failure:={"segment":int(request.segment),"title":board.get("title",""),"errors":result.get("errors",[]),"recovery":result.get("recovery","retry_failed_portion")}
+  var failure:={"segment":int(request.segment),"title":board.get("title",""),"errors":result.get("errors",[]),"recovery":result.get("recovery","retry_failed_portion"),"provider_unavailable":result.get("provider_unavailable",false)}
   state.get_or_add("presentation_generation",{}).failure=failure
   if preclass:
-   # Stop launching paid work, but let the already-owned requests finish.
-   # The preparation scheduler updates counts and exposes one retry action.
+   # Keep this failure terminal for its segment until explicit retry.
+   # Only a provider failure stops scheduling unrelated segments.
    state.get_or_add("lecture_preparation_failures",{})[str(request.segment)]=failure
-   state.lecture_plan_status="preparation_draining"
+   state.lecture_plan_status="preparation_draining" if SegmentPlan.preparation_provider_blocked(state.lecture_preparation_failures) else "generating"
   else:
    state.lecture_plan_status="presentation_repair_required"
    state.preparation_failed=true;state.ai_waiting=false
