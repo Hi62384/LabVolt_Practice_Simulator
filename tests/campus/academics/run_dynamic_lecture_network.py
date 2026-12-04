@@ -168,6 +168,8 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
             command = [str(args.godot), "--path", str(ROOT), "--audio-driver", "Dummy", "--max-fps", "60"]
             render_native = args.native and not (args.headless_guest and role == "guest")
             command += ["--rendering-method", "gl_compatibility", "--resolution", "1280x720"] if render_native else ["--headless"]
+            if args.representative and args.course == "ETY155" and route == "formal":
+                command += ["--verbose"]
             command += ["--script", "res://tests/campus/academics/test_dynamic_lecture_network.gd", "--", role, route]
             log_path = output / f"{role}.log"
             with log_path.open("w", encoding="utf-8") as log:
@@ -248,6 +250,13 @@ def run_pair(args: argparse.Namespace, route: str, env: dict) -> dict:
                 except ValueError:
                     checked["termination_signal"] = str(-before)
             result["peers"].append(checked)
+            if checked["unexpected_errors"]:
+                # Preserve actual native leak identities in the CI console;
+                # inspect() still decides pass/fail from the unfiltered log.
+                for line in content.splitlines():
+                    if any(marker in line for marker in ("Leaked instance:", "Resource still in use:", "Orphan StringName:", "DYNAMIC_LECTURE_SHUTDOWN ")):
+                        if "Orphan StringName:" not in line:
+                            print(f"{record['role']}: {line}", flush=True)
         result["passed"] = ("failure" not in result and len(result["peers"]) == 2
                             and all(peer["exit_code_before_cleanup"] == 0 and peer["pass_found"]
                                     and not peer["unexpected_errors"] for peer in result["peers"]))

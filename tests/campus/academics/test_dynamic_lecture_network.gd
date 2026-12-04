@@ -300,7 +300,7 @@ func run() -> void:
 		metrics.score=graded.mark.score;metrics.elapsed_seconds=float(Time.get_ticks_msec()-started_ms)/1000.
 		metrics.completed=true;metrics.phase=phase();metrics.waiting_for=""
 		write_report();print("DYNAMIC_LECTURE_GUEST PASS ",JSON.stringify(metrics))
-	game.session.leave();game.queue_free();await process_frame;quit(0)
+	await finish_shutdown()
 
 func interruption_question() -> String:
 	return "Can you explain how the displayed equation relates to its graph?" if course.begins_with("MTH") else "Can you explain why a voltmeter needs two connection points?"
@@ -447,7 +447,7 @@ func finish_representative_host() -> void:
 	write_report();print("DYNAMIC_LECTURE_HOST PASS ",JSON.stringify(metrics))
 	if not write_rendezvous("representative-finished"):return
 	await create_timer(3.).timeout
-	game.session.leave();game.queue_free();await process_frame;quit(0)
+	await finish_shutdown()
 
 func finish_representative_guest() -> void:
 	if not await until(func():return FileAccess.file_exists(rendezvous_dir.path_join("host-representative-ready")) and metrics.resumes>0 and observed_presentations.values().filter(func(sample):return sample.graphical and sample.beats.size()>=2 and (source_subset.is_empty() or game.faculty.speech_player.presentation_result(ROOM,int(sample.get("speech_serial",0))).get("audio",false))).size()>=(6 if not source_subset.is_empty() else 1),"replicated source-bearing graphical instruction, completed local PCM and question resumption"):return
@@ -467,7 +467,40 @@ func finish_representative_guest() -> void:
 	if not await until(func():return FileAccess.file_exists(rendezvous_dir.path_join("representative-finished")),"host finishes representative verification"):return
 	write_report();print("DYNAMIC_LECTURE_GUEST PASS ",JSON.stringify(metrics))
 	await create_timer(.5).timeout
-	game.session.leave();game.queue_free();await process_frame;quit(0)
+	await finish_shutdown()
+
+func finish_shutdown() -> void:
+	# The representative route deliberately ends in the middle of a live
+	# lesson. Let the real session-leave callbacks cancel class-owned work,
+	# then allow the outstanding async requests to unwind before freeing Main.
+	# Never hide a Godot resource leak or replace a nonzero exit with PASS.
+	var faculty: Node=game.faculty
+	var client: Node=game.host_openai
+	if process_frame.is_connected(capture_guest_question):process_frame.disconnect(capture_guest_question)
+	for node: Node in [faculty,game.lecture_classes,game.school]:node.set_process(false)
+	game.session.leave()
+	game.front.in_game=false
+	client.cancel_background_generation()
+	var end:=Time.get_ticks_msec()+10000
+	var settled:=false
+	while Time.get_ticks_msec()<end:
+		settled=faculty.character_jobs==0 and faculty.segment_plan_requests.is_empty() and client.active_requests.is_empty() and not client.busy and not client.background_busy and not client.speech_busy
+		if settled:break
+		await process_frame
+	print("DYNAMIC_LECTURE_SHUTDOWN ",JSON.stringify({"role":"host" if host else "guest","settled":settled,"character_jobs":faculty.character_jobs,"plan_jobs":faculty.segment_plan_requests.size(),"provider_requests":client.active_requests.size(),"text_busy":client.busy,"speech_busy":client.speech_busy,"background_busy":client.background_busy}))
+	if not settled:
+		fail("Active classroom/provider work did not settle during session teardown")
+		return
+	# These are test observers of the former authoritative state, not game
+	# ownership. Drop their references without mutating the old dictionaries.
+	state={};presentation={};visual_guard={};visual_resumed={};interruption_facts={};previous_taught={}
+	await process_frame
+	await process_frame
+	game.queue_free()
+	for frame in 4:await process_frame
+	game=null
+	print("DYNAMIC_LECTURE_SHUTDOWN PASS")
+	quit(0)
 
 func phase() -> String:
 	if room_start:return str(game.lecture_classes.classes.get(ROOM,{}).get("phase","complete")) if host else str(game.lecture_classes.public_classes.get(ROOM,{}).get("phase","complete"))

@@ -2,6 +2,10 @@ extends SceneTree
 const Plan = preload("res://scripts/campus/academics/ai_assessment_plan.gd")
 const Provider = preload("res://scripts/campus/academics/course_bridge.gd")
 const Authored = preload("res://scripts/campus/academics/authored_assessment.gd")
+const Segments=preload("res://scripts/campus/academics/segment_minisegment_plan.gd")
+const Slides=preload("res://scripts/campus/academics/educational_slide.gd")
+const FullFixtures=preload("res://tests/campus/academics/full_dynamic_lecture_fixtures.gd")
+const Route=preload("res://scripts/campus/academics/classroom_teacher_route.gd")
 
 func _initialize() -> void:
 	create_timer(120.0).timeout.connect(func():
@@ -96,7 +100,14 @@ func room_assessment() -> bool:
 		answers[str(index)]=str(question.answer) if not question.options.is_empty() else "%s %s"%[question.answer,question.unit]
 	assert(game.school.course_bridge.grade(paper.project,answers).score==100)
 	classes.classes.erase(room)
+	classes._publish()
 	print("AI_ROOM_ASSESSMENT PASS")
+	# The standalone HTTP fixture supplies assessment responses, not arbitrary
+	# fresh lecture compositions. Keep automatic lecture producers stopped
+	# while this test exercises event projection and the assessment boundary.
+	for node: Node in [game.faculty,classes,game.school]:node.set_process(false)
+	game.faculty._clear_speech()
+	client.cancel_background_generation()
 
 	var room_lecture:="ety155_lecture"
 	game.player.global_position=classes.signs[room_lecture].desk
@@ -105,12 +116,10 @@ func room_assessment() -> bool:
 	var room_lesson: Dictionary=classes.classes[room_lecture]
 	room_lesson.phase="lesson"
 	room_lesson.deadline=classes._now()+classes.LessonSeconds
-	timeout=Time.get_ticks_msec()+12000
-	while not room_lesson.has("lecture_curriculum") and Time.get_ticks_msec()<timeout:
-		game.faculty._curriculum_ready(room_lecture,room_lesson,room_lesson.teaching,false)
-		await process_frame
-	assert(room_lesson.get("lecture_curriculum","")=="generated")
-	assert(room_lesson.teaching.stages[0].has("segment_id"))
+	assert(game.faculty._curriculum_ready(room_lecture,room_lesson,room_lesson.teaching,false),"Room curriculum failed: "+str(room_lesson.get("curriculum_error","")))
+	assert(room_lesson.get("lecture_curriculum","")=="predefined")
+	assert(room_lesson.teaching.get("curriculum_provenance","")=="predefined")
+	assert(Segments.enabled(room_lesson.teaching.stages[0]))
 	assert(classes._sign(1,room_lecture)=="")
 	_prepare_room_event_fixture(room_lesson)
 	verify_room_laps(game,room_lecture,room_lesson)
@@ -120,6 +129,8 @@ func room_assessment() -> bool:
 	verify_room_pop_quiz(game,room_lecture,room_lesson)
 	verify_room_break(game,room_lecture,room_lesson)
 	classes.classes.erase(room_lecture)
+	classes._publish()
+	game.faculty._clear_speech()
 	print("AI_ROOM_CURRICULUM PASS")
 
 	var school: Node=game.school
@@ -135,27 +146,44 @@ func room_assessment() -> bool:
 	game.faculty._sync_lectures()
 	var lecturer: Node3D=game.faculty.lecture_models.get(lecture_room)
 	assert(is_instance_valid(lecturer),"Course lecture has no instructor")
-	var origin:=lecturer.global_position
-	timeout=Time.get_ticks_msec()+8000
-	while origin.distance_to(lecturer.global_position)<.25 and Time.get_ticks_msec()<timeout:
-		game.faculty.formal_lesson_ready()
-		await process_frame
-	if origin.distance_to(lecturer.global_position)<.25:
-		var route: Dictionary=game.faculty.classroom_routes.get(lecture_room,{})
-		print("AI_FORMAL_MOVEMENT_DIAGNOSTIC ",JSON.stringify({"elapsed_ms":Time.get_ticks_msec()-(timeout-8000),"distance":origin.distance_to(lecturer.global_position),"curriculum":school.activity.get("lecture_curriculum",""),"preparation_failed":school.activity.get("preparation_failed",false),"ai_waiting":school.activity.get("ai_waiting",false),"status":school.activity.get("ai_status",""),"client_busy":client.busy,"active_requests":client.active_requests.size(),"has_route":not route.is_empty(),"route_phase":route.get("phase",""),"route_nodes":route.get("path",[]).size()}))
-	assert(origin.distance_to(lecturer.global_position)>=.25,"Course instructor did not move during the AI lesson")
-	assert(game.campus.registry.room_contains(lecture_room,lecturer.global_position))
-	assert(school.activity.get("lecture_curriculum","")=="generated")
-	assert(school.presentation.stages[0].has("segment_id"))
+	assert(game.faculty._curriculum_ready(lecture_room,school.activity,school.presentation,true),"Formal curriculum failed: "+str(school.activity.get("curriculum_error","")))
+	assert(school.activity.get("lecture_curriculum","")=="predefined")
+	assert(school.presentation.get("curriculum_provenance","")=="predefined")
+	assert(Segments.enabled(school.presentation.stages[0]))
+	# Movement is a separate geometry/route check, not a reason to send
+	# unsupported provider requests. Start in a collision-checked pose that
+	# actually obstructs the slide and require the production director to
+	# move clear. Full real speech/visual delivery is covered by native peers.
+	var board: Node3D=game.faculty._lecture_stroke_board(lecture_room) as Node3D
+	assert(is_instance_valid(board))
+	var half_width: float=float(board.writing_size.x)*.5
+	var center: Vector3=game.campus.registry.vector(game.campus.registry.get_room(lecture_room).center)
+	var toward:=board.global_basis.z.normalized()
+	if toward.dot(center-board.global_position)<0.:toward=-toward
+	var origin:=Vector3.INF
+	for distance in [.95,1.25,1.65,2.1,2.5]:
+		var candidate:=board.global_position+toward*float(distance)
+		candidate.y=lecturer.global_position.y
+		if game.campus.registry.room_contains(lecture_room,candidate) and absf(board.to_local(candidate).x)<half_width-.4 and Route.clear_step(game,candidate,candidate):
+			origin=candidate;break
+	assert(origin.is_finite(),"Formal route fixture has no clear starting pose")
+	lecturer.global_position=origin
+	assert(game.faculty._stand_beside_slide(lecture_room,str(school.activity.teacher),"formal-assessment-route"),"Formal instructor could not plan a slide-side route")
+	var reached:=false
+	for frame in 900:
+		await physics_frame
+		game.faculty._step_classroom_routes(1./60.)
+		assert(game.campus.registry.room_contains(lecture_room,lecturer.global_position) and absf(lecturer.global_position.y-origin.y)<.02)
+		if lecturer.global_position.distance_to(origin)>.25 and absf(board.to_local(lecturer.global_position).x)>=half_width+.18:
+			reached=true;break
+	assert(reached,"Formal instructor did not walk clear of the slide")
+	assert(str(game.faculty.classroom_route_seen.get(lecture_room,"")).begins_with("lecture:slide-side:"))
 	print("AI_FORMAL_LECTURER_MOVEMENT PASS")
+	# Isolate the HTTP assessment lifecycle by using explicit *synthetic*
+	# delivery receipts for structurally valid, fixture-reviewed presentations.
+	# Do not bypass the current plan/cursor gate or weaken any production rule.
+	if not await complete_assessment_fixture(school,client):return false
 	school.remaining=0.0
-	var final_segment: int=school.presentation.stages.size()-1
-	school.activity.lecture_segment=final_segment
-	school.activity.lecture_completed_segment=final_segment
-	# A completed-evidence fixture isolates the HTTP assessment lifecycle;
-	# actual delivery, interruptions and coverage are tested by native peers.
-	school.activity.lecture_taught_facts={}
-	for fact: Dictionary in school.presentation.curriculum_source.facts:school.activity.lecture_taught_facts[fact.id]=true
 	var old_project: Dictionary=school._individual_project(identity)
 	# Drive the real transition synchronously so stale narration callbacks do
 	# not conceal the preparation-status assertion between transition and UI.
@@ -167,7 +195,10 @@ func room_assessment() -> bool:
 	assert(school.activity.get("ai_status","")==retry_status)
 	assert(not school._formal_paper_exists(identity) and school.assessment_deadline<=0.)
 	game.school_world.refresh()
-	assert(retry_status in game.school_world.timer_label.text)
+	var pending_status: String=str(school.activity.get("assessment_status",retry_status))
+	assert(not pending_status.is_empty())
+	assert(game.school_world.timer_label.text==school.class_progress_label())
+	assert(pending_status in game.school_world.timer_label.text)
 	timeout=Time.get_ticks_msec()+6000
 	while school.phase=="lesson" and Time.get_ticks_msec()<timeout:
 		school.activity.ai_status=retry_status
@@ -177,7 +208,7 @@ func room_assessment() -> bool:
 	assert(school.phase=="assignment")
 	assert(school._formal_paper_exists(identity) and school.assessment_deadline>0.)
 	assert(is_equal_approx(school.remaining,1200.))
-	assert(str(school.activity.get("ai_status","")).is_empty())
+	assert(str(school.activity.get("ai_status","")).is_empty() and str(school.activity.get("assessment_status","")).is_empty())
 	game.school_world.refresh()
 	assert(game.school_world.timer_label.text==school.class_progress_label())
 	assert(retry_status not in game.school_world.timer_label.text)
@@ -221,6 +252,61 @@ func room_assessment() -> bool:
 	await process_frame
 	return settled
 
+func complete_assessment_fixture(school: Node,client: Node) -> bool:
+	var state: Dictionary=school.activity
+	var presentation: Dictionary=school.presentation
+	var teacher:=str(state.teacher)
+	var source_version:=str(presentation.curriculum_source.source_version)
+	var session:=Segments.Generation.ensure_session(state,str(school.assessment_id)+":assessment-fixture",source_version)
+	var exported:=FullFixtures.build(str(state.course_id),int(state.week),teacher)
+	if not exported.errors.is_empty() or str(exported.source_version)!=source_version:
+		push_error("Formal assessment fixture source validation failed: "+str(exported.errors))
+		return false
+	for index in presentation.stages.size():
+		var stage:=Segments.preparation_stage(presentation,index)
+		if not Segments.enabled(stage):continue
+		stage.generated_presentation=true;stage.presentation_session_id=session
+		stage.has_board=true;stage.participant_count=1;stage.classroom_events_available=false
+		var items: Array=[]
+		for fact: Dictionary in stage.trusted_facts:
+			var original: Dictionary=exported.items.get(str(fact.id),{})
+			if original.is_empty():
+				push_error("Assessment fixture missing requirement "+str(fact.id))
+				return false
+			items.append(original.duplicate(true))
+		var validated:=Segments.validate(JSON.stringify({"version":Segments.VERSION,"segment_id":stage.id,"session_id":session,"source_version":source_version,"minisegments":items}),stage,state,Segments.MAX_ASSEMBLED_CHARS,true)
+		if not validated.get("ok",false):
+			push_error("Formal assessment fixture plan failed: "+str(validated.get("errors",[])))
+			return false
+		var guard:=func():return school.phase=="lesson" and is_same(school.activity,state)
+		var reviewed:=await Segments.review(client,stage,validated.plan,guard)
+		if not reviewed.get("ok",false):
+			push_error("Formal assessment fixture review failed: "+str(reviewed.get("errors",reviewed.get("error",""))))
+			return false
+		var plan: Dictionary=reviewed.plan
+		plan.teacher={"id":teacher}
+		plan.origin="ai"
+		Segments.install(state,stage,plan)
+		if not plan.get("presentation_ready",false):
+			push_error("Formal assessment fixture presentation failed: "+str(plan.get("presentation_errors",[])))
+			return false
+		state.lecture_segment=index
+		# A plan that has not finished cannot issue an assessment even if
+		# someone supplies a completion flag. Check this real gate first.
+		if index==presentation.stages.size()-1:
+			state.lecture_completed_segment=index
+			school.advance(0.)
+			assert(school.phase=="lesson" and not state.has("lecture_completed_segment"))
+		for item: Dictionary in plan.minisegments:
+			var action: Dictionary={"plan_instance":plan.instance,"source_version":plan.source_version,"minisegment_id":item.id,"covered_fact_ids":item.completion_requirements,"delivery_validated":true,"presentation_version":2,"presentation_complete":true,"actual_narration":item.narration,"delivery_mode":"explained","caption_presented":true,"visual_completed":true}
+			if not Segments.finish(state,index,action,true):
+				push_error("Formal assessment fixture could not record completion for "+str(item.id))
+				return false
+		assert(plan.completed and int(plan.cursor)==plan.minisegments.size())
+	assert(state.lecture_taught_facts.size()==presentation.curriculum_source.facts.size())
+	print("AI_FORMAL_COMPLETED_EVIDENCE_FIXTURE PASS (synthetic delivery, real validated plan/cursor contract)")
+	return true
+
 func _prepare_room_event_fixture(lesson: Dictionary) -> void:
 	# This block tests event projection after delivery. It is an explicit local
 	# fixture; generation/review is covered by the separate event-bank test.
@@ -238,32 +324,23 @@ func _prepare_room_event_fixture(lesson: Dictionary) -> void:
 func verify_room_break(game: Node,room: String,lesson: Dictionary) -> void:
 	var classes: Node=game.lecture_classes
 	var events: Node=classes.classroom_events
-	var original_id: String=lesson.id
-	var original_teacher: String=lesson.teacher
-	lesson.teacher="stanley"
-	lesson.lecture_segment=0
-	var profiles=preload("res://scripts/campus/academics/teaching_profiles.gd")
-	var registry=preload("res://scripts/campus/academics/classroom_events/event_registry.gd")
-	var saved: Dictionary=profiles.for_character({"id":"stanley"})
-	var only_break:=saved.duplicate(true)
-	for event in registry.ids():only_break.events[event]=0.
-	only_break.events["break"]=1.
-	profiles.derived_profiles.stanley=only_break
-	var selection:=RandomNumberGenerator.new()
-	for suffix in 100:
-		lesson.id="break-display-%d"%suffix
-		selection.seed=hash([lesson.id,0,lesson.teacher])
-		if selection.randf()<float(only_break.event_chance[0]):break
 	var now: float=classes._now()
-	assert(events.teaching_boundary(room,lesson,now))
+	# The new fixed-segment curriculum owns its pacing. The legacy random
+	# boundary scheduler may not add an unplanned break to such a lecture.
+	lesson.lecture_segment=0
+	assert(classes._stage(lesson).get("predefined_curriculum",false))
+	assert(not events.teaching_boundary(room,lesson,now))
+	assert(events.teaching_break_remaining(str(lesson.id),now)==0.)
+	# Exercise the existing active-break UI and expiry with a clearly scoped
+	# legacy break fixture, without re-enabling random break scheduling.
+	var schedule: Dictionary=events.attempted.get_or_add(str(lesson.id),{})
+	schedule.break_until=now+20.
+	schedule.break_room=room
 	classes._publish()
 	assert(classes.public_classes[room].ai_status=="Short lecture break")
 	assert(events.teaching_boundary(room,lesson,now+19.9))
 	assert(not events.teaching_boundary(room,lesson,now+20.))
-	events.attempted.erase(lesson.id)
-	profiles.derived_profiles.stanley=saved
-	lesson.id=original_id
-	lesson.teacher=original_teacher
+	events.attempted.erase(str(lesson.id))
 	classes._publish()
 	assert(classes.public_classes[room].ai_status!="Short lecture break")
 	print("LECTURE_BREAK_DISPLAY PASS")

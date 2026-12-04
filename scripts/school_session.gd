@@ -112,6 +112,10 @@ func _reset_session() -> void:
 	project={}
 	activity={}
 	presentation={}
+	# Release the old class's reviewed candidate, source context and drafts.
+	# Replace the dictionary instead of mutating a still-unwinding coroutine.
+	formal_assessment_plan={}
+	assessment_deadline=0.
 	presentation_geometry_cache.clear();sent_presentation_revisions.clear();presentation_resync_at.clear()
 	public_math_projects.clear()
 	allocation={}

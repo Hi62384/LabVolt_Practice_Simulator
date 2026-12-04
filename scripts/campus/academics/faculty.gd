@@ -280,6 +280,10 @@ func record_human_academic_outcome(activity: Dictionary,identity: String,kind: S
 
 func _clear_speech() -> void:
  character_generation.cancel()
+ # Invalidate every in-flight lecture planner guard before cancelling playback.
+ # A detached class must never retain a request or publish a late presentation.
+ segment_plan_requests.clear()
+ lecture_prefetches.clear()
  _cancel_recording()
  _stop_voice_conversation()
  manual_conversation_nonce="";manual_turn_serial=0;manual_latest_request="";manual_detached=false
