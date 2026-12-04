@@ -255,7 +255,16 @@ static func digital(source: String,title: String) -> Dictionary:
 		if "low-to-high" in text or ("voltage" in text and "period" not in text and "frequency" not in text):
 			graph.points=[[0,0],[4,0],[5,5],[10,5]];graph.y_min=-.5;graph.y_max=5.5;graph.y_label="example voltage (V)"
 			caption="Example LOW → HIGH; thresholds depend on device"
-		return _scene("Read time and signal level separately",[graph,_label("caption",caption,90,480,30)])
+		# Keep the full waveform visible and move a time cursor across the actual
+		# graph plot. GraphGeometry shares the renderer's axis insets, so the
+		# cursor stays aligned with physical time regardless of signal units.
+		var left:=GraphGeometry.point(graph,Vector2(float(graph.x_min),float(graph.y_max)))
+		var right:=GraphGeometry.point(graph,Vector2(float(graph.x_max),float(graph.y_min)))
+		var cursor:=_line("time_cursor",left.x,left.y,0.,right.y-left.y,"ff8184")
+		cursor.dash=true;cursor.layer=1
+		cursor.tracks={"x":[[0.,left.x],[6.,right.x],[8.,right.x]]}
+		cursor.easing="linear"
+		return _scene("Read time and signal level separately",[graph,cursor,_label("caption",caption,90,480,30)])
 	if "binary" in text or "weights" in text or "powers of two" in text or "1011" in text:
 		var objects: Array=[_label("caption","Example 1011: only the one bits contribute",120,470,30)]
 		for index in 4:

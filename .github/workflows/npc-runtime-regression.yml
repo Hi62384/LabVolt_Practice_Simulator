@@ -114,7 +114,14 @@ jobs:
           & $env:GODOT --headless --path . --import --log-file "$env:RUNNER_TEMP/focused-logs/import.log"
           if ($LASTEXITCODE) { throw 'Focused Godot import failed' }
           if (Select-String -Path "$env:RUNNER_TEMP/focused-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Focused Godot import logged a script compilation failure' }
+      - name: Digital timing and dependent worked-example regression
+        if: ${{ !cancelled() && steps.focused_import.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/digital-timing" --cases test_educational_digital_examples
+          if ($LASTEXITCODE) { throw 'Digital timing presentation regression failed' }
       - name: Classroom overhaul parse and focused tests
+        if: ${{ !cancelled() && steps.focused_import.outcome == 'success' }}
         shell: pwsh
         run: |
           python tools/kokoro/test_worker.py
@@ -158,7 +165,7 @@ jobs:
         if: ${{ !cancelled() && steps.focused_import.outcome == 'success' }}
         shell: pwsh
         run: |
-          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/components" --cases test_interactive_presentation_quality test_presentation_preparation test_generated_math_teaching test_educational_digital_examples test_educational_math_concepts test_educational_switching_visuals test_interactive_presentation_runtime test_interactive_presentation_delivery test_presentation_physical_actions test_presentation_annotation_rendering test_question_visual_transactions test_presentation_transport test_classroom_journal_export test_speech_chunk_recovery test_speech_playback_frame_stall test_predefined_curriculum test_predefined_plan_content test_segment_minisegment_plan test_educational_slide test_classroom_debug_allocation test_progressive_presentations test_whiteboard_snapshot test_teaching_presentation_overhaul test_voice_speech_scheduler test_equation_board_strokes test_lecture_interruptions test_lecture_delivery test_assessment_curriculum test_classroom_performance_capture test_chat_network
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/focused-logs/components" --cases test_interactive_presentation_quality test_presentation_preparation test_generated_math_teaching test_educational_math_concepts test_educational_switching_visuals test_interactive_presentation_runtime test_interactive_presentation_delivery test_presentation_physical_actions test_presentation_annotation_rendering test_question_visual_transactions test_presentation_transport test_classroom_journal_export test_speech_chunk_recovery test_speech_playback_frame_stall test_predefined_curriculum test_predefined_plan_content test_segment_minisegment_plan test_educational_slide test_classroom_debug_allocation test_progressive_presentations test_whiteboard_snapshot test_teaching_presentation_overhaul test_voice_speech_scheduler test_equation_board_strokes test_lecture_interruptions test_lecture_delivery test_assessment_curriculum test_classroom_performance_capture test_chat_network
           if ($LASTEXITCODE) { throw 'Focused classroom regression failed' }
       - uses: actions/upload-artifact@v4
         if: always()

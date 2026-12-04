@@ -10,6 +10,29 @@ static func _line(id: String,x: float,y: float,w: float,h: float=0.,arrow: bool=
 static func _box(id: String,x: float,y: float,w: float,h: float) -> Dictionary:
 	return {"id":id,"type":"rectangle","x":x,"y":y,"width":w,"height":h,"color":"46dfc1","fill":"46dfc122"}
 
+## Two signals share a time axis but change at different instants. The
+## moving cursor reads completed waveforms; it does not obscure or redraw them.
+static func timing_diagram() -> Dictionary:
+	var objects: Array=[
+		_text("example","Illustrative logic signals",230,115,30),
+		_text("a_name","A",55,203,35),_text("a_high","1",155,179,27),_text("a_low","0",155,229,27),
+		_text("b_name","B",55,333,35),_text("b_high","1",155,309,27),_text("b_low","0",155,359,27),
+		{"id":"signal_a","type":"path","points":[[230,220],[380,220],[380,170],[680,170],[680,220],[830,220]],"color":"46dfc1","stroke":5.},
+		{"id":"signal_b","type":"path","points":[[230,350],[530,350],[530,300],[680,300],[680,350],[830,350]],"color":"ffc671","stroke":5.},
+		_line("time_axis",230,395,630,0,true),
+		_text("time_label","Time (ms)",30,425,28),
+		_text("meaning","A rises at 1 ms; B rises at 2 ms.",230,465,30)]
+	for tick in 5:
+		var x:=230.+150.*tick
+		objects.append(_line("tick_"+str(tick),x,390,0,10))
+		objects.append(_text("time_"+str(tick),str(tick),x-8.,425,27))
+	var cursor:=_line("time_cursor",230,140,0,240)
+	cursor.color="ff8184";cursor.dash=true;cursor.layer=1
+	cursor.tracks={"x":[[0.,230.],[6.,830.],[8.,830.]]}
+	cursor.easing="linear"
+	objects.append(cursor)
+	return _scene("Compare transitions at the same time",objects)
+
 static func truth_table(mode: String="basic") -> Dictionary:
 	var headers: Array=["A","B","AND","OR","XOR"]
 	var caption:="Four rows cover every two-input combination"
@@ -84,6 +107,7 @@ static func karnaugh() -> Dictionary:
 
 static func build(source: String,title: String) -> Dictionary:
 	var text:=(source+" "+title).to_lower()
+	if title.to_lower()=="timing diagram":return timing_diagram()
 	if "common-anode" in text or "current limiting" in text or "active-low" in text:return common_anode()
 	if "segment" in text or "decoder" in text or "driver mapping" in text:return segments()
 	if "karnaugh" in text:return karnaugh()
