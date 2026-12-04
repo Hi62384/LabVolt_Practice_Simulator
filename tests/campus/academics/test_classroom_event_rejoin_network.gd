@@ -40,7 +40,7 @@ func run() -> void:
 		var identity: String=str(school.identities[old_peer])
 		if not await until(func():return classes._position(old_peer).distance_to(desk)<.6,"desk"):return
 		game.faculty.lecture_clock=-100000.
-		if not check(classes._start(ROOM,{"kind":"lecture","course_id":"ETY155","week":1,"difficulty":0})=="","Start ordinary lecture"):return
+		if not check(classes._start(ROOM,{"kind":"lecture","course_id":"ETY155","week":1,"difficulty":0,"npc_student_count":0})=="","Start ordinary lecture"):return
 		var activity: Dictionary=classes.classes[ROOM]
 		activity.phase="lesson";activity.deadline=classes._now()+180.0;classes._publish()
 		if not await until(func():return activity.students.has(identity),"attendance"):return
@@ -51,13 +51,15 @@ func run() -> void:
 		var id: String=service.rooms[ROOM].round.event_id
 		if not await until(func():return not game.session.roster.has(old_peer),"disconnect"):return
 		print("EVENT_REJOIN_HOST_DISCONNECTED")
-		service.sync_roster(ROOM,classes._now())
-		if not check(service.lifecycle.states[id].phase=="interrupted","Disconnect interrupts event"):return
+		for poll in 3:
+			service.sync_roster(ROOM,classes._now())
+			if not check(service.lifecycle.states[id].phase=="interrupted","Disconnect interrupts event on every roster check"):return
 		if not check(service.perform(old_peer,ROOM,activity.id,id,"hand",true,classes._now())=="denied","Disconnected identity is denied"):return
 		if not await until(func():return game.session.roster.size()==2,"reconnect"):return
 		print("EVENT_REJOIN_HOST_RECONNECTED")
 		var new_peer: int=game.session.roster.keys().filter(func(peer):return peer!=1)[0]
-		if not await until(func():return str(school.identities.get(new_peer,""))==identity and classes._position(new_peer).distance_to(desk)<.6,"identity and pose restored"):return
+		if not await until(func():return str(school.identities.get(new_peer,""))==identity,"authenticated identity restored"):return
+		if not await until(func():return classes._position(new_peer).distance_to(desk)<.6,"host-authoritative classroom pose restored"):return
 		print("EVENT_REJOIN_HOST_RESTORED")
 		service.sync_roster(ROOM,classes._now())
 		if not check(new_peer!=old_peer and activity.students[identity].peer==new_peer,"Reconnect retains identity with new peer"):return
@@ -88,11 +90,13 @@ func run() -> void:
 		current_event[0]={}
 		await create_timer(.8).timeout
 		if game.session.join_game("127.0.0.1","Student",26370)!=OK:quit(1);return
+		# The new peer must receive the host's saved pose; do not force the
+		# player to the desk or bypass the movement limiter on reconnect.
 		if not await until(func():
-			game.player.global_position=desk;game.session.send_pose({"position":desk})
 			return (game.session.roster.size()==2 and game.multiplayer.get_unique_id()!=old_peer
+				and game.player.global_position.distance_to(desk)<.6
 				and current_event[0].get("event_id","")==event_id)
-		,"same event view on the new peer"):return
+		,"same event and host-restored pose on the new peer"):return
 		print("EVENT_REJOIN_CLIENT PASS")
 		await create_timer(8).timeout
 	game.session.leave();await create_timer(.2).timeout

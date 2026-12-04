@@ -2,6 +2,8 @@ extends Node
 const Whiteboard = preload("res://scripts/ui/paper_workspace/whiteboard_workspace.gd")
 signal updated
 signal academic_records_changed
+## Emitted on the host after a peer's academic identity has been accepted.
+signal identity_registered(peer: int,identity: String)
 signal activity_started(entrance: Vector3)
 signal activity_completed
 const Course = preload("res://scripts/course_generator.gd")
@@ -246,6 +248,7 @@ func _identify(peer: int,token: String) -> void:
 		elif phase=="assignment":
 			_give(peer,project,false,false)
 			_notice(peer,"You joined during the lab. This copy is ungraded practice; your first graded round starts after the break.")
+	identity_registered.emit(peer,token)
 	broadcast()
 
 func _restore_submitted_papers(peer: int,token: String) -> void:

@@ -30,6 +30,8 @@ signal interaction_accepted(event: Dictionary)
 var interaction_sequence := 0
 signal message_received(text: String)
 signal roster_changed
+## Host-only notification while the departing peer still has an accepted pose.
+signal peer_departing(peer: int,pose: Dictionary)
 signal pose_received(id: int, data: Dictionary)
 const State = preload("res://scripts/lab_state.gd")
 const DormLayout = preload("res://scripts/campus/dorms/world/dorm_layout.gd")
@@ -274,8 +276,10 @@ func _left(id: int) -> void:
 	if not multiplayer.is_server():
 		return
 	if online and was_host and multiplayer.multiplayer_peer.get_connection_status()==MultiplayerPeer.CONNECTION_DISCONNECTED:return
+	if roster.has(id):peer_departing.emit(id,poses.get(id,{}).duplicate(true))
 	roster.erase(id)
 	last_chat.erase(id);chat_typing_until.erase(id)
+	last_pose.erase(id);last_actions.erase(id);pose_epochs.erase(id)
 	poses.erase(id);shop_returns.erase(id)
 	appearances.erase(id)
 	appearance_incoming.erase(id)

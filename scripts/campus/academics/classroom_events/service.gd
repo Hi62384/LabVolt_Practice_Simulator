@@ -1073,9 +1073,13 @@ func sync_roster(room: String,now: float) -> void:
   if not game.session.roster.has(old_peer):request_budget.erase(old_peer)
  var state: Dictionary=rooms[room];var activity: Dictionary=activity_in_room(room)
  if activity.get("phase","")!="lesson" or str(activity.get("id",""))!=state.class_id or str(activity.get("teacher",""))!=str(state.get("teacher","")) or state.round.closed:return
- if _sync_question_pause(room,state,now):now=float(state.question_paused_at)
+ var room_paused: bool=game.lecture_classes.has_method("lecture_paused") and game.lecture_classes.lecture_paused(room)
+ var occupied: bool=not game.lecture_classes.has_method("human_present") or game.lecture_classes.human_present(room)
+ # The room's unattended clock is shifted by resume_room, not by roster
+ # polling. Continue removing departed participants while it is paused.
+ if not room_paused and _sync_question_pause(room,state,now):now=float(state.question_paused_at)
  # Students signing in during a round may participate when there is time to read it.
- if now<float(state.round.deadline)-8.0:
+ if not room_paused and occupied and now<float(state.round.deadline)-8.0:
   for identity in activity.students:
    if state.round.participants.has(identity):continue
    var peer:=int(activity.students[identity].get("peer",0))
@@ -1106,9 +1110,10 @@ func sync_roster(room: String,now: float) -> void:
    if candidates.size()==1 and not student.get("done",false):
     peer=candidates[0];student.peer=peer
   var valid:=not Authority.resolve(peer,game.session.roster,game.school.identities,activity,peer>0 and game.lecture_classes._inside(peer,room)).is_empty()
-  if valid and not state.round.present.has(identity):
-   state.round.rejoin(true,identity,now);state.hands.rejoined(true,state.round.event_id,identity)
-   if state.round.mode in ["board","group"]:state.shared.set_present(str(identity),true)
+  if valid and not state.round.present.has(identity) and not room_paused:
+   if state.round.rejoin(true,identity,now):
+    state.hands.rejoined(true,state.round.event_id,identity)
+    if state.round.mode in ["board","group"]:state.shared.set_present(str(identity),true)
   elif not valid and state.round.present.has(identity):
    var was_selected: bool=state.hands.selected==identity
    state.round.disconnected(true,identity);state.hands.disconnected(true,identity)
@@ -1116,8 +1121,13 @@ func sync_roster(room: String,now: float) -> void:
    if was_selected:
     state.called_until=0.0
     state.next_call=now+3.0 if not state.hands.hands.is_empty() else 0.0
- if state.round.present.is_empty() and lifecycle.states.get(state.round.event_id,{}).get("phase","")=="active":lifecycle.advance(state.round.event_id,"interrupted")
- elif lifecycle.states.get(state.round.event_id,{}).get("phase","")=="interrupted":lifecycle.advance(state.round.event_id,"active")
+ var phase:=str(lifecycle.states.get(state.round.event_id,{}).get("phase",""))
+ # NPCs can remain seated in an unattended room. Their presence must not
+ # resume the event, and repeated roster checks must be idempotent.
+ if state.round.present.is_empty() or not occupied:
+  if phase in ["active","announcing"]:lifecycle.advance(state.round.event_id,"interrupted")
+ elif phase=="interrupted" and not room_paused:
+  lifecycle.advance(state.round.event_id,"announcing" if now<float(state.open_at) else "active")
 
 @rpc("any_peer","call_remote","reliable")
 func request(room: String,class_id: String,event_id: String,op: String,payload: Variant) -> void:

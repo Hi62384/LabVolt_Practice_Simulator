@@ -96,6 +96,8 @@ func build(owner: Node) -> void:
 	game.session.leaving.connect(_session_leaving)
 	game.session.restarted.connect(_reset)
 	game.session.roster_changed.connect(_check_students)
+	game.session.peer_departing.connect(_remember_classroom_departure)
+	school.identity_registered.connect(_restore_classroom_peer)
 	if CLASSROOM_EVENTS_ENABLED:
 		classroom_events=preload("res://scripts/campus/academics/classroom_events/controller.gd").new()
 		classroom_events.name="ClassroomEvents";add_child(classroom_events);classroom_events.configure(game);classroom_events.enabled=true
@@ -449,6 +451,54 @@ func _terminate_unattended(room: String,entry: Dictionary) -> void:
 		_publish()
 	# Submitted work and official gradebook records are never directly
 	# modified by the occupancy system.
+
+## A transient peer ID must not own a student's continuing classroom enrollment.
+## Save only the last host-accepted in-room position, never a client teleport.
+func _remember_classroom_departure(peer: int,pose: Dictionary) -> void:
+	if not multiplayer.is_server() or peer<=1:return
+	var identity:=str(school.identities.get(peer,""))
+	if identity.is_empty():return
+	for room in classes:
+		var activity: Dictionary=classes[room]
+		if activity.get("phase","") not in ["arrival","lesson","assignment"]:continue
+		var student: Dictionary=activity.students.get(identity,{})
+		if student.is_empty() or student.get("done",false) or int(student.get("peer",0))!=peer:continue
+		student.peer=0
+		student.erase("reconnect_pose")
+		var position: Variant=pose.get("position")
+		if position is Vector3 and position.is_finite() and game.campus.registry.room_contains(room,position):
+			student.reconnect_pose={"position":position,"yaw":float(pose.get("yaw",0.))}
+
+## Restore the enrollment after the new transport has authenticated the same
+## academic identity. The snapshot belongs to this particular live class and
+## cannot be reused after restoration, graduation or a host/session reset.
+func _restore_classroom_peer(peer: int,identity: String) -> void:
+	if not multiplayer.is_server() or peer<=1 or not game.session.roster.has(peer) or str(school.identities.get(peer,""))!=identity:return
+	var restored:=false
+	for room in classes:
+		var activity: Dictionary=classes[room]
+		var phase:=str(activity.get("phase",""))
+		if phase not in ["arrival","lesson","assignment"] or (phase=="assignment" and _now()>=float(activity.deadline)):continue
+		var student: Dictionary=activity.students.get(identity,{})
+		if student.is_empty() or student.get("done",false):continue
+		var previous:=int(student.get("peer",0))
+		if previous>0 and game.session.roster.has(previous):continue
+		student.peer=peer
+		var pose: Dictionary=student.get("reconnect_pose",{})
+		student.erase("reconnect_pose")
+		var position: Variant=pose.get("position")
+		if position is Vector3 and position.is_finite() and game.campus.registry.room_contains(room,position) and is_instance_valid(game.campus_services):
+			game.campus_services._relocate(peer,position,float(pose.get("yaw",0.)))
+		restored=true
+		if phase=="lesson":
+			# Resume/shift the unattended clock before restoring event eligibility.
+			update_unattended()
+			if is_instance_valid(classroom_events):
+				classroom_events.service.sync_roster(room,_now())
+				classroom_events.service.publish(room,_now())
+	if restored:
+		_check_students()
+		_publish()
 
 func _check_students() -> void:
 	if not multiplayer.is_server():return
