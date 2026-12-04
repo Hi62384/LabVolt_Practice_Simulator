@@ -57,6 +57,9 @@ func run() -> void:
 	game.player.global_position=lunch.global_position+Vector3(30,0,0)
 	assert(not faculty._manual_target_current(1,room,"","","ms_lunch"),"Leaving range immediately revokes the session")
 	assert(not faculty._manual_question_request(1,faculty.manual_conversation_nonce,1,faculty.manual_conversation_nonce+":1","Hello from outside"))
-	print("AMBIENT_MANUAL_CONVERSATION PASS (real model/collider/inspector and host range guard)")
+	var recognizer_ref:=weakref(faculty.voice_recognizer)
+	var segmenter_ref:=weakref(voice.segmenter)
 	game.queue_free();await process_frame
+	assert(recognizer_ref.get_ref()==null and segmenter_ref.get_ref()==null,"The real game leaked faculty/router native voice helpers at destruction.")
+	print("AMBIENT_MANUAL_CONVERSATION PASS (real model/collider/inspector, host range guard and native ownership)")
 	quit(0)

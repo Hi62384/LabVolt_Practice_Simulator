@@ -595,6 +595,11 @@ func clear_session() -> void:
   segmenter.Reset()
  capture_enabled=false;interrupt_key_held=false;armed_capture_epoch=-1;release_at=0
 
+func _notification(what: int) -> void:
+ if what!=NOTIFICATION_PREDELETE:return
+ if is_instance_valid(segmenter):segmenter.Release()
+ segmenter=null
+
 func _exit_tree() -> void:
  clear_session()
  if is_instance_valid(hearing_label):hearing_label.queue_free()

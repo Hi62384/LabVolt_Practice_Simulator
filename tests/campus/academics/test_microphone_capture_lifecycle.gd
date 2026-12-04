@@ -31,8 +31,23 @@ func verify_native_owner_lifetime() -> void:
  detached.free()
  assert(detached_processor.get_ref()==null and detached_activity.get_ref()==null,"Capture helpers are also released when their owner never entered the tree")
 
+func verify_other_native_owners() -> void:
+ var router: Node=preload("res://scripts/campus/voice/npc_voice_router.gd").new()
+ var segmenter_ref:=weakref(router.segmenter)
+ router.free()
+ assert(segmenter_ref.get_ref()==null,"Permanently destroying a voice router must release its segmenter.")
+ var ink: Control=preload("res://scripts/paper_ink.gd").new()
+ assert(ink.rasterizer==null,"Unused paper allocated a native renderer during startup.")
+ ink.rasterizer=preload("res://scripts/ui/paper_workspace/PaperStrokeCoverage.cs").new()
+ var renderer_ref:=weakref(ink.rasterizer)
+ var mask: Dictionary=ink.rasterizer.Rasterize(PackedVector2Array([Vector2(.2,.2),Vector2(.8,.8)]),Vector2(128,128),2.,.8)
+ assert(not mask.is_empty() and is_instance_valid(mask.texture),"Disposing temporary managed image wrappers invalidated the returned texture.")
+ ink.free()
+ assert(renderer_ref.get_ref()==null and is_instance_valid(mask.texture),"Paper ownership either leaked or freed a caller-owned mask.")
+
 func run() -> void:
  verify_native_owner_lifetime()
+ verify_other_native_owners()
  # Capture classification must use full 20ms source blocks regardless of
  # render cadence, while explicit release retains the last partial block.
  assert(Capture.capture_chunk_size(800,48000)==0)
@@ -131,6 +146,7 @@ func run() -> void:
  for index in 99:assert(not vad.PushPcm(packet,false).has("audio"))
  var ended: Dictionary=vad.PushPcm(packet,false)
  assert(ended.has("audio") and not ended.continued and not ended.audio.is_empty())
+ vad.Release();vad=null
  # The final retry intentionally starts/stops a device within one frame.
  # Release synthetic playback and let AudioServer retire stopped streams
  # while the capture bus still exists before destroying the fixture.

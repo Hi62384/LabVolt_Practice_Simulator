@@ -10,6 +10,7 @@ using GDictionary = Godot.Collections.Dictionary;
 /// The same normalized inputs produce both the printed problem and its independently calculated key.</summary>
 public partial class AssessmentNumerics : RefCounted
 {
+    public void Release() => Dispose();
     // Grading does not need prompt construction or a dictionary of authoring
     // metadata for every expression. Keep its actual caller path scalar.
     public double EvaluateScalar(string expression, string angleUnit)

@@ -319,6 +319,11 @@ func _exit_tree() -> void:
  DossierStore.poll_save(true)
  ClassDebugLog.close_all()
 
+func _notification(what: int) -> void:
+ if what!=NOTIFICATION_PREDELETE:return
+ if is_instance_valid(voice_recognizer):voice_recognizer.Release()
+ voice_recognizer=null
+
 func _save_memory() -> void:
  _persist_memory(false)
 func _persist_memory(periodic: bool) -> void:

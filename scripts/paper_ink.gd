@@ -2,7 +2,8 @@ extends Control
 const Coverage = preload("res://scripts/ui/paper_workspace/PaperStrokeCoverage.cs")
 const MAX_STROKE_POINTS := 1024
 const CACHE_BUDGET := 16 * 1024 * 1024
-var rasterizer := Coverage.new()
+# Hidden paper pages do not need a native renderer until the first stroke.
+var rasterizer: RefCounted
 var masks := {}
 var mask_bytes := 0
 signal area_erased(point: Vector2, radius: Vector2, from: Vector2)
@@ -21,6 +22,12 @@ var pressure_sum := 0.0
 var pressure_samples := 0
 func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_STOP
+
+func _notification(what: int) -> void:
+	if what!=NOTIFICATION_PREDELETE:return
+	masks.clear()
+	if is_instance_valid(rasterizer):rasterizer.Release()
+	rasterizer=null
 func _gui_input(event: InputEvent) -> void:
 	if not editable:return
 	if eraser:
@@ -73,6 +80,7 @@ func _paint_stroke(item: Variant, cache: bool) -> void:
 	var key := hash([points,size,width,hardness])
 	var mask: Dictionary=masks.get(key,{}) if cache else {}
 	if mask.is_empty() or mask.get("points",[])!=points or mask.get("geometry",[])!=[size,width,hardness]:
+		if not is_instance_valid(rasterizer):rasterizer=Coverage.new()
 		mask=rasterizer.Rasterize(PackedVector2Array(points),size,width,hardness)
 		if mask.is_empty():return
 		if cache:
