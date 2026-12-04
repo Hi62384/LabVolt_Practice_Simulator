@@ -35,9 +35,10 @@ class Provider extends Node:
 			if review_failure:return {"ok":false,"error":"Controlled review outage."}
 			var decisions: Array=[]
 			for item in context:
-				var rejected: bool=item.id in reject_review_ids or (reject_once and str(item.id).ends_with("_m2"))
+				var once: bool=reject_once and str(item.id).ends_with("_m2")
+				var rejected: bool=item.id in reject_review_ids or once
+				if once:reject_once=false
 				decisions.append({"id":item.id,"valid":not rejected,"reason":"Controlled visual mismatch." if rejected else "Controlled fixture review."})
-			reject_once=false
 			if review_calls==cancel_on_review and not guard_lease.is_empty():guard_lease.active=false
 			return {"ok":true,"text":JSON.stringify({"decisions":decisions})}
 		generation_calls+=1

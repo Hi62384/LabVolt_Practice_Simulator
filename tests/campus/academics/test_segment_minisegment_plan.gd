@@ -16,7 +16,9 @@ class Reviewer extends Node:
 		var entries: Array=JSON.parse_string(text.substr(text.rfind("\n[")+1))
 		var decisions: Array=[]
 		for entry: Dictionary in entries:
-			decisions.append({"id":entry.id,"valid":not reject_first or not decisions.is_empty(),"reason":"Missing explanation of the selected meaning." if reject_first and decisions.is_empty() else "Synthetic approval."})
+			var rejected:=reject_first
+			reject_first=false
+			decisions.append({"id":entry.id,"valid":not rejected,"reason":"Missing explanation of the selected meaning." if rejected else "Synthetic approval."})
 		return {"ok":true,"text":JSON.stringify({"decisions":decisions})}
 
 class PartProvider extends Node:
@@ -292,7 +294,19 @@ func test_activity_receipts(stage: Dictionary,person: Dictionary,plan: Dictionar
 func test_review(stage: Dictionary,plan: Dictionary) -> void:
 	var reviewer:=Reviewer.new();root.add_child(reviewer)
 	var result:=await Plans.review(reviewer,stage,plan.duplicate(true),func():return true)
-	check(not result.ok and not result.errors.is_empty() and result.valid_minisegments.size()==plan.minisegments.size()-1,"Semantic rejection did not preserve valid repair material")
+	check(not result.ok and not result.errors.is_empty() and result.valid_minisegments.size()==plan.minisegments.size()-1,"Semantic rejection did not preserve valid repair material: "+str(result.get("errors",[])))
+	# Force the batching boundary independently of normal prompt length;
+	# rejecting one exact item must not reject the first item of every batch.
+	var large: Dictionary=plan.duplicate(true)
+	for item: Dictionary in large.minisegments:item.material="Supported source explanation. ".repeat(170)
+	reviewer.reject_first=true
+	var prior_calls:=reviewer.requests
+	var split:=await Plans.review(reviewer,stage,large,func():return true)
+	check(reviewer.requests>prior_calls+1 and not split.ok and split.get("reviewed_valid_minisegments",[]).size()==large.minisegments.size()-1,"Multi-batch review lost approved siblings.")
+	var oversized: Dictionary=plan.duplicate(true)
+	oversized.minisegments[0].material="x".repeat(Plans.MAX_PROMPT_ENCODED_CHARS)
+	var budget:=await Plans.review(reviewer,stage,oversized,func():return true)
+	check(not budget.ok and budget.get("reviewed_valid_minisegments",[]).size()==oversized.minisegments.size()-1 and not budget.get("reviewed_valid_minisegments",[]).any(func(item):return item.id==oversized.minisegments[0].id),"Oversized item discarded independent review or was approved without evidence.")
 	var repaired:=Plans.repair_reviewed(stage,{"id":"mr_bro"}, {},result.get("reviewed_valid_minisegments",[]),"fixture_rejection")
 	check(repaired.get("ok",false),"Reviewed-item repair failed to assemble a complete valid sequence")
 	if repaired.get("ok",false):check(repaired.plan.validation.semantic in ["reviewed","authoritative_local_material"],"Repair published an unreviewed plan")
