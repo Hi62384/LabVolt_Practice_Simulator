@@ -317,6 +317,24 @@ func run() -> void:
 	check(semantic_repair.get("ok",false),"A semantic rejection was not repaired in isolation: "+str(semantic_repair.get("errors",[])))
 	var semantic_generations: Array=provider.requests.filter(func(request):return request.purpose=="segment_plan")
 	check(semantic_generations.size()==2 and semantic_generations[1].context.requirements.size()==1 and semantic_generations[1].context.requirements[0].id=="second","A rejected semantic item regenerated accepted teaching.")
+	var semantic_reviews: Array=provider.requests.filter(func(request):return request.purpose=="segment_review")
+	check(semantic_reviews.size()==2 and semantic_reviews[0].context.size()==2 and semantic_reviews[1].context.size()==1 and semantic_reviews[1].context[0].id.begins_with("p1_a2_"),"Semantic repair purchased another review of unchanged approved teaching.")
+	# A different session or different authored candidate must not inherit
+	# an approval even when it happens to use the same minisegment ID.
+	if semantic_repair.get("ok",false):
+		var proof: Dictionary={}
+		var reviewed_plan: Dictionary=semantic_repair.plan.duplicate(true)
+		provider.requests.clear()
+		check((await Plans.review(provider,stage,reviewed_plan,func():return true,proof)).ok,"Approval fixture did not review.")
+		check(proof.size()==2,"Approval evidence is incomplete.")
+		provider.requests.clear()
+		check((await Plans.review(provider,stage,reviewed_plan,func():return true,proof)).ok and provider.requests.is_empty(),"Exact same reviewed composition was billed twice.")
+		reviewed_plan.minisegments[0].narration+=" An extra sentence."
+		check((await Plans.review(provider,stage,reviewed_plan,func():return true,proof)).ok and provider.requests.size()==1 and provider.requests[0].context.size()==1,"Changed narration reused an old reviewer approval.")
+		var another_session: Dictionary=stage.duplicate(true)
+		another_session.presentation_session_id="different-session"
+		provider.requests.clear()
+		check((await Plans.review(provider,another_session,reviewed_plan,func():return true,proof)).ok and provider.requests.size()==1 and provider.requests[0].context.size()==2,"A fresh class inherited another class's review approvals.")
 	var rejected_review: Array=semantic_repair.get("generation_requests",[]).filter(func(record):return record.get("response_preview_kind","")=="rejected_review_composition")
 	check(rejected_review.size()==1 and not rejected_review[0].get("validation_errors",[]).is_empty(),"Semantic rejection did not retain replayable evidence.")
 	provider.content_only=true;provider.beat_only=true;provider.requests.clear()

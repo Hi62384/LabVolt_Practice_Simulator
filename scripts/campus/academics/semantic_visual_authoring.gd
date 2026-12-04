@@ -46,7 +46,7 @@ static func bind_routes(scene: Dictionary) -> void:
 		else:routes[object.id]=object
 	for particle in scene.objects:
 		if not particle is Dictionary or particle.get("type","")!="particles" or particle.get("motion","") not in ["flow","oscillate"]:continue
-		if particle.has("points"):continue
+		if particle.has("points") and (not particle.points is Array or not particle.points.is_empty()):continue
 		var source: Dictionary={}
 		if particle.has("route"):
 			if not particle.route is String:continue
