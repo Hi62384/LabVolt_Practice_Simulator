@@ -31,6 +31,27 @@ func verify_native_owner_lifetime() -> void:
  detached.free()
  assert(detached_processor.get_ref()==null and detached_activity.get_ref()==null,"Capture helpers are also released when their owner never entered the tree")
 
+# Independent native GDScript reference for the old keyboard geometry. Do
+# not reintroduce the old undisposed C# return-value path just to compare it.
+func reference_keyboard_mesh(key: BoxMesh,columns: int,rows: int) -> ArrayMesh:
+ var arrays:=key.surface_get_arrays(0)
+ var vertices: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+ var normals: PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+ var coordinates: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
+ var indices: PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+ var surface:=SurfaceTool.new()
+ surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+ for row in rows:
+  for column in columns:
+   var offset:=Vector3(-.174+column*.038,.031,-.108+row*.041)
+   for index in indices:
+    var uv:=coordinates[index]*.92+Vector2(.04+column,.04+row)
+    surface.set_uv(Vector2(uv.x/columns,uv.y/rows))
+    surface.set_normal(normals[index])
+    surface.add_vertex(vertices[index]+offset)
+ surface.index()
+ return surface.commit()
+
 func verify_other_native_owners() -> void:
  var router: Node=preload("res://scripts/campus/voice/npc_voice_router.gd").new()
  var segmenter_ref:=weakref(router.segmenter)
@@ -48,7 +69,7 @@ func verify_other_native_owners() -> void:
  var geometry=geometry_script.new()
  var geometry_ref:=weakref(geometry)
  var old_key:=BoxMesh.new();old_key.size=Vector3(.029,.006,.027)
- var reference: ArrayMesh=geometry.KeyboardMesh(old_key,10,4)
+ var reference:=reference_keyboard_mesh(old_key,10,4)
  var receiver:=MeshInstance3D.new()
  geometry.BuildKeyboardMesh(receiver,old_key.size,10,4)
  geometry.Release();geometry=null
@@ -57,7 +78,11 @@ func verify_other_native_owners() -> void:
  assert(receiver.mesh.get_aabb().is_equal_approx(reference.get_aabb()),"Keyboard mesh bounds changed.")
  var actual: Array=receiver.mesh.surface_get_arrays(0)
  var original: Array=reference.surface_get_arrays(0)
- assert(actual[Mesh.ARRAY_VERTEX]==original[Mesh.ARRAY_VERTEX] and actual[Mesh.ARRAY_INDEX]==original[Mesh.ARRAY_INDEX] and actual[Mesh.ARRAY_NORMAL]==original[Mesh.ARRAY_NORMAL] and actual[Mesh.ARRAY_TEX_UV]==original[Mesh.ARRAY_TEX_UV],"Keyboard mesh topology, normals or UVs changed during lifetime repair.")
+ assert(actual[Mesh.ARRAY_INDEX]==original[Mesh.ARRAY_INDEX],"Keyboard mesh indexing changed during lifetime repair.")
+ for channel in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_NORMAL,Mesh.ARRAY_TEX_UV]:
+  assert(actual[channel].size()==original[channel].size(),"Keyboard mesh vertex count changed.")
+  for index in actual[channel].size():
+   assert(actual[channel][index].is_equal_approx(original[channel][index]),"Keyboard mesh coordinates, normals or UVs changed.")
  receiver.free()
  var editor: Control=preload("res://scripts/ui/store_bundles_equipment/mesh_editor.gd").new()
  var editor_ref:=weakref(editor.geometry)
