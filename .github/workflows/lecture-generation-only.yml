@@ -20,21 +20,14 @@ jobs:
         case:
           - name: All-week curriculum, generation and repair contracts
             mode: contracts
-          - name: Every AC lecture and eligible teacher
+          - name: Every lecture and eligible teacher including forced recovery
             mode: inventory
+          - name: ELM253 week 1 - persistent invalid concept recovery
+            mode: singleplayer
             course: ELM253
-          - name: Every DC lecture and eligible teacher
-            mode: inventory
-            course: ETY155
-          - name: Every digital lecture and eligible teacher
-            mode: inventory
-            course: DGS266
-          - name: Every MTH147 lecture and eligible teacher
-            mode: inventory
-            course: MTH147
-          - name: Every MTH255 lecture and eligible teacher
-            mode: inventory
-            course: MTH255
+            week: 1
+            teacher: mr_bro
+            inject_invalid: true
           - name: ELM253 week 1 - Mr Bro
             mode: singleplayer
             course: ELM253
@@ -101,7 +94,7 @@ jobs:
           $log = "$env:RUNNER_TEMP/lecture-logs/all-weeks.log"
           & $env:GODOT --headless --path . --script res://tests/campus/academics/test_presentation_preparation.gd --log-file $log -- --all-weeks "--report=$report"
           if ($LASTEXITCODE -or !(Test-Path $report) -or !(Select-String -Path $log -SimpleMatch 'PRESENTATION_PREPARATION PASS' -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Assertion failed' -Quiet)) { throw 'All-week reference validation failed' }
-      - name: Every actual week and eligible teacher - strict generation
+      - name: Every actual week and eligible teacher - fresh generation and explicit recovery
         if: ${{ matrix.case.mode == 'inventory' && !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: |
@@ -109,13 +102,15 @@ jobs:
           New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
           $report = "$env:RUNNER_TEMP/lecture-logs/full-generation-inventory.json"
           $log = "$env:RUNNER_TEMP/lecture-logs/full-generation-inventory.log"
-          & $env:GODOT --headless --path . --script res://tests/campus/academics/test_all_course_fresh_generation.gd --log-file $log -- "--course=${{ matrix.case.course }}" "--report=$report"
+          & $env:GODOT --headless --path . --script res://tests/campus/academics/test_all_course_fresh_generation.gd --log-file $log -- "--report=$report"
           if ($LASTEXITCODE -or !(Test-Path $report) -or !(Select-String -Path $log -SimpleMatch 'ALL_COURSE_FRESH_GENERATION PASS' -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Assertion failed' -Quiet)) { throw 'Full course generation inventory failed; inspect per-week and teacher report' }
       - name: Full offline lecture generation and playback
         if: ${{ matrix.case.mode == 'singleplayer' && !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: |
-          python tests/campus/academics/run_singleplayer_lecture_generation.py --godot "$env:GODOT" --output "$env:RUNNER_TEMP/lecture-logs/singleplayer" --course "${{ matrix.case.course }}" --week "${{ matrix.case.week }}" --teacher "${{ matrix.case.teacher }}"
+          $extra = @()
+          if ('${{ matrix.case.inject_invalid }}' -eq 'true') { $extra += '--inject-invalid-concept' }
+          python tests/campus/academics/run_singleplayer_lecture_generation.py --godot "$env:GODOT" --output "$env:RUNNER_TEMP/lecture-logs/singleplayer" --course "${{ matrix.case.course }}" --week "${{ matrix.case.week }}" --teacher "${{ matrix.case.teacher }}" @extra
           if ($LASTEXITCODE) { throw 'Singleplayer lecture generation or complete playback failed' }
       - uses: actions/upload-artifact@v4
         if: always()

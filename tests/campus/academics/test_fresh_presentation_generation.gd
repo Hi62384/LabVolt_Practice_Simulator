@@ -50,7 +50,7 @@ class Provider extends Node:
 		generation_calls+=1
 		if not next_generation_error.is_empty():
 			var code:=next_generation_error;next_generation_error=""
-			return {"ok":false,"code":code,"error":"Controlled incomplete generated document.","partial_text":"{invalid"}
+			return {"ok":false,"code":code,"error":"Controlled incomplete generated document.","partial_text":"{invalid","status":429 if code in ["rate_limit","insufficient_quota"] else 0,"retry_after_ms":250,"retryable":code=="rate_limit"}
 		if not scripted_response.is_empty():return {"ok":true,"text":scripted_response}
 		var entries: Array=[]
 		for index in context.requirements.size():
@@ -274,6 +274,38 @@ func run() -> void:
 		var reviewed:=await Plans.generate_fresh(repair_provider,stage,{},person,"neutral",func():return true)
 		check(reviewed.get("ok",false) and repair_provider.requests.filter(func(request):return request.purpose=="segment_plan").size()==1 and repair_provider.requests.filter(func(request):return request.purpose=="segment_review").size()==2,code+": incomplete review regenerated instruction or blocked preparation.")
 	repair_provider.queue_free()
+	# Reliability mode must keep the normal AI path, recover temporary
+	# rate limits, preserve approved facts and fall back only to exact source.
+	var resilience:=Provider.new();root.add_child(resilience)
+	resilience.first_invalid=false
+	var healthy:=await Plans.generate_resilient(resilience,stage,{},person,"neutral",func():return true,{})
+	check(healthy.get("ok",false) and healthy.plan.origin=="ai" and healthy.plan.validation.semantic=="reviewed","Healthy fresh generation unexpectedly used local reference material.")
+	resilience.requests.clear()
+	resilience.next_generation_error="rate_limit"
+	var transient:=await Plans.generate_resilient(resilience,stage,{},person,"neutral",func():return true,{})
+	check(transient.get("ok",false) and transient.plan.origin=="ai" and transient.get("generation_requests",[]).size()>=3,"Transient rate rejection did not recover through fresh generation.")
+	resilience.requests.clear()
+	resilience.invalid_ids=["second"]
+	var emergency_state: Dictionary={}
+	var emergency:=await Plans.generate_resilient(resilience,stage,emergency_state,person,"neutral",func():return true,{})
+	check(emergency.get("ok",false),"Persistent rejected visual prevented authoritative recovery.")
+	if emergency.get("ok",false):
+		Plans.install(emergency_state,stage,emergency.plan)
+		check(emergency.plan.presentation_ready and Plans.prepared_for_session(emergency.plan,stage,stage.source_fingerprint,stage.presentation_session_id),"The recovered plan was not admissible in its exact session.")
+		check(emergency.plan.validation.get("source_recovered_ids",[])==["second"] and emergency.plan.validation.get("reviewed_ai_ids",[])==["first"],"Recovery discarded reviewed content or mislabeled unreviewed output.")
+		for entry: Dictionary in emergency.plan.minisegments:
+			if entry.get("origin","")=="source_recovery":
+				check(entry.narration==stage.trusted_facts[1].text and entry.prepared_slide.narration==entry.narration and entry.prepared_slide.get("source_recovery",false),"Reference recovery changed the authoritative material.")
+		check(not Plans.prepared_for_session(emergency.plan,stage,stage.source_fingerprint,"another-session"),"Recovered presentation leaked across sessions.")
+	resilience.invalid_ids=[]
+	resilience.next_generation_error="insufficient_quota"
+	var blocked: Dictionary={}
+	var denied:=await Plans.generate_resilient(resilience,stage,{},person,"neutral",func():return true,blocked)
+	check(denied.get("ok",false) and blocked.get("provider_blocked",false) and denied.plan.validation.source_recovered_ids==["first","second"],"Quota exhaustion did not switch to bounded authoritative recovery.")
+	resilience.requests.clear()
+	var no_requests:=await Plans.generate_resilient(resilience,stage,{},person,"neutral",func():return true,blocked)
+	check(no_requests.get("ok",false) and resilience.requests.is_empty(),"A blocked provider was retried for the next segment.")
+	resilience.queue_free()
 	var provider:=Provider.new();root.add_child(provider)
 	var result:=await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)
 	check(result.get("ok",false),"Fresh generation/targeted repair failed: "+str(result.get("errors",[])))

@@ -421,10 +421,24 @@ static func _source_reference_spec(stage: Dictionary,fact: Dictionary,material: 
 	if not visual.is_empty():width=CONTENT.size.x*(1.-.62)-28.-24.
 	var font: Font=ThemeDB.fallback_font
 	var capacity:=maxi(1,floori((CONTENT.size.y-20.)/(ceilf(font.get_height(34))+7.)))
-	var pages:=Layout.text_pages(material,font,34,width,capacity)
+	# Partition by whole words, not the line breaks returned by the layout
+	# engine. Long mathematical tokens may wrap visually without changing
+	# the original narration or inserting a space into a formula.
+	var pages: Array[String]=[]
+	var page:=""
+	for word in material.split(" ",false):
+		var candidate:=word if page.is_empty() else page+" "+word
+		if Layout.text_pages(candidate,font,34,width,capacity).size()<=1 and candidate.length()<=1700:
+			page=candidate
+			continue
+		if page.is_empty():return {}
+		pages.append(page)
+		page=word
+		if pages.size()>=7:return {}
+	if not page.is_empty():pages.append(page)
 	if pages.is_empty() or pages.size()>7 or Speech.presentation_text(" ".join(pages))!=material:return {}
 	var title:="Course reference: "+str(fact.get("title",stage.get("title","Key idea")))
-	if title.length()>90:title="Course reference"
+	if _text(title,TITLE,46).is_empty():title="Course reference"
 	var elements: Array=[]
 	if not visual.is_empty():
 		var graphic:=visual.duplicate(true)

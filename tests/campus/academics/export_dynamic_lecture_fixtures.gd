@@ -10,11 +10,12 @@ func _initialize() -> void:
 	var args:=OS.get_cmdline_user_args()
 	if args.is_empty():printerr("Use -- output.json [--course=CODE --week=N --teacher=ID]");quit(2);return
 	if args.size()>1:
-		var course:="";var week:=1;var teacher:="mr_stone"
+		var course:="";var week:=1;var teacher:="mr_stone";var allow_recovery:=false
 		for argument in args.slice(1):
 			if argument.begins_with("--course="):course=argument.trim_prefix("--course=")
 			elif argument.begins_with("--week="):week=argument.trim_prefix("--week=").to_int()
 			elif argument.begins_with("--teacher="):teacher=argument.trim_prefix("--teacher=")
+			elif argument=="--allow-recovery-input":allow_recovery=true
 			else:printerr("Unknown fixture export option: "+argument);quit(2);return
 		if course not in ["ELM253","ETY155","MTH147","MTH255"] or week<1 or week>14:printerr("Unsupported fixture course/week");quit(2);return
 		var exported:=Full.build(course,week,teacher)
@@ -22,8 +23,12 @@ func _initialize() -> void:
 		if output==null:exported.errors.append("Could not write fixture export.")
 		else:output.store_string(JSON.stringify(exported,"\t"));output.close()
 		if not exported.errors.is_empty():printerr(JSON.stringify(exported.errors))
-		print("DYNAMIC_LECTURE_FIXTURES ","PASS" if exported.errors.is_empty() else "FAIL"," (",exported.items.size()," unchanged requirements, ",exported.segments," main segments; ",course," week ",week,")")
-		quit(0 if exported.errors.is_empty() else 1);return
+		# Only the new resilience runner may feed a structurally rejected
+		# composition into the actual runtime. Never excuse missing/changed
+		# source material or a failed report write.
+		var recovery_input: bool=allow_recovery and not exported.errors.is_empty() and exported.errors.all(func(error):return error is Dictionary and error.get("phase","") in ["source_document","strict_generated","complete_plan"]) and exported.validation.all(func(item):return item.source_unchanged)
+		print("DYNAMIC_LECTURE_FIXTURES ","PASS" if exported.errors.is_empty() else "RECOVERY_INPUT" if recovery_input else "FAIL"," (",exported.items.size()," unchanged requirements, ",exported.segments," main segments; ",course," week ",week,")")
+		quit(0 if exported.errors.is_empty() or recovery_input else 1);return
 	var full:=Fixtures.original_source()
 	var source:=Fixtures.subset(full)
 	var curriculum:=Predefined.from_source(source)

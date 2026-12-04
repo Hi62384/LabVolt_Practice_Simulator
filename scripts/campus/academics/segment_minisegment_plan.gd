@@ -544,6 +544,7 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 	var simulated: Dictionary={"lecture_taught_facts":state.get("lecture_taught_facts",{}).duplicate(true),"lecture_classroom_quizzes":state.get("lecture_classroom_quizzes",0),"lecture_delivery_methods":state.get("lecture_delivery_methods",{}).duplicate(true)}
 	var all_items: Array=[]
 	var diagnostics: Array=[]
+	var failed_portions: Array=[]
 	var total:=ceili(float(facts.size())/PART_FACTS)
 	var started_ms:=Time.get_ticks_msec()
 	for portion_index in total:
@@ -612,7 +613,10 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 				if focused_repair:
 					repair_feedback.get_or_add("errors",[]).push_front("Prepare only this one requirement with a concise accurate readable composition. Omit optional activities, but preserve its source meaning, units and relationships.")
 				var prepared:=prompt(requested,repair_state,person,mood,repair_feedback,part_info)
-				if not prepared.ok:return _failure(str(prepared.error)).merged({"generation_requests":diagnostics})
+				if not prepared.ok:
+					if not compact:return _failure(str(prepared.error)).merged({"generation_requests":diagnostics})
+					feedback={"errors":[str(prepared.error)]}
+					break
 				var response: Dictionary=await client.respond_lecture_content(prepared.text,90.,10000,"segment_plan",guard)
 				attempt_record=Generation.request_record(response,portion_index+1,int(saved.attempts),prepared.chars)
 				attempt_record.final_message_count=response.get("final_message_count",0)
@@ -725,12 +729,37 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 			saved.retained=retained;saved.feedback=feedback
 		saved.retained=retained;saved.feedback=feedback
 		if not accepted.get("ok",false):
-			return {"ok":false,"error":"Fresh presentation preparation failed for "+str(portion.get("title","this segment"))+".","errors":feedback.get("errors",["No validated generated presentation was returned."]),"generation_requests":diagnostics,"retained_minisegments":all_items+retained,"recovery":"retry_failed_portion","failed_portion":portion_index+1,"provider_unavailable":provider_unavailable,"transient_retry_ms":transient_retry_ms}
+			var rejected:={"ok":false,"error":"Fresh presentation preparation failed for "+str(portion.get("title","this segment"))+".","errors":feedback.get("errors",["No validated generated presentation was returned."]),"generation_requests":diagnostics,"retained_minisegments":all_items+retained,"recovery":"retry_failed_portion","failed_portion":portion_index+1,"provider_unavailable":provider_unavailable,"transient_retry_ms":transient_retry_ms}
+			if not compact or provider_unavailable:return rejected
+			# Review usable compositions even if a sibling fact could not be
+			# generated. Unreviewed provider material never enters recovery.
+			if not retained.is_empty():
+				var partial:=await review(client,portion,{"minisegments":retained,"validation":{}},guard,saved.get_or_add("review_approvals",{}))
+				diagnostics.append_array(partial.get("review_requests",[]))
+				if not guard.call():return {"ok":false,"cancelled":true,"generation_requests":diagnostics}
+				if partial.get("ok",false):saved.reviewed=partial.plan.minisegments.duplicate(true)
+				elif partial.has("reviewed_valid_minisegments"):saved.reviewed=partial.reviewed_valid_minisegments.duplicate(true)
+				elif partial.get("provider_unavailable",false):
+					rejected.provider_unavailable=true
+					rejected.transient_retry_ms=int(partial.get("transient_retry_ms",0))
+					return rejected
+			failed_portions.append(rejected)
+			# The host will supply the authoritative missing requirements.
+			# Plan later portions against those verified prerequisites, without
+			# granting any live delivery receipt or accepting a partial lesson.
+			for fact: Dictionary in portion.trusted_facts:simulated.lecture_taught_facts[str(fact.id)]=true
+			continue
 		all_items.append_array(accepted.plan.minisegments)
 		saved.accepted=accepted
+		saved.reviewed=accepted.plan.minisegments.duplicate(true)
 		for item: Dictionary in accepted.plan.minisegments:
 			if item.get("method","")=="classroom_quiz":simulated.lecture_classroom_quizzes+=1
 		for fact: Dictionary in portion.trusted_facts:simulated.lecture_taught_facts[str(fact.id)]=true
+	if not failed_portions.is_empty():
+		var incomplete: Dictionary=failed_portions[0]
+		incomplete.generation_requests=diagnostics
+		incomplete.failed_portions=failed_portions.map(func(portion):return int(portion.failed_portion))
+		return incomplete
 	var final_items:=_ordered_generated_entries(all_items,stage)
 	var final_payload:={"version":VERSION,"session_id":stage.presentation_session_id,"segment_id":stage.get("id",""),"source_version":stage.get("source_fingerprint",""),"minisegments":final_items}
 	var final_result:=validate(JSON.stringify(final_payload),stage,state,MAX_ASSEMBLED_CHARS,true)

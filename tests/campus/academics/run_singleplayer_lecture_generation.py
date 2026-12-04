@@ -41,6 +41,8 @@ def main():
     parser.add_argument("--course", required=True)
     parser.add_argument("--week", type=int, required=True)
     parser.add_argument("--teacher", required=True)
+    parser.add_argument("--inject-invalid-concept", action="store_true",
+                        help="Persistently reject one otherwise valid source-specific AI composition")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -57,15 +59,21 @@ def main():
     export = output / "source-fixture.json"
     result = run_logged(godot + ["--script", "res://tests/campus/academics/export_dynamic_lecture_fixtures.gd",
                         "--", str(export), f"--course={args.course}", f"--week={args.week}",
-                        f"--teacher={args.teacher}"], env, output / "export.log", 120)
-    if "DYNAMIC_LECTURE_FIXTURES PASS" not in result:
-        raise RuntimeError("Source-specific fixture export did not pass")
+                        f"--teacher={args.teacher}", "--allow-recovery-input"], env, output / "export.log", 120)
+    if not any(marker in result for marker in ("DYNAMIC_LECTURE_FIXTURES PASS", "DYNAMIC_LECTURE_FIXTURES RECOVERY_INPUT")):
+        raise RuntimeError("Source-specific fixture export did not establish valid source identity")
     data = json.loads(export.read_text(encoding="utf-8"))
     ids = data["source_ids"]
-    if data["errors"] or not ids or len(set(ids)) != len(ids) or set(ids) != set(data["items"]):
+    if not ids or len(set(ids)) != len(ids) or set(ids) != set(data["items"]):
         raise RuntimeError("Fixture did not preserve all source requirements")
-    if len(data["validation"]) != len(ids) or any(not row["source_unchanged"] or not row["compiled"] for row in data["validation"]):
-        raise RuntimeError("Source or strict composition validation failed")
+    if len(data["validation"]) != len(ids) or any(not row["source_unchanged"] for row in data["validation"]):
+        raise RuntimeError("Source validation failed")
+    expected_recovery = None
+    if args.inject_invalid_concept:
+        if data["errors"]:
+            raise RuntimeError("Use an otherwise healthy lecture for deterministic failure injection")
+        expected_recovery = ids[1]
+        data["items"][expected_recovery].pop("slide", None)
     Handler.fresh_items = data["items"]
     Handler.fresh_activities = data.get("activities", {})
     Handler.fresh_requirements = {fact["id"]: fact for fact in data["source_requirements"]}
@@ -88,11 +96,21 @@ def main():
             raise RuntimeError("Complete lecture pass markers were absent")
         evidence = Handler.fresh_generation_evidence
         covered = {fact for row in evidence for fact in row["requirement_ids"]}
-        if covered != set(ids) or len({row["session_id"] for row in evidence}) != 1:
-            raise RuntimeError("Production generation requests did not cover the exact fresh source")
+        marker = next(line for line in log.splitlines() if line.startswith("SINGLEPLAYER_LECTURE_COMPLETE "))
+        completed = json.loads(marker.split(" ", 1)[1])
+        recovered = set(completed["source_recovered_ids"])
+        if covered | recovered != set(ids) or len({row["session_id"] for row in evidence}) != 1:
+            raise RuntimeError("Fresh requests and explicit source recovery did not cover the exact curriculum")
+        if expected_recovery is not None and expected_recovery not in recovered:
+            raise RuntimeError("The persistently invalid concept did not exercise source recovery")
+        if not data["errors"] and expected_recovery is None and recovered:
+            raise RuntimeError("An otherwise healthy lecture unexpectedly used source recovery")
         report = {"passed": True, "course": args.course, "week": args.week, "teacher": args.teacher,
                   "live_ai": False, "multiplayer": False, "source_facts": len(ids),
-                  "generation_requests": len(evidence), "segments": data["segments"]}
+                  "generation_requests": len(evidence), "segments": data["segments"],
+                  "strict_fixture_error_count": len(data["errors"]),
+                  "source_recovered_ids": sorted(recovered),
+                  "source_recovered_count": len(recovered), "injected_invalid_concept": expected_recovery}
         (output / "result.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(json.dumps(report), flush=True)
     finally:

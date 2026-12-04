@@ -67,12 +67,15 @@ func run() -> void:
 	if not check(state.get("lecture_curriculum","")=="predefined" and Plans.prepared_count(presentation,state)==presentation.stages.size(),"Lesson began before every predefined segment was prepared"):return
 	var session: String=state.get("presentation_session_id","")
 	if not check(not session.is_empty() and state.get("lecture_preparation_ready",false),"Missing validated preparation session"):return
+	var recovered_ids: Array=[]
 	for index in presentation.stages.size():
 		var plan: Dictionary=state.lecture_segment_plans.get(str(index),{})
-		if not check(plan.get("origin","")=="ai" and plan.get("session_id","")==session and plan.get("validation",{}).get("semantic","")=="reviewed" and plan.get("presentation_ready",false),"Unreviewed or nonfresh plan at segment "+str(index)):return
+		var stage:=Plans.preparation_stage(presentation,index)
+		if not check(Plans.prepared_for_session(plan,stage,str(stage.source_fingerprint),session),"Unreviewed or stale plan at segment "+str(index)):return
+		recovered_ids.append_array(plan.get("validation",{}).get("source_recovered_ids",[]))
 		for item: Dictionary in plan.get("minisegments",[]):
 			if not item.get("completion_requirements",[]).is_empty() and not check(item.get("prepared_slide",{}).get("ok",false),"Missing compiled instructional presentation: "+str(item.id)):return
-	print("SINGLEPLAYER_LECTURE_GENERATION_READY ",JSON.stringify({"course":course,"week":week,"teacher":teacher,"segments":presentation.stages.size(),"facts":presentation.curriculum_source.facts.size(),"preparation":state.lecture_preparation}))
+	print("SINGLEPLAYER_LECTURE_GENERATION_READY ",JSON.stringify({"course":course,"week":week,"teacher":teacher,"segments":presentation.stages.size(),"facts":presentation.curriculum_source.facts.size(),"preparation":state.lecture_preparation,"source_recovered_ids":recovered_ids}))
 	# Use the production chair interaction so the teacher sees a seated learner.
 	var selected:=-1
 	var nearest:=INF
@@ -96,7 +99,7 @@ func run() -> void:
 		if not check(int(receipt.get("serial",0))>0 and int(receipt.get("segment",-1))>=0,"Invalid delivery receipt for "+str(fact.id)):return
 	if not check(speech_finished>0 and observed_slides>0,"No actual presentation and speech playback observed"):return
 	if not check(not game.session.online and game.session.roster.size()==1,"Fixture unexpectedly entered multiplayer"):return
-	print("SINGLEPLAYER_LECTURE_COMPLETE ",JSON.stringify({"course":course,"week":week,"teacher":teacher,"facts_delivered":complete.taught_fact_ids.size(),"segments":presentation.stages.size(),"speech_finished":speech_finished,"slide_samples":observed_slides,"metrics":state.get("lecture_metrics",{})}))
+	print("SINGLEPLAYER_LECTURE_COMPLETE ",JSON.stringify({"course":course,"week":week,"teacher":teacher,"facts_delivered":complete.taught_fact_ids.size(),"segments":presentation.stages.size(),"speech_finished":speech_finished,"slide_samples":observed_slides,"source_recovered_ids":recovered_ids,"metrics":state.get("lecture_metrics",{})}))
 	# Stop new work and drain canceled async requests before destroying Main.
 	for node: Node in [instructor,classes,game.school]:node.set_process(false)
 	game.session.leave()
