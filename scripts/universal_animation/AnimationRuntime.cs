@@ -24,11 +24,10 @@ public sealed class AnimationRuntime
     public AnimationRuntime(AnimationProgram program)
     {
         Program=program;_cues=new(program.Cues,StringComparer.Ordinal);
-        foreach(var o in program.Objects.Values.Where(o=>o.Kind is "particles" or "line" or "arrow" or "path" or "polygon"))
+        foreach(var (id,pts) in program.Paths)
         {
-            var pts=AnimationProgram.ReadPoints(o.Text["points"],2,1024).Select(p=>new Vector2((float)p[0],(float)p[1])).ToArray();
             var lengths=new double[pts.Length];for(int i=1;i<pts.Length;i++)lengths[i]=lengths[i-1]+Vector2.Distance(pts[i-1],pts[i]);
-            _paths[o.Id]=(pts,lengths);
+            _paths[id]=(pts,lengths);
         }
         Seek(0);
     }
@@ -62,7 +61,7 @@ public sealed class AnimationRuntime
     {
         if(!double.IsFinite(seconds))return;
         Time=Math.Clamp(seconds,0,Program.Duration);
-        Values.Clear();Invalid.Clear();Diagnostics.Clear();_world.Clear();_visibility.Clear();_graphs.Clear();_budget=new();
+        Values.Clear();Invalid.Clear();Invalid.UnionWith(Program.InvalidTargets);Diagnostics.Clear();_world.Clear();_visibility.Clear();_graphs.Clear();_budget=new();
         foreach(var item in Program.Initial)Values.Add(item.Key,item.Value);
         foreach(var tr in Program.Tracks)
         {
@@ -173,6 +172,8 @@ public sealed class AnimationRuntime
     public Vector2 Particle(string id,int index)
     {
         double count=Math.Max(1,(int)Property(id,"count"));
+        // rate is a frequency parameter for this analytical phase model;
+        // bind phase directly for integrated time-varying velocity.
         double phase=index/count+Property(id,"phase")+Time*Property(id,"rate");
         bool closed=Property(id,"closed")>.5;
         if(!closed)phase-=Math.Floor(phase);

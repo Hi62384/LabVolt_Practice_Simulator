@@ -72,10 +72,17 @@ public static class AnimationSchema
         ["marker"]=K("2d",new(){{"parameter",N(0,-1e9,1e9)},{"radius",N(7,1,80)},{"layer",N(40,-100,100)}},new(){{"graph",""}}),
         ["connection"]=K("2d",new(){{"stroke",N(2,.2,32)},{"layer",N(5,-100,100)}},new(){{"from",""},{"to",""}}),
         ["anchor"]=K("2d"),
+        ["bezier"]=K("2d",new(Shape()){{"samples",N(64,2,512)}},new(){{"points","[]"}}),
+        ["regular"]=K("2d",new(Shape()){{"sides",N(6,3,128)}}),
+        ["arc"]=K("2d",new(Shape()){{"angle_start",N(0,-3600,3600)},{"angle_end",N(90,-3600,3600)}}),
         ["particles"]=K("2d",new(){{"count",N(30,1,512)},{"radius",N(3,.5,30)},{"phase",N(0,-1e9,1e9)},{"rate",N(.2,-100,100)},{"closed",N(1,0,1)}},new(){{"points","[]"}}),
         ["box"]=K("3d",Solid()),["sphere"]=K("3d",Solid()),["cylinder"]=K("3d",Solid()),
         ["cone"]=K("3d",Solid()),["capsule"]=K("3d",Solid()),["torus"]=K("3d",Solid()),
         ["mesh"]=K("3d",Solid(),new(){{"vertices","[]"},{"triangles","[]"}}),
+        ["surface"]=K("3d",new(Solid()){{"rows",N(32,2,64)},{"columns",N(32,2,64)},{"u_min",N(-1,-1000,1000)},{"u_max",N(1,-1000,1000)},{"v_min",N(-1,-1000,1000)},{"v_max",N(1,-1000,1000)}},new(){{"x_fn","u"},{"y_fn","0"},{"z_fn","v"}}),
+        ["lathe"]=K("3d",new(Solid()){{"segments",N(32,3,96)}},new(){{"profile","[]"}}),
+        ["extrude"]=K("3d",Solid(),new(){{"profile","[]"}}),
+        ["tube"]=K("3d",new(Solid()){{"segments",N(12,3,32)}},new(){{"path","[]"}}),
         ["camera"]=K("3d",new(){{"fov",N(45,10,120)},{"orthographic",N(0,0,1)},{"size",N(10,.1,200)},{"target_x",N(0)},{"target_y",N(0)},{"target_z",N(0)}}),
         ["light"]=K("3d",new(){{"energy",N(1,0,16)},{"range",N(10,.1,100)}},new(){{"mode","point"}})
     };
@@ -101,6 +108,10 @@ public sealed class AnimationProgram
     public readonly List<AnimationBinding> Bindings=new();
     public readonly Dictionary<string,(AnimationExpression X,AnimationExpression Y)> Graphs=new();
     public readonly List<AnimationDiagnostic> Diagnostics=new();
+    public readonly HashSet<string> InvalidTargets=new(StringComparer.Ordinal);
+    public readonly Dictionary<string,ProceduralGeometry.MeshData> Geometry=new(StringComparer.Ordinal);
+    public readonly Dictionary<string,System.Numerics.Vector2[]> Paths=new(StringComparer.Ordinal);
+    private int _vertices, _indices, _lights;
     private readonly Dictionary<string,(string[] Params,List<(int Line,string Text)> Body)> _procedures=new();
     private readonly List<(int Line,string Text)> _expanded=new();
     private int _expansionWork;
@@ -232,7 +243,7 @@ public sealed class AnimationProgram
                     default:throw new FormatException("Unknown command "+tok[0]);
                 }
             }
-            catch(Exception ex) when(ex is FormatException or ArgumentException or ArithmeticException or JsonException){p.Error(line.Line,ex.Message);}
+            catch(Exception ex) when(ex is FormatException or ArgumentException or ArithmeticException or JsonException or InvalidOperationException){p.Error(line.Line,ex.Message);}
         }
         p.Resolve(pendingBindings,pendingTracks);
         return p;
@@ -260,18 +271,27 @@ public sealed class AnimationProgram
             if(hex.Length!=6||!int.TryParse(hex,NumberStyles.HexNumber,CultureInfo.InvariantCulture,out int rgb))throw new FormatException("color requires 6 hex digits");
             n["red"]=((rgb>>16)&255)/255.0;n["green"]=((rgb>>8)&255)/255.0;n["blue"]=(rgb&255)/255.0;
         }
-        if(t[1] is "line" or "arrow" or "path" or "polygon" or "particles")
+        if(t[1] is "line" or "arrow" or "path" or "polygon" or "particles" or "bezier")
         {
-            var pts=ReadPoints(s["points"],2,1024);
+            var pts=ReadPoints(s["points"],2,1024).Select(v=>new System.Numerics.Vector2((float)v[0],(float)v[1])).ToArray();
             if(pts.Length<(t[1]=="polygon"?3:2))throw new FormatException("Not enough points");
+            if(t[1]=="bezier")pts=ProceduralGeometry.Bezier(pts,(int)n["samples"]);
+            if(t[1]=="polygon"&&n["filled"]>.5)ProceduralGeometry.Triangulate(pts);
+            if(_vertices+pts.Length>200000)throw new FormatException("Scene vertex budget exceeded");
+            Paths.Add(t[2],pts);_vertices+=pts.Length;
         }
-        if(t[1]=="mesh")
+        if(t[1] is "mesh" or "surface" or "lathe" or "extrude" or "tube")
         {
-            var vertices=ReadPoints(s["vertices"],3,2048);
-            int[] tri=ReadIndices(s["triangles"],vertices.Length);
-            if(vertices.Length<3||tri.Length<3)throw new FormatException("Mesh requires vertices and triangles");
+            var geometry=ProceduralGeometry.Build(t[1],n,s);
+            if(_vertices+geometry.Vertices.Length>200000||_indices+geometry.Triangles.Length>600000)throw new FormatException("Scene mesh budget exceeded");
+            Geometry.Add(t[2],geometry);_vertices+=geometry.Vertices.Length;_indices+=geometry.Triangles.Length;
         }
-        if(t[1]=="light"&&s["mode"] is not ("point" or "directional" or "spot"))throw new FormatException("Unsupported light mode");
+        if(t[1]=="light")
+        {
+            if(s["mode"] is not ("point" or "directional" or "spot"))throw new FormatException("Unsupported light mode");
+            if(_lights>=16)throw new FormatException("Light budget exceeded");
+            _lights++;
+        }
         var o=new AnimationObject(t[2],t[1],line,n,s);
         Objects.Add(o.Id,o);
         foreach(var kv in n)Initial.Add(o.Id+"."+kv.Key,kv.Value);
@@ -297,7 +317,7 @@ public sealed class AnimationProgram
     }
     private void Remove(AnimationObject o,string message)
     {
-        Error(o.Line,message);Objects.Remove(o.Id);foreach(var key in o.Numbers.Keys)Initial.Remove(o.Id+"."+key);
+        Error(o.Line,message);Objects.Remove(o.Id);Geometry.Remove(o.Id);Paths.Remove(o.Id);foreach(var key in o.Numbers.Keys)Initial.Remove(o.Id+"."+key);
     }
     private void Resolve(List<AnimationBinding> pending,List<AnimationTrack> tracks)
     {
@@ -308,7 +328,7 @@ public sealed class AnimationProgram
             while(current.Text["parent"]!="")
             {
                 if(!Objects.TryGetValue(current.Text["parent"],out var parent)||!seen.Add(parent.Id)||seen.Count>24||
-                    AnimationSchema.Kinds[o.Kind].Space!=AnimationSchema.Kinds[parent.Kind].Space){good=false;break;}
+                    AnimationSchema.Kinds[o.Kind].Space!=AnimationSchema.Kinds[parent.Kind].Space||parent.Kind is "marker" or "connection"){good=false;break;}
                 current=parent;
             }
             if(!good)Remove(o,"Invalid, cyclic or cross-space parent chain");
@@ -341,7 +361,10 @@ public sealed class AnimationProgram
         foreach(var b in pending)
         {
             if(!Initial.ContainsKey(b.Target)||b.Expression.References.Any(k=>k!="t"&&!Initial.ContainsKey(k))||!bindings.TryAdd(b.Target,b))
+            {
                 Error(b.Line,"Unknown target/reference or duplicate binding: "+b.Target);
+                if(Initial.ContainsKey(b.Target)&&!bindings.ContainsKey(b.Target))InvalidTargets.Add(b.Target);
+            }
         }
         // Kahn ordering is iterative and bounded; cyclic and cycle-dependent nodes
         // are not installed. Unrelated bindings continue to work.
@@ -357,7 +380,7 @@ public sealed class AnimationProgram
             string key=ready.Dequeue();Bindings.Add(bindings[key]);degree.Remove(key);
             if(outgoing.TryGetValue(key,out var list))foreach(var to in list)if(--degree[to]==0)ready.Enqueue(to);
         }
-        foreach(var key in degree.Keys)Error(bindings[key].Line,"Cyclic binding or dependency on a cycle: "+key);
+        foreach(var key in degree.Keys){Error(bindings[key].Line,"Cyclic binding or dependency on a cycle: "+key);InvalidTargets.Add(key);}
         var endByTarget=new Dictionary<string,double>();
         foreach(var tr in tracks.OrderBy(t=>t.Start))
         {
