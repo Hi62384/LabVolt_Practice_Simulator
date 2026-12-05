@@ -58,6 +58,8 @@ public partial class UniversalAnimationProbe : Node
                         Require(r.Program.Equations.ContainsKey("derivation")&&r.TangentLocal("slope").HasValue,"Expected structured derivation and tangent");
                     }
                     if(name=="planetary_motion")Require(!r.Invalid.Contains("px")&&r.Get("radius")>.4,"Orbital state invalid");
+                    if(name=="stellar_collapse")Require(r.Visibility("explosion_origin").Visible&&r.ScreenSpace("ejecta"),"3D projection anchor did not resolve");
+                    if(name=="circuit_pcb")Require(r.Program.Objects.Values.Count(o=>o.Kind=="connection")>=10,"Parallel branch topology incomplete");
                     if(capture!=null)
                     {
                         var image=GetViewport().GetTexture().GetImage();

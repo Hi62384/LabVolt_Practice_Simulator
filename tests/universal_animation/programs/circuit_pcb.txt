@@ -1,48 +1,69 @@
-# Shared topology via anchors, generic connections, and a 3D PCB built from solids.
+# Two resistors connected across a six-volt ideal source. PCB implements the same two-bus topology.
 duration 8
 create label title x=640 y=43 text="From a parallel circuit to a printed circuit board" font=34 color=e8f2ff width=1130
-create group circuit x=80 y=180
-create anchor n1 parent=circuit x=30 y=40
-create anchor n2 parent=circuit x=440 y=40
-create anchor n3 parent=circuit x=30 y=310
-create anchor n4 parent=circuit x=440 y=310
-create anchor a parent=circuit x=160 y=40
-create anchor b parent=circuit x=310 y=40
-create anchor c parent=circuit x=160 y=310
-create anchor d parent=circuit x=310 y=310
-create connection wire1 from=n1 to=a color=73dfd0 stroke=4
-create connection wire2 from=b to=n2 color=73dfd0 stroke=4
-create connection wire3 from=n1 to=n3 color=73dfd0 stroke=4
-create connection wire4 from=n2 to=n4 color=73dfd0 stroke=4
-create connection wire5 from=n3 to=c color=73dfd0 stroke=4
-create connection wire6 from=d to=n4 color=73dfd0 stroke=4
-create path r1 parent=circuit x=160 y=40 points=[[0,0],[15,-17],[30,17],[45,-17],[60,17],[75,-17],[90,17],[105,-17],[120,17],[135,0],[150,0]] stroke=3 color=ffd166
-create path r2 parent=circuit x=160 y=310 points=[[0,0],[15,-17],[30,17],[45,-17],[60,17],[75,-17],[90,17],[105,-17],[120,17],[135,0],[150,0]] stroke=3 color=ffd166
-create circle junction parent=circuit x=30 y=40 radius=7 filled=1 color=ffd166
-create circle source parent=circuit x=30 y=175 radius=30 filled=1 color=365a75 layer=22
-create label volts parent=circuit x=30 y=175 text="6 V" font=17 color=e8f2ff layer=23
-create label resistance1 parent=circuit x=235 y=5 text="30 Ω" color=ffd166 font=22
-create label resistance2 parent=circuit x=235 y=353 text="60 Ω" color=ffd166 font=22
-create particles flow parent=circuit x=30 y=40 points=[[0,0],[410,0],[410,270],[0,270]] closed=1 count=24 radius=4 rate=.2 color=88baff layer=25
-create value meter x=310 y=625 text="Total current:" value=.3 unit="A" color=ffd166
-create camera cam x=10 y=6 z=14 orthographic=1 size=12
+create group circuit x=80 y=140
+create anchor topL parent=circuit x=30 y=80
+create anchor topR parent=circuit x=440 y=80
+create anchor midL parent=circuit x=30 y=210
+create anchor midR parent=circuit x=440 y=210
+create anchor lowL parent=circuit x=30 y=340
+create anchor lowR parent=circuit x=440 y=340
+create anchor r1L parent=circuit x=160 y=80
+create anchor r1R parent=circuit x=310 y=80
+create anchor r2L parent=circuit x=160 y=210
+create anchor r2R parent=circuit x=310 y=210
+create anchor srcL parent=circuit x=200 y=340
+create anchor srcR parent=circuit x=270 y=340
+create connection busL1 from=topL to=midL color=73dfd0 stroke=4
+create connection busL2 from=midL to=lowL color=73dfd0 stroke=4
+create connection busR1 from=topR to=midR color=73dfd0 stroke=4
+create connection busR2 from=midR to=lowR color=73dfd0 stroke=4
+create connection top1 from=topL to=r1L color=73dfd0 stroke=4
+create connection top2 from=r1R to=topR color=73dfd0 stroke=4
+create connection mid1 from=midL to=r2L color=73dfd0 stroke=4
+create connection mid2 from=r2R to=midR color=73dfd0 stroke=4
+create connection source1 from=lowL to=srcL color=73dfd0 stroke=4
+create connection source2 from=srcR to=lowR color=73dfd0 stroke=4
+def resistor id y
+ create path @id@ parent=circuit x=160 y=@y@ points=[[0,0],[15,-17],[30,17],[45,-17],[60,17],[75,-17],[90,17],[105,-17],[120,17],[135,0],[150,0]] stroke=3 color=ffd166
+end
+call resistor r1 80
+call resistor r2 210
+create circle leftJ parent=circuit x=30 y=210 radius=6 filled=1 color=ffd166 layer=24
+create circle rightJ parent=circuit x=440 y=210 radius=6 filled=1 color=ffd166 layer=24
+create circle source parent=circuit x=235 y=340 radius=35 filled=1 color=365a75 layer=22
+create label volts parent=circuit x=235 y=340 text="6 V" font=20 color=e8f2ff layer=23
+create label positive parent=circuit x=188 y=312 text="+" font=25 color=ffd166
+create label negative parent=circuit x=282 y=312 text="−" font=25 color=ffd166
+create label r1label parent=circuit x=235 y=37 text="30 Ω • 0.20 A" color=ffd166 font=22
+create label r2label parent=circuit x=235 y=167 text="60 Ω • 0.10 A" color=ffd166 font=22
+create particles flow1 parent=circuit x=30 y=80 points=[[0,0],[410,0]] closed=0 count=12 radius=4 rate=.24 color=88baff layer=25
+create particles flow2 parent=circuit x=30 y=210 points=[[0,0],[410,0]] closed=0 count=6 radius=4 rate=.12 color=88baff layer=25
+create value meter x=310 y=600 text="Total current:" value=.3 unit="A" color=ffd166
+create camera cam x=8 y=7 z=14 orthographic=1 size=11.5
 create group3 pcb x=4.2 y=-.3
 create box substrate parent=pcb width=4.9 height=.18 depth=3.9 color=327854 roughness=.9
-repeat 6 i
- create cylinder pad@i@ parent=pcb radius=.19 height=.08 y=.13 metallic=.85 color=dca854
- bind pad@i@.x = -1.9+.76*@i@
- bind pad@i@.z = if(@i@%2==0,-1.25,1.25)
+create tube leftBus parent=pcb path=[[-1.7,0.12,-1.4],[-1.7,0.12,1.4]] radius=.08 color=dca854 metallic=.8
+create tube rightBus parent=pcb path=[[1.7,0.12,-1.4],[1.7,0.12,1.4]] radius=.08 color=dca854 metallic=.8
+repeat 3 i
+ create cylinder padL@i@ parent=pcb x=-1.7 y=.13 radius=.2 height=.08 color=dca854 metallic=.85
+ bind padL@i@.z = -1.2+1.2*@i@
+ create cylinder padR@i@ parent=pcb x=1.7 y=.13 radius=.2 height=.08 color=dca854 metallic=.85
+ bind padR@i@.z = -1.2+1.2*@i@
 end
-create box chip parent=pcb y=.29 width=1.5 height=.32 depth=1.1 color=152c3a
-repeat 6 i
- create box pinL@i@ parent=pcb y=.17 z=-.76 width=.13 height=.09 depth=.4 color=c8cdd1 metallic=.85
- bind pinL@i@.x = -.62+.25*@i@
- create box pinR@i@ parent=pcb y=.17 z=.76 width=.13 height=.09 depth=.4 color=c8cdd1 metallic=.85
- bind pinR@i@.x = -.62+.25*@i@
+repeat 2 i
+ create cylinder resistor@i@ parent=pcb radius=.24 height=1.4 y=.32 rotation=90 color=d0b182
+ bind resistor@i@.z = -1.2+1.2*@i@
+ create cylinder lead@i@ parent=pcb radius=.055 height=3.4 y=.18 rotation=90 color=c6cbd0 metallic=.7
+ bind lead@i@.z = -1.2+1.2*@i@
+ repeat 3 j
+  create cylinder stripe@i@_@j@ parent=pcb radius=.246 height=.08 y=.32 rotation=90 color=664938
+  bind stripe@i@_@j@.x = -.38+.3*@j@
+  bind stripe@i@_@j@.z = -1.2+1.2*@i@
+ end
 end
-create tube trace1 parent=pcb path=[[-1.9,0.12,-1.25],[-1.9,0.12,-0.5],[-0.62,0.12,-0.76]] radius=.055 color=dca854 metallic=.8
-create tube trace2 parent=pcb path=[[-1.14,0.12,1.25],[-1.14,0.12,0.95],[-0.37,0.12,0.76]] radius=.055 color=dca854 metallic=.8
-create tube trace3 parent=pcb path=[[1.9,0.12,1.25],[1.9,0.12,0.9],[0.63,0.12,0.76]] radius=.055 color=dca854 metallic=.8
-bind pcb.ry = 20*sin(t)
-create label board x=960 y=620 text="Copper traces • pads • package" color=e8f2ff font=26 width=550
-create label note x=640 y=685 text="Illustrative circuit: I = 6/30 + 6/60 = 0.30 A" color=a9bed0 font=21 width=1100
+create cylinder positiveTerminal parent=pcb x=-1.7 z=1.2 y=.27 radius=.18 height=.25 color=e27c6d
+create cylinder negativeTerminal parent=pcb x=1.7 z=1.2 y=.27 radius=.18 height=.25 color=7aafed
+bind pcb.ry = 14*sin(t)
+create label board x=960 y=600 text="Two copper buses • two resistors" color=e8f2ff font=25 width=540
+create label note x=640 y=675 text="Parallel branches share the same 6 V: 0.20 A + 0.10 A = 0.30 A" color=a9bed0 font=21 width=1100

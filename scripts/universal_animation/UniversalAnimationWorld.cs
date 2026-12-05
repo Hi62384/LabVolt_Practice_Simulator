@@ -202,5 +202,21 @@ public sealed class UniversalAnimationWorld
             chosen??=e.Camera;
         }
         (chosen??_defaultCamera).Current=true;
+        UpdateProjections(runtime);
+    }
+    public void UpdateProjections(AnimationRuntime runtime)
+    {
+        var camera=_viewport.GetCamera3D();var size=_viewport.Size;
+        var origins=new Dictionary<string,System.Numerics.Vector2>();
+        if(camera!=null&&size.X>0&&size.Y>0)
+            foreach(var obj in runtime.Program.Objects.Values.Where(o=>o.Kind=="projected"))
+            {
+                if(!_entries.TryGetValue(obj.Text["target"],out var target))continue;
+                var point=target.Node.GlobalPosition;
+                if(!point.IsFinite()||camera.IsPositionBehind(point))continue;
+                var projected=camera.UnprojectPosition(point);
+                origins[obj.Id]=new(projected.X*1280/size.X,projected.Y*720/size.Y);
+            }
+        runtime.SetProjections(origins);
     }
 }

@@ -73,7 +73,7 @@ public static class ProceduralGeometry
     }
     private static Vector2[] Points2(string s)=>AnimationProgram.ReadPoints(s,2,256).Select(v=>new Vector2((float)v[0],(float)v[1])).ToArray();
     private static Vector3[] Points3(string s,int maximum)=>AnimationProgram.ReadPoints(s,3,maximum).Select(v=>new Vector3((float)v[0],(float)v[1],(float)v[2])).ToArray();
-    public static MeshData Build(string kind,Dictionary<string,double> n,Dictionary<string,string> s)
+    public static MeshData Build(string kind,Dictionary<string,double> n,Dictionary<string,string> s,AnimationExpression.Budget? budget=null)
     {
         switch(kind)
         {
@@ -81,7 +81,7 @@ public static class ProceduralGeometry
                 var verts=Points3(s["vertices"],2048);var indices=AnimationProgram.ReadIndices(s["triangles"],verts.Length);
                 if(verts.Length<3||indices.Length<3)throw new FormatException("Mesh requires vertices and triangles");
                 return new(verts,indices);
-            case "surface":return Surface(n,s);
+            case "surface":return Surface(n,s,budget??new AnimationExpression.Budget());
             case "lathe":return Lathe(Points2(s["profile"]),(int)n["segments"]);
             case "extrude":return Extrude(Points2(s["profile"]),(float)n["depth"]);
             case "tube":return Tube(Points3(s["path"],256),(float)n["radius"],(int)n["segments"]);
@@ -92,13 +92,12 @@ public static class ProceduralGeometry
     {
         t.AddRange(new[]{a,b,c,a,c,d});
     }
-    private static MeshData Surface(Dictionary<string,double> n,Dictionary<string,string> s)
+    private static MeshData Surface(Dictionary<string,double> n,Dictionary<string,string> s,AnimationExpression.Budget budget)
     {
         var expressions=new[]{"x_fn","y_fn","z_fn"}.Select(k=>AnimationExpression.Parse(s[k])).ToArray();
         if(expressions.Any(e=>e.References.Any(r=>r!="u"&&r!="v")))throw new FormatException("Static surface expressions may reference u and v only");
         if(n["u_min"]>=n["u_max"]||n["v_min"]>=n["v_max"])throw new FormatException("Invalid surface domain");
         int rows=(int)n["rows"],cols=(int)n["columns"];var vertices=new Vector3[rows*cols];var indices=new List<int>();
-        var budget=new AnimationExpression.Budget();
         for(int r=0;r<rows;r++)for(int c=0;c<cols;c++)
         {
             double u=n["u_min"]+(n["u_max"]-n["u_min"])*c/(cols-1),v=n["v_min"]+(n["v_max"]-n["v_min"])*r/(rows-1);

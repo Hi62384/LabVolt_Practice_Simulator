@@ -28,6 +28,6 @@ repeat 4 i
  bind stem@i@.y = note@i@.y
 end
 create rect playhead x=610 y=220 width=5 height=140 filled=1 color=76e1be alpha=.7 layer=32
-bind playhead.x = 610+450*t/8
-create graph tone x=865 y=478 width=650 height=245 x_min=0 x_max=1 u_min=0 u_max=1 y_min=-1.3 y_max=1.3 fn="sin(tau*(3+floor(t/2))*u)" color=75e2cf x_label="relative time" y_label="signal"
+bind playhead.x = 610+150*min(3,floor(t/2))
+create graph tone x=865 y=478 width=650 height=245 x_min=0 x_max=1 u_min=0 u_max=1 y_min=-1.3 y_max=1.3 fn="sin(tau*(if(t<2,3,if(t<4,3*2^(2/12),if(t<6,3*2^(4/12),3*2^(-5/12))))*u)" color=75e2cf x_label="relative time" y_label="signal"
 create label note x=640 y=678 text="Original visual notation • frequency shown on a normalized time axis" font=20 color=a9bed0 width=1150

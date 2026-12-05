@@ -2,16 +2,18 @@
 duration 10
 create label title x=640 y=42 font=34 color=e8f2ff width=1100 text="Illustrative stellar collapse"
 create camera cam x=0 y=1 z=12 orthographic=1 size=10
-create sphere star x=-3 radius=2 color=ffb34d emission=.7
-animate star.radius 2 .35 1 3 in
+create group3 star_system x=-4.45
+create projected explosion_origin target=star_system
+create sphere star parent=star_system radius=2 color=ffb34d emission=.7
+animate star.radius 2 .35 1 3 linear
 animate star.alpha 1 0 4 1
-create sphere remnant x=-3 radius=.33 color=080d19 alpha=0
+create sphere remnant parent=star_system radius=.33 color=080d19 alpha=0
 animate remnant.alpha 0 1 4 1
-create torus halo x=-3 radius=.5 color=ffbd7a emission=.7 rx=75 alpha=0
+create torus halo parent=star_system radius=.5 color=ffbd7a emission=.7 rx=75 alpha=0
 animate halo.alpha 0 1 4 1
 bind halo.ry = 20*t
-create cloud ejecta x=315 y=350 count=750 radius=3 color=ffab61 start=4 x_fn="(20+55*(t-4))*(.3+.7*random(7,i))*cos(tau*random(8,i))" y_fn="(20+55*(t-4))*(.3+.7*random(7,i))*sin(tau*random(8,i))" alpha_fn="max(0,1-(t-4)/7)" size_fn=".3+random(9,i)"
-create cloud hot x=315 y=350 count=400 radius=2 color=fff1ba start=4 x_fn="(20+36*(t-4))*random(10,i)*cos(tau*random(11,i))" y_fn="(20+36*(t-4))*random(10,i)*sin(tau*random(11,i))" alpha_fn="max(0,1-(t-4)/6)"
+create cloud ejecta parent=explosion_origin count=750 radius=3 color=ffab61 start=4 x_fn="(20+55*(t-4))*(.3+.7*random(7,i))*cos(tau*random(8,i))" y_fn="(20+55*(t-4))*(.3+.7*random(7,i))*sin(tau*random(8,i))" alpha_fn="max(0,1-(t-4)/7)" size_fn=".3+random(9,i)"
+create cloud hot parent=explosion_origin count=400 radius=2 color=fff1ba start=4 x_fn="(20+36*(t-4))*random(10,i)*cos(tau*random(11,i))" y_fn="(20+36*(t-4))*random(10,i)*sin(tau*random(11,i))" alpha_fn="max(0,1-(t-4)/6)"
 create graph scaleplot x=960 y=300 width=510 height=290 x_min=0 x_max=10 y_min=0 y_max=2.2 u_min=0 u_max=10 fn="max(.35,2-1.65*min(1,max(0,(u-1)/3)))" color=ffb34d x_label="time" y_label="radius (rel.)"
 create marker point graph=scaleplot color=ffd166
 bind point.parameter = t

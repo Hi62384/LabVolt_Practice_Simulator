@@ -29,7 +29,7 @@ public partial class UniversalAnimationCanvas : Control
     {
         DrawDiagnostics.Clear();
         if(Runtime==null)return;
-        var r=Runtime;var baseStage=CanvasTransform();var camera=r.Camera2();
+        var r=Runtime;r.BeginCanvasDraw();var baseStage=CanvasTransform();var camera=r.Camera2();
         var ordered=r.Program.Objects.Values.Where(o=>AnimationSchema.Kinds[o.Kind].Space=="2d")
             .OrderBy(o=>EffectiveLayer(r,o)).ThenBy(o=>o.Line);
         foreach(var o in ordered)
@@ -65,7 +65,7 @@ public partial class UniversalAnimationCanvas : Control
         var pen=Pen(r,id);float progress=P("progress");
         switch(o.Kind)
         {
-            case "group":case "anchor":case "term":return;
+            case "group":case "anchor":case "projected":case "term":return;
             case "equation":DrawEquation(r,o,stage,pen);return;
             case "circle":DrawCircle(Vector2.Zero,P("radius"),pen,P("filled")>.5,P("stroke"),true);return;
             case "rect":
@@ -89,7 +89,7 @@ public partial class UniversalAnimationCanvas : Control
             case "curve":
                 DrawCurve(r,o,pen,progress);return;
             case "cloud":
-                int particles=(int)P("count");
+                int particles=(int)P("count");if(!r.ReserveVisualSamples(id,particles))return;
                 for(int i=0;i<particles;i++)
                 {
                     var sample=r.EvaluateParametric(id,(double)i/Math.Max(1,particles-1),index:i);
@@ -98,7 +98,7 @@ public partial class UniversalAnimationCanvas : Control
                     DrawCircle(new Vector2((float)sample[0],(float)sample[1]),radius,new Color(pen.R,pen.G,pen.B,pen.A*Math.Clamp((float)sample[3],0,1)),true,-1,true);
                 }return;
             case "field":
-                int rows=(int)P("rows"),columns=(int)P("columns");
+                int rows=(int)P("rows"),columns=(int)P("columns");if(!r.ReserveVisualSamples(id,rows*columns))return;
                 for(int row=0;row<rows;row++)for(int col=0;col<columns;col++)
                 {
                     double u=2.0*col/(columns-1)-1,v=2.0*row/(rows-1)-1;
@@ -111,7 +111,7 @@ public partial class UniversalAnimationCanvas : Control
                     Trace(new[]{origin,origin+direction},pen,P("stroke"),progress,true);
                 }return;
             case "particles":
-                int count=(int)P("count");
+                int count=(int)P("count");if(!r.ReserveVisualSamples(id,count))return;
                 for(int i=0;i<count;i++)DrawCircle(V(r.Particle(id,i)),P("radius"),pen,true,-1,true);
                 return;
             case "label":

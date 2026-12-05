@@ -210,6 +210,20 @@ static class CoreTests
         var tan=derivatives.TangentLocal("tan")!.Value;var norm=derivatives.TangentLocal("normal")!.Value;
         Vector2 dt=tan.B-tan.A,dn=norm.B-norm.A;
         Near(dt.Y/dt.X,-1,.01);Near(dn.Y/dn.X,.25,.01);
+        var project=Load("""
+            create group3 model
+            create projected anchor target=model x=20 y=-10
+            create label label parent=anchor x=5 text="attached"
+            """);
+        Check(!project.Visibility("anchor").Visible,"Unavailable camera projection must hide anchor");
+        project.SetProjections(new Dictionary<string,Vector2>{{"anchor",new(300,350)}});
+        Check(project.Visibility("label").Visible&&project.ScreenSpace("label"),"Projected hierarchy");
+        Check(Vector2.Distance(project.WorldOrigin("label"),new(325,340))<.001,"Projected position plus local offset");
+        project.Seek(1);Check(!project.Visibility("label").Visible,"Stale projection persisted across seek");
+        var quota=Load("create cloud c count=1024");
+        for(int i=0;i<32;i++)Check(quota.ReserveVisualSamples("c",1024),"Valid visual allocation");
+        Check(!quota.ReserveVisualSamples("c",1),"Aggregate visual sample budget");
+        quota.BeginCanvasDraw();Check(quota.ReserveVisualSamples("c",1024),"Redraw resets visual budget");
         var stress=Load("""
             duration 10
             repeat 256 i

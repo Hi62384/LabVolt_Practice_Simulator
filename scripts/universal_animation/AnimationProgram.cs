@@ -80,6 +80,7 @@ public static class AnimationSchema
         ["marker"]=K("2d",new(){{"parameter",N(0,-1e9,1e9)},{"radius",N(7,1,80)},{"layer",N(40,-100,100)}},new(){{"graph",""}}),
         ["connection"]=K("2d",new(){{"stroke",N(2,.2,32)},{"layer",N(5,-100,100)}},new(){{"from",""},{"to",""}}),
         ["anchor"]=K("2d"),
+        ["projected"]=K("2d",new(){{"screen",N(1,1,1)}},new(){{"target",""}}),
         ["bezier"]=K("2d",new(Shape()){{"samples",N(64,2,512)}},new(){{"points","[]"}}),
         ["regular"]=K("2d",new(Shape()){{"sides",N(6,3,128)}}),
         ["arc"]=K("2d",new(Shape()){{"angle_start",N(0,-3600,3600)},{"angle_end",N(90,-3600,3600)}}),
@@ -135,6 +136,7 @@ public sealed class AnimationProgram
     public readonly Dictionary<string,AnimationExpression[]> Parametric=new(StringComparer.Ordinal);
     public readonly Dictionary<string,AnimationExpression[]> Deformations=new(StringComparer.Ordinal);
     private int _vertices, _indices, _lights;
+    private readonly AnimationExpression.Budget _compileGeometryBudget=new(8_000_000);
     private readonly Dictionary<string,(string[] Params,List<(int Line,string Text)> Body)> _procedures=new();
     private readonly List<(int Line,string Text)> _expanded=new();
     private int _expansionWork, _expandedBytes;
@@ -326,7 +328,8 @@ public sealed class AnimationProgram
         }
         if(t[1] is "mesh" or "surface" or "lathe" or "extrude" or "tube")
         {
-            var geometry=ProceduralGeometry.Build(t[1],n,s);
+            if(_vertices>=200000||_indices>=600000)throw new FormatException("Scene mesh budget exceeded");
+            var geometry=ProceduralGeometry.Build(t[1],n,s,_compileGeometryBudget);
             if(_vertices+geometry.Vertices.Length>200000||_indices+geometry.Triangles.Length>600000)throw new FormatException("Scene mesh budget exceeded");
             Geometry.Add(t[2],geometry);_vertices+=geometry.Vertices.Length;_indices+=geometry.Triangles.Length;
         }
@@ -412,6 +415,7 @@ public sealed class AnimationProgram
             {
                 bool bad=o.Text["parent"]!=""&&!Objects.ContainsKey(o.Text["parent"]);
                 if(o.Kind=="camera2")bad|=o.Text["parent"]!="";
+                if(o.Kind=="projected")bad|=o.Text["parent"]!=""||!Objects.TryGetValue(o.Text["target"],out var worldTarget)||AnimationSchema.Kinds[worldTarget.Kind].Space!="3d";
                 if(o.Kind=="term")bad|=!Objects.TryGetValue(o.Text["parent"],out var equation)||equation.Kind!="equation"||o.Text["format"] is not ("text" or "number");
                 if(o.Kind is "marker" or "tangent")bad|=!Objects.TryGetValue(o.Text["graph"],out var g)||g.Kind!="graph"||o.Text["parent"]!="";
                 if(o.Kind=="tangent")bad|=o.Text["mode"] is not ("tangent" or "normal" or "secant");

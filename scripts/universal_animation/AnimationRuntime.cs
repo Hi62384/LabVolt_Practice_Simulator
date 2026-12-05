@@ -18,6 +18,9 @@ public sealed class AnimationRuntime
     public readonly HashSet<string> Invalid=new(StringComparer.Ordinal);
     public readonly List<AnimationDiagnostic> Diagnostics=new();
     private readonly Dictionary<string,Matrix3x2> _world=new();
+    private readonly Dictionary<string,Vector2> _projected=new();
+    private int _visualSamples;
+    public const int MaxVisualSamples=32768;
     private readonly Dictionary<string,(bool Visible,double Alpha)> _visibility=new();
     private AnimationExpression.Budget _budget=new();
     private readonly Dictionary<string,(Vector2[] Points,double[] Distances)> _paths=new();
@@ -63,7 +66,7 @@ public sealed class AnimationRuntime
     {
         if(!double.IsFinite(seconds))return;
         Time=Math.Clamp(seconds,0,Program.Duration);
-        Values.Clear();Invalid.Clear();Invalid.UnionWith(Program.InvalidTargets);Diagnostics.Clear();_world.Clear();_visibility.Clear();_graphs.Clear();_deformed.Clear();_budget=new();
+        Values.Clear();Invalid.Clear();Invalid.UnionWith(Program.InvalidTargets);Diagnostics.Clear();_world.Clear();_visibility.Clear();_projected.Clear();_graphs.Clear();_deformed.Clear();_visualSamples=0;_budget=new();
         foreach(var item in Program.Initial)Values.Add(item.Key,item.Value);
         _simulation.Apply(Time,Values,Invalid,Diagnostics);
         foreach(var tr in Program.Tracks)
@@ -87,6 +90,24 @@ public sealed class AnimationRuntime
             }
         }
     }
+    public void BeginCanvasDraw()
+    {
+        _visualSamples=0;_budget=new();
+        _graphs.Clear();
+    }
+    public bool ReserveVisualSamples(string id,int count)
+    {
+        if(count<0||count>MaxVisualSamples-_visualSamples)
+        {Report(Program.Objects[id].Line,"Per-frame visual sample budget exceeded: "+id);return false;}
+        _visualSamples+=count;return true;
+    }
+    public void SetProjections(IReadOnlyDictionary<string,Vector2> points)
+    {
+        _projected.Clear();
+        foreach(var (id,point) in points)
+            if(Program.Objects.TryGetValue(id,out var obj)&&obj.Kind=="projected"&&float.IsFinite(point.X)&&float.IsFinite(point.Y)&&Math.Abs(point.X)<1e6&&Math.Abs(point.Y)<1e6)_projected[id]=point;
+        _world.Clear();_visibility.Clear();
+    }
     private void Report(int line,string message)
     {
         if(Diagnostics.Count<128)Diagnostics.Add(new(line,message));
@@ -98,6 +119,7 @@ public sealed class AnimationRuntime
         var pv=parent==""?(true,1.0):Visibility(parent);
         var result=(pv.Item1&&Property(id,"visible")>.5&&Time>=Property(id,"start")&&Time<Property(id,"end")&&
             !o.Numbers.Keys.Any(k=>Invalid.Contains(id+"."+k)),pv.Item2*Property(id,"alpha"));
+        if(o.Kind=="projected"&&!_projected.ContainsKey(id))result=(false,result.Item2);
         if(o.Kind is "marker" or "tangent")
         {
             var graph=Visibility(o.Text["graph"]);result=(result.Item1&&graph.Visible,result.Item2*graph.Alpha);
@@ -111,6 +133,7 @@ public sealed class AnimationRuntime
         var matrix=Matrix3x2.CreateScale((float)(P("scale")*P("sx")),(float)(P("scale")*P("sy")))*
             Matrix3x2.CreateRotation((float)(P("rotation")*Math.PI/180))*Matrix3x2.CreateTranslation((float)P("x"),(float)P("y"));
         if(o.Text["parent"]!="")matrix*=World2(o.Text["parent"]);
+        if(o.Kind=="projected"&&_projected.TryGetValue(id,out var origin))matrix*=Matrix3x2.CreateTranslation(origin);
         _world[id]=matrix;return matrix;
     }
     public Vector2 WorldOrigin(string id)=>Vector2.Transform(Vector2.Zero,World2(id));
@@ -119,6 +142,7 @@ public sealed class AnimationRuntime
         var o=Program.Objects[id];
         if(o.Kind is "marker" or "tangent")return ScreenSpace(o.Text["graph"]);
         if(o.Kind=="connection")return ScreenSpace(o.Text["from"]);
+        if(o.Kind=="projected")return true;
         if(o.Text["parent"]!="")return ScreenSpace(o.Text["parent"]);
         return Property(id,"screen")>.5;
     }
@@ -202,6 +226,7 @@ public sealed class AnimationRuntime
         if(_graphs.TryGetValue(id,out var cached))return cached;
         int count=(int)Property(id,"samples");double start=Property(id,"u_min"),end=Property(id,"u_max");
         var samples=new Vector2?[count];
+        if(!ReserveVisualSamples(id,count))return samples;
         if(start>=end){Report(Program.Objects[id].Line,"Invalid animated sampling domain");return samples;}
         for(int i=0;i<count;i++)samples[i]=GraphPoint(id,start+(end-start)*i/(count-1));
         _graphs[id]=samples;return samples;
@@ -221,7 +246,7 @@ public sealed class AnimationRuntime
     public Vector2?[] CurveSamples(string id)
     {
         int count=(int)Property(id,"samples");double start=Property(id,"u_min"),end=Property(id,"u_max");
-        var result=new Vector2?[count];if(start>=end){Report(Program.Objects[id].Line,"Invalid curve domain");return result;}
+        var result=new Vector2?[count];if(!ReserveVisualSamples(id,count))return result;if(start>=end){Report(Program.Objects[id].Line,"Invalid curve domain");return result;}
         for(int i=0;i<count;i++)
         {
             var p=EvaluateParametric(id,start+(end-start)*i/(count-1));

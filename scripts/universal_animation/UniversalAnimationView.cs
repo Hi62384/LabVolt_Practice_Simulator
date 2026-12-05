@@ -1,4 +1,5 @@
 using Godot;
+using System;
 
 namespace CollegeSimulator.UniversalAnimation;
 
@@ -16,12 +17,20 @@ public partial class UniversalAnimationView : Control
         var background=new ColorRect{Color=new Color("#0d1929"),MouseFilter=MouseFilterEnum.Ignore};
         AddChild(background);background.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _container=new SubViewportContainer{Stretch=true,MouseFilter=MouseFilterEnum.Ignore};
-        AddChild(_container);_container.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(_container);_container.SetAnchorsAndOffsetsPreset(LayoutPreset.TopLeft);
         _viewport=new SubViewport{Size=new Vector2I(1280,720),RenderTargetUpdateMode=SubViewport.UpdateMode.Always};
         _container.AddChild(_viewport);World=new UniversalAnimationWorld(_viewport);
         Canvas=new UniversalAnimationCanvas{MouseFilter=MouseFilterEnum.Ignore,ClipContents=true};
         AddChild(Canvas);Canvas.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        SetMode(Mode);
+        SetMode(Mode);Resized+=FitViewport;FitViewport();
+    }
+    private void FitViewport()
+    {
+        if(_container==null||Size.X<=0||Size.Y<=0)return;
+        float scale=Math.Min(Size.X/1280,Size.Y/720);
+        var extent=new Vector2(1280,720)*scale;
+        _container.Position=(Size-extent)/2;_container.Size=extent;
+        if(Runtime!=null){World.UpdateProjections(Runtime);Canvas.Present(Runtime);}
     }
     public void SetMode(string mode)
     {
