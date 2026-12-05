@@ -1613,6 +1613,13 @@ func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,for
   board.classroom_events_available=is_instance_valid(events) and events.enabled
   board.physical_demo_available=is_instance_valid(events) and events.supported_minisegment_demo(game.school.classroom_event_activity(room) if formal else state,board)
   board.procedural_animation_available=bool(state.get("ai_teaching",false)) and display_available and is_instance_valid(game.host_openai) and game.host_openai.ready_for_class()
+  # Two segments can prepare concurrently. Allocate a bounded share of
+  # remaining time so one stubborn early segment cannot monopolize the
+  # whole preparation deadline. Later segments still get real AI attempts.
+  var remaining_ms: int=maxi(0,int(progress.deadline_ms)-now)
+  var unfinished: int=maxi(1,stages.size()-ready)
+  var share_ms: int=clampi(roundi(float(remaining_ms)*2./float(unfinished)),45000,180000)
+  board.generation_deadline_ms=mini(int(progress.deadline_ms),now+share_ms)
   var preview:=SegmentPlan.preparation_context(presentation,index)
   _segment_plan_ready(room,state,board,formal,preview,true)
  progress.ready=SegmentPlan.prepared_count(presentation,state)

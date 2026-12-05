@@ -350,6 +350,13 @@ func run() -> void:
 	resilience.requests.clear()
 	var no_requests:=await Plans.generate_resilient(resilience,stage,{},person,"neutral",func():return true,blocked)
 	check(no_requests.get("ok",false) and resilience.requests.is_empty(),"A blocked provider was retried for the next segment.")
+	resilience.requests.clear()
+	var expired_stage: Dictionary=stage.duplicate(true)
+	expired_stage.generation_deadline_ms=Time.get_ticks_msec()+100
+	var deadline_policy: Dictionary={}
+	var deadline_result: Dictionary=await Plans.generate_resilient(resilience,expired_stage,{},person,"neutral",func():return true,deadline_policy)
+	check(deadline_result.get("ok",false) and resilience.requests.is_empty() and not deadline_policy.get("provider_blocked",false),"A short local deadline bought new requests or disabled the provider.")
+	check(Plans._request_timeout({"generation_deadline_ms":Time.get_ticks_msec()+30000},90.,6000)<25.,"Provider timeout ignored its remaining segment budget.")
 	resilience.queue_free()
 	var provider:=Provider.new();root.add_child(provider)
 	var result:=await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)

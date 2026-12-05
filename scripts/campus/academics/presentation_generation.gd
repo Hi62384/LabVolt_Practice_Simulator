@@ -37,9 +37,15 @@ Circuit element command:{circuit:{terminals:['A','B'],branches:[{parts:[{kind:'b
 static func motion_required(fact: Dictionary) -> bool:
 	var title:=str(fact.get("title",fact.get("focus",""))).to_lower()
 	var source:=str(fact.get("text","")).to_lower()
-	var temporal:=RegEx.create_from_string("\\b(?:charge flow|electron drift|charge (?:crosses|passing|passes|moving)|alternating current|charging|discharging|changing flux|rotating (?:reference|point|vector|arrow|field)|oscillat(?:e|es|ing|ion)|transient response|timing diagram|clock edges?)\\b")
+	var temporal: RegEx=RegEx.create_from_string("\\b(?:charge flow|electron drift|charge (?:crosses|passing|passes|moving)|alternating current|charging|discharging|changing flux|rotating (?:reference|point|vector|arrow|field)|transient response|timing diagram|clock edges?)\\b")
 	if temporal.search(title)!=null or temporal.search(source)!=null:return true
-	return RegEx.create_from_string("\\b(?:changes?|varies|reverses?|repeats?|rises?|falls?|decays?)\\b[^.!?;]{0,45}\\b(?:over time|with time|after one cycle|between positive and negative values)\\b").search(source)!=null
+	if RegEx.create_from_string("\\b(?:changes?|varies|reverses?|repeats?|rises?|falls?|decays?)\\b[^.!?;]{0,45}\\b(?:over time|with time|after one cycle|between positive and negative values)\\b").search(source)!=null:return true
+	var oscillation: RegEx=RegEx.create_from_string("\\boscillat(?:e|es|ing|ion|ions)\\b")
+	if oscillation.search(title+" "+source)==null:return false
+	# Describing an algebraic function's midline, scale or zeros is not
+	# itself a time-domain mechanism. A fixed labeled curve can teach it.
+	# Explicit time behavior above still takes precedence.
+	return RegEx.create_from_string("\\b(?:midline|amplitude|zeros?|roots?|extrema|graph|function|domain|range)\\b").search(title+" "+source)==null
 
 static func _scene_motion(scene: Dictionary) -> Dictionary:
 	var temporal:=false

@@ -93,13 +93,17 @@ func run() -> void:
 	for fact in [
 		{"title":"Vector addition","text":"Same-frequency phasors add by their real and imaginary components.","kind":"concept"},
 		{"title":"Frequency table","text":"Frequency is the count of each observed value.","kind":"concept"},
-		{"title":"Waveform calculation","text":"At 50 Hz the period is 0.020 s.","kind":"example"}
+		{"title":"Waveform calculation","text":"At 50 Hz the period is 0.020 s.","kind":"example"},
+		{"title":"Midline and amplitude","text":"A sinusoid oscillates around a midline D. Its amplitude is the magnitude of vertical scale.","kind":"concept"},
+		{"title":"Actual zeros","text":"A zero occurs when the oscillating term cancels the offset.","kind":"concept"}
 	]:
 		check(not Generation.motion_required(fact),"Static relationship was classified as a time process: "+str(fact.title))
 	for fact in [
 		{"title":"Rotating reference","text":"A rotating reference supplies the common time dependence.","kind":"concept"},
 		{"title":"Signal reversal","text":"The signal changes between positive and negative values.","kind":"concept"},
-		{"title":"Charging","text":"The voltage changes over time.","kind":"concept"}
+		{"title":"Charging","text":"The voltage changes over time.","kind":"concept"},
+		{"title":"Clock edge","text":"A flip-flop stores the data at a clock edge.","kind":"concept"},
+		{"title":"Changing flux linkage","text":"A voltage is induced when the magnetic flux linked by a coil changes.","kind":"concept"}
 	]:
 		check(Generation.motion_required(fact),"An actual temporal process lost its motion requirement: "+str(fact.title))
 	var static_relation:=node.duplicate(true)

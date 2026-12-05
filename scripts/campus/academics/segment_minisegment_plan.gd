@@ -533,6 +533,14 @@ static func _transient_retry_ms(response: Dictionary) -> int:
 		return clampi(int(response.get("retry_after_ms",1000)),250,30000)
 	return 0
 
+static func _generation_time_left(stage: Dictionary) -> int:
+	var deadline: int=int(stage.get("generation_deadline_ms",0))
+	return 2147483647 if deadline<=0 else maxi(0,deadline-Time.get_ticks_msec())
+
+static func _request_timeout(stage: Dictionary,maximum: float,reserve_ms: int=1000) -> float:
+	var remaining: int=_generation_time_left(stage)-reserve_ms
+	return 0. if remaining<5000 else minf(maximum,float(remaining)/1000.)
+
 static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,person: Dictionary,mood: String,guard: Callable,compact: bool=false) -> Dictionary:
 	var facts: Array=stage.get("trusted_facts",[])
 	if facts.is_empty() or facts.size()>MAX_PARTS*PART_FACTS:return _failure("The segment exceeds the bounded preparation size.")
@@ -638,7 +646,10 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 					feedback={"errors":[str(prepared.error)]}
 					saved.feedback=feedback
 					continue
-				var response: Dictionary=await client.respond_lecture_content(prepared.text,90.,10000,"segment_plan",guard)
+				var request_seconds: float=_request_timeout(stage,90.,6000)
+				if request_seconds<=0.:
+					return _failure("Segment time budget reached before the next generation request.").merged({"generation_deadline":true,"generation_requests":diagnostics})
+				var response: Dictionary=await client.respond_lecture_content(prepared.text,request_seconds,10000,"segment_plan",guard)
 				attempt_record=Generation.request_record(response,portion_index+1,int(saved.attempts),prepared.chars)
 				attempt_record.final_message_count=response.get("final_message_count",0)
 				attempt_record.discarded_commentary_count=response.get("discarded_commentary_count",0)
@@ -723,6 +734,10 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 				checked=await review(client,portion,checked.plan,guard,saved.get_or_add("review_approvals",{}))
 				diagnostics.append_array(checked.get("review_requests",[]))
 				if checked.get("review_unavailable",false):
+					if checked.get("generation_deadline",false):
+						var approved_before_deadline: Array=checked.get("reviewed_valid_minisegments",[])
+						if not approved_before_deadline.is_empty():saved.reviewed=approved_before_deadline.duplicate(true)
+						return _failure("Segment time budget reached during semantic review.").merged({"generation_deadline":true,"generation_requests":diagnostics})
 					# Retry the review itself; do not buy a new composition because
 					# an independent reviewer was unavailable or malformed.
 					retained=structural_items
@@ -773,8 +788,9 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 				if not guard.call():return {"ok":false,"cancelled":true,"generation_requests":diagnostics}
 				if partial.get("ok",false):saved.reviewed=partial.plan.minisegments.duplicate(true)
 				elif partial.has("reviewed_valid_minisegments"):saved.reviewed=partial.reviewed_valid_minisegments.duplicate(true)
-				elif partial.get("provider_unavailable",false):
-					rejected.provider_unavailable=true
+				elif partial.get("provider_unavailable",false) or partial.get("generation_deadline",false):
+					rejected.provider_unavailable=bool(partial.get("provider_unavailable",false))
+					rejected.generation_deadline=bool(partial.get("generation_deadline",false))
 					rejected.transient_retry_ms=int(partial.get("transient_retry_ms",0))
 					return rejected
 			failed_portions.append(rejected)
@@ -834,13 +850,23 @@ static func generate_resilient(client: Node,stage: Dictionary,state: Dictionary,
 	if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true}
 	var result: Dictionary={"ok":false,"error":"Presentation provider is unavailable.","provider_unavailable":true}
 	var diagnostics: Array=[]
+	var cooldown_ms: int=maxi(0,int(policy.get("retry_not_before_ms",0))-Time.get_ticks_msec())
+	if is_instance_valid(client) and not policy.get("provider_blocked",false) and cooldown_ms>0:
+		# A transient outage is not a permanent class-wide ban. Wait only
+		# when this segment still has enough time for a useful request.
+		if _generation_time_left(stage)<=cooldown_ms+11000 or not client.is_inside_tree():
+			return recover_from_source(stage,state,person,mood,{"ok":false,"error":"Provider cooldown exceeds remaining preparation budget."},guard)
+		await client.get_tree().create_timer(float(cooldown_ms)/1000.,true).timeout
+		if not guard.call():return {"ok":false,"cancelled":true,"generation_requests":diagnostics}
+	if _request_timeout(stage,90.,6000)<=0.:
+		return recover_from_source(stage,state,person,mood,{"ok":false,"error":"Segment generation time budget reached."},guard)
 	if is_instance_valid(client) and not policy.get("provider_blocked",false):
 		result=await generate_fresh(client,stage,state,person,mood,guard)
 		diagnostics.append_array(result.get("generation_requests",[]))
 		if not guard.call() or result.get("cancelled",false):return result
 		if result.get("ok",false):return result
 		var retry_ms:=int(result.get("transient_retry_ms",0))
-		var try_compact: bool=not bool(result.get("provider_unavailable",false)) or retry_ms>0
+		var try_compact: bool=(not bool(result.get("provider_unavailable",false)) or retry_ms>0) and not bool(result.get("generation_deadline",false)) and _generation_time_left(stage)>retry_ms+11000
 		if try_compact:
 			if retry_ms>0 and client.is_inside_tree():
 				await client.get_tree().create_timer(float(retry_ms)/1000.,true).timeout
@@ -854,9 +880,13 @@ static func generate_resilient(client: Node,stage: Dictionary,state: Dictionary,
 				result.plan.validation.compact_repair=true
 				return result
 		if result.get("provider_unavailable",false):
-			# Do not repeatedly buy requests from a blocked provider for every
-			# remaining segment of the same class. Already approved work stays.
-			policy.provider_blocked=true
+			var next_delay: int=int(result.get("transient_retry_ms",0))
+			if next_delay>0:
+				policy.retry_not_before_ms=maxi(int(policy.get("retry_not_before_ms",0)),Time.get_ticks_msec()+clampi(next_delay,1000,30000))
+			else:
+				# Credential, model, quota and other nontransient errors
+				# should not repeatedly consume the class's request budget.
+				policy.provider_blocked=true
 			policy.reason=str(result.get("error","Provider unavailable."))
 	else:
 		result.error=str(policy.get("reason",result.error))
@@ -1290,7 +1320,10 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 	var requests: Array=[]
 	for group: Array in batches:
 		if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"review_requests":requests}
-		var result: Dictionary=await client.respond_lecture_content(instruction+JSON.stringify(group),24.,maxi(1800,group.size()*120),"segment_review",guard)
+		var request_seconds: float=_request_timeout(stage,24.)
+		if request_seconds<=0.:
+			return _failure("Semantic review time budget reached.").merged({"review_requests":requests,"review_unavailable":true,"generation_deadline":true,"reviewed_valid_minisegments":plan.minisegments.filter(func(item):return reviewed.get(item.id,false))})
+		var result: Dictionary=await client.respond_lecture_content(instruction+JSON.stringify(group),request_seconds,maxi(1800,group.size()*120),"segment_review",guard)
 		var record:=Generation.request_record(result,requests.size()+1,1,instruction.length()+JSON.stringify(group).length())
 		record.purpose="segment_review";requests.append(record)
 		if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"review_requests":requests}
@@ -1301,7 +1334,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		if not parsed is Dictionary or not parsed.get("decisions") is Array or parsed.decisions.size()!=group.size():
 			_record_rejected_reply(record,result,["Semantic review returned an incomplete decision list."])
 			record.response_preview_kind="review_reply"
-			return _failure("Semantic review returned an incomplete decision list.").merged({"review_requests":requests,"review_unavailable":true})
+			return _failure("Semantic review returned an incomplete decision list.").merged({"review_requests":requests,"review_unavailable":true,"reviewed_valid_minisegments":plan.minisegments.filter(func(item):return reviewed.get(item.id,false))})
 		var expected: Array=group.map(func(item):return item.id)
 		var rejected_ids: Array[String]=[]
 		var batch_errors: Array[String]=[]
@@ -1310,7 +1343,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 			if not decision is Dictionary or not decision.get("id") is String or decision.id not in expected or reviewed.has(decision.id) or batch_decisions.has(decision.id) or not decision.get("valid") is bool:
 				_record_rejected_reply(record,result,["Malformed semantic review decision."])
 				record.response_preview_kind="review_reply"
-				return _failure("Malformed semantic review decision.").merged({"review_requests":requests,"review_unavailable":true})
+				return _failure("Malformed semantic review decision.").merged({"review_requests":requests,"review_unavailable":true,"reviewed_valid_minisegments":plan.minisegments.filter(func(item):return reviewed.get(item.id,false))})
 			batch_decisions[decision.id]=decision.valid
 			if not decision.valid:
 				rejected_ids.append(str(decision.id))

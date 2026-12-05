@@ -9,6 +9,7 @@ const Slides=preload("res://scripts/campus/academics/educational_slide.gd")
 const Plans=preload("res://scripts/campus/academics/segment_minisegment_plan.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 const SpeechMath=preload("res://scripts/campus/academics/speech_math.gd")
+const MathSupport=preload("res://scripts/campus/academics/educational_math_support.gd")
 
 static func build(course: String,week: int,teacher: String) -> Dictionary:
 	# Ordinary lectures select seed 147 inside lesson_for_assignment so
@@ -20,6 +21,7 @@ static func build(course: String,week: int,teacher: String) -> Dictionary:
 	var curriculum:=Curriculum.from_source(source)
 	var errors: Array=[]
 	var items: Dictionary={}
+	var repair_items: Dictionary={}
 	var activities: Dictionary={}
 	var evidence: Array=[]
 	var known: Dictionary={}
@@ -48,7 +50,10 @@ static func build(course: String,week: int,teacher: String) -> Dictionary:
 			generated.generated_presentation=true
 			generated.presentation_session_id="explicit_full_fixture_export"
 			var compiled:=Slides.build(generated,item)
-			if not compiled.get("ok",false):errors.append({"id":fact.id,"phase":"strict_generated","errors":compiled.get("errors",[])})
+			if not compiled.get("ok",false):
+				errors.append({"id":fact.id,"phase":"strict_generated","errors":compiled.get("errors",[])})
+				var alternate: Dictionary=_alternate_equations(fact,item)
+				if not alternate.is_empty():repair_items[str(fact.id)]=alternate
 			items[str(fact.id)]=item
 			stage_entries.append(item)
 			if teacher=="mr_bro" and fact.get("kind","")=="example":
@@ -76,7 +81,40 @@ static func build(course: String,week: int,teacher: String) -> Dictionary:
 		if not checked.get("ok",false):errors.append({"stage":stage.id,"phase":"complete_plan","errors":checked.get("errors",[])})
 		for fact: Dictionary in stage.trusted_facts:known[str(fact.id)]=true
 	if JSON.stringify(source)!=immutable:errors.append("Fixture generation mutated the trusted course source.")
-	return {"name":"whole-"+course.to_lower()+"-week-"+str(week),"course":course,"week":week,"teacher":teacher,"scope":"Complete unchanged selected course/week source through production preparation, speech, classroom and ENet. Reviewed test-authored provider compositions and synthetic PCM; not live AI output or voice quality evidence.","source_version":source.get("source_version",""),"source_ids":source.get("facts",[]).map(func(fact):return str(fact.id)),"source_requirements":source.get("facts",[]),"items":items,"activities":activities,"validation":evidence,"errors":errors,"segments":curriculum.get("stages",[]).size()}
+	return {"name":"whole-"+course.to_lower()+"-week-"+str(week),"course":course,"week":week,"teacher":teacher,"scope":"Complete unchanged selected course/week source through production preparation, speech, classroom and ENet. Reviewed test-authored provider compositions and synthetic PCM; not live AI output or voice quality evidence.","source_version":source.get("source_version",""),"source_ids":source.get("facts",[]).map(func(fact):return str(fact.id)),"source_requirements":source.get("facts",[]),"items":items,"repair_items":repair_items,"activities":activities,"validation":evidence,"errors":errors,"segments":curriculum.get("stages",[]).size()}
+
+## Independent test-authored alternative, not an in-game fallback. The
+## provider may choose this only in response to real repair feedback.
+## Preserve the source's actual sentence order and formula excerpts;
+## no invented numerical examples or arbitrary geometry for a pass.
+static func _alternate_equations(fact: Dictionary,item: Dictionary) -> Dictionary:
+	if Plans.Generation.motion_required(fact):return {}
+	var material: String=Speech.presentation_text(SpeechMath.display(str(fact.get("text",""))))
+	var parts: Array[String]=Speech.sentence_parts(material,true,7)
+	if parts.size()<2 or parts.size()>7:return {}
+	var elements: Array=[]
+	var beats: Array=[]
+	var equations: Dictionary={}
+	for index in parts.size():
+		var line: String=parts[index]
+		if line.length()<8 or line.length()>800:return {}
+		var formulas: Array[String]=MathSupport.formulas(line)
+		var display: String="\n".join(formulas)
+		var kind: String="equation" if not display.is_empty() else "text"
+		if kind=="equation":
+			if display.length()>180:return {}
+			equations[display]=true
+		else:
+			display=MathSupport.board_cues(line)
+			if display.is_empty():return {}
+		var id: String="step_"+str(index)
+		elements.append({"id":id,"kind":kind,"stage":index,"text":display})
+		beats.append({"id":"beat_"+str(index),"stage":index,"narration":line,"reveal_ids":[id],"focus_ids":[id]})
+	if equations.size()<2 or " ".join(parts)!=material:return {}
+	var alternate: Dictionary=item.duplicate(true)
+	alternate.slide={"title":str(fact.get("title","Relationship")),"layout":"stacked","elements":elements,"beats":beats}
+	alternate.narration=material
+	return alternate
 
 static func _practice(fact: Dictionary,index: int) -> Dictionary:
 	var source:=str(fact.text)

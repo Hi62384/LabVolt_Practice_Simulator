@@ -232,7 +232,10 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 			var visible_texts: Array[String]=[]
 			if object.get("type","") in ["text","equation"]:visible_texts.append(str(object.get("text","")))
 			elif object.get("type","")=="table":
-				for row: Array in object.get("cells",[]):visible_texts.append(" ".join(row))
+				for row: Array in object.get("cells",[]):
+					for cell: String in row:visible_texts.append(cell)
+					# Also check expressions deliberately split across cells.
+					if "=" in row:visible_texts.append(" ".join(row))
 			for exact_text: String in visible_texts:
 				source+=" "+exact_text
 				if not numeric_equations_agree(exact_text):errors.append("Incorrect numerical equality in scene object "+str(object.id))

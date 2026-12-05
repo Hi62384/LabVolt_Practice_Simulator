@@ -14,6 +14,8 @@ class FixtureProvider extends Node:
 	var data: Dictionary={}
 	var generated:=0
 	var reviewed:=0
+	var alternate_responses: int=0
+	var adapted_ids: Dictionary={}
 	func respond_lecture_content(prompt: String,_timeout: float,_tokens: int,purpose: String,guard: Callable) -> Dictionary:
 		if not guard.call():return {"ok":false,"cancelled":true}
 		var context: Variant=JSON.parse_string(prompt.substr(prompt.rfind("\n")+1))
@@ -29,6 +31,10 @@ class FixtureProvider extends Node:
 		for fact: Dictionary in context.get("requirements",[]):
 			var item: Dictionary=data.get("items",{}).get(str(fact.id),{})
 			if item.is_empty():return {"ok":false,"error":"No source-specific fixture for "+str(fact.id)}
+			if not context.get("validation_feedback",[]).is_empty() or context.get("recovery_mode","")=="single_required_concept":
+				var alternate: Dictionary=data.get("repair_items",{}).get(str(fact.id),{})
+				if not alternate.is_empty():
+					item=alternate;alternate_responses+=1;adapted_ids[str(fact.id)]=true
 			entries.append(item.duplicate(true))
 			for activity: Dictionary in data.get("activities",{}).get(str(fact.id),[]):
 				if activity.method in context.get("available_methods",[]):entries.append(activity.duplicate(true))
@@ -61,7 +67,7 @@ func run() -> void:
 					row.errors.append({"phase":"curriculum","errors":fixed.get("errors",[])})
 				else:
 					fixture.data=Full.build(course,week,str(teacher))
-					fixture.generated=0;fixture.reviewed=0
+					fixture.generated=0;fixture.reviewed=0;fixture.alternate_responses=0;fixture.adapted_ids.clear()
 					# A bad composition is a deliberately exercised reliability
 					# input, not proof that generation passed. Source identity
 					# mismatches and missing curriculum remain fatal.
@@ -124,6 +130,9 @@ func run() -> void:
 					if row.stages!=presentation.stages.size():row.errors.append({"phase":"coverage","expected":presentation.stages.size(),"ready":row.stages})
 					if session_state.has("lecture_taught_facts"):row.errors.append({"phase":"premature_delivery_receipt"})
 					row.generation_requests=fixture.generated;row.review_requests=fixture.reviewed
+					row.alternate_responses=fixture.alternate_responses
+					row.adapted_fact_ids=fixture.adapted_ids.keys()
+					report["alternate_responses"]=int(report.get("alternate_responses",0))+fixture.alternate_responses
 				row.passed=row.errors.is_empty()
 				report.classes.append(row);report.stages+=int(row.stages);report.facts+=int(row.facts)
 				report.source_recovered_facts+=int(row.source_recovered_facts)
@@ -143,6 +152,6 @@ func run() -> void:
 		var file:=FileAccess.open(report_path,FileAccess.WRITE)
 		if file==null:report.failed+=1;printerr("Cannot write all-course generation report.")
 		else:file.store_string(JSON.stringify(report,"\t"));file.close()
-	print("ALL_COURSE_FRESH_GENERATION ","PASS" if report.failed==0 else "FAIL"," passed=",report.passed," failed=",report.failed," validated stages=",report.stages," source facts=",report.facts," strict classes=",report.strict_classes," recovered classes=",report.recovered_classes," recovered facts=",report.source_recovered_facts," reference only=",report.reference_only_facts," forced reference stages=",report.forced_reference_stages)
+	print("ALL_COURSE_FRESH_GENERATION ","PASS" if report.failed==0 else "FAIL"," passed=",report.passed," failed=",report.failed," validated stages=",report.stages," source facts=",report.facts," strict classes=",report.strict_classes," recovered classes=",report.recovered_classes," recovered facts=",report.source_recovered_facts," reference only=",report.reference_only_facts," forced reference stages=",report.forced_reference_stages," alternate responses=",report.get("alternate_responses",0))
 	fixture.queue_free();await process_frame
 	quit(0 if report.failed==0 else 1)
