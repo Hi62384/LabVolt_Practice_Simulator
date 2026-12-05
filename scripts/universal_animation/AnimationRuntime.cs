@@ -22,6 +22,7 @@ public sealed class AnimationRuntime
     private AnimationExpression.Budget _budget=new();
     private readonly Dictionary<string,(Vector2[] Points,double[] Distances)> _paths=new();
     private readonly Dictionary<string,Vector2?[]> _graphs=new();
+    private readonly Dictionary<string,ProceduralGeometry.MeshData?> _deformed=new();
     public AnimationRuntime(AnimationProgram program)
     {
         Program=program;_cues=new(program.Cues,StringComparer.Ordinal);_simulation=new SimulationTrajectory(program);
@@ -62,7 +63,7 @@ public sealed class AnimationRuntime
     {
         if(!double.IsFinite(seconds))return;
         Time=Math.Clamp(seconds,0,Program.Duration);
-        Values.Clear();Invalid.Clear();Invalid.UnionWith(Program.InvalidTargets);Diagnostics.Clear();_world.Clear();_visibility.Clear();_graphs.Clear();_budget=new();
+        Values.Clear();Invalid.Clear();Invalid.UnionWith(Program.InvalidTargets);Diagnostics.Clear();_world.Clear();_visibility.Clear();_graphs.Clear();_deformed.Clear();_budget=new();
         foreach(var item in Program.Initial)Values.Add(item.Key,item.Value);
         _simulation.Apply(Time,Values,Invalid,Diagnostics);
         foreach(var tr in Program.Tracks)
@@ -177,6 +178,54 @@ public sealed class AnimationRuntime
         if(start>=end){Report(Program.Objects[id].Line,"Invalid animated sampling domain");return samples;}
         for(int i=0;i<count;i++)samples[i]=GraphPoint(id,start+(end-start)*i/(count-1));
         _graphs[id]=samples;return samples;
+    }
+    public double[]? EvaluateParametric(string id,double u,double v=0,double index=0)
+    {
+        try
+        {
+            double Read(string key)=>key switch{"u"=>u,"v"=>v,"i"=>index,_=>Get(key)};
+            var values=Program.Parametric[id].Select(e=>e.Evaluate(Read,_budget)).ToArray();
+            if(values.Any(n=>Math.Abs(n)>100000))throw new ArithmeticException("Parametric sample exceeds coordinate budget");
+            return values;
+        }
+        catch(Exception ex) when(ex is ArithmeticException or ArgumentException or InvalidOperationException)
+        {Report(Program.Objects[id].Line,id+": "+ex.Message);return null;}
+    }
+    public Vector2?[] CurveSamples(string id)
+    {
+        int count=(int)Property(id,"samples");double start=Property(id,"u_min"),end=Property(id,"u_max");
+        var result=new Vector2?[count];if(start>=end){Report(Program.Objects[id].Line,"Invalid curve domain");return result;}
+        for(int i=0;i<count;i++)
+        {
+            var p=EvaluateParametric(id,start+(end-start)*i/(count-1));
+            if(p!=null)result[i]=new Vector2((float)p[0],(float)p[1]);
+        }
+        return result;
+    }
+    public ProceduralGeometry.MeshData? DeformedMesh(string id)
+    {
+        if(_deformed.TryGetValue(id,out var cached))return cached;
+        var original=Program.Geometry[id];
+        if(!Program.Deformations.TryGetValue(id,out var expressions))return original;
+        try
+        {
+            var vertices=new Vector3[original.Vertices.Length];
+            for(int i=0;i<vertices.Length;i++)
+            {
+                var p=original.Vertices[i];
+                double Read(string key)=>key switch{"x"=>p.X,"y"=>p.Y,"z"=>p.Z,_=>Get(key)};
+                double Eval(int axis)
+                {
+                    double n=expressions[axis].Evaluate(Read,_budget);
+                    if(Math.Abs(n)>10000)throw new ArithmeticException("Deformed vertex exceeds coordinate budget");
+                    return n;
+                }
+                vertices[i]=new((float)Eval(0),(float)Eval(1),(float)Eval(2));
+            }
+            return _deformed[id]=new(vertices,original.Triangles);
+        }
+        catch(Exception ex) when(ex is ArithmeticException or ArgumentException or InvalidOperationException)
+        {Report(Program.Objects[id].Line,id+": "+ex.Message);return _deformed[id]=null;}
     }
     public Vector2[] Path(string id)=>_paths[id].Points;
     public Vector2 PathPoint(string id,double fraction,bool closed)

@@ -86,6 +86,30 @@ public partial class UniversalAnimationCanvas : Control
                 Polygon(r.Path(id).Select(V).ToArray(),pen,P("stroke"),progress,P("filled")>.5);return;
             case "line":case "arrow":case "path":case "bezier":
                 Trace(r.Path(id).Select(V).ToArray(),pen,P("stroke"),progress,o.Kind=="arrow");return;
+            case "curve":
+                DrawCurve(r,o,pen,progress);return;
+            case "cloud":
+                int particles=(int)P("count");
+                for(int i=0;i<particles;i++)
+                {
+                    var sample=r.EvaluateParametric(id,(double)i/Math.Max(1,particles-1),index:i);
+                    if(sample==null||sample[2]<=0||sample[3]<=0)continue;
+                    float radius=Math.Clamp((float)sample[2]*P("radius"),.1f,100);
+                    DrawCircle(new Vector2((float)sample[0],(float)sample[1]),radius,new Color(pen.R,pen.G,pen.B,pen.A*Math.Clamp((float)sample[3],0,1)),true,-1,true);
+                }return;
+            case "field":
+                int rows=(int)P("rows"),columns=(int)P("columns");
+                for(int row=0;row<rows;row++)for(int col=0;col<columns;col++)
+                {
+                    double u=2.0*col/(columns-1)-1,v=2.0*row/(rows-1)-1;
+                    var sample=r.EvaluateParametric(id,u,v);if(sample==null)continue;
+                    Vector2 direction=new((float)sample[0],(float)sample[1]);
+                    float length=direction.Length()*P("gain");
+                    if(length<.01f)continue;
+                    Vector2 origin=new((float)u*P("width")/2,(float)v*P("height")/2);
+                    direction=direction.Normalized()*Math.Min(length,P("max_length"));
+                    Trace(new[]{origin,origin+direction},pen,P("stroke"),progress,true);
+                }return;
             case "particles":
                 int count=(int)P("count");
                 for(int i=0;i<count;i++)DrawCircle(V(r.Particle(id,i)),P("radius"),pen,true,-1,true);
@@ -113,6 +137,25 @@ public partial class UniversalAnimationCanvas : Control
                 DrawSetTransformMatrix(stage);
                 Trace(new[]{V(r.WorldOrigin(from)),V(r.WorldOrigin(to))},pen,P("stroke"),progress,false);return;
         }
+    }
+    private void DrawCurve(AnimationRuntime r,AnimationObject o,Color ink,float progress)
+    {
+        var points=r.CurveSamples(o.Id);var valid=new List<Vector2>();
+        float stroke=(float)r.Property(o.Id,"stroke");
+        if(points.All(p=>p.HasValue))
+        {
+            var path=points.Select(p=>V(p!.Value)).ToArray();
+            if(r.Property(o.Id,"closed")>.5)Polygon(path,ink,stroke,progress,r.Property(o.Id,"filled")>.5);
+            else Trace(path,ink,stroke,progress,false);
+            return;
+        }
+        int end=Math.Min(points.Length,(int)Math.Ceiling(points.Length*progress));
+        for(int i=0;i<end;i++)
+        {
+            if(points[i].HasValue)valid.Add(V(points[i]!.Value));
+            else{Trace(valid.ToArray(),ink,stroke,1,false);valid.Clear();}
+        }
+        Trace(valid.ToArray(),ink,stroke,1,false);
     }
     private void DrawEquation(AnimationRuntime r,AnimationObject eq,Transform2D stage,Color ink)
     {

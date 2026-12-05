@@ -92,7 +92,7 @@ public sealed class UniversalAnimationWorld
         };
         _primitives[kind]=mesh;return mesh;
     }
-    private static ArrayMesh BuildMesh(ProceduralGeometry.MeshData data)
+    private static ArrayMesh BuildMesh(ProceduralGeometry.MeshData data,ArrayMesh? reuse=null)
     {
         Vector3[] vertices=data.Vertices.Select(v=>new Vector3(v.X,v.Y,v.Z)).ToArray();
         var normals=new Vector3[vertices.Length];var indices=new List<int>();
@@ -112,9 +112,9 @@ public sealed class UniversalAnimationWorld
         arrays[(int)Mesh.ArrayType.Vertex]=vertices;arrays[(int)Mesh.ArrayType.Normal]=normals;
         arrays[(int)Mesh.ArrayType.Index]=indices.ToArray();
         arrays[(int)Mesh.ArrayType.TexUV]=vertices.Select(v=>new Vector2(v.X,v.Z)).ToArray();
-        var mesh=new ArrayMesh();mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arrays);return mesh;
+        var mesh=reuse??new ArrayMesh();mesh.ClearSurfaces();mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arrays);return mesh;
     }
-    private static Mesh BuildWire(Mesh mesh)
+    private static Mesh BuildWire(Mesh mesh,ArrayMesh? reuse=null)
     {
         var arrays=mesh.SurfaceGetArrays(0);
         var vertices=arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
@@ -125,7 +125,7 @@ public sealed class UniversalAnimationWorld
         for(int i=0;i+2<triangles.Length;i+=3){Edge(triangles[i],triangles[i+1]);Edge(triangles[i+1],triangles[i+2]);Edge(triangles[i+2],triangles[i]);}
         var data=new Godot.Collections.Array();data.Resize((int)Mesh.ArrayType.Max);
         data[(int)Mesh.ArrayType.Vertex]=vertices;data[(int)Mesh.ArrayType.Index]=lines.ToArray();
-        var wire=new ArrayMesh();wire.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines,data);return wire;
+        var wire=reuse??new ArrayMesh();wire.ClearSurfaces();wire.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines,data);return wire;
     }
     public Node3D? NodeFor(string id)=>_entries.TryGetValue(id,out var e)?e.Node:null;
     public void Present(AnimationRuntime runtime)
@@ -151,6 +151,19 @@ public sealed class UniversalAnimationWorld
             Color color=new(P("red"),P("green"),P("blue"),(float)visible.Alpha);
             if(e.Visual!=null&&e.Material!=null)
             {
+                if(runtime.Program.Deformations.ContainsKey(id))
+                {
+                    var dynamicMesh=runtime.DeformedMesh(id);
+                    if(dynamicMesh==null){e.Visual.Visible=false;continue;}
+                    try
+                    {
+                        BuildMesh(dynamicMesh,(ArrayMesh)e.Solid!);
+                        if(e.Wire is ArrayMesh wireMesh)BuildWire(e.Solid!,wireMesh);
+                    }
+                    catch(Exception ex) when(ex is ArgumentException or ArithmeticException or InvalidOperationException)
+                    {e.Visual.Visible=false;if(Diagnostics.Count<64)Diagnostics.Add(id+": "+ex.Message);continue;}
+                }
+                e.Visual.Visible=true;
                 var size=o.Kind switch
                 {
                     "box"=>new Vector3(P("width"),P("height"),P("depth")),

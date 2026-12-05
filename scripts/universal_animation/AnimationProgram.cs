@@ -82,14 +82,17 @@ public static class AnimationSchema
         ["bezier"]=K("2d",new(Shape()){{"samples",N(64,2,512)}},new(){{"points","[]"}}),
         ["regular"]=K("2d",new(Shape()){{"sides",N(6,3,128)}}),
         ["arc"]=K("2d",new(Shape()){{"angle_start",N(0,-3600,3600)},{"angle_end",N(90,-3600,3600)}}),
+        ["curve"]=K("2d",new(Shape()){{"samples",N(128,2,512)},{"u_min",N(0,-10000,10000)},{"u_max",N(1,-10000,10000)},{"closed",N(0,0,1)}},new(){{"x_fn","100*u"},{"y_fn","0"}}),
+        ["cloud"]=K("2d",new(){{"count",N(128,1,1024)},{"radius",N(3,.5,30)}},new(){{"x_fn","100*cos(tau*u)"},{"y_fn","100*sin(tau*u)"},{"size_fn","1"},{"alpha_fn","1"}}),
+        ["field"]=K("2d",new(){{"width",N(500,10,2000)},{"height",N(300,10,2000)},{"rows",N(9,2,32)},{"columns",N(13,2,32)},{"gain",N(20,.01,1000)},{"max_length",N(28,1,200)},{"stroke",N(1.5,.2,16)}},new(){{"x_fn","-v"},{"y_fn","u"}}),
         ["particles"]=K("2d",new(){{"count",N(30,1,512)},{"radius",N(3,.5,30)},{"phase",N(0,-1e9,1e9)},{"rate",N(.2,-100,100)},{"closed",N(1,0,1)}},new(){{"points","[]"}}),
         ["box"]=K("3d",Solid()),["sphere"]=K("3d",Solid()),["cylinder"]=K("3d",Solid()),
         ["cone"]=K("3d",Solid()),["capsule"]=K("3d",Solid()),["torus"]=K("3d",Solid()),
-        ["mesh"]=K("3d",Solid(),new(){{"vertices","[]"},{"triangles","[]"}}),
-        ["surface"]=K("3d",new(Solid()){{"rows",N(32,2,64)},{"columns",N(32,2,64)},{"u_min",N(-1,-1000,1000)},{"u_max",N(1,-1000,1000)},{"v_min",N(-1,-1000,1000)},{"v_max",N(1,-1000,1000)}},new(){{"x_fn","u"},{"y_fn","0"},{"z_fn","v"}}),
-        ["lathe"]=K("3d",new(Solid()){{"segments",N(32,3,96)}},new(){{"profile","[]"}}),
-        ["extrude"]=K("3d",Solid(),new(){{"profile","[]"}}),
-        ["tube"]=K("3d",new(Solid()){{"segments",N(12,3,32)}},new(){{"path","[]"}}),
+        ["mesh"]=K("3d",Solid(),new(){{"vertices","[]"},{"triangles","[]"},{"deform_x",""},{"deform_y",""},{"deform_z",""}}),
+        ["surface"]=K("3d",new(Solid()){{"rows",N(32,2,64)},{"columns",N(32,2,64)},{"u_min",N(-1,-1000,1000)},{"u_max",N(1,-1000,1000)},{"v_min",N(-1,-1000,1000)},{"v_max",N(1,-1000,1000)}},new(){{"x_fn","u"},{"y_fn","0"},{"z_fn","v"},{"deform_x",""},{"deform_y",""},{"deform_z",""}}),
+        ["lathe"]=K("3d",new(Solid()){{"segments",N(32,3,96)}},new(){{"profile","[]"},{"deform_x",""},{"deform_y",""},{"deform_z",""}}),
+        ["extrude"]=K("3d",Solid(),new(){{"profile","[]"},{"deform_x",""},{"deform_y",""},{"deform_z",""}}),
+        ["tube"]=K("3d",new(Solid()){{"segments",N(12,3,32)}},new(){{"path","[]"},{"deform_x",""},{"deform_y",""},{"deform_z",""}}),
         ["camera"]=K("3d",new(){{"fov",N(45,10,120)},{"orthographic",N(0,0,1)},{"size",N(10,.1,200)},{"target_x",N(0)},{"target_y",N(0)},{"target_z",N(0)}}),
         ["light"]=K("3d",new(){{"energy",N(1,0,16)},{"range",N(10,.1,100)}},new(){{"mode","point"}})
     };
@@ -128,6 +131,8 @@ public sealed class AnimationProgram
     public readonly Dictionary<string,ProceduralGeometry.MeshData> Geometry=new(StringComparer.Ordinal);
     public readonly Dictionary<string,System.Numerics.Vector2[]> Paths=new(StringComparer.Ordinal);
     public readonly Dictionary<string,EquationNode> Equations=new(StringComparer.Ordinal);
+    public readonly Dictionary<string,AnimationExpression[]> Parametric=new(StringComparer.Ordinal);
+    public readonly Dictionary<string,AnimationExpression[]> Deformations=new(StringComparer.Ordinal);
     private int _vertices, _indices, _lights;
     private readonly Dictionary<string,(string[] Params,List<(int Line,string Text)> Body)> _procedures=new();
     private readonly List<(int Line,string Text)> _expanded=new();
@@ -412,6 +417,34 @@ public sealed class AnimationProgram
                 if(bad){Remove(o,"Missing or incompatible object reference");Graphs.Remove(o.Id);changed=true;}
             }
         }while(changed);
+        int dynamicVertices=0;
+        foreach(var o in Objects.Values.ToArray())
+        {
+            try
+            {
+                if(o.Kind is "curve" or "cloud" or "field")
+                {
+                    var keys=o.Kind=="cloud"?new[]{"x_fn","y_fn","size_fn","alpha_fn"}:new[]{"x_fn","y_fn"};
+                    var expressions=keys.Select(k=>AnimationExpression.Parse(o.Text[k])).ToArray();
+                    var special=o.Kind=="curve"?new[]{"u","t"}:o.Kind=="cloud"?new[]{"u","i","t"}:new[]{"u","v","t"};
+                    if(expressions.SelectMany(e=>e.References).Any(k=>!special.Contains(k)&&!Initial.ContainsKey(k)))
+                        throw new FormatException("Unknown parametric expression reference");
+                    if(o.Kind=="curve"&&o.Numbers["u_min"]>=o.Numbers["u_max"])throw new FormatException("Invalid curve domain");
+                    Parametric.Add(o.Id,expressions);
+                }
+                if(Geometry.TryGetValue(o.Id,out var geometry)&&o.Text.TryGetValue("deform_x",out _)&&
+                    new[]{"deform_x","deform_y","deform_z"}.Any(k=>o.Text[k]!=""))
+                {
+                    var expressions=new[]{"x","y","z"}.Select(k=>AnimationExpression.Parse(o.Text["deform_"+k]==""?k:o.Text["deform_"+k])).ToArray();
+                    if(expressions.SelectMany(e=>e.References).Any(k=>k is not ("x" or "y" or "z" or "t")&&!Initial.ContainsKey(k)))
+                        throw new FormatException("Unknown deformation expression reference");
+                    if(dynamicVertices+geometry.Vertices.Length>8192)throw new FormatException("Dynamic deformation vertex budget exceeded");
+                    dynamicVertices+=geometry.Vertices.Length;Deformations.Add(o.Id,expressions);
+                }
+            }
+            catch(Exception ex) when(ex is FormatException or ArithmeticException)
+            {Error(o.Line,ex.Message);InvalidTargets.Add(o.Id+".visible");}
+        }
         foreach(var eq in Objects.Values.Where(o=>o.Kind=="equation").ToArray())
         {
             try

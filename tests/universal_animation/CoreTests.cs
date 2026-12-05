@@ -187,6 +187,21 @@ static class CoreTests
         Check(mat.Glyphs[0].Center.X==mat.Glyphs[2].Center.X,"Matrix alignment");
         var badEquation=AnimationProgram.Compile("create equation e1 notation=[\"frac\",\"a\",\"missing\"]\ncreate term a parent=e1");
         Check(badEquation.Diagnostics.Count>0&&!new AnimationRuntime(badEquation).Visibility("e1").Visible,"Invalid notation isolation");
+        var parametric=Load("""
+            duration 4
+            create curve curve x_fn="100*cos(tau*u)" y_fn="50*sin(tau*u+t)" samples=5
+            create cloud swarm count=8 x_fn="i*10" y_fn="t*u" size_fn="1+u"
+            create field field x_fn="-v" y_fn="u"
+            create surface flexible rows=4 columns=4 x_fn="u" z_fn="v" y_fn="0" deform_y="sin(t)*x*z"
+            """);
+        parametric.Seek(Math.PI/2);
+        var curve=parametric.CurveSamples("curve");Near(curve[0]!.Value.X,100);Near(curve[0]!.Value.Y,50);
+        var cloud=parametric.EvaluateParametric("swarm",.5,index:3)!;Near(cloud[0],30);Near(cloud[1],Math.PI/4);Near(cloud[2],1.5);
+        var field=parametric.EvaluateParametric("field",.5,.25)!;Near(field[0],-.25);Near(field[1],.5);
+        var deformed=parametric.DeformedMesh("flexible")!;Near(deformed.Vertices[0].Y,1);
+        parametric.Seek(0);Near(parametric.DeformedMesh("flexible")!.Vertices[0].Y,0);
+        var malformedParametric=AnimationProgram.Compile("create field f x_fn=\"unknown\"");
+        Check(malformedParametric.Diagnostics.Count>0&&!new AnimationRuntime(malformedParametric).Visibility("f").Visible,"Invalid formula isolation");
         var stress=Load("""
             duration 10
             repeat 256 i
