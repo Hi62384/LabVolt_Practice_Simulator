@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace CollegeSimulator.UniversalAnimation;
+
+public sealed class AnimationRuntime
+{
+    public AnimationProgram Program {get;}
+    public double Time {get;private set;}
+    public double Speed {get;set;}=1;
+    public bool Playing {get;set;}
+    public bool ExternalClock {get;set;}
+    private readonly Dictionary<string,double> _cues;
+    public readonly Dictionary<string,double> Values=new(StringComparer.Ordinal);
+    public readonly HashSet<string> Invalid=new(StringComparer.Ordinal);
+    public readonly List<AnimationDiagnostic> Diagnostics=new();
+    private readonly Dictionary<string,Matrix3x2> _world=new();
+    private readonly Dictionary<string,(bool Visible,double Alpha)> _visibility=new();
+    private AnimationExpression.Budget _budget=new();
+    private readonly Dictionary<string,(Vector2[] Points,double[] Distances)> _paths=new();
+    private readonly Dictionary<string,Vector2?[]> _graphs=new();
+    public AnimationRuntime(AnimationProgram program)
+    {
+        Program=program;_cues=new(program.Cues,StringComparer.Ordinal);
+        foreach(var o in program.Objects.Values.Where(o=>o.Kind is "particles" or "line" or "arrow" or "path" or "polygon"))
+        {
+            var pts=AnimationProgram.ReadPoints(o.Text["points"],2,1024).Select(p=>new Vector2((float)p[0],(float)p[1])).ToArray();
+            var lengths=new double[pts.Length];for(int i=1;i<pts.Length;i++)lengths[i]=lengths[i-1]+Vector2.Distance(pts[i-1],pts[i]);
+            _paths[o.Id]=(pts,lengths);
+        }
+        Seek(0);
+    }
+    public double Get(string key)
+    {
+        if(key=="t")return Time;
+        if(Invalid.Contains(key))throw new ArithmeticException("Invalid dependency "+key);
+        return Values.TryGetValue(key,out double n)?n:throw new ArgumentException("Unknown numeric property "+key);
+    }
+    public double Property(string id,string key)=>Values[id+"."+key];
+    public bool SetCue(string cue,double seconds)
+    {
+        if(!_cues.ContainsKey(cue)||!double.IsFinite(seconds)||seconds<0||seconds>Program.Duration)return false;
+        _cues[cue]=seconds;return true;
+    }
+    public bool SeekCue(string cue)
+    {
+        if(!_cues.TryGetValue(cue,out var time))return false;Seek(time);return true;
+    }
+    public void Synchronize(double seconds,bool playing)
+    {
+        if(!double.IsFinite(seconds))return;
+        ExternalClock=true;Playing=playing;Seek(seconds);
+    }
+    public void Advance(double seconds)
+    {
+        if(!Playing||ExternalClock||!double.IsFinite(seconds)||seconds<0||!double.IsFinite(Speed))return;
+        Seek(Time+seconds*Math.Clamp(Speed,.05,8));if(Time>=Program.Duration)Playing=false;
+    }
+    public void Seek(double seconds)
+    {
+        if(!double.IsFinite(seconds))return;
+        Time=Math.Clamp(seconds,0,Program.Duration);
+        Values.Clear();Invalid.Clear();Diagnostics.Clear();_world.Clear();_visibility.Clear();_graphs.Clear();_budget=new();
+        foreach(var item in Program.Initial)Values.Add(item.Key,item.Value);
+        foreach(var tr in Program.Tracks)
+        {
+            if(Time<tr.Start)continue;
+            double f=Math.Clamp((Time-tr.Start)/tr.Duration,0,1);
+            f=tr.Ease switch{"smooth"=>f*f*(3-2*f),"in"=>f*f,"out"=>1-(1-f)*(1-f),_=>f};
+            Values[tr.Target]=tr.From+(tr.To-tr.From)*f;
+        }
+        foreach(var binding in Program.Bindings)
+        {
+            try
+            {
+                double value=binding.Expression.Evaluate(Get,_budget);
+                if(!Program.TryBound(binding.Target,value,out _))throw new ArithmeticException("Property result outside declared range");
+                Values[binding.Target]=value;
+            }
+            catch(Exception ex) when(ex is ArithmeticException or ArgumentException or InvalidOperationException)
+            {
+                Invalid.Add(binding.Target);Report(binding.Line,binding.Target+": "+ex.Message);
+            }
+        }
+    }
+    private void Report(int line,string message)
+    {
+        if(Diagnostics.Count<128)Diagnostics.Add(new(line,message));
+    }
+    public (bool Visible,double Alpha) Visibility(string id)
+    {
+        if(_visibility.TryGetValue(id,out var cached))return cached;
+        var o=Program.Objects[id];var parent=o.Text["parent"];
+        var pv=parent==""?(true,1.0):Visibility(parent);
+        var result=(pv.Item1&&Property(id,"visible")>.5&&Time>=Property(id,"start")&&Time<Property(id,"end")&&
+            !o.Numbers.Keys.Any(k=>Invalid.Contains(id+"."+k)),pv.Item2*Property(id,"alpha"));
+        if(o.Kind=="marker")
+        {
+            var graph=Visibility(o.Text["graph"]);result=(result.Item1&&graph.Visible,result.Item2*graph.Alpha);
+        }
+        _visibility[id]=result;return result;
+    }
+    public Matrix3x2 World2(string id)
+    {
+        if(_world.TryGetValue(id,out var cached))return cached;
+        var o=Program.Objects[id];double P(string k)=>Property(id,k);
+        var matrix=Matrix3x2.CreateScale((float)(P("scale")*P("sx")),(float)(P("scale")*P("sy")))*
+            Matrix3x2.CreateRotation((float)(P("rotation")*Math.PI/180))*Matrix3x2.CreateTranslation((float)P("x"),(float)P("y"));
+        if(o.Text["parent"]!="")matrix*=World2(o.Text["parent"]);
+        _world[id]=matrix;return matrix;
+    }
+    public Vector2 WorldOrigin(string id)=>Vector2.Transform(Vector2.Zero,World2(id));
+    public (double XMin,double XMax,double YMin,double YMax,double Width,double Height) GraphBounds(string id)
+    {
+        double x0=Property(id,"x_min"),x1=Property(id,"x_max"),y0=Property(id,"y_min"),y1=Property(id,"y_max");
+        double w=Property(id,"width")-64,h=Property(id,"height")-48;
+        if(x0>=x1||y0>=y1||w<=0||h<=0)throw new ArithmeticException("Invalid animated graph range");
+        if(Property(id,"equal_axes")>.5)
+        {
+            double units=Math.Max((x1-x0)/w,(y1-y0)/h),cx=(x1+x0)/2,cy=(y1+y0)/2;
+            x0=cx-units*w/2;x1=cx+units*w/2;y0=cy-units*h/2;y1=cy+units*h/2;
+        }
+        return(x0,x1,y0,y1,w,h);
+    }
+    public Vector2 GraphLocal(string id,double x,double y)
+    {
+        var b=GraphBounds(id);
+        double px=(x-b.XMin)/(b.XMax-b.XMin)*b.Width-b.Width/2,py=(b.YMax-y)/(b.YMax-b.YMin)*b.Height-b.Height/2;
+        if(!double.IsFinite(px)||!double.IsFinite(py)||Math.Abs(px)>1e7||Math.Abs(py)>1e7)throw new ArithmeticException("Graph point outside coordinate budget");
+        return new((float)px,(float)py);
+    }
+    public Vector2? GraphPoint(string id,double u)
+    {
+        try
+        {
+            var g=Program.Graphs[id];double Lookup(string k)=>k=="u"?u:Get(k);
+            return GraphLocal(id,g.X.Evaluate(Lookup,_budget),g.Y.Evaluate(Lookup,_budget));
+        }
+        catch(Exception ex) when(ex is ArithmeticException or InvalidOperationException or ArgumentException)
+        {Report(Program.Objects[id].Line,"Graph sample: "+ex.Message);return null;}
+    }
+    public Vector2? MarkerWorld(string id)
+    {
+        var graph=Program.Objects[id].Text["graph"];var point=GraphPoint(graph,Property(id,"parameter"));
+        if(!point.HasValue)return null;
+        var b=GraphBounds(graph);
+        if(Math.Abs(point.Value.X)>b.Width/2+.01||Math.Abs(point.Value.Y)>b.Height/2+.01)return null;
+        return Vector2.Transform(point.Value,World2(graph));
+    }
+    public Vector2?[] GraphSamples(string id)
+    {
+        if(_graphs.TryGetValue(id,out var cached))return cached;
+        int count=(int)Property(id,"samples");double start=Property(id,"u_min"),end=Property(id,"u_max");
+        var samples=new Vector2?[count];
+        if(start>=end){Report(Program.Objects[id].Line,"Invalid animated sampling domain");return samples;}
+        for(int i=0;i<count;i++)samples[i]=GraphPoint(id,start+(end-start)*i/(count-1));
+        _graphs[id]=samples;return samples;
+    }
+    public Vector2[] Path(string id)=>_paths[id].Points;
+    public Vector2 PathPoint(string id,double fraction,bool closed)
+    {
+        var (pts,dist)=_paths[id];double total=dist[^1],closing=closed?Vector2.Distance(pts[^1],pts[0]):0;
+        double f=closed?fraction-Math.Floor(fraction):Math.Clamp(fraction,0,1);
+        double at=f*(total+closing);
+        if(at>total&&closing>1e-9)return Vector2.Lerp(pts[^1],pts[0],(float)((at-total)/closing));
+        if(total<1e-9)return pts[0];
+        int index=Array.BinarySearch(dist,at);if(index>=0)return pts[index];
+        index=Math.Clamp(~index,1,pts.Length-1);double span=dist[index]-dist[index-1];
+        return Vector2.Lerp(pts[index-1],pts[index],span>1e-9?(float)((at-dist[index-1])/span):0);
+    }
+    public Vector2 Particle(string id,int index)
+    {
+        double count=Math.Max(1,(int)Property(id,"count"));
+        double phase=index/count+Property(id,"phase")+Time*Property(id,"rate");
+        bool closed=Property(id,"closed")>.5;
+        if(!closed)phase-=Math.Floor(phase);
+        return PathPoint(id,phase,closed);
+    }
+}
