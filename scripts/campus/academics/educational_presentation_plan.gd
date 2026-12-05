@@ -312,9 +312,36 @@ static func validate_education(document: Dictionary,stage: Dictionary,item: Dict
 		for beat: Dictionary in document.get("beats",[]):
 			if worked.any(func(element):return element.id in beat.get("reveal_ids",[])):reveals.append(beat.id)
 		var calculation: bool=item.get("method","")=="work_example" and RegEx.create_from_string("[0-9]\\s*[+*/−-]\\s*[0-9]|[=]\\s*[0-9]").search(source)!=null
-		if calculation and (worked.size()<2 or reveals.size()<2):errors.append("Worked teaching must reveal reasoning and calculation steps, not only a final answer.")
+		var progressive: bool=worked.size()>=2 and reveals.size()>=2
+		if calculation and stage.get("generated_presentation",false) and not progressive:
+			progressive=_worked_visual_then_equation(document)
+		if calculation and not progressive:errors.append("Worked teaching must reveal reasoning and calculation steps, not only a final answer.")
 		elif document.get("beats",[]).size()<2:errors.append("A worked explanation needs a problem and a separate reasoning step.")
 	return {"ok":errors.is_empty(),"errors":errors,"families":families,"structural":document.get("ok",false),"checked_beats":document.get("beats",[]).size(),"kind":"deterministic_educational_review"}
+
+## The input representation (table, graph, circuit or geometric model)
+## must be newly revealed and explicitly focused in an earlier spoken beat.
+## A later beat must reveal and focus a real equation. Never count a title
+## or text heading, or an image shown at the same time as a final answer.
+static func _worked_visual_then_equation(document: Dictionary) -> bool:
+	var kinds: Dictionary={}
+	for element: Dictionary in document.get("elements",[]):kinds[str(element.id)]=str(element.kind)
+	var setup_seen: bool=false
+	var references: Dictionary=document.get("references",{})
+	for beat: Dictionary in document.get("beats",[]):
+		var focused_visual: bool=false
+		var focused_equation: bool=false
+		for target in beat.get("focus_ids",[]):
+			var reference: Dictionary=references.get(str(target),{})
+			var id: String=str(reference.get("element_id",""))
+			if id not in beat.get("reveal_ids",[]):continue
+			var kind: String=str(kinds.get(id,""))
+			if kind=="equation":focused_equation=true
+			elif kind in ["diagram","animation"] and reference.get("kind","") not in ["","text","equation","variable"]:
+				focused_visual=true
+		if setup_seen and focused_equation:return true
+		if focused_visual and str(beat.get("narration","")).length()>=20 and not str(beat.get("narration","")).begins_with("First identify the given information and what this example asks us to find."):setup_seen=true
+	return false
 
 static func _topology_supports(command: Dictionary,kind: String) -> bool:
 	if not command.has("circuit") and command.get("lesson_diagram","")==kind:return true

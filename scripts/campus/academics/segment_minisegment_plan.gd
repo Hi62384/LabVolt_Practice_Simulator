@@ -788,7 +788,7 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 				if not guard.call():return {"ok":false,"cancelled":true,"generation_requests":diagnostics}
 				if partial.get("ok",false):saved.reviewed=partial.plan.minisegments.duplicate(true)
 				elif partial.has("reviewed_valid_minisegments"):saved.reviewed=partial.reviewed_valid_minisegments.duplicate(true)
-				elif partial.get("provider_unavailable",false) or partial.get("generation_deadline",false):
+				if partial.get("provider_unavailable",false) or partial.get("generation_deadline",false):
 					rejected.provider_unavailable=bool(partial.get("provider_unavailable",false))
 					rejected.generation_deadline=bool(partial.get("generation_deadline",false))
 					rejected.transient_retry_ms=int(partial.get("transient_retry_ms",0))

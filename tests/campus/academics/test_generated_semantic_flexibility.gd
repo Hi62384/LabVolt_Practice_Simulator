@@ -56,6 +56,20 @@ func verify_semantic_authoring() -> void:
 	check(not Slides.build(stage,broken).get("ok",false),"Repeated final answers were accepted as progressive reasoning.")
 	broken=item.duplicate(true);broken.slide.elements[1].text="7 - 3 = 5"
 	check(not Slides.build(stage,broken).get("ok",false),"False numerical equality escaped staged equation validation.")
+	# A valid worked calculation can start with actual given values in a
+	# table and then reveal a single correct equation. A made-up title and
+	# simultaneous table/answer are not separate instructional steps.
+	fact.title="Calculate a total";fact.text="Four groups of three objects contain 4 × 3 = 12 objects."
+	item.narration="Each of the four groups contains three objects. Multiply the group count by the size to obtain twelve objects."
+	item.slide={"title":"Total objects","elements":[{"id":"givens","kind":"table","stage":0,"cells":[["Quantity","Value"],["Groups","4"],["Objects per group","3"]]},{"id":"total","kind":"equation","stage":1,"text":"4 × 3 = 12"}],"beats":[{"id":"given","stage":0,"narration":"Each of the four groups contains three objects.","focus_ids":["givens.cells"],"reveal_ids":["givens"]},{"id":"calculate","stage":1,"narration":"Multiply the group count by the size to obtain twelve objects.","focus_ids":["total"],"reveal_ids":["total"]}]}
+	result=Slides.build(stage,item)
+	check(result.get("ok",false),"A concrete visual setup followed by a correct calculation was rejected: "+str(result.get("errors",[])))
+	broken=item.duplicate(true)
+	broken.slide.elements[0].stage=1
+	broken.slide.elements.append({"id":"heading","kind":"text","stage":0,"text":"The problem"})
+	broken.slide.beats[0].focus_ids=["heading"];broken.slide.beats[0].reveal_ids=["heading"]
+	broken.slide.beats[1].reveal_ids=["givens","total"];broken.slide.beats[1].focus_ids=["givens.cells","total"]
+	check(not Slides.build(stage,broken).get("ok",false),"A heading followed by simultaneous givens and answer was accepted as a worked sequence.")
 
 func run() -> void:
 	verify_semantic_authoring()
