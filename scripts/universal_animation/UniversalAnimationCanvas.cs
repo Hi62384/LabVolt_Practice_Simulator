@@ -125,12 +125,12 @@ public partial class UniversalAnimationCanvas : Control
                 var segment=r.TangentLocal(id);
                 if(segment.HasValue&&Valid(r.World2(graph)))
                 {
-                    var bounds=r.GraphBounds(graph);var a=V(segment.Value.A);var b=V(segment.Value.B);
+                    var bounds=r.GraphBounds(graph);var tangentStart=V(segment.Value.A);var tangentEnd=V(segment.Value.B);
                     var rect=new Rect2(-(float)bounds.Width/2,-(float)bounds.Height/2,(float)bounds.Width,(float)bounds.Height);
-                    if(Clip(rect,ref a,ref b))
+                    if(Clip(rect,ref tangentStart,ref tangentEnd))
                     {
                         DrawSetTransformMatrix(stage*Convert(r.World2(graph)));
-                        Trace(new[]{a,b},pen,P("stroke"),progress,false);
+                        Trace(new[]{tangentStart,tangentEnd},pen,P("stroke"),progress,false);
                     }
                 }return;
             case "marker":

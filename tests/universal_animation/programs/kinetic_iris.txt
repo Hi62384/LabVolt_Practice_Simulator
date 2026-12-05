@@ -9,7 +9,7 @@ repeat 12 i
  bind mount@i@.rotation = @i@*30
  create group3 hinge@i@ parent=mount@i@ x=2.3
  bind hinge@i@.rotation = 28+42*sin(t*pi/4)
- create extrude petal@i@ parent=hinge@i@ profile=[[0,0],[-1.95,-.72],[-2.35,-.2],[-1.6,.28],[-.55,.38]] depth=.09 color=4fa4bb metallic=.5
+ create extrude petal@i@ parent=hinge@i@ profile=[[0,0],[-1.95,-0.72],[-2.35,-0.2],[-1.6,0.28],[-0.55,0.38]] depth=.09 color=4fa4bb metallic=.5
  create sphere pivot@i@ parent=hinge@i@ radius=.11 color=ffd166 metallic=.65
 end
 bind sculpture.rotation = 8*t

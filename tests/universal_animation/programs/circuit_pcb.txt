@@ -40,9 +40,9 @@ repeat 6 i
  create box pinR@i@ parent=pcb y=.17 z=.76 width=.13 height=.09 depth=.4 color=c8cdd1 metallic=.85
  bind pinR@i@.x = -.62+.25*@i@
 end
-create tube trace1 parent=pcb path=[[-1.9,0.12,-1.25],[-1.9,0.12,-.5],[-.62,.12,-.76]] radius=.055 color=dca854 metallic=.8
-create tube trace2 parent=pcb path=[[-1.14,.12,1.25],[-1.14,.12,.95],[-.37,.12,.76]] radius=.055 color=dca854 metallic=.8
-create tube trace3 parent=pcb path=[[1.9,.12,1.25],[1.9,.12,.9],[.63,.12,.76]] radius=.055 color=dca854 metallic=.8
+create tube trace1 parent=pcb path=[[-1.9,0.12,-1.25],[-1.9,0.12,-0.5],[-0.62,0.12,-0.76]] radius=.055 color=dca854 metallic=.8
+create tube trace2 parent=pcb path=[[-1.14,0.12,1.25],[-1.14,0.12,0.95],[-0.37,0.12,0.76]] radius=.055 color=dca854 metallic=.8
+create tube trace3 parent=pcb path=[[1.9,0.12,1.25],[1.9,0.12,0.9],[0.63,0.12,0.76]] radius=.055 color=dca854 metallic=.8
 bind pcb.ry = 20*sin(t)
 create label board x=960 y=620 text="Copper traces • pads • package" color=e8f2ff font=26 width=550
 create label note x=640 y=685 text="Illustrative circuit: I = 6/30 + 6/60 = 0.30 A" color=a9bed0 font=21 width=1100

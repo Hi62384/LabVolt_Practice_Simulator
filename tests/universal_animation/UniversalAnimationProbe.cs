@@ -63,9 +63,10 @@ public partial class UniversalAnimationProbe : Node
                         var image=GetViewport().GetTexture().GetImage();
                         int w=image.GetWidth(),h=image.GetHeight();
                         Require(w>400&&h>250,"Invalid graphical capture");
-                        if(name=="shared_signal")
+                        foreach(var marker in r.Program.Objects.Values.Where(o=>o.Kind=="marker"&&r.Visibility(o.Id).Visible))
                         {
-                            var point=view.Canvas.ToView("tracer",r.MarkerWorld("tracer")!.Value);
+                            var world=r.MarkerWorld(marker.Id);Require(world.HasValue,"Visible marker has no graph position: "+marker.Id);
+                            var point=view.Canvas.ToView(marker.Id,world!.Value);
                             var ratio=new Vector2(w,h)/GetViewport().GetVisibleRect().Size;
                             var center=point*ratio;bool yellow=false;
                             for(int y=-5;y<=5;y++)for(int x=-5;x<=5;x++)
