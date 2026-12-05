@@ -1,0 +1,57 @@
+name: Animation World repair verification
+on:
+  push:
+    branches: [codex/animation-world-repair-progress]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: animation-world-repair-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  godot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install and compile Godot Mono
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot" "$RUNNER_TEMP/animation-logs"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_mono_linux_x86_64.zip
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          GODOT="$(find "$RUNNER_TEMP/godot" -type f -name Godot_v4.5.1-stable_mono_linux.x86_64 | head -1)"
+          test -x "$GODOT"
+          echo "GODOT=$GODOT" >> "$GITHUB_ENV"
+          dotnet build CollegeSimulator.sln --configuration Debug
+          "$GODOT" --headless --path . --import > "$RUNNER_TEMP/animation-logs/import.log" 2>&1
+          if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/animation-logs/import.log"; then exit 1; fi
+      - name: Animation World generation, playback and UI integration
+        run: python tests/animation_world/run_tests.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/workbench" --verbose
+      - name: Shared lecture and presentation regression suite
+        if: ${{ !cancelled() }}
+        run: |
+          test -x "$GODOT"
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$GODOT" --logs "$RUNNER_TEMP/animation-logs/lectures" --cases test_fresh_presentation_generation test_segment_minisegment_plan test_curriculum_generation_contract test_generated_semantic_flexibility test_educational_slide test_generated_presentation_fixtures test_interactive_presentation_quality
+      - name: Main menu Singleplayer and Host Game startup with real local relay
+        if: ${{ !cancelled() }}
+        run: |
+          test -x "$GODOT"
+          npm install --prefix "$RUNNER_TEMP/relay-tools" wrangler@4.50.0 --no-audit --no-fund
+          python tests/menu_startup/run_menu_routes.py --godot "$GODOT" --wrangler "$RUNNER_TEMP/relay-tools/node_modules/wrangler/bin/wrangler.js" --output "$RUNNER_TEMP/animation-logs/menu" --timeout 120
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: animation-world-repair-logs
+          path: ${{ runner.temp }}/animation-logs
+          if-no-files-found: warn

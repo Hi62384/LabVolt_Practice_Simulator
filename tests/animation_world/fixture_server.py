@@ -7,6 +7,8 @@ Only fake request bodies are recorded; authorization headers are never logged.
 from __future__ import annotations
 
 import io
+import copy
+from pathlib import Path
 import json
 import math
 import re
@@ -15,6 +17,12 @@ import threading
 import time
 import wave
 from http.server import BaseHTTPRequestHandler
+
+TIDES = json.loads(Path(__file__).with_name("tides_recorded.json").read_text(encoding="utf-8"))
+EXAMPLES = [
+    "Explain how a pulley trades pulling distance for force. Animate the rope and rising load.",
+    "Explain how a seed germinates. Animate roots and a shoot growing toward light.",
+]
 
 TOPIC_NARRATION = (
     "The little dragon moves along a rising path. "
@@ -157,10 +165,26 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError):
             return self.reply(400, {"error": {"message": "Expected bounded JSON context at end of prompt."}})
         if isinstance(context, list):
-            valid = not any("AW_REVIEW_REJECT" in str(item.get("narration", "")) for item in context)
-            return self.text({"decisions": [{"id": item["id"], "valid": valid,
-                                             "reason": "Authored fixture acceptance." if valid else "Injected semantic mismatch."}
-                                            for item in context]})
+            decisions = []
+            for item in context:
+                narration = str(item.get("narration", ""))
+                spec = json.dumps(item, ensure_ascii=False)
+                is_tides = "Moon" in narration and "bulge" in narration
+                valid = "AW_REVIEW_REJECT" not in narration
+                reason = "Authored fixture acceptance." if valid else "Injected semantic mismatch."
+                if is_tides:
+                    # Reproduce the actual reviewer rejection, followed by a
+                    # controlled acceptance to exercise the repair orchestration.
+                    valid = "corrected_coast_marker" in spec
+                    reason = "Authored repair acceptance (not live science review)." if valid else TIDES["review_reason"]
+                elif "AW_REVIEW_REPAIR" in narration:
+                    valid = "corrected_marker" in spec
+                    reason = "Authored repair acceptance." if valid else "Marker moves in the wrong direction; reverse its path."
+                decisions.append({"id": item["id"], "valid": valid, "reason": reason})
+            return self.text({"decisions": decisions})
+        if isinstance(context, dict) and "previous_example" in context and "nonce" in context:
+            time.sleep(.35)
+            return self.text({"example": EXAMPLES[1] if context["previous_example"] == EXAMPLES[0] else EXAMPLES[0]})
         if isinstance(context, dict) and "requirements" in context:
             narration = str(context.get("animation_world_text", ""))
             if not narration:
@@ -173,7 +197,46 @@ class Handler(BaseHTTPRequestHandler):
                 return self.text("{not a complete JSON document")
             if "AW_REWRITE" in narration:
                 narration = "The provider rewrote the supplied narration. This must be rejected even with a valid animation."
-            return self.text({"minisegments": [illustration(narration, [fact["id"] for fact in context["requirements"]])]})
+            attempt = int(re.search(r"_a(\d+)_", context["plan_part"]["namespace"]).group(1))
+            if "Moon" in narration and "bulge" in narration:
+                if attempt <= 2:
+                    return self.text(TIDES["drafts"][attempt - 1])
+                draft = context.get("rejected_draft")
+                if not draft:
+                    return self.reply(400, {"error": {"message": "Expected retained rejected tides draft."}})
+                # Only the repair path is under test: use a bounded object/cue
+                # patch and a fixture reviewer, not a claim of physical fidelity.
+                objects = draft["slide"]["elements"][0]["scene"]["objects"]
+                coast = next(obj for obj in objects if obj["id"] == "coast")
+                fixed = copy.deepcopy(coast)
+                fixed.pop("follow", None)
+                fixed["bindings"] = {"x": "420+100*cos(t*0.5)", "y": "200+100*sin(t*0.5)"}
+                marker = {"id": "corrected_coast_marker", "type": "point", "x": 420, "y": 200,
+                          "radius": 4, "color": "#ffc671"}
+                return self.text({"animation_world_patch": [
+                    {"op": "replace_object", "element": "tides", "id": "coast", "value": fixed},
+                    {"op": "add_object", "element": "tides", "id": marker["id"], "value": marker}]})
+            item = illustration(narration, [fact["id"] for fact in context["requirements"]])
+            if "AW_LOCAL_FONT" in narration:
+                item["slide"]["elements"][0]["scene"]["objects"][2]["font"] = 15
+            if "AW_REVIEW_REPAIR" in narration:
+                if attempt == 1:
+                    # Nonrepairable structural failure, distinct from semantic review.
+                    item["slide"]["elements"][0]["scene"]["objects"][0]["type"] = "invalid"
+                elif attempt >= 3:
+                    draft = context.get("rejected_draft")
+                    if not draft:
+                        return self.reply(400, {"error": {"message": "Expected rejected draft for patch."}})
+                    moving = copy.deepcopy(draft["slide"]["elements"][0]["scene"]["objects"][1])
+                    moving["follow"]["progress"] = "1-t*pace"
+                    marker = {"id": "corrected_marker", "type": "point", "x": 140, "y": 280,
+                              "radius": 4, "color": "#ffc671"}
+                    return self.text({"animation_world_patch": [
+                        {"op": "replace_object", "element": "motion", "id": "moving", "value": moving},
+                        {"op": "add_object", "element": "motion", "id": marker["id"], "value": marker}]})
+            return self.text({"minisegments": [item]})
+        if isinstance(context, dict) and context.get("request") == TIDES["input"]:
+            return self.text(TIDES["explanation"])
         if "AW_TOPIC_MALFORMED" in prompt:
             return self.text({"title": "Invalid topic response", "narration": ""})
         return self.text({"title": "How a dragon rises", "narration": TOPIC_NARRATION})

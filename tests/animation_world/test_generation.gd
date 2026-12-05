@@ -2,6 +2,7 @@ extends SceneTree
 ## Actual HostOpenAI HTTP transport with authored model responses. No live AI.
 const Client=preload("res://scripts/campus/ai/host_openai_client.gd")
 const Generation=preload("res://scripts/campus/academics/animation_world_generation.gd")
+const Repair=preload("res://scripts/campus/academics/animation_world_repair.gd")
 const SCRIPT:="A small marker moves along a straight path. Its position changes as time passes, and the line helps us compare two positions."
 const AC_SCRIPT:="In AC, voltage can reverse polarity and current can reverse direction. On a graph of current against time, the positive and negative portions indicate opposite current directions. One instantaneous reading describes only that moment, not the whole cycle."
 const TOPIC_SCRIPT:="The little dragon moves along a rising path. Its wings push air down, and the upward force helps support its weight."
@@ -72,6 +73,44 @@ func run() -> void:
 		check(failed.diagnostics.requests.size()<=8,marker+" requests stay bounded")
 		check(not "sk-secretfixture" in JSON.stringify(failed.diagnostics),marker+" report redacts injected secret text")
 		if marker=="AW_REWRITE":check(not failed.diagnostics.requests.any(func(row):return row.purpose=="segment_review"),"Changed narration fails structural validation before semantic approval")
+	# Replay the user's two exact rejected drafts with no private request metadata.
+	var tides: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://tests/animation_world/tides_recorded.json"))
+	var first: Dictionary=tides.drafts[0].minisegments[0].duplicate(true)
+	var original: Dictionary=first.duplicate(true)
+	var local_repairs:=Repair.local_formatting(first)
+	check(local_repairs.size()==3,"All three undersized labels from the captured tides failure are repaired locally")
+	var original_objects: Array=original.slide.elements[0].scene.objects
+	var repaired_objects: Array=first.slide.elements[0].scene.objects
+	for i in original_objects.size():
+		var expected: Dictionary=original_objects[i].duplicate(true)
+		if expected.get("type")=="text" and float(expected.get("font",30))<18:expected.font=18
+		check(expected==repaired_objects[i],"Formatting repair preserves unrelated fields: "+str(expected.id))
+	var font_progress: Array=[]
+	var fixed_font: Dictionary=await Generation.generate(client,"AW_LOCAL_FONT. "+SCRIPT,"segment",Callable(),func(message,details):font_progress.append(details))
+	check(fixed_font.ok and fixed_font.diagnostics.requests.size()==2,"Small font issue is corrected without an extra composition request")
+	check(font_progress.any(func(row):return row.get("phase")=="local_repair"),"Actual local correction is reported")
+	var repair_progress: Array=[]
+	var fixed_review: Dictionary=await Generation.generate(client,"AW_REVIEW_REPAIR. "+SCRIPT,"segment",Callable(),func(message,details):repair_progress.append(details))
+	check(fixed_review.ok,"Structural failure followed by semantic failure receives a separate repair opportunity: "+str(fixed_review.get("errors",[])))
+	check(fixed_review.diagnostics.requests.map(func(row):return row.purpose)==["segment_plan","segment_plan","segment_review","segment_plan","segment_review"],"Independent bounded repair budgets use the expected request sequence")
+	check(repair_progress.any(func(row):return row.get("phase")=="structure_validation" and not row.get("ok",true)) and repair_progress.any(func(row):return row.get("phase")=="review_validation" and not row.get("ok",true)),"Progress publishes real structural and semantic rejection reasons")
+	check(fixed_review.diagnostics.requests.any(func(row):return row.get("targeted_patch",false)),"Successful repair is an object patch, not full regeneration")
+	if fixed_review.ok:
+		check(fixed_review.narration=="AW_REVIEW_REPAIR. "+SCRIPT,"Targeted repair preserves exact narration")
+	var tides_progress: Array=[]
+	var replayed: Dictionary=await Generation.generate(client,str(tides.input),"topic",Callable(),func(message,details):tides_progress.append(details))
+	check(tides_progress.any(func(row):return row.get("phase")=="review_validation" and not row.get("ok",true)),"Captured tides scenario reaches real semantic rejection")
+	check(replayed.diagnostics.requests.filter(func(row):return row.purpose=="segment_plan").size()>=3,"Captured review failure proceeds beyond the old two-composition ceiling")
+	check(replayed.diagnostics.requests.size()<=10,"Captured scenario remains bounded")
+	var bad: Dictionary=Repair.apply_patch(original,[{"op":"replace_object","element":"tides","id":"unknown","value":{"id":"unknown"}}])
+	check(bad.is_empty(),"Patch cannot replace an unknown object")
+	var beat: Dictionary=original.slide.beats[0].duplicate(true)
+	beat.narration="Invented narration."
+	check(Repair.apply_patch(original,[{"op":"replace_beat","id":"b1","value":beat}]).is_empty(),"Patch cannot rewrite narration")
+	var replace_object: Dictionary=original_objects[2].duplicate(true)
+	replace_object.color="#e2edf4"
+	var patched: Dictionary=Repair.apply_patch(original,[{"op":"replace_object","element":"tides","id":"earth","value":replace_object}])
+	check(not patched.is_empty() and patched.slide.elements[0].scene.objects[0]==original_objects[0] and patched.slide.beats==original.slide.beats,"Targeted patch leaves unrelated objects and narration intact")
 	var lease:={"active":false}
 	var before: int=(await requests()).size()
 	var canceled: Dictionary=await Generation.generate(client,SCRIPT,"segment",func():return lease.active)
