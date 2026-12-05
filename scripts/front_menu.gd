@@ -134,7 +134,7 @@ func clear(next_page: String,heading: String) -> void:
 		screen.remove_child(menu_page)
 		menu_page.queue_free()
 		menu_page = null
-	panel.visible = next_page not in ["view_courses", "characters", "settings"]
+	panel.visible = next_page not in ["view_courses", "characters", "settings", "animation_world"]
 	page=next_page
 	body.add_theme_constant_override("separation", 7 if next_page=="home" else 12)
 	title.text=heading
@@ -211,6 +211,7 @@ func home() -> void:
 	button("View Courses",view_courses_page)
 	button("Character Customizer",characters_page)
 	button("Settings",settings_page)
+	button("Animation World (Debug)",animation_world_page)
 	button("Quit",func():game.session.quit_gracefully())
 func network_page(join: bool) -> void:
 	clear("join" if join else "host","JOIN GAME" if join else "HOST GAME")
@@ -619,6 +620,9 @@ func campus_page() -> void:
 func settings_page() -> void:
 	clear("settings","Settings")
 	_mount_page(preload("res://scripts/campus/ui/settings_page.gd").new(), game)
+func animation_world_page() -> void:
+	clear("animation_world","Animation World")
+	_mount_page(preload("res://scenes/AnimationWorld.tscn").instantiate(), game)
 func pause_menu() -> void:
 	game.release_mouse()
 	if in_game and not game.session.online and not get_tree().paused:
