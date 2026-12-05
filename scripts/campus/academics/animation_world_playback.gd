@@ -19,6 +19,7 @@ const Models=preload("res://scripts/campus/ai/openai_models.gd")
 const Mixer=preload("res://scripts/campus/voice/audio_voice_mixer.gd")
 const LocalSpeech=preload("res://scripts/campus/academics/kokoro_speech_provider.gd")
 const LocalProfiles=preload("res://scripts/campus/academics/kokoro_voice_profiles.gd")
+const Storyboard=preload("res://scripts/campus/academics/animation_world_storyboard.gd")
 const MAX_SEGMENTS:=64
 const MAX_AUDIO_CACHE_BYTES:=64000000
 const MAX_AUDIO_CACHE_PARTS:=128
@@ -299,6 +300,19 @@ func _process(delta: float) -> void:
 func _sample(seconds: float,duration: float,audible: bool) -> void:
 	var sample:={"serial":_serial,"part_index":part_index,"mode":"audio" if audible else "caption","clock_source":"audio_mixer" if audible else "caption_visible_time","part_seconds":seconds,"part_duration_seconds":duration,"audible":audible,"paused":false}
 	Visuals.speech_clock(activity,sample,_now())
+	var slide: Dictionary=activity.get("lecture_presentation_slide",{})
+	var beat: Dictionary=slide.beats[int(_part_beats[part_index])]
+	var windows: Dictionary=beat.get("animation_windows",{})
+	var players: Dictionary=activity.get("presentation_playbacks",{})
+	var fraction:=Storyboard.part_fraction(_parts,_part_beats,part_index,seconds/maxf(duration,.001))
+	# A timed scene follows the measured narration fraction. The ordinary
+	# clock still drives scenes without windows (including cyclic demos).
+	for id in windows:
+		if not players.has(id):continue
+		var player: RefCounted=players[id]
+		player.playing=false
+		var range_value: Array=windows[id]
+		player.seek(lerpf(float(range_value[0]),float(range_value[1]),fraction))
 	Visuals.advance(activity,_now(),false,true)
 	_publish_slide()
 

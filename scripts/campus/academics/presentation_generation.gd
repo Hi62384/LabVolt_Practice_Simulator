@@ -35,6 +35,7 @@ Circuit element command:{circuit:{terminals:['A','B'],branches:[{parts:[{kind:'b
 ## frequency, phase, period, or other quantities in a fixed relationship.
 ## The same policy is used in composition, compilation and semantic review.
 static func motion_required(fact: Dictionary) -> bool:
+	if fact.get("animation_world_motion_required",false):return true
 	var title:=str(fact.get("title",fact.get("focus",""))).to_lower()
 	var source:=str(fact.get("text","")).to_lower()
 	var temporal: RegEx=RegEx.create_from_string("\\b(?:charge flow|electron drift|charge (?:crosses|passing|passes|moving)|alternating current|charging|discharging|changing flux|rotating (?:reference|point|vector|arrow|field)|transient response|timing diagram|clock edges?)\\b")
