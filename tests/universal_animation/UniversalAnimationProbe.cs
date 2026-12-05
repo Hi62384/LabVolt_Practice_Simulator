@@ -34,7 +34,7 @@ public partial class UniversalAnimationProbe : Node
             {
                 string source=path.StartsWith("res://")?Godot.FileAccess.GetFileAsString(path):ReadBounded(path);
                 var r=view.LoadProgram(source);
-                Require(r.Program.Diagnostics.Count==0,string.Join("; ",r.Program.Diagnostics.Select(d=>d.Message)));
+                Require(r.Program.Diagnostics.Count==0,path+": "+string.Join("; ",r.Program.Diagnostics.Select(d=>$"{d.Line}: {d.Message}")));
                 if(external==null)Require(r.Program.Objects.Count>=5,"Expected a nontrivial scene");
                 string name=Path.GetFileNameWithoutExtension(path);
                 foreach(double fraction in new[]{.08,.25,.43,.67,.91})
@@ -42,7 +42,7 @@ public partial class UniversalAnimationProbe : Node
                     view.Seek(r.Program.Duration*fraction);
                     await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
                     if(graphical)await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
-                    Require(r.Diagnostics.Count==0,string.Join("; ",r.Diagnostics.Select(d=>d.Message)));
+                    Require(r.Diagnostics.Count==0,name+" at "+r.Time+": "+string.Join("; ",r.Diagnostics.Select(d=>$"{d.Line}: {d.Message}")));
                     Require(view.World.Diagnostics.Count==0,string.Join("; ",view.World.Diagnostics));
                     Require(view.Canvas.DrawDiagnostics.Count==0,string.Join("; ",view.Canvas.DrawDiagnostics));
                     if(name=="shared_signal")

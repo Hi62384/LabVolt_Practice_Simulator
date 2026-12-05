@@ -66,7 +66,7 @@ public partial class UniversalAnimationView : Control
         {
             var container=new SubViewportContainer{Stretch=true,MouseFilter=MouseFilterEnum.Ignore};
             AddChild(container);MoveChild(container,Canvas.GetIndex());
-            var viewport=new SubViewport{Size=new Vector2I(320,200),World3D=_viewport.World3D,OwnWorld3D=false,RenderTargetUpdateMode=SubViewport.UpdateMode.Always};
+            var viewport=new SubViewport{Size=new Vector2I(320,200),World3D=_viewport.FindWorld3D(),OwnWorld3D=false,RenderTargetUpdateMode=SubViewport.UpdateMode.Always};
             container.AddChild(viewport);
             var camera=new Camera3D{Current=true};viewport.AddChild(camera);
             _insets[obj.Id]=new(container,viewport,camera);
