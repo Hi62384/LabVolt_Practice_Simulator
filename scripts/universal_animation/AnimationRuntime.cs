@@ -13,6 +13,7 @@ public sealed class AnimationRuntime
     public bool Playing {get;set;}
     public bool ExternalClock {get;set;}
     private readonly Dictionary<string,double> _cues;
+    private readonly SimulationTrajectory _simulation;
     public readonly Dictionary<string,double> Values=new(StringComparer.Ordinal);
     public readonly HashSet<string> Invalid=new(StringComparer.Ordinal);
     public readonly List<AnimationDiagnostic> Diagnostics=new();
@@ -23,7 +24,7 @@ public sealed class AnimationRuntime
     private readonly Dictionary<string,Vector2?[]> _graphs=new();
     public AnimationRuntime(AnimationProgram program)
     {
-        Program=program;_cues=new(program.Cues,StringComparer.Ordinal);
+        Program=program;_cues=new(program.Cues,StringComparer.Ordinal);_simulation=new SimulationTrajectory(program);
         foreach(var (id,pts) in program.Paths)
         {
             var lengths=new double[pts.Length];for(int i=1;i<pts.Length;i++)lengths[i]=lengths[i-1]+Vector2.Distance(pts[i-1],pts[i]);
@@ -63,6 +64,7 @@ public sealed class AnimationRuntime
         Time=Math.Clamp(seconds,0,Program.Duration);
         Values.Clear();Invalid.Clear();Invalid.UnionWith(Program.InvalidTargets);Diagnostics.Clear();_world.Clear();_visibility.Clear();_graphs.Clear();_budget=new();
         foreach(var item in Program.Initial)Values.Add(item.Key,item.Value);
+        _simulation.Apply(Time,Values,Invalid,Diagnostics);
         foreach(var tr in Program.Tracks)
         {
             if(Time<tr.Start)continue;
@@ -111,6 +113,24 @@ public sealed class AnimationRuntime
         _world[id]=matrix;return matrix;
     }
     public Vector2 WorldOrigin(string id)=>Vector2.Transform(Vector2.Zero,World2(id));
+    public bool ScreenSpace(string id)
+    {
+        var o=Program.Objects[id];
+        if(o.Kind=="marker")return ScreenSpace(o.Text["graph"]);
+        if(o.Kind=="connection")return ScreenSpace(o.Text["from"]);
+        if(o.Text["parent"]!="")return ScreenSpace(o.Text["parent"]);
+        return Property(id,"screen")>.5;
+    }
+    public Matrix3x2 Camera2()
+    {
+        var camera=Program.Objects.Values.FirstOrDefault(o=>o.Kind=="camera2"&&Visibility(o.Id).Visible);
+        if(camera==null)return Matrix3x2.Identity;
+        string id=camera.Id;float zoom=(float)Property(id,"zoom");
+        return Matrix3x2.CreateTranslation(-(float)Property(id,"x"),-(float)Property(id,"y"))*
+            Matrix3x2.CreateRotation(-(float)(Property(id,"rotation")*Math.PI/180))*
+            Matrix3x2.CreateScale(zoom)*Matrix3x2.CreateTranslation(640,360);
+    }
+    public Vector2 Project2(string id,Vector2 world)=>ScreenSpace(id)?world:Vector2.Transform(world,Camera2());
     public (double XMin,double XMax,double YMin,double YMax,double Width,double Height) GraphBounds(string id)
     {
         double x0=Property(id,"x_min"),x1=Property(id,"x_max"),y0=Property(id,"y_min"),y1=Property(id,"y_max");

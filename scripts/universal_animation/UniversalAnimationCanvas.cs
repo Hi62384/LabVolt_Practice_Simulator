@@ -24,11 +24,12 @@ public partial class UniversalAnimationCanvas : Control
         return new Transform2D(0,new Vector2(scale,scale),0,(Size-new Vector2(LogicalWidth,LogicalHeight)*scale)/2);
     }
     public Vector2 ToView(NVector2 world)=>CanvasTransform()*V(world);
+    public Vector2 ToView(string id,NVector2 world)=>CanvasTransform()*V(Runtime!.Project2(id,world));
     public override void _Draw()
     {
         DrawDiagnostics.Clear();
         if(Runtime==null)return;
-        var r=Runtime;var stage=CanvasTransform();
+        var r=Runtime;var baseStage=CanvasTransform();var camera=r.Camera2();
         var ordered=r.Program.Objects.Values.Where(o=>AnimationSchema.Kinds[o.Kind].Space=="2d")
             .OrderBy(o=>EffectiveLayer(r,o)).ThenBy(o=>o.Line);
         foreach(var o in ordered)
@@ -36,6 +37,8 @@ public partial class UniversalAnimationCanvas : Control
             if(!r.Visibility(o.Id).Visible||r.Visibility(o.Id).Alpha<=.001)continue;
             try
             {
+                if(o.Kind=="camera2")continue;
+                var stage=r.ScreenSpace(o.Id)?baseStage:baseStage*Convert(camera);
                 NMatrix m=r.World2(o.Id);
                 if(!Valid(m))throw new ArithmeticException("Hierarchy transform exceeds render budget");
                 DrawSetTransformMatrix(stage*Convert(m));
@@ -104,6 +107,7 @@ public partial class UniversalAnimationCanvas : Control
             case "connection":
                 string from=o.Text["from"],to=o.Text["to"];
                 if(!r.Visibility(from).Visible||!r.Visibility(to).Visible)return;
+                if(r.ScreenSpace(from)!=r.ScreenSpace(to))throw new ArgumentException("Connection endpoints use different coordinate spaces");
                 if(!Valid(r.World2(from))||!Valid(r.World2(to)))return;
                 DrawSetTransformMatrix(stage);
                 Trace(new[]{V(r.WorldOrigin(from)),V(r.WorldOrigin(to))},pen,P("stroke"),progress,false);return;

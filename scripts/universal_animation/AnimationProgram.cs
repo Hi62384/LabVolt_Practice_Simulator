@@ -18,6 +18,10 @@ public static class AnimationSchema
     {
         ["duration"]=new("duration seconds","Set absolute timeline length"),
         ["var"]=new("var name number","Declare scalar variable"),
+        ["state"]=new("state name initial","Declare a seekable numerical simulation state"),
+        ["derive"]=new("derive state = expression","Define state derivative per second; can reference states, constants and t"),
+        ["simstep"]=new("simstep seconds","Choose numerical integration timestep, bounded by duration and instruction budget"),
+        ["place"]=new("place object left_of|right_of|above|below|centered_on target [gap]","Bind positions using same-parent centered shape bounds"),
         ["create"]=new("create kind id property=value ...","Construct an object; quote strings, use compact JSON arrays"),
         ["bind"]=new("bind target = expression","Bind a numeric property or variable to a dependency expression"),
         ["animate"]=new("animate target from to at duration [linear|smooth|in|out]","Absolute numeric track; overlapping different targets are allowed"),
@@ -33,7 +37,7 @@ public static class AnimationSchema
         ["rx"]=N(0,-360000,360000),["ry"]=N(0,-360000,360000),
         ["scale"]=N(1,.001,100),["sx"]=N(1,.001,100),["sy"]=N(1,.001,100),["sz"]=N(1,.001,100),
         ["alpha"]=N(1,0,1),["visible"]=N(1,0,1),["start"]=N(0,0,3600),["end"]=N(3600,0,3600),
-        ["layer"]=N(world?0:10,-100,100),["progress"]=N(1,0,1),["red"]=N(.35,0,1),["green"]=N(.85,0,1),["blue"]=N(.79,0,1)
+        ["screen"]=N(0,0,1),["layer"]=N(world?0:10,-100,100),["progress"]=N(1,0,1),["red"]=N(.35,0,1),["green"]=N(.85,0,1),["blue"]=N(.79,0,1)
     };
     private static Kind K(string space,Dictionary<string,Number>? numbers=null,Dictionary<string,string>? strings=null)
     {
@@ -57,6 +61,7 @@ public static class AnimationSchema
     public static readonly IReadOnlyDictionary<string,Kind> Kinds=new Dictionary<string,Kind>
     {
         ["group"]=K("2d"),["group3"]=K("3d"),
+        ["camera2"]=K("2d",new(){{"x",N(640)},{"y",N(360)},{"zoom",N(1,.05,10)}}),
         ["circle"]=K("2d",Shape()),["ellipse"]=K("2d",Shape()),["rect"]=K("2d",Shape()),
         ["line"]=K("2d",Shape(),new(){{"points","[[0,0],[100,0]]"}}),
         ["arrow"]=K("2d",Shape(),new(){{"points","[[0,0],[100,0]]"}}),
@@ -109,6 +114,10 @@ public sealed class AnimationProgram
     public readonly Dictionary<string,AnimationObject> Objects=new(StringComparer.Ordinal);
     public readonly Dictionary<string,double> Initial=new(StringComparer.Ordinal);
     public readonly Dictionary<string,double> Cues=new(StringComparer.Ordinal);
+    public readonly HashSet<string> States=new(StringComparer.Ordinal);
+    public readonly Dictionary<string,AnimationBinding> Derivatives=new(StringComparer.Ordinal);
+    public double SimulationStep {get;private set;}=1.0/120;
+    private readonly List<(string[] Tokens,int Line)> _placements=new();
     public readonly List<AnimationTrack> Tracks=new();
     public readonly List<AnimationBinding> Bindings=new();
     public readonly Dictionary<string,(AnimationExpression X,AnimationExpression Y)> Graphs=new();
@@ -242,6 +251,18 @@ public sealed class AnimationProgram
                     case "var":
                         if(tok.Count!=3||!Id(tok[1])||p.Objects.ContainsKey(tok[1])||p.Initial.ContainsKey(tok[1])||p.Initial.Count>=MaxObjects*32)throw new FormatException("Invalid or duplicate variable");
                         p.Initial.Add(tok[1],Bounded(tok[2],-1e12,1e12));break;
+                    case "state":
+                        if(tok.Count!=3||!Id(tok[1])||p.Objects.ContainsKey(tok[1])||p.Initial.ContainsKey(tok[1])||p.States.Count>=32)throw new FormatException("Invalid or duplicate simulation state (limit 32)");
+                        p.Initial.Add(tok[1],Bounded(tok[2],-1e12,1e12));p.States.Add(tok[1]);break;
+                    case "derive":
+                        if(tok.Count<4||tok[2]!="="||p.Derivatives.Count>=32||!Id(tok[1]))throw new FormatException("derive state = expression");
+                        if(!p.Derivatives.TryAdd(tok[1],new(tok[1],AnimationExpression.Parse(string.Join(" ",tok.Skip(3))),line.Line)))throw new FormatException("Duplicate derivative");
+                        break;
+                    case "simstep":
+                        if(tok.Count!=2)throw new FormatException("simstep seconds");p.SimulationStep=Bounded(tok[1],.0001,.1);break;
+                    case "place":
+                        if(tok.Count is <4 or >5||p._placements.Count>=MaxObjects)throw new FormatException("place object relation target [gap]");
+                        p._placements.Add((tok.ToArray(),line.Line));break;
                     case "create":p.Create(tok,line.Line);break;
                     case "bind":
                         if(tok.Count<4||tok[2]!="="||pendingBindings.Count>=MaxBindings)throw new FormatException("bind target = expression");
@@ -259,6 +280,7 @@ public sealed class AnimationProgram
             catch(Exception ex) when(ex is FormatException or ArgumentException or ArithmeticException or JsonException or InvalidOperationException){p.Error(line.Line,ex.Message);}
         }
         p.Resolve(pendingBindings,pendingTracks);
+        p.ResolveSimulation();
         return p;
     }
     private void Create(List<string> t,int line)
@@ -332,6 +354,22 @@ public sealed class AnimationProgram
     {
         Error(o.Line,message);Objects.Remove(o.Id);Geometry.Remove(o.Id);Paths.Remove(o.Id);foreach(var key in o.Numbers.Keys)Initial.Remove(o.Id+"."+key);
     }
+    private void ResolveSimulation()
+    {
+        var changing=Bindings.Select(b=>b.Target).Concat(Tracks.Select(t=>t.Target)).Concat(InvalidTargets).ToHashSet();
+        foreach(var b in Derivatives.Values.ToArray())
+        {
+            if(!States.Contains(b.Target)||b.Expression.References.Any(k=>k!="t"&&(!Initial.ContainsKey(k)||k.Contains('.')||changing.Contains(k))))
+            {
+                Error(b.Line,"Derivative must target a state and reference only states, constant scalar variables and t");
+                Derivatives.Remove(b.Target);
+            }
+        }
+        foreach(var state in States)
+            if(!Derivatives.ContainsKey(state)){Error(0,"Missing derivative: "+state);InvalidTargets.Add(state);}
+        if(States.Count>0&&Math.Ceiling(Duration/SimulationStep)>20000)
+        {Error(0,"Simulation exceeds 20,000 integration steps; increase simstep or reduce duration");InvalidTargets.UnionWith(States);}
+    }
     private void Resolve(List<AnimationBinding> pending,List<AnimationTrack> tracks)
     {
         // Only bounded, same-space parent chains; reject cycles and invalid references locally.
@@ -341,7 +379,7 @@ public sealed class AnimationProgram
             while(current.Text["parent"]!="")
             {
                 if(!Objects.TryGetValue(current.Text["parent"],out var parent)||!seen.Add(parent.Id)||seen.Count>24||
-                    AnimationSchema.Kinds[o.Kind].Space!=AnimationSchema.Kinds[parent.Kind].Space||parent.Kind is "marker" or "connection"){good=false;break;}
+                    AnimationSchema.Kinds[o.Kind].Space!=AnimationSchema.Kinds[parent.Kind].Space||parent.Kind is "marker" or "connection" or "camera2"){good=false;break;}
                 current=parent;
             }
             if(!good)Remove(o,"Invalid, cyclic or cross-space parent chain");
@@ -364,19 +402,59 @@ public sealed class AnimationProgram
             foreach(var o in Objects.Values.ToArray())
             {
                 bool bad=o.Text["parent"]!=""&&!Objects.ContainsKey(o.Text["parent"]);
+                if(o.Kind=="camera2")bad|=o.Text["parent"]!="";
                 if(o.Kind=="marker")bad|=!Objects.TryGetValue(o.Text["graph"],out var g)||g.Kind!="graph"||o.Text["parent"]!="";
                 if(o.Kind=="connection")bad|=o.Text["parent"]!=""||!Endpoint(o.Text["from"])||!Endpoint(o.Text["to"]);
                 if(bad){Remove(o,"Missing or incompatible object reference");Graphs.Remove(o.Id);changed=true;}
             }
         }while(changed);
-        bool Endpoint(string id)=>Objects.TryGetValue(id,out var o)&&AnimationSchema.Kinds[o.Kind].Space=="2d"&&o.Kind is not ("connection" or "marker");
+        bool Endpoint(string id)=>Objects.TryGetValue(id,out var o)&&AnimationSchema.Kinds[o.Kind].Space=="2d"&&o.Kind is not ("connection" or "marker" or "camera2");
+        // Semantic placement compiles to ordinary dependency bindings. Use exact
+        // axis-aligned extents of the rotated ellipse/rect/graph bounding box;
+        // deliberately reject unknown bounds, rather than silently guessing.
+        foreach(var (tok,line) in _placements)
+        {
+            try
+            {
+                if(!Objects.TryGetValue(tok[1],out var a)||!Objects.TryGetValue(tok[3],out var b)||a.Id==b.Id||
+                    AnimationSchema.Kinds[a.Kind].Space!="2d"||AnimationSchema.Kinds[b.Kind].Space!="2d"||
+                    a.Text["parent"]!=b.Text["parent"]||a.Numbers["screen"]!=b.Numbers["screen"])
+                    throw new FormatException("Placement requires two distinct objects in the same 2D parent and coordinate space");
+                string gap=(tok.Length==5?Bounded(tok[4],0,2000):24).ToString("R",CultureInfo.InvariantCulture);
+                string Extent(AnimationObject o,bool x)
+                {
+                    string id=o.Id;
+                    string w,h;
+                    if(o.Kind is "circle" or "regular")w=h=id+".radius";
+                    else if(o.Kind is "rect" or "ellipse" or "graph"){w=id+".width/2";h=id+".height/2";}
+                    else throw new FormatException("Placement bounds support circles, regular polygons, rectangles, ellipses and graphs");
+                    string s=id+".scale",r=id+".rotation*pi/180";
+                    return x?$"({s}*(abs(cos({r}))*{id}.sx*{w}+abs(sin({r}))*{id}.sy*{h}))":
+                        $"({s}*(abs(sin({r}))*{id}.sx*{w}+abs(cos({r}))*{id}.sy*{h}))";
+                }
+                string x=b.Id+".x",y=b.Id+".y";
+                switch(tok[2])
+                {
+                    case "left_of":x+="-"+Extent(a,true)+"-"+Extent(b,true)+"-"+gap;break;
+                    case "right_of":x+="+"+Extent(a,true)+"+"+Extent(b,true)+"+"+gap;break;
+                    case "above":y+="-"+Extent(a,false)+"-"+Extent(b,false)+"-"+gap;break;
+                    case "below":y+="+"+Extent(a,false)+"+"+Extent(b,false)+"+"+gap;break;
+                    case "centered_on":break;
+                    default:throw new FormatException("Unknown placement relation");
+                }
+                if(pending.Count+2>MaxBindings)throw new FormatException("Binding budget exceeded");
+                pending.Add(new(a.Id+".x",AnimationExpression.Parse(x),line));
+                pending.Add(new(a.Id+".y",AnimationExpression.Parse(y),line));
+            }
+            catch(Exception ex) when(ex is FormatException or ArgumentException or ArithmeticException){Error(line,ex.Message);}
+        }
         var bindings=new Dictionary<string,AnimationBinding>(StringComparer.Ordinal);
         foreach(var b in pending)
         {
             if(!Initial.ContainsKey(b.Target)||!IsAnimatable(b.Target)||b.Expression.References.Any(k=>k!="t"&&!Initial.ContainsKey(k))||!bindings.TryAdd(b.Target,b))
             {
                 Error(b.Line,"Unknown target/reference or duplicate binding: "+b.Target);
-                if(Initial.ContainsKey(b.Target)&&!bindings.ContainsKey(b.Target))InvalidTargets.Add(b.Target);
+                if(Initial.ContainsKey(b.Target)&&!bindings.ContainsKey(b.Target)&&!States.Contains(b.Target))InvalidTargets.Add(b.Target);
             }
         }
         // Kahn ordering is iterative and bounded; cyclic and cycle-dependent nodes
@@ -407,6 +485,7 @@ public sealed class AnimationProgram
     }
     public bool IsAnimatable(string target)
     {
+        if(States.Contains(target))return false;
         int dot=target.IndexOf('.');
         return dot<0||!Objects.TryGetValue(target[..dot],out var obj)||!AnimationSchema.StaticNumbers.TryGetValue(obj.Kind,out var keys)||!keys.Contains(target[(dot+1)..]);
     }

@@ -131,6 +131,41 @@ static class CoreTests
         foreach(var mesh in geom.Program.Geometry.Values)Check(mesh.Triangles.All(i=>i>=0&&i<mesh.Vertices.Length),"Mesh index bounds");
         var staticBinding=AnimationProgram.Compile("create surface s\nbind s.rows = 12");
         Check(staticBinding.Diagnostics.Count>0,"Compile-time geometry property accepted as dynamic");
+        var oscillator=Load("""
+            duration 8
+            simstep 0.005
+            state position 1
+            state velocity 0
+            derive position = velocity
+            derive velocity = -position
+            create circle mass
+            bind mass.x = 640+100*position
+            """);
+        oscillator.Seek(Math.PI/2);Near(oscillator.Get("position"),0,.00001);Near(oscillator.Get("velocity"),-1,.00001);
+        oscillator.Seek(7);oscillator.Seek(Math.PI/2);Near(oscillator.Get("velocity"),-1,.00001);
+        oscillator.Seek(2*Math.PI);Near(oscillator.Get("position"),1,.00001);
+        var partial=Load("duration 1.005\nsimstep 0.01\nstate z 0\nderive z = 1");
+        partial.Seek(1.005);Near(partial.Get("z"),1.005);
+        var singular=Load("duration 2\nsimstep 0.01\nstate q 0\nderive q = 1/(1-t)");
+        singular.Seek(2);Check(singular.Invalid.Contains("q")&&singular.Diagnostics.Count>0,"Failed simulation state was not isolated");
+        singular.Seek(.2);Near(singular.Get("q"),-Math.Log(.8),.00001);
+        var missing=AnimationProgram.Compile("state x 1\nderive x = unknown");
+        Check(missing.Diagnostics.Count>0&&new AnimationRuntime(missing).Invalid.Contains("x"),"Invalid derivative");
+        var over=AnimationProgram.Compile("duration 3600\nstate x 0\nderive x = 1");
+        Check(over.Diagnostics.Count>0&&new AnimationRuntime(over).Invalid.Contains("x"),"Simulation step cap");
+        var layout=Load("""
+            duration 4
+            create rect box x=400 y=300 width=100 height=40
+            create circle ball radius=20
+            place ball right_of box 10
+            create camera2 cam x=400 y=300 zoom=2
+            create label overlay x=50 y=50 screen=1 text="HUD"
+            animate box.rotation 0 90 0 4 linear
+            """);
+        Near(layout.Property("ball","x"),480);Near(layout.Property("ball","y"),300);
+        layout.Seek(4);Near(layout.Property("ball","x"),450);
+        Check(Vector2.Distance(layout.Project2("ball",layout.WorldOrigin("ball")),new(740,360))<.001,"Camera projection");
+        Check(layout.Project2("overlay",new(50,50))==new Vector2(50,50),"Screen overlay moved with camera");
         var stress=Load("""
             duration 10
             repeat 256 i
