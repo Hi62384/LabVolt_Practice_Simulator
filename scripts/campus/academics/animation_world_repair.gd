@@ -1,0 +1,125 @@
+extends RefCounted
+## Animation World only. Neither a source fallback nor an admission bypass.
+const Document=preload("res://scripts/procedural_animation/document.gd")
+const Slide=preload("res://scripts/campus/academics/educational_slide.gd")
+const DebugLog=preload("res://scripts/campus/academics/classroom_debug_log.gd")
+const MAX_PATCH_OPS:=24
+
+static func draft_from(items: Array) -> Dictionary:
+	if items.size()!=1 or not items[0] is Dictionary:return {}
+	var item: Dictionary=items[0]
+	var slide: Variant=item.get("slide")
+	if not slide is Dictionary or not Slide.generated_input_error(slide).is_empty():return {}
+	var draft: Dictionary={}
+	for field in ["method","purpose","concept_ids","depends_on","slide"]:
+		if item.has(field):draft[field]=item[field]
+	return draft.duplicate(true)
+
+static func repair_prompt(prompt: String,draft: Dictionary) -> String:
+	if draft.is_empty():return prompt
+	var split:=prompt.rfind("\n")
+	if split<0:return prompt
+	var context: Variant=JSON.parse_string(prompt.substr(split+1))
+	if not context is Dictionary or not context.has("validation_feedback"):return prompt
+	context.rejected_draft=draft
+	var instructions:="\nRepair the rejected draft using the validation feedback. Preserve unrelated objects, IDs, narration, cues and layout. Prefer returning {\"animation_world_patch\":[...]} with 1–24 operations. Operations: {op:'replace_object'|'add_object'|'remove_object',element:'animation element id',id:'object id',value:complete object (omit for remove)}; {op:'replace_element'|'add_element'|'remove_element',id:'element id',value:complete element}; {op:'replace_beat',id:'beat id',value:complete beat with unchanged narration}. Use double quoted JSON keys and strings. Replacements keep the same id. Only use a full minisegments document if the patch cannot express the needed correction. The host applies patches to this exact rejected draft, then checks the entire animation again.\n"
+	var combined:=prompt.left(split)+instructions+JSON.stringify(context)
+	# Preserve the original full context if a large draft would exceed wire limits.
+	return combined if combined.length()<=23000 and JSON.stringify(combined).length()<=22000 else prompt
+
+static func _find_id(items: Array,id: String) -> int:
+	var found:=-1
+	for index in items.size():
+		if not items[index] is Dictionary or str(items[index].get("id",""))!=id:continue
+		if found>=0:return -2
+		found=index
+	return found
+
+static func apply_patch(draft: Dictionary,operations: Variant) -> Dictionary:
+	if draft.is_empty() or not operations is Array or operations.is_empty() or operations.size()>MAX_PATCH_OPS:return {}
+	var next: Dictionary=draft.duplicate(true)
+	var slide: Dictionary=next.slide
+	for operation in operations:
+		if not operation is Dictionary or not operation.get("id") is String:return {}
+		var op:=str(operation.get("op",""))
+		var id:=str(operation.id)
+		if id.is_empty():return {}
+		var values: Array=[]
+		if op in ["replace_object","add_object","remove_object"]:
+			var element_index:=_find_id(slide.elements,str(operation.get("element","")))
+			if element_index<0:return {}
+			var element: Dictionary=slide.elements[element_index]
+			if not element.get("scene") is Dictionary or not element.scene.get("objects") is Array:return {}
+			values=element.scene.objects
+		elif op in ["replace_element","add_element","remove_element"]:values=slide.elements
+		elif op=="replace_beat":values=slide.beats
+		else:return {}
+		var index:=_find_id(values,id)
+		if index==-2:return {}
+		if op.begins_with("remove"):
+			if index<0:return {}
+			values.remove_at(index)
+			continue
+		var value: Variant=operation.get("value")
+		if not value is Dictionary or value.get("id")!=id:return {}
+		if op.begins_with("add"):
+			if index!=-1:return {}
+			values.append(value.duplicate(true))
+		else:
+			if index<0:return {}
+			if op=="replace_beat" and value.get("narration")!=values[index].get("narration"):return {}
+			values[index]=value.duplicate(true)
+	if not Slide.generated_input_error(slide).is_empty():return {}
+	return next
+
+static func local_formatting(item: Dictionary) -> Array[String]:
+	var repairs: Array[String]=[]
+	var slide: Variant=item.get("slide")
+	if not slide is Dictionary or not slide.get("elements") is Array:return repairs
+	for element in slide.elements:
+		if not element is Dictionary or element.get("kind","")!="animation" or not element.get("scene") is Dictionary or not element.scene.get("objects") is Array:continue
+		for object in element.scene.objects:
+			if not object is Dictionary or object.get("type","") not in ["text","equation","value","table"]:continue
+			if not Document._number(object.get("font"),13.,17.999):continue
+			if not object.get("bindings",{}) is Dictionary or not object.get("tracks",{}) is Dictionary:continue
+			if object.get("bindings",{}).has("font") or object.get("tracks",{}).has("font"):continue
+			var old:=float(object.font)
+			object.font=18
+			# Increase an explicitly constrained static label's width if needed.
+			# Normal production normalization then adjusts nearby label spacing.
+			if object.get("type","")=="text" and object.get("text") is String and Document._number(object.get("width"),1.,960.) and not object.get("bindings",{}).has("width") and not object.get("tracks",{}).has("width"):
+				var needed:=ceilf(ThemeDB.fallback_font.get_string_size(object.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,18).x)+2.
+				object.width=minf(960.,maxf(float(object.width),needed))
+			repairs.append("%s: increased %s label from %s to 18 px."%[str(element.get("id","visual")),str(object.get("id","text")),str(old)])
+	return repairs
+
+static func summary(item: Dictionary) -> Dictionary:
+	var slide: Variant=item.get("slide")
+	if not slide is Dictionary:return {}
+	var visuals: Array[String]=[]
+	var beats: Array[String]=[]
+	for element in slide.get("elements",[]) if slide.get("elements",[]) is Array else []:
+		if not element is Dictionary:continue
+		var kind:=str(element.get("kind","visual"))
+		var name:=str(element.get("id","visual")).replace("_"," ")
+		var labels: Array[String]=[]
+		var movement: Array[String]=[]
+		var scene: Variant=element.get("scene")
+		if scene is Dictionary and scene.get("objects") is Array:
+			for object in scene.objects:
+				if not object is Dictionary:continue
+				if object.get("text") is String and labels.size()<10:labels.append(str(object.text).left(100))
+				if (object.has("follow") or object.has("tracks") or object.has("bindings") or object.get("type","")=="particles") and movement.size()<10:
+					movement.append(str(object.get("id","object")).replace("_"," "))
+			var details:=str(scene.get("title",name))+" — %d objects"%scene.objects.size()
+			if not labels.is_empty():details+="; labels: "+", ".join(labels)
+			if not movement.is_empty():details+="; moving or changing: "+", ".join(movement)
+			visuals.append(details)
+		else:
+			var label:=str(element.get("text",name)).left(160)
+			visuals.append(kind.capitalize()+": "+label)
+		if visuals.size()>=12:break
+	for beat in slide.get("beats",[]) if slide.get("beats",[]) is Array else []:
+		if beat is Dictionary and beat.get("narration") is String:beats.append(str(beat.narration).left(500))
+		if beats.size()>=12:break
+	return DebugLog.safe({"title":str(slide.get("title","Animation draft")).left(160),"visuals":visuals,"beats":beats})
