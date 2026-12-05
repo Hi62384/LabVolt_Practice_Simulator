@@ -127,6 +127,7 @@ public sealed class UniversalAnimationWorld
         data[(int)Mesh.ArrayType.Vertex]=vertices;data[(int)Mesh.ArrayType.Index]=lines.ToArray();
         var wire=reuse??new ArrayMesh();wire.ClearSurfaces();wire.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines,data);return wire;
     }
+    public Camera3D? CameraFor(string id)=>_entries.TryGetValue(id,out var entry)?entry.Camera:null;
     public Node3D? NodeFor(string id)=>_entries.TryGetValue(id,out var e)?e.Node:null;
     public void Present(AnimationRuntime runtime)
     {
@@ -143,11 +144,13 @@ public sealed class UniversalAnimationWorld
         foreach(var (id,e) in _entries)
         {
             var o=runtime.Program.Objects[id];float P(string k)=>(float)runtime.Property(id,k);
-            var visible=runtime.Visibility(id);bool show=visible.Visible&&visible.Alpha>.001&&ScaleBudget(id)<=10000;
-            e.Node.Visible=show;if(!show)continue;
+            var visible=runtime.Visibility(id);bool safe=ScaleBudget(id)<=10000&&!o.Numbers.Keys.Any(k=>runtime.Invalid.Contains(id+"."+k));
+            bool show=visible.Visible&&visible.Alpha>.001&&safe;
+            e.Node.Visible=show;if(!safe)continue;
             e.Node.Position=new Vector3(P("x"),P("y"),P("z"));
             e.Node.RotationDegrees=new Vector3(P("rx"),P("ry"),P("rotation"));
             e.Node.Scale=new Vector3(P("sx"),P("sy"),P("sz"))*P("scale");
+            if(!show)continue;
             Color color=new(P("red"),P("green"),P("blue"),(float)visible.Alpha);
             if(e.Visual!=null&&e.Material!=null)
             {
@@ -199,7 +202,7 @@ public sealed class UniversalAnimationWorld
             var up=Math.Abs(delta.Normalized().Dot(Vector3.Up))>.999f?Vector3.Forward:Vector3.Up;
             e.Camera.LookAt(target,up);
             e.Camera.Fov=P("fov");e.Camera.Projection=P("orthographic")>.5?Camera3D.ProjectionType.Orthogonal:Camera3D.ProjectionType.Perspective;e.Camera.Size=P("size");
-            chosen??=e.Camera;
+            if(P("main")>.5)chosen??=e.Camera;
         }
         (chosen??_defaultCamera).Current=true;
         UpdateProjections(runtime);

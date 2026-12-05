@@ -66,6 +66,11 @@ public partial class UniversalAnimationCanvas : Control
         switch(o.Kind)
         {
             case "group":case "anchor":case "projected":case "term":return;
+            case "inset":
+                DrawRect(new Rect2(-P("width")/2,-P("height")/2,P("width"),P("height")),pen,false,P("stroke"),true);return;
+            case "route_value":
+                var result=r.NetworkRoute(o.Text["target"]);string measurement=result==null?"unreachable":(o.Text["metric"] switch{"distance"=>result.Distance,"hops"=>result.Edges.Length,_=>result.Weight}).ToString("F"+(int)P("digits"),CultureInfo.InvariantCulture);
+                Label(o.Text["text"]+" "+measurement,Vector2.Zero,(int)P("font"),P("width"),pen);return;
             case "equation":DrawEquation(r,o,stage,pen);return;
             case "circle":DrawCircle(Vector2.Zero,P("radius"),pen,P("filled")>.5,P("stroke"),true);return;
             case "rect":
@@ -148,7 +153,26 @@ public partial class UniversalAnimationCanvas : Control
                 if(r.ScreenSpace(from)!=r.ScreenSpace(to))throw new ArgumentException("Connection endpoints use different coordinate spaces");
                 if(!Valid(r.World2(from))||!Valid(r.World2(to)))return;
                 DrawSetTransformMatrix(stage);
-                Trace(new[]{V(r.WorldOrigin(from)),V(r.WorldOrigin(to))},pen,P("stroke"),progress,false);return;
+                var wirePath=r.ConnectionPath(id);
+                Trace(wirePath.Select(V).ToArray(),pen,P("stroke"),progress,P("directed")>.5);
+                int flowCount=(int)P("count");
+                if(flowCount>0&&r.ReserveVisualSamples(id,flowCount))
+                {
+                    for(int i=0;i<flowCount;i++)
+                    {
+                        double phase=(double)i/flowCount+P("flow_phase")+r.Time*P("flow");
+                        DrawCircle(V(AnimationRuntime.PointAlong(wirePath,phase)),P("radius"),pen,true,-1,true);
+                    }
+                }return;
+            case "route":
+                var route=r.NetworkRoute(id);if(route==null)return;
+                DrawSetTransformMatrix(stage);
+                foreach(var edge in route.Edges)
+                {
+                    var routePoints=r.ConnectionPath(edge.Id).Select(V).ToArray();
+                    if(edge.Reversed)Array.Reverse(routePoints);
+                    Trace(routePoints,pen,P("stroke"),progress,false);
+                }return;
         }
     }
     private void DrawCurve(AnimationRuntime r,AnimationObject o,Color ink,float progress)

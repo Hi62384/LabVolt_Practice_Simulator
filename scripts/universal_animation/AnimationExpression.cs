@@ -74,6 +74,11 @@ public sealed class AnimationExpression
             budget.Spend();
             // Conditional expressions must not evaluate an unused singular branch.
             if (Name == "if") return Args[0].Eval(get,budget)!=0 ? Args[1].Eval(get,budget) : Args[2].Eval(get,budget);
+            if(Name is "ik_base" or "ik_joint")
+            {
+                var p=Args.Select(arg=>arg.Eval(get,budget)).ToArray();
+                return SolveIk(p[0],p[1],p[2],p[3],p[4],Name=="ik_base");
+            }
             double a = Args[0].Eval(get,budget), b = Args.Length > 1 ? Args[1].Eval(get,budget) : 0,
                 c = Args.Length > 2 ? Args[2].Eval(get,budget) : 0;
             return Finite(Name switch
@@ -93,6 +98,17 @@ public sealed class AnimationExpression
         }
     }
 
+    // Local planar links lie along +X at zero rotation. Clamp unreachable
+    // targets to the nearest reachable distance instead of generating NaNs.
+    private static double SolveIk(double dx,double dy,double l1,double l2,double bend,bool shoulder)
+    {
+        if(l1<=0||l2<=0||l1>1e6||l2>1e6)throw new ArithmeticException("IK link lengths must be positive and bounded");
+        double radius=Math.Sqrt(dx*dx+dy*dy);
+        double r=Math.Clamp(radius,Math.Abs(l1-l2),l1+l2);
+        double elbow=Math.Acos(Math.Clamp((r*r-l1*l1-l2*l2)/(2*l1*l2),-1,1))*(bend<0?-1:1);
+        double angle=shoulder?Math.Atan2(dy,dx)-Math.Atan2(l2*Math.Sin(elbow),l1+l2*Math.Cos(elbow)):elbow;
+        return Finite(angle*180/Math.PI);
+    }
     private static double RandomUnit(double seed, double index)
     {
         unchecked
@@ -107,7 +123,7 @@ public sealed class AnimationExpression
     {
         ["sin"]=1,["cos"]=1,["tan"]=1,["asin"]=1,["acos"]=1,["atan"]=1,["atan2"]=2,
         ["sqrt"]=1,["abs"]=1,["exp"]=1,["ln"]=1,["log"]=1,["floor"]=1,["ceil"]=1,["round"]=1,
-        ["sign"]=1,["min"]=2,["max"]=2,["pow"]=2,["clamp"]=3,["lerp"]=3,["hypot"]=2,["if"]=3,["random"]=2
+        ["sign"]=1,["min"]=2,["max"]=2,["pow"]=2,["clamp"]=3,["lerp"]=3,["hypot"]=2,["if"]=3,["random"]=2,["ik_base"]=5,["ik_joint"]=5
     };
     private static double Finite(double value)
     {

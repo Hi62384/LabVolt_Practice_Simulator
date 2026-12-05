@@ -60,6 +60,12 @@ public partial class UniversalAnimationProbe : Node
                     if(name=="planetary_motion")Require(!r.Invalid.Contains("px")&&r.Get("radius")>.4,"Orbital state invalid");
                     if(name=="stellar_collapse")Require(r.Visibility("explosion_origin").Visible&&r.ScreenSpace("ejecta"),"3D projection anchor did not resolve");
                     if(name=="circuit_pcb")Require(r.Program.Objects.Values.Count(o=>o.Kind=="connection")>=10,"Parallel branch topology incomplete");
+                    if(name=="mixed_presentation")Require(view.InsetCount==1,"Second camera view not constructed");
+                    if(name=="network_kinematics")
+                    {
+                        Require(r.NetworkRoute("best")!=null,"Network routing failed");
+                        Require(System.Numerics.Vector2.Distance(r.WorldOrigin("tip"),r.WorldOrigin("target"))<.01,"Inverse kinematic target mismatch");
+                    }
                     if(capture!=null)
                     {
                         var image=GetViewport().GetTexture().GetImage();
@@ -92,6 +98,40 @@ public partial class UniversalAnimationProbe : Node
                     reports.Add(new{program=name,time=r.Time,objects=r.Program.Objects.Count,meshes=view.World.MeshCount});
                 }
             }
+            // Stress actual native drawing, hierarchy and repeated scene replacement.
+            double stressMs=0;
+            if(external==null)
+            {
+                const string stressSource="""
+                    duration 2
+                    repeat 24 i
+                     repeat 16 j
+                      create circle dot@i@_@j@ radius=3 filled=1 color=84caff
+                      bind dot@i@_@j@.x = 15+20*@i@
+                      bind dot@i@_@j@.y = 80+32*@j@+5*sin(t+@i@)
+                      create sphere ball@i@_@j@ radius=.055 color=68c8b8
+                      bind ball@i@_@j@.x = 1+@i@*.18
+                      bind ball@i@_@j@.y = -2+@j@*.22+.1*sin(t+@i@)
+                      bind ball@i@_@j@.z = .1*cos(t+@j@)
+                     end
+                    end
+                    """;
+                var watch=System.Diagnostics.Stopwatch.StartNew();var stress=view.LoadProgram(stressSource);
+                Require(stress.Program.Diagnostics.Count==0&&stress.Program.Objects.Count==768,"Native stress scene failed to construct");
+                for(int i=0;i<12;i++)
+                {
+                    view.Seek(i/6.0);await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+                    if(graphical)await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+                    Require(stress.Diagnostics.Count==0&&view.Canvas.DrawDiagnostics.Count==0&&view.World.Diagnostics.Count==0,"Stress scene diagnostics");
+                }
+                Require(view.World.MeshCount==384,"Stress mesh count");
+                stressMs=watch.Elapsed.TotalMilliseconds;
+                for(int i=0;i<3;i++)
+                {
+                    view.LoadProgram("duration 1\ncreate sphere ball");await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+                    Require(view.World.MeshCount==1&&view.InsetCount==0,"Repeated scene rebuild retained old resources");
+                }
+            }
             // Scene replacement and cleanup must not leave the former objects active.
             view.Clear();await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
             Require(view.Runtime==null&&view.World.InstanceCount==0,"Scene reset failed");
@@ -99,7 +139,7 @@ public partial class UniversalAnimationProbe : Node
             var studio=GD.Load<PackedScene>("res://scenes/universal_animation/Studio.tscn").Instantiate();
             AddChild(studio);await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
             studio.QueueFree();await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
-            string json=JsonSerializer.Serialize(new{graphical,frames=reports,passed=true});
+            string json=JsonSerializer.Serialize(new{graphical,frames=reports,stressMs,passed=true});
             GD.Print("UNIVERSAL_ANIMATION_NATIVE PASS "+json);
             if(capture!=null)File.WriteAllText(Path.Combine(capture,"result.json"),json);
             GetTree().Quit(0);

@@ -19,6 +19,9 @@ public sealed class AnimationRuntime
     public readonly List<AnimationDiagnostic> Diagnostics=new();
     private readonly Dictionary<string,Matrix3x2> _world=new();
     private readonly Dictionary<string,Vector2> _projected=new();
+    private readonly Dictionary<string,NetworkResult?> _routes=new();
+    public sealed record RouteEdge(string Id,bool Reversed);
+    public sealed record NetworkResult(RouteEdge[] Edges,double Weight,double Distance);
     private int _visualSamples;
     public const int MaxVisualSamples=32768;
     private readonly Dictionary<string,(bool Visible,double Alpha)> _visibility=new();
@@ -66,7 +69,7 @@ public sealed class AnimationRuntime
     {
         if(!double.IsFinite(seconds))return;
         Time=Math.Clamp(seconds,0,Program.Duration);
-        Values.Clear();Invalid.Clear();Invalid.UnionWith(Program.InvalidTargets);Diagnostics.Clear();_world.Clear();_visibility.Clear();_projected.Clear();_graphs.Clear();_deformed.Clear();_visualSamples=0;_budget=new();
+        Values.Clear();Invalid.Clear();Invalid.UnionWith(Program.InvalidTargets);Diagnostics.Clear();_world.Clear();_visibility.Clear();_projected.Clear();_routes.Clear();_graphs.Clear();_deformed.Clear();_visualSamples=0;_budget=new();
         foreach(var item in Program.Initial)Values.Add(item.Key,item.Value);
         _simulation.Apply(Time,Values,Invalid,Diagnostics);
         foreach(var tr in Program.Tracks)
@@ -106,7 +109,7 @@ public sealed class AnimationRuntime
         _projected.Clear();
         foreach(var (id,point) in points)
             if(Program.Objects.TryGetValue(id,out var obj)&&obj.Kind=="projected"&&float.IsFinite(point.X)&&float.IsFinite(point.Y)&&Math.Abs(point.X)<1e6&&Math.Abs(point.Y)<1e6)_projected[id]=point;
-        _world.Clear();_visibility.Clear();
+        _world.Clear();_visibility.Clear();_routes.Clear();
     }
     private void Report(int line,string message)
     {
@@ -141,7 +144,7 @@ public sealed class AnimationRuntime
     {
         var o=Program.Objects[id];
         if(o.Kind is "marker" or "tangent")return ScreenSpace(o.Text["graph"]);
-        if(o.Kind=="connection")return ScreenSpace(o.Text["from"]);
+        if(o.Kind is "connection" or "route")return ScreenSpace(o.Text["from"]);
         if(o.Kind=="projected")return true;
         if(o.Text["parent"]!="")return ScreenSpace(o.Text["parent"]);
         return Property(id,"screen")>.5;
@@ -278,6 +281,75 @@ public sealed class AnimationRuntime
         }
         catch(Exception ex) when(ex is ArithmeticException or ArgumentException or InvalidOperationException)
         {Report(Program.Objects[id].Line,id+": "+ex.Message);return _deformed[id]=null;}
+    }
+    public Vector2[] ConnectionPath(string id)
+    {
+        var o=Program.Objects[id];Vector2 a=WorldOrigin(o.Text["from"]),b=WorldOrigin(o.Text["to"]);
+        return o.Text["routing"] switch
+        {
+            "horizontal"=>new[]{a,new Vector2(b.X,a.Y),b},
+            "vertical"=>new[]{a,new Vector2(a.X,b.Y),b},
+            _=>new[]{a,b}
+        };
+    }
+    public static double PolylineLength(Vector2[] points)
+    {
+        double length=0;for(int i=1;i<points.Length;i++)length+=Vector2.Distance(points[i-1],points[i]);return length;
+    }
+    public static Vector2 PointAlong(Vector2[] points,double phase)
+    {
+        double distance=PolylineLength(points)*(phase-Math.Floor(phase));
+        for(int i=1;i<points.Length;i++)
+        {
+            double length=Vector2.Distance(points[i-1],points[i]);
+            if(length>1e-8&&distance<=length)return Vector2.Lerp(points[i-1],points[i],(float)(distance/length));
+            distance-=length;
+        }
+        return points[^1];
+    }
+    public NetworkResult? NetworkRoute(string id)
+    {
+        if(_routes.TryGetValue(id,out var cached))return cached;
+        var query=Program.Objects[id];string from=query.Text["from"],to=query.Text["to"];
+        if(!Visibility(from).Visible||!Visibility(to).Visible||ScreenSpace(from)!=ScreenSpace(to))return _routes[id]=null;
+        var adjacency=new Dictionary<string,List<(string Target,RouteEdge Edge,double Weight)>>(StringComparer.Ordinal);
+        void Add(string a,string b,RouteEdge edge,double weight)
+        {
+            if(!adjacency.TryGetValue(a,out var list))adjacency[a]=list=new();
+            list.Add((b,edge,weight));
+        }
+        foreach(var o in Program.Objects.Values.Where(o=>o.Kind=="connection").OrderBy(o=>o.Id,StringComparer.Ordinal))
+        {
+            string a=o.Text["from"],b=o.Text["to"];
+            if(!Visibility(o.Id).Visible||!Visibility(a).Visible||!Visibility(b).Visible||ScreenSpace(a)!=ScreenSpace(from)||ScreenSpace(b)!=ScreenSpace(from))continue;
+            double weight=Property(o.Id,"weight");Add(a,b,new(o.Id,false),weight);
+            if(Property(o.Id,"directed")<.5)Add(b,a,new(o.Id,true),weight);
+        }
+        var distance=new Dictionary<string,double>(StringComparer.Ordinal){{from,0}};
+        var previous=new Dictionary<string,(string Parent,RouteEdge Edge)>(StringComparer.Ordinal);
+        var queue=new PriorityQueue<string,(double Cost,int Sequence)>();int sequence=0;
+        queue.Enqueue(from,(0,sequence++));
+        while(queue.TryDequeue(out string? node,out var priority))
+        {
+            if(priority.Cost!=distance[node])continue;
+            if(node==to)break;
+            if(!adjacency.TryGetValue(node,out var links))continue;
+            foreach(var link in links)
+            {
+                double cost=priority.Cost+link.Weight;
+                if(distance.TryGetValue(link.Target,out double prior)&&prior<=cost)continue;
+                distance[link.Target]=cost;previous[link.Target]=(node,link.Edge);
+                queue.Enqueue(link.Target,(cost,sequence++));
+            }
+        }
+        if(!distance.TryGetValue(to,out double total))return _routes[id]=null;
+        var edges=new List<RouteEdge>();string current=to;double physical=0;
+        while(current!=from)
+        {
+            var prev=previous[current];edges.Add(prev.Edge);physical+=PolylineLength(ConnectionPath(prev.Edge.Id));current=prev.Parent;
+        }
+        edges.Reverse();
+        return _routes[id]=new(edges.ToArray(),total,physical);
     }
     public Vector2[] Path(string id)=>_paths[id].Points;
     public Vector2 PathPoint(string id,double fraction,bool closed)

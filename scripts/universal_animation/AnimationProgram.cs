@@ -78,7 +78,10 @@ public static class AnimationSchema
         },new(){{"fn","sin(u)"},{"x_fn","u"},{"x_label","x"},{"y_label","y"}}),
         ["tangent"]=K("2d",new(){{"parameter",N(0,-1e9,1e9)},{"parameter2",N(1,-1e9,1e9)},{"length",N(120,1,2000)},{"stroke",N(2,.2,32)},{"layer",N(35,-100,100)}},new(){{"graph",""},{"mode","tangent"}}),
         ["marker"]=K("2d",new(){{"parameter",N(0,-1e9,1e9)},{"radius",N(7,1,80)},{"layer",N(40,-100,100)}},new(){{"graph",""}}),
-        ["connection"]=K("2d",new(){{"stroke",N(2,.2,32)},{"layer",N(5,-100,100)}},new(){{"from",""},{"to",""}}),
+        ["connection"]=K("2d",new(){{"stroke",N(2,.2,32)},{"layer",N(5,-100,100)},{"weight",N(1,0,1e9)},{"directed",N(0,0,1)},{"flow",N(0,-100,100)},{"flow_phase",N(0,-1e9,1e9)},{"count",N(0,0,128)},{"radius",N(4,.5,20)}},new(){{"from",""},{"to",""},{"routing","direct"}}),
+        ["route"]=K("2d",new(){{"stroke",N(5,.2,32)},{"layer",N(26,-100,100)}},new(){{"from",""},{"to",""}}),
+        ["route_value"]=K("2d",new(){{"font",N(26,8,120)},{"width",N(400,1,4000)},{"digits",N(1,0,8)}},new(){{"target",""},{"metric","weight"},{"text",""}}),
+        ["inset"]=K("2d",new(){{"screen",N(1,1,1)},{"width",N(320,80,1280)},{"height",N(200,60,720)},{"stroke",N(2,.2,16)}},new(){{"camera",""}}),
         ["anchor"]=K("2d"),
         ["projected"]=K("2d",new(){{"screen",N(1,1,1)}},new(){{"target",""}}),
         ["bezier"]=K("2d",new(Shape()){{"samples",N(64,2,512)}},new(){{"points","[]"}}),
@@ -95,7 +98,7 @@ public static class AnimationSchema
         ["lathe"]=K("3d",new(Solid()){{"segments",N(32,3,96)}},new(){{"profile","[]"},{"deform_x",""},{"deform_y",""},{"deform_z",""}}),
         ["extrude"]=K("3d",Solid(),new(){{"profile","[]"},{"deform_x",""},{"deform_y",""},{"deform_z",""}}),
         ["tube"]=K("3d",new(Solid()){{"segments",N(12,3,32)}},new(){{"path","[]"},{"deform_x",""},{"deform_y",""},{"deform_z",""}}),
-        ["camera"]=K("3d",new(){{"fov",N(45,10,120)},{"orthographic",N(0,0,1)},{"size",N(10,.1,200)},{"target_x",N(0)},{"target_y",N(0)},{"target_z",N(0)}}),
+        ["camera"]=K("3d",new(){{"main",N(1,0,1)},{"fov",N(45,10,120)},{"orthographic",N(0,0,1)},{"size",N(10,.1,200)},{"target_x",N(0)},{"target_y",N(0)},{"target_z",N(0)}}),
         ["light"]=K("3d",new(){{"energy",N(1,0,16)},{"range",N(10,.1,100)}},new(){{"mode","point"}})
     };
     public static readonly IReadOnlyDictionary<string,string[]> StaticNumbers=new Dictionary<string,string[]>
@@ -135,7 +138,7 @@ public sealed class AnimationProgram
     public readonly Dictionary<string,EquationNode> Equations=new(StringComparer.Ordinal);
     public readonly Dictionary<string,AnimationExpression[]> Parametric=new(StringComparer.Ordinal);
     public readonly Dictionary<string,AnimationExpression[]> Deformations=new(StringComparer.Ordinal);
-    private int _vertices, _indices, _lights;
+    private int _vertices, _indices, _lights, _insets, _routes;
     private readonly AnimationExpression.Budget _compileGeometryBudget=new(8_000_000);
     private readonly Dictionary<string,(string[] Params,List<(int Line,string Text)> Body)> _procedures=new();
     private readonly List<(int Line,string Text)> _expanded=new();
@@ -333,6 +336,8 @@ public sealed class AnimationProgram
             if(_vertices+geometry.Vertices.Length>200000||_indices+geometry.Triangles.Length>600000)throw new FormatException("Scene mesh budget exceeded");
             Geometry.Add(t[2],geometry);_vertices+=geometry.Vertices.Length;_indices+=geometry.Triangles.Length;
         }
+        if(t[1]=="inset"&&++_insets>4)throw new FormatException("At most four simultaneous camera insets");
+        if(t[1]=="route"&&++_routes>32)throw new FormatException("At most 32 route queries");
         if(t[1]=="light")
         {
             if(s["mode"] is not ("point" or "directional" or "spot"))throw new FormatException("Unsupported light mode");
@@ -391,7 +396,7 @@ public sealed class AnimationProgram
             while(current.Text["parent"]!="")
             {
                 if(!Objects.TryGetValue(current.Text["parent"],out var parent)||!seen.Add(parent.Id)||seen.Count>24||
-                    AnimationSchema.Kinds[o.Kind].Space!=AnimationSchema.Kinds[parent.Kind].Space||parent.Kind is "marker" or "connection" or "camera2" or "term" or "tangent"){good=false;break;}
+                    AnimationSchema.Kinds[o.Kind].Space!=AnimationSchema.Kinds[parent.Kind].Space||parent.Kind is "marker" or "connection" or "camera2" or "term" or "tangent" or "route" or "route_value" or "inset"){good=false;break;}
                 current=parent;
             }
             if(!good)Remove(o,"Invalid, cyclic or cross-space parent chain");
@@ -419,7 +424,10 @@ public sealed class AnimationProgram
                 if(o.Kind=="term")bad|=!Objects.TryGetValue(o.Text["parent"],out var equation)||equation.Kind!="equation"||o.Text["format"] is not ("text" or "number");
                 if(o.Kind is "marker" or "tangent")bad|=!Objects.TryGetValue(o.Text["graph"],out var g)||g.Kind!="graph"||o.Text["parent"]!="";
                 if(o.Kind=="tangent")bad|=o.Text["mode"] is not ("tangent" or "normal" or "secant");
-                if(o.Kind=="connection")bad|=o.Text["parent"]!=""||!Endpoint(o.Text["from"])||!Endpoint(o.Text["to"]);
+                if(o.Kind is "connection" or "route")bad|=o.Text["parent"]!=""||!Endpoint(o.Text["from"])||!Endpoint(o.Text["to"]);
+                if(o.Kind=="connection")bad|=o.Text["routing"] is not ("direct" or "horizontal" or "vertical");
+                if(o.Kind=="route_value")bad|=!Objects.TryGetValue(o.Text["target"],out var route)||route.Kind!="route"||o.Text["metric"] is not ("weight" or "distance" or "hops");
+                if(o.Kind=="inset")bad|=o.Text["parent"]!=""||!Objects.TryGetValue(o.Text["camera"],out var insetCamera)||insetCamera.Kind!="camera";
                 if(bad){Remove(o,"Missing or incompatible object reference");Graphs.Remove(o.Id);changed=true;}
             }
         }while(changed);
@@ -464,7 +472,7 @@ public sealed class AnimationProgram
             }
             catch(Exception ex) when(ex is FormatException or JsonException){Error(eq.Line,ex.Message);InvalidTargets.Add(eq.Id+".visible");}
         }
-        bool Endpoint(string id)=>Objects.TryGetValue(id,out var o)&&AnimationSchema.Kinds[o.Kind].Space=="2d"&&o.Kind is not ("connection" or "marker" or "camera2" or "term" or "tangent");
+        bool Endpoint(string id)=>Objects.TryGetValue(id,out var o)&&AnimationSchema.Kinds[o.Kind].Space=="2d"&&o.Kind is not ("connection" or "marker" or "camera2" or "term" or "tangent" or "route" or "route_value" or "inset");
         // Semantic placement compiles to ordinary dependency bindings. Use exact
         // axis-aligned extents of the rotated ellipse/rect/graph bounding box;
         // deliberately reject unknown bounds, rather than silently guessing.

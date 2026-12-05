@@ -224,6 +224,24 @@ static class CoreTests
         for(int i=0;i<32;i++)Check(quota.ReserveVisualSamples("c",1024),"Valid visual allocation");
         Check(!quota.ReserveVisualSamples("c",1),"Aggregate visual sample budget");
         quota.BeginCanvasDraw();Check(quota.ReserveVisualSamples("c",1024),"Redraw resets visual budget");
+        Near(Eval("ik_base(3,4,3,4,1)"),0,.0001);Near(Eval("ik_joint(3,4,3,4,1)"),90,.0001);
+        var net=Load("""
+            create anchor a x=10 y=20
+            create anchor b x=110 y=80
+            create anchor c x=200 y=20
+            create connection ab from=a to=b routing=horizontal directed=1 weight=2
+            create connection bc from=b to=c weight=3
+            create connection ac from=a to=c weight=10
+            create route best from=a to=c
+            create route reverse from=c to=a
+            create route_value measure target=best
+            """);
+        var route=net.NetworkRoute("best")!;Near(route.Weight,5);Check(route.Edges.Select(e=>e.Id).SequenceEqual(new[]{"ab","bc"}),"Weighted route traversal");
+        Near(route.Distance,160+Math.Sqrt(90*90+60*60));
+        Near(net.NetworkRoute("reverse")!.Weight,10);
+        Check(AnimationRuntime.PointAlong(net.ConnectionPath("ab"),.5)==new Vector2(90,20),"Orthogonal arc-length point");
+        var noRoute=Load("create anchor a\ncreate anchor b\ncreate connection ab from=a to=b directed=1\ncreate route back from=b to=a");
+        Check(noRoute.NetworkRoute("back")==null,"Directed route must not traverse backward");
         var stress=Load("""
             duration 10
             repeat 256 i

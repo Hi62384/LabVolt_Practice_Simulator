@@ -62,6 +62,14 @@ animate base.alpha 0 1 0 2
 
 Operators: `row`, `frac`, `pow`, `sub`, `root`, and `matrix` with rectangular row children. A `term` can display text or a formatted numerical value (`format=number`, `value`, `digits`, `unit`); animate each leaf separately. Layout is recalculated for variable text. Term offsets are local to their assigned layout positions, not scene anchors. No computer-algebra simplifier or LaTeX parser is implied.
 
+## Networks, kinematics and multiple camera views
+
+Connections accept `routing=direct|horizontal|vertical`, `directed=1`, a nonnegative numeric weight and optional flow dots (`count`, `flow`, `flow_phase`, `radius`). A `route` object with from/to anchor IDs performs weighted shortest-path traversal over currently visible connections, respecting directions; it highlights the selected path. `route_value` with target=route and metric=weight|distance|hops displays a live route measurement. The geometry routes are simple orthogonal or direct routes; there is no obstacle avoidance or automatic electrical circuit solver. Flow phase is analytical, as with path particles.
+
+Use `ik_base(dx,dy,L1,L2,bend)` and `ik_joint(dx,dy,L1,L2,bend)` in bindings to solve a planar two-link chain. Local links extend along +X, both lengths must be positive, bend chooses an elbow side, and returned angles are in degrees. Out-of-reach targets are clamped to the reachable annulus. Arbitrary articulated hierarchies support forward kinematics; general multi-link or constrained IK is not included.
+
+A second 3D camera can have `main=0`; create an `inset` with camera=that_camera, logical x/y, width and height. Up to four additional real viewports share the same 3D world, with independent perspective. Inset rectangles are screen-space UI regions; the 2D canvas overlays them. They do not support arbitrary rotated clipping masks.
+
 ## Headless and graphical tests
 
 ```sh
@@ -79,4 +87,4 @@ A consumer creates an `AnimationRuntime(AnimationProgram.Compile(source))` and u
 
 ## Known incomplete capabilities
 
-This is a foundation, not a Blender/Manim replacement. The registry lists implemented data types and commands; some shared generic properties are not meaningful for every object kind. Extended mathematical notation and symbolic algebra, generalized automatic layout and overlap resolution, arbitrary graph operations/implicit plots, typed structured variables, custom numerical functions beyond local constructors, topology-changing dynamic geometry, robust geometry booleans, materials/effects, collision/contact physics and integrated particles with forces, network algorithms, joint constraints/IK, event-driven mutations, multi-camera insets, robust resource accounting/cancellation, large-scene performance optimization, quantitative validation of all subject demonstrations, real live AI generation testing and independent visual-quality review remain open. The existing classroom renderer remains the active game system.
+This is a foundation, not a Blender/Manim replacement. The registry lists implemented data types and commands; some shared generic properties are not meaningful for every object kind. Extended mathematical notation and symbolic algebra, generalized automatic layout and overlap resolution, arbitrary graph operations/implicit plots, typed structured variables, custom numerical functions beyond local constructors, topology-changing dynamic geometry, robust geometry booleans, materials/effects, collision/contact physics and integrated particles with forces, obstacle-aware network routing, general joint constraints and multi-link IK, event-driven mutations, arbitrary multi-view composition, robust cancellation, large-scene performance optimization, quantitative validation of all subject demonstrations, real live AI generation testing and independent visual-quality review remain open. The existing classroom renderer remains the active game system.

@@ -1,0 +1,39 @@
+# Generic graph traversal and planar inverse kinematics.
+duration 8
+create label title x=640 y=45 text="Constraint-driven motion and weighted network routing" color=e8f2ff font=34 width=1160
+create group network x=60 y=140
+create anchor a parent=network x=70 y=220
+create anchor b parent=network x=245 y=95
+create anchor c parent=network x=245 y=345
+create anchor d parent=network x=460 y=220
+create connection ab from=a to=b color=58748d stroke=4 weight=2
+create connection bd from=b to=d color=58748d stroke=4 weight=2
+create connection ac from=a to=c color=58748d stroke=4 weight=3
+create connection cd from=c to=d color=58748d stroke=4 weight=1
+bind bd.weight = 2+2*sin(t)
+create route best from=a to=d color=ffd166 stroke=7
+def node id
+ create circle dot_@id@ parent=@id@ radius=18 color=7fb9ff filled=1 layer=30
+ create label name_@id@ parent=@id@ y=-35 text="@id@" color=e8f2ff font=25 layer=31
+end
+call node a
+call node b
+call node c
+call node d
+create route_value cost target=best x=320 y=570 color=ffd166 text="Shortest route cost:" metric=weight
+create group robot x=930 y=355
+create circle pivot parent=robot radius=14 filled=1 color=9bb9d2
+create group shoulder parent=robot
+create line upper parent=shoulder points=[[0,0],[120,0]] stroke=14 color=7fb9ff
+create group elbow parent=shoulder x=120
+create circle elbowJoint parent=elbow radius=10 color=ffd166 filled=1 layer=30
+create line forearm parent=elbow points=[[0,0],[90,0]] stroke=12 color=76e1be
+create anchor tip parent=elbow x=90
+create circle tool parent=tip radius=8 filled=1 color=ffd166
+create circle target parent=robot radius=13 stroke=2 color=e8f2ff layer=35
+bind target.x = 110+40*cos(t)
+bind target.y = 80*sin(t)
+bind shoulder.rotation = ik_base(target.x,target.y,120,90,1)
+bind elbow.rotation = ik_joint(target.x,target.y,120,90,1)
+create label caption x=950 y=570 text="Two-link IK tracks a moving target" color=e8f2ff font=25 width=500
+create label note x=640 y=675 text="Both demonstrations are assembled from ordinary geometry, references and formulas." color=a9bed0 width=1150 font=21
