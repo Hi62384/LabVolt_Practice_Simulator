@@ -1,0 +1,44 @@
+# Three procedural mechanisms, with only conceptual relative power readouts.
+duration 8
+create label title x=640 y=42 font=34 text="Wind, water and solar energy conversion" color=e8f2ff width=1100
+create camera cam x=0 y=4 z=16 target_x=0 target_y=0 orthographic=1 size=11
+create group3 wind x=-5.2 y=-.8
+create cylinder mast parent=wind radius=.11 height=3 y=.2 color=adbcca
+create sphere nacelle parent=wind y=1.75 radius=.33 color=c6d5e5
+create group3 rotor parent=wind y=1.75 z=.33
+repeat 3 i
+ create group3 blade@i@ parent=rotor
+ bind blade@i@.rotation = 120*@i@
+ create box panel@i@ parent=blade@i@ y=.85 width=.19 height=1.6 depth=.12 color=d2e0eb
+end
+bind rotor.rotation = -t*100
+create group3 hydro x=0 y=0
+create torus wheel parent=hydro radius=1.5 rx=90 color=c89455 metallic=.2
+create group3 axle parent=hydro
+repeat 8 i
+ create group3 paddle@i@ parent=axle
+ bind paddle@i@.rotation = 45*@i@
+ create box radial@i@ parent=paddle@i@ y=.75 width=.14 height=1.4 depth=.13 color=c89455
+ create box plate@i@ parent=paddle@i@ y=1.4 width=.43 height=.18 depth=.6 color=ad7546
+end
+bind axle.rotation = 65*t
+create box pool parent=hydro y=-1.8 width=3.5 height=.2 depth=2.2 color=5ea9dd alpha=.65
+create group3 solar x=5.2 y=-.25 rx=50
+create box frame parent=solar width=3 height=.15 depth=2.5 color=abb7c2
+repeat 5 i
+ repeat 4 j
+  create box cell@i@_@j@ parent=solar y=.1 width=.53 depth=.53 height=.04 color=3b6baf metallic=.35
+  bind cell@i@_@j@.x = -1.12+.56*@i@
+  bind cell@i@_@j@.z = -.84+.56*@j@
+ end
+end
+create label windTitle x=216 y=560 text="Wind" color=ffd166 font=30
+create label waterTitle x=640 y=560 text="Water" color=9bcfff font=30
+create label solarTitle x=1064 y=560 text="Solar" color=76e1be font=30
+create value windP x=216 y=612 text="Relative P:" color=ffd166 digits=2
+bind windP.value = (.75+.15*sin(t))^3
+create value waterP x=640 y=612 text="Relative P:" color=9bcfff
+bind waterP.value = .62+.1*sin(t*.7)
+create value sunP x=1064 y=612 text="Relative P:" color=76e1be
+bind sunP.value = max(0,cos(t/12))
+create label note x=640 y=675 text="Normalized visual model, not a site-specific power prediction." color=a9bed0 width=1100 font=21

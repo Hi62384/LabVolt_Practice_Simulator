@@ -1,0 +1,31 @@
+# A schematic transition, not a claim that electrons follow classical trajectories.
+duration 9
+create label title x=640 y=46 font=34 color=e8f2ff width=1150 text="Atomic structure: from a schematic to a probability cloud"
+create camera cam x=0 y=4 z=13 target_x=0 target_y=0 orthographic=1 size=9
+create group3 nucleus x=-3
+repeat 6 i
+ create sphere proton@i@ parent=nucleus radius=.45 color=f17979
+ bind proton@i@.x = .63*cos(@i@*tau/6)
+ bind proton@i@.z = .63*sin(@i@*tau/6)
+ bind proton@i@.y = .28*sin(@i@*2)
+ create sphere neutron@i@ parent=nucleus radius=.45 color=7fb4ff
+ bind neutron@i@.x = .52*cos(@i@*tau/6+pi/6)
+ bind neutron@i@.z = .52*sin(@i@*tau/6+pi/6)
+ bind neutron@i@.y = -.4*cos(@i@)
+end
+bind nucleus.ry = t*18
+create circle orbit x=953 y=340 radius=154 stroke=3 color=75b9ff
+animate orbit.alpha 1 0 3 2
+create circle electron x=953 y=340 radius=8 filled=1 color=79c8ff
+bind electron.x = 953+154*cos(t*2)
+bind electron.y = 340+154*sin(t*2)
+animate electron.alpha 1 0 3 2
+create cloud probability x=953 y=340 count=850 radius=2 color=85caff alpha=0
+animate probability.alpha 0 .7 3 2
+bind probability.rotation = 5*t
+create cloud shell x=953 y=340 count=850 radius=2 color=86baff alpha=0 x_fn="200*sqrt(random(1,i))*cos(tau*random(2,i))*(.5+.5*random(3,i))" y_fn="200*sqrt(random(1,i))*sin(tau*random(2,i))*(.5+.5*random(3,i))" alpha_fn=".35+.65*random(4,i)"
+animate shell.alpha 0 .85 3 2
+create circle center x=953 y=340 radius=16 filled=1 color=f17979 layer=30
+create label left x=285 y=590 text="Protons + neutrons" color=e8f2ff width=460
+create label right x=953 y=590 text="Illustrative probability density" color=9bcfff width=470
+create label disclaimer x=640 y=665 text="Not an orbital calculation or a literal electron path" color=a9bed0 width=1100 font=21

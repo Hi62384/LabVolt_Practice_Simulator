@@ -1,0 +1,41 @@
+# Normalized two-body Newtonian orbit. mu=1, distances and speed in simulation units.
+duration 14
+simstep .008
+state px 2.5
+state py 0
+state vx 0
+state vy .48
+derive px = vx
+derive py = vy
+derive vx = -px/(px*px+py*py)^1.5
+derive vy = -py/(px*px+py*py)^1.5
+var radius 0
+var speed 0
+bind radius = sqrt(px*px+py*py)
+bind speed = sqrt(vx*vx+vy*vy)
+create label title x=640 y=45 color=e8f2ff font=35 width=1160 text="Orbital motion • Newtonian two-body model"
+create group system x=335 y=350
+create curve orbit parent=system x_fn="100*(.74438202247+1.75561797753*cos(tau*u))" y_fn="-100*1.588*sin(tau*u)" color=65839f stroke=2 samples=257
+create circle star parent=system radius=28 color=ffd166 filled=1 layer=30
+create circle planet parent=system radius=12 color=77b8ff filled=1 layer=32
+bind planet.x = 100*px
+bind planet.y = -100*py
+create connection distance from=star to=planet color=ffd166 stroke=2
+create arrow velocity parent=system points=[[0,0],[70,0]] color=75e4d2 stroke=3 layer=34
+bind velocity.x = planet.x
+bind velocity.y = planet.y
+bind velocity.rotation = -atan2(vy,vx)*180/pi
+bind velocity.scale = speed
+create value distanceText x=970 y=235 text="Distance:" unit="units" color=ffd166
+bind distanceText.value = radius
+create value speedText x=970 y=310 text="Speed:" unit="units/s" color=75e4d2
+bind speedText.value = speed
+create value energy x=970 y=385 text="Specific energy:" color=e8f2ff digits=4
+bind energy.value = speed^2/2-1/radius
+create equation eq x=970 y=490 font=36 notation=["row","a","equal",["frac","mu",["pow","r","two"]]]
+create term a parent=eq text="|a|" color=e8f2ff
+create term equal parent=eq text="=" color=e8f2ff
+create term mu parent=eq text="μ" color=ffd166
+create term r parent=eq text="r" color=ffd166
+create term two parent=eq text="2" color=ffd166
+create label note x=640 y=665 text="Normalized μ = 1; gravitational force accelerates the planet toward the star." width=1100 color=a9bed0 font=20

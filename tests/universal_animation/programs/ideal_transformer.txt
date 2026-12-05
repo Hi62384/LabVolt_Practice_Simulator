@@ -1,0 +1,33 @@
+# Ideal 2:1 step-down transformer with resistive load. No core losses or saturation.
+duration 8
+var phase 0
+var voltage 0
+bind phase = tau*t/4
+bind voltage = 120*sin(phase)
+create label title x=640 y=42 font=34 color=e8f2ff width=1150 text="Ideal transformer • resistive load"
+create camera cam x=0 y=4 z=13 orthographic=1 size=9
+create group3 assembly x=-3.1 y=0
+create box top parent=assembly y=1.7 width=4 height=.55 depth=.7 color=8392a1 metallic=.55
+create box bottom parent=assembly y=-1.7 width=4 height=.55 depth=.7 color=8392a1 metallic=.55
+create box left parent=assembly x=-1.7 width=.6 height=3.4 depth=.7 color=8392a1 metallic=.55
+create box right parent=assembly x=1.7 width=.6 height=3.4 depth=.7 color=8392a1 metallic=.55
+repeat 12 i
+ create torus primary@i@ parent=assembly x=-1.7 radius=.72 color=ce8c51 metallic=.7
+ bind primary@i@.y = -1.28+.23*@i@
+end
+repeat 6 i
+ create torus secondary@i@ parent=assembly x=1.7 radius=.76 color=ddba6c metallic=.7
+ bind secondary@i@.y = -.95+.38*@i@
+end
+create particles flux x=125 y=220 points=[[0,0],[380,0],[380,250],[0,250]] closed=1 radius=4 count=16 rate=0 color=52e8e8 alpha=.8
+bind flux.phase = -.1*cos(phase)
+create graph voltagePlot x=970 y=235 width=510 height=270 x_min=0 x_max=6.28318530718 y_min=-130 y_max=130 u_min=0 u_max=6.28318530718 fn="120*sin(u)" color=ffd166 x_label="phase" y_label="V₁"
+create marker marker graph=voltagePlot color=ffff77
+bind marker.parameter = phase%tau
+create value primaryV x=965 y=405 text="Primary voltage:" unit="V" color=ffd166
+bind primaryV.value = voltage
+create value secondaryV x=965 y=465 text="Secondary voltage:" unit="V" color=9bcfff
+bind secondaryV.value = voltage/2
+create value loadI x=965 y=525 text="Secondary current (30 Ω):" unit="A" color=59e1d3
+bind loadI.value = voltage/60
+create label model x=640 y=675 font=21 color=a9bed0 text="Illustrative core flux • N₁:N₂ = 12:6 • ideal turns ratio" width=1100

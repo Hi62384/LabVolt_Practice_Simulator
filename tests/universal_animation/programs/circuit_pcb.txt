@@ -1,0 +1,48 @@
+# Shared topology via anchors, generic connections, and a 3D PCB built from solids.
+duration 8
+create label title x=640 y=43 text="From a parallel circuit to a printed circuit board" font=34 color=e8f2ff width=1130
+create group circuit x=80 y=180
+create anchor n1 parent=circuit x=30 y=40
+create anchor n2 parent=circuit x=440 y=40
+create anchor n3 parent=circuit x=30 y=310
+create anchor n4 parent=circuit x=440 y=310
+create anchor a parent=circuit x=160 y=40
+create anchor b parent=circuit x=310 y=40
+create anchor c parent=circuit x=160 y=310
+create anchor d parent=circuit x=310 y=310
+create connection wire1 from=n1 to=a color=73dfd0 stroke=4
+create connection wire2 from=b to=n2 color=73dfd0 stroke=4
+create connection wire3 from=n1 to=n3 color=73dfd0 stroke=4
+create connection wire4 from=n2 to=n4 color=73dfd0 stroke=4
+create connection wire5 from=n3 to=c color=73dfd0 stroke=4
+create connection wire6 from=d to=n4 color=73dfd0 stroke=4
+create path r1 parent=circuit x=160 y=40 points=[[0,0],[15,-17],[30,17],[45,-17],[60,17],[75,-17],[90,17],[105,-17],[120,17],[135,0],[150,0]] stroke=3 color=ffd166
+create path r2 parent=circuit x=160 y=310 points=[[0,0],[15,-17],[30,17],[45,-17],[60,17],[75,-17],[90,17],[105,-17],[120,17],[135,0],[150,0]] stroke=3 color=ffd166
+create circle junction parent=circuit x=30 y=40 radius=7 filled=1 color=ffd166
+create circle source parent=circuit x=30 y=175 radius=30 filled=1 color=365a75 layer=22
+create label volts parent=circuit x=30 y=175 text="6 V" font=17 color=e8f2ff layer=23
+create label resistance1 parent=circuit x=235 y=5 text="30 Ω" color=ffd166 font=22
+create label resistance2 parent=circuit x=235 y=353 text="60 Ω" color=ffd166 font=22
+create particles flow parent=circuit x=30 y=40 points=[[0,0],[410,0],[410,270],[0,270]] closed=1 count=24 radius=4 rate=.2 color=88baff layer=25
+create value meter x=310 y=625 text="Total current:" value=.3 unit="A" color=ffd166
+create camera cam x=10 y=6 z=14 orthographic=1 size=12
+create group3 pcb x=4.2 y=-.3
+create box substrate parent=pcb width=4.9 height=.18 depth=3.9 color=327854 roughness=.9
+repeat 6 i
+ create cylinder pad@i@ parent=pcb radius=.19 height=.08 y=.13 metallic=.85 color=dca854
+ bind pad@i@.x = -1.9+.76*@i@
+ bind pad@i@.z = if(@i@%2==0,-1.25,1.25)
+end
+create box chip parent=pcb y=.29 width=1.5 height=.32 depth=1.1 color=152c3a
+repeat 6 i
+ create box pinL@i@ parent=pcb y=.17 z=-.76 width=.13 height=.09 depth=.4 color=c8cdd1 metallic=.85
+ bind pinL@i@.x = -.62+.25*@i@
+ create box pinR@i@ parent=pcb y=.17 z=.76 width=.13 height=.09 depth=.4 color=c8cdd1 metallic=.85
+ bind pinR@i@.x = -.62+.25*@i@
+end
+create tube trace1 parent=pcb path=[[-1.9,0.12,-1.25],[-1.9,0.12,-.5],[-.62,.12,-.76]] radius=.055 color=dca854 metallic=.8
+create tube trace2 parent=pcb path=[[-1.14,.12,1.25],[-1.14,.12,.95],[-.37,.12,.76]] radius=.055 color=dca854 metallic=.8
+create tube trace3 parent=pcb path=[[1.9,.12,1.25],[1.9,.12,.9],[.63,.12,.76]] radius=.055 color=dca854 metallic=.8
+bind pcb.ry = 20*sin(t)
+create label board x=960 y=620 text="Copper traces • pads • package" color=e8f2ff font=26 width=550
+create label note x=640 y=685 text="Illustrative circuit: I = 6/30 + 6/60 = 0.30 A" color=a9bed0 font=21 width=1100

@@ -98,7 +98,7 @@ public sealed class AnimationRuntime
         var pv=parent==""?(true,1.0):Visibility(parent);
         var result=(pv.Item1&&Property(id,"visible")>.5&&Time>=Property(id,"start")&&Time<Property(id,"end")&&
             !o.Numbers.Keys.Any(k=>Invalid.Contains(id+"."+k)),pv.Item2*Property(id,"alpha"));
-        if(o.Kind=="marker")
+        if(o.Kind is "marker" or "tangent")
         {
             var graph=Visibility(o.Text["graph"]);result=(result.Item1&&graph.Visible,result.Item2*graph.Alpha);
         }
@@ -117,7 +117,7 @@ public sealed class AnimationRuntime
     public bool ScreenSpace(string id)
     {
         var o=Program.Objects[id];
-        if(o.Kind=="marker")return ScreenSpace(o.Text["graph"]);
+        if(o.Kind is "marker" or "tangent")return ScreenSpace(o.Text["graph"]);
         if(o.Kind=="connection")return ScreenSpace(o.Text["from"]);
         if(o.Text["parent"]!="")return ScreenSpace(o.Text["parent"]);
         return Property(id,"screen")>.5;
@@ -169,6 +169,33 @@ public sealed class AnimationRuntime
         if(Math.Abs(point.Value.X)>b.Width/2+.01||Math.Abs(point.Value.Y)>b.Height/2+.01)return null;
         var world=Vector2.Transform(point.Value,World2(graph));
         return float.IsFinite(world.X)&&float.IsFinite(world.Y)&&Math.Abs(world.X)<1e7&&Math.Abs(world.Y)<1e7?world:null;
+    }
+    public (Vector2 A,Vector2 B)? TangentLocal(string id)
+    {
+        var o=Program.Objects[id];string g=o.Text["graph"];double u=Property(id,"parameter");
+        var point=GraphPoint(g,u);if(!point.HasValue)return null;
+        Vector2 direction;
+        if(o.Text["mode"]=="secant")
+        {
+            var second=GraphPoint(g,Property(id,"parameter2"));if(!second.HasValue)return null;
+            direction=second.Value-point.Value;
+        }
+        else
+        {
+            double h=Math.Max(1e-6,Math.Abs(Property(g,"u_max")-Property(g,"u_min"))*1e-5);
+            var a=GraphPoint(g,u-h);var b=GraphPoint(g,u+h);if(!a.HasValue||!b.HasValue)return null;
+            direction=b.Value-a.Value;
+        }
+        if(direction.LengthSquared()<1e-12f)return null;
+        // A mathematical normal must account for unequal x/y pixel scales.
+        if(o.Text["mode"]=="normal")
+        {
+            var bounds=GraphBounds(g);
+            double sx=bounds.Width/(bounds.XMax-bounds.XMin),sy=bounds.Height/(bounds.YMax-bounds.YMin);
+            direction=new Vector2((float)(-direction.Y/sy*sx),(float)(direction.X/sx*sy));
+        }
+        Vector2 delta=Vector2.Normalize(direction)*(float)Property(id,"length")/2;
+        return(point.Value-delta,point.Value+delta);
     }
     public Vector2?[] GraphSamples(string id)
     {

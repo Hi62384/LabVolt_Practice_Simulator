@@ -1,0 +1,16 @@
+# Previously unimplemented mechanism: an invented radial iris sculpture.
+duration 8
+create label title x=640 y=44 font=34 color=e8f2ff width=1150 text="Kinetic iris • custom procedural mechanism"
+create camera cam x=0 y=3 z=13 orthographic=1 size=9
+create group3 sculpture x=0
+create torus rim parent=sculpture radius=3 rx=90 color=7fa8cf metallic=.75
+repeat 12 i
+ create group3 mount@i@ parent=sculpture
+ bind mount@i@.rotation = @i@*30
+ create group3 hinge@i@ parent=mount@i@ x=2.3
+ bind hinge@i@.rotation = 28+42*sin(t*pi/4)
+ create extrude petal@i@ parent=hinge@i@ profile=[[0,0],[-1.95,-.72],[-2.35,-.2],[-1.6,.28],[-.55,.38]] depth=.09 color=4fa4bb metallic=.5
+ create sphere pivot@i@ parent=hinge@i@ radius=.11 color=ffd166 metallic=.65
+end
+bind sculpture.rotation = 8*t
+create label note x=640 y=650 color=a9bed0 text="Twelve procedural leaves, individually addressable hinges and a shared opening signal." width=1100 font=22

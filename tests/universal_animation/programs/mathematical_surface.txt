@@ -1,0 +1,23 @@
+# Dynamic surface, moving tangent and structural algebra.
+duration 10
+var p 0
+bind p = -1.7+3.4*t/10
+create label title x=640 y=44 font=35 width=1100 color=e8f2ff screen=1 text="From a parabola to a surface"
+create graph g x=300 y=284 width=490 height=340 x_min=-2 x_max=2 y_min=0 y_max=4 u_min=-2 u_max=2 fn="u^2" color=59dccc x_label="x" y_label="y"
+create tangent slope graph=g color=ffac6d parameter=0 length=180
+bind slope.parameter = p
+create marker tracer graph=g color=ffd166
+bind tracer.parameter = p
+create equation derivation x=310 y=555 font=37 color=e8f2ff notation=["row",["frac","dy","dx"],"eq","two","variable"]
+create term dy parent=derivation text="dy" color=e8f2ff
+create term dx parent=derivation text="dx" color=e8f2ff
+create term eq parent=derivation text="=" color=e8f2ff
+create term two parent=derivation text="2" color=ffd166
+create term variable parent=derivation text="x" color=ffd166
+animate two.alpha 0 1 1 2
+animate variable.x -30 0 3 2
+create value slopevalue x=310 y=637 text="Slope:" color=ffd166
+bind slopevalue.value = 2*p
+create camera cam x=10 y=6 z=14 target_x=0 target_y=0 target_z=0 orthographic=1 size=12
+create surface surface x=4 y=-1.3 rows=25 columns=25 u_min=-2 u_max=2 v_min=-2 v_max=2 x_fn="u" y_fn="0.36*(u*u+v*v)" z_fn="v" deform_y="y*min(1,t/5)" color=64abdc metallic=0.16 roughness=0.42
+create label cap x=955 y=620 color=e8f2ff text="z = 0.36(x² + y²)" font=27 width=540

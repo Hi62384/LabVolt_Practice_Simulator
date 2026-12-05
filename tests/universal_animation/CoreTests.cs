@@ -202,6 +202,14 @@ static class CoreTests
         parametric.Seek(0);Near(parametric.DeformedMesh("flexible")!.Vertices[0].Y,0);
         var malformedParametric=AnimationProgram.Compile("create field f x_fn=\"unknown\"");
         Check(malformedParametric.Diagnostics.Count>0&&!new AnimationRuntime(malformedParametric).Visibility("f").Visible,"Invalid formula isolation");
+        var derivatives=Load("""
+            create graph g width=464 height=448 x_min=-2 x_max=2 y_min=-4 y_max=4 fn="u^2"
+            create tangent tan graph=g parameter=1 length=100
+            create tangent normal graph=g parameter=1 mode=normal length=100
+            """);
+        var tan=derivatives.TangentLocal("tan")!.Value;var norm=derivatives.TangentLocal("normal")!.Value;
+        Vector2 dt=tan.B-tan.A,dn=norm.B-norm.A;
+        Near(dt.Y/dt.X,-1,.01);Near(dn.Y/dn.X,.25,.01);
         var stress=Load("""
             duration 10
             repeat 256 i

@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: universal-animation-${{ github.ref }}
+  group: universal-animation-${{ github.sha }}
   cancel-in-progress: false
 jobs:
   core:
@@ -107,10 +107,10 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/native-project"
           command -v xvfb-run >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri)
-          timeout 120 xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --audio-driver Dummy --path . --rendering-method gl_compatibility --resolution 1280x720 res://tests/universal_animation/native_probe.tscn -- "--capture=$RUNNER_TEMP/frames" 2>&1 | tee "$RUNNER_TEMP/frames/native.log"
+          timeout 240 xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --audio-driver Dummy --path . --rendering-method gl_compatibility --resolution 1280x720 res://tests/universal_animation/native_probe.tscn -- "--capture=$RUNNER_TEMP/frames" 2>&1 | tee "$RUNNER_TEMP/frames/native.log"
           grep -F 'UNIVERSAL_ANIMATION_NATIVE PASS' "$RUNNER_TEMP/frames/native.log"
           if grep -E 'SCRIPT ERROR|ERROR:|UNIVERSAL_ANIMATION_NATIVE FAIL' "$RUNNER_TEMP/frames/native.log"; then exit 1; fi
-          test "$(find "$RUNNER_TEMP/frames" -name '*.png' | wc -l)" -eq 10
+          test "$(find "$RUNNER_TEMP/frames" -name '*.png' | wc -l)" -eq "$(($(find tests/universal_animation/programs -name '*.txt' | wc -l)*5))"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

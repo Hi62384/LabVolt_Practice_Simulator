@@ -76,6 +76,7 @@ public static class AnimationSchema
             {"y_min",N(-1.5,-1e9,1e9)},{"y_max",N(1.5,-1e9,1e9)},{"u_min",N(-Math.PI,-1e9,1e9)},{"u_max",N(Math.PI,-1e9,1e9)},
             {"equal_axes",N(0,0,1)},{"samples",N(128,2,512)},{"stroke",N(2.5,.2,32)},{"layer",N(0,-100,100)}
         },new(){{"fn","sin(u)"},{"x_fn","u"},{"x_label","x"},{"y_label","y"}}),
+        ["tangent"]=K("2d",new(){{"parameter",N(0,-1e9,1e9)},{"parameter2",N(1,-1e9,1e9)},{"length",N(120,1,2000)},{"stroke",N(2,.2,32)},{"layer",N(35,-100,100)}},new(){{"graph",""},{"mode","tangent"}}),
         ["marker"]=K("2d",new(){{"parameter",N(0,-1e9,1e9)},{"radius",N(7,1,80)},{"layer",N(40,-100,100)}},new(){{"graph",""}}),
         ["connection"]=K("2d",new(){{"stroke",N(2,.2,32)},{"layer",N(5,-100,100)}},new(){{"from",""},{"to",""}}),
         ["anchor"]=K("2d"),
@@ -387,7 +388,7 @@ public sealed class AnimationProgram
             while(current.Text["parent"]!="")
             {
                 if(!Objects.TryGetValue(current.Text["parent"],out var parent)||!seen.Add(parent.Id)||seen.Count>24||
-                    AnimationSchema.Kinds[o.Kind].Space!=AnimationSchema.Kinds[parent.Kind].Space||parent.Kind is "marker" or "connection" or "camera2" or "term"){good=false;break;}
+                    AnimationSchema.Kinds[o.Kind].Space!=AnimationSchema.Kinds[parent.Kind].Space||parent.Kind is "marker" or "connection" or "camera2" or "term" or "tangent"){good=false;break;}
                 current=parent;
             }
             if(!good)Remove(o,"Invalid, cyclic or cross-space parent chain");
@@ -412,7 +413,8 @@ public sealed class AnimationProgram
                 bool bad=o.Text["parent"]!=""&&!Objects.ContainsKey(o.Text["parent"]);
                 if(o.Kind=="camera2")bad|=o.Text["parent"]!="";
                 if(o.Kind=="term")bad|=!Objects.TryGetValue(o.Text["parent"],out var equation)||equation.Kind!="equation"||o.Text["format"] is not ("text" or "number");
-                if(o.Kind=="marker")bad|=!Objects.TryGetValue(o.Text["graph"],out var g)||g.Kind!="graph"||o.Text["parent"]!="";
+                if(o.Kind is "marker" or "tangent")bad|=!Objects.TryGetValue(o.Text["graph"],out var g)||g.Kind!="graph"||o.Text["parent"]!="";
+                if(o.Kind=="tangent")bad|=o.Text["mode"] is not ("tangent" or "normal" or "secant");
                 if(o.Kind=="connection")bad|=o.Text["parent"]!=""||!Endpoint(o.Text["from"])||!Endpoint(o.Text["to"]);
                 if(bad){Remove(o,"Missing or incompatible object reference");Graphs.Remove(o.Id);changed=true;}
             }
@@ -458,7 +460,7 @@ public sealed class AnimationProgram
             }
             catch(Exception ex) when(ex is FormatException or JsonException){Error(eq.Line,ex.Message);InvalidTargets.Add(eq.Id+".visible");}
         }
-        bool Endpoint(string id)=>Objects.TryGetValue(id,out var o)&&AnimationSchema.Kinds[o.Kind].Space=="2d"&&o.Kind is not ("connection" or "marker" or "camera2" or "term");
+        bool Endpoint(string id)=>Objects.TryGetValue(id,out var o)&&AnimationSchema.Kinds[o.Kind].Space=="2d"&&o.Kind is not ("connection" or "marker" or "camera2" or "term" or "tangent");
         // Semantic placement compiles to ordinary dependency bindings. Use exact
         // axis-aligned extents of the rotated ellipse/rect/graph bounding box;
         // deliberately reject unknown bounds, rather than silently guessing.

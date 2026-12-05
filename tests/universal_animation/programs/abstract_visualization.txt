@@ -1,0 +1,25 @@
+# General mathematical relationships, field, cloud, plot, and a constructed data table.
+duration 8
+var a 0
+bind a = sin(t)
+create label title x=640 y=42 color=e8f2ff text="One signal, many visual representations" font=34 width=1100
+create field flow x=318 y=320 width=490 height=360 columns=15 rows=11 x_fn="-v*cos(t)+u*sin(t)" y_fn="u*cos(t)+v*sin(t)" color=75b8e7 gain=24 max_length=28
+create cloud points x=318 y=320 count=500 radius=2 x_fn="220*u*cos(12*tau*u+t)" y_fn="150*u*sin(12*tau*u+t)" size_fn=".3+u" color=ffd166 alpha=.8
+create graph g x=970 y=250 width=485 height=280 x_min=0 x_max=8 u_min=0 u_max=8 y_min=-1.2 y_max=1.2 fn="sin(u)" color=76e1be x_label="t" y_label="a"
+create marker marker graph=g color=ffd166
+bind marker.parameter = t
+create rect table x=970 y=510 width=480 height=175 color=4d687e stroke=2
+create line header x=730 y=465 points=[[0,0],[480,0]] color=4d687e
+create line mid x=970 y=422 points=[[0,0],[0,175]] color=4d687e
+create label quantity x=850 y=444 text="Quantity" color=e8f2ff font=23
+create label reading x=1090 y=444 text="Value" color=e8f2ff font=23
+create label name1 x=850 y=490 text="a" color=76e1be
+create value value1 x=1090 y=490 color=76e1be
+bind value1.value = a
+create label name2 x=850 y=538 text="a²" color=ffd166
+create value value2 x=1090 y=538 color=ffd166
+bind value2.value = a^2
+create label name3 x=850 y=577 text="da/dt" color=9bcfff
+create value value3 x=1090 y=577 color=9bcfff
+bind value3.value = cos(t)
+create label cap x=640 y=675 color=a9bed0 text="All values and geometry are generated from the same scene-wide clock." width=1150 font=21

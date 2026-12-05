@@ -26,14 +26,16 @@ public partial class UniversalAnimationProbe : Node
             // The probe root is a Control in its scene, so the view fits the
             // viewport without depending on the main game's menu.
             await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
-            var programs=external!=null?new[]{external}:new[]{"res://tests/universal_animation/programs/shared_signal.txt","res://tests/universal_animation/programs/novel_mechanism.txt"};
+            const string directory="res://tests/universal_animation/programs/";
+            var programs=external!=null?new[]{external}:DirAccess.GetFilesAt(directory).Where(n=>n.EndsWith(".txt")).OrderBy(n=>n,StringComparer.Ordinal).Select(n=>directory+n).ToArray();
+            if(external==null)Require(programs.Length>=14,"Expected comprehensive independent demonstrations");
             var reports=new List<object>();
             foreach(string path in programs)
             {
                 string source=path.StartsWith("res://")?Godot.FileAccess.GetFileAsString(path):ReadBounded(path);
                 var r=view.LoadProgram(source);
                 Require(r.Program.Diagnostics.Count==0,string.Join("; ",r.Program.Diagnostics.Select(d=>d.Message)));
-                if(external==null)Require(view.World.MeshCount>=5,"Expected actual 3D mesh instances");
+                if(external==null)Require(r.Program.Objects.Count>=5,"Expected a nontrivial scene");
                 string name=Path.GetFileNameWithoutExtension(path);
                 foreach(double fraction in new[]{.08,.25,.43,.67,.91})
                 {
@@ -45,10 +47,17 @@ public partial class UniversalAnimationProbe : Node
                     Require(view.Canvas.DrawDiagnostics.Count==0,string.Join("; ",view.Canvas.DrawDiagnostics));
                     if(name=="shared_signal")
                     {
+                        Require(view.World.MeshCount>=5,"Expected actual 3D mesh instances");
                         Require(r.MarkerWorld("tracer").HasValue,"Graph marker must remain on plot");
                         Require(view.World.NodeFor("mechanism")!=null,"Real scene hierarchy not created");
                         Require(Math.Abs(view.World.NodeFor("mechanism")!.RotationDegrees.Z-r.Property("mechanism","rotation"))<.01,"3D animation did not update");
                     }
+                    if(name=="mathematical_surface")
+                    {
+                        var mesh=r.DeformedMesh("surface");Require(mesh!=null&&mesh.Vertices.Length>100,"Dynamic surface unavailable");
+                        Require(r.Program.Equations.ContainsKey("derivation")&&r.TangentLocal("slope").HasValue,"Expected structured derivation and tangent");
+                    }
+                    if(name=="planetary_motion")Require(!r.Invalid.Contains("px")&&r.Get("radius")>.4,"Orbital state invalid");
                     if(capture!=null)
                     {
                         var image=GetViewport().GetTexture().GetImage();
@@ -56,7 +65,7 @@ public partial class UniversalAnimationProbe : Node
                         Require(w>400&&h>250,"Invalid graphical capture");
                         if(name=="shared_signal")
                         {
-                            var point=view.Canvas.ToView(r.MarkerWorld("tracer")!.Value);
+                            var point=view.Canvas.ToView("tracer",r.MarkerWorld("tracer")!.Value);
                             var ratio=new Vector2(w,h)/GetViewport().GetVisibleRect().Size;
                             var center=point*ratio;bool yellow=false;
                             for(int y=-5;y<=5;y++)for(int x=-5;x<=5;x++)

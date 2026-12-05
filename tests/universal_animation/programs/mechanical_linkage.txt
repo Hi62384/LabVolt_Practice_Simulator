@@ -1,0 +1,37 @@
+# An original procedural gear-like outline and crank-slider visualization.
+duration 8
+var angle 0
+bind angle = tau*t/4
+create label title x=640 y=42 text="Mechanical motion: gears and crank-slider linkage" color=e8f2ff font=34 width=1160
+def gear id x radius teeth color
+ create group @id@ x=@x@ y=310
+ create curve @id@_teeth parent=@id@ samples=321 closed=1 x_fn="(@radius@+8*cos(@teeth@*tau*u))*cos(tau*u)" y_fn="(@radius@+8*cos(@teeth@*tau*u))*sin(tau*u)" color=@color@ stroke=4
+ create circle @id@_hub parent=@id@ radius=22 color=@color@ filled=1
+ repeat 4 j
+  create line @id@_spoke@j@ parent=@id@ points=[[0,0],[60,0]] stroke=9 color=@color@
+  bind @id@_spoke@j@.rotation = 90*@j@
+ end
+end
+call gear big 230 135 24 8fbcdf
+call gear small 448 78 14 e3ad69
+bind big.rotation = angle*180/pi
+bind small.rotation = -angle*180/pi*24/14
+create label gears x=337 y=520 text="24:14 angular-speed ratio" color=e8f2ff width=480 font=25
+create circle crank x=835 y=360 radius=77 stroke=3 color=8fbcdf
+create circle center x=835 y=360 radius=10 filled=1 color=8fbcdf
+create anchor pin
+bind pin.x = 835+77*cos(angle)
+bind pin.y = 360+77*sin(angle)
+create circle crankPin radius=9 filled=1 color=ffd166 layer=25
+bind crankPin.x = pin.x
+bind crankPin.y = pin.y
+create connection crankArm from=center to=pin stroke=9 color=8fbcdf
+create rect piston width=90 height=70 filled=1 color=e3ad69 x=1080 y=360
+bind piston.x = 835+77*cos(angle)+sqrt(220^2-(77*sin(angle))^2)
+create connection rod from=pin to=piston stroke=9 color=ffd166
+create line railTop x=920 y=311 points=[[0,0],[300,0]] stroke=3 color=668198
+create line railBottom x=920 y=409 points=[[0,0],[300,0]] stroke=3 color=668198
+create label mechanism x=980 y=520 text="Fixed-length connecting rod" color=e8f2ff font=25 width=520
+create value displacement x=980 y=582 text="Slider position:" color=ffd166 unit="px"
+bind displacement.value = piston.x-835
+create label note x=640 y=675 text="Gear outline is illustrative; crank-slider linkage uses an exact length constraint." color=a9bed0 width=1150 font=20

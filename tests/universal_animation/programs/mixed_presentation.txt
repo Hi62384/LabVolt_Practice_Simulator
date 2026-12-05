@@ -1,0 +1,29 @@
+duration 10
+var phase 0
+bind phase = tau*t/10
+create label title x=640 y=43 text="Mixed procedural presentation" color=e8f2ff font=34 width=1120 screen=1
+create camera2 cam2 x=640 y=360 zoom=1
+animate cam2.zoom 1 1.08 2 4 smooth
+create graph plot x=300 y=295 width=465 height=290 x_min=0 x_max=6.28318530718 u_min=0 u_max=6.28318530718 y_min=-1.5 y_max=1.5 fn="cos(u)" color=7ad9db
+create marker mark graph=plot color=ffd166
+bind mark.parameter = phase
+create value v x=300 y=490 text="cos(θ)" color=ffd166
+bind v.value = cos(phase)
+create equation equation x=300 y=590 font=32 notation=["row",["pow","sin","s2"],"plus",["pow","cos","c2"],"eq","one"]
+create term sin parent=equation text="sin θ" color=7ad9db
+create term s2 parent=equation text="2" color=7ad9db
+create term plus parent=equation text="+" color=e8f2ff
+create term cos parent=equation text="cos θ" color=ffd166
+create term c2 parent=equation text="2" color=ffd166
+create term eq parent=equation text="=" color=e8f2ff
+create term one parent=equation text="1" color=e8f2ff
+create camera cam3 x=0 y=3 z=13 orthographic=1 size=10
+bind cam3.x = 2*sin(phase)
+create group3 system x=3.6
+create surface wave parent=system rows=25 columns=25 u_min=-1.6 u_max=1.6 v_min=-1.6 v_max=1.6 x_fn="u" y_fn="0.6*sin(2*u)*cos(2*v)" z_fn="v" deform_y="y*cos(t)" color=5c9bd6 alpha=.85
+create torus ring parent=system radius=1.85 color=ffd166 alpha=.6
+create sphere ball parent=system radius=.18 color=ffd166 emission=.7
+bind ball.x = 1.75*cos(phase)
+bind ball.z = 1.75*sin(phase)
+create cloud swarm x=960 y=355 count=260 radius=2 x_fn="120*u*cos(tau*5*u+phase)" y_fn="70*u*sin(tau*5*u+phase)" color=76e1be alpha=.7
+create label note x=640 y=680 text="2D, 3D, equations, particles and camera motion share one timeline." font=20 color=a9bed0 width=1140 screen=1

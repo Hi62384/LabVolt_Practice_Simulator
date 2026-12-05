@@ -1,0 +1,23 @@
+# AC signal and closed-loop displacement. Currents use a consistent sign convention.
+duration 8
+var phase 0
+var current 0
+bind phase = tau*t/4
+bind current = sin(phase)
+create label title x=640 y=42 font=34 color=e8f2ff width=1100 text="AC current: direction reverses every half cycle" screen=1
+create graph waveform x=320 y=300 width=510 height=330 x_min=0 x_max=6.28318530718 y_min=-1.25 y_max=1.25 u_min=0 u_max=6.28318530718 fn="sin(u)" color=65e6c4 x_label="phase (rad)" y_label="I (A)"
+create marker tracer graph=waveform color=ffd166 radius=8
+bind tracer.parameter = phase%tau
+create value meter x=320 y=555 text="Current:" unit="A" color=ffd166
+bind meter.value = current
+create rect conductor x=955 y=345 width=450 height=255 stroke=5 color=8396aa
+create circle source x=955 y=472 radius=38 filled=1 color=29475e layer=20
+create curve symbol x=955 y=472 x_fn="50*u-25" y_fn="12*sin(tau*u)" color=ffffff stroke=2 layer=22
+create particles carriers x=730 y=217.5 points=[[0,0],[450,0],[450,255],[0,255]] radius=5 count=32 rate=0 closed=1 color=72b9ff layer=25
+bind carriers.phase = .12*cos(phase)
+create arrow arrow x=955 y=165 points=[[-70,0],[70,0]] color=ffd166 stroke=5
+bind arrow.rotation = if(current>=0,0,180)
+bind arrow.alpha = abs(current)
+create label conventional x=955 y=125 text="Conventional current" color=ffd166 width=350
+create label electron x=955 y=580 text="Electron drift is opposite I" color=9bcfff width=490
+create label caption x=640 y=680 text="Conceptual drift model • displacement integrates the sinusoidal current" color=a9bed0 font=21 width=1150

@@ -1,0 +1,38 @@
+# Two forward-kinematic figures, linked limbs with local pivots.
+duration 8
+create label title x=640 y=44 color=e8f2ff text="Coordinated articulated movement" font=34 width=1100
+def figure id x col phase
+ create group @id@ x=@x@ y=180
+ create circle @id@_head parent=@id@ radius=34 color=@col@ filled=1
+ create line @id@_torso parent=@id@ y=36 points=[[0,0],[0,140]] stroke=16 color=@col@
+ create group @id@_armL parent=@id@ y=55
+ create line @id@_upperL parent=@id@_armL points=[[0,0],[-82,55]] stroke=12 color=@col@
+ create group @id@_elbowL parent=@id@_armL x=-82 y=55
+ create line @id@_foreL parent=@id@_elbowL points=[[0,0],[-66,65]] stroke=10 color=@col@
+ create circle @id@_jointL parent=@id@_elbowL radius=8 filled=1 color=ffd166
+ bind @id@_armL.rotation = clamp(45*sin(t*1.5+@phase@),-45,45)
+ bind @id@_elbowL.rotation = clamp(35+30*sin(t*1.5+@phase@),0,80)
+ create group @id@_armR parent=@id@ y=55
+ create line @id@_upperR parent=@id@_armR points=[[0,0],[82,55]] stroke=12 color=@col@
+ create group @id@_elbowR parent=@id@_armR x=82 y=55
+ create line @id@_foreR parent=@id@_elbowR points=[[0,0],[66,65]] stroke=10 color=@col@
+ create circle @id@_jointR parent=@id@_elbowR radius=8 filled=1 color=ffd166
+ bind @id@_armR.rotation = -clamp(45*sin(t*1.5+@phase@),-45,45)
+ bind @id@_elbowR.rotation = -clamp(35+30*sin(t*1.5+@phase@),0,80)
+ create group @id@_hipL parent=@id@ y=176
+ create line @id@_legL parent=@id@_hipL points=[[0,0],[-35,100]] color=@col@ stroke=14
+ create group @id@_kneeL parent=@id@_hipL x=-35 y=100
+ create line @id@_shinL parent=@id@_kneeL points=[[0,0],[-15,96]] color=@col@ stroke=12
+ bind @id@_hipL.rotation = 12*sin(t*1.5+@phase@)
+ bind @id@_kneeL.rotation = 14+12*sin(t*1.5+@phase@)
+ create group @id@_hipR parent=@id@ y=176
+ create line @id@_legR parent=@id@_hipR points=[[0,0],[35,100]] color=@col@ stroke=14
+ create group @id@_kneeR parent=@id@_hipR x=35 y=100
+ create line @id@_shinR parent=@id@_kneeR points=[[0,0],[15,96]] color=@col@ stroke=12
+ bind @id@_hipR.rotation = -12*sin(t*1.5+@phase@)
+ bind @id@_kneeR.rotation = -14-12*sin(t*1.5+@phase@)
+end
+call figure first 350 7fb9ff 0
+call figure second 930 77e0c0 pi
+create line floor x=140 y=595 points=[[0,0],[1000,0]] color=668198 stroke=2
+create label description x=640 y=656 text="Parent transforms preserve every elbow and knee attachment. Joint angles are bounded." width=1150 color=a9bed0 font=21

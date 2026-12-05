@@ -56,7 +56,7 @@ public partial class UniversalAnimationCanvas : Control
         double layer=r.Property(o.Id,"layer");
         // A graph background can never obscure its own marker, even when the
         // user moves the graph to a higher rendering layer.
-        return o.Kind=="marker"?Math.Max(layer,r.Property(o.Text["graph"],"layer")+.001):layer;
+        return o.Kind is "marker" or "tangent"?Math.Max(layer,r.Property(o.Text["graph"],"layer")+(o.Kind=="marker"?.002:.001)):layer;
     }
     private static Color Pen(AnimationRuntime r,string id)=>new((float)r.Property(id,"red"),(float)r.Property(id,"green"),(float)r.Property(id,"blue"),(float)r.Visibility(id).Alpha);
     private void DrawObject(AnimationRuntime r,AnimationObject o,Transform2D stage)
@@ -120,6 +120,19 @@ public partial class UniversalAnimationCanvas : Control
                 string formatted=P("value").ToString("F"+(int)P("digits"),CultureInfo.InvariantCulture);
                 Label((o.Text["text"]+" "+formatted+" "+o.Text["unit"]).Trim(),Vector2.Zero,(int)P("font"),1100,pen,progress);return;
             case "graph":DrawGraph(r,o,pen,progress);return;
+            case "tangent":
+                string graph=o.Text["graph"];
+                var segment=r.TangentLocal(id);
+                if(segment.HasValue&&Valid(r.World2(graph)))
+                {
+                    var bounds=r.GraphBounds(graph);var a=V(segment.Value.A);var b=V(segment.Value.B);
+                    var rect=new Rect2(-(float)bounds.Width/2,-(float)bounds.Height/2,(float)bounds.Width,(float)bounds.Height);
+                    if(Clip(rect,ref a,ref b))
+                    {
+                        DrawSetTransformMatrix(stage*Convert(r.World2(graph)));
+                        Trace(new[]{a,b},pen,P("stroke"),progress,false);
+                    }
+                }return;
             case "marker":
                 var point=r.MarkerWorld(id);
                 if(point.HasValue)
@@ -145,7 +158,7 @@ public partial class UniversalAnimationCanvas : Control
         if(points.All(p=>p.HasValue))
         {
             var path=points.Select(p=>V(p!.Value)).ToArray();
-            if(r.Property(o.Id,"closed")>.5)Polygon(path,ink,stroke,progress,r.Property(o.Id,"filled")>.5);
+            if(r.Property(o.Id,"closed")>.5){if(path.Length>3&&path[0].DistanceSquaredTo(path[^1])<1e-8f)path=path[..^1];Polygon(path,ink,stroke,progress,r.Property(o.Id,"filled")>.5);}
             else Trace(path,ink,stroke,progress,false);
             return;
         }
