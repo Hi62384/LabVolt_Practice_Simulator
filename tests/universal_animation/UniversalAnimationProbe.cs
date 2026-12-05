@@ -26,7 +26,7 @@ public partial class UniversalAnimationProbe : Node
             // The probe root is a Control in its scene, so the view fits the
             // viewport without depending on the main game's menu.
             await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
-            var programs=external!=null?new[]{external}:new[]{"res://tests/universal_animation/programs/shared_signal.anim","res://tests/universal_animation/programs/novel_mechanism.anim"};
+            var programs=external!=null?new[]{external}:new[]{"res://tests/universal_animation/programs/shared_signal.txt","res://tests/universal_animation/programs/novel_mechanism.txt"};
             var reports=new List<object>();
             foreach(string path in programs)
             {

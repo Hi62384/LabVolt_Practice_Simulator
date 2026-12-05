@@ -146,7 +146,8 @@ public sealed class AnimationRuntime
         if(!point.HasValue)return null;
         var b=GraphBounds(graph);
         if(Math.Abs(point.Value.X)>b.Width/2+.01||Math.Abs(point.Value.Y)>b.Height/2+.01)return null;
-        return Vector2.Transform(point.Value,World2(graph));
+        var world=Vector2.Transform(point.Value,World2(graph));
+        return float.IsFinite(world.X)&&float.IsFinite(world.Y)&&Math.Abs(world.X)<1e7&&Math.Abs(world.Y)<1e7?world:null;
     }
     public Vector2?[] GraphSamples(string id)
     {

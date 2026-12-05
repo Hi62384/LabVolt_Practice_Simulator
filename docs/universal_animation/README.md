@@ -38,7 +38,7 @@ Mesh triangle lists use counterclockwise winding viewed from the outside. Arbitr
 dotnet run --project tests/universal_animation/CoreTests.csproj -c Release
 godot --headless --path . res://tests/universal_animation/native_probe.tscn
 godot --path . res://tests/universal_animation/native_probe.tscn -- --capture=/absolute/output
-godot --headless --path . res://tests/universal_animation/native_probe.tscn -- --program=/absolute/program.anim
+godot --headless --path . res://tests/universal_animation/native_probe.tscn -- --program=/absolute/program.txt
 ```
 
 The core tests run against the actual pure C# interpreter/runtime/geometry code, not a mock. The Godot probe constructs real 2D/3D nodes, samples multiple intermediate frames of two public-language test programs, checks transforms and diagnostics, and (graphical mode) checks the yellow marker at its exact projected coordinates plus nonblank pixels. It exports ten PNGs and a result JSON. The workflow also schedules the full game's compile/import, existing animation/lecture regressions and required Singleplayer/Host Game menu smoke. Successful pixel checks do not establish artistic quality; inspect the captures independently.

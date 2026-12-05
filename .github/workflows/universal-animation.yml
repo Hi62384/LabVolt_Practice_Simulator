@@ -91,14 +91,14 @@ jobs:
           echo "GODOT=$engine" >> "$GITHUB_ENV"
           echo "XDG_DATA_HOME=$RUNNER_TEMP/user" >> "$GITHUB_ENV"
           echo "LIBGL_ALWAYS_SOFTWARE=1" >> "$GITHUB_ENV"
-          "$engine" --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/frames/import.log"
-          if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/frames/import.log"; then exit 1; fi
+          "$engine" --headless --audio-driver Dummy --path . --import 2>&1 | tee "$RUNNER_TEMP/frames/import.log"
+          if grep -E 'SCRIPT ERROR|ERROR:|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/frames/import.log"; then exit 1; fi
       - name: Headless renderer contract
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/native-project"
-          timeout 90 "$GODOT" --headless --path . res://tests/universal_animation/native_probe.tscn 2>&1 | tee "$RUNNER_TEMP/frames/headless.log"
+          timeout 90 "$GODOT" --headless --audio-driver Dummy --path . res://tests/universal_animation/native_probe.tscn 2>&1 | tee "$RUNNER_TEMP/frames/headless.log"
           grep -F 'UNIVERSAL_ANIMATION_NATIVE PASS' "$RUNNER_TEMP/frames/headless.log"
           if grep -E 'SCRIPT ERROR|ERROR:|UNIVERSAL_ANIMATION_NATIVE FAIL' "$RUNNER_TEMP/frames/headless.log"; then exit 1; fi
       - name: Graphical frames and exact marker pixel checks
@@ -107,7 +107,7 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/native-project"
           command -v xvfb-run >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri)
-          timeout 120 xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --path . --rendering-method gl_compatibility --resolution 1280x720 res://tests/universal_animation/native_probe.tscn -- "--capture=$RUNNER_TEMP/frames" 2>&1 | tee "$RUNNER_TEMP/frames/native.log"
+          timeout 120 xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --audio-driver Dummy --path . --rendering-method gl_compatibility --resolution 1280x720 res://tests/universal_animation/native_probe.tscn -- "--capture=$RUNNER_TEMP/frames" 2>&1 | tee "$RUNNER_TEMP/frames/native.log"
           grep -F 'UNIVERSAL_ANIMATION_NATIVE PASS' "$RUNNER_TEMP/frames/native.log"
           if grep -E 'SCRIPT ERROR|ERROR:|UNIVERSAL_ANIMATION_NATIVE FAIL' "$RUNNER_TEMP/frames/native.log"; then exit 1; fi
           test "$(find "$RUNNER_TEMP/frames" -name '*.png' | wc -l)" -eq 10
@@ -151,7 +151,7 @@ jobs:
           "GODOT=$godot" >> $env:GITHUB_ENV
           dotnet build CollegeSimulator.sln --configuration Debug
           if ($LASTEXITCODE) { throw 'C# build failed' }
-          & $godot --headless --path . --import --log-file "$logs/import.log"
+          & $godot --headless --audio-driver Dummy --path . --import --log-file "$logs/import.log"
           if ($LASTEXITCODE -or (Select-String -Path "$logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Game import failed' }
       - name: Existing classroom animation and lecture runtime regressions
         shell: pwsh
@@ -161,7 +161,7 @@ jobs:
           New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
           foreach ($case in @('test_animation','test_measured_motion','test_measurement_transport')) {
             $log = "$logs/$case.log"
-            & $env:GODOT --headless --path . --script "res://tests/procedural_animation/$case.gd" --log-file $log
+            & $env:GODOT --headless --audio-driver Dummy --path . --script "res://tests/procedural_animation/$case.gd" --log-file $log
             if ($LASTEXITCODE -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Assertion failed' -Quiet)) { throw "$case failed" }
           }
           python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$logs/lecture" --cases test_lecture_runtime test_educational_slide test_generated_semantic_flexibility

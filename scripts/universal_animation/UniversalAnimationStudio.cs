@@ -25,7 +25,7 @@ public partial class UniversalAnimationStudio : Control
     private double _refresh;
     private readonly Stopwatch _frame=new();
     private double _evaluationMs;
-    private const string DefaultSource="res://tests/universal_animation/programs/shared_signal.anim";
+    private const string DefaultSource="res://tests/universal_animation/programs/shared_signal.txt";
     public override void _Ready()
     {
         var page=new VBoxContainer{SizeFlagsHorizontal=SizeFlags.ExpandFill,SizeFlagsVertical=SizeFlags.ExpandFill};
@@ -65,9 +65,9 @@ public partial class UniversalAnimationStudio : Control
         _speed=new OptionButton();foreach(string speed in new[]{"0.25×","0.5×","1×","2×","4×"})_speed.AddItem(speed);_speed.Select(2);
         _speed.ItemSelected+=i=>{if(_view.Runtime!=null)_view.Runtime.Speed=new[]{.25,.5,1,2,4}[(int)i];};transport.AddChild(_speed);
         _stats=new Label{Text="No scene"};page.AddChild(_stats);
-        _open=Dialog(FileDialog.FileModeEnum.OpenFile);_open.AddFilter("*.anim","Animation program");_open.AddFilter("*.txt","Text");
+        _open=Dialog(FileDialog.FileModeEnum.OpenFile);_open.AddFilter("*.txt","Animation program");
         _open.FileSelected+=LoadFile;
-        _save=Dialog(FileDialog.FileModeEnum.SaveFile);_save.AddFilter("*.anim","Animation program");_save.CurrentFile="animation.anim";
+        _save=Dialog(FileDialog.FileModeEnum.SaveFile);_save.AddFilter("*.txt","Animation program");_save.CurrentFile="animation.txt";
         _save.FileSelected+=path=>{try{File.WriteAllText(path,_editor.Text,new UTF8Encoding(false));_stats.Text="Saved "+Path.GetFileName(path);}catch(Exception e){_errors.Text=e.Message;}};
         _capture=Dialog(FileDialog.FileModeEnum.OpenDir);_capture.DirSelected+=CaptureSequence;
         _editor.Text=Godot.FileAccess.FileExists(DefaultSource)?Godot.FileAccess.GetFileAsString(DefaultSource):"duration 4\ncreate circle dot x=640 y=360 radius=80 filled=1\nanimate dot.x 200 1080 0 4 smooth";
