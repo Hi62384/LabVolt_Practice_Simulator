@@ -30,7 +30,11 @@ func _progress(message: String, details: Dictionary) -> void:
 	if _valid(): progress.emit(message, details)
 
 func _run() -> void:
-	var result: Dictionary = await Generation.generate(client, input_text, mode, _valid, _progress)
+	var result: Dictionary
+	if mode == "example":
+		result = await Generation.random_example(client, input_text, _valid)
+	else:
+		result = await Generation.generate(client, input_text, mode, _valid, _progress)
 	completed.emit(result)
 	queue_free()
 

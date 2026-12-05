@@ -61,6 +61,24 @@ var _events: Array[Dictionary] = []
 var _history: Array[Dictionary] = []
 var _settings_snapshot: Dictionary = {}
 var _example_buttons: Array[Button] = []
+var _example_button: Button
+var _example_job: Node
+var _example_pending := false
+var _example_serial := 0
+var _last_example := ""
+var progress_panel: MarginContainer
+var progress_title: Label
+var progress_elapsed: Label
+var progress_body: RichTextLabel
+var progress_spinner: ProgressBar
+var _progress_timer: Timer
+var _progress_narration := ""
+var _progress_draft: Dictionary = {}
+var _progress_history: Array[String] = []
+var _progress_errors: Array[String] = []
+var _progress_repairs: Array[String] = []
+var _progress_started := 0
+var _awaiting_first_voice := false
 
 func build(owner: Node) -> void:
 	if _built: return
@@ -177,13 +195,11 @@ func _build_input() -> void:
 	var examples := HFlowContainer.new()
 	column.add_child(examples)
 	_example_buttons.append(_button(examples, "AC example", "course", func():
-		if _generating or _closing: return
+		if _generating or _example_pending or _closing: return
 		mode_choice.select(0); _update_mode(); input_field.text = AC_EXAMPLE; _input_changed()))
-	_example_buttons.append(_button(examples, "Any-topic example", "play", func():
-		if _generating or _closing: return
-		mode_choice.select(1); _update_mode()
-		input_field.text = "Explain how the Moon's gravity causes ocean tides. Animate the Earth, Moon, and changing water levels with clear labels."
-		_input_changed()))
+	_example_button = _button(examples, "Any-topic example", "play", _request_example)
+	_example_button.name = "RandomAnimationExample"
+	_example_buttons.append(_example_button)
 	var voice_row := HBoxContainer.new()
 	column.add_child(voice_row)
 	var speed_label := _label(voice_row, "Voice speed", 14)
@@ -233,6 +249,7 @@ func _build_output() -> void:
 	empty_preview.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	empty_preview.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	empty_preview.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_build_progress_panel()
 	preview.resized.connect(_layout_preview)
 	var subtitle_panel := _panel(animation)
 	subtitle_panel.custom_minimum_size.y = 96
@@ -283,6 +300,7 @@ func show_workspace() -> void:
 
 func show_setup() -> void:
 	if not _built or _closing: return
+	if _example_pending: _cancel_example()
 	if _generating or str(playback.state) in ["preparing", "playing", "paused"]: stop()
 	workspace.hide()
 	setup_page.show()
@@ -313,22 +331,59 @@ func _input_changed() -> void:
 func _refresh_controls() -> void:
 	if not is_instance_valid(submit_button) or not is_instance_valid(playback): return
 	var valid_input := not input_field.text.strip_edges().is_empty() and input_field.text.length() <= Generation.MAX_INPUT_CHARS
-	submit_button.disabled = _generating or not _connected() or not valid_input
+	var busy := _generating or _example_pending
+	submit_button.disabled = busy or not _connected() or not valid_input
 	submit_button.text = "Generating…" if _generating else "Submit"
 	var state := str(playback.state)
-	stop_button.disabled = not _generating and state not in ["preparing", "playing", "paused"]
+	stop_button.disabled = not busy and state not in ["preparing", "playing", "paused"]
 	pause_button.disabled = _generating or state not in ["playing", "paused"]
 	pause_button.text = "Resume" if state == "paused" else "Pause"
-	replay_button.disabled = _generating or not _result.get("ok", false)
-	mode_choice.disabled = _generating
-	input_field.editable = not _generating
-	for example: Button in _example_buttons: example.disabled = _generating
-	speed.editable = not _generating and state not in ["preparing", "playing", "paused"]
+	replay_button.disabled = busy or not _result.get("ok", false)
+	mode_choice.disabled = busy
+	input_field.editable = not busy
+	for example: Button in _example_buttons: example.disabled = busy
+	_example_button.disabled = busy or not _connected() or state in ["preparing", "playing", "paused"]
+	_example_button.text = "Creating example…" if _example_pending else "Any-topic example"
+	speed.editable = not busy and state not in ["preparing", "playing", "paused"]
 	var voice_status := "Kokoro (local)" if LocalSpeech.selected() else str(client.tts_model) if client.tts_enabled else "Cloud speech disabled"
 	connection_label.text = "OpenAI · %s   |   Text: %s   |   Voice: %s" % ["Connected" if _connected() else "Setup needed", str(client.model), voice_status]
 
+func _request_example() -> void:
+	if _generating or _example_pending or _closing or not _connected(): return
+	if str(playback.state) in ["preparing", "playing", "paused"]: return
+	_example_pending = true
+	_example_serial += 1
+	var serial := _example_serial
+	_example_job = GenerationJob.new()
+	client.add_child(_example_job)
+	_example_job.completed.connect(_example_finished.bind(serial))
+	_notice("Asking the selected AI model for a fresh animation topic…")
+	_refresh_controls()
+	_example_job.start(client, _last_example if not _last_example.is_empty() else input_field.text, "example", self)
+
+func _example_finished(result: Dictionary, serial: int) -> void:
+	if _closing or serial != _example_serial or not _example_pending: return
+	_example_job = null
+	_example_pending = false
+	if result.get("ok", false):
+		_last_example = str(result.example)
+		mode_choice.select(1)
+		_update_mode()
+		input_field.text = _last_example
+		_input_changed()
+		_notice("New AI-generated example ready. Edit it or press Submit to animate it.")
+	else:
+		_notice(str(result.get("error", "Could not generate an example. Try again.")))
+	_refresh_controls()
+
+func _cancel_example() -> void:
+	_example_serial += 1
+	if is_instance_valid(_example_job): _example_job.cancel()
+	_example_job = null
+	_example_pending = false
+
 func submit() -> void:
-	if _generating or _closing: return
+	if _generating or _example_pending or _closing: return
 	var value := input_field.text.strip_edges()
 	if value.is_empty(): _notice("Write an explanation or a topic first."); return
 	if input_field.text.length() > Generation.MAX_INPUT_CHARS:
@@ -351,10 +406,9 @@ func submit() -> void:
 	_run_status = "generating"
 	_settings_snapshot = {"text_model": client.model, "reasoning_effort": client.reasoning_effort, "reasoning_mode": client.reasoning_mode, "tts_model": client.tts_model, "tts_enabled": client.tts_enabled, "voice_speed": _run_speed}
 	_generating = true
-	renderer.hide()
-	empty_preview.text = "Composing a fresh animation…\nProgress and any errors appear below."
-	empty_preview.show()
-	subtitle.text = "Waiting for the animation and narration."
+	_awaiting_first_voice = false
+	_begin_progress()
+	_set_subtitle("Preparing a fresh animation. Follow its progress above.")
 	tabs.current_tab = 0
 	_record_event("submitted", {"mode": _run_mode, "input_characters": value.length(), "voice_speed": _run_speed})
 	_notice("Generating your animation…")
@@ -369,6 +423,7 @@ func _generation_progress(message: String, details: Dictionary, serial: int) -> 
 	if _closing or serial != _generation_serial: return
 	_notice(message)
 	_record_event("generation_progress", {"message": message, "details": details})
+	_update_progress(message, details)
 
 func _generation_finished(result: Dictionary, serial: int) -> void:
 	if _closing or not is_inside_tree(): return
@@ -381,8 +436,12 @@ func _generation_finished(result: Dictionary, serial: int) -> void:
 	_record_event("generation_finished", {"ok": result.get("ok", false), "elapsed_ms": Time.get_ticks_msec() - _started_ms, "error": result.get("error", "")})
 	if not result.get("ok", false):
 		_run_status = "failed"
-		empty_preview.text = "Animation could not be prepared.\nOpen Debug report for the recorded cause, then try again."
-		_notice(str(result.get("error", "Animation generation failed. Open the debug report for details.")))
+		_progress_errors.clear()
+		for error in result.get("errors", []): _progress_errors.append(str(DebugLog.safe(error)))
+		if _progress_errors.is_empty(): _progress_errors.append(str(DebugLog.safe(result.get("error", "Animation generation failed."))))
+		_finish_progress("Animation needs another attempt")
+		_set_subtitle("Generation failed. The reason is shown above; the Debug report has the full record.")
+		_notice(_progress_errors[0])
 		_refresh_controls()
 		return
 	_start_playback()
@@ -407,28 +466,48 @@ func _retain_canceled_result(serial: int, result: Dictionary) -> void:
 func _start_playback() -> void:
 	_run_speed = float(speed.value)
 	_run_status = "preparing"
+	_awaiting_first_voice = true
+	_progress_started = Time.get_ticks_msec() if not progress_panel.visible else _progress_started
+	empty_preview.hide()
+	renderer.hide()
+	progress_panel.show()
+	progress_spinner.show()
+	_progress_timer.start()
+	_progress_errors.clear()
+	_progress_narration = str(_result.get("narration", _progress_narration))
+	_update_progress("Preparing narration audio", {"phase": "voice"})
 	if not playback.start(_result.get("minisegments", []), _run_speed):
 		_run_status = "failed"
+		_awaiting_first_voice = false
+		_progress_errors.assign([status_label.text])
+		_finish_progress("Playback could not start")
 		_notice("The prepared animation could not start. See the debug report.")
 	_refresh_controls()
 
 func replay() -> void:
-	if _generating or _closing or not _result.get("ok", false): return
+	if _generating or _example_pending or _closing or not _result.get("ok", false): return
 	_record_event("replay", {"speed": float(speed.value)})
 	tabs.current_tab = 0
 	_start_playback()
 
 func stop() -> void:
+	if _example_pending:
+		_cancel_example()
+		_notice("Example request stopped. Your input is unchanged.")
+		_refresh_controls()
+		return
 	_generation_serial += 1
 	if is_instance_valid(_generation_job): _generation_job.cancel()
 	var was_generating := _generating
+	var was_waiting := _awaiting_first_voice
 	_generating = false
 	if is_instance_valid(playback): playback.stop()
+	_awaiting_first_voice = false
 	_run_status = "canceled"
 	_record_event("stopped", {"during_generation": was_generating})
-	if was_generating:
-		empty_preview.text = "Generation stopped.\nEdit your text and submit another test."
-		subtitle.text = "Generation canceled."
+	if was_generating or was_waiting:
+		_finish_progress("Generation stopped" if was_generating else "Voice preparation stopped")
+		_set_subtitle("Stopped. Edit the input or submit another test.")
 	_notice("Stopped. Edit and submit again, or replay this prepared animation." if _result.get("ok", false) else "Stopped. Edit your text and submit another test.")
 	_refresh_controls()
 
@@ -437,17 +516,143 @@ func _toggle_pause() -> void:
 
 func _playback_state_changed(value: String) -> void:
 	if not _generating: _run_status = value
+	if value == "playing" and _awaiting_first_voice:
+		_awaiting_first_voice = false
+		_finish_progress("Animation ready")
+		progress_panel.hide()
+		renderer.show()
 	_refresh_controls()
 
 func _show_slide(slide: Dictionary) -> void:
 	if _closing: return
 	renderer.configure(slide)
-	renderer.show()
+	if not _awaiting_first_voice:
+		progress_panel.hide()
+		renderer.show()
 	empty_preview.hide()
 	_layout_preview()
 
+## The preview is an event-driven view of actual completed work, not a
+## fabricated progress percentage or hidden model reasoning.
+func _build_progress_panel() -> void:
+	progress_panel = MarginContainer.new()
+	progress_panel.name = "ReadableGenerationProgress"
+	preview.add_child(progress_panel)
+	progress_panel.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		progress_panel.add_theme_constant_override("margin_" + side, 16)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 7)
+	progress_panel.add_child(column)
+	var top := HBoxContainer.new()
+	column.add_child(top)
+	progress_title = _label(top, "Preparing animation", 19, T.ACCENT)
+	progress_title.max_lines_visible = 2
+	progress_elapsed = _label(top, "0.0 s", 14, T.MUTED)
+	progress_elapsed.size_flags_horizontal = SIZE_SHRINK_END
+	progress_spinner = ProgressBar.new()
+	progress_spinner.indeterminate = true
+	progress_spinner.show_percentage = false
+	progress_spinner.custom_minimum_size.y = 8
+	column.add_child(progress_spinner)
+	progress_body = RichTextLabel.new()
+	progress_body.name = "GenerationSummary"
+	progress_body.bbcode_enabled = false
+	progress_body.selection_enabled = true
+	progress_body.scroll_active = true
+	progress_body.fit_content = false
+	progress_body.size_flags_vertical = SIZE_EXPAND_FILL
+	progress_body.add_theme_font_size_override("normal_font_size", 15)
+	column.add_child(progress_body)
+	_progress_timer = Timer.new()
+	_progress_timer.wait_time = .2
+	_progress_timer.timeout.connect(_refresh_progress_time)
+	add_child(_progress_timer)
+	progress_panel.hide()
+
+func _refresh_progress_time() -> void:
+	progress_elapsed.text = "%.1f s" % (float(maxi(0, Time.get_ticks_msec() - _progress_started)) / 1000.)
+
+func _begin_progress() -> void:
+	renderer.hide()
+	empty_preview.hide()
+	_progress_narration = _run_input if _run_mode == "segment" else ""
+	_progress_draft.clear()
+	_progress_history.clear()
+	_progress_errors.clear()
+	_progress_repairs.clear()
+	_progress_started = Time.get_ticks_msec()
+	progress_panel.show()
+	progress_spinner.show()
+	_progress_timer.start()
+	_update_progress("Preparing your request", {"phase": "submitted"})
+
+func _update_progress(message: String, details: Dictionary) -> void:
+	var phase := str(details.get("phase", ""))
+	var readable := message
+	if phase == "narration_ready":
+		_progress_narration = str(details.get("narration", ""))
+		readable = "Narration ready — planning the visuals"
+	elif phase == "draft":
+		readable = "Applying targeted corrections" if details.get("targeted_patch", false) else "Visual draft ready — checking geometry and cues"
+	elif phase == "structure_validation" or phase == "review_validation":
+		if not details.get("ok", false):
+			_progress_errors.clear()
+			for error in details.get("errors", []): _progress_errors.append(str(error))
+			readable = "Geometry or timing needs correction" if phase == "structure_validation" else "Accuracy review found a problem — repairing"
+		elif phase == "review_validation":
+			_progress_errors.clear()
+			readable = "Accuracy review passed"
+		else:
+			readable = "Structure passed — checking accuracy"
+	elif phase == "local_repair":
+		for repair in details.get("repairs", []):
+			_progress_repairs.append(str(repair))
+		while _progress_repairs.size() > 12: _progress_repairs.pop_front()
+	elif phase == "compile":
+		readable = "Building the validated animation"
+	elif phase == "voice":
+		readable = "Preparing the first spoken narration"
+	if details.get("draft") is Dictionary and not details.draft.is_empty():
+		_progress_draft = details.draft.duplicate(true)
+	if details.has("ok") and not details.get("ok", false) and not str(details.get("error", "")).is_empty():
+		_progress_errors.assign([str(details.error)])
+	progress_title.text = str(DebugLog.safe(readable)).left(180)
+	var line := "%s · %s" % [progress_elapsed.text, progress_title.text]
+	if _progress_history.is_empty() or _progress_history.back() != line:
+		_progress_history.append(line)
+		while _progress_history.size() > 10: _progress_history.pop_front()
+	_render_progress()
+	_refresh_progress_time()
+
+func _render_progress() -> void:
+	var sections: Array[String] = []
+	if not _progress_errors.is_empty(): sections.append("What needs fixing\n• " + "\n• ".join(_progress_errors))
+	if not _progress_narration.is_empty(): sections.append("Narration\n" + _progress_narration)
+	else: sections.append("Request\n" + _run_input)
+	if not _progress_draft.is_empty():
+		var visuals: Array = _progress_draft.get("visuals", [])
+		var beats: Array = _progress_draft.get("beats", [])
+		var plan := "Planned visuals · " + str(_progress_draft.get("title", "Animation"))
+		if not visuals.is_empty(): plan += "\n• " + "\n• ".join(visuals)
+		if not beats.is_empty(): plan += "\n" + str(beats.size()) + " synchronized narration cues"
+		sections.append(plan)
+	if not _progress_repairs.is_empty(): sections.append("Local formatting repairs\n• " + "\n• ".join(_progress_repairs))
+	if not _progress_history.is_empty(): sections.append("Progress so far\n" + "\n".join(_progress_history))
+	var scroll := progress_body.get_v_scroll_bar()
+	var previous := scroll.value
+	progress_body.text = str(DebugLog.safe("\n\n".join(sections)))
+	scroll.set_deferred("value", previous)
+
+func _finish_progress(message: String) -> void:
+	_progress_timer.stop()
+	_refresh_progress_time()
+	progress_spinner.hide()
+	progress_title.text = message
+	_render_progress()
+
 func _set_subtitle(value: String) -> void:
-	subtitle.text = value
+	subtitle.text = "The animation is validated. Preparing its first spoken part…" if value.is_empty() and _awaiting_first_voice else value
 	subtitle_scroll.scroll_vertical = 0
 
 func _layout_preview() -> void:
@@ -536,6 +741,7 @@ func _open_report_folder() -> void:
 func _close() -> void:
 	if _closing: return
 	_closing = true
+	_cancel_example()
 	_generation_serial += 1
 	if is_instance_valid(_generation_job): _generation_job.cancel()
 	if is_instance_valid(playback): playback.stop()
@@ -543,6 +749,7 @@ func _close() -> void:
 
 func _exit_tree() -> void:
 	_closing = true
+	_cancel_example()
 	_generation_serial += 1
 	if is_instance_valid(_generation_job): _generation_job.cancel()
 	if is_instance_valid(playback): playback.stop()
