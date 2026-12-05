@@ -1,0 +1,38 @@
+extends Node
+## The request outlives its view just long enough to unwind cancellation.
+## Keeping the awaiting function on the host avoids orphaned coroutine states
+## when the user closes the workbench during an HTTP request.
+signal progress(message: String, details: Dictionary)
+signal completed(result: Dictionary)
+
+const Generation = preload("res://scripts/campus/academics/animation_world_generation.gd")
+var client: Node
+var input_text := ""
+var mode := "segment"
+var view: WeakRef
+var canceled := false
+
+func start(service: Node, text: String, input_mode: String, request_view: Node) -> void:
+	client = service
+	input_text = text
+	mode = input_mode
+	view = weakref(request_view)
+	_run.call_deferred()
+
+func cancel() -> void:
+	canceled = true
+
+func _valid() -> bool:
+	var owner_view: Node = view.get_ref() if view != null else null
+	return not canceled and is_inside_tree() and is_instance_valid(client) and is_instance_valid(owner_view) and owner_view.is_inside_tree()
+
+func _progress(message: String, details: Dictionary) -> void:
+	if _valid(): progress.emit(message, details)
+
+func _run() -> void:
+	var result: Dictionary = await Generation.generate(client, input_text, mode, _valid, _progress)
+	completed.emit(result)
+	queue_free()
+
+func _exit_tree() -> void:
+	canceled = true

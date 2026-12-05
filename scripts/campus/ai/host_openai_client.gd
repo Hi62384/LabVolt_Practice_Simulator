@@ -147,14 +147,15 @@ func configure(next_model: String, output_limit: int, next_effort: String, next_
 func test_connection() -> Dictionary:
 	return await _call(HTTPClient.METHOD_GET,"/models/"+model.uri_encode(),{},false)
 
-func list_models(key: String="", refresh:=false) -> Dictionary:
+func list_models(key: String="", refresh:=false, guard: Callable=Callable()) -> Dictionary:
 	key=key.strip_edges()
+	if _guard_cancelled(guard):return {"ok":false,"canceled":true,"error":"Model discovery was canceled.","retryable":false}
 	if not host_allowed():return {"ok":false,"error":"Only the host can use the OpenAI connection."}
 	if not key.is_empty() and not _valid_key(key):return {"ok":false,"error":"Enter a valid OpenAI API key."}
 	if key.is_empty():key=_credential()
 	var cache_key: String=(key+"\n"+_test_base).sha256_text()
 	if not refresh and cache_key==_model_cache_key:return {"ok":true,"models":_model_cache.duplicate()}
-	var result:=await _call(HTTPClient.METHOD_GET,"/models",{},false,{"key":key})
+	var result:=await _call(HTTPClient.METHOD_GET,"/models",{},false,{"key":key,"_valid":guard})
 	if result.get("ok",false):
 		_model_cache_key=cache_key
 		_model_cache.assign(result.models)

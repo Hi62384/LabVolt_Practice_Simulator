@@ -24,7 +24,7 @@ class RequestCapture extends Node:
 		var began:=Time.get_ticks_msec()
 		var record:={"index":requests.size()+1,"purpose":purpose,"prompt":DebugLog.safe(prompt),"prompt_chars":prompt.length(),"timeout_seconds":timeout,"output_limit":output_limit,"status":"running"}
 		requests.append(record)
-		if progress.is_valid():progress.call(message,{"phase":purpose,"request_index":record.index})
+		if progress.is_valid():progress.call(message,{"phase":purpose,"request_index":record.index,"request":DebugLog.safe(record)})
 		var response: Dictionary=await client.respond_lecture_content(prompt,timeout,output_limit,purpose,guard)
 		record.merge(DebugLog.safe(Generation.request_record(response,1,int(record.index),prompt.length())),true)
 		record.elapsed_ms=Time.get_ticks_msec()-began
@@ -35,7 +35,7 @@ class RequestCapture extends Node:
 			record["response_text" if field=="text" else "partial_response_text"]=DebugLog.safe(reply.left(Plans.MAX_RESPONSE_CHARS))
 			if reply.length()>Plans.MAX_RESPONSE_CHARS:record.response_truncated=true
 		if progress.is_valid() and guard.is_valid() and guard.call():
-			progress.call(message+" — request finished",{"phase":purpose,"request_index":record.index,"ok":response.get("ok",false),"elapsed_ms":record.elapsed_ms,"error":DebugLog.safe(str(response.get("error","")))})
+			progress.call(message+" — request finished",{"phase":purpose,"request_index":record.index,"ok":response.get("ok",false),"elapsed_ms":record.elapsed_ms,"error":DebugLog.safe(str(response.get("error",""))),"request":DebugLog.safe(record)})
 		return response
 
 static func safe_diagnostics(value: Variant) -> Variant:
@@ -67,12 +67,17 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 	if mode not in ["segment","topic"]:return _failed(result,report,"Choose Segment text or Topic and explanation.",started)
 	if input_text.strip_edges().is_empty():return _failed(result,report,"Enter a segment or a subject to animate.",started)
 	if input_text.length()>MAX_INPUT_CHARS:return _failed(result,report,"The input is too long. Use at most %d characters; no text was truncated."%MAX_INPUT_CHARS,started)
+	if mode=="segment" and normalized_narration(input_text).length()<20:return _failed(result,report,"A segment needs at least 20 characters of narration. Use Topic and explanation for a short subject or request.",started)
 	if not is_instance_valid(client) or not client.has_method("respond_lecture_content"):return _failed(result,report,"OpenAI is unavailable. Open API Setup and connect first.",started)
 	if client.has_method("ready_for_class") and not client.ready_for_class():return _failed(result,report,"OpenAI is not ready. Open API Setup, connect and enable text generation.",started)
 	# An external lease that becomes invalid because its scene was destroyed is
 	# cancellation, not permission to continue in the background.
 	var requires_guard:=guard.is_valid()
-	var valid:=func() -> bool:return is_instance_valid(client) and (not requires_guard or (guard.is_valid() and bool(guard.call())))
+	var lease_valid:=func() -> bool:return is_instance_valid(client) and (not requires_guard or (guard.is_valid() and bool(guard.call())))
+	# Include queued requests, explanation writing and endpoint compatibility
+	# retries in the wall-clock budget, not just the next composition timeout.
+	var deadline:=started+MAX_GENERATION_MS
+	var valid:=func() -> bool:return lease_valid.call() and Time.get_ticks_msec()<deadline
 	if not valid.call():return _cancelled(result,report,started)
 	var capture:=RequestCapture.new()
 	capture.name="AnimationWorldGenerationRequests"
@@ -86,7 +91,7 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 		var explanation:=await _explanation(capture,input_text,valid)
 		if not valid.call():
 			if is_instance_valid(capture):capture.queue_free()
-			return _cancelled(result,report,started)
+			return _interrupted(result,report,started,lease_valid)
 		if not explanation.get("ok",false):
 			if is_instance_valid(capture):capture.queue_free()
 			return _failed(result,report,str(explanation.get("error","The explanation could not be generated.")),started,explanation.get("errors",[]))
@@ -98,14 +103,14 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 	report.narration=script
 	report.title=title
 	var stage:=stage_for_text(script,run_id,str(report.source_kind))
-	stage.generation_deadline_ms=started+MAX_GENERATION_MS
+	stage.generation_deadline_ms=deadline
 	var state:={"presentation_session_id":run_id,"lecture_taught_facts":{}}
 	var narrator:={"id":"animation_world_narrator","name":"Animation World narrator","style":"Clear, calm and natural. Explain the visible idea with short connected sentences.","traits":{"teaching_effort":1.,"teaching_competence":1.,"creativity":.75,"slang_usage":0.}}
 	if progress.is_valid():progress.call("Preparing your animation",{"phase":"segment_plan","run_id":run_id,"narration":safe_diagnostics(script)})
 	var generated: Dictionary=await Plans.generate_fresh(capture,stage,state,narrator,"neutral",valid)
 	report.generation_requests=generated.get("generation_requests",[])
 	if is_instance_valid(capture):capture.queue_free()
-	if not valid.call() or generated.get("cancelled",false):return _cancelled(result,report,started)
+	if not valid.call() or generated.get("cancelled",false):return _interrupted(result,report,started,lease_valid)
 	if not generated.get("ok",false):
 		report.provider_unavailable=bool(generated.get("provider_unavailable",false))
 		return _failed(result,report,str(generated.get("error","The animation did not pass validation.")),started,generated.get("errors",[]))
@@ -120,12 +125,12 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 		item.narration=str(document.narration)
 		items.append(item)
 	if items.size()!=1 or normalized_narration(str(items[0].narration))!=script:return _failed(result,report,"The animation changed the narration and was rejected. Submit again to compose a fresh version.",started)
-	if not valid.call():return _cancelled(result,report,started)
+	if not valid.call():return _interrupted(result,report,started,lease_valid)
 	report.status="ready"
 	report.elapsed_ms=Time.get_ticks_msec()-started
 	report.validation=generated.plan.get("validation",{})
 	report.compiled_slides=items.map(func(item):return {"title":item.prepared_slide.get("title",""),"narration":item.narration,"beat_count":item.prepared_slide.get("beats",[]).size(),"source_spec":item.prepared_slide.get("source_spec",{}),"generation_validation":item.prepared_slide.get("generation_validation",{}),"educational_validation":item.prepared_slide.get("educational_validation",{})})
-	result.merge({"ok":true,"title":title,"narration":script,"minisegments":items,"diagnostics":safe_diagnostics(report)})
+	result.merge({"ok":true,"title":title,"narration":script,"minisegments":items,"diagnostics":safe_diagnostics(report)},true)
 	return result
 
 static func _explanation(client: Node,request: String,guard: Callable) -> Dictionary:
@@ -179,3 +184,9 @@ static func _cancelled(result: Dictionary,report: Dictionary,started: int) -> Di
 	result.error="Animation generation cancelled."
 	result.diagnostics=safe_diagnostics(report)
 	return result
+
+static func _interrupted(result: Dictionary,report: Dictionary,started: int,lease_valid: Callable) -> Dictionary:
+	if lease_valid.is_valid() and lease_valid.call() and Time.get_ticks_msec()-started>=MAX_GENERATION_MS:
+		report.generation_deadline=true
+		return _failed(result,report,"Animation generation exceeded its four-minute time limit. The request was stopped; use the debug report to inspect the stage that took too long.",started)
+	return _cancelled(result,report,started)

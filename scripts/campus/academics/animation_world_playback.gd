@@ -107,6 +107,10 @@ func start(minisegments: Array,requested_speed: float=.85) -> bool:
 	_ensure_nodes()
 	_items.clear()
 	_outcomes.clear()
+	_parts.clear();_part_beats.clear();_part_pauses.clear();_ready_parts.clear()
+	activity.clear();delivery.clear()
+	segment_index=-1;part_index=-1
+	_audio_position=0.;_audio_duration=0.;_caption_elapsed=0.;_caption_duration=0.;_inspection_remaining=0.
 	_audio_total=0.;_caption_parts=0;_cache_hits=0
 	_started_ms=Time.get_ticks_msec();_stopped_ms=0
 	if not is_instance_valid(client) or not is_finite(requested_speed) or requested_speed<.65 or requested_speed>1.25:
@@ -119,8 +123,10 @@ func start(minisegments: Array,requested_speed: float=.85) -> bool:
 		var narration: Variant=value.get("narration")
 		if not slide is Dictionary or not narration is String or narration.strip_edges().is_empty():
 			return _fail("A prepared segment is missing its slide or narration.")
-		if not slide.get("beats") is Array or slide.beats.is_empty() or not slide.get("elements") is Array:
+		if not slide.get("beats") is Array or slide.beats.is_empty() or not slide.get("elements") is Array or not slide.get("part_beats") is Array:
 			return _fail("A prepared slide is missing its narration cues.")
+		if not slide.beats.all(func(beat):return beat is Dictionary and beat.get("narration") is String):
+			return _fail("A prepared narration cue is malformed.")
 		var options:=Runtime.presentation_speech_options(slide,narration)
 		if options.is_empty():return _fail("The prepared narration does not match its animation cues.")
 		_items.append({"slide_document":slide.duplicate(true),"narration":narration,"speech_options":options})
@@ -185,8 +191,12 @@ func _next_segment() -> void:
 	subtitle_changed.emit("")
 	_set_state("preparing")
 	status_changed.emit("Preparing voice for segment %d of %d…"%[segment_index+1,_items.size()])
-	var all_cached:=true
+	var speech_enabled: bool=delivery.get("provider","")=="kokoro" or (bool(client.get("tts_enabled")) and bool(client.get("enabled")))
+	var all_cached: bool=speech_enabled
 	for index in _parts.size():
+		if not speech_enabled:
+			_ready_parts[index]={"stream":null,"status":"speech_disabled","cached":false}
+			continue
 		var signature:=_part_signature(str(_parts[index]))
 		var stream: AudioStreamWAV=_audio_cache.get(signature)
 		if stream==null:all_cached=false
@@ -194,7 +204,9 @@ func _next_segment() -> void:
 			_ready_parts[index]={"stream":stream,"status":"ok","cached":true}
 			_cache_hits+=1
 	_request_key=JSON.stringify([_room,_revision,_serial,_parts,delivery]).sha256_text()
-	if not all_cached:
+	if not speech_enabled:
+		_record("speech_unavailable",{"status":"speech_disabled","segment":segment_index})
+	elif not all_cached:
 		var options:=delivery.duplicate(true)
 		options.presentation_parts=_parts.duplicate()
 		var status: String=synth.request(_room,_serial,"animation_world_narrator",item.narration,_request_key,3,options)
@@ -415,8 +427,10 @@ func _record(event: String,details: Dictionary) -> void:
 	diagnostic.emit(event,safe)
 
 func report_snapshot() -> Dictionary:
+	var instruction_speed: bool=Models.verified_family(str(delivery.get("model",""))) in Models.LIVE+Models.REALTIME+["gpt-audio-1.5"]
 	return DebugLog.safe({"state":state,"segment_index":segment_index,"segments":_items.size(),"part_index":part_index,"parts":_parts.size(),"mode":_mode,
 		"speed":speed,"provider":delivery.get("provider",""),"model":delivery.get("model",""),"voice":delivery.get("voice",""),
+		"speed_control":"spoken performance instruction" if instruction_speed else "synthesis speed parameter","playback_pitch":1.,
 		"audio_seconds":_audio_position,"audio_duration_seconds":_audio_duration,"completed_audio_seconds":_audio_total,"caption_parts":_caption_parts,
 		"elapsed_ms":maxi(0,(_stopped_ms if _stopped_ms>0 else Time.get_ticks_msec())-_started_ms) if _started_ms>0 else 0,
 		"cache_hits":_cache_hits,"cached_parts":_audio_cache.size(),"cache_bytes":_cache_bytes,"outcomes":_outcomes,

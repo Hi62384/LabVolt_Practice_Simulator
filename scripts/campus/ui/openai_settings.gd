@@ -18,6 +18,22 @@ const METRIC_TIME:=Color("8abef5")
 const METRIC_PRICE:=Color("f2bd88")
 const METRIC_REQUESTS:=Color("cbb1f3")
 
+# Keep the awaited transport on a client-owned node. The settings panel can
+# close or be replaced while discovery is pending without orphaning the
+# callee's coroutine. Its weak lifetime guard cancels only this request.
+class ModelCatalogRequest extends Node:
+	signal completed(result: Dictionary)
+	var client: Node
+	var receiver: WeakRef
+	func valid() -> bool:
+		var panel: Object=receiver.get_ref() if receiver!=null else null
+		return is_inside_tree() and is_instance_valid(client) and is_instance_valid(panel) and panel is Node and panel.is_inside_tree()
+	func run(candidate: String,refresh: bool) -> void:
+		if not valid():queue_free();return
+		var result: Dictionary=await client.list_models(candidate,refresh,valid)
+		if valid():completed.emit(result)
+		queue_free()
+
 var game: Node
 var show_notice: Callable
 var draft_key: String=""
@@ -298,7 +314,15 @@ func _load_models(candidate: String, refresh: bool) -> void:
 	remove_key.disabled=true
 	_model_changed()
 	credential.text="Loading available models…"
-	var result: Dictionary=await service.list_models(candidate,refresh)
+	var request:=ModelCatalogRequest.new()
+	request.name="OpenAIModelDiscovery"
+	request.client=service
+	request.receiver=weakref(self)
+	service.add_child(request)
+	request.completed.connect(_models_loaded.bind(candidate),CONNECT_ONE_SHOT)
+	request.run.call_deferred(candidate,refresh)
+
+func _models_loaded(result: Dictionary,candidate: String) -> void:
 	if not is_inside_tree():return
 	fetching_models=false
 	connect_button.disabled=false

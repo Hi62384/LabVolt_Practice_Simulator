@@ -72,8 +72,34 @@ func _run() -> void:
 	_check(practice_store.write(identity,{1:stale_practice})==OK,"Could not seed a worksheet from an old session")
 	var old_practice_digest:=FileAccess.get_sha256(practice_store._path(identity))
 	var viewport_rect := root.get_viewport().get_visible_rect()
-	for label in ["Host Game", "Singleplayer", "View Courses", "Join Game", "Character Customizer", "Settings"]:
+	for label in ["Host Game", "Singleplayer", "View Courses", "Join Game", "Character Customizer", "Settings", "Animation World (Debug)", "Quit"]:
 		_usable(_button(front.body, label), viewport_rect, label)
+	var original_window_size:=root.size
+	root.size=Vector2i(960,600)
+	for index in 4:await process_frame
+	for label in ["Animation World (Debug)","Quit"]:
+		var compact_button:=_button(front.body,label)
+		if is_instance_valid(compact_button):
+			front.menu_scroll.ensure_control_visible(compact_button)
+			await process_frame
+			_check(front.menu_scroll.get_global_rect().encloses(compact_button.get_global_rect()) and root.get_visible_rect().encloses(compact_button.get_global_rect()),label+" is not reachable at 960 by 600")
+	root.size=original_window_size
+	for index in 4:await process_frame
+	var animation_world:=_button(front.body,"Animation World (Debug)")
+	if is_instance_valid(animation_world):
+		_check(front.menu_scroll.get_global_rect().encloses(animation_world.get_global_rect()) and viewport_rect.encloses(animation_world.get_global_rect()),"Animation World home button is clipped")
+		animation_world.pressed.emit()
+		await process_frame
+		var animation_page: Control=front.menu_page
+		_check(front.page=="animation_world" and is_instance_valid(animation_page),"Animation World route did not open")
+		if is_instance_valid(animation_page):
+			_check(animation_page.setup_page.visible and not animation_page.workspace.visible,"Animation World must open the existing API setup first")
+			_check(is_instance_valid(_button(animation_page,"Connect API Key")) or is_instance_valid(_button(animation_page,"Remove connected API key")),"Animation World API setup missing")
+			_button(animation_page,"Enter Animation World").pressed.emit();await process_frame
+			_check(animation_page.workspace.visible and is_instance_valid(animation_page.input_field) and is_equal_approx(animation_page.speed.value,.85),"Animation World input or slower voice default missing")
+			_check(not front.in_game and not game.session.online and not game.player.enabled,"Debug animation route started gameplay or a network session")
+			_button(animation_page,"Back to Menu").pressed.emit();await process_frame
+			_check(front.page=="home" and is_instance_valid(_button(front.body,"Singleplayer")),"Animation World Back did not restore home")
 	for offline: bool in [true, false]:
 		var label := "Singleplayer" if offline else "Host Game"
 		var route_button := _button(front.body, label)

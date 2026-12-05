@@ -1,0 +1,166 @@
+extends SceneTree
+## Real workbench scene + shared API settings with an isolated host service.
+const Client=preload("res://scripts/campus/ai/host_openai_client.gd")
+const World=preload("res://scenes/AnimationWorld.tscn")
+const SCRIPT:="A small marker moves along a straight path. Its position changes as time passes, and the line helps us compare two positions."
+var failures: Array[String]=[]
+var checks:=0
+
+class Host extends Node:
+	var host_openai: Node
+	var faculty: Node
+
+func _initialize() -> void:call_deferred("run")
+func check(value: bool,message: String) -> void:
+	checks+=1
+	if not value:failures.append(message);push_error(message)
+
+func until(predicate: Callable,seconds:=8.) -> bool:
+	var deadline:=Time.get_ticks_msec()+int(seconds*1000.)
+	while not predicate.call() and Time.get_ticks_msec()<deadline:await process_frame
+	return bool(predicate.call())
+
+func button(parent: Node,label: String) -> Button:
+	for candidate in parent.find_children("*","Button",true,false):
+		if candidate.text==label and candidate.is_visible_in_tree():return candidate
+	return null
+
+func fully_visible(control: Control) -> bool:
+	if not is_instance_valid(control) or not control.is_visible_in_tree():return false
+	var bounds:=control.get_global_rect()
+	if bounds.size.x<=0. or bounds.size.y<=0. or not root.get_visible_rect().encloses(bounds):return false
+	var parent:=control.get_parent()
+	while is_instance_valid(parent):
+		if parent is Control and (parent is ScrollContainer or parent.clip_contents) and not parent.get_global_rect().encloses(bounds):return false
+		parent=parent.get_parent()
+	return true
+
+func request_workers(client: Node,worker_name: String) -> Array:
+	return client.find_children("*","Node",true,false).filter(func(child):
+		var script: Script=child.get_script()
+		return worker_name in str(child.name) or (worker_name=="AnimationWorldGeneration" and script!=null and script.resource_path=="res://scripts/campus/academics/animation_world_generation_job.gd"))
+
+func generation_jobs(client: Node) -> Array:
+	return client.get_children().filter(func(child):
+		var script: Script=child.get_script()
+		return script!=null and script.resource_path=="res://scripts/campus/academics/animation_world_generation_job.gd")
+
+func capture(name: String) -> void:
+	if DisplayServer.get_name()=="headless":return
+	await RenderingServer.frame_post_draw
+	var destination:=OS.get_environment("LABVOLT_ANIMATION_TEST_OUTPUT").path_join(name+".png")
+	check(root.get_texture().get_image().save_png(destination)==OK,"Capture "+name)
+
+func run() -> void:
+	create_timer(110.).timeout.connect(func():push_error("Animation UI test timed out");quit(1))
+	root.size=Vector2i(1280,720)
+	var host:=Host.new();root.add_child(host)
+	host.host_openai=Client.new();host.add_child(host.host_openai)
+	var client: Node=host.host_openai
+	client.set_local_test_endpoint("http://127.0.0.1:%s/v1"%OS.get_environment("LABVOLT_OPENAI_FIXTURE_PORT"))
+	var ui: Control=World.instantiate();root.add_child(ui);ui.build(host)
+	for index in 4:await process_frame
+	check(ui.setup_page.visible and not ui.workspace.visible,"Initial scene shows existing OpenAI setup")
+	check(is_instance_valid(button(ui,"Connect API Key")) and is_instance_valid(button(ui,"Enter Animation World")),"Existing API connection and workspace entry controls present")
+	check(client.session_requests==0 and client._http_requests.is_empty(),"Browsing disconnected setup makes no provider request")
+	await capture("animation-world-setup-1280")
+	button(ui,"Enter Animation World").pressed.emit()
+	for index in 3:await process_frame
+	check(ui.workspace.visible and not ui.setup_page.visible,"Enter opens input and preview")
+	check(fully_visible(ui.submit_button) and fully_visible(ui.stop_button),"Submit and Stop remain above the fold at 1280 by 720")
+	check(ui.submit_button.disabled and is_equal_approx(ui.speed.value,.85),"No-credential Submit disabled; slower voice default applied")
+	check(ui.mode_choice.get_item_metadata(0)=="segment" and ui.mode_choice.get_item_metadata(1)=="topic","Exact script and arbitrary topic modes exposed")
+	check(not ui.report_view.editable,"Report is selectable read-only text")
+	client.set_session_key("sk-test-12345678901234567890")
+	client.configure("gpt-5.4-mini",64,"low",true)
+	client.tts_model="gpt-4o-mini-tts";client.tts_enabled=true
+	await client.verify_class_connection()
+	ui.input_field.text=SCRIPT;ui.input_field.text_changed.emit()
+	check(not ui.submit_button.disabled,"Configured nonempty input enables Submit")
+	ui.input_field.text="x".repeat(4001);ui.input_field.text_changed.emit()
+	check(ui.submit_button.disabled,"Over-limit input cannot start request")
+	ui.input_field.text=SCRIPT;ui.input_field.text_changed.emit()
+	ui.submit_button.pressed.emit()
+	check(ui._generating and not ui.input_field.editable and not ui.stop_button.disabled,"Submitting shows cancellable generation state")
+	for label in ["AC example","Any-topic example"]:
+		var example:=button(ui,label)
+		check(is_instance_valid(example) and example.disabled,"Example button locked while generation is active: "+label)
+		if is_instance_valid(example):example.pressed.emit()
+	check(ui.input_field.text==SCRIPT and ui.mode_choice.get_selected_metadata()=="segment","Programmatic example activation cannot change a running request's visible input")
+	check(await until(func():return ui.playback.state=="playing"),"Submitted text generates and plays in UI")
+	check(ui.renderer.visible and not ui.empty_preview.visible and not ui.subtitle.text.is_empty(),"Actual compiled renderer and narration shown")
+	ui.pause_button.pressed.emit()
+	check(ui.playback.state=="paused" and ui.pause_button.text=="Resume","UI Pause switches synchronized playback and label")
+	await capture("animation-world-preview-1280")
+	root.size=Vector2i(960,600)
+	for index in 4:await process_frame
+	check(root.get_visible_rect().encloses(ui.preview.get_global_rect()),"Animation preview fits 960 by 600")
+	check(fully_visible(ui.submit_button) and fully_visible(ui.stop_button),"Submit and Stop remain above the fold at 960 by 600")
+	ui._set_subtitle("A long valid narration part remains scrollable. ".repeat(34).left(1590))
+	for index in 3:await process_frame
+	check(root.get_visible_rect().encloses(ui.pause_button.get_global_rect()) and ui.subtitle_scroll.size.y<=98.,"Long narration cannot push playback controls out of the window")
+	ui._set_subtitle("A small marker moves along a straight path.")
+	await capture("animation-world-preview-960")
+	root.size=Vector2i(1280,720)
+	for index in 4:await process_frame
+	ui.tabs.current_tab=1
+	await process_frame
+	var frozen: String=ui.report_view.text
+	ui.report_view.select(0,0,0,12)
+	ui.playback.resume()
+	check(await until(func():return ui.playback.state=="completed"),"UI narration finishes")
+	check(ui.report_view.text==frozen and ui.report_view.has_selection(),"Report does not reset while user selects or playback updates")
+	ui._record_event("redaction_test",{"error":"sk-secretfixture123456789","headers":{"Authorization":"Bearer privatedebug123456789"}})
+	ui.refresh_report()
+	check(not "sk-test-" in ui.report_text() and not "sk-secretfixture" in ui.report_text() and not "privatedebug" in ui.report_text(),"Report excludes configured keys and nested secrets")
+	var report: Dictionary=JSON.parse_string(ui.report_text())
+	check(report.input_text==SCRIPT and report.status=="completed" and report.generation.ok,"Report identifies submitted input and completed pipeline")
+	check(report.generation.diagnostics.requests.size()==2 and report.playback.completed_audio_seconds>0.,"Report contains model requests plus actual audio evidence")
+	var exported: Dictionary=ui.export_report()
+	check(exported.ok and exported.paths.size()==2,"Both JSON and readable text report export")
+	if exported.ok:
+		for path: String in exported.paths:
+			check(FileAccess.file_exists(path) and FileAccess.get_file_as_string(path).contains(SCRIPT),"Export preserves exact script: "+path.get_extension())
+	await capture("animation-world-report-1280")
+	var usage_before: int=client.session_requests
+	ui.replay()
+	check(await until(func():return ui.playback.state=="completed"),"Replay works from report tab")
+	check(client.session_requests==usage_before,"Replay adds no provider request")
+	ui.input_field.text="AW_DELAY. "+SCRIPT;ui.input_field.text_changed.emit()
+	ui.submit()
+	await create_timer(.08).timeout
+	ui.stop()
+	check(not ui._generating and ui.input_field.editable and ui.report_snapshot().status=="canceled","Stop unlocks editing and records canceled generation")
+	check(await until(func():return ui.report_snapshot().generation.get("cancelled",false),3.),"Canceled current generation retains its request diagnostics")
+	check(ui.report_snapshot().generation.get("diagnostics",{}).get("requests",[]).size()>0,"Canceled report preserves the attempted provider request")
+	ui.input_field.text="AW_DELAY. "+SCRIPT;ui.input_field.text_changed.emit();ui.submit()
+	await create_timer(.08).timeout
+	ui.stop()
+	ui.input_field.text=SCRIPT;ui.input_field.text_changed.emit();ui.submit()
+	check(await until(func():return not ui._generating and ui.playback.state=="completed" and ui._result.get("ok",false)),"Submit succeeds immediately after canceled generation")
+	check(ui.report_snapshot().input_text==SCRIPT and ui._result.get("ok",false),"Late canceled request cannot overwrite latest UI result")
+	ui.show_setup()
+	check(ui.setup_page.visible and ui.input_field.text==SCRIPT,"Reopening API setup preserves entered text")
+	ui.show_workspace()
+	var closed:={"value":false}
+	ui.closed.connect(func():closed.value=true)
+	ui.input_field.text="AW_DELAY. "+SCRIPT;ui.input_field.text_changed.emit();ui.submit()
+	check(generation_jobs(client).size()==1,"Active generation awaits on a persistent client-owned job")
+	await create_timer(.05).timeout
+	button(ui,"Back to Menu").pressed.emit()
+	check(closed.value and ui._closing and not ui.playback.audio.playing,"Back signals host and stops narration")
+	ui.queue_free()
+	await create_timer(.9).timeout
+	check(client._http_requests.is_empty() and client.active_requests.is_empty(),"Leaving scene cancels pending owned HTTP work")
+	check(generation_jobs(client).is_empty() and request_workers(client,"AnimationWorldGeneration").is_empty(),"Leaving scene releases both generation job and request capture after cancellation")
+	for iteration in 3:
+		var settings_page: Control=World.instantiate();root.add_child(settings_page);settings_page.build(host)
+		var refresh:=button(settings_page,"Refresh models")
+		check(is_instance_valid(refresh),"Repeated settings setup retains model refresh control")
+		if is_instance_valid(refresh):refresh.pressed.emit()
+		check(await until(func():return not client._http_requests.is_empty() and not request_workers(client,"OpenAIModelDiscovery").is_empty(),2.),"Repeated setup starts actual delayed model discovery")
+		settings_page.queue_free()
+		check(await until(func():return client._http_requests.is_empty() and client.active_requests.is_empty() and request_workers(client,"OpenAIModelDiscovery").is_empty(),2.),"Destroyed setup cancels HTTP and releases its model worker, iteration "+str(iteration+1))
+	host.queue_free();await process_frame;await process_frame
+	print("ANIMATION_WORLD_UI ","PASS" if failures.is_empty() else "FAIL"," checks=",checks)
+	quit(0 if failures.is_empty() else 1)

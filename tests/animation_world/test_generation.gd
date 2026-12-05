@@ -1,0 +1,103 @@
+extends SceneTree
+## Actual HostOpenAI HTTP transport with authored model responses. No live AI.
+const Client=preload("res://scripts/campus/ai/host_openai_client.gd")
+const Generation=preload("res://scripts/campus/academics/animation_world_generation.gd")
+const SCRIPT:="A small marker moves along a straight path. Its position changes as time passes, and the line helps us compare two positions."
+const AC_SCRIPT:="In AC, voltage can reverse polarity and current can reverse direction. On a graph of current against time, the positive and negative portions indicate opposite current directions. One instantaneous reading describes only that moment, not the whole cycle."
+const TOPIC_SCRIPT:="The little dragon moves along a rising path. Its wings push air down, and the upward force helps support its weight."
+var failures: Array[String]=[]
+var checks:=0
+var fixture:=""
+
+func _initialize() -> void:call_deferred("run")
+func check(value: bool,message: String) -> void:
+	checks+=1
+	if not value:failures.append(message);push_error(message)
+
+func requests() -> Array:
+	var http:=HTTPRequest.new();root.add_child(http)
+	http.timeout=5.
+	if http.request(fixture+"/fixture/requests",["Authorization: Bearer sk-test-12345678901234567890"])!=OK:
+		check(false,"Request-log transport starts");http.queue_free();return []
+	var response: Array=await http.request_completed
+	http.queue_free()
+	if response[1]!=200:check(false,"Request-log transport succeeds");return []
+	return JSON.parse_string(response[3].get_string_from_utf8()).requests
+
+func run() -> void:
+	create_timer(110.).timeout.connect(func():push_error("Animation generation test timed out");quit(1))
+	fixture="http://127.0.0.1:%s/v1"%OS.get_environment("LABVOLT_OPENAI_FIXTURE_PORT")
+	var client:=Client.new();root.add_child(client)
+	check(client.set_local_test_endpoint(fixture),"Client accepts isolated loopback endpoint")
+	check(client.set_session_key("sk-test-12345678901234567890"),"Client accepts fake test credential")
+	check(client.configure("gpt-5.4-mini",64,"low",true)==OK,"Text configuration is accepted")
+	check((await client.verify_class_connection()).get("ok",false) and client.ready_for_class(),"Actual provider connection verifies")
+	var initial: int=(await requests()).size()
+	for invalid in [["","segment"],["   ","segment"],["x".repeat(4001),"segment"],["orbit","invalid"],["orbit","segment"]]:
+		var failed: Dictionary=await Generation.generate(client,invalid[0],invalid[1])
+		check(not failed.ok and failed.minisegments.is_empty() and not str(failed.error).is_empty(),"Invalid input rejected with actionable error: "+str(invalid[1]))
+	check((await requests()).size()==initial,"Invalid input sends no provider request")
+	var progress: Array=[]
+	var result: Dictionary=await Generation.generate(client,SCRIPT,"segment",Callable(),func(message,details):progress.append({"message":message,"details":details}))
+	check(result.ok,"Entered narration compiles through production pipeline: "+str(result.get("error",result.get("errors",[]))))
+	if not result.ok: print("GENERATION_FAILURE_DETAILS ",JSON.stringify(result.diagnostics.get("requests",[]).map(func(row):return {"purpose":row.purpose,"ok":row.get("ok"),"error":row.get("error"),"code":row.get("code"),"response_text":row.get("response_text","").left(300)})))
+	if result.ok:
+		check(result.narration==SCRIPT and result.minisegments.size()==1,"Exact entered narration preserved in one instructional segment")
+		var document: Dictionary=result.minisegments[0].slide_document
+		check(document.ok and document.narration==SCRIPT and document.beats.size()==2,"Slide and audio share exact beat narration")
+		check(document.presentation_parts==["A small marker moves along a straight path.","Its position changes as time passes, and the line helps us compare two positions."],"Speech parts respect actual beat boundaries")
+		check(result.diagnostics.status=="ready" and not result.diagnostics.persistent_presentation_cache,"Ready report records fresh generation")
+		check(result.diagnostics.requests.map(func(row):return row.purpose)==["segment_plan","segment_review"],"Production composer and independent review both executed")
+		check(progress.any(func(row):return row.details.get("phase","")=="compile"),"Progress exposes actual compile phase")
+		check(not "sk-test-" in JSON.stringify(result.diagnostics),"Provider credential excluded from captured prompts/results")
+	var repeated: Dictionary=await Generation.generate(client,SCRIPT)
+	check(repeated.ok and result.run_id!=repeated.run_id,"Repeated Submit owns a new fresh session")
+	check(repeated.diagnostics.requests.size()==2,"Repeated Submit executes composer and reviewer again")
+	var whitespace:="  A small marker moves along a straight path.\n\nIts position changes as time passes, and the line helps us compare two positions.  "
+	var normalized: Dictionary=await Generation.generate(client,whitespace)
+	check(normalized.ok and normalized.get("narration","")==SCRIPT,"Only harmless whitespace normalized before exact narration lock")
+	var arbitrary: Dictionary=await Generation.generate(client,"Animate a dragon flying and explain how its wings help it rise.","topic")
+	check(arbitrary.ok and arbitrary.get("narration","")==TOPIC_SCRIPT,"Topic input generates an explanation outside course subjects")
+	check(arbitrary.diagnostics.requests.map(func(row):return row.purpose)==["teaching_content","segment_plan","segment_review"],"Topic explanation precedes the same production pipeline")
+	check(arbitrary.diagnostics.source_kind=="generated_explanation","Report distinguishes generated explanation from supplied narration")
+	var ac: Dictionary=await Generation.generate(client,AC_SCRIPT)
+	check(ac.ok and ac.get("narration","")==AC_SCRIPT,"User's complete AC example survives actual generation and compilation")
+	check(ac.get("minisegments",[]).size()==1 and ac.minisegments[0].slide_document.beats.size()==3,"AC example has three synchronized sentence beats")
+	var malformed_topic: Dictionary=await Generation.generate(client,"AW_TOPIC_MALFORMED a fictional story","topic")
+	check(not malformed_topic.ok and malformed_topic.diagnostics.requests.size()==2,"Invalid topic explanation is retried only within explicit bound")
+	for marker in ["AW_REWRITE","AW_MALFORMED","AW_REVIEW_REJECT","AW_PROVIDER_FAIL"]:
+		var failed: Dictionary=await Generation.generate(client,marker+". "+SCRIPT)
+		check(not failed.ok and failed.minisegments.is_empty(),marker+" cannot enter playback or silently use source fallback")
+		check(failed.diagnostics.status=="failed" and not str(failed.get("error","")).is_empty(),marker+" retains failure status and explanation")
+		check(failed.diagnostics.requests.size()<=8,marker+" requests stay bounded")
+		check(not "sk-secretfixture" in JSON.stringify(failed.diagnostics),marker+" report redacts injected secret text")
+		if marker=="AW_REWRITE":check(not failed.diagnostics.requests.any(func(row):return row.purpose=="segment_review"),"Changed narration fails structural validation before semantic approval")
+	var lease:={"active":false}
+	var before: int=(await requests()).size()
+	var canceled: Dictionary=await Generation.generate(client,SCRIPT,"segment",func():return lease.active)
+	check(canceled.get("cancelled",false) and (await requests()).size()==before,"Canceled lease before start sends no request")
+	lease.active=true
+	create_timer(.12).timeout.connect(func():lease.active=false)
+	var start:=Time.get_ticks_msec()
+	var delayed: Dictionary=await Generation.generate(client,"AW_DELAY. "+SCRIPT,"segment",func():return lease.active)
+	check(delayed.get("cancelled",false) and delayed.minisegments.is_empty(),"Canceled real in-flight request cannot produce stale playback")
+	check(Time.get_ticks_msec()-start<3000,"Canceled HTTP returns promptly")
+	var after_cancel: Dictionary=await Generation.generate(client,SCRIPT)
+	check(after_cancel.ok and after_cancel.run_id!=delayed.run_id,"Fresh run succeeds after canceled HTTP and ignores old result")
+	var clean: Dictionary=Generation.safe_diagnostics({"headers":{"Authorization":"Bearer fakeprivate12345678"},"api_key":"sk-fake1234567890123","note":"key sk-proj-secret123456789 and password=fixture-secret","nested":[{"access_token":"private","error":"Bearer fixturetoken123456789"}],"pcm":PackedByteArray([1,2,3]),"useful":{"phase":"compile","count":2}})
+	var serialized:=JSON.stringify(clean)
+	check(not clean.has("headers") and not clean.has("api_key") and not clean.has("pcm"),"Unsafe report fields omitted recursively")
+	check(not "secret123456" in serialized and not "fixture-secret" in serialized and not "fixturetoken" in serialized and not "private" in serialized,"Inline secrets redacted in nested errors")
+	check(clean.useful=={"phase":"compile","count":2},"Safe diagnostics retain useful technical evidence")
+	check(not Generation.decode_explanation('{"title":"a","narration":"A valid long explanation.","narration":"A duplicate value."}').ok,"Duplicate explanation JSON keys rejected")
+	var stage:=Generation.stage_for_text(AC_SCRIPT,"test-session")
+	check(stage.animation_world_text==AC_SCRIPT and stage.required_fact_ids==["animation_world_text"] and not stage.has("course"),"User AC example retains full text without curriculum substitution")
+	var ordinary_source: String="Here is a complete explanation. ".repeat(150).left(4000)
+	var boundary: Dictionary=Generation.Plans.prompt(Generation.stage_for_text(ordinary_source,"boundary"),{},{"id":"narrator","name":"Narrator"})
+	check(boundary.ok and boundary.chars<=Generation.Plans.MAX_PROMPT_CHARS and boundary.encoded_chars<=Generation.Plans.MAX_PROMPT_ENCODED_CHARS,"4000-character ordinary input fits actual encoded production prompt")
+	var request_count: int=(await requests()).size()
+	var escaped: Dictionary=await Generation.generate(client,"\\".repeat(4000))
+	check(not escaped.ok and (await requests()).size()==request_count and not escaped.minisegments.size(),"Pathological escaped input reports prompt-budget failure before HTTP; no silent truncation")
+	client.queue_free();await process_frame;await process_frame
+	print("ANIMATION_WORLD_GENERATION ","PASS" if failures.is_empty() else "FAIL"," checks=",checks)
+	quit(0 if failures.is_empty() else 1)

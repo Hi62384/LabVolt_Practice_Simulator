@@ -3,14 +3,16 @@ extends Control
 ## It never starts a class or changes the current course or its saved marks.
 signal closed
 
-const Skin = preload("res://scripts/ui/design_system/theme.gd")
+const MenuTheme = preload("res://scripts/ui/design_system/theme.gd")
 const T = preload("res://scripts/ui/design_system/tokens.gd")
 const Widgets = preload("res://scripts/ui/design_system/widgets.gd")
 const Settings = preload("res://scripts/campus/ui/openai_settings.gd")
 const Generation = preload("res://scripts/campus/academics/animation_world_generation.gd")
+const GenerationJob = preload("res://scripts/campus/academics/animation_world_generation_job.gd")
 const Playback = preload("res://scripts/campus/academics/animation_world_playback.gd")
 const Renderer = preload("res://scripts/campus/academics/educational_slide_renderer.gd")
 const DebugLog = preload("res://scripts/campus/academics/classroom_debug_log.gd")
+const LocalSpeech = preload("res://scripts/campus/academics/kokoro_speech_provider.gd")
 const REPORT_FOLDER := "user://animation_world_debug"
 const MAX_EVENTS := 240
 const AC_EXAMPLE := "In AC, voltage can reverse polarity and current can reverse direction. On a graph of current against time, the positive and negative portions indicate opposite current directions. One instantaneous reading describes only that moment, not the whole cycle."
@@ -39,10 +41,13 @@ var preview: Control
 var renderer: Control
 var empty_preview: Label
 var subtitle: Label
+var subtitle_scroll: ScrollContainer
 var report_view: TextEdit
 var report_notice: Label
 var export_notice: Label
 var _generation_serial := 0
+var _report_serial := 0
+var _generation_job: Node
 var _generating := false
 var _closing := false
 var _built := false
@@ -55,6 +60,7 @@ var _result: Dictionary = {}
 var _events: Array[Dictionary] = []
 var _history: Array[Dictionary] = []
 var _settings_snapshot: Dictionary = {}
+var _example_buttons: Array[Button] = []
 
 func build(owner: Node) -> void:
 	if _built: return
@@ -62,7 +68,7 @@ func build(owner: Node) -> void:
 	game = owner
 	client = game.host_openai
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	theme = Skin.create()
+	theme = MenuTheme.create()
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var backdrop := ColorRect.new()
 	backdrop.color = Color("0b1d29")
@@ -98,12 +104,13 @@ func build(owner: Node) -> void:
 	_build_input()
 	_build_output()
 	status_label = _label(shell, "Set up your connection, then enter Animation World.", 14, T.ACCENT)
+	status_label.max_lines_visible = 3
 	playback = Playback.new()
 	playback.name = "AnimationWorldPlayback"
 	add_child(playback)
 	playback.configure(client)
 	playback.slide_changed.connect(_show_slide)
-	playback.subtitle_changed.connect(func(value: String): subtitle.text = value)
+	playback.subtitle_changed.connect(_set_subtitle)
 	playback.status_changed.connect(_notice)
 	playback.state_changed.connect(_playback_state_changed)
 	playback.diagnostic.connect(_record_event)
@@ -136,9 +143,13 @@ func _build_setup() -> void:
 func _build_input() -> void:
 	input_panel = _panel(workspace)
 	input_panel.custom_minimum_size.x = 340
+	var input_shell := VBoxContainer.new()
+	input_shell.add_theme_constant_override("separation", 10)
+	input_panel.add_child(input_shell)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	input_panel.add_child(scroll)
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	input_shell.add_child(scroll)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 10)
@@ -165,12 +176,14 @@ func _build_input() -> void:
 	character_count = _label(column, "0 / %d characters" % Generation.MAX_INPUT_CHARS, 12, T.MUTED)
 	var examples := HFlowContainer.new()
 	column.add_child(examples)
-	_button(examples, "AC example", "course", func():
-		mode_choice.select(0); _update_mode(); input_field.text = AC_EXAMPLE; _input_changed())
-	_button(examples, "Any-topic example", "play", func():
+	_example_buttons.append(_button(examples, "AC example", "course", func():
+		if _generating or _closing: return
+		mode_choice.select(0); _update_mode(); input_field.text = AC_EXAMPLE; _input_changed()))
+	_example_buttons.append(_button(examples, "Any-topic example", "play", func():
+		if _generating or _closing: return
 		mode_choice.select(1); _update_mode()
 		input_field.text = "Explain how the Moon's gravity causes ocean tides. Animate the Earth, Moon, and changing water levels with clear labels."
-		_input_changed())
+		_input_changed()))
 	var voice_row := HBoxContainer.new()
 	column.add_child(voice_row)
 	var speed_label := _label(voice_row, "Voice speed", 14)
@@ -186,7 +199,8 @@ func _build_input() -> void:
 	voice_row.add_child(speed)
 	_label(column, "0.85× is a little slower. Speech and animation stay together.", 12, T.MUTED)
 	var actions := HBoxContainer.new()
-	column.add_child(actions)
+	# Keep the primary and cancellation controls reachable at every scroll position.
+	input_shell.add_child(actions)
 	submit_button = _button(actions, "Submit", "play", submit, true)
 	submit_button.name = "SubmitAnimation"
 	submit_button.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -221,9 +235,12 @@ func _build_output() -> void:
 	empty_preview.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	preview.resized.connect(_layout_preview)
 	var subtitle_panel := _panel(animation)
-	subtitle_panel.custom_minimum_size.y = 86
+	subtitle_panel.custom_minimum_size.y = 96
 	subtitle_panel.add_theme_stylebox_override("panel", T.surface(Color("102735"), Color("365465"), 12))
-	subtitle = _label(subtitle_panel, "Narration appears here when playback starts.", 16)
+	subtitle_scroll = ScrollContainer.new()
+	subtitle_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	subtitle_panel.add_child(subtitle_scroll)
+	subtitle = _label(subtitle_scroll, "Narration appears here when playback starts.", 16)
 	subtitle.name = "NarrationSubtitle"
 	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var controls := HFlowContainer.new()
@@ -305,8 +322,10 @@ func _refresh_controls() -> void:
 	replay_button.disabled = _generating or not _result.get("ok", false)
 	mode_choice.disabled = _generating
 	input_field.editable = not _generating
+	for example: Button in _example_buttons: example.disabled = _generating
 	speed.editable = not _generating and state not in ["preparing", "playing", "paused"]
-	connection_label.text = "OpenAI · %s   |   Text: %s   |   Voice: %s" % ["Connected" if _connected() else "Setup needed", str(client.model), str(client.tts_model) if client.tts_enabled else "Cloud speech disabled"]
+	var voice_status := "Kokoro (local)" if LocalSpeech.selected() else str(client.tts_model) if client.tts_enabled else "Cloud speech disabled"
+	connection_label.text = "OpenAI · %s   |   Text: %s   |   Voice: %s" % ["Connected" if _connected() else "Setup needed", str(client.model), voice_status]
 
 func submit() -> void:
 	if _generating or _closing: return
@@ -321,6 +340,7 @@ func submit() -> void:
 		if _history.size() > 3: _history.pop_front()
 	_generation_serial += 1
 	var serial := _generation_serial
+	_report_serial = serial
 	playback.stop()
 	_result = {}
 	_events.clear()
@@ -339,13 +359,23 @@ func submit() -> void:
 	_record_event("submitted", {"mode": _run_mode, "input_characters": value.length(), "voice_speed": _run_speed})
 	_notice("Generating your animation…")
 	_refresh_controls()
-	var guard := func() -> bool: return is_instance_valid(self) and is_inside_tree() and not _closing and _generation_serial == serial
-	var progress := func(message: String, details: Dictionary):
-		if not guard.call(): return
-		_notice(message)
-		_record_event("generation_progress", {"message": message, "details": details})
-	var result: Dictionary = await Generation.generate(client, value, _run_mode, guard, progress)
-	if not guard.call(): return
+	_generation_job = GenerationJob.new()
+	client.add_child(_generation_job)
+	_generation_job.progress.connect(_generation_progress.bind(serial))
+	_generation_job.completed.connect(_generation_finished.bind(serial))
+	_generation_job.start(client, value, _run_mode, self)
+
+func _generation_progress(message: String, details: Dictionary, serial: int) -> void:
+	if _closing or serial != _generation_serial: return
+	_notice(message)
+	_record_event("generation_progress", {"message": message, "details": details})
+
+func _generation_finished(result: Dictionary, serial: int) -> void:
+	if _closing or not is_inside_tree(): return
+	if serial != _generation_serial:
+		_retain_canceled_result(serial, result)
+		return
+	_generation_job = null
 	_generating = false
 	_result = result
 	_record_event("generation_finished", {"ok": result.get("ok", false), "elapsed_ms": Time.get_ticks_msec() - _started_ms, "error": result.get("error", "")})
@@ -356,6 +386,23 @@ func submit() -> void:
 		_refresh_controls()
 		return
 	_start_playback()
+
+func _retain_canceled_result(serial: int, result: Dictionary) -> void:
+	# Cancellation revokes playback, not the evidence from the in-flight request.
+	# A late response may update only its own current/history report, never a new run.
+	var canceled := result.duplicate(true)
+	canceled.ok = false
+	canceled.cancelled = true
+	canceled.minisegments = []
+	if serial == _report_serial:
+		_result = canceled
+		_record_event("canceled_generation_finished", {"run_serial": serial, "diagnostics_retained": true})
+		_refresh_controls()
+		return
+	for previous: Dictionary in _history:
+		if int(previous.get("ui_run_serial", -1)) == serial:
+			previous.generation = DebugLog.safe(canceled)
+			return
 
 func _start_playback() -> void:
 	_run_speed = float(speed.value)
@@ -373,6 +420,7 @@ func replay() -> void:
 
 func stop() -> void:
 	_generation_serial += 1
+	if is_instance_valid(_generation_job): _generation_job.cancel()
 	var was_generating := _generating
 	_generating = false
 	if is_instance_valid(playback): playback.stop()
@@ -381,7 +429,7 @@ func stop() -> void:
 	if was_generating:
 		empty_preview.text = "Generation stopped.\nEdit your text and submit another test."
 		subtitle.text = "Generation canceled."
-	_notice("Stopped. You can edit and submit again, or replay the last completed animation.")
+	_notice("Stopped. Edit and submit again, or replay this prepared animation." if _result.get("ok", false) else "Stopped. Edit your text and submit another test.")
 	_refresh_controls()
 
 func _toggle_pause() -> void:
@@ -397,6 +445,10 @@ func _show_slide(slide: Dictionary) -> void:
 	renderer.show()
 	empty_preview.hide()
 	_layout_preview()
+
+func _set_subtitle(value: String) -> void:
+	subtitle.text = value
+	subtitle_scroll.scroll_vertical = 0
 
 func _layout_preview() -> void:
 	if not is_instance_valid(renderer): return
@@ -418,13 +470,15 @@ func _record_event(event: String, details: Dictionary = {}) -> void:
 	if _events.size() > MAX_EVENTS: _events.pop_front()
 
 func _notice(value: String) -> void:
-	if is_instance_valid(status_label): status_label.text = str(DebugLog.safe(value))
+	if not is_instance_valid(status_label): return
+	var safe := str(DebugLog.safe(value))
+	status_label.text = safe if safe.length() <= 360 else safe.left(320) + "… See Debug report for the full details."
 
 func report_snapshot() -> Dictionary:
 	var snapshot: Dictionary = {
 		"report": "LabVolt Animation World", "version": 1,
 		"captured_at": Time.get_datetime_string_from_system(true), "build": DebugLog.build_info(),
-		"status": _run_status, "mode": _run_mode, "input_text": _run_input,
+		"status": _run_status, "mode": _run_mode, "input_text": _run_input, "ui_run_serial": _report_serial,
 		"settings": _settings_snapshot, "generation": _result,
 		"playback": playback.report_snapshot() if is_instance_valid(playback) else {},
 		"renderer": {"geometry_builds": renderer.geometry_builds, "checkpoint_updates": renderer.checkpoint_updates} if is_instance_valid(renderer) else {},
@@ -483,12 +537,14 @@ func _close() -> void:
 	if _closing: return
 	_closing = true
 	_generation_serial += 1
+	if is_instance_valid(_generation_job): _generation_job.cancel()
 	if is_instance_valid(playback): playback.stop()
 	closed.emit()
 
 func _exit_tree() -> void:
 	_closing = true
 	_generation_serial += 1
+	if is_instance_valid(_generation_job): _generation_job.cancel()
 	if is_instance_valid(playback): playback.stop()
 
 func _panel(parent: Node) -> PanelContainer:

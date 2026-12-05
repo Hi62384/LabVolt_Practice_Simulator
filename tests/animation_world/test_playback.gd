@@ -1,0 +1,111 @@
+extends SceneTree
+## Real production speech requests and Godot PCM clocks with synthetic audio.
+const Client=preload("res://scripts/campus/ai/host_openai_client.gd")
+const Generation=preload("res://scripts/campus/academics/animation_world_generation.gd")
+const Playback=preload("res://scripts/campus/academics/animation_world_playback.gd")
+const SCRIPT:="A small marker moves along a straight path. Its position changes as time passes, and the line helps us compare two positions."
+var checks:=0
+var failures: Array[String]=[]
+var fixture:=""
+
+func _initialize() -> void:call_deferred("run")
+func check(value: bool,message: String) -> void:
+	checks+=1
+	if not value:failures.append(message);push_error(message)
+
+func until(predicate: Callable,seconds:=5.) -> bool:
+	var deadline:=Time.get_ticks_msec()+int(seconds*1000.)
+	while not predicate.call() and Time.get_ticks_msec()<deadline:await process_frame
+	return bool(predicate.call())
+
+func requests() -> Array:
+	var http:=HTTPRequest.new();root.add_child(http)
+	http.timeout=5.
+	if http.request(fixture+"/fixture/requests",["Authorization: Bearer sk-test-12345678901234567890"])!=OK:
+		check(false,"Request-log transport starts");http.queue_free();return []
+	var response: Array=await http.request_completed
+	http.queue_free()
+	if response[1]!=200:check(false,"Request-log transport succeeds");return []
+	return JSON.parse_string(response[3].get_string_from_utf8()).requests
+
+func clock(player: Node) -> float:
+	var players: Dictionary=player.activity.get("presentation_playbacks",{})
+	return float(players.motion.clock) if players.has("motion") else 0.
+
+func run() -> void:
+	create_timer(110.).timeout.connect(func():push_error("Animation playback test timed out");quit(1))
+	fixture="http://127.0.0.1:%s/v1"%OS.get_environment("LABVOLT_OPENAI_FIXTURE_PORT")
+	var client:=Client.new();root.add_child(client)
+	check(client.set_local_test_endpoint(fixture) and client.set_session_key("sk-test-12345678901234567890"),"Fake HTTP connection configured")
+	client.configure("gpt-5.4-mini",64,"low",true)
+	client.tts_model="gpt-4o-mini-tts";client.tts_enabled=true
+	check((await client.verify_class_connection()).get("ok",false),"Real text request verified")
+	var generated: Dictionary=await Generation.generate(client,SCRIPT)
+	check(generated.ok,"Production composition ready for playback")
+	if not generated.ok:client.queue_free();finish();return
+	var player:=Playback.new();root.add_child(player);player.configure(client)
+	var subtitles: Array[String]=[]
+	var slides: Array=[]
+	player.subtitle_changed.connect(func(value):subtitles.append(value))
+	player.slide_changed.connect(func(value):slides.append(value))
+	check(not player.start([], .85) and player.state=="failed","Empty playback cannot start")
+	check(not player.start(generated.minisegments,NAN) and player.state=="failed","Nonfinite speaking speed rejected")
+	check(player.start(generated.minisegments,.85),"Valid presentation starts at slower speed")
+	check(player.state=="preparing" and is_zero_approx(clock(player)),"Pending TTS holds animation clock at zero")
+	check(await until(func():return player.state=="playing"),"Synthetic PCM begins actual Godot playback")
+	check(await until(func():return clock(player)>.05),"Animation follows actual audible PCM clock")
+	player.pause()
+	var paused_clock:=clock(player)
+	var paused_part: int=player.part_index
+	check(player.state=="paused" and player.audio.stream_paused,"Pause pauses both state and audio")
+	await create_timer(.2).timeout
+	check(is_equal_approx(clock(player),paused_clock) and player.part_index==paused_part,"Paused animation and beat stay fixed")
+	player.resume()
+	check(player.state=="playing" and not player.audio.stream_paused,"Resume restores actual audio")
+	check(await until(func():return player.state=="completed"),"All synchronized parts finish")
+	var completed: Dictionary=player.report_snapshot()
+	check(completed.caption_parts==0 and is_equal_approx(completed.completed_audio_seconds,1.2),"Finished report records both actual audio durations")
+	check(absf(clock(player)-1.2)<.02,"Animation finishes at accumulated PCM duration without wall-clock drift")
+	var spoken: Array=subtitles.filter(func(text):return not str(text).is_empty())
+	check(spoken==generated.minisegments[0].slide_document.presentation_parts,"Subtitles equal actual spoken parts in order")
+	check(slides.size()>2 and slides.all(func(slide):return slide.get("animation_states",{}).values().all(func(state):return not state.get("playing",true))),"Renderer receives clock snapshots without a second running animation clock")
+	var wires:=await requests()
+	var speech: Array=wires.filter(func(row):return row.path=="/v1/audio/speech")
+	check(speech.size()==2,"One actual TTS request per narration part")
+	check(speech.all(func(row):return is_equal_approx(float(row.body.speed),.85) and row.body.voice=="alloy"),"Slower speed and selected supported voice reach actual TTS HTTP payload")
+	var before_replay:=wires.size()
+	subtitles.clear()
+	check(player.start(generated.minisegments,.85),"Replay starts prepared presentation")
+	check(await until(func():return player.state=="completed"),"Replay completes")
+	check((await requests()).size()==before_replay and player.report_snapshot().cache_hits==2,"Replay reuses existing audio without new paid provider calls")
+	check(player.start(generated.minisegments,.9),"Changed voice speed begins a replay")
+	check(await until(func():return player.state=="completed"),"Changed-speed replay completes")
+	check((await requests()).filter(func(row):return row.path=="/v1/audio/speech").size()==4,"Changed speed regenerates affected speech instead of using wrong-rate audio")
+	client.tts_enabled=false
+	var disabled_count: int=(await requests()).size()
+	check(player.start(generated.minisegments,.85),"Disabled speech still permits animation with explicit captions")
+	check(await until(func():return player.report_snapshot().mode=="caption"),"Disabled speech cannot replay cached voice")
+	check((await requests()).size()==disabled_count and not player.audio.playing,"Disabled speech makes no provider call and emits no cached audio")
+	player.stop();client.tts_enabled=true
+	var slow: Dictionary=await Generation.generate(client,"AW_SLOW_SPEECH. "+SCRIPT)
+	check(slow.ok and player.start(slow.minisegments,.85),"Delayed TTS test starts")
+	await create_timer(.12).timeout
+	check(player.state=="preparing" and is_zero_approx(clock(player)),"Provider latency does not animate or advance subtitles")
+	player.stop()
+	check(player.state=="canceled" and not player.audio.playing,"Stop immediately halts active request/playback")
+	check(player.start(generated.minisegments,.85),"Fresh playback may start after cancellation")
+	subtitles.clear()
+	check(await until(func():return player.state=="completed"),"New playback completes while old response arrives")
+	check(not subtitles.any(func(text):return "AW_SLOW_SPEECH" in text),"Late canceled TTS cannot replace new subtitles")
+	var failure: Dictionary=await Generation.generate(client,"AW_TTS_ERROR. The marker shows this moment.")
+	check(failure.ok and player.start(failure.minisegments,.85),"Voice-failure playback starts")
+	check(await until(func():return player.report_snapshot().mode=="caption"),"TTS failure explicitly falls back to captions")
+	check(player.report_snapshot().caption_parts>0 and player.report_snapshot().outcomes.any(func(row):return row.event=="caption_fallback"),"Debug evidence identifies caption fallback and cause")
+	player.stop()
+	check(not player.audio.playing and player.synth.cloud_active.is_empty() and player.synth.cloud_pending.is_empty(),"Stop cancels all owned synth work")
+	player.queue_free();client.queue_free();await process_frame;await process_frame
+	finish()
+
+func finish() -> void:
+	print("ANIMATION_WORLD_PLAYBACK ","PASS" if failures.is_empty() else "FAIL"," checks=",checks)
+	quit(0 if failures.is_empty() else 1)
