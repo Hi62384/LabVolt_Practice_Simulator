@@ -1,0 +1,217 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using NVector2=System.Numerics.Vector2;
+using NMatrix=System.Numerics.Matrix3x2;
+
+namespace CollegeSimulator.UniversalAnimation;
+
+// Independent logical 1280 x 720 drawing surface. Every curve and marker uses
+// AnimationRuntime.GraphLocal/GraphPoint and the same hierarchy transform.
+public partial class UniversalAnimationCanvas : Control
+{
+    public const float LogicalWidth=1280,LogicalHeight=720;
+    public AnimationRuntime? Runtime {get;private set;}
+    public readonly List<string> DrawDiagnostics=new();
+    private static readonly Color Ink=new("#e4edf6"), Grid=new("#34455b"), Panel=new("#142334"), Axis=new("#8295aa");
+    private static Vector2 V(NVector2 v)=>new(v.X,v.Y);
+    public void Present(AnimationRuntime? runtime){Runtime=runtime;QueueRedraw();}
+    public Transform2D CanvasTransform()
+    {
+        float scale=Math.Max(.001f,Math.Min(Size.X/LogicalWidth,Size.Y/LogicalHeight));
+        return new Transform2D(0,new Vector2(scale,scale),0,(Size-new Vector2(LogicalWidth,LogicalHeight)*scale)/2);
+    }
+    public Vector2 ToView(NVector2 world)=>CanvasTransform()*V(world);
+    public override void _Draw()
+    {
+        DrawDiagnostics.Clear();
+        if(Runtime==null)return;
+        var r=Runtime;var stage=CanvasTransform();
+        var ordered=r.Program.Objects.Values.Where(o=>AnimationSchema.Kinds[o.Kind].Space=="2d")
+            .OrderBy(o=>EffectiveLayer(r,o)).ThenBy(o=>o.Line);
+        foreach(var o in ordered)
+        {
+            if(!r.Visibility(o.Id).Visible||r.Visibility(o.Id).Alpha<=.001)continue;
+            try
+            {
+                NMatrix m=r.World2(o.Id);
+                if(!Valid(m))throw new ArithmeticException("Hierarchy transform exceeds render budget");
+                DrawSetTransformMatrix(stage*Convert(m));
+                DrawObject(r,o,stage);
+            }
+            catch(Exception ex) when(ex is ArithmeticException or ArgumentException or InvalidOperationException)
+            {if(DrawDiagnostics.Count<64)DrawDiagnostics.Add(o.Id+": "+ex.Message);}
+        }
+        DrawSetTransformMatrix(Transform2D.Identity);
+    }
+    private static bool Valid(NMatrix m)=>new[]{m.M11,m.M12,m.M21,m.M22,m.M31,m.M32}.All(v=>float.IsFinite(v)&&Math.Abs(v)<=1e6);
+    private static Transform2D Convert(NMatrix m)=>new(new Vector2(m.M11,m.M12),new Vector2(m.M21,m.M22),new Vector2(m.M31,m.M32));
+    private static double EffectiveLayer(AnimationRuntime r,AnimationObject o)
+    {
+        double layer=r.Property(o.Id,"layer");
+        // A graph background can never obscure its own marker, even when the
+        // user moves the graph to a higher rendering layer.
+        return o.Kind=="marker"?Math.Max(layer,r.Property(o.Text["graph"],"layer")+.001):layer;
+    }
+    private static Color Pen(AnimationRuntime r,string id)=>new((float)r.Property(id,"red"),(float)r.Property(id,"green"),(float)r.Property(id,"blue"),(float)r.Visibility(id).Alpha);
+    private void DrawObject(AnimationRuntime r,AnimationObject o,Transform2D stage)
+    {
+        string id=o.Id;float P(string k)=>(float)r.Property(id,k);
+        var pen=Pen(r,id);float progress=P("progress");
+        switch(o.Kind)
+        {
+            case "group":case "anchor":return;
+            case "circle":DrawCircle(Vector2.Zero,P("radius"),pen,P("filled")>.5,P("stroke"),true);return;
+            case "rect":
+                DrawRect(new Rect2(new Vector2(-P("width"),-P("height"))/2,new Vector2(P("width"),P("height"))),pen,P("filled")>.5,P("stroke"),true);return;
+            case "ellipse":
+                var ellipse=Enumerable.Range(0,97).Select(i=>new Vector2(MathF.Cos(i*MathF.Tau/96)*P("width")/2,MathF.Sin(i*MathF.Tau/96)*P("height")/2)).ToArray();
+                if(P("filled")>.5&&progress>=.999f)DrawColoredPolygon(ellipse[..^1],pen);else Trace(ellipse,pen,P("stroke"),progress,false);return;
+            case "arc":
+                float a=Mathf.DegToRad(P("angle_start")),b=Mathf.DegToRad(P("angle_end"));
+                if(progress>0&&Math.Abs(b-a)>.0001f)
+                {
+                    var arc=Enumerable.Range(0,97).Select(i=>Vector2.FromAngle(a+(b-a)*i/96)*P("radius")).ToArray();
+                    Trace(arc,pen,P("stroke"),progress,false);
+                }return;
+            case "regular":
+                Polygon(ProceduralGeometry.Regular((int)P("sides"),P("radius")).Select(V).ToArray(),pen,P("stroke"),progress,P("filled")>.5);return;
+            case "polygon":
+                Polygon(r.Path(id).Select(V).ToArray(),pen,P("stroke"),progress,P("filled")>.5);return;
+            case "line":case "arrow":case "path":case "bezier":
+                Trace(r.Path(id).Select(V).ToArray(),pen,P("stroke"),progress,o.Kind=="arrow");return;
+            case "particles":
+                int count=(int)P("count");
+                for(int i=0;i<count;i++)DrawCircle(V(r.Particle(id,i)),P("radius"),pen,true,-1,true);
+                return;
+            case "label":
+                Label(o.Text["text"],Vector2.Zero,(int)P("font"),P("width"),pen,progress);return;
+            case "value":
+                string formatted=P("value").ToString("F"+(int)P("digits"),CultureInfo.InvariantCulture);
+                Label((o.Text["text"]+" "+formatted+" "+o.Text["unit"]).Trim(),Vector2.Zero,(int)P("font"),1100,pen,progress);return;
+            case "graph":DrawGraph(r,o,pen,progress);return;
+            case "marker":
+                var point=r.MarkerWorld(id);
+                if(point.HasValue)
+                {
+                    DrawSetTransformMatrix(stage);
+                    Vector2 center=V(point.Value);
+                    DrawCircle(center,P("radius")+2,new Color("#081322"),true,-1,true);
+                    DrawCircle(center,P("radius"),pen,true,-1,true);
+                }return;
+            case "connection":
+                string from=o.Text["from"],to=o.Text["to"];
+                if(!r.Visibility(from).Visible||!r.Visibility(to).Visible)return;
+                if(!Valid(r.World2(from))||!Valid(r.World2(to)))return;
+                DrawSetTransformMatrix(stage);
+                Trace(new[]{V(r.WorldOrigin(from)),V(r.WorldOrigin(to))},pen,P("stroke"),progress,false);return;
+        }
+    }
+    private void Polygon(Vector2[] points,Color pen,float width,float progress,bool fill)
+    {
+        if(fill&&progress>=.999f)
+        {
+            // Godot's native triangulator also guards animated fill on an
+            // authored outline that was not originally filled.
+            if(Geometry2D.TriangulatePolygon(points).Length==0)throw new ArithmeticException("Invalid filled polygon");
+            DrawColoredPolygon(points,pen);return;
+        }
+        Trace(points.Append(points[0]).ToArray(),pen,width,progress,false);
+    }
+    private void Trace(Vector2[] points,Color pen,float width,float progress,bool arrow)
+    {
+        if(points.Length<2||progress<=0)return;
+        Vector2 endpoint=points[^1],previous=points[^2];
+        if(progress>=.9999f)DrawPolyline(points,pen,width,true);
+        else
+        {
+            float total=0;for(int i=1;i<points.Length;i++)total+=points[i].DistanceTo(points[i-1]);
+            float remaining=total*progress;var partial=new List<Vector2>{points[0]};
+            for(int i=1;i<points.Length;i++)
+            {
+                float length=points[i].DistanceTo(points[i-1]);if(length<.00001f)continue;
+                if(remaining<length){partial.Add(points[i-1].Lerp(points[i],remaining/length));break;}
+                partial.Add(points[i]);remaining-=length;
+            }
+            if(partial.Count<2)return;
+            DrawPolyline(partial.ToArray(),pen,width,true);endpoint=partial[^1];previous=partial[^2];
+        }
+        if(arrow&&endpoint.DistanceSquaredTo(previous)>.0001f)
+        {
+            Vector2 direction=(endpoint-previous).Normalized();float length=Math.Max(9,width*3);
+            Vector2 back=endpoint-direction*length,side=direction.Orthogonal()*length*.45f;
+            DrawColoredPolygon(new[]{endpoint,back+side,back-side},pen);
+        }
+    }
+    private void Label(string text,Vector2 center,int size,float width,Color color,float progress=1)
+    {
+        if(progress<=0||text.Length==0)return;
+        if(progress<1)text=text[..Math.Clamp((int)Math.Ceiling(text.Length*progress),0,text.Length)];
+        var font=ThemeDB.FallbackFont;
+        float actual=font.GetStringSize(text,HorizontalAlignment.Left,-1,size).X;
+        if(actual>width)size=Math.Max(8,(int)(size*width/actual));
+        var dim=font.GetStringSize(text,HorizontalAlignment.Left,-1,size);
+        DrawString(font,center+new Vector2(-dim.X/2,(font.GetAscent(size)-font.GetDescent(size))/2),text,HorizontalAlignment.Left,-1,size,color);
+    }
+    private static double TickStep(double span)
+    {
+        double approximate=span/5, magnitude=Math.Pow(10,Math.Floor(Math.Log10(approximate)));
+        double normalized=approximate/magnitude;
+        return (normalized<=1?1:normalized<=2?2:normalized<=5?5:10)*magnitude;
+    }
+    private void DrawGraph(AnimationRuntime r,AnimationObject o,Color pen,float progress)
+    {
+        string id=o.Id;var b=r.GraphBounds(id);float w=(float)b.Width,h=(float)b.Height;
+        var rect=new Rect2(-w/2,-h/2,w,h);
+        float alpha=(float)r.Visibility(id).Alpha;
+        Color Fade(Color c)=>new(c.R,c.G,c.B,c.A*alpha);
+        DrawRect(rect.Grow(1),Fade(Panel));DrawRect(rect,Fade(Grid),false,1,true);
+        double sx=TickStep(b.XMax-b.XMin),sy=TickStep(b.YMax-b.YMin);
+        for(int i=0;i<20;i++)
+        {
+            double x=Math.Ceiling(b.XMin/sx)*sx+i*sx;if(x>b.XMax+sx*1e-8)break;
+            float px=r.GraphLocal(id,x,b.YMin).X;
+            DrawLine(new(px,-h/2),new(px,h/2),Fade(Math.Abs(x)<sx*1e-8?Axis:Grid),1,true);
+            Label(x.ToString("G3",CultureInfo.InvariantCulture),new(px,h/2+12),12,58,Fade(Ink));
+        }
+        for(int i=0;i<20;i++)
+        {
+            double y=Math.Ceiling(b.YMin/sy)*sy+i*sy;if(y>b.YMax+sy*1e-8)break;
+            float py=r.GraphLocal(id,b.XMin,y).Y;
+            DrawLine(new(-w/2,py),new(w/2,py),Fade(Math.Abs(y)<sy*1e-8?Axis:Grid),1,true);
+            Label(y.ToString("G3",CultureInfo.InvariantCulture),new(-w/2-25,py),12,48,Fade(Ink));
+        }
+        Label(o.Text["x_label"],new(w/2-8,h/2+27),15,100,Fade(Ink));
+        Label(o.Text["y_label"],new(-w/2-20,-h/2-15),15,100,Fade(Ink));
+        var points=r.GraphSamples(id);float stroke=(float)r.Property(id,"stroke");
+        if(progress<=0)return;
+        double end=(points.Length-1)*progress;
+        for(int i=1;i<points.Length&&i-1<end;i++)
+        {
+            if(!points[i-1].HasValue||!points[i].HasValue)continue;
+            Vector2 a=V(points[i-1]!.Value),z=V(points[i]!.Value);
+            if(i>end)z=a.Lerp(z,(float)(end-i+1));
+            // Avoid drawing a spurious vertical line through a discontinuity.
+            if(Math.Abs(z.Y-a.Y)>h*4)continue;
+            if(Clip(rect,ref a,ref z))DrawLine(a,z,pen,stroke,true);
+        }
+    }
+    // Liang–Barsky segment clipping. The plotted rectangle is exactly the
+    // rectangle used by GraphLocal and MarkerWorld.
+    private static bool Clip(Rect2 rect,ref Vector2 a,ref Vector2 b)
+    {
+        var d=b-a;float lo=0,hi=1;
+        bool Edge(float p,float q)
+        {
+            if(Math.Abs(p)<1e-8f)return q>=0;
+            float t=q/p;
+            if(p<0){if(t>hi)return false;lo=Math.Max(lo,t);}
+            else{if(t<lo)return false;hi=Math.Min(hi,t);}
+            return true;
+        }
+        if(!Edge(-d.X,a.X-rect.Position.X)||!Edge(d.X,rect.End.X-a.X)||!Edge(-d.Y,a.Y-rect.Position.Y)||!Edge(d.Y,rect.End.Y-a.Y))return false;
+        b=a+d*hi;a+=d*lo;return true;
+    }
+}

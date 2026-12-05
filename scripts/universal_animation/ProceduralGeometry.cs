@@ -116,7 +116,7 @@ public static class ProceduralGeometry
         {
             float angle=(float)(Math.Tau*j/segments);
             vertices[i*segments+j]=new(profile[i].X*MathF.Cos(angle),profile[i].Y,profile[i].X*MathF.Sin(angle));
-            if(i+1<profile.Length)Quad(indices,i*segments+j,i*segments+(j+1)%segments,(i+1)*segments+(j+1)%segments,(i+1)*segments+j);
+            if(i+1<profile.Length)Quad(indices,i*segments+j,(i+1)*segments+j,(i+1)*segments+(j+1)%segments,i*segments+(j+1)%segments);
         }
         return new(vertices,indices.ToArray());
     }
@@ -150,7 +150,7 @@ public static class ProceduralGeometry
             {
                 float a=(float)(Math.Tau*j/segments);
                 vertices[i*segments+j]=path[i]+radius*(MathF.Cos(a)*normal+MathF.Sin(a)*binormal);
-                if(i+1<path.Length)Quad(indices,i*segments+j,(i+1)*segments+j,(i+1)*segments+(j+1)%segments,i*segments+(j+1)%segments);
+                if(i+1<path.Length)Quad(indices,i*segments+j,i*segments+(j+1)%segments,(i+1)*segments+(j+1)%segments,(i+1)*segments+j);
             }
         }
         return new(vertices,indices.ToArray());

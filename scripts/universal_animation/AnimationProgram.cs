@@ -86,9 +86,14 @@ public static class AnimationSchema
         ["camera"]=K("3d",new(){{"fov",N(45,10,120)},{"orthographic",N(0,0,1)},{"size",N(10,.1,200)},{"target_x",N(0)},{"target_y",N(0)},{"target_z",N(0)}}),
         ["light"]=K("3d",new(){{"energy",N(1,0,16)},{"range",N(10,.1,100)}},new(){{"mode","point"}})
     };
+    public static readonly IReadOnlyDictionary<string,string[]> StaticNumbers=new Dictionary<string,string[]>
+    {
+        ["bezier"]=new[]{"samples"},["surface"]=new[]{"rows","columns","u_min","u_max","v_min","v_max"},
+        ["lathe"]=new[]{"segments"},["extrude"]=new[]{"depth"},["tube"]=new[]{"radius","segments"}
+    };
     public static string Describe(string? kind=null)=>JsonSerializer.Serialize(new {
         version=1,commands=Commands,objects=kind==null?Kinds:Kinds.Where(p=>p.Key==kind).ToDictionary(p=>p.Key,p=>p.Value),
-        functions=AnimationExpression.Functions,limits=new {bytes=262144,objects=1024,lines=4096,bindings=4096,depth=12},
+        functions=AnimationExpression.Functions,staticNumericProperties=StaticNumbers,limits=new {bytes=262144,objects=1024,lines=4096,bindings=4096,depth=12},
         example="duration 4\nvar phase 0\ncreate graph wave x=320 y=200\ncreate marker dot graph=wave color=ffd166\nbind phase = t*pi/2\nbind dot.parameter = phase"
     },new JsonSerializerOptions{WriteIndented=true});
 }
@@ -114,7 +119,7 @@ public sealed class AnimationProgram
     private int _vertices, _indices, _lights;
     private readonly Dictionary<string,(string[] Params,List<(int Line,string Text)> Body)> _procedures=new();
     private readonly List<(int Line,string Text)> _expanded=new();
-    private int _expansionWork;
+    private int _expansionWork, _expandedBytes;
     private static readonly Regex IdPattern=new(@"^[a-zA-Z_][a-zA-Z_0-9]{0,47}$",RegexOptions.CultureInvariant);
     private static bool Id(string s)=>IdPattern.IsMatch(s)&&s is not ("t" or "u" or "pi" or "tau" or "e" or "true" or "false");
     private void Error(int line,string message) { if(Diagnostics.Count<128)Diagnostics.Add(new(line,message)); }
@@ -151,9 +156,17 @@ public sealed class AnimationProgram
     }
     private static string Substitute(string s,IReadOnlyDictionary<string,string> args)
     {
-        foreach(var arg in args)s=s.Replace("@"+arg.Key+"@",arg.Value,StringComparison.Ordinal);
-        if(s.Length>16384)throw new FormatException("Expanded line too long");
-        return s;
+        if(s.Length>16384)throw new FormatException("Source line too long");
+        var result=new System.Text.StringBuilder();
+        int previous=0;
+        foreach(Match match in Regex.Matches(s,@"@([A-Za-z_][A-Za-z_0-9]*)@"))
+        {
+            string value=args.TryGetValue(match.Groups[1].Value,out var found)?found:match.Value;
+            if(result.Length+match.Index-previous+value.Length>16384)throw new FormatException("Expanded line too long");
+            result.Append(s,previous,match.Index-previous);result.Append(value);previous=match.Index+match.Length;
+        }
+        if(result.Length+s.Length-previous>16384)throw new FormatException("Expanded line too long");
+        result.Append(s,previous,s.Length-previous);return result.ToString();
     }
     private void Expand(List<(int Line,string Text)> source,IReadOnlyDictionary<string,string> args,int depth)
     {
@@ -203,11 +216,11 @@ public sealed class AnimationProgram
                 else if(tok[0]=="end")throw new FormatException("Unexpected end");
                 else
                 {
-                    if(_expanded.Count>=MaxLines)throw new FormatException("Expanded line budget exceeded");
-                    _expanded.Add((item.Line,line));
+                    if(_expanded.Count>=MaxLines||_expandedBytes+line.Length>2_000_000)throw new FormatException("Expanded program budget exceeded");
+                    _expandedBytes+=line.Length;_expanded.Add((item.Line,line));
                 }
             }
-            catch(Exception ex) when(ex is FormatException or ArgumentException) { Error(item.Line,ex.Message); if(_expansionWork>MaxLines*4||_expanded.Count>=MaxLines)throw; }
+            catch(Exception ex) when(ex is FormatException or ArgumentException) { Error(item.Line,ex.Message); if(_expansionWork>MaxLines*4||_expanded.Count>=MaxLines||_expandedBytes>=1_980_000)throw; }
         }
     }
     public static AnimationProgram Compile(string source)
@@ -360,7 +373,7 @@ public sealed class AnimationProgram
         var bindings=new Dictionary<string,AnimationBinding>(StringComparer.Ordinal);
         foreach(var b in pending)
         {
-            if(!Initial.ContainsKey(b.Target)||b.Expression.References.Any(k=>k!="t"&&!Initial.ContainsKey(k))||!bindings.TryAdd(b.Target,b))
+            if(!Initial.ContainsKey(b.Target)||!IsAnimatable(b.Target)||b.Expression.References.Any(k=>k!="t"&&!Initial.ContainsKey(k))||!bindings.TryAdd(b.Target,b))
             {
                 Error(b.Line,"Unknown target/reference or duplicate binding: "+b.Target);
                 if(Initial.ContainsKey(b.Target)&&!bindings.ContainsKey(b.Target))InvalidTargets.Add(b.Target);
@@ -384,13 +397,18 @@ public sealed class AnimationProgram
         var endByTarget=new Dictionary<string,double>();
         foreach(var tr in tracks.OrderBy(t=>t.Start))
         {
-            if(!Initial.ContainsKey(tr.Target)||bindings.ContainsKey(tr.Target)||tr.Start+tr.Duration>Duration||
+            if(!Initial.ContainsKey(tr.Target)||!IsAnimatable(tr.Target)||bindings.ContainsKey(tr.Target)||tr.Start+tr.Duration>Duration||
                 (endByTarget.TryGetValue(tr.Target,out double end)&&tr.Start<end)||
                 !TryBound(tr.Target,tr.From,out _)||!TryBound(tr.Target,tr.To,out _))
                 Error(tr.Line,"Unknown, bound, out-of-range, or overlapping animation target: "+tr.Target);
             else {Tracks.Add(tr);endByTarget[tr.Target]=tr.Start+tr.Duration;}
         }
         foreach(var cue in Cues.Where(x=>x.Value>Duration).ToArray()){Error(0,"Cue outside duration: "+cue.Key);Cues.Remove(cue.Key);}
+    }
+    public bool IsAnimatable(string target)
+    {
+        int dot=target.IndexOf('.');
+        return dot<0||!Objects.TryGetValue(target[..dot],out var obj)||!AnimationSchema.StaticNumbers.TryGetValue(obj.Kind,out var keys)||!keys.Contains(target[(dot+1)..]);
     }
     public bool TryBound(string target,double value,out double result)
     {
