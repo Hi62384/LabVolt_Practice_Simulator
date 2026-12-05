@@ -1,0 +1,34 @@
+# Constructed entirely with the public language. No asset dependencies.
+duration 8
+var phase 0
+var amplitude 1
+bind phase = t*tau/4
+animate amplitude 1 0.55 0 8 smooth
+cue halfway 4
+create group chart x=310 y=260
+create graph wave parent=chart width=510 height=300 x_min=0 x_max=6.283185307179586 u_min=0 u_max=6.283185307179586 y_min=-1.4 y_max=1.4 fn="amplitude*sin(u)" x_label="Phase (rad)" y_label="Current" color=5dd9cb layer=35
+bind chart.rotation = 5*sin(t)
+bind wave.width = 510+35*sin(t)
+create marker tracer graph=wave color=ffd166 radius=10 layer=1
+bind tracer.parameter = phase%tau
+create value reading x=310 y=475 text="Instantaneous value" unit="A" font=26 color=ffd166
+bind reading.value = amplitude*sin(phase)
+create path track x=100 y=550 points=[[0,0],[420,0],[420,80],[0,80]] stroke=4 color=657f99
+create particles carriers x=100 y=550 points=[[0,0],[420,0],[420,80],[0,80]] count=26 radius=4 rate=0 closed=1 color=5dd9cb
+bind carriers.phase = -0.14*(1-cos(phase))
+create label title x=310 y=75 width=520 text="A shared mathematical signal" color=e4edf6 font=32
+create label model_title x=960 y=75 width=500 text="Procedurally built mechanism" font=32 color=e4edf6
+create group3 mechanism x=4.2
+create cylinder axle parent=mechanism height=3 radius=0.12 rx=90 color=9fb2c6 metallic=0.8
+create torus ring parent=mechanism radius=1.65 color=64b5ee metallic=0.4
+def spoke id angle
+ create box @id@ parent=mechanism width=2.8 height=0.13 depth=0.2 rotation=@angle@ color=edb95d
+end
+call spoke s0 0
+call spoke s1 45
+call spoke s2 90
+call spoke s3 135
+bind mechanism.rotation = t*55
+create sphere hub parent=mechanism radius=0.28 color=f7dfae metallic=0.5
+create camera main x=0 y=0 z=15 orthographic=1 size=10
+create light glow x=2 y=4 z=7 energy=2 color=deeaff

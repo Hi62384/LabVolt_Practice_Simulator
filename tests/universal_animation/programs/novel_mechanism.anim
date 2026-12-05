@@ -1,0 +1,21 @@
+# Novel object: an articulated inspection arm and a mathematically generated surface.
+duration 6
+create camera view x=6 y=4 z=12 orthographic=1 size=10
+create group3 arm x=3
+create cylinder base parent=arm radius=0.85 height=0.28 color=66839f
+create group3 shoulder parent=arm y=0.25
+create sphere shoulder_joint parent=shoulder radius=0.22 color=ffd166
+create box upper parent=shoulder width=0.35 height=2 depth=0.35 y=1 color=52c7cf
+create group3 elbow parent=shoulder y=2
+create sphere elbow_joint parent=elbow radius=0.22 color=ffd166
+create box forearm parent=elbow width=0.3 height=1.5 depth=0.3 y=0.75 color=84aaff
+create group3 wrist parent=elbow y=1.5
+create tube gripper parent=wrist radius=0.06 path=[[-0.4,0.4,0],[-0.4,0,0],[0,0,0],[0.4,0,0],[0.4,0.4,0]] color=edc17d
+bind shoulder.rotation = 40*sin(t)
+bind elbow.rotation = -35*cos(t)
+bind wrist.rotation = -shoulder.rotation-elbow.rotation
+create surface ripple x=-2.5 y=-1.1 u_min=-2 u_max=2 v_min=-2 v_max=2 x_fn="u" y_fn="0.45*cos(3*sqrt(u*u+v*v))" z_fn="v" rows=45 columns=45 color=638eff metallic=0.2
+animate ripple.ry 0 130 0 6 linear
+create label heading x=640 y=60 width=1050 text="A procedural inspection arm above a mathematical surface" font=34 color=e4edf6
+create value angle x=960 y=600 text="Shoulder angle" unit="deg" font=26 color=ffd166
+bind angle.value = shoulder.rotation

@@ -1,0 +1,52 @@
+# Universal Animation Studio — development branch
+
+**Status:** first working-source implementation, not a claim of complete feature coverage or verified native quality. The new engine is isolated from all teacher, curriculum, lecture, narration and classroom code.
+
+## Launch
+
+Build the project's existing Godot 4.5.1 Mono solution, then open and run `res://scenes/universal_animation/Studio.tscn` (F6), or run the same scene from the Godot executable with `--path . res://scenes/universal_animation/Studio.tscn`. The normal Main scene and game launcher are unchanged.
+
+The studio supplies a program editor, explicit Run and Clear, user-selected file import/export, 2D/3D/mixed view, play/pause, restart, 60 Hz frame steps, timeline seeking, playback speed, scene hierarchy, selected-object properties, variables/bindings, diagnostics, timing/FPS and a machine-readable registry. Capture frames writes nine equally spaced PNGs into a developer-selected directory; it needs a graphical display. The language itself cannot access those files.
+
+## Language
+
+One command per line. IDs are ASCII identifiers, globally unique. Full-line comments start with #. Properties are `name=value`; quote text containing whitespace with JSON double quotes. Arrays use JSON syntax. All angles are degrees except mathematical trig functions (radians). 2D coordinates are logical 1280×720 pixels, x right and y down; shape origins are centered. 3D coordinates are Godot world units. Numeric values, objects, expressions, geometry and expanded instructions are bounded.
+
+```text
+duration 8
+var phase 0
+bind phase = t*tau/4
+create graph wave x=320 y=260 width=520 height=320 x_min=0 x_max=6.283185307179586 u_min=0 u_max=6.283185307179586 fn="sin(u)"
+create marker tracer graph=wave color=ffd166
+bind tracer.parameter = phase%tau
+create value reading x=320 y=510 text="Amplitude" color=ffd166
+bind reading.value = sin(phase)
+create box block x=4 width=2 height=1 depth=1 color=84aaff
+animate block.ry 0 360 0 8 linear
+cue halfway 4
+```
+
+Use `AnimationSchema.Describe()` or `Describe("graph")` for the canonical JSON command and property registry, including defaults/ranges and approved math functions. The studio displays/copies it. Use `def name param ...`, body, `end`, then `call name arg ...` for local procedural constructors. `repeat 20 i` expands a bounded compile-time repetition. `@param@` is substitution in a constructor or repeat body, not arbitrary code. Bindings access scalar variables and numeric object properties by ID.property. Expressions support arithmetic, comparisons, short-circuit logic, powers, trig, logarithms, conditional `if`, deterministic `random(seed,index)`, and other registered math. `t` is the absolute clock; graph functions additionally receive `u`. Parametric graph x_fn and fn both use that same argument. Surface formulas accept static u and v. No general scripts, OS, network or arbitrary shaders.
+
+Objects have parent hierarchies, numeric transforms, alpha/visibility, start/end lifetimes and color channels. Numeric tracks specify from, to, absolute start and duration, with linear, smooth, in or out easing. Tracks on separate properties run in parallel; sequential tracks on a property must not overlap. `progress` is implemented for path tracing, graph curves and label reveal; it is not yet a universal reveal operator. Material properties, primitive dimensions and transforms update in the 3D view. Static generated geometry (surface, extrude, lathe, tube, Bézier) is generated at compile time; geometry-construction arguments marked static cannot be animated. Scale and rotation can be animated instead. The current particle model follows a polyline by arc length; phase is an explicit parameter and rate is the coefficient of t, not an integral of varying velocity. For varying velocity bind phase to the integrated displacement and set rate=0. Connections attach to named anchor/object origins and update with their transforms. Cross-space parenting is rejected; screen and world coordinates are distinct. The 3D view selects the first valid camera; mixed view composites it behind the 2D overlay.
+
+Mesh triangle lists use counterclockwise winding viewed from the outside. Arbitrary custom meshes, static mathematical surfaces, concave simple-profile extrusion, lathe and tube sweep are supported. No imported topic-specific assets. Mesh topology, realistic physics and scientific accuracy are not automatically inferred. The generated 3D mesh has smooth averaged normals; open lathe/tube ends are not automatically capped.
+
+## Headless and graphical tests
+
+```sh
+dotnet run --project tests/universal_animation/CoreTests.csproj -c Release
+godot --headless --path . res://tests/universal_animation/native_probe.tscn
+godot --path . res://tests/universal_animation/native_probe.tscn -- --capture=/absolute/output
+godot --headless --path . res://tests/universal_animation/native_probe.tscn -- --program=/absolute/program.anim
+```
+
+The core tests run against the actual pure C# interpreter/runtime/geometry code, not a mock. The Godot probe constructs real 2D/3D nodes, samples multiple intermediate frames of two public-language test programs, checks transforms and diagnostics, and (graphical mode) checks the yellow marker at its exact projected coordinates plus nonblank pixels. It exports ten PNGs and a result JSON. The workflow also schedules the full game's compile/import, existing animation/lecture regressions and required Singleplayer/Host Game menu smoke. Successful pixel checks do not establish artistic quality; inspect the captures independently.
+
+## Future integration boundary
+
+A consumer creates an `AnimationRuntime(AnimationProgram.Compile(source))` and uses the view or renderer independently. `Seek`, `Advance`, `Synchronize(seconds,playing)`, `ExternalClock`, `SetCue` and `SeekCue` are the initial external synchronization API. Cue names can be rescheduled without reconstructing the program. A future speech adapter owns phrase-to-time mapping and supplies the actual clock; nothing here generates or plays narration. State is reconstructed deterministically from time, initial values, tracks, lifetimes and bindings.
+
+## Known incomplete capabilities
+
+This is a foundation, not a Blender/Manim replacement. The registry lists implemented data types and commands; some shared generic properties are not meaningful for every object kind. Structured equations/notation, automatic semantic placement and overlap resolution, arbitrary graph operations/implicit plots, typed structured variables, custom numerical functions beyond local constructors, continuous dynamic geometry and deformation, robust geometry booleans, materials/effects, physics/fields/particles with forces, network algorithms, joint constraints/IK, event-driven mutations and simulations, multi-camera insets, robust resource accounting/cancellation, large-scene performance optimization, full subject demonstration suite, real live AI generation testing and independent visual-quality review remain open. The existing classroom renderer remains the active game system.

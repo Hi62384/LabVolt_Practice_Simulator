@@ -1,0 +1,103 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+
+namespace CollegeSimulator.UniversalAnimation;
+
+// Runs the real public renderer. CLI file access is developer-controlled, not
+// reachable by animation-language commands.
+public partial class UniversalAnimationProbe : Node
+{
+    public override async void _Ready()
+    {
+        try
+        {
+            var args=OS.GetCmdlineUserArgs();
+            string? capture=args.FirstOrDefault(a=>a.StartsWith("--capture="))?[10..];
+            string? external=args.FirstOrDefault(a=>a.StartsWith("--program="))?[10..];
+            bool graphical=DisplayServer.GetName()!="headless";
+            if(capture!=null&&!graphical)throw new InvalidOperationException("Capture needs a graphical display");
+            if(capture!=null)Directory.CreateDirectory(capture);
+            var view=new UniversalAnimationView();
+            AddChild(view);view.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+            // The probe root is a Control in its scene, so the view fits the
+            // viewport without depending on the main game's menu.
+            await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+            var programs=external!=null?new[]{external}:new[]{"res://tests/universal_animation/programs/shared_signal.anim","res://tests/universal_animation/programs/novel_mechanism.anim"};
+            var reports=new List<object>();
+            foreach(string path in programs)
+            {
+                string source=path.StartsWith("res://")?Godot.FileAccess.GetFileAsString(path):ReadBounded(path);
+                var r=view.LoadProgram(source);
+                Require(r.Program.Diagnostics.Count==0,string.Join("; ",r.Program.Diagnostics.Select(d=>d.Message)));
+                if(external==null)Require(view.World.MeshCount>=5,"Expected actual 3D mesh instances");
+                string name=Path.GetFileNameWithoutExtension(path);
+                foreach(double fraction in new[]{.08,.25,.43,.67,.91})
+                {
+                    view.Seek(r.Program.Duration*fraction);
+                    await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+                    if(graphical)await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+                    Require(r.Diagnostics.Count==0,string.Join("; ",r.Diagnostics.Select(d=>d.Message)));
+                    Require(view.World.Diagnostics.Count==0,string.Join("; ",view.World.Diagnostics));
+                    Require(view.Canvas.DrawDiagnostics.Count==0,string.Join("; ",view.Canvas.DrawDiagnostics));
+                    if(name=="shared_signal")
+                    {
+                        Require(r.MarkerWorld("tracer").HasValue,"Graph marker must remain on plot");
+                        Require(view.World.NodeFor("mechanism")!=null,"Real scene hierarchy not created");
+                        Require(Math.Abs(view.World.NodeFor("mechanism")!.RotationDegrees.Z-r.Property("mechanism","rotation"))<.01,"3D animation did not update");
+                    }
+                    if(capture!=null)
+                    {
+                        var image=GetViewport().GetTexture().GetImage();
+                        int w=image.GetWidth(),h=image.GetHeight();
+                        Require(w>400&&h>250,"Invalid graphical capture");
+                        if(name=="shared_signal")
+                        {
+                            var point=view.Canvas.ToView(r.MarkerWorld("tracer")!.Value);
+                            var ratio=new Vector2(w,h)/GetViewport().GetVisibleRect().Size;
+                            var center=point*ratio;bool yellow=false;
+                            for(int y=-5;y<=5;y++)for(int x=-5;x<=5;x++)
+                            {
+                                int px=Math.Clamp((int)center.X+x,0,w-1),py=Math.Clamp((int)center.Y+y,0,h-1);
+                                Color c=image.GetPixel(px,py);
+                                if(c.R>.80&&c.G>.60&&c.B<.55)yellow=true;
+                            }
+                            Require(yellow,"Marker color absent at exact transformed graph coordinate");
+                        }
+                        int different=0;var bg=image.GetPixel(0,0);
+                        for(int y=0;y<h;y+=8)for(int x=0;x<w;x+=8)
+                        {
+                            Color c=image.GetPixel(x,y);
+                            if(Math.Abs(c.R-bg.R)+Math.Abs(c.G-bg.G)+Math.Abs(c.B-bg.B)>.18)different++;
+                        }
+                        Require(different>100,"Rendered image appears nearly blank");
+                        string png=Path.Combine(capture,name+"-"+fraction.ToString("F2",System.Globalization.CultureInfo.InvariantCulture)+".png");
+                        Require(image.SavePng(png)==Error.Ok,"Unable to save "+png);
+                    }
+                    reports.Add(new{program=name,time=r.Time,objects=r.Program.Objects.Count,meshes=view.World.MeshCount});
+                }
+            }
+            // Scene replacement and cleanup must not leave the former objects active.
+            view.Clear();await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+            Require(view.Runtime==null&&view.World.InstanceCount==0,"Scene reset failed");
+            // Exercise the actual studio's construction and default program too.
+            var studio=GD.Load<PackedScene>("res://scenes/universal_animation/Studio.tscn").Instantiate();
+            AddChild(studio);await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+            studio.QueueFree();await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+            string json=JsonSerializer.Serialize(new{graphical,frames=reports,passed=true});
+            GD.Print("UNIVERSAL_ANIMATION_NATIVE PASS "+json);
+            if(capture!=null)File.WriteAllText(Path.Combine(capture,"result.json"),json);
+            GetTree().Quit(0);
+        }
+        catch(Exception ex){GD.PushError("UNIVERSAL_ANIMATION_NATIVE FAIL "+ex);GetTree().Quit(1);}
+    }
+    private static void Require(bool condition,string message){if(!condition)throw new InvalidOperationException(message);}
+    private static string ReadBounded(string path)
+    {
+        if(new FileInfo(path).Length>AnimationProgram.MaxBytes)throw new IOException("Program exceeds source limit");
+        return File.ReadAllText(path);
+    }
+}

@@ -1,0 +1,181 @@
+name: Universal animation engine verification
+on:
+  push:
+    branches: [dev/universal-animation-engine]
+    paths:
+      - 'scripts/universal_animation/**'
+      - 'tests/universal_animation/**'
+      - 'scenes/universal_animation/**'
+      - 'CollegeSimulator.csproj'
+      - '.github/workflows/universal-animation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: universal-animation-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  core:
+    name: Bounded language and geometry contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          sparse-checkout: |
+            scripts/universal_animation
+            tests/universal_animation
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet run --project tests/universal_animation/CoreTests.csproj -c Release
+  native:
+    name: Actual Godot renderer and frame capture
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          sparse-checkout: |
+            scripts/universal_animation
+            tests/universal_animation
+            scenes/universal_animation
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Prepare isolated native Godot project with identical engine scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native-project" "$RUNNER_TEMP/frames" "$RUNNER_TEMP/godot" "$RUNNER_TEMP/user"
+          cp -r scripts tests scenes "$RUNNER_TEMP/native-project/"
+          cd "$RUNNER_TEMP/native-project"
+          cat > project.godot <<'EOF'
+          config_version=5
+          [application]
+          config/name="UniversalAnimationNative"
+          config/features=PackedStringArray("4.5", "C#", "GL Compatibility")
+          run/main_scene="res://scenes/universal_animation/Studio.tscn"
+          [display]
+          window/size/viewport_width=1280
+          window/size/viewport_height=720
+          [dotnet]
+          project/assembly_name="UniversalAnimationNative"
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          renderer/rendering_method.mobile="gl_compatibility"
+          EOF
+          cat > UniversalAnimationNative.csproj <<'EOF'
+          <Project Sdk="Godot.NET.Sdk/4.5.1">
+            <PropertyGroup>
+              <TargetFramework>net8.0</TargetFramework>
+              <EnableDynamicLoading>true</EnableDynamicLoading>
+              <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+              <Nullable>enable</Nullable>
+            </PropertyGroup>
+            <ItemGroup>
+              <Compile Include="scripts/universal_animation/**/*.cs" />
+              <Compile Include="tests/universal_animation/UniversalAnimationProbe.cs" />
+            </ItemGroup>
+          </Project>
+          EOF
+          dotnet build -c Debug 2>&1 | tee "$RUNNER_TEMP/frames/build.log"
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot/engine.zip" https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_mono_linux_x86_64.zip
+          unzip -q "$RUNNER_TEMP/godot/engine.zip" -d "$RUNNER_TEMP/godot"
+          engine="$(find "$RUNNER_TEMP/godot" -name 'Godot_v4.5.1-stable_mono_linux.x86_64' -type f -print -quit)"
+          test -n "$engine"
+          chmod +x "$engine"
+          echo "GODOT=$engine" >> "$GITHUB_ENV"
+          echo "XDG_DATA_HOME=$RUNNER_TEMP/user" >> "$GITHUB_ENV"
+          echo "LIBGL_ALWAYS_SOFTWARE=1" >> "$GITHUB_ENV"
+          "$engine" --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/frames/import.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/frames/import.log"; then exit 1; fi
+      - name: Headless renderer contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/native-project"
+          timeout 90 "$GODOT" --headless --path . res://tests/universal_animation/native_probe.tscn 2>&1 | tee "$RUNNER_TEMP/frames/headless.log"
+          grep -F 'UNIVERSAL_ANIMATION_NATIVE PASS' "$RUNNER_TEMP/frames/headless.log"
+          if grep -E 'SCRIPT ERROR|ERROR:|UNIVERSAL_ANIMATION_NATIVE FAIL' "$RUNNER_TEMP/frames/headless.log"; then exit 1; fi
+      - name: Graphical frames and exact marker pixel checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/native-project"
+          command -v xvfb-run >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri)
+          timeout 120 xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --path . --rendering-method gl_compatibility --resolution 1280x720 res://tests/universal_animation/native_probe.tscn -- "--capture=$RUNNER_TEMP/frames" 2>&1 | tee "$RUNNER_TEMP/frames/native.log"
+          grep -F 'UNIVERSAL_ANIMATION_NATIVE PASS' "$RUNNER_TEMP/frames/native.log"
+          if grep -E 'SCRIPT ERROR|ERROR:|UNIVERSAL_ANIMATION_NATIVE FAIL' "$RUNNER_TEMP/frames/native.log"; then exit 1; fi
+          test "$(find "$RUNNER_TEMP/frames" -name '*.png' | wc -l)" -eq 10
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: universal-animation-visuals
+          path: ${{ runner.temp }}/frames/
+          if-no-files-found: warn
+  compatibility:
+    name: Full game build, existing animation and menu routes
+    needs: native
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Full game build and import
+        shell: pwsh
+        run: |
+          $logs = "$env:RUNNER_TEMP/universal-compat"
+          $engineDir = "$env:RUNNER_TEMP/godot"
+          New-Item -ItemType Directory -Force $logs,$engineDir | Out-Null
+          $engine = "Godot_v4.5.1-stable_mono_win64"
+          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
+          $godot = "$engineDir/$engine/$($engine)_console.exe"
+          "GODOT=$godot" >> $env:GITHUB_ENV
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+          & $godot --headless --path . --import --log-file "$logs/import.log"
+          if ($LASTEXITCODE -or (Select-String -Path "$logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Game import failed' }
+      - name: Existing classroom animation and lecture runtime regressions
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP/universal-legacy-user"
+          $logs = "$env:RUNNER_TEMP/universal-compat"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          foreach ($case in @('test_animation','test_measured_motion','test_measurement_transport')) {
+            $log = "$logs/$case.log"
+            & $env:GODOT --headless --path . --script "res://tests/procedural_animation/$case.gd" --log-file $log
+            if ($LASTEXITCODE -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Assertion failed' -Quiet)) { throw "$case failed" }
+          }
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$logs/lecture" --cases test_lecture_runtime test_educational_slide test_generated_semantic_flexibility
+          if ($LASTEXITCODE) { throw 'Existing lecture regression failed' }
+      - name: Actual Singleplayer and Host Game Play routes
+        shell: pwsh
+        run: |
+          npm install --prefix relay --no-save --no-package-lock wrangler@4.158.0 @napi-rs/keyring@1.3.0
+          if ($LASTEXITCODE) { throw 'Relay dependency installation failed' }
+          python tests/menu_startup/run_menu_routes.py --godot "$env:GODOT" --wrangler relay/node_modules/wrangler/bin/wrangler.js --output "$env:RUNNER_TEMP/universal-compat/menu-routes" --timeout 180
+          if ($LASTEXITCODE) { throw 'Required menu route smoke failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: universal-animation-game-compat
+          path: ${{ runner.temp }}/universal-compat/
+          if-no-files-found: warn
