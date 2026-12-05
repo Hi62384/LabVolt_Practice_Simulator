@@ -65,7 +65,8 @@ public partial class UniversalAnimationCanvas : Control
         var pen=Pen(r,id);float progress=P("progress");
         switch(o.Kind)
         {
-            case "group":case "anchor":return;
+            case "group":case "anchor":case "term":return;
+            case "equation":DrawEquation(r,o,stage,pen);return;
             case "circle":DrawCircle(Vector2.Zero,P("radius"),pen,P("filled")>.5,P("stroke"),true);return;
             case "rect":
                 DrawRect(new Rect2(new Vector2(-P("width"),-P("height"))/2,new Vector2(P("width"),P("height"))),pen,P("filled")>.5,P("stroke"),true);return;
@@ -112,6 +113,41 @@ public partial class UniversalAnimationCanvas : Control
                 DrawSetTransformMatrix(stage);
                 Trace(new[]{V(r.WorldOrigin(from)),V(r.WorldOrigin(to))},pen,P("stroke"),progress,false);return;
         }
+    }
+    private void DrawEquation(AnimationRuntime r,AnimationObject eq,Transform2D stage,Color ink)
+    {
+        if(!r.Program.Equations.TryGetValue(eq.Id,out var root))return;
+        var font=ThemeDB.FallbackFont;
+        string Text(string id)
+        {
+            var term=r.Program.Objects[id];
+            if(term.Text["format"]=="number")
+                return r.Property(id,"value").ToString("F"+(int)r.Property(id,"digits"),CultureInfo.InvariantCulture)+term.Text["unit"];
+            return term.Text["text"];
+        }
+        var layout=EquationLayout.Build(root,(int)r.Property(eq.Id,"font"),(id,size)=>
+        {
+            var dim=font.GetStringSize(Text(id),HorizontalAlignment.Left,-1,size);
+            return new NVector2(Math.Max(dim.X,1),Math.Max(dim.Y,1));
+        });
+        Transform2D basis=stage*Convert(r.World2(eq.Id));
+        DrawSetTransformMatrix(basis);
+        foreach(var stroke in layout.Strokes)DrawLine(V(stroke.A),V(stroke.B),ink,stroke.Width,true);
+        foreach(var glyph in layout.Glyphs)
+        {
+            string id=glyph.Id;if(!r.Visibility(id).Visible)continue;
+            var parent=r.Program.Objects[id];
+            var offset=MatrixForTerm(r,id)*NMatrix.CreateTranslation(glyph.Center);
+            DrawSetTransformMatrix(basis*Convert(offset));
+            Label(Text(id),Vector2.Zero,glyph.Size,Math.Max(1,glyph.Width+1),Pen(r,id),(float)r.Property(id,"progress"));
+        }
+        DrawSetTransformMatrix(basis);
+    }
+    private static NMatrix MatrixForTerm(AnimationRuntime r,string id)
+    {
+        float P(string key)=>(float)r.Property(id,key);
+        return NMatrix.CreateScale(P("scale")*P("sx"),P("scale")*P("sy"))*
+            NMatrix.CreateRotation(P("rotation")*MathF.PI/180)*NMatrix.CreateTranslation(P("x"),P("y"));
     }
     private void Polygon(Vector2[] points,Color pen,float width,float progress,bool fill)
     {

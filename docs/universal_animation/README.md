@@ -38,6 +38,22 @@ Use `state x 1`, `state v 0`, `derive x = v`, `derive v = -x` to specify a gener
 
 Mesh triangle lists use counterclockwise winding viewed from the outside. Arbitrary custom meshes, static mathematical surfaces, concave simple-profile extrusion, lathe and tube sweep are supported. No imported topic-specific assets. Mesh topology, realistic physics and scientific accuracy are not automatically inferred. The generated 3D mesh has smooth averaged normals; open lathe/tube ends are not automatically capped.
 
+## Structured mathematical notation
+
+Create an equation object and named, independently animatable terms. The notation is a JSON tree, not a rendered image or raw LaTeX. The renderer measures the actual font, lays out terms, draws fraction bars, radical signs and brackets, and applies each term's transform/color/alpha/progress.
+
+```text
+create equation eq x=640 y=360 font=48 notation=["row","lhs","equal",["frac",["pow","base","power"],"den"]]
+create term lhs parent=eq text="F"
+create term equal parent=eq text="="
+create term base parent=eq text="x"
+create term power parent=eq text="2"
+create term den parent=eq text="m"
+animate base.alpha 0 1 0 2
+```
+
+Operators: `row`, `frac`, `pow`, `sub`, `root`, and `matrix` with rectangular row children. A `term` can display text or a formatted numerical value (`format=number`, `value`, `digits`, `unit`); animate each leaf separately. Layout is recalculated for variable text. Term offsets are local to their assigned layout positions, not scene anchors. No computer-algebra simplifier or LaTeX parser is implied.
+
 ## Headless and graphical tests
 
 ```sh
@@ -55,4 +71,4 @@ A consumer creates an `AnimationRuntime(AnimationProgram.Compile(source))` and u
 
 ## Known incomplete capabilities
 
-This is a foundation, not a Blender/Manim replacement. The registry lists implemented data types and commands; some shared generic properties are not meaningful for every object kind. Structured equations/notation, generalized automatic layout and overlap resolution, arbitrary graph operations/implicit plots, typed structured variables, custom numerical functions beyond local constructors, continuous dynamic geometry and deformation, robust geometry booleans, materials/effects, collision/contact physics, vector fields and particles with forces, network algorithms, joint constraints/IK, event-driven mutations, multi-camera insets, robust resource accounting/cancellation, large-scene performance optimization, full subject demonstration suite, real live AI generation testing and independent visual-quality review remain open. The existing classroom renderer remains the active game system.
+This is a foundation, not a Blender/Manim replacement. The registry lists implemented data types and commands; some shared generic properties are not meaningful for every object kind. Extended mathematical notation and symbolic algebra, generalized automatic layout and overlap resolution, arbitrary graph operations/implicit plots, typed structured variables, custom numerical functions beyond local constructors, continuous dynamic geometry and deformation, robust geometry booleans, materials/effects, collision/contact physics, vector fields and particles with forces, network algorithms, joint constraints/IK, event-driven mutations, multi-camera insets, robust resource accounting/cancellation, large-scene performance optimization, full subject demonstration suite, real live AI generation testing and independent visual-quality review remain open. The existing classroom renderer remains the active game system.

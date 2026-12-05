@@ -166,6 +166,27 @@ static class CoreTests
         layout.Seek(4);Near(layout.Property("ball","x"),450);
         Check(Vector2.Distance(layout.Project2("ball",layout.WorldOrigin("ball")),new(740,360))<.001,"Camera projection");
         Check(layout.Project2("overlay",new(50,50))==new Vector2(50,50),"Screen overlay moved with camera");
+        var eq=Load("""
+            duration 3
+            create equation eq notation=["row","lhs","equal",["frac",["pow","x","two"],["root","den"]]]
+            create term lhs parent=eq text="F"
+            create term equal parent=eq text="="
+            create term x parent=eq text="x"
+            create term two parent=eq text="2"
+            create term den parent=eq text="n"
+            animate x.alpha 0 1 0 3
+            """);
+        var notation=EquationLayout.Build(eq.Program.Equations["eq"],40,(_,size)=>new Vector2(size*.5f,size));
+        Check(notation.Glyphs.Count==5&&notation.Strokes.Count==5,"Structured notation glyphs and rules");
+        var num=notation.Glyphs.Single(g=>g.Id=="x");var den=notation.Glyphs.Single(g=>g.Id=="den");Check(num.Center.Y<den.Center.Y,"Fraction vertical arrangement");
+        Check(notation.Glyphs.Single(g=>g.Id=="two").Size<num.Size,"Exponent scale");
+        eq.Seek(1.5);Near(eq.Property("x","alpha"),.5);
+        var matrix=EquationNode.Parse("[\"matrix\",[\"row\",\"a\",\"b\"],[\"row\",\"c\",\"d\"]]");
+        var mat=EquationLayout.Build(matrix,40,(_,size)=>new Vector2(size,size));
+        Check(mat.Glyphs.Count==4&&mat.Strokes.Count==6,"Matrix layout");
+        Check(mat.Glyphs[0].Center.X==mat.Glyphs[2].Center.X,"Matrix alignment");
+        var badEquation=AnimationProgram.Compile("create equation e1 notation=[\"frac\",\"a\",\"missing\"]\ncreate term a parent=e1");
+        Check(badEquation.Diagnostics.Count>0&&!new AnimationRuntime(badEquation).Visibility("e1").Visible,"Invalid notation isolation");
         var stress=Load("""
             duration 10
             repeat 256 i

@@ -9,6 +9,7 @@
     <Compile Include="../../scripts/universal_animation/AnimationRuntime.cs" />
     <Compile Include="../../scripts/universal_animation/ProceduralGeometry.cs" />
     <Compile Include="../../scripts/universal_animation/SimulationTrajectory.cs" />
+    <Compile Include="../../scripts/universal_animation/EquationLayout.cs" />
     <Compile Include="CoreTests.cs" />
   </ItemGroup>
 </Project>

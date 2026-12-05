@@ -67,6 +67,8 @@ public static class AnimationSchema
         ["arrow"]=K("2d",Shape(),new(){{"points","[[0,0],[100,0]]"}}),
         ["path"]=K("2d",Shape(),new(){{"points","[]"}}),
         ["polygon"]=K("2d",Shape(),new(){{"points","[]"}}),
+        ["equation"]=K("2d",new(){{"font",N(40,12,120)}},new(){{"notation","[]"}}),
+        ["term"]=K("2d",new(){{"value",N(0,-1e12,1e12)},{"digits",N(2,0,8)}},new(){{"text","x"},{"format","text"},{"unit",""}}),
         ["label"]=K("2d",new(){{"font",N(26,8,120)},{"width",N(300,1,4000)}},new(){{"text",""}}),
         ["value"]=K("2d",new(){{"font",N(26,8,120)},{"value",N(0,-1e12,1e12)},{"digits",N(2,0,8)}},new(){{"text",""},{"unit",""}}),
         ["graph"]=K("2d",new(){
@@ -125,6 +127,7 @@ public sealed class AnimationProgram
     public readonly HashSet<string> InvalidTargets=new(StringComparer.Ordinal);
     public readonly Dictionary<string,ProceduralGeometry.MeshData> Geometry=new(StringComparer.Ordinal);
     public readonly Dictionary<string,System.Numerics.Vector2[]> Paths=new(StringComparer.Ordinal);
+    public readonly Dictionary<string,EquationNode> Equations=new(StringComparer.Ordinal);
     private int _vertices, _indices, _lights;
     private readonly Dictionary<string,(string[] Params,List<(int Line,string Text)> Body)> _procedures=new();
     private readonly List<(int Line,string Text)> _expanded=new();
@@ -379,7 +382,7 @@ public sealed class AnimationProgram
             while(current.Text["parent"]!="")
             {
                 if(!Objects.TryGetValue(current.Text["parent"],out var parent)||!seen.Add(parent.Id)||seen.Count>24||
-                    AnimationSchema.Kinds[o.Kind].Space!=AnimationSchema.Kinds[parent.Kind].Space||parent.Kind is "marker" or "connection" or "camera2"){good=false;break;}
+                    AnimationSchema.Kinds[o.Kind].Space!=AnimationSchema.Kinds[parent.Kind].Space||parent.Kind is "marker" or "connection" or "camera2" or "term"){good=false;break;}
                 current=parent;
             }
             if(!good)Remove(o,"Invalid, cyclic or cross-space parent chain");
@@ -403,12 +406,26 @@ public sealed class AnimationProgram
             {
                 bool bad=o.Text["parent"]!=""&&!Objects.ContainsKey(o.Text["parent"]);
                 if(o.Kind=="camera2")bad|=o.Text["parent"]!="";
+                if(o.Kind=="term")bad|=!Objects.TryGetValue(o.Text["parent"],out var equation)||equation.Kind!="equation"||o.Text["format"] is not ("text" or "number");
                 if(o.Kind=="marker")bad|=!Objects.TryGetValue(o.Text["graph"],out var g)||g.Kind!="graph"||o.Text["parent"]!="";
                 if(o.Kind=="connection")bad|=o.Text["parent"]!=""||!Endpoint(o.Text["from"])||!Endpoint(o.Text["to"]);
                 if(bad){Remove(o,"Missing or incompatible object reference");Graphs.Remove(o.Id);changed=true;}
             }
         }while(changed);
-        bool Endpoint(string id)=>Objects.TryGetValue(id,out var o)&&AnimationSchema.Kinds[o.Kind].Space=="2d"&&o.Kind is not ("connection" or "marker" or "camera2");
+        foreach(var eq in Objects.Values.Where(o=>o.Kind=="equation").ToArray())
+        {
+            try
+            {
+                var root=EquationNode.Parse(eq.Text["notation"]);
+                var terms=root.Terms().ToArray();
+                if(terms.Any(id=>!Objects.TryGetValue(id,out var term)||term.Kind!="term"||term.Text["parent"]!=eq.Id)||
+                    terms.Distinct().Count()!=terms.Length)throw new FormatException("Notation leaves must be unique term IDs parented to the equation");
+                if(Objects.Values.Any(o=>o.Kind=="term"&&o.Text["parent"]==eq.Id&&!terms.Contains(o.Id)))throw new FormatException("Every equation term must appear exactly once in notation");
+                Equations.Add(eq.Id,root);
+            }
+            catch(Exception ex) when(ex is FormatException or JsonException){Error(eq.Line,ex.Message);InvalidTargets.Add(eq.Id+".visible");}
+        }
+        bool Endpoint(string id)=>Objects.TryGetValue(id,out var o)&&AnimationSchema.Kinds[o.Kind].Space=="2d"&&o.Kind is not ("connection" or "marker" or "camera2" or "term");
         // Semantic placement compiles to ordinary dependency bindings. Use exact
         // axis-aligned extents of the rotated ellipse/rect/graph bounding box;
         // deliberately reject unknown bounds, rather than silently guessing.
