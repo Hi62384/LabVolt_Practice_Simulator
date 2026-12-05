@@ -1,15 +1,20 @@
-# Universal animation — development checkpoint 1
+# Universal animation architecture
 
-This is an independent engine under `scripts/universal_animation`. It does not replace the existing classroom renderer, presentation planner, curriculum, narration, or networking code.
+The engine is independent of the existing classroom animation system. Its scripts are in `scripts/universal_animation/`; the standalone studio scene is `res://scenes/universal_animation/Studio.tscn`. No lecture, curriculum, narration or game-launch route is replaced. The project compile list includes the new C# sources.
 
-## Design
-- A bounded textual language expands local constructors and repetitions into closed, schema-checked commands. The registry is the source of object/property definitions and machine-readable documentation.
-- A pure .NET numeric interpreter compiles allowlisted expressions into an AST. No engine object, reflection, resource loader or script evaluator is reachable. The compiler isolates malformed lines, reports source locations, resolves reference types, and topologically orders numeric bindings.
-- The runtime reconstructs values directly from absolute time, tracks and bindings. This makes reverse seeks deterministic. Failed numeric bindings are explicitly marked invalid, not replaced with invented scientific values. A renderer must hide invalid dependent objects and report diagnostics.
-- 2D hierarchy matrices, shared plot transforms and path-length sampling are numerical kernels in C#, consistent with AGENTS.md. The upcoming independent Godot renderer will use the same transforms for curves and markers, explicit ordering, and a genuine 3D viewport.
-- Existing animation code retains its existing API. Its deterministic paths and graph mapping informed the implementation but there is no dependency on its lecture-sized document or quality gate.
+## Layers
 
-## Status
-Checkpoint 1 implements the parser, command registry, scalar math, bounded compile-time constructors/repetition, typed 2D and 3D object records, numeric bindings, keyframes, lifetime, hierarchy, graph mapping, and path sampling. Object kinds in the registry are runtime data contracts; graphical support is not claimed until the renderer is implemented and tested.
+- **Language and schema:** AnimationProgram and AnimationSchema expand bounded constructors/repetitions, validate typed object and property references, parse command arguments, and provide machine-readable command/type/property documentation. AnimationExpression implements an allowlisted scalar expression AST, not native script evaluation.
+- **State:** AnimationRuntime reconstructs deterministic scene state at an absolute time. Numeric tracks, dependency-ordered bindings, lifetimes, hierarchy transforms, named cues, and a supplied external clock are separate from rendering. Dependency cycles and invalid targets are diagnosed. SimulationTrajectory precomputes a bounded fourth-order Runge-Kutta trajectory for user-defined coupled scalar equations.
+- **Geometry:** ProceduralGeometry creates paths and triangle meshes; dynamic vertex deformation preserves topology. EquationLayout computes structural notation positions using font measurements. Graph mapping, marker coordinates, path sampling, and network route measurements share numerical kernels.
+- **Presentation:** UniversalAnimationCanvas draws layered 2D geometry, graphs, notation, and labels. UniversalAnimationWorld owns native Godot meshes, cameras and lights in an isolated World3D. UniversalAnimationView composites the two, preserves aspect ratio and supports additional camera viewports sharing the same 3D world. Projected anchors convert actual 3D origins to overlay coordinates.
+- **Studio:** UniversalAnimationStudio provides the editable program, inspector, diagnostics, play/pause/seek, preview modes and file/capture actions. Those actions are developer-controlled, not commands exposed to untrusted programs.
+- **Verification:** CoreTests runs real numerical contracts without Godot. UniversalAnimationProbe executes the actual Godot renderer, captures intermediate images and verifies marker pixel placement and complex scene rebuilds. Test fixtures are ordinary public-language programs, not renderer-side topic dispatch.
 
-This is not the full requested engine. It has no integrated visual studio yet. Arbitrary mesh operations, structured notation, physics/fields, multi-camera composition, procedural materials, articulated constraints, automated layout, dynamic event scheduling and comprehensive demonstrations require further implementation. No native tests have been executed at this checkpoint.
+## Design boundaries
+
+Compilation, scalar expressions, simulation steps, geometry and rendering samples have explicit limits. The engine avoids native script execution and unrestricted asset access. This is bounded execution, not a claim of formally verified security or complete real-time guarantees. The current simulation kernel is not a rigid-body/contact physics engine. Current scene lifetimes are timeline-driven; arbitrary event-triggered scene-graph mutations are not implemented.
+
+Existing animation code retains its existing API. The future lecture adapter should supply source, external clock and cue mappings only after the remaining engine requirements and integration tests have been completed. It must not introduce a dependency on a topic-specific fixture catalog.
+
+See [README](README.md) for commands, examples and launch instructions, and [VERIFICATION](VERIFICATION.md) for evidence and outstanding requirements.
