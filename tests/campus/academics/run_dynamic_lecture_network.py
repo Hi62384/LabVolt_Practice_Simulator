@@ -346,7 +346,7 @@ def main() -> int:
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
     (args.output / "fixture-export.log").write_text(exported.stdout, encoding="utf-8")
     if exported.returncode or "DYNAMIC_LECTURE_FIXTURES PASS" not in exported.stdout or "SCRIPT ERROR:" in exported.stdout:
-        raise RuntimeError("Fresh fixture production compilation failed; see fixture-export.log")
+        raise RuntimeError("Fresh fixture production compilation failed; see fixture-export.log\n" + exported.stdout[-12000:])
     # Godot writes UTF-8; Windows' locale encoding corrupts mathematical
     # symbols or rejects valid exports before the exact source guards run.
     args.fixture_export = json.loads(export_path.read_text(encoding="utf-8"))

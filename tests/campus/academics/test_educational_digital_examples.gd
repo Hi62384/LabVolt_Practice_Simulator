@@ -57,7 +57,8 @@ func verify_timing_presentations() -> void:
 				# follows their common time axis.
 				var scene:=Visuals.digital(str(fact.text),str(fact.title))
 				var playback:=Playback.new()
-				check(Document.quality_report(scene).ok and playback.load_scene(scene),"Timing scene must compile and load")
+				var timing_quality:=Document.quality_report(scene)
+				check(timing_quality.ok and playback.load_scene(scene),"Timing scene must compile and load: "+str(timing_quality.get("issues",[])))
 				if playback.scene.is_empty():continue
 				check(playback.objects.has("signal_a") and playback.objects.has("signal_b"),"Timing diagram compares two signals")
 				var a: Array=playback.objects.signal_a.points

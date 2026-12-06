@@ -172,8 +172,8 @@ class LectureProtocolTests(unittest.TestCase):
             decisions = json.loads(reply["output"][0]["content"][0]["text"])["decisions"]
             self.assertEqual([(d["id"], d["valid"]) for d in decisions], [("m1", True)])
         self.assertEqual(runner.request_counts(runner.Handler.requests),
-                         {"fresh_segment_plan": 2, "segment_review": 2})
-        self.assertEqual(len(runner.Handler.fresh_generation_evidence), 2)
+                         {"fresh_segment_plan": len(runner.FRESH_PLAN_PREFIXES), "segment_review": len(runner.SEGMENT_REVIEW_PREFIXES)})
+        self.assertEqual(len(runner.Handler.fresh_generation_evidence), len(runner.FRESH_PLAN_PREFIXES))
         # Source identity remains enforced, not simply accepted by prefix.
         context["source_version"] = "wrong-source"
         self.assertEqual(post(runner.FRESH_PLAN_PREFIXES[0] + "\n" + json.dumps(context))[0], 400)

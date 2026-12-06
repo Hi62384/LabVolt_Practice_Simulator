@@ -156,7 +156,7 @@ static func sine_scene(kind: String="sine") -> Dictionary:
 	var marker:=_circle("wave_point",zero.x,zero.y,8.,"46dfc1")
 	marker.bindings={"x":marker_x,"y":tip_y}
 	marker.layer=3
-	var objects: Array=[circle,vector,wave,tip,projection,marker,_label("angle","One turn = one cycle",34,430,30),_label("projection","Same height",82,470,30,"ffc671")]
+	var objects: Array=[circle,vector,wave,tip,projection,marker,_label("angle","One turn = one cycle",34,420,30),_label("projection","Same height",82,490,30,"ffc671")]
 	if kind=="phase":
 		wave.y_label="relative value"
 		vector.color="46dfc1";tip.color="46dfc1";tip.fill="46dfc1"

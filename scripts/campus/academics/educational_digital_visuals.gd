@@ -21,7 +21,7 @@ static func timing_diagram() -> Dictionary:
 		{"id":"signal_b","type":"path","points":[[230,350],[530,350],[530,300],[680,300],[680,350],[830,350]],"color":"ffc671","stroke":5.},
 		_line("time_axis",230,395,630,0,true),
 		_text("time_label","Time (ms)",30,425,28),
-		_text("meaning","A rises at 1 ms; B rises at 2 ms.",230,465,30)]
+		_text("meaning","A rises at 1 ms; B rises at 2 ms.",230,490,30)]
 	for tick in 5:
 		var x:=230.+150.*tick
 		objects.append(_line("tick_"+str(tick),x,390,0,10))
