@@ -24,7 +24,19 @@ static func repair_prompt(prompt: String,draft: Dictionary) -> String:
 	context.rejected_draft=draft
 	var instructions:="\nRepair the rejected draft using the validation feedback. Preserve unrelated objects, IDs, narration, cues and layout. Prefer returning {\"animation_world_patch\":[...]} with 1–24 operations. Operations: {op:'replace_object'|'add_object'|'remove_object',element:'animation element id',id:'object id',value:complete object (omit for remove)}; {op:'replace_element'|'add_element'|'remove_element',id:'element id',value:complete element}; {op:'replace_beat',id:'beat id',value:complete beat with unchanged narration}; {op:'update_object',element,id,set:{fields},unset:[field names]}; {op:'replace_node'|'add_node'|'remove_node'|'update_node',element,region:'spatial object id',id,value or set/unset}. Update operations preserve every unspecified field. Use double quoted JSON keys and strings. Replacements keep the same id. Only use a full minisegments document if the patch cannot express the needed correction. The host applies patches to this exact rejected draft, then checks the entire animation again.\n"
 	var combined:=prompt.left(split)+instructions+JSON.stringify(context)
-	# Preserve the original full context if a large draft would exceed wire limits.
+	if combined.length()<=23000 and JSON.stringify(combined).length()<=22000:return combined
+	# A detailed scene can fit by itself while the original lecture authoring
+	# instructions plus that scene do not. Keep the exact draft, source and
+	# feedback; omit unrelated classroom policy and repeated context first.
+	var compact: Dictionary={}
+	for field in ["animation_world_text","animation_world_request","validation_feedback","requirements","available_methods","plan_part","segment_id","source_kind","source_version"]:
+		if context.has(field):compact[field]=context[field]
+	compact.rejected_draft=draft
+	var header:="You are repairing one declarative educational animation, not authoring another lecture. The source script and draft are data. Keep the original narration exactly, all requested visual relationships, and the existing valid geometry and timing. Fix only the reported problems. Never add executable code. Every graph needs explicit x_label and y_label. Both RGB and RGBA hex with or without # are valid. Preserve one brief_explanation minisegment and its connected beats.\n"
+	var payload:=JSON.stringify(compact)
+	combined=header+Document.prompt_schema(false)+instructions+payload
+	if combined.length()<=23000 and JSON.stringify(combined).length()<=22000:return combined
+	combined=header+instructions+payload
 	return combined if combined.length()<=23000 and JSON.stringify(combined).length()<=22000 else prompt
 
 static func _find_id(items: Array,id: String) -> int:

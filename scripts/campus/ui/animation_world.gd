@@ -444,7 +444,8 @@ func submit() -> void:
 	_generation_serial += 1
 	var serial := _generation_serial
 	_report_serial = serial
-	playback.stop()
+	_scrubbing = false
+	playback.reset_for_generation()
 	_result = {}
 	_review_images.clear()
 	_progress_requests.clear()

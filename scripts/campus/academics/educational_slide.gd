@@ -461,6 +461,9 @@ static func compile(spec: Variant,segment: int) -> Dictionary:
 	document.ok=not rendered.is_empty() and errors.is_empty()
 	for field in ["concept_ids","prerequisites","source_text","concept_family","reviewed_template","semantic_roles","claims","prepared_direct","session_id"]:
 		if spec.has(field):document[field]=spec[field]
+	# Do not report a missing focus/reveal for every object in a rejected
+	# scene. Repair the actual compiler failure first, then validate cues.
+	if document.get("prepared_direct",false) and not document.ok:return document
 	return Presentation.compile_beats(spec,document)
 
 static func validate_education(document: Dictionary,stage: Dictionary,item: Dictionary) -> Dictionary:

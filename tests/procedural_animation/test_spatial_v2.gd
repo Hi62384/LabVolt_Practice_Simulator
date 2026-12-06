@@ -2,6 +2,8 @@ extends SceneTree
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Canvas=preload("res://scripts/procedural_animation/canvas.gd")
+const Spatial=preload("res://scripts/procedural_animation/spatial_document.gd")
+const Geometry=preload("res://scripts/procedural_animation/spatial_geometry.gd")
 var failures: Array[String]=[]
 var checks:=0
 func _initialize() -> void:call_deferred("run")
@@ -12,11 +14,11 @@ func check(condition: bool,message: String) -> void:
 func run() -> void:
 	create_timer(45.).timeout.connect(func():quit(1))
 	var source: Dictionary={"version":2,"title":"Spatial and planar views","duration":4,"parameters":{"rate":[1,0,2]},"objects":[
-		{"id":"world","type":"spatial","x":20,"y":95,"width":540,"height":385,"spatial":{"camera":{"position":[6,4,8],"target":[0,0,0],"size":7},"nodes":[
+		{"id":"world","type":"spatial","x":20,"y":95,"width":540,"height":385,"spatial":{"background":"#0b2030","camera":{"position":[6,4,8],"target":[0,0,0],"size":7},"nodes":[
 			{"id":"joint","type":"group","bindings":{"ry":"90*t*rate"},"sockets":{"end":[1.5,0,0]}},
-			{"id":"beam","parent":"joint","type":"box","size":[3,.18,.3],"color":"82c8dc"},
+			{"id":"beam","parent":"joint","type":"box","size":[3,.18,.3],"color":"#82c8dc"},
 			{"id":"attached","parent":"joint","attach":"end","type":"sphere","size":[.7,.7,.7],"color":"ffc671"},
-			{"id":"pipe","type":"tube","path":[[-2,-1,-1],[0,-1,-1],[2,0,-1]],"radius":.2,"color":"46dfc1","material":"glass"},
+			{"id":"pipe","type":"tube","path":[[-2,-1,-1],[0,-1,-1],[2,0,-1]],"radius":.2,"color":"#46dfc1ff","material":"glass"},
 			{"id":"flow","type":"particles","path":[[-2,-1,-1],[0,-1,-1],[2,0,-1]],"radius":.08,"count":8,"bindings":{"progress":"t*rate"},"color":"e2edf4"},
 			{"id":"shell","type":"sphere","position":[0,1,0],"size":[1.3,1.3,1.3],"color":"b4adff","cut":[0,0,1,0],"tracks":{"cut_offset":[[0,1],[4,-1]]}},
 			{"id":"profile","type":"lathe","position":[-1,0,2],"profile":[[.3,-.4],[.5,0],[.2,.7]],"color":"ffc671"},
@@ -31,6 +33,37 @@ func run() -> void:
 	check(compiled.ok,"Spatial and 2D scene compile: "+str(compiled.get("error","")))
 	if not compiled.ok:quit(1);return
 	check(compiled.spatial_scenes.world.motion and compiled.has_motion,"Nested motion participates in shared clock")
+	for color in ["82c8dc","#82c8dc","82C8DCFF","#82C8DCFF"]:
+		check(Spatial.color_valid(color),"Spatial accepts standard RGB/RGBA: "+color)
+	for color in ["##82c8dc","#zzzzzz","#82c","#82c8dcf","red",123]:
+		check(not Spatial.color_valid(color),"Spatial rejects malformed RGB/RGBA: "+str(color))
+	var bad_color:=source.duplicate(true)
+	bad_color.objects[0].spatial.nodes[1].color="#nothex"
+	var color_failure:=Document.compile(bad_color)
+	check(not color_failure.ok and "beam.color" in str(color_failure.get("error","")),"Invalid color identifies actual node and field")
+	var bad_material:=source.duplicate(true)
+	bad_material.objects[0].spatial.nodes[1].material="unknown"
+	var material_failure:=Document.compile(bad_material)
+	check(not material_failure.ok and "beam.material" in str(material_failure.get("error","")),"Invalid material identifies actual field")
+	# The triangle estimator must cover actual renderer meshes, including
+	# the inexpensive vector primitive used by the captured transformer drafts.
+	for kind in ["box","sphere","cylinder","cone","torus","vector"]:
+		var node: Dictionary={"id":"shape","type":kind,"color":"#ffc671"}
+		var spec: Dictionary={"camera":{},"nodes":[node]}
+		var result:=Spatial.compile(spec,PackedStringArray(["t","pi","tau"]),4.)
+		check(result.ok,"Primitive validates: "+kind)
+		if not result.ok:continue
+		var mesh:=Geometry.primitive(node,result)
+		var arrays:=mesh.surface_get_arrays(0)
+		var count: int=arrays[Mesh.ARRAY_INDEX].size() if arrays[Mesh.ARRAY_INDEX] is PackedInt32Array and not arrays[Mesh.ARRAY_INDEX].is_empty() else arrays[Mesh.ARRAY_VERTEX].size()
+		check(count>0 and count<=3*int(result.triangles),"Budget covers actual "+kind+" triangles")
+	var dense_nodes: Array=[]
+	for i in 16:dense_nodes.append({"id":"arrow"+str(i),"type":"vector","color":"#46dfc1","position":[float(i%4),0.,float(i/4)]})
+	for i in 6:dense_nodes.append({"id":"ball"+str(i),"type":"sphere","color":"#82c8dc"})
+	dense_nodes.append({"id":"winding","type":"tube","path":[[0,0,0],[1,1,0],[1,2,0]],"radius":.05,"color":"#ffc671"})
+	check(Spatial.compile({"camera":{},"nodes":dense_nodes},PackedStringArray(["t","pi","tau"]),4.).ok,"Complex generated-style region is not rejected by inflated vector costs")
+	for i in 12:dense_nodes.append({"id":"extra"+str(i),"type":"sphere"})
+	check(not Spatial.compile({"camera":{},"nodes":dense_nodes},PackedStringArray(["t","pi","tau"]),4.).ok,"Real triangle cap remains enforced")
 	var player:=Player.new()
 	check(player.load_scene(source),"Spatial scene loads through production player")
 	var canvas:=Canvas.new();root.add_child(canvas);canvas.size=Vector2(960,520)

@@ -175,7 +175,11 @@ func run() -> void:
 	ui.replay()
 	check(await until(func():return ui.playback.state=="completed"),"Unvalidated draft is replayable")
 	ui.input_field.text="AW_MALFORMED. "+SCRIPT;ui.input_field.text_changed.emit();ui.submit()
+	check(ui.playback.timeline_duration()==0. and ui.playback.timeline_markers().is_empty() and ui.seek_label.text=="0:00 / 0:00","New submission clears the previous animation timeline immediately")
 	check(await until(func():return not ui._generating),"Unrenderable input finishes without unsafe preview")
+	check(ui.playback.state=="idle" and ui.playback.timeline_duration()==0. and ui.playback.report_snapshot().outcomes.is_empty(),"Failed new generation cannot inherit previous playback")
+	check(ui.navigation_buttons.all(func(control):return control.disabled),"Navigation is disabled when there is no prepared animation")
+	check(ui.report_snapshot().playback.speech.is_empty(),"Failed generation does not report stale speech diagnostics")
 	for frame in 4:await process_frame
 	check(ui.progress_panel.visible and not ui.renderer.visible and not ui.preview_warning.visible and ui.progress_elapsed.autowrap_mode==TextServer.AUTOWRAP_OFF and ui.progress_elapsed.size.x>=86.,"Unrenderable failure shows readable progress and single-line timer")
 	check(is_zero_approx(ui.progress_body.get_v_scroll_bar().value),"Failure details scroll to their beginning")

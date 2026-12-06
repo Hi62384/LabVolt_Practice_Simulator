@@ -25,7 +25,7 @@ static func known(value: Dictionary,fields: Array) -> bool:
 	return value.keys().all(func(field):return field in fields)
 
 static func color_valid(value: Variant) -> bool:
-	return value is String and value.length() in [6,8] and RegEx.create_from_string("^[0-9a-fA-F]+$").search(value)!=null
+	return value is String and value.length() in [6,7,8,9] and Color.html_is_valid(value)
 
 static func failure(message: String) -> Dictionary:
 	return {"ok":false,"error":message}
@@ -78,7 +78,9 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 		if not node is Dictionary or not known(node,NODE_FIELDS):return failure("Unknown spatial node fields.")
 		if not identity(node.get("id")) or indexed.has(node.id) or node.get("type") not in TYPES:return failure("Invalid spatial node type or ID.")
 		if not vector(node.get("position",[0,0,0]),3) or not vector(node.get("pivot",[0,0,0]),3) or not vector(node.get("rotation",[0,0,0]),3,-3600.,3600.) or not vector(node.get("scale",[1,1,1]),3,.01,100.) or not vector(node.get("size",[1,1,1]),3,.01,100.):return failure("Invalid spatial transform.")
-		if not color_valid(node.get("color","82c8dc")) or node.get("material","solid") not in ["solid","glass","emissive","metal","water","tissue","sediment"] or not number(node.get("alpha",1),0.,1.):return failure("Invalid spatial material.")
+		if not color_valid(node.get("color","82c8dc")):return failure("Spatial node "+str(node.id)+".color needs RGB/RGBA hex, optionally prefixed with #.")
+		if node.get("material","solid") not in ["solid","glass","emissive","metal","water","tissue","sediment"]:return failure("Spatial node "+str(node.id)+".material is unsupported.")
+		if not number(node.get("alpha",1),0.,1.):return failure("Spatial node "+str(node.id)+".alpha must be between 0 and 1.")
 		if not number(node.get("start",0),0.,duration) or not number(node.get("end",duration),float(node.get("start",0)),duration):return failure("Invalid spatial visibility interval.")
 		if node.has("parent") and not identity(node.parent):return failure("Invalid spatial parent.")
 		if node.has("attach") and (not node.has("parent") or not identity(node.attach)):return failure("Invalid spatial attachment.")
@@ -98,7 +100,12 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 		match str(node.type):
 			"group":pass
 			"box":triangles+=12
-			"sphere","cylinder","cone","torus","vector":triangles+=768
+			# Match conservative triangle bounds to the fixed tessellation in spatial_geometry.gd.
+			# A lathed arrow is far cheaper than a sphere. Do not charge every primitive
+			# for sphere tessellation; the actual 12k rendering budget is unchanged.
+			"sphere":triangles+=672
+			"cylinder","cone","vector":triangles+=192
+			"torus":triangles+=576
 			"label":
 				if not node.get("text") is String or node.text.is_empty() or node.text.length()>64:return failure("Invalid depth-aware label.")
 			"tube","particles":
@@ -151,7 +158,7 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 					axes.append(expression)
 				surfaces[node.id]=axes
 				triangles+=2*int(resolution[0])*int(resolution[1])
-		if triangles>12000:return failure("Spatial triangle budget exceeded.")
+		if triangles>12000:return failure("Spatial triangle budget exceeded at "+str(node.id)+": "+str(triangles)+"/12000 estimated triangles. Simplify repeated geometry or reduce particle counts.")
 		indexed[node.id]=node
 	var ordered: Array=[]
 	var depths: Dictionary={}

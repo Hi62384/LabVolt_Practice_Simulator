@@ -69,6 +69,16 @@ func configure_provider(client: Node,mode: String="openai") -> void:
 	if provider!=client or legacy_enabled!=(mode=="legacy_offline"):clear_session()
 	provider=client;legacy_enabled=mode=="legacy_offline"
 
+## The standalone workbench owns its synth instance. Reset per-run evidence
+## without throwing away reusable, correctly keyed speech audio.
+func reset_run_diagnostics() -> void:
+	last_synthesis_ms=0
+	last_error=""
+	last_failure.clear()
+	recent_chunk_outcomes.clear()
+	prefetch_hits=0
+	part_cache_hits=0
+
 func diagnostics() -> Dictionary:
 	var jobs: Array=[]
 	for job in cloud_active.values():jobs.append({"character_id":job.id,"request_id":job.request_id,"age_ms":Time.get_ticks_msec()-int(job.created),"attempt":job.attempts,"state":"generating","parts_started":job.get("started_parts",{}).size(),"parts_ready":job.get("part_streams",{}).size(),"parts_failed":job.get("part_failures",{}).size(),"lookahead_limit":PART_LOOKAHEAD})

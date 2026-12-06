@@ -124,20 +124,28 @@ func _configure_provider() -> void:
 			_local_provider.queue_free()
 			_local_provider=null
 
-func start(minisegments: Array,requested_speed: float=.85) -> bool:
+## A new submission invalidates the previous timeline even if generation fails.
+## Ordinary Stop still retains a prepared animation for Replay.
+func reset_for_generation() -> void:
 	stop()
-	_ensure_nodes()
 	_items.clear()
 	_manifest.clear();_timeline.clear();_prepared_bytes=0;_preparation_queued=false
 	_preparing_all=false;_seek_generation=0;_reconstructing=false;_seek_offset=0.;_seek_paused=false
-	timeline_changed.emit(0.,0.)
 	_outcomes.clear()
 	_parts.clear();_part_beats.clear();_part_pauses.clear();_ready_parts.clear()
 	activity.clear();delivery.clear()
 	segment_index=-1;part_index=-1
 	_audio_position=0.;_audio_duration=0.;_caption_elapsed=0.;_caption_duration=0.;_inspection_remaining=0.
 	_audio_total=0.;_caption_parts=0;_cache_hits=0
-	_started_ms=Time.get_ticks_msec();_stopped_ms=0
+	_started_ms=0;_stopped_ms=0;_paused_from="preparing"
+	if is_instance_valid(synth):synth.reset_run_diagnostics()
+	_set_state("idle")
+	timeline_changed.emit(0.,0.)
+
+func start(minisegments: Array,requested_speed: float=.85) -> bool:
+	reset_for_generation()
+	_ensure_nodes()
+	_started_ms=Time.get_ticks_msec()
 	if not is_instance_valid(client) or not is_finite(requested_speed) or requested_speed<.65 or requested_speed>1.25:
 		return _fail("The speech service or speaking speed is unavailable.")
 	if minisegments.is_empty() or minisegments.size()>MAX_SEGMENTS:
@@ -661,7 +669,7 @@ func report_snapshot() -> Dictionary:
 		"audio_seconds":_audio_position,"audio_duration_seconds":_audio_duration,"completed_audio_seconds":_audio_total,"caption_parts":_caption_parts,
 		"elapsed_ms":maxi(0,(_stopped_ms if _stopped_ms>0 else Time.get_ticks_msec())-_started_ms) if _started_ms>0 else 0,
 		"cache_hits":_cache_hits,"cached_parts":_audio_cache.size(),"cache_bytes":_cache_bytes,"outcomes":_outcomes,
-		"speech":synth.diagnostics() if is_instance_valid(synth) else {}})
+		"speech":synth.diagnostics() if is_instance_valid(synth) and not _items.is_empty() else {}})
 
 func _now() -> float:return float(Time.get_ticks_msec())*.001
 

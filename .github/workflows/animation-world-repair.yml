@@ -1,7 +1,7 @@
 name: Animation World repair verification
 on:
   push:
-    branches: [codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul]
+    branches: [codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
   workflow_dispatch:
 permissions:
   contents: read

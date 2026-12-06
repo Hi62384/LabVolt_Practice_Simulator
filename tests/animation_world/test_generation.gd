@@ -82,6 +82,12 @@ func run() -> void:
 	var tides: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://tests/animation_world/tides_recorded.json"))
 	var first: Dictionary=tides.drafts[0].minisegments[0].duplicate(true)
 	var original: Dictionary=first.duplicate(true)
+	var repair_context: Dictionary={"animation_world_text":str(tides.get("input","")),"validation_feedback":["Correct the named property."]}
+	var oversized_prompt: String="Repeated classroom instructions. ".repeat(560)+"\n"+JSON.stringify(repair_context)
+	var compact_prompt:=Repair.repair_prompt(oversized_prompt,original)
+	var compact_context: Variant=JSON.parse_string(compact_prompt.substr(compact_prompt.rfind("\n")+1))
+	check(compact_prompt!=oversized_prompt and compact_prompt.length()<=23000 and JSON.stringify(compact_prompt).length()<=22000,"Large repair uses bounded compact prompt instead of regenerating")
+	check(compact_context is Dictionary and compact_context.get("rejected_draft")==original and compact_context.get("validation_feedback")==repair_context.validation_feedback,"Compact repair preserves exact rejected draft and feedback")
 	var local_repairs:=Repair.local_formatting(first)
 	check(local_repairs.size()==3,"All three undersized labels from the captured tides failure are repaired locally")
 	var original_objects: Array=original.slide.elements[0].scene.objects
