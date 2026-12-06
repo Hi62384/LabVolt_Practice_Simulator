@@ -262,7 +262,7 @@ func validate_property(part: Dictionary, key: String, raw: String) -> Dictionary
 		var changed: Dictionary=values.configure(raw,resolved.settings,catalog)
 		return {"ok":true,"value":changed.id} if changed.ok else changed
 	var settings: Dictionary={}
-	if host.designing and resolved.entry.get("fixed_catalog_variant",false):
+	if host.designing and resolved.entry.get("fixed_catalog_variant",false) and resolved.entry.get("kind","") not in ["C","polar_cap"]:
 		var base: String={"R":"r1000","C":"c0.1","polar_cap":"polar_cap","L":"l1"}.get(str(resolved.entry.kind),"")
 		if base.is_empty() or not catalog.has(base):return {"ok":false,"error":"This component cannot be configured."}
 		settings["value"]=resolved.entry.value
