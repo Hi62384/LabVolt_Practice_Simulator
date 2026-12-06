@@ -380,7 +380,7 @@ static func compile(raw: Variant) -> Dictionary:
 			var boundary:=Formula.compile(baseline,names)
 			if boundary==null:return _fail("Invalid second curve.")
 			programs[id+":shade"]=boundary
-			animated_shades[id]=animated_plots[id] or _uses_time(baseline) or _uses_measurements(baseline,measurements)
+			animated_shades[id]=animated_plots[id] or _uses_time(baseline) or _uses_measurements(baseline,measurements) or _uses_derived(baseline,derived_check.animated)
 			complexity+=7
 		var bindings: Variant=object.get("bindings",{})
 		var tracks: Variant=object.get("tracks",{})
@@ -529,6 +529,8 @@ static func _relation_issues(checked: Dictionary) -> Array:
 		player.seek(at)
 		for relation: Dictionary in relations:
 			if failed.has(relation.id):continue
+			var derivative: bool=str(relation.target.channel).begins_with("velocity_") or str(relation.target.channel).begins_with("acceleration_") or str(relation.get("source",{}).get("channel","")).begins_with("velocity_") or str(relation.get("source",{}).get("channel","")).begins_with("acceleration_")
+			if derivative and (at<.001 or at>float(checked.scene.duration)-.001):continue
 			var target: Dictionary=player.objects[relation.target.object]
 			if not player.visible_at_time(target) or float(player.object_pose(target).alpha)<.01:continue
 			if relation.has("source"):
@@ -734,7 +736,7 @@ static func _relative_cycle(id: String,objects: Dictionary,visited: Array) -> bo
 	return false
 
 static func supported_capabilities() -> Array:
-	return CAPABILITIES.duplicate()
+	return CAPABILITIES.duplicate()+["shared_models","simulation_clock","parametric_trajectories","parameter_progress","transition_events","numerical_diagnostics","readable_outlines","terminal_polarity"]
 
 static func prompt_schema(detailed: bool=true,requested: Array=[]) -> String:
 	var core:="""Safe animation JSON: {version:2,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},derived:{name:{expression,unit,meaning,min,max}},objects:[...]}. V2 32KB/96 objects; V1 12KB/36 objects without V2 tools. <=12 parameters,32 derived calculations. Formula names lowercase <=24 chars; object IDs case-sensitive letters/digits/underscore, start with letter, <=24. Canvas960x520, artwork x0..960/y76..503. Colors RGB/RGBA hex, dark background#0b2030; bright ink. Omit fill for transparency.
@@ -763,6 +765,9 @@ static func quality_report(raw: Variant) -> Dictionary:
 	var numeric:=_numeric_report(checked)
 	if not numeric.ok:return {"ok":false,"issues":numeric.issues,"capabilities":[],"numerical_evidence":numeric,"deferred_checks":["layout","rendered_review","educational_review"]}
 	var capabilities: Array[String]=[]
+	if not checked.derived_order.is_empty():_capability(capabilities,"shared_models")
+	if checked.scene.has("simulation"):_capability(capabilities,"simulation_clock")
+	if checked.scene.has("transitions"):_capability(capabilities,"transition_events")
 	var graphic_count:=0
 	var text_characters:=0
 	var labels: Array=[]
@@ -792,6 +797,10 @@ static func quality_report(raw: Variant) -> Dictionary:
 		if item.has("paint"):_capability(capabilities,"paint_styles")
 		if item.has("marker"):_capability(capabilities,"graph_cursor")
 		if item.has("route"):_capability(capabilities,"linked_particle_routes")
+		if item.has("trajectory"):_capability(capabilities,"parametric_trajectories")
+		if item.get("progress_mode","")=="parameter" or item.get("follow",{}).get("mode","")=="parameter":_capability(capabilities,"parameter_progress")
+		if item.has("outline_color"):_capability(capabilities,"readable_outlines")
+		if item.has("polarity") or item.get("bindings",{}).has("polarity"):_capability(capabilities,"terminal_polarity")
 		if kind=="round_rect":_capability(capabilities,"rounded_rectangles")
 		if kind=="spatial":
 			_capability(capabilities,"spatial_3d")
@@ -863,6 +872,8 @@ static func numerical_report(raw: Variant) -> Dictionary:
 ## A bounded counterexample search, including single-parameter extremes. It
 ## makes no claim of a proof over all times or Cartesian parameter products.
 static func _numeric_report(checked: Dictionary) -> Dictionary:
+	var surface_issues:=_surface_numeric_issues(checked)
+	if not surface_issues.is_empty():return {"ok":false,"issues":surface_issues,"sample_count":0,"time_strategy":"native parametric mesh vertex coordinates","limitation":"Only the bounded sampled mesh vertices were checked."}
 	var script: Script=load("res://scripts/procedural_animation/playback.gd")
 	var player: RefCounted=script.new()
 	if not player.load_scene(checked.scene):return {"ok":false,"issues":[{"category":"numerical","code":"load_failed","field":"scene","message":"Validated scene could not be sampled."}],"sample_count":0}
@@ -899,6 +910,28 @@ static func _numeric_report(checked: Dictionary) -> Dictionary:
 		sampled+=1
 		if found.size()>=32:break
 	return {"ok":found.is_empty(),"issues":found.values(),"sample_count":sampled,"parameter_strategy":"initial values and each parameter minimum/maximum separately","time_strategy":"uniform samples, visibility/keyframe boundaries, explicit critical times and transitions","limitation":"Finite samples find counterexamples; they do not prove arbitrary expressions or combined parameter extremes."}
+
+static func _surface_numeric_issues(checked: Dictionary) -> Array:
+	var issues: Array=[]
+	for region_id in checked.spatial_scenes:
+		var region: Dictionary=checked.spatial_scenes[region_id]
+		for id in region.surfaces:
+			var node: Dictionary=region.indexed[id]
+			var spec: Dictionary=node.surface
+			var size: Array=spec.get("resolution",[16,16])
+			var failed:=false
+			for row in int(size[1])+1:
+				if failed:break
+				for column in int(size[0])+1:
+					var inputs: Array=[lerpf(float(spec.u[0]),float(spec.u[1]),float(column)/float(size[0])),lerpf(float(spec.v[0]),float(spec.v[1]),float(row)/float(size[1])),PI,TAU]
+					for axis in 3:
+						var value:=Formula.evaluate(region.surfaces[id][axis],inputs)
+						if not value.ok or absf(float(value.get("value",0.)))>100.:
+							issues.append({"category":"numerical","code":value.get("code","out_of_range"),"severity":"error","field":str(region_id)+"."+str(id)+".surface."+["x","y","z"][axis],"message":value.get("message","Parametric mesh coordinate exceeds its supported ±100 range; it must not be silently clamped."),"sample_u":inputs[0],"sample_v":inputs[1]})
+							failed=true
+							break
+					if failed:break
+	return issues
 
 static func _capability(values: Array[String],value: String) -> void:
 	if value not in values:values.append(value)
@@ -998,7 +1031,7 @@ static func _animated_label_bounds_issues(checked: Dictionary) -> Array:
 			if failed.has(item.id) or not player.visible_at_time(item) or player.property(item,"progress")<=.001:continue
 			var pose: Dictionary=player.object_pose(item)
 			if float(pose.alpha)<.15:continue
-			var bounds: Rect2=(pose.transform as Transform2D)*(player.object_bounds(item) as Rect2)
+			var bounds: Rect2=(pose.transform as Transform2D)*(player.visual_bounds(item) as Rect2)
 			if bounds.has_area() and not stage.encloses(bounds):
 				failed[item.id]=true
 				issues.append({"category":"visual","field":str(item.id),"message":"Moving label clips outside the readable artwork at %.3fs. Reposition the anchor or reserve room along the full trajectory."%at})
@@ -1017,7 +1050,7 @@ static func _static_bounds_issues(checked: Dictionary) -> Array:
 	for item: Dictionary in checked.scene.objects:
 		if item.type in ["group","camera"] or not _static_placement(item,player.objects):continue
 		var pose: Dictionary=player.object_pose(item)
-		var bounds: Rect2=(pose.transform as Transform2D)*(player.object_bounds(item) as Rect2)
+		var bounds: Rect2=(pose.transform as Transform2D)*(player.visual_bounds(item) as Rect2)
 		if not bounds.has_area():bounds=bounds.grow(maxf(2.,float(item.get("stroke",3.))))
 		# A backing plane may deliberately extend to every cropped edge.
 		if item.type=="rectangle" and bounds.encloses(stage):continue

@@ -301,7 +301,8 @@
       "goal": "Start with the dot at road contact. Roll clockwise and draw the trail from the dot’s first movement. Show one arch per turn, then reveal several connected arches labeled cycloid.",
       "phase": "scene_compose",
       "scene": 1,
-      "scene_count": 3
+      "scene_count": 3,
+      "request_index": 2
     },
     {
       "elapsed_ms": 47386,
@@ -321,7 +322,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": false
+      "targeted_patch": false,
+      "request_index": 3
     },
     {
       "elapsed_ms": 47424,
@@ -345,7 +347,8 @@
         "Missing meaningful instructional delivery: animation_world_text"
       ],
       "ok": false,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 3
     },
     {
       "elapsed_ms": 74597,
@@ -365,7 +368,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": true
+      "targeted_patch": true,
+      "request_index": 4
     },
     {
       "elapsed_ms": 74674,
@@ -390,7 +394,8 @@
           ],
           "scene": "roll"
         }
-      ]
+      ],
+      "request_index": 4
     },
     {
       "elapsed_ms": 74690,
@@ -415,7 +420,8 @@
         "roll: too much text at once (sampled 7 labels, 26 words). Reveal only the labels needed for the current idea; fade old labels or build the next visual separately."
       ],
       "ok": false,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 4
     },
     {
       "elapsed_ms": 97006,
@@ -435,7 +441,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": true
+      "targeted_patch": true,
+      "request_index": 5
     },
     {
       "elapsed_ms": 97086,
@@ -454,7 +461,8 @@
           "sampled_label_overlaps": [],
           "scene": "roll"
         }
-      ]
+      ],
+      "request_index": 5
     },
     {
       "elapsed_ms": 97102,
@@ -477,7 +485,8 @@
         "roll: too much text at once (sampled 4 labels, 21 words). Reveal only the labels needed for the current idea; fade old labels or build the next visual separately."
       ],
       "ok": false,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 5
     }
   ],
   "generation_attempts": [
@@ -2002,6 +2011,767 @@
           "scene": "roll"
         }
       ]
+    }
+  ],
+  "reconstructed_candidates": [
+    {
+      "id": "scene_1_recorded",
+      "scene_id": "scene_1",
+      "scene_index": 1,
+      "narration": "This is a bicycle tire with a bright dot on its outer edge. The dot starts where the tire touches the road. The tire rolls to the right without sliding. As it turns, the dot rises, swings over the top, and comes back down to the road. The line behind the dot shows where it has been. Each full turn draws one arch. This repeating path is called a cycloid.",
+      "preview_only": true,
+      "slide": {
+        "beats": [
+          {
+            "animation_windows": {
+              "roll": [
+                0.0,
+                0.0
+              ]
+            },
+            "focus_ids": [
+              "roll.tire",
+              "roll.dot"
+            ],
+            "id": "b1",
+            "narration": "This is a bicycle tire with a bright dot on its outer edge.",
+            "reveal_ids": [
+              "roll"
+            ],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "roll": [
+                0.0,
+                0.0
+              ]
+            },
+            "focus_ids": [
+              "roll.dot",
+              "roll.road",
+              "roll.hubVel",
+              "roll.spinVel",
+              "roll.dotVelOrigin",
+              "roll.cuspNote"
+            ],
+            "id": "b2",
+            "narration": "The dot starts where the tire touches the road.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "roll": [
+                0.0,
+                1.2
+              ]
+            },
+            "focus_ids": [
+              "roll.tire",
+              "roll.road",
+              "roll.hub"
+            ],
+            "id": "b3",
+            "narration": "The tire rolls to the right without sliding.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "roll": [
+                1.2,
+                8.0
+              ]
+            },
+            "focus_ids": [
+              "roll.dot",
+              "roll.arch1",
+              "roll.dotVelOnWheel"
+            ],
+            "id": "b4",
+            "narration": "As it turns, the dot rises, swings over the top, and comes back down to the road.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "roll": [
+                8.0,
+                8.0
+              ]
+            },
+            "focus_ids": [
+              "roll.arch1",
+              "roll.dot"
+            ],
+            "id": "b5",
+            "narration": "The line behind the dot shows where it has been.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "roll": [
+                8.0,
+                16.0
+              ]
+            },
+            "focus_ids": [
+              "roll.arch1",
+              "roll.arch2",
+              "roll.dot",
+              "roll.hubVel",
+              "roll.spinVel",
+              "roll.dotVelSum"
+            ],
+            "id": "b6",
+            "narration": "Each full turn draws one arch.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "roll": [
+                16.0,
+                25.0
+              ]
+            },
+            "focus_ids": [
+              "roll.arch1",
+              "roll.arch2",
+              "roll.arch3"
+            ],
+            "id": "b7",
+            "narration": "This repeating path is called a cycloid.",
+            "reveal_ids": [],
+            "stage": 0.0
+          }
+        ],
+        "elements": [
+          {
+            "id": "roll",
+            "kind": "animation",
+            "scene": {
+              "duration": 25.0,
+              "loop": false,
+              "objects": [
+                {
+                  "color": "#6d7882",
+                  "fill": "#6d7882",
+                  "height": 40.0,
+                  "id": "road",
+                  "type": "rectangle",
+                  "width": 932.0,
+                  "x": 18.0,
+                  "y": 390.0
+                },
+                {
+                  "color": "#aebac2",
+                  "height": 0.0,
+                  "id": "xaxis",
+                  "stroke": 2.0,
+                  "type": "arrow",
+                  "width": 934.0,
+                  "x": 18.0,
+                  "y": 390.0
+                },
+                {
+                  "color": "#aebac2",
+                  "height": -130.0,
+                  "id": "yaxis",
+                  "stroke": 2.0,
+                  "type": "arrow",
+                  "width": 0.0,
+                  "x": 18.0,
+                  "y": 390.0
+                },
+                {
+                  "color": "#e2edf4",
+                  "font": 22.0,
+                  "id": "xl",
+                  "start": 23.0,
+                  "text": "x",
+                  "type": "text",
+                  "x": 928.0,
+                  "y": 421.0
+                },
+                {
+                  "color": "#e2edf4",
+                  "font": 22.0,
+                  "id": "yl",
+                  "start": 23.0,
+                  "text": "y",
+                  "type": "text",
+                  "x": 11.0,
+                  "y": 249.0
+                },
+                {
+                  "bindings": {
+                    "rotation": "45*minf(t,24)",
+                    "x": "74+44*pi*minf(t,24)/4"
+                  },
+                  "id": "wheel",
+                  "type": "group",
+                  "x": 74.0,
+                  "y": 346.0
+                },
+                {
+                  "color": "#e2edf4",
+                  "id": "tire",
+                  "parent": "wheel",
+                  "radius": 39.0,
+                  "stroke": 10.0,
+                  "type": "circle",
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "color": "#aebac2",
+                  "id": "rim",
+                  "parent": "wheel",
+                  "radius": 33.0,
+                  "stroke": 2.0,
+                  "type": "circle",
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "color": "#aebac2",
+                  "height": 66.0,
+                  "id": "spoke1",
+                  "parent": "wheel",
+                  "stroke": 2.0,
+                  "type": "line",
+                  "width": 0.0,
+                  "x": 0.0,
+                  "y": -33.0
+                },
+                {
+                  "color": "#aebac2",
+                  "height": 33.0,
+                  "id": "spoke2",
+                  "parent": "wheel",
+                  "stroke": 2.0,
+                  "type": "line",
+                  "width": 57.16,
+                  "x": -28.58,
+                  "y": -16.5
+                },
+                {
+                  "color": "#aebac2",
+                  "height": -33.0,
+                  "id": "spoke3",
+                  "parent": "wheel",
+                  "stroke": 2.0,
+                  "type": "line",
+                  "width": 57.16,
+                  "x": -28.58,
+                  "y": 16.5
+                },
+                {
+                  "color": "#e2edf4",
+                  "fill": "#e2edf4",
+                  "id": "hub",
+                  "parent": "wheel",
+                  "radius": 5.0,
+                  "type": "circle",
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "bindings": {
+                    "progress": "(1-cos(pi*clampf(t/8,0,1)))/2"
+                  },
+                  "color": "#82c8dc",
+                  "id": "arch1",
+                  "layer": 2.0,
+                  "points": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      0.131,
+                      -1.499
+                    ],
+                    [
+                      1.038,
+                      -5.895
+                    ],
+                    [
+                      3.445,
+                      -12.887
+                    ],
+                    [
+                      7.972,
+                      -22.0
+                    ],
+                    [
+                      15.095,
+                      -32.612
+                    ],
+                    [
+                      25.115,
+                      -44.0
+                    ],
+                    [
+                      38.134,
+                      -55.388
+                    ],
+                    [
+                      54.048,
+                      -66.0
+                    ],
+                    [
+                      72.56,
+                      -75.113
+                    ],
+                    [
+                      93.192,
+                      -82.105
+                    ],
+                    [
+                      115.323,
+                      -86.501
+                    ],
+                    [
+                      138.23,
+                      -88.0
+                    ],
+                    [
+                      161.137,
+                      -86.501
+                    ],
+                    [
+                      183.268,
+                      -82.105
+                    ],
+                    [
+                      203.9,
+                      -75.113
+                    ],
+                    [
+                      222.412,
+                      -66.0
+                    ],
+                    [
+                      238.326,
+                      -55.388
+                    ],
+                    [
+                      251.345,
+                      -44.0
+                    ],
+                    [
+                      261.365,
+                      -32.612
+                    ],
+                    [
+                      268.488,
+                      -22.0
+                    ],
+                    [
+                      273.015,
+                      -12.887
+                    ],
+                    [
+                      275.422,
+                      -5.895
+                    ],
+                    [
+                      276.329,
+                      -1.499
+                    ],
+                    [
+                      276.46,
+                      0.0
+                    ]
+                  ],
+                  "stroke": 4.0,
+                  "type": "path",
+                  "x": 74.0,
+                  "y": 390.0
+                },
+                {
+                  "bindings": {
+                    "progress": "(1-cos(pi*clampf((t-8)/8,0,1)))/2"
+                  },
+                  "color": "#82c8dc",
+                  "id": "arch2",
+                  "layer": 2.0,
+                  "points": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      0.131,
+                      -1.499
+                    ],
+                    [
+                      1.038,
+                      -5.895
+                    ],
+                    [
+                      3.445,
+                      -12.887
+                    ],
+                    [
+                      7.972,
+                      -22.0
+                    ],
+                    [
+                      15.095,
+                      -32.612
+                    ],
+                    [
+                      25.115,
+                      -44.0
+                    ],
+                    [
+                      38.134,
+                      -55.388
+                    ],
+                    [
+                      54.048,
+                      -66.0
+                    ],
+                    [
+                      72.56,
+                      -75.113
+                    ],
+                    [
+                      93.192,
+                      -82.105
+                    ],
+                    [
+                      115.323,
+                      -86.501
+                    ],
+                    [
+                      138.23,
+                      -88.0
+                    ],
+                    [
+                      161.137,
+                      -86.501
+                    ],
+                    [
+                      183.268,
+                      -82.105
+                    ],
+                    [
+                      203.9,
+                      -75.113
+                    ],
+                    [
+                      222.412,
+                      -66.0
+                    ],
+                    [
+                      238.326,
+                      -55.388
+                    ],
+                    [
+                      251.345,
+                      -44.0
+                    ],
+                    [
+                      261.365,
+                      -32.612
+                    ],
+                    [
+                      268.488,
+                      -22.0
+                    ],
+                    [
+                      273.015,
+                      -12.887
+                    ],
+                    [
+                      275.422,
+                      -5.895
+                    ],
+                    [
+                      276.329,
+                      -1.499
+                    ],
+                    [
+                      276.46,
+                      0.0
+                    ]
+                  ],
+                  "start": 8.0,
+                  "stroke": 4.0,
+                  "type": "path",
+                  "x": 350.460154,
+                  "y": 390.0
+                },
+                {
+                  "bindings": {
+                    "progress": "(1-cos(pi*clampf((t-16)/8,0,1)))/2"
+                  },
+                  "color": "#82c8dc",
+                  "id": "arch3",
+                  "layer": 2.0,
+                  "points": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      0.131,
+                      -1.499
+                    ],
+                    [
+                      1.038,
+                      -5.895
+                    ],
+                    [
+                      3.445,
+                      -12.887
+                    ],
+                    [
+                      7.972,
+                      -22.0
+                    ],
+                    [
+                      15.095,
+                      -32.612
+                    ],
+                    [
+                      25.115,
+                      -44.0
+                    ],
+                    [
+                      38.134,
+                      -55.388
+                    ],
+                    [
+                      54.048,
+                      -66.0
+                    ],
+                    [
+                      72.56,
+                      -75.113
+                    ],
+                    [
+                      93.192,
+                      -82.105
+                    ],
+                    [
+                      115.323,
+                      -86.501
+                    ],
+                    [
+                      138.23,
+                      -88.0
+                    ],
+                    [
+                      161.137,
+                      -86.501
+                    ],
+                    [
+                      183.268,
+                      -82.105
+                    ],
+                    [
+                      203.9,
+                      -75.113
+                    ],
+                    [
+                      222.412,
+                      -66.0
+                    ],
+                    [
+                      238.326,
+                      -55.388
+                    ],
+                    [
+                      251.345,
+                      -44.0
+                    ],
+                    [
+                      261.365,
+                      -32.612
+                    ],
+                    [
+                      268.488,
+                      -22.0
+                    ],
+                    [
+                      273.015,
+                      -12.887
+                    ],
+                    [
+                      275.422,
+                      -5.895
+                    ],
+                    [
+                      276.329,
+                      -1.499
+                    ],
+                    [
+                      276.46,
+                      0.0
+                    ]
+                  ],
+                  "start": 16.0,
+                  "stroke": 4.0,
+                  "type": "path",
+                  "x": 626.920307,
+                  "y": 390.0
+                },
+                {
+                  "color": "#ffc671",
+                  "fill": "#ffc671",
+                  "id": "dot",
+                  "layer": 4.0,
+                  "parent": "wheel",
+                  "radius": 7.0,
+                  "type": "circle",
+                  "x": 0.0,
+                  "y": 44.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "clampf(t-23,0,1)"
+                  },
+                  "color": "#82c8dc",
+                  "font": 32.0,
+                  "id": "name",
+                  "start": 23.0,
+                  "text": "Cycloid",
+                  "type": "text",
+                  "x": 427.0,
+                  "y": 267.0
+                },
+                {
+                  "color": "#46dfc1",
+                  "end": 22.9,
+                  "font": 24.0,
+                  "id": "hubVelLabel",
+                  "text": "Hub velocity",
+                  "type": "text",
+                  "x": 74.0,
+                  "y": 115.0
+                },
+                {
+                  "color": "#ff8184",
+                  "end": 22.9,
+                  "font": 24.0,
+                  "id": "spinVelLabel",
+                  "text": "Dot velocity relative to hub",
+                  "type": "text",
+                  "x": 340.0,
+                  "y": 115.0
+                },
+                {
+                  "color": "#ffc671",
+                  "end": 22.9,
+                  "font": 24.0,
+                  "id": "dotVelLabel",
+                  "text": "Dot velocity = sum",
+                  "type": "text",
+                  "x": 685.0,
+                  "y": 115.0
+                },
+                {
+                  "color": "#46dfc1",
+                  "height": 0.0,
+                  "id": "hubVel",
+                  "stroke": 4.0,
+                  "type": "arrow",
+                  "width": 42.0,
+                  "x": 150.0,
+                  "y": 170.0
+                },
+                {
+                  "bindings": {
+                    "height": "-42*sin(pi*minf(t,24)/4)",
+                    "width": "-42*cos(pi*minf(t,24)/4)"
+                  },
+                  "color": "#ff8184",
+                  "height": 0.0,
+                  "id": "spinVel",
+                  "stroke": 4.0,
+                  "type": "arrow",
+                  "width": -42.0,
+                  "x": 482.0,
+                  "y": 170.0
+                },
+                {
+                  "color": "#ffc671",
+                  "fill": "#ffc671",
+                  "id": "dotVelOrigin",
+                  "radius": 4.0,
+                  "type": "circle",
+                  "x": 760.0,
+                  "y": 170.0
+                },
+                {
+                  "alpha": 0.0,
+                  "bindings": {
+                    "alpha": "clampf(20*(1-cos(pi*minf(t,24)/4)),0,1)",
+                    "height": "-42*sin(pi*minf(t,24)/4)",
+                    "width": "42*(1-cos(pi*minf(t,24)/4))"
+                  },
+                  "color": "#ffc671",
+                  "height": 0.0,
+                  "id": "dotVelSum",
+                  "stroke": 4.0,
+                  "type": "arrow",
+                  "width": 0.0,
+                  "x": 760.0,
+                  "y": 170.0
+                },
+                {
+                  "color": "#e2edf4",
+                  "end": 22.9,
+                  "font": 24.0,
+                  "id": "cuspNote",
+                  "text": "At each cusp, the velocities cancel: the dot briefly stops.",
+                  "type": "text",
+                  "x": 74.0,
+                  "y": 247.0
+                },
+                {
+                  "alpha": 0.0,
+                  "bindings": {
+                    "alpha": "clampf(20*(1-cos(pi*minf(t,24)/4)),0,1)",
+                    "height": "-42*sin(pi*minf(t,24)/4)",
+                    "width": "42*(1-cos(pi*minf(t,24)/4))",
+                    "x": "74+44*(pi*minf(t,24)/4-sin(pi*minf(t,24)/4))",
+                    "y": "346+44*cos(pi*minf(t,24)/4)"
+                  },
+                  "color": "#ffc671",
+                  "height": 0.0,
+                  "id": "dotVelOnWheel",
+                  "layer": 5.0,
+                  "stroke": 4.0,
+                  "type": "arrow",
+                  "width": 0.0,
+                  "x": 74.0,
+                  "y": 390.0
+                }
+              ],
+              "title": "Three turns of a bicycle tire",
+              "version": 2.0
+            },
+            "stage": 0.0
+          }
+        ],
+        "layout": "diagram_focus",
+        "title": "A dot on a rolling tire"
+      },
+      "reconstruction": {
+        "method": "Exact retained effective provider JSON; production renderer supplies schema defaults. No authored replacement geometry.",
+        "request_id": "request_005",
+        "source_ref": "sha256:8b751d74509a2bccf6ed25e5a70f6a73ce881de6ec8567c6e2b59130a5d5dae9",
+        "reason": "Original nested selected candidate contains [depth limit] placeholders in some reports. Intact JSON string preserves complete authored tracks.",
+        "historical_scene_status": "failed"
+      }
     }
   ]
 }

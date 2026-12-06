@@ -73,6 +73,11 @@ func run() -> void:
 	var snapshot:=player.snapshot()
 	var restored:=Player.new()
 	check(restored.restore_checkpoint(snapshot) and restored.presentation_clock==5.25 and restored.simulation_time==2.5,"Snapshot restores all clocks exactly")
+	check(player.command({"op":"update","id":"rotor","set":{"color":"ff8184"}}) and player.presentation_clock==5.25 and player.simulation_time==2.5,"Appearance edit preserves independent presentation time")
+	clocks.cues=[{"id":"inspect","at":2.,"label":"Inspect","pause":true}]
+	check(player.load_scene(clocks),"Independent clock with inspection cue loads")
+	player.seek(1.,5.25);player.advance(2.)
+	check(player.clock==2. and player.presentation_clock==6.25 and not player.playing,"Inspection cue advances neutral clock only to the actual stop")
 	var path:=Motion.compile_path([[0,0],[10,0],[100,0]],false)
 	check((Motion.path_sample(path,.5,false,"parameter").position as Vector2).is_equal_approx(Vector2(10,0)),"Parameter progress visits middle vertex")
 	check((Motion.path_sample(path,.5,false,"distance").position as Vector2).is_equal_approx(Vector2(50,0)),"Distance progress travels half the length")
@@ -91,6 +96,13 @@ func run() -> void:
 	check(player.load_scene(trajectory),"Explicit reset metadata loads")
 	player.seek(2.)
 	check(is_nan(player.sample_quantity({"object":"dot","channel":"velocity_x"})),"Replay transition excluded from physical velocity evidence")
+	var surface: Dictionary={"version":2,"title":"Invalid numerical surface","duration":2,"objects":[{"id":"surface","type":"spatial","x":100,"y":100,"width":600,"height":350,"spatial":{"camera":{"position":[3,3,3],"target":[0,0,0]},"nodes":[{"id":"sheet","type":"surface","surface":{"x":"u","y":"1/(u-v)","z":"v","u":[-1,1],"v":[-1,1],"resolution":[4,4]}}]}}]}
+	check(Document.compile(surface).ok and not Document.numerical_report(surface).ok,"Numerical mesh singularity is not approved as flattened zero geometry")
+	var derivative: Dictionary={"version":2,"title":"Independent velocity evidence","duration":2,"objects":[{"id":"marker","type":"circle","y":250,"bindings":{"x":"200+40*t"}},{"id":"speed","type":"value","x":400,"y":300,"value":40,"unit":"px/s"}],"relations":[{"id":"motion_speed","target":{"object":"speed","channel":"value"},"source":{"object":"marker","channel":"velocity_x"},"tolerance":.1}]}
+	check(Document.quality_report(derivative).ok,"Velocity evidence handles undefined edge derivatives and compares interior movement")
+	var polarity: Dictionary={"version":2,"title":"Readable terminals","duration":2,"objects":[{"id":"ac","type":"component","symbol":"ac_source","x":100,"y":200,"width":80,"height":60,"polarity":1}]}
+	check(player.load_scene(polarity),"Polarity primitive loads")
+	check(player.visual_bounds(player.objects.ac).position.x<0. and player.visual_bounds(player.objects.ac).end.x>80. and player.object_bounds(player.objects.ac).position.x==0.,"Polarity ink bounds expand without changing physical attachment bounds")
 	for name in ["series_rlc","tennis_topspin","rolling_cycloid","induction_motor"]:
 		var original:=recorded(name)
 		var result:=Document.compile(original)

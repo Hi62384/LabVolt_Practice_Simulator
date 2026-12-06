@@ -37,7 +37,9 @@ static func path_sample(path: Dictionary,progress: float,wrap: bool=false,mode: 
 	var span:=float(distances[index]-distances[index-1])
 	var weight:=(at-float(distances[index-1]))/span if span>EPS else 0.
 	var delta:=points[index]-points[index-1]
-	return {"position":points[index-1].lerp(points[index],weight),"angle":delta.angle(),"index":index,"weight":weight,"distance_progress":lerpf(float(path.distances[index-1]),float(path.distances[index]),weight)/float(path.length)}
+	var result: Dictionary={"position":points[index-1].lerp(points[index],weight),"angle":delta.angle()}
+	if mode=="parameter":result.distance_progress=lerpf(float(path.distances[index-1]),float(path.distances[index]),weight)/float(path.length)
+	return result
 
 ## Convert parameter progress to the exact same arc-length fraction consumed
 ## by the renderer's continuous trace. Never confuse a sampled function's

@@ -303,7 +303,8 @@
       "goal": "Highlight each motor part as named, then link the fixed coil sets to three sine traces spaced 120° apart. A moving cursor shows the staggered peaks and flips each coil's current arrows as its trace crosses zero.",
       "phase": "scene_compose",
       "scene": 1,
-      "scene_count": 3
+      "scene_count": 3,
+      "request_index": 2
     },
     {
       "elapsed_ms": 96716,
@@ -325,7 +326,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": false
+      "targeted_patch": false,
+      "request_index": 3
     },
     {
       "elapsed_ms": 96750,
@@ -351,7 +353,8 @@
         "Missing meaningful instructional delivery: animation_world_text"
       ],
       "ok": false,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 3
     },
     {
       "elapsed_ms": 110444,
@@ -373,7 +376,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": true
+      "targeted_patch": true,
+      "request_index": 4
     },
     {
       "elapsed_ms": 110477,
@@ -399,7 +403,8 @@
         "Missing meaningful instructional delivery: animation_world_text"
       ],
       "ok": false,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 4
     },
     {
       "elapsed_ms": 154238,
@@ -421,7 +426,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": true
+      "targeted_patch": true,
+      "request_index": 5
     },
     {
       "elapsed_ms": 154277,
@@ -447,7 +453,8 @@
         "Missing meaningful instructional delivery: animation_world_text"
       ],
       "ok": false,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 5
     }
   ],
   "generation_attempts": [
@@ -582,5 +589,6 @@
   "playback_timeline": [],
   "speech_outcomes": [],
   "review_captures": [],
-  "storyboard_audits": []
+  "storyboard_audits": [],
+  "reconstructed_candidates": []
 }

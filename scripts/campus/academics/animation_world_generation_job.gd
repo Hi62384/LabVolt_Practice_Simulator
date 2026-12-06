@@ -11,11 +11,21 @@ var input_text := ""
 var mode := "segment"
 var view: WeakRef
 var canceled := false
+var retry_result: Dictionary = {}
+var retry_scene_id := ""
 
 func start(service: Node, text: String, input_mode: String, request_view: Node) -> void:
 	client = service
 	input_text = text
 	mode = input_mode
+	view = weakref(request_view)
+	_run.call_deferred()
+
+func start_retry(service: Node, previous_result: Dictionary, scene_id: String, request_view: Node) -> void:
+	client = service
+	retry_result = previous_result
+	retry_scene_id = scene_id
+	mode = "retry_scene"
 	view = weakref(request_view)
 	_run.call_deferred()
 
@@ -31,7 +41,9 @@ func _progress(message: String, details: Dictionary) -> void:
 
 func _run() -> void:
 	var result: Dictionary
-	if mode == "example":
+	if mode == "retry_scene":
+		result = await Generation.retry_scene(client, retry_result, retry_scene_id, _valid, _progress)
+	elif mode == "example":
 		result = await Generation.random_example(client, input_text, _valid)
 	else:
 		result = await Generation.generate(client, input_text, mode, _valid, _progress)

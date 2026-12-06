@@ -498,6 +498,7 @@ func _validate_output() -> void:
 		var missing:=_pcm.is_empty()
 		var error:=_error("The voice service returned no audio before its deadline. The written dialogue is still available." if missing else "The voice service returned silent audio. The written dialogue is still available." if silent else "Speech validation could not confirm the supplied words and values. The written dialogue is still available.")
 		error.code="speech_no_audio" if missing else "speech_silent_audio" if silent else "speech_transcript_mismatch"
+		if not missing and not silent:error.transcript_comparison=Transcript.comparison(_expected_text,_transcript)
 		if _render_only:_complete_render(error)
 		else:failed.emit(error)
 		_expected_text="";_pcm.clear();_transcript=""

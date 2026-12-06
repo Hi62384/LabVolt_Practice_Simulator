@@ -193,10 +193,10 @@ class Handler(BaseHTTPRequestHandler):
                 if is_tides:
                     # Reproduce the actual reviewer rejection, followed by a
                     # controlled acceptance to exercise the repair orchestration.
-                    valid = "corrected_coast_marker" in spec
+                    valid = '420+100*cos(t*0.5)' in spec and '200+100*sin(t*0.5)' in spec
                     reason = "Authored repair acceptance (not live science review)." if valid else TIDES["review_reason"]
                 elif "AW_REVIEW_REPAIR" in narration:
-                    valid = "corrected_marker" in spec
+                    valid = "1-t*pace" in spec
                     reason = "Authored repair acceptance." if valid else "Marker moves in the wrong direction; reverse its path."
                 decisions.append({"id": item["id"], "valid": valid, "reason": reason})
             return self.text({"decisions": decisions})
@@ -246,15 +246,20 @@ class Handler(BaseHTTPRequestHandler):
                 # Only the repair path is under test: use a bounded object/cue
                 # patch and a fixture reviewer, not a claim of physical fidelity.
                 objects = draft["slide"]["elements"][0]["scene"]["objects"]
-                coast = next(obj for obj in objects if obj["id"] == "coast")
+                coast = next((obj for obj in objects if obj["id"] == "coast"), None)
+                if coast is None:
+                    # The guarded composer may have rejected the second
+                    # historical draft's unrelated additions. Preserve this
+                    # missing-target failure as a model patch, not an HTTP
+                    # server crash that would masquerade as provider outage.
+                    return self.text({"animation_world_patch": [
+                        {"op": "update_object", "element": "tides", "id": "coast",
+                         "set": {"x": 420}}]})
                 fixed = copy.deepcopy(coast)
                 fixed.pop("follow", None)
                 fixed["bindings"] = {"x": "420+100*cos(t*0.5)", "y": "200+100*sin(t*0.5)"}
-                marker = {"id": "corrected_coast_marker", "type": "point", "x": 420, "y": 200,
-                          "radius": 4, "color": "#ffc671"}
                 return self.text({"animation_world_patch": [
-                    {"op": "replace_object", "element": "tides", "id": "coast", "value": fixed},
-                    {"op": "add_object", "element": "tides", "id": marker["id"], "value": marker}]})
+                    {"op": "replace_object", "element": "tides", "id": "coast", "value": fixed}]})
             item = illustration(narration, [fact["id"] for fact in context["requirements"]])
             story = context.get("animation_world_story_context", {})
             if story.get("index") == 2 and story.get("reusable_scenes"):
@@ -282,11 +287,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(400, {"error": {"message": "Expected rejected draft for patch."}})
                     moving = copy.deepcopy(draft["slide"]["elements"][0]["scene"]["objects"][1])
                     moving["follow"]["progress"] = "1-t*pace"
-                    marker = {"id": "corrected_marker", "type": "point", "x": 140, "y": 280,
-                              "radius": 4, "color": "#ffc671"}
                     return self.text({"animation_world_patch": [
-                        {"op": "replace_object", "element": "motion", "id": "moving", "value": moving},
-                        {"op": "add_object", "element": "motion", "id": marker["id"], "value": marker}]})
+                        {"op": "replace_object", "element": "motion", "id": "moving", "value": moving}]})
             return self.text({"minisegments": [item]})
         if isinstance(context, dict) and context.get("request") == CATALYST["input"]:
             return self.text({"title": "How Catalysts Lower Reaction Barriers", "narration": CATALYST["narration"]})

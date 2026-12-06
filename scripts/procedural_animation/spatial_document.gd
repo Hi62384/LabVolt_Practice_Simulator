@@ -1,8 +1,8 @@
 extends RefCounted
 ## Strict, bounded spatial scene contract. Nothing here evaluates model code.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
-const TYPES:=["group","box","sphere","cylinder","cone","torus","tube","lathe","extrusion","mesh","surface","particles","vector","label"]
-const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","deform"]
+const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","tube","lathe","extrusion","mesh","surface","particles","vector","label"]
+const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","deform","inner_radius","angle_start","angle_span","segments","caps","repeat"]
 const NODE_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha","progress","cut_offset","deform"]
 const CAMERA_CHANNELS:=["x","y","z","tx","ty","tz","size","fov"]
 
@@ -78,13 +78,59 @@ static func procedural_path(raw: Variant) -> Array:
 		points.append([radius*cos(angle),height*(fraction-.5),radius*sin(angle)])
 	return points if path_valid(points,193) else []
 
+## Expand a compact radial array once, before resource accounting and normal
+## validation. Runtime updates still use the ordinary bounded native nodes.
+## Templates cannot create recursive arrays, scripts, or unbounded geometry.
+static func expand_repeats(raw: Dictionary) -> Dictionary:
+	var nodes: Array=[]
+	var provenance: Dictionary={}
+	for value in raw.get("nodes",[]):
+		if not value is Dictionary:return failure("Every spatial node must be an object.")
+		var node: Dictionary=value
+		if not node.has("repeat"):
+			nodes.append(node.duplicate(true));continue
+		var repeat: Variant=node.repeat
+		var label:=str(node.get("id","?"))
+		if not repeat is Dictionary or not known(repeat,["count","axis","radius","start_angle","angle_span","orient"]):return failure("Spatial node "+label+".repeat requires count, axis, radius and optional angular settings.")
+		if node.get("type")=="group" or not identity(node.get("id")) or label.length()>21:return failure("Spatial repeat "+label+" must be a leaf node with an ID of at most 21 characters.")
+		if not number(repeat.get("count"),2.,24.) or float(repeat.count)!=float(int(repeat.count)) or repeat.get("axis","y") not in ["x","y","z"] or not number(repeat.get("radius",0.),0.,50.) or not number(repeat.get("start_angle",0.),-3600.,3600.) or not number(repeat.get("angle_span",360.),1.,360.) or not repeat.get("orient",true) is bool:return failure("Spatial repeat "+label+" exceeds its count, radius or angle limits.")
+		if not vector(node.get("position",[0,0,0]),3) or not vector(node.get("rotation",[0,0,0]),3,-3600.,3600.):return failure("Spatial repeat "+label+" needs valid position/rotation.")
+		var axis:=str(repeat.get("axis","y"))
+		var axis_index:=0 if axis=="x" else 1 if axis=="y" else 2
+		var direction:=Vector3.RIGHT if axis=="x" else Vector3.UP if axis=="y" else Vector3.BACK
+		var radial:=Vector3.UP if axis=="x" else Vector3.RIGHT
+		for index in int(repeat.count):
+			if nodes.size()>=48:return failure("Spatial repeat "+label+" exceeds the 48-node expanded budget.")
+			var instance:=node.duplicate(true);instance.erase("repeat")
+			instance.id=label if index==0 else label+"_"+str(index+1)
+			var angle:=float(repeat.get("start_angle",0.))+float(repeat.get("angle_span",360.))*float(index)/float(repeat.count)
+			var position:=v3(node.get("position",[0,0,0]))+radial.rotated(direction,deg_to_rad(angle))*float(repeat.get("radius",0.))
+			instance.position=[position.x,position.y,position.z]
+			var rotation: Array=node.get("rotation",[0,0,0]).duplicate()
+			if repeat.get("orient",true):rotation[axis_index]=float(rotation[axis_index])+angle
+			instance.rotation=rotation
+			nodes.append(instance)
+			provenance[instance.id]={"template":label,"index":index,"angle_degrees":angle}
+	var normalized:=raw.duplicate(true);normalized.nodes=nodes
+	return {"ok":true,"spec":normalized,"instances":provenance}
+
 static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Dictionary:
 	if not raw is Dictionary or not known(raw,["nodes","camera","background"]):return failure("Invalid spatial region fields.")
 	if not color_valid(raw.get("background","0b2030")):return failure("Invalid spatial background.")
 	var nodes: Variant=raw.get("nodes")
+	if not nodes is Array or nodes.is_empty() or nodes.size()>48:return failure("Spatial region requires 1–48 nodes.")
+	var expanded:=expand_repeats(raw)
+	if not expanded.ok:return expanded
+	raw=expanded.spec
+	nodes=raw.nodes
 	var camera: Variant=raw.get("camera")
 	if not nodes is Array or nodes.is_empty() or nodes.size()>48:return failure("Spatial region requires 1–48 nodes.")
-	if not camera is Dictionary or not known(camera,["position","target","projection","size","fov","tracks","bindings","easing"]):return failure("Spatial region requires a camera.")
+	if not camera is Dictionary or not known(camera,["position","target","projection","size","fov","tracks","bindings","easing","frame_ids","frame_padding"]):return failure("Spatial region requires a camera.")
+	if camera.has("frame_ids"):
+		if not camera.frame_ids is Array or camera.frame_ids.is_empty() or camera.frame_ids.size()>48 or not camera.frame_ids.all(func(id):return identity(id)) or not number(camera.get("frame_padding",1.2),1.,3.):return failure("Camera frame_ids requires 1–48 node IDs and frame_padding 1..3.")
+		if camera.get("projection","orthographic")!="orthographic":return failure("Camera frame_ids currently requires orthographic projection.")
+		for key in ["tx","ty","tz","size"]:
+			if camera.get("bindings",{}) is Dictionary and camera.get("bindings",{}).has(key) or camera.get("tracks",{}) is Dictionary and camera.get("tracks",{}).has(key):return failure("Camera frame_ids conflicts with animated target/size; author the camera explicitly for moving shots.")
 	if not vector(camera.get("position",[6,4,8]),3) or not vector(camera.get("target",[0,0,0]),3):return failure("Invalid camera coordinates.")
 	if v3(camera.get("position",[6,4,8])).distance_squared_to(v3(camera.get("target",[0,0,0])))<.0001:return failure("Camera and target coincide.")
 	if camera.get("projection","orthographic") not in ["orthographic","perspective"] or not number(camera.get("size",8),.1,200.) or not number(camera.get("fov",50),10.,120.):return failure("Invalid camera projection.")
@@ -114,6 +160,8 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 		if node.has("cut_offset") and (not node.has("cut") or not number(node.cut_offset,-100.,100.)):return failure("Invalid clipping offset.")
 		if not number(node.get("progress",0),-10000.,10000.):return failure("Invalid particle progress.")
 		if node.has("path_spec") and (node.type not in ["tube","particles"] or node.has("path")):return failure("Spatial node "+str(node.id)+": choose either path or path_spec on a tube or particles.")
+		for field in ["inner_radius","angle_start","angle_span","segments","caps"]:
+			if node.has(field) and node.type!="shell":return failure("Spatial node "+str(node.id)+"."+field+" is only supported on shell geometry.")
 		if node.has("morph_vertices") and node.type!="mesh":return failure("Only custom meshes support vertex morphs.")
 		if not number(node.get("deform",0.),0.,1.):return failure("Invalid deformation weight.")
 		var checked:=channels(node,NODE_CHANNELS,names,duration)
@@ -129,6 +177,9 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 			"sphere":triangles+=672
 			"cylinder","cone","vector":triangles+=192
 			"torus":triangles+=576
+			"shell":
+				if not number(node.get("inner_radius",.4),0.,.49) or not number(node.get("angle_start",0.),-3600.,3600.) or not number(node.get("angle_span",360.),1.,360.) or not number(node.get("segments",32),8.,96.) or float(node.get("segments",32))!=float(int(node.get("segments",32))) or not node.get("caps",true) is bool:return failure("Spatial shell "+str(node.id)+" needs inner_radius 0..0.49, angle_span 1..360, segments 8..96 and boolean caps.")
+				triangles+=8*int(node.get("segments",32))+4
 			"label":
 				if not node.get("text") is String or node.text.is_empty() or node.text.length()>64:return failure("Invalid depth-aware label.")
 			"tube","particles":
@@ -186,6 +237,8 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 		if triangles>12000:return failure("Spatial triangle budget exceeded at "+str(node.id)+": "+str(triangles)+"/12000 estimated triangles. Simplify repeated geometry or reduce particle counts.")
 		indexed[node.id]=node
 	var ordered: Array=[]
+	for id in camera.get("frame_ids",[]):
+		if not indexed.has(id):return failure("Camera frame_ids contains unknown node: "+str(id))
 	var depths: Dictionary={}
 	while ordered.size()<nodes.size():
 		var before:=ordered.size()
@@ -199,7 +252,7 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 			depths[node.id]=depth
 			ordered.append(node)
 		if before==ordered.size():return failure("Unknown or cyclic spatial parent.")
-	return {"ok":true,"spec":raw,"order":ordered,"indexed":indexed,"programs":programs,"camera_programs":camera_channels.programs,"surfaces":surfaces,"paths":paths,"triangles":triangles,"motion":motion}
+	return {"ok":true,"spec":raw,"order":ordered,"indexed":indexed,"programs":programs,"camera_programs":camera_channels.programs,"surfaces":surfaces,"paths":paths,"triangles":triangles,"motion":motion,"repeat_instances":expanded.instances}
 
 static func sample(raw: Dictionary,programs: Dictionary,key: String,inputs: Array,time: float,base: float) -> float:
 	if programs.has(key):return Formula.value(programs[key],inputs,base)

@@ -301,7 +301,8 @@
       "goal": "Establish the loop with synchronized current markers that reverse together. Sweep upward from low frequency: bring wave peaks closer without changing blue height, mark orange's lead, and show charge building on the plates.",
       "phase": "scene_compose",
       "scene": 1,
-      "scene_count": 3
+      "scene_count": 3,
+      "request_index": 2
     },
     {
       "elapsed_ms": 98820,
@@ -325,7 +326,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": false
+      "targeted_patch": false,
+      "request_index": 3
     },
     {
       "elapsed_ms": 98839,
@@ -353,7 +355,8 @@
         "Missing meaningful instructional delivery: animation_world_text"
       ],
       "ok": false,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 3
     },
     {
       "elapsed_ms": 115223,
@@ -377,7 +380,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": true
+      "targeted_patch": true,
+      "request_index": 4
     },
     {
       "elapsed_ms": 115354,
@@ -401,7 +405,8 @@
           ],
           "scene": "rlc"
         }
-      ]
+      ],
+      "request_index": 4
     },
     {
       "elapsed_ms": 115379,
@@ -431,7 +436,8 @@
         "b2: the timed window has no changing explanatory geometry. Use a real action, reveal, or a zero-length hold."
       ],
       "ok": false,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 4
     },
     {
       "elapsed_ms": 132289,
@@ -455,7 +461,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": true
+      "targeted_patch": true,
+      "request_index": 5
     },
     {
       "elapsed_ms": 132412,
@@ -474,7 +481,8 @@
           "sampled_label_overlaps": [],
           "scene": "rlc"
         }
-      ]
+      ],
+      "request_index": 5
     },
     {
       "elapsed_ms": 132437,
@@ -501,7 +509,8 @@
         "rlc: too much text at once (sampled 6 labels, 11 words). Reveal only the labels needed for the current idea; fade old labels or build the next visual separately."
       ],
       "ok": false,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 5
     }
   ],
   "generation_attempts": [
@@ -3816,6 +3825,958 @@
           "scene": "rlc"
         }
       ]
+    }
+  ],
+  "reconstructed_candidates": [
+    {
+      "id": "scene_1_recorded",
+      "scene_id": "scene_1",
+      "scene_index": 1,
+      "narration": "This circuit is one loop. It contains a resistor, a coil called an inductor, and a capacitor, which has two plates separated by a gap. A power source keeps reversing its voltage. This makes the current reverse too. At any moment, the same current flows through every part of the loop. On the wave graph, time runs to the right. The blue wave shows the source voltage, the electrical push. The orange wave shows the current, the flow of charge. As the source cycles faster, the peaks move closer together. The height of the blue wave stays fixed. At low frequencies, the orange peaks come before the blue peaks. That's because the capacitor has the stronger effect. It takes more voltage to move charge onto and off its plates when each cycle gives the charge more time to build up.",
+      "preview_only": true,
+      "slide": {
+        "beats": [
+          {
+            "animation_windows": {
+              "rlc": [
+                0.0,
+                2.0
+              ]
+            },
+            "focus_ids": [
+              "rlc"
+            ],
+            "id": "b1",
+            "narration": "This circuit is one loop.",
+            "reveal_ids": [
+              "rlc"
+            ],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "rlc": [
+                2.0,
+                4.0
+              ]
+            },
+            "focus_ids": [
+              "rlc.res",
+              "rlc.coil",
+              "rlc.leftplate",
+              "rlc.rightplate"
+            ],
+            "id": "b2",
+            "narration": "It contains a resistor, a coil called an inductor, and a capacitor, which has two plates separated by a gap.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "rlc": [
+                4.0,
+                6.0
+              ]
+            },
+            "focus_ids": [
+              "rlc.source",
+              "rlc.vplus",
+              "rlc.vminus"
+            ],
+            "id": "b3",
+            "narration": "A power source keeps reversing its voltage.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "rlc": [
+                6.0,
+                8.0
+              ]
+            },
+            "focus_ids": [
+              "rlc.itop",
+              "rlc.iright",
+              "rlc.ibottom",
+              "rlc.ileft"
+            ],
+            "id": "b4",
+            "narration": "This makes the current reverse too.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "rlc": [
+                8.0,
+                11.0
+              ]
+            },
+            "focus_ids": [
+              "rlc.itop",
+              "rlc.iright",
+              "rlc.ibottom",
+              "rlc.ileft"
+            ],
+            "id": "b5",
+            "narration": "At any moment, the same current flows through every part of the loop.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "rlc": [
+                11.0,
+                13.0
+              ]
+            },
+            "focus_ids": [
+              "rlc.vg"
+            ],
+            "id": "b6",
+            "narration": "On the wave graph, time runs to the right. The blue wave shows the source voltage, the electrical push.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "rlc": [
+                13.0,
+                15.0
+              ]
+            },
+            "focus_ids": [
+              "rlc.ig",
+              "rlc.iright"
+            ],
+            "id": "b7",
+            "narration": "The orange wave shows the current, the flow of charge.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "rlc": [
+                15.0,
+                20.0
+              ]
+            },
+            "focus_ids": [
+              "rlc.freq",
+              "rlc.vg",
+              "rlc.ig"
+            ],
+            "id": "b8",
+            "narration": "As the source cycles faster, the peaks move closer together. The height of the blue wave stays fixed.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "rlc": [
+                20.0,
+                22.0
+              ]
+            },
+            "focus_ids": [
+              "rlc.ig",
+              "rlc.vg"
+            ],
+            "id": "b9",
+            "narration": "At low frequencies, the orange peaks come before the blue peaks.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "rlc": [
+                22.0,
+                24.0
+              ]
+            },
+            "focus_ids": [
+              "rlc.leftplate",
+              "rlc.rightplate",
+              "rlc.qleft",
+              "rlc.qright"
+            ],
+            "id": "b10",
+            "narration": "That's because the capacitor has the stronger effect.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "rlc": [
+                24.0,
+                30.0
+              ]
+            },
+            "focus_ids": [
+              "rlc.qleft",
+              "rlc.qright",
+              "rlc.vg",
+              "rlc.ig"
+            ],
+            "id": "b11",
+            "narration": "It takes more voltage to move charge onto and off its plates when each cycle gives the charge more time to build up.",
+            "reveal_ids": [],
+            "stage": 0.0
+          }
+        ],
+        "elements": [
+          {
+            "id": "rlc",
+            "kind": "animation",
+            "scene": {
+              "duration": 30.0,
+              "loop": false,
+              "measurements": [
+                {
+                  "end": 30.0,
+                  "id": "seconds",
+                  "start": 0.0,
+                  "type": "elapsed",
+                  "unit": "s"
+                },
+                {
+                  "expression": "0.95+0.11*clampf(seconds-15,0,5)",
+                  "id": "omega",
+                  "type": "derived",
+                  "unit": "rad/s"
+                },
+                {
+                  "expression": "0.95*seconds+0.055*pow(clampf(seconds-15,0,5),2)+0.55*maxf(seconds-20,0)",
+                  "id": "phase",
+                  "type": "derived",
+                  "unit": "rad"
+                },
+                {
+                  "expression": "2/omega-0.5*omega",
+                  "id": "xlead",
+                  "type": "derived",
+                  "unit": "rel."
+                },
+                {
+                  "expression": "atan2(xlead,1.6)",
+                  "id": "lead",
+                  "type": "derived",
+                  "unit": "rad"
+                },
+                {
+                  "expression": "sqrt(2.56+pow(xlead,2))",
+                  "id": "impedance",
+                  "type": "derived",
+                  "unit": "rel."
+                },
+                {
+                  "expression": "sin(phase+lead)/impedance",
+                  "id": "loopcurrent",
+                  "type": "derived",
+                  "unit": "rel."
+                }
+              ],
+              "objects": [
+                {
+                  "color": "#e2edf4",
+                  "id": "wire",
+                  "points": [
+                    [
+                      100.0,
+                      224.0
+                    ],
+                    [
+                      100.0,
+                      160.0
+                    ],
+                    [
+                      174.0,
+                      160.0
+                    ]
+                  ],
+                  "stroke": 5.0,
+                  "tracks": {
+                    "progress": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        1.2,
+                        1.0
+                      ]
+                    ]
+                  },
+                  "type": "path"
+                },
+                {
+                  "color": "#e2edf4",
+                  "height": 0.0,
+                  "id": "link",
+                  "stroke": 5.0,
+                  "type": "line",
+                  "width": 42.0,
+                  "x": 252.0,
+                  "y": 160.0
+                },
+                {
+                  "color": "#e2edf4",
+                  "id": "right",
+                  "points": [
+                    [
+                      398.0,
+                      160.0
+                    ],
+                    [
+                      445.0,
+                      160.0
+                    ],
+                    [
+                      445.0,
+                      358.0
+                    ],
+                    [
+                      320.0,
+                      358.0
+                    ]
+                  ],
+                  "stroke": 5.0,
+                  "tracks": {
+                    "progress": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        1.2,
+                        1.0
+                      ]
+                    ]
+                  },
+                  "type": "path"
+                },
+                {
+                  "color": "#e2edf4",
+                  "id": "return",
+                  "points": [
+                    [
+                      300.0,
+                      358.0
+                    ],
+                    [
+                      100.0,
+                      358.0
+                    ],
+                    [
+                      100.0,
+                      294.0
+                    ]
+                  ],
+                  "stroke": 5.0,
+                  "tracks": {
+                    "progress": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        1.2,
+                        1.0
+                      ]
+                    ]
+                  },
+                  "type": "path"
+                },
+                {
+                  "color": "#aebac4",
+                  "id": "res",
+                  "points": [
+                    [
+                      174.0,
+                      160.0
+                    ],
+                    [
+                      182.0,
+                      160.0
+                    ],
+                    [
+                      189.0,
+                      147.0
+                    ],
+                    [
+                      200.0,
+                      173.0
+                    ],
+                    [
+                      211.0,
+                      147.0
+                    ],
+                    [
+                      222.0,
+                      173.0
+                    ],
+                    [
+                      233.0,
+                      147.0
+                    ],
+                    [
+                      244.0,
+                      160.0
+                    ],
+                    [
+                      252.0,
+                      160.0
+                    ]
+                  ],
+                  "stroke": 5.0,
+                  "tracks": {
+                    "stroke": [
+                      [
+                        2.0,
+                        5.0
+                      ],
+                      [
+                        2.25,
+                        8.0
+                      ],
+                      [
+                        2.6,
+                        5.0
+                      ]
+                    ]
+                  },
+                  "type": "path"
+                },
+                {
+                  "color": "#46df9a",
+                  "curve": [
+                    [
+                      294.0,
+                      160.0
+                    ],
+                    [
+                      294.0,
+                      132.0
+                    ],
+                    [
+                      320.0,
+                      132.0
+                    ],
+                    [
+                      320.0,
+                      160.0
+                    ],
+                    [
+                      320.0,
+                      132.0
+                    ],
+                    [
+                      346.0,
+                      132.0
+                    ],
+                    [
+                      346.0,
+                      160.0
+                    ],
+                    [
+                      346.0,
+                      132.0
+                    ],
+                    [
+                      372.0,
+                      132.0
+                    ],
+                    [
+                      372.0,
+                      160.0
+                    ],
+                    [
+                      372.0,
+                      132.0
+                    ],
+                    [
+                      398.0,
+                      132.0
+                    ],
+                    [
+                      398.0,
+                      160.0
+                    ]
+                  ],
+                  "id": "coil",
+                  "stroke": 5.0,
+                  "tracks": {
+                    "stroke": [
+                      [
+                        2.6,
+                        5.0
+                      ],
+                      [
+                        2.85,
+                        8.0
+                      ],
+                      [
+                        3.25,
+                        5.0
+                      ]
+                    ]
+                  },
+                  "type": "path"
+                },
+                {
+                  "color": "#c49aff",
+                  "height": 62.0,
+                  "id": "leftplate",
+                  "stroke": 7.0,
+                  "tracks": {
+                    "stroke": [
+                      [
+                        3.25,
+                        7.0
+                      ],
+                      [
+                        3.5,
+                        10.0
+                      ],
+                      [
+                        3.95,
+                        7.0
+                      ]
+                    ]
+                  },
+                  "type": "line",
+                  "width": 0.0,
+                  "x": 300.0,
+                  "y": 327.0
+                },
+                {
+                  "color": "#c49aff",
+                  "height": 62.0,
+                  "id": "rightplate",
+                  "stroke": 7.0,
+                  "tracks": {
+                    "stroke": [
+                      [
+                        3.25,
+                        7.0
+                      ],
+                      [
+                        3.5,
+                        10.0
+                      ],
+                      [
+                        3.95,
+                        7.0
+                      ]
+                    ]
+                  },
+                  "type": "line",
+                  "width": 0.0,
+                  "x": 320.0,
+                  "y": 327.0
+                },
+                {
+                  "color": "#82c8ff",
+                  "id": "source",
+                  "radius": 35.0,
+                  "stroke": 5.0,
+                  "type": "circle",
+                  "x": 100.0,
+                  "y": 259.0
+                },
+                {
+                  "color": "#82c8ff",
+                  "curve": [
+                    [
+                      78.0,
+                      259.0
+                    ],
+                    [
+                      85.0,
+                      240.0
+                    ],
+                    [
+                      93.0,
+                      240.0
+                    ],
+                    [
+                      100.0,
+                      259.0
+                    ],
+                    [
+                      107.0,
+                      278.0
+                    ],
+                    [
+                      115.0,
+                      278.0
+                    ],
+                    [
+                      122.0,
+                      259.0
+                    ]
+                  ],
+                  "id": "acmark",
+                  "stroke": 3.0,
+                  "type": "path"
+                },
+                {
+                  "color": "#aebac4",
+                  "end": 11.0,
+                  "font": 24.0,
+                  "id": "rlabel",
+                  "start": 2.0,
+                  "text": "Resistor",
+                  "tracks": {
+                    "alpha": [
+                      [
+                        2.0,
+                        0.0
+                      ],
+                      [
+                        2.25,
+                        1.0
+                      ]
+                    ]
+                  },
+                  "type": "text",
+                  "x": 168.0,
+                  "y": 122.0
+                },
+                {
+                  "color": "#46df9a",
+                  "end": 11.0,
+                  "font": 24.0,
+                  "id": "llabel",
+                  "start": 2.0,
+                  "text": "Inductor",
+                  "tracks": {
+                    "alpha": [
+                      [
+                        2.0,
+                        0.0
+                      ],
+                      [
+                        2.6,
+                        0.0
+                      ],
+                      [
+                        2.85,
+                        1.0
+                      ]
+                    ]
+                  },
+                  "type": "text",
+                  "x": 300.0,
+                  "y": 122.0
+                },
+                {
+                  "color": "#c49aff",
+                  "end": 11.0,
+                  "font": 24.0,
+                  "id": "clabel",
+                  "start": 2.0,
+                  "text": "Capacitor",
+                  "tracks": {
+                    "alpha": [
+                      [
+                        2.0,
+                        0.0
+                      ],
+                      [
+                        3.25,
+                        0.0
+                      ],
+                      [
+                        3.5,
+                        1.0
+                      ]
+                    ]
+                  },
+                  "type": "text",
+                  "x": 252.0,
+                  "y": 424.0
+                },
+                {
+                  "color": "#82c8ff",
+                  "end": 11.0,
+                  "font": 24.0,
+                  "id": "slabel",
+                  "start": 4.0,
+                  "text": "AC source",
+                  "type": "text",
+                  "x": 151.0,
+                  "y": 267.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "minf(1,4*absf(sin(0.95*t+0.055*pow(clampf(t-15,0,5),2)+0.55*maxf(t-20,0))))",
+                    "y": "259-39*sin(0.95*t+0.055*pow(clampf(t-15,0,5),2)+0.55*maxf(t-20,0))/maxf(absf(sin(0.95*t+0.055*pow(clampf(t-15,0,5),2)+0.55*maxf(t-20,0))),0.001)"
+                  },
+                  "color": "#82c8ff",
+                  "end": 8.0,
+                  "font": 24.0,
+                  "id": "vplus",
+                  "start": 4.0,
+                  "text": "+",
+                  "type": "text",
+                  "x": 113.0,
+                  "y": 220.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "minf(1,4*absf(sin(0.95*t+0.055*pow(clampf(t-15,0,5),2)+0.55*maxf(t-20,0))))",
+                    "y": "259+39*sin(0.95*t+0.055*pow(clampf(t-15,0,5),2)+0.55*maxf(t-20,0))/maxf(absf(sin(0.95*t+0.055*pow(clampf(t-15,0,5),2)+0.55*maxf(t-20,0))),0.001)"
+                  },
+                  "color": "#82c8ff",
+                  "end": 8.0,
+                  "font": 24.0,
+                  "id": "vminus",
+                  "start": 4.0,
+                  "text": "−",
+                  "type": "text",
+                  "x": 113.0,
+                  "y": 298.0
+                },
+                {
+                  "bindings": {
+                    "width": "46*loopcurrent"
+                  },
+                  "color": "#ffc671",
+                  "height": 0.0,
+                  "id": "itop",
+                  "start": 6.0,
+                  "stroke": 5.0,
+                  "type": "arrow",
+                  "width": 22.0,
+                  "x": 139.0,
+                  "y": 160.0
+                },
+                {
+                  "bindings": {
+                    "height": "46*loopcurrent"
+                  },
+                  "color": "#ffc671",
+                  "height": 22.0,
+                  "id": "iright",
+                  "start": 6.0,
+                  "stroke": 5.0,
+                  "type": "arrow",
+                  "width": 0.0,
+                  "x": 445.0,
+                  "y": 250.0
+                },
+                {
+                  "bindings": {
+                    "width": "-46*loopcurrent"
+                  },
+                  "color": "#ffc671",
+                  "height": 0.0,
+                  "id": "ibottom",
+                  "start": 6.0,
+                  "stroke": 5.0,
+                  "type": "arrow",
+                  "width": -22.0,
+                  "x": 226.0,
+                  "y": 358.0
+                },
+                {
+                  "bindings": {
+                    "height": "-46*loopcurrent"
+                  },
+                  "color": "#ffc671",
+                  "height": -22.0,
+                  "id": "ileft",
+                  "start": 6.0,
+                  "stroke": 5.0,
+                  "type": "arrow",
+                  "width": 0.0,
+                  "x": 100.0,
+                  "y": 326.0
+                },
+                {
+                  "bindings": {
+                    "cursor": "lerpf(-1,pi/3,clampf((t-20)*4,0,1))"
+                  },
+                  "color": "#82c8ff",
+                  "function": "sin((0.95+0.11*clampf(t-15,0,5))*u)",
+                  "height": 171.0,
+                  "id": "vg",
+                  "marker": {
+                    "color": "#82c8ff",
+                    "guide": true,
+                    "radius": 6.0
+                  },
+                  "start": 11.0,
+                  "type": "graph",
+                  "width": 414.0,
+                  "x": 507.0,
+                  "x_label": "Time (s)",
+                  "x_max": 8.0,
+                  "x_min": 0.0,
+                  "y": 96.0,
+                  "y_label": "Source voltage (rel.)",
+                  "y_max": 1.2,
+                  "y_min": -1.2
+                },
+                {
+                  "bindings": {
+                    "cursor": "lerpf(-1,(pi/2-atan2(2/1.5-0.75,1.6))/1.5,clampf((t-20)*4,0,1))"
+                  },
+                  "color": "#ffc671",
+                  "function": "sin(omega*u+lead)/impedance",
+                  "height": 171.0,
+                  "id": "ig",
+                  "marker": {
+                    "color": "#ffc671",
+                    "guide": true,
+                    "radius": 6.0
+                  },
+                  "start": 13.0,
+                  "type": "graph",
+                  "width": 414.0,
+                  "x": 507.0,
+                  "x_label": "Time (s)",
+                  "x_max": 8.0,
+                  "x_min": 0.0,
+                  "y": 280.0,
+                  "y_label": "Current (rel.)",
+                  "y_max": 1.2,
+                  "y_min": -1.2
+                },
+                {
+                  "color": "#e2edf4",
+                  "end": 22.0,
+                  "font": 24.0,
+                  "id": "flabel",
+                  "start": 15.0,
+                  "text": "Frequency",
+                  "type": "text",
+                  "x": 207.0,
+                  "y": 208.0
+                },
+                {
+                  "bindings": {
+                    "value": "(0.95+0.11*clampf(t-15,0,5))/tau"
+                  },
+                  "color": "#e2edf4",
+                  "end": 22.0,
+                  "font": 30.0,
+                  "id": "freq",
+                  "precision": 3.0,
+                  "start": 15.0,
+                  "type": "value",
+                  "unit": "Hz",
+                  "value": 0.151,
+                  "x": 207.0,
+                  "y": 267.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "absf(cos(0.95*t+3.025+atan2(2/1.5-0.75,1.6)+0.55*(t-20)))",
+                    "height": "60*absf(cos(0.95*t+3.025+atan2(2/1.5-0.75,1.6)+0.55*(t-20)))",
+                    "y": "358-30*absf(cos(0.95*t+3.025+atan2(2/1.5-0.75,1.6)+0.55*(t-20)))"
+                  },
+                  "color": "#e0c7ff",
+                  "height": 0.0,
+                  "id": "qleft",
+                  "start": 22.0,
+                  "stroke": 10.0,
+                  "type": "line",
+                  "width": 0.0,
+                  "x": 300.0,
+                  "y": 358.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "absf(cos(0.95*t+3.025+atan2(2/1.5-0.75,1.6)+0.55*(t-20)))",
+                    "height": "60*absf(cos(0.95*t+3.025+atan2(2/1.5-0.75,1.6)+0.55*(t-20)))",
+                    "y": "358-30*absf(cos(0.95*t+3.025+atan2(2/1.5-0.75,1.6)+0.55*(t-20)))"
+                  },
+                  "color": "#e0c7ff",
+                  "height": 0.0,
+                  "id": "qright",
+                  "start": 22.0,
+                  "stroke": 10.0,
+                  "type": "line",
+                  "width": 0.0,
+                  "x": 320.0,
+                  "y": 358.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "maxf(0,cos(0.95*t+3.025+atan2(2/1.5-0.75,1.6)+0.55*(t-20)))"
+                  },
+                  "color": "#e0c7ff",
+                  "font": 28.0,
+                  "id": "qlplus",
+                  "start": 22.0,
+                  "text": "+",
+                  "type": "text",
+                  "x": 280.0,
+                  "y": 417.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "maxf(0,cos(0.95*t+3.025+atan2(2/1.5-0.75,1.6)+0.55*(t-20)))"
+                  },
+                  "color": "#e0c7ff",
+                  "font": 28.0,
+                  "id": "qrminus",
+                  "start": 22.0,
+                  "text": "−",
+                  "type": "text",
+                  "x": 319.0,
+                  "y": 417.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "maxf(0,-cos(0.95*t+3.025+atan2(2/1.5-0.75,1.6)+0.55*(t-20)))"
+                  },
+                  "color": "#e0c7ff",
+                  "font": 28.0,
+                  "id": "qlminus",
+                  "start": 22.0,
+                  "text": "−",
+                  "type": "text",
+                  "x": 280.0,
+                  "y": 417.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "maxf(0,-cos(0.95*t+3.025+atan2(2/1.5-0.75,1.6)+0.55*(t-20)))"
+                  },
+                  "color": "#e0c7ff",
+                  "font": 28.0,
+                  "id": "qrplus",
+                  "start": 22.0,
+                  "text": "+",
+                  "type": "text",
+                  "x": 319.0,
+                  "y": 417.0
+                }
+              ],
+              "title": "Series RLC below resonance",
+              "version": 2.0
+            },
+            "stage": 0.0
+          }
+        ],
+        "layout": "diagram_focus",
+        "semantic_roles": {
+          "resistor": "rlc.res",
+          "wire": "rlc.wire"
+        },
+        "title": "One series RLC loop"
+      },
+      "reconstruction": {
+        "method": "Exact retained effective provider JSON; production renderer supplies schema defaults. No authored replacement geometry.",
+        "request_id": "request_005",
+        "source_ref": "sha256:891549628ca6b32046ad5e55d999aac06befb1987ee39d960f09c731edf0747c",
+        "reason": "Original nested selected candidate contains [depth limit] placeholders in some reports. Intact JSON string preserves complete authored tracks.",
+        "historical_scene_status": "failed"
+      }
     }
   ]
 }

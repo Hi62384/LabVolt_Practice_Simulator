@@ -1,0 +1,228 @@
+extends SceneTree
+## Deterministic provider simulation exercises scheduling and admission, while
+## the fixture replays below retain the user's exact original provider output.
+const Generation=preload("res://scripts/campus/academics/animation_world_generation.gd")
+const Repair=preload("res://scripts/campus/academics/animation_world_repair.gd")
+const Storyboard=preload("res://scripts/campus/academics/animation_world_storyboard.gd")
+const Ledger=preload("res://scripts/campus/academics/animation_world_ledger.gd")
+const Slide=preload("res://scripts/campus/academics/educational_slide.gd")
+const Document=preload("res://scripts/procedural_animation/document.gd")
+const PresentationGeneration=preload("res://scripts/campus/academics/presentation_generation.gd")
+var failures: Array[String]=[]
+var checks:=0
+var replay_results: Array=[]
+
+class Provider extends Node:
+	var first_valid:=false
+	var reject_last:=false
+	var dependent_last:=false
+	var revise_first:=false
+	var reject_overall:=false
+	var calls: Array=[]
+	var scene_calls: Dictionary={}
+	const LINES:=["The first marker moves along a fixed track. Its distance from the starting point grows.","The second marker moves along another track. The track stays still while the marker changes position.","The last marker moves from left to right. A fixed line makes the movement easy to compare."]
+	func respond_lecture_content(prompt: String,_timeout: float,_limit: int,purpose: String,_guard: Callable) -> Dictionary:
+		var context: Variant=JSON.parse_string(prompt.substr(prompt.rfind("\n")+1))
+		calls.append({"purpose":purpose,"context":context})
+		if context is Array:
+			var decisions: Array=[]
+			for item in context:
+				var valid:=not (reject_last and str(item.get("narration","")).begins_with("The last marker"))
+				if reject_overall and str(item.id).begins_with("scene_"):valid=false
+				var decision: Dictionary={"id":item.id,"valid":valid,"reason":"Controlled test review; not live factual verification."}
+				if revise_first and str(item.get("narration","")).begins_with("The first marker"):
+					decision.valid=false
+					decision.reason="This generated description needs a clearer meaning."
+					decision.corrected_narration="The bright marker moves along a fixed track. Its distance from the starting point grows."
+				decisions.append(decision)
+			return {"ok":true,"text":JSON.stringify({"decisions":decisions})}
+		if context is Dictionary and context.has("requirements"):
+			var narration:=str(context.animation_world_text)
+			var index:=int(context.get("animation_world_story_context",{}).get("index",1))
+			scene_calls[str(index)]=int(scene_calls.get(str(index),0))+1
+			var item:=illustration(narration)
+			if index==1 and not first_valid:item.slide.elements[0].scene.objects[0].type="unsupported"
+			return {"ok":true,"text":JSON.stringify({"minisegments":[item]})}
+		var scenes: Array=[]
+		for index in 3:
+			scenes.append({"narration":LINES[index],"goal":"Demonstrate marker "+str(index+1),"objectives":["movement "+str(index+1)],"required_relationships":["marker follows track"],"dependencies":["scene_1"] if dependent_last and index==2 else [],"intent":"process"})
+		return {"ok":true,"text":JSON.stringify({"title":"Independent movements","narration":" ".join(LINES),"visual_complexity":"complex","learning_plan":{"learning_objective":"Compare independent movement","shared_visuals":"same scale and bright marker","scenes":scenes}})}
+	func illustration(narration: String) -> Dictionary:
+		var split:=narration.find(". ")
+		var first:=narration.substr(0,split+1) if split>=0 else narration
+		var second:=narration.substr(split+2) if split>=0 else ""
+		var beats: Array=[{"id":"show","narration":first,"stage":0,"reveal_ids":["motion"],"focus_ids":["motion.marker"],"intent":"process"}]
+		if not second.is_empty():beats.append({"id":"explain","narration":second,"stage":0,"reveal_ids":[],"focus_ids":["motion.track"],"intent":"process"})
+		return {"method":"brief_explanation","purpose":"Explain movement against a fixed track.","concept_ids":["animation_world_text"],"slide":{"title":"Marker movement","elements":[{"id":"motion","kind":"animation","stage":0,"scene":{"version":2,"title":"A moving marker","duration":8.,"objects":[{"id":"track","type":"path","x":170.,"y":270.,"points":[[0.,0.],[550.,0.]],"color":"82c8dc","stroke":4.},{"id":"marker","type":"circle","radius":18.,"color":"46dfc1","fill":"46dfc1","follow":{"path":"track","progress":"t/8"}},{"id":"label","type":"text","text":"Position","x":170.,"y":220.,"width":200.,"font":24.,"color":"e2edf4"}]}}],"beats":beats}}
+
+func _initialize() -> void:call_deferred("run")
+func check(value: bool,message: String) -> void:
+	checks+=1
+	if not value:failures.append(message);push_error(message)
+
+func fixture(name: String) -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string("res://tests/animation_world/recorded_failures/"+name+".json"))
+
+func reply(source: Dictionary,index: int,effective: bool=false) -> Dictionary:
+	for request in source.requests:
+		if int(request.index)!=index:continue
+		var key: String=str(request.get("effective_response_text_ref" if effective else "response_text_ref",""))
+		if not source.payloads.has(key):return {}
+		var parsed: Variant=JSON.parse_string(source.payloads[key])
+		return parsed if parsed is Dictionary else {}
+	return {}
+
+func replay_all_requests(source: Dictionary,name: String) -> void:
+	var current: Dictionary={}
+	var results: Array=[]
+	for request: Dictionary in source.requests:
+		var row: Dictionary={"request":request.id,"scene":request.get("scene_index",0),"purpose":request.purpose,"historical_elapsed_ms":request.get("elapsed_ms",0),"historical_cost_usd":request.get("cost_estimate_usd",0.),"provenance":"recorded provider response; no live AI"}
+		var reference:=str(request.get("response_text_ref",""))
+		if reference.is_empty() or str(source.payloads.get(reference,"")).is_empty():
+			row.status="recorded_transport_failure_or_empty_response";results.append(row);continue
+		var parsed: Variant=JSON.parse_string(source.payloads[reference])
+		check(parsed is Dictionary,name+" request "+str(request.index)+": exact recorded JSON decodes")
+		if not parsed is Dictionary:row.status="recorded_invalid_json";results.append(row);continue
+		if request.purpose!="segment_plan":
+			row.status="recorded_review" if request.purpose=="segment_review" else "recorded_planning"
+			results.append(row);continue
+		if parsed.has("minisegments") and parsed.minisegments is Array and parsed.minisegments.size()==1:current=parsed.minisegments[0].duplicate(true)
+		elif parsed.has("animation_world_patch"):
+			var historical_patch:=Repair.apply_patch(current,parsed.animation_world_patch)
+			row.historical_patch_applied=not historical_patch.is_empty()
+			if not historical_patch.is_empty():current=historical_patch
+			# The old host retained effective JSON as a string. It is the
+			# authoritative reconstruction even when nested summaries lost data.
+		if request.has("effective_response_text_ref"):
+			var effective: Variant=JSON.parse_string(source.payloads[request.effective_response_text_ref])
+			if effective is Dictionary and effective.get("minisegments") is Array and effective.minisegments.size()==1:current=effective.minisegments[0].duplicate(true)
+		if current.is_empty():row.status="recorded_unresolved_draft";results.append(row);continue
+		var original:=JSON.stringify(current)
+		var candidate:=current.duplicate(true)
+		row.local_repairs=Repair.local_formatting(candidate)
+		row.structural=[];row.remaining_quality=[]
+		for element in candidate.get("slide",{}).get("elements",[]):
+			if element.get("kind")!="animation":continue
+			var checked:=Document.compile(element.scene)
+			row.structural.append({"element":element.id,"ok":checked.get("ok",false),"errors":checked.get("errors",[checked.get("error","")]) if not checked.get("ok",false) else []})
+			if checked.get("ok",false):
+				var quality:=Document.quality_report(element.scene)
+				row.remaining_quality.append({"element":element.id,"ok":quality.get("ok",false),"issues":quality.get("issues",[])})
+		row.status="replayed_exact_candidate"
+		row.educational_approval="not_established_by_recorded_compiler_replay"
+		check(JSON.stringify(current)==original,name+" request "+str(request.index)+": replay never mutates recorded candidate")
+		results.append(row)
+	replay_results.append({"fixture":name,"request_count":source.requests.size(),"processed_count":results.size(),"attempts":results})
+	check(results.size()==source.requests.size(),name+": every recorded request has an explicit replay outcome")
+
+func run() -> void:
+	create_timer(100.).timeout.connect(func():push_error("Reliability regression timed out");quit(1))
+	var deep: Dictionary={"tracks":[[0.,0.],[8.,1.]],"points":Array(range(700)),"raw_response":"exact source ".repeat(8000)}
+	for depth in 18:deep={"source":deep}
+	var preserved: Variant=Generation.safe_diagnostics(deep)
+	check(JSON.stringify(preserved)==JSON.stringify(deep),"Evidence preserves deep tracks, arrays over 512 and strings over 80000 characters exactly")
+	var excessive: Dictionary={"value":1}
+	for depth in 55:excessive={"source":excessive}
+	var bounded: Dictionary=Generation.safe_diagnostics(excessive)
+	check(not bounded.get("diagnostic_omissions",[]).is_empty(),"Evidence structure budget produces explicit omission metadata")
+	for name in ["series_rlc","tennis_topspin","rolling_cycloid","induction_motor"]:
+		var source:=fixture(name)
+		replay_all_requests(source,name)
+		check(source.provenance.kind=="actual_user_debug_report" and source.requests.size()>0,name+": retains actual provider provenance")
+		for hash_id in source.payloads:
+			check(str(source.payloads[hash_id]).sha256_text()==str(hash_id).trim_prefix("sha256:"),name+": payload hash matches exact retained content")
+		var original:=reply(source,3)
+		var item: Dictionary=original.minisegments[0].duplicate(true)
+		var baseline:=JSON.stringify(original)
+		var repairs:=Repair.local_formatting(item)
+		for element in item.slide.elements:
+			if element.get("kind")!="animation":continue
+			var compiled:=Document.compile(element.scene)
+			check(compiled.get("ok",false),name+": original initial scene compiles after bounded schema/format repair: "+str(compiled.get("errors",compiled.get("error",""))))
+		check(JSON.stringify(original)==baseline,name+": original rejected provider draft stays immutable")
+		if name=="rolling_cycloid":
+			var tire: Array=item.slide.elements[0].scene.objects.filter(func(object):return object.id=="tire")
+			check(tire.size()==1 and tire[0].has("outline_color") and tire[0].color==original.minisegments[0].slide.elements[0].scene.objects.filter(func(object):return object.id=="tire")[0].color,"Dark tire keeps original material and gains a readable outline")
+			check(item.slide.elements[0].scene.objects.size()==original.minisegments[0].slide.elements[0].scene.objects.size(),"Local tire repair adds no unrelated arrows or labels")
+			var issues:=Repair.structured_issues(["tire.color: Artwork needs readable ink on dark stage."],original.minisegments[0],"scene_1")
+			var patch: Array=reply(source,4).animation_world_patch
+			var scoped:=Repair.scope_patch(original.minisegments[0],patch,issues)
+			check(not scoped.ok and scoped.code=="repair_scope","Historical cycloid color repair cannot add later-scene geometry")
+			check(JSON.stringify(original)==baseline,"Rejected historical repair is transactional")
+		if name=="tennis_topspin":
+			check(item.slide.beats[0].animation_windows.shot==[0.,0.] and item.slide.beats[0].intent=="introduce","Actual stationary tennis introduction becomes a local inspection hold")
+		if name=="induction_motor":
+			check(not repairs.is_empty(),"Historical motor curve aliases repaired locally")
+			var issues:=Repair.structured_issues(["traceA.curve: spline requires curve points."],original.minisegments[0],"scene_1")
+			check(not Repair.scope_patch(original.minisegments[0],reply(source,5).animation_world_patch,issues).ok,"Historical curve repair cannot add rotor-field geometry")
+		if name=="series_rlc":
+			var audit:=Storyboard.audit(Slide.normalize_generated(item.slide))
+			check(not audit.errors.any(func(error):return "too much text at once" in str(error)),"Six short RLC labels do not fail a label-count quota")
+			check(audit.findings.any(func(finding):return finding.code=="small_plot_area" and finding.severity=="warning"),"Actual RLC tiny plot is reported as layout evidence without changing scientific ranges")
+	var six_labels: Dictionary={"version":2,"title":"Six component labels","duration":6.,"objects":[{"id":"body","type":"circle","x":480.,"y":260.,"radius":80.,"color":"82c8dc"}]}
+	for i in 6:six_labels.objects.append({"id":"label"+str(i),"type":"text","text":["Source","R","L","C","Voltage","Current"][i],"x":80.+float(i%3)*300.,"y":130.+float(i/3)*280.,"font":24.,"width":150.,"color":"e2edf4"})
+	check(Storyboard.audit({"elements":[{"id":"circuit","kind":"animation","scene":six_labels}],"beats":[]}).ok,"Font-aware readability accepts six well-separated necessary labels")
+	var static_spec: Dictionary={"elements":[{"id":"subject","kind":"animation","scene":six_labels}],"beats":[{"id":"intro","narration":"These are the parts of the circuit.","stage":0,"reveal_ids":["subject"],"intent":"name_parts","animation_windows":{"subject":[0.,4.]}}]}
+	check(Storyboard.audit(static_spec).ok,"Explicit stationary parts introduction is a legitimate demonstration")
+	static_spec.beats[0].intent="process"
+	check(not Storyboard.audit(static_spec).ok,"Required physical process still fails when nothing moves")
+	var provider:=Provider.new();root.add_child(provider)
+	var shared:=provider.illustration(Provider.LINES[0])
+	shared.narration=Provider.LINES[0]
+	var shared_scene: Dictionary=shared.slide.elements[0].scene
+	shared_scene.derived={"elapsed":"sim_t","offset":{"expression":"200+20*elapsed"}}
+	shared_scene.objects[1].erase("follow")
+	shared_scene.objects[1].bindings={"x":"offset","y":"270"}
+	var shared_document:=Slide.compile(Slide.normalize_generated(shared.slide),0)
+	var shared_stage:=Generation.stage_for_text(Provider.LINES[0],"derived-regression")
+	shared_stage.trusted_facts[0].animation_world_motion_required=true
+	check(shared_document.get("ok",false),"Shared derived motion compiles as a complete presentation")
+	var shared_quality:=PresentationGeneration.quality(shared_document,shared_stage,shared)
+	check(shared_quality.ok and shared_quality.meaningful_commands>0,"Motion gate follows nested shared-model time dependencies used by geometry")
+	shared_scene.parameters={"position":[0.,0.,5.]};shared_scene.derived={"offset":"200+20*position"}
+	check(PresentationGeneration._scene_motion(shared_scene).parameters.has("position"),"Parameter-driven shared model is recognized through its derived quantity")
+	shared_scene.objects[1].bindings={"x":"200","y":"270"};shared_scene.derived={"unused":"sim_t"}
+	check(not PresentationGeneration._scene_motion(shared_scene).temporal,"Unused shared time calculation does not falsely establish visible motion")
+	var partial: Dictionary=await Generation.generate(provider,"Show three independent movements and compare them.","topic")
+	check(not partial.ok and partial.diagnostics.coverage.planned==3 and partial.diagnostics.coverage.approved==2 and partial.get("partial_preview",false),"Failure in first scene preserves and composes independent later scenes")
+	check(partial.diagnostics.scene_ledger.size()==3 and partial.preview_items.map(func(item):return str(item.scene_id))==["scene_2","scene_3"],"Complete ledger and stable scene IDs preserve missing first-scene gap")
+	check(provider.scene_calls.get("1",0)<=2,"Repeated identical invalid draft stops automatic repair early")
+	var preserved_second:=JSON.stringify(partial.session_state.approved_items.scene_2.slide)
+	var second_calls:=int(provider.scene_calls.get("2",0));var third_calls:=int(provider.scene_calls.get("3",0))
+	provider.first_valid=true
+	var retried: Dictionary=await Generation.retry_scene(provider,partial,"scene_1")
+	check(retried.get("ok",false) and retried.run_id==partial.run_id,"Manual targeted retry recovers the same generation session")
+	check(provider.scene_calls.get("2",0)==second_calls and provider.scene_calls.get("3",0)==third_calls and JSON.stringify(retried.session_state.approved_items.scene_2.slide)==preserved_second,"Targeted retry preserves approved scenes without regeneration")
+	check(retried.diagnostics.coverage.fully_approved and retried.diagnostics.overall_review.ok,"Overall coverage review runs before approving assembled story")
+	provider.queue_free();await process_frame
+	var rejected_provider:=Provider.new();root.add_child(rejected_provider);rejected_provider.first_valid=true;rejected_provider.reject_last=true
+	var rejected: Dictionary=await Generation.generate(rejected_provider,"Show three independent movements and compare them.","topic")
+	check(not rejected.ok and rejected.diagnostics.completion_status=="unvalidated" and not rejected.partial_preview and rejected.preview_items.size()==3,"Complete unvalidated story differs from a partial story")
+	check(rejected.preview_items.all(func(item):return item.preview_only and item.completion_requirements.is_empty()),"Unvalidated playback never awards classroom credit")
+	rejected_provider.queue_free();await process_frame
+	var overall_provider:=Provider.new();root.add_child(overall_provider);overall_provider.first_valid=true;overall_provider.reject_overall=true
+	var overall_failed: Dictionary=await Generation.generate(overall_provider,"Show three independent movements and compare them.","topic")
+	check(not overall_failed.ok and overall_failed.playable_preview and overall_failed.diagnostics.coverage.approved==3 and not overall_failed.diagnostics.overall_review.ok,"Final coverage rejection preserves individually approved scenes")
+	var overall_calls:=overall_provider.scene_calls.duplicate(true)
+	var requests_before: int=overall_failed.diagnostics.requests.size()
+	overall_provider.reject_overall=false
+	var overall_retried: Dictionary=await Generation.retry_scene(overall_provider,overall_failed,"overall_review")
+	check(overall_retried.ok and overall_provider.scene_calls==overall_calls and overall_retried.diagnostics.requests.size()==requests_before+1,"Retrying only the final coverage review preserves all scene compositions")
+	overall_provider.queue_free();await process_frame
+	var blocked_provider:=Provider.new();root.add_child(blocked_provider);blocked_provider.dependent_last=true
+	var blocked: Dictionary=await Generation.generate(blocked_provider,"Show dependent and independent movements.","topic")
+	check(blocked.diagnostics.scene_ledger[2].status=="blocked_by_dependency" and not blocked_provider.scene_calls.has("3"),"Dependent scene cannot rely on a rejected prerequisite")
+	blocked_provider.queue_free();await process_frame
+	var revision_provider:=Provider.new();root.add_child(revision_provider);revision_provider.first_valid=true;revision_provider.revise_first=true
+	var revised: Dictionary=await Generation.generate(revision_provider,"Show three independent movements and compare them.","topic")
+	check(revised.get("ok",false) and revised.diagnostics.get("narration_revisions",[]).size()==1 and revised.minisegments[0].narration.begins_with("The bright marker"),"Meaningful topic narration correction rebuilds and revalidates the affected scene")
+	if revised.get("ok",false):check(revised.minisegments[0].slide_document.narration==revised.minisegments[0].narration,"Revised narration and subtitle/speech source agree exactly")
+	var exact: Dictionary=await Generation.generate(revision_provider,Provider.LINES[0],"segment")
+	check(not exact.ok and exact.narration==Provider.LINES[0] and exact.diagnostics.get("narration_revisions",[]).is_empty(),"Exact-script mode never applies provider wording corrections")
+	revision_provider.queue_free();await process_frame;await process_frame
+	var output:=OS.get_environment("LABVOLT_ANIMATION_TEST_OUTPUT")
+	var report_path: String="user://animation_world_recorded_replay.json" if output.is_empty() else output.path_join("recorded-replay.json")
+	var file:=FileAccess.open(report_path,FileAccess.WRITE)
+	if file!=null:file.store_string(JSON.stringify({"evidence":"Exact recorded provider responses, deterministic compiler/repair replay. No new AI approval or latency claim.","results":replay_results},"\t"));file.close()
+	print("ANIMATION_WORLD_RELIABILITY ","PASS" if failures.is_empty() else "FAIL"," checks=",checks)
+	quit(0 if failures.is_empty() else 1)

@@ -14,6 +14,19 @@ static func matches(expected: String,actual: String) -> bool:
 	var supplied:=canonical(expected)
 	return not supplied.is_empty() and supplied==canonical(actual)
 
+## Keep concrete evidence for short-utterance failures. A tiny sentence must
+## not fall back on fuzzy acceptance merely because one word was changed.
+## Bounded text is local diagnostic content, never PCM or account data.
+static func comparison(expected: String,actual: String) -> Dictionary:
+	var supplied:=canonical(expected)
+	var received:=canonical(actual)
+	var expected_tokens:=supplied.split(" ",false)
+	var actual_tokens:=received.split(" ",false)
+	var matched:=not supplied.is_empty() and not expected.strip_edges().is_empty() and not actual.strip_edges().is_empty() and supplied==received
+	var index:=0
+	while index<mini(expected_tokens.size(),actual_tokens.size()) and expected_tokens[index]==actual_tokens[index]:index+=1
+	return {"matched":matched,"reason":"equivalent_spoken_form" if matched else "empty_expected" if expected.strip_edges().is_empty() else "empty_transcript" if actual.strip_edges().is_empty() else "different_words_values_or_symbols","short_utterance":expected_tokens.size()<=6,"expected_token_count":expected_tokens.size(),"actual_token_count":actual_tokens.size(),"first_difference":-1 if matched else index,"expected_token":"" if index>=expected_tokens.size() else str(expected_tokens[index]).left(80),"actual_token":"" if index>=actual_tokens.size() else str(actual_tokens[index]).left(80),"normalized_expected":supplied.left(800),"normalized_actual":received.left(800),"text_truncated":supplied.length()>800 or received.length()>800,"acceptance":"exact_after_safe_normalization"}
+
 ## Spell out unambiguous math fragments only when the strict verifier agrees.
 static func spoken_form(value: String) -> String:
 	var spoken:=value
@@ -56,6 +69,10 @@ static func _expand_subscripts(value: String) -> String:
 static func canonical(value: String) -> String:
 	if value.length()>24000:return "oversized:"+value.sha256_text()
 	value=value.replace("’","'").replace("‘","'").replace("−","-")
+	# Treat invisible separators conservatively as word boundaries. Removing
+	# them outright could turn "not<separator>able" into "notable".
+	for formatting in ["\u200b","\u200c","\u200d","\ufeff"]:value=value.replace(formatting," ")
+	value=value.replace("“","\"").replace("”","\"").replace("…","...")
 	# Expand scientific notation before tokenization; retain exponent sign
 	# and value rather than accepting loosely similar spoken numbers.
 	value=_expand_scientific(value)

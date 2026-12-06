@@ -22,6 +22,7 @@ var presentation_mode:=false:
 # Signed remaining phase error in animation seconds, consumed gradually.
 var clock_error:=0.
 var checkpoint_time:=NAN
+var checkpoint_presentation_time:=NAN
 var checkpoint_playing:=false
 var plot_cache: Dictionary={}
 var shade_cache: Dictionary={}
@@ -64,7 +65,7 @@ func _highlight_rect(item: Dictionary) -> Rect2:
 		"ellipse":return Rect2(-dims*.5,dims)
 		"path","polygon":
 			var points: PackedVector2Array=player.morph_points(item.id,item.get("easing","smooth")) if player.compiled.morph_tracks.has(item.id) else PackedVector2Array()
-			if points.is_empty():points=player.compiled.paths[item.id].points
+			if points.is_empty():points=player.path_geometry(str(item.id)).points
 			if points.is_empty():return Rect2(Vector2.ZERO,Vector2.ONE)
 			var region:=Rect2(points[0],Vector2.ZERO)
 			for point in points:region=region.expand(point)
@@ -75,15 +76,15 @@ func _highlight_rect(item: Dictionary) -> Rect2:
 			if not str(item.get("unit","")).is_empty():caption+=" "+str(item.unit)
 			var number_width:=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x
 			var label:=_caption(str(item.get("text","")))
-			if label.is_empty():return Rect2(0.,-font.get_ascent(font_size),minf(dims.x,number_width),font.get_height(font_size))
+			if label.is_empty():return Rect2(0.,-font.get_ascent(font_size),number_width,font.get_height(font_size)).grow(float(item.get("label_padding",0.)))
 			var label_size:=maxi(18,roundi(font_size*.67))
 			var label_width:=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1.,label_size).x
 			var top:=-float(font_size)-12.-font.get_ascent(label_size)
-			return Rect2(0.,top,minf(dims.x,maxf(number_width,label_width)),font.get_descent(font_size)-top)
+			return Rect2(0.,top,maxf(number_width,label_width),font.get_descent(font_size)-top).grow(float(item.get("label_padding",0.)))
 		"text","equation":
 			var font_size:=clampi(roundi(player.property(item,"font")),13,90)
-			var width:=minf(maxf(1.,dims.x),font.get_string_size(_caption(str(item.get("text",""))),HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x)
-			return Rect2(0.,-font.get_ascent(font_size),width,font.get_height(font_size))
+			var width:=font.get_string_size(_caption(str(item.get("text",""))),HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x
+			return Rect2(0.,-font.get_ascent(font_size),width,font.get_height(font_size)).grow(float(item.get("label_padding",0.)))
 	return Rect2(Vector2.ZERO,dims.max(Vector2.ONE))
 
 func _ready() -> void:
@@ -102,9 +103,10 @@ func show_checkpoint(key: String,state: Dictionary) -> bool:
 	var changed_scene:=key!=sync_key
 	var next_revision:=int(state.get("seek_revision",state.get("revision",0)))
 	var next_time:=float(state.get("time",0.))
+	var next_presentation_time:=float(state.get("presentation_clock",next_time))
 	var next_playing:=bool(state.get("playing",false))
-	if not is_finite(next_time):return false
-	var changed_clock:=changed_scene or next_revision!=checkpoint_revision or not is_equal_approx(next_time,checkpoint_time) or next_playing!=checkpoint_playing
+	if not is_finite(next_time) or not is_finite(next_presentation_time):return false
+	var changed_clock:=changed_scene or next_revision!=checkpoint_revision or not is_equal_approx(next_time,checkpoint_time) or not is_equal_approx(next_presentation_time,checkpoint_presentation_time) or next_playing!=checkpoint_playing
 	if changed_scene:
 		if not player.restore_checkpoint(state):return false
 		plot_cache.clear()
@@ -119,7 +121,7 @@ func show_checkpoint(key: String,state: Dictionary) -> bool:
 	elif changed_clock:
 		if next_revision!=checkpoint_revision or not next_playing or not checkpoint_playing:
 			# Explicit seek/restart, or a pause/resume boundary.
-			player.seek(next_time)
+			player.seek(next_time,next_presentation_time)
 			clock_error=0.
 		else:
 			var error:=next_time-player.clock
@@ -127,8 +129,12 @@ func show_checkpoint(key: String,state: Dictionary) -> bool:
 			if player.scene.get("loop",false) and duration>0.:
 				error=fposmod(error+duration*.5,duration)-duration*.5
 			clock_error=error
+			# A separate presentation clock can keep a continuous physical
+			# process moving while authored scene time is held for narration.
+			if player.scene.get("simulation",{}).get("clock","")=="presentation":player.seek(player.clock,next_presentation_time)
 	checkpoint_revision=next_revision
 	checkpoint_time=next_time
+	checkpoint_presentation_time=next_presentation_time
 	checkpoint_playing=next_playing
 	var previous_speed:=player.speed
 	player.playing=next_playing
@@ -161,12 +167,13 @@ func _process(delta: float) -> void:
 	if delta<=0. or not is_finite(delta):return
 	var previous_cue:=player.cue_label()
 	var previous_clock:=player.clock
+	var previous_simulation_time: float=player.simulation_time
 	# Correct drift by at most 20% of the ordinary step. A late packet
 	# cannot reverse the animation or repeatedly reset a loop.
 	var correction:=clampf(clock_error,-delta*player.speed*.2,delta*player.speed*.2)
 	clock_error-=correction
 	player.advance(delta+correction/player.speed)
-	if is_equal_approx(player.clock,previous_clock):return
+	if is_equal_approx(player.clock,previous_clock) and is_equal_approx(player.simulation_time,previous_simulation_time):return
 	if not show_progress and not player.compiled.get("has_motion",true):return
 	_queue_artwork()
 	if show_progress or player.cue_label()!=previous_cue:queue_redraw()
@@ -372,11 +379,16 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 	var dims:=Vector2(player.property(item,"width"),player.property(item,"height")).clamp(Vector2.ONE,Vector2(1920.,1040.))
 	var radius:=clampf(player.property(item,"radius"),.5,500.)
 	var progress:=clampf(player.property(item,"progress"),0.,1.)
+	if item.type in ["path","polygon"] and player.compiled.paths.has(item.id):progress=player.path_reveal_progress(item)
+	var outline_width:=float(item.get("outline_width",2. if item.type=="arrow" else 0.))
+	var halo_color:=Color(str(item.get("outline_color","0b2030")))
+	halo_color.a*=alpha
 	if _is_highlighted(str(item.id)):
 		if show_diagnostic_bounds:surface.draw_rect(_highlight_rect(item).grow(6.),Color("ffc67199"),false,3.)
 		else:
 			pen=pen.lightened(.22)
 			fill=fill.lightened(.10)
+	if outline_width>0. and halo_color.a>0.:_draw_outline(item,dims,radius,progress,halo_color,stroke+outline_width*2.)
 	match str(item.type):
 		"spatial":
 			if spatial_views.has(item.id):surface.draw_texture_rect(spatial_views[item.id].get_texture(),Rect2(Vector2.ZERO,dims),false,Color(1.,1.,1.,alpha))
@@ -404,7 +416,12 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 		"arc":
 			var from:=deg_to_rad(player.property(item,"angle_start"))
 			var to:=deg_to_rad(player.property(item,"angle_end"))
-			surface.draw_arc(Vector2.ZERO,radius,from,lerpf(from,to,progress),64,pen,stroke,true)
+			var end:=lerpf(from,to,progress)
+			surface.draw_arc(Vector2.ZERO,radius,from,end,64,pen,stroke,true)
+			if item.get("arrowhead",false) and progress>0.:
+				var endpoint:=Vector2.from_angle(end)*radius
+				var tangent:=Vector2.from_angle(end+signf(to-from)*PI*.5)
+				_draw_head(endpoint-tangent*minf(radius*absf(end-from),maxf(8.,stroke*4.)),endpoint,pen,stroke,halo_color,outline_width)
 		"ellipse":
 			var outline:=PackedVector2Array()
 			for i in 49:
@@ -420,7 +437,7 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 			var morphing: bool=player.compiled.morph_tracks.has(item.id)
 			if morphing:points=player.morph_points(item.id,item.get("easing","smooth"))
 			else:
-				points=player.compiled.paths[item.id].points.duplicate()
+				points=player.path_geometry(str(item.id)).points.duplicate()
 				# The motion path closes polygons for sampling; the fill polygon
 				# must contain only distinct vertices.
 				if item.type=="polygon" and points.size()>1 and points[-1].is_equal_approx(points[0]):points.resize(points.size()-1)
@@ -430,12 +447,15 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 				if morphing:points=points.duplicate()
 				points.append(points[0])
 			_trace(points,pen,stroke,progress,item.get("dash",false))
+			if item.get("arrowhead",false):
+				var revealed:=traced_points(points,progress)
+				if revealed.size()>1:_draw_head(revealed[-2],revealed[-1],pen,stroke,halo_color,outline_width)
 		"text","equation":
 			var ast: Dictionary=player.compiled.notation.get(item.id,{})
 			var font_size:=clampi(roundi(player.property(item,"font")),13,90)
 			if ast.is_empty():
 				var label:=_caption(str(item.get("text","")))
-				surface.draw_string(font,Vector2.ZERO,label.substr(0,ceili(label.length()*progress)),HORIZONTAL_ALIGNMENT_LEFT,dims.x,font_size,pen)
+				_draw_label(label.substr(0,ceili(label.length()*progress)),Vector2.ZERO,font_size,pen,item,alpha)
 			else:_draw_notation(item.id,ast,font_size,dims.x,progress,pen)
 		"graph":_graph(item,dims,pen,stroke,progress,alpha)
 		"particles":
@@ -444,14 +464,75 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 		"value":
 			var label:=str(item.get("text",""))
 			var font_size:=clampi(roundi(player.property(item,"font")),18,90)
-			if not label.is_empty():surface.draw_string(font,Vector2(0.,-font_size-12.),_caption(label),HORIZONTAL_ALIGNMENT_LEFT,dims.x,maxi(18,roundi(font_size*.67)),pen)
+			if not label.is_empty():_draw_label(_caption(label),Vector2(0.,-font_size-12.),maxi(18,roundi(font_size*.67)),pen,item,alpha)
 			var caption:=player.formatted_value(player.property(item,"value"),int(item.get("precision",2)))
 			if not str(item.get("unit","")).is_empty():caption+=" "+str(item.unit)
-			surface.draw_string(font,Vector2.ZERO,caption,HORIZONTAL_ALIGNMENT_LEFT,dims.x,font_size,pen)
+			_draw_label(caption,Vector2.ZERO,font_size,pen,item,alpha)
 		"grid":_draw_grid(item,dims,pen,stroke)
 		"coil":_draw_coil(Vector2.ZERO,dims,clampi(roundi(player.property(item,"turns")),1,32),pen,stroke)
-		"component":_draw_component(item,dims,pen,stroke,fill)
+		"component":
+			_draw_component(item,dims,pen,stroke,fill)
+			if item.get("symbol","") in ["ac_source","battery"] and (item.has("polarity") or item.get("bindings",{}).has("polarity") or item.get("tracks",{}).has("polarity")):_draw_polarity(item,dims,alpha)
 		"table":_draw_table(item,dims,pen,stroke)
+
+## Text is laid out with actual font metrics. A narrow authored width must
+## never clip a significant digit or unit; the validation bounds expose the
+## complete readout so a crowded layout can be repaired explicitly.
+func _draw_label(caption: String,baseline: Vector2,font_size: int,ink: Color,item: Dictionary,alpha: float) -> void:
+	var padding:=float(item.get("label_padding",4.))
+	if item.has("label_background"):
+		var background:=Color(str(item.label_background));background.a*=alpha
+		var measured:=Vector2(font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x,font.get_height(font_size))
+		surface.draw_rect(Rect2(baseline-Vector2(0.,font.get_ascent(font_size)),measured).grow(padding),background)
+	var outline_width:=int(item.get("outline_width",0))
+	if outline_width>0:
+		var outline:=Color(str(item.get("outline_color","0b2030")));outline.a*=alpha
+		surface.draw_string_outline(font,baseline,caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size,outline_width,outline)
+	surface.draw_string(font,baseline,caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size,ink)
+
+func _draw_polarity(item: Dictionary,dims: Vector2,alpha: float) -> void:
+	var polarity:=player.property(item,"polarity")
+	var neutral:=absf(polarity)<.0001
+	var left:="0" if neutral else "+" if polarity>0. else "−"
+	var right:="0" if neutral else "−" if polarity>0. else "+"
+	var style: Dictionary={"label_background":"0b2030","label_padding":3.,"outline_width":1.,"outline_color":"0b2030"}
+	var positive:=Color("ff8184",alpha);var negative:=Color("82c8dc",alpha)
+	# Terminals remain fixed while only the signs change. The signs are
+	# outside the source circle and differ by shape as well as color.
+	_draw_label(left,Vector2(-24.,dims.y*.5+8.),24,Color("e2edf4",alpha) if neutral else positive if polarity>0. else negative,style,alpha)
+	_draw_label(right,Vector2(dims.x+8.,dims.y*.5+8.),24,Color("e2edf4",alpha) if neutral else negative if polarity>0. else positive,style,alpha)
+
+func _draw_outline(item: Dictionary,dims: Vector2,radius: float,progress: float,ink: Color,width: float) -> void:
+	match str(item.type):
+		"rectangle":surface.draw_rect(Rect2(Vector2.ZERO,dims),ink,false,width)
+		"round_rect":
+			var points:=_rounded_outline(dims,minf(radius,minf(dims.x,dims.y)*.5));points.append(points[0]);_trace(points,ink,width,progress,false)
+		"circle","point":surface.draw_arc(Vector2.ZERO,radius,0.,TAU*progress,48,ink,width,true)
+		"arc":surface.draw_arc(Vector2.ZERO,radius,deg_to_rad(player.property(item,"angle_start")),deg_to_rad(lerpf(player.property(item,"angle_start"),player.property(item,"angle_end"),progress)),64,ink,width,true)
+		"ellipse":
+			var points:=PackedVector2Array()
+			for i in 49:points.append(Vector2.from_angle(TAU*float(i)/48.*progress)*dims*.5)
+			surface.draw_polyline(points,ink,width,true)
+		"line","arrow":
+			var endpoint:=Vector2(player.property(item,"width"),player.property(item,"height"))*progress
+			if item.type=="arrow":
+				# Draw the halo around the same arrow geometry. Recomputing a
+				# wider arrow would alter its length-dependent quantitative shape.
+				var geometry:=MotionMath.arrow_geometry(Vector2.ZERO,endpoint,player.property(item,"stroke"))
+				if geometry.is_empty():return
+				if not (geometry.base as Vector2).is_zero_approx():surface.draw_line(Vector2.ZERO,geometry.base,ink,float(geometry.stroke)+maxf(0.,width-player.property(item,"stroke")),true)
+				var edge: PackedVector2Array=geometry.head.duplicate();edge.append(edge[0]);surface.draw_polyline(edge,ink,maxf(1.,width-player.property(item,"stroke")),true)
+			else:_line(Vector2.ZERO,endpoint,ink,width,item.get("dash",false),false)
+		"path","polygon":
+			var points: PackedVector2Array=player.morph_points(item.id,item.get("easing","smooth")) if player.compiled.morph_tracks.has(item.id) else player.path_geometry(str(item.id)).points
+			_trace(points,ink,width,progress,item.get("dash",false))
+
+func _draw_head(from: Vector2,to: Vector2,ink: Color,width: float,outline: Color,outline_width: float) -> void:
+	var geometry:=MotionMath.arrow_geometry(from,to,width)
+	if geometry.is_empty():return
+	if outline_width>0.:
+		var edge: PackedVector2Array=geometry.head.duplicate();edge.append(edge[0]);surface.draw_polyline(edge,outline,outline_width*2.,true)
+	surface.draw_colored_polygon(geometry.head,ink)
 
 func _draw_notation(id: String,ast: Dictionary,font_size: int,width: float,progress: float,ink: Color) -> void:
 	const LAYOUT_FONT:=30
@@ -589,7 +670,7 @@ func _draw_shaded_graph(item: Dictionary,bounds: Rect2,dims: Vector2,domain: Vec
 	var finish:=minf(domain.y,float(shade.get("to",domain.y)))
 	if finish-start<.0001:return
 	var dynamic: bool=player.compiled.animated_shades.get(item.id,false)
-	var key: Array=[player.revision,bounds,dims,start,finish,player.clock if dynamic else 0.]
+	var key: Array=[player.revision,bounds,dims,start,finish,player.clock if dynamic else 0.,player.simulation_time if dynamic else 0.]
 	var cached: Dictionary=shade_cache.get(item.id,{})
 	if cached.get("key")!=key:
 		cached=_shade_geometry(item.id,bounds,dims,start,finish)
@@ -662,7 +743,7 @@ func _graph_points(item: Dictionary,x0: float,x1: float) -> PackedVector2Array:
 	var minimum:=player.property(item,"u_min") if item.has("x_function") else x0
 	var maximum:=player.property(item,"u_max") if item.has("x_function") else x1
 	var dynamic: bool=player.compiled.animated_plots.get(item.id,false)
-	var key: Array=[player.revision,minimum,maximum,player.clock if dynamic else 0.]
+	var key: Array=[player.revision,minimum,maximum,player.clock if dynamic else 0.,player.simulation_time if dynamic else 0.]
 	var cached: Dictionary=plot_cache.get(item.id,{})
 	if cached.get("key")==key:return cached.values
 	var points:=PackedVector2Array()

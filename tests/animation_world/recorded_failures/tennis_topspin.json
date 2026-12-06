@@ -698,7 +698,8 @@
       "goal": "Show the racket face moving forward and brushing upward at contact. Follow a surface marker over the top toward the right, then label the rotation topspin.",
       "phase": "scene_compose",
       "scene": 1,
-      "scene_count": 3
+      "scene_count": 3,
+      "request_index": 2
     },
     {
       "elapsed_ms": 32575,
@@ -715,7 +716,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": false
+      "targeted_patch": false,
+      "request_index": 3
     },
     {
       "elapsed_ms": 32623,
@@ -734,7 +736,8 @@
           "sampled_label_overlaps": [],
           "scene": "shot"
         }
-      ]
+      ],
+      "request_index": 3
     },
     {
       "elapsed_ms": 32631,
@@ -754,7 +757,8 @@
         "view: the timed window has no changing explanatory geometry. Use a real action, reveal, or a zero-length hold."
       ],
       "ok": false,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 3
     },
     {
       "elapsed_ms": 34579,
@@ -771,7 +775,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": true
+      "targeted_patch": true,
+      "request_index": 4
     },
     {
       "elapsed_ms": 34623,
@@ -788,7 +793,8 @@
           "sampled_label_overlaps": [],
           "scene": "shot"
         }
-      ]
+      ],
+      "request_index": 4
     },
     {
       "elapsed_ms": 34632,
@@ -806,7 +812,8 @@
       },
       "errors": [],
       "ok": true,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 4
     },
     {
       "elapsed_ms": 34981,
@@ -871,7 +878,8 @@
         ],
         "status": "captured"
       },
-      "phase": "rendered_review_capture"
+      "phase": "rendered_review_capture",
+      "request_index": 4
     },
     {
       "elapsed_ms": 36426,
@@ -889,14 +897,16 @@
       },
       "errors": [],
       "ok": true,
-      "phase": "review_validation"
+      "phase": "review_validation",
+      "request_index": 5
     },
     {
       "elapsed_ms": 36457,
       "goal": "Replay the launch with matching velocity arrows. Trace both flights, show equal gravity arrows, then add upward air deflection and an extra downward force arrow for blue. Mark blue’s earlier court contact.",
       "phase": "scene_compose",
       "scene": 2,
-      "scene_count": 3
+      "scene_count": 3,
+      "request_index": 5
     },
     {
       "elapsed_ms": 87801,
@@ -917,7 +927,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": false
+      "targeted_patch": false,
+      "request_index": 6
     },
     {
       "elapsed_ms": 87878,
@@ -942,7 +953,8 @@
         "Missing meaningful instructional delivery: animation_world_text"
       ],
       "ok": false,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 6
     },
     {
       "elapsed_ms": 125480,
@@ -963,7 +975,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": true
+      "targeted_patch": true,
+      "request_index": 7
     },
     {
       "elapsed_ms": 125496,
@@ -988,7 +1001,8 @@
         "Missing meaningful instructional delivery: animation_world_text"
       ],
       "ok": false,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 7
     },
     {
       "elapsed_ms": 223408,
@@ -1009,7 +1023,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": true
+      "targeted_patch": true,
+      "request_index": 9
     },
     {
       "elapsed_ms": 223544,
@@ -1026,7 +1041,8 @@
           "sampled_label_overlaps": [],
           "scene": "shot"
         }
-      ]
+      ],
+      "request_index": 9
     },
     {
       "elapsed_ms": 223568,
@@ -1048,7 +1064,8 @@
       },
       "errors": [],
       "ok": true,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 9
     },
     {
       "elapsed_ms": 224034,
@@ -1113,7 +1130,8 @@
         ],
         "status": "captured"
       },
-      "phase": "rendered_review_capture"
+      "phase": "rendered_review_capture",
+      "request_index": 9
     },
     {
       "elapsed_ms": 226063,
@@ -1135,14 +1153,16 @@
       },
       "errors": [],
       "ok": true,
-      "phase": "review_validation"
+      "phase": "review_validation",
+      "request_index": 10
     },
     {
       "elapsed_ms": 226168,
       "goal": "Freeze each impact to compare bottom-surface slip. Show less forward slip for blue, then briefly show how backward slip makes friction point forward. Resume both traces to compare the earlier blue dip and faster rebound.",
       "phase": "scene_compose",
       "scene": 3,
-      "scene_count": 3
+      "scene_count": 3,
+      "request_index": 10
     },
     {
       "elapsed_ms": 267298,
@@ -1160,7 +1180,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": false
+      "targeted_patch": false,
+      "request_index": 11
     },
     {
       "elapsed_ms": 267310,
@@ -1182,7 +1203,8 @@
         "Missing meaningful instructional delivery: animation_world_text"
       ],
       "ok": false,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 11
     },
     {
       "elapsed_ms": 274970,
@@ -1200,7 +1222,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": true
+      "targeted_patch": true,
+      "request_index": 12
     },
     {
       "elapsed_ms": 274984,
@@ -1222,7 +1245,8 @@
         "Missing meaningful instructional delivery: animation_world_text"
       ],
       "ok": false,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 12
     },
     {
       "elapsed_ms": 294392,
@@ -1240,7 +1264,8 @@
         ]
       },
       "phase": "draft",
-      "targeted_patch": true
+      "targeted_patch": true,
+      "request_index": 13
     },
     {
       "elapsed_ms": 294503,
@@ -1261,7 +1286,8 @@
           "sampled_label_overlaps": [],
           "scene": "bounce"
         }
-      ]
+      ],
+      "request_index": 13
     },
     {
       "elapsed_ms": 294524,
@@ -1282,7 +1308,8 @@
         "bounce: arrow ink crosses label text in sampled frames: spin_left / spin_label. Reserve room for the full arrow motion or move the label."
       ],
       "ok": false,
-      "phase": "structure_validation"
+      "phase": "structure_validation",
+      "request_index": 13
     }
   ],
   "generation_attempts": [
@@ -5513,6 +5540,2028 @@
           "scene": "bounce"
         }
       ]
+    }
+  ],
+  "reconstructed_candidates": [
+    {
+      "id": "scene_1_recorded",
+      "scene_id": "scene_1",
+      "scene_index": 1,
+      "narration": "Here’s a tennis ball and a racket, seen from the side. As the racket sends the ball forward, its strings brush up the back of the ball. The ball turns so that its top rolls forward. That forward spin is called topspin.",
+      "preview_only": false,
+      "slide": {
+        "beats": [
+          {
+            "animation_windows": {
+              "shot": [
+                0.0,
+                0.0
+              ]
+            },
+            "focus_ids": [
+              "shot.felt",
+              "shot.face"
+            ],
+            "id": "view",
+            "narration": "Here’s a tennis ball and a racket, seen from the side.",
+            "reveal_ids": [
+              "shot"
+            ],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "shot": [
+                1.0,
+                4.0
+              ]
+            },
+            "focus_ids": [
+              "shot.crossstrings",
+              "shot.brush",
+              "shot.felt"
+            ],
+            "id": "contact",
+            "narration": "As the racket sends the ball forward, its strings brush up the back of the ball.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "shot": [
+                4.0,
+                7.0
+              ]
+            },
+            "focus_ids": [
+              "shot.marker",
+              "shot.arc",
+              "shot.head"
+            ],
+            "id": "turn",
+            "narration": "The ball turns so that its top rolls forward.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "shot": [
+                7.0,
+                9.0
+              ]
+            },
+            "focus_ids": [
+              "shot.term",
+              "shot.arc",
+              "shot.marker"
+            ],
+            "id": "name",
+            "narration": "That forward spin is called topspin.",
+            "reveal_ids": [],
+            "stage": 0.0
+          }
+        ],
+        "elements": [
+          {
+            "id": "shot",
+            "kind": "animation",
+            "scene": {
+              "duration": 9.0,
+              "loop": false,
+              "objects": [
+                {
+                  "alpha": 0.55,
+                  "color": "#82c8dc",
+                  "height": 0.0,
+                  "id": "court",
+                  "stroke": 3.0,
+                  "type": "line",
+                  "width": 820.0,
+                  "x": 70.0,
+                  "y": 446.0
+                },
+                {
+                  "id": "racket",
+                  "tracks": {
+                    "x": [
+                      [
+                        0.0,
+                        410.0
+                      ],
+                      [
+                        1.0,
+                        410.0
+                      ],
+                      [
+                        2.5,
+                        438.0
+                      ],
+                      [
+                        4.0,
+                        468.0
+                      ],
+                      [
+                        5.2,
+                        482.0
+                      ],
+                      [
+                        9.0,
+                        482.0
+                      ]
+                    ],
+                    "y": [
+                      [
+                        0.0,
+                        305.0
+                      ],
+                      [
+                        1.0,
+                        305.0
+                      ],
+                      [
+                        2.5,
+                        296.0
+                      ],
+                      [
+                        4.0,
+                        248.0
+                      ],
+                      [
+                        5.2,
+                        222.0
+                      ],
+                      [
+                        9.0,
+                        222.0
+                      ]
+                    ]
+                  },
+                  "type": "group"
+                },
+                {
+                  "color": "#e2edf4",
+                  "height": -34.0,
+                  "id": "handle",
+                  "parent": "racket",
+                  "stroke": 15.0,
+                  "type": "line",
+                  "width": 61.0,
+                  "x": -83.0,
+                  "y": 106.0
+                },
+                {
+                  "color": "#82c8dc",
+                  "height": -17.0,
+                  "id": "grip",
+                  "parent": "racket",
+                  "stroke": 19.0,
+                  "type": "line",
+                  "width": 31.0,
+                  "x": -85.0,
+                  "y": 107.0
+                },
+                {
+                  "color": "#e2edf4",
+                  "id": "throat",
+                  "parent": "racket",
+                  "points": [
+                    [
+                      -11.0,
+                      44.0
+                    ],
+                    [
+                      -22.0,
+                      72.0
+                    ],
+                    [
+                      9.0,
+                      46.0
+                    ]
+                  ],
+                  "stroke": 6.0,
+                  "type": "path"
+                },
+                {
+                  "color": "#e2edf4",
+                  "fill": "#173746",
+                  "height": 132.0,
+                  "id": "face",
+                  "parent": "racket",
+                  "stroke": 4.0,
+                  "type": "ellipse",
+                  "width": 26.0,
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "color": "#82c8dc",
+                  "height": 118.0,
+                  "id": "string",
+                  "parent": "racket",
+                  "stroke": 2.0,
+                  "type": "line",
+                  "width": 0.0,
+                  "x": 0.0,
+                  "y": -59.0
+                },
+                {
+                  "alpha": 0.8,
+                  "color": "#82c8dc",
+                  "id": "crossstrings",
+                  "parent": "racket",
+                  "points": [
+                    [
+                      -8.0,
+                      -43.0
+                    ],
+                    [
+                      8.0,
+                      -43.0
+                    ],
+                    [
+                      -10.0,
+                      -23.0
+                    ],
+                    [
+                      10.0,
+                      -23.0
+                    ],
+                    [
+                      -10.0,
+                      0.0
+                    ],
+                    [
+                      10.0,
+                      0.0
+                    ],
+                    [
+                      -10.0,
+                      23.0
+                    ],
+                    [
+                      10.0,
+                      23.0
+                    ],
+                    [
+                      -8.0,
+                      43.0
+                    ],
+                    [
+                      8.0,
+                      43.0
+                    ]
+                  ],
+                  "stroke": 2.0,
+                  "type": "path"
+                },
+                {
+                  "color": "#46dfc1",
+                  "height": -53.0,
+                  "id": "brush",
+                  "stroke": 5.0,
+                  "tracks": {
+                    "alpha": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        1.8,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        1.0
+                      ],
+                      [
+                        3.8,
+                        1.0
+                      ],
+                      [
+                        4.2,
+                        0.0
+                      ]
+                    ]
+                  },
+                  "type": "arrow",
+                  "width": 53.0,
+                  "x": 336.0,
+                  "y": 299.0
+                },
+                {
+                  "id": "ball",
+                  "tracks": {
+                    "x": [
+                      [
+                        0.0,
+                        485.0
+                      ],
+                      [
+                        2.5,
+                        485.0
+                      ],
+                      [
+                        4.0,
+                        515.0
+                      ],
+                      [
+                        9.0,
+                        690.0
+                      ]
+                    ],
+                    "y": [
+                      [
+                        0.0,
+                        278.0
+                      ],
+                      [
+                        2.5,
+                        278.0
+                      ],
+                      [
+                        4.0,
+                        269.0
+                      ],
+                      [
+                        9.0,
+                        244.0
+                      ]
+                    ]
+                  },
+                  "type": "group"
+                },
+                {
+                  "color": "#fff2a5",
+                  "fill": "#f5dd51",
+                  "id": "felt",
+                  "parent": "ball",
+                  "radius": 34.0,
+                  "stroke": 2.0,
+                  "type": "circle",
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "id": "spin",
+                  "parent": "ball",
+                  "tracks": {
+                    "rotation": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        2.5,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        45.0
+                      ],
+                      [
+                        9.0,
+                        285.0
+                      ]
+                    ]
+                  },
+                  "type": "group"
+                },
+                {
+                  "color": "#fff7c6",
+                  "curve": [
+                    [
+                      3.0,
+                      -33.0
+                    ],
+                    [
+                      20.0,
+                      -17.0
+                    ],
+                    [
+                      -10.0,
+                      3.0
+                    ],
+                    [
+                      5.0,
+                      33.0
+                    ]
+                  ],
+                  "id": "seam",
+                  "parent": "spin",
+                  "stroke": 3.0,
+                  "type": "path"
+                },
+                {
+                  "color": "#143752",
+                  "fill": "#227fd1",
+                  "id": "marker",
+                  "parent": "spin",
+                  "radius": 6.0,
+                  "stroke": 2.0,
+                  "type": "circle",
+                  "x": -28.0,
+                  "y": 0.0
+                },
+                {
+                  "color": "#76bdff",
+                  "curve": [
+                    [
+                      -49.0,
+                      -10.0
+                    ],
+                    [
+                      -45.0,
+                      -42.0
+                    ],
+                    [
+                      -16.0,
+                      -58.0
+                    ],
+                    [
+                      9.0,
+                      -53.0
+                    ],
+                    [
+                      24.0,
+                      -51.0
+                    ],
+                    [
+                      35.0,
+                      -43.0
+                    ],
+                    [
+                      43.0,
+                      -30.0
+                    ]
+                  ],
+                  "id": "arc",
+                  "parent": "ball",
+                  "stroke": 4.0,
+                  "tracks": {
+                    "alpha": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.6,
+                        1.0
+                      ]
+                    ]
+                  },
+                  "type": "path"
+                },
+                {
+                  "fill": "#76bdff",
+                  "id": "head",
+                  "parent": "ball",
+                  "points": [
+                    [
+                      32.0,
+                      -32.0
+                    ],
+                    [
+                      45.0,
+                      -26.0
+                    ],
+                    [
+                      45.0,
+                      -40.0
+                    ]
+                  ],
+                  "tracks": {
+                    "alpha": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.6,
+                        1.0
+                      ]
+                    ]
+                  },
+                  "type": "polygon"
+                },
+                {
+                  "color": "#76bdff",
+                  "font": 29.0,
+                  "id": "term",
+                  "parent": "ball",
+                  "text": "Topspin",
+                  "tracks": {
+                    "alpha": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        7.0,
+                        0.0
+                      ],
+                      [
+                        7.5,
+                        1.0
+                      ]
+                    ]
+                  },
+                  "type": "text",
+                  "x": -50.0,
+                  "y": -78.0
+                }
+              ],
+              "title": "Side view of racket contact",
+              "version": 2.0
+            },
+            "stage": 0.0
+          }
+        ],
+        "layout": "diagram_focus",
+        "title": "How topspin starts"
+      },
+      "reconstruction": {
+        "method": "Exact retained effective provider JSON; production renderer supplies schema defaults. No authored replacement geometry.",
+        "request_id": "request_004",
+        "source_ref": "sha256:a126332664f0b8d7ac78a73eecb75222725199b85294e5bae66082cb6a8cfea0",
+        "reason": "Original nested selected candidate contains [depth limit] placeholders in some reports. Intact JSON string preserves complete authored tracks.",
+        "historical_scene_status": "approved"
+      }
+    },
+    {
+      "id": "scene_2_recorded",
+      "scene_id": "scene_2",
+      "scene_index": 2,
+      "narration": "Now compare two shots. Both balls leave the racket at the same speed and angle. The ball on the blue path has topspin. The ball on the gray path is a flat shot, with little or no spin. Gravity pulls both balls down. But the spinning ball also pushes the passing air slightly upward. The air pushes back downward, as the extra down arrow shows. So the blue path bends down more sharply and reaches the court sooner.",
+      "preview_only": false,
+      "slide": {
+        "beats": [
+          {
+            "animation_windows": {
+              "shot": [
+                0.0,
+                1.0
+              ]
+            },
+            "focus_ids": [
+              "shot.ball",
+              "shot.flat_ball",
+              "shot.racket",
+              "shot.brush"
+            ],
+            "id": "compare",
+            "narration": "Now compare two shots.",
+            "reveal_ids": [
+              "shot"
+            ],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "shot": [
+                1.0,
+                4.0
+              ]
+            },
+            "focus_ids": [
+              "shot.blue_v",
+              "shot.flat_v",
+              "shot.velocity"
+            ],
+            "id": "launch",
+            "narration": "Both balls leave the racket at the same speed and angle.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "shot": [
+                4.0,
+                6.0
+              ]
+            },
+            "focus_ids": [
+              "shot.marker",
+              "shot.blue_path",
+              "shot.topspin"
+            ],
+            "id": "spin",
+            "narration": "The ball on the blue path has topspin.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "shot": [
+                6.0,
+                8.0
+              ]
+            },
+            "focus_ids": [
+              "shot.flat_marker",
+              "shot.flat_path",
+              "shot.flat"
+            ],
+            "id": "flat",
+            "narration": "The ball on the gray path is a flat shot, with little or no spin.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "shot": [
+                8.0,
+                10.0
+              ]
+            },
+            "focus_ids": [
+              "shot.blue_g",
+              "shot.flat_g",
+              "shot.gravity"
+            ],
+            "id": "gravity",
+            "narration": "Gravity pulls both balls down.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "shot": [
+                10.0,
+                12.0
+              ]
+            },
+            "focus_ids": [
+              "shot.airflow",
+              "shot.airpath",
+              "shot.ball"
+            ],
+            "id": "air",
+            "narration": "But the spinning ball also pushes the passing air slightly upward.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "shot": [
+                12.0,
+                14.0
+              ]
+            },
+            "focus_ids": [
+              "shot.extra",
+              "shot.blue_g",
+              "shot.air_force"
+            ],
+            "id": "force",
+            "narration": "The air pushes back downward, as the extra down arrow shows.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "shot": [
+                14.0,
+                18.0
+              ]
+            },
+            "focus_ids": [
+              "shot.blue_path",
+              "shot.flat_path",
+              "shot.contact",
+              "shot.first",
+              "shot.blue_rebound",
+              "shot.flat_rebound",
+              "shot.kick"
+            ],
+            "id": "result",
+            "narration": "So the blue path bends down more sharply and reaches the court sooner.",
+            "reveal_ids": [],
+            "stage": 0.0
+          }
+        ],
+        "elements": [
+          {
+            "id": "shot",
+            "kind": "animation",
+            "scene": {
+              "duration": 18.0,
+              "loop": false,
+              "objects": [
+                {
+                  "color": "#82c8dc",
+                  "height": 0.0,
+                  "id": "court",
+                  "stroke": 4.0,
+                  "type": "line",
+                  "width": 830.0,
+                  "x": 65.0,
+                  "y": 265.0
+                },
+                {
+                  "color": "#82c8dc",
+                  "height": 0.0,
+                  "id": "flat_court",
+                  "start": 0.4,
+                  "stroke": 4.0,
+                  "type": "line",
+                  "width": 830.0,
+                  "x": 65.0,
+                  "y": 465.0
+                },
+                {
+                  "id": "racket",
+                  "tracks": {
+                    "x": [
+                      [
+                        0.0,
+                        130.0
+                      ],
+                      [
+                        0.4,
+                        141.0
+                      ],
+                      [
+                        1.0,
+                        141.0
+                      ]
+                    ],
+                    "y": [
+                      [
+                        0.0,
+                        176.0
+                      ],
+                      [
+                        0.4,
+                        158.0
+                      ],
+                      [
+                        0.9,
+                        145.0
+                      ]
+                    ]
+                  },
+                  "type": "group",
+                  "x": 141.0,
+                  "y": 145.0
+                },
+                {
+                  "color": "#e2edf4",
+                  "height": 48.0,
+                  "id": "handle",
+                  "parent": "racket",
+                  "stroke": 8.0,
+                  "type": "line",
+                  "width": -35.0,
+                  "x": -3.0,
+                  "y": 37.0
+                },
+                {
+                  "color": "#82c8dc",
+                  "height": 22.0,
+                  "id": "grip",
+                  "parent": "racket",
+                  "stroke": 11.0,
+                  "type": "line",
+                  "width": -16.0,
+                  "x": -22.0,
+                  "y": 63.0
+                },
+                {
+                  "color": "#e2edf4",
+                  "height": 76.0,
+                  "id": "face",
+                  "parent": "racket",
+                  "stroke": 4.0,
+                  "type": "ellipse",
+                  "width": 42.0,
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "color": "#82c8dc",
+                  "height": 70.0,
+                  "id": "string",
+                  "parent": "racket",
+                  "stroke": 2.0,
+                  "type": "line",
+                  "width": 0.0,
+                  "x": 0.0,
+                  "y": -35.0
+                },
+                {
+                  "color": "#82c8dc",
+                  "id": "crossstrings",
+                  "parent": "racket",
+                  "points": [
+                    [
+                      -16.0,
+                      -20.0
+                    ],
+                    [
+                      16.0,
+                      -20.0
+                    ],
+                    [
+                      19.0,
+                      0.0
+                    ],
+                    [
+                      -19.0,
+                      0.0
+                    ],
+                    [
+                      -16.0,
+                      20.0
+                    ],
+                    [
+                      16.0,
+                      20.0
+                    ]
+                  ],
+                  "stroke": 2.0,
+                  "type": "path"
+                },
+                {
+                  "id": "flat_racket",
+                  "start": 0.4,
+                  "type": "group",
+                  "x": 141.0,
+                  "y": 345.0
+                },
+                {
+                  "color": "#e2edf4",
+                  "height": 48.0,
+                  "id": "flat_handle",
+                  "stroke": 8.0,
+                  "type": "line",
+                  "width": -35.0,
+                  "x": 138.0,
+                  "y": 382.0
+                },
+                {
+                  "color": "#82c8dc",
+                  "height": 22.0,
+                  "id": "flat_grip",
+                  "stroke": 11.0,
+                  "type": "line",
+                  "width": -16.0,
+                  "x": 119.0,
+                  "y": 408.0
+                },
+                {
+                  "color": "#e2edf4",
+                  "height": 76.0,
+                  "id": "flat_face",
+                  "stroke": 4.0,
+                  "type": "ellipse",
+                  "width": 42.0,
+                  "x": 141.0,
+                  "y": 345.0
+                },
+                {
+                  "color": "#82c8dc",
+                  "height": 70.0,
+                  "id": "flat_string",
+                  "stroke": 2.0,
+                  "type": "line",
+                  "width": 0.0,
+                  "x": 141.0,
+                  "y": 310.0
+                },
+                {
+                  "color": "#82c8dc",
+                  "id": "flat_crossstrings",
+                  "points": [
+                    [
+                      125.0,
+                      325.0
+                    ],
+                    [
+                      157.0,
+                      325.0
+                    ],
+                    [
+                      160.0,
+                      345.0
+                    ],
+                    [
+                      122.0,
+                      345.0
+                    ],
+                    [
+                      125.0,
+                      365.0
+                    ],
+                    [
+                      157.0,
+                      365.0
+                    ]
+                  ],
+                  "stroke": 2.0,
+                  "type": "path"
+                },
+                {
+                  "bindings": {
+                    "progress": "minf(.8,clampf((t-4)*.125,0,.5)+maxf(t-14,0)*.1)/.8"
+                  },
+                  "color": "#76bdff",
+                  "curve": [
+                    [
+                      175.0,
+                      145.0
+                    ],
+                    [
+                      348.3333,
+                      119.9333
+                    ],
+                    [
+                      521.6667,
+                      155.6
+                    ],
+                    [
+                      695.0,
+                      252.0
+                    ]
+                  ],
+                  "id": "blue_path",
+                  "start": 4.0,
+                  "stroke": 5.0,
+                  "type": "path"
+                },
+                {
+                  "bindings": {
+                    "progress": "minf(1,clampf((t-4)*.125,0,.5)+clampf(t-14,0,3)*.1+.2*clampf((t-17)/.55,0,1))"
+                  },
+                  "color": "#abb9c3",
+                  "curve": [
+                    [
+                      175.0,
+                      345.0
+                    ],
+                    [
+                      391.6667,
+                      313.6667
+                    ],
+                    [
+                      608.3333,
+                      349.3333
+                    ],
+                    [
+                      825.0,
+                      452.0
+                    ]
+                  ],
+                  "id": "flat_path",
+                  "start": 4.0,
+                  "stroke": 5.0,
+                  "type": "path"
+                },
+                {
+                  "bindings": {
+                    "x": "175+650*minf(.8,clampf((t-4)*.125,0,.5)+maxf(t-14,0)*.1)+155*clampf(t-17,0,1)",
+                    "y": "145+(pow(569.375*(clampf(t-4,0,4)/8+clampf(t-14,0,3)/10)-94,2)-8836)/1138.75+20*pow(clampf(t-17,0,1)-1.4,2)-39.2"
+                  },
+                  "id": "ball",
+                  "type": "group",
+                  "x": 175.0,
+                  "y": 145.0
+                },
+                {
+                  "color": "#76bdff",
+                  "fill": "#fff2a5",
+                  "id": "felt",
+                  "parent": "ball",
+                  "radius": 13.0,
+                  "stroke": 2.0,
+                  "type": "circle",
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "bindings": {
+                    "rotation": "70*clampf((t-.4)/.5,0,1)+1900*minf(.8,clampf((t-4)*.125,0,.5)+maxf(t-14,0)*.1)+190*clampf(t-17,0,1)"
+                  },
+                  "id": "spin",
+                  "parent": "ball",
+                  "type": "group",
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "color": "#fff7c6",
+                  "curve": [
+                    [
+                      -10.0,
+                      4.0
+                    ],
+                    [
+                      -4.0,
+                      -8.0
+                    ],
+                    [
+                      4.0,
+                      -8.0
+                    ],
+                    [
+                      10.0,
+                      4.0
+                    ]
+                  ],
+                  "id": "seam",
+                  "parent": "spin",
+                  "stroke": 2.0,
+                  "type": "path"
+                },
+                {
+                  "fill": "#143752",
+                  "id": "marker",
+                  "parent": "spin",
+                  "radius": 3.5,
+                  "type": "circle",
+                  "x": 0.0,
+                  "y": -8.0
+                },
+                {
+                  "bindings": {
+                    "x": "175+650*minf(1,clampf((t-4)*.125,0,.5)+clampf(t-14,0,3)*.1+.2*clampf((t-17)/.55,0,1))+53*clampf((t-17.55)/.45,0,1)",
+                    "y": "345+(pow(402*(clampf(t-4,0,4)/8+clampf(t-14,0,3)/10+clampf((t-17)/0.55,0,1)/5)-94,2)-8836)/804+5*pow(clampf((t-17.55)/0.45,0,1)-2.3,2)-26.45"
+                  },
+                  "id": "flat_ball",
+                  "start": 0.4,
+                  "type": "group",
+                  "x": 175.0,
+                  "y": 345.0
+                },
+                {
+                  "color": "#abb9c3",
+                  "fill": "#fff2a5",
+                  "id": "flat_felt",
+                  "parent": "flat_ball",
+                  "radius": 13.0,
+                  "stroke": 2.0,
+                  "type": "circle",
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "color": "#fff7c6",
+                  "curve": [
+                    [
+                      -10.0,
+                      4.0
+                    ],
+                    [
+                      -4.0,
+                      -8.0
+                    ],
+                    [
+                      4.0,
+                      -8.0
+                    ],
+                    [
+                      10.0,
+                      4.0
+                    ]
+                  ],
+                  "id": "flat_seam",
+                  "parent": "flat_ball",
+                  "stroke": 2.0,
+                  "type": "path"
+                },
+                {
+                  "fill": "#143752",
+                  "id": "flat_marker",
+                  "parent": "flat_ball",
+                  "radius": 3.5,
+                  "type": "circle",
+                  "x": 0.0,
+                  "y": -8.0
+                },
+                {
+                  "color": "#ffc671",
+                  "end": 4.0,
+                  "height": -16.2,
+                  "id": "blue_v",
+                  "start": 1.0,
+                  "stroke": 5.0,
+                  "type": "arrow",
+                  "width": 112.0,
+                  "x": 192.0,
+                  "y": 143.0
+                },
+                {
+                  "color": "#ffc671",
+                  "end": 4.0,
+                  "height": -16.2,
+                  "id": "flat_v",
+                  "start": 1.0,
+                  "stroke": 5.0,
+                  "type": "arrow",
+                  "width": 112.0,
+                  "x": 192.0,
+                  "y": 343.0
+                },
+                {
+                  "color": "#ffc671",
+                  "end": 4.0,
+                  "font": 27.0,
+                  "id": "velocity",
+                  "start": 1.0,
+                  "text": "Launch velocity",
+                  "type": "text",
+                  "x": 326.0,
+                  "y": 135.0
+                },
+                {
+                  "color": "#76bdff",
+                  "font": 27.0,
+                  "id": "topspin",
+                  "start": 4.0,
+                  "text": "Topspin",
+                  "type": "text",
+                  "x": 220.0,
+                  "y": 221.0
+                },
+                {
+                  "color": "#abb9c3",
+                  "font": 27.0,
+                  "id": "flat",
+                  "start": 6.0,
+                  "text": "Flat shot",
+                  "type": "text",
+                  "x": 220.0,
+                  "y": 421.0
+                },
+                {
+                  "color": "#46dfc1",
+                  "end": 14.0,
+                  "height": 47.0,
+                  "id": "blue_g",
+                  "start": 8.0,
+                  "stroke": 5.0,
+                  "type": "arrow",
+                  "width": 0.0,
+                  "x": 484.0,
+                  "y": 185.0
+                },
+                {
+                  "color": "#46dfc1",
+                  "end": 14.0,
+                  "height": 47.0,
+                  "id": "flat_g",
+                  "start": 8.0,
+                  "stroke": 5.0,
+                  "type": "arrow",
+                  "width": 0.0,
+                  "x": 484.0,
+                  "y": 364.0
+                },
+                {
+                  "color": "#46dfc1",
+                  "end": 14.0,
+                  "font": 25.0,
+                  "id": "gravity",
+                  "start": 8.0,
+                  "text": "Gravity",
+                  "type": "text",
+                  "x": 378.0,
+                  "y": 226.0
+                },
+                {
+                  "alpha": 0.58,
+                  "color": "#82c8dc",
+                  "curve": [
+                    [
+                      654.0,
+                      163.0
+                    ],
+                    [
+                      575.0,
+                      163.0
+                    ],
+                    [
+                      550.0,
+                      154.0
+                    ],
+                    [
+                      518.0,
+                      146.0
+                    ],
+                    [
+                      486.0,
+                      138.0
+                    ],
+                    [
+                      462.0,
+                      123.0
+                    ],
+                    [
+                      429.0,
+                      111.0
+                    ]
+                  ],
+                  "end": 14.0,
+                  "id": "airpath",
+                  "start": 10.0,
+                  "stroke": 2.0,
+                  "type": "path"
+                },
+                {
+                  "color": "#82c8dc",
+                  "end": 14.0,
+                  "follow": {
+                    "path": "airpath",
+                    "progress": "clampf((t-10)*.26,0,.92)",
+                    "rotate": true
+                  },
+                  "height": 0.0,
+                  "id": "airflow",
+                  "start": 10.0,
+                  "stroke": 4.0,
+                  "type": "arrow",
+                  "width": 34.0
+                },
+                {
+                  "color": "#82c8dc",
+                  "end": 14.0,
+                  "font": 25.0,
+                  "id": "air",
+                  "start": 10.0,
+                  "text": "Air deflection",
+                  "type": "text",
+                  "x": 581.0,
+                  "y": 125.0
+                },
+                {
+                  "color": "#ff8184",
+                  "end": 14.0,
+                  "height": 34.0,
+                  "id": "extra",
+                  "start": 12.0,
+                  "stroke": 5.0,
+                  "type": "arrow",
+                  "width": 0.0,
+                  "x": 522.0,
+                  "y": 185.0
+                },
+                {
+                  "color": "#ff8184",
+                  "end": 14.0,
+                  "font": 25.0,
+                  "id": "air_force",
+                  "start": 12.0,
+                  "text": "Air force",
+                  "type": "text",
+                  "x": 544.0,
+                  "y": 219.0
+                },
+                {
+                  "color": "#76bdff",
+                  "height": 0.0,
+                  "id": "contact",
+                  "start": 17.0,
+                  "stroke": 8.0,
+                  "type": "line",
+                  "width": 32.0,
+                  "x": 679.0,
+                  "y": 265.0
+                },
+                {
+                  "color": "#76bdff",
+                  "font": 26.0,
+                  "id": "first",
+                  "start": 17.0,
+                  "text": "First contact",
+                  "type": "text",
+                  "x": 721.0,
+                  "y": 251.0
+                },
+                {
+                  "color": "#ffc671",
+                  "end": 1.0,
+                  "height": -53.0,
+                  "id": "brush",
+                  "start": 0.1,
+                  "stroke": 4.0,
+                  "type": "arrow",
+                  "width": 0.0,
+                  "x": 200.0,
+                  "y": 176.0
+                },
+                {
+                  "color": "#ffc671",
+                  "end": 1.0,
+                  "font": 24.0,
+                  "id": "brush_label",
+                  "start": 0.1,
+                  "text": "Brush up",
+                  "type": "text",
+                  "x": 219.0,
+                  "y": 159.0
+                },
+                {
+                  "bindings": {
+                    "progress": "clampf(t-17,0,1)"
+                  },
+                  "color": "#76bdff",
+                  "curve": [
+                    [
+                      695.0,
+                      252.0
+                    ],
+                    [
+                      746.6667,
+                      233.3333
+                    ],
+                    [
+                      798.3333,
+                      221.3333
+                    ],
+                    [
+                      850.0,
+                      216.0
+                    ]
+                  ],
+                  "id": "blue_rebound",
+                  "layer": -1.0,
+                  "start": 17.0,
+                  "stroke": 5.0,
+                  "type": "path"
+                },
+                {
+                  "bindings": {
+                    "progress": "clampf((t-17.55)/.45,0,1)"
+                  },
+                  "color": "#abb9c3",
+                  "curve": [
+                    [
+                      825.0,
+                      452.0
+                    ],
+                    [
+                      842.6667,
+                      444.3333
+                    ],
+                    [
+                      860.3333,
+                      438.3333
+                    ],
+                    [
+                      878.0,
+                      434.0
+                    ]
+                  ],
+                  "id": "flat_rebound",
+                  "layer": -1.0,
+                  "start": 17.55,
+                  "stroke": 5.0,
+                  "type": "path"
+                },
+                {
+                  "color": "#76bdff",
+                  "font": 24.0,
+                  "id": "kick",
+                  "start": 17.25,
+                  "text": "Forward kick",
+                  "type": "text",
+                  "x": 721.0,
+                  "y": 186.0
+                }
+              ],
+              "title": "Matched tennis shots in side view",
+              "version": 2.0
+            },
+            "stage": 0.0
+          }
+        ],
+        "layout": "diagram_focus",
+        "title": "Topspin and flat flight"
+      },
+      "reconstruction": {
+        "method": "Exact retained effective provider JSON; production renderer supplies schema defaults. No authored replacement geometry.",
+        "request_id": "request_009",
+        "source_ref": "sha256:81117a7e99e52d3a1f7dd63f56a2d19f4582f53501616fd79883f270d01ff23e",
+        "reason": "Original nested selected candidate contains [depth limit] placeholders in some reports. Intact JSON string preserves complete authored tracks.",
+        "historical_scene_status": "approved"
+      }
+    },
+    {
+      "id": "scene_3_recorded",
+      "scene_id": "scene_3",
+      "scene_index": 3,
+      "narration": "Now watch the bottom of each ball as it touches the court. On the topspin ball, the forward spin turns the bottom backward. That means the bottom slides forward less against the court than it does on the flat shot. The court’s grip takes away less forward speed, and with enough spin it can even push the ball forward. Look at the two paths just after the bounce: the topspin ball dips sooner, then shoots forward off the court.",
+      "preview_only": true,
+      "slide": {
+        "beats": [
+          {
+            "animation_windows": {
+              "bounce": [
+                0.0,
+                2.0
+              ]
+            },
+            "focus_ids": [
+              "bounce.felt",
+              "bounce.flat_felt"
+            ],
+            "id": "touch",
+            "narration": "Now watch the bottom of each ball as it touches the court.",
+            "reveal_ids": [
+              "bounce"
+            ],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "bounce": [
+                2.0,
+                4.0
+              ]
+            },
+            "focus_ids": [
+              "bounce.marker",
+              "bounce.spin_left"
+            ],
+            "id": "spin",
+            "narration": "On the topspin ball, the forward spin turns the bottom backward.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "bounce": [
+                4.0,
+                6.0
+              ]
+            },
+            "focus_ids": [
+              "bounce.blue_slip",
+              "bounce.gray_slip",
+              "bounce.slip_label"
+            ],
+            "id": "slip",
+            "narration": "That means the bottom slides forward less against the court than it does on the flat shot.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "bounce": [
+                6.0,
+                10.0
+              ]
+            },
+            "focus_ids": [
+              "bounce.blue_drag",
+              "bounce.gray_drag",
+              "bounce.reverse_slip",
+              "bounce.blue_push"
+            ],
+            "id": "grip",
+            "narration": "The court’s grip takes away less forward speed, and with enough spin it can even push the ball forward.",
+            "reveal_ids": [],
+            "stage": 0.0
+          },
+          {
+            "animation_windows": {
+              "bounce": [
+                10.0,
+                16.0
+              ]
+            },
+            "focus_ids": [
+              "bounce.blue_in",
+              "bounce.gray_in",
+              "bounce.blue_out",
+              "bounce.gray_out"
+            ],
+            "id": "replay",
+            "narration": "Look at the two paths just after the bounce: the topspin ball dips sooner, then shoots forward off the court.",
+            "reveal_ids": [],
+            "stage": 0.0
+          }
+        ],
+        "elements": [
+          {
+            "id": "bounce",
+            "kind": "animation",
+            "scene": {
+              "duration": 16.0,
+              "loop": false,
+              "objects": [
+                {
+                  "color": "#82c8dc",
+                  "height": 0.0,
+                  "id": "court",
+                  "stroke": 4.0,
+                  "type": "line",
+                  "width": 830.0,
+                  "x": 65.0,
+                  "y": 230.0
+                },
+                {
+                  "color": "#82c8dc",
+                  "height": 0.0,
+                  "id": "flat_court",
+                  "stroke": 4.0,
+                  "type": "line",
+                  "width": 830.0,
+                  "x": 65.0,
+                  "y": 428.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "1-clampf((t-7.7)*10,0,1)*(1-clampf((t-9.9)*10,0,1))"
+                  },
+                  "color": "#76bdff",
+                  "font": 27.0,
+                  "id": "top_label",
+                  "text": "Topspin",
+                  "type": "text",
+                  "x": 68.0,
+                  "y": 111.0
+                },
+                {
+                  "color": "#76bdff",
+                  "end": 9.9,
+                  "font": 27.0,
+                  "id": "strong_label",
+                  "start": 7.8,
+                  "text": "More topspin",
+                  "type": "text",
+                  "x": 68.0,
+                  "y": 111.0
+                },
+                {
+                  "color": "#bbc4cd",
+                  "font": 27.0,
+                  "id": "flat_label",
+                  "text": "Flat",
+                  "type": "text",
+                  "x": 68.0,
+                  "y": 309.0
+                },
+                {
+                  "bindings": {
+                    "progress": "clampf((t-10)/2.2,0,1)"
+                  },
+                  "color": "#76bdff",
+                  "curve": [
+                    [
+                      105.0,
+                      137.0
+                    ],
+                    [
+                      211.3333333333,
+                      118.6666666667
+                    ],
+                    [
+                      317.6666666667,
+                      142.0
+                    ],
+                    [
+                      424.0,
+                      207.0
+                    ]
+                  ],
+                  "id": "blue_in",
+                  "start": 10.0,
+                  "stroke": 4.0,
+                  "type": "path"
+                },
+                {
+                  "bindings": {
+                    "progress": "clampf((t-10)/3,0,1)"
+                  },
+                  "color": "#bbc4cd",
+                  "curve": [
+                    [
+                      105.0,
+                      335.0
+                    ],
+                    [
+                      250.0,
+                      310.0
+                    ],
+                    [
+                      395.0,
+                      333.3333333333
+                    ],
+                    [
+                      540.0,
+                      405.0
+                    ]
+                  ],
+                  "id": "gray_in",
+                  "start": 10.0,
+                  "stroke": 4.0,
+                  "type": "path"
+                },
+                {
+                  "bindings": {
+                    "progress": "clampf((t-12.2)/1.7,0,1)"
+                  },
+                  "color": "#76bdff",
+                  "curve": [
+                    [
+                      424.0,
+                      207.0
+                    ],
+                    [
+                      496.5333333333,
+                      150.3333333333
+                    ],
+                    [
+                      569.0666666667,
+                      122.5666666667
+                    ],
+                    [
+                      641.6,
+                      123.7
+                    ]
+                  ],
+                  "id": "blue_out",
+                  "start": 12.2,
+                  "stroke": 5.0,
+                  "type": "path"
+                },
+                {
+                  "bindings": {
+                    "progress": "clampf((t-13)/0.9,0,1)"
+                  },
+                  "color": "#bbc4cd",
+                  "curve": [
+                    [
+                      540.0,
+                      405.0
+                    ],
+                    [
+                      568.5,
+                      379.5
+                    ],
+                    [
+                      597.0,
+                      362.1
+                    ],
+                    [
+                      625.5,
+                      352.8
+                    ]
+                  ],
+                  "id": "gray_out",
+                  "start": 13.0,
+                  "stroke": 5.0,
+                  "type": "path"
+                },
+                {
+                  "bindings": {
+                    "x": "105+145*clampf(t-10,0,2.2)+128*clampf(t-12.2,0,1.7)+(255+64*clampf(t/1.2,0,1))*(1-clampf((t-9.99)*100,0,1))",
+                    "y": "137-25*clampf(t-10,0,2.2)+25.82644628*pow(clampf(t-10,0,2.2),2)-100*clampf(t-12.2,0,1.7)+30*pow(clampf(t-12.2,0,1.7),2)"
+                  },
+                  "id": "ball",
+                  "parent": "blue_y_offset",
+                  "type": "group"
+                },
+                {
+                  "color": "#76bdff",
+                  "fill": "#fff2a5",
+                  "id": "felt",
+                  "parent": "ball",
+                  "radius": 23.0,
+                  "stroke": 3.0,
+                  "type": "circle",
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "bindings": {
+                    "rotation": "-38+165*clampf(t,0,1.2)+110*clampf(t-2,0,2)+170*clampf(t-7.8,0,0.7)+165*clampf(t-10,0,3.9)"
+                  },
+                  "id": "spin",
+                  "parent": "ball",
+                  "type": "group",
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "color": "#fff7c6",
+                  "curve": [
+                    [
+                      -16.0,
+                      -14.0
+                    ],
+                    [
+                      9.0,
+                      -13.0
+                    ],
+                    [
+                      8.0,
+                      10.0
+                    ],
+                    [
+                      16.0,
+                      14.0
+                    ]
+                  ],
+                  "id": "seam",
+                  "parent": "spin",
+                  "stroke": 3.0,
+                  "type": "path",
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "fill": "#143752",
+                  "id": "marker",
+                  "parent": "spin",
+                  "radius": 4.0,
+                  "type": "circle",
+                  "x": 0.0,
+                  "y": 16.0
+                },
+                {
+                  "bindings": {
+                    "x": "105+145*clampf(t-10,0,3)+95*clampf(t-13,0,0.9)+(365+70*clampf(t/1.85,0,1))*(1-clampf((t-9.99)*100,0,1))",
+                    "y": "335-25*clampf(t-10,0,3)+16.11111111*pow(clampf(t-10,0,3),2)-85*clampf(t-13,0,0.9)+30*pow(clampf(t-13,0,0.9),2)"
+                  },
+                  "id": "flat_ball",
+                  "parent": "gray_y_offset",
+                  "type": "group"
+                },
+                {
+                  "color": "#bbc4cd",
+                  "fill": "#fff2a5",
+                  "id": "flat_felt",
+                  "parent": "flat_ball",
+                  "radius": 23.0,
+                  "stroke": 3.0,
+                  "type": "circle",
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "bindings": {
+                    "rotation": "55*clampf(t-13,0,0.9)"
+                  },
+                  "id": "flat_spin",
+                  "parent": "flat_ball",
+                  "type": "group",
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "color": "#fff7c6",
+                  "curve": [
+                    [
+                      -16.0,
+                      -14.0
+                    ],
+                    [
+                      9.0,
+                      -13.0
+                    ],
+                    [
+                      8.0,
+                      10.0
+                    ],
+                    [
+                      16.0,
+                      14.0
+                    ]
+                  ],
+                  "id": "flat_seam",
+                  "parent": "flat_spin",
+                  "stroke": 3.0,
+                  "type": "path",
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "fill": "#143752",
+                  "id": "flat_marker",
+                  "parent": "flat_spin",
+                  "radius": 4.0,
+                  "type": "circle",
+                  "x": 0.0,
+                  "y": 16.0
+                },
+                {
+                  "end": 9.98,
+                  "fill": "#76bdff",
+                  "id": "blue_touch",
+                  "radius": 6.0,
+                  "start": 1.2,
+                  "type": "circle",
+                  "x": 424.0,
+                  "y": 230.0
+                },
+                {
+                  "end": 9.98,
+                  "fill": "#bbc4cd",
+                  "id": "gray_touch",
+                  "radius": 6.0,
+                  "start": 1.85,
+                  "type": "circle",
+                  "x": 540.0,
+                  "y": 428.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "clampf((t-2)*4,0,1)"
+                  },
+                  "color": "#46dfc1",
+                  "end": 4.0,
+                  "height": 0.0,
+                  "id": "spin_left",
+                  "start": 2.0,
+                  "stroke": 5.0,
+                  "type": "arrow",
+                  "width": -66.0,
+                  "x": 421.0,
+                  "y": 221.0
+                },
+                {
+                  "color": "#46dfc1",
+                  "end": 4.0,
+                  "font": 24.0,
+                  "id": "spin_label",
+                  "start": 2.0,
+                  "text": "Spin at bottom",
+                  "type": "text",
+                  "x": 190.0,
+                  "y": 225.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "clampf((t-4)*4,0,1)"
+                  },
+                  "color": "#76bdff",
+                  "end": 7.8,
+                  "height": 0.0,
+                  "id": "blue_slip",
+                  "start": 4.0,
+                  "stroke": 5.0,
+                  "type": "arrow",
+                  "width": 33.0,
+                  "x": 424.0,
+                  "y": 252.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "clampf((t-4)*4,0,1)"
+                  },
+                  "color": "#bbc4cd",
+                  "end": 9.98,
+                  "height": 0.0,
+                  "id": "gray_slip",
+                  "start": 4.0,
+                  "stroke": 5.0,
+                  "type": "arrow",
+                  "width": 94.0,
+                  "x": 540.0,
+                  "y": 450.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "clampf((t-7.8)*4,0,1)"
+                  },
+                  "color": "#76bdff",
+                  "end": 9.98,
+                  "height": 0.0,
+                  "id": "reverse_slip",
+                  "start": 7.8,
+                  "stroke": 5.0,
+                  "type": "arrow",
+                  "width": -48.0,
+                  "x": 424.0,
+                  "y": 252.0
+                },
+                {
+                  "color": "#e2edf4",
+                  "end": 9.98,
+                  "font": 24.0,
+                  "id": "slip_label",
+                  "start": 4.0,
+                  "text": "Bottom slip",
+                  "type": "text",
+                  "x": 716.0,
+                  "y": 457.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "clampf((t-6)*4,0,1)"
+                  },
+                  "color": "#ffc671",
+                  "end": 7.8,
+                  "height": 0.0,
+                  "id": "blue_drag",
+                  "start": 6.0,
+                  "stroke": 6.0,
+                  "type": "arrow",
+                  "width": -29.0,
+                  "x": 418.0,
+                  "y": 230.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "clampf((t-6)*4,0,1)"
+                  },
+                  "color": "#ffc671",
+                  "end": 9.98,
+                  "height": 0.0,
+                  "id": "gray_drag",
+                  "start": 6.0,
+                  "stroke": 6.0,
+                  "type": "arrow",
+                  "width": -72.0,
+                  "x": 534.0,
+                  "y": 428.0
+                },
+                {
+                  "bindings": {
+                    "alpha": "clampf((t-7.8)*4,0,1)"
+                  },
+                  "color": "#ffc671",
+                  "end": 9.98,
+                  "height": 0.0,
+                  "id": "blue_push",
+                  "start": 7.8,
+                  "stroke": 6.0,
+                  "type": "arrow",
+                  "width": 53.0,
+                  "x": 430.0,
+                  "y": 230.0
+                },
+                {
+                  "color": "#ffc671",
+                  "end": 9.98,
+                  "font": 24.0,
+                  "id": "grip_label",
+                  "start": 6.0,
+                  "text": "Court friction",
+                  "type": "text",
+                  "x": 716.0,
+                  "y": 408.0
+                },
+                {
+                  "fill": "#76bdff",
+                  "id": "blue_hit",
+                  "radius": 5.0,
+                  "start": 12.2,
+                  "type": "circle",
+                  "x": 424.0,
+                  "y": 230.0
+                },
+                {
+                  "fill": "#bbc4cd",
+                  "id": "gray_hit",
+                  "radius": 5.0,
+                  "start": 13.0,
+                  "type": "circle",
+                  "x": 540.0,
+                  "y": 428.0
+                },
+                {
+                  "bindings": {
+                    "y": "(24+46*pow(clampf(t/1.2,0,1),2))*(1-clampf((t-9.99)*100,0,1))"
+                  },
+                  "id": "blue_y_offset",
+                  "type": "group",
+                  "x": 0.0
+                },
+                {
+                  "bindings": {
+                    "y": "(25+45*pow(clampf(t/1.85,0,1),2))*(1-clampf((t-9.99)*100,0,1))"
+                  },
+                  "id": "gray_y_offset",
+                  "type": "group",
+                  "x": 0.0
+                }
+              ],
+              "title": "Two tennis bounces in side view",
+              "version": 2.0
+            },
+            "stage": 0.0
+          }
+        ],
+        "layout": "diagram_focus",
+        "title": "What happens at the bounce?"
+      },
+      "reconstruction": {
+        "method": "Exact retained effective provider JSON; production renderer supplies schema defaults. No authored replacement geometry.",
+        "request_id": "request_013",
+        "source_ref": "sha256:560fea802c59100709365b6c23c171ac06e76f3c0a86fc6e72d7b5ddc10b5c32",
+        "reason": "Original nested selected candidate contains [depth limit] placeholders in some reports. Intact JSON string preserves complete authored tracks.",
+        "historical_scene_status": "failed"
+      }
     }
   ]
 }

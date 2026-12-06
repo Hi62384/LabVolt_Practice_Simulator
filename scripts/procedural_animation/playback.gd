@@ -132,7 +132,7 @@ func advance(seconds: float) -> void:
 			pause_at=occurrence
 			pause_clock=at
 	if is_finite(pause_at) and target>=pause_at:
-		seek(pause_clock)
+		seek(pause_clock,presentation_clock+pause_at-clock)
 		playing=false
 	else:
 		if scene.get("loop",false) and target>duration:_reset_motion()
@@ -153,10 +153,12 @@ func seek(at: float,presentation_at: float=NAN) -> void:
 	var length:=float(scene.duration)
 	clock=fposmod(at,length) if scene.get("loop",false) and at>length else clampf(at,0.,length)
 	presentation_clock=maxf(0.,presentation_at) if is_finite(presentation_at) else clock
-	var timing: Dictionary=scene.get("simulation",{})
-	var origin:=presentation_clock if timing.get("clock","scene")=="presentation" else clock
-	simulation_time=origin*float(timing.get("rate",1.))+float(timing.get("offset",0.))
-	if float(timing.get("period",0.))>0.:simulation_time=fposmod(simulation_time,float(timing.period))
+	simulation_time=clock
+	if scene.has("simulation"):
+		var timing: Dictionary=scene.simulation
+		var origin:=presentation_clock if timing.get("clock","scene")=="presentation" else clock
+		simulation_time=origin*float(timing.get("rate",1.))+float(timing.get("offset",0.))
+		if float(timing.get("period",0.))>0.:simulation_time=fposmod(simulation_time,float(timing.period))
 	inputs[0]=clock
 	inputs[4]=simulation_time
 	numeric_errors.clear()
@@ -269,6 +271,7 @@ func _edit(action: Dictionary,op: String) -> bool:
 	if not compiled_next.ok:return false
 	_remember(snapshot())
 	var at:=clock
+	var presentation_at:=presentation_clock
 	var previous_motion:=motion_history.duplicate(true)
 	var previous_live:=live_parameters.duplicate()
 	_install(compiled_next)
@@ -280,7 +283,7 @@ func _edit(action: Dictionary,op: String) -> bool:
 	for source in previous_motion:
 		if motion_history.has(source):motion_history[source]=previous_motion[source]
 	_capture_motion_changes()
-	seek(at)
+	seek(at,presentation_at)
 	if not objects.has(highlight):highlight=""
 	revision+=1
 	scene_revision+=1
@@ -337,7 +340,9 @@ func cue_label() -> String:
 func property(item: Dictionary,key: String,default_value := NAN) -> float:
 	var start:=float(item.get(key,Document.PROPERTIES[key] if is_nan(default_value) else default_value))
 	var program: Expression=compiled.programs.get(item.id+":"+key)
-	if program!=null:return _numeric_value(program,str(item.id)+"."+key,start)
+	if program!=null:
+		var result:=Formula.value(program,inputs,NAN)
+		return result if is_finite(result) else _numeric_value(program,str(item.id)+"."+key,start)
 	var frames: Array=item.get("tracks",{}).get(key,[])
 	if frames.is_empty():return start
 	if clock<float(frames[0][0]):return float(frames[0][1])
@@ -375,7 +380,8 @@ func sample(id: String,axis_value: float,channel := "plot") -> float:
 	var program: Expression=compiled.programs.get(id+":"+channel)
 	if program==null:return NAN
 	inputs[1]=axis_value
-	var result:=_numeric_value(program,id+"."+channel,NAN)
+	var result:=Formula.value(program,inputs,NAN)
+	if not is_finite(result):result=_numeric_value(program,id+"."+channel,NAN)
 	inputs[1]=0.
 	return result
 
@@ -455,7 +461,7 @@ func diagnostic_sample() -> Dictionary:
 	for item: Dictionary in ordered:
 		var pose:=object_pose(item)
 		var transform: Transform2D=pose.transform
-		var bounds: Rect2=transform*object_bounds(item)
+		var bounds: Rect2=transform*visual_bounds(item)
 		var record: Dictionary={"id":item.id,"type":item.type,"position":[transform.origin.x,transform.origin.y],"rotation_degrees":rad_to_deg(transform.get_rotation()),"alpha":pose.alpha,"visible":visible_at_time(item) and float(pose.alpha)>.001,"bounds":[bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y],"parent":item.get("parent",""),"anchor":item.get("anchor",{}),"scale":property(item,"scale"),"progress":property(item,"progress")}
 		if item.type=="value":record.value=property(item,"value");record.unit=item.get("unit","")
 		if item.type in ["line","arrow"]:
@@ -511,7 +517,7 @@ func _motion_segment(id: String,at: float) -> Dictionary:
 	return segments[0]
 
 static func _valid_motion_history(value: Variant,document: Dictionary) -> bool:
-	if not value is Dictionary or value.size()>Document.OBJECTS:return false
+	if not value is Dictionary or value.size()>(Document.OBJECTS_V2 if document.get("version",1)==2 else Document.OBJECTS):return false
 	var allowed: Dictionary={}
 	for item: Dictionary in document.objects:
 		if item.type=="particles" and item.get("motion","") in ["flow","oscillate"]:allowed[item.id]=true
@@ -623,14 +629,20 @@ func _refresh_measurements() -> void:
 		if slot>=0:inputs[slot]=result
 
 func _numeric_value(program: Expression,field: String,fallback: float) -> float:
+	# Every animated property passes here. Keep successful evaluation free of
+	# temporary dictionaries; build structured diagnostics only on failure.
+	var output: Variant=program.execute(inputs,null,false,true)
+	if not program.has_execute_failed():
+		if output is bool:return 1. if output else 0.
+		if (output is int or output is float) and is_finite(float(output)) and absf(float(output))<=Formula.LIMIT:return float(output)
 	var evaluated:=Formula.evaluate(program,inputs)
-	if evaluated.ok:return float(evaluated.value)
 	numeric_errors[field]={"code":evaluated.code,"field":field,"severity":"error","message":evaluated.message,"scene_time":clock,"presentation_time":presentation_clock,"simulation_time":simulation_time,"fallback_used":is_finite(fallback)}
 	return fallback
 
 func _refresh_derived() -> void:
+	if compiled.derived_order.is_empty():return
 	derived_values.clear()
-	for id in compiled.get("derived_order",[]):
+	for id in compiled.derived_order:
 		var definition: Dictionary=scene.derived[id]
 		var value:=_numeric_value(compiled.derived_programs[id],"derived."+str(id),NAN)
 		if is_finite(value) and (value<float(definition.get("min",-Formula.LIMIT)) or value>float(definition.get("max",Formula.LIMIT))):
@@ -741,6 +753,28 @@ func object_bounds(item: Dictionary) -> Rect2:
 				for point in points:box=box.expand(point)
 				return box
 	return Rect2(Vector2.ZERO,dims)
+
+## Visible ink extents are separate from physical geometry. Adding an outline
+## or terminal glyph must not move a mechanical pivot or a socket attachment.
+func visual_bounds(item: Dictionary) -> Rect2:
+	var bounds:=object_bounds(item)
+	var kind:=str(item.type)
+	var outline:=float(item.get("outline_width",2. if kind=="arrow" else 0.))
+	if kind in ["text","equation","value"]:return bounds.grow(outline)
+	if kind not in ["group","camera","spatial","graph","table"]:
+		var stroke:=clampf(property(item,"stroke"),.5,80. if scene.get("version",1)==2 else 20.)
+		bounds=bounds.grow(outline+(0. if kind in ["line","arrow"] else stroke*.5))
+		if item.get("arrowhead",false) and kind=="path":
+			var point:=MotionMath.path_sample(path_geometry(str(item.id)),path_reveal_progress(item))
+			var endpoint: Vector2=point.position
+			var head:=MotionMath.arrow_geometry(endpoint-Vector2.from_angle(float(point.angle))*maxf(8.,stroke*4.),endpoint,stroke)
+			bounds=bounds.merge((head.get("bounds",Rect2()) as Rect2).grow(outline))
+	if kind=="component" and item.get("symbol","") in ["ac_source","battery"] and (item.has("polarity") or item.get("bindings",{}).has("polarity") or item.get("tracks",{}).has("polarity")):
+		var font: Font=ThemeDB.fallback_font
+		var glyph_width:=maxf(font.get_string_size("+",HORIZONTAL_ALIGNMENT_LEFT,-1.,24).x,font.get_string_size("0",HORIZONTAL_ALIGNMENT_LEFT,-1.,24).x)
+		var y:=property(item,"height")*.5+8.-font.get_ascent(24)
+		for x in [-24.,property(item,"width")+8.]:bounds=bounds.merge(Rect2(x,y,glyph_width,font.get_height(24)).grow(3.))
+	return bounds
 
 func formatted_value(value: float,precision: int=2) -> String:
 	var digits:=clampi(precision,0,6)

@@ -15,6 +15,7 @@ static func primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 		"torus":
 			var mesh:=TorusMesh.new();mesh.inner_radius=.28;mesh.outer_radius=.5;mesh.rings=24;mesh.ring_segments=12
 			return mesh
+		"shell":return shell(node)
 		"vector":return lathe([[.07,0.],[.07,.7],[.19,.7],[0.,1.]],24)
 		"tube":return tube(compiled.paths[node.id],float(node.get("radius",.12)))
 		"lathe":return lathe(node.profile,32)
@@ -77,6 +78,33 @@ static func lathe(profile: Array,segments: int) -> ArrayMesh:
 			var second:=Vector3(cos(b)*point.x,point.y,sin(b)*point.x)
 			if end_index==0:triangle(tool,Vector3(0.,point.y,0.),second,first)
 			else:triangle(tool,Vector3(0.,point.y,0.),first,second)
+	return finish(tool)
+
+## Closed annular walls with an optional open sector. Unlike a clipped solid
+## cylinder, the bore and wall thickness remain visible at the cutaway edges.
+static func shell(node: Dictionary) -> ArrayMesh:
+	var tool:=builder()
+	var inner:=float(node.get("inner_radius",.4))
+	var start:=deg_to_rad(float(node.get("angle_start",0.)))
+	var span:=deg_to_rad(float(node.get("angle_span",360.)))
+	var segments:=int(node.get("segments",32))
+	for index in segments:
+		var angle:=start+span*float(index)/segments
+		var next:=start+span*float(index+1)/segments
+		var a:=Vector3(cos(angle)*.5,-.5,sin(angle)*.5)
+		var b:=Vector3(cos(next)*.5,-.5,sin(next)*.5)
+		var c:=Vector3(cos(angle)*inner,-.5,sin(angle)*inner)
+		var d:=Vector3(cos(next)*inner,-.5,sin(next)*inner)
+		quad(tool,a,b,b+Vector3.UP,a+Vector3.UP)
+		if inner>0.:quad(tool,d,c,c+Vector3.UP,d+Vector3.UP)
+		quad(tool,b,a,c,d)
+		quad(tool,a+Vector3.UP,b+Vector3.UP,d+Vector3.UP,c+Vector3.UP)
+	if span<TAU-.00001 and node.get("caps",true):
+		for angle in [start,start+span]:
+			var outer:=Vector3(cos(angle)*.5,-.5,sin(angle)*.5)
+			var bore:=Vector3(cos(angle)*inner,-.5,sin(angle)*inner)
+			if angle==start:quad(tool,outer,outer+Vector3.UP,bore+Vector3.UP,bore)
+			else:quad(tool,bore,bore+Vector3.UP,outer+Vector3.UP,outer)
 	return finish(tool)
 
 static func extrusion(raw: Array) -> ArrayMesh:

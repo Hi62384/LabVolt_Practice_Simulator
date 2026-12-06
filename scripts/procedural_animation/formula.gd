@@ -100,5 +100,11 @@ static func evaluate(program: Expression,inputs: Array) -> Dictionary:
 	return {"ok":true,"value":float(output)}
 
 static func value(program: Expression,inputs: Array,fallback: float) -> float:
-	var result:=evaluate(program,inputs)
-	return float(result.value) if result.ok else fallback
+	# Allocation-free success path for graphs and native spatial sampling.
+	# Detailed diagnostics are requested by validation/the playback owner.
+	if program==null:return fallback
+	var output: Variant=program.execute(inputs,null,false,true)
+	if program.has_execute_failed():return fallback
+	if output is bool:return 1. if output else 0.
+	if not (output is int or output is float) or not is_finite(float(output)) or absf(float(output))>LIMIT:return fallback
+	return float(output)
