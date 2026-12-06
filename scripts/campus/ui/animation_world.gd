@@ -62,6 +62,8 @@ var _run_mode := "segment"
 var _run_speed := .85
 var _run_status := "idle"
 var _result: Dictionary = {}
+var _review_images: Array = []
+var _progress_requests: Dictionary = {}
 var _events: Array[Dictionary] = []
 var _history: Array[Dictionary] = []
 var _settings_snapshot: Dictionary = {}
@@ -444,6 +446,8 @@ func submit() -> void:
 	_report_serial = serial
 	playback.stop()
 	_result = {}
+	_review_images.clear()
+	_progress_requests.clear()
 	preview_warning.hide()
 	_events.clear()
 	_started_ms = Time.get_ticks_msec()
@@ -479,6 +483,8 @@ func _generation_finished(result: Dictionary, serial: int) -> void:
 		return
 	_generation_job = null
 	_generating = false
+	_review_images = result.get("review_images", [])
+	result.erase("review_images")
 	_result = result
 	_record_event("generation_finished", {"ok": result.get("ok", false), "playable_preview": result.get("playable_preview", false), "elapsed_ms": Time.get_ticks_msec() - _started_ms, "error": result.get("error", "")})
 	if not _playable():
@@ -506,6 +512,7 @@ func _retain_canceled_result(serial: int, result: Dictionary) -> void:
 	# Cancellation revokes playback, not the evidence from the in-flight request.
 	# A late response may update only its own current/history report, never a new run.
 	var canceled := result.duplicate(true)
+	canceled.erase("review_images")
 	canceled.ok = false
 	canceled.cancelled = true
 	canceled.minisegments = []
@@ -681,6 +688,9 @@ func _begin_progress() -> void:
 
 func _update_progress(message: String, details: Dictionary) -> void:
 	var phase := str(details.get("phase", ""))
+	var request: Variant = details.get("request")
+	if request is Dictionary and request.get("status","running") != "running":
+		_progress_requests[int(request.get("index",0))] = {"usage":request.get("usage",{}),"cost_estimate_usd":request.get("cost_estimate_usd",-1.)}
 	var readable := message
 	if phase == "narration_ready":
 		_progress_narration = str(details.get("narration", ""))
@@ -734,6 +744,14 @@ func _render_progress() -> void:
 		if not beats.is_empty(): plan += "\n" + str(beats.size()) + " synchronized narration cues"
 		sections.append(plan)
 	if not _progress_repairs.is_empty(): sections.append("Local formatting repairs\n• " + "\n• ".join(_progress_repairs))
+	if not _progress_requests.is_empty():
+		var known := 0.
+		var unpriced := 0
+		for receipt: Dictionary in _progress_requests.values():
+			var estimate := float(receipt.get("cost_estimate_usd",-1.))
+			if estimate>=0.:known+=estimate
+			else:unpriced+=1
+		sections.append("Generation requests completed: %d\nKnown estimated cost: $%.6f USD%s" % [_progress_requests.size(),known," (%d unpriced requests)"%unpriced if unpriced>0 else ""])
 	if not _progress_history.is_empty(): sections.append("Progress so far\n" + "\n".join(_progress_history))
 	var scroll := progress_body.get_v_scroll_bar()
 	var previous := scroll.value
@@ -811,6 +829,24 @@ func export_report() -> Dictionary:
 	if error != OK: return {"ok": false, "error": error_string(error)}
 	var filename := "animation_world_%s_%d" % [Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_"), Time.get_ticks_usec()]
 	var report := report_snapshot()
+	var image_paths: Array[String] = []
+	var frame_files: Array = []
+	for index in _review_images.size():
+		var capture: Dictionary = _review_images[index]
+		var jpeg: PackedByteArray = capture.get("jpeg",PackedByteArray())
+		if jpeg.size()<4 or jpeg.size()>262144 or jpeg[0]!=255 or jpeg[1]!=216:continue
+		var image_name := filename + "_review_%d.jpg" % (index+1)
+		var image_path := folder.path_join(image_name)
+		var image_file := FileAccess.open(image_path,FileAccess.WRITE)
+		if image_file==null:return {"ok":false,"error":error_string(FileAccess.get_open_error()),"image_paths":image_paths}
+		image_file.store_buffer(jpeg)
+		image_file.flush()
+		error=image_file.get_error()
+		image_file.close()
+		if error!=OK:return {"ok":false,"error":error_string(error),"image_paths":image_paths}
+		image_paths.append(image_path)
+		frame_files.append({"file":image_name,"request_index":capture.request_index,"samples":capture.samples,"bytes":jpeg.size()})
+	report.rendered_frame_files=frame_files
 	if not _history.is_empty(): report.previous_runs = DebugLog.safe(_history)
 	var json_text := JSON.stringify(report, "\t")
 	var text_report := "LABVOLT ANIMATION WORLD DEBUG REPORT\n\nStatus: %s\nMode: %s\n\nSubmitted text:\n%s\n\nDiagnostic data:\n%s\n" % [str(report.status), str(report.mode), str(report.input_text), json_text]
@@ -825,11 +861,11 @@ func export_report() -> Dictionary:
 		file.close()
 		if error != OK: return {"ok": false, "error": error_string(error), "paths": paths}
 		paths.append(path)
-	return {"ok": true, "paths": paths, "folder": folder}
+	return {"ok": true, "paths": paths, "image_paths":image_paths, "folder": folder}
 
 func _export_pressed() -> void:
 	var result := export_report()
-	export_notice.text = "Saved JSON + TXT to " + str(result.folder) if result.ok else "Export failed: " + str(result.error)
+	export_notice.text = "Saved JSON + TXT + %d review images to %s" % [result.image_paths.size(),str(result.folder)] if result.ok else "Export failed: " + str(result.error)
 
 func _open_report_folder() -> void:
 	var folder := ProjectSettings.globalize_path(REPORT_FOLDER)

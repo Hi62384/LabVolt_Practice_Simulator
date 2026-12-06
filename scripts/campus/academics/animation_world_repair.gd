@@ -126,7 +126,11 @@ static func summary(item: Dictionary) -> Dictionary:
 				if object.get("text") is String and labels.size()<10:labels.append(str(object.text).left(100))
 				if (object.has("follow") or object.has("tracks") or object.has("bindings") or object.get("type","")=="particles") and movement.size()<10:
 					movement.append(str(object.get("id","object")).replace("_"," "))
-			var details:=str(scene.get("title",name))+" — %d objects"%scene.objects.size()
+			var spatial_count:=0
+			for object in scene.objects:
+				if object is Dictionary and object.get("type","")=="spatial":spatial_count+=1
+			var representation:="2D" if spatial_count==0 else "3D" if spatial_count==scene.objects.size() else "hybrid 2D + 3D"
+			var details:=str(scene.get("title",name))+" — "+representation+" · %d objects"%scene.objects.size()
 			if not labels.is_empty():details+="; labels: "+", ".join(labels)
 			if not movement.is_empty():details+="; moving or changing: "+", ".join(movement)
 			visuals.append(details)

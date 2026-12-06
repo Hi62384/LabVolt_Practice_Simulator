@@ -138,6 +138,13 @@ func run() -> void:
 	var exported: Dictionary=ui.export_report()
 	check(exported.ok and exported.paths.size()==2,"Both JSON and readable text report export")
 	if exported.ok:
+		if DisplayServer.get_name()!="headless":
+			check(not exported.image_paths.is_empty(),"Native review contact sheet exported beside report")
+			for image_path: String in exported.image_paths:
+				var jpeg:=FileAccess.get_file_as_bytes(image_path)
+				check(jpeg.size()>4 and jpeg[0]==255 and jpeg[1]==216,"Export is actual captured JPEG pixels")
+		else:check(exported.image_paths.is_empty(),"Headless review does not fabricate frame evidence")
+	if exported.ok:
 		for path: String in exported.paths:
 			check(FileAccess.file_exists(path) and FileAccess.get_file_as_string(path).contains(SCRIPT),"Export preserves exact script: "+path.get_extension())
 	await capture("animation-world-report-1280")

@@ -110,6 +110,7 @@ func show_checkpoint(key: String,state: Dictionary) -> bool:
 		shade_cache.clear()
 		notation_cache.clear()
 		shape_cache.clear()
+		paint_tiles.clear()
 		sync_key=key
 		clock_error=0.
 		_setup_clip_nodes()
@@ -343,7 +344,7 @@ func _paint_polygon(item: Dictionary,points: PackedVector2Array,fill: Color) -> 
 	var accent:=Color(paint.color)
 	var key:=str(paint.kind)+":"+base.to_html(false)+":"+accent.to_html(false)
 	if not paint_tiles.has(key):
-		if paint_tiles.size()>=64:paint_tiles.clear()
+		# Static paint keys are bounded by the validated object limit.
 		var image:=Image.create_empty(32,32,false,Image.FORMAT_RGBA8)
 		base.a=1.;accent.a=1.
 		for y in 32:
@@ -380,7 +381,9 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 			if spatial_views.has(item.id):surface.draw_texture_rect(spatial_views[item.id].get_texture(),Rect2(Vector2.ZERO,dims),false,Color(1.,1.,1.,alpha))
 		"rectangle":
 			var box:=Rect2(Vector2.ZERO,dims)
-			if fill.a>0.:_paint_polygon(item,PackedVector2Array([Vector2.ZERO,Vector2(dims.x,0.),dims,Vector2(0.,dims.y)]),fill)
+			if fill.a>0.:
+				if item.has("paint"):_paint_polygon(item,PackedVector2Array([Vector2.ZERO,Vector2(dims.x,0.),dims,Vector2(0.,dims.y)]),fill)
+				else:surface.draw_rect(Rect2(Vector2.ZERO,dims),fill)
 			surface.draw_rect(box,pen,false,stroke)
 		"round_rect":
 			var corner:=minf(radius,minf(dims.x,dims.y)*.5)

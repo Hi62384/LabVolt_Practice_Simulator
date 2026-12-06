@@ -657,7 +657,7 @@ func _record(event: String,details: Dictionary) -> void:
 func report_snapshot() -> Dictionary:
 	return DebugLog.safe({"state":state,"segment_index":segment_index,"segments":_items.size(),"part_index":part_index,"parts":_parts.size(),"mode":_mode,
 		"speed":speed,"provider":delivery.get("provider",""),"model":delivery.get("model",""),"voice":delivery.get("voice",""),
-		"speed_control":"neutral synthesis + local playback rate + isolated pitch compensation","playback_pitch":speed,"timeline_position":timeline_position(),"timeline_duration":timeline_duration(),"prepared_audio_bytes":_prepared_bytes,
+		"speed_control":"neutral synthesis + local playback rate + isolated pitch compensation","playback_pitch":speed,"timeline_position":timeline_position(),"timeline_duration":timeline_duration(),"timeline":_timeline,"effective_playback_rate":speed,"prepared_audio_bytes":_prepared_bytes,
 		"audio_seconds":_audio_position,"audio_duration_seconds":_audio_duration,"completed_audio_seconds":_audio_total,"caption_parts":_caption_parts,
 		"elapsed_ms":maxi(0,(_stopped_ms if _stopped_ms>0 else Time.get_ticks_msec())-_started_ms) if _started_ms>0 else 0,
 		"cache_hits":_cache_hits,"cached_parts":_audio_cache.size(),"cache_bytes":_cache_bytes,"outcomes":_outcomes,

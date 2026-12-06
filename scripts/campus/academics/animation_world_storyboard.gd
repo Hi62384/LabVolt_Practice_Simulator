@@ -162,6 +162,15 @@ static func audit(spec: Dictionary) -> Dictionary:
 					var state: Array=[visible]
 					if visible:
 						state.append_array([pose.transform,pose.alpha,player.object_bounds(object),player.property(object,"progress",1.),player.property(object,"turns",1.)])
+						if object.type=="graph" and object.has("marker"):
+							var cursor: Vector2=player.graph_cursor(object)
+							state.append(cursor if cursor.is_finite() else "hidden_cursor")
+						if object.type=="graph" and object.has("function"):
+							var lo: float=player.property(object,"u_min" if object.has("x_function") else "x_min")
+							var hi: float=player.property(object,"u_max" if object.has("x_function") else "x_max")
+							for sample in [0.,.5,1.]:
+								var point: Vector2=player.sample_point(str(object.id),lerpf(lo,hi,sample*clampf(player.property(object,"progress"),0.,1.)))
+								state.append(point if point.is_finite() else "undefined_sample")
 						if object.type=="particles":state.append(player.particle_samples(object))
 						if object.type=="spatial":state.append(Spatial.state_signature(player.compiled.spatial_scenes[object.id],player.inputs,player.clock))
 						if object.get("tracks",{}).has("points"):state.append(player.morph_points(str(object.id),str(object.get("easing","smooth"))))

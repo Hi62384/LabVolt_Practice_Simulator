@@ -1301,6 +1301,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 	var batches: Array=[]
 	var batch: Array=[]
 	var vision_available: bool=client.has_method("supports_lecture_frames") and client.has_method("respond_lecture_frames") and client.supports_lecture_frames() and DisplayServer.get_name()!="headless"
+	var capture_available: bool=(vision_available or (stage.has("animation_world_text") and client.has_method("record_rendered_review"))) and DisplayServer.get_name()!="headless"
 	# Session-local only: a reviewer approval belongs to the complete
 	# immutable candidate, its source, and the context reviewed with it.
 	# Provider text cannot supply this host-owned evidence.
@@ -1361,7 +1362,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 			approvals.erase(str(item.id))
 			continue
 		var animated: bool=candidate.get("slide",{}).get("elements",[]).any(func(element):return element.get("kind","")=="animation")
-		if vision_available and animated:
+		if capture_available and animated:
 			if not batch.is_empty():batches.append(batch);batch=[]
 			batches.append([candidate])
 			continue
@@ -1377,12 +1378,14 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 			return _failure("Semantic review time budget reached.").merged({"review_requests":requests,"review_unavailable":true,"generation_deadline":true,"reviewed_valid_minisegments":plan.minisegments.filter(func(item):return reviewed.get(item.id,false))})
 		var prompt:=instruction+JSON.stringify(group)
 		var visual: Dictionary={"status":"vision_or_renderer_unavailable" if not vision_available else "not_applicable"}
-		if vision_available and group.size()==1 and group[0].get("slide",{}).get("elements",[]).any(func(element):return element.get("kind","")=="animation"):
+		if capture_available and group.size()==1 and group[0].get("slide",{}).get("elements",[]).any(func(element):return element.get("kind","")=="animation"):
 			visual=await RenderedReview.capture(client,group[0].slide,guard)
 			if not guard.call():return {"ok":false,"cancelled":true,"review_requests":requests}
+			if client.has_method("record_rendered_review"):client.record_rendered_review(visual,group[0].slide)
 		var result: Dictionary
 		var actual_vision:=false
-		if visual.status=="captured":
+		if visual.status=="captured" and not vision_available:visual.status="captured_not_sent_no_vision"
+		if visual.status=="captured" and vision_available:
 			var augmented:=instruction+"Inspect the attached actual renderer contact sheet in row-major order (two columns). The frame map follows. Check visible object identity, legibility, clipping, alignment, physical connections, scientific accuracy, and narrative progression. Untimed frames are representative estimates, not measured speech timing. Do not approve merely because the JSON describes an intended effect.\n"+JSON.stringify(visual.samples)+"\n"+JSON.stringify(group)
 			if _fits_prompt(augmented):
 				actual_vision=true
@@ -1393,7 +1396,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		else:result=await client.respond_lecture_content(prompt,request_seconds,maxi(1800,group.size()*120),"segment_review",guard)
 		var record:=Generation.request_record(result,requests.size()+1,1,prompt.length())
 		record.purpose="segment_review"
-		record.rendered_visual_review={"status":"reviewed_frames" if actual_vision and result.get("ok",false) else "image_request_failed" if actual_vision else visual.status,"samples":visual.get("samples",[]),"image_bytes":visual.get("jpeg",PackedByteArray()).size() if actual_vision else 0}
+		record.rendered_visual_review={"status":"reviewed_frames" if actual_vision and result.get("ok",false) else "image_request_failed" if actual_vision else visual.status,"samples":visual.get("samples",[]),"image_bytes":visual.get("jpeg",PackedByteArray()).size()}
 		requests.append(record)
 		if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"review_requests":requests}
 		if not result.get("ok",false):
