@@ -16,10 +16,13 @@ func run() -> void:
 	var source: Dictionary={"version":2,"title":"Shared mechanical geometry","duration":4,"objects":[
 		{"id":"frame","type":"group","x":300,"y":260,"bindings":{"rotation":"45*t"}},
 		{"id":"beam","type":"round_rect","parent":"frame","width":240,"height":20,"origin":"center","fill":"82c8dc","color":"82c8dc","sockets":{"left":[0,10],"right":[240,10]}},
-		{"id":"basket","type":"round_rect","anchor":{"to":"beam","socket":"left","rotate":true},"width":40,"height":30,"pivot":[20,15],"color":"ffc671","fill":"ffc671"},
+		{"id":"basket","type":"round_rect","anchor":{"to":"beam","socket":"left","rotate":true},"width":40,"height":30,"pivot":[20,15],"color":"ffc671","fill":"ffc671","paint":{"kind":"weave","color":"9f5e2b","spacing":8}},
 		{"id":"end","type":"circle","anchor":{"to":"beam","socket":"right"},"radius":8,"color":"46dfc1","fill":"46dfc1"},
 		{"id":"stream","type":"path","x":560,"y":160,"curve":[[0,0],[200,0],[-60,180],[200,180]],"stroke":40,"color":"82c8dc"},
 		{"id":"follower","type":"point","follow":{"path":"stream","progress":"t/4"},"radius":6,"color":"e2edf4"},
+		{"id":"water","type":"particles","route":"stream","motion":"flow","count":8,"rate":.1,"radius":3,"color":"e2edf4"},
+		{"id":"quadratic","type":"path","x":100,"y":105,"curve_mode":"quadratic","curve":[[0,0],[40,-30],[80,0]],"stroke":4},
+		{"id":"graph","type":"graph","x":530,"y":330,"width":400,"height":172,"function":"sin(u)","x_min":0,"x_max":4,"y_min":-1.2,"y_max":1.2,"marker":{"guide":true},"bindings":{"cursor":"t"}},
 		{"id":"z_body","type":"circle","x":470,"y":360,"radius":25,"color":"82c8dc","fill":"82c8dc"},
 		{"id":"a_detail","type":"circle","x":470,"y":360,"radius":12,"color":"46dfc1","fill":"46dfc1"},
 		{"id":"a_label","type":"text","text":"Attached","x":205,"y":450,"font":24,"width":180}
@@ -50,6 +53,10 @@ func run() -> void:
 	check(player.ordered[-1].id=="a_label","Labels default to foreground")
 	var ids: Array=player.ordered.map(func(item):return item.id)
 	check(ids.find("z_body")<ids.find("a_detail"),"Same layer preserves authored order")
+	check(player.compiled.paths.water==player.compiled.paths.stream,"Particles use the exact compiled curved route")
+	check(player.object_pose(player.objects.water).transform==player.object_pose(player.objects.stream).transform,"Particles inherit route transform")
+	check(player.graph_cursor(player.objects.graph).is_equal_approx(Vector2(2,sin(2.))),"Graph marker samples displayed function at shared time")
+	check(compiled.paths.quadratic.points.size()==17,"Quadratic curve has bounded sampled geometry")
 	var path: PackedVector2Array=compiled.paths.stream.points
 	check(path.size()>8,"Curve compiled to smooth samples")
 	var prefix:=Canvas.traced_points(path,.5)

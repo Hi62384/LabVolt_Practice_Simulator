@@ -271,6 +271,7 @@ func _pose(item: Dictionary) -> Dictionary:
 	return player.object_pose(item)
 
 func _clip_owner(item: Dictionary) -> String:
+	if item.has("route"):return _clip_owner(player.objects[item.route])
 	var parent: String=item.get("parent","")
 	while not parent.is_empty():
 		var group: Dictionary=player.objects[parent]
@@ -343,7 +344,7 @@ func _paint_polygon(item: Dictionary,points: PackedVector2Array,fill: Color) -> 
 	var key:=str(paint.kind)+":"+base.to_html(false)+":"+accent.to_html(false)
 	if not paint_tiles.has(key):
 		if paint_tiles.size()>=64:paint_tiles.clear()
-		var image:=Image.create(32,32,false,Image.FORMAT_RGBA8)
+		var image:=Image.create_empty(32,32,false,Image.FORMAT_RGBA8)
 		base.a=1.;accent.a=1.
 		for y in 32:
 			for x in 32:
@@ -351,7 +352,7 @@ func _paint_polygon(item: Dictionary,points: PackedVector2Array,fill: Color) -> 
 				match str(paint.kind):
 					"stripes":marked=y<9
 					"dots":marked=Vector2(x-16,y-16).length_squared()<36.
-					"weave":marked=(x%16<6 and (y/16+x/16)%2==0) or (y%16<6 and (y/16+x/16)%2==1)
+					"weave":marked=(x%16<6 and (floori(float(y)/16.)+floori(float(x)/16.))%2==0) or (y%16<6 and (floori(float(y)/16.)+floori(float(x)/16.))%2==1)
 				image.set_pixel(x,y,accent if marked else base)
 		paint_tiles[key]=ImageTexture.create_from_image(image)
 	var uv:=PackedVector2Array()

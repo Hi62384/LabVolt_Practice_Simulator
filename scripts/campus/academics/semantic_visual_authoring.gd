@@ -51,6 +51,8 @@ static func bind_routes(scene: Dictionary) -> void:
 		if particle.has("route"):
 			if not particle.route is String:continue
 			source=routes.get(particle.route,{})
+			# V2 path references are resolved by the compiler and evaluated live.
+			if scene.get("version",1)==2 and source.get("type","")=="path":continue
 		else:
 			# Backward compatibility for a generated particle strip which
 			# explicitly repeats the exact origin and displacement of ONE line.

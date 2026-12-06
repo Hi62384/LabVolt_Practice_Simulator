@@ -6,6 +6,10 @@ const EPS:=1e-9
 static func compile_path(raw: Array,closed: bool) -> Dictionary:
 	var points:=PackedVector2Array()
 	for point in raw:points.append(Vector2(float(point[0]),float(point[1])))
+	return compile_points(points,closed)
+
+static func compile_points(raw: PackedVector2Array,closed: bool) -> Dictionary:
+	var points:=raw.duplicate()
 	if closed and not points[-1].is_equal_approx(points[0]):points.append(points[0])
 	var distances:=PackedFloat64Array([0.])
 	for i in range(1,points.size()):distances.append(distances[-1]+points[i-1].distance_to(points[i]))

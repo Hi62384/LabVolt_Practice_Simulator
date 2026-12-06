@@ -26,6 +26,8 @@ var live_series: Dictionary={}
 var motion_history: Dictionary={}
 var measurements: Dictionary={}
 var motion_revision:=0
+var _morph_cache: Dictionary={}
+var _morph_clock: float=NAN
 var measurement_cache: Dictionary={}
 const MAX_MOTION_SEGMENTS:=128
 
@@ -46,6 +48,7 @@ func load_scene(value: Variant) -> bool:
 
 func _install(value: Dictionary) -> void:
 	compiled=value
+	_morph_cache.clear();_morph_clock=NAN
 	scene=value.scene
 	objects.clear()
 	ordered=scene.objects.duplicate()
@@ -229,8 +232,13 @@ func _edit(action: Dictionary,op: String) -> bool:
 		if op=="update" and clock>0. and scene.get("measurements",[]).any(func(measure):return measure.get("type")=="crossings" and measure.get("source")==id):
 			var patch: Variant=action.get("set")
 			if patch is Dictionary:
-				for key in ["count","points","closed","carrier","motion"]:
+				for key in ["count","points","closed","carrier","motion","route"]:
 					if patch.has(key) and patch[key]!=next.objects[index].get(key):return false
+		if op=="update" and clock>0.:
+			for measure in scene.get("measurements",[]):
+				if measure.get("type")=="crossings" and objects[measure.source].get("route","")==id:
+					var patch: Variant=action.get("set")
+					if patch is Dictionary and ["type","points","curve","curve_mode","closed","tracks"].any(func(key):return patch.has(key)):return false
 		match op:
 			"remove":next.objects.remove_at(index)
 			"duplicate":
@@ -433,6 +441,18 @@ func set_motion_history(value: Variant) -> bool:
 	_refresh_measurements()
 	return true
 
+func path_geometry(id: String) -> Dictionary:
+	var item: Dictionary=objects[id]
+	var source: String=item.get("route",id)
+	if not compiled.morph_tracks.has(source):return compiled.paths[id]
+	if _morph_clock!=clock:
+		_morph_clock=clock
+		_morph_cache.clear()
+	if not _morph_cache.has(source):
+		var target: Dictionary=objects[source]
+		_morph_cache[source]=MotionMath.compile_points(morph_points(source,str(target.get("easing","smooth"))),bool(compiled.paths[source].closed))
+	return _morph_cache[source]
+
 func particle_samples(item: Dictionary) -> Array[Dictionary]:
 	var samples: Array[Dictionary]=[]
 	var count:=int(item.get("count",12))
@@ -440,6 +460,7 @@ func particle_samples(item: Dictionary) -> Array[Dictionary]:
 	var width:=maxf(1.,property(item,"width"))
 	var height:=maxf(1.,property(item,"height"))
 	var has_path: bool=compiled.paths.has(item.id)
+	var geometry: Dictionary=path_geometry(str(item.id)) if has_path else {}
 	var state: Dictionary=_motion_segment(item.id,clock)
 	var phase:=MotionMath.coordinate(state,clock,motion)
 	for i in count:
@@ -448,10 +469,13 @@ func particle_samples(item: Dictionary) -> Array[Dictionary]:
 		var generation:=0
 		if has_path:
 			var at:=float(i)/float(count)+phase
-			var wrapped:=motion=="flow" or bool(item.get("closed",false))
+			var wrapped:=motion=="flow" or bool(geometry.closed)
 			visible=wrapped or (at>=0. and at<=1.)
 			generation=floori(at) if motion=="flow" else 0
-			point=MotionMath.path_sample(compiled.paths[item.id],at,wrapped).position
+			point=MotionMath.path_sample(geometry,at,wrapped).position
+			if item.has("route"):
+				var route_progress:=clampf(property(objects[item.route],"progress"),0.,1.)
+				visible=visible and (fposmod(at,1.) if wrapped else at)<=route_progress
 		elif motion=="thermal":
 			# Fixed, bounded phases create deterministic random-looking motion;
 			# ions can remain stationary separate circle/grid objects.
@@ -491,6 +515,10 @@ func _refresh_measurements() -> void:
 		if slot>=0:inputs[slot]=result
 
 func object_pose(item: Dictionary) -> Dictionary:
+	if item.has("route"):
+		var target: Dictionary=objects[item.route]
+		var pose:=object_pose(target)
+		return {"transform":pose.transform,"alpha":float(pose.alpha)*clampf(property(item,"alpha"),0.,1.) if visible_at_time(target) else 0.}
 	var position:=Vector2(property(item,"x"),property(item,"y"))
 	var rotation:=deg_to_rad(property(item,"rotation"))
 	var inherit_rotation:=false
@@ -498,7 +526,7 @@ func object_pose(item: Dictionary) -> Dictionary:
 		var follow: Dictionary=item.follow
 		var path_object: Dictionary=objects[follow.path]
 		var at:=Formula.value(compiled.followers[item.id],inputs,0.)
-		var point:=MotionMath.path_sample(compiled.paths[follow.path],at,bool(path_object.get("closed",false)))
+		var point:=MotionMath.path_sample(path_geometry(str(follow.path)),at,bool(path_object.get("closed",false)))
 		var path_pose:=object_pose(path_object)
 		position+=path_pose.transform*point.position
 		if follow.get("rotate",false):
@@ -575,7 +603,7 @@ func object_bounds(item: Dictionary) -> Rect2:
 		"line","arrow":return Rect2(Vector2.ZERO,Vector2.ZERO).expand(dims)
 		"path","polygon","particles":
 			if compiled.paths.has(item.id):
-				var points: PackedVector2Array=morph_points(item.id,item.get("easing","smooth")) if compiled.morph_tracks.has(item.id) else compiled.paths[item.id].points
+				var points: PackedVector2Array=path_geometry(str(item.id)).points
 				var box:=Rect2(points[0],Vector2.ZERO)
 				for point in points:box=box.expand(point)
 				return box
@@ -630,7 +658,7 @@ func _measured_crossings(measure: Dictionary,source: Dictionary,from: float,to: 
 	var count:=int(source.get("count",12))
 	var at:=float(measure.at)
 	var motion:=str(source.motion)
-	var closed:=bool(source.get("closed",false))
+	var closed:=bool(compiled.paths[source.id].closed)
 	if int(cached.get("revision",-1))!=motion_revision:
 		var prefixes: Array[Vector2i]=[Vector2i.ZERO]
 		var previous_size:=int(cached.get("size",0))

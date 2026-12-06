@@ -34,6 +34,7 @@ var stop_button: Button
 var pause_button: Button
 var replay_button: Button
 var seek_slider: HSlider
+var beat_ticks: Control
 var seek_label: Label
 var navigation_buttons: Array[Button]=[]
 var _scrubbing:=false
@@ -285,6 +286,11 @@ func _build_output() -> void:
 	seek_slider.value_changed.connect(func(value: float):
 		if not _scrubbing and seek_slider.editable: playback.seek(value))
 	timeline_row.add_child(seek_slider)
+	beat_ticks=Control.new()
+	beat_ticks.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	seek_slider.add_child(beat_ticks)
+	beat_ticks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	beat_ticks.draw.connect(_draw_beat_ticks)
 	seek_label = _label(timeline_row, "0:00 / 0:00", 13, T.MUTED)
 	seek_label.size_flags_horizontal = SIZE_SHRINK_END
 	seek_label.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -567,6 +573,15 @@ func stop() -> void:
 	_notice("Stopped. Edit and submit again, or replay this prepared animation." if _playable() else "Stopped. Edit your text and submit another test.")
 	_refresh_controls()
 
+func _draw_beat_ticks() -> void:
+	if not is_instance_valid(beat_ticks) or not is_instance_valid(playback):return
+	var duration: float=playback.timeline_duration()
+	if duration<=0.:return
+	for marker in playback.timeline_markers():
+		if marker<=0. or marker>=duration:continue
+		var x:=lerpf(8.,beat_ticks.size.x-8.,float(marker)/duration)
+		beat_ticks.draw_line(Vector2(x,2.),Vector2(x,7.),Color("ffc671"),2.)
+
 func _update_timeline(position: float,duration: float) -> void:
 	if not is_instance_valid(seek_slider): return
 	if not _scrubbing:
@@ -574,6 +589,7 @@ func _update_timeline(position: float,duration: float) -> void:
 		seek_slider.max_value = maxf(.01,duration)
 		seek_slider.set_value_no_signal(position)
 		seek_slider.set_block_signals(false)
+	if is_instance_valid(beat_ticks):beat_ticks.queue_redraw()
 	var rate:=maxf(.01,float(playback.speed))
 	seek_label.text = "%s / %s" % [_time_label(seek_slider.value/rate),_time_label(duration/rate)]
 

@@ -21,6 +21,7 @@ func run() -> void:
 			{"id":"shell","type":"sphere","position":[0,1,0],"size":[1.3,1.3,1.3],"color":"b4adff","cut":[0,0,1,0],"tracks":{"cut_offset":[[0,1],[4,-1]]}},
 			{"id":"profile","type":"lathe","position":[-1,0,2],"profile":[[.3,-.4],[.5,0],[.2,.7]],"color":"ffc671"},
 			{"id":"extruded","type":"extrusion","position":[2,0,2],"outline":[[-.5,-.5],[.5,-.5],[0,.5]],"size":[1,1,.3],"color":"82c8dc"},
+			{"id":"sheet","type":"mesh","position":[0,-2,0],"vertices":[[-1,0,-1],[1,0,-1],[0,0,1]],"triangles":[[0,1,2]],"morph_vertices":[[-1,0,-1],[1,0,-1],[0,1,1]],"bindings":{"deform":"t/4"},"material":"tissue","color":"c99d89"},
 			{"id":"label","type":"label","position":[0,2,0],"text":"Linked rotation","color":"e2edf4"}
 		]}},
 		{"id":"graph","type":"graph","x":590,"y":135,"width":345,"height":260,"function":"sin(u*rate)","x_min":0,"x_max":6.28,"y_min":-1.5,"y_max":1.5,"color":"46dfc1"},
@@ -41,14 +42,19 @@ func run() -> void:
 	var attached: Node3D=view.entries.attached.node
 	check(attached.global_position.is_equal_approx(Vector3(0,0,-1.5)),"3D attachment inherits animated rotation")
 	check(view.entries.pipe.drawable.mesh.get_surface_count()>0 and view.entries.profile.drawable.mesh.get_surface_count()>0 and view.entries.extruded.drawable.mesh.get_surface_count()>0,"Custom meshes contain geometry")
+	var sheet: MeshInstance3D=view.entries.sheet.drawable
+	check(sheet.mesh.get_blend_shape_count()==1 and is_equal_approx(sheet.get_blend_shape_value(0),.25),"Native mesh morph shares scene clock")
 	var first_particle: Transform3D=view.entries.flow.drawable.multimesh.get_instance_transform(0)
 	player.seek(2.)
 	check(canvas.show_checkpoint("spatial-test",player.snapshot()),"Seek samples same native viewport")
 	check(attached.global_position.is_equal_approx(Vector3(-1.5,0,0)),"3D joint seeks to correct frame")
+	check(is_equal_approx(sheet.get_blend_shape_value(0),.5),"Mesh deforms at new seek time")
 	player.seek(1.)
 	canvas.show_checkpoint("spatial-test",player.snapshot())
 	check(attached.global_position.is_equal_approx(Vector3(0,0,-1.5)) and view.entries.flow.drawable.multimesh.get_instance_transform(0).is_equal_approx(first_particle),"Backward seek restores hierarchy and flow")
-	var invalid:=source.duplicate(true);invalid.objects[0].spatial.nodes[0].parent="attached"
+	var invalid:=source.duplicate(true);invalid.objects[0].spatial.nodes[8].morph_vertices=[[0,0,0],[0,0,0],[0,0,0]]
+	check(not Document.compile(invalid).ok,"Collapsed morph target rejected")
+	invalid=source.duplicate(true);invalid.objects[0].spatial.nodes[0].parent="attached"
 	check(not Document.compile(invalid).ok,"Cyclic 3D hierarchy rejected")
 	invalid=source.duplicate(true);invalid.objects[0].spatial.nodes[0].bindings.ry="OS.execute(1)"
 	check(not Document.compile(invalid).ok,"3D channels reject executable code")

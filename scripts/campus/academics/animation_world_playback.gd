@@ -424,8 +424,7 @@ func step_frame(direction: int) -> bool:
 	if state=="playing":pause()
 	return seek(at+float(direction)*speed/60.)
 
-func skip_beat(direction: int) -> bool:
-	if _timeline.is_empty() or direction==0:return false
+func timeline_markers() -> Array[float]:
 	var starts: Array[float]=[]
 	var previous:=""
 	for entry: Dictionary in _timeline:
@@ -433,6 +432,11 @@ func skip_beat(direction: int) -> bool:
 		var beat:=int(item.slide_document.part_beats[int(entry.part)])
 		var key:=str(entry.segment)+":"+str(beat)
 		if key!=previous:starts.append(float(entry.start));previous=key
+	return starts
+
+func skip_beat(direction: int) -> bool:
+	if _timeline.is_empty() or direction==0:return false
+	var starts:=timeline_markers()
 	var at:=timeline_position()
 	if direction>0:
 		for start in starts:
