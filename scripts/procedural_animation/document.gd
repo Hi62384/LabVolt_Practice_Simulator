@@ -2,6 +2,7 @@ extends RefCounted
 ## Versioned document validator and compiler. Coordinates use logical pixels
 ## in a shared 960 × 520 canvas. Rejected documents never replace live state.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
+const Spatial=preload("res://scripts/procedural_animation/spatial_document.gd")
 const MotionMath=preload("res://scripts/procedural_animation/motion_math.gd")
 const MathParser=preload("res://scripts/mth147/parser.gd")
 const SIZE:=Vector2(960.,520.)
@@ -9,14 +10,14 @@ const MAX_BYTES:=12000
 const OBJECTS:=36
 const MAX_BYTES_V2:=32000
 const OBJECTS_V2:=96
-const KINDS:=["rectangle","round_rect","ellipse","circle","polygon","path","line","arrow","text","equation","graph","particles","group","camera","point","arc","grid","coil","component","value","table"]
+const KINDS:=["rectangle","round_rect","spatial","ellipse","circle","polygon","path","line","arrow","text","equation","graph","particles","group","camera","point","arc","grid","coil","component","value","table"]
 const PROPERTIES:={"x":0.,"y":0.,"width":120.,"height":72.,"rotation":0.,"scale":1.,"alpha":1.,"stroke":3.,"progress":1.,"font":30.,"radius":18.,"x_min":-6.28,"x_max":6.28,"y_min":-1.5,"y_max":1.5,"u_min":0.,"u_max":TAU,"rate":.2,"phase":0.,"amplitude":.15,"value":0.,"angle_start":0.,"angle_end":360.,"turns":6.,"secondary_turns":4.,"rows":4.,"columns":8.,"jitter":0.,"closed_state":1.}
 const COLORS:=["071a28","102a39","e2edf4","82c8dc","46dfc1","ffc671","ff8184","b4adff"]
 const LAYOUTS:=["right","left","full"]
 const ROOT_FIELDS:=["version","title","subtitle","duration","loop","parameters","objects","layout","cues","measurements"]
-const META_FIELDS:=["id","type","parent","text","notation","color","fill","points","function","x_function","x_label","y_label","plot_style","equal_axes","data_series","shade","count","bindings","tracks","dash","easing","layer","start","end","motion","closed","carrier","follow","anchor","symbol","unit","precision","cells","clip","origin","pivot","sockets","curve"]
+const META_FIELDS:=["id","type","parent","text","notation","color","fill","points","function","x_function","x_label","y_label","plot_style","equal_axes","data_series","shade","count","bindings","tracks","dash","easing","layer","start","end","motion","closed","carrier","follow","anchor","symbol","unit","precision","cells","clip","origin","pivot","sockets","curve","spatial"]
 const COMPONENTS:=["resistor","capacitor","inductor","battery","ac_source","switch","diode","led","transistor","transformer","motor","meter","ground","and","or","not","xor","nand","nor"]
-const CAPABILITIES:=["labels","geometry","path_motion","hierarchy","relative_layout","keyframes","parameter_animation","graph","parametric_graph","graph_shading","live_data","equation","dynamic_values","measurement","particle_crossings","stopwatch","electrical_symbols","magnetic_windings","digital_symbols","camera","morph","checkpoint","conditional_cues","clipping","tables","centered_pivots","named_attachments","bezier_curves","rounded_rectangles"]
+const CAPABILITIES:=["labels","geometry","path_motion","hierarchy","relative_layout","keyframes","parameter_animation","graph","parametric_graph","graph_shading","live_data","equation","dynamic_values","measurement","particle_crossings","stopwatch","electrical_symbols","magnetic_windings","digital_symbols","camera","morph","checkpoint","conditional_cues","clipping","tables","centered_pivots","named_attachments","bezier_curves","rounded_rectangles","spatial_3d","hybrid_views","spatial_materials","spatial_cutaways"]
 static var id_pattern:=RegEx.create_from_string("^[a-z][a-z0-9_]{0,23}$")
 static var object_id_pattern:=RegEx.create_from_string("^[A-Za-z][A-Za-z0-9_]{0,23}$")
 
@@ -91,6 +92,7 @@ static func compile(raw: Variant) -> Dictionary:
 	var paths: Dictionary={}
 	var followers: Dictionary={}
 	var anchors: Dictionary={}
+	var spatial_scenes: Dictionary={}
 	var complexity:=0
 	for object in value:
 		if not object is Dictionary:return _fail("Scene object must be a dictionary.")
@@ -101,7 +103,15 @@ static func compile(raw: Variant) -> Dictionary:
 		if not _object_id(id):return _fail("Invalid object ID "+str(id)+": use 1-24 letters/digits/underscores starting with a letter.")
 		if objects.has(id):return _fail("Duplicate object ID: "+str(id))
 		if not kind in KINDS:return _fail("Unsupported object type "+str(kind)+" on "+str(id))
-		if not modern and (kind=="round_rect" or ["origin","pivot","sockets","curve"].any(func(field):return object.has(field))):return _fail("Extended geometry requires scene version 2.")
+		if not modern and (kind in ["round_rect","spatial"] or ["origin","pivot","sockets","curve","spatial"].any(func(field):return object.has(field))):return _fail("Extended geometry requires scene version 2.")
+		if kind=="spatial":
+			if spatial_scenes.size()>=3:return _fail("At most three spatial regions per scene.")
+			if not _number(object.get("width",120.),96.,960.) or not _number(object.get("height",72.),96.,427.):return _fail("Invalid spatial region dimensions.")
+			var spatial:=Spatial.compile(object.get("spatial"),names,float(raw.duration))
+			if not spatial.ok:return _fail("Spatial region "+str(id)+": "+str(spatial.error))
+			spatial_scenes[id]=spatial
+			complexity+=spatial.order.size()+ceili(float(spatial.triangles)/256.)
+		elif object.has("spatial"):return _fail("Spatial data requires a spatial region.")
 		if object.has("origin") and (object.origin not in ["legacy","center"] or object.has("pivot")):return _fail("Choose one origin convention.")
 		if object.has("pivot") and not _coordinate(object.pivot):return _fail("Invalid local pivot.")
 		if object.has("sockets"):
@@ -212,6 +222,7 @@ static func compile(raw: Variant) -> Dictionary:
 		var bindings: Variant=object.get("bindings",{})
 		var tracks: Variant=object.get("tracks",{})
 		if not bindings is Dictionary or not tracks is Dictionary or bindings.size()+tracks.size()>12:return _fail("Invalid animation channels.")
+		if kind=="spatial" and ["width","height"].any(func(field):return bindings.has(field) or tracks.has(field)):return _fail("Spatial regions use fixed dimensions; animate scale or camera.")
 		if kind=="camera" and not _known(bindings,["x","y","scale"]):return _fail("Invalid camera binding.")
 		if kind=="camera" and not _known(tracks,["x","y","scale"]):return _fail("Invalid camera track.")
 		for field in PROPERTIES:
@@ -268,7 +279,7 @@ static func compile(raw: Variant) -> Dictionary:
 			visited.append(parent)
 			parent=objects[parent].get("parent","")
 	if JSON.stringify(raw).to_utf8_buffer().size()>(MAX_BYTES_V2 if modern else MAX_BYTES):return _fail("Scene is too large.")
-	return {"ok":true,"scene":raw.duplicate(true),"programs":programs,"names":names,"animated_plots":animated_plots,"animated_shades":animated_shades,"series":series,"camera_id":camera_id,"notation":notation,"cue_conditions":cue_conditions,"morph_tracks":morph_tracks,"parameter_names":parameter_names,"measure_programs":measure_programs,"paths":paths,"followers":followers,"anchors":anchors,"has_motion":_has_motion(raw)}
+	return {"ok":true,"scene":raw.duplicate(true),"programs":programs,"names":names,"animated_plots":animated_plots,"animated_shades":animated_shades,"series":series,"camera_id":camera_id,"notation":notation,"cue_conditions":cue_conditions,"morph_tracks":morph_tracks,"parameter_names":parameter_names,"measure_programs":measure_programs,"paths":paths,"followers":followers,"anchors":anchors,"spatial_scenes":spatial_scenes,"has_motion":_has_motion(raw) or spatial_scenes.values().any(func(view):return view.motion)}
 
 static func _uses_time(source: String) -> bool:
 	return Formula.token.search_all(source).any(func(word: RegExMatch):return word.get_string()=="t")
@@ -425,7 +436,8 @@ static func supported_capabilities() -> Array:
 
 static func prompt_schema() -> String:
 	return """Animation scene v1: {version:1,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},objects:[...],measurements:[...]}. Logical canvas 960x520; artwork y=90..465. Max 36 objects,12KB,12 parameters,12 measurements. Dark stage #0b2030; bright inks #e2edf4/#82c8dc/#46dfc1/#ffc671/#ff8184. Hex color/fill; omit fill for transparency. Object {id,type,x,y,width,height,radius,font,color,fill,alpha,rotation(degrees),scale,layer,start,end,parent}; IDs are case-sensitive letters/digits/underscores, start with letter (max24); parameters/measurements use lowercase. start/end are SECONDS, not fractions: omit both for full-scene visibility. stroke is numeric thickness; color is ink. types rectangle,ellipse,circle,point,arc,line,arrow,path,polygon,particles,group,camera,text,equation,value,table,graph,grid,coil,component. path/polygon use points:[[x,y],...], max64. Text/equation text <=160 chars (use short labels <=90 chars); text/equation/value/table font must be >=18, prefer 24–32. Graph width >=164 and height >=167. Equation notation accepts math strings/fractions/exponents/radicals or <=4x4 matrix. Text substitutes {parameter_or_measurement}. value uses value,unit,precision:0..6. table uses cells:[[short text,...],...]. graph: function:'sin(u)' or points or data_series; x_function optional parametric, x_min,x_max,y_min,y_max,u_min,u_max,x_label,y_label,equal_axes,plot_style:'line'|'scatter',shade:{between:'0',from,to,color}. Bind numeric properties with bindings:{property:'safe formula'} OR tracks:{property:[[seconds,value],...]}; easing linear/smooth. t=time,u=graph coordinate,pi,tau,parameters,measurements. Functions sin cos tan atan2 absf sqrt pow exp log minf maxf clampf floorf roundf lerpf; no code. progress reveals paths; alpha reveals objects. Path morphs: tracks.points:[[time,[[x,y],...]],...]. group propagates transform; clip:[x,y,w,h] masks group. anchor:{to:object_id,side:'top'|'bottom'|'left'|'right'|'center',offset:[x,y]} or follow:{path:path_object_id,progress:'t*.1',rotate:true}. camera x,y=focus and scale=zoom. particles: points, count:1..48, motion:'flow'|'oscillate'|'thermal',rate:cycles/sec,phase,amplitude:normalized path fraction,closed:false,carrier:'packet'|'electron'; flow follows arclength across complete path, oscillate reverses drift, thermal moves in width/height. Bind rate/phase/amplitude to parameters only; change parameters with commands to preserve motion and counts. coil: turns,width,height. component object example {id:'r1',type:'component',symbol:'resistor',x:480,y:280,width:100,height:45}; never use a component field. Symbols: resistor capacitor inductor battery ac_source switch diode led transistor transformer motor meter ground and or not xor nand nor; switch closed_state=0/1, transformer turns and secondary_turns. Measurements in dependency order: {id,type:'elapsed',start,end,unit:'s'}; {id,type:'crossings',source:particle_id,at:normalized detector position,start,end,direction:'net'|'forward'|'backward'|'total',weight:charge_per_carrier,unit:'C'}; {id,type:'derived',expression:'charge/maxf(seconds,.001)',unit:'A'}; distance/angle use source,target IDs. Electron weight magnitude must equal 1.602176634e-19 C; use labelled packets for illustrative coulombs. Counters measure actual path crossings, never invent totals. Commands play,pause,restart,seek,parameter{id,value},highlight{id},add{object},remove{id},update{id,set},duplicate{id,new_id},speed,restore. Use measured variables in equations. Geometry/symbols alone do not solve arbitrary circuits; supply independently verified relationships.
-For new detailed artwork prefer version:2 (96 objects, 32KB, bounded rendering budget). Coordinates: circles/ellipses/points/arcs centered; rectangles/components/graphs/coil/grid/table top-left; text baseline left; lines/arrows extend by signed width,height; paths/polygons use local points. In v2 origin:'center' places the geometry bounds center at x,y, or pivot:[local_x,local_y] places that specific local point at x,y. Children inherit their group's transform. sockets:{name:[local_x,local_y]} defines named connection points; anchor:{to:'owner',socket:'name',offset:[local_x,local_y],rotate:true} attaches the object's pivot and optionally follows the owner's rotation. Omit x,y for an exact attachment. Without socket, offset remains world-space as in v1. Use group pivot for a joint; put related moving parts in that group or attach to sockets. V2 path/polygon curve:[[start_x,start_y],[c1x,c1y],[c2x,c2y],[end_x,end_y],...] supports up to eight connected cubic Bezier segments; choose curve or points, not both. Follow curve paths normally. round_rect uses radius for corner rounding. V2 stroke up to 80 logical pixels. V2 equal-layer order follows authored object order, with labels/equations/value readouts above ordinary artwork by default; explicit layer overrides. Compose detailed reusable shapes, no arbitrary code."""
+For new detailed artwork prefer version:2 (96 objects, 32KB, bounded rendering budget). Coordinates: circles/ellipses/points/arcs centered; rectangles/components/graphs/coil/grid/table top-left; text baseline left; lines/arrows extend by signed width,height; paths/polygons use local points. In v2 origin:'center' places the geometry bounds center at x,y, or pivot:[local_x,local_y] places that specific local point at x,y. Children inherit their group's transform. sockets:{name:[local_x,local_y]} defines named connection points; anchor:{to:'owner',socket:'name',offset:[local_x,local_y],rotate:true} attaches the object's pivot and optionally follows the owner's rotation. Omit x,y for an exact attachment. Without socket, offset remains world-space as in v1. Use group pivot for a joint; put related moving parts in that group or attach to sockets. V2 path/polygon curve:[[start_x,start_y],[c1x,c1y],[c2x,c2y],[end_x,end_y],...] supports up to eight connected cubic Bezier segments; choose curve or points, not both. Follow curve paths normally. round_rect uses radius for corner rounding. V2 stroke up to 80 logical pixels. V2 equal-layer order follows authored object order, with labels/equations/value readouts above ordinary artwork by default; explicit layer overrides. Compose detailed reusable shapes, no arbitrary code.
+V2 spatial region: {id,type:"spatial",x,y,width:96..960,height:96..427,spatial:{camera:{position:[6,4,8],target:[0,0,0],projection:"orthographic"|"perspective",size:8,fov:50},nodes:[...]}}. Choose 2D for graphs/schematics and actual 3D for anatomy, machinery and spatial concepts, or place both in one scene sharing t/parameters. Spatial node {id,type,position:[x,y,z],rotation:[degrees_x,degrees_y,degrees_z],scale:[sx,sy,sz],size:[width,height,depth],parent,pivot:[x,y,z],sockets:{name:[x,y,z]},attach:"socket",color,material:"solid"|"glass"|"emissive",alpha,start,end,bindings,tracks}; positions are parent-local; attach adds a named parent-local point. Types group,box,sphere,cylinder,cone,torus,vector (+Y),label (text <=64),tube (path:[[x,y,z],...],radius),particles (same path,count,progress measured in path cycles,radius),lathe (profile:[[radius,y],...]),extrusion (outline:[[x,y],...],depth 1),mesh (vertices:[[x,y,z],...],triangles:[[a,b,c],...] zero-based),surface (surface:{x:"u",y:"sin(u)*cos(v)",z:"v",u:[-3,3],v:[-3,3],resolution:[16,16]} static parametric mesh). Size scales drawable; scale affects descendants. Bind/track x,y,z,rx,ry,rz,sx,sy,sz,alpha,progress,cut_offset. Camera binds/tracks x,y,z,tx,ty,tz,size,fov. Use glass, fading shells, exploded assemblies, or node cut:[nx,ny,nz,d] (local mesh plane, discards dot(n,p)>d+cut_offset; not capped). Budget 48 nodes/12000 triangles per region, at most 3 regions. No code, custom shaders, arbitrary resources or external files."""
 
 static func quality_report(raw: Variant) -> Dictionary:
 	var checked:=compile(raw)
@@ -461,6 +473,11 @@ static func quality_report(raw: Variant) -> Dictionary:
 		if item.has("sockets") or item.get("anchor",{}).has("socket"):_capability(capabilities,"named_attachments")
 		if item.has("curve"):_capability(capabilities,"bezier_curves")
 		if kind=="round_rect":_capability(capabilities,"rounded_rectangles")
+		if kind=="spatial":
+			_capability(capabilities,"spatial_3d")
+			_capability(capabilities,"spatial_materials")
+			if checked.scene.objects.any(func(other):return other.type not in ["spatial","group","camera"]):_capability(capabilities,"hybrid_views")
+			if item.spatial.nodes.any(func(node):return node.has("cut") or node.get("material","")=="glass"):_capability(capabilities,"spatial_cutaways")
 		if kind=="particles" and item.get("motion","") in ["flow","oscillate"]:_capability(capabilities,"path_motion")
 		if item.has("follow"):_capability(capabilities,"path_motion")
 		if item.has("parent"):_capability(capabilities,"hierarchy")

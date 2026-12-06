@@ -1,0 +1,114 @@
+extends SubViewport
+## A native isolated 3D region embedded in the shared 2D drawing surface.
+const Spec=preload("res://scripts/procedural_animation/spatial_document.gd")
+const Geometry=preload("res://scripts/procedural_animation/spatial_geometry.gd")
+const CutShader=preload("res://scripts/procedural_animation/spatial_cut.gdshader")
+var compiled: Dictionary={}
+var entries: Dictionary={}
+var camera: Camera3D
+
+func configure(data: Dictionary,dims: Vector2) -> void:
+	compiled=data
+	own_world_3d=true
+	disable_3d=false
+	var gain:=minf(1.,960./maxf(dims.x,dims.y))
+	size=Vector2i(maxi(64,roundi(dims.x*gain)),maxi(64,roundi(dims.y*gain)))
+	render_target_update_mode=SubViewport.UPDATE_DISABLED
+	var environment:=Environment.new()
+	environment.background_mode=Environment.BG_COLOR
+	environment.background_color=Color(str(data.spec.get("background","0b2030")))
+	environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color=Color("e0ebff")
+	environment.ambient_light_energy=.7
+	var world_environment:=WorldEnvironment.new();world_environment.environment=environment;add_child(world_environment)
+	var light:=DirectionalLight3D.new();light.rotation_degrees=Vector3(-45,-35,0);light.light_energy=1.15;light.shadow_enabled=true;add_child(light)
+	camera=Camera3D.new();camera.near=.03;camera.far=500.;add_child(camera);camera.current=true
+	for node: Dictionary in data.order:
+		var parent: Node=self
+		if node.has("parent"):parent=entries[node.parent].content
+		var transform_node:=Node3D.new();transform_node.name=node.id;parent.add_child(transform_node)
+		var content:=Node3D.new();transform_node.add_child(content)
+		var entry: Dictionary={"node":transform_node,"content":content,"alpha":1.,"drawable":null,"material":null}
+		if node.type=="label":
+			var label:=Label3D.new()
+			label.text=node.text;label.font_size=48;label.pixel_size=.012;label.outline_size=4;label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			content.add_child(label);entry.drawable=label
+		elif node.type=="particles":
+			var particles:=MultiMeshInstance3D.new()
+			var mesh:=SphereMesh.new();mesh.radius=.5;mesh.height=1.;mesh.radial_segments=8;mesh.rings=4
+			var multimesh:=MultiMesh.new();multimesh.transform_format=MultiMesh.TRANSFORM_3D;multimesh.mesh=mesh;multimesh.instance_count=int(node.get("count",16))
+			particles.multimesh=multimesh
+			entry.material=_material(node);particles.material_override=entry.material
+			content.add_child(particles);entry.drawable=particles;entry.path=Geometry.compile_path(node.path)
+		elif node.type!="group":
+			var mesh:=MeshInstance3D.new();mesh.mesh=Geometry.primitive(node,data)
+			mesh.scale=Spec.v3(node.get("size",[1,1,1]))
+			entry.material=_material(node);mesh.material_override=entry.material
+			content.add_child(mesh);entry.drawable=mesh
+		entries[node.id]=entry
+
+func _material(node: Dictionary) -> Material:
+	if node.has("cut"):
+		var material:=ShaderMaterial.new();material.shader=CutShader
+		return material
+	var material:=StandardMaterial3D.new()
+	material.cull_mode=BaseMaterial3D.CULL_DISABLED
+	material.roughness=.55
+	if node.get("material","solid")=="glass":material.roughness=.12;material.metallic=.15
+	elif node.get("material","solid")=="emissive":
+		material.emission_enabled=true;material.emission=Color(str(node.get("color","82c8dc")));material.emission_energy_multiplier=.65
+	return material
+
+func _vector(raw: Dictionary,programs: Dictionary,keys: Array,base: Vector3,inputs: Array,time: float) -> Vector3:
+	return Vector3(Spec.sample(raw,programs,keys[0],inputs,time,base.x),Spec.sample(raw,programs,keys[1],inputs,time,base.y),Spec.sample(raw,programs,keys[2],inputs,time,base.z))
+
+func apply_state(inputs: Array,time: float) -> void:
+	if compiled.is_empty():return
+	for node: Dictionary in compiled.order:
+		var entry: Dictionary=entries[node.id]
+		var programs: Dictionary=compiled.programs[node.id]
+		var transform_node: Node3D=entry.node
+		var content: Node3D=entry.content
+		var position:=_vector(node,programs,["x","y","z"],Spec.v3(node.get("position",[0,0,0])),inputs,time).clamp(Vector3.ONE*-100.,Vector3.ONE*100.)
+		var parent_alpha:=1.
+		if node.has("parent"):
+			parent_alpha=float(entries[node.parent].alpha)
+			if node.has("attach"):position+=Spec.v3(compiled.indexed[node.parent].sockets[node.attach])
+		transform_node.position=position
+		transform_node.rotation_degrees=_vector(node,programs,["rx","ry","rz"],Spec.v3(node.get("rotation",[0,0,0])),inputs,time)
+		transform_node.scale=_vector(node,programs,["sx","sy","sz"],Spec.v3(node.get("scale",[1,1,1])),inputs,time).clamp(Vector3.ONE*.01,Vector3.ONE*100.)
+		content.position=-Spec.v3(node.get("pivot",[0,0,0]))
+		entry.alpha=parent_alpha*clampf(Spec.sample(node,programs,"alpha",inputs,time,float(node.get("alpha",1.))),0.,1.)
+		transform_node.visible=time>=float(node.get("start",0.)) and time<float(node.get("end",INF)) and float(entry.alpha)>.001
+		var paint:=Color(str(node.get("color","82c8dc")));paint.a*=float(entry.alpha)
+		if node.get("material","solid")=="glass":paint.a*=.30
+		if entry.drawable is Label3D:
+			var label: Label3D=entry.drawable;label.modulate=paint
+		if entry.material is StandardMaterial3D:
+			var material: StandardMaterial3D=entry.material
+			material.albedo_color=paint
+			material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA if paint.a<.999 else BaseMaterial3D.TRANSPARENCY_DISABLED
+		elif entry.material is ShaderMaterial:
+			var material: ShaderMaterial=entry.material
+			var cut: Array=node.cut
+			material.set_shader_parameter("plane",Vector4(float(cut[0]),float(cut[1]),float(cut[2]),float(cut[3])+clampf(Spec.sample(node,programs,"cut_offset",inputs,time,float(node.get("cut_offset",0.))),-100.,100.)))
+			material.set_shader_parameter("paint",paint)
+		if node.type=="particles":
+			var instance: MultiMeshInstance3D=entry.drawable
+			var progress:=Spec.sample(node,programs,"progress",inputs,time,float(node.get("progress",0.)))
+			for i in instance.multimesh.instance_count:
+				var fraction:=fposmod(progress+float(i)/instance.multimesh.instance_count,1.)
+				var point:=Geometry.sample_path(entry.path,fraction)
+				var diameter:=2.*float(node.get("radius",.12))
+				instance.multimesh.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ONE*diameter),point))
+	var spec: Dictionary=compiled.spec.camera
+	var programs: Dictionary=compiled.camera_programs
+	camera.position=_vector(spec,programs,["x","y","z"],Spec.v3(spec.get("position",[6,4,8])),inputs,time).clamp(Vector3.ONE*-100.,Vector3.ONE*100.)
+	var target:=_vector(spec,programs,["tx","ty","tz"],Spec.v3(spec.get("target",[0,0,0])),inputs,time).clamp(Vector3.ONE*-100.,Vector3.ONE*100.)
+	var direction:=target-camera.position
+	if direction.length_squared()<.0001:target=camera.position+Vector3.FORWARD;direction=Vector3.FORWARD
+	if camera.is_inside_tree():camera.look_at(target,Vector3.UP if absf(direction.normalized().y)<.999 else Vector3.FORWARD)
+	camera.projection=Camera3D.PROJECTION_ORTHOGONAL if spec.get("projection","orthographic")=="orthographic" else Camera3D.PROJECTION_PERSPECTIVE
+	camera.size=clampf(Spec.sample(spec,programs,"size",inputs,time,float(spec.get("size",8.))),.1,200.)
+	camera.fov=clampf(Spec.sample(spec,programs,"fov",inputs,time,float(spec.get("fov",50.))),10.,120.)
+	render_target_update_mode=SubViewport.UPDATE_ONCE

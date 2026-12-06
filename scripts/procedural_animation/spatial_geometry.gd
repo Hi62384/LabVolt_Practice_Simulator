@@ -1,0 +1,138 @@
+extends RefCounted
+## Bounded static geometry; frame updates need no remeshing.
+const Spec=preload("res://scripts/procedural_animation/spatial_document.gd")
+const Formula=preload("res://scripts/procedural_animation/formula.gd")
+
+static func primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
+	match str(node.type):
+		"box":return BoxMesh.new()
+		"sphere":
+			var mesh:=SphereMesh.new();mesh.radius=.5;mesh.height=1.;mesh.radial_segments=24;mesh.rings=12
+			return mesh
+		"cylinder","cone":
+			var mesh:=CylinderMesh.new();mesh.height=1.;mesh.bottom_radius=.5;mesh.top_radius=0. if node.type=="cone" else .5;mesh.radial_segments=24;mesh.rings=1
+			return mesh
+		"torus":
+			var mesh:=TorusMesh.new();mesh.inner_radius=.28;mesh.outer_radius=.5;mesh.rings=24;mesh.ring_segments=12
+			return mesh
+		"vector":return lathe([[.07,0.],[.07,.7],[.19,.7],[0.,1.]],24)
+		"tube":return tube(node.path,float(node.get("radius",.12)))
+		"lathe":return lathe(node.profile,32)
+		"extrusion":return extrusion(node.outline)
+		"mesh":
+			var tool:=builder()
+			for face in node.triangles:triangle(tool,Spec.v3(node.vertices[int(face[0])]),Spec.v3(node.vertices[int(face[1])]),Spec.v3(node.vertices[int(face[2])]))
+			return finish(tool)
+		"surface":return surface(node.surface,compiled.surfaces[node.id])
+	return null
+
+static func builder() -> SurfaceTool:
+	var tool:=SurfaceTool.new();tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	return tool
+
+static func triangle(tool: SurfaceTool,a: Vector3,b: Vector3,c: Vector3) -> void:
+	if (b-a).cross(c-a).length_squared()<.000000000001:return
+	tool.add_vertex(a);tool.add_vertex(b);tool.add_vertex(c)
+
+static func quad(tool: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> void:
+	triangle(tool,a,b,c);triangle(tool,a,c,d)
+
+static func finish(tool: SurfaceTool) -> ArrayMesh:
+	# Return a safe empty mesh if a finite parametric surface degenerates.
+	var arrays:=tool.commit_to_arrays()
+	if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX]==null or arrays[Mesh.ARRAY_VERTEX].is_empty():return ArrayMesh.new()
+	tool.generate_normals()
+	return tool.commit()
+
+static func lathe(profile: Array,segments: int) -> ArrayMesh:
+	var tool:=builder()
+	for i in range(1,profile.size()):
+		var a:=Spec.v2(profile[i-1]);var b:=Spec.v2(profile[i])
+		for j in segments:
+			var angle:=TAU*float(j)/float(segments)
+			var next:=TAU*float(j+1)/float(segments)
+			quad(tool,Vector3(cos(angle)*a.x,a.y,sin(angle)*a.x),Vector3(cos(next)*a.x,a.y,sin(next)*a.x),Vector3(cos(next)*b.x,b.y,sin(next)*b.x),Vector3(cos(angle)*b.x,b.y,sin(angle)*b.x))
+	for end_index in [0,profile.size()-1]:
+		var point:=Spec.v2(profile[end_index])
+		if point.x<=0.:continue
+		for j in segments:
+			var a:=TAU*float(j)/float(segments);var b:=TAU*float(j+1)/float(segments)
+			var first:=Vector3(cos(a)*point.x,point.y,sin(a)*point.x)
+			var second:=Vector3(cos(b)*point.x,point.y,sin(b)*point.x)
+			if end_index==0:triangle(tool,Vector3(0.,point.y,0.),second,first)
+			else:triangle(tool,Vector3(0.,point.y,0.),first,second)
+	return finish(tool)
+
+static func extrusion(raw: Array) -> ArrayMesh:
+	var outline:=PackedVector2Array()
+	for point in raw:outline.append(Spec.v2(point))
+	if Geometry2D.is_polygon_clockwise(outline):outline.reverse()
+	var indices:=Geometry2D.triangulate_polygon(outline)
+	var tool:=builder()
+	for i in range(0,indices.size(),3):
+		var a:=outline[indices[i]];var b:=outline[indices[i+1]];var c:=outline[indices[i+2]]
+		triangle(tool,Vector3(a.x,a.y,-.5),Vector3(b.x,b.y,-.5),Vector3(c.x,c.y,-.5))
+		triangle(tool,Vector3(c.x,c.y,.5),Vector3(b.x,b.y,.5),Vector3(a.x,a.y,.5))
+	for i in outline.size():
+		var a:=outline[i];var b:=outline[(i+1)%outline.size()]
+		quad(tool,Vector3(a.x,a.y,-.5),Vector3(a.x,a.y,.5),Vector3(b.x,b.y,.5),Vector3(b.x,b.y,-.5))
+	return finish(tool)
+
+static func tube(raw: Array,radius: float) -> ArrayMesh:
+	var points: Array[Vector3]=[]
+	for point in raw:points.append(Spec.v3(point))
+	var rings: Array[PackedVector3Array]=[]
+	var normal:=Vector3.ZERO
+	const SEGMENTS:=16
+	for i in points.size():
+		var tangent: Vector3=(points[mini(i+1,points.size()-1)]-points[maxi(0,i-1)]).normalized()
+		if tangent.length_squared()<.001:tangent=(points[mini(i+1,points.size()-1)]-points[i]).normalized()
+		normal=(normal-tangent*tangent.dot(normal)).normalized()
+		if normal.length_squared()<.001:normal=tangent.cross(Vector3.UP if absf(tangent.y)<.9 else Vector3.RIGHT).normalized()
+		var binormal:=tangent.cross(normal).normalized()
+		var ring:=PackedVector3Array()
+		for j in SEGMENTS:
+			var angle:=TAU*float(j)/SEGMENTS
+			ring.append(points[i]+radius*(cos(angle)*normal+sin(angle)*binormal))
+		rings.append(ring)
+	var tool:=builder()
+	for i in range(1,rings.size()):
+		for j in SEGMENTS:
+			var k: int=(j+1)%SEGMENTS
+			quad(tool,rings[i-1][j],rings[i-1][k],rings[i][k],rings[i][j])
+	for j in SEGMENTS:
+		var k: int=(j+1)%SEGMENTS
+		triangle(tool,points[0],rings[0][k],rings[0][j])
+		triangle(tool,points[-1],rings[-1][j],rings[-1][k])
+	return finish(tool)
+
+static func surface(spec: Dictionary,axes: Array) -> ArrayMesh:
+	var resolution: Array=spec.get("resolution",[16,16])
+	var nu:=int(resolution[0]);var nv:=int(resolution[1])
+	var points:=PackedVector3Array()
+	for i in range(nu+1):
+		for j in range(nv+1):
+			var inputs: Array=[lerpf(float(spec.u[0]),float(spec.u[1]),float(i)/nu),lerpf(float(spec.v[0]),float(spec.v[1]),float(j)/nv),PI,TAU]
+			points.append(Vector3(clampf(Formula.value(axes[0],inputs,0.),-100.,100.),clampf(Formula.value(axes[1],inputs,0.),-100.,100.),clampf(Formula.value(axes[2],inputs,0.),-100.,100.)))
+	var tool:=builder()
+	for i in nu:
+		for j in nv:
+			var index:=i*(nv+1)+j
+			quad(tool,points[index],points[index+nv+1],points[index+nv+2],points[index+1])
+	return finish(tool)
+
+static func compile_path(raw: Array) -> Dictionary:
+	var points:=PackedVector3Array()
+	var distances:=PackedFloat32Array([0.])
+	for point in raw:
+		points.append(Spec.v3(point))
+		if points.size()>1:distances.append(distances[-1]+points[-2].distance_to(points[-1]))
+	return {"points":points,"distances":distances,"length":distances[-1]}
+
+static func sample_path(path: Dictionary,fraction: float) -> Vector3:
+	var at:=clampf(fraction,0.,1.)*float(path.length)
+	var distances: PackedFloat32Array=path.distances
+	var points: PackedVector3Array=path.points
+	for i in range(1,distances.size()):
+		if at<=distances[i]:return points[i-1].lerp(points[i],inverse_lerp(distances[i-1],distances[i],at))
+	return points[-1]

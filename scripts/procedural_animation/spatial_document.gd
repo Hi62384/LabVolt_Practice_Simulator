@@ -1,0 +1,174 @@
+extends RefCounted
+## Strict, bounded spatial scene contract. Nothing here evaluates model code.
+const Formula=preload("res://scripts/procedural_animation/formula.gd")
+const TYPES:=["group","box","sphere","cylinder","cone","torus","tube","lathe","extrusion","mesh","surface","particles","vector","label"]
+const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","path","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset"]
+const NODE_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha","progress","cut_offset"]
+const CAMERA_CHANNELS:=["x","y","z","tx","ty","tz","size","fov"]
+
+static func number(value: Variant,low: float,high: float) -> bool:
+	return (value is float or value is int) and is_finite(float(value)) and float(value)>=low and float(value)<=high
+
+static func vector(value: Variant,n: int,low: float=-100.,high: float=100.) -> bool:
+	return value is Array and value.size()==n and value.all(func(v):return number(v,low,high))
+
+static func v3(value: Array) -> Vector3:
+	return Vector3(float(value[0]),float(value[1]),float(value[2]))
+
+static func v2(value: Array) -> Vector2:
+	return Vector2(float(value[0]),float(value[1]))
+
+static func identity(value: Variant) -> bool:
+	return value is String and not value.is_empty() and value.length()<=24 and value.is_valid_identifier()
+
+static func known(value: Dictionary,fields: Array) -> bool:
+	return value.keys().all(func(field):return field in fields)
+
+static func color_valid(value: Variant) -> bool:
+	return value is String and value.length() in [6,8] and RegEx.create_from_string("^[0-9a-fA-F]+$").search(value)!=null
+
+static func failure(message: String) -> Dictionary:
+	return {"ok":false,"error":message}
+
+static func channels(raw: Dictionary,allowed: Array,names: PackedStringArray,duration: float) -> Dictionary:
+	var bindings: Variant=raw.get("bindings",{})
+	var tracks: Variant=raw.get("tracks",{})
+	if not bindings is Dictionary or not tracks is Dictionary or bindings.size()+tracks.size()>12:return failure("Invalid 3D animation channels.")
+	if raw.get("easing","smooth") not in ["linear","smooth"]:return failure("Invalid easing.")
+	var programs: Dictionary={}
+	for key in bindings:
+		if key not in allowed or tracks.has(key):return failure("Unknown or duplicate 3D animation channel: "+str(key))
+		var program:=Formula.compile(bindings[key],names)
+		if program==null:return failure("Invalid 3D numeric expression: "+str(key))
+		programs[key]=program
+	for key in tracks:
+		var frames: Variant=tracks[key]
+		if key not in allowed or not frames is Array or frames.is_empty() or frames.size()>24:return failure("Invalid 3D keyframes.")
+		var last:=-1.
+		for frame in frames:
+			if not frame is Array or frame.size()!=2 or not number(frame[0],0.,duration) or not number(frame[1],-10000.,10000.) or float(frame[0])<=last:return failure("Invalid or unordered 3D keyframes.")
+			last=float(frame[0])
+	return {"ok":true,"programs":programs,"motion":not tracks.is_empty() or not programs.is_empty()}
+
+static func path_valid(raw: Variant) -> bool:
+	if not raw is Array or raw.size()<2 or raw.size()>64:return false
+	for i in raw.size():
+		if not vector(raw[i],3):return false
+		if i>0 and v3(raw[i]).distance_squared_to(v3(raw[i-1]))<.000001:return false
+	return true
+
+static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Dictionary:
+	if not raw is Dictionary or not known(raw,["nodes","camera","background"]):return failure("Invalid spatial region fields.")
+	if not color_valid(raw.get("background","0b2030")):return failure("Invalid spatial background.")
+	var nodes: Variant=raw.get("nodes")
+	var camera: Variant=raw.get("camera")
+	if not nodes is Array or nodes.is_empty() or nodes.size()>48:return failure("Spatial region requires 1–48 nodes.")
+	if not camera is Dictionary or not known(camera,["position","target","projection","size","fov","tracks","bindings","easing"]):return failure("Spatial region requires a camera.")
+	if not vector(camera.get("position",[6,4,8]),3) or not vector(camera.get("target",[0,0,0]),3):return failure("Invalid camera coordinates.")
+	if v3(camera.get("position",[6,4,8])).distance_squared_to(v3(camera.get("target",[0,0,0])))<.0001:return failure("Camera and target coincide.")
+	if camera.get("projection","orthographic") not in ["orthographic","perspective"] or not number(camera.get("size",8),.1,200.) or not number(camera.get("fov",50),10.,120.):return failure("Invalid camera projection.")
+	var camera_channels:=channels(camera,CAMERA_CHANNELS,names,duration)
+	if not camera_channels.ok:return camera_channels
+	var indexed: Dictionary={}
+	var programs: Dictionary={}
+	var surfaces: Dictionary={}
+	var triangles:=0
+	var motion: bool=camera_channels.motion
+	for node in nodes:
+		if not node is Dictionary or not known(node,NODE_FIELDS):return failure("Unknown spatial node fields.")
+		if not identity(node.get("id")) or indexed.has(node.id) or node.get("type") not in TYPES:return failure("Invalid spatial node type or ID.")
+		if not vector(node.get("position",[0,0,0]),3) or not vector(node.get("pivot",[0,0,0]),3) or not vector(node.get("rotation",[0,0,0]),3,-3600.,3600.) or not vector(node.get("scale",[1,1,1]),3,.01,100.) or not vector(node.get("size",[1,1,1]),3,.01,100.):return failure("Invalid spatial transform.")
+		if not color_valid(node.get("color","82c8dc")) or node.get("material","solid") not in ["solid","glass","emissive"] or not number(node.get("alpha",1),0.,1.):return failure("Invalid spatial material.")
+		if not number(node.get("start",0),0.,duration) or not number(node.get("end",duration),float(node.get("start",0)),duration):return failure("Invalid spatial visibility interval.")
+		if node.has("parent") and not identity(node.parent):return failure("Invalid spatial parent.")
+		if node.has("attach") and (not node.has("parent") or not identity(node.attach)):return failure("Invalid spatial attachment.")
+		if node.has("sockets"):
+			if not node.sockets is Dictionary or node.sockets.size()>12:return failure("Invalid spatial sockets.")
+			for socket in node.sockets:
+				if not identity(socket) or not vector(node.sockets[socket],3):return failure("Invalid spatial socket.")
+		if node.has("cut") and (node.type in ["group","label","particles"] or not vector(node.cut,4) or v3(node.cut).length_squared()<.0001):return failure("Invalid spatial clipping plane.")
+		if node.has("cut_offset") and (not node.has("cut") or not number(node.cut_offset,-100.,100.)):return failure("Invalid clipping offset.")
+		if not number(node.get("progress",0),-10000.,10000.):return failure("Invalid particle progress.")
+		var checked:=channels(node,NODE_CHANNELS,names,duration)
+		if not checked.ok:return checked
+		motion=motion or checked.motion or node.has("start") or node.has("end")
+		programs[node.id]=checked.programs
+		match str(node.type):
+			"group":pass
+			"box":triangles+=12
+			"sphere","cylinder","cone","torus","vector":triangles+=768
+			"label":
+				if not node.get("text") is String or node.text.is_empty() or node.text.length()>64:return failure("Invalid depth-aware label.")
+			"tube","particles":
+				if not path_valid(node.get("path")) or not number(node.get("radius",.12),.005,25.):return failure("Invalid spatial path or radius.")
+				if node.type=="particles":
+					if not number(node.get("count",16),1.,48.) or int(node.get("count",16))!=float(node.get("count",16)):return failure("Invalid 3D particle count.")
+					triangles+=int(node.get("count",16))*128
+				else:triangles+=32*(node.path.size()-1)+32
+			"lathe":
+				var profile: Variant=node.get("profile")
+				if not profile is Array or profile.size()<2 or profile.size()>32:return failure("Invalid lathe profile.")
+				var nonzero:=false
+				for i in profile.size():
+					if not vector(profile[i],2) or float(profile[i][0])<0. or (i>0 and v2(profile[i]).distance_squared_to(v2(profile[i-1]))<.000001):return failure("Invalid lathe profile point.")
+					nonzero=nonzero or float(profile[i][0])>.0001
+				if not nonzero:return failure("Lathe needs a nonzero radius.")
+				triangles+=64*profile.size()
+			"extrusion":
+				var outline: Variant=node.get("outline")
+				if not outline is Array or outline.size()<3 or outline.size()>48 or not outline.all(func(point):return vector(point,2)):return failure("Invalid extrusion outline.")
+				var polygon:=PackedVector2Array()
+				for point in outline:polygon.append(v2(point))
+				if Geometry2D.triangulate_polygon(polygon).is_empty():return failure("Extrusion needs a valid outline.")
+				triangles+=4*outline.size()
+			"mesh":
+				var vertices: Variant=node.get("vertices")
+				var faces: Variant=node.get("triangles")
+				if not vertices is Array or vertices.size()<3 or vertices.size()>256 or not vertices.all(func(point):return vector(point,3)):return failure("Invalid mesh vertices.")
+				if not faces is Array or faces.is_empty() or faces.size()>512:return failure("Invalid mesh triangle count.")
+				for face in faces:
+					if not vector(face,3,0.,float(vertices.size()-1)) or not face.all(func(i):return float(i)==float(int(i))):return failure("Invalid mesh indices.")
+					var a:=v3(vertices[int(face[0])]);var b:=v3(vertices[int(face[1])]);var c:=v3(vertices[int(face[2])])
+					if (b-a).cross(c-a).length_squared()<.00000001:return failure("Degenerate mesh triangle.")
+				triangles+=faces.size()
+			"surface":
+				var spec: Variant=node.get("surface")
+				if not spec is Dictionary or not known(spec,["x","y","z","u","v","resolution"]) or not vector(spec.get("u"),2) or not vector(spec.get("v"),2) or float(spec.u[0])>=float(spec.u[1]) or float(spec.v[0])>=float(spec.v[1]):return failure("Invalid parametric domain.")
+				var resolution: Variant=spec.get("resolution",[16,16])
+				if not vector(resolution,2,2.,32.) or not resolution.all(func(i):return float(i)==float(int(i))):return failure("Invalid surface resolution.")
+				var axes: Array[Expression]=[]
+				for axis in ["x","y","z"]:
+					var expression:=Formula.compile(spec.get(axis),PackedStringArray(["u","v","pi","tau"]))
+					if expression==null:return failure("Invalid parametric surface expression.")
+					axes.append(expression)
+				surfaces[node.id]=axes
+				triangles+=2*int(resolution[0])*int(resolution[1])
+		if triangles>12000:return failure("Spatial triangle budget exceeded.")
+		indexed[node.id]=node
+	var ordered: Array=[]
+	var depths: Dictionary={}
+	while ordered.size()<nodes.size():
+		var before:=ordered.size()
+		for node in nodes:
+			if depths.has(node.id):continue
+			var parent: String=node.get("parent","")
+			if not parent.is_empty() and not depths.has(parent):continue
+			if node.has("attach") and not indexed[parent].get("sockets",{}).has(node.attach):return failure("Unknown spatial socket.")
+			var depth:=0 if parent.is_empty() else int(depths[parent])+1
+			if depth>6:return failure("Spatial hierarchy is too deep.")
+			depths[node.id]=depth
+			ordered.append(node)
+		if before==ordered.size():return failure("Unknown or cyclic spatial parent.")
+	return {"ok":true,"spec":raw,"order":ordered,"indexed":indexed,"programs":programs,"camera_programs":camera_channels.programs,"surfaces":surfaces,"triangles":triangles,"motion":motion}
+
+static func sample(raw: Dictionary,programs: Dictionary,key: String,inputs: Array,time: float,base: float) -> float:
+	if programs.has(key):return Formula.value(programs[key],inputs,base)
+	var frames: Array=raw.get("tracks",{}).get(key,[])
+	if frames.is_empty():return base
+	if time<=float(frames[0][0]):return float(frames[0][1])
+	for i in range(1,frames.size()):
+		if time>float(frames[i][0]):continue
+		var amount:=inverse_lerp(float(frames[i-1][0]),float(frames[i][0]),time)
+		if raw.get("easing","smooth")=="smooth":amount=smoothstep(0.,1.,amount)
+		return lerpf(float(frames[i-1][1]),float(frames[i][1]),amount)
+	return float(frames[-1][1])

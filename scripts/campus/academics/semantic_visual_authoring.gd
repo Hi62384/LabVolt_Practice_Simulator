@@ -157,7 +157,7 @@ static func repair_label_spacing(scene: Dictionary) -> void:
 	var labels: Array=[]
 	for raw in scene.objects:
 		if not raw is Dictionary or raw.get("type","")!="text" or not raw.get("text") is String:continue
-		if raw.has("parent") or raw.has("anchor") or raw.has("follow") or raw.has("bindings") or raw.has("tracks") or not Document._number(raw.get("rotation",0.),0.,0.):continue
+		if raw.has("origin") or raw.has("pivot") or raw.has("parent") or raw.has("anchor") or raw.has("follow") or raw.has("bindings") or raw.has("tracks") or not Document._number(raw.get("rotation",0.),0.,0.):continue
 		if not Document._number(raw.get("x"),-1920.,1920.) or not Document._number(raw.get("y"),-1920.,1920.) or not Document._number(raw.get("font",30.),18.,90.) or not Document._number(raw.get("width",120.),1.,1920.):continue
 		labels.append(raw)
 	for index in labels.size():

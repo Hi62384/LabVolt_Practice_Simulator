@@ -5,6 +5,7 @@ const Playback=preload("res://scripts/procedural_animation/playback.gd")
 const ExpressionView=preload("res://scripts/math_ui/expression_view.gd")
 const PresentationLayout=preload("res://scripts/procedural_animation/presentation_layout.gd")
 const GraphGeometry=preload("res://scripts/procedural_animation/graph_geometry.gd")
+const SpatialView=preload("res://scripts/procedural_animation/spatial_view.gd")
 const INK:=Color("e2edf4")
 const ACCENT:=Color("46dfc1")
 signal frame_changed
@@ -36,6 +37,7 @@ var graph_planes: Array=[]
 var surface: Node2D
 var clip_nodes: Dictionary={}
 var shape_cache: Dictionary={}
+var spatial_views: Dictionary={}
 
 func set_focus_ids(values: Array) -> void:
 	var next: Array[String]=[]
@@ -111,6 +113,7 @@ func show_checkpoint(key: String,state: Dictionary) -> bool:
 		sync_key=key
 		clock_error=0.
 		_setup_clip_nodes()
+		_setup_spatial_views()
 	elif changed_clock:
 		if next_revision!=checkpoint_revision or not next_playing or not checkpoint_playing:
 			# Explicit seek/restart, or a pause/resume boundary.
@@ -192,8 +195,21 @@ func _queue_frame() -> void:
 	queue_redraw()
 	_queue_artwork()
 
+func _setup_spatial_views() -> void:
+	for view: SubViewport in spatial_views.values():
+		remove_child(view);view.queue_free()
+	spatial_views.clear()
+	for id in player.compiled.get("spatial_scenes",{}):
+		var item: Dictionary=player.objects[id]
+		var view:=SpatialView.new()
+		add_child(view)
+		view.configure(player.compiled.spatial_scenes[id],Vector2(player.property(item,"width"),player.property(item,"height")))
+		spatial_views[id]=view
+
 func _queue_artwork() -> void:
 	_update_clip_nodes()
+	for id in spatial_views:
+		if player.visible_at_time(player.objects[id]):spatial_views[id].apply_state(player.inputs,player.clock)
 	artwork.queue_redraw()
 	for entry: Dictionary in clip_nodes.values():entry.canvas.queue_redraw()
 
@@ -318,6 +334,8 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 			pen=pen.lightened(.22)
 			fill=fill.lightened(.10)
 	match str(item.type):
+		"spatial":
+			if spatial_views.has(item.id):surface.draw_texture_rect(spatial_views[item.id].get_texture(),Rect2(Vector2.ZERO,dims),false,Color(1.,1.,1.,alpha))
 		"rectangle":
 			var box:=Rect2(Vector2.ZERO,dims)
 			if fill.a>0.:surface.draw_rect(box,fill)
@@ -421,7 +439,9 @@ static func _rounded_outline(dims: Vector2,radius: float) -> PackedVector2Array:
 	for i in 4:
 		for j in 9:
 			var angle: float=(float(i)-1.+float(j)/8.)*PI*.5
-			points.append(centers[i]+Vector2(cos(angle),sin(angle))*radius)
+			var point: Vector2=centers[i]+Vector2(cos(angle),sin(angle))*radius
+			if points.is_empty() or not points[-1].is_equal_approx(point):points.append(point)
+	if points.size()>1 and points[0].is_equal_approx(points[-1]):points.resize(points.size()-1)
 	return points
 
 ## A single continuous polyline gives the GPU joined thick geometry instead
