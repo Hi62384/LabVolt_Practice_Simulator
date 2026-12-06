@@ -107,6 +107,8 @@ func save_chat_history(kind: String,id: String,lease: String,state: Dictionary) 
 		volatile_chats[context.key]=merged
 	elif not context.usb.is_empty():
 		_queue_usb(context.owner,context.usb,merged)
+		# Persist offline USB changes immediately; no network acknowledgement is needed.
+		if not game.session.online:flush_chat_history()
 	if not saved:history_notice.emit("A phone copy could not be saved. Check the phone storage.")
 	history_changed.emit()
 	return saved or not context.usb.is_empty()

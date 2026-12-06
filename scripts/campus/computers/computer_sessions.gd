@@ -52,6 +52,7 @@ var download_uploads := {}
 var owner_copy_transfers := {}
 var file_read := {}
 var export_read := {}
+var export_sends := {}
 static func bounded_request(action: Dictionary) -> bool:
 	var entry: Variant=action.get("entry")
 	var install_entry: bool=action.get("op")=="install_app" and entry is String and entry.length()<=180
@@ -464,7 +465,7 @@ func _accept(peer: int, action: Dictionary) -> void:
 			var prefix:=folder+"/" if not folder.is_empty() else ""
 			var bytes_total:=0
 			for file_path: String in entry.power.drive.entries:
-				if not file_path.begins_with(prefix) or Apps.managed(file_path) or file_path.to_lower().begins_with(".recycle"):continue
+				if not file_path.begins_with(prefix) or Apps.managed(file_path) or file_path.to_lower().begins_with(".recycle") or file_path.to_lower() in [Preferences.PATH,Chats.PATH]:continue
 				var relative:=file_path.trim_prefix(prefix)
 				if prefix.is_empty() and relative.contains("/"):continue
 				var asset: Dictionary=entry.power.drive.entries[file_path]
@@ -561,11 +562,14 @@ func _export_file(peer: int,current: Dictionary,action: Dictionary) -> void:
 	if peer==multiplayer.get_unique_id():
 		if export_read.get("token")==token:export_read.clear();export_file_opened.emit(token,path,bytes)
 		return
-	if rpc_id(peer,"_export_header",lease,token,path,size,_download_digest(bytes))!=OK:return
-	for offset in range(0,size,UsbTransfer.CHUNK_SIZE):
-		if sessions.get(peer,{}).get("lease")!=lease:return
-		if rpc_id(peer,"_export_chunk",lease,token,offset,bytes.slice(offset,offset+UsbTransfer.CHUNK_SIZE))!=OK:return
-		if offset%(UsbTransfer.CHUNK_SIZE*4)==0:await get_tree().process_frame
+	if export_sends.has(peer):_error(peer,"Wait for the current export transfer to finish.");return
+	export_sends[peer]=token
+	if rpc_id(peer,"_export_header",lease,token,path,size,_download_digest(bytes))==OK:
+		for offset in range(0,size,UsbTransfer.CHUNK_SIZE):
+			if sessions.get(peer,{}).get("lease")!=lease or export_sends.get(peer)!=token:break
+			if rpc_id(peer,"_export_chunk",lease,token,offset,bytes.slice(offset,offset+UsbTransfer.CHUNK_SIZE))!=OK:break
+			if offset%(UsbTransfer.CHUNK_SIZE*4)==0:await get_tree().process_frame
+	if export_sends.get(peer)==token:export_sends.erase(peer)
 
 @rpc("authority","call_remote","reliable",6)
 func _export_header(lease: int,token: String,path: String,size: int,digest: String) -> void:
@@ -1276,6 +1280,7 @@ func _close(peer: int, release: bool) -> void:
 	var was_public: bool=bool(sessions[peer].get("public_device",false))
 	var chair_index:=int(stations[sessions[peer].station].get("chair",-1))
 	sessions.erase(peer)
+	export_sends.erase(peer)
 	download_uploads.erase(peer)
 	last_screen_frame.erase(peer)
 	last_screen_delivery.erase(peer)
@@ -1360,6 +1365,7 @@ func _roster_power() -> void:
 func _reset() -> void:
 	set_meta("resetting",true)
 	usb_uploads.clear()
+	export_sends.clear()
 	usb_writes.clear()
 	download_uploads.clear()
 	owner_copy_transfers.clear()

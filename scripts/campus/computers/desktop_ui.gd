@@ -3020,6 +3020,7 @@ func _reset_windows() -> void:
 	pending_new=false
 
 func _power_off() -> void:
+	if is_instance_valid(game) and is_instance_valid(game.get("browser_assistant")):game.browser_assistant.flush_chat_history()
 	if is_instance_valid(browser_surface):browser_surface.close_session()
 	_send({"op":"power", "station":str(snapshot.get("station",""))})
 
