@@ -9,6 +9,7 @@ const BoardCommands=preload("res://scripts/campus/academics/board_commands.gd")
 const BoardLayout=preload("res://scripts/campus/academics/board_layout.gd")
 const BoardPrimitives=preload("res://scripts/campus/academics/board_primitives.gd")
 const Slide=preload("res://scripts/campus/academics/educational_slide.gd")
+const RenderedReview=preload("res://scripts/campus/academics/rendered_presentation_review.gd")
 const EducationPlan=preload("res://scripts/campus/academics/educational_presentation_plan.gd")
 const Generation=preload("res://scripts/campus/academics/presentation_generation.gd")
 const SpeechText=preload("res://scripts/campus/academics/character_speech.gd")
@@ -1299,6 +1300,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 	if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"review_requests":[]}
 	var batches: Array=[]
 	var batch: Array=[]
+	var vision_available: bool=client.has_method("supports_lecture_frames") and client.has_method("respond_lecture_frames") and client.supports_lecture_frames() and DisplayServer.get_name()!="headless"
 	# Session-local only: a reviewer approval belongs to the complete
 	# immutable candidate, its source, and the context reviewed with it.
 	# Provider text cannot supply this host-owned evidence.
@@ -1349,7 +1351,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 					candidate.prerequisite_budget_exceeded=true
 		for id in item.get("completion_requirements",[]):
 			if facts.has(str(id)):established[str(id)]=facts[str(id)]
-		var digest:=JSON.stringify({"session":stage.get("presentation_session_id",""),"source":stage.get("source_fingerprint",""),"instruction":instruction,"candidate":candidate}).sha256_text()
+		var digest:=JSON.stringify({"session":stage.get("presentation_session_id",""),"source":stage.get("source_fingerprint",""),"instruction":instruction,"vision_available":vision_available,"candidate":candidate}).sha256_text()
 		digests[str(item.id)]=digest
 		if approvals.get(str(item.id),"")==digest:
 			reviewed[str(item.id)]=true
@@ -1357,6 +1359,11 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		if candidate.has("prerequisite_budget_exceeded") or not _fits_prompt(instruction+JSON.stringify([candidate])):
 			errors.append(str(item.id)+": This minisegment exceeds the semantic review budget; simplify only this composition.")
 			approvals.erase(str(item.id))
+			continue
+		var animated: bool=candidate.get("slide",{}).get("elements",[]).any(func(element):return element.get("kind","")=="animation")
+		if vision_available and animated:
+			if not batch.is_empty():batches.append(batch);batch=[]
+			batches.append([candidate])
 			continue
 		if not _fits_prompt(instruction+JSON.stringify(batch+[candidate])):
 			batches.append(batch);batch=[]
@@ -1368,9 +1375,26 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		var request_seconds: float=_request_timeout(stage,24.)
 		if request_seconds<=0.:
 			return _failure("Semantic review time budget reached.").merged({"review_requests":requests,"review_unavailable":true,"generation_deadline":true,"reviewed_valid_minisegments":plan.minisegments.filter(func(item):return reviewed.get(item.id,false))})
-		var result: Dictionary=await client.respond_lecture_content(instruction+JSON.stringify(group),request_seconds,maxi(1800,group.size()*120),"segment_review",guard)
-		var record:=Generation.request_record(result,requests.size()+1,1,instruction.length()+JSON.stringify(group).length())
-		record.purpose="segment_review";requests.append(record)
+		var prompt:=instruction+JSON.stringify(group)
+		var visual: Dictionary={"status":"vision_or_renderer_unavailable" if not vision_available else "not_applicable"}
+		if vision_available and group.size()==1 and group[0].get("slide",{}).get("elements",[]).any(func(element):return element.get("kind","")=="animation"):
+			visual=await RenderedReview.capture(client,group[0].slide,guard)
+			if not guard.call():return {"ok":false,"cancelled":true,"review_requests":requests}
+		var result: Dictionary
+		var actual_vision:=false
+		if visual.status=="captured":
+			var augmented:=instruction+"Inspect the attached actual renderer contact sheet in row-major order (two columns). The frame map follows. Check visible object identity, legibility, clipping, alignment, physical connections, scientific accuracy, and narrative progression. Untimed frames are representative estimates, not measured speech timing. Do not approve merely because the JSON describes an intended effect.\n"+JSON.stringify(visual.samples)+"\n"+JSON.stringify(group)
+			if _fits_prompt(augmented):
+				actual_vision=true
+				prompt=augmented
+			else:visual.status="review_prompt_budget_exceeded"
+		if actual_vision:
+			result=await client.respond_lecture_frames(prompt,visual.jpeg,request_seconds,maxi(1800,group.size()*120),guard)
+		else:result=await client.respond_lecture_content(prompt,request_seconds,maxi(1800,group.size()*120),"segment_review",guard)
+		var record:=Generation.request_record(result,requests.size()+1,1,prompt.length())
+		record.purpose="segment_review"
+		record.rendered_visual_review={"status":"reviewed_frames" if actual_vision and result.get("ok",false) else "image_request_failed" if actual_vision else visual.status,"samples":visual.get("samples",[]),"image_bytes":visual.get("jpeg",PackedByteArray()).size() if actual_vision else 0}
+		requests.append(record)
 		if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"review_requests":requests}
 		if not result.get("ok",false):
 			var already_reviewed: Array=plan.minisegments.filter(func(item):return reviewed.get(item.id,false))

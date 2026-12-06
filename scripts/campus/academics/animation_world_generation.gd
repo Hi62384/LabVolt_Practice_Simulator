@@ -41,7 +41,7 @@ class RequestCapture extends Node:
 		if not draft.is_empty():
 			var preview:=Storyboard.compile_draft(items[0],stage)
 			var rank:=2 if phase=="review" or accepted else 1
-			if not preview.is_empty() and rank>=best_rank:
+			if not preview.is_empty() and (rank>best_rank or (rank==best_rank and errors.size()<=best_errors.size())):
 				best_rank=rank
 				best_preview=preview
 				best_errors=errors.duplicate(true)
@@ -49,7 +49,11 @@ class RequestCapture extends Node:
 		if progress.is_valid():
 			var title:="Structure check" if phase=="structure" else "Accuracy review"
 			progress.call(title+(" passed" if accepted else " needs correction"),{"phase":phase+"_validation","ok":accepted,"errors":DebugLog.safe(errors),"draft":Repair.summary(draft)})
-	func respond_lecture_content(prompt: String,timeout: float,output_limit: int,purpose: String,guard: Callable) -> Dictionary:
+	func supports_lecture_frames() -> bool:
+		return is_instance_valid(client) and client.has_method("supports_lecture_frames") and client.has_method("respond_lecture_frames") and client.supports_lecture_frames()
+	func respond_lecture_frames(prompt: String,jpeg: PackedByteArray,timeout: float,output_limit: int,guard: Callable) -> Dictionary:
+		return await respond_lecture_content(prompt,timeout,output_limit,"segment_review",guard,jpeg)
+	func respond_lecture_content(prompt: String,timeout: float,output_limit: int,purpose: String,guard: Callable,jpeg: PackedByteArray=PackedByteArray()) -> Dictionary:
 		if not is_instance_valid(client) or not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"error":"Animation generation cancelled."}
 		var original_prompt:=prompt
 		if purpose=="segment_plan":prompt=Repair.repair_prompt(prompt,rejected_draft)
@@ -59,7 +63,10 @@ class RequestCapture extends Node:
 		var record:={"index":requests.size()+1,"purpose":purpose,"prompt":DebugLog.safe(prompt),"prompt_chars":prompt.length(),"timeout_seconds":timeout,"output_limit":output_limit,"status":"running"}
 		requests.append(record)
 		if progress.is_valid():progress.call(message,{"phase":purpose,"request_index":record.index,"request":DebugLog.safe(record)})
-		var response: Dictionary=await client.respond_lecture_content(prompt,timeout,output_limit,purpose,guard)
+		var response: Dictionary
+		record.review_input="rendered_frames" if not jpeg.is_empty() else "text"
+		if not jpeg.is_empty():response=await client.respond_lecture_frames(prompt,jpeg,timeout,output_limit,guard)
+		else:response=await client.respond_lecture_content(prompt,timeout,output_limit,purpose,guard)
 		record.merge(DebugLog.safe(Generation.request_record(response,1,int(record.index),prompt.length())),true)
 		record.elapsed_ms=Time.get_ticks_msec()-began
 		record.status="completed" if response.get("ok",false) else "cancelled" if response.get("cancelled",response.get("canceled",false)) else "failed"

@@ -78,6 +78,7 @@ func _sync_animations() -> void:
 func _draw() -> void:
 	if document.is_empty():return
 	var focused: bool=document.get("elements",[]).any(func(element):return element.get("kind","")=="animation" and element.get("presentation_mode",false) and _shown(element))
+	var single_focus: bool=focused and document.get("elements",[]).size()==1
 	if focused:
 		draw_rect(Rect2(0,0,1600,700),Color("0b2030"))
 		_draw_text(document.get("heading",{}),Color("e2edf4"))
@@ -86,8 +87,9 @@ func _draw() -> void:
 			if not element.get("presentation_mode",false) or not _shown(element):continue
 			var scene: Dictionary=document.get("animation_states",{}).get(element.id,{}).get("scene",element.get("scene",{}))
 			subtitle=str(scene.get("subtitle",""));break
-		if not subtitle.is_empty():draw_string(ThemeDB.fallback_font,Vector2(36.,88.),subtitle,HORIZONTAL_ALIGNMENT_LEFT,1528.,20,Color("a8c7d7"))
-		draw_line(Vector2(24,98),Vector2(1576,98),Color("2d5969"),2.,true)
+		if single_focus and not subtitle.is_empty():draw_string(ThemeDB.fallback_font,Vector2(36.,88.),subtitle,HORIZONTAL_ALIGNMENT_LEFT,1528.,20,Color("a8c7d7"))
+		var divider_y:=98. if single_focus else 136.
+		draw_line(Vector2(24,divider_y),Vector2(1576,divider_y),Color("2d5969"),2.,true)
 	else:
 		draw_rect(Rect2(0,0,1600,700),Color("fafbf8"))
 		_draw_text(document.get("heading",{}),ACCENT)
@@ -102,14 +104,17 @@ func _draw() -> void:
 			if str(element.id)!=owner or not _shown(element) or element.kind=="animation":continue
 			var physical: Dictionary=document.get("handwritten_reference_rects",{})
 			var region: Rect2=physical.get(id,physical.get(owner,reference.get("rect",element.rect)))
-			draw_rect(region.grow(5.),Color("e0f0df"))
+			draw_rect(region.grow(5.),Color("1d4050") if focused else Color("e0f0df"))
 			draw_line(region.position+Vector2(0.,region.size.y+5.),region.end+Vector2(0.,5.),ACCENT,3.,true)
 	for element: Dictionary in document.get("elements",[]):
 		if not _shown(element):continue
 		if element.kind=="diagram":
 			for path: PackedVector2Array in element.get("paths",[]):
-				if path.size()>1:draw_polyline(path,Color.from_string(str(element.get("color","#192b39")),INK),float(element.width),true)
-		elif element.kind!="animation" and _text_shown(element):_draw_text(element,ACCENT if element.kind=="equation" else INK)
+				if path.size()>1:
+					var ink:=Color.from_string(str(element.get("color","#192b39")),INK)
+					if focused and ink.get_luminance()<.25:ink=Color("a8dce4")
+					draw_polyline(path,ink,float(element.width),true)
+		elif element.kind!="animation" and _text_shown(element):_draw_text(element,(Color("82c8dc") if element.kind=="equation" else Color("e2edf4")) if focused else (ACCENT if element.kind=="equation" else INK))
 
 func _draw_text(element: Dictionary,color: Color) -> void:
 	if element.is_empty():return

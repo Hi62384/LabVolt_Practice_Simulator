@@ -4,6 +4,7 @@ extends RefCounted
 ## executed as model-authored code or promoted into a lecture.
 const Slide=preload("res://scripts/campus/academics/educational_slide.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
+const Spatial=preload("res://scripts/procedural_animation/spatial_document.gd")
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 const MathText=preload("res://scripts/campus/academics/speech_math.gd")
@@ -162,6 +163,7 @@ static func audit(spec: Dictionary) -> Dictionary:
 					if visible:
 						state.append_array([pose.transform,pose.alpha,player.object_bounds(object),player.property(object,"progress",1.),player.property(object,"turns",1.)])
 						if object.type=="particles":state.append(player.particle_samples(object))
+						if object.type=="spatial":state.append(Spatial.state_signature(player.compiled.spatial_scenes[object.id],player.inputs,player.clock))
 						if object.get("tracks",{}).has("points"):state.append(player.morph_points(str(object.id),str(object.get("easing","smooth"))))
 					if index==0:first_state[object.id]=state
 					elif state!=first_state.get(object.id,[]):changed=true
@@ -182,4 +184,4 @@ static func part_fraction(parts: Array,owners: Array,index: int,fraction: float,
 		total+=weight
 		if i<index:previous+=weight
 		elif i==index:own=weight
-	return clampf((previous+own*clampf(fraction,0.,1.))/maxf(total,1.),0.,1.)
+	return clampf((previous+own*clampf(fraction,0.,1.))/maxf(total,.001),0.,1.)

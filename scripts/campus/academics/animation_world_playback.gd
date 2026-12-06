@@ -367,7 +367,7 @@ func set_speed(value: float) -> bool:
 	return true
 
 func seek(seconds: float) -> bool:
-	if not is_finite(seconds) or _preparing_all or _timeline.is_empty() or state not in ["playing","paused","completed"]:return false
+	if not is_finite(seconds) or _preparing_all or _timeline.is_empty() or state not in ["playing","paused","completed","canceled"]:return false
 	var target:=clampf(seconds,0.,timeline_duration())
 	var entry: Dictionary=_timeline.back()
 	for candidate: Dictionary in _timeline:
@@ -400,6 +400,33 @@ func seek(seconds: float) -> bool:
 	timeline_changed.emit(timeline_position(),timeline_duration())
 	_record("seek",{"position":target,"segment":segment_index,"part":part_index})
 	return true
+
+func replay_prepared() -> bool:
+	if _timeline.is_empty() or _preparing_all:return false
+	if not seek(0.):return false
+	if state=="paused":resume()
+	return true
+
+func skip_seconds(seconds: float) -> bool:
+	return seek(timeline_position()+seconds*speed)
+
+func skip_beat(direction: int) -> bool:
+	if _timeline.is_empty() or direction==0:return false
+	var starts: Array[float]=[]
+	var previous:=""
+	for entry: Dictionary in _timeline:
+		var item: Dictionary=_items[int(entry.segment)]
+		var beat:=int(item.slide_document.part_beats[int(entry.part)])
+		var key:=str(entry.segment)+":"+str(beat)
+		if key!=previous:starts.append(float(entry.start));previous=key
+	var at:=timeline_position()
+	if direction>0:
+		for start in starts:
+			if start>at+.01:return seek(start)
+		return seek(timeline_duration())
+	for i in range(starts.size()-1,-1,-1):
+		if starts[i]<at-.15:return seek(starts[i])
+	return seek(0.)
 
 func _apply_current_beat() -> bool:
 	var slide: Dictionary=activity.get("lecture_presentation_slide",{})

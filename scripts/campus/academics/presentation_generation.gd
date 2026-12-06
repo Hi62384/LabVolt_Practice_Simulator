@@ -51,10 +51,16 @@ static func motion_required(fact: Dictionary) -> bool:
 static func _scene_motion(scene: Dictionary) -> Dictionary:
 	var temporal:=false
 	var parameters: Dictionary={}
+	var authored: Array=scene.get("objects",[]).duplicate()
 	for object: Dictionary in scene.get("objects",[]):
+		if object.get("type","")=="spatial":
+			var spatial: Dictionary=object.get("spatial",{})
+			authored.append_array(spatial.get("nodes",[]))
+			authored.append(spatial.get("camera",{}))
+	for object: Dictionary in authored:
 		var kind:=str(object.get("type",""))
-		if kind in ["text","equation","group","camera"]:continue
-		if kind=="particles" and not is_zero_approx(float(object.get("rate",.2))):temporal=true
+		if kind in ["text","equation","label"]:continue
+		if kind=="particles" and not object.has("path") and not is_zero_approx(float(object.get("rate",.2))):temporal=true
 		if not object.get("tracks",{}).is_empty() or object.has("start") or object.has("end"):temporal=true
 		var expressions: Array=object.get("bindings",{}).values()
 		for key in ["function","x_function"]:

@@ -172,3 +172,24 @@ static func sample(raw: Dictionary,programs: Dictionary,key: String,inputs: Arra
 		if raw.get("easing","smooth")=="smooth":amount=smoothstep(0.,1.,amount)
 		return lerpf(float(frames[i-1][1]),float(frames[i][1]),amount)
 	return float(frames[-1][1])
+
+## Sample only validated animated channels and effective visibility; both the
+## storyboard audit and the renderer evaluate these same bounded expressions.
+static func state_signature(compiled: Dictionary,inputs: Array,time: float) -> Array:
+	var result: Array=[]
+	var visibility: Dictionary={}
+	for node: Dictionary in compiled.order:
+		var parent:=str(node.get("parent",""))
+		var programs: Dictionary=compiled.programs[node.id]
+		var visible: bool=visibility.get(parent,true) and time>=float(node.get("start",0.)) and time<float(node.get("end",INF)) and sample(node,programs,"alpha",inputs,time,float(node.get("alpha",1.)))>.001
+		visibility[node.id]=visible
+		result.append([node.id,visible])
+		if not visible:continue
+		for key in NODE_CHANNELS:
+			if not programs.has(key) and not node.get("tracks",{}).has(key):continue
+			result.append([node.id,key,sample(node,programs,key,inputs,time,0.)])
+	var camera: Dictionary=compiled.spec.camera
+	for key in CAMERA_CHANNELS:
+		if compiled.camera_programs.has(key) or camera.get("tracks",{}).has(key):
+			result.append(["camera",key,sample(camera,compiled.camera_programs,key,inputs,time,0.)])
+	return result

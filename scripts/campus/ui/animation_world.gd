@@ -35,6 +35,7 @@ var pause_button: Button
 var replay_button: Button
 var seek_slider: HSlider
 var seek_label: Label
+var navigation_buttons: Array[Button]=[]
 var _scrubbing:=false
 var setup_button: Button
 var status_label: Label
@@ -293,6 +294,10 @@ func _build_output() -> void:
 	pause_button.name = "PauseAnimation"
 	replay_button = _button(controls, "Replay", "refresh", replay)
 	replay_button.name = "ReplayAnimation"
+	navigation_buttons.append(_button(controls, "Previous beat", "play", func(): playback.skip_beat(-1)))
+	navigation_buttons.append(_button(controls, "-5s", "play", func(): playback.skip_seconds(-5.)))
+	navigation_buttons.append(_button(controls, "+5s", "play", func(): playback.skip_seconds(5.)))
+	navigation_buttons.append(_button(controls, "Next beat", "play", func(): playback.skip_beat(1)))
 	_button(controls, "Debug report", "inventory", func(): tabs.current_tab = 1)
 	var report_page := VBoxContainer.new()
 	report_page.name = "Debug report"
@@ -372,7 +377,8 @@ func _refresh_controls() -> void:
 	_example_button.disabled = busy or not _connected() or state in ["preparing", "playing", "paused"]
 	_example_button.text = "Creating example…" if _example_pending else "Any-topic example"
 	speed.editable = not busy
-	seek_slider.editable = not busy and playback.timeline_duration() > 0. and state in ["playing", "paused", "completed"]
+	seek_slider.editable = not busy and playback.timeline_duration() > 0. and state in ["playing", "paused", "completed", "canceled"]
+	for button in navigation_buttons: button.disabled = not seek_slider.editable
 	var voice_status := "Kokoro (local)" if LocalSpeech.selected() else str(client.tts_model) if client.tts_enabled else "Cloud speech disabled"
 	connection_label.text = "OpenAI · %s   |   Text: %s   |   Voice: %s" % ["Connected" if _connected() else "Setup needed", str(client.model), voice_status]
 
@@ -531,7 +537,8 @@ func replay() -> void:
 	if _generating or _example_pending or _closing or not _playable(): return
 	_record_event("replay", {"speed": float(speed.value)})
 	tabs.current_tab = 0
-	_start_playback()
+	playback.set_speed(float(speed.value))
+	if not playback.replay_prepared(): _start_playback()
 
 func stop() -> void:
 	if _example_pending:

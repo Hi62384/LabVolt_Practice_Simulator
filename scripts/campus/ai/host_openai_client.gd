@@ -360,6 +360,19 @@ static func conversational_effort(choice: String,selected: String) -> String:
 		if candidate in Models.efforts(choice):return candidate
 	return selected
 
+func supports_lecture_frames() -> bool:
+	var choice:=image_model if not image_model.is_empty() else model
+	return Models.available_for(choice,"image")
+
+func respond_lecture_frames(prompt: String,jpeg: PackedByteArray,timeout: float,output_limit: int,guard: Callable) -> Dictionary:
+	if not supports_lecture_frames() or prompt.strip_edges().is_empty() or prompt.length()>23000 or jpeg.size()<4 or jpeg.size()>262144 or jpeg[0]!=255 or jpeg[1]!=216:
+		return {"ok":false,"error":"Rendered lecture review exceeds its image or context budget, or no image-capable model is selected."}
+	var choice:=image_model if not image_model.is_empty() else model
+	var effort:=image_reasoning_effort if not image_model.is_empty() else reasoning_effort
+	var draft:={"origin":"teaching","subsystem":"lectures","request_purpose":"segment_render_review","_valid":guard}
+	var content: Array=[{"type":"input_text","text":prompt},{"type":"input_image","image_url":"data:image/jpeg;base64,"+Marshalls.raw_to_base64(jpeg),"detail":"high"}]
+	return await _request_text(content,choice,clampi(output_limit,800,10000),Models.normalize_effort(choice,effort),true,draft,clampf(timeout,5.,90.))
+
 func respond_with_image(prompt: String,jpeg: PackedByteArray,draft: Dictionary={}) -> Dictionary:
 	if prompt.strip_edges().is_empty() or prompt.length()>MAX_INPUT_CHARS or jpeg.size()<4 or jpeg.size()>262144 or jpeg[0]!=255 or jpeg[1]!=216:return {"ok":false,"error":"The image or question is too large."}
 	var content: Array=[{"type":"input_text","text":prompt},{"type":"input_image","image_url":"data:image/jpeg;base64,"+Marshalls.raw_to_base64(jpeg),"detail":"low"}]
@@ -613,7 +626,7 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 	if path=="/chat/completions":
 		var content: Variant=input
 		if input is Array:
-			content=[{"type":"text","text":input[0].text},{"type":"image_url","image_url":{"url":input[1].image_url,"detail":"low"}}]
+			content=[{"type":"text","text":input[0].text},{"type":"image_url","image_url":{"url":input[1].image_url,"detail":str(input[1].get("detail","low"))}}]
 		payload.messages=[{"role":"user","content":content}]
 		if not trusted_instructions.is_empty():payload.messages.push_front({"role":"system","content":trusted_instructions})
 		payload.max_completion_tokens=output

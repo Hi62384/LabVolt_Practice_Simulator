@@ -304,7 +304,7 @@ static func _compile_stage(spec: Variant,segment: int) -> Dictionary:
 				block.rect.position.y=cell.end.y-block.rect.size.y
 		elif kind=="animation":
 			var built:=AnimationDocument.compile(raw.get("scene",{}))
-			if built.get("ok",false):block={"rect":cell,"scene":built.scene,"presentation_mode":focused}
+			if built.get("ok",false):block={"rect":cell,"scene":built.scene,"presentation_mode":focused or int(built.scene.get("version",1))==2}
 			else:errors.append("Animation "+id+": "+str(built.get("error","Invalid scene.")));continue
 		else:
 			var command: Variant=raw.get("command")
