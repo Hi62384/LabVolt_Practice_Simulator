@@ -41,7 +41,7 @@ func run() -> void:
 		var before: Image
 		var change:=0
 		for sample in 3:
-			player.seek(float(spec.duration)*[.04,.5,.96][sample])
+			player.seek(float(fixture.get("capture_times",[float(spec.duration)*.04,float(spec.duration)*.5,float(spec.duration)*.96])[sample]))
 			check(canvas.show_checkpoint(fixture.id,player.snapshot()),fixture.id+": checkpoint "+str(sample))
 			canvas.set_focus_ids([])
 			if native:
@@ -103,6 +103,20 @@ func verify(player: RefCounted,a: Dictionary,name: String) -> void:
 			var second: Transform2D=player.object_pose(player.objects[a.b]).transform
 			ok=is_equal_approx(first.get_rotation(),second.get_rotation())
 			if a.kind=="different_pose_angle":ok=not ok
+		"anchor_offset":
+			var p: Transform2D=player.object_pose(player.objects[a.a]).transform
+			var q: Transform2D=player.object_pose(player.objects[a.b]).transform
+			ok=(p.origin-q.origin).is_equal_approx(Vector2(a.offset[0],a.offset[1]))
+		"near_outline":
+			var point: Transform2D=player.object_pose(player.objects[a.a]).transform
+			var pose: Transform2D=player.object_pose(player.objects[a.b]).transform
+			var local:=pose.affine_inverse()*point.origin
+			if player.compiled.paths.has(a.b):
+				var points: PackedVector2Array=player.path_geometry(str(a.b)).points
+				var distance:=INF
+				for index in range(1,points.size()):
+					distance=minf(distance,local.distance_to(Geometry2D.get_closest_point_to_segment(local,points[index-1],points[index])))
+				ok=distance<2.
 		"graph_property":
 			var value: Vector2=player.graph_cursor(player.objects[a.graph])
 			ok=is_equal_approx(value.y,float(player.property(player.objects[a.id],a.property)))

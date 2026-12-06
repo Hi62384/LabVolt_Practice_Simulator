@@ -149,7 +149,7 @@ func run() -> void:
 	check(not "secret123456" in serialized and not "fixture-secret" in serialized and not "fixturetoken" in serialized and not "private" in serialized,"Inline secrets redacted in nested errors")
 	check(clean.useful=={"phase":"compile","count":2},"Safe diagnostics retain useful technical evidence")
 	check(not Generation.decode_explanation('{"title":"a","narration":"A valid long explanation.","narration":"A duplicate value."}').ok,"Duplicate explanation JSON keys rejected")
-	var marker_scene: Dictionary={"version":2,"duration":8.,"objects":[{"id":"wave","type":"graph","x":80,"y":110,"width":760,"height":320,"function":"cos(u)","x_min":0,"x_max":8,"y_min":-2,"y_max":2,"marker":{"guide":true},"bindings":{"cursor":"t"}}]}
+	var marker_scene: Dictionary={"version":2,"title":"Graph cursor motion","duration":8.,"objects":[{"id":"wave","type":"graph","x":80,"y":110,"width":760,"height":320,"function":"cos(u)","x_min":0,"x_max":8,"y_min":-2,"y_max":2,"marker":{"guide":true},"bindings":{"cursor":"t"}}]}
 	var marker_spec: Dictionary={"elements":[{"id":"motion","kind":"animation","scene":marker_scene}],"beats":[{"stage":0,"reveal_ids":["motion"],"animation_windows":{"motion":[0.,8.]}}]}
 	check(Storyboard.audit(marker_spec).ok,"Graph cursor motion is recognized without changing the whole graph or layout")
 	marker_scene.objects[0].erase("bindings")
