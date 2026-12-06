@@ -1056,9 +1056,6 @@ func _message(heading: String, message: String) -> void:
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered(Vector2i(360,120))
 
-func _os_prefs_path() -> String:
-	return "user://campus_os_%s.cfg" % str(session.get("local_profile")).sha256_text().left(24)
-
 func _build_volume_control(taskbar: HBoxContainer) -> void:
 	var tokens=preload("res://scripts/ui/design_system/tokens.gd")
 	volume_button=Button.new()
@@ -1158,28 +1155,15 @@ func _sync_volume_slider() -> void:
 	volume_button.tooltip_text="Computer volume · %d%%"%value
 
 func _save_os_preferences() -> void:
+	if snapshot.is_empty():return
+	preferences_timer.stop()
 	var volume:=workstation_volume(str(snapshot.get("station","")))
-	if snapshot.has("usb_storage"):
-		_send({"op":"save_preferences","settings":{"style":style_choice,"wallpaper":wallpaper_choice,"image":wallpaper_image,"pinned":pinned_apps,"volume":volume}})
-		return
-	var cfg:=ConfigFile.new()
-	cfg.set_value("desktop","pinned",pinned_apps)
-	cfg.set_value("desktop","pins_configured",true)
-	cfg.set_value("desktop","style",style_choice)
-	cfg.set_value("desktop","wallpaper",wallpaper_choice)
-	cfg.set_value("desktop","image",wallpaper_image)
-	cfg.set_value("desktop","volume",volume)
-	var error:=cfg.save(_os_prefs_path())
-	if error!=OK:desktop_status.text="Desktop preferences could not be saved."
+	_send({"op":"save_preferences","settings":{"style":style_choice,"wallpaper":wallpaper_choice,"image":wallpaper_image,"pinned":pinned_apps.duplicate(),"volume":volume}})
 
 func _load_os_preferences() -> void:
-	var cfg:=ConfigFile.new()
-	var settings:={"style":0,"wallpaper":0,"image":"","pinned":[],"volume":35}
-	if cfg.load(_os_prefs_path())==OK:
-		var saved: Variant=cfg.get_value("desktop","pinned",[])
-		var old_defaults: bool=not cfg.get_value("desktop","pins_configured",false) and saved==["Files","Browser"]
-		settings=Preferences.clean({"style":cfg.get_value("desktop","style",0),"wallpaper":cfg.get_value("desktop","wallpaper",0),"image":cfg.get_value("desktop","image",""),"pinned":saved if not old_defaults else [],"volume":cfg.get_value("desktop","volume",35)})
-	if not snapshot.get("usb_preferences",{}).is_empty():settings=snapshot.usb_preferences
+	# A mounted USB is the only persistent desktop preference store. An empty
+	# USB starts from defaults, never another drive's or a previous game's settings.
+	var settings: Dictionary=Preferences.clean(snapshot.get("usb_preferences",{}) if snapshot.has("usb_storage") else snapshot.get("desktop_preferences",{}))
 	_apply_appearance_preferences(settings)
 	var station:=str(snapshot.get("station",""))
 	if not station.is_empty():
@@ -1192,7 +1176,7 @@ func _load_os_preferences() -> void:
 	for name in app_names:task_buttons[name].visible=name in pinned_apps or windows.has(name)
 
 func _apply_appearance_preferences(settings: Dictionary) -> void:
-	pinned_apps=settings.get("pinned",[])
+	pinned_apps=settings.get("pinned",[]).duplicate()
 	style_choice=settings.get("style",0)
 	wallpaper_choice=settings.get("wallpaper",0)
 	wallpaper_image=settings.get("image","")
@@ -2882,6 +2866,7 @@ func _on_operation_failed(message: String) -> void:
 		game.ui.log_message(message)
 
 func _request_exit() -> void:
+	if not snapshot.is_empty() and not preferences_timer.is_stopped():_save_os_preferences()
 	_capture_draft()
 	exit_requested=true
 	autosave_timer.stop()
@@ -2907,6 +2892,8 @@ func _exit_now() -> void:
 	_send({"op":"exit"})
 
 func _clear_powered_off(power: Dictionary) -> void:
+	for id in workstation_volumes.keys():
+		if power.is_empty() or (power.has(id) and not power[id]):workstation_volumes.erase(id)
 	for id in parked_workspaces.keys():
 		if not power.get(id,false):parked_workspaces.erase(id)
 	if not parked_device.is_empty() and not power.get(parked_device,false):_reset_windows()
@@ -3107,7 +3094,7 @@ func _on_desktop_changed(value: Dictionary) -> void:
 		pending_new = false
 		status_label.text = "Saved"
 	var was_visible := visible
-	if not was_visible:_load_os_preferences()
+	if not was_visible or prior_lease!=snapshot.get("lease"):_load_os_preferences()
 	desktop_status.text=""
 	visible = true
 	if game != null and not was_visible:

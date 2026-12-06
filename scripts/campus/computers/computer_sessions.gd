@@ -34,6 +34,8 @@ var workspace_identities := {}
 var restored := {}
 var public_workspaces := {}
 var station_users := {}
+# Volatile, per-station and per-student preferences; never stored on the host disk.
+var temporary_preferences := {}
 var power_cycle := 0
 var last_request := {}
 var serial := 0
@@ -82,7 +84,7 @@ func register_portable(id: String,anchor: Vector3,owner: String,tier: String,con
 func unregister_portable(id: String) -> bool:
 	if not stations.has(id) or not stations[id].get("portable",false) or not stations[id].power.usb.is_empty() or usb_writes.has(id) or usb_uploads.values().any(func(upload):return upload.station==id):return false
 	if stations[id].power.powered:_power_off(id)
-	stations.erase(id);public_workspaces.erase(id);station_users.erase(id);return true
+	stations.erase(id);public_workspaces.erase(id);station_users.erase(id);temporary_preferences.erase(id);return true
 
 func _has_access(peer: int,entry: Dictionary) -> bool:
 	if not entry.get("portable",false):
@@ -267,6 +269,7 @@ func _accept(peer: int, action: Dictionary) -> void:
 		return
 	if action.get("lease",-1)!=session.lease:return
 	if op=="exit":_close(peer,false);return
+	if op=="save_preferences" and _save_temporary_preferences(peer,session,action):return
 	if action.get("revision",-1)!=session.revision:return
 	var entry: Dictionary=stations[session.station]
 	if usb_writes.has(session.station):_error(peer,"Wait for the USB save to finish.");return
@@ -498,6 +501,22 @@ func _accept(peer: int, action: Dictionary) -> void:
 	if not download_path.is_empty():session.download_path=download_path
 	session.revision+=1
 	_reply(peer)
+
+# Non-USB preferences are independent of file revisions. This avoids dropping
+# a wallpaper/volume edit just because a file operation was acknowledged first.
+func _save_temporary_preferences(peer: int, current: Dictionary, action: Dictionary) -> bool:
+	var entry: Dictionary=stations[current.station]
+	if current.get("public_device",false) and not entry.power.usb.is_empty():return false
+	if not _has_access(peer,entry):_close(peer,false);return true
+	var settings:=Preferences.clean(action.get("settings"))
+	if settings.is_empty():_error(peer,"Invalid Campus OS settings.");return true
+	var key: String=str(current.identity)
+	var profiles: Dictionary=temporary_preferences.get_or_add(current.station,{})
+	if not profiles.has(key) and profiles.size()>=16:profiles.erase(profiles.keys()[0])
+	profiles[key]=settings
+	if entry.has("power"):entry.power.touch(Time.get_ticks_msec())
+	_reply(peer)
+	return true
 
 func _deliver_file(peer: int, lease: int, path: String, bytes: PackedByteArray) -> void:
 	var entry: Dictionary=stations.get(sessions.get(peer,{}).get("station",""),{})
@@ -921,8 +940,10 @@ func _assignment(peer: int, action: Dictionary) -> bool:
 func _reply(peer: int) -> void:
 	var packet: Dictionary=sessions[peer].duplicate(true)
 	sessions[peer].erase("download_path")
+	var identity: String=str(packet.get("identity",""))
 	packet.erase("identity")
 	packet.merge(workspaces[peer].duplicate(true))
+	packet.desktop_preferences=temporary_preferences.get(packet.station,{}).get(identity,{}).duplicate(true)
 	if packet.get("public_device",false):
 		packet.folders=[]
 		packet.binary_files={}
@@ -1188,6 +1209,7 @@ func _power_off(id: String) -> void:
 	stations[id].power.turn_off()
 	public_workspaces.erase(id)
 	station_users.erase(id)
+	temporary_preferences.erase(id)
 	for peer in sessions.keys():
 		if sessions[peer].station==id:
 			if bool(sessions[peer].get("public_device",false)):
@@ -1291,6 +1313,7 @@ func _reset() -> void:
 					else:device.usb={}
 	public_workspaces.clear()
 	station_users.clear()
+	temporary_preferences.clear()
 	restored.clear()
 	last_request.clear()
 	local_snapshot.clear()
