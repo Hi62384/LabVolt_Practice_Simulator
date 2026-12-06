@@ -171,7 +171,7 @@ func paste_selected() -> bool:
 		var wire: Array=[]
 		for hole in wire_clipboard:wire.append(str(hole).left(1)+str(int(str(hole).substr(1))+offset))
 		var candidate: Dictionary=board.duplicate(true);candidate.wires.append(wire)
-		if preload("res://scripts/breadboard_model.gd").validate(candidate,{},true)=="":
+		if preload("res://scripts/breadboard_model.gd").validate(candidate,{},true)=="" and (not maker or preload("res://scripts/breadboard_model.gd").placement_error(board,candidate,lab_leads)==""):
 			commit();board=candidate;selected_wire=board.wires.size()-1;design_changed.emit(board);queue_redraw();return true
 	return false
 

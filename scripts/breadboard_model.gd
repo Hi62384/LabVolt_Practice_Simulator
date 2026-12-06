@@ -69,6 +69,26 @@ static func wire_key(wire: Array) -> String:
 	var b := str(wire[1])
 	return a+"|"+b if a<b else b+"|"+a
 
+# Existing saved circuits may predate exclusive physical hole occupancy.
+# Never add another collision, but keep old circuits usable and repairable.
+static func hole_counts(board: Dictionary, lab_leads: Dictionary = {}) -> Dictionary:
+	var counts := {}
+	for part in board.get("parts",[]):
+		for pin in pins(part):counts[pin]=int(counts.get(pin,0))+1
+	for wire in board.get("wires",[]):
+		for pin in wire:counts[pin]=int(counts.get(pin,0))+1
+	for lead in lab_leads.values():
+		var hole:=str(lead.get("hole",""))
+		if not hole.is_empty():counts[hole]=int(counts.get(hole,0))+1
+	return counts
+
+static func placement_error(previous: Dictionary, candidate: Dictionary, lab_leads: Dictionary = {}) -> String:
+	var before:=hole_counts(previous,lab_leads)
+	var after:=hole_counts(candidate,lab_leads)
+	for hole in after:
+		if int(after[hole])>maxi(1,int(before.get(hole,0))):return "Hole "+str(hole)+" is occupied. Use another hole on the same electrical node."
+	return ""
+
 static func validate(board: Dictionary,available: Dictionary={},unlimited := false) -> String:
 	if int(board.get("rows",0)) not in [10,20,30,40,50,60]:return "Board size must be between 10 and 60 rows."
 	if not board.get("expanded",false) is bool:return "Invalid board expansion"

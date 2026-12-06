@@ -98,12 +98,15 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if not selected_lab_lead.is_empty() and not hole.is_empty():
 		if hole!=lab_leads.get(selected_lab_lead,{}).get("hole",""):
+			if _pin_taken(hole):
+				feedback.emit("Hole "+hole+" is occupied. Choose an unused hole on the same node.")
+				accept_event();return
 			lab_lead_placed.emit(selected_lab_lead,hole)
 		selected_lab_lead=""
 		queue_redraw()
 		accept_event()
 		return
-	if not hole.is_empty() and grabbed_hole.is_empty() and not event.shift_pressed:
+	if selected_type=="select" and not hole.is_empty() and grabbed_hole.is_empty() and not event.shift_pressed:
 		for port in lab_leads:
 			if lab_leads[port].get("hole","")==hole:
 				selected_lab_lead=port
@@ -158,7 +161,9 @@ func _gui_input(event: InputEvent) -> void:
 				selected.clear();selected_wire=_wire_at(input_position);selected_type="select"
 				selection_updated.emit(["wire:"+str(selected_wire)])
 			elif not hole.is_empty():
-				if first.is_empty(): first = hole
+				if first.is_empty():
+					if _pin_taken(hole):feedback.emit("Hole "+hole+" is occupied. Choose another hole on the same node.")
+					else:first=hole
 				elif hole != first: _connect_wire(hole)
 		"place":
 			feedback.emit("Choose a component from the inventory.")
@@ -189,6 +194,7 @@ func _component_drag_trial(pointer: Vector2) -> Dictionary:
 		var trial := Placement.translated(board,selected,shift.x,shift.y)
 		if not trial.has("board"):return trial
 		trial.part=trial.board.parts[index]
+		if trial.error.is_empty():trial.error=Board.placement_error(board,trial.board,lab_leads)
 		if trial.error.is_empty():
 			var others: Array=trial.board.parts.duplicate()
 			others.remove_at(index)
@@ -279,6 +285,7 @@ func _finish_grab(hole: String) -> bool:
 				feedback.emit("Those holes already have a jumper.")
 				return true
 		var error := Board.validate(next,{},true)
+		if error.is_empty():error=Board.placement_error(board,next,lab_leads)
 		if not error.is_empty():
 			feedback.emit(error)
 			return true
@@ -328,6 +335,7 @@ func _part_grab_trial(part_id: String, source_hole: String, hole: String) -> Dic
 		if part.has("pins"):
 			part.pins[part.pins.find(source_hole)]=hole
 		error=Board.validate(next,{},true)
+	if error.is_empty():error=Board.placement_error(board,next,lab_leads)
 	if error.is_empty():
 		var others: Array=next.parts.duplicate()
 		others.remove_at(index)
@@ -364,6 +372,8 @@ func take_all() -> void:
 	queue_redraw()
 
 func _connect_wire(hole: String) -> void:
+	if _pin_taken(first) or _pin_taken(hole):
+		feedback.emit("Both jumper endpoints must use unoccupied holes.");return
 	for wire in board.wires:
 		if first in wire and hole in wire:
 			feedback.emit("Those holes already have a jumper.")
@@ -434,12 +444,11 @@ func _click_part(hole: String) -> void:
 	design_changed.emit(board)
 
 func _pin_taken(hole: String) -> bool:
-	for part in board.parts:
-		if hole in Board.pins(part): return true
-	return false
+	return Board.hole_counts(board,lab_leads).has(hole)
 
 func _trial(hole: String) -> Dictionary:
 	var trial := Placement.maker_candidate(board, inventory_catalog, stock_limits, unlimited, selected_type, first, hole, placement_turns)
+	if trial.error.is_empty():trial.error=Board.placement_error(board,trial.board,lab_leads)
 	if trial.error.is_empty():
 		trial.error = _body_overlap(trial.part, board.parts)
 	return trial
@@ -447,6 +456,8 @@ func _trial(hole: String) -> Dictionary:
 func _body_overlap(part: Dictionary, others: Array) -> String:
 	var body := _body_polygon(part)
 	for other in others:
+		# Instruments are virtual overlays, not physical board packages.
+		if part.type in [Board.Debug.SOURCE,Board.Debug.METER] or other.type in [Board.Debug.SOURCE,Board.Debug.METER]:continue
 		if not Geometry2D.intersect_polygons(body, _body_polygon(other)).is_empty():
 			return "The component body overlaps another part."
 	return ""
@@ -496,6 +507,7 @@ func rotate_or_preview() -> void:
 			trial = Placement.maker_candidate(other,inventory_catalog,stock_limits,unlimited,part.type,part.a,part.b,2)
 		else:
 			trial = Placement.maker_candidate(other,inventory_catalog,stock_limits,unlimited,part.type,"",part.a,turns)
+		if trial.error.is_empty():trial.error=Board.placement_error(board,trial.board,lab_leads)
 		if trial.error.is_empty(): trial.error = _body_overlap(trial.part, other.parts)
 		if not trial.get("error","").is_empty():
 			feedback.emit(trial.error)
