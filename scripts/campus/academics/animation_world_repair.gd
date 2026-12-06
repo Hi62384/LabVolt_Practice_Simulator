@@ -37,7 +37,70 @@ static func repair_prompt(prompt: String,draft: Dictionary) -> String:
 	combined=header+Document.prompt_schema(false)+instructions+payload
 	if combined.length()<=23000 and JSON.stringify(combined).length()<=22000:return combined
 	combined=header+instructions+payload
-	return combined if combined.length()<=23000 and JSON.stringify(combined).length()<=22000 else prompt
+	if combined.length()<=23000 and JSON.stringify(combined).length()<=22000:return combined
+	return _excerpt_prompt(header+instructions,compact,draft,prompt)
+
+static func _fits_repair(value: String) -> bool:
+	return value.length()<=23000 and JSON.stringify(value).length()<=22000
+
+static func _mentioned(id: String,words: Dictionary) -> bool:
+	return not id.is_empty() and words.has(id.to_lower())
+
+static func _excerpt_prompt(header: String,context: Dictionary,draft: Dictionary,fallback: String) -> String:
+	var words: Dictionary={}
+	for match_value in RegEx.create_from_string("[A-Za-z0-9_]+").search_all(JSON.stringify(context.get("validation_feedback",[]))):
+		words[match_value.get_string().to_lower()]=true
+	var excerpt: Dictionary=context.duplicate(true)
+	excerpt.erase("rejected_draft")
+	excerpt.draft_fingerprint=JSON.stringify(draft).sha256_text()
+	excerpt.draft_index=[]
+	excerpt.rejected_draft_excerpt=[]
+	var slide: Dictionary=draft.slide
+	for element: Dictionary in slide.get("elements",[]):
+		var id:=str(element.get("id",""))
+		var index: Dictionary={"id":id,"kind":element.get("kind",""),"objects":[]}
+		var scene: Variant=element.get("scene")
+		if scene is Dictionary and scene.get("objects") is Array:
+			for object in scene.objects:
+				if not object is Dictionary:continue
+				var object_id:=str(object.get("id",""))
+				var entry: Dictionary={"id":object_id,"type":object.get("type","")}
+				if object.get("spatial") is Dictionary and object.spatial.get("nodes") is Array:
+					entry.nodes=object.spatial.nodes.filter(func(node):return node is Dictionary).map(func(node):return str(node.get("id","")))
+				index.objects.append(entry)
+		excerpt.draft_index.append(index)
+	var prefix:=header+"The complete rejected draft is retained by the host. Only excerpts and an ID index are supplied here. Return a patch ONLY, not a replacement minisegments document. Do not modify unseen fields or objects.\n"
+	if not _fits_repair(prefix+JSON.stringify(excerpt)):
+		# Keep essential narration/feedback and target IDs rather than copying
+		# long unrelated context into a bounded repair request.
+		excerpt.erase("requirements")
+		excerpt.erase("plan_part")
+		excerpt.erase("available_methods")
+	if not _fits_repair(prefix+JSON.stringify(excerpt)):return fallback
+	for element: Dictionary in slide.get("elements",[]):
+		var id:=str(element.get("id",""))
+		var scene: Variant=element.get("scene")
+		if _mentioned(id,words):
+			excerpt.rejected_draft_excerpt.append({"element":id,"value":element})
+			if not _fits_repair(prefix+JSON.stringify(excerpt)):excerpt.rejected_draft_excerpt.pop_back()
+		if not scene is Dictionary or not scene.get("objects") is Array:continue
+		for object in scene.objects:
+			if not object is Dictionary:continue
+			var object_id:=str(object.get("id",""))
+			if _mentioned(object_id,words):
+				excerpt.rejected_draft_excerpt.append({"element":id,"object":object_id,"value":object})
+				if not _fits_repair(prefix+JSON.stringify(excerpt)):excerpt.rejected_draft_excerpt.pop_back()
+			if not object.get("spatial") is Dictionary or not object.spatial.get("nodes") is Array:continue
+			for node in object.spatial.nodes:
+				if not node is Dictionary or not _mentioned(str(node.get("id","")),words):continue
+				excerpt.rejected_draft_excerpt.append({"element":id,"region":object_id,"node":str(node.id),"value":node})
+				if not _fits_repair(prefix+JSON.stringify(excerpt)):excerpt.rejected_draft_excerpt.pop_back()
+	for beat: Dictionary in slide.get("beats",[]):
+		if not _mentioned(str(beat.get("id","")),words):continue
+		excerpt.rejected_draft_excerpt.append({"beat":str(beat.id),"value":beat})
+		if not _fits_repair(prefix+JSON.stringify(excerpt)):excerpt.rejected_draft_excerpt.pop_back()
+	if excerpt.rejected_draft_excerpt.is_empty():return fallback
+	return prefix+JSON.stringify(excerpt)
 
 static func _find_id(items: Array,id: String) -> int:
 	var found:=-1
@@ -126,6 +189,14 @@ static func _update_fields(target: Dictionary,operation: Dictionary,protected_fi
 		target[field]=value.duplicate(true) if value is Array or value is Dictionary else value
 	return true
 
+static func _trim_color(value: Dictionary,field: String,path: String,repairs: Array[String]) -> void:
+	var old: Variant=value.get(field)
+	if not old is String:return
+	var clean:=str(old).strip_edges()
+	if clean!=old and Document._color(clean):
+		value[field]=clean
+		repairs.append(path+"."+field+": trimmed whitespace around valid hex color.")
+
 static func local_formatting(item: Dictionary) -> Array[String]:
 	var repairs: Array[String]=[]
 	var slide: Variant=item.get("slide")
@@ -133,7 +204,17 @@ static func local_formatting(item: Dictionary) -> Array[String]:
 	for element in slide.elements:
 		if not element is Dictionary or element.get("kind","")!="animation" or not element.get("scene") is Dictionary or not element.scene.get("objects") is Array:continue
 		for object in element.scene.objects:
-			if not object is Dictionary or object.get("type","") not in ["text","equation","value","table"]:continue
+			if not object is Dictionary:continue
+			var object_path:=str(element.get("id","visual"))+"."+str(object.get("id","object"))
+			for field in ["color","fill"]:_trim_color(object,field,object_path,repairs)
+			for nested in ["marker","paint","shade"]:
+				if object.get(nested) is Dictionary:_trim_color(object[nested],"color",object_path+"."+nested,repairs)
+			if object.get("type","")=="spatial" and object.get("spatial") is Dictionary:
+				_trim_color(object.spatial,"background",object_path+".spatial",repairs)
+				if object.spatial.get("nodes") is Array:
+					for node in object.spatial.nodes:
+						if node is Dictionary:_trim_color(node,"color",object_path+"."+str(node.get("id","node")),repairs)
+			if object.get("type","") not in ["text","equation","value","table"]:continue
 			if not Document._number(object.get("font"),13.,17.999):continue
 			if not object.get("bindings",{}) is Dictionary or not object.get("tracks",{}) is Dictionary:continue
 			if object.get("bindings",{}).has("font") or object.get("tracks",{}).has("font"):continue

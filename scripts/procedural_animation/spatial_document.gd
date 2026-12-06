@@ -197,6 +197,7 @@ static func state_signature(compiled: Dictionary,inputs: Array,time: float) -> A
 		var parent:=str(node.get("parent",""))
 		var programs: Dictionary=compiled.programs[node.id]
 		var visible: bool=visibility.get(parent,true) and time>=float(node.get("start",0.)) and time<float(node.get("end",INF)) and sample(node,programs,"alpha",inputs,time,float(node.get("alpha",1.)))>.001
+		if node.type=="vector" and absf(sample(node,programs,"sy",inputs,time,float(node.get("scale",[1,1,1])[1])))<.001:visible=false
 		visibility[node.id]=visible
 		result.append([node.id,visible])
 		if not visible:continue

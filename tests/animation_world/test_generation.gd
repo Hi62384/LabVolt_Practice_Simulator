@@ -99,6 +99,22 @@ func run() -> void:
 	var compact_context: Variant=JSON.parse_string(compact_prompt.substr(compact_prompt.rfind("\n")+1))
 	check(compact_prompt!=oversized_prompt and compact_prompt.length()<=23000 and JSON.stringify(compact_prompt).length()<=22000,"Large repair uses bounded compact prompt instead of regenerating")
 	check(compact_context is Dictionary and compact_context.get("rejected_draft")==original and compact_context.get("validation_feedback")==repair_context.validation_feedback,"Compact repair preserves exact rejected draft and feedback")
+	var large_draft:=original.duplicate(true)
+	var large_objects: Array=large_draft.slide.elements[0].scene.objects
+	for index in 65:
+		var points: Array=[]
+		for j in 40:points.append([float(j)*11.234567,float(j)*5.876543])
+		large_objects.append({"id":"extra"+str(index),"type":"path","points":points})
+	var large_context: Dictionary={"animation_world_text":str(tides.get("input","")),"validation_feedback":["Fix earth.color without changing other objects."]}
+	var large_prompt: String="Compose the animation.\n"+JSON.stringify(large_context)
+	var excerpt_prompt:=Repair.repair_prompt(large_prompt,large_draft)
+	var excerpt: Variant=JSON.parse_string(excerpt_prompt.substr(excerpt_prompt.rfind("\n")+1))
+	check(excerpt_prompt!=large_prompt and excerpt_prompt.length()<=23000 and JSON.stringify(excerpt_prompt).length()<=22000,"Oversized scene gets a bounded targeted repair")
+	check(excerpt is Dictionary and excerpt.has("draft_fingerprint") and not excerpt.get("rejected_draft_excerpt",[]).is_empty(),"Targeted excerpt keeps draft identity and relevant object")
+	var color_draft:=original.duplicate(true)
+	color_draft.slide.elements[0].scene.objects[0].color=" #82c8dc "
+	var color_repairs:=Repair.local_formatting(color_draft)
+	check(color_draft.slide.elements[0].scene.objects[0].color=="#82c8dc" and color_repairs.any(func(note):return "hex color" in note),"Local color whitespace repair is deterministic")
 	var local_repairs:=Repair.local_formatting(first)
 	check(local_repairs.size()==3,"All three undersized labels from the captured tides failure are repaired locally")
 	var original_objects: Array=original.slide.elements[0].scene.objects

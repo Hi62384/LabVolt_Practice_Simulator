@@ -695,13 +695,19 @@ func _draw_graph_limits(item: Dictionary,bounds: Rect2,dims: Vector2) -> void:
 	if bounds.position.y<0. and bounds.end.y>0.:
 		var y:=bounds.end.y/bounds.size.y*dims.y
 		if y>36. and y<dims.y-36.:surface.draw_string(font,Vector2(-44.,y+9.),"0",HORIZONTAL_ALIGNMENT_RIGHT,34.,27,INK)
-	if item.has("x_label") and dims.x>=160.:
-		surface.draw_string(font,Vector2(0.,dims.y+63.),item.x_label,HORIZONTAL_ALIGNMENT_CENTER,dims.x,28,INK)
+	if item.has("x_label"):
+		_draw_axis_label(str(item.x_label),Vector2(0.,dims.y+63.),dims.x,HORIZONTAL_ALIGNMENT_CENTER)
 	if item.has("y_label"):
-		surface.draw_string(font,Vector2(0.,-15.),item.y_label,HORIZONTAL_ALIGNMENT_LEFT,dims.x,28,INK)
+		_draw_axis_label(str(item.y_label),Vector2(0.,-15.),dims.x,HORIZONTAL_ALIGNMENT_LEFT)
+
+func _draw_axis_label(value: String,position: Vector2,width: float,alignment: HorizontalAlignment) -> void:
+	var size:=28
+	while size>18 and font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1.,size).x>width:size-=1
+	surface.draw_string(font,position,value,alignment,width,size,INK)
 
 func _axis_number(value: float) -> String:
-	return str(roundi(value)) if is_equal_approx(value,roundf(value)) else "%.2f"%value
+	if value!=0. and (absf(value)<.01 or absf(value)>=100000.):return String.num_scientific(value)
+	return String.num(value,3)
 
 func _draw_grid(item: Dictionary,dims: Vector2,ink: Color,stroke: float) -> void:
 	var columns:=clampi(roundi(player.property(item,"columns")),1,24)

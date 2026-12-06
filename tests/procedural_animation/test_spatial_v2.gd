@@ -24,7 +24,8 @@ func run() -> void:
 			{"id":"profile","type":"lathe","position":[-1,0,2],"profile":[[.3,-.4],[.5,0],[.2,.7]],"color":"ffc671"},
 			{"id":"extruded","type":"extrusion","position":[2,0,2],"outline":[[-.5,-.5],[.5,-.5],[0,.5]],"size":[1,1,.3],"color":"82c8dc"},
 			{"id":"sheet","type":"mesh","position":[0,-2,0],"vertices":[[-1,0,-1],[1,0,-1],[0,0,1]],"triangles":[[0,1,2]],"morph_vertices":[[-1,0,-1],[1,0,-1],[0,1,1]],"bindings":{"deform":"t/4"},"material":"tissue","color":"c99d89"},
-			{"id":"label","type":"label","position":[0,2,0],"text":"Linked rotation","color":"e2edf4"}
+			{"id":"label","type":"label","position":[0,2,0],"text":"Linked rotation","color":"e2edf4"},
+			{"id":"signed_vector","type":"vector","position":[2,1,-1],"size":[.5,1,.5],"bindings":{"sy":"t-2"},"color":"#46dfc1"}
 		]}},
 		{"id":"graph","type":"graph","x":590,"y":135,"width":345,"height":260,"function":"sin(u*rate)","x_min":0,"x_max":6.28,"y_min":-1.5,"y_max":1.5,"color":"46dfc1"},
 		{"id":"clock","type":"value","x":640,"y":450,"width":260,"text":"Time","unit":"s","bindings":{"value":"t"}}
@@ -72,6 +73,8 @@ func run() -> void:
 	var view: SubViewport=canvas.spatial_views.get("world")
 	check(is_instance_valid(view) and view.own_world_3d,"Region has an isolated native 3D world")
 	if not is_instance_valid(view):quit(1);return
+	var signed_vector: Node3D=view.entries.signed_vector.node
+	check(signed_vector.visible and signed_vector.global_transform.basis.y.normalized().is_equal_approx(Vector3.DOWN),"Negative vector length reverses +Y direction")
 	var attached: Node3D=view.entries.attached.node
 	check(attached.global_position.is_equal_approx(Vector3(0,0,-1.5)),"3D attachment inherits animated rotation")
 	check(view.entries.pipe.drawable.mesh.get_surface_count()>0 and view.entries.profile.drawable.mesh.get_surface_count()>0 and view.entries.extruded.drawable.mesh.get_surface_count()>0,"Custom meshes contain geometry")
@@ -81,6 +84,12 @@ func run() -> void:
 	player.seek(2.)
 	check(canvas.show_checkpoint("spatial-test",player.snapshot()),"Seek samples same native viewport")
 	check(attached.global_position.is_equal_approx(Vector3(-1.5,0,0)),"3D joint seeks to correct frame")
+	check(not signed_vector.visible,"Zero vector magnitude hides native arrow")
+	player.seek(3.)
+	canvas.show_checkpoint("spatial-test",player.snapshot())
+	check(signed_vector.visible and signed_vector.global_transform.basis.y.normalized().is_equal_approx(Vector3.UP),"Positive magnitude restores +Y vector")
+	player.seek(2.)
+	canvas.show_checkpoint("spatial-test",player.snapshot())
 	check(is_equal_approx(sheet.get_blend_shape_value(0),.5),"Mesh deforms at new seek time")
 	player.seek(1.)
 	canvas.show_checkpoint("spatial-test",player.snapshot())

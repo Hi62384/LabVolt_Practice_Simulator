@@ -80,10 +80,20 @@ func apply_state(inputs: Array,time: float) -> void:
 			if node.has("attach"):position+=Spec.v3(compiled.indexed[node.parent].sockets[node.attach])
 		transform_node.position=position
 		transform_node.rotation_degrees=_vector(node,programs,["rx","ry","rz"],Spec.v3(node.get("rotation",[0,0,0])),inputs,time)
-		transform_node.scale=_vector(node,programs,["sx","sy","sz"],Spec.v3(node.get("scale",[1,1,1])),inputs,time).clamp(Vector3.ONE*.01,Vector3.ONE*100.)
+		var evaluated_scale:=_vector(node,programs,["sx","sy","sz"],Spec.v3(node.get("scale",[1,1,1])),inputs,time)
+		var zero_vector:=node.type=="vector" and absf(evaluated_scale.y)<.001
+		if node.type=="vector" and evaluated_scale.y<0.:
+			# Reverse the local +Y direction without mirroring the mesh.
+			evaluated_scale.y=absf(evaluated_scale.y)
+			transform_node.quaternion=transform_node.quaternion*Quaternion(Vector3.RIGHT,PI)
+		transform_node.scale=evaluated_scale.clamp(Vector3.ONE*.01,Vector3.ONE*100.)
+		if node.type=="vector" and not zero_vector:
+			var vector_scale:=transform_node.scale
+			vector_scale.y=clampf(evaluated_scale.y,.001,100.)
+			transform_node.scale=vector_scale
 		content.position=-Spec.v3(node.get("pivot",[0,0,0]))
 		entry.alpha=parent_alpha*clampf(Spec.sample(node,programs,"alpha",inputs,time,float(node.get("alpha",1.))),0.,1.)
-		transform_node.visible=time>=float(node.get("start",0.)) and time<float(node.get("end",INF)) and float(entry.alpha)>.001
+		transform_node.visible=time>=float(node.get("start",0.)) and time<float(node.get("end",INF)) and float(entry.alpha)>.001 and not zero_vector
 		var paint:=Color(str(node.get("color","82c8dc")));paint.a*=float(entry.alpha)
 		if node.get("material","solid")=="glass":paint.a*=.30
 		if node.get("material","solid")=="water":paint.a*=.65
