@@ -6,6 +6,7 @@ const CutShader=preload("res://scripts/procedural_animation/spatial_cut.gdshader
 var compiled: Dictionary={}
 var entries: Dictionary={}
 var camera: Camera3D
+var framing: Dictionary={}
 
 func configure(data: Dictionary,dims: Vector2) -> void:
 	compiled=data
@@ -122,13 +123,84 @@ func apply_state(inputs: Array,time: float) -> void:
 	var programs: Dictionary=compiled.camera_programs
 	camera.position=_vector(spec,programs,["x","y","z"],Spec.v3(spec.get("position",[6,4,8])),inputs,time).clamp(Vector3.ONE*-100.,Vector3.ONE*100.)
 	var target:=_vector(spec,programs,["tx","ty","tz"],Spec.v3(spec.get("target",[0,0,0])),inputs,time).clamp(Vector3.ONE*-100.,Vector3.ONE*100.)
+	if spec.has("frame_ids"):
+		if framing.is_empty():framing=_initial_framing(spec)
+		if not framing.is_empty():
+			camera.position+=framing.target-target
+			target=framing.target
 	var direction:=target-camera.position
 	if direction.length_squared()<.0001:target=camera.position+Vector3.FORWARD;direction=Vector3.FORWARD
 	if camera.is_inside_tree():camera.look_at(target,Vector3.UP if absf(direction.normalized().y)<.999 else Vector3.FORWARD)
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL if spec.get("projection","orthographic")=="orthographic" else Camera3D.PROJECTION_PERSPECTIVE
 	camera.size=clampf(Spec.sample(spec,programs,"size",inputs,time,float(spec.get("size",8.))),.1,200.)
+	if not framing.is_empty():camera.size=float(framing.size)
 	camera.fov=clampf(Spec.sample(spec,programs,"fov",inputs,time,float(spec.get("fov",50.))),10.,120.)
+	if not framing.is_empty() and not framing.get("projected_fit",false):
+		_refine_framing(spec)
 	render_target_update_mode=SubViewport.UPDATE_ONCE
+
+## Auto framing is computed once for the initial composition, then stays
+## stable during playback. It does not make the camera chase moving parts.
+func _framed_drawables(spec: Dictionary) -> Array:
+	var result: Array=[]
+	var requested: Array=spec.get("frame_ids",[])
+	for id in entries:
+		if not entries[id].drawable is GeometryInstance3D:continue
+		var ancestor:=str(id)
+		while not ancestor.is_empty():
+			if ancestor in requested:result.append(entries[id].drawable);break
+			ancestor=str(compiled.indexed[ancestor].get("parent",""))
+	return result
+
+func _initial_framing(spec: Dictionary) -> Dictionary:
+	var bounds:=AABB()
+	var found:=false
+	for drawable: GeometryInstance3D in _framed_drawables(spec):
+		var mesh_bounds: AABB=drawable.global_transform*drawable.get_aabb()
+		bounds=mesh_bounds if not found else bounds.merge(mesh_bounds)
+		found=true
+	if not found:return {}
+	var aspect:=float(size.x)/maxf(1.,float(size.y))
+	var diameter:=maxf(.1,bounds.size.length())
+	return {"target":bounds.get_center(),"size":clampf(diameter*float(spec.get("frame_padding",1.2))/minf(1.,aspect),.1,200.)}
+
+func _refine_framing(spec: Dictionary) -> void:
+	# Fit using the real camera projection and region aspect ratio. A bounding
+	# sphere alone leaves a narrow/tall mechanism needlessly tiny in a wide
+	# region. Orthographic projection makes this one bounded adjustment exact
+	# for the sampled initial world bounds, while preserving the viewing angle.
+	var center:=Vector2(size)*.5
+	var extent:=Vector2.ZERO
+	for drawable: GeometryInstance3D in _framed_drawables(spec):
+		var bounds:=drawable.get_aabb()
+		for index in 8:
+			var world_point:=drawable.global_transform*bounds.get_endpoint(index)
+			if camera.is_position_behind(world_point):continue
+			var projected:=camera.unproject_position(world_point)
+			if projected.is_finite():extent=extent.max((projected-center).abs())
+	var occupied:=maxf(extent.x/maxf(1.,center.x),extent.y/maxf(1.,center.y))
+	if occupied>.0001:
+		camera.size=clampf(camera.size*occupied*float(spec.get("frame_padding",1.2)),.1,200.)
+		framing.size=camera.size
+	framing.projected_fit=true
+
+## Bounded diagnostic data for the production transforms. This is sampled
+## only by review/export, never on the ordinary per-frame playback path.
+func state_evidence() -> Dictionary:
+	var nodes: Dictionary={}
+	for id in entries:
+		var entry: Dictionary=entries[id]
+		var transform: Node3D=entry.node
+		var p:=transform.global_position
+		var r:=transform.global_rotation_degrees
+		var s:=transform.global_basis.get_scale()
+		nodes[id]={"position":[p.x,p.y,p.z],"rotation_degrees":[r.x,r.y,r.z],"scale":[s.x,s.y,s.z],"visible":transform.is_visible_in_tree(),"alpha":entry.alpha}
+		if not camera.is_position_behind(p):
+			var projected:=camera.unproject_position(p)
+			if projected.is_finite():nodes[id].position_region_pixels=[projected.x,projected.y]
+	var position:=camera.global_position
+	var rotation:=camera.global_rotation_degrees
+	return {"nodes":nodes,"viewport_size":[size.x,size.y],"camera":{"position":[position.x,position.y,position.z],"rotation_degrees":[rotation.x,rotation.y,rotation.z],"size":camera.size,"fov":camera.fov,"projection":"orthographic" if camera.projection==Camera3D.PROJECTION_ORTHOGONAL else "perspective"},"framing":framing_evidence()}
 
 ## Called only while capturing review frames. Transform the mesh bounds
 ## through the actual native camera, retaining clipping as evidence rather

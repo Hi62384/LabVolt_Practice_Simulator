@@ -73,6 +73,9 @@ var _seek_offset:=0.
 var _seek_paused:=false
 var _voice_bus: StringName
 var _pitch_effect: AudioEffectPitchShift
+var _offline_replay := false
+var _displayed_seconds := 0.
+var _caption_seen: Dictionary = {}
 const MAX_TIMELINE_PARTS:=256
 const MAX_PREPARED_BYTES:=96000000
 
@@ -137,17 +140,13 @@ func reset_for_generation() -> void:
 	segment_index=-1;part_index=-1
 	_audio_position=0.;_audio_duration=0.;_caption_elapsed=0.;_caption_duration=0.;_inspection_remaining=0.
 	_audio_total=0.;_caption_parts=0;_cache_hits=0
+	_offline_replay=false;_displayed_seconds=0.;_caption_seen.clear()
 	_started_ms=0;_stopped_ms=0;_paused_from="preparing"
 	if is_instance_valid(synth):synth.reset_run_diagnostics()
 	_set_state("idle")
 	timeline_changed.emit(0.,0.)
 
-func start(minisegments: Array,requested_speed: float=.85) -> bool:
-	reset_for_generation()
-	_ensure_nodes()
-	_started_ms=Time.get_ticks_msec()
-	if not is_instance_valid(client) or not is_finite(requested_speed) or requested_speed<.65 or requested_speed>1.25:
-		return _fail("The speech service or speaking speed is unavailable.")
+func _install_items(minisegments: Array) -> bool:
 	if minisegments.is_empty() or minisegments.size()>MAX_SEGMENTS:
 		return _fail("There are no prepared animation segments to play.")
 	for value in minisegments:
@@ -165,10 +164,19 @@ func start(minisegments: Array,requested_speed: float=.85) -> bool:
 				return _fail("The prepared storyboard contains an invalid animation timing window.")
 		var options:=Runtime.presentation_speech_options(slide,narration)
 		if options.is_empty():return _fail("The prepared narration does not match its animation cues.")
-		_items.append({"slide_document":slide.duplicate(true),"narration":narration,"speech_options":options})
+		_items.append({"slide_document":slide.duplicate(true),"narration":narration,"speech_options":options,"scene_id":str(value.get("scene_id","scene_%d"%(_items.size()+1))),"source_index":int(value.get("source_index",_items.size())),"validation_status":str(value.get("validation_status",""))})
 	var part_count:=0
 	for item: Dictionary in _items:part_count+=item.speech_options.presentation_parts.size()
 	if part_count>MAX_TIMELINE_PARTS:return _fail("The narration exceeds the bounded timeline size.")
+	return true
+
+func start(minisegments: Array,requested_speed: float=.85) -> bool:
+	reset_for_generation()
+	_ensure_nodes()
+	_started_ms=Time.get_ticks_msec()
+	if not is_instance_valid(client) or not is_finite(requested_speed) or requested_speed<.65 or requested_speed>1.25:
+		return _fail("The speech service or speaking speed is unavailable.")
+	if not _install_items(minisegments):return false
 	set_speed(requested_speed)
 	_configure_provider()
 	delivery=_voice_delivery()
@@ -176,6 +184,45 @@ func start(minisegments: Array,requested_speed: float=.85) -> bool:
 	_record("playback_started",{"segments":_items.size(),"speed":speed,"provider":delivery.get("provider","openai"),"model":delivery.get("model",""),"voice":delivery.get("voice","")})
 	_set_state("preparing")
 	_preparing_all=true
+	_next_segment()
+	return state!="failed"
+
+## Native diagnostic replay has no provider path, even with an enabled client.
+## Audio is excluded from packages; measured original part durations drive the
+## same caption, seek, beat and animation clocks without requesting new speech.
+func start_offline(minisegments: Array,timing: Dictionary,requested_speed: float=.85) -> bool:
+	reset_for_generation()
+	_ensure_nodes()
+	_started_ms=Time.get_ticks_msec()
+	if not set_speed(requested_speed):return _fail("Invalid diagnostic playback speed.")
+	if not _install_items(minisegments):return false
+	_offline_replay=true
+	delivery={"provider":"offline_diagnostic","model":"none","voice":"none","speed":1.0}
+	var segments: Variant=timing.get("segments",[])
+	if not segments is Array or segments.size()>MAX_SEGMENTS:return _fail("Invalid imported timing segments.")
+	var total_duration:=0.
+	for index in _items.size():
+		var item: Dictionary=_items[index]
+		var source_index:=int(item.get("source_index",index))
+		var segment: Dictionary=segments[source_index] if source_index<segments.size() and segments[source_index] is Dictionary else {}
+		var values: Variant=segment.get("part_durations",[])
+		var parts: Array=item.speech_options.presentation_parts
+		if not values is Array or (not values.is_empty() and values.size()!=parts.size()):return _fail("Imported timing does not match narration parts.")
+		var durations: Array[float]=[]
+		var receipts: Dictionary={}
+		for part in parts.size():
+			if not values.is_empty() and not (values[part] is int or values[part] is float):return _fail("Imported narration duration must be numeric.")
+			var duration:=float(values[part]) if not values.is_empty() and (values[part] is int or values[part] is float) else _caption_length(str(parts[part]))
+			if not is_finite(duration) or duration<.05 or duration>180.:return _fail("Imported narration duration is outside its safe range.")
+			total_duration+=duration
+			if total_duration>3600.:return _fail("Imported playback exceeds one hour.")
+			durations.append(duration)
+			receipts[part]={"stream":null,"status":"imported_without_audio","cached":true,"duration":duration}
+		_manifest.append({"receipts":receipts,"durations":durations,"timing_source":str(segment.get("timing_source","representative_estimate"))})
+	_build_timeline()
+	segment_index=-1
+	_set_state("preparing")
+	_record("diagnostic_replay_started",{"segments":_items.size(),"provider_calls":0,"classroom_credit":false})
 	_next_segment()
 	return state!="failed"
 
@@ -410,12 +457,12 @@ func seek(seconds: float) -> bool:
 	return true
 
 func replay_prepared() -> bool:
-	if _timeline.is_empty() or _preparing_all or not is_instance_valid(client):return false
+	if _timeline.is_empty() or _preparing_all or (not _offline_replay and not is_instance_valid(client)):return false
 	# Do not revive audible speech after disabling speech in the UI.
-	if delivery.get("provider","")!="kokoro" and (not bool(client.get("tts_enabled")) or not bool(client.get("enabled"))):
+	if not _offline_replay and delivery.get("provider","")!="kokoro" and (not bool(client.get("tts_enabled")) or not bool(client.get("enabled"))):
 		for segment in _manifest:
 			if segment.receipts.values().any(func(receipt):return receipt.stream!=null):return false
-	_audio_total=0.;_caption_parts=0
+	_audio_total=0.;_caption_parts=0;_caption_seen.clear()
 	_started_ms=Time.get_ticks_msec();_stopped_ms=0
 	if not seek(0.):return false
 	if state=="paused":resume()
@@ -490,11 +537,14 @@ func _try_play_part() -> void:
 		status_changed.emit("Playing segment %d of %d · narration %d of %d"%[segment_index+1,_items.size(),part_index+1,_parts.size()])
 	else:
 		_mode="caption"
-		_caption_parts+=1
 		_caption_elapsed=offset
-		_caption_duration=_caption_length(str(_parts[part_index]))
-		status_changed.emit("Voice unavailable (%s). Showing this part with captions; details are in the debug report."%str(receipt.status))
-		_record("caption_fallback",{"segment":segment_index,"part":part_index,"status":receipt.status,"text":_parts[part_index]})
+		_caption_duration=float(receipt.get("duration",_caption_length(str(_parts[part_index]))))
+		var part_key:=str(segment_index)+":"+str(part_index)
+		if not _caption_seen.has(part_key):
+			_caption_seen[part_key]=true
+			_caption_parts+=1
+			_record("diagnostic_caption" if _offline_replay else "caption_fallback",{"segment":segment_index,"part":part_index,"status":receipt.status,"text":_parts[part_index]})
+		status_changed.emit("Offline diagnostic replay · captions follow the exported timing." if _offline_replay else "Voice unavailable (%s). Showing this part with captions; details are in the debug report."%str(receipt.status))
 	_sample(offset,_audio_duration if stream!=null else _caption_duration,stream!=null)
 	if pause_after:_paused_from="playing";_set_state("paused")
 	timeline_changed.emit(timeline_position(),timeline_duration())
@@ -502,6 +552,7 @@ func _try_play_part() -> void:
 
 func _process(delta: float) -> void:
 	if state!="playing":return
+	if _mode in ["audio","caption","inspection"]:_displayed_seconds+=maxf(0.,delta)
 	if _mode=="audio":
 		var position:=clampf(audio.get_playback_position()+speed*(maxf(0.,AudioServer.get_time_since_last_mix())-maxf(0.,AudioServer.get_output_latency())),0.,_audio_duration)
 		_audio_position=maxf(_audio_position,position)
@@ -530,9 +581,23 @@ func _sample(seconds: float,duration: float,audible: bool) -> void:
 		var player: RefCounted=players[id]
 		player.playing=false
 		var range_value: Array=windows[id]
-		player.seek(lerpf(float(range_value[0]),float(range_value[1]),fraction))
+		player.seek(lerpf(float(range_value[0]),float(range_value[1]),fraction),_scene_presentation_seconds(seconds))
 	Visuals.advance(activity,_now(),false,true)
+	for id in players:
+		if windows.has(id):continue
+		var player: RefCounted=players[id]
+		player.seek(float(player.clock),_scene_presentation_seconds(seconds))
 	_publish_slide()
+
+func _scene_presentation_seconds(part_seconds: float) -> float:
+	# Active neutral presentation time: an explicit inspection hold freezes
+	# the demonstration and must not produce a simulation jump afterwards.
+	var value:=part_seconds
+	if segment_index<0 or segment_index>=_manifest.size():return value
+	var durations: Array=_manifest[segment_index].durations
+	for index in mini(part_index,durations.size()):
+		value+=float(durations[index])
+	return value
 
 func _audio_finished(revision: int,serial: int,index: int) -> void:
 	if revision!=_revision or serial!=_serial or index!=part_index or state!="playing" or _mode!="audio":return
@@ -666,10 +731,36 @@ func report_snapshot() -> Dictionary:
 	return DebugLog.safe({"state":state,"segment_index":segment_index,"segments":_items.size(),"part_index":part_index,"parts":_parts.size(),"mode":_mode,
 		"speed":speed,"provider":delivery.get("provider",""),"model":delivery.get("model",""),"voice":delivery.get("voice",""),
 		"speed_control":"neutral synthesis + local playback rate + isolated pitch compensation","playback_pitch":speed,"timeline_position":timeline_position(),"timeline_duration":timeline_duration(),"timeline":_timeline,"effective_playback_rate":speed,"prepared_audio_bytes":_prepared_bytes,
-		"audio_seconds":_audio_position,"audio_duration_seconds":_audio_duration,"completed_audio_seconds":_audio_total,"caption_parts":_caption_parts,
+		"audio_seconds":_audio_position,"audio_duration_seconds":_audio_duration,"completed_audio_seconds":_audio_total,"caption_parts":_caption_parts,"actual_displayed_seconds":_displayed_seconds,"offline_diagnostic":_offline_replay,"timing_source":"exported_timeline_without_audio" if _offline_replay else "measured_prepared_audio_and_caption_estimates",
 		"elapsed_ms":maxi(0,(_stopped_ms if _stopped_ms>0 else Time.get_ticks_msec())-_started_ms) if _started_ms>0 else 0,
 		"cache_hits":_cache_hits,"cached_parts":_audio_cache.size(),"cache_bytes":_cache_bytes,"outcomes":_outcomes,
 		"speech":synth.diagnostics() if is_instance_valid(synth) and not _items.is_empty() else {}})
+
+func diagnostic_items() -> Array:
+	return _items.duplicate(true)
+
+func diagnostic_timeline() -> Dictionary:
+	var segments: Array=[]
+	for index in _items.size():
+		var item: Dictionary=_items[index]
+		var part_values: Array=[]
+		var beat_values: Array=[]
+		beat_values.resize(item.slide_document.beats.size());beat_values.fill(0.)
+		var audio_parts:=0
+		var duration:=0.
+		for part in item.speech_options.presentation_parts.size():
+			var value:=_caption_length(str(item.speech_options.presentation_parts[part]))
+			if index<_manifest.size() and part<_manifest[index].durations.size():
+				value=float(_manifest[index].durations[part])
+				if _manifest[index].receipts.get(part,{}).get("stream")!=null:audio_parts+=1
+			part_values.append(value)
+			var hold:=float(item.speech_options.part_pause_ms[part])*.001
+			duration+=value+hold
+			beat_values[int(item.slide_document.part_beats[part])]+=value+hold
+		var timing_source:="measured_prepared_audio" if audio_parts==part_values.size() else "mixed_audio_caption" if audio_parts>0 else "representative_estimate"
+		if _offline_replay and index<_manifest.size():timing_source=str(_manifest[index].get("timing_source",timing_source))
+		segments.append({"scene_id":item.get("scene_id","scene_%d"%(index+1)),"part_durations":part_values,"part_beats":item.slide_document.part_beats.duplicate(),"part_pauses_ms":item.speech_options.part_pause_ms.duplicate(),"beat_durations":beat_values,"duration":duration,"timing_source":timing_source})
+	return {"schema_version":1,"clock":"neutral_audio_timeline_seconds","simulation_clock":"active_neutral_narration_seconds_excluding_inspection_holds","playback_rate":speed,"segments":segments,"parts":_timeline.duplicate(true),"duration":timeline_duration(),"position_at_export":timeline_position(),"state_at_export":state,"actual_displayed_seconds":_displayed_seconds,"audio_included":false}
 
 func _now() -> float:return float(Time.get_ticks_msec())*.001
 

@@ -2,6 +2,7 @@ extends RefCounted
 ## Policy and evidence for a newly generated lecture. Only an exact active
 ## session may reuse its prepared documents; no presentation is stored on disk.
 const Document=preload("res://scripts/procedural_animation/document.gd")
+const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const APPROACHES:=["start with an observable change, then explain its cause", "compare two carefully controlled cases", "build the explanation from visible parts and their relationships", "pose a short prediction, demonstrate it, then explain the result"]
 const MAX_REQUESTS_PER_PORTION:=2
 
@@ -21,7 +22,7 @@ static func context(stage: Dictionary) -> Dictionary:
 	var choice:=posmod((session+str(stage.get("id",""))).hash(),APPROACHES.size())
 	return {"session_id":session,"fresh_composition":true,"approach_suggestion":APPROACHES[choice],"required_visual_relationships":stage.get("required_visual_relationships",[]),"reuse_completed_presentation":false}
 
-static func instructions(detailed: bool=true) -> String:
+static func instructions(detailed: bool=true,capabilities: Array=[]) -> String:
 	return """Create fresh visuals and narration; do not select a finished template. Teach beginners in simple short sentences. Show what parts, colors and arrows mean; explain causes before formulas. End with a visible result or useful hold. Share clocks and formulas. Use connected recognizable parts and clear labels.
 slide:{title,layout:'auto'|'diagram_focus'|'comparison',elements,beats,semantic_roles?,claims?}. Elements {id,kind:'flow'|'procedure'|'plot'|'table'|'animation'|'diagram'|'equation'|'text',stage:0..6,persistent?:bool}; animation has scene; text/equation has text. Max 4 simultaneous elements, 32 total. Beat {id,narration,stage,focus_ids:[visible IDs],reveal_ids:[element IDs],hide_ids?:[element IDs],animation_commands?:[{target:animationId,command:{op,...}}],inspection_ms?:0..1500,observation_reason?:string}. Use 2–12 connected sentence-boundary beats (one for a brief bridge). Host joins narration and starts each beat on audible playback. Moving scenes auto-play on reveal unless controlled. No guessed timestamps or word-by-word audio. One elements array; no duplicate JSON keys. Reveal/hide top-level IDs; focus subobjects as scene_id.wire_id, never literal .object. Keep an element visible across related beats; advance stage only to replace content. semantic_roles map wire,counting_point,point_a,point_b,resistor to real geometry.
 Tools: {id:'f',kind:'flow',stage:0,flow:{axis:'horizontal',motion:'flow',carrier:'packet',count:6,rate:0.15,caption:'Illustrative charge packets'}} constructs a local path; focus f.wire, f.counting_point, f.packets or f.caption. Motion may be oscillate. Do not claim it measures a real total. {id:'p',kind:'procedure',stage:0,steps:['first step','next step']} auto-lays out 2–6 labels (≤64 chars); focus p.step_1 etc. Raw directed particles may use route:'wire_id' to follow a static line/path without points.
@@ -29,12 +30,15 @@ Prefer {id:'g',kind:'plot',stage:0,plot:{function:'sin(u)',x_range:[0,6.28],y_ra
 Do NOT ask the teacher to trace or copy the prepared slide. Direct display; optional teacher_action points at an existing visual. Handwriting only additional short live_annotation:true with explicit text. Inspection defaults to zero; justify pauses. Use large readable diagrams, short bright labels and successive equations. Each requirement has motion_required: true requires actual time-driven motion or a changing parameter affecting the depicted relationship. False permits relevant fixed geometry, a genuine table or progressive equations for a fixed mathematical relationship; subject-specific visual requirements still apply. Do not animate merely because a formula mentions frequency. Never substitute headings, unrelated artwork or repeated highlights for explanation.
 Use real connected components, no bypasses or disconnected leads presented as connected. Charge packets are illustrative, electrons are not coulombs; no electron path through battery electrolyte. AC drift reverses; branch current splits/recombines. Transformers have separate windings and changing flux; induced voltage follows flux rate and polarity; ideal turns ratios require ideal assumptions. Counters use actual measurements. Preserve required numerical examples.
 Circuit element command:{circuit:{terminals:['A','B'],branches:[{parts:[{kind:'battery',label:'12 V'}]},{parts:[{kind:'resistor',label:'R1'}],current:'I1',reverse:false}]}}. 1–4 branches share terminals; 1–4 parts per branch in series; optional nodes:['C'] between parts. Kinds battery,source,resistor,capacitor,inductor,switch,diode,ammeter,voltmeter,wire. Series: source branch plus one branch with multiple series resistors. Parallel: source branch plus multiple resistor branches. Never add an empty wire bypass. Freehand drawings do not encode topology; use circuit for actual connections, separate scene for microscopic motion.
-"""+Document.prompt_schema(detailed)
+"""+Document.prompt_schema(detailed,capabilities)
 
 ## Distinguish actual time-domain behavior from incidental references to
 ## frequency, phase, period, or other quantities in a fixed relationship.
 ## The same policy is used in composition, compilation and semantic review.
 static func motion_required(fact: Dictionary) -> bool:
+	var intent:=str(fact.get("animation_world_intent",""))
+	if intent in ["introduce","name_parts","static_relationship","inspect","result"]:return false
+	if intent in ["process","continuous","transform"]:return true
 	if fact.get("animation_world_motion_required",false):return true
 	var title:=str(fact.get("title",fact.get("focus",""))).to_lower()
 	var source:=str(fact.get("text","")).to_lower()
@@ -47,6 +51,22 @@ static func motion_required(fact: Dictionary) -> bool:
 	# itself a time-domain mechanism. A fixed labeled curve can teach it.
 	# Explicit time behavior above still takes precedence.
 	return RegEx.create_from_string("\\b(?:midline|amplitude|zeros?|roots?|extrema|graph|function|domain|range)\\b").search(title+" "+source)==null
+
+## Follow the bounded dependency graph without expanding formula strings.
+## An unused animated derived quantity is not evidence of visible motion.
+static func _expression_inputs(expression: String,derived: Dictionary) -> Array:
+	var pending: Array=Array(Formula.references(expression))
+	var visited: Array=[]
+	while not pending.is_empty() and visited.size()<128:
+		var id: String=str(pending.pop_back())
+		if id in visited:continue
+		visited.append(id)
+		if not derived.has(id):continue
+		var definition: Variant=derived[id]
+		var source: String=str(definition.get("expression","")) if definition is Dictionary else str(definition)
+		for dependency in Formula.references(source):
+			if dependency not in visited:pending.append(dependency)
+	return visited
 
 static func _scene_motion(scene: Dictionary) -> Dictionary:
 	var temporal:=false
@@ -68,9 +88,10 @@ static func _scene_motion(scene: Dictionary) -> Dictionary:
 		if object.has("follow"):expressions.append(str(object.follow.get("progress","")))
 		if object.get("shade") is Dictionary:expressions.append(str(object.shade.get("between","")))
 		for expression in expressions:
-			if Document._uses_time(str(expression)):temporal=true
+			var inputs:=_expression_inputs(str(expression),scene.get("derived",{}))
+			if "t" in inputs or "sim_t" in inputs:temporal=true
 			for id in scene.get("parameters",{}):
-				if RegEx.create_from_string("\\b"+str(id)+"\\b").search(str(expression))!=null:parameters[str(id)]=true
+				if str(id) in inputs:parameters[str(id)]=true
 	return {"temporal":temporal,"parameters":parameters}
 
 ## Distinct, focused equation reveals are a legitimate visual explanation

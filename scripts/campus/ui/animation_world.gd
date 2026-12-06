@@ -13,6 +13,8 @@ const Playback = preload("res://scripts/campus/academics/animation_world_playbac
 const Renderer = preload("res://scripts/campus/academics/educational_slide_renderer.gd")
 const DebugLog = preload("res://scripts/campus/academics/classroom_debug_log.gd")
 const LocalSpeech = preload("res://scripts/campus/academics/kokoro_speech_provider.gd")
+const Diagnostics = preload("res://scripts/campus/academics/animation_world_diagnostics.gd")
+const DebugJob = preload("res://scripts/campus/academics/animation_world_debug_job.gd")
 const REPORT_FOLDER := "user://animation_world_debug"
 const MAX_EVENTS := 240
 const AC_EXAMPLE := "In AC, voltage can reverse polarity and current can reverse direction. On a graph of current against time, the positive and negative portions indicate opposite current directions. One instantaneous reading describes only that moment, not the whole cycle."
@@ -87,6 +89,21 @@ var _progress_errors: Array[String] = []
 var _progress_repairs: Array[String] = []
 var _progress_started := 0
 var _awaiting_first_voice := false
+var _generation_session: RefCounted
+var _debug_job: Node
+var _exporting := false
+var _last_package_path := ""
+var _imported_package: Dictionary = {}
+var scene_tree: Tree
+var scene_detail: TextEdit
+var scene_objects: OptionButton
+var candidate_choice: OptionButton
+var _candidate_records: Array = []
+var _candidate_preview_id := ""
+var retry_scene_button: Button
+var cancel_export_button: Button
+var export_progress: ProgressBar
+var import_dialog: FileDialog
 
 func build(owner: Node) -> void:
 	if _built: return
@@ -250,6 +267,9 @@ func _build_output() -> void:
 	preview_warning.name = "UnvalidatedPreviewWarning"
 	preview_warning.max_lines_visible = 2
 	preview_warning.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	# Wrapped, ellipsized labels can report a one-pixel minimum height in a VBox.
+	# Reserve two real font lines so approval/failure status is visible in pixels.
+	preview_warning.custom_minimum_size.y = ceilf(preview_warning.get_theme_font("font").get_height(14)) * 2. + 4.
 	preview_warning.hide()
 	preview = Control.new()
 	preview.name = "AnimationPreview"
@@ -314,6 +334,7 @@ func _build_output() -> void:
 	navigation_buttons.append(frame_next)
 	navigation_buttons.append(_button(controls, "Next beat", "play", func(): playback.skip_beat(1)))
 	_button(controls, "Debug report", "inventory", func(): tabs.current_tab = 1)
+	_button(controls, "Export Full Debug Package", "inventory", _export_full_pressed)
 	var report_page := VBoxContainer.new()
 	report_page.name = "Debug report"
 	report_page.add_theme_constant_override("separation", 8)
@@ -322,19 +343,234 @@ func _build_output() -> void:
 	var report_actions := HFlowContainer.new()
 	report_page.add_child(report_actions)
 	_button(report_actions, "Refresh", "refresh", refresh_report)
-	_button(report_actions, "Copy report", "inventory", _copy_report)
-	_button(report_actions, "Export report", "inventory", _export_pressed)
-	_button(report_actions, "Open folder", "inventory", _open_report_folder)
+	_button(report_actions, "Copy Summary", "inventory", _copy_summary)
+	_button(report_actions, "Copy Detailed Report", "inventory", _copy_report)
+	_button(report_actions, "Export Full Debug Package", "inventory", _export_full_pressed)
+	_button(report_actions, "Export JSON / TXT", "inventory", _export_pressed)
+	_button(report_actions, "Open Export Folder", "inventory", _open_report_folder)
+	_button(report_actions, "Import Debug Animation", "inventory", _show_import_dialog)
+	_button(report_actions, "View Captured Frames", "inventory", _view_captured_frames)
+	cancel_export_button = _button(report_actions, "Cancel Export", "close", _cancel_export)
+	cancel_export_button.hide()
+	export_progress = ProgressBar.new()
+	export_progress.custom_minimum_size.y = 12
+	export_progress.hide()
+	report_page.add_child(export_progress)
 	report_view = TextEdit.new()
 	report_view.name = "DebugReportText"
 	report_view.editable = false
 	report_view.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	report_view.size_flags_vertical = SIZE_EXPAND_FILL
 	report_view.add_theme_font_size_override("font_size", 13)
+	report_view.add_theme_color_override("font_readonly_color", T.INK)
 	report_page.add_child(report_view)
 	export_notice = _label(report_page, "", 12, T.MUTED)
 	tabs.tab_changed.connect(func(index: int):
 		if index == 1: refresh_report())
+	_build_scene_overview()
+	import_dialog = FileDialog.new()
+	import_dialog.name = "ImportAnimationDebugPackage"
+	import_dialog.title = "Import Debug Animation"
+	import_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	import_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	import_dialog.add_filter("*.zip", "Animation debug package")
+	import_dialog.file_selected.connect(_import_debug_animation)
+	add_child(import_dialog)
+
+func _build_scene_overview() -> void:
+	var page := VBoxContainer.new()
+	page.name = "Scenes and Objects"
+	tabs.add_child(page)
+	_label(page, "Scene status stays separate from playback. Select a scene to inspect its objects, review issues, or retry that scene.", 14, T.MUTED)
+	scene_tree = Tree.new()
+	scene_tree.name = "AnimationSceneOverview"
+	scene_tree.columns = 3
+	scene_tree.column_titles_visible = true
+	scene_tree.set_column_title(0, "Scene")
+	scene_tree.set_column_title(1, "Status")
+	scene_tree.set_column_title(2, "Learning objective")
+	scene_tree.set_column_expand_ratio(2, 3)
+	scene_tree.hide_root = true
+	scene_tree.custom_minimum_size.y = 88
+	scene_tree.add_theme_font_size_override("font_size", 14)
+	scene_tree.item_selected.connect(_inspect_scene)
+	scene_tree.item_activated.connect(_seek_selected_scene)
+	page.add_child(scene_tree)
+	var actions := HFlowContainer.new()
+	page.add_child(actions)
+	_button(actions, "Go to scene", "play", _seek_selected_scene)
+	retry_scene_button = _button(actions, "Retry selected scene", "refresh", _retry_selected_scene)
+	_button(actions, "Compare candidates", "inventory", _compare_candidates)
+	_button(actions, "Preview candidate", "play", _preview_candidate)
+	_button(actions, "Return to animation", "back", func(): _candidate_preview_id = ""; _start_playback())
+	for action: Button in actions.get_children():
+		action.add_theme_font_size_override("font_size", 14)
+		action.custom_minimum_size.y = 34
+	candidate_choice = OptionButton.new()
+	candidate_choice.name = "AnimationCandidateVersions"
+	candidate_choice.add_theme_font_size_override("font_size", 14)
+	candidate_choice.size_flags_horizontal = SIZE_EXPAND_FILL
+	candidate_choice.add_item("Select Compare candidates to inspect recorded versions")
+	page.add_child(candidate_choice)
+	scene_objects = OptionButton.new()
+	scene_objects.name = "AnimationObjectInspector"
+	scene_objects.add_theme_font_size_override("font_size", 14)
+	scene_objects.size_flags_horizontal = SIZE_EXPAND_FILL
+	scene_objects.item_selected.connect(_inspect_object)
+	page.add_child(scene_objects)
+	scene_detail = TextEdit.new()
+	scene_detail.name = "AnimationSceneDetails"
+	scene_detail.editable = false
+	scene_detail.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	scene_detail.size_flags_vertical = SIZE_EXPAND_FILL
+	scene_detail.add_theme_font_size_override("font_size", 13)
+	scene_detail.add_theme_color_override("font_readonly_color", T.INK)
+	page.add_child(scene_detail)
+
+func _refresh_scene_overview() -> void:
+	if not is_instance_valid(scene_tree): return
+	_candidate_records.clear()
+	candidate_choice.clear()
+	candidate_choice.add_item("Select Compare candidates to inspect recorded versions")
+	var selected := str(scene_tree.get_selected().get_metadata(0).get("id", "")) if scene_tree.get_selected() != null else ""
+	scene_tree.clear()
+	var root_item := scene_tree.create_item()
+	var info := Diagnostics.completion(_result)
+	var ledger: Array = info.ledger.duplicate(true)
+	if ledger.is_empty():
+		var items := _selected_items()
+		for index in items.size(): ledger.append({"id": str(items[index].get("scene_id", "scene_%d" % (index + 1))), "status": info.status, "goal": str(items[index].get("slide_document", {}).get("title", "Animation"))})
+	var overall: Dictionary = _result.get("diagnostics", {}).get("overall_review", {})
+	if not _result.get("ok", false) and info.planned > 0 and info.approved == info.planned and not overall.get("ok", false) and not _result.get("imported_debug", false):
+		ledger.append({"id": "overall_review", "status": "awaiting_review", "goal": "Final review of coverage and continuity across all scenes", "errors": overall.get("errors", []), "review": overall})
+	for row in ledger:
+		if not row is Dictionary: continue
+		var item := scene_tree.create_item(root_item)
+		item.set_text(0, str(row.get("id", "scene")))
+		item.set_text(1, str(row.get("status", "planned")).replace("_", " "))
+		item.set_text(2, str(row.get("goal", row.get("objective", ""))))
+		item.set_metadata(0, row)
+		if str(row.get("id", "")) == selected: item.select(0)
+	if scene_tree.get_selected() == null and root_item.get_first_child() != null: root_item.get_first_child().select(0)
+	_inspect_scene()
+
+func _selected_items() -> Array:
+	return _result.get("preview_items", []) if _result.get("playable_preview", false) else _result.get("minisegments", [])
+
+func _selected_scene_id() -> String:
+	if not is_instance_valid(scene_tree) or scene_tree.get_selected() == null: return ""
+	return str(scene_tree.get_selected().get_metadata(0).get("id", ""))
+
+func _inspect_scene() -> void:
+	if not is_instance_valid(scene_detail): return
+	scene_objects.clear()
+	var selected := scene_tree.get_selected()
+	if selected == null:
+		scene_detail.text = "No scenes have been generated or imported."
+		retry_scene_button.disabled = true
+		return
+	var row: Dictionary = selected.get_metadata(0)
+	scene_detail.text = JSON.stringify(DebugLog.safe(row), "\t")
+	_refresh_retry_button()
+	scene_objects.add_item("Inspect a rendered object…")
+	scene_objects.set_item_metadata(0, {})
+	for item in _selected_items():
+		if str(item.get("scene_id", "")) != str(row.get("id", "")): continue
+		for element in item.get("slide_document", item.get("prepared_slide", {})).get("elements", []):
+			if element.get("kind") != "animation": continue
+			for object in element.get("scene", {}).get("objects", []):
+				scene_objects.add_item(str(element.id) + "." + str(object.id) + " · " + str(object.type))
+				scene_objects.set_item_metadata(scene_objects.item_count - 1, object)
+
+func _refresh_retry_button() -> void:
+	if not is_instance_valid(retry_scene_button): return
+	var selected := scene_tree.get_selected()
+	var row: Dictionary = selected.get_metadata(0) if selected != null else {}
+	retry_scene_button.text = "Retry overall review" if row.get("id") == "overall_review" else "Retry selected scene"
+	retry_scene_button.disabled = _generating or _example_pending or _generation_session == null or not _connected() or row.is_empty() or row.get("status") == "approved" or _result.get("imported_debug", false)
+
+func _inspect_object(index: int) -> void:
+	if index <= 0: _inspect_scene(); return
+	var value: Dictionary = scene_objects.get_item_metadata(index)
+	var details := "Object definition\n" + JSON.stringify(DebugLog.safe(value), "\t")
+	if not _imported_package.is_empty(): details += "\n\nExported measurements\n" + JSON.stringify(_imported_package.get("visual_analysis", {}), "\t")
+	scene_detail.text = details
+
+func _seek_selected_scene() -> void:
+	var id := _selected_scene_id()
+	var items: Array = playback.diagnostic_items()
+	for index in items.size():
+		if str(items[index].get("scene_id", "")) != id: continue
+		for entry in playback.diagnostic_timeline().get("parts", []):
+			if int(entry.get("segment", -1)) == index:
+				playback.pause()
+				playback.seek(float(entry.start))
+				tabs.current_tab = 0
+				return
+	_notice("This scene has no safe playable candidate. Its source and issues are available in the detailed report.")
+
+func _retry_selected_scene() -> void:
+	var id := _selected_scene_id()
+	if id.is_empty() or _generating or _generation_session == null or not _connected() or _result.get("imported_debug", false): return
+	playback.stop()
+	_candidate_preview_id = ""
+	_generation_serial += 1
+	_report_serial = _generation_serial
+	_generating = true
+	_run_status = "retrying_scene"
+	_begin_progress()
+	_refresh_controls()
+	var previous := _result.duplicate(true)
+	previous.session_state = _generation_session
+	_generation_job = GenerationJob.new()
+	client.add_child(_generation_job)
+	_generation_job.progress.connect(_generation_progress.bind(_generation_serial))
+	_generation_job.completed.connect(_generation_finished.bind(_generation_serial))
+	_generation_job.start_retry(client, previous, id, self)
+	tabs.current_tab = 0
+
+func _compare_candidates() -> void:
+	var diagnostic: Dictionary = _result.get("diagnostics", {})
+	var candidates: Variant = diagnostic.get("candidate_scenes", diagnostic.get("candidate_drafts", []))
+	if _result.get("imported_debug", false): candidates = Diagnostics.resolve_payloads(_imported_package.get("candidate_scenes", []), _imported_package.get("files", {}))
+	_candidate_records.clear()
+	candidate_choice.clear()
+	if candidates is Array:
+		for candidate in candidates:
+			if not candidate is Dictionary or str(candidate.get("scene_id", "")) != _selected_scene_id(): continue
+			_candidate_records.append(candidate)
+			candidate_choice.add_item(str(candidate.get("id", "candidate")) + " · " + str(candidate.get("kind", "recorded draft")))
+	if _candidate_records.is_empty(): candidate_choice.add_item("No recorded draft for this scene")
+	var data := {"scene": _selected_scene_id(), "candidates": candidates, "repairs": diagnostic.get("repair_history", []), "validation": diagnostic.get("validation_history", [])}
+	var omissions: Array = []
+	scene_detail.text = JSON.stringify(Diagnostics.sanitize(data, omissions), "\t")
+
+func _preview_candidate() -> void:
+	if _generating or _candidate_records.is_empty() or candidate_choice.selected < 0: return
+	var candidate: Dictionary = _candidate_records[candidate_choice.selected]
+	var source: Variant = candidate.get("source", {})
+	if source is Dictionary and source.get("slide") is Dictionary: source = source.slide
+	if not source is Dictionary:
+		scene_detail.text = "This candidate has no safe declarative scene source."
+		return
+	var safe_omissions: Array = []
+	var safe_source: Dictionary = Diagnostics.sanitize(source, safe_omissions)
+	var document: Dictionary = preload("res://scripts/campus/academics/educational_slide.gd").compile(safe_source, 0)
+	if not document.get("ok", false):
+		scene_detail.text = "This candidate cannot be rendered safely.\n\n" + JSON.stringify(document.get("errors", []), "\t") + "\n\nOriginal source\n" + JSON.stringify(safe_source, "\t")
+		return
+	_candidate_preview_id = str(candidate.get("id", "candidate"))
+	var item := {"scene_id": str(candidate.get("scene_id", "candidate")), "narration": str(document.get("narration", "")), "slide_document": document, "validation_status": "diagnostic_only"}
+	if not playback.start_offline([item], {}, float(speed.value)):
+		_candidate_preview_id = ""
+		_notice("This candidate has invalid timing or narration cues.")
+		return
+	_awaiting_first_voice = false
+	progress_panel.hide()
+	empty_preview.hide()
+	renderer.show()
+	tabs.current_tab = 0
+	_refresh_controls()
 
 func show_workspace() -> void:
 	if not _built or _closing: return
@@ -396,6 +632,8 @@ func _refresh_controls() -> void:
 	for button in navigation_buttons: button.disabled = not seek_slider.editable
 	var voice_status := "Kokoro (local)" if LocalSpeech.selected() else str(client.tts_model) if client.tts_enabled else "Cloud speech disabled"
 	connection_label.text = "OpenAI · %s   |   Text: %s   |   Voice: %s" % ["Connected" if _connected() else "Setup needed", str(client.model), voice_status]
+	_refresh_completion_banner()
+	_refresh_retry_button()
 
 func _request_example() -> void:
 	if _generating or _example_pending or _closing or not _connected(): return
@@ -448,6 +686,9 @@ func submit() -> void:
 	_scrubbing = false
 	playback.reset_for_generation()
 	_result = {}
+	_candidate_preview_id = ""
+	_generation_session = null
+	_imported_package.clear()
 	_review_images.clear()
 	_progress_requests.clear()
 	preview_warning.text = ""
@@ -479,6 +720,12 @@ func _generation_progress(message: String, details: Dictionary, serial: int) -> 
 	_notice(message)
 	_record_event("generation_progress", {"message": message, "details": details})
 	_update_progress(message, details)
+	var ledger: Variant = details.get("scene_ledger", details.get("ledger"))
+	if ledger is Array:
+		if not _result.get("diagnostics") is Dictionary: _result.diagnostics = {}
+		_result.diagnostics.scene_ledger = ledger.duplicate(true)
+		if details.get("coverage") is Dictionary: _result.diagnostics.coverage = details.coverage.duplicate(true)
+		_refresh_scene_overview()
 
 func _generation_finished(result: Dictionary, serial: int) -> void:
 	if _closing or not is_inside_tree(): return
@@ -489,7 +736,10 @@ func _generation_finished(result: Dictionary, serial: int) -> void:
 	_generating = false
 	_review_images = result.get("review_images", [])
 	result.erase("review_images")
+	_generation_session = result.get("session_state")
+	result.erase("session_state")
 	_result = result
+	_refresh_scene_overview()
 	_record_event("generation_finished", {"ok": result.get("ok", false), "playable_preview": result.get("playable_preview", false), "elapsed_ms": Time.get_ticks_msec() - _started_ms, "error": result.get("error", "")})
 	if not _playable():
 		_run_status = "failed"
@@ -508,6 +758,24 @@ func _generation_finished(result: Dictionary, serial: int) -> void:
 		preview_warning.show()
 		_record_event("unvalidated_preview_selected", {"reason": warning.reason, "preview_only": true})
 	_start_playback()
+
+func _refresh_completion_banner() -> void:
+	if not is_instance_valid(preview_warning): return
+	if not _candidate_preview_id.is_empty():
+		preview_warning.text = "Candidate preview — not approved · " + _candidate_preview_id + " · representative caption timing"
+		preview_warning.tooltip_text = "This recorded draft passed structural safety checks only. Return to animation to restore the selected result."
+		preview_warning.show()
+		return
+	if _result.is_empty() or (_generating and not _result.has("ok")):
+		preview_warning.hide()
+		return
+	var info := Diagnostics.completion(_result)
+	var reason: String = _preview_warning_content(_result).reason if info.status != "approved" else "All required scenes passed validation."
+	preview_warning.text = str(info.text)
+	if info.status != "approved" and not reason.is_empty(): preview_warning.text += " · " + str(reason).left(150)
+	preview_warning.tooltip_text = reason
+	preview_warning.add_theme_color_override("font_color", Color("79dfb6") if info.status == "approved" else Color("ffc671"))
+	preview_warning.show()
 
 ## Show the real rejection on the preview itself, not only on hover or in
 ## a separate tab. Keep the banner compact and the complete reasons available
@@ -552,6 +820,7 @@ func _retain_canceled_result(serial: int, result: Dictionary) -> void:
 			return
 
 func _start_playback() -> void:
+	_candidate_preview_id = ""
 	_run_speed = float(speed.value)
 	_run_status = "preparing"
 	_awaiting_first_voice = true
@@ -567,7 +836,8 @@ func _start_playback() -> void:
 	_progress_narration = str(_result.get("narration", _progress_narration))
 	_update_progress("Preparing narration audio", {"phase": "voice"})
 	var items: Array = _result.get("preview_items", []) if _result.get("playable_preview", false) else _result.get("minisegments", [])
-	if not playback.start(items, _run_speed):
+	var started: bool = playback.start_offline(items, _imported_package.get("timeline", {}), _run_speed) if _result.get("imported_debug", false) else playback.start(items, _run_speed)
+	if not started:
 		_run_status = "failed"
 		_awaiting_first_voice = false
 		_progress_errors.assign([status_label.text])
@@ -818,7 +1088,7 @@ func _notice(value: String) -> void:
 	var safe := str(DebugLog.safe(value))
 	status_label.text = safe if safe.length() <= 360 else safe.left(320) + "… See Debug report for the full details."
 
-func report_snapshot() -> Dictionary:
+func _raw_report_snapshot() -> Dictionary:
 	var snapshot: Dictionary = {
 		"report": "LabVolt Animation World", "version": 1,
 		"captured_at": Time.get_datetime_string_from_system(true), "build": DebugLog.build_info(),
@@ -830,7 +1100,24 @@ func report_snapshot() -> Dictionary:
 		"events": _events.duplicate(true),
 		"scope": "This standalone run uses the production presentation pipeline. Reports omit credentials, callbacks, and raw audio."
 	}
-	return DebugLog.safe(snapshot)
+	if not _candidate_preview_id.is_empty():
+		snapshot.selected_candidate_id = _candidate_preview_id
+		snapshot.original_completion = Diagnostics.completion(_result)
+		snapshot.generation = _result.duplicate(true)
+		snapshot.generation.ok = false
+		snapshot.generation.playable_preview = true
+		snapshot.generation.preview_items = playback.diagnostic_items()
+		snapshot.generation.diagnostics = _result.get("diagnostics", {}).duplicate(true)
+		snapshot.generation.diagnostics.coverage = {"planned": 1, "available": 1, "approved": 0}
+		snapshot.generation.errors = ["Selected recorded candidate is diagnostic only and has not been approved."]
+	if not _imported_package.is_empty():
+		var original: Dictionary = _imported_package.get("report", {})
+		snapshot.original_report = original.get("original_report", original)
+		snapshot.import_omissions = _imported_package.get("import_omissions", [])
+	return snapshot
+
+func report_snapshot() -> Dictionary:
+	return DebugLog.safe(_raw_report_snapshot())
 
 func report_text() -> String:
 	return JSON.stringify(report_snapshot(), "\t")
@@ -845,6 +1132,127 @@ func _copy_report() -> void:
 	if report_view.text.is_empty(): refresh_report()
 	DisplayServer.clipboard_set(report_view.get_selected_text() if report_view.has_selection() else report_view.text)
 	export_notice.text = "Selection copied." if report_view.has_selection() else "Report copied."
+
+func _copy_summary() -> void:
+	DisplayServer.clipboard_set(Diagnostics.summary(report_snapshot()))
+	export_notice.text = "Summary copied."
+
+func _export_full_pressed() -> void:
+	if _exporting or _closing: return
+	_exporting = true
+	cancel_export_button.show()
+	export_progress.value = 0
+	export_progress.show()
+	export_notice.text = "Preparing the exact animation and diagnostic evidence…"
+	_debug_job = DebugJob.new()
+	client.add_child(_debug_job)
+	_debug_job.progress.connect(func(message: String, fraction: float):
+		if _closing: return
+		export_notice.text = message
+		export_progress.value = clampf(fraction, 0., 1.) * 100.)
+	_debug_job.completed.connect(_full_export_finished)
+	_debug_job.start(self, _raw_report_snapshot(), playback.diagnostic_items(), playback.diagnostic_timeline(), _review_images, ProjectSettings.globalize_path(REPORT_FOLDER))
+
+func _full_export_finished(result: Dictionary) -> void:
+	_debug_job = null
+	_exporting = false
+	if _closing: return
+	cancel_export_button.hide()
+	export_progress.hide()
+	if result.get("ok", false):
+		_last_package_path = str(result.path)
+		export_notice.text = "Saved %s · %d captured frames. Upload this single ZIP for investigation." % [_last_package_path.get_file(), int(result.get("frames", 0))]
+		_record_event("full_debug_export", {"source_run_serial": result.get("source_run_serial", -1), "frames": result.get("frames", 0), "captures": result.get("manifest", {}).get("captures", []), "audio_included": false})
+	else: export_notice.text = str(result.get("error", "Full debug export failed."))
+
+func _cancel_export() -> void:
+	if is_instance_valid(_debug_job): _debug_job.cancel()
+	export_notice.text = "Canceling debug export…"
+
+func _show_import_dialog() -> void:
+	if _generating or _example_pending or _closing:
+		_notice("Stop the current generation before importing a diagnostic animation.")
+		return
+	import_dialog.popup_centered_ratio(.8)
+
+func _import_debug_animation(path: String) -> void:
+	if _generating or _example_pending or _closing: return
+	var import_serial := _generation_serial
+	export_notice.text = "Checking the diagnostic package and its scene data…"
+	await get_tree().process_frame
+	if _closing or not is_inside_tree() or _generating or _example_pending or import_serial != _generation_serial: return
+	var imported := Diagnostics.import_package(path)
+	if not imported.get("ok", false):
+		export_notice.text = "Import failed: " + str(imported.get("error", "Invalid debug package."))
+		return
+	playback.reset_for_generation()
+	_candidate_preview_id = ""
+	_imported_package = imported
+	_generation_session = null
+	_generation_serial += 1
+	_report_serial = _generation_serial
+	_last_package_path = path
+	var original: Dictionary = imported.get("report", {})
+	_run_input = str(original.get("input_text", "Imported diagnostic animation"))
+	_run_mode = str(original.get("mode", "segment"))
+	_run_status = "imported_diagnostic"
+	_started_ms = Time.get_ticks_msec()
+	_settings_snapshot = {"provider": "offline", "audio_included": false}
+	var recorded_rate := float(imported.timeline.get("playback_rate", .85))
+	# The saved rate is part of the viewing timeline; retain it on initial import.
+	# Later user changes still use the normal supported playback-speed bounds.
+	speed.max_value = 1.25
+	speed.value = clampf(recorded_rate, .65, 1.25)
+	_events.clear()
+	_review_images = imported.get("review_images", []).duplicate(true)
+	var diagnostic: Dictionary = imported.get("diagnostics", {}).duplicate(true)
+	var original_coverage: Dictionary = diagnostic.get("coverage", {}).duplicate(true)
+	var ledger: Array = diagnostic.get("scene_ledger", []).duplicate(true)
+	if ledger.is_empty():
+		for row in imported.animation.get("scenes", []):
+			ledger.append({"id": row.id, "status": row.get("status", "unknown"), "goal": row.get("source", {}).get("title", "Imported scene"), "errors": imported.errors})
+	for row in ledger:
+		var available: bool = imported.items.any(func(item): return item.get("scene_id") == row.get("id"))
+		row.reported_status = row.get("status", "unknown")
+		row.status = "diagnostic_only" if available else row.get("status", "unavailable")
+		row.available = available
+		row.imported_debug = true
+	diagnostic.scene_ledger = ledger
+	diagnostic.coverage = {"planned": maxi(ledger.size(), int(original_coverage.get("planned", 0))), "available": imported.items.size(), "approved": 0, "missing_objectives": original_coverage.get("missing_objectives", [])}
+	diagnostic.imported_manifest = imported.manifest
+	diagnostic.original_coverage = original_coverage
+	_result = {"ok": false, "imported_debug": true, "playable_preview": not imported.items.is_empty(), "partial_preview": imported.items.size() < ledger.size(), "preview_items": imported.items,
+		"narration": " ".join(imported.items.map(func(item): return str(item.narration))), "errors": ["Imported diagnostic data has not been independently approved; no classroom credit is awarded."],
+		"diagnostics": diagnostic}
+	input_field.text = _run_input
+	_refresh_scene_overview()
+	_refresh_controls()
+	export_notice.text = "Diagnostic package loaded. Native replay uses the saved scene data and captions, with no AI or speech requests."
+	if _playable():
+		tabs.current_tab = 0
+		_start_playback()
+	else:
+		renderer.hide()
+		progress_panel.hide()
+		empty_preview.text = "This diagnostic package contains no safely playable scenes. Inspect the retained sources and validation issues in Scenes and Objects."
+		empty_preview.show()
+		_set_subtitle("No safe animation is available in this diagnostic package.")
+		tabs.current_tab = 2
+		scene_detail.text = "No safe playable scenes in this package.\n\n" + JSON.stringify(imported.get("report", {}), "\t")
+
+func _view_captured_frames() -> void:
+	if _last_package_path.is_empty():
+		export_notice.text = "Export or import a full debug package first."
+		return
+	var package := Diagnostics.import_package(_last_package_path)
+	if not package.get("ok", false):
+		export_notice.text = "Could not read captured frames: " + str(package.get("error", "Invalid package."))
+		return
+	var result := Diagnostics.write_frame_viewer(package, ProjectSettings.globalize_path(REPORT_FOLDER))
+	if result.get("ok", false):
+		var error := OS.shell_open(result.path)
+		if error != OK: export_notice.text = "Viewer saved, but could not open it: " + error_string(error)
+	else: export_notice.text = str(result.get("error", "Could not create the frame viewer."))
 
 func export_report() -> Dictionary:
 	var folder := ProjectSettings.globalize_path(REPORT_FOLDER)
@@ -899,6 +1307,7 @@ func _open_report_folder() -> void:
 func _close() -> void:
 	if _closing: return
 	_closing = true
+	if is_instance_valid(_debug_job): _debug_job.cancel()
 	_cancel_example()
 	_generation_serial += 1
 	if is_instance_valid(_generation_job): _generation_job.cancel()
@@ -907,6 +1316,7 @@ func _close() -> void:
 
 func _exit_tree() -> void:
 	_closing = true
+	if is_instance_valid(_debug_job): _debug_job.cancel()
 	_cancel_example()
 	_generation_serial += 1
 	if is_instance_valid(_generation_job): _generation_job.cancel()

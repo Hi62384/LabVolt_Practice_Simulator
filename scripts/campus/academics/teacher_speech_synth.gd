@@ -396,6 +396,7 @@ func _failure_status(result: Dictionary,delivery: Dictionary) -> String:
 	if not RegEx.create_from_string("^[a-zA-Z0-9_-]{1,64}$").search(code):
 		code="http_"+str(int(result.status)) if int(result.get("status",0))>0 else ("invalid_audio" if result.get("ok",false) else "speech_provider_error")
 	last_failure={"code":code,"error":str(result.get("error","Speech audio unavailable.")).left(240),"request_id":str(delivery.get("request_id","")),"model":str(result.get("model",delivery.get("model",""))),"voice":str(delivery.get("voice",""))}
+	if result.get("transcript_comparison") is Dictionary:last_failure.transcript_comparison=result.transcript_comparison.duplicate(true)
 	return code
 
 func _can_repair_transcript(job: Dictionary,result: Dictionary,original: String) -> bool:
@@ -416,6 +417,7 @@ func _record_chunk(job: Dictionary,index: int,details: Dictionary,stage: String,
 	if str(event.code).is_empty() and stage in ["rejected","caption_fallback"]:
 		event.code="cancelled" if result.get("canceled",false) else "invalid_audio" if result.get("ok",false) else "speech_provider_error"
 	if result.has("error"):event.error=str(result.error).left(240)
+	if result.get("transcript_comparison") is Dictionary:event.transcript_comparison=result.transcript_comparison.duplicate(true)
 	if result.get("local_metrics") is Dictionary:event.local_metrics=result.local_metrics.duplicate()
 	if result.get("cache_hit",false):event.cache_hit=true
 	if result.get("paid_fallback",false):event.paid_fallback=true

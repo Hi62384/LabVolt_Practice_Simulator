@@ -975,6 +975,7 @@ func _call(method: HTTPClient.Method,path: String,payload: Dictionary,needs_enab
 	if speech and path=="/chat/completions" and response.get("ok",false):
 		if not VoiceSession.transcript_matches(str(draft.get("expected_spoken_text","")),str(response.get("transcript",""))):
 			response.erase("stream");response.ok=false;response.error="Generated speech did not match the validated dialogue. No mismatched audio was played.";response.code="speech_transcript_mismatch";response.retryable=true
+			response.transcript_comparison=VoiceSession.Transcript.comparison(str(draft.get("expected_spoken_text","")),str(response.get("transcript","")))
 		else:response.transcript_verified=true;response.text=str(draft.expected_spoken_text)
 	if raw.ok:
 		response.status=int(raw.code)

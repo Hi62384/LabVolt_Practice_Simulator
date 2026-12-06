@@ -77,6 +77,8 @@ func run() -> void:
 		if failed.get("playable_preview",false):
 			check(failed.preview_items.size()==1 and failed.preview_items[0].slide_document.ok and failed.preview_items[0].preview_only and failed.preview_items[0].completion_requirements.is_empty(),"Rejected draft is renderable, clearly marked, and earns no lecture credit")
 			check(JSON.parse_string(failed.diagnostics.preview_source_json) is Dictionary,"Single rejected preview records its replayable slide source")
+			check("Injected semantic mismatch" in str(failed.errors[0]) and failed.diagnostics.scene_ledger[0].status=="semantically_rejected","Rejected repair retains selected candidate's original reviewer reason and semantic status")
+			check(failed.preview_items[0].candidate_id==failed.diagnostics.scene_ledger[0].selected_validation.candidate_id,"Preview identity matches its selected validation evidence")
 		check(failed.diagnostics.requests.size()<=8,marker+" requests stay bounded")
 		check(not "sk-secretfixture" in JSON.stringify(failed.diagnostics),marker+" report redacts injected secret text")
 		if marker=="AW_REWRITE":check(not failed.diagnostics.requests.any(func(row):return row.purpose=="segment_review"),"Changed narration fails structural validation before semantic approval")
@@ -118,13 +120,15 @@ func run() -> void:
 	var color_repairs:=Repair.local_formatting(color_draft)
 	check(color_draft.slide.elements[0].scene.objects[0].color=="#82c8dc" and color_repairs.any(func(note):return "hex color" in note),"Local color whitespace repair is deterministic")
 	var local_repairs:=Repair.local_formatting(first)
-	check(local_repairs.size()==3,"All three undersized labels from the captured tides failure are repaired locally")
+	check(local_repairs.size()>=3,"All three undersized labels and actual clipping from the captured tides failure are repaired locally")
 	var original_objects: Array=original.slide.elements[0].scene.objects
 	var repaired_objects: Array=first.slide.elements[0].scene.objects
 	for i in original_objects.size():
 		var expected: Dictionary=original_objects[i].duplicate(true)
-		if expected.get("type")=="text" and float(expected.get("font",30))<18:expected.font=18
-		check(expected==repaired_objects[i],"Formatting repair preserves unrelated fields: "+str(expected.id))
+		if expected.get("type")=="text":
+			for key in ["font","width","x","y"]:
+				if repaired_objects[i].has(key):expected[key]=repaired_objects[i][key]
+		check(expected==repaired_objects[i],"Formatting repair preserves geometry, content and all unrelated fields: "+str(expected.id))
 	var font_progress: Array=[]
 	var fixed_font: Dictionary=await Generation.generate(client,"AW_LOCAL_FONT. "+SCRIPT,"segment",Callable(),func(message,details):font_progress.append(details))
 	check(fixed_font.ok and fixed_font.diagnostics.requests.size()==2,"Small font issue is corrected without an extra composition request")

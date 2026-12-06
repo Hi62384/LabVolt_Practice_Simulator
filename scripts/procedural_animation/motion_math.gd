@@ -15,11 +15,18 @@ static func compile_points(raw: PackedVector2Array,closed: bool) -> Dictionary:
 	for i in range(1,points.size()):distances.append(distances[-1]+points[i-1].distance_to(points[i]))
 	return {"points":points,"distances":distances,"length":distances[-1],"closed":closed}
 
-static func path_sample(path: Dictionary,progress: float,wrap: bool=false) -> Dictionary:
+static func path_sample(path: Dictionary,progress: float,wrap: bool=false,mode: String="distance") -> Dictionary:
 	var distances: PackedFloat64Array=path.distances
 	var points: PackedVector2Array=path.points
 	var fraction:=fposmod(progress,1.) if wrap else clampf(progress,0.,1.)
 	var at:=fraction*float(path.length)
+	if mode=="parameter":
+		var parameters: PackedFloat64Array=path.get("parameters",PackedFloat64Array())
+		if parameters.size()!=points.size():
+			parameters.resize(points.size())
+			for i in points.size():parameters[i]=float(i)/float(points.size()-1)
+		distances=parameters
+		at=fraction
 	var low:=1
 	var high:=distances.size()-1
 	while low<high:
@@ -30,7 +37,15 @@ static func path_sample(path: Dictionary,progress: float,wrap: bool=false) -> Di
 	var span:=float(distances[index]-distances[index-1])
 	var weight:=(at-float(distances[index-1]))/span if span>EPS else 0.
 	var delta:=points[index]-points[index-1]
-	return {"position":points[index-1].lerp(points[index],weight),"angle":delta.angle()}
+	var result: Dictionary={"position":points[index-1].lerp(points[index],weight),"angle":delta.angle()}
+	if mode=="parameter":result.distance_progress=lerpf(float(path.distances[index-1]),float(path.distances[index]),weight)/float(path.length)
+	return result
+
+## Convert parameter progress to the exact same arc-length fraction consumed
+## by the renderer's continuous trace. Never confuse a sampled function's
+## parameter with distance travelled along its nonuniform curve.
+static func distance_progress(path: Dictionary,progress: float,mode: String="distance") -> float:
+	return float(path_sample(path,progress,false,"parameter").distance_progress) if mode=="parameter" else clampf(progress,0.,1.)
 
 static func cycles(segment: Dictionary,time: float) -> float:
 	return float(segment.cycles)+float(segment.rate)*(time-float(segment.at))

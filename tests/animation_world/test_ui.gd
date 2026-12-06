@@ -51,6 +51,79 @@ func capture(name: String) -> void:
 	var destination:=OS.get_environment("LABVOLT_ANIMATION_TEST_OUTPUT").path_join(name+".png")
 	check(root.get_texture().get_image().save_png(destination)==OK,"Capture "+name)
 
+func warning_has_ink(control: Control) -> bool:
+	if DisplayServer.get_name()=="headless":return true
+	await RenderingServer.frame_post_draw
+	var pixels:=root.get_texture().get_image()
+	var scale:=Vector2(pixels.get_size())/root.get_visible_rect().size
+	var bounds:=control.get_global_rect()
+	var start:=Vector2i(bounds.position*scale)
+	var end:=Vector2i(bounds.end*scale)
+	var ink:=0
+	for y in range(maxi(0,start.y),mini(pixels.get_height(),end.y)):
+		for x in range(maxi(0,start.x),mini(pixels.get_width(),end.x)):
+			var color:=pixels.get_pixel(x,y)
+			if color.r>.65 and color.g>.35 and color.b<.6 and color.r>color.g*1.12:ink+=1
+	return ink>20
+
+func exercise_debug_ui(ui: Control, client: Node) -> void:
+	ui.tabs.current_tab=2
+	for frame in 3:await process_frame
+	check(ui.scene_tree.get_root().get_child_count()==1 and ui.scene_objects.item_count>1,"Scene overview exposes actual scene and rendered object definitions")
+	check(ui.retry_scene_button.disabled,"Approved scene cannot be accidentally regenerated from the retry action")
+	ui.scene_objects.select(1);ui._inspect_object(1)
+	check("Object definition" in ui.scene_detail.text and "track" in ui.scene_detail.text,"Object inspector shows the installed geometry")
+	ui._compare_candidates()
+	check(not ui._candidate_records.is_empty() and ui.candidate_choice.item_count>0,"Scene comparison retains original candidate versions")
+	check(ui.scene_detail.size.y>=130. and fully_visible(ui.scene_detail),"Scene inspector reserves readable space for source and validation details")
+	await capture("animation-world-scenes-1280")
+	var requests_before: int=client.session_requests
+	ui._preview_candidate()
+	check(ui.playback.report_snapshot().offline_diagnostic and not ui._candidate_preview_id.is_empty() and "not approved" in ui.preview_warning.text,"Candidate preview runs safely offline with a persistent diagnostic status")
+	check(client.session_requests==requests_before,"Previewing a retained candidate makes no provider request")
+	ui._candidate_preview_id="";ui._start_playback()
+	check(await until(func():return ui.playback.state=="playing"),"Returning from candidate preview restores the selected animation")
+	ui.playback.pause()
+	ui.speed.value=1.1;ui.playback.set_speed(1.1)
+	var original_review_count: int=ui._review_images.size()
+	var frozen_position: float=ui.playback.timeline_position()
+	ui.tabs.current_tab=1
+	for frame in 3:await process_frame
+	for label in ["Copy Summary","Copy Detailed Report","Export Full Debug Package","Open Export Folder","Import Debug Animation","View Captured Frames"]:
+		check(fully_visible(button(ui,label)),"Debug action is visible and usable: "+label)
+	ui.report_view.select(0,0,0,12)
+	ui._export_full_pressed()
+	check(ui._exporting and ui.cancel_export_button.visible and ui.export_progress.visible,"One-click full export displays progress and cancellation")
+	check(await until(func():return not ui._exporting,25.),"Full diagnostic export completes through its detached UI job")
+	check(not ui._last_package_path.is_empty() and FileAccess.file_exists(ui._last_package_path),"Full export creates the single uploadable ZIP")
+	check(ui.playback.state=="paused" and is_equal_approx(ui.playback.timeline_position(),frozen_position) and ui.report_view.has_selection(),"Export preserves pause, playback position and text selection")
+	var saved_path: String=ui._last_package_path
+	requests_before=client.session_requests
+	ui.speed.value=.7
+	await ui._import_debug_animation(saved_path)
+	check(ui._result.get("imported_debug",false) and ui.playback.report_snapshot().offline_diagnostic and not ui._result.get("ok",true),"UI imports exact scene data as an unapproved offline diagnostic: "+ui.export_notice.text)
+	check(await until(func():return ui.playback.state in ["playing","completed"]),"Imported diagnostic plays without preparing cloud speech")
+	check(is_equal_approx(ui.speed.value,1.1) and is_equal_approx(ui.playback.speed,1.1),"Import restores the recorded presentation rate even when the previous UI setting differs")
+	check(ui._review_images.size()==original_review_count and not ui._result.diagnostics.requests.is_empty(),"Import preserves original review images and generation requests")
+	ui.playback.pause();ui.playback.seek(.3);ui.playback.step_frame(1);ui.playback.skip_beat(1)
+	check(client.session_requests==requests_before and ui.retry_scene_button.disabled,"Imported navigation never calls the provider or grants a generation session")
+	check(ui.preview_warning.visible and "Imported diagnostic" in ui.preview_warning.text,"Imported status remains visible while navigating")
+	ui.tabs.current_tab=2;ui._compare_candidates()
+	check(not ui._candidate_records.is_empty(),"Imported original candidates remain available for comparison")
+	ui._export_full_pressed()
+	check(await until(func():return not ui._exporting,25.),"An imported diagnostic can be exported again")
+	var repeated: Dictionary=preload("res://scripts/campus/academics/animation_world_diagnostics.gd").import_package(ui._last_package_path)
+	check(repeated.get("ok",false) and repeated.get("review_images",[]).size()==original_review_count and not repeated.get("diagnostics",{}).get("requests",[]).is_empty() and repeated.get("report",{}).get("original_report",{}).get("input_text")==SCRIPT,"Re-export preserves original requests, review pixels and report provenance")
+	ui.tabs.current_tab=0
+	await capture("animation-world-imported-1280")
+	ui.stop()
+	# Start a real generation during the import dialog's responsive frame yield.
+	# The old import must not overwrite its serial and strand its busy state.
+	ui._import_debug_animation(saved_path)
+	ui.input_field.text=SCRIPT;ui.input_field.text_changed.emit();ui.submit()
+	check(await until(func():return not ui._generating and ui._result.get("ok",false),10.),"A generation started during import completes normally")
+	check(not ui._result.get("imported_debug",false),"Superseded import cannot replace the newer generation")
+
 func run() -> void:
 	create_timer(110.).timeout.connect(func():push_error("Animation UI test timed out");quit(1))
 	root.size=Vector2i(1280,720)
@@ -152,6 +225,7 @@ func run() -> void:
 	ui.replay()
 	check(await until(func():return ui.playback.state=="completed"),"Replay works from report tab")
 	check(client.session_requests==usage_before,"Replay adds no provider request")
+	await exercise_debug_ui(ui,client)
 	ui.input_field.text="AW_DELAY. "+SCRIPT;ui.input_field.text_changed.emit()
 	ui.submit()
 	await create_timer(.08).timeout
@@ -167,6 +241,8 @@ func run() -> void:
 	check(ui.report_snapshot().input_text==SCRIPT and ui._result.get("ok",false),"Late canceled request cannot overwrite latest UI result")
 	ui.input_field.text="AW_REVIEW_REJECT. "+SCRIPT;ui.input_field.text_changed.emit();ui.submit()
 	check(await until(func():return not ui._generating),"Persistent invalid visuals finish within a bounded failure path")
+	var rejection_record:=FileAccess.open(OS.get_environment("LABVOLT_ANIMATION_TEST_OUTPUT").path_join("rejection-ui-state.json"),FileAccess.WRITE)
+	rejection_record.store_string(JSON.stringify({"result":ui.report_snapshot().generation,"warning_visible":ui.preview_warning.visible,"warning_text":ui.preview_warning.text,"warning_tooltip":ui.preview_warning.tooltip_text},"\t"));rejection_record.close()
 	check(ui._result.get("playable_preview",false) and not ui._result.ok and ui.preview_warning.visible and "Injected semantic mismatch" in ui.preview_warning.text,"Rejected renderable draft displays persistent warning with reviewer reason")
 	check("Injected semantic mismatch" in ui.preview_warning.tooltip_text,"Full rejection reason remains available on hover")
 	var long_reason: String="A detailed rejection reason. ".repeat(30)
@@ -178,7 +254,10 @@ func run() -> void:
 	check(ui.renderer.visible and not ui.replay_button.disabled and ui.preview_warning.visible,"Unvalidated draft renders and can be replayed")
 	root.size=Vector2i(960,600)
 	for frame in 4:await process_frame
-	check(fully_visible(ui.preview_warning) and fully_visible(ui.pause_button),"Rejected preview warning and playback controls fit the small window")
+	check(fully_visible(ui.preview_warning) and ui.preview_warning.size.y>=28. and fully_visible(ui.pause_button),"Rejected preview warning has real text height and playback controls fit the small window")
+	check(await warning_has_ink(ui.preview_warning),"Native rejection banner contains actual visible warning glyphs")
+	var warning_bounds:=FileAccess.open(OS.get_environment("LABVOLT_ANIMATION_TEST_OUTPUT").path_join("warning-layout.json"),FileAccess.WRITE)
+	warning_bounds.store_string(JSON.stringify({"bounds":str(ui.preview_warning.get_global_rect()),"lines":ui.preview_warning.get_line_count(),"font":str(ui.preview_warning.get_theme_color("font_color")),"visible":ui.preview_warning.is_visible_in_tree(),"text":ui.preview_warning.text,"minimum":str(ui.preview_warning.get_combined_minimum_size()),"preview":str(ui.preview.get_global_rect())},"\t"));warning_bounds.close()
 	await capture("animation-world-unvalidated-960")
 	root.size=Vector2i(1280,720)
 	for frame in 4:await process_frame
@@ -194,10 +273,15 @@ func run() -> void:
 	check(ui.playback.state=="idle" and ui.playback.timeline_duration()==0. and ui.playback.report_snapshot().outcomes.is_empty(),"Failed new generation cannot inherit previous playback")
 	check(ui.navigation_buttons.all(func(control):return control.disabled),"Navigation is disabled when there is no prepared animation")
 	check(ui.report_snapshot().playback.speech.is_empty(),"Failed generation does not report stale speech diagnostics")
+	check(ui._candidate_records.is_empty(),"New generation cannot preview candidates belonging to an older run")
 	for frame in 4:await process_frame
-	check(ui.progress_panel.visible and not ui.renderer.visible and not ui.preview_warning.visible and ui.progress_elapsed.autowrap_mode==TextServer.AUTOWRAP_OFF and ui.progress_elapsed.size.x>=86.,"Unrenderable failure shows readable progress and single-line timer")
+	check(ui.progress_panel.visible and not ui.renderer.visible and ui.preview_warning.visible and "Generation failed" in ui.preview_warning.text and ui.progress_elapsed.autowrap_mode==TextServer.AUTOWRAP_OFF and ui.progress_elapsed.size.x>=86.,"Unrenderable failure retains its status, readable progress and single-line timer")
 	check(is_zero_approx(ui.progress_body.get_v_scroll_bar().value),"Failure details scroll to their beginning")
 	await capture("animation-world-failure-1280")
+	ui._export_full_pressed()
+	check(await until(func():return not ui._exporting,15.),"A structurally failed run can export from the same UI action")
+	await ui._import_debug_animation(ui._last_package_path)
+	check(ui._result.get("imported_debug",false) and not ui._playable() and not ui.renderer.visible and ui._candidate_preview_id.is_empty(),"An empty diagnostic import cannot display stale geometry or a previous candidate banner")
 	ui.input_field.text=SCRIPT;ui.input_field.text_changed.emit()
 	ui.show_setup()
 	check(ui.setup_page.visible and ui.input_field.text==SCRIPT,"Reopening API setup preserves entered text")

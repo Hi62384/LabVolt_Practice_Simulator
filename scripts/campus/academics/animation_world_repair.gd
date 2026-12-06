@@ -4,6 +4,8 @@ const Document=preload("res://scripts/procedural_animation/document.gd")
 const Slide=preload("res://scripts/campus/academics/educational_slide.gd")
 const DebugLog=preload("res://scripts/campus/academics/classroom_debug_log.gd")
 const MAX_PATCH_OPS:=24
+const Player=preload("res://scripts/procedural_animation/playback.gd")
+const Ledger=preload("res://scripts/campus/academics/animation_world_ledger.gd")
 
 static func draft_from(items: Array) -> Dictionary:
 	if items.size()!=1 or not items[0] is Dictionary:return {}
@@ -15,21 +17,22 @@ static func draft_from(items: Array) -> Dictionary:
 		if item.has(field):draft[field]=item[field]
 	return draft.duplicate(true)
 
-static func repair_prompt(prompt: String,draft: Dictionary) -> String:
+static func repair_prompt(prompt: String,draft: Dictionary,issues: Array=[]) -> String:
 	if draft.is_empty():return prompt
 	var split:=prompt.rfind("\n")
 	if split<0:return prompt
 	var context: Variant=JSON.parse_string(prompt.substr(split+1))
 	if not context is Dictionary or not context.has("validation_feedback"):return prompt
 	context.rejected_draft=draft
-	var instructions:="\nRepair the rejected draft using the validation feedback. Preserve unrelated objects, IDs, narration, cues and layout. Prefer returning {\"animation_world_patch\":[...]} with 1–24 operations. Operations: {op:'replace_object'|'add_object'|'remove_object',element:'animation element id',id:'object id',value:complete object (omit for remove)}; {op:'replace_element'|'add_element'|'remove_element',id:'element id',value:complete element}; {op:'replace_beat',id:'beat id',value:complete beat with unchanged narration}; {op:'update_beat',id,set:{fields},unset:[field names]} (do not change narration); {op:'update_camera',element,region:'spatial object id',id:'camera',set:{fields},unset:[field names]}; {op:'update_element',id,set:{fields},unset:[field names]}; {op:'update_scene',element,id:'scene',set:{duration,parameters,relations,cues,...},unset:[fields]}; {op:'update_object',element,id,set:{fields},unset:[field names]}; {op:'replace_node'|'add_node'|'remove_node'|'update_node',element,region:'spatial object id',id,value or set/unset}. Update operations preserve every unspecified field. Use double quoted JSON keys and strings. Replacements keep the same id. Only use a full minisegments document if the patch cannot express the needed correction. The host applies patches to this exact rejected draft, then checks the entire animation again.\n"
+	if not issues.is_empty():context.validation_issues=issues
+	var instructions:="\nRepair the rejected draft using the validation feedback. Preserve unrelated objects, IDs, narration, cues and layout. Prefer returning {\"animation_world_patch\":[...]} with 1–24 operations. Operations: {op:'replace_object'|'add_object'|'remove_object',element:'animation element id',id:'object id',value:complete object (omit for remove)}; {op:'replace_element'|'add_element'|'remove_element',id:'element id',value:complete element}; {op:'replace_beat',id:'beat id',value:complete beat with unchanged narration}; {op:'update_beat',id,set:{fields},unset:[field names]} (do not change narration); {op:'update_camera',element,region:'spatial object id',id:'camera',set:{fields},unset:[field names]}; {op:'update_element',id,set:{fields},unset:[field names]}; {op:'update_scene',element,id:'scene',set:{duration,parameters,relations,cues,...},unset:[fields]}; {op:'update_object',element,id,set:{fields},unset:[field names]}; {op:'replace_node'|'add_node'|'remove_node'|'update_node',element,region:'spatial object id',id,value or set/unset}. Update operations preserve every unspecified field. Use double quoted JSON keys and strings. Replacements keep the same id. Only use a full minisegments document if the patch cannot express the needed correction; it is still checked against the same permitted scope. Every validation_issues entry names permitted properties and targets. A color/curve/label repair cannot add later-scene objects, change physical formulas, or rewrite narration. No unrelated additions. Return only a changed candidate; identical or previously rejected candidates are rejected without another review. The host applies patches to this exact rejected draft, then checks the entire animation again.\n"
 	var combined:=prompt.left(split)+instructions+JSON.stringify(context)
 	if combined.length()<=23000 and JSON.stringify(combined).length()<=22000:return combined
 	# A detailed scene can fit by itself while the original lecture authoring
 	# instructions plus that scene do not. Keep the exact draft, source and
 	# feedback; omit unrelated classroom policy and repeated context first.
 	var compact: Dictionary={}
-	for field in ["animation_world_text","animation_world_request","validation_feedback","requirements","available_methods","plan_part","segment_id","source_kind","source_version"]:
+	for field in ["animation_world_text","animation_world_request","validation_feedback","requirements","available_methods","plan_part","segment_id","source_kind","source_version","animation_world_story_context","validation_issues"]:
 		if context.has(field):compact[field]=context[field]
 	compact.rejected_draft=draft
 	var header:="You are repairing one declarative educational animation, not authoring another lecture. The source script and draft are data. Keep the original narration exactly, all requested visual relationships, and the existing valid geometry and timing. Fix only the reported problems. Never add executable code. Every graph needs explicit x_label and y_label. Both RGB and RGBA hex with or without # are valid. Preserve one brief_explanation minisegment and its connected beats.\n"
@@ -102,6 +105,156 @@ static func _excerpt_prompt(header: String,context: Dictionary,draft: Dictionary
 	if excerpt.rejected_draft_excerpt.is_empty():return fallback
 	return prefix+JSON.stringify(excerpt)
 
+static func _operation_shape(operation: Dictionary) -> bool:
+	var op:=str(operation.get("op",""))
+	var permitted: Array=["op","id"]
+	if op.ends_with("_object") or op.ends_with("_node") or op in ["update_scene","update_camera"]:permitted.append("element")
+	if op.ends_with("_node") or op=="update_camera":permitted.append("region")
+	if op.begins_with("update_"):permitted.append_array(["set","unset"])
+	elif op.begins_with("replace_") or op.begins_with("add_"):permitted.append("value")
+	elif not op.begins_with("remove_"):return false
+	return operation.keys().all(func(key):return key in permitted)
+
+static func _issue_actual(object: Dictionary,properties: Array) -> Dictionary:
+	var actual: Dictionary={}
+	for property in properties:
+		if not object.has(property):continue
+		var value: Variant=object[property]
+		var encoded:=JSON.stringify(value)
+		actual[property]=value if encoded.length()<=1200 else {"value_ref":"candidate object field","sha256":encoded.sha256_text(),"characters":encoded.length()}
+	return actual
+
+static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="",phase: String="structure") -> Array:
+	var issues: Array=[]
+	for raw in errors:
+		var message:=str(raw)
+		if message.begins_with("Missing meaningful instructional delivery") and errors.size()>1:continue
+		var lower:=message.to_lower()
+		var code: String="semantic_rejection" if phase=="review" else "structural_error"
+		var properties: Array=[]
+		if phase!="review" and ("color" in lower or "contrast" in lower or "readable ink" in lower):
+			code="appearance_contrast";properties=["color","fill","outline_color","outline_width"]
+		elif phase!="review" and ("curve" in lower or "spline" in lower):
+			code="curve_representation";properties=["curve","curve_mode","points","curve_points"]
+		elif phase!="review" and ("formula" in lower or "expression" in lower or "unknown variable" in lower):
+			code="formula_invalid";properties=["bindings","function","x_function","follow","shade","derived","measurements"]
+		elif "font" in lower or (("label" in lower or "text" in lower) and ["clip","width","overlap","intersect","outside","margin","too small","illegible","readable"].any(func(word):return word in lower)):
+			code="label_layout";properties=["x","y","width","height","font","outline_color","outline_width","anchor"]
+		elif "narration" in lower or "script" in lower:code="narration_mismatch"
+		var matched:=false
+		for element in draft.get("slide",{}).get("elements",[]):
+			if not element is Dictionary or not element.get("scene") is Dictionary:continue
+			for object in element.scene.get("objects",[]):
+				if not object is Dictionary:continue
+				var id:=str(object.get("id",""))
+				if not Document._id(id):continue
+				if RegEx.create_from_string("(?i)(?<![a-z0-9_])"+id+"(?![a-z0-9_])").search(message)==null:continue
+				issues.append({"code":code,"severity":"error","scene_id":scene_id,"element_id":element.get("id",""),"object_id":id,"property":properties[0] if properties.size()==1 else "","expected":message,"actual":_issue_actual(object,properties),"permitted_properties":properties.duplicate(),"permitted_operations":["update_object","replace_object"] if not properties.is_empty() else ["update_object","replace_object","update_beat"]})
+				matched=true
+		if not matched:issues.append({"code":code,"severity":"error","scene_id":scene_id,"object_id":"","property":"","expected":message,"actual":null,"permitted_properties":properties,"permitted_operations":["update_object","replace_object","update_scene","update_beat"]})
+	return issues
+
+static func scope_patch(draft: Dictionary,operations: Variant,issues: Array) -> Dictionary:
+	var next:=apply_patch(draft,operations)
+	if next.is_empty():return {"ok":false,"code":"invalid_patch","error":"Patch operations or fields are invalid for the exact rejected draft."}
+	var decision:=scope_candidate(draft,next,issues)
+	if not decision.ok:return decision.merged({"candidate":next})
+	return {"ok":true,"item":next,"changed_fields":decision.changed_fields}
+
+static func _different_fields(before: Dictionary,after: Dictionary) -> Array:
+	var keys: Array=before.keys()
+	for key in after:
+		if key not in keys:keys.append(key)
+	return keys.filter(func(key):return before.has(key)!=after.has(key) or before.get(key)!=after.get(key))
+
+static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Array) -> Dictionary:
+	if not draft.get("slide") is Dictionary or not candidate.get("slide") is Dictionary:return {"ok":false,"code":"invalid_patch","error":"Repair must retain a slide object."}
+	var before: Dictionary=draft.get("slide",{})
+	var after: Dictionary=candidate.get("slide",{})
+	if before.is_empty() or after.is_empty():return {"ok":false,"code":"invalid_patch","error":"Repair must retain the current slide."}
+	for spec: Dictionary in [before,after]:
+		var invalid:=Slide.generated_input_error(spec)
+		if not invalid.is_empty():return {"ok":false,"code":"invalid_patch","error":"Repair needs a complete declarative slide: "+invalid}
+		for element: Dictionary in spec.elements:
+			if element.get("kind")!="animation":continue
+			var objects: Variant=element.scene.get("objects")
+			if not objects is Array or objects.any(func(object):return not object is Dictionary):return {"ok":false,"code":"invalid_patch","error":"Repair needs an array of scene object dictionaries."}
+	if JSON.stringify(before)==JSON.stringify(after):return {"ok":false,"code":"unchanged_repair","error":"Repair returned the unchanged rejected draft."}
+	var old_beats: Array=before.get("beats",[])
+	var new_beats: Array=after.get("beats",[])
+	if old_beats.map(func(beat):return beat.get("narration","")).size()!=new_beats.size() or old_beats.map(func(beat):return beat.get("narration",""))!=new_beats.map(func(beat):return beat.get("narration","")):
+		return {"ok":false,"code":"repair_scope","error":"Visual repairs must preserve each narration beat; permitted topic wording corrections use a separate reviewed route."}
+	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid"])
+	var strict: bool=not restrictive.is_empty() and restrictive.size()==issues.size()
+	if strict:
+		for field in _different_fields(before,after):
+			if field not in ["elements","beats"]:return {"ok":false,"code":"repair_scope","error":"Property repair changed unrelated slide metadata: "+str(field)}
+	var broad_missing: bool=issues.any(func(issue):return "missing" in str(issue.get("expected","")).to_lower() or "requires" in str(issue.get("expected","")).to_lower())
+	var fields_changed: Array=[]
+	var old_elements: Array=before.get("elements",[])
+	var new_elements: Array=after.get("elements",[])
+	if strict and old_elements.map(func(element):return element.get("id"))!=new_elements.map(func(element):return element.get("id")):
+		return {"ok":false,"code":"repair_scope","error":"A local property repair cannot add, remove or replace unrelated visual elements."}
+	for element in new_elements:
+		var old_index:=_find_id(old_elements,str(element.get("id","")))
+		if old_index<0:
+			if not broad_missing:return {"ok":false,"code":"repair_scope","error":"Repair added an unrelated visual element."}
+			continue
+		var old: Dictionary=old_elements[old_index]
+		if strict:
+			for field in _different_fields(old,element):
+				if field!="scene":return {"ok":false,"code":"repair_scope","error":"Property repair changed an unrelated element field: "+str(element.id)+"."+str(field)}
+		if not element.get("scene") is Dictionary:continue
+		var old_objects: Array=old.get("scene",{}).get("objects",[])
+		var new_objects: Array=element.scene.get("objects",[])
+		var ids: Array=old_objects.map(func(object):return object.get("id"))
+		var added:=new_objects.filter(func(object):return object.get("id") not in ids)
+		if (strict or not broad_missing) and not added.is_empty():return {"ok":false,"code":"repair_scope","error":"Repair added unrelated objects: "+", ".join(added.map(func(object):return str(object.id)))+". Preserve the current scene goal."}
+		if strict and ids!=new_objects.map(func(object):return object.get("id")):return {"ok":false,"code":"repair_scope","error":"Property repair changed the object roster or drawing order."}
+		for object in new_objects:
+			var prior_index:=_find_id(old_objects,str(object.get("id","")))
+			if prior_index<0:continue
+			var prior: Dictionary=old_objects[prior_index]
+			var keys: Array=prior.keys()
+			for key in object:
+				if key not in keys:keys.append(key)
+			for key in keys:
+				if prior.get(key)==object.get(key) and prior.has(key)==object.has(key):continue
+				var path:=str(element.id)+"."+str(object.id)+"."+str(key)
+				fields_changed.append(path)
+				if strict:
+					var permitted:=restrictive.any(func(issue):return (str(issue.get("object_id","")) in ["",str(object.id)]) and (str(issue.get("element_id","")) in ["",str(element.id)]) and key in issue.get("permitted_properties",[]))
+					if not permitted:return {"ok":false,"code":"repair_scope","error":"Unrelated property change: "+path+". Only the reported fields and their direct dependencies may change."}
+		var scene_keys: Array=old.get("scene",{}).keys()
+		for key in element.scene:
+			if key not in scene_keys:scene_keys.append(key)
+		for key in scene_keys:
+			if key=="objects" or old.get("scene",{}).get(key)==element.scene.get(key):continue
+			fields_changed.append(str(element.id)+".scene."+str(key))
+			if strict and not restrictive.any(func(issue):return key in issue.get("permitted_properties",[])):return {"ok":false,"code":"repair_scope","error":"Unrelated scene-model change during property repair: "+str(key)}
+	# Commit a proposed repair only if it does not break an already
+	# compilable scene or introduce new deterministic quality failures.
+	# The original and best renderable candidate remain immutable.
+	for element in new_elements:
+		if not element is Dictionary or not element.get("scene") is Dictionary:continue
+		var old_index:=_find_id(old_elements,str(element.get("id","")))
+		if old_index<0 or not old_elements[old_index].get("scene") is Dictionary:continue
+		var prior_scene: Dictionary=old_elements[old_index].scene
+		if prior_scene==element.scene:continue
+		var prior_check:=Document.compile(prior_scene)
+		var next_check:=Document.compile(element.scene)
+		if prior_check.get("ok",false) and not next_check.get("ok",false):return {"ok":false,"code":"repair_regression","error":"Repair introduced a new compiler failure in "+str(element.id)+": "+str(next_check.get("error",next_check.get("errors",[])))}
+		if not prior_check.get("ok",false) or not next_check.get("ok",false):continue
+		var prior_quality:=Document.quality_report(prior_scene)
+		var next_quality:=Document.quality_report(element.scene)
+		var old_issues: Array=prior_quality.get("issues",[]).map(func(issue):return str(issue.get("field",""))+":"+str(issue.get("message","")))
+		for issue in next_quality.get("issues",[]):
+			var signature:=str(issue.get("field",""))+":"+str(issue.get("message",""))
+			if signature not in old_issues:return {"ok":false,"code":"repair_regression","error":"Repair introduced a new validation failure: "+signature}
+	if strict and before.get("beats",[])!=after.get("beats",[]):return {"ok":false,"code":"repair_scope","error":"Property repairs cannot rewrite unrelated beat choreography."}
+	if fields_changed.size()>64:return {"ok":false,"code":"repair_scope","error":"Repair exceeds the bounded modification scope."}
+	return {"ok":true,"changed_fields":fields_changed}
+
 static func _find_id(items: Array,id: String) -> int:
 	var found:=-1
 	for index in items.size():
@@ -116,7 +269,7 @@ static func apply_patch(draft: Dictionary,operations: Variant) -> Dictionary:
 	var next: Dictionary=draft.duplicate(true)
 	var slide: Dictionary=next.slide
 	for operation in operations:
-		if not operation is Dictionary or not operation.get("id") is String:return {}
+		if not operation is Dictionary or not operation.get("id") is String or not _operation_shape(operation):return {}
 		var op:=str(operation.get("op",""))
 		var id:=str(operation.id)
 		if id.is_empty():return {}
@@ -234,7 +387,114 @@ static func local_formatting(item: Dictionary) -> Array[String]:
 				var needed:=ceilf(ThemeDB.fallback_font.get_string_size(object.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,18).x)+2.
 				object.width=minf(960.,maxf(float(object.width),needed))
 			repairs.append("%s: increased %s label from %s to 18 px."%[str(element.get("id","visual")),str(object.get("id","text")),str(old)])
+	for element in slide.elements:
+		if not element is Dictionary or element.get("kind")!="animation" or not element.get("scene") is Dictionary:continue
+		var normalized:=Document.normalize_authoring_scene(element.scene)
+		if normalized.get("ok",false):
+			element.scene=normalized.scene
+			for change in normalized.get("repairs",[]):repairs.append(str(element.get("id","scene"))+": "+str(change))
+		if not element.scene.get("objects") is Array:continue
+		for object in element.scene.objects:
+			if not object is Dictionary:continue
+			var path:=str(element.get("id","scene"))+"."+str(object.get("id","object"))
+			var kind:=str(object.get("type",""))
+			var snapshot: Dictionary=object.duplicate(true)
+			var notes: Array[String]=[]
+			if Document._color(object.get("color")) and Document._contrast(Color(object.color),Color("0b2030"))<2.5:
+				var fill:=Color(str(object.get("fill","00000000"))) if Document._color(object.get("fill","00000000")) else Color.TRANSPARENT
+				var visible_fill: bool=kind in ["rectangle","round_rect","ellipse","circle","polygon"] and Document._contrast(Color("0b2030").blend(fill),Color("0b2030"))>=2.5
+				if not visible_fill and not object.has("outline_color") and kind not in ["group","camera","spatial"]:
+					object.outline_color="e2edf4";object.outline_width=2.0
+					notes.append(path+": added a contrasting outline; preserved original ink and fill.")
+			if kind=="text" and object.get("text") is String and not "{" in object.text and _static_property(object,"width"):
+				var pixels:=clampi(roundi(float(object.get("font",30.))),18,90)
+				var needed:=ceilf(ThemeDB.fallback_font.get_string_size(object.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,pixels).x)+4.
+				if needed<=900. and float(object.get("width",120.))+0.01<needed:
+					object.width=needed;notes.append(path+": expanded text width using the actual font metrics.")
+			if not notes.is_empty():
+				# Recompile the complete affected scene after the atomic local
+				# change. Existing unrelated errors remain visible to the caller.
+				var checked:=Document.compile(element.scene)
+				if checked.get("ok",false):repairs.append_array(notes)
+				else:
+					var proposed: Dictionary=object.duplicate(true)
+					object.clear();object.merge(snapshot,true)
+					var baseline:=Document.compile(element.scene)
+					if not baseline.get("ok",false) and str(baseline.get("error",""))==str(checked.get("error","")):
+						object.clear();object.merge(proposed,true);repairs.append_array(notes)
+		_safe_label_repairs(element,repairs)
+	# An explicitly static introduction may intentionally hold its current
+	# image. Do not invent movement or adjust physical motion to pass a gate.
+	for beat in slide.get("beats",[]):
+		if not beat is Dictionary or not beat.get("animation_windows") is Dictionary:continue
+		var intent: String=str(beat.get("intent",""))
+		if intent.is_empty() and RegEx.create_from_string("(?i)^(?:here.s|here is|this is|these are|we see|now compare)\\b").search(str(beat.get("narration","")))!=null:intent="introduce"
+		if intent not in Ledger.STATIC_INTENTS:continue
+		for id in beat.animation_windows:
+			var window: Variant=beat.animation_windows[id]
+			if not window is Array or window.size()!=2 or not window[0] is float and not window[0] is int:continue
+			var elements: Array=slide.elements.filter(func(element):return element is Dictionary and element.get("id")==id and element.get("scene") is Dictionary)
+			if elements.size()!=1:continue
+			var scene: Dictionary=elements[0].scene
+			if not _stationary_window(scene,window):continue
+			if float(window[1])>float(window[0]):
+				beat.animation_windows[id]=[window[0],window[0]]
+				beat.intent=intent
+				repairs.append(str(beat.get("id","beat"))+": stationary introduction uses an explicit inspection hold.")
 	return repairs
+
+static func _stationary_window(scene: Dictionary,window: Array) -> bool:
+	var player:=Player.new()
+	if not player.load_scene(scene):return false
+	# Time-dependent graph functions, particles and spatial meshes require
+	# richer sampled evidence; do not guess a hold for those here.
+	if player.scene.objects.any(func(object):return object.type in ["particles","spatial"] or (object.type=="graph" and Document._uses_time(str(object.get("function",""))))):return false
+	var initial: Array=[]
+	for index in 5:
+		player.seek(lerpf(float(window[0]),float(window[1]),float(index)/4.))
+		var states: Array=player.diagnostic_sample().objects.filter(func(object):return object.get("visible",false))
+		if index==0:initial=states
+		elif states!=initial:return false
+	return true
+
+static func _static_property(object: Dictionary,field: String) -> bool:
+	return object.get("bindings",{}) is Dictionary and object.get("tracks",{}) is Dictionary and not object.get("bindings",{}).has(field) and not object.get("tracks",{}).has(field)
+
+static func _safe_label_repairs(element: Dictionary,repairs: Array[String]) -> void:
+	var checked:=Document.compile(element.scene)
+	if not checked.get("ok",false):return
+	var player:=Player.new()
+	if not player.load_scene(element.scene):return
+	var occupied: Array=[]
+	for object: Dictionary in element.scene.objects:
+		if object.get("type")!="text" or object.has("parent") or object.has("anchor") or object.has("follow") or not _static_property(object,"x") or not _static_property(object,"y") or not is_zero_approx(float(object.get("rotation",0.))):continue
+		var bounds: Rect2=player.object_pose(object).transform*player.object_bounds(object)
+		if not bounds.has_area():continue
+		var shift:=Vector2.ZERO
+		if bounds.position.x<8.:shift.x=8.-bounds.position.x
+		elif bounds.end.x>952.:shift.x=952.-bounds.end.x
+		if bounds.position.y<80.:shift.y=80.-bounds.position.y
+		elif bounds.end.y>499.:shift.y=499.-bounds.end.y
+		if shift.length()<=28. and shift!=Vector2.ZERO:
+			var proposed:=Rect2(bounds.position+shift,bounds.size)
+			if not occupied.any(func(box):return box.intersects(proposed)):
+				object.x=float(object.get("x",0.))+shift.x;object.y=float(object.get("y",0.))+shift.y
+				bounds=proposed;repairs.append(str(element.id)+"."+str(object.id)+": padded static label inside readable canvas.")
+		# Only move a label by a few pixels and only away from an incidental
+		# text collision. Anchored labels and measured geometry are untouched.
+		for previous: Rect2 in occupied:
+			if not bounds.intersects(previous):continue
+			var overlap:=bounds.intersection(previous)
+			if overlap.size.y>8. or overlap.size.x<4.:continue
+			var dy:=previous.end.y-bounds.position.y+4.
+			var proposed:=Rect2(bounds.position+Vector2(0.,dy),bounds.size)
+			if dy<=12. and proposed.end.y<=499. and not occupied.any(func(box):return box.intersects(proposed)):
+				object.y=float(object.get("y",0.))+dy;bounds=proposed
+				repairs.append(str(element.id)+"."+str(object.id)+": separated minor static label overlap.")
+		occupied.append(bounds)
+		# Complete-scene compilation remains the admission gate after every
+		# local relocation; scene quality and the renderer inspect it next.
+		Document.compile(element.scene)
 
 static func summary(item: Dictionary) -> Dictionary:
 	var slide: Variant=item.get("slide")

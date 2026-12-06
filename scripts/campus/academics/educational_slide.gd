@@ -14,6 +14,8 @@ const SemanticVisuals=preload("res://scripts/campus/academics/semantic_visual_au
 const CONTENT:=Rect2(42,145,1516,520)
 const TITLE:=Rect2(42,20,1516,112)
 const MAX_ELEMENTS:=4
+const BEAT_INTENTS:=["introduce","name_parts","static_relationship","process","comparison","inspect","continuous","transform","result"]
+const BEAT_TRANSITIONS:=["reset_replay","freeze_inspect","viewpoint","zoom","comparison","crossfade","return_state"]
 
 static func _text(value: String,area: Rect2,font_size: int) -> Dictionary:
 	var font: Font=ThemeDB.fallback_font
@@ -119,6 +121,8 @@ static func generated_input_error(spec: Variant) -> String:
 		if not beat is Dictionary:return "Every narration beat must be an object."
 		if not beat.get("id") is String or str(beat.id).is_empty() or not beat.get("narration") is String:return "Beat ID and narration must be strings."
 		if not _valid_stage(beat.get("stage",0)):return "Narration stage must be an integer from zero to six."
+		if beat.has("intent") and beat.intent not in BEAT_INTENTS:return "Beat "+str(beat.id)+".intent must name a supported teaching intent."
+		if beat.has("transition") and beat.transition not in BEAT_TRANSITIONS:return "Beat "+str(beat.id)+".transition must name a supported presentation transition."
 		for field in ["focus_ids","reveal_ids","hide_ids"]:
 			if not _string_references(beat.get(field,[])):return "Beat "+field+" must contain only string references."
 		var commands: Variant=beat.get("animation_commands",[])
