@@ -179,7 +179,7 @@ func _validation() -> void:
 		var result:=Document.compile(document)
 		if result.ok:
 			var player:=Playback.new();player.load_scene(document);player.seek(1.)
-			expect(is_finite(player.measurements.current),"Nonfinite math is bounded without arbitrary execution")
+			expect(not is_finite(player.measurements.current) and not player.numeric_errors.is_empty() and not Document.quality_report(document).ok,"Nonfinite math remains explicit and cannot approve a fabricated finite value")
 		else:expect(true,"Unsafe expression is rejected")
 	var wrong_charge:=scene()
 	wrong_charge.objects[1].carrier="electron"
@@ -193,7 +193,7 @@ func _validation() -> void:
 	expect(not Document.compile(circular).ok,"Derived measurement cycles/forward references are rejected")
 	var invisible:={"version":1,"title":"Only prose","duration":4.,"objects":[{"id":"paragraph","type":"text","text":"A static sentence.","x":50.,"y":140.}]}
 	expect(not Document.quality_report(invisible).ok,"A paragraph is not an explanatory scene")
-	expect(Document.prompt_schema().length()<4000,"AI schema remains compact")
+	expect(Document.prompt_schema(false).length()<4000,"Core AI schema remains compact; capabilities are selected separately")
 	var empty_plot:={"version":1,"title":"Invalid plot","duration":4.,"objects":[{"id":"plot","type":"graph","x":80.,"y":120.,"width":600.,"height":300.,"function":"sqrt(-1)"}]}
 	expect(not Document.quality_report(empty_plot).ok,"Valid syntax without any finite plotted values fails scientific review")
 	empty_plot.objects[0].function="u";empty_plot.objects[0].x_max=-7.

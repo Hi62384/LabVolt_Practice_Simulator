@@ -25,17 +25,38 @@ The [animation fixture](../../tests/procedural_animation/test_animation.gd) comb
 | Polyline vertices / particles per source | 64 / 48 |
 | Animation channels per object / numeric keyframes per channel | 12 / 24 |
 | Morph keyframes / table cells | 12 / 6 rows × 5 columns |
-| Expression length / parenthesis depth | 144 characters / 8 |
+| Expression length / tokens / weighted operations / parenthesis depth | 1,024 characters / 256 / 128 / 16 |
+| V2 shared derived calculations / explicit critical times | 32 / 32 |
 | Live graph series / samples per series | 4 / 128 |
 | Recorded motion changes per source, including initial state | 128 |
 
-The compiler also enforces an aggregate rendering complexity budget. Expressions expose only numbers and allowlisted math functions, without objects, resources, or script execution. Nonfinite evaluation uses the supplied fallback; finite expression outputs are bounded to ±1,000,000. Use `pow(a,b)` for powers.
+The compiler also enforces an aggregate rendering complexity budget. Expressions expose only numbers and allowlisted math functions, without objects, resources, or script execution. `Formula.diagnose` distinguishes syntax, unknown variables, unsupported functions and complexity limits. Evaluation distinguishes zero division, nonfinite results and values beyond ±1,000,000. Playback records `numeric_errors`; a renderer may draw a safe fallback, but the numerical review rejects that fallback as scientific evidence. Derived quantities retain invalid values instead of silently becoming zero. Use `pow(a,b)` for powers.
 
 Geometry includes paths, polygons, rectangles, circles, ellipses, points, arcs, lines, arrows, grids, text, equations, value readouts, tables, graphs, coils and component symbols. A `group` supplies nested transforms/opacity and optional local `clip:[x,y,width,height]`. `anchor:{to,side,offset}` attaches an object to another object's bounds. `follow:{path,progress,rotate}` samples an authored polyline by normalized arc length. Follow, anchor and parent references must be acyclic. A camera can use the same positioning rules. Explicit visibility intervals are `[start,end)`; omitting `end` keeps the last frame visible.
 
 ## Version 2 composite geometry
 
 Version 1 retains its original coordinate and layer-order contract. Version 2 permits 96 objects and 32 KB of JSON subject to a weighted complexity limit. `origin: "center"` positions the local geometry bounds center at `x,y`, while `pivot:[local_x,local_y]` positions a specified local point there. The two options are exclusive. A group can place its own pivot at a mechanical joint and its children automatically inherit the same transform. Named `sockets` are local geometry points; `anchor:{to:"beam",socket:"left",offset:[0,0],rotate:true}` places the attached object's pivot there, with an optional target-local offset and inherited rotation. Existing bounds-side anchors retain their world-space offsets. Omit x,y to attach exactly. `curve` on a path/polygon takes a start and up to eight cubic control/control/end triples; it is compiled once into continuous geometry for rendering and path following. `round_rect` takes a corner `radius`. Layers in v2 sort by numeric layer and then authored order; text/equation/value use layer 8 by default. Explicit layers override this. The normal focus effect modifies object ink, not rectangular debug outlines. Set `Canvas.show_diagnostic_bounds` explicitly for developer-only inspection.
+
+`Document.curve_examples()` is the tested source of ordinary polyline, quadratic, cubic and spline examples. Quadratic curves use `curve` containing a start followed by control/end pairs; splines use `curve` containing interpolation points. `normalize_authoring_scene` converts `points` or `curve_points` only when an explicit curve mode makes the interpretation unambiguous, records each change, and rejects conflicting geometry. Error records identify the scene, object, field, accepted representation and bounded repair scope.
+
+### Shared models and trajectory agreement
+
+V2 `derived` defines shared named calculations with optional units, meaning and physical bounds. For example, `derived:{omega:{expression:"tau*f",unit:"rad/s"},xl:{expression:"omega*l",unit:"ohm"}}` shares one model across indicators, graphs and 3D nodes. Definitions are ordered by dependencies automatically; undefined names, reserved names and cycles fail before rendering. Derived scene calculations cannot depend on graph coordinate `u`. Physical bounds verify values; they never change the model by clamping it.
+
+A path can use `trajectory:{x:"radius*(u-sin(u))",y:"-radius*(1-cos(u))",from:0,to:6.283185307,samples:96}` instead of copied points. The bounded route is rebuilt only after parameter changes. A marker follows that same geometry with `follow:{path:"trail",progress:"t/4",mode:"parameter"}` while the path uses `progress_mode:"parameter"` and the same progress expression. The default `distance` mode continues to mean normalized arc length. The renderer converts parameter progress to the same sampled endpoint, preventing a marker from separating from its own trail. This is a sampled representation, not symbolic integration.
+
+### Separate simulation and presentation clocks
+
+Legacy `t` is the authored scene clock used for reveals and keyframes. V2 `sim_t` is mapped by `simulation:{clock:"scene"|"presentation",rate:1,offset:0,period:0}`. A zero period is unwrapped; a positive period loops only simulation time. `Playback.seek(scene_time,presentation_time)` accepts neutral audio-timeline seconds, before playback-speed scaling. A consumer can hold a diagram reveal while continuous motion progresses; the snapshot retains both clocks for deterministic pause, seek and replay. Deliberate time scaling should be explained through the optional simulation `label` and `unit`.
+
+`transitions` explicitly records reset/replay, freeze/inspect, viewpoint, zoom, comparison, crossfade and return events. A transition does not invent a physical interpolation: authors still specify the visible state change. Finite-difference velocity/acceleration measurements are undefined across reset/return instants. `critical_times` adds event-aware sampling points for contacts, peaks or zero crossings. Caption/audio duration remains a separate consumer responsibility.
+
+### Numerical and motion evidence
+
+`Document.numerical_report` samples actual property evaluation at uniform times, visibility/keyframe boundaries, critical times and transition boundaries, plus individual parameter extremes. Failures defer dependent educational checks. It does not establish correctness over all continuous times or every combination of parameters.
+
+V2 numerical relations support actual world positions, named sockets, world rotations, vector components/magnitudes, revealed path endpoints, graph cursors, readouts and spatial node channels. Absolute and relative tolerances are supported. Scene-second derivatives use bounded finite differences and exclude explicit resets. `Playback.diagnostic_sample()` serializes evaluated positions, transforms, visibility, bounds, attachments, graph cursors, path endpoints, numerical values, local spatial node state and all clocks. Motion speed should be computed from successive samples using their recorded presentation timestamps, rather than confusing authored scene seconds with displayed seconds.
 
 ## Native spatial regions
 

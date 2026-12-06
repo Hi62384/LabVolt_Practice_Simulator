@@ -15,6 +15,12 @@ var scene_revision:=0
 # ordinary clock samples must never be interpreted as seeks by viewers.
 var seek_revision:=0
 var clock:=0.
+## Neutral presentation/audio-timeline seconds, before playback-speed scaling.
+## Scene t still controls authored reveals; sim_t may use this independent clock.
+var presentation_clock:=0.
+var simulation_time:=0.
+var derived_values: Dictionary={}
+var numeric_errors: Dictionary={}
 var speed:=1.
 var playing:=true
 var highlight:=""
@@ -28,6 +34,7 @@ var measurements: Dictionary={}
 var motion_revision:=0
 var _morph_cache: Dictionary={}
 var _morph_clock: float=NAN
+var _trajectory_cache: Dictionary={}
 var measurement_cache: Dictionary={}
 const MAX_MOTION_SEGMENTS:=128
 
@@ -49,6 +56,7 @@ func load_scene(value: Variant) -> bool:
 func _install(value: Dictionary) -> void:
 	compiled=value
 	_morph_cache.clear();_morph_clock=NAN
+	_trajectory_cache.clear()
 	scene=value.scene
 	objects.clear()
 	ordered=scene.objects.duplicate()
@@ -65,8 +73,10 @@ func _install(value: Dictionary) -> void:
 			var second:=int(b.get("layer",0))
 			return str(a.id)<str(b.id) if first==second else first<second)
 	for item in ordered:objects[item.id]=item
-	inputs=[0.,0.,PI,TAU]
-	for id in compiled.names.slice(4):inputs.append(float(scene.get("parameters",{}).get(id,[0.])[0]))
+	inputs=[0.,0.,PI,TAU,0.]
+	for id in compiled.names.slice(Document.BASE_NAMES.size()):inputs.append(float(scene.get("parameters",{}).get(id,[0.])[0]))
+	derived_values.clear()
+	numeric_errors.clear()
 	live_parameters.clear()
 	live_series.clear()
 	motion_history.clear()
@@ -99,9 +109,11 @@ func set_live_parameters(values: Dictionary,record_motion: bool=true) -> bool:
 	for entries: Array in motion_history.values():
 		if entries.size()>=MAX_MOTION_SEGMENTS and float(entries[-1].at)<clock:return false
 	live_parameters=next
-	for slot in range(4,compiled.parameter_names.size()):
+	_trajectory_cache.clear()
+	for slot in range(Document.BASE_NAMES.size(),compiled.parameter_names.size()):
 		var id: String=compiled.names[slot]
 		inputs[slot]=float(next.get(id,parameters[id][0]))
+	_refresh_derived()
 	if record_motion:_capture_motion_changes()
 	_refresh_measurements()
 	return true
@@ -124,26 +136,30 @@ func advance(seconds: float) -> void:
 		playing=false
 	else:
 		if scene.get("loop",false) and target>duration:_reset_motion()
-		seek(target)
+		seek(target,presentation_clock+seconds*speed)
 
 func _cue_should_pause(id: String,at: float) -> bool:
 	var condition: Expression=compiled.cue_conditions.get(id)
 	if condition==null:return true
-	inputs[0]=at
 	var original_clock:=clock
-	clock=at
-	_refresh_measurements()
-	var pause:=absf(Formula.value(condition,inputs,0.))>0.
-	clock=original_clock
-	inputs[0]=clock
-	_refresh_measurements()
+	var original_presentation:=presentation_clock
+	seek(at,original_presentation+at-original_clock)
+	var pause:=absf(_numeric_value(condition,"cue."+id,0.))>0.
+	seek(original_clock,original_presentation)
 	return pause
 
-func seek(at: float) -> void:
+func seek(at: float,presentation_at: float=NAN) -> void:
 	if scene.is_empty() or not is_finite(at):return
 	var length:=float(scene.duration)
 	clock=fposmod(at,length) if scene.get("loop",false) and at>length else clampf(at,0.,length)
+	presentation_clock=maxf(0.,presentation_at) if is_finite(presentation_at) else clock
+	var timing: Dictionary=scene.get("simulation",{})
+	var origin:=presentation_clock if timing.get("clock","scene")=="presentation" else clock
+	simulation_time=origin*float(timing.get("rate",1.))+float(timing.get("offset",0.))
+	if float(timing.get("period",0.))>0.:simulation_time=fposmod(simulation_time,float(timing.period))
 	inputs[0]=clock
+	inputs[4]=simulation_time
+	numeric_errors.clear()
 	_refresh_measurements()
 
 func command(action: Variant) -> bool:
@@ -275,22 +291,23 @@ func _remember(checkpoint: Dictionary) -> void:
 	history.append(checkpoint)
 
 func snapshot(copy_scene: bool=true) -> Dictionary:
-	return {"scene":scene.duplicate(true) if copy_scene else scene,"time":clock,"playing":playing,"speed":speed,"highlight":highlight,"revision":revision,"scene_revision":scene_revision,"seek_revision":seek_revision,"live_parameters":live_parameters.duplicate(),"live_series":live_series.duplicate(),"motion_history":motion_history.duplicate(true),"measurements":measurements.duplicate()}
+	return {"scene":scene.duplicate(true) if copy_scene else scene,"time":clock,"presentation_clock":presentation_clock,"simulation_time":simulation_time,"playing":playing,"speed":speed,"highlight":highlight,"revision":revision,"scene_revision":scene_revision,"seek_revision":seek_revision,"live_parameters":live_parameters.duplicate(),"live_series":live_series.duplicate(),"motion_history":motion_history.duplicate(true),"measurements":measurements.duplicate(),"derived_values":derived_values.duplicate(),"numeric_errors":numeric_errors.values().duplicate(true)}
 
 func restore_checkpoint(value: Dictionary) -> bool:
 	if not Document._number(value.get("time"),0.,180.) or not Document._number(value.get("speed"),.25,4.) or not value.get("playing") is bool:return false
+	if not Document._number(value.get("presentation_clock",value.time),0.,86400.):return false
 	var checked:=Document.compile(value.get("scene"))
 	if not checked.ok:return false
 	if value.has("motion_history") and not _valid_motion_history(value.motion_history,checked.scene):return false
 	_install(checked)
-	seek(float(value.time))
+	seek(float(value.time),float(value.get("presentation_clock",value.time)))
 	playing=value.playing
 	speed=float(value.speed)
 	highlight=str(value.get("highlight",""))
 	if not objects.has(highlight):highlight=""
 	set_live_parameters(value.get("live_parameters",{}),false)
 	if value.has("motion_history") and not set_motion_history(value.motion_history):return false
-	seek(float(value.time))
+	seek(float(value.time),float(value.get("presentation_clock",value.time)))
 	set_live_series(value.get("live_series",{}))
 	revision+=1
 	scene_revision+=1
@@ -320,7 +337,7 @@ func cue_label() -> String:
 func property(item: Dictionary,key: String,default_value := NAN) -> float:
 	var start:=float(item.get(key,Document.PROPERTIES[key] if is_nan(default_value) else default_value))
 	var program: Expression=compiled.programs.get(item.id+":"+key)
-	if program!=null:return Formula.value(program,inputs,start)
+	if program!=null:return _numeric_value(program,str(item.id)+"."+key,start)
 	var frames: Array=item.get("tracks",{}).get(key,[])
 	if frames.is_empty():return start
 	if clock<float(frames[0][0]):return float(frames[0][1])
@@ -358,7 +375,7 @@ func sample(id: String,axis_value: float,channel := "plot") -> float:
 	var program: Expression=compiled.programs.get(id+":"+channel)
 	if program==null:return NAN
 	inputs[1]=axis_value
-	var result:=Formula.value(program,inputs,NAN)
+	var result:=_numeric_value(program,id+"."+channel,NAN)
 	inputs[1]=0.
 	return result
 
@@ -374,6 +391,88 @@ func sample_point(id: String,argument: float) -> Vector2:
 	var y:=sample(id,argument)
 	if not compiled.programs.has(id+":plot_x"):return Vector2(argument,y)
 	return Vector2(sample(id,argument,"plot_x"),y)
+
+func path_reveal_progress(item: Dictionary) -> float:
+	return MotionMath.distance_progress(path_geometry(str(item.id)),property(item,"progress"),str(item.get("progress_mode","distance")))
+
+func is_reset_instant(at: float,radius: float=.002) -> bool:
+	for transition: Dictionary in scene.get("transitions",[]):
+		if transition.kind in ["reset_replay","return"] and absf(at-float(transition.at))<=radius:return true
+	return false
+
+## Quantity sampling uses final transformed geometry, not a second copy of the
+## author's formula. Derivatives are finite differences per scene second and
+## are deliberately undefined across an explicit reset/replay transition.
+func sample_quantity(endpoint: Dictionary) -> float:
+	var item: Dictionary=objects[endpoint.object]
+	var channel:=str(endpoint.channel)
+	if endpoint.has("node"):
+		var spatial: Dictionary=compiled.spatial_scenes[item.id]
+		var node: Dictionary=spatial.indexed[endpoint.node]
+		var base:=float(node.get(channel,0.))
+		if channel in ["x","y","z"]:base=float(node.get("position",[0.,0.,0.])[["x","y","z"].find(channel)])
+		elif channel in ["rx","ry","rz"]:base=float(node.get("rotation",[0.,0.,0.])[["rx","ry","rz"].find(channel)])
+		elif channel in ["sx","sy","sz"]:base=float(node.get("scale",[1.,1.,1.])[["sx","sy","sz"].find(channel)])
+		elif channel in ["alpha","progress"]:base=float(node.get(channel,1.))
+		return _numeric_value(spatial.programs[node.id][channel],str(item.id)+"."+str(node.id)+"."+channel,base) if spatial.programs[node.id].has(channel) else Document.Spatial.sample(node,spatial.programs[node.id],channel,inputs,clock,base)
+	if channel in ["cursor_x","cursor_y"]:
+		var cursor:=graph_cursor(item)
+		return cursor.x if channel=="cursor_x" else cursor.y
+	if channel in ["world_x","world_y","world_rotation"]:
+		var transform: Transform2D=object_pose(item).transform
+		if channel=="world_rotation":return rad_to_deg(transform.get_rotation())
+		var point:=transform.origin
+		if endpoint.has("socket"):
+			var socket: Array=item.sockets[endpoint.socket]
+			point=transform*Vector2(socket[0],socket[1])
+		return point.x if channel=="world_x" else point.y
+	if channel in ["path_x","path_y","path_progress"]:
+		var progress:=path_reveal_progress(item)
+		if channel=="path_progress":return progress
+		var point: Vector2=object_pose(item).transform*MotionMath.path_sample(path_geometry(str(item.id)),progress).position
+		return point.x if channel=="path_x" else point.y
+	if channel in ["vector_x","vector_y","vector_magnitude"]:
+		var vector: Vector2=(object_pose(item).transform as Transform2D).basis_xform(Vector2(property(item,"width"),property(item,"height")))
+		return vector.x if channel=="vector_x" else vector.y if channel=="vector_y" else vector.length()
+	if channel in ["velocity_x","velocity_y","acceleration_x","acceleration_y"]:
+		var step:=.001
+		if is_reset_instant(clock,step*2.) or clock<step or clock>float(scene.duration)-step:return NAN
+		var original:=clock
+		var presentation:=presentation_clock
+		var center: Vector2=object_pose(item).transform.origin
+		seek(original-step,presentation-step)
+		var before: Vector2=object_pose(item).transform.origin
+		seek(original+step,presentation+step)
+		var after: Vector2=object_pose(item).transform.origin
+		seek(original,presentation)
+		var derivative: Vector2=(after-before)/(2.*step) if channel.begins_with("velocity") else (after-2.*center+before)/(step*step)
+		return derivative.x if channel.ends_with("x") else derivative.y
+	return property(item,channel)
+
+## Declarative export evidence; never exposes runtime objects or expressions.
+func diagnostic_sample() -> Dictionary:
+	var records: Array=[]
+	for item: Dictionary in ordered:
+		var pose:=object_pose(item)
+		var transform: Transform2D=pose.transform
+		var bounds: Rect2=transform*object_bounds(item)
+		var record: Dictionary={"id":item.id,"type":item.type,"position":[transform.origin.x,transform.origin.y],"rotation_degrees":rad_to_deg(transform.get_rotation()),"alpha":pose.alpha,"visible":visible_at_time(item) and float(pose.alpha)>.001,"bounds":[bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y],"parent":item.get("parent",""),"anchor":item.get("anchor",{}),"scale":property(item,"scale"),"progress":property(item,"progress")}
+		if item.type=="value":record.value=property(item,"value");record.unit=item.get("unit","")
+		if item.type in ["line","arrow"]:
+			record.vector=[sample_quantity({"object":item.id,"channel":"vector_x"}),sample_quantity({"object":item.id,"channel":"vector_y"})]
+		if item.type=="graph" and item.has("marker"):
+			var cursor:=graph_cursor(item)
+			record.graph_cursor=[cursor.x,cursor.y] if cursor.is_finite() else []
+		if item.type=="path":record.path_endpoint=[sample_quantity({"object":item.id,"channel":"path_x"}),sample_quantity({"object":item.id,"channel":"path_y"})]
+		if item.type=="component" and item.get("symbol","") in ["ac_source","battery"]:record.polarity=property(item,"polarity")
+		if item.type=="spatial":
+			record.nodes=[]
+			for node: Dictionary in compiled.spatial_scenes[item.id].order:
+				var state: Dictionary={"id":node.id,"parent":node.get("parent","")}
+				for channel in ["x","y","z","rx","ry","rz","alpha","progress"]:state[channel]=sample_quantity({"object":item.id,"node":node.id,"channel":channel})
+				record.nodes.append(state)
+		records.append(record)
+	return {"scene_time":clock,"presentation_time":presentation_clock,"simulation_time":simulation_time,"time_basis":"neutral presentation timeline; displayed seconds = neutral seconds / playback speed","parameters":live_parameters.duplicate(),"derived":derived_values.duplicate(),"measurements":measurements.duplicate(),"objects":records,"numeric_errors":numeric_errors.values().duplicate(true),"transitions":scene.get("transitions",[])}
 
 func _reset_motion() -> void:
 	motion_history.clear()
@@ -444,6 +543,14 @@ func set_motion_history(value: Variant) -> bool:
 func path_geometry(id: String) -> Dictionary:
 	var item: Dictionary=objects[id]
 	var source: String=item.get("route",id)
+	if compiled.get("trajectory_programs",{}).has(source):
+		if not _trajectory_cache.has(source):
+			var generated:=Document.sample_trajectory(objects[source].trajectory,compiled.trajectory_programs[source],inputs)
+			if not generated.ok:
+				numeric_errors[source+".trajectory"]={"code":generated.code,"field":source+".trajectory","message":generated.message,"severity":"error","scene_time":clock,"presentation_time":presentation_clock}
+				return compiled.paths[id]
+			_trajectory_cache[source]=MotionMath.compile_path(generated.points,bool(compiled.paths[source].closed))
+		return _trajectory_cache[source]
 	if not compiled.morph_tracks.has(source):return compiled.paths[id]
 	if _morph_clock!=clock:
 		_morph_clock=clock
@@ -488,6 +595,7 @@ func particle_samples(item: Dictionary) -> Array[Dictionary]:
 func _refresh_measurements() -> void:
 	measurements.clear()
 	if compiled.is_empty():return
+	_refresh_derived()
 	for measure: Dictionary in scene.get("measurements",[]):
 		var from:=float(measure.get("start",0.))
 		var to:=minf(clock,float(measure.get("end",scene.duration)))
@@ -505,7 +613,7 @@ func _refresh_measurements() -> void:
 					"backward":result=float(counts.y)
 					"total":result=float(counts.x+counts.y)
 				result*=float(measure.get("weight",1.))
-			"derived":result=Formula.value(compiled.measure_programs[measure.id],inputs,0.)
+			"derived":result=_numeric_value(compiled.measure_programs[measure.id],"measurements."+str(measure.id),NAN)
 			"distance","angle":
 				var a:=object_pose(objects[measure.source]).transform.origin as Vector2
 				var b:=object_pose(objects[measure.target]).transform.origin as Vector2
@@ -513,6 +621,23 @@ func _refresh_measurements() -> void:
 		measurements[measure.id]=result
 		var slot: int=compiled.names.find(measure.id)
 		if slot>=0:inputs[slot]=result
+
+func _numeric_value(program: Expression,field: String,fallback: float) -> float:
+	var evaluated:=Formula.evaluate(program,inputs)
+	if evaluated.ok:return float(evaluated.value)
+	numeric_errors[field]={"code":evaluated.code,"field":field,"severity":"error","message":evaluated.message,"scene_time":clock,"presentation_time":presentation_clock,"simulation_time":simulation_time,"fallback_used":is_finite(fallback)}
+	return fallback
+
+func _refresh_derived() -> void:
+	derived_values.clear()
+	for id in compiled.get("derived_order",[]):
+		var definition: Dictionary=scene.derived[id]
+		var value:=_numeric_value(compiled.derived_programs[id],"derived."+str(id),NAN)
+		if is_finite(value) and (value<float(definition.get("min",-Formula.LIMIT)) or value>float(definition.get("max",Formula.LIMIT))):
+			numeric_errors["derived."+str(id)]={"code":"physical_range","field":"derived."+str(id),"severity":"error","message":"Derived quantity falls outside its declared physical range.","actual":value,"minimum":definition.get("min",-Formula.LIMIT),"maximum":definition.get("max",Formula.LIMIT),"scene_time":clock,"presentation_time":presentation_clock,"simulation_time":simulation_time}
+			value=NAN
+		derived_values[id]=value
+		inputs[compiled.names.find(id)]=value
 
 func object_pose(item: Dictionary) -> Dictionary:
 	if item.has("route"):
@@ -525,8 +650,8 @@ func object_pose(item: Dictionary) -> Dictionary:
 	if item.has("follow"):
 		var follow: Dictionary=item.follow
 		var path_object: Dictionary=objects[follow.path]
-		var at:=Formula.value(compiled.followers[item.id],inputs,0.)
-		var point:=MotionMath.path_sample(path_geometry(str(follow.path)),at,bool(path_object.get("closed",false)))
+		var at:=_numeric_value(compiled.followers[item.id],str(item.id)+".follow.progress",0.)
+		var point:=MotionMath.path_sample(path_geometry(str(follow.path)),at,bool(path_object.get("closed",false)),str(follow.get("mode","distance")))
 		var path_pose:=object_pose(path_object)
 		position+=path_pose.transform*point.position
 		if follow.get("rotate",false):
@@ -595,13 +720,13 @@ func object_bounds(item: Dictionary) -> Rect2:
 				var number:=formatted_value(property(item,"value"),int(item.get("precision",2)))
 				if not str(item.get("unit","")).is_empty():number+=" "+str(item.unit)
 				var value_width:=font.get_string_size(number,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x
-				if caption.is_empty():return Rect2(0.,-font.get_ascent(font_size),minf(dims.x,value_width),font.get_height(font_size))
+				if caption.is_empty():return Rect2(0.,-font.get_ascent(font_size),value_width,font.get_height(font_size)).grow(float(item.get("label_padding",0.)))
 				var label_size:=maxi(18,roundi(font_size*.67))
 				var label_width:=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,label_size).x
 				var top:=-float(font_size)-12.-font.get_ascent(label_size)
-				return Rect2(0.,top,minf(dims.x,maxf(label_width,value_width)),font.get_descent(font_size)-top)
+				return Rect2(0.,top,maxf(label_width,value_width),font.get_descent(font_size)-top).grow(float(item.get("label_padding",0.)))
 			var width:=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x
-			return Rect2(0.,-font.get_ascent(font_size),minf(dims.x,width),font.get_height(font_size))
+			return Rect2(0.,-font.get_ascent(font_size),width,font.get_height(font_size)).grow(float(item.get("label_padding",0.)))
 		"arrow":
 			var stroke:=clampf(property(item,"stroke"),.5,80. if scene.get("version",1)==2 else 20.)
 			var geometry:=MotionMath.arrow_geometry(Vector2.ZERO,dims*clampf(property(item,"progress"),0.,1.),stroke)
@@ -649,6 +774,7 @@ func _parameter(action: Dictionary) -> bool:
 	scene=scene.duplicate(false)
 	scene.parameters=parameters.duplicate(true)
 	scene.parameters[id][0]=float(value)
+	_trajectory_cache.clear()
 	compiled.scene=scene
 	live_parameters.erase(id)
 	inputs[compiled.names.find(id)]=float(value)
