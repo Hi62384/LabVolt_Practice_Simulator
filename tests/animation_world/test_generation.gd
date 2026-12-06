@@ -3,6 +3,7 @@ extends SceneTree
 const Client=preload("res://scripts/campus/ai/host_openai_client.gd")
 const Generation=preload("res://scripts/campus/academics/animation_world_generation.gd")
 const Repair=preload("res://scripts/campus/academics/animation_world_repair.gd")
+const Storyboard=preload("res://scripts/campus/academics/animation_world_storyboard.gd")
 const SCRIPT:="A small marker moves along a straight path. Its position changes as time passes, and the line helps us compare two positions."
 const AC_SCRIPT:="In AC, voltage can reverse polarity and current can reverse direction. On a graph of current against time, the positive and negative portions indicate opposite current directions. One instantaneous reading describes only that moment, not the whole cycle."
 const TOPIC_SCRIPT:="The little dragon moves along a rising path. Its wings push air down, and the upward force helps support its weight."
@@ -69,7 +70,10 @@ func run() -> void:
 	for marker in ["AW_REWRITE","AW_MALFORMED","AW_REVIEW_REJECT","AW_PROVIDER_FAIL"]:
 		var failed: Dictionary=await Generation.generate(client,marker+". "+SCRIPT)
 		check(not failed.ok and failed.minisegments.is_empty(),marker+" cannot enter playback or silently use source fallback")
-		check(failed.diagnostics.status=="failed" and not str(failed.get("error","")).is_empty(),marker+" retains failure status and explanation")
+		check(failed.diagnostics.status==("preview_ready" if marker=="AW_REVIEW_REJECT" else "failed") and not str(failed.get("error","")).is_empty(),marker+" retains its rejection status and explanation")
+		check(bool(failed.get("playable_preview",false))==(marker=="AW_REVIEW_REJECT"),marker+" only permits a safely compiled preview for renderable exact narration")
+		if failed.get("playable_preview",false):
+			check(failed.preview_items.size()==1 and failed.preview_items[0].slide_document.ok and failed.preview_items[0].preview_only and failed.preview_items[0].completion_requirements.is_empty(),"Rejected draft is renderable, clearly marked, and earns no lecture credit")
 		check(failed.diagnostics.requests.size()<=8,marker+" requests stay bounded")
 		check(not "sk-secretfixture" in JSON.stringify(failed.diagnostics),marker+" report redacts injected secret text")
 		if marker=="AW_REWRITE":check(not failed.diagnostics.requests.any(func(row):return row.purpose=="segment_review"),"Changed narration fails structural validation before semantic approval")
@@ -99,8 +103,8 @@ func run() -> void:
 		check(fixed_review.narration=="AW_REVIEW_REPAIR. "+SCRIPT,"Targeted repair preserves exact narration")
 	var tides_progress: Array=[]
 	var replayed: Dictionary=await Generation.generate(client,str(tides.input),"topic",Callable(),func(message,details):tides_progress.append(details))
-	check(tides_progress.any(func(row):return row.get("phase")=="review_validation" and not row.get("ok",true)),"Captured tides scenario reaches real semantic rejection")
-	check(replayed.diagnostics.requests.filter(func(row):return row.purpose=="segment_plan").size()>=3,"Captured review failure proceeds beyond the old two-composition ceiling")
+	check(tides_progress.any(func(row):return row.get("phase") in ["structure_validation","review_validation","storyboard_audit"] and not row.get("ok",true)),"Captured tides scenario exposes a real validation rejection")
+	check(replayed.diagnostics.requests.filter(func(row):return row.purpose=="segment_plan").size()>=3,"Captured scenario proceeds beyond the old two-composition ceiling")
 	check(replayed.diagnostics.requests.size()<=10,"Captured scenario remains bounded")
 	var bad: Dictionary=Repair.apply_patch(original,[{"op":"replace_object","element":"tides","id":"unknown","value":{"id":"unknown"}}])
 	check(bad.is_empty(),"Patch cannot replace an unknown object")
@@ -111,6 +115,21 @@ func run() -> void:
 	replace_object.color="#e2edf4"
 	var patched: Dictionary=Repair.apply_patch(original,[{"op":"replace_object","element":"tides","id":"earth","value":replace_object}])
 	check(not patched.is_empty() and patched.slide.elements[0].scene.objects[0]==original_objects[0] and patched.slide.beats==original.slide.beats,"Targeted patch leaves unrelated objects and narration intact")
+	var catalyst: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://tests/animation_world/catalyst_recorded.json"))
+	var audited:=Storyboard.audit(catalyst.slide)
+	check(not audited.ok and audited.samples[0].max_visible_labels==7,"Actual weak catalyst draft is no longer accepted as a readable visual story")
+	check(audited.errors.any(func(error):return "same visual focus" in str(error)),"Detect repeated static composition across narration beats")
+	var catalyst_run: Dictionary=await Generation.generate(client,str(catalyst.input),"topic")
+	check(not catalyst_run.ok and catalyst_run.get("playable_preview",false),"Weak but renderable live-report fixture plays only as unvalidated preview")
+	check(catalyst_run.diagnostics.requests.any(func(row):return row.purpose=="segment_plan" and "animation_world_request" in row.prompt and "reactant dots crossing two" in row.prompt),"Actual original animation request is retained alongside spoken explanation")
+	check(catalyst_run.diagnostics.storyboard_audits.size()>0,"Readability sampling evidence captured in report")
+	var timed: Dictionary=await Generation.generate(client,"AW_STORYBOARD. "+SCRIPT)
+	check(timed.ok and timed.minisegments[0].slide_document.beats[0].has("animation_windows"),"Validated beat windows survive production compilation")
+	if timed.ok:
+		var invalid_window: Dictionary=timed.minisegments[0].slide.duplicate(true)
+		invalid_window.beats[0].animation_windows={"motion":[0,999]}
+		check(not Storyboard.window_errors(invalid_window).is_empty(),"Out-of-range scene timing cannot enter validated playback")
+		check(Storyboard.window_errors(timed.minisegments[0].slide).is_empty(),"Valid forward windows accepted")
 	var lease:={"active":false}
 	var before: int=(await requests()).size()
 	var canceled: Dictionary=await Generation.generate(client,SCRIPT,"segment",func():return lease.active)

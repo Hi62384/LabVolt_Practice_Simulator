@@ -19,6 +19,7 @@ import wave
 from http.server import BaseHTTPRequestHandler
 
 TIDES = json.loads(Path(__file__).with_name("tides_recorded.json").read_text(encoding="utf-8"))
+CATALYST = json.loads(Path(__file__).with_name("catalyst_recorded.json").read_text(encoding="utf-8"))
 EXAMPLES = [
     "Explain how a pulley trades pulling distance for force. Animate the rope and rising load.",
     "Explain how a seed germinates. Animate roots and a shoot growing toward light.",
@@ -198,6 +199,14 @@ class Handler(BaseHTTPRequestHandler):
             if "AW_REWRITE" in narration:
                 narration = "The provider rewrote the supplied narration. This must be rejected even with a valid animation."
             attempt = int(re.search(r"_a(\d+)_", context["plan_part"]["namespace"]).group(1))
+            if narration == CATALYST["narration"]:
+                if context.get("animation_world_request") != CATALYST["input"]:
+                    return self.reply(400, {"error": {"message": "Original visual request lost before composition."}})
+                # Intentionally repeat the real weak output, even on repair.
+                # The workbench must detect it and still offer a draft preview.
+                return self.text({"minisegments": [{"method": "brief_explanation",
+                    "purpose": "Compare the reaction pathways.", "concept_ids": ["animation_world_text"],
+                    "slide": copy.deepcopy(CATALYST["slide"])}]})
             if "Moon" in narration and "bulge" in narration:
                 if attempt <= 2:
                     return self.text(TIDES["drafts"][attempt - 1])
@@ -217,6 +226,13 @@ class Handler(BaseHTTPRequestHandler):
                     {"op": "replace_object", "element": "tides", "id": "coast", "value": fixed},
                     {"op": "add_object", "element": "tides", "id": marker["id"], "value": marker}]})
             item = illustration(narration, [fact["id"] for fact in context["requirements"]])
+            if "AW_STORYBOARD" in narration:
+                # Authored, deterministic multi-beat motion; no live model.
+                scene = item["slide"]["elements"][0]["scene"]
+                scene["duration"] = 12
+                for index, beat in enumerate(item["slide"]["beats"]):
+                    count = len(item["slide"]["beats"])
+                    beat["animation_windows"] = {"motion": [12 * index / count, 12 * (index + 1) / count]}
             if "AW_LOCAL_FONT" in narration:
                 item["slide"]["elements"][0]["scene"]["objects"][2]["font"] = 15
             if "AW_REVIEW_REPAIR" in narration:
@@ -235,6 +251,8 @@ class Handler(BaseHTTPRequestHandler):
                         {"op": "replace_object", "element": "motion", "id": "moving", "value": moving},
                         {"op": "add_object", "element": "motion", "id": marker["id"], "value": marker}]})
             return self.text({"minisegments": [item]})
+        if isinstance(context, dict) and context.get("request") == CATALYST["input"]:
+            return self.text({"title": "How Catalysts Lower Reaction Barriers", "narration": CATALYST["narration"]})
         if isinstance(context, dict) and context.get("request") == TIDES["input"]:
             return self.text(TIDES["explanation"])
         if "AW_TOPIC_MALFORMED" in prompt:

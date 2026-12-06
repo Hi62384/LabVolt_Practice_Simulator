@@ -77,6 +77,8 @@ static func window_errors(spec: Dictionary) -> Array[String]:
 static func _visible_labels(player: RefCounted) -> Dictionary:
 	var count:=0
 	var words:=0
+	var boxes: Array=[]
+	var overlaps: Array[String]=[]
 	for object: Dictionary in player.scene.objects:
 		if not player.visible_at_time(object) or float(player.object_pose(object).alpha)<.15:continue
 		var kind:=str(object.type)
@@ -84,11 +86,18 @@ static func _visible_labels(player: RefCounted) -> Dictionary:
 			var value:=str(object.get("text","")).strip_edges()
 			count+=1
 			words+=maxi(1,value.split(" ",false).size())
+			if kind=="text":
+				var transform: Transform2D=player.camera_transform()*player.object_pose(object).transform
+				var box: Rect2=transform*player.object_bounds(object)
+				for other: Dictionary in boxes:
+					if box.intersects(other.box) and box.intersection(other.box).get_area()>20.:
+						overlaps.append(str(other.id)+" / "+str(object.id))
+				boxes.append({"id":object.id,"box":box})
 		elif kind=="graph":
 			for field in ["x_label","y_label"]:
 				var label:=str(object.get(field,"")).strip_edges()
 				if not label.is_empty():count+=1;words+=label.split(" ",false).size()
-	return {"count":count,"words":words}
+	return {"count":count,"words":words,"overlaps":overlaps}
 
 ## Sample the same evaluator the renderer uses. This is a bounded readability
 ## and choreography check, not a claim that code can verify arbitrary science.
@@ -103,13 +112,17 @@ static func audit(spec: Dictionary) -> Dictionary:
 		scenes[str(element.id)]=player
 		var max_labels:=0
 		var max_words:=0
+		var overlaps: Array[String]=[]
 		var duration:=float(player.scene.duration)
 		for index in 13:
 			player.seek(duration*float(index)/12.)
 			var counts:=_visible_labels(player)
 			max_labels=maxi(max_labels,int(counts.count))
 			max_words=maxi(max_words,int(counts.words))
-		samples.append({"scene":str(element.id),"max_visible_labels":max_labels,"max_visible_words":max_words,"duration_seconds":duration})
+			for overlap in counts.overlaps:
+				if overlap not in overlaps:overlaps.append(overlap)
+		samples.append({"scene":str(element.id),"max_visible_labels":max_labels,"max_visible_words":max_words,"duration_seconds":duration,"sampled_label_overlaps":overlaps})
+		if not overlaps.is_empty():errors.append(str(element.id)+": labels intersect in sampled animation frames: "+", ".join(overlaps)+". Use separate positions or nonoverlapping reveal times.")
 		if max_labels>MAX_LABELS or max_words>MAX_WORDS:
 			errors.append(str(element.id)+": too much text at once (sampled "+str(max_labels)+" labels, "+str(max_words)+" words). Reveal only the labels needed for the current idea; fade old labels or build the next visual separately.")
 	var beats: Array=spec.get("beats",[])

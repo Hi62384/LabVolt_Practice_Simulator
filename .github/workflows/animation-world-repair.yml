@@ -1,7 +1,7 @@
 name: Animation World repair verification
 on:
   push:
-    branches: [codex/animation-world-repair-progress]
+    branches: [codex/animation-world-repair-progress, codex/animation-world-storyboard-preview]
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,6 +38,9 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/animation-logs/import.log"; then exit 1; fi
       - name: Animation World generation, playback and UI integration
         run: python tests/animation_world/run_tests.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/workbench" --verbose
+      - name: Native workbench rendering and layout
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1000x24" python tests/animation_world/run_tests.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/native" --only ui --native --verbose
       - name: Shared lecture and presentation regression suite
         if: ${{ !cancelled() }}
         run: |

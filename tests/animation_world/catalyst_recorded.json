@@ -1,0 +1,269 @@
+{
+  "input": "Explain how a catalyst lowers the energy barrier of a reaction without being consumed. Animate reactant dots crossing two energy-path curves, label the lower catalyzed peak, then show the catalyst unchanged.",
+  "narration": "Reactants need enough energy to cross a barrier before they can form products. A catalyst provides an alternative reaction pathway with a lower energy peak, so more reactants can react under the same conditions. The catalyst helps the reaction proceed but is regenerated at the end, so it is not consumed overall.",
+  "recorded_speech_seconds": [
+    5,
+    9.45,
+    7.3
+  ],
+  "slide": {
+    "title": "A lower-energy pathway",
+    "layout": "diagram_focus",
+    "elements": [
+      {
+        "id": "p1_a1_scene",
+        "kind": "animation",
+        "stage": 0,
+        "scene": {
+          "version": 1,
+          "title": "Two reaction pathways",
+          "duration": 12,
+          "loop": false,
+          "objects": [
+            {
+              "id": "axes",
+              "type": "path",
+              "points": [
+                [
+                  145,
+                  410
+                ],
+                [
+                  145,
+                  135
+                ],
+                [
+                  820,
+                  135
+                ]
+              ],
+              "color": "#e2edf4",
+              "stroke": 3
+            },
+            {
+              "id": "energy_label",
+              "type": "text",
+              "x": 82,
+              "y": 125,
+              "text": "Energy",
+              "font": 24,
+              "color": "#e2edf4"
+            },
+            {
+              "id": "progress_label",
+              "type": "text",
+              "x": 735,
+              "y": 425,
+              "text": "Reaction progress",
+              "font": 24,
+              "color": "#e2edf4"
+            },
+            {
+              "id": "reactants",
+              "type": "text",
+              "x": 170,
+              "y": 365,
+              "text": "Reactants",
+              "font": 24,
+              "color": "#e2edf4"
+            },
+            {
+              "id": "products",
+              "type": "text",
+              "x": 730,
+              "y": 365,
+              "text": "Products",
+              "font": 24,
+              "color": "#e2edf4"
+            },
+            {
+              "id": "uncat_label",
+              "type": "text",
+              "x": 240,
+              "y": 175,
+              "text": "Without catalyst",
+              "font": 24,
+              "color": "#ffc671"
+            },
+            {
+              "id": "cat_label",
+              "type": "text",
+              "x": 240,
+              "y": 225,
+              "text": "With catalyst",
+              "font": 24,
+              "color": "#46dfc1"
+            },
+            {
+              "id": "uncat_path",
+              "type": "path",
+              "points": [
+                [
+                  190,
+                  350
+                ],
+                [
+                  330,
+                  350
+                ],
+                [
+                  410,
+                  210
+                ],
+                [
+                  485,
+                  170
+                ],
+                [
+                  560,
+                  210
+                ],
+                [
+                  640,
+                  350
+                ],
+                [
+                  770,
+                  350
+                ]
+              ],
+              "color": "#ffc671",
+              "stroke": 6
+            },
+            {
+              "id": "cat_path",
+              "type": "path",
+              "points": [
+                [
+                  190,
+                  350
+                ],
+                [
+                  330,
+                  350
+                ],
+                [
+                  405,
+                  290
+                ],
+                [
+                  485,
+                  270
+                ],
+                [
+                  565,
+                  290
+                ],
+                [
+                  640,
+                  350
+                ],
+                [
+                  770,
+                  350
+                ]
+              ],
+              "color": "#46dfc1",
+              "stroke": 6
+            },
+            {
+              "id": "catalyst",
+              "type": "circle",
+              "x": 190,
+              "y": 325,
+              "radius": 12,
+              "color": "#46dfc1",
+              "fill": "#46dfc1",
+              "tracks": {
+                "x": [
+                  [
+                    0,
+                    190
+                  ],
+                  [
+                    3,
+                    485
+                  ],
+                  [
+                    6,
+                    770
+                  ],
+                  [
+                    9,
+                    190
+                  ],
+                  [
+                    12,
+                    190
+                  ]
+                ],
+                "y": [
+                  [
+                    0,
+                    325
+                  ],
+                  [
+                    3,
+                    245
+                  ],
+                  [
+                    6,
+                    325
+                  ],
+                  [
+                    9,
+                    325
+                  ],
+                  [
+                    12,
+                    325
+                  ]
+                ]
+              }
+            },
+            {
+              "id": "catalyst_label",
+              "type": "text",
+              "x": 165,
+              "y": 295,
+              "text": "Catalyst",
+              "font": 24,
+              "color": "#46dfc1"
+            }
+          ]
+        }
+      }
+    ],
+    "beats": [
+      {
+        "id": "p1_a1_b1",
+        "narration": "Reactants need enough energy to cross a barrier before they can form products.",
+        "stage": 0,
+        "focus_ids": [
+          "p1_a1_scene"
+        ],
+        "reveal_ids": [
+          "p1_a1_scene"
+        ]
+      },
+      {
+        "id": "p1_a1_b2",
+        "narration": "A catalyst provides an alternative reaction pathway with a lower energy peak, so more reactants can react under the same conditions.",
+        "stage": 0,
+        "focus_ids": [
+          "p1_a1_scene"
+        ],
+        "reveal_ids": []
+      },
+      {
+        "id": "p1_a1_b3",
+        "narration": "The catalyst helps the reaction proceed but is regenerated at the end, so it is not consumed overall.",
+        "stage": 0,
+        "focus_ids": [
+          "p1_a1_scene"
+        ],
+        "reveal_ids": []
+      }
+    ]
+  }
+}

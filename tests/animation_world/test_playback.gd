@@ -103,6 +103,15 @@ func run() -> void:
 	check(player.report_snapshot().caption_parts>0 and player.report_snapshot().outcomes.any(func(row):return row.event=="caption_fallback"),"Debug evidence identifies caption fallback and cause")
 	player.stop()
 	check(not player.audio.playing and player.synth.cloud_active.is_empty() and player.synth.cloud_pending.is_empty(),"Stop cancels all owned synth work")
+	var timed: Dictionary=await Generation.generate(client,"AW_STORYBOARD. "+SCRIPT)
+	check(timed.ok and player.start(timed.minisegments,.85),"Narration-paced storyboard starts through the actual playback path")
+	if timed.ok:
+		check(await until(func():return player.state=="playing"),"First timed narration begins")
+		check(await until(func():return player.part_index>=1),"First timed beat completes")
+		check(clock(player)>=3.9,"Timed scene reaches the first authored beat endpoint even with short synthetic audio")
+		check(await until(func():return player.state=="completed"),"All timed narration beats complete")
+		check(absf(clock(player)-12.)<.02,"Last audible beat reaches scene end regardless of synthesized duration")
+		check(player.report_snapshot().caption_parts==0,"Timed preview uses actual voice audio")
 	player.queue_free();client.queue_free();await process_frame;await process_frame
 	finish()
 
