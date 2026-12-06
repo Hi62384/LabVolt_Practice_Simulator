@@ -5,6 +5,15 @@ const StorePanel=preload("res://scripts/electronics/component_shop_ui/store_pane
 const Shop=preload("res://scripts/electronics/component_values/shop_services.gd")
 const ControlFixture=preload("res://tests/electronics/discrete_control_fixture.gd")
 func _initialize() -> void:call_deferred("run")
+# Select the actual visible shop page, not an off-page product.
+func _select_product(panel: Control, id: String) -> void:
+	var index: int=panel.matches.find(id)
+	assert(index>=0,"Missing product: "+id)
+	panel.page=floori(float(index)/StorePanel.PAGE_SIZE)
+	panel._render_page()
+	panel._select(id)
+	assert(panel.state.selected_id==id,"Could not select product: "+id)
+
 func run() -> void:
 	var catalog := Catalog.all()
 	assert(Values.format_slider_value(Values.round_slider_value(.00654636174067274),"Ω")=="6.546 mΩ")
@@ -29,7 +38,7 @@ func run() -> void:
 	assert(panel.matches.filter(func(id):return catalog[id].get("passive_family","") in ["film","electrolytic","bipolar","supercap"] or id=="c0.1").size()==5)
 	assert(panel.matches.filter(func(id):return catalog[id].kind=="R").size()==1)
 	assert(panel.matches.filter(func(id):return catalog[id].kind=="L").size()==1)
-	panel.state.search="Photoresistor";panel._filter();panel._select("photoresistor")
+	panel.state.search="Photoresistor";panel._filter();_select_product(panel,"photoresistor")
 	var photo_controls:=panel.last_quote.intent.args[1] as Dictionary
 	assert(photo_controls.has("light_resistance") and photo_controls.has("dark_resistance"))
 	var photo:=Values.configure("photoresistor",{"light_resistance":2200.0,"dark_resistance":470000.0},catalog)
@@ -67,27 +76,27 @@ func run() -> void:
 	var families:=["ceramic","film","electrolytic","bipolar","supercap"]
 	for family in families:
 		var group_id: String="c0.1" if family=="ceramic" else str(panel.matches.filter(func(id):return catalog[id].get("passive_family","")==family)[0])
-		panel._select(group_id)
+		_select_product(panel,group_id)
 		var cap_slider:=panel.find_child("CapacitanceRating",true,false) as HSlider
 		assert(cap_slider!=null)
 		var target: float={"ceramic":1.23e-9,"film":.000123,"electrolytic":.000123,"bipolar":.000123,"supercap":.123}[family]
 		ControlFixture.choose(cap_slider,target)
-		assert(panel.last_quote.ok)
+		assert(panel.last_quote.ok,"Capacitor quote failed: "+family+" "+str(panel.last_quote))
 		var configured:=Values.resolve(panel.last_quote.id,catalog)
-		assert(configured.ok and configured.entry.passive_family==family)
+		assert(configured.ok and configured.entry.passive_family==family,"Capacitor configuration: "+str(configured))
 		assert(absf(float(configured.entry.value)-target)<target*1e-10)
 		var voltage_slider:=panel.find_child("CapacitorVoltage",true,false) as HSlider
 		assert(voltage_slider!=null);ControlFixture.choose(voltage_slider,1.0)
 		var low_price: int=panel.last_quote.unit_price
 		ControlFixture.choose(voltage_slider,1000.0)
 		assert(panel.last_quote.ok and panel.last_quote.unit_price>low_price)
-	panel._select("r1000_t5_w25")
+	_select_product(panel,"r1000_t5_w25")
 	var resistor:=panel.find_child("Property_value",true,false) as HSlider
 	ControlFixture.choose(resistor,331.0)
 	assert(panel.last_quote.ok and Values.resolve(panel.last_quote.id,catalog).entry.value==331.0)
 	panel.state.search="LED";panel._filter()
 	assert(panel.matches.filter(func(id):return catalog[id].get("led_color_option",false)).size()==1)
-	panel._select("led")
+	_select_product(panel,"led")
 	var led_colors:=panel.find_child("LEDColor",true,false) as OptionButton
 	assert(led_colors!=null and led_colors.item_count>=10)
 	led_colors.select(1);led_colors.item_selected.emit(1)
@@ -102,12 +111,12 @@ func run() -> void:
 	assert(led_variant.ok and led_variant.entry.brightness==80 and led_variant.entry.max_voltage==12)
 	var electrical:=preload("res://scripts/device_models.gd").expand(led_variant.entry,"lamp",["a","b"],{})
 	assert(float(electrical[0].ron)<10.0)
-	panel.state.search="Linear slider";panel._filter();panel._select("io_slider")
+	panel.state.search="Linear slider";panel._filter();_select_product(panel,"io_slider")
 	var slider_steps:=panel.find_child("AdjustmentSteps",true,false) as HSlider
 	assert(slider_steps!=null);ControlFixture.choose(slider_steps,50.0)
 	var slider_variant:=Values.resolve(panel.last_quote.id,catalog)
 	assert(slider_variant.ok and slider_variant.entry.steps==50)
-	panel.state.search="Adjustable Battery";panel._filter();panel._select("battery_adjustable")
+	panel.state.search="Adjustable Battery";panel._filter();_select_product(panel,"battery_adjustable")
 	var battery_steps:=panel.find_child("AdjustmentSteps",true,false) as HSlider
 	assert(battery_steps!=null);ControlFixture.choose(battery_steps,10.0)
 	var battery_variant:=Values.resolve(panel.last_quote.id,catalog)
@@ -116,7 +125,7 @@ func run() -> void:
 	assert(is_equal_approx(float(battery_state.source_voltage),8.0))
 	for id in ["variable_resistor","variable_cap","variable_inductor","pot10k"]:
 		panel.state.search=str(catalog[id].name);panel._filter()
-		panel._select(id)
+		_select_product(panel,id)
 		var low:=panel.find_child("MinimumRating",true,false) as HSlider
 		var high:=panel.find_child("MaximumRating",true,false) as HSlider
 		assert(low!=null and high!=null)
@@ -131,14 +140,16 @@ func run() -> void:
 			assert(panel.last_quote.unit_price>cheap)
 		else:
 			var step:=panel.find_child("AdjustmentStep",true,false) as HSlider
-			var initial:=panel.find_child("InitialRating",true,false) as HSlider
+			var initial_slider:=panel.find_child("InitialRating",true,false) as HSlider
 			var step_value: float={"variable_resistor":1.0,"variable_cap":1e-6,"variable_inductor":.001}[id]
 			ControlFixture.choose(step,step_value)
-			ControlFixture.choose(initial,0.0)
-		assert(panel.last_quote.ok)
+			ControlFixture.choose(initial_slider,0.0)
+		assert(panel.last_quote.ok,"Adjustable part quote failed: "+id+" "+str(panel.last_quote))
 		var chosen:=Values.resolve(panel.last_quote.id,catalog)
-		assert(chosen.ok and chosen.entry.minimum==0.0 and chosen.entry.value==maximum)
-		if id!="pot10k":assert(chosen.entry.step==panel.state.fields.step and chosen.entry.initial==0.0)
+		assert(chosen.ok and chosen.entry.minimum==0.0 and chosen.entry.value==maximum,"Adjustable part configuration: "+str(chosen))
+		if id!="pot10k":
+			var parsed_step:=Values.parse(panel.state.fields.step,str(chosen.entry.unit),1e-30)
+			assert(parsed_step.ok and chosen.entry.step==parsed_step.value and chosen.entry.initial==0.0)
 		if id=="variable_cap":
 			var voltage_slider:=panel.find_child("CapacitorVoltage",true,false) as HSlider
 			ControlFixture.choose(voltage_slider,10.0)

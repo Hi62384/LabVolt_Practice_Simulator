@@ -176,7 +176,7 @@ func _compact_row(title: String, detail: String, entry: Dictionary, select: Call
 		var settings: Dictionary=placement_settings.get(type_id,{})
 		for key in Values.fields(entry):
 			var spec: Dictionary=Values.fields(entry)[key]
-			summary.append(str(spec.label)+": "+Values.format_value(float(settings.get(key,spec.default)),str(spec.unit)))
+			summary.append(str(spec.label)+": "+preload("res://scripts/electronics/component_values/selectable_values.gd").display(str(key),float(settings.get(key,spec.default)),str(spec.unit)))
 		if entry.get("led_color_option",false):summary.append("Color: "+str(catalog.get(placement_colors.get(type_id,type_id),entry).get("name","LED")))
 		button.tooltip_text=title+"\n"+"\n".join(summary)
 	rows.add_child(button)

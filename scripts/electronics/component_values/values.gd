@@ -17,7 +17,7 @@ const PARAMETERS := {
 	"vmin":["Minimum supply","V",0.0,1e9], "vmax":["Maximum supply","V",1e-12,1e9],
 	"driver":["Driver resistance","Ω",0.001,1e12],
 	"power_rating_w":["Power rating","W",1e-12,100.0],
-	"resistance_tolerance":["Resistance tolerance (fraction)","",1e-12,0.2],
+	"resistance_tolerance":["Resistance tolerance","",1e-12,0.2],
 	"capacity_ah":["Battery capacity","Ah",.001,1000.0]
 }
 
@@ -117,6 +117,14 @@ static func format_value(value: float, unit: String = "") -> String:
 		for pair in [["M",6],["k",3],["",0],["m",-3],["µ",-6],["n",-9],["p",-12]]:
 			if absf(value)>=pow(10.0,int(pair[1])):prefix=pair[0];exponent=int(pair[1]);break
 	return _plain(str(result.canonical),-exponent)+(" "+prefix+unit if not unit.is_empty() else "")
+
+# Godot's String.num can retain a decimal suffix even for a whole number.
+# Display tolerance consistently in both the editor and configured part names.
+static func format_percentage(fraction: float) -> String:
+	var text:=String.num(fraction*100.0,12)
+	if "." in text:
+		text=text.rstrip("0").trim_suffix(".")
+	return text+"%"
 
 static func round_slider_value(value: float) -> float:
 	if value==0.0 or not is_finite(value):return value
@@ -370,7 +378,7 @@ static func configure(base_id: String, settings: Variant, catalog: Dictionary) -
 		var kind:=str(entry.get("kind",""))
 		if kind=="R":
 			entry.name=format_value(float(entry.value),"Ω")+" resistor"
-			if entry.get("physical_resistor",false):entry.name+=" · ±"+String.num(float(entry.resistance_tolerance)*100.0,4)+"% · "+format_value(float(entry.power_rating_w),"W")
+			if entry.get("physical_resistor",false):entry.name+=" · ±"+format_percentage(float(entry.resistance_tolerance))+" · "+format_value(float(entry.power_rating_w),"W")
 		elif kind in ["C","polar_cap","L"]:
 			entry.name=format_value(float(entry.value),str(entry.unit))+" "+str({"C":"capacitor","polar_cap":"polarized capacitor","L":"inductor"}[kind])
 		else:entry.name=str(base.get("name",base_id)).split(" · ")[0]+" · "+", ".join(descriptions)

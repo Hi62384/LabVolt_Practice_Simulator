@@ -76,7 +76,7 @@ static func choices(entry: Dictionary, key: String, original: Dictionary, curren
 	return result
 
 static func display(key: String, value: float, unit: String) -> String:
-	if key=="resistance_tolerance":return String.num(value*100.0,4)+"%"
+	if key=="resistance_tolerance":return Values.format_percentage(value)
 	if value!=0.0 and absf(value)<1e-12:return str(value)+(" "+unit if not unit.is_empty() else "")
 	if value==0.0 or absf(Values.round_slider_value(value)-value)<=absf(value)*1e-12:return Values.format_slider_value(value,unit)
 	return Values.format_value(value,unit)

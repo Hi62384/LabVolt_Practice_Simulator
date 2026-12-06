@@ -43,10 +43,13 @@ func _run() -> void:
 		assert(not Bands.bands(nominal,.05).is_empty())
 	assert(Bands.bands(1110.0,.05).size()==5)
 	assert(Bands.bands(1100.0,.05).size()==4)
-	assert(Choices.display("resistance_tolerance",.05,"")=="5%")
+	for example in [[.05,"5%"],[.01,"1%"],[.005,"0.5%"],[.1,"10%"],[.2,"20%"]]:
+		var formatted:=Choices.display("resistance_tolerance",float(example[0]),"")
+		assert(formatted==example[1],"Incorrect tolerance: "+formatted)
 	var one:=Values.configure("r1000_t5_w25",{"value":1100.0},catalog)
 	var two:=Values.configure("r2200_t5_w25",{"value":"1.1 kΩ"},catalog)
-	assert(one.ok and two.ok and one.id==two.id and Values.resolve(one.id,catalog).ok)
+	assert(one.ok and two.ok and one.id==two.id and Values.resolve(one.id,catalog).ok,str([one,two]))
+	assert(str(one.entry.name).contains("±5%"))
 	# Real placement gesture creates the three branches without using a
 	# single hole twice. Solve that board, then reverse only the diode.
 	var canvas:=Maker.new();root.add_child(canvas)
@@ -61,18 +64,18 @@ func _run() -> void:
 	canvas.selected_type=source.id;_click(canvas,"A1");_click(canvas,"A3")
 	canvas.selected_type="r1000";_click(canvas,"B1");_click(canvas,"B2")
 	canvas.selected_type="diode";_click(canvas,"C2");_click(canvas,"C3")
-	assert(canvas.board.parts.size()==3)
+	assert(canvas.board.parts.size()==3,"Editor failed to place all three components: "+str(canvas.board.parts))
 	assert(Board.validate(canvas.board,{},true)=="")
 	assert(Board.hole_counts(canvas.board).values().all(func(count):return count==1))
 	var net:=Board.expand(canvas.board)
 	var solver=load("res://scripts/electronics_solver.gd").new()
 	var result: Dictionary=solver.solve(net.parts,net.wires)
 	var id: String="board/"+str(canvas.board.parts[2].id)
-	assert(result.ok and absf(float(result.i[id])-(6.0-.65)/1003.0)<1e-5)
+	assert(result.ok and absf(float(result.i[id])-(6.0-.65)/1003.0)<1e-5,"Forward diode circuit: "+str(result))
 	var part: Dictionary=canvas.board.parts[2]
 	var a: String=part.a;part.a=part.b;part.b=a
 	solver.reset();net=Board.expand(canvas.board);result=solver.solve(net.parts,net.wires)
-	assert(result.ok and absf(float(result.i[id]))<1e-7)
+	assert(result.ok and absf(float(result.i[id]))<1e-7,"Reverse diode circuit: "+str(result))
 	canvas.queue_free();box.queue_free()
 	await process_frame
 	print("WORKSHOP_DISCRETE_VALUES PASS");quit()
