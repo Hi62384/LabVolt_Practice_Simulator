@@ -2,7 +2,7 @@
 
 Campus OS runs on the existing workstation session and virtual drive. Workstations preserve windows while powered on. Power-off clears temporary files and per-student desktop preferences. Without a USB, wallpaper, theme, pins and volume stay with the current workstation only for its powered-on lifetime (or the current game session for unpowered classroom workspaces). A mounted USB stores portable preferences independently; blank USB drives start with defaults. Legacy global preference files are no longer read or written. Attachments, saved files, and assignment actions continue through the existing device and school authority.
 
-Files and Terminal share the same virtual workspace. Terminal commands are help, clear, pwd, ls, cd, mkdir, touch, cat, echo, open, and date. Folder mutations require a device that supports folders. The workstation's internal drive supports recoverable deletion. The USB workflow continues to use its existing explicit permanent-delete confirmation and archive writes.
+Files and Terminal share the same virtual workspace. Terminal commands are help, clear, pwd, ls, cd, mkdir, touch, cat, echo, open, and date. Folder mutations require a device that supports folders. The workstation's internal drive supports recoverable deletion. The USB workflow continues to use its existing explicit permanent-delete confirmation and archive writes. In Files, Ctrl/Shift-select ordinary files or folders and choose Export (also in the context menu). Choose a real destination folder locally. The exporter preserves bytes and folder hierarchy, confirms overwrites, rejects unsafe/managed paths and links, and never deletes virtual originals.
 
 ## Code Editor and runtimes
 

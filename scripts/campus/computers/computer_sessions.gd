@@ -10,6 +10,7 @@ var owned_usb_preferences: Dictionary = {}
 signal boot_changed(boot: Dictionary)
 signal operation_failed(message: String)
 signal file_opened(path: String, bytes: PackedByteArray)
+signal export_file_opened(token: String,path: String,bytes: PackedByteArray)
 signal usb_write_prepared(station: String, token: String)
 signal usb_write_committed(station: String, token: String)
 const Files = preload("res://scripts/campus/computers/virtual_files.gd")
@@ -22,6 +23,7 @@ const UsbTransfer = preload("res://scripts/campus/computers/usb_transfer.gd")
 const UsbDrive = preload("res://scripts/campus/computers/device_filesystem.gd")
 const Downloads = preload("res://scripts/campus/computers/browser_download.gd")
 const FileOperations = preload("res://scripts/campus/computers/virtual_file_operations.gd")
+const Export=preload("res://scripts/campus/computers/virtual_export.gd")
 const MAX_DOWNLOAD_NAMES := Files.MAX_FILES+1
 # Restore packets can include the full local document quota; ordinary actions
 # are much smaller. Bound total RPC payloads, not merely dictionary key count.
@@ -48,6 +50,7 @@ var usb_writes := {}
 var download_uploads := {}
 var owner_copy_transfers := {}
 var file_read := {}
+var export_read := {}
 static func bounded_request(action: Dictionary) -> bool:
 	var entry: Variant=action.get("entry")
 	var install_entry: bool=action.get("op")=="install_app" and entry is String and entry.length()<=180
@@ -109,6 +112,8 @@ func _identity(peer: int) -> String:
 func _private_allowed(peer: int,entry: Dictionary) -> bool:
 	return not entry.has("private_owner") or (not str(entry.private_owner).is_empty() and _identity(peer)==entry.private_owner)
 func request(action: Dictionary) -> void:
+	if action.get("op")=="export_read":
+		export_read={"token":action.get("token"),"path":action.get("path"),"lease":action.get("lease"),"size":action.get("size"),"receiver":UsbTransfer.new()}
 	if action.get("op") in ["read_file","read_project"]:
 		file_read={"path":str(action.get("path","")),"lease":action.get("lease"),"bytes":PackedByteArray()}
 	if action.get("op","")=="usb_port" and game.session.online:
@@ -270,6 +275,7 @@ func _accept(peer: int, action: Dictionary) -> void:
 	if action.get("lease",-1)!=session.lease:return
 	if op=="exit":_close(peer,false);return
 	if op=="save_preferences" and _save_temporary_preferences(peer,session,action):return
+	if op=="export_read":_export_file(peer,session,action);return
 	if action.get("revision",-1)!=session.revision:return
 	var entry: Dictionary=stations[session.station]
 	if usb_writes.has(session.station):_error(peer,"Wait for the USB save to finish.");return
@@ -517,6 +523,56 @@ func _save_temporary_preferences(peer: int, current: Dictionary, action: Diction
 	if entry.has("power"):entry.power.touch(Time.get_ticks_msec())
 	_reply(peer)
 	return true
+
+func _export_file(peer: int,current: Dictionary,action: Dictionary) -> void:
+	var entry: Dictionary=stations[current.station]
+	if not _has_access(peer,entry):_close(peer,false);return
+	if usb_writes.has(current.station):_error(peer,"Wait for the USB save before exporting.");return
+	var path:=str(action.get("path",""))
+	var token:=str(action.get("token",""))
+	var size: Variant=action.get("size")
+	if not Export.allowed(path) or token.length()!=32 or not token.is_valid_hex_number() or not size is int or size<0 or size>Export.MAX_FILE_BYTES:
+		_error(peer,"Invalid file export.");return
+	var bytes:=PackedByteArray()
+	if current.get("public_device",false):
+		var source: Dictionary=entry.power.drive.entries.get(path,{})
+		if source.get("type","")!="file":_error(peer,"The selected virtual file is unavailable.");return
+		bytes=source.data
+	else:
+		var source: Dictionary=workspaces.get(peer,{}).get("files",{}).get(path,{})
+		if source.is_empty():_error(peer,"The selected document is unavailable.");return
+		bytes=str(source.text).to_utf8_buffer()
+	if bytes.size()!=size:_error(peer,"The selected file changed. Select it again.");return
+	if entry.has("power"):entry.power.touch(Time.get_ticks_msec())
+	var lease: int=current.lease
+	if peer==multiplayer.get_unique_id():
+		if export_read.get("token")==token:export_read.clear();export_file_opened.emit(token,path,bytes)
+		return
+	if rpc_id(peer,"_export_header",lease,token,path,size,_download_digest(bytes))!=OK:return
+	for offset in range(0,size,UsbTransfer.CHUNK_SIZE):
+		if sessions.get(peer,{}).get("lease")!=lease:return
+		if rpc_id(peer,"_export_chunk",lease,token,offset,bytes.slice(offset,offset+UsbTransfer.CHUNK_SIZE))!=OK:return
+		if offset%(UsbTransfer.CHUNK_SIZE*4)==0:await get_tree().process_frame
+
+@rpc("authority","call_remote","reliable",6)
+func _export_header(lease: int,token: String,path: String,size: int,digest: String) -> void:
+	if multiplayer.get_remote_sender_id()!=1 or local_snapshot.get("lease")!=lease or export_read.get("lease")!=lease or export_read.get("token")!=token or export_read.get("path")!=path or export_read.get("size")!=size:return
+	if size==0:
+		export_read.clear();export_file_opened.emit(token,path,PackedByteArray());return
+	if not export_read.receiver.begin(size,digest,Time.get_ticks_msec()):export_read.clear();operation_failed.emit("Invalid export transfer.")
+
+@rpc("authority","call_remote","reliable",6)
+func _export_chunk(lease: int,token: String,offset: int,bytes: PackedByteArray) -> void:
+	if multiplayer.get_remote_sender_id()!=1 or local_snapshot.get("lease")!=lease or export_read.get("token")!=token:return
+	var receiver: RefCounted=export_read.receiver
+	if not receiver.append(offset,bytes,Time.get_ticks_msec()):
+		export_read.clear();operation_failed.emit("Invalid export chunk.");return
+	if receiver.received==receiver.expected_size:
+		var result: Dictionary=receiver.finish(Time.get_ticks_msec())
+		var path: String=export_read.path
+		export_read.clear()
+		if result.has("error"):operation_failed.emit(str(result.error))
+		else:export_file_opened.emit(token,path,result.bytes)
 
 func _deliver_file(peer: int, lease: int, path: String, bytes: PackedByteArray) -> void:
 	var entry: Dictionary=stations.get(sessions.get(peer,{}).get("station",""),{})
@@ -1009,6 +1065,7 @@ func _receive(packet: Dictionary) -> void:
 	local_snapshot=packet.duplicate(true)
 	if packet.is_empty():
 		file_read.clear()
+		export_read.clear()
 		local_restore_failure=""
 		desktop_changed.emit({});return
 	if not packet.get("restored",false):
@@ -1317,6 +1374,7 @@ func _reset() -> void:
 	restored.clear()
 	last_request.clear()
 	local_snapshot.clear()
+	export_read.clear()
 	local_profile=""
 	local_restore_failure=""
 	desktop_changed.emit({})

@@ -94,6 +94,9 @@ var _covered_viewport_disabled_3d := false
 const Icon = preload("res://scripts/ui/design_system/widgets.gd")
 const FileTypes = preload("res://scripts/campus/computers/browser_download.gd")
 const VirtualFiles = preload("res://scripts/campus/computers/virtual_files.gd")
+const Export=preload("res://scripts/campus/computers/virtual_export.gd")
+var pending_export: Dictionary={}
+var export_picker: FileDialog
 const NativeClient=preload("res://scripts/campus/computers/CampusNativeClient.cs")
 const NativeWindow=preload("res://scripts/campus/computers/native_windows_surface.gd")
 const Viewer = preload("res://scripts/campus/computers/file_viewer.gd")
@@ -130,6 +133,7 @@ func build(source: Node, owner_game: Node = null) -> void:
 	if not session.operation_failed.is_connected(_on_operation_failed):
 		session.operation_failed.connect(_on_operation_failed)
 	if session.has_signal("file_opened"):session.file_opened.connect(_show_file_preview)
+	if session.has_signal("export_file_opened"):session.export_file_opened.connect(_receive_export_file)
 	autosave_timer=Timer.new()
 	autosave_timer.one_shot=true
 	autosave_timer.wait_time=.55
@@ -1426,6 +1430,9 @@ func _build_files(name: String) -> void:
 	var actions: HFlowContainer
 	if name=="Files":
 		toolbar.add_child(delete_button)
+		var export_button:=_button("Export…",_export_selected)
+		export_button.tooltip_text="Copy selected files and folders to your real computer"
+		export_button.icon=Icon.icon("download");toolbar.add_child(export_button)
 	else:
 		actions=HFlowContainer.new()
 		actions.hide()
@@ -1533,6 +1540,7 @@ func _build_files(name: String) -> void:
 		copy.icon=Icon.icon("save")
 		shortcuts.add_child(copy)
 	file_list = Tree.new()
+	if name=="Files":file_list.select_mode=Tree.SELECT_MULTI
 	file_list.set_meta("nav_history",[""])
 	file_list.set_meta("nav_index",0)
 	file_list.set_meta("nav_back",back_button)
@@ -1840,7 +1848,8 @@ func _file_list_input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_RIGHT or not event.pressed:return
 	var row:=file_list.get_item_at_position(event.position)
 	var entry: Variant=row.get_metadata(0) if row!=null else null
-	if entry is Dictionary:row.select(0)
+	if entry is Dictionary and not row.is_selected(0):
+		file_list.deselect_all();row.select(0)
 	_show_file_menu(entry if entry is Dictionary else {},file_list.get_global_mouse_position())
 	file_list.accept_event()
 
@@ -1883,6 +1892,7 @@ func _show_file_menu(entry: Dictionary, pointer: Vector2) -> void:
 		if public_device:
 			if not is_zip:add.call("Compress to ZIP…",func():_archive_entry(path,"zip"))
 			add.call("Delete…",func():_delete_path(path),"trash")
+		add.call("Export to computer…",_export_selected,"download")
 		add.call("Properties",func():_entry_properties(path,folder),"info")
 	if actions.is_empty():menu.queue_free();return
 	add_child(menu)
@@ -2287,6 +2297,90 @@ func _selected_entry() -> Dictionary:
 	if file_list == null or file_list.get_selected() == null: return {}
 	var metadata: Variant = file_list.get_selected().get_metadata(0)
 	return metadata if metadata is Dictionary else {}
+
+func _export_selected() -> void:
+	if not pending_export.is_empty() or is_instance_valid(export_picker):return
+	if not is_instance_valid(file_list) or snapshot.is_empty():return
+	var selected: Array=[]
+	var item: TreeItem=file_list.get_next_selected(null)
+	while item!=null:
+		var record: Variant=item.get_metadata(0)
+		if record is Dictionary and record not in selected:selected.append(record)
+		item=file_list.get_next_selected(item)
+	if selected.is_empty():
+		var entry:=_selected_entry()
+		if not entry.is_empty():selected.append(entry)
+	var plan:=Export.plan(snapshot,selected)
+	if plan.has("error"):_message("Export",str(plan.error));return
+	var lease: Variant=snapshot.get("lease")
+	var picker:=FileDialog.new()
+	export_picker=picker
+	picker.title="Choose a destination folder on your computer"
+	picker.access=FileDialog.ACCESS_FILESYSTEM
+	picker.file_mode=FileDialog.FILE_MODE_OPEN_DIR
+	picker.use_native_dialog=true
+	add_child(picker)
+	picker.dir_selected.connect(func(base: String):
+		export_picker=null;picker.queue_free()
+		if snapshot.is_empty() or snapshot.get("lease")!=lease:return
+		var conflicts: Array[String]=[]
+		for entry: Dictionary in plan.entries:
+			var problem:=Export.check_target(base,entry)
+			if not problem.is_empty():_message("Export",problem);return
+			if not entry.folder and FileAccess.file_exists(base.path_join(str(entry.relative))):conflicts.append(str(entry.relative))
+		if not conflicts.is_empty():
+			_confirm_action("Overwrite %d existing file(s) in the selected folder? Original virtual files will not change."%conflicts.size(),func():
+				if snapshot.get("lease")==lease:_start_export(base,plan.entries,conflicts))
+		else:_start_export(base,plan.entries,conflicts))
+	picker.canceled.connect(func():export_picker=null;picker.queue_free())
+	picker.popup_centered(Vector2i(650,440))
+
+func _start_export(base: String,entries: Array,overwrite: Array[String]) -> void:
+	if snapshot.is_empty() or not pending_export.is_empty():return
+	pending_export={"base":base,"lease":snapshot.lease,"entries":entries.duplicate(true),"index":0,"completed":0,"overwrite":overwrite.duplicate()}
+	_export_next()
+
+func _export_next() -> void:
+	if pending_export.is_empty():return
+	if snapshot.get("lease")!=pending_export.lease:_stop_export("Computer session closed.");return
+	var entries: Array=pending_export.entries
+	while int(pending_export.index)<entries.size():
+		var entry: Dictionary=entries[int(pending_export.index)]
+		if not entry.folder:
+			var token:=Crypto.new().generate_random_bytes(16).hex_encode()
+			pending_export.token=token
+			desktop_status.text="Exporting "+str(entry.relative)+"…"
+			_send({"op":"export_read","path":entry.source,"token":token,"size":entry.bytes})
+			_export_timeout(token)
+			return
+		var problem:=Export.check_target(str(pending_export.base),entry)
+		if not problem.is_empty() or DirAccess.make_dir_recursive_absolute(str(pending_export.base).path_join(str(entry.relative)))!=OK:
+			_stop_export(problem if not problem.is_empty() else "Could not create "+str(entry.relative));return
+		pending_export.index+=1
+	var count:=int(pending_export.completed)
+	pending_export.clear()
+	_message("Export complete","Copied %d file(s) to the selected folder. Original virtual files are unchanged."%count)
+
+func _receive_export_file(token: String,path: String,bytes: PackedByteArray) -> void:
+	if pending_export.get("token","")!=token or snapshot.get("lease")!=pending_export.get("lease"):return
+	var entry: Dictionary=pending_export.entries[int(pending_export.index)]
+	if entry.source!=path:return
+	var error:=Export.write_file(str(pending_export.base),entry,bytes,entry.relative in pending_export.overwrite)
+	if not error.is_empty():_stop_export(error);return
+	pending_export.completed+=1
+	pending_export.index+=1
+	pending_export.erase("token")
+	_export_next.call_deferred()
+
+func _export_timeout(token: String) -> void:
+	await get_tree().create_timer(120.0).timeout
+	if pending_export.get("token","")==token:_stop_export("The file transfer timed out.")
+
+func _stop_export(reason: String) -> void:
+	if pending_export.is_empty():return
+	var count:=int(pending_export.completed)
+	pending_export.clear()
+	if visible and not snapshot.is_empty():_message("Export stopped","%s\n%d file(s) were copied before stopping."%[reason,count])
 
 func _new_folder() -> void:
 	if path_field==null:return
@@ -2846,6 +2940,7 @@ func _send(payload: Dictionary) -> void:
 	session.request(payload)
 
 func _on_operation_failed(message: String) -> void:
+	if not pending_export.is_empty():_stop_export(message)
 	if not pending_web_project.is_empty():
 		pending_web_project.finished.call(message)
 	if pending_browser_download and is_instance_valid(browser_surface):browser_surface.status.text=message
@@ -3003,6 +3098,8 @@ func _on_desktop_changed(value: Dictionary) -> void:
 		if is_instance_valid(browser_surface):browser_surface.status.text="Saved to "+str(value.download_path)
 		pending_browser_download=false
 	if value.is_empty():
+		pending_export.clear()
+		if is_instance_valid(export_picker):export_picker.queue_free();export_picker=null
 		_close_run_prompt()
 		performance.configure("",DevicePerformance.MAX)
 		pending_app=""
