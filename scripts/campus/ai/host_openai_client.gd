@@ -269,6 +269,17 @@ func respond_class_plan(prompt: String,timeout: float) -> Dictionary:
 	return await _request_text(prompt,model,clampi(max_output_tokens,800,1600),reasoning_effort,true,{},timeout)
 
 func respond_lecture_content(prompt: String,timeout: float=45.0,output_limit: int=7000,purpose: String="segment_plan",guard: Callable=Callable()) -> Dictionary:
+	return await _respond_teaching_document(prompt,timeout,output_limit,purpose,guard,false)
+
+## Animation World consumes complete declarative documents at every stage:
+## explanation, storyboard, scene/patch, and review. There is no useful
+## incremental output to display. Keep this policy separate from live classes.
+func respond_animation_content(prompt: String,timeout: float,output_limit: int,purpose: String,guard: Callable) -> Dictionary:
+	if purpose not in ["teaching_content","segment_plan","segment_review"]:
+		return {"ok":false,"error":"Unsupported Animation World request purpose."}
+	return await _respond_teaching_document(prompt,timeout,output_limit,purpose,guard,true)
+
+func _respond_teaching_document(prompt: String,timeout: float,output_limit: int,purpose: String,guard: Callable,animation_document: bool) -> Dictionary:
 	# Complete segment/assessment JSON needs a different budget from a
 	# one-line plan. This is teaching work, below active student conversations
 	# and above optional population generation in the shared request queue.
@@ -279,6 +290,7 @@ func respond_lecture_content(prompt: String,timeout: float=45.0,output_limit: in
 	if purpose in ["segment_plan","segment_review"] and prompt.length()>23000:
 		return {"ok":false,"error":"Segment planning exceeds its reserved context budget."}
 	var draft:={"origin":"background" if purpose in ["teaching_prefetch","prefetch_review","event_questions","event_review"] else "teaching","subsystem":"lectures","request_purpose":purpose,"_valid":guard}
+	if animation_document:draft._animation_document=true
 	return await _request_text(prompt,model,clampi(output_limit,800,10000),reasoning_effort,true,draft,clampf(timeout,5.0,150.0 if purpose=="segment_plan" else 90.0))
 
 static func _text_response_limit(draft: Dictionary) -> int:
@@ -290,11 +302,17 @@ static func _text_response_limit(draft: Dictionary) -> int:
 static func _is_segment_plan(draft: Dictionary) -> bool:
 	return draft.get("subsystem","")=="lectures" and draft.get("request_purpose","")=="segment_plan"
 
+static func _is_animation_document(draft: Dictionary) -> bool:
+	return bool(draft.get("_animation_document",false)) and draft.get("subsystem","")=="lectures" and draft.get("request_purpose","") in ["teaching_content","segment_plan","segment_review","segment_render_review"]
+
+static func _is_buffered_document(draft: Dictionary) -> bool:
+	return _is_segment_plan(draft) or _is_animation_document(draft)
+
 static func _transport_response_limit(path: String,speech: bool,draft: Dictionary) -> int:
 	if speech:return 8388608
 	if path=="/models":return 2097152
 	if path=="/images/generations":return MAX_IMAGE_RESPONSE_BYTES
-	if path in ["/responses","/chat/completions"] and _is_segment_plan(draft):return MAX_SEGMENT_PLAN_RESPONSE_BYTES
+	if path in ["/responses","/chat/completions"] and _is_buffered_document(draft):return MAX_SEGMENT_PLAN_RESPONSE_BYTES
 	return MAX_RESPONSE_BYTES
 
 func plan_visual(prompt: String) -> Dictionary:
@@ -365,11 +383,18 @@ func supports_lecture_frames() -> bool:
 	return Models.available_for(choice,"image")
 
 func respond_lecture_frames(prompt: String,jpeg: PackedByteArray,timeout: float,output_limit: int,guard: Callable) -> Dictionary:
+	return await _respond_review_frames(prompt,jpeg,timeout,output_limit,guard,false)
+
+func respond_animation_frames(prompt: String,jpeg: PackedByteArray,timeout: float,output_limit: int,guard: Callable) -> Dictionary:
+	return await _respond_review_frames(prompt,jpeg,timeout,output_limit,guard,true)
+
+func _respond_review_frames(prompt: String,jpeg: PackedByteArray,timeout: float,output_limit: int,guard: Callable,animation_document: bool) -> Dictionary:
 	if not supports_lecture_frames() or prompt.strip_edges().is_empty() or prompt.length()>23000 or jpeg.size()<4 or jpeg.size()>262144 or jpeg[0]!=255 or jpeg[1]!=216:
 		return {"ok":false,"error":"Rendered lecture review exceeds its image or context budget, or no image-capable model is selected."}
 	var choice:=image_model if not image_model.is_empty() else model
 	var effort:=image_reasoning_effort if not image_model.is_empty() else reasoning_effort
 	var draft:={"origin":"teaching","subsystem":"lectures","request_purpose":"segment_render_review","_valid":guard}
+	if animation_document:draft._animation_document=true
 	var content: Array=[{"type":"input_text","text":prompt},{"type":"input_image","image_url":"data:image/jpeg;base64,"+Marshalls.raw_to_base64(jpeg),"detail":"high"}]
 	return await _request_text(content,choice,clampi(output_limit,800,10000),Models.normalize_effort(choice,effort),true,draft,clampf(timeout,5.,90.))
 
@@ -630,7 +655,7 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 		payload.messages=[{"role":"user","content":content}]
 		if not trusted_instructions.is_empty():payload.messages.push_front({"role":"system","content":trusted_instructions})
 		payload.max_completion_tokens=output
-		payload.stream=not _is_segment_plan(draft)
+		payload.stream=not _is_buffered_document(draft)
 		if payload.stream:payload.stream_options={"include_usage":true}
 	else:
 		payload.input=input if input is String else [{"role":"user","content":input}]
@@ -647,7 +672,7 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 		payload.max_output_tokens=output
 		payload.store=false
 		# Nothing may execute before the complete segment has passed validation.
-		payload.stream=not _is_segment_plan(draft)
+		payload.stream=not _is_buffered_document(draft)
 		if not effort.is_empty():payload.reasoning={"effort":effort}
 		if mode=="pro":payload.get_or_add("reasoning",{}).mode="pro"
 	var schema_enabled: bool=path=="/responses" and mode=="standard" and bool(draft.get("_dialogue_schema",false)) and Models.supports_dialogue_schema(choice) and not _dialogue_schema_unsupported.has(choice)
@@ -910,7 +935,14 @@ func _http_exchange(url: String,headers: PackedStringArray,method: HTTPClient.Me
 	_http_requests.erase(id);request.queue_free()
 	if _cancelled_requests.has(id) or epoch!=_connection_epoch or _guard_cancelled(guard):return {"ok":false,"error":"The request was canceled or the host connection changed.","canceled":true,"retryable":false}
 	if not completed.is_empty() and int(completed[0][0])==HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED:
-		return {"ok":false,"error":"The AI response exceeded its bounded transport size.","code":"response_size","retryable":false,"timing":{"response_limit_bytes":limit,"response_bytes":-1}}
+		var timing: Dictionary={"response_limit_bytes":limit,"response_bytes":-1}
+		# HTTPRequest may reject Content-Length before retaining any body.
+		# Preserve the declared size separately; it is not a measured receipt.
+		for header: String in completed[0][2]:
+			if header.to_lower().begins_with("content-length:"):
+				var declared:=header.substr(header.find(":")+1).strip_edges()
+				if declared.is_valid_int() and declared.to_int()>=0:timing.response_declared_bytes=declared.to_int()
+		return {"ok":false,"error":"The AI response exceeded its bounded transport size.","code":"response_size","retryable":false,"timing":timing}
 	if completed.is_empty() or int(completed[0][0])!=HTTPRequest.RESULT_SUCCESS:
 		var transport_result:=int(completed[0][0]) if not completed.is_empty() else -1
 		var timed_out:=transport_result==HTTPRequest.RESULT_TIMEOUT
@@ -967,6 +999,7 @@ func _call(method: HTTPClient.Method,path: String,payload: Dictionary,needs_enab
 	response.timing=raw.get("timing",{}).duplicate()
 	response.timing.queue_ms=draft.queue_ms
 	response.timing.response_limit_bytes=limit
+	if _is_animation_document(draft):response.timing.transport_mode="sse" if bool(payload.get("stream",false)) else "buffered"
 	response.timing.text_limit_chars=_text_response_limit(draft)
 	response.timing.response_text_chars=int(response.get("response_text_chars",str(response.get("text",response.get("partial_text",""))).length()))
 	response.timing.output_token_limit=int(payload.get("max_output_tokens",payload.get("max_completion_tokens",0)))

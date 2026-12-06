@@ -60,7 +60,7 @@ static func completion(result: Dictionary) -> Dictionary:
 	var ledger: Array = diagnostics.get("scene_ledger", [])
 	var items: Array = result.get("preview_items", []) if result.get("playable_preview", false) else result.get("minisegments", [])
 	var available := int(coverage.get("available", items.size()))
-	var planned := int(coverage.get("planned", ledger.size() if not ledger.is_empty() else maxi(available, 1)))
+	var planned := int(coverage.get("planned", ledger.size() if not ledger.is_empty() else available))
 	var approved := int(coverage.get("approved", available if result.get("ok", false) else 0))
 	if coverage.is_empty() and not ledger.is_empty():
 		approved = 0
@@ -92,7 +92,18 @@ static func summary(report: Dictionary) -> String:
 		request_ms += int(request.get("elapsed_ms", 0))
 	lines.append("Requests: %d | Provider time: %.1f s | Known estimated cost: $%.6f USD%s" % [requests.size(), float(request_ms) / 1000., known_cost, " (%d unpriced)" % unpriced if unpriced > 0 else ""])
 	lines.append("Generation elapsed: " + str(diagnostic.get("elapsed_ms", result.get("elapsed_ms", "not recorded"))) + " ms")
+	if diagnostic.has("failure_stage"):lines.append("Failure stage: " + str(diagnostic.failure_stage) + " (" + str(diagnostic.get("failure_code", "unknown")) + ")")
+	lines.append("\nRequest details")
+	for request in requests:
+		if not request is Dictionary:continue
+		var timing: Dictionary=request.get("timing", {})
+		var received:=int(timing.get("response_bytes",-1))
+		var limit:=int(timing.get("response_limit_bytes",-1))
+		var sizes: String="%s / %s bytes" % [str(received) if received>=0 else "unknown",str(limit) if limit>=0 else "unknown"]
+		if timing.has("response_declared_bytes"):sizes+=" (declared %s bytes)" % str(timing.response_declared_bytes)
+		lines.append("#%s %s — %s · %s · %s · text %s/%s chars · output budget %s tokens · %s ms" % [str(request.get("index","?")),str(request.get("purpose","unknown")),str(request.get("code","")) if not str(request.get("code","")).is_empty() else str(request.get("status","unknown")),str(timing.get("transport_mode","unknown transport")),sizes,str(timing.get("response_text_chars","unknown")),str(timing.get("text_limit_chars","unknown")),str(timing.get("output_token_limit",request.get("output_limit","unknown"))),str(request.get("elapsed_ms","unknown"))])
 	lines.append("\nScenes")
+	if info.ledger.is_empty() and info.planned==0:lines.append("No scenes were planned.")
 	for scene in info.ledger:
 		if not scene is Dictionary: continue
 		lines.append("%s — %s: %s" % [str(scene.get("id", "scene")), str(scene.get("status", "unknown")), str(scene.get("goal", scene.get("objective", "")))])
@@ -112,7 +123,10 @@ static func summary(report: Dictionary) -> String:
 	lines.append("\nSpeech: %d caption-only parts. Timing: %s." % [int(playback.get("caption_parts", 0)), str(playback.get("timing_source", "measured where prepared; otherwise representative"))])
 	for outcome in playback.get("outcomes", []):
 		if outcome is Dictionary and outcome.get("event") in ["caption_fallback", "speech_unavailable", "playback_failed"]: lines.append(JSON.stringify(outcome))
-	lines.append("\nFull narration\n" + str(result.get("narration", report.get("input_text", ""))))
+	var narration:=str(result.get("narration",diagnostic.get("narration","")))
+	if narration.is_empty():
+		narration="Not generated." if str(report.get("mode",diagnostic.get("mode","")))== "topic" else str(report.get("input_text",""))
+	lines.append("\nFull narration\n" + narration)
 	lines.append("\nDiagnostic replay is not classroom credit or independent scientific approval. Sampled motion measurements are evidence, not mathematical proof.")
 	return "\n".join(lines)
 
