@@ -6,6 +6,7 @@ const Slide=preload("res://scripts/campus/academics/educational_slide.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Spatial=preload("res://scripts/procedural_animation/spatial_document.gd")
 const Document=preload("res://scripts/procedural_animation/document.gd")
+const MotionMath=preload("res://scripts/procedural_animation/motion_math.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 const MathText=preload("res://scripts/campus/academics/speech_math.gd")
 const MAX_LABELS:=5
@@ -85,7 +86,9 @@ static func _visible_labels(player: RefCounted) -> Dictionary:
 	var count:=0
 	var words:=0
 	var boxes: Array=[]
+	var arrows: Array=[]
 	var overlaps: Array[String]=[]
+	var arrow_overlaps: Array[String]=[]
 	for object: Dictionary in player.scene.objects:
 		if not player.visible_at_time(object) or float(player.object_pose(object).alpha)<.15:continue
 		var kind:=str(object.type)
@@ -95,16 +98,44 @@ static func _visible_labels(player: RefCounted) -> Dictionary:
 			words+=maxi(1,value.split(" ",false).size())
 			if kind=="text":
 				var transform: Transform2D=player.camera_transform()*player.object_pose(object).transform
-				var box: Rect2=transform*player.object_bounds(object)
+				var local: Rect2=player.object_bounds(object)
+				if not local.has_area() or player.property(object,"progress")<=.001:continue
+				var box: Rect2=transform*local
+				var polygon:=PackedVector2Array([local.position,Vector2(local.end.x,local.position.y),local.end,Vector2(local.position.x,local.end.y)])
 				for other: Dictionary in boxes:
 					if box.intersects(other.box) and box.intersection(other.box).get_area()>20.:
 						overlaps.append(str(other.id)+" / "+str(object.id))
-				boxes.append({"id":object.id,"box":box})
+				boxes.append({"id":object.id,"box":box,"polygon":transform*polygon})
+		elif kind=="arrow":
+			var endpoint:=Vector2(player.property(object,"width"),player.property(object,"height"))*clampf(player.property(object,"progress"),0.,1.)
+			var width:=clampf(player.property(object,"stroke"),.5,80. if player.scene.get("version",1)==2 else 20.)
+			var geometry:=MotionMath.arrow_geometry(Vector2.ZERO,endpoint,width)
+			if geometry.is_empty():continue
+			var transform: Transform2D=player.camera_transform()*player.object_pose(object).transform
+			var polygons: Array=[transform*geometry.head]
+			if not geometry.shaft.is_empty():polygons.append(transform*geometry.shaft)
+			arrows.append({"id":object.id,"box":transform*geometry.bounds,"polygons":polygons})
 		elif kind=="graph":
 			for field in ["x_label","y_label"]:
 				var label:=str(object.get(field,"")).strip_edges()
 				if not label.is_empty():count+=1;words+=label.split(" ",false).size()
-	return {"count":count,"words":words,"overlaps":overlaps}
+	# Compare actual arrowhead and shaft polygons against oriented text bounds.
+	# Bounding rectangles alone falsely reject diagonal arrows. Do not ban
+	# intentional overlaps between non-text shapes (wires, markers, joints).
+	for label: Dictionary in boxes:
+		for arrow: Dictionary in arrows:
+			if not (label.box as Rect2).intersects(arrow.box):continue
+			var collision:=false
+			for polygon: PackedVector2Array in arrow.polygons:
+				for overlap in Geometry2D.intersect_polygons(label.polygon,polygon):
+					var area:=0.
+					for i in overlap.size():area+=overlap[i].cross(overlap[(i+1)%overlap.size()])
+					if absf(area)*.5>20.:
+						collision=true
+						break
+				if collision:break
+			if collision:arrow_overlaps.append(str(arrow.id)+" / "+str(label.id))
+	return {"count":count,"words":words,"overlaps":overlaps,"arrow_overlaps":arrow_overlaps}
 
 ## Sample the same evaluator the renderer uses. This is a bounded readability
 ## and choreography check, not a claim that code can verify arbitrary science.
@@ -120,6 +151,7 @@ static func audit(spec: Dictionary) -> Dictionary:
 		var max_labels:=0
 		var max_words:=0
 		var overlaps: Array[String]=[]
+		var arrow_overlaps: Array[String]=[]
 		var duration:=float(player.scene.duration)
 		for index in 13:
 			player.seek(duration*float(index)/12.)
@@ -128,7 +160,10 @@ static func audit(spec: Dictionary) -> Dictionary:
 			max_words=maxi(max_words,int(counts.words))
 			for overlap in counts.overlaps:
 				if overlap not in overlaps:overlaps.append(overlap)
-		samples.append({"scene":str(element.id),"max_visible_labels":max_labels,"max_visible_words":max_words,"duration_seconds":duration,"sampled_label_overlaps":overlaps})
+			for overlap in counts.arrow_overlaps:
+				if overlap not in arrow_overlaps:arrow_overlaps.append(overlap)
+		samples.append({"scene":str(element.id),"max_visible_labels":max_labels,"max_visible_words":max_words,"duration_seconds":duration,"sampled_label_overlaps":overlaps,"sampled_arrow_label_overlaps":arrow_overlaps})
+		if not arrow_overlaps.is_empty():errors.append(str(element.id)+": arrow ink crosses label text in sampled frames: "+", ".join(arrow_overlaps)+". Reserve room for the full arrow motion or move the label.")
 		if not overlaps.is_empty():errors.append(str(element.id)+": labels intersect in sampled animation frames: "+", ".join(overlaps)+". Use separate positions or nonoverlapping reveal times.")
 		if max_labels>MAX_LABELS or max_words>MAX_WORDS:
 			errors.append(str(element.id)+": too much text at once (sampled "+str(max_labels)+" labels, "+str(max_words)+" words). Reveal only the labels needed for the current idea; fade old labels or build the next visual separately.")

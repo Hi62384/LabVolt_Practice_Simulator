@@ -755,6 +755,12 @@ func _draw_component(item: Dictionary,dims: Vector2,ink: Color,stroke: float,fil
 			var half:=dims.x*(.4-.1*i)
 			_line(Vector2(center.x-half,dims.y*(.45+.18*i)),Vector2(center.x+half,dims.y*(.45+.18*i)),ink,stroke,false,false)
 		return
+	# Circular symbols have a radius constrained by both dimensions. Connect
+	# their leads to the actual circle instead of a fixed width fraction.
+	if symbol in ["ac_source","motor","meter"]:
+		var circle_radius:=minf(dims.x*.26,dims.y*.44)
+		a=center-Vector2(circle_radius,0.)
+		b=center+Vector2(circle_radius,0.)
 	_line(left,a,ink,stroke,false,false)
 	_line(b,right,ink,stroke,false,false)
 	match symbol:

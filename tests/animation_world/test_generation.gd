@@ -160,6 +160,18 @@ func run() -> void:
 	check(Storyboard.audit(marker_spec).ok,"Graph cursor motion is recognized without changing the whole graph or layout")
 	marker_scene.objects[0].erase("bindings")
 	check(not Storyboard.audit(marker_spec).ok,"A static cursor does not count as changing explanatory geometry")
+	var collision_scene: Dictionary={"version":2,"title":"Moving current direction","duration":8.,"objects":[{"id":"direction","type":"arrow","x":100,"y":240,"width":150,"height":0,"stroke":18,"bindings":{"x":"100+90*t"}},{"id":"direction_label","type":"text","text":"Current direction","font":24,"width":240,"x":450,"y":250}]}
+	var collision_spec: Dictionary={"elements":[{"id":"moving","kind":"animation","scene":collision_scene}],"beats":[]}
+	var collision_audit:=Storyboard.audit(collision_spec)
+	check(not collision_audit.ok and not collision_audit.samples.is_empty() and "direction / direction_label" in collision_audit.samples[0].sampled_arrow_label_overlaps,"Moving arrow crossing a label only in intermediate frames is rejected")
+	collision_scene.objects[1].y=180
+	check(Storyboard.audit(collision_spec).ok,"Moving label out of full arrow path resolves collision")
+	collision_scene.objects[0].erase("bindings")
+	collision_scene.objects[0].width=600
+	collision_scene.objects[0].height=200
+	collision_scene.objects[1].x=150
+	collision_scene.objects[1].y=420
+	check(Storyboard.audit(collision_spec).ok,"Diagonal arrow bounding box is not mistaken for actual arrow ink")
 	var stage:=Generation.stage_for_text(AC_SCRIPT,"test-session")
 	check(stage.animation_world_text==AC_SCRIPT and stage.required_fact_ids==["animation_world_text"] and not stage.has("course"),"User AC example retains full text without curriculum substitution")
 	var ordinary_source: String="Here is a complete explanation. ".repeat(150).left(4000)
