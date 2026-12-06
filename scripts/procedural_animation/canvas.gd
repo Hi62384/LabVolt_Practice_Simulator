@@ -528,8 +528,8 @@ func _trace(points: PackedVector2Array,ink: Color,width: float,progress: float,d
 func _graph(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progress: float,alpha: float) -> void:
 	# Reserve real space for axes instead of painting tick values, axis labels
 	# and the waveform onto the same bottom row.
-	var inset:=GraphGeometry.INSET
-	var plot_size:=GraphGeometry.plot_size(dims)
+	var inset:=GraphGeometry.inset(item.has("legend"))
+	var plot_size:=GraphGeometry.plot_size(dims,item.has("legend"))
 	if plot_size.x<GraphGeometry.MINIMUM_PLOT_SIZE.x or plot_size.y<GraphGeometry.MINIMUM_PLOT_SIZE.y:return
 	surface.draw_set_transform_matrix(object_transform.translated_local(inset))
 	_graph_body(item,plot_size,pen,stroke,progress,alpha)
@@ -549,6 +549,7 @@ func _graph_body(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progres
 	var first_plane:=plane not in graph_planes
 	if first_plane:
 		graph_planes.append(plane)
+		if item.has("legend"):_draw_graph_legend(item,dims,bounds)
 		surface.draw_rect(Rect2(Vector2.ZERO,dims),Color("102f40"))
 		for i in range(1,8):
 			var gx:=dims.x*i/8.
@@ -559,9 +560,10 @@ func _graph_body(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progres
 	if item.has("shade"):
 		_draw_shaded_graph(item,bounds,dims,Vector2(x0,lerpf(x0,x1,progress)),alpha)
 	if first_plane:
-		var axes:=Vector2(clampf(-bounds.position.x/bounds.size.x,0.,1.),clampf(bounds.end.y/bounds.size.y,0.,1.))*dims
-		surface.draw_line(Vector2(0.,axes.y),Vector2(dims.x,axes.y),Color("87a5b1"),2.,true)
-		surface.draw_line(Vector2(axes.x,0.),Vector2(axes.x,dims.y),Color("87a5b1"),2.,true)
+		surface.draw_rect(Rect2(Vector2.ZERO,dims),Color("87a5b1"),false,1.)
+		var axes:=Vector2(-bounds.position.x/bounds.size.x,bounds.end.y/bounds.size.y)*dims
+		if bounds.position.y<0. and bounds.end.y>0.:surface.draw_line(Vector2(0.,axes.y),Vector2(dims.x,axes.y),Color("87a5b1"),2.,true)
+		if bounds.position.x<0. and bounds.end.x>0.:surface.draw_line(Vector2(axes.x,0.),Vector2(axes.x,dims.y),Color("87a5b1"),2.,true)
 	var points:=PackedVector2Array()
 	if item.has("data_series"):
 		points=player.live_series.get(item.data_series,PackedVector2Array())
@@ -687,11 +689,41 @@ func _draw_plot(points: PackedVector2Array,bounds: Rect2,dims: Vector2,pen: Colo
 		elif previous.is_finite():surface.draw_line(previous,pixel,pen,stroke,true)
 		previous=pixel
 
+func _draw_graph_legend(item: Dictionary,dims: Vector2,bounds: Rect2) -> void:
+	var peers: Array=[]
+	var own_pose: Dictionary=player.object_pose(item)
+	for other: Dictionary in player.ordered:
+		if other.type!="graph" or not other.has("legend") or not player.visible_at_time(other) or _clip_owner(other)!=_clip_owner(item):continue
+		var pose: Dictionary=player.object_pose(other)
+		if float(pose.alpha)<.01 or not (pose.transform as Transform2D).is_equal_approx(own_pose.transform):continue
+		var size:=GraphGeometry.plot_size(Vector2(player.property(other,"width"),player.property(other,"height")),true)
+		if not size.is_equal_approx(dims):continue
+		var range_rect:=Rect2(player.property(other,"x_min"),player.property(other,"y_min"),player.property(other,"x_max")-player.property(other,"x_min"),player.property(other,"y_max")-player.property(other,"y_min"))
+		if not GraphGeometry.effective_bounds(range_rect,dims,bool(other.get("equal_axes",other.has("x_function")))).is_equal_approx(bounds):continue
+		peers.append(other)
+	if peers.is_empty():return
+	var slot:=dims.x/float(peers.size())
+	for index in peers.size():
+		var trace: Dictionary=peers[index]
+		var x:=float(index)*slot
+		var name:=str(trace.legend)
+		var ink:=Color(trace.get("color","e2edf4"))
+		var font_size:=22
+		while font_size>18 and font.get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x>slot-30.:font_size-=1
+		surface.draw_line(Vector2(x,-48.),Vector2(x+18.,-48.),ink,4.,true)
+		surface.draw_string(font,Vector2(x+24.,-40.),name,HORIZONTAL_ALIGNMENT_LEFT,maxf(1.,slot-28.),font_size,INK)
+
 func _draw_graph_limits(item: Dictionary,bounds: Rect2,dims: Vector2) -> void:
-	surface.draw_string(font,Vector2(0,dims.y+30),_axis_number(bounds.position.x),HORIZONTAL_ALIGNMENT_LEFT,100.,27,INK)
-	surface.draw_string(font,Vector2(dims.x-100,dims.y+30),_axis_number(bounds.end.x),HORIZONTAL_ALIGNMENT_RIGHT,100.,27,INK)
-	surface.draw_string(font,Vector2(-72.,24.),_axis_number(bounds.end.y),HORIZONTAL_ALIGNMENT_RIGHT,62.,27,INK)
-	surface.draw_string(font,Vector2(-72.,dims.y),_axis_number(bounds.position.y),HORIZONTAL_ALIGNMENT_RIGHT,62.,27,INK)
+	var tick_width:=minf(100.,dims.x*.5)
+	_draw_tick(_axis_number(bounds.position.x),Vector2(0,dims.y+30),tick_width,HORIZONTAL_ALIGNMENT_LEFT)
+	_draw_tick(_axis_number(bounds.end.x),Vector2(dims.x-tick_width,dims.y+30),tick_width,HORIZONTAL_ALIGNMENT_RIGHT)
+	_draw_tick(_axis_number(bounds.end.y),Vector2(-72.,24.),62.,HORIZONTAL_ALIGNMENT_RIGHT)
+	_draw_tick(_axis_number(bounds.position.y),Vector2(-72.,dims.y),62.,HORIZONTAL_ALIGNMENT_RIGHT)
+	if dims.x>=260.:
+		var middle:=bounds.get_center().x
+		_draw_tick(_axis_number(middle),Vector2(dims.x*.5-50.,dims.y+30),100.,HORIZONTAL_ALIGNMENT_CENTER)
+	if dims.y>=160. and not (bounds.position.y<0. and bounds.end.y>0.):
+		_draw_tick(_axis_number(bounds.get_center().y),Vector2(-72.,dims.y*.5+9.),62.,HORIZONTAL_ALIGNMENT_RIGHT)
 	if bounds.position.y<0. and bounds.end.y>0.:
 		var y:=bounds.end.y/bounds.size.y*dims.y
 		if y>36. and y<dims.y-36.:surface.draw_string(font,Vector2(-44.,y+9.),"0",HORIZONTAL_ALIGNMENT_RIGHT,34.,27,INK)
@@ -700,13 +732,20 @@ func _draw_graph_limits(item: Dictionary,bounds: Rect2,dims: Vector2) -> void:
 	if item.has("y_label"):
 		_draw_axis_label(str(item.y_label),Vector2(0.,-15.),dims.x,HORIZONTAL_ALIGNMENT_LEFT)
 
+func _draw_tick(value: String,position: Vector2,width: float,alignment: HorizontalAlignment) -> void:
+	var size:=25
+	while size>18 and font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1.,size).x>width:size-=1
+	surface.draw_string(font,position,value,alignment,width,size,INK)
+
 func _draw_axis_label(value: String,position: Vector2,width: float,alignment: HorizontalAlignment) -> void:
 	var size:=28
 	while size>18 and font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1.,size).x>width:size-=1
 	surface.draw_string(font,position,value,alignment,width,size,INK)
 
 func _axis_number(value: float) -> String:
-	if value!=0. and (absf(value)<.01 or absf(value)>=100000.):return String.num_scientific(value)
+	if value!=0. and (absf(value)<.01 or absf(value)>=100000.):
+		var exponent:=floori(log(absf(value))/log(10.))
+		return String.num(value/pow(10.,exponent),1)+"e"+str(exponent)
 	return String.num(value,3)
 
 func _draw_grid(item: Dictionary,dims: Vector2,ink: Color,stroke: float) -> void:

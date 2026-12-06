@@ -65,6 +65,19 @@ func run() -> void:
 	check(Spatial.compile({"camera":{},"nodes":dense_nodes},PackedStringArray(["t","pi","tau"]),4.).ok,"Complex generated-style region is not rejected by inflated vector costs")
 	for i in 12:dense_nodes.append({"id":"extra"+str(i),"type":"sphere"})
 	check(not Spatial.compile({"camera":{},"nodes":dense_nodes},PackedStringArray(["t","pi","tau"]),4.).ok,"Real triangle cap remains enforced")
+	var coil_node: Dictionary={"id":"helix","type":"tube","radius":.05,"path_spec":{"kind":"helix","radius":.8,"height":2.,"turns":4,"segments":48}}
+	var coil:=Spatial.compile({"camera":{},"nodes":[coil_node]},PackedStringArray(["t","pi","tau"]),4.)
+	check(coil.ok,"Compact winding validates")
+	if coil.ok:
+		var winding_points: Array=coil.paths.helix
+		check(winding_points.size()==49 and Spatial.v3(winding_points[0]).is_equal_approx(Vector3(.8,-1.,0.)) and Spatial.v3(winding_points[-1]).is_equal_approx(Vector3(.8,1.,0.)),"Helix endpoints and bounded resolution")
+		var mesh:=Geometry.primitive(coil_node,coil)
+		check(mesh.get_surface_count()==1 and mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()<=3*int(coil.triangles),"Helix mesh covered by actual triangle charge")
+	var invalid_coil:=coil_node.duplicate(true)
+	invalid_coil.path_spec.segments=1000
+	check(not Spatial.compile({"camera":{},"nodes":[invalid_coil]},PackedStringArray(["t","pi","tau"]),4.).ok,"Excessive winding resolution rejected")
+	invalid_coil=coil_node.duplicate(true);invalid_coil.path=[[0,0,0],[1,0,0]]
+	check(not Spatial.compile({"camera":{},"nodes":[invalid_coil]},PackedStringArray(["t","pi","tau"]),4.).ok,"Ambiguous path and path_spec rejected")
 	var player:=Player.new()
 	check(player.load_scene(source),"Spatial scene loads through production player")
 	var canvas:=Canvas.new();root.add_child(canvas);canvas.size=Vector2(960,520)

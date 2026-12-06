@@ -151,8 +151,10 @@ static func _numbered_steps(text: String) -> Array:
 ## runs after this bounded normalization. Labels tied to animated or relative
 ## geometry keep their authored positions.
 static func _label_rect(label: Dictionary) -> Rect2:
-	var size:=float(label.get("font",30.))
-	return Rect2(float(label.get("x",0.)),float(label.get("y",0.))-size,minf(float(label.get("width",120.)),str(label.get("text","")).length()*size*.54),size*1.18)
+	var size:=clampi(roundi(float(label.get("font",30.))),18,90)
+	var font: Font=ThemeDB.fallback_font
+	var width:=minf(float(label.get("width",120.)),font.get_string_size(str(label.get("text","")),HORIZONTAL_ALIGNMENT_LEFT,-1.,size).x)
+	return Rect2(float(label.get("x",0.)),float(label.get("y",0.))-font.get_ascent(size),width,font.get_height(size))
 
 static func repair_label_spacing(scene: Dictionary) -> void:
 	if not scene.get("objects") is Array:return

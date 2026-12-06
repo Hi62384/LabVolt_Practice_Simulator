@@ -191,7 +191,8 @@ Return JSON only: {"version":1,"segment_id":"supplied id","source_version":"supp
 		context.previous_valid_minisegments=feedback.get("valid_minisegments",[])
 		instructions+=("Repair only the supplied missing requirements. The host retains accepted minisegments; do not resubmit or rewrite them. Return only new minisegments for the supplied requirements in the normal envelope.\n" if stage.get("generated_presentation",false) else "Repair only invalid or missing parts. Preserve valid minisegment ids and content where possible. Return the complete corrected plan.\n")
 	var text:=instructions+JSON.stringify(context)
-	instructions+="For discussion supply a concrete task. For individual_practice, group_practice or classroom_quiz supply task plus question:{prompt,answer,distractors:[three distinct incorrect choices]}; the answer must be an exact phrase from the selected trusted material. Keep the task and question concise. Do not reveal the answer in the spoken invitation, task or question prompt. Specify optional think_seconds (8 to 120) proportional to the amount of student work. Checks, predictions and directed questions ask one clear question about an explained concept without answering it. These activities must follow explanation of their selected concepts and do not supply teaching credit themselves. At most one classroom_quiz is allowed in the whole lecture, including quizzes already planned in earlier portions.\n"
+	if not stage.has("animation_world_text"):
+		instructions+="Discussion needs a concrete task. Practice and classroom_quiz need task and question:{prompt,answer,distractors:[three distinct wrong choices]}; answer must be an exact phrase from trusted material. Do not reveal the answer in the invitation, task or prompt. Optional think_seconds:8..120. Checks, predictions and directed questions ask one clear unanswered question. All activities follow teaching of those concepts; they earn no teaching credit. At most one quiz per lecture, including earlier portions.\n"
 	text=instructions+JSON.stringify(context)
 	var removed: Array[String]=[]
 	if not _fits_prompt(text) and context.has("previous_valid_minisegments"):
@@ -225,6 +226,14 @@ Return JSON only: {"version":1,"segment_id":"supplied id","source_version":"supp
 			var notes: Array=context.validation_feedback
 			context.validation_feedback=[] if notes.is_empty() else [str(notes[0]).left(240)]
 		removed.append("optional_repair_history")
+		text=instructions+JSON.stringify(context)
+	if not _fits_prompt(text) and stage.get("generated_presentation",false):
+		# Optional suggestions are not required source material. Keep the
+		# exact requirements, prerequisites, teacher identity and error.
+		context.session.erase("approach_suggestion")
+		context.classroom.erase("clarification_requested")
+		context.classroom.erase("participants")
+		removed.append("optional_presentation_suggestions")
 		text=instructions+JSON.stringify(context)
 	return {"ok":_fits_prompt(text),"text":text,"chars":text.length(),"encoded_chars":JSON.stringify(text).length(),"removed_categories":removed,"error":"Required segment material exceeds the planning budget (%d chars, %d encoded)."%[text.length(),JSON.stringify(text).length()] if not _fits_prompt(text) else ""}
 

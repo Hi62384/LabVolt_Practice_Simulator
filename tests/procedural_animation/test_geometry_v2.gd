@@ -30,6 +30,13 @@ func run() -> void:
 				check((end-arrow.base).dot(direction)>0. and (arrow.base-start).dot(direction)>=-.001,"Shaft base remains on segment")
 				check(absf((head[1]-head[2]).dot(direction))<.001,"Head rotates with signed direction")
 	check(MotionMath.arrow_geometry(Vector2.ZERO,Vector2.ZERO,40.).is_empty(),"Zero magnitude has no visible arrow")
+	var relation_scene: Dictionary={"version":2,"title":"Shared current and waveform","duration":4,"objects":[{"id":"wave","type":"graph","x":30,"y":100,"width":550,"height":300,"function":"sin(u)","x_min":0,"x_max":4,"y_min":-2,"y_max":2,"x_label":"Time (s)","y_label":"Current (A)","legend":"Current","marker":{},"bindings":{"cursor":"t"}},{"id":"reading","type":"value","x":650,"y":200,"width":250,"unit":"A","bindings":{"value":"sin(t)"}},{"id":"direction","type":"arrow","x":750,"y":340,"height":0,"stroke":8,"bindings":{"width":"100*sin(t)"}}],"relations":[{"id":"graph_readout","target":{"object":"reading","channel":"value"},"source":{"object":"wave","channel":"cursor_y"}},{"id":"direction_current","target":{"object":"direction","channel":"width"},"source":{"object":"reading","channel":"value"},"factor":100}]}
+	check(Document.quality_report(relation_scene).ok,"Graph, readout and signed vector agree on shared clock")
+	var wrong_relation:=relation_scene.duplicate(true)
+	wrong_relation.objects[2].bindings.width="-100*sin(t)"
+	check(not Document.quality_report(wrong_relation).ok,"Signed vector disagreement rejected from sampled numeric relationship")
+	wrong_relation=relation_scene.duplicate(true);wrong_relation.relations[0].source.object="missing"
+	check(not Document.compile(wrong_relation).ok,"Nonexistent relation target rejected")
 	var source: Dictionary={"version":2,"title":"Shared mechanical geometry","duration":4,"objects":[
 		{"id":"frame","type":"group","x":300,"y":260,"bindings":{"rotation":"45*t"}},
 		{"id":"beam","type":"round_rect","parent":"frame","width":240,"height":20,"origin":"center","fill":"82c8dc","color":"82c8dc","sockets":{"left":[0,10],"right":[240,10]}},

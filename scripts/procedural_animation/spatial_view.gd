@@ -39,7 +39,7 @@ func configure(data: Dictionary,dims: Vector2) -> void:
 			var multimesh:=MultiMesh.new();multimesh.transform_format=MultiMesh.TRANSFORM_3D;multimesh.mesh=mesh;multimesh.instance_count=int(node.get("count",16))
 			particles.multimesh=multimesh
 			entry.material=_material(node);particles.material_override=entry.material
-			content.add_child(particles);entry.drawable=particles;entry.path=Geometry.compile_path(node.path)
+			content.add_child(particles);entry.drawable=particles;entry.path=Geometry.compile_path(data.paths[node.id])
 		elif node.type!="group":
 			var mesh:=MeshInstance3D.new();mesh.mesh=Geometry.primitive(node,data)
 			mesh.scale=Spec.v3(node.get("size",[1,1,1]))
@@ -81,7 +81,7 @@ func apply_state(inputs: Array,time: float) -> void:
 		transform_node.position=position
 		transform_node.rotation_degrees=_vector(node,programs,["rx","ry","rz"],Spec.v3(node.get("rotation",[0,0,0])),inputs,time)
 		var evaluated_scale:=_vector(node,programs,["sx","sy","sz"],Spec.v3(node.get("scale",[1,1,1])),inputs,time)
-		var zero_vector:=node.type=="vector" and absf(evaluated_scale.y)<.001
+		var zero_vector: bool=node.type=="vector" and absf(evaluated_scale.y)<.001
 		if node.type=="vector" and evaluated_scale.y<0.:
 			# Reverse the local +Y direction without mirroring the mesh.
 			evaluated_scale.y=absf(evaluated_scale.y)

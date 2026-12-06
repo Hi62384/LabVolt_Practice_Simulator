@@ -14,10 +14,10 @@ const KINDS:=["rectangle","round_rect","spatial","ellipse","circle","polygon","p
 const PROPERTIES:={"x":0.,"y":0.,"width":120.,"height":72.,"rotation":0.,"scale":1.,"alpha":1.,"stroke":3.,"progress":1.,"font":30.,"radius":18.,"x_min":-6.28,"x_max":6.28,"y_min":-1.5,"y_max":1.5,"u_min":0.,"u_max":TAU,"rate":.2,"phase":0.,"amplitude":.15,"value":0.,"angle_start":0.,"angle_end":360.,"turns":6.,"secondary_turns":4.,"rows":4.,"columns":8.,"jitter":0.,"closed_state":1.,"cursor":0.}
 const COLORS:=["071a28","102a39","e2edf4","82c8dc","46dfc1","ffc671","ff8184","b4adff"]
 const LAYOUTS:=["right","left","full"]
-const ROOT_FIELDS:=["version","title","subtitle","duration","loop","parameters","objects","layout","cues","measurements"]
-const META_FIELDS:=["id","type","parent","text","notation","color","fill","points","function","x_function","x_label","y_label","plot_style","equal_axes","data_series","shade","count","bindings","tracks","dash","easing","layer","start","end","motion","closed","carrier","follow","anchor","symbol","unit","precision","cells","clip","origin","pivot","sockets","curve","spatial","curve_mode","paint","marker","route"]
+const ROOT_FIELDS:=["version","title","subtitle","duration","loop","parameters","objects","layout","cues","measurements","relations"]
+const META_FIELDS:=["id","type","parent","text","notation","color","fill","points","function","x_function","x_label","y_label","legend","plot_style","equal_axes","data_series","shade","count","bindings","tracks","dash","easing","layer","start","end","motion","closed","carrier","follow","anchor","symbol","unit","precision","cells","clip","origin","pivot","sockets","curve","spatial","curve_mode","paint","marker","route"]
 const COMPONENTS:=["resistor","capacitor","inductor","battery","ac_source","switch","diode","led","transistor","transformer","motor","meter","ground","and","or","not","xor","nand","nor"]
-const CAPABILITIES:=["labels","geometry","path_motion","hierarchy","relative_layout","keyframes","parameter_animation","graph","parametric_graph","graph_shading","live_data","equation","dynamic_values","measurement","particle_crossings","stopwatch","electrical_symbols","magnetic_windings","digital_symbols","camera","morph","checkpoint","conditional_cues","clipping","tables","centered_pivots","named_attachments","bezier_curves","rounded_rectangles","spatial_3d","hybrid_views","spatial_materials","spatial_cutaways","paint_styles","graph_cursor","linked_particle_routes","mesh_deformation"]
+const CAPABILITIES:=["labels","geometry","path_motion","hierarchy","relative_layout","keyframes","parameter_animation","graph","parametric_graph","graph_shading","live_data","equation","dynamic_values","measurement","particle_crossings","stopwatch","electrical_symbols","magnetic_windings","digital_symbols","camera","morph","checkpoint","conditional_cues","clipping","tables","centered_pivots","named_attachments","bezier_curves","rounded_rectangles","spatial_3d","hybrid_views","spatial_materials","spatial_cutaways","paint_styles","graph_cursor","linked_particle_routes","mesh_deformation","procedural_spatial_paths","sampled_numeric_relations","graph_legends"]
 static var id_pattern:=RegEx.create_from_string("^[a-z][a-z0-9_]{0,23}$")
 static var object_id_pattern:=RegEx.create_from_string("^[A-Za-z][A-Za-z0-9_]{0,23}$")
 
@@ -167,6 +167,7 @@ static func compile(raw: Variant) -> Dictionary:
 			return _fail("Invalid object visibility interval.")
 		for field in ["x_label","y_label"]:
 			if object.has(field) and (kind!="graph" or not _text(object[field],36)):return _fail("Invalid graph axis label.")
+		if object.has("legend") and (not modern or kind!="graph" or not _text(object.legend,28) or str(object.legend).strip_edges().is_empty()):return _fail("Graph legend needs a short nonempty name in version 2.")
 		if object.has("plot_style") and (kind!="graph" or object.plot_style not in ["line","scatter"]):return _fail("Invalid plot style.")
 		if object.has("equal_axes") and (kind!="graph" or not object.equal_axes is bool):return _fail("Invalid graph scale.")
 		if object.has("x_function") and (kind!="graph" or not object.has("function")):return _fail("A parametric graph needs both coordinate functions.")
@@ -292,7 +293,22 @@ static func compile(raw: Variant) -> Dictionary:
 		if anchors[id].has("socket") and not objects[anchors[id].to].get("sockets",{}).has(anchors[id].socket):return _fail("Unknown named attachment point.")
 	for id in objects:
 		if _relative_cycle(id,objects,[]):return _fail("Relative transforms must form an acyclic hierarchy.")
-	complexity+=measurements.size()*2
+	var relations: Variant=raw.get("relations",[])
+	if not relations is Array or relations.size()>12 or (not modern and not relations.is_empty()):return _fail("Use at most 12 version 2 numeric relations.")
+	var relation_programs: Dictionary={}
+	var relation_ids: Dictionary={}
+	for relation in relations:
+		if not relation is Dictionary or not _known(relation,["id","target","source","expected","factor","offset","tolerance"]) or not _id(relation.get("id")) or relation_ids.has(relation.id):return _fail("Invalid numeric relation ID or fields.")
+		relation_ids[relation.id]=true
+		if not _relation_endpoint(relation.get("target"),objects) or relation.has("source")==relation.has("expected"):return _fail("Relation "+str(relation.id)+" needs a valid target and exactly one source or expected expression.")
+		if relation.has("source"):
+			if not _relation_endpoint(relation.source,objects):return _fail("Relation "+str(relation.id)+" has an unknown source channel.")
+		else:
+			var program:=Formula.compile(relation.expected,names)
+			if program==null:return _fail("Relation "+str(relation.id)+" has an invalid formula.")
+			relation_programs[relation.id]=program
+		if not _number(relation.get("factor",1.),-10000.,10000.) or not _number(relation.get("offset",0.),-10000.,10000.) or not _number(relation.get("tolerance",.01),.000001,1.):return _fail("Invalid relation scale, offset or absolute tolerance.")
+	complexity+=measurements.size()*2+relations.size()*2
 	if complexity>(280 if modern else 120):return _fail("Scene exceeds the rendering budget.")
 	for object in value:
 		var parent: String=object.get("parent","")
@@ -302,7 +318,71 @@ static func compile(raw: Variant) -> Dictionary:
 			visited.append(parent)
 			parent=objects[parent].get("parent","")
 	if JSON.stringify(raw).to_utf8_buffer().size()>(MAX_BYTES_V2 if modern else MAX_BYTES):return _fail("Scene is too large.")
-	return {"ok":true,"scene":raw.duplicate(true),"programs":programs,"names":names,"animated_plots":animated_plots,"animated_shades":animated_shades,"series":series,"camera_id":camera_id,"notation":notation,"cue_conditions":cue_conditions,"morph_tracks":morph_tracks,"parameter_names":parameter_names,"measure_programs":measure_programs,"paths":paths,"followers":followers,"anchors":anchors,"spatial_scenes":spatial_scenes,"has_motion":_has_motion(raw) or spatial_scenes.values().any(func(view):return view.motion)}
+	return {"ok":true,"scene":raw.duplicate(true),"programs":programs,"names":names,"animated_plots":animated_plots,"animated_shades":animated_shades,"series":series,"camera_id":camera_id,"notation":notation,"cue_conditions":cue_conditions,"morph_tracks":morph_tracks,"parameter_names":parameter_names,"measure_programs":measure_programs,"paths":paths,"followers":followers,"anchors":anchors,"spatial_scenes":spatial_scenes,"relation_programs":relation_programs,"has_motion":_has_motion(raw) or spatial_scenes.values().any(func(view):return view.motion)}
+
+static func _relation_endpoint(endpoint: Variant,objects: Dictionary) -> bool:
+	if not endpoint is Dictionary or not _known(endpoint,["object","channel"]) or not endpoint.get("object") is String or not endpoint.get("channel") is String:return false
+	var object: Dictionary=objects.get(endpoint.object,{})
+	var channel:=str(endpoint.channel)
+	match str(object.get("type","")):
+		"graph":return channel in ["cursor_x","cursor_y"] and object.has("marker")
+		"value":return channel=="value"
+		"arrow","line":return channel in ["width","height","rotation"]
+		"point","circle","ellipse","group","rectangle","round_rect":return channel in ["x","y","rotation","width","height","radius","scale"]
+	return false
+
+static func _relation_value(player: RefCounted,endpoint: Dictionary) -> float:
+	var object: Dictionary=player.objects[endpoint.object]
+	var channel:=str(endpoint.channel)
+	if channel in ["cursor_x","cursor_y"]:
+		var point: Vector2=player.graph_cursor(object)
+		return point.x if channel=="cursor_x" else point.y
+	return player.property(object,channel)
+
+## Deterministic counterexample search using the actual playback clock and
+## evaluated properties. It is not a symbolic proof of the authored science.
+static func _relation_issues(checked: Dictionary) -> Array:
+	var issues: Array=[]
+	var relations: Array=checked.scene.get("relations",[])
+	if relations.is_empty():return issues
+	var script: Script=load("res://scripts/procedural_animation/playback.gd")
+	var player: RefCounted=script.new()
+	if not player.load_scene(checked.scene):return issues
+	var samples: Array[float]=[]
+	for index in 17:samples.append(float(checked.scene.duration)*float(index)/16.)
+	# Also sample authored keyframes; uniform sampling alone can miss spikes.
+	for item: Dictionary in checked.scene.objects:
+		if not relations.any(func(relation):return relation.target.object==item.id or relation.get("source",{}).get("object","")==item.id):continue
+		for channel in item.get("tracks",{}):
+			if channel=="points":continue
+			for frame in item.tracks[channel]:
+				var at:=float(frame[0])
+				if at not in samples and samples.size()<128:samples.append(at)
+	samples.sort()
+	var passed: Dictionary={}
+	var failed: Dictionary={}
+	for at in samples:
+		player.seek(at)
+		for relation: Dictionary in relations:
+			if failed.has(relation.id):continue
+			var target: Dictionary=player.objects[relation.target.object]
+			if not player.visible_at_time(target) or float(player.object_pose(target).alpha)<.01:continue
+			if relation.has("source"):
+				var source: Dictionary=player.objects[relation.source.object]
+				if not player.visible_at_time(source) or float(player.object_pose(source).alpha)<.01:continue
+			var actual:=_relation_value(player,relation.target)
+			var expected: float=_relation_value(player,relation.source) if relation.has("source") else Formula.value(checked.relation_programs[relation.id],player.inputs,NAN)
+			# A cursor outside its currently revealed domain is intentionally
+			# hidden. Require at least one finite co-visible comparison below.
+			if (not is_finite(actual) and target.type=="graph") or (not is_finite(expected) and relation.has("source") and player.objects[relation.source.object].type=="graph"):continue
+			expected=expected*float(relation.get("factor",1.))+float(relation.get("offset",0.))
+			if not is_finite(actual) or not is_finite(expected) or absf(actual-expected)>float(relation.get("tolerance",.01)):
+				failed[relation.id]=true
+				issues.append({"category":"scientific","field":str(relation.id),"message":"Displayed relation fails at t=%.3f: %s.%s = %.6f, expected %.6f."%[at,relation.target.object,relation.target.channel,actual,expected]})
+			else:passed[relation.id]=true
+	for relation: Dictionary in relations:
+		if not passed.has(relation.id) and not failed.has(relation.id):issues.append({"category":"scientific","field":str(relation.id),"message":"No finite co-visible sample verifies this numeric relation."})
+	return issues
 
 static func _uses_time(source: String) -> bool:
 	return Formula.token.search_all(source).any(func(word: RegExMatch):return word.get_string()=="t")
@@ -479,11 +559,12 @@ static func supported_capabilities() -> Array:
 
 static func prompt_schema(detailed: bool=true) -> String:
 	var schema:="""Animation scene v1: {version:1,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},objects:[...],measurements:[...]}. Logical canvas 960x520; artwork y=90..465. Max 36 objects,12KB,12 parameters,12 measurements. Dark stage #0b2030; bright inks #e2edf4/#82c8dc/#46dfc1/#ffc671/#ff8184. Hex color/fill; omit fill for transparency. Object {id,type,x,y,width,height,radius,font,color,fill,alpha,rotation(degrees),scale,layer,start,end,parent}; IDs are case-sensitive letters/digits/underscores, start with letter (max24); parameters/measurements use lowercase. start/end are SECONDS, not fractions: omit both for full-scene visibility. stroke is numeric thickness; color is ink. types rectangle,ellipse,circle,point,arc,line,arrow,path,polygon,particles,group,camera,text,equation,value,table,graph,grid,coil,component. path/polygon use points:[[x,y],...], max64. Text/equation text <=160 chars (use short labels <=90 chars); text/equation/value/table font must be >=18, prefer 24–32. Graph width >=164 and height >=167. Every graph MUST contain its own nonempty x_label and y_label, even when sharing an axis or using separate text labels. Include units when known; use explicitly relative/normalized values otherwise. Equation notation accepts math strings/fractions/exponents/radicals or <=4x4 matrix. Text substitutes {parameter_or_measurement}. value uses value,unit,precision:0..6. table uses cells:[[short text,...],...]. graph: function:'sin(u)' or points or data_series; x_function optional parametric, x_min,x_max,y_min,y_max,u_min,u_max,x_label,y_label,equal_axes,plot_style:'line'|'scatter',shade:{between:'0',from,to,color}. Bind numeric properties with bindings:{property:'safe formula'} OR tracks:{property:[[seconds,value],...]}; easing linear/smooth. t=time,u=graph coordinate,pi,tau,parameters,measurements. Functions sin cos tan atan2 absf sqrt pow exp log minf maxf clampf floorf roundf lerpf; no code. progress reveals paths; alpha reveals objects. Path morphs: tracks.points:[[time,[[x,y],...]],...]. group propagates transform; clip:[x,y,w,h] masks group. anchor:{to:object_id,side:'top'|'bottom'|'left'|'right'|'center',offset:[x,y]} or follow:{path:path_object_id,progress:'t*.1',rotate:true}. camera x,y=focus and scale=zoom. particles: points, count:1..48, motion:'flow'|'oscillate'|'thermal',rate:cycles/sec,phase,amplitude:normalized path fraction,closed:false,carrier:'packet'|'electron'; flow follows arclength across complete path, oscillate reverses drift, thermal moves in width/height. Bind rate/phase/amplitude to parameters only; change parameters with commands to preserve motion and counts. coil: turns,width,height. component object example {id:'r1',type:'component',symbol:'resistor',x:480,y:280,width:100,height:45}; never use a component field. Symbols: resistor capacitor inductor battery ac_source switch diode led transistor transformer motor meter ground and or not xor nand nor; switch closed_state=0/1, transformer turns and secondary_turns. Measurements in dependency order: {id,type:'elapsed',start,end,unit:'s'}; {id,type:'crossings',source:particle_id,at:normalized detector position,start,end,direction:'net'|'forward'|'backward'|'total',weight:charge_per_carrier,unit:'C'}; {id,type:'derived',expression:'charge/maxf(seconds,.001)',unit:'A'}; distance/angle use source,target IDs. Electron weight magnitude must equal 1.602176634e-19 C; use labelled packets for illustrative coulombs. Counters measure actual path crossings, never invent totals. Commands play,pause,restart,seek,parameter{id,value},highlight{id},add{object},remove{id},update{id,set},duplicate{id,new_id},speed,restore. Use measured variables in equations. Geometry/symbols alone do not solve arbitrary circuits; supply independently verified relationships."""
+	schema+=" V2 graph legend: short trace name (all overlaid traces use legend). Optional relations:[{id, target:{object,channel}, source:{object,channel} OR expected:'safe formula', factor:1, offset:0, tolerance:.01}]. Channels: graph cursor_x/cursor_y, value value, arrow width/height/rotation. Use shared t/parameters and check displayed numerical relationships.\n"
 	if not detailed:return schema+"""
-V2 (96 objects/32KB): round_rect(radius), path/polygon curve:[start,[c1x,c1y],[c2x,c2y],[endx,endy],...] (each cubic adds 3 points); origin:'center' or pivot:[localx,localy]; sockets:{name:[x,y]}, anchor:{to,socket,offset:[x,y],rotate:true}. Omit x/y to attach exactly. V2 equal layers follow author order; text defaults layer 8. Spatial: {id,type:'spatial',x,y,width,height,spatial:{camera:{position:[x,y,z],target:[x,y,z],projection:'orthographic'|'perspective',size:8,fov:50},nodes:[{id,type,position:[x,y,z],rotation:[rx,ry,rz],size:[w,h,d],parent,pivot,sockets,attach,color,material:'solid'|'glass'|'emissive',alpha,bindings,tracks}]}}. Node types box sphere cylinder cone torus group vector label tube particles lathe extrusion mesh surface. Tube/particles path:[[x,y,z],...],radius; particles count/progress. Lathe profile:[[r,y],...]; extrusion outline:[[x,y],...]; mesh vertices/triangles; surface:{x:'u',y:'sin(u)',z:'v',u:[a,b],v:[a,b],resolution:[16,16]}. Node channels x,y,z,rx,ry,rz,sx,sy,sz,alpha,progress,cut_offset; camera x,y,z,tx,ty,tz,size,fov. cut:[nx,ny,nz,d] clips local mesh. 48 nodes/12000 triangles per region, up to 3 regions. Both views share t/parameters. V2 curve_mode:quadratic/spline; paint:{kind:linear/stripes/dots/weave,color,angle,spacing}; graph marker:{color,radius,guide}, cursor bound to t. V2 particles route:path_id inherit its shape/transform, omit points and transforms."""
+V2 (96 objects/32KB): round_rect(radius), path/polygon curve:[start,[c1x,c1y],[c2x,c2y],[endx,endy],...] (each cubic adds 3 points); origin:'center' or pivot:[localx,localy]; sockets:{name:[x,y]}, anchor:{to,socket,offset:[x,y],rotate:true}. Omit x/y to attach exactly. V2 equal layers follow author order; text defaults layer 8. Spatial: {id,type:'spatial',x,y,width,height,spatial:{camera:{position:[x,y,z],target:[x,y,z],projection:'orthographic'|'perspective',size:8,fov:50},nodes:[{id,type,position:[x,y,z],rotation:[rx,ry,rz],size:[w,h,d],parent,pivot,sockets,attach,color,material:'solid'|'glass'|'emissive',alpha,bindings,tracks}]}}. Node types box sphere cylinder cone torus group vector label tube particles lathe extrusion mesh surface. Tube/particles path:[[x,y,z],...],radius; particles count/progress. Lathe profile:[[r,y],...]; extrusion outline:[[x,y],...]; mesh vertices/triangles; surface:{x:'u',y:'sin(u)',z:'v',u:[a,b],v:[a,b],resolution:[16,16]}. Node channels x,y,z,rx,ry,rz,sx,sy,sz,alpha,progress,cut_offset; camera x,y,z,tx,ty,tz,size,fov. cut:[nx,ny,nz,d] clips local mesh. 48 nodes/12000 triangles per region, up to 3 regions. Both views share t/parameters. V2 curve_mode:quadratic/spline; paint:{kind:linear/stripes/dots/weave,color,angle,spacing}; graph marker:{color,radius,guide}, cursor bound to t. V2 particles route:path_id inherit its shape/transform, omit points and transforms. Tube/particles path_spec:{kind:"helix",radius:1,height:2,turns:4} (height:0 arc/ring)."""
 	return schema+"""
 For new detailed artwork prefer version:2 (96 objects, 32KB, bounded rendering budget). Coordinates: circles/ellipses/points/arcs centered; rectangles/components/graphs/coil/grid/table top-left; text baseline left; lines/arrows extend by signed width,height; paths/polygons use local points. In v2 origin:'center' places the geometry bounds center at x,y, or pivot:[local_x,local_y] places that specific local point at x,y. Children inherit their group's transform. sockets:{name:[local_x,local_y]} defines named connection points; anchor:{to:'owner',socket:'name',offset:[local_x,local_y],rotate:true} attaches the object's pivot and optionally follows the owner's rotation. Omit x,y for an exact attachment. Without socket, offset remains world-space as in v1. Use group pivot for a joint; put related moving parts in that group or attach to sockets. V2 path/polygon curve:[[start_x,start_y],[c1x,c1y],[c2x,c2y],[end_x,end_y],...] supports up to eight connected cubic Bezier segments; choose curve or points, not both. Follow curve paths normally. round_rect uses radius for corner rounding. V2 stroke up to 80 logical pixels. V2 equal-layer order follows authored object order, with labels/equations/value readouts above ordinary artwork by default; explicit layer overrides. Compose detailed reusable shapes. V2 curve_mode:"quadratic" uses control/end pairs; "spline" interpolates listed points. Filled shapes accept paint:{kind:"linear"|"stripes"|"dots"|"weave",color,angle:degrees,spacing:pixels}. Formula graphs accept marker:{color,radius,guide:true}, cursor:number or bindings:{cursor:"t"}; marker follows the same function and hides outside the revealed domain. V2 directed particles may specify route:path_id instead of points; inherit path shape, transform, closure and visibility, including animated point morphs. Omit all separate coordinates, parents and closure. Measured crossing routes cannot morph. No arbitrary code.
-V2 spatial region: {id,type:"spatial",x,y,width:96..960,height:96..427,spatial:{camera:{position:[6,4,8],target:[0,0,0],projection:"orthographic"|"perspective",size:8,fov:50},nodes:[...]}}. Choose 2D for graphs/schematics and actual 3D for anatomy, machinery and spatial concepts, or place both in one scene sharing t/parameters. Spatial node {id,type,position:[x,y,z],rotation:[degrees_x,degrees_y,degrees_z],scale:[sx,sy,sz],size:[width,height,depth],parent,pivot:[x,y,z],sockets:{name:[x,y,z]},attach:"socket",color,material:"solid"|"glass"|"emissive"|"metal"|"water"|"tissue"|"sediment",alpha,start,end,bindings,tracks}; positions are parent-local; attach adds a named parent-local point. Types group,box,sphere,cylinder,cone,torus,vector (+Y; animated sy signed length, zero hides),label (text <=64),tube (path:[[x,y,z],...],radius),particles (same path,count,progress measured in path cycles,radius),lathe (profile:[[radius,y],...]),extrusion (outline:[[x,y],...],depth 1),mesh (vertices:[[x,y,z],...],triangles:[[a,b,c],...] zero-based; optional morph_vertices matching vertices and bind deform:0..1),surface (surface:{x:"u",y:"sin(u)*cos(v)",z:"v",u:[-3,3],v:[-3,3],resolution:[16,16]} static parametric mesh). Size scales drawable; scale affects descendants. Bind/track x,y,z,rx,ry,rz,sx,sy,sz,alpha,progress,cut_offset,deform. Camera binds/tracks x,y,z,tx,ty,tz,size,fov. Use glass, fading shells, exploded assemblies, or node cut:[nx,ny,nz,d] (local mesh plane, discards dot(n,p)>d+cut_offset; not capped). Budget 48 nodes/12000 triangles per region, at most 3 regions. Spatial colors accept RGB/RGBA with or without #. Prefer short paths, shared group transforms and modest particle counts. Approximate triangle charges: box 12, sphere 672, cylinder/cone/vector 192, torus 576, tube 32 per path point, particles 128 per particle. No code, custom shaders, arbitrary resources or external files."""
+V2 spatial region: {id,type:"spatial",x,y,width:96..960,height:96..427,spatial:{camera:{position:[6,4,8],target:[0,0,0],projection:"orthographic"|"perspective",size:8,fov:50},nodes:[...]}}. Choose 2D for graphs/schematics and actual 3D for anatomy, machinery and spatial concepts, or place both in one scene sharing t/parameters. Spatial node {id,type,position:[x,y,z],rotation:[degrees_x,degrees_y,degrees_z],scale:[sx,sy,sz],size:[width,height,depth],parent,pivot:[x,y,z],sockets:{name:[x,y,z]},attach:"socket",color,material:"solid"|"glass"|"emissive"|"metal"|"water"|"tissue"|"sediment",alpha,start,end,bindings,tracks}; positions are parent-local; attach adds a named parent-local point. Types group,box,sphere,cylinder,cone,torus,vector (+Y; animated sy signed length, zero hides),label (text <=64),tube (path:[[x,y,z],...],radius),particles (same path,count,progress measured in path cycles,radius),lathe (profile:[[radius,y],...]),extrusion (outline:[[x,y],...],depth 1),mesh (vertices:[[x,y,z],...],triangles:[[a,b,c],...] zero-based; optional morph_vertices matching vertices and bind deform:0..1),surface (surface:{x:"u",y:"sin(u)*cos(v)",z:"v",u:[-3,3],v:[-3,3],resolution:[16,16]} static parametric mesh). Size scales drawable; scale affects descendants. Bind/track x,y,z,rx,ry,rz,sx,sy,sz,alpha,progress,cut_offset,deform. Camera binds/tracks x,y,z,tx,ty,tz,size,fov. Use glass, fading shells, exploded assemblies, or node cut:[nx,ny,nz,d] (local mesh plane, discards dot(n,p)>d+cut_offset; not capped). Budget 48 nodes/12000 triangles per region, at most 3 regions. Spatial colors accept RGB/RGBA with or without #. Prefer short paths, shared group transforms and modest particle counts. Approximate triangle charges: box 12, sphere 672, cylinder/cone/vector 192, torus 576, tube 32 per path point, particles 128 per particle. Compact tube/particles path_spec:{kind:"helix",radius:1,height:2,turns:4,segments:48,start_angle:0}; height:0 gives ring/arc. Never supply both path and path_spec. No code, custom shaders, arbitrary resources or external files."""
 
 static func quality_report(raw: Variant) -> Dictionary:
 	var checked:=compile(raw)
@@ -505,7 +586,7 @@ static func quality_report(raw: Variant) -> Dictionary:
 			if kind not in ["group","camera"] and float(item.get("alpha",1.))>0.:graphic_count+=1
 		if kind=="graph":
 			_capability(capabilities,"graph")
-			if float(item.get("width",120.))<164. or float(item.get("height",72.))<167.:issues.append({"category":"visual","field":str(item.id),"message":"Graph is too small after reserving readable axis labels."})
+			if float(item.get("width",120.))<164. or float(item.get("height",72.))<(199. if item.has("legend") else 167.):issues.append({"category":"visual","field":str(item.id),"message":"Graph is too small after reserving readable axis labels."})
 			if float(item.get("x_max",6.28))<=float(item.get("x_min",-6.28)) or float(item.get("y_max",1.5))<=float(item.get("y_min",-1.5)):issues.append({"category":"scientific","field":str(item.id),"message":"Graph axis ranges must increase."})
 			if item.has("function") and not _finite_graph(checked,item):issues.append({"category":"scientific","field":str(item.id),"message":"Graph has no finite values in its displayed domain."})
 			if item.has("points") and item.points.size()<2 and item.get("plot_style","line")=="line":issues.append({"category":"visual","field":str(item.id),"message":"A line graph requires at least two points."})
@@ -579,6 +660,7 @@ static func quality_report(raw: Variant) -> Dictionary:
 		_capability(capabilities,"measurement")
 		if measure.type=="crossings":_capability(capabilities,"particle_crossings")
 		if measure.type=="elapsed":_capability(capabilities,"stopwatch")
+	issues.append_array(_relation_issues(checked))
 	issues.append_array(_static_bounds_issues(checked))
 	return {"ok":issues.is_empty(),"issues":issues,"capabilities":capabilities}
 

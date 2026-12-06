@@ -16,7 +16,7 @@ static func primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 			var mesh:=TorusMesh.new();mesh.inner_radius=.28;mesh.outer_radius=.5;mesh.rings=24;mesh.ring_segments=12
 			return mesh
 		"vector":return lathe([[.07,0.],[.07,.7],[.19,.7],[0.,1.]],24)
-		"tube":return tube(node.path,float(node.get("radius",.12)))
+		"tube":return tube(compiled.paths[node.id],float(node.get("radius",.12)))
 		"lathe":return lathe(node.profile,32)
 		"extrusion":return extrusion(node.outline)
 		"mesh":

@@ -2,7 +2,7 @@ extends RefCounted
 ## Strict, bounded spatial scene contract. Nothing here evaluates model code.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const TYPES:=["group","box","sphere","cylinder","cone","torus","tube","lathe","extrusion","mesh","surface","particles","vector","label"]
-const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","path","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","deform"]
+const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","deform"]
 const NODE_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha","progress","cut_offset","deform"]
 const CAMERA_CHANNELS:=["x","y","z","tx","ty","tz","size","fov"]
 
@@ -50,12 +50,33 @@ static func channels(raw: Dictionary,allowed: Array,names: PackedStringArray,dur
 			last=float(frame[0])
 	return {"ok":true,"programs":programs,"motion":not tracks.is_empty() or not programs.is_empty()}
 
-static func path_valid(raw: Variant) -> bool:
-	if not raw is Array or raw.size()<2 or raw.size()>64:return false
+static func path_valid(raw: Variant,maximum_points: int=64) -> bool:
+	if not raw is Array or raw.size()<2 or raw.size()>maximum_points:return false
 	for i in raw.size():
 		if not vector(raw[i],3):return false
 		if i>0 and v3(raw[i]).distance_squared_to(v3(raw[i-1]))<.000001:return false
 	return true
+
+## A compact helix also represents a circular arc or ring when height is
+## zero. Positive/negative turns select winding direction about local +Y.
+## Sample density and triangle charges remain bounded; no code is executed.
+static func procedural_path(raw: Variant) -> Array:
+	if not raw is Dictionary or not known(raw,["kind","radius","height","turns","start_angle","segments"]) or raw.get("kind")!="helix":return []
+	if not number(raw.get("radius"),.05,25.) or not number(raw.get("height",0.),-50.,50.) or not number(raw.get("turns"),-16.,16.) or not number(raw.get("start_angle",0.),-360.,360.):return []
+	var turns:=float(raw.turns)
+	if absf(turns)<.125:return []
+	var minimum:=maxi(8,ceili(absf(turns)*8.))
+	var segments: Variant=raw.get("segments",maxi(8,ceili(absf(turns)*12.)))
+	if not number(segments,float(minimum),192.) or float(segments)!=float(int(segments)):return []
+	var points: Array=[]
+	var radius:=float(raw.radius)
+	var height:=float(raw.get("height",0.))
+	var start:=deg_to_rad(float(raw.get("start_angle",0.)))
+	for index in range(int(segments)+1):
+		var fraction:=float(index)/float(segments)
+		var angle:=start+TAU*turns*fraction
+		points.append([radius*cos(angle),height*(fraction-.5),radius*sin(angle)])
+	return points if path_valid(points,193) else []
 
 static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Dictionary:
 	if not raw is Dictionary or not known(raw,["nodes","camera","background"]):return failure("Invalid spatial region fields.")
@@ -72,6 +93,7 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 	var indexed: Dictionary={}
 	var programs: Dictionary={}
 	var surfaces: Dictionary={}
+	var paths: Dictionary={}
 	var triangles:=0
 	var motion: bool=camera_channels.motion
 	for node in nodes:
@@ -91,6 +113,7 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 		if node.has("cut") and (node.type in ["group","label","particles"] or not vector(node.cut,4) or v3(node.cut).length_squared()<.0001):return failure("Invalid spatial clipping plane.")
 		if node.has("cut_offset") and (not node.has("cut") or not number(node.cut_offset,-100.,100.)):return failure("Invalid clipping offset.")
 		if not number(node.get("progress",0),-10000.,10000.):return failure("Invalid particle progress.")
+		if node.has("path_spec") and (node.type not in ["tube","particles"] or node.has("path")):return failure("Spatial node "+str(node.id)+": choose either path or path_spec on a tube or particles.")
 		if node.has("morph_vertices") and node.type!="mesh":return failure("Only custom meshes support vertex morphs.")
 		if not number(node.get("deform",0.),0.,1.):return failure("Invalid deformation weight.")
 		var checked:=channels(node,NODE_CHANNELS,names,duration)
@@ -109,11 +132,13 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 			"label":
 				if not node.get("text") is String or node.text.is_empty() or node.text.length()>64:return failure("Invalid depth-aware label.")
 			"tube","particles":
-				if not path_valid(node.get("path")) or not number(node.get("radius",.12),.005,25.):return failure("Invalid spatial path or radius.")
+				var path: Variant=procedural_path(node.path_spec) if node.has("path_spec") else node.get("path")
+				if not path_valid(path,193 if node.has("path_spec") else 64) or not number(node.get("radius",.12),.005,25.):return failure("Invalid path/path_spec or tube radius on "+str(node.id)+".")
+				paths[node.id]=path
 				if node.type=="particles":
 					if not number(node.get("count",16),1.,48.) or int(node.get("count",16))!=float(node.get("count",16)):return failure("Invalid 3D particle count.")
 					triangles+=int(node.get("count",16))*128
-				else:triangles+=32*(node.path.size()-1)+32
+				else:triangles+=32*path.size()
 			"lathe":
 				var profile: Variant=node.get("profile")
 				if not profile is Array or profile.size()<2 or profile.size()>32:return failure("Invalid lathe profile.")
@@ -174,7 +199,7 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 			depths[node.id]=depth
 			ordered.append(node)
 		if before==ordered.size():return failure("Unknown or cyclic spatial parent.")
-	return {"ok":true,"spec":raw,"order":ordered,"indexed":indexed,"programs":programs,"camera_programs":camera_channels.programs,"surfaces":surfaces,"triangles":triangles,"motion":motion}
+	return {"ok":true,"spec":raw,"order":ordered,"indexed":indexed,"programs":programs,"camera_programs":camera_channels.programs,"surfaces":surfaces,"paths":paths,"triangles":triangles,"motion":motion}
 
 static func sample(raw: Dictionary,programs: Dictionary,key: String,inputs: Array,time: float,base: float) -> float:
 	if programs.has(key):return Formula.value(programs[key],inputs,base)
