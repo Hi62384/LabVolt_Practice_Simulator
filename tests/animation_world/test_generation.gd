@@ -62,6 +62,7 @@ func run() -> void:
 	check(arbitrary.ok and arbitrary.get("narration","")==TOPIC_SCRIPT,"Topic input generates an explanation outside course subjects")
 	check(arbitrary.diagnostics.requests.map(func(row):return row.purpose)==["teaching_content","segment_plan","segment_review"],"Topic explanation precedes the same production pipeline")
 	check(arbitrary.diagnostics.source_kind=="generated_explanation","Report distinguishes generated explanation from supplied narration")
+	check(arbitrary.diagnostics.requests.any(func(row):return row.purpose=="segment_review" and "animation_world_request" in row.prompt and "wings help it rise" in row.prompt),"Independent reviewer retains the original requested action")
 	var ac: Dictionary=await Generation.generate(client,AC_SCRIPT)
 	check(ac.ok and ac.get("narration","")==AC_SCRIPT,"User's complete AC example survives actual generation and compilation")
 	check(ac.get("minisegments",[]).size()==1 and ac.minisegments[0].slide_document.beats.size()==3,"AC example has three synchronized sentence beats")

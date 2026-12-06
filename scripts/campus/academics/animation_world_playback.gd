@@ -128,6 +128,9 @@ func start(minisegments: Array,requested_speed: float=.85) -> bool:
 			return _fail("A prepared slide is missing its narration cues.")
 		if not slide.beats.all(func(beat):return beat is Dictionary and beat.get("narration") is String):
 			return _fail("A prepared narration cue is malformed.")
+		if slide.beats.any(func(beat):return beat.has("animation_windows")):
+			if not slide.elements.all(func(element):return element is Dictionary) or not Storyboard.window_errors(slide).is_empty():
+				return _fail("The prepared storyboard contains an invalid animation timing window.")
 		var options:=Runtime.presentation_speech_options(slide,narration)
 		if options.is_empty():return _fail("The prepared narration does not match its animation cues.")
 		_items.append({"slide_document":slide.duplicate(true),"narration":narration,"speech_options":options})

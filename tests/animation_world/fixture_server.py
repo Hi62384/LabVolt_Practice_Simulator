@@ -51,7 +51,8 @@ def illustration(narration: str, concept_ids: list[str]) -> dict:
     beats = []
     for index, sentence in enumerate(sentences):
         beat = {"id": f"b{index + 1}", "narration": sentence, "stage": 0,
-                "focus_ids": ["motion.moving"], "reveal_ids": ["motion"] if index == 0 else []}
+                "focus_ids": ["motion.track"] if index == 0 else ["motion.moving", "motion.label"],
+                "reveal_ids": ["motion"] if index == 0 else []}
         if index == 0:
             beat["animation_commands"] = [{"target": "motion", "command": {"op": "play"}}]
         beats.append(beat)

@@ -39,12 +39,16 @@ static func compile_draft(item: Dictionary,stage: Dictionary) -> Dictionary:
 static func window_errors(spec: Dictionary) -> Array[String]:
 	var errors: Array[String]=[]
 	var scenes: Dictionary={}
-	for element: Dictionary in spec.get("elements",[]):
+	for element in spec.get("elements",[]):
+		if not element is Dictionary or not element.get("id") is String:return ["Malformed storyboard element."]
 		if element.get("kind","")=="animation" and element.get("scene") is Dictionary:scenes[str(element.id)]=element.scene
 	var last: Dictionary={}
 	var visible: Array=[]
 	var previous_stage:=-1
-	for beat: Dictionary in spec.get("beats",[]):
+	for beat in spec.get("beats",[]):
+		if not beat is Dictionary or not Slide._valid_stage(beat.get("stage",0)):return ["Malformed storyboard beat."]
+		for field in ["hide_ids","reveal_ids","animation_commands"]:
+			if not beat.get(field,[]) is Array:return ["Malformed storyboard beat "+field+"."]
 		var stage:=int(beat.get("stage",0))
 		if previous_stage!=stage:
 			visible=visible.filter(func(id):return spec.elements.any(func(element):return element.id==id and element.get("persistent",false)))
@@ -69,8 +73,10 @@ static func window_errors(spec: Dictionary) -> Array[String]:
 			last[id]=float(value[1])
 			if scene.get("cues",[]) is Array and scene.get("cues",[]).any(func(cue):return cue is Dictionary and cue.get("pause",false)):
 				errors.append("Window "+id+" cannot override autonomous pause cues.")
-			for action: Dictionary in beat.get("animation_commands",[]):
-				if action.get("target","")==id and action.get("command",{}).get("op","") not in ["play","pause","highlight"]:
+			for action in beat.get("animation_commands",[]):
+				if not action is Dictionary or not action.get("command") is Dictionary:
+					errors.append("Malformed storyboard command.");continue
+				if action.get("target","")==id and action.command.get("op","") not in ["play","pause","highlight"]:
 					errors.append("Window "+id+" cannot be combined with scene edits, seeks, or parameter commands on the same beat.")
 	return errors
 
