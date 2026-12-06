@@ -304,7 +304,7 @@ func _sample(seconds: float,duration: float,audible: bool) -> void:
 	var beat: Dictionary=slide.beats[int(_part_beats[part_index])]
 	var windows: Dictionary=beat.get("animation_windows",{})
 	var players: Dictionary=activity.get("presentation_playbacks",{})
-	var fraction:=Storyboard.part_fraction(_parts,_part_beats,part_index,seconds/maxf(duration,.001))
+	var fraction:=Storyboard.part_fraction(_parts,_part_beats,part_index,seconds/maxf(duration,.001)) if not windows.is_empty() else 0.
 	# A timed scene follows the measured narration fraction. The ordinary
 	# clock still drives scenes without windows (including cyclic demos).
 	for id in windows:

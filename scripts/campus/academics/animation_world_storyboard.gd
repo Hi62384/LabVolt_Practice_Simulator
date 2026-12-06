@@ -42,7 +42,16 @@ static func window_errors(spec: Dictionary) -> Array[String]:
 	for element: Dictionary in spec.get("elements",[]):
 		if element.get("kind","")=="animation" and element.get("scene") is Dictionary:scenes[str(element.id)]=element.scene
 	var last: Dictionary={}
+	var visible: Array=[]
+	var previous_stage:=-1
 	for beat: Dictionary in spec.get("beats",[]):
+		var stage:=int(beat.get("stage",0))
+		if previous_stage!=stage:
+			visible=visible.filter(func(id):return spec.elements.any(func(element):return element.id==id and element.get("persistent",false)))
+		previous_stage=stage
+		for target in beat.get("hide_ids",[]):visible.erase(target)
+		for target in beat.get("reveal_ids",[]):
+			if target not in visible:visible.append(target)
 		var windows: Variant=beat.get("animation_windows",{})
 		if not windows is Dictionary or windows.size()>4:
 			errors.append("animation_windows must map at most four animation IDs to [start,end] seconds.")
@@ -51,6 +60,7 @@ static func window_errors(spec: Dictionary) -> Array[String]:
 			var value: Variant=windows[id]
 			if not id is String or not scenes.has(id) or not value is Array or value.size()!=2:
 				errors.append("Invalid storyboard window target "+str(id)+".");continue
+			if id not in visible:errors.append("Storyboard window "+id+" refers to a hidden animation.")
 			var scene: Dictionary=scenes[id]
 			var duration: Variant=scene.get("duration")
 			if not Document._number(duration,1.,180.) or not Document._number(value[0],0.,float(duration)) or not Document._number(value[1],0.,float(duration)) or float(value[1])<float(value[0]):
@@ -108,7 +118,7 @@ static func audit(spec: Dictionary) -> Dictionary:
 		var repeated:=true
 		for index in range(1,beats.size()):
 			var beat: Dictionary=beats[index]
-			if beat.get("focus_ids",[])!=first.get("focus_ids",[]) or not beat.get("reveal_ids",[]).is_empty() or not beat.get("hide_ids",[]).is_empty() or not beat.get("animation_commands",[]).is_empty() or not beat.get("animation_windows",{}).is_empty():
+			if beat.get("focus_ids",[])!=first.get("focus_ids",[]) or not beat.get("reveal_ids",[]).is_empty() or not beat.get("hide_ids",[]).is_empty() or not beat.get("animation_commands",[]).is_empty() or beat.has("animation_windows"):
 				repeated=false;break
 		if repeated:
 			errors.append("Every later narration beat repeats the same visual focus without a new reveal, action, or timed window. Build the explanation in distinct steps instead of showing a completed diagram throughout.")
@@ -128,9 +138,12 @@ static func audit(spec: Dictionary) -> Dictionary:
 				for object: Dictionary in player.scene.objects:
 					if object.type in ["camera","group","text","equation","value","table"]:continue
 					var pose: Dictionary=player.object_pose(object)
-					var state: Array=[player.visible_at_time(object),pose.transform,pose.alpha,player.object_bounds(object),player.property(object,"progress",1.),player.property(object,"turns",1.)]
-					if object.type=="particles":state.append(player.particle_samples(object))
-					if object.get("tracks",{}).has("points"):state.append(player.morph_points(str(object.id),str(object.get("easing","smooth"))))
+					var visible: bool=player.visible_at_time(object) and float(pose.alpha)>=.15
+					var state: Array=[visible]
+					if visible:
+						state.append_array([pose.transform,pose.alpha,player.object_bounds(object),player.property(object,"progress",1.),player.property(object,"turns",1.)])
+						if object.type=="particles":state.append(player.particle_samples(object))
+						if object.get("tracks",{}).has("points"):state.append(player.morph_points(str(object.id),str(object.get("easing","smooth"))))
 					if index==0:first_state[object.id]=state
 					elif state!=first_state.get(object.id,[]):changed=true
 			if not changed:errors.append(str(beat.get("id","beat"))+": the timed window has no changing explanatory geometry. Use a real action, reveal, or a zero-length hold.")

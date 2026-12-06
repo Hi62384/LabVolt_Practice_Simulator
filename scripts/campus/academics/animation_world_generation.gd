@@ -183,6 +183,7 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 	var expired: bool=not valid.call()
 	if expired or not generated.get("ok",false) or generated.get("cancelled",false):
 		report.provider_unavailable=bool(generated.get("provider_unavailable",false))
+		report.generation_deadline=expired or generated.get("generation_deadline",false)
 		var message: String="Generation reached its time limit." if expired else str(generated.get("error","The animation did not pass validation."))
 		var errors: Array=generated.get("errors",[])
 		if not preview.is_empty():

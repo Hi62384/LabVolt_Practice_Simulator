@@ -66,6 +66,7 @@ var _example_job: Node
 var _example_pending := false
 var _example_serial := 0
 var _last_example := ""
+var preview_warning: Label
 var progress_panel: MarginContainer
 var progress_title: Label
 var progress_elapsed: Label
@@ -132,7 +133,7 @@ func build(owner: Node) -> void:
 	playback.status_changed.connect(_notice)
 	playback.state_changed.connect(_playback_state_changed)
 	playback.diagnostic.connect(_record_event)
-	playback.finished.connect(func(): _run_status = "completed"; _refresh_controls())
+	playback.finished.connect(func(): _run_status = "completed_unvalidated" if _result.get("playable_preview", false) else "completed"; _refresh_controls())
 	resized.connect(_reflow)
 	workspace.hide()
 	_reflow()
@@ -236,6 +237,10 @@ func _build_output() -> void:
 	animation.name = "Animation"
 	animation.add_theme_constant_override("separation", 10)
 	tabs.add_child(animation)
+	preview_warning = _label(animation, "", 14, Color("ffc671"))
+	preview_warning.name = "UnvalidatedPreviewWarning"
+	preview_warning.max_lines_visible = 2
+	preview_warning.hide()
 	preview = Control.new()
 	preview.name = "AnimationPreview"
 	preview.clip_contents = true
@@ -338,7 +343,7 @@ func _refresh_controls() -> void:
 	stop_button.disabled = not busy and state not in ["preparing", "playing", "paused"]
 	pause_button.disabled = _generating or state not in ["playing", "paused"]
 	pause_button.text = "Resume" if state == "paused" else "Pause"
-	replay_button.disabled = busy or not _result.get("ok", false)
+	replay_button.disabled = busy or not _playable()
 	mode_choice.disabled = busy
 	input_field.editable = not busy
 	for example: Button in _example_buttons: example.disabled = busy
@@ -398,6 +403,7 @@ func submit() -> void:
 	_report_serial = serial
 	playback.stop()
 	_result = {}
+	preview_warning.hide()
 	_events.clear()
 	_started_ms = Time.get_ticks_msec()
 	_run_input = value
@@ -433,8 +439,8 @@ func _generation_finished(result: Dictionary, serial: int) -> void:
 	_generation_job = null
 	_generating = false
 	_result = result
-	_record_event("generation_finished", {"ok": result.get("ok", false), "elapsed_ms": Time.get_ticks_msec() - _started_ms, "error": result.get("error", "")})
-	if not result.get("ok", false):
+	_record_event("generation_finished", {"ok": result.get("ok", false), "playable_preview": result.get("playable_preview", false), "elapsed_ms": Time.get_ticks_msec() - _started_ms, "error": result.get("error", "")})
+	if not _playable():
 		_run_status = "failed"
 		_progress_errors.clear()
 		for error in result.get("errors", []): _progress_errors.append(str(DebugLog.safe(error)))
@@ -444,7 +450,16 @@ func _generation_finished(result: Dictionary, serial: int) -> void:
 		_notice(_progress_errors[0])
 		_refresh_controls()
 		return
+	if result.get("playable_preview", false):
+		var reason := "; ".join(result.get("errors", []))
+		preview_warning.text = "Unvalidated preview — " + reason
+		preview_warning.tooltip_text = reason
+		preview_warning.show()
+		_record_event("unvalidated_preview_selected", {"reason": reason, "preview_only": true})
 	_start_playback()
+
+func _playable() -> bool:
+	return bool(_result.get("ok", false)) or (bool(_result.get("playable_preview", false)) and not _result.get("preview_items", []).is_empty())
 
 func _retain_canceled_result(serial: int, result: Dictionary) -> void:
 	# Cancellation revokes playback, not the evidence from the in-flight request.
@@ -453,6 +468,8 @@ func _retain_canceled_result(serial: int, result: Dictionary) -> void:
 	canceled.ok = false
 	canceled.cancelled = true
 	canceled.minisegments = []
+	canceled.erase("preview_items")
+	canceled.erase("playable_preview")
 	if serial == _report_serial:
 		_result = canceled
 		_record_event("canceled_generation_finished", {"run_serial": serial, "diagnostics_retained": true})
@@ -474,9 +491,12 @@ func _start_playback() -> void:
 	progress_spinner.show()
 	_progress_timer.start()
 	_progress_errors.clear()
+	if _result.get("playable_preview", false):
+		for error in _result.get("errors", []): _progress_errors.append(str(error))
 	_progress_narration = str(_result.get("narration", _progress_narration))
 	_update_progress("Preparing narration audio", {"phase": "voice"})
-	if not playback.start(_result.get("minisegments", []), _run_speed):
+	var items: Array = _result.get("preview_items", []) if _result.get("playable_preview", false) else _result.get("minisegments", [])
+	if not playback.start(items, _run_speed):
 		_run_status = "failed"
 		_awaiting_first_voice = false
 		_progress_errors.assign([status_label.text])
@@ -485,7 +505,7 @@ func _start_playback() -> void:
 	_refresh_controls()
 
 func replay() -> void:
-	if _generating or _example_pending or _closing or not _result.get("ok", false): return
+	if _generating or _example_pending or _closing or not _playable(): return
 	_record_event("replay", {"speed": float(speed.value)})
 	tabs.current_tab = 0
 	_start_playback()
@@ -508,17 +528,17 @@ func stop() -> void:
 	if was_generating or was_waiting:
 		_finish_progress("Generation stopped" if was_generating else "Voice preparation stopped")
 		_set_subtitle("Stopped. Edit the input or submit another test.")
-	_notice("Stopped. Edit and submit again, or replay this prepared animation." if _result.get("ok", false) else "Stopped. Edit your text and submit another test.")
+	_notice("Stopped. Edit and submit again, or replay this prepared animation." if _playable() else "Stopped. Edit your text and submit another test.")
 	_refresh_controls()
 
 func _toggle_pause() -> void:
 	playback.set_paused(str(playback.state) != "paused")
 
 func _playback_state_changed(value: String) -> void:
-	if not _generating: _run_status = value
+	if not _generating: _run_status = ("completed_unvalidated" if value == "completed" and _result.get("playable_preview", false) else value)
 	if value == "playing" and _awaiting_first_voice:
 		_awaiting_first_voice = false
-		_finish_progress("Animation ready")
+		_finish_progress("Unvalidated draft ready" if _result.get("playable_preview", false) else "Animation ready")
 		progress_panel.hide()
 		renderer.show()
 	_refresh_controls()
@@ -548,7 +568,13 @@ func _build_progress_panel() -> void:
 	column.add_child(top)
 	progress_title = _label(top, "Preparing animation", 19, T.ACCENT)
 	progress_title.max_lines_visible = 2
+	progress_title.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	progress_elapsed = _label(top, "0.0 s", 14, T.MUTED)
+	# Do not let the expanding title steal the timer's single-line width.
+	progress_elapsed.autowrap_mode = TextServer.AUTOWRAP_OFF
+	progress_elapsed.custom_minimum_size.x = 86.
+	progress_elapsed.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	progress_elapsed.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	progress_elapsed.size_flags_horizontal = SIZE_SHRINK_END
 	progress_spinner = ProgressBar.new()
 	progress_spinner.indeterminate = true
@@ -609,6 +635,10 @@ func _update_progress(message: String, details: Dictionary) -> void:
 		for repair in details.get("repairs", []):
 			_progress_repairs.append(str(repair))
 		while _progress_repairs.size() > 12: _progress_repairs.pop_front()
+	elif phase == "storyboard_audit":
+		readable = "Checking readability and visual progression"
+	elif phase == "preview_ready":
+		readable = "Keeping the best available draft"
 	elif phase == "compile":
 		readable = "Building the validated animation"
 	elif phase == "voice":
@@ -650,9 +680,11 @@ func _finish_progress(message: String) -> void:
 	progress_spinner.hide()
 	progress_title.text = message
 	_render_progress()
+	# Failures are at the beginning of the text, not the end of the log.
+	if not _progress_errors.is_empty(): progress_body.get_v_scroll_bar().set_deferred("value", 0.)
 
 func _set_subtitle(value: String) -> void:
-	subtitle.text = "The animation is validated. Preparing its first spoken part…" if value.is_empty() and _awaiting_first_voice else value
+	subtitle.text = ("Unvalidated draft. Preparing its first spoken part…" if _result.get("playable_preview", false) else "The animation is validated. Preparing its first spoken part…") if value.is_empty() and _awaiting_first_voice else value
 	subtitle_scroll.scroll_vertical = 0
 
 func _layout_preview() -> void:
@@ -685,6 +717,7 @@ func report_snapshot() -> Dictionary:
 		"captured_at": Time.get_datetime_string_from_system(true), "build": DebugLog.build_info(),
 		"status": _run_status, "mode": _run_mode, "input_text": _run_input, "ui_run_serial": _report_serial,
 		"settings": _settings_snapshot, "generation": _result,
+		"validation_status": "unvalidated_preview" if _result.get("playable_preview", false) else "approved" if _result.get("ok", false) else "not_approved",
 		"playback": playback.report_snapshot() if is_instance_valid(playback) else {},
 		"renderer": {"geometry_builds": renderer.geometry_builds, "checkpoint_updates": renderer.checkpoint_updates} if is_instance_valid(renderer) else {},
 		"events": _events.duplicate(true),
