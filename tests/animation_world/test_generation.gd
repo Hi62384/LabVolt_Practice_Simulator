@@ -205,6 +205,18 @@ func run() -> void:
 	check(Storyboard.audit(collision_spec).ok,"Diagonal arrow bounding box is not mistaken for actual arrow ink")
 	var stage:=Generation.stage_for_text(AC_SCRIPT,"test-session")
 	check(stage.animation_world_text==AC_SCRIPT and stage.required_fact_ids==["animation_world_text"] and not stage.has("course"),"User AC example retains full text without curriculum substitution")
+	var staged_first: String="The moving marker follows a straight track from the left side of the screen towards the right side, so its position changes while the track stays still. The fixed track is a reference that makes it possible to see how far the marker has moved, even when the marker itself is moving slowly. We can compare the marker with the starting point to see that its position has changed."
+	var staged_second: String="The marker continues to move along the same track instead of jumping to a new track, so we can compare its new position with the earlier position. A longer distance from the starting point means that the marker is farther along the track, not that the track itself has become longer. Watch the marker and the track together to understand the relationship."
+	var staged_script: String=staged_first+" "+staged_second
+	check(staged_script.length()>=Generation.STAGED_NARRATION_CHARS,"Fixture exercises the staged route")
+	var staged: Dictionary=await Generation.generate(client,staged_script)
+	check(staged.ok and staged.minisegments.size()==2 and staged.narration==staged_script,"Long exact narration composes into two independently approved scenes")
+	check(staged.diagnostics.get("generation_strategy")=="staged_storyboard" and staged.diagnostics.get("reused_scene_count",0)==1,"Later scene reuses a validated scene in the same session")
+	if staged.ok:
+		check(staged.minisegments[0].slide.elements[0].scene.objects[2].text=="Watch the position change" and staged.minisegments[1].slide.elements[0].scene.objects[2].text=="Observe the next movement","Reuse patch does not mutate previously approved geometry")
+	var staged_failure: Dictionary=await Generation.generate(client,staged_first+" AW_PROVIDER_FAIL. "+staged_second)
+	check(not staged_failure.ok and staged_failure.get("partial_preview",false) and staged_failure.get("preview_items",[]).size()==1,"Failed later scene retains approved prefix as an explicitly partial preview")
+	check(Generation.decode_story_plan(JSON.stringify({"shared_visuals":"same track","scenes":[{"narration":staged_first,"goal":"first"},{"narration":"changed words here","goal":"second"}]}),staged_script).is_empty(),"Storyboard cannot change or drop submitted narration")
 	var ordinary_source: String="Here is a complete explanation. ".repeat(150).left(4000)
 	var boundary: Dictionary=Generation.Plans.prompt(Generation.stage_for_text(ordinary_source,"boundary"),{},{"id":"narrator","name":"Narrator"})
 	check(boundary.ok and boundary.chars<=Generation.Plans.MAX_PROMPT_CHARS and boundary.encoded_chars<=Generation.Plans.MAX_PROMPT_ENCODED_CHARS,"4000-character ordinary input fits actual encoded production prompt")

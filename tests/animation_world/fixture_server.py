@@ -203,6 +203,15 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(context, dict) and "previous_example" in context and "nonce" in context:
             time.sleep(.35)
             return self.text({"example": EXAMPLES[1] if context["previous_example"] == EXAMPLES[0] else EXAMPLES[0]})
+        if isinstance(context, dict) and context.get("animation_world_story_plan"):
+            # Deterministic authored plan for integration coverage only.
+            script = context["narration"]
+            sentences = re.split(r"(?<=[.!?])\s+", script)
+            midpoint = len(sentences) // 2
+            return self.text({"shared_visuals": "Keep the same track and marker.", "scenes": [
+                {"narration": " ".join(sentences[:midpoint]), "goal": "Introduce the movement."},
+                {"narration": " ".join(sentences[midpoint:]), "goal": "Continue the movement on the same track."},
+            ]})
         if isinstance(context, dict) and "requirements" in context:
             narration = str(context.get("animation_world_text", ""))
             if not narration:
@@ -247,6 +256,13 @@ class Handler(BaseHTTPRequestHandler):
                     {"op": "replace_object", "element": "tides", "id": "coast", "value": fixed},
                     {"op": "add_object", "element": "tides", "id": marker["id"], "value": marker}]})
             item = illustration(narration, [fact["id"] for fact in context["requirements"]])
+            story = context.get("animation_world_story_context", {})
+            if story.get("index") == 2 and story.get("reusable_scenes"):
+                element = item["slide"]["elements"][0]
+                element.pop("scene")
+                element["reuse_scene"] = story["reusable_scenes"][0]["key"]
+                element["reuse_patch"] = [{"op": "update_object", "element": "motion", "id": "label",
+                                           "set": {"text": "Observe the next movement"}}]
             if "AW_STORYBOARD" in narration:
                 # Authored, deterministic multi-beat motion; no live model.
                 scene = item["slide"]["elements"][0]["scene"]

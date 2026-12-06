@@ -500,7 +500,7 @@ func _generation_finished(result: Dictionary, serial: int) -> void:
 		return
 	if result.get("playable_preview", false):
 		var reason := "; ".join(result.get("errors", []))
-		preview_warning.text = "Unvalidated preview — see debug report for details."
+		preview_warning.text = "Incomplete animation preview — some scenes are missing or unvalidated." if _result.get("partial_preview",false) else "Unvalidated preview — see debug report for details."
 		preview_warning.tooltip_text = reason
 		preview_warning.show()
 		_record_event("unvalidated_preview_selected", {"reason": reason, "preview_only": true})
