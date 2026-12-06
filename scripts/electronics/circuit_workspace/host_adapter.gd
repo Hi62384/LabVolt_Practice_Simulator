@@ -173,6 +173,7 @@ func accept_candidate(candidate: Dictionary) -> Dictionary:
 				error="That component is already assigned to another kit."
 				break
 	if error=="" and not host.designing:error=Model.validate(candidate,kit.items if physical else _stock(),false)
+	if physical and error.is_empty():error=Model.placement_error(previous,candidate,host.canvas.lab_leads)
 	if physical and error.is_empty():
 		for lead in host.canvas.lab_leads.values():
 			var hole := str(lead.get("hole",""))

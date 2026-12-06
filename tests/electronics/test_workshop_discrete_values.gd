@@ -20,14 +20,22 @@ func _run() -> void:
 	var diode: Dictionary=catalog.diode
 	var vf: Dictionary=Values.fields(diode).vf
 	var choices:=Choices.choices(diode,"vf",vf,.65)
-	assert(choices.has(.65) and choices.has(.7) and float(choices.back())<=2.0)
+	assert(choices.has(.65) and choices.any(func(value):return absf(float(value)-.7)<1e-12) and float(choices.back())<=2.0)
 	assert(float(Choices.choices(diode,"ron",Values.fields(diode).ron,2.0).front())>=.001)
 	var box:=VBoxContainer.new();root.add_child(box)
 	var updates: Array=[]
 	var slider: HSlider=Controls.add(box,diode,"vf",vf,.65,func(value: float):updates.append(value))[0]
 	assert(updates.is_empty())
-	Fixture.choose(slider,.7);assert(updates.back()==.7)
-	Fixture.choose(slider,.65);assert(updates.back()==.65)
+	Fixture.choose(slider,.7);assert(absf(float(updates.back())-.7)<1e-12)
+	Fixture.choose(slider,.65);assert(absf(float(updates.back())-.65)<1e-12)
+	var release_updates: Array=[]
+	var drag_slider: HSlider=Controls.add(box,diode,"vf",vf,.65,func(value: float):release_updates.append(value),true)[0]
+	drag_slider.drag_started.emit()
+	drag_slider.value+=1
+	drag_slider.value+=1
+	assert(release_updates.is_empty())
+	drag_slider.drag_ended.emit(true)
+	assert(release_updates.size()==1)
 	var r: Dictionary=catalog["r1000_t5_w25"]
 	var rc:=Choices.choices(r,"value",Values.fields(r).value,1000.0)
 	for nominal in [100.0,101.0,110.0,999.0,1000.0,1100.0,1110.0,9990.0,1e6]:

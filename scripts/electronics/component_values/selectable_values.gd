@@ -78,11 +78,12 @@ static func choices(entry: Dictionary, key: String, original: Dictionary, curren
 static func display(key: String, value: float, unit: String) -> String:
 	if key=="resistance_tolerance":return String.num(value*100.0,4)+"%"
 	if value!=0.0 and absf(value)<1e-12:return str(value)+(" "+unit if not unit.is_empty() else "")
+	if value==0.0 or absf(Values.round_slider_value(value)-value)<=absf(value)*1e-12:return Values.format_slider_value(value,unit)
 	return Values.format_value(value,unit)
 
 static func title(entry: Dictionary, fallback: String = "Component") -> String:
 	var kind:=str(entry.get("kind",fallback))
-	var named: Dictionary={"R":"Resistor","C":"Capacitor","polar_cap":"Polarized capacitor","L":"Inductor","pot":"Potentiometer","variable_resistor":"Adjustable resistor","variable_cap":"Adjustable capacitor","variable_inductor":"Adjustable inductor","debug_source":"Voltage source","debug_meter":"Multimeter","wire":"Wire"}
+	var named: Dictionary={"R":"Resistor","C":"Capacitor","polar_cap":"Polarized capacitor","L":"Inductor","pot":"Potentiometer","V":"Battery","portable_source":"Power source","variable_resistor":"Adjustable resistor","variable_cap":"Adjustable capacitor","variable_inductor":"Adjustable inductor","debug_source":"Voltage source","debug_meter":"Multimeter","wire":"Wire"}
 	if named.has(kind):return str(named[kind])
 	if kind=="bjt":return str(entry.get("polarity","NPN"))+" transistor"
 	var name:=str(entry.get("name",fallback))

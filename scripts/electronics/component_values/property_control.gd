@@ -58,6 +58,7 @@ static func add(parent: Control, entry: Dictionary, key: String, original: Dicti
 				break
 		var value:=float(values[index])
 		caption.text=str(spec.label)+" · "+Choices.display(key,value,str(spec.unit))
+		if value<float(spec.minimum) or value>float(spec.maximum):caption.text+=" (saved value outside recommended range)"
 		minus.disabled=index==0;plus.disabled=index==values.size()-1
 		if notify:changed.call(value)
 	var initial:=values.find(current)
@@ -69,7 +70,7 @@ static func add(parent: Control, entry: Dictionary, key: String, original: Dicti
 	slider.value_changed.connect(func(index: float):
 		caption.text=str(spec.label)+" · "+Choices.display(key,float(values[int(index)]),str(spec.unit))
 		minus.disabled=int(index)==0;plus.disabled=int(index)==values.size()-1
-		if not commit_on_release or not slider.get_meta("dragging_property",false):changed.call(float(values[int(index)])))
+		if not commit_on_release or (not slider.get_meta("dragging_property",false) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):changed.call(float(values[int(index)])))
 	decade.item_selected.connect(func(index: int):
 		update.call(bands[index].x,true))
 	minus.pressed.connect(func():update.call(int(slider.value)-1,true))

@@ -775,7 +775,7 @@ func transform_selected(dx: int,dy: int,rotate := false) -> void:
 				transformed.append(LETTERS[point.y]+str(point.x+1))
 			part.pins=transformed
 		part.a=LETTERS[a.y]+str(a.x+1);part.b=LETTERS[b.y]+str(b.x+1)
-	if preload("res://scripts/breadboard_model.gd").validate(candidate,{},true)!="":return
+	if preload("res://scripts/breadboard_model.gd").validate(candidate,{},true)!="" or not _allow_paste(candidate):return
 	commit();board=candidate;design_changed.emit(board);queue_redraw()
 func delete_selected() -> void:
 	if selected.is_empty():return

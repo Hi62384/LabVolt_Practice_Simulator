@@ -572,6 +572,8 @@ func _body_bounds(part: Dictionary) -> Dictionary:
 	var a := at(part.a)
 	var b := at(part.b)
 	if pins.size() == 2:
+		if part.type in [Board.Debug.SOURCE,Board.Debug.METER]:
+			return {"center":(a+b)*.5,"angle":0.0,"size":Vector2(52,19)*zoom}
 		return {"center":(a+b)*.5,"angle":(b-a).angle(),"size":Vector2(minf(24.0*zoom,a.distance_to(b)*.67),13.0*zoom)}
 	var angle := float(part.get("surface_rotation",0.0))
 	var extent := Rect2(at(pins[0]).rotated(-angle),Vector2.ZERO)
@@ -607,7 +609,10 @@ func _draw_part(part: Dictionary, entry: Dictionary, ghost: bool) -> void:
 	var tint := Color.WHITE
 	tint.a = .65 if ghost else 1.0
 	var leads := Color("7b8b92",tint.a)
-	if Board.pins(part).size() == 2 and not part.get("solar_footprint",false):
+	if kind in ["debug_meter","debug_source"]:
+		draw_line(at(part.a),center,Color("c43e3e",tint.a),maxf(2.0,2.3*zoom),true)
+		draw_line(at(part.b),center,Color("334f67",tint.a),maxf(2.0,2.3*zoom),true)
+	elif Board.pins(part).size() == 2 and not part.get("solar_footprint",false):
 		draw_line(at(part.a),at(part.b),leads,maxf(1,1.7*zoom),true)
 	else:
 		for pin in Board.pins(part):
@@ -701,7 +706,7 @@ func _draw_part(part: Dictionary, entry: Dictionary, ghost: bool) -> void:
 					draw_line(Vector2(x-zoom,y-3*zoom),Vector2(x+zoom,y+3*zoom),Color("d68b4d",tint.a),maxf(1.5,2.5*zoom),true)
 			draw_line(Vector2(0,-width.y*.42),Vector2(0,width.y*.42),Color("a8b8bb",tint.a),maxf(2.0,2.0*zoom))
 		"debug_meter","debug_source":
-			var text := "SRC" if kind=="debug_source" else "DMM"
+			var text := "%s %s"%[Units.format_value(float(part.get("debug",{}).get("voltage",5.0)),"V"),str(part.get("debug",{}).get("wave","DC"))] if kind=="debug_source" else "DMM"
 			if kind=="debug_meter" and bool(measurements.get("ok",false)) and not ghost:
 				var values: Dictionary = measurements.get("v",{})
 				var a := "board/"+Board.node(str(part.a),int(board.rows))
@@ -810,6 +815,9 @@ func _draw() -> void:
 		else: _draw_part(part,inventory_catalog.get(part.type,{}),true)
 		for pin in Board.pins(part): draw_arc(at(pin),7*zoom,0,TAU,16,tint,2,true)
 	if not hovered.is_empty() and selected_type != "select":
+		if selected_type=="wire" or inventory_catalog.has(selected_type):
+			for hole in Board.hole_counts(board,lab_leads):
+				draw_arc(at(str(hole)),5*zoom,0,TAU,10,Color("c45d5d",.65),maxf(1.0,zoom),true)
 		var valid := str(placement.get("error", "")).is_empty() and (not _pin_taken(hovered) or hovered==grabbed_hole)
 		draw_arc(at(hovered),8*zoom,0,TAU,16,Color("4b9e97") if valid else Color("cf535b"),2,true)
 

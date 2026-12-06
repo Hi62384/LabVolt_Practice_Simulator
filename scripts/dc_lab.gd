@@ -643,6 +643,7 @@ func _accept_checked(peer: int,index: int,action: Dictionary) -> void:
 		var error: String = model.fit_external_ports(action.design, station.board.ports, attached_ports)
 		if error.is_empty():
 			error=model.validate(action.design,profile.get("kits",{}).get(kit_id,{}).get("items",{}),false)
+		if error.is_empty():error=model.placement_error(station.board,action.design,leads)
 		if error.is_empty():
 			for lead in leads.values():
 				for part in action.design.parts:
@@ -1296,8 +1297,7 @@ func _place_kit_lead(peer: int,index: int,port: String,hole: String) -> String:
 	var leads := _kit_connected_leads(index,station.wires,external_links,station.lead_colors,board.ports)
 	for existing in leads:
 		if existing!=port and leads[existing].hole==hole:return "That hole already has a lab lead."
-	for part in board.parts:
-		if hole in model.pins(part):return "That hole already has a component pin."
+	if model.hole_counts(board).has(hole):return "That hole already has a component pin or jumper endpoint."
 	if port in ["pending","pending_ac"]:
 		var native := _native_held_lead(peer) if port=="pending_ac" else {}
 		var ac := _loose_ac_lead(peer) if not native.is_empty() else {}
