@@ -23,6 +23,7 @@ const VoiceSession=preload("res://scripts/campus/ai/openai_voice_session.gd")
 const TranscriptionSession=preload("res://scripts/campus/ai/openai_transcription_session.gd")
 const TextStream=preload("res://scripts/campus/ai/openai_text_stream.gd")
 const VoiceDelivery=preload("res://scripts/campus/academics/character_voice_delivery.gd")
+const AnimationLength=preload("res://scripts/campus/academics/animation_length_policy.gd")
 const LANE_LIMITS:={"text":2,"moderation":3,"background":1,"speech":3,"transcription":2,"management":1,"image":1}
 const MAX_WAITERS:=32
 
@@ -38,6 +39,7 @@ var tts_enabled := false
 var live_model:="gpt-live-1.1"
 var live_enabled:=false
 var max_output_tokens := 384
+var animation_length_mode := AnimationLength.DEFAULT_MODE
 var reasoning_effort := ""
 var image_reasoning_effort := ""
 const Usage=preload("res://scripts/campus/ai/openai_usage.gd")
@@ -193,7 +195,11 @@ func accept_setup(draft: Dictionary, signature: String) -> Error:
 	var generation_options: Variant=draft.get("image_generation_options",image_generation_options)
 	if not generation_options is Dictionary:return ERR_INVALID_PARAMETER
 	if not next_generation.is_empty() and not Models.valid_image_generation_options(next_generation,generation_options):return ERR_INVALID_PARAMETER
+	var next_animation_length:=str(draft.get("animation_length_mode",animation_length_mode))
+	if next_animation_length not in AnimationLength.MODES:return ERR_INVALID_PARAMETER
 	var previous: Array=[image_model,stt_model,tts_model,stt_enabled,tts_enabled,image_generation_model,image_reasoning_effort,reasoning_mode,image_reasoning_mode,usage_profile,live_model,live_enabled,image_generation_options.duplicate()]
+	var previous_animation_length:=animation_length_mode
+	animation_length_mode=next_animation_length
 	reasoning_mode=selected_mode
 	image_reasoning_mode=selected_image_mode
 	usage_profile=_clean_profile(str(draft.get("usage_profile",usage_profile)))
@@ -215,6 +221,7 @@ func accept_setup(draft: Dictionary, signature: String) -> Error:
 		image_reasoning_effort=previous[6]
 		reasoning_mode=previous[7];image_reasoning_mode=previous[8];usage_profile=previous[9]
 		live_model=previous[10];live_enabled=previous[11]
+		animation_length_mode=previous_animation_length
 		return error
 	if not key.is_empty():set_session_key(key)
 	if signature==_connection_signature():
@@ -1301,6 +1308,14 @@ func _credential() -> String:
 func spending_diagnostics() -> Dictionary:
 	return spending.diagnostics()
 
+func set_animation_length_mode(value: String) -> Error:
+	if not host_allowed() or value not in AnimationLength.MODES:return ERR_INVALID_PARAMETER
+	var previous:=animation_length_mode
+	animation_length_mode=value
+	var error:=_save()
+	if error!=OK:animation_length_mode=previous
+	return error
+
 func set_session_spending_limit(usd: float) -> Error:
 	if not host_allowed() or not is_finite(usd) or usd<0. or usd>1000.:return ERR_INVALID_PARAMETER
 	var previous: int=spending.limit_nano
@@ -1317,6 +1332,7 @@ func _load() -> void:
 	var saved_model := str(config.get_value("openai","model",DEFAULT_MODEL))
 	model=saved_model if Models.valid_id(saved_model) else DEFAULT_MODEL
 	max_output_tokens=clampi(int(config.get_value("openai","max_output_tokens",384)),16,32768)
+	animation_length_mode=AnimationLength.normalize(config.get_value("openai","animation_length_mode",AnimationLength.DEFAULT_MODE))
 	reasoning_effort=Models.normalize_effort(model,str(config.get_value("openai","reasoning_effort","")))
 	enabled=bool(config.get_value("openai","enabled",false))
 	image_model=str(config.get_value("openai","image_model",""))
@@ -1348,6 +1364,7 @@ func _save() -> Error:
 	var config := ConfigFile.new()
 	config.set_value("openai","model",model)
 	config.set_value("openai","max_output_tokens",max_output_tokens)
+	config.set_value("openai","animation_length_mode",animation_length_mode)
 	config.set_value("openai","reasoning_effort",reasoning_effort)
 	config.set_value("openai","enabled",enabled)
 	config.set_value("openai","image_model",image_model)

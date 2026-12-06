@@ -70,7 +70,7 @@ func run() -> void:
 	var malformed_topic: Dictionary=await Generation.generate(client,"AW_TOPIC_MALFORMED a fictional story","topic")
 	check(not malformed_topic.ok and malformed_topic.diagnostics.requests.size()==2,"Invalid topic explanation is retried only within explicit bound")
 	check(malformed_topic.diagnostics.get("failure_code","")=="explanation_invalid_fields" and malformed_topic.diagnostics.get("explanation_attempts",[]).size()==2,"Failed explanation records both validation attempts and a specific failure code")
-	var recovered_plan: Dictionary=await Generation.generate(client,"AW_BAD_COORDINATED_PLAN","topic")
+	var recovered_plan: Dictionary=await Generation.generate(client,"AW_BAD_COORDINATED_PLAN","topic",Callable(),Callable(),{"animation_length_mode":"standard"})
 	check(recovered_plan.ok and recovered_plan.get("narration","")==TOPIC_SCRIPT and recovered_plan.get("minisegments",[]).size()==2,"Valid narration survives rejected coordinated plan and independently rebuilt storyboard")
 	check(recovered_plan.diagnostics.get("generation_strategy","")=="staged_storyboard" and recovered_plan.diagnostics.has("explanation_plan_recovery"),"Report identifies independent storyboard recovery rather than approving the invalid plan")
 	check(recovered_plan.diagnostics.requests.map(func(row):return row.purpose)==["teaching_content","teaching_content","segment_plan","segment_review","segment_plan","segment_review","segment_review"],"Recovery reuses narration, composes both scenes, and independently reviews the assembled coverage")
@@ -148,7 +148,7 @@ func run() -> void:
 	if fixed_review.ok:
 		check(fixed_review.narration=="AW_REVIEW_REPAIR. "+SCRIPT,"Targeted repair preserves exact narration")
 	var tides_progress: Array=[]
-	var replayed: Dictionary=await Generation.generate(client,str(tides.input),"topic",Callable(),func(message,details):tides_progress.append(details))
+	var replayed: Dictionary=await Generation.generate(client,str(tides.input),"topic",Callable(),func(message,details):tides_progress.append(details),{"animation_length_mode":"standard"})
 	check(tides_progress.any(func(row):return row.get("phase") in ["structure_validation","review_validation","storyboard_audit"] and not row.get("ok",true)),"Captured tides scenario exposes a real validation rejection")
 	check(replayed.diagnostics.requests.filter(func(row):return row.purpose=="segment_plan").size()>=3,"Captured scenario proceeds beyond the old two-composition ceiling")
 	check(replayed.diagnostics.requests.size()<=10,"Captured scenario remains bounded")

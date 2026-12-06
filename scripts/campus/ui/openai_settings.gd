@@ -9,6 +9,7 @@ const LocalInstaller=preload("res://scripts/campus/academics/KokoroInstallBridge
 const Comparison=preload("res://scripts/campus/ai/model_comparison.gd")
 const Pricing=preload("res://scripts/campus/ai/model_pricing.gd")
 const Evaluation=preload("res://scripts/campus/ai/openai_evaluation.gd")
+const AnimationLength=preload("res://scripts/campus/academics/animation_length_policy.gd")
 const PURPOSES:={"text":"Text","image":"Image analysis","image_generation":"Image generation","tts":"Speech output","stt":"Transcription"}
 const EFFORTS:=["","none","minimal","low","medium","high","xhigh","max"]
 const SCENARIOS:={"Teacher reply":[800,200],"Teaching explanation":[1800,500],"Lesson plan":[4000,1000],"Image analysis":[1400,260],"Custom":[1000,300]}
@@ -85,6 +86,7 @@ var voice_notices: Dictionary={}
 var voice_studio: Window
 var account_models_known:=false
 var output: OptionButton
+var animation_length: OptionButton
 var effort: OptionButton
 var effort_row: HBoxContainer
 var accept: Button
@@ -123,6 +125,17 @@ func build(owner: Node, notice: Callable, done: Callable) -> void:
 	options.add_theme_constant_override("separation",8)
 	add_child(options)
 	options.visible=true
+	animation_length=OptionButton.new()
+	animation_length.name="LectureAnimationLength"
+	animation_length.size_flags_horizontal=SIZE_EXPAND_FILL
+	animation_length.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	animation_length.custom_minimum_size.y=34
+	for value in AnimationLength.MODES:
+		animation_length.add_item(str(AnimationLength.profile(value).label))
+		animation_length.set_item_metadata(animation_length.item_count-1,value)
+	animation_length.select(AnimationLength.MODES.find(AnimationLength.normalize(service.animation_length_mode)))
+	_row("Animation length per minisegment",options).add_child(animation_length)
+	_label("Choose an approximate length for generated explanations. Brief keeps each animation focused; longer modes allow more detail. Voice speed and the material affect the final duration.",13,T.MUTED,options,true)
 	model=_model_button("Text model","text")
 	effort=_openai_choice(options,"Thinking effort",[],null)
 	effort_row=effort.get_parent()
@@ -410,6 +423,7 @@ func _selected_model() -> String:
 
 func _read_draft() -> Dictionary:
 	return {"key":draft_key,"model":_selected_model(),"output":output.get_selected_metadata(),"effort":effort.get_selected_metadata(),
+		"animation_length_mode":animation_length.get_selected_metadata(),
 		"image_effort":image_effort.get_selected_metadata(),"mode":actual_mode.get_selected_metadata(),"image_mode":actual_image_mode.get_selected_metadata(),
 		"image_generation_options":{"size":image_size.get_selected_metadata(),"quality":image_quality.get_selected_metadata(),"output_format":"png"},
 		"usage_profile":usage_name.text,"modalities":chosen.duplicate(),"tts_enabled":tts_enabled.button_pressed,"stt_enabled":stt_enabled.button_pressed,"live_enabled":false}

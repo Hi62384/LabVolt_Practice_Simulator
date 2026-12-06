@@ -30,6 +30,77 @@ TOPIC_NARRATION = (
     "Its wings push air down, and the upward force helps support its weight."
 )
 
+# These are deliberately authored transport fixtures. Their review decisions
+# exercise orchestration and do not evaluate an AI model's scientific quality.
+LENGTH_BRIEF = (
+    "The bright marker is a circle moving along the straight path. "
+    "Its position tells us where it is relative to the starting point. "
+    "As the marker moves right, its distance from that point increases."
+)
+LENGTH_BAD_NARRATION = (
+    "The bright marker is a triangle. Its position changes along the straight path as time passes."
+)
+LENGTH_CORRECTED = (
+    "The bright marker is a circle. Its position changes along the straight path as time passes."
+)
+LENGTH_LATER = (
+    "The second marker moves along its own straight path. We compare its position with its starting point."
+)
+
+
+def length_topic_plan(request: str, mode: str, feedback: list) -> dict:
+    """Return authored inputs for length/retry tests, never live teaching evidence."""
+    tag = request.split()[0]
+    lines = [LENGTH_BRIEF]
+    if tag in ("AW_LENGTH_REPAIR", "AW_LENGTH_LARGE_CORRECTION", "AW_LENGTH_REPAIR_OUTAGE"):
+        lines = [LENGTH_BAD_NARRATION]
+        if tag == "AW_LENGTH_REPAIR_OUTAGE":
+            lines.append(LENGTH_LATER)
+    elif tag in ("AW_LENGTH_OVERLONG_ONCE", "AW_LENGTH_OVERLONG_ALWAYS"):
+        if tag.endswith("ALWAYS") or not feedback:
+            lines = ["The bright marker moves along the path while we compare its position. " * 9]
+    elif tag in ("AW_LENGTH_MULTI", "AW_LENGTH_METADATA"):
+        lines = [
+            "The first marker moves along the straight path.",
+            "The second marker moves along the same straight path.",
+            "The third marker moves along another straight path.",
+        ] if tag == "AW_LENGTH_MULTI" else [LENGTH_CORRECTED, LENGTH_LATER]
+    elif mode == "standard":
+        lines[0] += (" The path stays fixed so we can compare two positions using the same reference. "
+                     "Position and distance describe different things: one locates the marker, while the other "
+                     "compares how far it is from the starting point. We follow the circle itself as it moves.")
+    elif mode == "detailed":
+        lines[0] += (" The path stays fixed so we can compare two positions using the same reference. "
+                     "Position and distance describe different things: one locates the marker, while the other "
+                     "compares how far it is from the starting point. The horizontal path supplies a shared "
+                     "direction and scale for our comparison. We watch the moving circle rather than the "
+                     "stationary label. A later position lies farther right than an earlier one in this example. "
+                     "This is an illustrative path, not a measurement taken from a real moving object. "
+                     "The final view lets us compare the marker with the same reference that we used at the start.")
+    lines = [line.strip() for line in lines]
+    scenes = []
+    for index, narration in enumerate(lines):
+        scenes.append({"narration": narration, "goal": f"Compare marker {index + 1} with its starting point.",
+                       "objectives": [f"marker {index + 1} position"],
+                       "required_relationships": [f"marker {index + 1} follows its straight path"],
+                       "dependencies": [f"scene_{index}"] if index else [], "intent": "process"})
+    if tag == "AW_LENGTH_METADATA":
+        for index, scene in enumerate(scenes):
+            scene["goal"] = f"Compare marker {index + 1}. " + "Preserve the shared reference and all supplied relationships. " * 5
+            scene["objectives"] = [f"Scene {index + 1} objective {item + 1}: " + ("Compare the moving marker with the fixed reference and retain the complete given observation. " * 3)[:208] for item in range(10)]
+            scene["required_relationships"] = [f"Scene {index + 1} relationship {item + 1}: " + ("The bright marker stays on its straight path while its changing position remains visible. " * 3)[:205] for item in range(10)]
+    result = {"title": "Authored marker length fixture", "narration": " ".join(lines),
+              "visual_complexity": "complex" if len(scenes) > 1 else "simple",
+              "learning_plan": {"learning_objective": "Compare changing positions",
+                                "requested_concepts": [f"marker {i + 1} position" for i in range(len(scenes))],
+                                "shared_visuals": "Keep a bright circle on a blue straight path with a readable position label.",
+                                "shared_model": {"assumptions": ["Illustrative path, not measured data."],
+                                                 "coordinate_convention": "Rightward x", "units": {"position": "px"}},
+                                "scenes": scenes}}
+    if tag == "AW_LENGTH_BAD_PLAN":
+        result["learning_plan"]["scenes"][0]["narration"] = "A malformed partition rewrites the supplied explanation."
+    return result
+
 
 # Exact reported requests. The following are TEST-AUTHORED explanation plans,
 # not recorded provider responses and not evidence of live scientific review.
@@ -262,6 +333,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": {"message": "Expected bounded JSON context at end of prompt."}})
         if isinstance(context, dict):
             request = context.get("request")
+            if isinstance(request, str) and request.startswith("AW_LENGTH_"):
+                if context.get("animation_world_narration_repair"):
+                    if request.startswith("AW_LENGTH_REPAIR_OUTAGE"):
+                        return self.reply(401, {"error": {"message": "Injected text-repair provider outage."}})
+                    if context.get("max_words", 0) < len(LENGTH_CORRECTED.split()):
+                        return self.reply(400, {"error": {"message": "Corrected narration budget was lost."}})
+                    return self.text({"narration": LENGTH_CORRECTED})
+                if "animation_length" in context:
+                    return self.text(length_topic_plan(request, str(context["animation_length"]["mode"]), context.get("validation_feedback", [])))
             if request in (AC_TOPIC, OXBOW_TOPIC):
                 return self.text(reported_topic_plan(request), fragmented=True)
             if request == "AW_OVERSIZED_DOCUMENT" or (request == "AW_COMPACT_RETRY" and not context.get("validation_feedback")):
@@ -280,13 +360,23 @@ class Handler(BaseHTTPRequestHandler):
                 # Within the transport limit, but above the 16k text cap.
                 return self.text("x" * 16001)
             if request == "AW_COMPACT_RETRY":
-                if body.get("max_output_tokens") != 3200 or "under 12000 characters" not in prompt:
+                compact_limit = 2400 if context.get("animation_length", {}).get("mode") == "brief" else 3200
+                if body.get("max_output_tokens") != compact_limit or "under 12000 characters" not in prompt:
                     return self.reply(400, {"error": {"message": "Expected a genuinely compact retry."}})
                 return self.text({"title": "How a dragon rises", "narration": TOPIC_NARRATION})
         if isinstance(context, list):
             decisions = []
             for item in context:
                 narration = str(item.get("narration", ""))
+                request = str(item.get("animation_world_request", item.get("original_request", "")))
+                if request.startswith(("AW_LENGTH_REPAIR", "AW_LENGTH_LARGE_CORRECTION")) and "triangle" in narration:
+                    decision = {"id": item["id"], "valid": False,
+                                "reason": "The narration incorrectly identifies the circle as a triangle."}
+                    if request.startswith("AW_LENGTH_LARGE_CORRECTION"):
+                        decision["problem_type"] = "narration"
+                        decision["corrected_narration"] = (LENGTH_CORRECTED + " ") * 10
+                    decisions.append(decision)
+                    continue
                 if "AW_TRANSIENT_REVIEW" in narration and self.first_transient("review"):
                     return self.reply(429, {"error": {"code": "rate_limit_exceeded", "message": "Injected temporary review rate limit."}})
                 spec = json.dumps(item, ensure_ascii=False)

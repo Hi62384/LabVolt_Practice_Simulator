@@ -36,7 +36,7 @@ func run() -> void:
 		check(not old.get("ok",false) and old.get("code","")=="response_size","Reproduce the reported failure over real fragmented SSE")
 		check(int(old_timing.get("response_limit_bytes",0))==262144 and int(old_timing.get("response_bytes",0))>262144,"Legacy response reaches the original 256 KiB transport cap")
 		var start_requests:=capture.requests.size()
-		var explanation: Dictionary=await Generation._explanation(capture,topic,guard)
+		var explanation: Dictionary=await Generation._explanation(capture,topic,guard,"detailed")
 		check(explanation.get("ok",false),"Actual topic explanation recovers using buffered transport: "+str(explanation.get("error","")))
 		check(capture.requests.size()==start_requests+1,"Valid terminal answer needs one request, not a billed retry")
 		var record: Dictionary=capture.requests.back()
@@ -56,7 +56,7 @@ func run() -> void:
 	var recovered_requests: Array=recovered.get("diagnostics",{}).get("requests",[])
 	check(recovered_requests.map(func(row):return row.purpose)==["teaching_content","teaching_content","segment_plan","segment_review"],"Compact recovery composes and reviews only after valid explanation")
 	if recovered_requests.size()>=2:
-		check(recovered_requests[0].get("code","")=="response_size" and int(recovered_requests[0].get("output_limit",0))==4200 and int(recovered_requests[1].get("output_limit",0))==3200,"Retry responds specifically to size failure")
+		check(recovered_requests[0].get("code","")=="response_size" and int(recovered_requests[0].get("output_limit",0))==3200 and int(recovered_requests[1].get("output_limit",0))==2400,"Brief retry responds to size failure with a smaller bounded output")
 		check(recovered_requests.all(func(row):return row.get("timing",{}).get("transport_mode","")=="buffered"),"Every document in the production animation pipeline uses buffered transport")
 	var failed: Dictionary=await Generation.generate(client,"AW_OVERSIZED_DOCUMENT","topic",guard)
 	var failure: Dictionary=failed.get("diagnostics",{})

@@ -1531,6 +1531,7 @@ func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,for
  if not ClassLessonPlan.coverage_driven(state,presentation) or state.get("kind","")!="lecture":return true
  if not _curriculum_ready(room,state,presentation,formal):return false
  SegmentPlan.Generation.ensure_session(state,str(_ai_activity(room).get("id",""))+":"+str(state.get("_lecture_generation",0)),str(presentation.get("curriculum_source",{}).get("source_version","")))
+ SegmentPlan.Generation.animation_length(state,game.host_openai.get("animation_length_mode") if is_instance_valid(game.host_openai) else "brief")
  if state.get("lecture_preparation_ready",false):return true
  if state.get("preparation_failed",false):return false
  var stages: Array=presentation.get("stages",[])
@@ -1567,6 +1568,7 @@ func prepare_lecture(room: String,state: Dictionary,presentation: Dictionary,for
    var board:=SegmentPlan.preparation_stage(presentation,index)
    if not SegmentPlan.enabled(board):continue
    board.generated_presentation=true;board.presentation_session_id=state.presentation_session_id
+   board.animation_length_mode=SegmentPlan.Generation.animation_length(state)
    if SegmentPlan.prepared_for_session(SegmentPlan.current(state,board),board,str(board.source_fingerprint),str(board.presentation_session_id)):continue
    var planning:=SegmentPlan.preparation_context(presentation,index)
    planning.lecture_presentation_drafts=state.get_or_add("lecture_presentation_drafts",{})
@@ -1660,6 +1662,7 @@ func _segment_plan_ready(room: String,state: Dictionary,board: Dictionary,formal
  if not SegmentPlan.enabled(board):return true
  board.generated_presentation=true
  board.presentation_session_id=str(state.get("presentation_session_id",""))
+ board.animation_length_mode=SegmentPlan.Generation.animation_length(state,game.host_openai.get("animation_length_mode") if is_instance_valid(game.host_openai) else "brief")
  var plan:=SegmentPlan.current(state,board)
  if not plan.is_empty():
   if SegmentPlan.prepared_for_session(plan,board,str(board.get("source_fingerprint","")),str(board.presentation_session_id)):return true

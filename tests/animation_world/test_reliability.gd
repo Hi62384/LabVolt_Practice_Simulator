@@ -222,7 +222,7 @@ func run() -> void:
 	check(PresentationGeneration._scene_motion(shared_scene).parameters.has("position"),"Parameter-driven shared model is recognized through its derived quantity")
 	shared_scene.objects[1].bindings={"x":"200","y":"270"};shared_scene.derived={"unused":"sim_t"}
 	check(not PresentationGeneration._scene_motion(shared_scene).temporal,"Unused shared time calculation does not falsely establish visible motion")
-	var partial: Dictionary=await Generation.generate(provider,"Show three independent movements and compare them.","topic")
+	var partial: Dictionary=await Generation.generate(provider,"Show three independent movements and compare them.","topic",Callable(),Callable(),{"animation_length_mode":"detailed"})
 	check(not partial.ok and partial.diagnostics.coverage.planned==3 and partial.diagnostics.coverage.approved==2 and partial.get("partial_preview",false),"Failure in first scene preserves and composes independent later scenes")
 	check(partial.diagnostics.scene_ledger.size()==3 and partial.preview_items.map(func(item):return str(item.scene_id))==["scene_2","scene_3"],"Complete ledger and stable scene IDs preserve missing first-scene gap")
 	check(provider.scene_calls.get("1",0)<=2,"Repeated identical invalid draft stops automatic repair early")
@@ -235,12 +235,12 @@ func run() -> void:
 	check(retried.diagnostics.coverage.fully_approved and retried.diagnostics.overall_review.ok,"Overall coverage review runs before approving assembled story")
 	provider.queue_free();await process_frame
 	var rejected_provider:=Provider.new();root.add_child(rejected_provider);rejected_provider.first_valid=true;rejected_provider.reject_last=true
-	var rejected: Dictionary=await Generation.generate(rejected_provider,"Show three independent movements and compare them.","topic")
+	var rejected: Dictionary=await Generation.generate(rejected_provider,"Show three independent movements and compare them.","topic",Callable(),Callable(),{"animation_length_mode":"detailed"})
 	check(not rejected.ok and rejected.diagnostics.completion_status=="unvalidated" and not rejected.partial_preview and rejected.preview_items.size()==3,"Complete unvalidated story differs from a partial story")
 	check(rejected.preview_items.all(func(item):return item.preview_only and item.completion_requirements.is_empty()),"Unvalidated playback never awards classroom credit")
 	rejected_provider.queue_free();await process_frame
 	var overall_provider:=Provider.new();root.add_child(overall_provider);overall_provider.first_valid=true;overall_provider.reject_overall=true
-	var overall_failed: Dictionary=await Generation.generate(overall_provider,"Show three independent movements and compare them.","topic")
+	var overall_failed: Dictionary=await Generation.generate(overall_provider,"Show three independent movements and compare them.","topic",Callable(),Callable(),{"animation_length_mode":"detailed"})
 	check(not overall_failed.ok and overall_failed.playable_preview and overall_failed.diagnostics.coverage.approved==3 and not overall_failed.diagnostics.overall_review.ok,"Final coverage rejection preserves individually approved scenes")
 	var overall_calls:=overall_provider.scene_calls.duplicate(true)
 	var requests_before: int=overall_failed.diagnostics.requests.size()
@@ -249,11 +249,11 @@ func run() -> void:
 	check(overall_retried.ok and overall_provider.scene_calls==overall_calls and overall_retried.diagnostics.requests.size()==requests_before+1,"Retrying only the final coverage review preserves all scene compositions")
 	overall_provider.queue_free();await process_frame
 	var blocked_provider:=Provider.new();root.add_child(blocked_provider);blocked_provider.dependent_last=true
-	var blocked: Dictionary=await Generation.generate(blocked_provider,"Show dependent and independent movements.","topic")
+	var blocked: Dictionary=await Generation.generate(blocked_provider,"Show dependent and independent movements.","topic",Callable(),Callable(),{"animation_length_mode":"detailed"})
 	check(blocked.diagnostics.scene_ledger[2].status=="blocked_by_dependency" and not blocked_provider.scene_calls.has("3"),"Dependent scene cannot rely on a rejected prerequisite")
 	blocked_provider.queue_free();await process_frame
 	var revision_provider:=Provider.new();root.add_child(revision_provider);revision_provider.first_valid=true;revision_provider.revise_first=true
-	var revised: Dictionary=await Generation.generate(revision_provider,"Show three independent movements and compare them.","topic")
+	var revised: Dictionary=await Generation.generate(revision_provider,"Show three independent movements and compare them.","topic",Callable(),Callable(),{"animation_length_mode":"detailed"})
 	check(revised.get("ok",false) and revised.diagnostics.get("narration_revisions",[]).size()==1 and revised.minisegments[0].narration.begins_with("The bright marker"),"Meaningful topic narration correction rebuilds and revalidates the affected scene")
 	if revised.get("ok",false):check(revised.minisegments[0].slide_document.narration==revised.minisegments[0].narration,"Revised narration and subtitle/speech source agree exactly")
 	var exact: Dictionary=await Generation.generate(revision_provider,Provider.LINES[0],"segment")

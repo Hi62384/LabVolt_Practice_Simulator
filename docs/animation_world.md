@@ -18,22 +18,67 @@ semantic reviewer, slide renderer, and speech pipeline without entering a class.
      request, then sends that explanation through the same animation pipeline.
      Subjects are independent of the course catalog and may include fictional
      scenes, processes, everyday objects, or abstract relationships.
-4. Enter your text and select **Submit**. The **AC example** button fills in the
-   AC polarity/current explanation; **Any-topic example** supplies a request
-   about tides.
+4. In topic mode, choose **Animation length**: **Brief**, **Standard**, or
+   **Detailed**. Enter your text and select **Submit**. The **AC example** button
+   fills in the AC polarity/current explanation; **Any-topic example** generates
+   a fresh request using the selected text model.
 5. Watch the animation and its matching subtitles. **Voice speed** defaults to
-   **0.85×**. The voice model receives the rate as a synthesis parameter or,
-   for Live/Realtime/audio-chat models, as a speaking-performance instruction.
-   Playback pitch stays unchanged.
+   **0.85×**. Speech is prepared at a neutral rate, then played at the selected
+   speed with local pitch compensation. Speech and animation use the same clock.
 6. **Pause** freezes audio and animation together. **Stop** cancels this run.
    **Replay** uses the prepared presentation and already generated voice where
-   available; changing speed generates matching speech again. A new **Submit**
+   available; changing speed reuses that audio at the new playback rate. A new **Submit**
    always creates a new presentation session.
+
+### Animation length
+
+The length modes guide the amount of generated explanation and scene detail.
+They are approximate targets, not fixed playback deadlines:
+
+| Mode | Approximate spoken length | Use |
+| --- | --- | --- |
+| Brief (default) | 15–30 seconds | A focused explanation of the main change |
+| Standard | 30–50 seconds | More context and an additional teaching step |
+| Detailed | 50–90 seconds | A fuller explanation of a complex relationship |
+
+The workbench remembers the selection. **OpenAI Setup → Animation length per
+minisegment** controls the same default for generated lecture animations.
+Each new lecture captures that choice when preparation begins.
+Voice speed, necessary qualifications, and the material affect actual duration.
+For **Animate my exact narration**, the submitted words determine the length;
+the mode never removes or rewrites part of that script.
+
+### Generation work and cost
+
+Brief topic explanations normally use one coherent scene with changing focus
+and narration beats. A synchronized object, graph, and measurement can share
+that scene. The normal path is one explanation request, one composition request,
+and one independent review. It avoids buying separate compositions and reviews
+just to introduce each part. Standard and Detailed allow more scene boundaries.
+When adjacent planned scenes are combined, all narration, objectives, required
+relationships, and shared scientific assumptions are retained. If their combined
+metadata cannot fit the planning context, the original valid allocation is kept
+and the report explains that exception.
+
+Generated narration is checked against the selected word and character budget
+before geometry is requested. Overlong text gets one bounded rewrite attempt,
+never silent truncation. Narration accuracy or clarity failures go back to text
+correction and then fresh composition/review; geometry patches are not repeatedly
+asked to preserve rejected wording. Exact submitted scripts are never rewritten.
+
+Lecture generation uses the same length policy for each narrated animation.
+It keeps its existing batching and retention of approved material. Review inputs
+avoid duplicate narration and use a compact map of actual renderer frames within
+the image transport limit. Structural, coverage, scientific, and visual checks
+remain required. The chosen model, repairs, provider latency, and speech affect
+actual cost and elapsed time; the debug report records measured requests and
+available usage estimates instead of promising a fixed price or generation time.
 
 Input is bounded to 4,000 characters. Exact-narration input needs at least 20
 characters; use topic mode for a short subject. The production context budget
 still applies, so unusually escape-heavy input can be rejected before a request
-is sent. Generation has a four-minute total deadline, including provider queues.
+is sent. Generation has a four-minute total deadline, extended to seven minutes
+for complex material, including provider queues.
 The scene reports a rejected or failed composition explicitly. It does not
 replace it with a stored course slide. These are procedural educational visuals
 using the game's supported geometry and animation tools.
@@ -47,7 +92,7 @@ the clock; synthesis/queue latency never advances the animation.
 
 Open **Debug report** during or after a run. The report includes:
 
-- Submitted text, input mode, build/engine revision, and model/speed selections.
+- Submitted text, input mode, build/engine revision, and model/speed/length selections.
 - Actual bounded generation prompts and replies, validation/review failures,
   request IDs, usage measurements where supplied, and timings.
 - Compiled presentation data, narration beats, speech outcomes, caption
@@ -73,9 +118,10 @@ preserving the input and report. Leaving the screen cancels only its own work.
 | `scenes/AnimationWorld.tscn` | UI scene mounted by the main menu |
 | `scripts/campus/ui/animation_world.gd` | Setup, input, preview, controls, stable report, export |
 | `scripts/campus/academics/animation_world_generation.gd` | Fresh arbitrary-script/topic adapter and request evidence |
+| `scripts/campus/academics/animation_length_policy.gd` | Shared approximate length targets for the workbench and lecture minisegments |
 | `scripts/campus/academics/animation_world_generation_job.gd` | Request lifetime and cancellation independent of the UI lifetime |
 | `scripts/campus/academics/animation_world_playback.gd` | Nonspatial narration, audio clock, cancellation, bounded replay cache |
-| `segment_minisegment_plan.gd` | Scoped exact-script constraints; normal course planning keeps its existing behavior |
+| `segment_minisegment_plan.gd` | Exact-script constraints and length-aware lecture minisegment planning |
 
 Generation and model discovery run on short-lived host-owned request nodes. Their
 weak view guards cancel requests when a panel closes, then allow awaited

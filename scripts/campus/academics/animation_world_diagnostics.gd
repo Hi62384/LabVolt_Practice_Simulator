@@ -79,6 +79,12 @@ static func summary(report: Dictionary) -> String:
 	var info := completion(result)
 	var diagnostic: Dictionary = result.get("diagnostics", {})
 	var lines: Array[String] = ["LABVOLT ANIMATION WORLD", str(info.text), "Title: " + str(result.get("title", diagnostic.get("title", "Animation"))), "Playback: " + str(report.get("status", "unknown")), "", "Request", str(report.get("input_text", "")), "", "Build: " + JSON.stringify(report.get("build", {})), "Settings: " + JSON.stringify(report.get("settings", {}))]
+	if diagnostic.get("animation_length") is Dictionary:
+		var length: Dictionary=diagnostic.animation_length
+		lines.append("Animation length: %s | Narration: %d words%s"%[str(length.get("label",length.get("mode","unknown"))),int(diagnostic.get("narration_words",0))," | Exact submitted script preserved" if length.get("exact_script",false) else " | Approximate authoring target"])
+	if diagnostic.has("scene_consolidation"):
+		var consolidation: Dictionary=diagnostic.scene_consolidation
+		lines.append("Scene planning: %d planned → %d composed%s"%[int(consolidation.get("planned",info.planned)),int(consolidation.get("composed",info.planned))," | "+str(consolidation.reason) if consolidation.has("reason") else " | All narration and required relationships preserved"])
 	lines.append("Planned scenes: %d | Available: %d | Approved: %d | Rejected: %d | Unattempted: %d | Blocked: %d" % [info.planned, info.available, info.approved, int(info.coverage.get("rejected", 0)), int(info.coverage.get("unattempted", 0)), int(info.coverage.get("blocked", 0))])
 	var requests: Array = diagnostic.get("requests", [])
 	var known_cost := 0.

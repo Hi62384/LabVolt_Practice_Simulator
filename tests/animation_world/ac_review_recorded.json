@@ -1,0 +1,2742 @@
+{
+  "description": "Original AC geometry and narration reconstructed from complete effective segment_plan replies. Historical candidate summaries truncate nested points; the reply strings preserve them. Includes only source/context, no provider credentials, account data, request IDs, timing logs, or session IDs. These transport fixtures do not assert scientific approval.",
+  "request": "Explain how alternating current changes direction, showing electrons moving back and forth inside a wire, the changing polarity of the AC source, and a synchronized sine wave.",
+  "cases": [
+    {
+      "id": "ac_scene_1",
+      "structurally_renderable": true,
+      "reconstruction": "effective_segment_plan_reply",
+      "narration": "This wire and a part that limits current form a closed loop with a power source. The dots in the wire are electrons, tiny particles with a negative charge. Watch their shared motion: they drift a little one way, then a little the other way.",
+      "story_context": {
+        "count": 4,
+        "dependencies": [],
+        "goal": "Trace the closed path through the source and resistor, then spotlight several dots in the top wire as they drift together a short distance each way.",
+        "index": 1,
+        "intent": "introduce",
+        "objectives": [
+          "Identify the closed loop, AC source, and current-limiting resistor",
+          "Identify the dots as electrons",
+          "Show back-and-forth electron drift"
+        ],
+        "previous_narration_end": "",
+        "required_relationships": [
+          "The wire connects the source and resistor in one unbroken loop",
+          "The highlighted electrons reverse together and stay near their starting positions"
+        ],
+        "reusable_scenes": [],
+        "shared_model": {},
+        "shared_visuals": "Use a fixed, straight-on view of a closed loop: AC source at the bottom with left and right terminals, a current-limiting resistor on the lower right, and a cutaway top wire showing cyan electron dots. Place an amber conventional-current arrow above the top wire and a current-versus-time graph beside the loop. Label the horizontal axis Time and the vertical axis Current, with rightward current positive, leftward current negative, and a clear zero line. A bright playhead dot travels along the amber sine curve. Use red + and blue − at the source terminals. Synchronize terminal polarity, arrow direction and length, electron drift direction and speed, and the graph dot. Keep electron excursions small and omit the arrow at zero."
+      },
+      "candidate": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "method": "brief_explanation",
+        "purpose": "Show the assembled loop, identify the cyan dots as electrons, and make their small shared reversal visible.",
+        "slide": {
+          "beats": [
+            {
+              "animation_windows": {
+                "a": [
+                  0.0,
+                  0.0
+                ]
+              },
+              "focus_ids": [
+                "a.wire",
+                "a.cut",
+                "a.res",
+                "a.lead",
+                "a.src"
+              ],
+              "id": "loop",
+              "narration": "This wire and a part that limits current form a closed loop with a power source.",
+              "reveal_ids": [
+                "a"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "a": [
+                  0.0,
+                  1.0
+                ]
+              },
+              "focus_ids": [
+                "a.cut",
+                "a.electrons",
+                "a.e_label"
+              ],
+              "id": "dots",
+              "narration": "The dots in the wire are electrons, tiny particles with a negative charge.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "a": [
+                  1.0,
+                  8.0
+                ]
+              },
+              "focus_ids": [
+                "a.electrons",
+                "a.cut"
+              ],
+              "id": "drift",
+              "narration": "Watch their shared motion: they drift a little one way, then a little the other way.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "a",
+              "kind": "animation",
+              "scene": {
+                "derived": {
+                  "current": {
+                    "expression": "sin(phase)",
+                    "meaning": "Conventional current, positive to the right in the top wire",
+                    "unit": "relative"
+                  },
+                  "elapsed": {
+                    "expression": "clampf(t-1,0,period)",
+                    "meaning": "Shared clock for the displayed cycle",
+                    "unit": "s"
+                  },
+                  "phase": {
+                    "expression": "tau*elapsed/period",
+                    "meaning": "Phase of the displayed cycle",
+                    "unit": "rad"
+                  },
+                  "shift": {
+                    "expression": "16*cos(phase)",
+                    "meaning": "Illustrative electron offset, with drift opposite to conventional current",
+                    "unit": "px"
+                  }
+                },
+                "duration": 8.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "#D0E4EE",
+                    "id": "wire",
+                    "points": [
+                      [
+                        220.0,
+                        386.0
+                      ],
+                      [
+                        82.0,
+                        386.0
+                      ],
+                      [
+                        82.0,
+                        177.0
+                      ],
+                      [
+                        548.0,
+                        177.0
+                      ],
+                      [
+                        548.0,
+                        386.0
+                      ],
+                      [
+                        504.0,
+                        386.0
+                      ]
+                    ],
+                    "stroke": 6.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "height": 0.0,
+                    "id": "lead",
+                    "stroke": 6.0,
+                    "type": "line",
+                    "width": 110.0,
+                    "x": 280.0,
+                    "y": 386.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "fill": "#123746",
+                    "height": 50.0,
+                    "id": "cut",
+                    "layer": 2.0,
+                    "radius": 15.0,
+                    "stroke": 4.0,
+                    "type": "round_rect",
+                    "width": 377.0,
+                    "x": 126.0,
+                    "y": 152.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "id": "res",
+                    "points": [
+                      [
+                        390.0,
+                        386.0
+                      ],
+                      [
+                        400.0,
+                        386.0
+                      ],
+                      [
+                        409.0,
+                        373.0
+                      ],
+                      [
+                        424.0,
+                        399.0
+                      ],
+                      [
+                        439.0,
+                        373.0
+                      ],
+                      [
+                        454.0,
+                        399.0
+                      ],
+                      [
+                        469.0,
+                        373.0
+                      ],
+                      [
+                        484.0,
+                        399.0
+                      ],
+                      [
+                        494.0,
+                        386.0
+                      ],
+                      [
+                        504.0,
+                        386.0
+                      ]
+                    ],
+                    "stroke": 5.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "fill": "#0B2030",
+                    "id": "src",
+                    "radius": 30.0,
+                    "stroke": 4.0,
+                    "type": "circle",
+                    "x": 250.0,
+                    "y": 386.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "id": "src_wave",
+                    "layer": 3.0,
+                    "points": [
+                      [
+                        232.0,
+                        386.0
+                      ],
+                      [
+                        236.0,
+                        381.0
+                      ],
+                      [
+                        241.0,
+                        378.0
+                      ],
+                      [
+                        246.0,
+                        381.0
+                      ],
+                      [
+                        250.0,
+                        386.0
+                      ],
+                      [
+                        254.0,
+                        391.0
+                      ],
+                      [
+                        259.0,
+                        394.0
+                      ],
+                      [
+                        264.0,
+                        391.0
+                      ],
+                      [
+                        268.0,
+                        386.0
+                      ]
+                    ],
+                    "stroke": 3.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "#EDF7FF",
+                    "font": 24.0,
+                    "id": "src_label",
+                    "text": "AC source",
+                    "type": "text",
+                    "x": 194.0,
+                    "y": 452.0
+                  },
+                  {
+                    "color": "#EDF7FF",
+                    "font": 22.0,
+                    "id": "res_label",
+                    "text": "Resistor limits current",
+                    "type": "text",
+                    "width": 240.0,
+                    "x": 355.0,
+                    "y": 452.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "shift"
+                    },
+                    "id": "electrons",
+                    "layer": 4.0,
+                    "tracks": {
+                      "alpha": [
+                        [
+                          0.0,
+                          0.0
+                        ],
+                        [
+                          0.2,
+                          0.0
+                        ],
+                        [
+                          1.0,
+                          1.0
+                        ]
+                      ]
+                    },
+                    "type": "group"
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e1",
+                    "parent": "electrons",
+                    "radius": 8.0,
+                    "type": "circle",
+                    "x": 168.0,
+                    "y": 177.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e2",
+                    "parent": "electrons",
+                    "radius": 8.0,
+                    "type": "circle",
+                    "x": 225.0,
+                    "y": 177.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e3",
+                    "parent": "electrons",
+                    "radius": 8.0,
+                    "type": "circle",
+                    "x": 282.0,
+                    "y": 177.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e4",
+                    "parent": "electrons",
+                    "radius": 8.0,
+                    "type": "circle",
+                    "x": 339.0,
+                    "y": 177.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e5",
+                    "parent": "electrons",
+                    "radius": 8.0,
+                    "type": "circle",
+                    "x": 396.0,
+                    "y": 177.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e6",
+                    "parent": "electrons",
+                    "radius": 8.0,
+                    "type": "circle",
+                    "x": 453.0,
+                    "y": 177.0
+                  },
+                  {
+                    "color": "#54E8FF",
+                    "font": 25.0,
+                    "id": "e_label",
+                    "text": "Electrons (−)",
+                    "tracks": {
+                      "alpha": [
+                        [
+                          0.0,
+                          0.0
+                        ],
+                        [
+                          0.2,
+                          0.0
+                        ],
+                        [
+                          1.0,
+                          1.0
+                        ]
+                      ]
+                    },
+                    "type": "text",
+                    "width": 153.0,
+                    "x": 242.0,
+                    "y": 240.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "minf(1,16*absf(current))",
+                      "width": "104*current"
+                    },
+                    "color": "#FFBD59",
+                    "height": 0.0,
+                    "id": "current_arrow",
+                    "stroke": 6.0,
+                    "type": "arrow",
+                    "x": 315.0,
+                    "y": 121.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "minf(1,16*absf(current))",
+                      "x": "242-45*signf(current)"
+                    },
+                    "color": "#FF6574",
+                    "font": 29.0,
+                    "id": "positive",
+                    "text": "+",
+                    "type": "text",
+                    "y": 367.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "minf(1,16*absf(current))",
+                      "x": "242+45*signf(current)"
+                    },
+                    "color": "#70AAFF",
+                    "font": 29.0,
+                    "id": "negative",
+                    "text": "−",
+                    "type": "text",
+                    "y": 367.0
+                  },
+                  {
+                    "bindings": {
+                      "cursor": "elapsed"
+                    },
+                    "color": "#FFBD59",
+                    "font": 20.0,
+                    "function": "sin(tau*u/period)",
+                    "height": 270.0,
+                    "id": "graph",
+                    "marker": {
+                      "color": "#FFF2BA",
+                      "guide": true,
+                      "radius": 7.0
+                    },
+                    "tracks": {
+                      "alpha": [
+                        [
+                          0.0,
+                          0.0
+                        ],
+                        [
+                          1.0,
+                          0.0
+                        ],
+                        [
+                          1.25,
+                          1.0
+                        ]
+                      ]
+                    },
+                    "type": "graph",
+                    "width": 340.0,
+                    "x": 598.0,
+                    "x_label": "Time (s)",
+                    "x_max": 6.0,
+                    "x_min": 0.0,
+                    "y": 136.0,
+                    "y_label": "Current (relative)",
+                    "y_max": 1.2,
+                    "y_min": -1.2
+                  }
+                ],
+                "parameters": {
+                  "period": [
+                    6.0,
+                    6.0,
+                    6.0
+                  ]
+                },
+                "title": "A closed AC loop",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "semantic_roles": {
+            "resistor": "a.res",
+            "wire": "a.wire"
+          },
+          "title": "Electrons in a closed loop",
+          "prepared_direct": true
+        }
+      }
+    },
+    {
+      "id": "ac_scene_2",
+      "structurally_renderable": true,
+      "reconstruction": "effective_segment_plan_reply",
+      "narration": "The plus and minus signs show which end of the source is at a higher electrical push and which is at a lower one. When the left end is plus and the right end is minus, the electrons drift left along the top wire, toward the plus end. The current arrow points right because current direction is defined as the way positive charges would move.",
+      "story_context": {
+        "count": 4,
+        "dependencies": [],
+        "goal": "Highlight the left + and right − terminals, then show leftward electron drift and the rightward conventional-current arrow at the same instant.",
+        "index": 2,
+        "intent": "comparison",
+        "objectives": [
+          "Relate terminal signs to higher and lower electrical potential",
+          "Distinguish electron drift from conventional current"
+        ],
+        "previous_narration_end": " The dots in the wire are electrons, tiny particles with a negative charge. Watch their shared motion: they drift a little one way, then a little the other way.",
+        "required_relationships": [
+          "The left + terminal is at higher potential than the right − terminal",
+          "With this polarity, electrons drift left in the top wire while conventional current points right"
+        ],
+        "reusable_scenes": [
+          {
+            "derived": {
+              "current": {
+                "expression": "sin(phase)",
+                "meaning": "Conventional current, positive to the right in the top wire",
+                "unit": "relative"
+              },
+              "elapsed": {
+                "expression": "clampf(t-1,0,period)",
+                "meaning": "Shared clock for the displayed cycle",
+                "unit": "s"
+              },
+              "phase": {
+                "expression": "tau*elapsed/period",
+                "meaning": "Phase of the displayed cycle",
+                "unit": "rad"
+              },
+              "shift": {
+                "expression": "16*cos(phase)",
+                "meaning": "Illustrative electron offset, with drift opposite to conventional current",
+                "unit": "px"
+              }
+            },
+            "duration": 8.0,
+            "key": "scene_1.a",
+            "objects": [
+              {
+                "color": "#D0E4EE",
+                "id": "wire",
+                "type": "path"
+              },
+              {
+                "color": "#D0E4EE",
+                "id": "lead",
+                "type": "line"
+              },
+              {
+                "color": "#D0E4EE",
+                "id": "cut",
+                "type": "round_rect"
+              },
+              {
+                "color": "#D0E4EE",
+                "id": "res",
+                "type": "path"
+              },
+              {
+                "color": "#D0E4EE",
+                "id": "src",
+                "type": "circle"
+              },
+              {
+                "color": "#D0E4EE",
+                "id": "src_wave",
+                "type": "path"
+              },
+              {
+                "color": "#EDF7FF",
+                "id": "src_label",
+                "type": "text"
+              },
+              {
+                "color": "#EDF7FF",
+                "id": "res_label",
+                "type": "text"
+              },
+              {
+                "color": "",
+                "id": "electrons",
+                "type": "group"
+              },
+              {
+                "color": "",
+                "id": "e1",
+                "type": "circle"
+              },
+              {
+                "color": "",
+                "id": "e2",
+                "type": "circle"
+              },
+              {
+                "color": "",
+                "id": "e3",
+                "type": "circle"
+              },
+              {
+                "color": "",
+                "id": "e4",
+                "type": "circle"
+              },
+              {
+                "color": "",
+                "id": "e5",
+                "type": "circle"
+              },
+              {
+                "color": "",
+                "id": "e6",
+                "type": "circle"
+              },
+              {
+                "color": "#54E8FF",
+                "id": "e_label",
+                "type": "text"
+              },
+              {
+                "color": "#FFBD59",
+                "id": "current_arrow",
+                "type": "arrow"
+              },
+              {
+                "color": "#FF6574",
+                "id": "positive",
+                "type": "text"
+              },
+              {
+                "color": "#70AAFF",
+                "id": "negative",
+                "type": "text"
+              },
+              {
+                "color": "#FFBD59",
+                "id": "graph",
+                "type": "graph"
+              }
+            ],
+            "parameters": {
+              "period": [
+                6.0,
+                6.0,
+                6.0
+              ]
+            },
+            "title": "A closed AC loop"
+          }
+        ],
+        "shared_model": {},
+        "shared_visuals": "Use a fixed, straight-on view of a closed loop: AC source at the bottom with left and right terminals, a current-limiting resistor on the lower right, and a cutaway top wire showing cyan electron dots. Place an amber conventional-current arrow above the top wire and a current-versus-time graph beside the loop. Label the horizontal axis Time and the vertical axis Current, with rightward current positive, leftward current negative, and a clear zero line. A bright playhead dot travels along the amber sine curve. Use red + and blue − at the source terminals. Synchronize terminal polarity, arrow direction and length, electron drift direction and speed, and the graph dot. Keep electron excursions small and omit the arrow at zero."
+      },
+      "candidate": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "method": "brief_explanation",
+        "purpose": "Compare electron drift and conventional current at the same source polarity.",
+        "slide": {
+          "beats": [
+            {
+              "animation_windows": {
+                "a": [
+                  1.55,
+                  1.55
+                ]
+              },
+              "focus_ids": [
+                "a.positive",
+                "a.negative",
+                "a.high",
+                "a.low"
+              ],
+              "id": "b1",
+              "narration": "The plus and minus signs show which end of the source is at a higher electrical push and which is at a lower one.",
+              "reveal_ids": [
+                "a"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "a": [
+                  1.55,
+                  2.5
+                ]
+              },
+              "focus_ids": [
+                "a.positive",
+                "a.electrons",
+                "a.drift_arrow"
+              ],
+              "id": "b2",
+              "narration": "When the left end is plus and the right end is minus, the electrons drift left along the top wire, toward the plus end.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "a": [
+                  2.5,
+                  3.2
+                ]
+              },
+              "focus_ids": [
+                "a.current_arrow",
+                "a.drift_arrow",
+                "a.graph"
+              ],
+              "id": "b3",
+              "narration": "The current arrow points right because current direction is defined as the way positive charges would move.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "a",
+              "kind": "animation",
+              "scene": {
+                "derived": {
+                  "current": {
+                    "expression": "sin(phase)",
+                    "meaning": "Conventional current, positive to the right in the top wire",
+                    "unit": "relative"
+                  },
+                  "elapsed": {
+                    "expression": "clampf(t-1,0,period)",
+                    "meaning": "Shared time for the loop and graph",
+                    "unit": "s"
+                  },
+                  "phase": {
+                    "expression": "tau*elapsed/period",
+                    "meaning": "Phase of the displayed cycle",
+                    "unit": "rad"
+                  },
+                  "shift": {
+                    "expression": "16*cos(phase)",
+                    "meaning": "Illustrative electron displacement; its rate has the opposite sign to conventional current",
+                    "unit": "px"
+                  }
+                },
+                "duration": 3.4,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "#D0E4EE",
+                    "id": "wire",
+                    "points": [
+                      [
+                        239.0,
+                        415.0
+                      ],
+                      [
+                        87.0,
+                        415.0
+                      ],
+                      [
+                        87.0,
+                        204.0
+                      ],
+                      [
+                        541.0,
+                        204.0
+                      ],
+                      [
+                        541.0,
+                        415.0
+                      ],
+                      [
+                        469.0,
+                        415.0
+                      ]
+                    ],
+                    "type": "path"
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "height": 0.0,
+                    "id": "lead",
+                    "type": "line",
+                    "width": 66.0,
+                    "x": 301.0,
+                    "y": 415.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "id": "res",
+                    "points": [
+                      [
+                        367.0,
+                        415.0
+                      ],
+                      [
+                        376.0,
+                        415.0
+                      ],
+                      [
+                        386.0,
+                        402.0
+                      ],
+                      [
+                        397.0,
+                        428.0
+                      ],
+                      [
+                        408.0,
+                        402.0
+                      ],
+                      [
+                        419.0,
+                        428.0
+                      ],
+                      [
+                        430.0,
+                        402.0
+                      ],
+                      [
+                        441.0,
+                        428.0
+                      ],
+                      [
+                        453.0,
+                        415.0
+                      ],
+                      [
+                        469.0,
+                        415.0
+                      ]
+                    ],
+                    "type": "path"
+                  },
+                  {
+                    "color": "#EDF7FF",
+                    "font": 24.0,
+                    "id": "res_label",
+                    "text": "Resistor",
+                    "type": "text",
+                    "x": 375.0,
+                    "y": 366.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "id": "src",
+                    "radius": 31.0,
+                    "type": "circle",
+                    "x": 270.0,
+                    "y": 415.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "id": "src_wave",
+                    "points": [
+                      [
+                        249.0,
+                        415.0
+                      ],
+                      [
+                        254.0,
+                        407.0
+                      ],
+                      [
+                        259.0,
+                        403.0
+                      ],
+                      [
+                        264.0,
+                        406.0
+                      ],
+                      [
+                        270.0,
+                        415.0
+                      ],
+                      [
+                        276.0,
+                        424.0
+                      ],
+                      [
+                        281.0,
+                        427.0
+                      ],
+                      [
+                        286.0,
+                        423.0
+                      ],
+                      [
+                        291.0,
+                        415.0
+                      ]
+                    ],
+                    "type": "path"
+                  },
+                  {
+                    "color": "#EDF7FF",
+                    "font": 24.0,
+                    "id": "src_label",
+                    "text": "AC source",
+                    "type": "text",
+                    "x": 215.0,
+                    "y": 484.0
+                  },
+                  {
+                    "fill": "#FF6574",
+                    "id": "left",
+                    "layer": 4.0,
+                    "radius": 6.0,
+                    "type": "circle",
+                    "x": 239.0,
+                    "y": 415.0
+                  },
+                  {
+                    "fill": "#70AAFF",
+                    "id": "right",
+                    "layer": 4.0,
+                    "radius": 6.0,
+                    "type": "circle",
+                    "x": 301.0,
+                    "y": 415.0
+                  },
+                  {
+                    "color": "#FF6574",
+                    "font": 34.0,
+                    "id": "positive",
+                    "text": "+",
+                    "type": "text",
+                    "x": 225.0,
+                    "y": 401.0
+                  },
+                  {
+                    "color": "#70AAFF",
+                    "font": 34.0,
+                    "id": "negative",
+                    "text": "−",
+                    "type": "text",
+                    "x": 293.0,
+                    "y": 393.0
+                  },
+                  {
+                    "color": "#FF6574",
+                    "font": 22.0,
+                    "id": "high",
+                    "text": "Higher potential",
+                    "type": "text",
+                    "width": 177.0,
+                    "x": 100.0,
+                    "y": 353.0
+                  },
+                  {
+                    "color": "#70AAFF",
+                    "font": 22.0,
+                    "id": "low",
+                    "text": "Lower potential",
+                    "type": "text",
+                    "width": 171.0,
+                    "x": 296.0,
+                    "y": 326.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "fill": "#13394C",
+                    "height": 46.0,
+                    "id": "cut",
+                    "layer": 2.0,
+                    "type": "round_rect",
+                    "width": 334.0,
+                    "x": 147.0,
+                    "y": 181.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "shift"
+                    },
+                    "id": "electrons",
+                    "layer": 3.0,
+                    "type": "group",
+                    "x": 0.0,
+                    "y": 204.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e1",
+                    "layer": 4.0,
+                    "parent": "electrons",
+                    "radius": 7.0,
+                    "type": "circle",
+                    "x": 191.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e2",
+                    "layer": 4.0,
+                    "parent": "electrons",
+                    "radius": 7.0,
+                    "type": "circle",
+                    "x": 240.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e3",
+                    "layer": 4.0,
+                    "parent": "electrons",
+                    "radius": 7.0,
+                    "type": "circle",
+                    "x": 289.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e4",
+                    "layer": 4.0,
+                    "parent": "electrons",
+                    "radius": 7.0,
+                    "type": "circle",
+                    "x": 338.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e5",
+                    "layer": 4.0,
+                    "parent": "electrons",
+                    "radius": 7.0,
+                    "type": "circle",
+                    "x": 387.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e6",
+                    "layer": 4.0,
+                    "parent": "electrons",
+                    "radius": 7.0,
+                    "type": "circle",
+                    "x": 436.0
+                  },
+                  {
+                    "color": "#54E8FF",
+                    "font": 24.0,
+                    "id": "e_label",
+                    "start": 1.55,
+                    "text": "Electron drift",
+                    "type": "text",
+                    "width": 155.0,
+                    "x": 226.0,
+                    "y": 276.0
+                  },
+                  {
+                    "bindings": {
+                      "width": "-72*current"
+                    },
+                    "color": "#54E8FF",
+                    "height": 0.0,
+                    "id": "drift_arrow",
+                    "start": 1.55,
+                    "type": "arrow",
+                    "x": 350.0,
+                    "y": 244.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "minf(1,100*absf(current))",
+                      "width": "180*current"
+                    },
+                    "color": "#FFBD59",
+                    "height": 0.0,
+                    "id": "current_arrow",
+                    "start": 2.5,
+                    "type": "arrow",
+                    "x": 222.0,
+                    "y": 158.0
+                  },
+                  {
+                    "color": "#FFBD59",
+                    "font": 24.0,
+                    "id": "current_label",
+                    "start": 2.5,
+                    "text": "Conventional current",
+                    "type": "text",
+                    "width": 251.0,
+                    "x": 189.0,
+                    "y": 135.0
+                  },
+                  {
+                    "bindings": {
+                      "cursor": "elapsed"
+                    },
+                    "color": "#FFBD59",
+                    "function": "sin(tau*u/period)",
+                    "height": 343.0,
+                    "id": "graph",
+                    "marker": {
+                      "color": "#FFF2A6",
+                      "guide": true,
+                      "radius": 7.0
+                    },
+                    "type": "graph",
+                    "width": 377.0,
+                    "x": 565.0,
+                    "x_label": "Time (s)",
+                    "x_max": 6.0,
+                    "x_min": 0.0,
+                    "y": 121.0,
+                    "y_label": "Current (relative)",
+                    "y_max": 1.2,
+                    "y_min": -1.2
+                  }
+                ],
+                "parameters": {
+                  "period": [
+                    6.0,
+                    6.0,
+                    6.0
+                  ]
+                },
+                "title": "Opposite directions in the same wire",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "semantic_roles": {
+            "point_a": "a.left",
+            "point_b": "a.right",
+            "resistor": "a.res",
+            "wire": "a.wire"
+          },
+          "title": "Electron drift and conventional current",
+          "prepared_direct": true
+        }
+      }
+    },
+    {
+      "id": "ac_scene_3",
+      "structurally_renderable": true,
+      "reconstruction": "effective_segment_plan_reply",
+      "narration": "The wavy line shows the current as time passes. This smooth, repeating curve is called a sine wave. The moving dot marks what is happening now. Above the middle line, current points right. Below it, current points left. The farther the dot is from the middle line, the faster the electrons drift.",
+      "story_context": {
+        "count": 4,
+        "dependencies": [],
+        "goal": "Reveal the current graph beside the circuit. Move the playhead through a cycle and mark its vertical distance from zero so viewers can compare current direction and electron drift speed.",
+        "index": 3,
+        "intent": "continuous",
+        "objectives": [
+          "Read the sine wave as current over time",
+          "Read current direction from the dot's position above or below zero",
+          "Relate current magnitude to electron drift speed"
+        ],
+        "previous_narration_end": " drift left along the top wire, toward the plus end. The current arrow points right because current direction is defined as the way positive charges would move.",
+        "required_relationships": [
+          "The dot advances in time and shows the circuit's instantaneous current",
+          "Above zero the arrow points right; below zero it points left",
+          "At equal distances above and below zero, the electrons drift at equal speeds in opposite directions"
+        ],
+        "reusable_scenes": [
+          {
+            "derived": {
+              "current": {
+                "expression": "sin(phase)",
+                "meaning": "Conventional current, positive to the right in the top wire",
+                "unit": "relative"
+              },
+              "elapsed": {
+                "expression": "clampf(t-1,0,period)",
+                "meaning": "Shared clock for the displayed cycle",
+                "unit": "s"
+              },
+              "phase": {
+                "expression": "tau*elapsed/period",
+                "meaning": "Phase of the displayed cycle",
+                "unit": "rad"
+              },
+              "shift": {
+                "expression": "16*cos(phase)",
+                "meaning": "Illustrative electron offset, with drift opposite to conventional current",
+                "unit": "px"
+              }
+            },
+            "duration": 8.0,
+            "key": "scene_1.a",
+            "objects": [
+              {
+                "color": "#D0E4EE",
+                "id": "wire",
+                "type": "path"
+              },
+              {
+                "color": "#D0E4EE",
+                "id": "lead",
+                "type": "line"
+              },
+              {
+                "color": "#D0E4EE",
+                "id": "cut",
+                "type": "round_rect"
+              },
+              {
+                "color": "#D0E4EE",
+                "id": "res",
+                "type": "path"
+              },
+              {
+                "color": "#D0E4EE",
+                "id": "src",
+                "type": "circle"
+              },
+              {
+                "color": "#D0E4EE",
+                "id": "src_wave",
+                "type": "path"
+              },
+              {
+                "color": "#EDF7FF",
+                "id": "src_label",
+                "type": "text"
+              },
+              {
+                "color": "#EDF7FF",
+                "id": "res_label",
+                "type": "text"
+              },
+              {
+                "color": "",
+                "id": "electrons",
+                "type": "group"
+              },
+              {
+                "color": "",
+                "id": "e1",
+                "type": "circle"
+              },
+              {
+                "color": "",
+                "id": "e2",
+                "type": "circle"
+              },
+              {
+                "color": "",
+                "id": "e3",
+                "type": "circle"
+              },
+              {
+                "color": "",
+                "id": "e4",
+                "type": "circle"
+              },
+              {
+                "color": "",
+                "id": "e5",
+                "type": "circle"
+              },
+              {
+                "color": "",
+                "id": "e6",
+                "type": "circle"
+              },
+              {
+                "color": "#54E8FF",
+                "id": "e_label",
+                "type": "text"
+              },
+              {
+                "color": "#FFBD59",
+                "id": "current_arrow",
+                "type": "arrow"
+              },
+              {
+                "color": "#FF6574",
+                "id": "positive",
+                "type": "text"
+              },
+              {
+                "color": "#70AAFF",
+                "id": "negative",
+                "type": "text"
+              },
+              {
+                "color": "#FFBD59",
+                "id": "graph",
+                "type": "graph"
+              }
+            ],
+            "parameters": {
+              "period": [
+                6.0,
+                6.0,
+                6.0
+              ]
+            },
+            "title": "A closed AC loop"
+          }
+        ],
+        "shared_model": {},
+        "shared_visuals": "Use a fixed, straight-on view of a closed loop: AC source at the bottom with left and right terminals, a current-limiting resistor on the lower right, and a cutaway top wire showing cyan electron dots. Place an amber conventional-current arrow above the top wire and a current-versus-time graph beside the loop. Label the horizontal axis Time and the vertical axis Current, with rightward current positive, leftward current negative, and a clear zero line. A bright playhead dot travels along the amber sine curve. Use red + and blue − at the source terminals. Synchronize terminal polarity, arrow direction and length, electron drift direction and speed, and the graph dot. Keep electron excursions small and omit the arrow at zero."
+      },
+      "candidate": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "method": "brief_explanation",
+        "purpose": "Connect the current graph’s moving dot to the direction of conventional current and the drift speed of the electrons in the same AC loop.",
+        "slide": {
+          "beats": [
+            {
+              "animation_windows": {
+                "ac": [
+                  0.0,
+                  0.0
+                ]
+              },
+              "focus_ids": [
+                "ac.graph",
+                "ac.y_label",
+                "ac.x_label"
+              ],
+              "id": "line",
+              "intent": "introduce",
+              "narration": "The wavy line shows the current as time passes.",
+              "reveal_ids": [
+                "ac"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  0.5,
+                  0.5
+                ]
+              },
+              "focus_ids": [
+                "ac.sine_label",
+                "ac.graph"
+              ],
+              "id": "name",
+              "intent": "name_parts",
+              "narration": "This smooth, repeating curve is called a sine wave.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  1.0,
+                  1.75
+                ]
+              },
+              "focus_ids": [
+                "ac.dot",
+                "ac.graph"
+              ],
+              "id": "now",
+              "intent": "continuous",
+              "narration": "The moving dot marks what is happening now.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  1.75,
+                  4.0
+                ]
+              },
+              "focus_ids": [
+                "ac.dot",
+                "ac.zero",
+                "ac.current_arrow"
+              ],
+              "id": "right",
+              "intent": "continuous",
+              "narration": "Above the middle line, current points right.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  4.0,
+                  4.75
+                ]
+              },
+              "focus_ids": [
+                "ac.dot",
+                "ac.zero",
+                "ac.current_arrow"
+              ],
+              "id": "left",
+              "intent": "continuous",
+              "narration": "Below it, current points left.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  4.75,
+                  7.4
+                ]
+              },
+              "focus_ids": [
+                "ac.distance",
+                "ac.dot",
+                "ac.electrons"
+              ],
+              "id": "speed",
+              "intent": "result",
+              "narration": "The farther the dot is from the middle line, the faster the electrons drift.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "ac",
+              "kind": "animation",
+              "scene": {
+                "derived": {
+                  "current": {
+                    "expression": "sin(phase)",
+                    "meaning": "Conventional current, positive to the right in the top wire",
+                    "unit": "relative"
+                  },
+                  "dot_x": {
+                    "expression": "550+350*elapsed/period",
+                    "meaning": "Playhead position along the time axis",
+                    "unit": "px"
+                  },
+                  "dot_y": {
+                    "expression": "278-100*current",
+                    "meaning": "Playhead height on the current axis",
+                    "unit": "px"
+                  },
+                  "elapsed": {
+                    "expression": "clampf(t-1,0,period)",
+                    "meaning": "Elapsed time in the displayed cycle",
+                    "unit": "s"
+                  },
+                  "phase": {
+                    "expression": "tau*elapsed/period",
+                    "meaning": "Shared phase of the circuit and playhead",
+                    "unit": "rad"
+                  },
+                  "shift": {
+                    "expression": "16*cos(phase)",
+                    "meaning": "Illustrative electron displacement; its rate of change is opposite to conventional current",
+                    "unit": "px"
+                  }
+                },
+                "duration": 8.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "#D0E4EE",
+                    "id": "wire",
+                    "points": [
+                      [
+                        184.0,
+                        388.0
+                      ],
+                      [
+                        64.0,
+                        388.0
+                      ],
+                      [
+                        64.0,
+                        214.0
+                      ],
+                      [
+                        415.0,
+                        214.0
+                      ],
+                      [
+                        415.0,
+                        388.0
+                      ],
+                      [
+                        384.0,
+                        388.0
+                      ]
+                    ],
+                    "stroke": 5.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "height": 0.0,
+                    "id": "lead",
+                    "stroke": 5.0,
+                    "type": "line",
+                    "width": 60.0,
+                    "x": 244.0,
+                    "y": 388.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "fill": "#153B4A",
+                    "height": 42.0,
+                    "id": "cut",
+                    "layer": 2.0,
+                    "radius": 11.0,
+                    "stroke": 3.0,
+                    "type": "round_rect",
+                    "width": 283.0,
+                    "x": 98.0,
+                    "y": 193.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "id": "res",
+                    "points": [
+                      [
+                        304.0,
+                        388.0
+                      ],
+                      [
+                        314.0,
+                        388.0
+                      ],
+                      [
+                        321.0,
+                        378.0
+                      ],
+                      [
+                        332.0,
+                        398.0
+                      ],
+                      [
+                        343.0,
+                        378.0
+                      ],
+                      [
+                        354.0,
+                        398.0
+                      ],
+                      [
+                        365.0,
+                        378.0
+                      ],
+                      [
+                        374.0,
+                        388.0
+                      ],
+                      [
+                        384.0,
+                        388.0
+                      ]
+                    ],
+                    "stroke": 4.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "id": "src",
+                    "radius": 30.0,
+                    "stroke": 4.0,
+                    "type": "circle",
+                    "x": 214.0,
+                    "y": 388.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "curve": [
+                      [
+                        194.0,
+                        388.0
+                      ],
+                      [
+                        201.0,
+                        369.0
+                      ],
+                      [
+                        207.0,
+                        369.0
+                      ],
+                      [
+                        214.0,
+                        388.0
+                      ],
+                      [
+                        221.0,
+                        407.0
+                      ],
+                      [
+                        227.0,
+                        407.0
+                      ],
+                      [
+                        234.0,
+                        388.0
+                      ]
+                    ],
+                    "curve_mode": "cubic",
+                    "id": "src_wave",
+                    "stroke": 3.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "#EDF7FF",
+                    "font": 24.0,
+                    "id": "src_label",
+                    "text": "AC source",
+                    "type": "text",
+                    "x": 156.0,
+                    "y": 456.0
+                  },
+                  {
+                    "color": "#EDF7FF",
+                    "font": 24.0,
+                    "id": "res_label",
+                    "text": "Resistor",
+                    "type": "text",
+                    "x": 298.0,
+                    "y": 456.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "shift"
+                    },
+                    "id": "electrons",
+                    "type": "group",
+                    "y": 214.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e1",
+                    "layer": 4.0,
+                    "parent": "electrons",
+                    "radius": 6.0,
+                    "type": "circle",
+                    "x": 125.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e2",
+                    "layer": 4.0,
+                    "parent": "electrons",
+                    "radius": 6.0,
+                    "type": "circle",
+                    "x": 169.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e3",
+                    "layer": 4.0,
+                    "parent": "electrons",
+                    "radius": 6.0,
+                    "type": "circle",
+                    "x": 213.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e4",
+                    "layer": 4.0,
+                    "parent": "electrons",
+                    "radius": 6.0,
+                    "type": "circle",
+                    "x": 257.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e5",
+                    "layer": 4.0,
+                    "parent": "electrons",
+                    "radius": 6.0,
+                    "type": "circle",
+                    "x": 301.0
+                  },
+                  {
+                    "fill": "#54E8FF",
+                    "id": "e6",
+                    "layer": 4.0,
+                    "parent": "electrons",
+                    "radius": 6.0,
+                    "type": "circle",
+                    "x": 345.0
+                  },
+                  {
+                    "color": "#54E8FF",
+                    "font": 24.0,
+                    "id": "e_label",
+                    "text": "Electrons",
+                    "type": "text",
+                    "x": 185.0,
+                    "y": 268.0
+                  },
+                  {
+                    "color": "#FFBD59",
+                    "font": 24.0,
+                    "id": "i_label",
+                    "text": "Conventional current",
+                    "type": "text",
+                    "width": 251.0,
+                    "x": 120.0,
+                    "y": 123.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(100*absf(current),0,1)",
+                      "width": "138*current",
+                      "x": "239-69*current"
+                    },
+                    "color": "#FFBD59",
+                    "height": 0.0,
+                    "id": "current_arrow",
+                    "stroke": 5.0,
+                    "type": "arrow",
+                    "y": 156.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(100*absf(current),0,1)",
+                      "x": "clampf(signf(current),0,1)*168+clampf(-signf(current),0,1)*248"
+                    },
+                    "color": "#FF6574",
+                    "font": 30.0,
+                    "id": "positive",
+                    "text": "+",
+                    "type": "text",
+                    "y": 363.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(100*absf(current),0,1)",
+                      "x": "clampf(signf(current),0,1)*248+clampf(-signf(current),0,1)*168"
+                    },
+                    "color": "#70AAFF",
+                    "font": 30.0,
+                    "id": "negative",
+                    "text": "−",
+                    "type": "text",
+                    "y": 363.0
+                  },
+                  {
+                    "color": "#FFBD59",
+                    "font": 28.0,
+                    "id": "sine_label",
+                    "start": 0.5,
+                    "text": "Sine wave",
+                    "type": "text",
+                    "width": 139.0,
+                    "x": 660.0,
+                    "y": 112.0
+                  },
+                  {
+                    "color": "#EDF7FF",
+                    "font": 22.0,
+                    "id": "y_label",
+                    "text": "Current (relative)",
+                    "type": "text",
+                    "width": 186.0,
+                    "x": 517.0,
+                    "y": 152.0
+                  },
+                  {
+                    "color": "#98B5C7",
+                    "height": 229.0,
+                    "id": "axis_y",
+                    "stroke": 2.0,
+                    "type": "line",
+                    "width": 0.0,
+                    "x": 550.0,
+                    "y": 168.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "height": 0.0,
+                    "id": "zero",
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 360.0,
+                    "x": 550.0,
+                    "y": 278.0
+                  },
+                  {
+                    "color": "#98B5C7",
+                    "id": "amp_ticks",
+                    "points": [
+                      [
+                        544.0,
+                        178.0
+                      ],
+                      [
+                        550.0,
+                        178.0
+                      ],
+                      [
+                        550.0,
+                        378.0
+                      ],
+                      [
+                        544.0,
+                        378.0
+                      ]
+                    ],
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "font": 20.0,
+                    "id": "plus_one",
+                    "text": "+1",
+                    "type": "text",
+                    "x": 508.0,
+                    "y": 186.0
+                  },
+                  {
+                    "color": "#EDF7FF",
+                    "font": 20.0,
+                    "id": "zero_label",
+                    "text": "0",
+                    "type": "text",
+                    "x": 522.0,
+                    "y": 285.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "font": 20.0,
+                    "id": "minus_one",
+                    "text": "−1",
+                    "type": "text",
+                    "x": 508.0,
+                    "y": 386.0
+                  },
+                  {
+                    "color": "#98B5C7",
+                    "id": "time_ticks",
+                    "points": [
+                      [
+                        550.0,
+                        397.0
+                      ],
+                      [
+                        550.0,
+                        405.0
+                      ],
+                      [
+                        550.0,
+                        397.0
+                      ],
+                      [
+                        725.0,
+                        397.0
+                      ],
+                      [
+                        725.0,
+                        405.0
+                      ],
+                      [
+                        725.0,
+                        397.0
+                      ],
+                      [
+                        900.0,
+                        397.0
+                      ],
+                      [
+                        900.0,
+                        405.0
+                      ]
+                    ],
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "font": 20.0,
+                    "id": "time_zero",
+                    "text": "0",
+                    "type": "text",
+                    "x": 544.0,
+                    "y": 428.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "font": 20.0,
+                    "id": "time_mid",
+                    "text": "3",
+                    "type": "text",
+                    "x": 719.0,
+                    "y": 428.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "font": 20.0,
+                    "id": "time_end",
+                    "text": "6",
+                    "type": "text",
+                    "x": 894.0,
+                    "y": 428.0
+                  },
+                  {
+                    "color": "#EDF7FF",
+                    "font": 23.0,
+                    "id": "x_label",
+                    "text": "Time (s)",
+                    "type": "text",
+                    "x": 680.0,
+                    "y": 465.0
+                  },
+                  {
+                    "color": "#FFBD59",
+                    "id": "graph",
+                    "layer": 3.0,
+                    "stroke": 4.0,
+                    "trajectory": {
+                      "from": 0.0,
+                      "samples": 128.0,
+                      "to": 6.0,
+                      "x": "550+350*u/period",
+                      "y": "278-100*sin(tau*u/period)"
+                    },
+                    "type": "path"
+                  },
+                  {
+                    "bindings": {
+                      "height": "dot_y-278",
+                      "x": "dot_x"
+                    },
+                    "color": "#EDF7FF",
+                    "id": "distance",
+                    "layer": 4.0,
+                    "start": 1.0,
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 0.0,
+                    "y": 278.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "dot_x",
+                      "y": "dot_y"
+                    },
+                    "fill": "#FFFFFF",
+                    "id": "dot",
+                    "layer": 5.0,
+                    "outline_color": "#FFBD59",
+                    "outline_width": 3.0,
+                    "radius": 8.0,
+                    "start": 1.0,
+                    "type": "circle"
+                  }
+                ],
+                "parameters": {
+                  "period": [
+                    6.0,
+                    6.0,
+                    6.0
+                  ]
+                },
+                "title": "One cycle in the AC loop",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "semantic_roles": {
+            "resistor": "ac.res",
+            "wire": "ac.wire"
+          },
+          "title": "Current over time",
+          "prepared_direct": true
+        }
+      }
+    },
+    {
+      "id": "ac_scene_4",
+      "structurally_renderable": false,
+      "reconstruction": "effective_segment_plan_reply",
+      "narration": "As the source's push fades to zero, the dot crosses the middle line and the drift briefly stops. Then the source swaps plus and minus. The electrons drift right, and the current arrow points left. The pattern repeats: the dot rises and falls, the arrow flips, and the electrons move back and forth.",
+      "story_context": {
+        "count": 4,
+        "dependencies": [
+          "scene_2",
+          "scene_3"
+        ],
+        "goal": "Slow down one zero crossing to show the terminal signs fading, the arrow shrinking away, and the dots momentarily stopping. Then show the signs swapped and both motions reversed before playing several synchronized cycles.",
+        "index": 4,
+        "intent": "result",
+        "objectives": [
+          "Show the instant of zero current",
+          "Connect the source's polarity reversal to the reversal of electron drift and conventional current",
+          "Show the synchronized cycle repeating"
+        ],
+        "previous_narration_end": "ng now. Above the middle line, current points right. Below it, current points left. The farther the dot is from the middle line, the faster the electrons drift.",
+        "required_relationships": [
+          "At the zero crossing, the source potential difference and current are zero and electron drift stops momentarily",
+          "Just after the crossing, the left terminal is − and the right terminal is +, electrons drift right, and the current arrow points left",
+          "Each later zero crossing aligns with a polarity swap and reversal of both directions"
+        ],
+        "reusable_scenes": [
+          {
+            "derived": {
+              "current": {
+                "expression": "sin(phase)",
+                "meaning": "Conventional current, positive to the right in the top wire",
+                "unit": "relative"
+              },
+              "elapsed": {
+                "expression": "clampf(t-1,0,period)",
+                "meaning": "Shared clock for the displayed cycle",
+                "unit": "s"
+              },
+              "phase": {
+                "expression": "tau*elapsed/period",
+                "meaning": "Phase of the displayed cycle",
+                "unit": "rad"
+              },
+              "shift": {
+                "expression": "16*cos(phase)",
+                "meaning": "Illustrative electron offset, with drift opposite to conventional current",
+                "unit": "px"
+              }
+            },
+            "duration": 8.0,
+            "key": "scene_1.a",
+            "objects": [
+              {
+                "color": "#D0E4EE",
+                "id": "wire",
+                "type": "path"
+              },
+              {
+                "color": "#D0E4EE",
+                "id": "lead",
+                "type": "line"
+              },
+              {
+                "color": "#D0E4EE",
+                "id": "cut",
+                "type": "round_rect"
+              },
+              {
+                "color": "#D0E4EE",
+                "id": "res",
+                "type": "path"
+              },
+              {
+                "color": "#D0E4EE",
+                "id": "src",
+                "type": "circle"
+              },
+              {
+                "color": "#D0E4EE",
+                "id": "src_wave",
+                "type": "path"
+              },
+              {
+                "color": "#EDF7FF",
+                "id": "src_label",
+                "type": "text"
+              },
+              {
+                "color": "#EDF7FF",
+                "id": "res_label",
+                "type": "text"
+              },
+              {
+                "color": "",
+                "id": "electrons",
+                "type": "group"
+              },
+              {
+                "color": "",
+                "id": "e1",
+                "type": "circle"
+              },
+              {
+                "color": "",
+                "id": "e2",
+                "type": "circle"
+              },
+              {
+                "color": "",
+                "id": "e3",
+                "type": "circle"
+              },
+              {
+                "color": "",
+                "id": "e4",
+                "type": "circle"
+              },
+              {
+                "color": "",
+                "id": "e5",
+                "type": "circle"
+              },
+              {
+                "color": "",
+                "id": "e6",
+                "type": "circle"
+              },
+              {
+                "color": "#54E8FF",
+                "id": "e_label",
+                "type": "text"
+              },
+              {
+                "color": "#FFBD59",
+                "id": "current_arrow",
+                "type": "arrow"
+              },
+              {
+                "color": "#FF6574",
+                "id": "positive",
+                "type": "text"
+              },
+              {
+                "color": "#70AAFF",
+                "id": "negative",
+                "type": "text"
+              },
+              {
+                "color": "#FFBD59",
+                "id": "graph",
+                "type": "graph"
+              }
+            ],
+            "parameters": {
+              "period": [
+                6.0,
+                6.0,
+                6.0
+              ]
+            },
+            "title": "A closed AC loop"
+          }
+        ],
+        "shared_model": {},
+        "shared_visuals": "Use a fixed, straight-on view of a closed loop: AC source at the bottom with left and right terminals, a current-limiting resistor on the lower right, and a cutaway top wire showing cyan electron dots. Place an amber conventional-current arrow above the top wire and a current-versus-time graph beside the loop. Label the horizontal axis Time and the vertical axis Current, with rightward current positive, leftward current negative, and a clear zero line. A bright playhead dot travels along the amber sine curve. Use red + and blue − at the source terminals. Synchronize terminal polarity, arrow direction and length, electron drift direction and speed, and the graph dot. Keep electron excursions small and omit the arrow at zero."
+      },
+      "candidate": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "method": "brief_explanation",
+        "purpose": "Show the zero crossing, the synchronized reversal, and the repeating AC cycle.",
+        "slide": {
+          "beats": [
+            {
+              "animation_windows": {
+                "ac": [
+                  0.0,
+                  2.0
+                ]
+              },
+              "focus_ids": [
+                "ac.positive",
+                "ac.negative",
+                "ac.playhead",
+                "ac.midline",
+                "ac.electrons",
+                "ac.current_arrow"
+              ],
+              "id": "zero",
+              "narration": "As the source's push fades to zero, the dot crosses the middle line and the drift briefly stops.",
+              "reveal_ids": [
+                "ac"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  2.0,
+                  3.0
+                ]
+              },
+              "focus_ids": [
+                "ac.src",
+                "ac.positive",
+                "ac.negative"
+              ],
+              "id": "swap",
+              "narration": "Then the source swaps plus and minus.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  3.0,
+                  4.5
+                ]
+              },
+              "focus_ids": [
+                "ac.electrons",
+                "ac.current_arrow",
+                "ac.playhead"
+              ],
+              "id": "reverse",
+              "narration": "The electrons drift right, and the current arrow points left.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  4.5,
+                  14.5
+                ]
+              },
+              "focus_ids": [
+                "ac.graph",
+                "ac.playhead",
+                "ac.current_arrow",
+                "ac.electrons",
+                "ac.positive",
+                "ac.negative"
+              ],
+              "id": "repeat",
+              "narration": "The pattern repeats: the dot rises and falls, the arrow flips, and the electrons move back and forth.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "ac",
+              "kind": "animation",
+              "persistent": true,
+              "scene": {
+                "critical_times": [
+                  0.0,
+                  2.0,
+                  3.0,
+                  4.5,
+                  14.5
+                ],
+                "derived": {
+                  "current": {
+                    "expression": "sin(phase)",
+                    "meaning": "Conventional current in the top wire, positive to the right",
+                    "unit": "relative"
+                  },
+                  "elapsed": {
+                    "expression": "2.25+0.375*clampf(t,0,2)+0.45*clampf(t-2,0,1)+0.7*clampf(t-3,0,1.5)+1.8*clampf(t-4.5,0,10)",
+                    "meaning": "Shared AC clock, slowed near the first zero crossing",
+                    "unit": "s"
+                  },
+                  "phase": {
+                    "expression": "tau*elapsed/period",
+                    "meaning": "Phase of the displayed AC cycle",
+                    "unit": "rad"
+                  },
+                  "shift": {
+                    "expression": "16*cos(phase)",
+                    "meaning": "Illustrative electron displacement, with drift opposite to conventional current",
+                    "unit": "px"
+                  },
+                  "sign_alpha": {
+                    "expression": "minf(1,2*absf(current))",
+                    "meaning": "Terminal signs fade as the source potential difference approaches zero",
+                    "unit": "relative"
+                  }
+                },
+                "duration": 15.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "#D0E4EE",
+                    "id": "wire",
+                    "points": [
+                      [
+                        174.0,
+                        402.0
+                      ],
+                      [
+                        52.0,
+                        402.0
+                      ],
+                      [
+                        52.0,
+                        232.0
+                      ],
+                      [
+                        472.0,
+                        232.0
+                      ],
+                      [
+                        472.0,
+                        402.0
+                      ],
+                      [
+                        420.0,
+                        402.0
+                      ]
+                    ],
+                    "type": "path"
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "height": 0.0,
+                    "id": "lead",
+                    "type": "line",
+                    "width": 56.0,
+                    "x": 244.0,
+                    "y": 402.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "id": "res",
+                    "points": [
+                      [
+                        300.0,
+                        402.0
+                      ],
+                      [
+                        309.0,
+                        402.0
+                      ],
+                      [
+                        320.0,
+                        391.0
+                      ],
+                      [
+                        335.0,
+                        413.0
+                      ],
+                      [
+                        350.0,
+                        391.0
+                      ],
+                      [
+                        365.0,
+                        413.0
+                      ],
+                      [
+                        380.0,
+                        391.0
+                      ],
+                      [
+                        395.0,
+                        413.0
+                      ],
+                      [
+                        408.0,
+                        402.0
+                      ],
+                      [
+                        420.0,
+                        402.0
+                      ]
+                    ],
+                    "type": "path"
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "id": "src",
+                    "radius": 35.0,
+                    "type": "circle",
+                    "x": 209.0,
+                    "y": 402.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "curve": [
+                      [
+                        187.0,
+                        402.0
+                      ],
+                      [
+                        195.0,
+                        384.0
+                      ],
+                      [
+                        202.0,
+                        384.0
+                      ],
+                      [
+                        209.0,
+                        402.0
+                      ],
+                      [
+                        216.0,
+                        420.0
+                      ],
+                      [
+                        223.0,
+                        420.0
+                      ],
+                      [
+                        231.0,
+                        402.0
+                      ]
+                    ],
+                    "curve_mode": "cubic",
+                    "id": "src_wave",
+                    "type": "path"
+                  },
+                  {
+                    "color": "#EDF7FF",
+                    "font": 26.0,
+                    "id": "src_label",
+                    "text": "AC source",
+                    "type": "text",
+                    "width": 129.0,
+                    "x": 151.0,
+                    "y": 476.0
+                  },
+                  {
+                    "color": "#EDF7FF",
+                    "font": 26.0,
+                    "id": "res_label",
+                    "text": "Resistor",
+                    "type": "text",
+                    "x": 318.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "fill": "#0B2030",
+                    "height": 42.0,
+                    "id": "cut",
+                    "layer": 2.0,
+                    "type": "round_rect",
+                    "width": 350.0,
+                    "x": 89.0,
+                    "y": 211.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "shift"
+                    },
+                    "id": "electrons",
+                    "type": "group"
+                  },
+                  {
+                    "color": "#54E8FF",
+                    "fill": "#54E8FF",
+                    "id": "e1",
+                    "layer": 3.0,
+                    "parent": "electrons",
+                    "radius": 7.0,
+                    "type": "circle",
+                    "x": 122.0,
+                    "y": 232.0
+                  },
+                  {
+                    "color": "#54E8FF",
+                    "fill": "#54E8FF",
+                    "id": "e2",
+                    "layer": 3.0,
+                    "parent": "electrons",
+                    "radius": 7.0,
+                    "type": "circle",
+                    "x": 178.0,
+                    "y": 232.0
+                  },
+                  {
+                    "color": "#54E8FF",
+                    "fill": "#54E8FF",
+                    "id": "e3",
+                    "layer": 3.0,
+                    "parent": "electrons",
+                    "radius": 7.0,
+                    "type": "circle",
+                    "x": 234.0,
+                    "y": 232.0
+                  },
+                  {
+                    "color": "#54E8FF",
+                    "fill": "#54E8FF",
+                    "id": "e4",
+                    "layer": 3.0,
+                    "parent": "electrons",
+                    "radius": 7.0,
+                    "type": "circle",
+                    "x": 290.0,
+                    "y": 232.0
+                  },
+                  {
+                    "color": "#54E8FF",
+                    "fill": "#54E8FF",
+                    "id": "e5",
+                    "layer": 3.0,
+                    "parent": "electrons",
+                    "radius": 7.0,
+                    "type": "circle",
+                    "x": 346.0,
+                    "y": 232.0
+                  },
+                  {
+                    "color": "#54E8FF",
+                    "fill": "#54E8FF",
+                    "id": "e6",
+                    "layer": 3.0,
+                    "parent": "electrons",
+                    "radius": 7.0,
+                    "type": "circle",
+                    "x": 402.0,
+                    "y": 232.0
+                  },
+                  {
+                    "color": "#54E8FF",
+                    "font": 26.0,
+                    "id": "e_label",
+                    "text": "Electron drift",
+                    "type": "text",
+                    "width": 168.0,
+                    "x": 170.0,
+                    "y": 288.0
+                  },
+                  {
+                    "color": "#FFBD59",
+                    "font": 27.0,
+                    "id": "i_label",
+                    "text": "Conventional current",
+                    "type": "text",
+                    "width": 281.0,
+                    "x": 108.0,
+                    "y": 130.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(12*absf(current),0,1)",
+                      "width": "152*current",
+                      "x": "264-76*current"
+                    },
+                    "color": "#FFBD59",
+                    "height": 0.0,
+                    "id": "current_arrow",
+                    "type": "arrow",
+                    "y": 171.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "sign_alpha",
+                      "x": "if_placeholder"
+                    },
+                    "color": "#FF6574",
+                    "font": 34.0,
+                    "id": "positive",
+                    "text": "+",
+                    "type": "text",
+                    "y": 352.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "sign_alpha",
+                      "x": "201-46*signf(current)"
+                    },
+                    "color": "#70AAFF",
+                    "font": 34.0,
+                    "id": "negative",
+                    "text": "−",
+                    "type": "text",
+                    "y": 352.0
+                  },
+                  {
+                    "color": "#A7BEC9",
+                    "height": 0.0,
+                    "id": "midline",
+                    "type": "line",
+                    "width": 360.0,
+                    "x": 565.0,
+                    "y": 276.0
+                  },
+                  {
+                    "color": "#7493A4",
+                    "id": "axes",
+                    "points": [
+                      [
+                        565.0,
+                        153.0
+                      ],
+                      [
+                        565.0,
+                        389.0
+                      ],
+                      [
+                        925.0,
+                        389.0
+                      ]
+                    ],
+                    "type": "path"
+                  },
+                  {
+                    "color": "#FFBD59",
+                    "id": "graph",
+                    "layer": 3.0,
+                    "trajectory": {
+                      "from": 0.0,
+                      "samples": 121.0,
+                      "to": 24.0,
+                      "x": "565+15*u",
+                      "y": "276-98*sin(tau*u/period)"
+                    },
+                    "type": "path"
+                  },
+                  {
+                    "bindings": {
+                      "x": "565+15*elapsed",
+                      "y": "276-98*current"
+                    },
+                    "color": "#FFF3B0",
+                    "fill": "#FFF3B0",
+                    "id": "playhead",
+                    "layer": 4.0,
+                    "radius": 8.0,
+                    "type": "circle"
+                  },
+                  {
+                    "color": "#EDF7FF",
+                    "font": 26.0,
+                    "id": "y_title",
+                    "text": "Current (relative)",
+                    "type": "text",
+                    "width": 219.0,
+                    "x": 565.0,
+                    "y": 126.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "font": 20.0,
+                    "id": "y_pos",
+                    "text": "+1",
+                    "type": "text",
+                    "x": 529.0,
+                    "y": 184.0
+                  },
+                  {
+                    "color": "#EDF7FF",
+                    "font": 20.0,
+                    "id": "y_zero",
+                    "text": "0",
+                    "type": "text",
+                    "x": 540.0,
+                    "y": 283.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "font": 20.0,
+                    "id": "y_neg",
+                    "text": "−1",
+                    "type": "text",
+                    "x": 529.0,
+                    "y": 381.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "font": 20.0,
+                    "id": "x_zero",
+                    "text": "0",
+                    "type": "text",
+                    "x": 559.0,
+                    "y": 416.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "font": 20.0,
+                    "id": "x_six",
+                    "text": "6",
+                    "type": "text",
+                    "x": 649.0,
+                    "y": 416.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "font": 20.0,
+                    "id": "x_twelve",
+                    "text": "12",
+                    "type": "text",
+                    "x": 733.0,
+                    "y": 416.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "font": 20.0,
+                    "id": "x_eighteen",
+                    "text": "18",
+                    "type": "text",
+                    "x": 823.0,
+                    "y": 416.0
+                  },
+                  {
+                    "color": "#D0E4EE",
+                    "font": 20.0,
+                    "id": "x_twentyfour",
+                    "text": "24",
+                    "type": "text",
+                    "x": 913.0,
+                    "y": 416.0
+                  },
+                  {
+                    "color": "#EDF7FF",
+                    "font": 26.0,
+                    "id": "x_title",
+                    "text": "Time (s)",
+                    "type": "text",
+                    "x": 695.0,
+                    "y": 451.0
+                  },
+                  {
+                    "color": "#FFBD59",
+                    "font": 24.0,
+                    "id": "direction_key",
+                    "text": "+ Right    − Left",
+                    "type": "text",
+                    "width": 173.0,
+                    "x": 641.0,
+                    "y": 488.0
+                  }
+                ],
+                "parameters": {
+                  "period": [
+                    6.0,
+                    6.0,
+                    6.0
+                  ]
+                },
+                "title": "One AC crossing, then three cycles",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "semantic_roles": {
+            "resistor": "ac.res",
+            "wire": "ac.wire"
+          },
+          "title": "Alternating current reverses",
+          "prepared_direct": true
+        }
+      }
+    }
+  ]
+}

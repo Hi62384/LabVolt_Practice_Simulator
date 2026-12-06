@@ -30,7 +30,7 @@ def main() -> int:
     parser.add_argument("--godot", required=True)
     parser.add_argument("--dotnet-root", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--only", choices=["transport", "generation", "playback", "ui", "reliability"])
+    parser.add_argument("--only", choices=["transport", "generation", "length", "playback", "ui", "reliability"])
     parser.add_argument("--timeout", type=float, default=120)
     parser.add_argument("--native", action="store_true", help="Use the real renderer and capture UI screenshots")
     parser.add_argument("--xorg-display", type=int, help="Start an isolated dummy Xorg display for native rendering")
@@ -38,7 +38,7 @@ def main() -> int:
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    tests = [args.only] if args.only else ["transport", "generation", "playback", "ui", "reliability"]
+    tests = [args.only] if args.only else ["transport", "generation", "length", "playback", "ui", "reliability"]
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.daemon_threads = True
     thread = threading.Thread(target=server.serve_forever, daemon=True)

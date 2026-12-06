@@ -15,6 +15,9 @@ func _run() -> void:
 	var fixture: String="http://127.0.0.1:%s/v1"%fixture_port
 	var client: Node=Client.new()
 	root.add_child(client)
+	if client.animation_length_mode!="brief":failures.append("Legacy settings did not default to brief animations")
+	if client.set_animation_length_mode("standard")!=OK:failures.append("Animation length setting did not save")
+	if client.set_animation_length_mode("invalid")!=ERR_INVALID_PARAMETER or client.animation_length_mode!="standard":failures.append("Invalid animation length changed the setting")
 	if not client.set_local_test_endpoint(fixture):failures.append("Test endpoint was rejected")
 	if client.set_local_test_endpoint("https://example.com"):failures.append("Non-loopback test endpoint was accepted")
 	if not client.set_session_key("sk-test-12345678901234567890"):failures.append("Fixture credential was rejected")
@@ -38,11 +41,12 @@ func _run() -> void:
 	client.clear_session_key()
 	if client.configured():failures.append("Session credential was not removed")
 	var reloaded: Node=Client.new();root.add_child(reloaded)
+	if reloaded.animation_length_mode!="standard":failures.append("Animation length did not survive a restart")
 	var totals: Dictionary=reloaded.model_usage.get("gpt-5.4-mini",{})
 	if totals.get("requests")!=25 or totals.get("input")!=250 or totals.get("output")!=500 or totals.get("reasoning")!=200:failures.append("Per-model usage did not survive a restart")
 	reloaded.set_local_test_endpoint(fixture)
 	reloaded.configure("gpt-5.4-mini",64,"",false)
-	var draft: Dictionary={"key":"sk-test-12345678901234567890","model":"gpt-6.2-astra","output":64,"effort":"max"}
+	var draft: Dictionary={"key":"sk-test-12345678901234567890","model":"gpt-6.2-astra","output":64,"effort":"max","animation_length_mode":"detailed"}
 	draft.modalities={"image_generation":"gpt-image-2.6-sunburst"}
 	var key_check: Dictionary=await reloaded.list_models(draft.key)
 	if not key_check.get("ok",false) or reloaded.enabled or reloaded.configured():failures.append("Model discovery changed the live host settings")
@@ -53,6 +57,10 @@ func _run() -> void:
 	if preview.get("text","")!="fixture answer" or reloaded.enabled:failures.append("Draft prompt could not run before accepting settings")
 	if reloaded.accept_setup(draft,str(preview.get("signature","")))!=OK or not reloaded.verified_for_class():failures.append("Accept did not activate the verified settings")
 	if reloaded.reasoning_effort!="max":failures.append("Accept lost the thinking effort")
+	if reloaded.animation_length_mode!="detailed":failures.append("Accept lost the animation length selection")
+	var invalid_draft:=draft.duplicate(true)
+	invalid_draft.effort="none";invalid_draft.animation_length_mode="brief"
+	if reloaded.accept_setup(invalid_draft,"")!=ERR_INVALID_PARAMETER or reloaded.animation_length_mode!="detailed":failures.append("Rejected setup changed the animation length")
 	var generated: Dictionary=await reloaded.generate_image("Draw a blue dot")
 	if not generated.get("ok",false) or generated.image.get_size()!=Vector2i.ONE:failures.append("Image generation could not display the fixture")
 	var image_usage: Dictionary=reloaded.model_usage.get("gpt-image-2.6-sunburst",{})

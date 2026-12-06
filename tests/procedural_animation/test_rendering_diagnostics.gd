@@ -7,8 +7,33 @@ const Geometry=preload("res://scripts/procedural_animation/spatial_geometry.gd")
 const Slide=preload("res://scripts/campus/academics/educational_slide.gd")
 const Evidence=preload("res://scripts/campus/academics/presentation_evidence.gd")
 const Review=preload("res://scripts/campus/academics/rendered_presentation_review.gd")
+const Plans=preload("res://scripts/campus/academics/segment_minisegment_plan.gd")
+const World=preload("res://scripts/campus/academics/animation_world_generation.gd")
+const SafeEvidence=preload("res://scripts/campus/academics/animation_world_evidence.gd")
 var checks:=0
 var failures: Array[String]=[]
+
+## An in-process receiver exercises the exact native review boundary without
+## an API key or paid model. Its controlled response proves transport only.
+class FrameReceiver extends Node:
+	var frames: Array=[]
+	var text_requests:=0
+	func supports_lecture_frames() -> bool:return true
+	func reply(prompt: String) -> Dictionary:
+		var candidates: Variant=JSON.parse_string(prompt.substr(prompt.rfind("\n")+1))
+		if not candidates is Array:return {"ok":false,"error":"Expected a final candidate array."}
+		return {"ok":true,"text":JSON.stringify({"decisions":candidates.map(func(candidate):return {"id":candidate.id,"valid":true,"reason":"Controlled native transport fixture; no scientific approval."})})}
+	func respond_lecture_content(prompt: String,_timeout: float,_limit: int,_purpose: String,_guard: Callable) -> Dictionary:
+		text_requests+=1
+		return reply(prompt)
+	func respond_lecture_frames(prompt: String,jpeg: PackedByteArray,_timeout: float,_limit: int,_guard: Callable) -> Dictionary:
+		var image:=Image.new()
+		var decoded:=image.load_jpg_from_buffer(jpeg)==OK
+		var lines:=prompt.split("\n")
+		var mapping: Variant=JSON.parse_string(lines[-2]) if lines.size()>=2 else null
+		frames.append({"prompt_chars":prompt.length(),"encoded_chars":JSON.stringify(prompt).length(),"image_bytes":jpeg.size(),"decoded":decoded,"size":image.get_size() if decoded else Vector2i.ZERO,"mapping":mapping,"jpeg":jpeg})
+		return reply(prompt)
+
 func _initialize() -> void:call_deferred("run")
 func check(value: bool,message: String) -> void:
 	checks+=1
@@ -39,6 +64,51 @@ static func presentation() -> Dictionary:
 		{"id":"begin","narration":"The bright dot moves to the right. The number shows the frequency in hertz.","stage":0,"focus_ids":["view.point","view.frequency"],"reveal_ids":["view"],"animation_commands":[{"target":"view","command":{"op":"play"}}],"animation_windows":{"view":[0.,2.]},"intent":"process"},
 		{"id":"continue","narration":"The tire stays dark, but its bright outline makes its edge clear.","stage":0,"focus_ids":["view.tire"],"reveal_ids":[],"animation_windows":{"view":[2.,4.]},"intent":"inspect"}
 	]}
+
+func recorded_review_transport() -> void:
+	var raw:=FileAccess.get_file_as_string("res://tests/animation_world/ac_review_recorded.json")
+	var fixture: Dictionary=JSON.parse_string(raw)
+	check(SafeEvidence.redact(raw)==raw,"Recorded AC fixture contains no credential-shaped text")
+	var receiver:=FrameReceiver.new();root.add_child(receiver)
+	var results: Array=[]
+	for entry: Dictionary in fixture.cases:
+		var source: Dictionary=entry.candidate.duplicate(true)
+		var compiled:=Slide.compile(source.slide,0)
+		check(bool(compiled.get("ok",false))==bool(entry.structurally_renderable),str(entry.id)+": original structural status is preserved: "+str(compiled.get("errors",[])))
+		if not entry.structurally_renderable:
+			check(JSON.stringify(compiled.get("errors",[])).contains("if_placeholder"),"Original fourth-scene placeholder remains an explicit structural error: "+str(compiled.get("errors",[])))
+			continue
+		if not compiled.get("ok",false) or DisplayServer.get_name()=="headless":continue
+		var stage:=World.stage_for_text(entry.narration,"recorded-review-transport","generated_explanation")
+		stage.id=entry.id;stage.animation_world_request=fixture.request
+		stage.animation_world_story_context=entry.story_context.duplicate(true)
+		stage.trusted_facts[0].animation_world_intent=entry.story_context.intent
+		# These historical scenes predate the new length targets. Exercise their
+		# unchanged geometry/context without claiming new narration approval.
+		source.id=entry.id;source.narration=entry.narration
+		var plan: Dictionary={"minisegments":[source],"validation":{}}
+		var before:=receiver.frames.size()
+		var result:=await Plans.review(receiver,stage,plan,func():return true)
+		check(result.get("ok",false),str(entry.id)+": controlled review boundary completes: "+str(result.get("errors",[])))
+		check(receiver.frames.size()==before+1,str(entry.id)+": actual renderer contact sheet reaches the frame receiver")
+		check(receiver.text_requests==0,str(entry.id)+": no text-only fallback")
+		if receiver.frames.size()!=before+1:continue
+		var sent: Dictionary=receiver.frames[-1]
+		check(sent.prompt_chars<=Plans.MAX_PROMPT_CHARS and sent.encoded_chars<=Plans.MAX_PROMPT_ENCODED_CHARS,str(entry.id)+": entire encoded multimodal prompt fits transport budget")
+		check(sent.image_bytes>4 and sent.image_bytes<=262144 and sent.decoded,str(entry.id)+": actual JPEG decodes within the 256 KiB transport ceiling")
+		check(sent.size==Vector2i(1600,1848),str(entry.id)+": full eight-frame contact sheet retains native review resolution")
+		check(sent.mapping is Dictionary and sent.mapping.get("frames",[]).size()==8,str(entry.id)+": compact evidence maps every one of the eight actual frames")
+		var requests: Array=result.get("review_requests",[])
+		check(requests.size()==1 and requests[0].rendered_visual_review.status=="reviewed_frames",str(entry.id)+": report records rendered-frame review")
+		results.append({"scene":entry.id,"objects":source.slide.elements[0].scene.objects.size(),"encoded_chars":sent.encoded_chars,"jpeg_bytes":sent.image_bytes,"frames":sent.mapping.frames.size(),"status":"native_transport_verified_not_model_reviewed"})
+		var output:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
+		if not output.is_empty():
+			var file:=FileAccess.open(output.path_join(str(entry.id)+"_review.jpg"),FileAccess.WRITE);file.store_buffer(sent.jpeg)
+	if DisplayServer.get_name()!="headless":check(receiver.frames.size()==3,"All three original renderable AC scenes use native frame review")
+	var output:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
+	if not output.is_empty():
+		var file:=FileAccess.open(output.path_join("recorded-ac-review-transport.json"),FileAccess.WRITE);file.store_string(JSON.stringify({"ai_calls":false,"text_fallbacks":receiver.text_requests,"results":results},"  "))
+	receiver.queue_free()
 
 func run() -> void:
 	create_timer(75.).timeout.connect(func():quit(1))
@@ -183,6 +253,7 @@ func run() -> void:
 			var out:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
 			if not out.is_empty():
 				var file:=FileAccess.open(out.path_join("native-shell-contact-sheet.jpg"),FileAccess.WRITE);file.store_buffer(spatial_capture.contact_sheets[0].jpeg)
+	await recorded_review_transport()
 	canvas.queue_free()
 	print("RENDERING_DIAGNOSTICS ","PASS" if failures.is_empty() else "FAIL"," checks=",checks," native=",DisplayServer.get_name()!="headless"," failures=",failures)
 	quit(0 if failures.is_empty() else 1)

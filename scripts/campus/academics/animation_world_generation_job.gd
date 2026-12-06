@@ -9,15 +9,17 @@ const Generation = preload("res://scripts/campus/academics/animation_world_gener
 var client: Node
 var input_text := ""
 var mode := "segment"
+var options: Dictionary = {}
 var view: WeakRef
 var canceled := false
 var retry_result: Dictionary = {}
 var retry_scene_id := ""
 
-func start(service: Node, text: String, input_mode: String, request_view: Node) -> void:
+func start(service: Node, text: String, input_mode: String, request_view: Node, generation_options: Dictionary = {}) -> void:
 	client = service
 	input_text = text
 	mode = input_mode
+	options = generation_options.duplicate(true)
 	view = weakref(request_view)
 	_run.call_deferred()
 
@@ -46,7 +48,7 @@ func _run() -> void:
 	elif mode == "example":
 		result = await Generation.random_example(client, input_text, _valid)
 	else:
-		result = await Generation.generate(client, input_text, mode, _valid, _progress)
+		result = await Generation.generate(client, input_text, mode, _valid, _progress, options)
 	completed.emit(result)
 	queue_free()
 

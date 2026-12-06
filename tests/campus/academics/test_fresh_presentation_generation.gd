@@ -31,9 +31,17 @@ class Provider extends Node:
 	var review_calls:=0
 	var cancel_on_review:=0
 	var guard_lease: Dictionary={}
+	var oversized_first:=false
+	var narration_issue:=false
+	var use_vision:=false
+	var rendered_requests: Array=[]
+	func supports_lecture_frames() -> bool:return use_vision
+	func respond_lecture_frames(prompt: String,jpeg: PackedByteArray,timeout: float,limit: int,guard: Callable) -> Dictionary:
+		rendered_requests.append({"bytes":jpeg.size(),"fits":Plans._fits_prompt(prompt)})
+		return respond_lecture_content(prompt,timeout,limit,"segment_review",guard)
 	func respond_lecture_content(prompt: String,_timeout: float,_tokens: int,purpose: String,_guard: Callable) -> Dictionary:
 		var context: Variant=JSON.parse_string(prompt.substr(prompt.rfind("\n")+1))
-		requests.append({"purpose":purpose,"context":context})
+		requests.append({"purpose":purpose,"context":context,"prompt":prompt})
 		if purpose=="segment_review":
 			review_calls+=1
 			if not next_review_error.is_empty():
@@ -43,9 +51,9 @@ class Provider extends Node:
 			var decisions: Array=[]
 			for item in context:
 				var once: bool=reject_once and str(item.id).ends_with("_m2")
-				var rejected: bool=item.id in reject_review_ids or once
+				var rejected: bool=item.id in reject_review_ids or once or narration_issue
 				if once:reject_once=false
-				decisions.append({"id":item.id,"valid":not rejected,"reason":"Controlled visual mismatch." if rejected else "Controlled fixture review."})
+				decisions.append({"id":item.id,"valid":not rejected,"reason":"The narration incorrectly claims the marker has constant speed." if narration_issue else "Controlled visual mismatch." if rejected else "Controlled fixture review."})
 			if review_calls==cancel_on_review and not guard_lease.is_empty():guard_lease.active=false
 			return {"ok":true,"text":JSON.stringify({"decisions":decisions})}
 		generation_calls+=1
@@ -57,6 +65,9 @@ class Provider extends Node:
 		for index in context.requirements.size():
 			var fact: Dictionary=context.requirements[index]
 			var entry: Dictionary=load("res://tests/campus/academics/test_fresh_presentation_generation.gd").example(str(fact.id))
+			if oversized_first and generation_calls==1:
+				entry.slide.beats[0].narration+=" The moving marker's position can be compared with the fixed path.".repeat(7)
+				entry.narration=" ".join(entry.slide.beats.map(func(beat):return str(beat.narration)))
 			if always_invalid or (reject_grouped and context.requirements.size()>1) or str(fact.id) in invalid_ids or (first_invalid and index==1):entry.erase("slide")
 			if beat_only:entry.erase("narration")
 			if untrusted_fields:
@@ -278,6 +289,7 @@ func run() -> void:
 	session=state.presentation_session_id
 	var stage:={"id":"movement","index":0,"title":"Observe positions","source_fingerprint":"source-one","predefined_curriculum":true,"generated_presentation":true,"presentation_session_id":session,"required_fact_ids":["first","second"],"trusted_facts":[{"id":"first","title":"Position","text":"Position says where an object is along a path.","kind":"concept"},{"id":"second","title":"Compare positions","text":"An object's changing position can be compared at different speeds.","kind":"concept","requires":["first"]}],"has_board":true}
 	var person:={"id":"mr_bro","name":"Mr Bro","traits":{"teaching_effort":.2,"teaching_competence":.4}}
+	await verify_animation_length_modes(person)
 	verify_malformed_presentations(stage)
 	await verify_live_contract(person)
 	await verify_semantic_tools(person)
@@ -552,3 +564,64 @@ func run() -> void:
 	provider.queue_free()
 	print("FRESH_PRESENTATION_GENERATION ","PASS" if failures.is_empty() else "FAIL"," (",checks," checks; mocked provider, no live AI claim)")
 	quit(0 if failures.is_empty() else 1)
+
+func verify_animation_length_modes(person: Dictionary) -> void:
+	var session_state: Dictionary={}
+	Generation.ensure_session(session_state,"length-class","length-source")
+	check(Generation.animation_length(session_state,"standard")=="standard","Lecture did not use the configured animation length.")
+	check(Generation.animation_length(session_state,"brief")=="standard","Changing settings halfway through preparation changed the active lecture length.")
+	Generation.ensure_session(session_state,"next-length-class","length-source")
+	check(Generation.animation_length(session_state,"brief")=="brief","A new lecture did not pick up the newly selected length.")
+	var stage: Dictionary={"id":"length-fixture","index":0,"title":"Position","source_fingerprint":"length-source","predefined_curriculum":true,"generated_presentation":true,"presentation_session_id":session_state.presentation_session_id,"animation_length_mode":"brief","required_fact_ids":["position"],"trusted_facts":[{"id":"position","title":"Position","text":"Position says where an object is along a path.","kind":"concept"}],"has_board":true}
+	var provider:=Provider.new();root.add_child(provider)
+	provider.first_invalid=false;provider.oversized_first=true
+	var result:=await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)
+	check(result.get("ok",false),"An overlong animation did not recover with a short complete explanation: "+str(result.get("errors",[])))
+	check(provider.generation_calls==2 and provider.review_calls==1,"Overlong animation should be repaired locally before buying semantic review.")
+	check(provider.requests[0].context.animation_length_mode=="brief" and provider.requests[1].context.animation_length_mode=="brief","Length preference was lost on generation retry.")
+	check(provider.requests[0].context.requirements[0].text==stage.trusted_facts[0].text,"Length targeting truncated trusted curriculum material.")
+	var review_input: Dictionary=provider.requests.back().context[0]
+	check(not review_input.has("narration") and not review_input.slide.beats.is_empty(),"Lecture review paid for duplicate narration or lost the beat-to-narration mapping.")
+	if result.get("ok",false):
+		check(result.plan.animation_length_mode=="brief","Prepared plan did not retain its length provenance.")
+		Plans.install({},stage,result.plan)
+		check(Plans.prepared_for_session(result.plan,stage,str(stage.source_fingerprint),str(stage.presentation_session_id)),"A ready plan was not reusable at its selected length.")
+		var changed:=stage.duplicate(true);changed.animation_length_mode="detailed"
+		check(not Plans.prepared_for_session(result.plan,changed,str(stage.source_fingerprint),str(stage.presentation_session_id)),"A prepared plan was reused under a different length contract.")
+	# Multiple concise minisegments may exceed one animation's budget in sum.
+	var items: Array=[]
+	var many:=stage.duplicate(true);many.required_fact_ids=[];many.trusted_facts=[]
+	for index in 4:
+		var id:="position"+str(index)
+		many.required_fact_ids.append(id)
+		many.trusted_facts.append({"id":id,"title":"Position","text":"Position says where an object is along a path.","kind":"concept"})
+		var entry:=example(id)
+		entry.slide.beats[0].narration="For case %d, the bright dot moves along the marked path."%(index+1)
+		entry.narration=" ".join(entry.slide.beats.map(func(beat):return str(beat.narration)))
+		items.append(entry)
+	var envelope:={"version":1,"session_id":many.presentation_session_id,"source_version":many.source_fingerprint,"segment_id":many.id,"minisegments":items}
+	check(Plans.validate(JSON.stringify(envelope),many,{},Plans.MAX_ASSEMBLED_CHARS,true).get("ok",false),"A per-animation length target incorrectly capped the entire curriculum segment.")
+	if DisplayServer.get_name()!="headless":
+		provider.requests.clear();provider.oversized_first=false;provider.use_vision=true
+		var rendered:=await Plans.generate_fresh(provider,stage,{},person,"neutral",func():return true)
+		check(rendered.get("ok",false) and provider.rendered_requests.size()==1,"Lecture animation review did not send actual renderer frames.")
+		if not provider.rendered_requests.is_empty():check(provider.rendered_requests[0].bytes<=262144 and provider.rendered_requests[0].fits,"Lecture frames or frame map exceeded actual provider transport limits.")
+		provider.use_vision=false
+	check(Plans._narration_revision_required({"reason":"The narration incorrectly says current is the electron's speed."}),"Older narration-only rejection was sent to futile geometry repair.")
+	check(not Plans._narration_revision_required({"reason":"The narration mentions electrons but the dots are invisible."}),"Missing dots were misclassified as a reason to change spoken words.")
+	check(not Plans._narration_revision_required({"problem_type":"visual","reason":"The narration is inaccurate because a visual label is wrong."}),"Explicit visual rejection was overridden by wording heuristics.")
+	var world:=stage.duplicate(true)
+	var exact:=example("position")
+	world.animation_world_text=exact.narration
+	world.source_kind="generated_explanation"
+	world.animation_world_story_context={"count":1,"shared_model":{"assumption":"illustrative marker"}}
+	world.narration_word_budget=55
+	world.trusted_facts[0].text=exact.narration
+	provider.requests.clear();provider.generation_calls=0;provider.review_calls=0
+	provider.oversized_first=false;provider.narration_issue=true
+	var rejected:=await Plans.generate_fresh(provider,world,{},person,"neutral",func():return true)
+	check(not rejected.get("ok",false) and not rejected.get("narration_needs_revision",{}).is_empty(),"Generated narration rejection without a proposed replacement did not request targeted text correction.")
+	check(provider.generation_calls==1 and provider.review_calls==1,"Narration-only error consumed repeated visual authoring/review requests.")
+	check("This single scene is the complete requested animation" in provider.requests[0].prompt and "This single scene is the complete requested animation" in provider.requests[1].prompt,"A one-scene animation incorrectly received the multi-scene coverage exemption.")
+	check(provider.requests[1].context[0].narration_word_budget==55,"Generated narration reviewer did not receive the remaining scene word budget.")
+	provider.queue_free()

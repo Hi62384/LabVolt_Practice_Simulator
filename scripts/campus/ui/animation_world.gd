@@ -8,6 +8,7 @@ const T = preload("res://scripts/ui/design_system/tokens.gd")
 const Widgets = preload("res://scripts/ui/design_system/widgets.gd")
 const Settings = preload("res://scripts/campus/ui/openai_settings.gd")
 const Generation = preload("res://scripts/campus/academics/animation_world_generation.gd")
+const AnimationLength = preload("res://scripts/campus/academics/animation_length_policy.gd")
 const GenerationJob = preload("res://scripts/campus/academics/animation_world_generation_job.gd")
 const Playback = preload("res://scripts/campus/academics/animation_world_playback.gd")
 const Renderer = preload("res://scripts/campus/academics/educational_slide_renderer.gd")
@@ -29,6 +30,8 @@ var input_panel: PanelContainer
 var input_field: TextEdit
 var mode_choice: OptionButton
 var mode_hint: Label
+var length_choice: OptionButton
+var length_hint: Label
 var character_count: Label
 var speed: SpinBox
 var submit_button: Button
@@ -210,6 +213,18 @@ func _build_input() -> void:
 	column.add_child(mode_choice)
 	mode_hint = _label(column, "", 14, T.MUTED)
 	mode_choice.item_selected.connect(func(_index: int): _update_mode())
+	_label(column, "Animation length", 14)
+	length_choice = OptionButton.new()
+	length_choice.name = "AnimationLength"
+	length_choice.size_flags_horizontal = SIZE_EXPAND_FILL
+	length_choice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	for value in AnimationLength.MODES:
+		length_choice.add_item(str(AnimationLength.profile(value).label))
+		length_choice.set_item_metadata(length_choice.item_count - 1, value)
+	length_choice.select(AnimationLength.MODES.find(AnimationLength.normalize(client.animation_length_mode)))
+	column.add_child(length_choice)
+	length_choice.item_selected.connect(_length_changed)
+	length_hint = _label(column, "", 12, T.MUTED)
 	input_field = TextEdit.new()
 	input_field.name = "AnimationInput"
 	input_field.custom_minimum_size = Vector2(0, 220)
@@ -574,6 +589,7 @@ func _preview_candidate() -> void:
 
 func show_workspace() -> void:
 	if not _built or _closing: return
+	length_choice.select(AnimationLength.MODES.find(AnimationLength.normalize(client.animation_length_mode)))
 	setup_page.hide()
 	workspace.show()
 	_refresh_controls()
@@ -604,6 +620,16 @@ func _update_mode() -> void:
 	mode_hint.text = "Paste what the voice should say. The animation will explain your exact words." if exact else "Describe anything you want explained. It will write the narration and animate it."
 	if is_instance_valid(input_field):
 		input_field.placeholder_text = AC_EXAMPLE if exact else "For example: Explain how a seed becomes a sunflower, with roots growing and leaves opening toward the light."
+	if is_instance_valid(length_hint):
+		length_hint.text = "Your exact narration determines the length. Switch to topic mode to request a shorter or more detailed explanation." if exact else "Approximate target, not a fixed duration. Also saves the default for lecture animations."
+	if is_instance_valid(length_choice):length_choice.disabled = exact or _generating or _example_pending
+
+func _length_changed(index: int) -> void:
+	if _generating or _example_pending or _closing: return
+	var value := str(length_choice.get_item_metadata(index))
+	if client.set_animation_length_mode(value) != OK:
+		length_choice.select(AnimationLength.MODES.find(AnimationLength.normalize(client.animation_length_mode)))
+		_notice("Could not save the animation length setting.")
 
 func _input_changed() -> void:
 	var length := input_field.text.length()
@@ -623,6 +649,7 @@ func _refresh_controls() -> void:
 	pause_button.text = "Resume" if state == "paused" else "Pause"
 	replay_button.disabled = busy or not _playable()
 	mode_choice.disabled = busy
+	length_choice.disabled = busy or mode_choice.selected == 0
 	input_field.editable = not busy
 	for example: Button in _example_buttons: example.disabled = busy
 	_example_button.disabled = busy or not _connected() or state in ["preparing", "playing", "paused"]
@@ -699,8 +726,10 @@ func submit() -> void:
 	_run_input = value
 	_run_mode = str(mode_choice.get_selected_metadata())
 	_run_speed = float(speed.value)
+	var generation_options: Dictionary = {"animation_length_mode":length_choice.get_selected_metadata(), "voice_speed":_run_speed}
 	_run_status = "generating"
 	_settings_snapshot = {"text_model": client.model, "reasoning_effort": client.reasoning_effort, "reasoning_mode": client.reasoning_mode, "tts_model": client.tts_model, "tts_enabled": client.tts_enabled, "voice_speed": _run_speed}
+	_settings_snapshot.animation_length_mode = generation_options.animation_length_mode
 	_generating = true
 	_awaiting_first_voice = false
 	_begin_progress()
@@ -713,7 +742,7 @@ func submit() -> void:
 	client.add_child(_generation_job)
 	_generation_job.progress.connect(_generation_progress.bind(serial))
 	_generation_job.completed.connect(_generation_finished.bind(serial))
-	_generation_job.start(client, value, _run_mode, self)
+	_generation_job.start(client, value, _run_mode, self, generation_options)
 
 func _generation_progress(message: String, details: Dictionary, serial: int) -> void:
 	if _closing or serial != _generation_serial: return
