@@ -78,6 +78,17 @@ func run() -> void:
 		check(failed.diagnostics.requests.size()<=8,marker+" requests stay bounded")
 		check(not "sk-secretfixture" in JSON.stringify(failed.diagnostics),marker+" report redacts injected secret text")
 		if marker=="AW_REWRITE":check(not failed.diagnostics.requests.any(func(row):return row.purpose=="segment_review"),"Changed narration fails structural validation before semantic approval")
+	var transient_plan: Dictionary=await Generation.generate(client,"AW_TRANSIENT_PLAN. "+SCRIPT)
+	check(transient_plan.ok and transient_plan.diagnostics.requests.map(func(row):return row.purpose)==["segment_plan","segment_plan","segment_review"],"Transient composition failure retries only the original request")
+	check(transient_plan.diagnostics.get("transient_retries",0)==1,"Composition retry recorded")
+	var transient_review: Dictionary=await Generation.generate(client,"AW_TRANSIENT_REVIEW. "+SCRIPT)
+	check(transient_review.ok and transient_review.diagnostics.requests.map(func(row):return row.purpose)==["segment_plan","segment_review","segment_review"],"Transient review failure preserves accepted composition")
+	var persistent: Dictionary=await Generation.generate(client,"AW_PERSISTENT_TRANSIENT. "+SCRIPT)
+	check(not persistent.ok and persistent.diagnostics.requests.size()==2,"Repeated transient provider failure stops after one retry of the same request")
+	var retry_lease: Dictionary={"active":true}
+	var retry_cancel: Dictionary=await Generation.generate(client,"AW_RETRY_CANCEL. "+SCRIPT,"segment",func():return retry_lease.active,func(_message,details):
+		if details.get("phase")=="transient_retry":create_timer(.12).timeout.connect(func():retry_lease.active=false))
+	check(retry_cancel.get("cancelled",false) and retry_cancel.diagnostics.requests.size()==1,"Cancel during backoff prevents another provider request")
 	# Replay the user's two exact rejected drafts with no private request metadata.
 	var tides: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://tests/animation_world/tides_recorded.json"))
 	var first: Dictionary=tides.drafts[0].minisegments[0].duplicate(true)
@@ -118,6 +129,10 @@ func run() -> void:
 	var beat: Dictionary=original.slide.beats[0].duplicate(true)
 	beat.narration="Invented narration."
 	check(Repair.apply_patch(original,[{"op":"replace_beat","id":"b1","value":beat}]).is_empty(),"Patch cannot rewrite narration")
+	check(Repair.apply_patch(original,[{"op":"update_beat","id":"b1","set":{"narration":"Changed text"}}]).is_empty(),"Partial cue patch cannot rewrite narration")
+	check(Repair.apply_patch(original,[{"op":"update_beat","id":"b1","unset":["narration"]}]).is_empty(),"Partial cue patch cannot erase narration")
+	var cue_patch:=Repair.apply_patch(original,[{"op":"update_beat","id":"b1","set":{"inspection_ms":300}}])
+	check(not cue_patch.is_empty() and cue_patch.slide.beats[0].narration==original.slide.beats[0].narration and cue_patch.slide.elements==original.slide.elements,"Cue-only patch preserves narration and geometry")
 	var replace_object: Dictionary=original_objects[2].duplicate(true)
 	replace_object.color="#e2edf4"
 	var patched: Dictionary=Repair.apply_patch(original,[{"op":"replace_object","element":"tides","id":"earth","value":replace_object}])

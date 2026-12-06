@@ -30,6 +30,19 @@ class RequestCapture extends Node:
 	var audits: Array=[]
 	var review_images: Array=[]
 	var capture_records: Array=[]
+	var deadline_ms: int=0
+	var transient_retries: int=0
+	const MAX_TRANSIENT_RETRIES:=2
+
+	## Wait in small guarded increments, so cancelling during provider backoff
+	## does not keep the workbench busy or issue another billable request.
+	func wait_retry(delay_ms: int,guard: Callable) -> bool:
+		var until:=Time.get_ticks_msec()+delay_ms
+		while Time.get_ticks_msec()<until:
+			if not guard.is_valid() or not guard.call() or not is_inside_tree():return false
+			await get_tree().create_timer(minf(.1,float(until-Time.get_ticks_msec())/1000.),true).timeout
+		return guard.is_valid() and bool(guard.call())
+
 	func record_rendered_review(visual: Dictionary,slide: Dictionary) -> void:
 		var record: Dictionary={"request_index":requests.size()+1,"status":str(visual.get("status","unavailable")),"samples":DebugLog.safe(visual.get("samples",[])),"image_bytes":0}
 		var jpeg: PackedByteArray=visual.get("jpeg",PackedByteArray())
@@ -75,27 +88,45 @@ class RequestCapture extends Node:
 	func respond_lecture_content(prompt: String,timeout: float,output_limit: int,purpose: String,guard: Callable,jpeg: PackedByteArray=PackedByteArray()) -> Dictionary:
 		if not is_instance_valid(client) or not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"error":"Animation generation cancelled."}
 		var original_prompt:=prompt
-		if purpose=="segment_plan":prompt=Repair.repair_prompt(prompt,rejected_draft)
+		# Snapshot the exact base used to build the repair prompt.
+		var patch_base:=rejected_draft.duplicate(true)
+		if purpose=="segment_plan":prompt=Repair.repair_prompt(prompt,patch_base)
 		var patch_allowed:=prompt!=original_prompt
 		var message:="Reviewing animation" if purpose=="segment_review" else "Writing explanation" if purpose=="teaching_content" else "Repairing rejected animation" if patch_allowed else "Composing animation"
-		var began:=Time.get_ticks_msec()
-		var record:={"index":requests.size()+1,"purpose":purpose,"prompt":DebugLog.safe(prompt),"prompt_chars":prompt.length(),"timeout_seconds":timeout,"output_limit":output_limit,"status":"running"}
-		requests.append(record)
-		if progress.is_valid():progress.call(message,{"phase":purpose,"request_index":record.index,"request":DebugLog.safe(record)})
-		var response: Dictionary
-		record.review_input="rendered_frames" if not jpeg.is_empty() else "text"
-		if not jpeg.is_empty():response=await client.respond_lecture_frames(prompt,jpeg,timeout,output_limit,guard)
-		else:response=await client.respond_lecture_content(prompt,timeout,output_limit,purpose,guard)
-		record.merge(DebugLog.safe(Generation.request_record(response,1,int(record.index),prompt.length())),true)
-		record.elapsed_ms=Time.get_ticks_msec()-began
-		record.status="completed" if response.get("ok",false) else "cancelled" if response.get("cancelled",response.get("canceled",false)) else "failed"
-		for field in ["text","partial_text"]:
-			if not response.has(field):continue
-			var reply:=str(response[field])
-			record["response_text" if field=="text" else "partial_response_text"]=DebugLog.safe(reply.left(Plans.MAX_RESPONSE_CHARS))
-			if reply.length()>Plans.MAX_RESPONSE_CHARS:record.response_truncated=true
-		if progress.is_valid() and guard.is_valid() and guard.call():
-			progress.call(message+" — request finished",{"phase":purpose,"request_index":record.index,"ok":response.get("ok",false),"elapsed_ms":record.elapsed_ms,"error":DebugLog.safe(str(response.get("error",""))),"request":DebugLog.safe(record)})
+		var record: Dictionary={}
+		var response: Dictionary={}
+		# At most one retry of this request and two across the entire session.
+		# Reuse the same prompt and image; never discard successful composition
+		# because the independent reviewer had a temporary provider failure.
+		for attempt in 2:
+			if not is_instance_valid(client) or not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"error":"Animation generation cancelled."}
+			var allowed:=timeout
+			if deadline_ms>0:allowed=minf(allowed,float(deadline_ms-Time.get_ticks_msec()-1000)/1000.)
+			if allowed<5.:return {"ok":false,"code":"generation_deadline","error":"Insufficient time for another provider request.","retryable":false}
+			var began:=Time.get_ticks_msec()
+			record={"index":requests.size()+1,"purpose":purpose,"prompt":DebugLog.safe(prompt),"prompt_chars":prompt.length(),"timeout_seconds":allowed,"output_limit":output_limit,"status":"running","retry_attempt":attempt}
+			requests.append(record)
+			if progress.is_valid():progress.call(message,{"phase":purpose,"request_index":record.index,"request":DebugLog.safe(record)})
+			record.review_input="rendered_frames" if not jpeg.is_empty() else "text"
+			if not jpeg.is_empty():response=await client.respond_lecture_frames(prompt,jpeg,allowed,output_limit,guard)
+			else:response=await client.respond_lecture_content(prompt,allowed,output_limit,purpose,guard)
+			record.merge(DebugLog.safe(Generation.request_record(response,1,int(record.index),prompt.length())),true)
+			record.elapsed_ms=Time.get_ticks_msec()-began
+			record.status="completed" if response.get("ok",false) else "cancelled" if response.get("cancelled",response.get("canceled",false)) else "failed"
+			for field in ["text","partial_text"]:
+				if not response.has(field):continue
+				var reply:=str(response[field])
+				record["response_text" if field=="text" else "partial_response_text"]=DebugLog.safe(reply.left(Plans.MAX_RESPONSE_CHARS))
+				if reply.length()>Plans.MAX_RESPONSE_CHARS:record.response_truncated=true
+			if progress.is_valid() and guard.is_valid() and guard.call():
+				progress.call(message+" — request finished",{"phase":purpose,"request_index":record.index,"ok":response.get("ok",false),"elapsed_ms":record.elapsed_ms,"error":DebugLog.safe(str(response.get("error",""))),"request":DebugLog.safe(record)})
+			var delay_ms:=Plans._transient_retry_ms(response)
+			if attempt>0 or delay_ms<=0 or transient_retries>=MAX_TRANSIENT_RETRIES or not guard.is_valid() or not guard.call():break
+			if int(response.get("status",0)) in [400,401,403,404,422] or (deadline_ms>0 and deadline_ms-Time.get_ticks_msec()<delay_ms+6000):break
+			transient_retries+=1
+			record.retry_wait_ms=delay_ms
+			if progress.is_valid():progress.call("Temporary provider failure — retrying the same request",{"phase":"transient_retry","request_index":record.index,"retry_after_ms":delay_ms,"purpose":purpose,"retry_count":transient_retries})
+			if not await wait_retry(delay_ms,guard):return {"ok":false,"cancelled":true,"error":"Animation generation cancelled during provider backoff."}
 		if purpose!="segment_plan" or not response.get("ok",false) or not guard.call():return response
 		var raw:=str(response.get("text",""))
 		if raw.length()>Plans.MAX_RESPONSE_CHARS:return response
@@ -104,7 +135,7 @@ class RequestCapture extends Node:
 		var parsed: Variant=JSON.parse_string(object_text)
 		if not parsed is Dictionary:return response
 		if parsed.has("animation_world_patch"):
-			var fixed:=Repair.apply_patch(rejected_draft,parsed.animation_world_patch) if patch_allowed and parsed.size()==1 else {}
+			var fixed:=Repair.apply_patch(patch_base,parsed.animation_world_patch) if patch_allowed and parsed.size()==1 else {}
 			if fixed.is_empty():
 				return response.merged({"ok":false,"code":"incomplete_response","error":"The targeted repair did not address valid objects in the rejected draft."},true)
 			parsed={"minisegments":[fixed]}
@@ -174,6 +205,7 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 	var capture:=RequestCapture.new()
 	capture.name="AnimationWorldGenerationRequests"
 	capture.client=client;capture.progress=progress
+	capture.deadline_ms=int(budget.deadline_ms)
 	client.add_child(capture)
 	report.requests=capture.requests
 	var script:=normalized_narration(input_text)
@@ -193,6 +225,7 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 		if is_instance_valid(capture):capture.queue_free()
 		return _failed(result,report,"A segment needs at least 20 characters of narration. Use Topic and explanation for a short subject or request.",started)
 	budget.deadline_ms=started+generation_budget(input_text,script)
+	capture.deadline_ms=int(budget.deadline_ms)
 	report.generation_budget_ms=int(budget.deadline_ms)-started
 	report.narration=script
 	report.title=title
@@ -210,6 +243,7 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 	if progress.is_valid():progress.call("Preparing your animation",{"phase":"narration_ready","run_id":run_id,"title":title,"narration":safe_diagnostics(script)})
 	var generated: Dictionary=await Plans.generate_fresh(capture,stage,state,narrator,"neutral",valid)
 	report.generation_requests=generated.get("generation_requests",[])
+	report.transient_retries=capture.transient_retries
 	report.storyboard_audits=capture.audits
 	report.rendered_captures=capture.capture_records
 	if lease_valid.call():result.review_images=capture.review_images.duplicate(true)

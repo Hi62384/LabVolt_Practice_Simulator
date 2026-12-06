@@ -161,6 +161,10 @@ static func request_record(response: Dictionary,portion: int,attempt: int,prompt
 	var measurement: Dictionary=response.get("measurement",{})
 	var usage: Dictionary=measurement.get("usage",response.get("_api_metadata",{}).get("usage",{}))
 	var record:={"portion":portion,"attempt":attempt,"request_id":response.get("request_id",measurement.get("request_id","")),"ok":response.get("ok",false),"code":response.get("code",""),"error":response.get("error",""),"prompt_chars":prompt_chars,"response_chars":str(response.get("text","")).length(),"timing":response.get("timing",measurement.get("timing",{})),"usage":usage,"usage_source":measurement.get("usage_source","provider" if not usage.is_empty() else "unreported"),"cost_kind":"unreported"}
+	record.http_status=int(response.get("status",0))
+	# A transport failure or an interrupted request may have been billed
+	# even if the provider never returned usage. Never report it as free.
+	record.usage_uncertain=not response.get("ok",false) and usage.is_empty() and not str(record.request_id).is_empty() and (record.http_status==0 or record.http_status>=500)
 	if measurement.has("latency_ms"):record.latency_ms=int(measurement.latency_ms)
 	if int(measurement.get("cost",-1))>=0:
 		record.cost_estimate_usd=float(measurement.cost)/1000000000.

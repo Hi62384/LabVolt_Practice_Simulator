@@ -80,7 +80,14 @@ def illustration(narration: str, concept_ids: list[str]) -> dict:
 
 class Handler(BaseHTTPRequestHandler):
     requests: list[dict] = []
+    transient_attempts: dict[str, int] = {}
     lock = threading.Lock()
+
+    def first_transient(self, key: str) -> bool:
+        with self.lock:
+            count = self.transient_attempts.get(key, 0)
+            self.transient_attempts[key] = count + 1
+        return count == 0
 
     def log_message(self, *_args):
         pass
@@ -177,6 +184,8 @@ class Handler(BaseHTTPRequestHandler):
             decisions = []
             for item in context:
                 narration = str(item.get("narration", ""))
+                if "AW_TRANSIENT_REVIEW" in narration and self.first_transient("review"):
+                    return self.reply(429, {"error": {"code": "rate_limit_exceeded", "message": "Injected temporary review rate limit."}})
                 spec = json.dumps(item, ensure_ascii=False)
                 is_tides = "Moon" in narration and "bulge" in narration
                 valid = "AW_REVIEW_REJECT" not in narration
@@ -202,6 +211,10 @@ class Handler(BaseHTTPRequestHandler):
                 time.sleep(0.75)
             if "AW_PROVIDER_FAIL" in narration:
                 return self.reply(401, {"error": {"message": "Injected rejected credentials sk-secretfixture123456789."}})
+            if "AW_TRANSIENT_PLAN" in narration and self.first_transient("plan"):
+                return self.reply(503, {"error": {"code": "server_error", "message": "Injected temporary composition outage."}})
+            if "AW_RETRY_CANCEL" in narration or "AW_PERSISTENT_TRANSIENT" in narration:
+                return self.reply(429, {"error": {"code": "rate_limit_exceeded", "message": "Injected temporary rate limit."}})
             if "AW_MALFORMED" in narration:
                 return self.text("{not a complete JSON document")
             if "AW_REWRITE" in narration:

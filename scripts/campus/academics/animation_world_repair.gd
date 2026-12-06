@@ -22,7 +22,7 @@ static func repair_prompt(prompt: String,draft: Dictionary) -> String:
 	var context: Variant=JSON.parse_string(prompt.substr(split+1))
 	if not context is Dictionary or not context.has("validation_feedback"):return prompt
 	context.rejected_draft=draft
-	var instructions:="\nRepair the rejected draft using the validation feedback. Preserve unrelated objects, IDs, narration, cues and layout. Prefer returning {\"animation_world_patch\":[...]} with 1–24 operations. Operations: {op:'replace_object'|'add_object'|'remove_object',element:'animation element id',id:'object id',value:complete object (omit for remove)}; {op:'replace_element'|'add_element'|'remove_element',id:'element id',value:complete element}; {op:'replace_beat',id:'beat id',value:complete beat with unchanged narration}; {op:'update_object',element,id,set:{fields},unset:[field names]}; {op:'replace_node'|'add_node'|'remove_node'|'update_node',element,region:'spatial object id',id,value or set/unset}. Update operations preserve every unspecified field. Use double quoted JSON keys and strings. Replacements keep the same id. Only use a full minisegments document if the patch cannot express the needed correction. The host applies patches to this exact rejected draft, then checks the entire animation again.\n"
+	var instructions:="\nRepair the rejected draft using the validation feedback. Preserve unrelated objects, IDs, narration, cues and layout. Prefer returning {\"animation_world_patch\":[...]} with 1–24 operations. Operations: {op:'replace_object'|'add_object'|'remove_object',element:'animation element id',id:'object id',value:complete object (omit for remove)}; {op:'replace_element'|'add_element'|'remove_element',id:'element id',value:complete element}; {op:'replace_beat',id:'beat id',value:complete beat with unchanged narration}; {op:'update_beat',id,set:{fields},unset:[field names]} (do not change narration); {op:'update_camera',element,region:'spatial object id',id:'camera',set:{fields},unset:[field names]}; {op:'update_element',id,set:{fields},unset:[field names]}; {op:'update_object',element,id,set:{fields},unset:[field names]}; {op:'replace_node'|'add_node'|'remove_node'|'update_node',element,region:'spatial object id',id,value or set/unset}. Update operations preserve every unspecified field. Use double quoted JSON keys and strings. Replacements keep the same id. Only use a full minisegments document if the patch cannot express the needed correction. The host applies patches to this exact rejected draft, then checks the entire animation again.\n"
 	var combined:=prompt.left(split)+instructions+JSON.stringify(context)
 	if combined.length()<=23000 and JSON.stringify(combined).length()<=22000:return combined
 	# A detailed scene can fit by itself while the original lecture authoring
@@ -49,6 +49,7 @@ static func _find_id(items: Array,id: String) -> int:
 
 static func apply_patch(draft: Dictionary,operations: Variant) -> Dictionary:
 	if draft.is_empty() or not operations is Array or operations.is_empty() or operations.size()>MAX_PATCH_OPS:return {}
+	if not draft.get("slide") is Dictionary or not Slide.generated_input_error(draft.slide).is_empty():return {}
 	var next: Dictionary=draft.duplicate(true)
 	var slide: Dictionary=next.slide
 	for operation in operations:
@@ -56,6 +57,20 @@ static func apply_patch(draft: Dictionary,operations: Variant) -> Dictionary:
 		var op:=str(operation.get("op",""))
 		var id:=str(operation.id)
 		if id.is_empty():return {}
+		if op=="update_camera":
+			if id!="camera":return {}
+			var element_index:=_find_id(slide.elements,str(operation.get("element","")))
+			if element_index<0:return {}
+			var element: Dictionary=slide.elements[element_index]
+			if not element.get("scene") is Dictionary or not element.scene.get("objects") is Array:return {}
+			var region_index:=_find_id(element.scene.objects,str(operation.get("region","")))
+			if region_index<0:return {}
+			var region: Dictionary=element.scene.objects[region_index]
+			if region.get("type")!="spatial" or not region.get("spatial") is Dictionary or not region.spatial.get("camera",{}) is Dictionary:return {}
+			var camera: Dictionary=region.spatial.get("camera",{}).duplicate(true)
+			if not _update_fields(camera,operation,["id"]):return {}
+			region.spatial.camera=camera
+			continue
 		var values: Array=[]
 		if op in ["replace_object","add_object","remove_object","update_object","replace_node","add_node","remove_node","update_node"]:
 			var element_index:=_find_id(slide.elements,str(operation.get("element","")))
@@ -69,8 +84,8 @@ static func apply_patch(draft: Dictionary,operations: Variant) -> Dictionary:
 				var region: Dictionary=values[region_index]
 				if region.get("type")!="spatial" or not region.get("spatial") is Dictionary or not region.spatial.get("nodes") is Array:return {}
 				values=region.spatial.nodes
-		elif op in ["replace_element","add_element","remove_element"]:values=slide.elements
-		elif op=="replace_beat":values=slide.beats
+		elif op in ["replace_element","add_element","remove_element","update_element"]:values=slide.elements
+		elif op in ["replace_beat","update_beat"]:values=slide.beats
 		else:return {}
 		var index:=_find_id(values,id)
 		if index==-2:return {}
@@ -80,12 +95,7 @@ static func apply_patch(draft: Dictionary,operations: Variant) -> Dictionary:
 			continue
 		if op.begins_with("update"):
 			if index<0:return {}
-			var changes: Variant=operation.get("set",{})
-			var removed: Variant=operation.get("unset",[])
-			if not changes is Dictionary or not removed is Array or changes.size()+removed.size()>24 or changes.has("id") or "id" in removed:return {}
-			if removed.any(func(field):return not field is String or changes.has(field)):return {}
-			for field in removed:values[index].erase(field)
-			for field in changes:values[index][field]=changes[field]
+			if not _update_fields(values[index],operation,["id","narration"] if op=="update_beat" else ["id"]):return {}
 			continue
 		var value: Variant=operation.get("value")
 		if not value is Dictionary or value.get("id")!=id:return {}
@@ -98,6 +108,23 @@ static func apply_patch(draft: Dictionary,operations: Variant) -> Dictionary:
 			values[index]=value.duplicate(true)
 	if not Slide.generated_input_error(slide).is_empty():return {}
 	return next
+
+## Apply field edits atomically to a private draft. A cue update can never
+## rewrite or erase narration. Unknown schema fields still fail normal checks.
+static func _update_fields(target: Dictionary,operation: Dictionary,protected_fields: Array) -> bool:
+	var changes: Variant=operation.get("set",{})
+	var removed: Variant=operation.get("unset",[])
+	if not changes is Dictionary or not removed is Array or changes.size()+removed.size()>24 or changes.size()+removed.size()==0:return false
+	for field in protected_fields:
+		if changes.has(field) or field in removed:return false
+	if removed.any(func(field):return not field is String or changes.has(field)):return false
+	for field in changes:
+		if not field is String:return false
+	for field in removed:target.erase(field)
+	for field in changes:
+		var value: Variant=changes[field]
+		target[field]=value.duplicate(true) if value is Array or value is Dictionary else value
+	return true
 
 static func local_formatting(item: Dictionary) -> Array[String]:
 	var repairs: Array[String]=[]
