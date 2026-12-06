@@ -12,6 +12,60 @@ func check(condition: bool,message: String) -> void:
 	checks+=1
 	if not condition:failures.append(message);push_error(message)
 
+## The reported AC cutaway used layer 2 for the opaque wire and layer 4
+## for a group of six electron dots. Children omitted their own layer.
+## Before group layers propagated, their geometry existed but was overpainted.
+static func group_visibility_scene() -> Dictionary:
+	var scene: Dictionary={"version":2,"title":"Visible grouped particles","duration":3.,"objects":[
+		{"id":"cutaway","type":"round_rect","x":126.,"y":152.,"width":377.,"height":50.,"radius":15.,"layer":2.,"color":"D0E4EE","fill":"123746"},
+		{"id":"carriers","type":"group","layer":4.,"tracks":{"alpha":[[0.,0.],[.2,0.],[1.,1.]]},"bindings":{"x":"16*cos(tau*t/3)"}},
+		{"id":"nested","type":"group","parent":"carriers","layer":2.},
+		{"id":"caption","type":"text","parent":"carriers","text":"Moving particles","x":240.,"y":240.,"font":24.}
+	]}
+	for index in 6:
+		scene.objects.append({"id":"dot_"+str(index),"type":"circle","parent":"carriers","x":168.+57.*index,"y":177.,"radius":8.,"fill":"54E8FF"})
+	scene.objects.append({"id":"nested_dot","type":"circle","parent":"nested","layer":-1.,"x":700.,"y":180.,"radius":10.,"fill":"ffc671"})
+	return scene
+
+func check_group_visibility() -> void:
+	var source:=group_visibility_scene()
+	var player:=Player.new()
+	check(player.load_scene(source),"Grouped particle visibility regression compiles")
+	check(player.draw_layer(player.objects.dot_0)==4. and player.draw_layer(player.objects.nested_dot)==5.,"Child and nested child layers include ancestor offsets")
+	check(player.draw_layer(player.objects.caption)==12.,"Foreground label default is relative to its group")
+	var ids: Array=player.ordered.map(func(item):return item.id)
+	check(ids.find("cutaway")<ids.find("dot_0"),"Grouped particles are painted above the opaque cutaway")
+	check(ids.find("dot_0")<ids.find("dot_1"),"Equal inherited layers retain authored order")
+	player.seek(0.)
+	check(float(player.object_pose(player.objects.dot_0).alpha)==0.,"Group reveal still hides its children at the opening beat")
+	player.seek(1.);player.playing=false
+	check(float(player.object_pose(player.objects.dot_0).alpha)==1.,"Group reveal makes children fully visible at the narrated beat")
+	check(player.diagnostic_sample().objects.any(func(item):return item.id=="dot_0" and item.draw_layer==4.),"Debug evidence records the effective particle layer")
+	var focus_canvas:=Canvas.new();root.add_child(focus_canvas);focus_canvas.player=player;focus_canvas.set_focus_ids(["carriers"])
+	check(focus_canvas._is_highlighted("dot_0") and focus_canvas._is_highlighted("nested_dot") and not focus_canvas._is_highlighted("cutaway"),"Narrated group focus reaches its visible descendants only")
+	focus_canvas.free()
+	if OS.get_environment("LABVOLT_CAPTURE_VISUALS")!="1" or DisplayServer.get_name()=="headless":return
+	var viewport:=SubViewport.new();viewport.size=Vector2i(960,520);viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	var canvas:=Canvas.new();viewport.add_child(canvas);canvas.size=Vector2(960,520);canvas.show_progress=false
+	canvas.show_checkpoint("group-visibility",player.snapshot())
+	for tick in 3:await process_frame
+	await RenderingServer.frame_post_draw
+	var image:=viewport.get_texture().get_image()
+	check(not image.is_empty(),"Native grouped-particle frame is available")
+	if not image.is_empty():
+		for index in 6:
+			var center: Vector2=player.object_pose(player.objects["dot_"+str(index)]).transform.origin
+			var cyan_pixels:=0
+			for y in range(roundi(center.y)-4,roundi(center.y)+5):
+				for x in range(roundi(center.x)-4,roundi(center.x)+5):
+					var pixel:=image.get_pixel(x,y)
+					if pixel.g>.65 and pixel.b>.7 and pixel.r<.65:cyan_pixels+=1
+			check(cyan_pixels>=60,"Native cutaway visibly contains particle "+str(index+1))
+		var destination:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
+		if not destination.is_empty():check(image.save_png(destination.path_join("grouped-particles.png"))==OK,"Grouped-particle frame saved")
+	viewport.queue_free()
+
 func run() -> void:
 	create_timer(40.).timeout.connect(func():quit(1))
 	# The renderer and its bounds use this exact geometry, not independent
@@ -102,6 +156,9 @@ func run() -> void:
 	check(player.load_scene(legacy),"Legacy scene still loads")
 	check(Document.parse(JSON.stringify(legacy)).ok,"JSON-decoded V1 version is accepted")
 	check(player.ordered[0].id=="a" and (player.object_pose(player.objects.z).transform as Transform2D).origin==Vector2(120,180),"V1 origins and layer ordering preserved")
+	var legacy_group: Dictionary={"version":1,"title":"Legacy group layers","duration":2.,"objects":[{"id":"group","type":"group","layer":6.},{"id":"child","type":"circle","parent":"group","x":120.,"y":180.,"layer":1.},{"id":"body","type":"rectangle","x":100.,"y":160.,"layer":2.}]}
+	check(player.load_scene(legacy_group) and player.ordered[0].id=="child" and player.draw_layer(player.objects.child)==1.,"V1 group layers retain original absolute child ordering")
+	await check_group_visibility()
 	check(player.load_scene(source),"Reload V2 scene")
 	var canvas:=Canvas.new()
 	root.add_child(canvas)

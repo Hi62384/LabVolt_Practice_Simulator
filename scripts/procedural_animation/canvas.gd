@@ -51,7 +51,13 @@ func set_focus_ids(values: Array) -> void:
 	frame_changed.emit()
 
 func _is_highlighted(id: String) -> bool:
-	return id==player.highlight or id in focus_ids
+	# A narration may point at a whole assembly (for example a group of
+	# particles). Groups have no ink of their own, so focus reaches children.
+	var current:=id
+	while not current.is_empty():
+		if current==player.highlight or current in focus_ids:return true
+		current=str(player.objects.get(current,{}).get("parent",""))
+	return false
 
 func _highlight_rect(item: Dictionary) -> Rect2:
 	# Draw in the object's local coordinates, before its animated transform.

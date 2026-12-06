@@ -224,7 +224,7 @@ static func object_sample(player: RefCounted,item: Dictionary,mapping: Transform
 	var pose: Dictionary=player.object_pose(item)
 	var transform: Transform2D=mapping*player.camera_transform()*(pose.transform as Transform2D)
 	var bounds: Rect2=transform*(player.visual_bounds(item) as Rect2)
-	var result: Dictionary={"type":str(item.type),"position_pixels":[transform.origin.x,transform.origin.y],"rotation_degrees":rad_to_deg(transform.get_rotation()),"alpha":float(pose.alpha),"visible":player.visible_at_time(item) and float(pose.alpha)>.001,"bounds_pixels":[bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y]}
+	var result: Dictionary={"type":str(item.type),"position_pixels":[transform.origin.x,transform.origin.y],"rotation_degrees":rad_to_deg(transform.get_rotation()),"alpha":float(pose.alpha),"visible":player.visible_at_time(item) and float(pose.alpha)>.001,"draw_layer":player.draw_layer(item),"bounds_pixels":[bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y]}
 	if item.has("parent"):result.parent=item.parent
 	if item.has("anchor"):result.anchor=item.anchor
 	if item.has("follow"):result.follow=item.follow

@@ -60,19 +60,22 @@ func _install(value: Dictionary) -> void:
 	scene=value.scene
 	objects.clear()
 	ordered=scene.objects.duplicate()
+	for item in ordered:objects[item.id]=item
 	if scene.version==2:
 		var indices: Dictionary={}
-		for index in ordered.size():indices[ordered[index].id]=index
+		var layers: Dictionary={}
+		for index in ordered.size():
+			indices[ordered[index].id]=index
+			layers[ordered[index].id]=draw_layer(ordered[index])
 		ordered.sort_custom(func(a: Dictionary,b: Dictionary):
-			var first:=float(a.get("layer",8 if a.type in ["text","equation","value"] else 0))
-			var second:=float(b.get("layer",8 if b.type in ["text","equation","value"] else 0))
+			var first:=float(layers[a.id])
+			var second:=float(layers[b.id])
 			return int(indices[a.id])<int(indices[b.id]) if first==second else first<second)
 	else:
 		ordered.sort_custom(func(a: Dictionary,b: Dictionary):
 			var first:=int(a.get("layer",0))
 			var second:=int(b.get("layer",0))
 			return str(a.id)<str(b.id) if first==second else first<second)
-	for item in ordered:objects[item.id]=item
 	inputs=[0.,0.,PI,TAU,0.]
 	for id in compiled.names.slice(Document.BASE_NAMES.size()):inputs.append(float(scene.get("parameters",{}).get(id,[0.])[0]))
 	derived_values.clear()
@@ -82,6 +85,20 @@ func _install(value: Dictionary) -> void:
 	motion_history.clear()
 	measurements.clear()
 	_reset_motion()
+
+## A V2 group places its whole assembly in a layer. Child layers are offsets,
+## just like their transforms; otherwise an opaque cutaway can cover every
+## particle in a foreground group. Compute this once when installing a scene.
+## Keep the original absolute, ID-tiebroken ordering for saved V1 documents.
+func draw_layer(item: Dictionary) -> float:
+	if scene.get("version",1)!=2:return float(item.get("layer",0.))
+	var result:=float(item.get("layer",8. if item.type in ["text","equation","value"] else 0.))
+	var parent:=str(item.get("parent",""))
+	while not parent.is_empty():
+		var group: Dictionary=objects[parent]
+		result+=float(group.get("layer",0.))
+		parent=str(group.get("parent",""))
+	return result
 
 func set_live_series(values: Dictionary) -> void:
 	var next: Dictionary={}
@@ -462,7 +479,7 @@ func diagnostic_sample() -> Dictionary:
 		var pose:=object_pose(item)
 		var transform: Transform2D=pose.transform
 		var bounds: Rect2=transform*visual_bounds(item)
-		var record: Dictionary={"id":item.id,"type":item.type,"position":[transform.origin.x,transform.origin.y],"rotation_degrees":rad_to_deg(transform.get_rotation()),"alpha":pose.alpha,"visible":visible_at_time(item) and float(pose.alpha)>.001,"bounds":[bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y],"parent":item.get("parent",""),"anchor":item.get("anchor",{}),"scale":property(item,"scale"),"progress":property(item,"progress")}
+		var record: Dictionary={"id":item.id,"type":item.type,"position":[transform.origin.x,transform.origin.y],"rotation_degrees":rad_to_deg(transform.get_rotation()),"alpha":pose.alpha,"visible":visible_at_time(item) and float(pose.alpha)>.001,"bounds":[bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y],"parent":item.get("parent",""),"draw_layer":draw_layer(item),"anchor":item.get("anchor",{}),"scale":property(item,"scale"),"progress":property(item,"progress")}
 		if item.type=="value":record.value=property(item,"value");record.unit=item.get("unit","")
 		if item.type in ["line","arrow"]:
 			record.vector=[sample_quantity({"object":item.id,"channel":"vector_x"}),sample_quantity({"object":item.id,"channel":"vector_y"})]
