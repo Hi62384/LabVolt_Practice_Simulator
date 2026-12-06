@@ -561,7 +561,21 @@ func _create_window(key: String,name: String,viewer_icon: Texture2D = null) -> D
 		bar.add_child(control)
 	var area := VBoxContainer.new()
 	area.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	column.add_child(area)
+	area.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var calculator_scroll: ScrollContainer
+	if name=="Calculator":
+		# Advanced keys, equation results and graph controls may have a larger
+		# minimum size than the desktop. Keep that minimum inside a scrollable
+		# client area rather than letting it force the outer window off screen.
+		calculator_scroll=ScrollContainer.new()
+		calculator_scroll.name="CalculatorScroll"
+		calculator_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+		calculator_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		calculator_scroll.follow_focus=true
+		column.add_child(calculator_scroll)
+		calculator_scroll.add_child(area)
+	else:
+		column.add_child(area)
 	var footer:=HBoxContainer.new()
 	column.add_child(footer)
 	var message := Label.new()
@@ -586,6 +600,7 @@ func _create_window(key: String,name: String,viewer_icon: Texture2D = null) -> D
 		base=base.min(workspace.size)
 		window.position=(workspace.size-base)*.5
 	var state := {"shell":window,"title":title,"content":area,"status":message,"app":name,"built":false,"maximized":false,"rect":Rect2(window.position,base),"restore":Rect2(window.position,base)}
+	if calculator_scroll!=null:state.calculator_scroll=calculator_scroll
 	if name=="Recycle Bin" and not snapshot.get("recycle_available",false):
 		state.rect=Rect2((workspace.size-base)*.5,base)
 		state.restore=state.rect
@@ -650,7 +665,7 @@ func _fit_windows() -> void:
 			var rect: Rect2=state.rect
 			window.size=rect.size.max(window.get_combined_minimum_size()).min(workspace.size)
 			window.position=_recoverable_window_position(rect.position,window.size)
-			if state.app=="Recycle Bin":
+			if state.app in ["Recycle Bin","Calculator"]:
 				window.position=window.position.clamp(Vector2.ZERO,(workspace.size-window.size).max(Vector2.ZERO))
 
 func _window_drag(key: String,event: InputEvent) -> void:
@@ -662,7 +677,7 @@ func _window_drag(key: String,event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT and not state.maximized:
 		var window: PanelContainer=state.shell
 		window.position=_recoverable_window_position(window.position+event.relative,window.size)
-		if state.app=="Recycle Bin":
+		if state.app in ["Recycle Bin","Calculator"]:
 			window.position=window.position.clamp(Vector2.ZERO,(workspace.size-window.size).max(Vector2.ZERO))
 		state.rect=Rect2(window.position,window.size)
 
@@ -831,7 +846,12 @@ func _switch_app(name: String) -> void:
 	elif name=="Recycle Bin":_build_recycle_bin()
 	if new_window:
 		var initial: Rect2=state.rect
-		initial.size=initial.size.max(state.shell.get_combined_minimum_size()).min(workspace.size)
+		var preferred: Vector2=state.shell.get_combined_minimum_size()
+		if state.has("calculator_scroll"):
+			# Prefer the full keypad when the display has room; scrolling is
+			# the fallback for smaller displays or intentionally small windows.
+			preferred=preferred-state.calculator_scroll.get_combined_minimum_size()+state.content.get_combined_minimum_size()+Vector2(14,0)
+		initial.size=initial.size.max(preferred).min(workspace.size)
 		initial.position=initial.position.clamp(Vector2.ZERO,(workspace.size-initial.size).max(Vector2.ZERO))
 		state.rect=initial
 		state.restore=initial

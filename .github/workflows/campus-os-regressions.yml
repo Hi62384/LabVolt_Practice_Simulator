@@ -66,6 +66,7 @@ jobs:
             @('tests/campus/computers/test_campus_chat_sync.gd','CAMPUS_CHAT_SYNC PASS'),
             @('tests/campus/computers/test_usb_gameplay.gd','USB_GAMEPLAY PASS'),
             @('tests/campus/computers/test_public_workstation.gd','PUBLIC_WORKSTATION PASS'),
+            @('tests/campus/academics/test_desktop_calculator.gd','PASS desktop calculator app'),
             @('tests/campus/computers/test_portable_session.gd','PORTABLE_SESSION PASS')
           )
           $failures = @()
