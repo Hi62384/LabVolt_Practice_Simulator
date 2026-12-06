@@ -206,6 +206,17 @@ func run() -> void:
 	var dependencies: Dictionary={"shared_visuals":"Same track","scenes":[{"narration":first_line,"goal":"First movement"},{"narration":second_line,"goal":"Second movement","dependencies":["scene_01"]}]}
 	var canonical:=Generation.decode_story_plan(JSON.stringify(dependencies),first_line+" "+second_line)
 	check(not canonical.is_empty() and canonical.scenes[1].dependencies==["scene_1"],"Numerically valid dependency IDs canonicalize to actual ledger IDs")
+	# Exact representation mismatch from the live AC explanation: notes
+	# arrived as an array rather than the planner's preferred string.
+	dependencies.shared_visuals=["Closed loop with source terminals and a current-limiting part","Electron dots and a conventional current arrow on the top wire","Signed current sine wave with a moving marker synchronized to the circuit"]
+	dependencies.shared_model={"assumptions":["Sinusoidal source and a purely resistive loop, so voltage and current cross zero together."]}
+	var array_plan:=Generation.decode_story_plan(JSON.stringify(dependencies),first_line+" "+second_line)
+	check(not array_plan.is_empty() and array_plan.shared_visuals=="\n".join(dependencies.shared_visuals) and array_plan.shared_model==dependencies.shared_model,"Live list-shaped shared visuals normalize without losing the model or narration")
+	dependencies.shared_visuals=["Valid note",42]
+	check(Generation.decode_story_plan(JSON.stringify(dependencies),first_line+" "+second_line).is_empty(),"Non-string visual notes remain invalid")
+	dependencies.shared_visuals=["x".repeat(1001)]
+	check(Generation.decode_story_plan(JSON.stringify(dependencies),first_line+" "+second_line).is_empty(),"Normalization does not bypass shared visual size limits")
+	dependencies.shared_visuals="Same track"
 	dependencies.scenes[1].dependencies=["scene_2"]
 	check(Generation.decode_story_plan(JSON.stringify(dependencies),first_line+" "+second_line).is_empty(),"Self and forward dependencies still fail closed")
 	var marker_scene: Dictionary={"version":2,"title":"Graph cursor motion","duration":8.,"objects":[{"id":"wave","type":"graph","x":80,"y":110,"width":760,"height":320,"function":"cos(u)","x_min":0,"x_max":8,"y_min":-2,"y_max":2,"marker":{"guide":true},"bindings":{"cursor":"t"}}]}
@@ -247,6 +258,39 @@ func run() -> void:
 		var recorded: Variant=JSON.parse_string(staged_failure.diagnostics.preview_source_json)
 		check(recorded is Array and recorded.size()==staged_failure.preview_items.size(),"Partial preview records retained scene sources")
 	check(Generation.decode_story_plan(JSON.stringify({"shared_visuals":"same track","scenes":[{"narration":staged_first,"goal":"first"},{"narration":"changed words here","goal":"second"}]}),staged_script).is_empty(),"Storyboard cannot change or drop submitted narration")
+	# Reproduce a realistic later-scene prompt: a full visual tool schema,
+	# long shared visual notes, mandatory relationships, and optional reuse.
+	# The live failure occurred only after the first compile error was added.
+	var late_stage:=Generation.stage_for_text("AW_LATE_FORMULA. "+SCRIPT,"late-formula","generated_explanation")
+	late_stage.id="animation_world_scene_4"
+	late_stage.generation_complexity="complex"
+	late_stage.animation_world_request="Animate the current graph, cutaway wire, motion, time, and the change in direction."
+	var reuse_objects: Array=[]
+	for i in 34:reuse_objects.append({"id":"marker_"+str(i),"type":"circle","color":"#54E8FF"})
+	late_stage.animation_world_story_context={"index":4,"count":4,"goal":"Show the synchronized reversal and a clearly visible change in motion.","objectives":["Show the instant of zero current","Connect the polarity reversal to the direction of motion","Show the synchronized cycle repeating"],"required_relationships":["At the zero crossing, both the current and the drift speed are zero.","Show the reversal without moving the source or disconnecting the geometry."],"dependencies":["scene_2","scene_3"],"intent":"result","shared_model":{"assumptions":["Use one common time axis and preserve the chosen reference direction."]},"shared_visuals":"Use a fixed cutaway of the wire, current graph and time marker. Keep the same coordinate frame and readable labels. ".repeat(8).strip_edges(),"previous_narration_end":SCRIPT,"reusable_scenes":[{"key":"scene_1.a","title":"Previously approved animation","duration":8.,"objects":reuse_objects}]}
+	var original_context:=JSON.stringify(late_stage.animation_world_story_context)
+	var late_narrator: Dictionary={"id":"animation_world_narrator","name":"Animation World narrator","style":"Clear, calm and natural."}
+	var late_feedback: Dictionary={"errors":["p1_a1_m1: Presentation: Animation motion / label.bindings.x: Unknown variable 'if_placeholder'; declare a parameter or derived calculation."]}
+	var bounded_prompt:=Generation.Plans.prompt(late_stage,{},late_narrator,"neutral",late_feedback,{"index":1,"count":1,"namespace":"p1_a2_","retained_ids":[],"previous_narration_end":""})
+	check(bounded_prompt.ok and Generation.Plans._fits_prompt(bounded_prompt.text),"Late-scene repair preflight fits despite full schema and reuse index")
+	var prompt_context: Variant=JSON.parse_string(bounded_prompt.text.substr(bounded_prompt.text.rfind("\n")+1))
+	check(prompt_context is Dictionary and prompt_context.animation_world_text==late_stage.animation_world_text and prompt_context.animation_world_story_context.required_relationships==late_stage.animation_world_story_context.required_relationships and prompt_context.animation_world_story_context.shared_model==late_stage.animation_world_story_context.shared_model,"Prompt compaction retains exact required material and shared model")
+	check(JSON.stringify(late_stage.animation_world_story_context)==original_context,"Prompt compaction never mutates the saved storyboard")
+	var capture:=Generation.RequestCapture.new()
+	capture.client=client;capture.stage=late_stage;capture.scene_index=4
+	client.add_child(capture)
+	var repaired_late: Dictionary=await Generation.Plans.generate_fresh(capture,late_stage,{},late_narrator,"neutral",func():return true)
+	check(repaired_late.ok and capture.requests.map(func(row):return row.purpose)==["segment_plan","segment_plan","segment_review"],"Real HTTP late-scene invalid formula receives one targeted repair and independent review: "+str(repaired_late.get("errors",[])))
+	check(capture.requests.size()>=2 and capture.requests[1].get("targeted_patch",false) and Generation.Plans._fits_prompt(str(capture.requests[1].prompt)),"Actual repair request stays within wire budget and applies the exact candidate patch")
+	capture.queue_free()
+	# A large rendered contact sheet must not inflate the reviewer prompt
+	# with repeated per-object state or lose the mapping of frames to beats.
+	var frame_samples: Array=[]
+	for i in 8:frame_samples.append({"frame":i+1,"beat":"b"+str(i),"fraction":.5,"scene_times":{"motion":float(i)},"simulation_times":{"motion":float(i)},"visible_objects":reuse_objects,"narration":SCRIPT.repeat(8),"numeric_errors":{"motion":[]},"label_overlaps":[]})
+	var fake_visual: Dictionary={"samples":frame_samples,"motion_analysis":{"sample_count":80,"objects":{"motion.marker":{"distance_pixels":32.,"max_speed_pixels_per_second":1.39,"direction_changes":1}}}}
+	var compact_evidence:=Generation.Plans.RenderedReview.provider_evidence(fake_visual)
+	check(compact_evidence.frames.size()==8 and compact_evidence.frames[7].beat=="b7" and JSON.stringify(compact_evidence).length()<3000 and compact_evidence.motion.moving_objects.has("motion.marker"),"Compact frame map retains frame identity and sampled motion without duplicating narration or geometry")
+	check(fake_visual.samples[0].has("visible_objects"),"Compacting provider evidence leaves the full local diagnostic intact")
 	var ordinary_source: String="Here is a complete explanation. ".repeat(150).left(4000)
 	var boundary: Dictionary=Generation.Plans.prompt(Generation.stage_for_text(ordinary_source,"boundary"),{},{"id":"narrator","name":"Narrator"})
 	check(boundary.ok and boundary.chars<=Generation.Plans.MAX_PROMPT_CHARS and boundary.encoded_chars<=Generation.Plans.MAX_PROMPT_ENCODED_CHARS,"4000-character ordinary input fits actual encoded production prompt")

@@ -208,6 +208,8 @@ func run() -> void:
 	var report: Dictionary=JSON.parse_string(ui.report_text())
 	check(report.input_text==SCRIPT and report.status=="completed" and report.generation.ok,"Report identifies submitted input and completed pipeline")
 	check(report.generation.diagnostics.requests.size()==2 and report.playback.completed_audio_seconds>0.,"Report contains model requests plus actual audio evidence")
+	if DisplayServer.get_name()!="headless" and client.supports_lecture_frames():
+		check(report.generation.diagnostics.requests.any(func(row):return row.purpose=="segment_review" and row.get("review_input","")=="rendered_frames"),"Native animation review sends actual bounded rendered frames through the provider")
 	var exported: Dictionary=ui.export_report()
 	check(exported.ok and exported.paths.size()==2,"Both JSON and readable text report export")
 	if exported.ok:

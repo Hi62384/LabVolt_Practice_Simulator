@@ -364,6 +364,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.text({"animation_world_patch": [
                     {"op": "replace_object", "element": "tides", "id": "coast", "value": fixed}]})
             item = illustration(narration, [fact["id"] for fact in context["requirements"]])
+            if "AW_LATE_FORMULA" in narration:
+                # Reproduce the live fourth-scene unknown binding. Only a
+                # targeted, scoped correction may repair the saved candidate.
+                if attempt == 1:
+                    item["slide"]["elements"][0]["scene"]["objects"][2]["bindings"] = {"x": "if_placeholder"}
+                    return self.text({"minisegments": [item]})
+                if not (context.get("rejected_draft") or context.get("rejected_draft_excerpt")):
+                    return self.reply(400, {"error": {"message": "Expected targeted late-scene formula repair."}})
+                return self.text({"animation_world_patch": [
+                    {"op": "update_object", "element": "motion", "id": "label", "set": {"bindings": {"x": "140"}}}
+                ]})
             story = context.get("animation_world_story_context", {})
             if story.get("index") == 2 and story.get("reusable_scenes"):
                 element = item["slide"]["elements"][0]

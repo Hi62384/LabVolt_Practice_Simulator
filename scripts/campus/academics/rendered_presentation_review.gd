@@ -145,13 +145,60 @@ static func capture(host: Node,spec: Dictionary,guard: Callable,options: Diction
 		var sheet:=await _contact_sheet(host,images.slice(start,start+per_sheet),samples.slice(start,start+per_sheet),guard)
 		if sheet==null or sheet.is_empty():return {"status":"cancelled" if not _current(guard) else "contact_sheet_failed","rendered_review":false}
 		var jpeg:=sheet.save_jpg_to_buffer(.8)
-		if not options.get("include_frames",false) and jpeg.size()>MAX_JPEG_BYTES:jpeg=sheet.save_jpg_to_buffer(.56)
-		if not options.get("include_frames",false) and jpeg.size()>MAX_JPEG_BYTES:return {"status":"image_budget_exceeded","rendered_review":false}
+		var jpeg_limit:=clampi(int(options.get("max_jpeg_bytes",MAX_JPEG_BYTES)),16384,MAX_JPEG_BYTES)
+		if not options.get("include_frames",false):
+			if jpeg.size()>jpeg_limit:jpeg=sheet.save_jpg_to_buffer(.56)
+			# Live animation review uses a tighter transport cap than debug
+			# export. Preserve resolution and all frames; lower JPEG quality
+			# only when necessary instead of silently dropping image review.
+			if options.has("max_jpeg_bytes"):
+				for quality in [.42,.30,.22]:
+					if jpeg.size()<=jpeg_limit:break
+					jpeg=sheet.save_jpg_to_buffer(quality)
+			if jpeg.size()>jpeg_limit:return {"status":"image_budget_exceeded","rendered_review":false,"samples":samples,"image_bytes":jpeg.size()}
 		sheets.append({"name":"contact_sheet_%02d.jpg"%(sheets.size()+1),"jpeg":jpeg,"first_frame":start+1,"last_frame":mini(images.size(),start+per_sheet),"resolution":[sheet.get_width(),sheet.get_height()]})
 	var analysis:=Evidence.summarize(motion_samples)
 	analysis.samples=motion_samples;analysis.timing_source=plan.timing_source;analysis.playback_rate=plan.playback_rate
 	analysis.simulation_clock="Active neutral narration/demonstration seconds; deliberate inspection holds are excluded."
 	return {"status":"captured","rendered_review":true,"jpeg":sheets[0].jpeg,"samples":samples,"frames":frames,"contact_sheets":sheets,"motion_analysis":analysis,"timeline":plan.timeline,"frame_selection":plan,"omissions":omissions,"capture_bytes":byte_count}
+
+## The full candidate already contains narration, object geometry and
+## formulas. Send a compact frame-to-beat map rather than repeating every
+## visible object and its detailed state eight times. Debug data stays intact.
+static func provider_evidence(visual: Dictionary,minimal: bool=false) -> Dictionary:
+	var frames: Array=[]
+	for sample: Dictionary in visual.get("samples",[]):
+		var frame: Dictionary={"frame":sample.get("frame",0),"beat":sample.get("beat",""),"fraction":snappedf(float(sample.get("fraction",0)),.001)}
+		for key in ["scene_times","simulation_times"]:
+			if minimal and key=="simulation_times":continue
+			var times: Dictionary={}
+			for id in sample.get(key,{}):times[id]=snappedf(float(sample[key][id]),.001)
+			if not times.is_empty():frame[key]=times
+		if not minimal:
+			for key in ["label_overlaps","arrow_label_overlaps","clipped_objects","camera_bounds"]:
+				if sample.has(key) and not sample[key].is_empty():frame[key]=sample[key]
+			var numeric: Dictionary={}
+			for id in sample.get("numeric_errors",{}):
+				if not sample.numeric_errors[id].is_empty():numeric[id]=sample.numeric_errors[id]
+			if not numeric.is_empty():frame.numeric_errors=numeric
+		frames.append(frame)
+	var source: Dictionary=visual.get("motion_analysis",{})
+	var motion: Dictionary={"sample_count":source.get("sample_count",0),"timing_source":source.get("timing_source","representative_estimate"),"limits":"Finite sampled evidence, not proof; intentional holds are allowed."}
+	if not minimal:
+		var objects: Dictionary={}
+		var omitted:=0
+		for field in ["objects","spatial_objects"]:
+			for id in source.get(field,{}):
+				var metric: Dictionary=source[field][id]
+				var distance:=float(metric.get("distance_pixels",0.))
+				var rotation:=float(metric.get("max_rotation_degrees_per_second",0.))
+				if distance<.5 and rotation<.1:continue
+				if objects.size()>=16:omitted+=1;continue
+				objects[id]={"travel_px":snappedf(distance,.1),"max_px_s":snappedf(float(metric.get("max_speed_pixels_per_second",0.)),.1),"reversals":metric.get("direction_changes",0),"max_deg_s":snappedf(rotation,.1)}
+		motion.moving_objects=objects
+		motion.omitted_moving_objects=omitted
+		motion.events=source.get("events",[]).slice(0,8)
+	return {"frames":frames,"motion":motion,"full_evidence_retained_locally":true}
 
 static func _contact_sheet(host: Node,images: Array,samples: Array,guard: Callable) -> Image:
 	const THUMB:=Vector2i(800,350)
