@@ -201,9 +201,9 @@ static func loaded_transformer() -> Dictionary:
 		_text("secondary_turns","Secondary: {ns} turns",330,135,BLUE,23,320),
 		_text("wave_legend","Voltage (amber) · flux (violet)",540,410,BLUE,23,410),
 		_text("primary_amps","Ip: {ip} A",35,455,AMBER,25,235),
-		_text("secondary_amps","Is: {isec} A",285,455,BLUE,25,235),
+		_text("secondary_amps","Is: {isec} A",210,455,BLUE,25,145),
 		_text("rms_output","Secondary RMS: {vs_rms} V",535,455,BLUE,25,410),
-		_text("load_label","12 Ω",365,415,BLUE,23,100),
+		_text("load_label","12 Ω",365,425,BLUE,23,100),
 		_text("ideal_note","Ideal · 12 V RMS input · resistive load",35,495,BLUE,22,500),
 		_text("power_note","Input = load: {p_avg} W",555,495,GREEN,23,390)
 	]

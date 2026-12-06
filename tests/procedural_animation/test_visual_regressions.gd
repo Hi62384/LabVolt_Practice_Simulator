@@ -5,6 +5,7 @@ const Document=preload("res://scripts/procedural_animation/document.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Canvas=preload("res://scripts/procedural_animation/canvas.gd")
 const Spatial=preload("res://scripts/procedural_animation/spatial_document.gd")
+const ElectronFixtures=preload("res://tests/campus/academics/acceptance_electron_fixtures.gd")
 var failures: Array[String]=[]
 var checks:=0
 
@@ -18,6 +19,11 @@ func run() -> void:
 	create_timer(180.).timeout.connect(func():quit(1))
 	var parsed: Variant=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/visual_regression_cases.json"))
 	if not parsed is Array:quit(1);return
+	# Exercise the exact transformer acceptance document on the same native
+	# production canvas. The separate numerical test verifies its current,
+	# flux, turns ratio and power relationships.
+	var transformer: Dictionary=ElectronFixtures.loaded_transformer()
+	parsed.append({"id":"transformer_loaded_labels","scene":transformer.presentation.elements[0].scene,"quality":true,"checks":[],"capture_times":[0.,1.,2.]})
 	var native:=DisplayServer.get_name()!="headless" and OS.get_environment("LABVOLT_CAPTURE_VISUALS")=="1"
 	var destination:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
 	var viewport:=SubViewport.new()
