@@ -279,7 +279,7 @@ func respond_lecture_content(prompt: String,timeout: float=45.0,output_limit: in
 	if purpose in ["segment_plan","segment_review"] and prompt.length()>23000:
 		return {"ok":false,"error":"Segment planning exceeds its reserved context budget."}
 	var draft:={"origin":"background" if purpose in ["teaching_prefetch","prefetch_review","event_questions","event_review"] else "teaching","subsystem":"lectures","request_purpose":purpose,"_valid":guard}
-	return await _request_text(prompt,model,clampi(output_limit,800,10000),reasoning_effort,true,draft,clampf(timeout,5.0,90.0))
+	return await _request_text(prompt,model,clampi(output_limit,800,10000),reasoning_effort,true,draft,clampf(timeout,5.0,150.0 if purpose=="segment_plan" else 90.0))
 
 static func _text_response_limit(draft: Dictionary) -> int:
 	# Only host-owned lecture metadata selects a larger structured JSON budget.
@@ -912,7 +912,12 @@ func _http_exchange(url: String,headers: PackedStringArray,method: HTTPClient.Me
 	if not completed.is_empty() and int(completed[0][0])==HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED:
 		return {"ok":false,"error":"The AI response exceeded its bounded transport size.","code":"response_size","retryable":false,"timing":{"response_limit_bytes":limit,"response_bytes":-1}}
 	if completed.is_empty() or int(completed[0][0])!=HTTPRequest.RESULT_SUCCESS:
-		return {"ok":false,"error":"OpenAI could not be reached or timed out.","code":"request_transport_timeout","retryable":true,"retry_after_ms":1000}
+		var transport_result:=int(completed[0][0]) if not completed.is_empty() else -1
+		var timed_out:=transport_result==HTTPRequest.RESULT_TIMEOUT
+		var connection_failed:=transport_result in [HTTPRequest.RESULT_CANT_CONNECT,HTTPRequest.RESULT_CANT_RESOLVE,HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR]
+		var failure_code:="request_transport_timeout" if timed_out else "request_transport_connect" if connection_failed else "request_transport_failed"
+		var message:="OpenAI request reached its transport timeout." if timed_out else "Could not establish the OpenAI connection." if connection_failed else "OpenAI transport ended before a complete response."
+		return {"ok":false,"error":message,"code":failure_code,"retryable":true,"retry_after_ms":1000,"timing":{"http_result":transport_result}}
 	var retry_after:=1000
 	for header: String in completed[0][2]:
 		if header.to_lower().begins_with("retry-after:"):

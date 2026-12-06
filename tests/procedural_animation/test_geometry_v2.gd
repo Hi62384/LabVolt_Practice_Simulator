@@ -2,6 +2,7 @@ extends SceneTree
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Canvas=preload("res://scripts/procedural_animation/canvas.gd")
+const MotionMath=preload("res://scripts/procedural_animation/motion_math.gd")
 var failures: Array[String]=[]
 var checks:=0
 
@@ -13,6 +14,22 @@ func check(condition: bool,message: String) -> void:
 
 func run() -> void:
 	create_timer(40.).timeout.connect(func():quit(1))
+	# The renderer and its bounds use this exact geometry, not independent
+	# approximations. Verify signed directions, width, shortening and reveal.
+	for angle in range(0,360,15):
+		var direction:=Vector2.from_angle(deg_to_rad(float(angle)))
+		for length in [.5,5.,24.,120.,300.]:
+			for width in [.5,3.,12.,40.,80.]:
+				var start:=Vector2(12.,-8.)
+				var end:=start+direction*float(length)
+				var arrow:=MotionMath.arrow_geometry(start,end,float(width))
+				var head: PackedVector2Array=arrow.head
+				check(head[0].is_equal_approx(end),"Arrow tip remains at exact endpoint")
+				check(((head[1]+head[2])*.5).is_equal_approx(arrow.base),"Arrowhead is centered on shaft")
+				check(head[1].distance_to(head[2])>float(arrow.stroke),"Arrowhead wider than shaft")
+				check((end-arrow.base).dot(direction)>0. and (arrow.base-start).dot(direction)>=-.001,"Shaft base remains on segment")
+				check(absf((head[1]-head[2]).dot(direction))<.001,"Head rotates with signed direction")
+	check(MotionMath.arrow_geometry(Vector2.ZERO,Vector2.ZERO,40.).is_empty(),"Zero magnitude has no visible arrow")
 	var source: Dictionary={"version":2,"title":"Shared mechanical geometry","duration":4,"objects":[
 		{"id":"frame","type":"group","x":300,"y":260,"bindings":{"rotation":"45*t"}},
 		{"id":"beam","type":"round_rect","parent":"frame","width":240,"height":20,"origin":"center","fill":"82c8dc","color":"82c8dc","sockets":{"left":[0,10],"right":[240,10]}},

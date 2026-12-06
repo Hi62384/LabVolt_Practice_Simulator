@@ -82,3 +82,25 @@ static func count_crossings(history: Array,from: float,to: float,count: int,at: 
 		for particle in count:
 			result+=crossings(segment,a,b,float(particle)/float(count),at,motion,closed)
 	return result
+
+## Local-space arrow geometry shared by drawing, bounds and collision checks.
+## The tip is the requested endpoint. For very short arrows, shrink the shaft
+## as well as the head instead of extending the drawing beyond that endpoint.
+static func arrow_geometry(from: Vector2,to: Vector2,stroke: float) -> Dictionary:
+	var distance:=from.distance_to(to)
+	if distance<.001:return {}
+	var direction:=(to-from)/distance
+	var normal:=Vector2(-direction.y,direction.x)
+	var shaft_width:=minf(maxf(.5,stroke),distance*.34)
+	var head_length:=minf(distance,maxf(12.,shaft_width*2.4))
+	var half_head:=maxf(shaft_width*.9,head_length*.42)
+	var base:=to-direction*head_length
+	var head:=PackedVector2Array([to,base+normal*half_head,base-normal*half_head])
+	var half_shaft:=normal*shaft_width*.5
+	var shaft:=PackedVector2Array([from+half_shaft,base+half_shaft,base-half_shaft,from-half_shaft])
+	var bounds:=Rect2(to,Vector2.ZERO)
+	for point in head:bounds=bounds.expand(point)
+	if from.distance_squared_to(base)>.000001:
+		for point in shaft:bounds=bounds.expand(point)
+	else:shaft.clear()
+	return {"base":base,"head":head,"shaft":shaft,"stroke":shaft_width,"bounds":bounds}

@@ -572,7 +572,9 @@ func object_pose(item: Dictionary) -> Dictionary:
 	# named points see the same geometry-space transform as the renderer.
 	var pivot:=Vector2.ZERO
 	if item.has("pivot"):pivot=Vector2(item.pivot[0],item.pivot[1])
-	elif item.get("origin","legacy")=="center":pivot=object_bounds(item).get_center()
+	elif item.get("origin","legacy")=="center":
+		# Keep the authored midpoint independent of arrowhead width and reveal progress.
+		pivot=Vector2(property(item,"width"),property(item,"height"))*.5 if item.type in ["line","arrow"] else object_bounds(item).get_center()
 	transform.origin-=transform.basis_xform(pivot)
 	return {"transform":transform,"alpha":alpha}
 
@@ -600,7 +602,13 @@ func object_bounds(item: Dictionary) -> Rect2:
 				return Rect2(0.,top,minf(dims.x,maxf(label_width,value_width)),font.get_descent(font_size)-top)
 			var width:=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x
 			return Rect2(0.,-font.get_ascent(font_size),minf(dims.x,width),font.get_height(font_size))
-		"line","arrow":return Rect2(Vector2.ZERO,Vector2.ZERO).expand(dims)
+		"arrow":
+			var stroke:=clampf(property(item,"stroke"),.5,80. if scene.get("version",1)==2 else 20.)
+			var geometry:=MotionMath.arrow_geometry(Vector2.ZERO,dims*clampf(property(item,"progress"),0.,1.),stroke)
+			return geometry.get("bounds",Rect2())
+		"line":
+			var stroke:=clampf(property(item,"stroke"),.5,80. if scene.get("version",1)==2 else 20.)
+			return Rect2(Vector2.ZERO,Vector2.ZERO).expand(dims*clampf(property(item,"progress"),0.,1.)).grow(stroke*.5)
 		"path","polygon","particles":
 			if compiled.paths.has(item.id):
 				var points: PackedVector2Array=path_geometry(str(item.id)).points

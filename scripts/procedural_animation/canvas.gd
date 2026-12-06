@@ -6,6 +6,7 @@ const ExpressionView=preload("res://scripts/math_ui/expression_view.gd")
 const PresentationLayout=preload("res://scripts/procedural_animation/presentation_layout.gd")
 const GraphGeometry=preload("res://scripts/procedural_animation/graph_geometry.gd")
 const SpatialView=preload("res://scripts/procedural_animation/spatial_view.gd")
+const MotionMath=preload("res://scripts/procedural_animation/motion_math.gd")
 const INK:=Color("e2edf4")
 const ACCENT:=Color("46dfc1")
 signal frame_changed
@@ -56,7 +57,7 @@ func _highlight_rect(item: Dictionary) -> Rect2:
 	# Signed line displacements and centered circles cannot use the same box.
 	var dims:=Vector2(player.property(item,"width"),player.property(item,"height"))
 	match str(item.type):
-		"line","arrow":return Rect2(Vector2.ZERO,Vector2.ZERO).expand(dims).grow(8.)
+		"line","arrow":return player.object_bounds(item).grow(8.)
 		"circle":
 			var radius:=clampf(player.property(item,"radius"),.5,500.)
 			return Rect2(-Vector2.ONE*radius,Vector2.ONE*radius*2.)
@@ -477,11 +478,18 @@ func _caption(text: String) -> String:
 
 func _line(from: Vector2,to: Vector2,ink: Color,width: float,dash: bool,arrow: bool) -> void:
 	if from.is_equal_approx(to):return
-	if dash:surface.draw_dashed_line(from,to,ink,width,12.)
-	else:surface.draw_line(from,to,ink,width,true)
+	var shaft_end:=to
+	var shaft_width:=width
+	var geometry: Dictionary={}
 	if arrow:
-		var heading:=(to-from).normalized()
-		surface.draw_colored_polygon(PackedVector2Array([to,to-heading.rotated(.44)*18,to-heading.rotated(-.44)*18]),ink)
+		geometry=MotionMath.arrow_geometry(from,to,width)
+		if geometry.is_empty():return
+		shaft_end=geometry.base
+		shaft_width=geometry.stroke
+	if not from.is_equal_approx(shaft_end):
+		if dash:surface.draw_dashed_line(from,shaft_end,ink,shaft_width,12.)
+		else:surface.draw_line(from,shaft_end,ink,shaft_width,true)
+	if arrow:surface.draw_colored_polygon(geometry.head,ink)
 
 static func _rounded_outline(dims: Vector2,radius: float) -> PackedVector2Array:
 	var points:=PackedVector2Array()

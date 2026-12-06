@@ -672,7 +672,7 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 					feedback={"errors":[str(prepared.error)]}
 					saved.feedback=feedback
 					continue
-				var request_seconds: float=_request_timeout(stage,90.,6000)
+				var request_seconds: float=_request_timeout(stage,150. if stage.get("generation_complexity","")=="complex" else 90.,6000)
 				if request_seconds<=0.:
 					return _failure("Segment time budget reached before the next generation request.").merged({"generation_deadline":true,"generation_requests":diagnostics})
 				var response: Dictionary=await client.respond_lecture_content(prepared.text,request_seconds,10000,"segment_plan",guard)
@@ -1373,7 +1373,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 	var requests: Array=[]
 	for group: Array in batches:
 		if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"review_requests":requests}
-		var request_seconds: float=_request_timeout(stage,24.)
+		var request_seconds: float=_request_timeout(stage,60. if stage.get("generation_complexity","")=="complex" else 24.)
 		if request_seconds<=0.:
 			return _failure("Semantic review time budget reached.").merged({"review_requests":requests,"review_unavailable":true,"generation_deadline":true,"reviewed_valid_minisegments":plan.minisegments.filter(func(item):return reviewed.get(item.id,false))})
 		var prompt:=instruction+JSON.stringify(group)
