@@ -723,7 +723,9 @@ static func _compose_story(capture: RequestCapture,stage: Dictionary,state: Dict
 		local_stage.animation_world_intent=entry.intent
 		local_stage.trusted_facts[0].animation_world_intent=entry.intent
 		local_stage.trusted_facts[0].animation_world_motion_required=entry.intent in ["process","continuous","transform"]
-		if scenes.size()>1 or not storyboard.is_empty():
+		# The session owns the accepted plan, including on targeted retries
+		# that do not enter the initial storyboard-building block.
+		if scenes.size()>1 or not session.storyboard.is_empty():
 			local_stage.animation_world_story_context={"index":index+1,"count":scenes.size(),"goal":scene.goal,"objectives":entry.objectives,"required_relationships":entry.required_relationships,"dependencies":entry.dependencies,"intent":entry.intent,"shared_visuals":session.storyboard.get("shared_visuals",""),"shared_model":session.storyboard.get("shared_model",{}),"previous_narration_end":str(scenes[index-1].narration).right(160) if index>0 and session.ledger[index-1].status=="approved" else "","reusable_scenes":_reuse_index(capture.reusable_scenes)}
 		capture.stage=local_stage;capture.scene_index=index+1;capture.ledger_entry=entry
 		capture.deadline_ms=int(local_stage.generation_deadline_ms)
