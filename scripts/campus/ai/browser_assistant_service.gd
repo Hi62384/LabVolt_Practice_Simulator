@@ -125,7 +125,7 @@ func _queue_usb(owner: String,snapshot: Dictionary,state: Dictionary) -> void:
 	var pending: Dictionary=pending_usb_chats.get(volume,{})
 	if pending.get("state",{})!=state or pending.get("owner","")!=owner:pending_usb_chats[volume]={"owner":owner,"state":state,"attempts":0}
 	elif int(pending.get("attempts",0))>=3:pending.attempts=0
-	if usb_chat_timer.is_stopped():usb_chat_timer.start(.35)
+	if usb_chat_timer.is_stopped():usb_chat_timer.start(.1)
 
 func _on_chat_power(power: Dictionary) -> void:
 	for key in volatile_chats.keys():
@@ -153,6 +153,11 @@ func _sync_current_usb() -> void:
 	if not _save_phone_copies(owner,context.phones,state):history_notice.emit("A phone copy could not be saved.")
 	_queue_usb(owner,snapshot,state)
 	history_changed.emit()
+
+func flush_chat_history() -> void:
+	if is_instance_valid(usb_chat_timer):
+		usb_chat_timer.stop()
+		_flush_usb_chats()
 
 func _flush_usb_chats() -> void:
 	var snapshot:=_usb_snapshot()
@@ -267,8 +272,12 @@ func _answer(peer: int,request_id: int,kind: String,device_id: String,lease: Str
 				var answer:=str(parsed.get("answer",""))
 				var moderation_text:=answer
 				for artifact: Dictionary in parsed.get("files",[]):moderation_text+="\n"+str(artifact.text)
-				var outgoing: Dictionary=await client.moderate(moderation_text) if not moderation_text.is_empty() else {"ok":false}
-				if outgoing.get("ok",false) and not outgoing.get("flagged",false):output={"answer":answer,"action":parsed.get("action",{}),"url":view.url,"files":parsed.get("files",[]),"question":question}
+				var safe_output:=not moderation_text.strip_edges().is_empty()
+				for offset in range(0,moderation_text.length(),8000):
+					if busy.get(peer)!=request_id:return
+					var outgoing: Dictionary=await client.moderate(moderation_text.substr(offset,8000))
+					if not outgoing.get("ok",false) or outgoing.get("flagged",false):safe_output=false;break
+				if safe_output:output={"answer":answer,"action":parsed.get("action",{}),"url":view.url,"files":parsed.get("files",[]),"question":question}
 				else:output={"error":"The assistant response could not be shown."}
 	if busy.get(peer)!=request_id:return
 	busy.erase(peer)

@@ -4,6 +4,31 @@ Campus OS runs on the existing workstation session and virtual drive. Workstatio
 
 Files and Terminal share the same virtual workspace. Terminal commands are help, clear, pwd, ls, cd, mkdir, touch, cat, echo, open, and date. Folder mutations require a device that supports folders. The workstation's internal drive supports recoverable deletion. The USB workflow continues to use its existing explicit permanent-delete confirmation and archive writes. In Files, Ctrl/Shift-select ordinary files or folders and choose Export (also in the context menu). Choose a real destination folder locally. The exporter preserves bytes and folder hierarchy, confirms overwrites, rejects unsafe/managed paths and links, and never deletes virtual originals.
 
+## Browser assistant
+
+Use the AI button at the right of the browser toolbar to open the assistant.
+Drag the divider to resize it; the website fills the browser again when it is
+closed. On narrow phone windows the assistant uses the screen. Create, switch,
+rename or delete chats in the conversation selector. Enter sends, Shift+Enter
+adds a line. Current-page context is optional. Attach up to four supported
+virtual text/code files (bounded excerpts), or one photo from the phone. The
+assistant uses recent conversation turns and the host's configured text/image
+model with a bounded 2,048–4,096-token output budget. The host retains the
+existing usage accounting and moderation; no client receives an API key.
+
+Small generated text/code/CSV/JSON/Markdown files appear as individual
+downloadable attachments in the chat. Computer downloads use the virtual
+Downloads folder; phones and computers without a virtual download destination
+use an explicit native Save dialog. Binary document and image generation is
+not implemented by this text assistant.
+
+History is private to the student and persists on owned in-game phones and
+the USB currently mounted in the open computer session. Independent chats and
+deletion records merge when a USB is reopened. Without either storage device,
+chats are temporary and scoped to the workstation's powered-on session. A
+bounded 128 KiB archive supports up to 32 active chats and 100 turns each;
+storage errors are shown rather than silently dropping older conversations.
+
 ## Code Editor and runtimes
 
 The Windows desktop uses the bundled Monaco Editor 0.55.1. Its MIT license and third-party notices are inside the asset ZIP. The editor serves these fixed assets from a temporary loopback address. Workspace files stay in the game's virtual drive and enter the editor as source text. A native text editor remains available if Chromium cannot start.

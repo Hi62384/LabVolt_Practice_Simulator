@@ -813,14 +813,9 @@ func _switch_app(name: String) -> void:
 			browser_surface.speaker_position=speaker
 			browser_surface.speaker_volume=workstation_volume(station_id)
 		browser_surface.size_flags_vertical=Control.SIZE_EXPAND_FILL;content.add_child(browser_surface)
-		var files: Array=[]
-		for row in _file_rows():
-			if row is Dictionary:
-				var text_value:=str(row.get("text",""))
-				files.append({"kind":"virtual_file","name":str(row.get("path","")),"bytes":text_value.to_utf8_buffer().size()})
-		browser_surface.configure("computer",str(snapshot.get("station","")),str(snapshot.get("lease","")),files)
+		browser_surface.configure("computer",str(snapshot.get("station","")),str(snapshot.get("lease","")),_browser_file_catalog())
 		browser_surface.attachment_loader=_browser_attachment
-		browser_surface.assistant_virtual_save=_browser_save_answer
+		browser_surface.attachment_catalog=_browser_file_catalog
 		if snapshot.get("public_device",false):
 			browser_surface.virtual_download_save=_browser_save_download
 			browser_surface.download_destination=func():return "USB Downloads" if session.connected_usb_ports.has(station_id) else "Campus Downloads"
@@ -2961,6 +2956,7 @@ func _on_operation_failed(message: String) -> void:
 		game.ui.log_message(message)
 
 func _request_exit() -> void:
+	if is_instance_valid(game) and is_instance_valid(game.get("browser_assistant")):game.browser_assistant.flush_chat_history()
 	if not snapshot.is_empty() and not preferences_timer.is_stopped():_save_os_preferences()
 	_capture_draft()
 	exit_requested=true
@@ -3035,16 +3031,15 @@ func _browser_attachment(kind: String,id: String,lease: String,item: Dictionary)
 	var data:=str(file.get("text","")).to_utf8_buffer()
 	return data if data.size()<=browser_surface.MAX_ATTACHMENT_BYTES and data.size()==int(item.get("bytes",-1)) else PackedByteArray()
 
-func _browser_save_answer(answer: String) -> void:
-	if not visible or snapshot.is_empty() or answer.is_empty():return
-	var stem:="assistant_"+Time.get_datetime_string_from_system().replace(":","").replace("-","").replace("T","_")
-	var path:=stem+".txt"
-	var suffix:=1
-	while not _file(path).is_empty() and suffix<100:
-		path=stem+"_"+str(suffix)+".txt";suffix+=1
-	if not _file(path).is_empty():status_label.text="No free name for the assistant answer.";return
-	_send({"op":"save","path":path,"text":answer.left(1600),"version":0})
-	status_label.text="Saving assistant answer as "+path+"…"
+func _browser_file_catalog() -> Array:
+	var files: Array=[]
+	for row in _file_rows():
+		if not row is Dictionary:continue
+		var path:=str(row.get("path",""))
+		if Export.allowed(path):files.append({"kind":"virtual_file","name":path,"bytes":str(row.get("text","")).to_utf8_buffer().size()})
+	for path: String in snapshot.get("binary_files",{}):
+		if Export.allowed(path) and FileTypes.is_text(path.get_extension()):files.append({"kind":"virtual_file","name":path,"bytes":int(snapshot.binary_files[path])})
+	return files
 
 func _import_local_file() -> void:
 	var picker:=FileDialog.new()
@@ -3157,7 +3152,9 @@ func _on_desktop_changed(value: Dictionary) -> void:
 			_close_window(key)
 	_refresh_installed_apps()
 	_sync_volume_slider()
-	if resumed and is_instance_valid(browser_surface):browser_surface.lease=str(snapshot.get("lease",""))
+	if resumed and is_instance_valid(browser_surface):
+		browser_surface.lease=str(snapshot.get("lease",""))
+		browser_surface._assistant_reload_history()
 	parked_device=""
 	parked_cycle=-1
 	var grain:=float(snapshot.get("display_noise",0.0))
