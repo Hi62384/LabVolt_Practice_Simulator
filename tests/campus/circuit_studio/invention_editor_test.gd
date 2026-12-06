@@ -45,17 +45,20 @@ func _run() -> void:
 	game.electronics.profile.data.invention_copies={}
 	window._library()
 	var revision_labels: Array=window.find_children("*","Label",true,false).filter(
-		func(label):return label.text.begins_with("Same name"))
+		func(label):return label.text.begins_with("Same name") and label.get_parent().get_parent().name.begins_with("InventionCard"))
 	assert(revision_labels.size()==2 and revision_labels[0].text!=revision_labels[1].text,
 		"Same-named saved revisions are indistinguishable in the library")
+	assert(window.find_children("InventionCard","PanelContainer",true,false).size()==2,"Every blueprint needs a thumbnail card")
 	assert(_button(window,"Remove blueprint").get_parent() is HFlowContainer,
 		"Blueprint buttons must wrap instead of being clipped on narrow windows")
 	game.electronics.profile.data.invention_copies={"inv:rev-one":100}
 	window._library()
 	var fabricate_buttons: Array=window.find_children("*","Button",true,false).filter(
 		func(button):return button.text=="Fabricate")
-	assert(fabricate_buttons.size()==2 and fabricate_buttons[0].disabled and not fabricate_buttons[1].disabled,
-		"Fabrication must be disabled only on designs already at the 100-copy limit")
+	assert(fabricate_buttons.size()==1 and fabricate_buttons[0].disabled,
+		"Selected blueprint at its copy limit must disable Fabricate")
+	window._select_blueprint("inv:rev-two")
+	assert(not _button(window,"Fabricate").disabled,"Selecting a different blueprint must refresh its actions")
 	game.electronics.profile.data=old_profile.duplicate(true)
 	window._library()
 	# Creating a new invention starts with a frame at (0,0,0); the
@@ -64,6 +67,10 @@ func _run() -> void:
 	window.draft=Model.empty("Fast assembly")
 	window.selected_part=-1
 	window._editor()
+	assert(window.find_child("EditorColumns",true,false)!=null and window.find_child("PartPalette",true,false)!=null,
+		"Editor must expose its three-column layout and visible parts palette")
+	assert(window.find_child("StudioHeader",true,false).is_ancestor_of(_button(window,"Test")),
+		"Primary Test action must remain in the fixed editor header")
 	assert(window.part_x.value!=0.0 or window.part_y.value!=0.0 or window.part_z.value!=0.0,
 		"New invention defaults Add part to the occupied starter-frame cell")
 	window._add_part()

@@ -7,6 +7,9 @@ var design: Dictionary={}
 var library: Dictionary={}
 var pcbs: Dictionary={}
 var placement_height := 0
+var selected_index := -1
+var thumbnail_mode := false
+var auto_fit := false
 var _camera: Camera3D
 var _ghost: MeshInstance3D
 var _ghost_material: StandardMaterial3D
@@ -19,7 +22,7 @@ var _orbiting := false
 var _panning := false
 
 func _ready() -> void:
-	mouse_filter=MOUSE_FILTER_STOP
+	mouse_filter=MOUSE_FILTER_IGNORE if thumbnail_mode else MOUSE_FILTER_STOP
 	var container:=SubViewportContainer.new()
 	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	container.mouse_filter=MOUSE_FILTER_IGNORE
@@ -27,7 +30,8 @@ func _ready() -> void:
 	add_child(container)
 	var viewport:=SubViewport.new()
 	viewport.own_world_3d=true
-	viewport.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
+	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE if thumbnail_mode else SubViewport.UPDATE_WHEN_VISIBLE
+	if thumbnail_mode:container.resized.connect(func():viewport.render_target_update_mode=SubViewport.UPDATE_ONCE)
 	container.add_child(viewport)
 	var scene:=Node3D.new()
 	viewport.add_child(scene)
@@ -60,6 +64,7 @@ func _ready() -> void:
 	var floor_grid:=MeshInstance3D.new()
 	floor_grid.mesh=grid
 	scene.add_child(floor_grid)
+	floor_grid.visible=not thumbnail_mode
 	_parts=design.get("parts",[]).duplicate(true)
 	# The render expands nested blueprints, so use their *visible* member
 	# footprints for editor hit-testing. Keep the index of the containing
@@ -86,12 +91,12 @@ func _ready() -> void:
 	for part in visible_parts:
 		var kind:=str(part.get("type",""))
 		var instance:=MeshInstance3D.new()
-		if kind=="wheel":
-			var wheel:=CylinderMesh.new()
-			wheel.top_radius=.14
-			wheel.bottom_radius=.14
-			wheel.height=.09
-			instance.mesh=wheel
+		if kind in ["wheel","dc_motor"]:
+			var cylinder:=CylinderMesh.new()
+			cylinder.top_radius=.14 if kind=="wheel" else .09
+			cylinder.bottom_radius=cylinder.top_radius
+			cylinder.height=.09 if kind=="wheel" else .20
+			instance.mesh=cylinder
 			instance.rotation.z=PI/2
 		else:
 			var part_box:=BoxMesh.new()
@@ -104,6 +109,7 @@ func _ready() -> void:
 		instance.rotation.y=float(part.get("turns",0))*PI*.5
 		scene.add_child(instance)
 		instances.append(instance)
+		_add_part_details(instance,kind)
 		if kind=="wheel":
 			instance.set_meta("kind",kind)
 			instance.set_meta("channel",part.get("motor_control",""))
@@ -133,6 +139,46 @@ func _ready() -> void:
 	_ghost.hide()
 	scene.add_child(_ghost)
 	mouse_exited.connect(_ghost.hide)
+	if selected_index>=0 and not thumbnail_mode:
+		for entry in _selection_bounds:
+			if int(entry.index)!=selected_index:continue
+			var bounds: AABB=entry.bounds
+			var highlight:=MeshInstance3D.new()
+			var wire:=BoxMesh.new();wire.size=bounds.size*1.02;highlight.mesh=wire
+			var edge:=StandardMaterial3D.new();edge.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+			edge.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;edge.albedo_color=Color(.3,.9,.82,.13)
+			highlight.material_override=edge;highlight.position=bounds.get_center();scene.add_child(highlight)
+	if auto_fit:fit_view()
+
+func _add_detail(parent: Node3D,mesh: Mesh,color: Color,at: Vector3) -> void:
+	var detail:=MeshInstance3D.new();detail.mesh=mesh;detail.position=at
+	var material:=StandardMaterial3D.new();material.albedo_color=color;detail.material_override=material
+	parent.add_child(detail)
+
+func _add_part_details(parent: Node3D,kind: String) -> void:
+	if kind in ["dc_motor","wheel"]:
+		var hub:=CylinderMesh.new();hub.top_radius=.048 if kind=="wheel" else .025;hub.bottom_radius=hub.top_radius;hub.height=.105 if kind=="wheel" else .26
+		_add_detail(parent,hub,Color("a4b6be"),Vector3.ZERO)
+	elif kind=="battery":
+		for x in [-.075,.075]:
+			var terminal:=CylinderMesh.new();terminal.top_radius=.025;terminal.bottom_radius=.025;terminal.height=.018
+			_add_detail(parent,terminal,Color("d9d6b8") if x<0 else Color("8d5347"),Vector3(x,.065,0))
+	elif kind=="switch":
+		var cap:=BoxMesh.new();cap.size=Vector3(.11,.05,.11)
+		_add_detail(parent,cap,Color("d57560"),Vector3(0,.085,0))
+	elif kind=="pcb":
+		var chip:=BoxMesh.new();chip.size=Vector3(.09,.035,.1)
+		_add_detail(parent,chip,Color("283940"),Vector3(0,.078,0))
+
+func fit_view() -> void:
+	if not is_instance_valid(_camera):return
+	var bounds:=AABB(Vector3(-.15,0,-.15),Vector3(.3,.3,.3))
+	if not _selection_bounds.is_empty():
+		bounds=_selection_bounds[0].bounds
+		for entry in _selection_bounds:bounds=bounds.merge(entry.bounds)
+	camera_state.focus=bounds.get_center()
+	camera_state.distance=clampf(bounds.size.length()*1.65,1.0,12.0)
+	_update_camera()
 
 func preview_power(delta: float, channels: Dictionary, battery: bool) -> void:
 	for instance in _powered_parts:
@@ -188,6 +234,7 @@ func _pick_part(at: Vector2) -> int:
 	return found
 
 func _gui_input(event: InputEvent) -> void:
+	if thumbnail_mode:return
 	if event is InputEventMouseButton:
 		match event.button_index:
 			MOUSE_BUTTON_RIGHT: _orbiting=event.pressed
