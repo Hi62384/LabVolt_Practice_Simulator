@@ -332,7 +332,7 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 			report.error=message
 			report.errors=reasons
 			report.preview_request_index=preview_request_index
-			report.preview_source_json=JSON.stringify(preview_items.map(func(item):return item.slide) if partial else preview.slide)
+			report.preview_source_json=JSON.stringify(preview_items.map(func(item):return item.slide) if partial else preview_items[0].slide)
 			report.elapsed_ms=Time.get_ticks_msec()-started
 			result.merge({"ok":false,"playable_preview":true,"preview_only":true,"preview_items":preview_items,"partial_preview":partial,"title":title,"narration":script,"error":str(safe_diagnostics(message)),"errors":safe_diagnostics(reasons),"diagnostics":safe_diagnostics(report)},true)
 			if progress.is_valid():progress.call("Playing best available draft — validation incomplete",{"phase":"preview_ready","ok":false,"errors":safe_diagnostics(reasons)})

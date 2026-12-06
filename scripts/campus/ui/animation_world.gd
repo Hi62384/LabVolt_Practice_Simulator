@@ -249,6 +249,7 @@ func _build_output() -> void:
 	preview_warning = _label(animation, "", 14, Color("ffc671"))
 	preview_warning.name = "UnvalidatedPreviewWarning"
 	preview_warning.max_lines_visible = 2
+	preview_warning.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	preview_warning.hide()
 	preview = Control.new()
 	preview.name = "AnimationPreview"
@@ -449,6 +450,8 @@ func submit() -> void:
 	_result = {}
 	_review_images.clear()
 	_progress_requests.clear()
+	preview_warning.text = ""
+	preview_warning.tooltip_text = ""
 	preview_warning.hide()
 	_events.clear()
 	_started_ms = Time.get_ticks_msec()
@@ -499,12 +502,31 @@ func _generation_finished(result: Dictionary, serial: int) -> void:
 		_refresh_controls()
 		return
 	if result.get("playable_preview", false):
-		var reason := "; ".join(result.get("errors", []))
-		preview_warning.text = "Incomplete animation preview — some scenes are missing or unvalidated." if _result.get("partial_preview",false) else "Unvalidated preview — see debug report for details."
-		preview_warning.tooltip_text = reason
+		var warning := _preview_warning_content(result)
+		preview_warning.text = warning.text
+		preview_warning.tooltip_text = warning.reason
 		preview_warning.show()
-		_record_event("unvalidated_preview_selected", {"reason": reason, "preview_only": true})
+		_record_event("unvalidated_preview_selected", {"reason": warning.reason, "preview_only": true})
 	_start_playback()
+
+## Show the real rejection on the preview itself, not only on hover or in
+## a separate tab. Keep the banner compact and the complete reasons available
+## in the tooltip and unchanged debug report.
+static func _preview_warning_content(result: Dictionary) -> Dictionary:
+	var reasons: Array[String] = []
+	var spaces := RegEx.create_from_string("\\s+")
+	for error in result.get("errors", []):
+		var reason := spaces.sub(str(DebugLog.safe(error)), " ", true).strip_edges()
+		if not reason.is_empty() and reason not in reasons:
+			reasons.append(reason)
+	if reasons.is_empty():
+		var fallback := spaces.sub(str(DebugLog.safe(result.get("error", ""))), " ", true).strip_edges()
+		reasons.append(fallback if not fallback.is_empty() else "Validation did not finish.")
+	var headline := reasons[0]
+	if headline.length() > 150:
+		headline = headline.left(147) + "…"
+	var prefix := "Incomplete, unvalidated preview — " if result.get("partial_preview", false) else "Unvalidated preview — "
+	return {"text": prefix + headline, "reason": "; ".join(reasons)}
 
 func _playable() -> bool:
 	return bool(_result.get("ok", false)) or (bool(_result.get("playable_preview", false)) and not _result.get("preview_items", []).is_empty())

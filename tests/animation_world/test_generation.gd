@@ -76,6 +76,7 @@ func run() -> void:
 		check(bool(failed.get("playable_preview",false))==(marker=="AW_REVIEW_REJECT"),marker+" only permits a safely compiled preview for renderable exact narration")
 		if failed.get("playable_preview",false):
 			check(failed.preview_items.size()==1 and failed.preview_items[0].slide_document.ok and failed.preview_items[0].preview_only and failed.preview_items[0].completion_requirements.is_empty(),"Rejected draft is renderable, clearly marked, and earns no lecture credit")
+			check(JSON.parse_string(failed.diagnostics.preview_source_json) is Dictionary,"Single rejected preview records its replayable slide source")
 		check(failed.diagnostics.requests.size()<=8,marker+" requests stay bounded")
 		check(not "sk-secretfixture" in JSON.stringify(failed.diagnostics),marker+" report redacts injected secret text")
 		if marker=="AW_REWRITE":check(not failed.diagnostics.requests.any(func(row):return row.purpose=="segment_review"),"Changed narration fails structural validation before semantic approval")
@@ -222,6 +223,9 @@ func run() -> void:
 		check(staged.minisegments[0].slide.elements[0].scene.objects[2].text=="Watch the position change" and staged.minisegments[1].slide.elements[0].scene.objects[2].text=="Observe the next movement","Reuse patch does not mutate previously approved geometry")
 	var staged_failure: Dictionary=await Generation.generate(client,staged_first+" AW_PROVIDER_FAIL. "+staged_second)
 	check(not staged_failure.ok and staged_failure.get("partial_preview",false) and staged_failure.get("preview_items",[]).size()==1,"Failed later scene retains approved prefix as an explicitly partial preview")
+	if staged_failure.get("partial_preview",false):
+		var recorded: Variant=JSON.parse_string(staged_failure.diagnostics.preview_source_json)
+		check(recorded is Array and recorded.size()==staged_failure.preview_items.size(),"Partial preview records retained scene sources")
 	check(Generation.decode_story_plan(JSON.stringify({"shared_visuals":"same track","scenes":[{"narration":staged_first,"goal":"first"},{"narration":"changed words here","goal":"second"}]}),staged_script).is_empty(),"Storyboard cannot change or drop submitted narration")
 	var ordinary_source: String="Here is a complete explanation. ".repeat(150).left(4000)
 	var boundary: Dictionary=Generation.Plans.prompt(Generation.stage_for_text(ordinary_source,"boundary"),{},{"id":"narrator","name":"Narrator"})
