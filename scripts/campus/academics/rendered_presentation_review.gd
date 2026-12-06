@@ -89,7 +89,19 @@ static func capture(host: Node,spec: Dictionary,guard: Callable) -> Dictionary:
 			sheet.blit_rect(image,Rect2i(Vector2i.ZERO,FRAME_SIZE),Vector2i((index%2)*FRAME_SIZE.x,floori(float(index)/2.)*FRAME_SIZE.y))
 			var clocks: Dictionary={}
 			for id in states:clocks[id]=states[id].time
-			samples.append({"frame":index+1,"beat":str(beat.get("id",i)),"fraction":fraction,"scene_times":clocks,"timing":"authored_window_or_representative_untimed_estimate"})
+			var projections: Dictionary={}
+			for element_id in renderer.animation_views:
+				var canvas: Control=renderer.animation_views[element_id]
+				if not canvas.is_visible_in_tree():continue
+				for region_id in canvas.spatial_views:
+					var region: Dictionary=canvas.player.objects[region_id]
+					if not canvas.player.visible_at_time(region) or float(canvas.player.object_pose(region).alpha)<.15:continue
+					var evidence: Dictionary=canvas.spatial_views[region_id].framing_evidence()
+					if evidence.tested>0 and (not evidence.outside.is_empty() or not evidence.clipped.is_empty()):
+						projections[str(element_id)+"."+str(region_id)]=evidence
+			var sample: Dictionary={"frame":index+1,"beat":str(beat.get("id",i)),"fraction":fraction,"scene_times":clocks,"timing":"authored_window_or_representative_untimed_estimate"}
+			if not projections.is_empty():sample.camera_bounds=projections
+			samples.append(sample)
 		if not failure.is_empty():break
 	viewport.queue_free()
 	if not failure.is_empty():return {"status":failure}

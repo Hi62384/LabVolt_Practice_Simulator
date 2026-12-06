@@ -1,4 +1,5 @@
 extends SceneTree
+const Document=preload("res://scripts/procedural_animation/document.gd")
 ## Actual HostOpenAI HTTP transport with authored model responses. No live AI.
 const Client=preload("res://scripts/campus/ai/host_openai_client.gd")
 const Generation=preload("res://scripts/campus/academics/animation_world_generation.gd")
@@ -203,6 +204,11 @@ func run() -> void:
 	collision_scene.objects[1].x=150
 	collision_scene.objects[1].y=420
 	check(Storyboard.audit(collision_spec).ok,"Diagonal arrow bounding box is not mistaken for actual arrow ink")
+	var keyframe_scene: Dictionary={"version":2,"title":"Moving label","duration":8.,"objects":[{"id":"body","type":"circle","x":450,"y":250,"radius":25},{"id":"label","type":"text","text":"Moving label","x":300,"y":250,"width":200,"font":24,"tracks":{"x":[[0.,300.],[.17,950.],[.35,300.],[8.,300.]]}}]}
+	var keyframe_quality:=Document.quality_report(keyframe_scene)
+	check(not keyframe_quality.ok and keyframe_quality.issues.any(func(issue):return issue.field=="label" and "Moving label clips" in issue.message),"Moving label clipping at a brief authored keyframe is rejected")
+	keyframe_scene.objects[1].tracks.x[1][1]=650.
+	check(Document.quality_report(keyframe_scene).ok,"Moving labels staying within the safe canvas pass")
 	var stage:=Generation.stage_for_text(AC_SCRIPT,"test-session")
 	check(stage.animation_world_text==AC_SCRIPT and stage.required_fact_ids==["animation_world_text"] and not stage.has("course"),"User AC example retains full text without curriculum substitution")
 	var staged_first: String="The moving marker follows a straight track from the left side of the screen towards the right side, so its position changes while the track stays still. The fixed track is a reference that makes it possible to see how far the marker has moved, even when the marker itself is moving slowly. We can compare the marker with the starting point to see that its position has changed."

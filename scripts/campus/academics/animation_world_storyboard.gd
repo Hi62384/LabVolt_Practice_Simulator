@@ -96,7 +96,7 @@ static func _visible_labels(player: RefCounted) -> Dictionary:
 			var value:=str(object.get("text","")).strip_edges()
 			count+=1
 			words+=maxi(1,value.split(" ",false).size())
-			if kind=="text":
+			if kind in ["text","value"]:
 				var transform: Transform2D=player.camera_transform()*player.object_pose(object).transform
 				var local: Rect2=player.object_bounds(object)
 				if not local.has_area() or player.property(object,"progress")<=.001:continue
@@ -153,8 +153,9 @@ static func audit(spec: Dictionary) -> Dictionary:
 		var overlaps: Array[String]=[]
 		var arrow_overlaps: Array[String]=[]
 		var duration:=float(player.scene.duration)
-		for index in 13:
-			player.seek(duration*float(index)/12.)
+		var timeline_samples:=Document.layout_sample_times(player.scene)
+		for at in timeline_samples:
+			player.seek(at)
 			var counts:=_visible_labels(player)
 			max_labels=maxi(max_labels,int(counts.count))
 			max_words=maxi(max_words,int(counts.words))
@@ -162,7 +163,7 @@ static func audit(spec: Dictionary) -> Dictionary:
 				if overlap not in overlaps:overlaps.append(overlap)
 			for overlap in counts.arrow_overlaps:
 				if overlap not in arrow_overlaps:arrow_overlaps.append(overlap)
-		samples.append({"scene":str(element.id),"max_visible_labels":max_labels,"max_visible_words":max_words,"duration_seconds":duration,"sampled_label_overlaps":overlaps,"sampled_arrow_label_overlaps":arrow_overlaps})
+		samples.append({"scene":str(element.id),"max_visible_labels":max_labels,"max_visible_words":max_words,"duration_seconds":duration,"sample_count":timeline_samples.size(),"sampled_label_overlaps":overlaps,"sampled_arrow_label_overlaps":arrow_overlaps})
 		if not arrow_overlaps.is_empty():errors.append(str(element.id)+": arrow ink crosses label text in sampled frames: "+", ".join(arrow_overlaps)+". Reserve room for the full arrow motion or move the label.")
 		if not overlaps.is_empty():errors.append(str(element.id)+": labels intersect in sampled animation frames: "+", ".join(overlaps)+". Use separate positions or nonoverlapping reveal times.")
 		if max_labels>MAX_LABELS or max_words>MAX_WORDS:

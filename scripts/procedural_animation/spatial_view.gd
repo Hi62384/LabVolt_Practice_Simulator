@@ -129,3 +129,40 @@ func apply_state(inputs: Array,time: float) -> void:
 	camera.size=clampf(Spec.sample(spec,programs,"size",inputs,time,float(spec.get("size",8.))),.1,200.)
 	camera.fov=clampf(Spec.sample(spec,programs,"fov",inputs,time,float(spec.get("fov",50.))),10.,120.)
 	render_target_update_mode=SubViewport.UPDATE_ONCE
+
+## Called only while capturing review frames. Transform the mesh bounds
+## through the actual native camera, retaining clipping as evidence rather
+## than banning intentional crops, cutaways, or offscreen entrances.
+func framing_evidence() -> Dictionary:
+	var outside: Array[String]=[]
+	var clipped: Array[String]=[]
+	var tested:=0
+	if not is_instance_valid(camera) or not camera.is_inside_tree():return {"tested":0,"outside":[],"clipped":[]}
+	for id in entries:
+		var drawable: Variant=entries[id].drawable
+		if not drawable is GeometryInstance3D or not drawable.is_visible_in_tree():continue
+		var visual: GeometryInstance3D=drawable
+		var bounds: AABB=visual.get_aabb()
+		var points: Array[Vector3]=[]
+		if drawable is Label3D:points.append(visual.global_position)
+		else:
+			for index in 8:points.append(visual.global_transform*bounds.get_endpoint(index))
+		tested+=1
+		var projected:=0
+		var min_point:=Vector2(INF,INF)
+		var max_point:=Vector2(-INF,-INF)
+		var crop:=false
+		for point in points:
+			if camera.is_position_behind(point):
+				crop=true
+				continue
+			var pixel:=camera.unproject_position(point)
+			if not pixel.is_finite():continue
+			projected+=1
+			min_point=min_point.min(pixel)
+			max_point=max_point.max(pixel)
+			if pixel.x<0. or pixel.y<0. or pixel.x>float(size.x) or pixel.y>float(size.y):crop=true
+		if projected==0 or max_point.x<0. or max_point.y<0. or min_point.x>float(size.x) or min_point.y>float(size.y):
+			if outside.size()<8:outside.append(str(id))
+		elif crop and clipped.size()<8:clipped.append(str(id))
+	return {"tested":tested,"outside":outside,"clipped":clipped}

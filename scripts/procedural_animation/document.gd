@@ -559,7 +559,7 @@ static func supported_capabilities() -> Array:
 
 static func prompt_schema(detailed: bool=true) -> String:
 	var schema:="""Animation scene v1: {version:1,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},objects:[...],measurements:[...]}. Logical canvas 960x520; artwork y=90..465. Max 36 objects,12KB,12 parameters,12 measurements. Dark stage #0b2030; bright inks #e2edf4/#82c8dc/#46dfc1/#ffc671/#ff8184. Hex color/fill; omit fill for transparency. Object {id,type,x,y,width,height,radius,font,color,fill,alpha,rotation(degrees),scale,layer,start,end,parent}; IDs are case-sensitive letters/digits/underscores, start with letter (max24); parameters/measurements use lowercase. start/end are SECONDS, not fractions: omit both for full-scene visibility. stroke is numeric thickness; color is ink. types rectangle,ellipse,circle,point,arc,line,arrow,path,polygon,particles,group,camera,text,equation,value,table,graph,grid,coil,component. path/polygon use points:[[x,y],...], max64. Text/equation text <=160 chars (use short labels <=90 chars); text/equation/value/table font must be >=18, prefer 24–32. Graph width >=164 and height >=167. Every graph MUST contain its own nonempty x_label and y_label, even when sharing an axis or using separate text labels. Include units when known; use explicitly relative/normalized values otherwise. Equation notation accepts math strings/fractions/exponents/radicals or <=4x4 matrix. Text substitutes {parameter_or_measurement}. value uses value,unit,precision:0..6. table uses cells:[[short text,...],...]. graph: function:'sin(u)' or points or data_series; x_function optional parametric, x_min,x_max,y_min,y_max,u_min,u_max,x_label,y_label,equal_axes,plot_style:'line'|'scatter',shade:{between:'0',from,to,color}. Bind numeric properties with bindings:{property:'safe formula'} OR tracks:{property:[[seconds,value],...]}; easing linear/smooth. t=time,u=graph coordinate,pi,tau,parameters,measurements. Functions sin cos tan atan2 absf sqrt pow exp log minf maxf clampf floorf roundf lerpf; no code. progress reveals paths; alpha reveals objects. Path morphs: tracks.points:[[time,[[x,y],...]],...]. group propagates transform; clip:[x,y,w,h] masks group. anchor:{to:object_id,side:'top'|'bottom'|'left'|'right'|'center',offset:[x,y]} or follow:{path:path_object_id,progress:'t*.1',rotate:true}. camera x,y=focus and scale=zoom. particles: points, count:1..48, motion:'flow'|'oscillate'|'thermal',rate:cycles/sec,phase,amplitude:normalized path fraction,closed:false,carrier:'packet'|'electron'; flow follows arclength across complete path, oscillate reverses drift, thermal moves in width/height. Bind rate/phase/amplitude to parameters only; change parameters with commands to preserve motion and counts. coil: turns,width,height. component object example {id:'r1',type:'component',symbol:'resistor',x:480,y:280,width:100,height:45}; never use a component field. Symbols: resistor capacitor inductor battery ac_source switch diode led transistor transformer motor meter ground and or not xor nand nor; switch closed_state=0/1, transformer turns and secondary_turns. Measurements in dependency order: {id,type:'elapsed',start,end,unit:'s'}; {id,type:'crossings',source:particle_id,at:normalized detector position,start,end,direction:'net'|'forward'|'backward'|'total',weight:charge_per_carrier,unit:'C'}; {id,type:'derived',expression:'charge/maxf(seconds,.001)',unit:'A'}; distance/angle use source,target IDs. Electron weight magnitude must equal 1.602176634e-19 C; use labelled packets for illustrative coulombs. Counters measure actual path crossings, never invent totals. Commands play,pause,restart,seek,parameter{id,value},highlight{id},add{object},remove{id},update{id,set},duplicate{id,new_id},speed,restore. Use measured variables in equations. Geometry/symbols alone do not solve arbitrary circuits; supply independently verified relationships."""
-	schema+=" V2 graph legend: short trace name (all overlaid traces use legend). Optional relations:[{id, target:{object,channel}, source:{object,channel} OR expected:'safe formula', factor:1, offset:0, tolerance:.01}]. Channels: graph cursor_x/cursor_y, value value, arrow width/height/rotation. Use shared t/parameters and check displayed numerical relationships.\n"
+	schema+=" V2 graph legend: short trace name. Relations:[{id,target:{object,channel},source:{object,channel} OR expected:'formula',factor:1,offset:0,tolerance:.01}]. Channels: graph cursor_x/cursor_y, value value, arrow width/height/rotation. Share t/parameters.\n"
 	if not detailed:return schema+"""
 V2 (96 objects/32KB): round_rect(radius), path/polygon curve:[start,[c1x,c1y],[c2x,c2y],[endx,endy],...] (each cubic adds 3 points); origin:'center' or pivot:[localx,localy]; sockets:{name:[x,y]}, anchor:{to,socket,offset:[x,y],rotate:true}. Omit x/y to attach exactly. V2 equal layers follow author order; text defaults layer 8. Spatial: {id,type:'spatial',x,y,width,height,spatial:{camera:{position:[x,y,z],target:[x,y,z],projection:'orthographic'|'perspective',size:8,fov:50},nodes:[{id,type,position:[x,y,z],rotation:[rx,ry,rz],size:[w,h,d],parent,pivot,sockets,attach,color,material:'solid'|'glass'|'emissive',alpha,bindings,tracks}]}}. Node types box sphere cylinder cone torus group vector label tube particles lathe extrusion mesh surface. Tube/particles path:[[x,y,z],...],radius; particles count/progress. Lathe profile:[[r,y],...]; extrusion outline:[[x,y],...]; mesh vertices/triangles; surface:{x:'u',y:'sin(u)',z:'v',u:[a,b],v:[a,b],resolution:[16,16]}. Node channels x,y,z,rx,ry,rz,sx,sy,sz,alpha,progress,cut_offset; camera x,y,z,tx,ty,tz,size,fov. cut:[nx,ny,nz,d] clips local mesh. 48 nodes/12000 triangles per region, up to 3 regions. Both views share t/parameters. V2 curve_mode:quadratic/spline; paint:{kind:linear/stripes/dots/weave,color,angle,spacing}; graph marker:{color,radius,guide}, cursor bound to t. V2 particles route:path_id inherit its shape/transform, omit points and transforms. Tube/particles path_spec:{kind:"helix",radius:1,height:2,turns:4} (height:0 arc/ring)."""
 	return schema+"""
@@ -662,6 +662,7 @@ static func quality_report(raw: Variant) -> Dictionary:
 		if measure.type=="elapsed":_capability(capabilities,"stopwatch")
 	issues.append_array(_relation_issues(checked))
 	issues.append_array(_static_bounds_issues(checked))
+	issues.append_array(_animated_label_bounds_issues(checked))
 	return {"ok":issues.is_empty(),"issues":issues,"capabilities":capabilities}
 
 static func _capability(values: Array[String],value: String) -> void:
@@ -707,6 +708,67 @@ static func _finite_graph(checked: Dictionary,item: Dictionary) -> bool:
 			if item.has("x_function") and not is_finite(Formula.value(checked.programs[item.id+":plot_x"],inputs,NAN)):continue
 			return true
 	return false
+
+## Bounded samples of the actual timeline, including authored visibility
+## transitions and keyframes. This is evidence, not a proof for arbitrary
+## continuously evaluated expressions.
+static func layout_sample_times(scene: Dictionary) -> Array[float]:
+	var duration:=float(scene.duration)
+	var samples: Array[float]=[]
+	for index in 17:samples.append(duration*float(index)/16.)
+	var critical: Array[float]=[]
+	for object: Dictionary in scene.objects:
+		for field in ["start","end"]:
+			if object.has(field):
+				var at:=float(object[field])
+				for offset in [-.001,0.,.001]:
+					critical.append(clampf(at+float(offset),0.,duration))
+		for channel in object.get("tracks",{}):
+			for keyframe in object.tracks[channel]:
+				critical.append(clampf(float(keyframe[0]),0.,duration))
+	critical.sort()
+	if not critical.is_empty():
+		for index in mini(48,critical.size()):
+			var at:=critical[roundi(float(index)*float(critical.size()-1)/float(maxi(1,mini(48,critical.size())-1)))]
+			if at not in samples:samples.append(at)
+	samples.sort()
+	return samples
+
+## Check transformed moving labels with actual font bounds. An explicit
+## 2D camera or a clip group can deliberately crop artwork; its frames are
+## reviewed separately rather than guessing the author's intent here.
+static func _animated_label_bounds_issues(checked: Dictionary) -> Array:
+	var issues: Array=[]
+	if not str(checked.camera_id).is_empty():return issues
+	var playback_script: Script=load("res://scripts/procedural_animation/playback.gd")
+	var player: RefCounted=playback_script.new()
+	if not player.load_scene(checked.scene):return issues
+	var candidates: Array=[]
+	for item: Dictionary in checked.scene.objects:
+		if item.type!="text" or _static_placement(item,player.objects):continue
+		var parent:=str(item.get("parent",""))
+		var clipped:=false
+		while not parent.is_empty():
+			var group: Dictionary=player.objects[parent]
+			if group.has("clip"):
+				clipped=true
+				break
+			parent=str(group.get("parent",""))
+		if not clipped:candidates.append(item)
+	if candidates.is_empty():return issues
+	var stage:=Rect2(0.,76.,960.,427.).grow(2.)
+	var failed: Dictionary={}
+	for at in layout_sample_times(checked.scene):
+		player.seek(at)
+		for item: Dictionary in candidates:
+			if failed.has(item.id) or not player.visible_at_time(item) or player.property(item,"progress")<=.001:continue
+			var pose: Dictionary=player.object_pose(item)
+			if float(pose.alpha)<.15:continue
+			var bounds: Rect2=(pose.transform as Transform2D)*(player.object_bounds(item) as Rect2)
+			if bounds.has_area() and not stage.encloses(bounds):
+				failed[item.id]=true
+				issues.append({"category":"visual","field":str(item.id),"message":"Moving label clips outside the readable artwork at %.3fs. Reposition the anchor or reserve room along the full trajectory."%at})
+	return issues
 
 static func _static_bounds_issues(checked: Dictionary) -> Array:
 	var issues: Array=[]

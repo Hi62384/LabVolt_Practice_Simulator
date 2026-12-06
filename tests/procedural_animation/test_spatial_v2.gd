@@ -86,6 +86,14 @@ func run() -> void:
 	var view: SubViewport=canvas.spatial_views.get("world")
 	check(is_instance_valid(view) and view.own_world_3d,"Region has an isolated native 3D world")
 	if not is_instance_valid(view):quit(1);return
+	if DisplayServer.get_name()!="headless":
+		var evidence: Dictionary=view.framing_evidence()
+		check(int(evidence.tested)>0,"Native camera review samples actual mesh bounds")
+		var attached_node: Node3D=view.entries.attached.node
+		var saved_position:=attached_node.position
+		attached_node.position=Vector3(100,100,100)
+		check("attached" in view.framing_evidence().outside,"Native review identifies a fully offscreen mesh")
+		attached_node.position=saved_position
 	var signed_vector: Node3D=view.entries.signed_vector.node
 	check(signed_vector.visible and signed_vector.global_transform.basis.y.normalized().is_equal_approx(Vector3.DOWN),"Negative vector length reverses +Y direction")
 	var attached: Node3D=view.entries.attached.node
