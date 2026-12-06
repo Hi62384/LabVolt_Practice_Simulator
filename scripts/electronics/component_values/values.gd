@@ -289,7 +289,7 @@ static func configure(base_id: String, settings: Variant, catalog: Dictionary) -
 		if key in ["primary_turns","secondary_turns","steps"] and float(parsed.value)!=floorf(float(parsed.value)):return fail(str(spec.label)+" must be a whole number")
 		entry[key]=parsed.value
 		if float(parsed.value)!=float(spec.default):normalized[key]=parsed.canonical
-	if settings.has("steps") and entry.get("kind","") in ["variable_resistor","variable_cap","variable_inductor"]:
+	if settings.has("steps") and not settings.has("step") and entry.get("kind","") in ["variable_resistor","variable_cap","variable_inductor"]:
 		entry.step=maxf(1e-30,(float(entry.value)-float(entry.minimum))/float(entry.steps))
 		var step_value:=parse(entry.step,str(entry.unit),1e-30)
 		if not step_value.ok:return step_value
@@ -346,7 +346,13 @@ static func configure(base_id: String, settings: Variant, catalog: Dictionary) -
 	if id.begins_with(PREFIX):
 		var descriptions: PackedStringArray=[]
 		for key in normalized:descriptions.append(str(specs[key].label)+" "+format_value(float(entry[key]),str(specs[key].unit)))
-		entry.name=str(base.get("name",base_id))+" · "+", ".join(descriptions)
+		var kind:=str(entry.get("kind",""))
+		if kind=="R":
+			entry.name=format_value(float(entry.value),"Ω")+" resistor"
+			if entry.get("physical_resistor",false):entry.name+=" · ±"+String.num(float(entry.resistance_tolerance)*100.0,4)+"% · "+format_value(float(entry.power_rating_w),"W")
+		elif kind in ["C","polar_cap","L"]:
+			entry.name=format_value(float(entry.value),str(entry.unit))+" "+str({"C":"capacitor","polar_cap":"polarized capacitor","L":"inductor"}[kind])
+		else:entry.name=str(base.get("name",base_id)).split(" · ")[0]+" · "+", ".join(descriptions)
 	return {"ok":true,"id":id,"base_id":base_id,"settings":normalized,"entry":entry}
 
 static func resolve(id: String, catalog: Dictionary) -> Dictionary:

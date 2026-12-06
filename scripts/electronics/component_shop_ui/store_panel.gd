@@ -368,53 +368,12 @@ func _select(id: String, exact_id := "") -> void:
 				state.fields["resistance_tolerance"] = .01 if index == 0 else .05
 				_requote())
 			continue
-		_label(details,str(spec.get("label",key))+(" ("+str(spec.unit)+")" if not str(spec.get("unit","")).is_empty() else ""),14)
-		var choices: Array = []
-		if kind == "R":
-			match key:
-				"value": choices = _preferred_values(["resistor"])
-				"power_rating_w": choices = preload("res://scripts/physical_resistors.gd").POWER_RATINGS.duplicate()
-		if kind == "V" and key == "value": choices = [1.5,3.0,3.7,4.5,5.0,6.0,9.0,12.0,24.0]
-		if kind == "L" and key == "value": choices = _preferred_values(["rf_inductor","choke"])
-		if kind == "pot" and key == "value": choices = _preferred_values(["resistor"])
-		if kind == "photoresistor" and key in ["light_resistance","dark_resistance"]: choices = _preferred_values(["resistor"])
-		if not choices.is_empty():
-			choices.sort()
-			var slider := HSlider.new()
-			slider.custom_minimum_size.y = 36
-			slider.accessibility_name = str(spec.get("label",key))
-			slider.max_value=choices.size()-1
-			slider.step=1
-			var default := Values.parse(spec.default, str(spec.unit))
-			var selected := _nearest_choice(choices,float(default.value)) if default.ok else 0
-			slider.value=selected
-			state.fields[key] = choices[selected]
-			var format_choice := func(index: int) -> String:
-				return Values.format_value(float(choices[index]),str(spec.unit))
-			var current := _label(details,format_choice.call(selected),15)
-			rating_fields.append(slider)
-			details.add_child(slider)
-			slider.value_changed.connect(func(index: float):
-				state.fields[key]=choices[int(index)]
-				current.text=format_choice.call(int(index))
-				_requote())
-			continue
-		var parsed:=Values.parse(spec.get("default",0),str(spec.get("unit","")))
+		var parsed:=Values.parse(spec.get("default",0),str(spec.get("unit","")),1e-30 if key=="step" else 1e-12)
 		if not parsed.ok:continue
-		var low:=float(spec.get("minimum",0.0));var high:=float(spec.get("maximum",100.0))
-		var logarithmic:=low>0.0 and high/low>1000.0
-		var input:=HSlider.new();input.custom_minimum_size.y=36;input.min_value=0;input.max_value=1000;input.step=1
-		input.accessibility_name=str(spec.get("label",key));input.tooltip_text=str(spec.get("help",""));details.add_child(input);rating_fields.append(input)
-		var position:=log(float(parsed.value)/low)/log(high/low) if logarithmic else (float(parsed.value)-low)/maxf(high-low,1e-30)
-		input.set_value_no_signal(clampf(position*1000.0,0,1000))
-		var current:=_label(details,Values.format_value(float(parsed.value),str(spec.get("unit",""))),15)
 		state.fields[key]=float(parsed.value)
-		input.value_changed.connect(func(position_value: float):
-			var fraction:=position_value/1000.0
-			var value:=low*pow(high/low,fraction) if logarithmic else lerpf(low,high,fraction)
-			if key in ["primary_turns","secondary_turns","steps"]:value=roundf(value)
-			else:value=Values.round_slider_value(value)
-			state.fields[key]=value;current.text=Values.format_slider_value(value,str(spec.get("unit","")));_requote())
+		var controls:=preload("res://scripts/electronics/component_values/property_control.gd").add(details,entry,key,spec,float(parsed.value),func(value: float):
+			state.fields[key]=value;_requote())
+		rating_fields.append_array(controls)
 	var count_label := _label(details,"Quantity · "+state.quantity_text,14)
 	quantity=HSlider.new();quantity.name="PurchaseQuantity";quantity.accessibility_name="Purchase quantity in whole units";quantity.custom_minimum_size.y=36
 	quantity.min_value=1;quantity.max_value=20;quantity.step=1;quantity.value=clampi(int(state.quantity_text),1,20);details.add_child(quantity)
