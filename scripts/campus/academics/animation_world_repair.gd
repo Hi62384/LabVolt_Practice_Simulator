@@ -138,7 +138,7 @@ static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="
 			code="curve_representation";properties=["curve","curve_mode","points","curve_points"]
 		elif phase!="review" and ("formula" in lower or "expression" in lower or "unknown variable" in lower):
 			code="formula_invalid";properties=["bindings","function","x_function","follow","shade","derived","measurements"]
-		elif "font" in lower or "label" in lower or "text" in lower and ("clip" in lower or "width" in lower or "overlap" in lower):
+		elif "font" in lower or (("label" in lower or "text" in lower) and ["clip","width","overlap","intersect","outside","margin","too small","illegible","readable"].any(func(word):return word in lower)):
 			code="label_layout";properties=["x","y","width","height","font","outline_color","outline_width","anchor"]
 		elif "narration" in lower or "script" in lower:code="narration_mismatch"
 		var matched:=false
@@ -147,6 +147,7 @@ static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="
 			for object in element.scene.get("objects",[]):
 				if not object is Dictionary:continue
 				var id:=str(object.get("id",""))
+				if not Document._id(id):continue
 				if RegEx.create_from_string("(?i)(?<![a-z0-9_])"+id+"(?![a-z0-9_])").search(message)==null:continue
 				issues.append({"code":code,"severity":"error","scene_id":scene_id,"element_id":element.get("id",""),"object_id":id,"property":properties[0] if properties.size()==1 else "","expected":message,"actual":_issue_actual(object,properties),"permitted_properties":properties.duplicate(),"permitted_operations":["update_object","replace_object"] if not properties.is_empty() else ["update_object","replace_object","update_beat"]})
 				matched=true
@@ -157,13 +158,27 @@ static func scope_patch(draft: Dictionary,operations: Variant,issues: Array) -> 
 	var next:=apply_patch(draft,operations)
 	if next.is_empty():return {"ok":false,"code":"invalid_patch","error":"Patch operations or fields are invalid for the exact rejected draft."}
 	var decision:=scope_candidate(draft,next,issues)
-	if not decision.ok:return decision
+	if not decision.ok:return decision.merged({"candidate":next})
 	return {"ok":true,"item":next,"changed_fields":decision.changed_fields}
 
+static func _different_fields(before: Dictionary,after: Dictionary) -> Array:
+	var keys: Array=before.keys()
+	for key in after:
+		if key not in keys:keys.append(key)
+	return keys.filter(func(key):return before.has(key)!=after.has(key) or before.get(key)!=after.get(key))
+
 static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Array) -> Dictionary:
+	if not draft.get("slide") is Dictionary or not candidate.get("slide") is Dictionary:return {"ok":false,"code":"invalid_patch","error":"Repair must retain a slide object."}
 	var before: Dictionary=draft.get("slide",{})
 	var after: Dictionary=candidate.get("slide",{})
 	if before.is_empty() or after.is_empty():return {"ok":false,"code":"invalid_patch","error":"Repair must retain the current slide."}
+	for spec: Dictionary in [before,after]:
+		var invalid:=Slide.generated_input_error(spec)
+		if not invalid.is_empty():return {"ok":false,"code":"invalid_patch","error":"Repair needs a complete declarative slide: "+invalid}
+		for element: Dictionary in spec.elements:
+			if element.get("kind")!="animation":continue
+			var objects: Variant=element.scene.get("objects")
+			if not objects is Array or objects.any(func(object):return not object is Dictionary):return {"ok":false,"code":"invalid_patch","error":"Repair needs an array of scene object dictionaries."}
 	if JSON.stringify(before)==JSON.stringify(after):return {"ok":false,"code":"unchanged_repair","error":"Repair returned the unchanged rejected draft."}
 	var old_beats: Array=before.get("beats",[])
 	var new_beats: Array=after.get("beats",[])
@@ -171,6 +186,9 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 		return {"ok":false,"code":"repair_scope","error":"Visual repairs must preserve each narration beat; permitted topic wording corrections use a separate reviewed route."}
 	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid"])
 	var strict: bool=not restrictive.is_empty() and restrictive.size()==issues.size()
+	if strict:
+		for field in _different_fields(before,after):
+			if field not in ["elements","beats"]:return {"ok":false,"code":"repair_scope","error":"Property repair changed unrelated slide metadata: "+str(field)}
 	var broad_missing: bool=issues.any(func(issue):return "missing" in str(issue.get("expected","")).to_lower() or "requires" in str(issue.get("expected","")).to_lower())
 	var fields_changed: Array=[]
 	var old_elements: Array=before.get("elements",[])
@@ -178,12 +196,15 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 	if strict and old_elements.map(func(element):return element.get("id"))!=new_elements.map(func(element):return element.get("id")):
 		return {"ok":false,"code":"repair_scope","error":"A local property repair cannot add, remove or replace unrelated visual elements."}
 	for element in new_elements:
-		if not element is Dictionary or not element.get("scene") is Dictionary:continue
 		var old_index:=_find_id(old_elements,str(element.get("id","")))
 		if old_index<0:
 			if not broad_missing:return {"ok":false,"code":"repair_scope","error":"Repair added an unrelated visual element."}
 			continue
 		var old: Dictionary=old_elements[old_index]
+		if strict:
+			for field in _different_fields(old,element):
+				if field!="scene":return {"ok":false,"code":"repair_scope","error":"Property repair changed an unrelated element field: "+str(element.id)+"."+str(field)}
+		if not element.get("scene") is Dictionary:continue
 		var old_objects: Array=old.get("scene",{}).get("objects",[])
 		var new_objects: Array=element.scene.get("objects",[])
 		var ids: Array=old_objects.map(func(object):return object.get("id"))

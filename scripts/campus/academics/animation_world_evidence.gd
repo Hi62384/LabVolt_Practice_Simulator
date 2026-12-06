@@ -6,7 +6,7 @@ const DebugLog=preload("res://scripts/campus/academics/classroom_debug_log.gd")
 const MAX_NODES:=500000
 const MAX_DEPTH:=48
 const MAX_OMISSIONS:=128
-static var _secrets:=RegEx.create_from_string("(?i)(?:sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{10,}|bearer\\s+[A-Za-z0-9_.-]{12,}|(?:api[_ -]?key|access[_ -]?token|password)\\s*[:=]\\s*[\"']?[^\\s,}\"']+)")
+static var _secrets:=RegEx.create_from_string("(?i)(?:sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{10,}|bearer\\s+[A-Za-z0-9_.-]{12,}|(?:api[_ -]?key|access[_ -]?token|password)[\"']?\\s*[:=]\\s*[\"']?[^\\s,}\"']+)")
 
 static func redact(text: String) -> String:
 	return _secrets.sub(text,"[redacted]",true)

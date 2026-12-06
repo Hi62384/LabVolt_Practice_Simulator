@@ -134,7 +134,7 @@ class RequestCapture extends Node:
 		if items.size()!=1:return {"ok":false,"errors":["Animation World requires one visual story."]}
 		var audit:=Storyboard.audit(items[0].slide)
 		audits.append(audit)
-		if progress.is_valid():progress.call("Checking visual progression and readability",{"phase":"storyboard_audit","ok":audit.ok,"errors":DebugLog.safe(audit.errors),"samples":audit.samples})
+		if progress.is_valid():progress.call("Checking visual progression and readability",{"phase":"storyboard_audit","ok":audit.ok,"errors":Evidence.snapshot(audit.errors),"samples":audit.samples})
 		return audit
 	func retain_candidate(item: Dictionary,kind: String) -> String:
 		var id: String="candidate_"+JSON.stringify(item).sha256_text().left(20)
@@ -170,7 +170,7 @@ class RequestCapture extends Node:
 				best_phase=phase;best_candidate_id=last_candidate_id
 		if progress.is_valid():
 			var title:="Structure check" if phase=="structure" else "Accuracy review"
-			progress.call(title+(" passed" if accepted else " needs correction"),{"phase":phase+"_validation","ok":accepted,"errors":DebugLog.safe(errors),"issues":DebugLog.safe(issues),"candidate_id":last_candidate_id,"draft":Repair.summary(draft)})
+			progress.call(title+(" passed" if accepted else " needs correction"),{"phase":phase+"_validation","ok":accepted,"errors":Evidence.snapshot(errors),"issues":Evidence.snapshot(issues),"candidate_id":last_candidate_id,"draft":Repair.summary(draft)})
 
 	func supports_lecture_frames() -> bool:
 		return is_instance_valid(client) and client.has_method("supports_lecture_frames") and client.has_method("respond_lecture_frames") and client.supports_lecture_frames()
@@ -203,7 +203,7 @@ class RequestCapture extends Node:
 			var began:=Time.get_ticks_msec()
 			record={"index":requests.size()+1,"scene_index":scene_index,"purpose":purpose,"prompt":Evidence.redact(prompt),"prompt_chars":prompt.length(),"timeout_seconds":allowed,"output_limit":output_limit,"status":"running","retry_attempt":attempt}
 			requests.append(record)
-			if progress.is_valid():progress.call(message,{"phase":purpose,"request_index":record.index,"request":DebugLog.safe(record)})
+			if progress.is_valid():progress.call(message,{"phase":purpose,"request_index":record.index,"request":Evidence.snapshot(record)})
 			record.review_input="rendered_frames" if not jpeg.is_empty() else "text"
 			if not jpeg.is_empty():response=await client.respond_lecture_frames(prompt,jpeg,allowed,output_limit,guard)
 			else:response=await client.respond_lecture_content(prompt,allowed,output_limit,purpose,guard)
@@ -216,7 +216,7 @@ class RequestCapture extends Node:
 				record["response_text" if field=="text" else "partial_response_text"]=Evidence.redact(reply)
 				if reply.length()>Plans.MAX_RESPONSE_CHARS:record.response_exceeds_compiler_budget=true
 			if progress.is_valid() and guard.is_valid() and guard.call():
-				progress.call(message+" — request finished",{"phase":purpose,"request_index":record.index,"ok":response.get("ok",false),"elapsed_ms":record.elapsed_ms,"error":DebugLog.safe(str(response.get("error",""))),"request":DebugLog.safe(record)})
+				progress.call(message+" — request finished",{"phase":purpose,"request_index":record.index,"ok":response.get("ok",false),"elapsed_ms":record.elapsed_ms,"error":Evidence.snapshot(str(response.get("error",""))),"request":Evidence.snapshot(record)})
 			var delay_ms:=Plans._transient_retry_ms(response)
 			if attempt>0 or delay_ms<=0 or transient_retries>=MAX_TRANSIENT_RETRIES or not guard.is_valid() or not guard.call():break
 			if int(response.get("status",0)) in [400,401,403,404,422] or (deadline_ms>0 and deadline_ms-Time.get_ticks_msec()<delay_ms+6000):break
@@ -233,7 +233,9 @@ class RequestCapture extends Node:
 		if not parsed is Dictionary:return response
 		if parsed.has("animation_world_patch"):
 			var scoped:=Repair.scope_patch(patch_base,parsed.animation_world_patch,rejected_issues) if patch_allowed and parsed.size()==1 else {"ok":false,"error":"A patch requires the exact rejected candidate."}
-			repair_history.append({"id":"repair_"+str(requests.size()),"scene_id":"scene_"+str(scene_index),"request_index":requests.size(),"base_candidate_id":"candidate_"+JSON.stringify(patch_base).sha256_text().left(20),"operations":parsed.animation_world_patch,"accepted":scoped.get("ok",false),"error":scoped.get("error",""),"changed_fields":scoped.get("changed_fields",[])})
+			var proposed: Dictionary=scoped.get("item",scoped.get("candidate",{}))
+			var proposed_id: String=retain_candidate(proposed,"applied_patch" if scoped.get("ok",false) else "rejected_patch") if not proposed.is_empty() else ""
+			repair_history.append({"id":"repair_"+str(requests.size()),"scene_id":"scene_"+str(scene_index),"request_index":requests.size(),"base_candidate_id":"candidate_"+JSON.stringify(patch_base).sha256_text().left(20),"candidate_id":proposed_id,"operations":parsed.animation_world_patch,"accepted":scoped.get("ok",false),"error":scoped.get("error",""),"changed_fields":scoped.get("changed_fields",[])})
 			if not scoped.get("ok",false):
 				record.patch_rejected=scoped.get("error","")
 				if scoped.get("code")=="unchanged_repair":repair_stalled=true
@@ -611,7 +613,8 @@ static func _compose_story(capture: RequestCapture,stage: Dictionary,state: Dict
 		diagnostics.append_array(generated.get("generation_requests",[]))
 		if session.mode=="topic" and not generated.get("narration_corrections",{}).is_empty() and not entry.get("narration_revised",false) and guard.call() and capture.requests.size()+2<=capture.request_ceiling:
 			var corrected:=normalized_narration(str(generated.narration_corrections.values()[0]))
-			var length_after:=script.length()-str(scene.narration).length()+corrected.length()
+			var current_narration:=normalized_narration(" ".join(scenes.map(func(planned):return str(planned.narration))))
+			var length_after:=current_narration.length()-str(scene.narration).length()+corrected.length()
 			if corrected!=scene.narration and corrected.length()>=20 and length_after<=MAX_EXPLANATION_CHARS+600:
 				var revision: Dictionary={"scene_id":entry.id,"before":scene.narration,"after":corrected,"reason":generated.get("errors",[]),"findings":generated.get("review_findings",[]),"status":"requires_fresh_composition_and_review"}
 				report.get_or_add("narration_revisions",[]).append(revision)
@@ -725,7 +728,7 @@ static func random_example(client: Node,previous: String,guard: Callable) -> Dic
 	for attempt in 2:
 		var response: Dictionary=await client.respond_lecture_content(prompt,25.,800,"teaching_content",guard)
 		if not guard.call():return {"ok":false,"error":"Example request canceled."}
-		if not response.get("ok",false):return {"ok":false,"error":str(DebugLog.safe(response.get("error","Example generation failed.")))}
+		if not response.get("ok",false):return {"ok":false,"error":str(Evidence.snapshot(response.get("error","Example generation failed.")))}
 		var raw:=str(response.get("text",""))
 		var object_text:=Plans._single_object(raw) if raw.length()<=4000 else ""
 		if object_text.is_empty() or not Plans._duplicate_json_key(object_text).is_empty():continue

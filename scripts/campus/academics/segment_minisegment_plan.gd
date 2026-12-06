@@ -714,7 +714,7 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 					if _repairable_provider_reply(response):
 						# A partial JSON document is never accepted. Ask for a compact
 						# complete replacement of only the still-missing requirements.
-						feedback.errors.append("Return complete compact JSON. Omit optional activities and duplicate fields; keep every required concept, accurate visuals, equations and concise narration.")
+						if not response.has("repair_code"):feedback.errors.append("Return complete compact JSON. Omit optional activities and duplicate fields; keep every required concept, accurate visuals, equations and concise narration.")
 						saved.feedback=feedback
 						_record_rejected_reply(attempt_record,response,feedback.errors)
 						if world:world_structure_failures+=1

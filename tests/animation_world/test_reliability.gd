@@ -125,6 +125,8 @@ func run() -> void:
 	for depth in 55:excessive={"source":excessive}
 	var bounded: Dictionary=Generation.safe_diagnostics(excessive)
 	check(not bounded.get("diagnostic_omissions",[]).is_empty(),"Evidence structure budget produces explicit omission metadata")
+	var protected: Dictionary=Generation.safe_diagnostics({"response_text":'{"api_key":"fixture-private-credential","access_token":"fixture-access-token","password":"fixture-passphrase","useful":"keep this evidence"}'})
+	check(not ["fixture-private-credential","fixture-access-token","fixture-passphrase"].any(func(secret):return secret in str(protected.response_text)) and "keep this evidence" in str(protected.response_text),"Raw JSON credential strings are redacted without losing unrelated evidence")
 	for name in ["series_rlc","tennis_topspin","rolling_cycloid","induction_motor"]:
 		var source:=fixture(name)
 		replay_all_requests(source,name)
@@ -148,6 +150,7 @@ func run() -> void:
 			var patch: Array=reply(source,4).animation_world_patch
 			var scoped:=Repair.scope_patch(original.minisegments[0],patch,issues)
 			check(not scoped.ok and scoped.code=="repair_scope","Historical cycloid color repair cannot add later-scene geometry")
+			check(scoped.get("candidate",{})==Repair.apply_patch(original.minisegments[0],patch),"Rejected historical patch retains its exact attempted candidate for replay")
 			check(JSON.stringify(original)==baseline,"Rejected historical repair is transactional")
 		if name=="tennis_topspin":
 			check(item.slide.beats[0].animation_windows.shot==[0.,0.] and item.slide.beats[0].intent=="introduce","Actual stationary tennis introduction becomes a local inspection hold")
@@ -168,6 +171,22 @@ func run() -> void:
 	check(not Storyboard.audit(static_spec).ok,"Required physical process still fails when nothing moves")
 	var provider:=Provider.new();root.add_child(provider)
 	var shared:=provider.illustration(Provider.LINES[0])
+	var scoped_base:=shared.duplicate(true)
+	scoped_base.slide.elements.append({"id":"meaning","kind":"equation","stage":0,"text":"distance = speed × time"})
+	var color_issues:=Repair.structured_issues(["marker.color needs readable ink."],scoped_base,"scene_1")
+	var wrong_equation:=scoped_base.duplicate(true)
+	wrong_equation.slide.elements[1].text="distance = speed / time"
+	check(not Repair.scope_candidate(scoped_base,wrong_equation,color_issues).ok,"Narrow color repair cannot change unrelated scientific text elements")
+	var wrong_metadata:=scoped_base.duplicate(true)
+	wrong_metadata.slide.title="A different scientific subject"
+	check(not Repair.scope_candidate(scoped_base,wrong_metadata,color_issues).ok,"Narrow property repair preserves slide metadata")
+	var malformed_candidate:=shared.duplicate(true)
+	malformed_candidate.slide.elements[0].scene.objects="invalid array"
+	check(not Repair.scope_candidate(shared,malformed_candidate,[]).ok,"Malformed full replacement is safely rejected before diff traversal")
+	var malformed_id:=shared.duplicate(true)
+	malformed_id.slide.elements[0].scene.objects[0].id="[invalid regex("
+	check(not Repair.structured_issues(["Invalid object identifier."],malformed_id).is_empty(),"Malformed generated IDs cannot break validation issue matching")
+	check(Repair.structured_issues(["The voltage label has the wrong meaning."],shared,"scene_1","review")[0].code=="semantic_rejection","Wrong label meaning is a semantic correction, not a layout-only repair")
 	shared.narration=Provider.LINES[0]
 	var shared_scene: Dictionary=shared.slide.elements[0].scene
 	shared_scene.derived={"elapsed":"sim_t","offset":{"expression":"200+20*elapsed"}}
