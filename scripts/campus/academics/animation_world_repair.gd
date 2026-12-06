@@ -460,41 +460,81 @@ static func _stationary_window(scene: Dictionary,window: Array) -> bool:
 static func _static_property(object: Dictionary,field: String) -> bool:
 	return object.get("bindings",{}) is Dictionary and object.get("tracks",{}) is Dictionary and not object.get("bindings",{}).has(field) and not object.get("tracks",{}).has(field)
 
+## A local repair is allowed to move a plain, independent label by a small
+## amount. Consider both directions, all known static neighbors, and actual
+## visibility intervals. Never move a label that is itself an attachment.
+static func _label_conflicts(bounds: Rect2,object: Dictionary,others: Array) -> bool:
+	for other: Dictionary in others:
+		if other.object.id==object.id or not Document._intervals_overlap(object,other.object):continue
+		if bounds.intersects(other.bounds):return true
+	return false
+
 static func _safe_label_repairs(element: Dictionary,repairs: Array[String]) -> void:
 	var checked:=Document.compile(element.scene)
-	if not checked.get("ok",false):return
+	if not checked.get("ok",false) or not str(checked.get("camera_id","")).is_empty():return
 	var player:=Player.new()
 	if not player.load_scene(element.scene):return
 	var occupied: Array=[]
+	var referenced: Dictionary={}
+	for object: Dictionary in player.scene.objects:
+		if object.has("anchor"):referenced[str(object.anchor.to)]=true
+		if object.has("parent"):referenced[str(object.parent)]=true
+		if object.has("follow"):referenced[str(object.follow.path)]=true
+		if object.has("route"):referenced[str(object.route)]=true
 	for object: Dictionary in element.scene.objects:
-		if object.get("type")!="text" or object.has("parent") or object.has("anchor") or object.has("follow") or not _static_property(object,"x") or not _static_property(object,"y") or not is_zero_approx(float(object.get("rotation",0.))):continue
-		var bounds: Rect2=player.object_pose(object).transform*player.object_bounds(object)
-		if not bounds.has_area():continue
+		if object.get("type") not in ["text","equation","value"] or not Document._static_placement(object,player.objects):continue
+		var bounds: Rect2=player.object_pose(object).transform*player.visual_bounds(object)
+		if bounds.has_area():occupied.append({"object":object,"bounds":bounds})
+	var stage:=Rect2(8.,80.,944.,419.)
+	var pending: Array[String]=[]
+	var original: Dictionary=element.scene.duplicate(true)
+	for entry: Dictionary in occupied:
+		var object: Dictionary=entry.object
+		if object.type!="text" or object.has("parent") or object.has("anchor") or object.has("follow") or object.has("pivot") or object.has("sockets") or object.get("origin","legacy")!="legacy" or referenced.has(object.id):continue
+		if not is_zero_approx(float(object.get("rotation",0.))) or not is_equal_approx(float(object.get("scale",1.)),1.) or "{" in str(object.get("text","")):continue
+		var bounds: Rect2=entry.bounds
 		var shift:=Vector2.ZERO
-		if bounds.position.x<8.:shift.x=8.-bounds.position.x
-		elif bounds.end.x>952.:shift.x=952.-bounds.end.x
-		if bounds.position.y<80.:shift.y=80.-bounds.position.y
-		elif bounds.end.y>499.:shift.y=499.-bounds.end.y
+		if bounds.position.x<stage.position.x:shift.x=stage.position.x-bounds.position.x
+		elif bounds.end.x>stage.end.x:shift.x=stage.end.x-bounds.end.x
+		if bounds.position.y<stage.position.y:shift.y=stage.position.y-bounds.position.y
+		elif bounds.end.y>stage.end.y:shift.y=stage.end.y-bounds.end.y
 		if shift.length()<=28. and shift!=Vector2.ZERO:
 			var proposed:=Rect2(bounds.position+shift,bounds.size)
-			if not occupied.any(func(box):return box.intersects(proposed)):
+			if stage.encloses(proposed) and not _label_conflicts(proposed,object,occupied):
 				object.x=float(object.get("x",0.))+shift.x;object.y=float(object.get("y",0.))+shift.y
-				bounds=proposed;repairs.append(str(element.id)+"."+str(object.id)+": padded static label inside readable canvas.")
-		# Only move a label by a few pixels and only away from an incidental
-		# text collision. Anchored labels and measured geometry are untouched.
-		for previous: Rect2 in occupied:
+				bounds=proposed;entry.bounds=bounds
+				pending.append(str(element.id)+"."+str(object.id)+": padded static label inside readable canvas.")
+		# Select the smallest bounded vertical move, regardless of authoring
+		# order. A large overlap is a composition problem, not a local repair.
+		var choices: Array[float]=[]
+		for other: Dictionary in occupied:
+			if other.object.id==object.id or not Document._intervals_overlap(object,other.object):continue
+			var previous: Rect2=other.bounds
 			if not bounds.intersects(previous):continue
 			var overlap:=bounds.intersection(previous)
 			if overlap.size.y>8. or overlap.size.x<4.:continue
-			var dy:=previous.end.y-bounds.position.y+4.
+			choices.append(previous.end.y-bounds.position.y+4.)
+			choices.append(previous.position.y-bounds.end.y-4.)
+		choices.sort_custom(func(a: float,b: float):return absf(a)<absf(b))
+		for dy: float in choices:
+			if absf(dy)>12.:continue
 			var proposed:=Rect2(bounds.position+Vector2(0.,dy),bounds.size)
-			if dy<=12. and proposed.end.y<=499. and not occupied.any(func(box):return box.intersects(proposed)):
-				object.y=float(object.get("y",0.))+dy;bounds=proposed
-				repairs.append(str(element.id)+"."+str(object.id)+": separated minor static label overlap.")
-		occupied.append(bounds)
-		# Complete-scene compilation remains the admission gate after every
-		# local relocation; scene quality and the renderer inspect it next.
-		Document.compile(element.scene)
+			if not stage.encloses(proposed) or _label_conflicts(proposed,object,occupied):continue
+			object.y=float(object.get("y",0.))+dy
+			entry.bounds=proposed
+			pending.append(str(element.id)+"."+str(object.id)+": separated minor static label overlap.")
+			break
+	if pending.is_empty():return
+	# Revalidate once per changed scene. Never commit a local relocation
+	# that introduces a new structural, numerical or visual issue.
+	var before:=Document.quality_report(original)
+	var after:=Document.quality_report(element.scene)
+	var previous_issues: Dictionary={}
+	for issue: Dictionary in before.issues:previous_issues[JSON.stringify(issue)]=true
+	if after.issues.any(func(issue):return not previous_issues.has(JSON.stringify(issue))):
+		element.scene=original
+		return
+	repairs.append_array(pending)
 
 static func summary(item: Dictionary) -> Dictionary:
 	var slide: Variant=item.get("slide")

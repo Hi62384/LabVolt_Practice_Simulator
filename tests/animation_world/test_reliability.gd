@@ -169,6 +169,25 @@ func run() -> void:
 	check(Storyboard.audit(static_spec).ok,"Explicit stationary parts introduction is a legitimate demonstration")
 	static_spec.beats[0].intent="process"
 	check(not Storyboard.audit(static_spec).ok,"Required physical process still fails when nothing moves")
+	# Use real font metrics to make a small overlap independent of platform.
+	var spacing:=ThemeDB.fallback_font.get_height(25)-3.
+	var label_scene: Dictionary={"version":2,"title":"Independent labels","duration":6.,"objects":[
+		{"id":"shape","type":"circle","x":700.,"y":280.,"radius":40.,"color":"82c8dc"},
+		{"id":"lower","type":"text","text":"Lower label","x":120.,"y":330.,"font":25.,"width":250.,"color":"e2edf4"},
+		{"id":"upper","type":"text","text":"Upper label","x":120.,"y":330.-spacing,"font":25.,"width":250.,"color":"e2edf4"},
+		{"id":"later","type":"text","text":"Later label","x":450.,"y":330.,"font":25.,"width":250.,"color":"e2edf4","start":3.},
+		{"id":"earlier","type":"text","text":"Earlier label","x":450.,"y":330.,"font":25.,"width":250.,"color":"e2edf4","end":3.}
+	]}
+	check(not Document.quality_report(label_scene).ok,"Actual font metrics reproduce the reversed-order label overlap")
+	var label_before:=label_scene.duplicate(true)
+	var label_item: Dictionary={"slide":{"elements":[{"id":"demo","kind":"animation","scene":label_scene}]}}
+	var label_repairs:=Repair.local_formatting(label_item)
+	var label_after: Dictionary=label_item.slide.elements[0].scene
+	check(not label_repairs.is_empty() and Document.quality_report(label_after).ok,"Small overlap is repaired in either vertical direction")
+	check(label_after.objects[0]==label_before.objects[0],"Label repair preserves unrelated geometry")
+	check(label_after.objects[3]==label_before.objects[3] and label_after.objects[4]==label_before.objects[4],"Labels used in disjoint time intervals keep their positions")
+	check(absf(float(label_after.objects[1].y)-float(label_before.objects[1].y))+absf(float(label_after.objects[2].y)-float(label_before.objects[2].y))<=12.,"Minor overlap repair is bounded")
+	check(Repair.local_formatting(label_item).is_empty(),"Repaired label layout is idempotent")
 	var provider:=Provider.new();root.add_child(provider)
 	var shared:=provider.illustration(Provider.LINES[0])
 	var scoped_base:=shared.duplicate(true)
