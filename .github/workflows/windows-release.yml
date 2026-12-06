@@ -2,7 +2,7 @@ name: Publish Windows game
 
 on:
   push:
-    branches: [windows-launcher, dev/regression-repair-20261204]
+    branches: [windows-launcher, dev/regression-repair-20261204, dev/classroom-regression-repair-20261206]
   workflow_dispatch:
 
 permissions:

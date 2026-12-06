@@ -51,6 +51,9 @@ func run() -> void:
 		var id: String=service.rooms[ROOM].round.event_id
 		if not await until(func():return not game.session.roster.has(old_peer),"disconnect"):return
 		print("EVENT_REJOIN_HOST_DISCONNECTED")
+		var saved_pose: Dictionary=activity.students[identity].get("reconnect_pose",{})
+		print("Reconnect snapshot: ",saved_pose.get("position",Vector3.INF)," desk: ",desk)
+		if not check(saved_pose.get("position") is Vector3,"Host captured the in-room pose before removing the old peer"):return
 		for poll in 3:
 			service.sync_roster(ROOM,classes._now())
 			if not check(service.lifecycle.states[id].phase=="interrupted","Disconnect interrupts event on every roster check"):return
@@ -59,7 +62,11 @@ func run() -> void:
 		print("EVENT_REJOIN_HOST_RECONNECTED")
 		var new_peer: int=game.session.roster.keys().filter(func(peer):return peer!=1)[0]
 		if not await until(func():return str(school.identities.get(new_peer,""))==identity,"authenticated identity restored"):return
-		if not await until(func():return classes._position(new_peer).distance_to(desk)<.6,"host-authoritative classroom pose restored"):return
+		print("After authentication: position=",classes._position(new_peer)," epoch=",game.session.pose_epochs.get(new_peer,0)," pending snapshot=",activity.students[identity].has("reconnect_pose"))
+		if not await until(func():return classes._position(new_peer).distance_to(desk)<.6 and int(game.session.pose_epochs.get(new_peer,0))>0,"host-authoritative classroom pose restored"):return
+		var restored_epoch: int=game.session.pose_epochs[new_peer]
+		classes._restore_classroom_peer(new_peer,identity)
+		if not check(game.session.pose_epochs[new_peer]==restored_epoch and not activity.students[identity].has("reconnect_pose"),"Repeated authentication notification cannot replay a consumed pose"):return
 		print("EVENT_REJOIN_HOST_RESTORED")
 		service.sync_roster(ROOM,classes._now())
 		if not check(new_peer!=old_peer and activity.students[identity].peer==new_peer,"Reconnect retains identity with new peer"):return

@@ -462,7 +462,7 @@ func _remember_classroom_departure(peer: int,pose: Dictionary) -> void:
 		var activity: Dictionary=classes[room]
 		if activity.get("phase","") not in ["arrival","lesson","assignment"]:continue
 		var student: Dictionary=activity.students.get(identity,{})
-		if student.is_empty() or student.get("done",false) or int(student.get("peer",0))!=peer:continue
+		if student.is_empty() or student.get("done",false) or int(student.get("peer",0)) not in [0,peer]:continue
 		student.peer=0
 		student.erase("reconnect_pose")
 		var position: Variant=pose.get("position")
@@ -482,7 +482,10 @@ func _restore_classroom_peer(peer: int,identity: String) -> void:
 		var student: Dictionary=activity.students.get(identity,{})
 		if student.is_empty() or student.get("done",false):continue
 		var previous:=int(student.get("peer",0))
-		if previous>0 and game.session.roster.has(previous):continue
+		# Attendance/event bookkeeping may already have rebound this same identity.
+		# Do not lose its host-owned pose merely because that rebind ran first.
+		if previous>0 and previous!=peer and game.session.roster.has(previous):continue
+		if previous==peer and not student.has("reconnect_pose"):continue
 		student.peer=peer
 		var pose: Dictionary=student.get("reconnect_pose",{})
 		student.erase("reconnect_pose")

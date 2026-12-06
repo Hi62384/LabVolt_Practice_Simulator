@@ -48,6 +48,10 @@ jobs:
           dotnet build CollegeSimulator.sln --configuration Debug
           "$GODOT" --headless --path . --import > "$RUNNER_TEMP/animation-logs/import.log" 2>&1
           if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/animation-logs/import.log"; then exit 1; fi
+      - name: Targeted classroom protocol and digital timing regressions
+        run: |
+          python tests/campus/academics/test_dynamic_lecture_runner.py
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$GODOT" --logs "$RUNNER_TEMP/animation-logs/classroom-targeted" --cases test_educational_digital_examples
       - name: Versioned procedural geometry and actual native renderer
         run: |
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_models.gd

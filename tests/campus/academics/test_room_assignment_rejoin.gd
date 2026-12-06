@@ -51,6 +51,9 @@ func run() -> void:
 		var id: String=service.rooms[ROOM].round.event_id
 		if not await until(func():return not game.session.roster.has(old_peer),"disconnect"):return
 		print("EVENT_REJOIN_HOST_DISCONNECTED")
+		var saved_pose: Dictionary=activity.students[identity].get("reconnect_pose",{})
+		print("Reconnect snapshot: ",saved_pose.get("position",Vector3.INF)," desk: ",desk)
+		if not check(saved_pose.get("position") is Vector3,"Host captured the in-room pose before removing the old peer"):return
 		for poll in 3:
 			service.sync_roster(ROOM,classes._now())
 			if not check(service.lifecycle.states[id].phase=="interrupted","Disconnect interrupts event on every roster check"):return
@@ -59,7 +62,11 @@ func run() -> void:
 		print("EVENT_REJOIN_HOST_RECONNECTED")
 		var new_peer: int=game.session.roster.keys().filter(func(peer):return peer!=1)[0]
 		if not await until(func():return str(school.identities.get(new_peer,""))==identity,"authenticated identity restored"):return
-		if not await until(func():return classes._position(new_peer).distance_to(desk)<.6,"host-authoritative classroom pose restored"):return
+		print("After authentication: position=",classes._position(new_peer)," epoch=",game.session.pose_epochs.get(new_peer,0)," pending snapshot=",activity.students[identity].has("reconnect_pose"))
+		if not await until(func():return classes._position(new_peer).distance_to(desk)<.6 and int(game.session.pose_epochs.get(new_peer,0))>0,"host-authoritative classroom pose restored"):return
+		var restored_epoch: int=game.session.pose_epochs[new_peer]
+		classes._restore_classroom_peer(new_peer,identity)
+		if not check(game.session.pose_epochs[new_peer]==restored_epoch and not activity.students[identity].has("reconnect_pose"),"Repeated authentication notification cannot replay a consumed pose"):return
 		print("EVENT_REJOIN_HOST_RESTORED")
 		service.sync_roster(ROOM,classes._now())
 		if not check(new_peer!=old_peer and activity.students[identity].peer==new_peer,"Reconnect retains identity with new peer"):return
@@ -81,6 +88,12 @@ func run() -> void:
 		school.papers[paper_id].answers["0"]="saved before reconnect"
 		school.broadcast()
 		classes._publish()
+		# Exercise the other legal callback order on the second reconnect:
+		# enrollment already rebound before the pose-restoration listener runs.
+		school.identity_registered.disconnect(classes._restore_classroom_peer)
+		school.identity_registered.connect(func(peer: int,token: String):
+			if token==identity and peer!=new_peer:student.peer=peer)
+		school.identity_registered.connect(classes._restore_classroom_peer)
 		print("PAPER_ISSUED ",paper_id)
 		if not await until(func():return not game.session.roster.has(new_peer),"second disconnect"):return
 		var records: Array=school.archive[identity].values().filter(func(record):return record.get("assessment_id","")==activity.id)
@@ -90,7 +103,7 @@ func run() -> void:
 			return returning!=null and int(returning)!=new_peer and school.papers[paper_id].owner==returning
 		,"paper owner rebind"):return
 		var returning_peer: int=int(school.identities.find_key(identity))
-		if not check(classes._position(returning_peer).distance_to(desk)<.6,"Second reconnect restores the classroom pose"):return
+		if not check(classes._position(returning_peer).distance_to(desk)<.6 and int(game.session.pose_epochs.get(returning_peer,0))>0,"Second reconnect restores the classroom pose even after enrollment rebind"):return
 		if not check(school.papers[paper_id].answers["0"]=="saved before reconnect","Reconnect preserves saved answer"):return
 		if not check(activity.deadline==assessment_deadline,"Reconnect does not restart timer"):return
 		await create_timer(1).timeout
