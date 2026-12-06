@@ -38,6 +38,9 @@ static func add(parent: Control, entry: Dictionary, key: String, original: Dicti
 	slider.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	slider.custom_minimum_size.y=34
 	slider.step=1.0
+	slider.set_meta("selectable_values",values)
+	slider.set_meta("range_selector",decade)
+	decade.set_meta("choice_bands",bands)
 	row.add_child(slider)
 	var plus:=Button.new()
 	plus.text="+";plus.accessibility_name="Increase "+str(spec.label);row.add_child(plus)

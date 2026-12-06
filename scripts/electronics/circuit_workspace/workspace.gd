@@ -221,7 +221,7 @@ func _choose_mode(mode: String) -> void:
 		button.theme_type_variation=&"PrimaryButton" if active else &"Button"
 	canvas.queue_redraw()
 	if mode=="wire":
-		state.text="Click two holes to connect, including occupied holes. Alt-click an endpoint to reposition it."
+		state.text="Click two unused holes. Shift-click to add a bend; Alt-click an endpoint to move it."
 		if is_instance_valid(notices):notices.stop()
 	elif mode=="select":
 		state.text="Drag a component body to move it, or drag either pin to move that lead alone."

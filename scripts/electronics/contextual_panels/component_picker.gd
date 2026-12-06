@@ -407,7 +407,7 @@ func _show_configuration(id: String) -> void:
 	if id=="wire":
 		_show_wire_configuration()
 		return
-	var entry: Dictionary=catalog.get(id,{})
+	var entry: Dictionary=catalog.get(str(placement_colors.get(id,id)),{})
 	if entry.is_empty():configuring_type="";return
 	var fields:=Values.fields(entry)
 	var inputs:={}
@@ -419,8 +419,10 @@ func _show_configuration(id: String) -> void:
 		var selector:=OptionButton.new();selector.name="LEDColor";selector.accessibility_name="LED color"
 		for color_id in colors:selector.add_item(str(catalog[color_id].name).trim_suffix(" LED"))
 		selector.select(colors.find(str(placement_colors.get(id,id))));rows.add_child(selector)
-		selector.item_selected.connect(func(index: int):placement_colors[id]=str(colors[index]))
+		selector.item_selected.connect(func(index: int):
+			placement_colors[id]=str(colors[index]);placement_settings.erase(id);call_deferred("_refresh"))
 	for key in fields:
+		if entry.get("kind","") in ["variable_resistor","variable_cap","variable_inductor"] and key=="steps":continue
 		var spec: Dictionary=fields[key]
 		var saved: Dictionary=placement_settings.get(id,{})
 		var value:=float(saved.get(key,spec.default))

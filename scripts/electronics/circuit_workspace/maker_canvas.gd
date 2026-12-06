@@ -42,6 +42,10 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		if not dragging:
 			var hole := hole_at(input_position)
+			if selected_type=="select":
+				var candidates:=_selection_candidates(input_position,hole)
+				var next_hover:=str(candidates[0]) if not candidates.is_empty() else ""
+				if next_hover!=hover_candidate:hover_candidate=next_hover;queue_redraw()
 			if hole!=hovered:
 				hovered=hole
 				_update_placement()
@@ -136,6 +140,16 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	match selected_type:
 		"select":
+			if event.shift_pressed:
+				var candidates:=_selection_candidates(input_position,hole)
+				if not candidates.is_empty():
+					var previous: String="wire:"+str(selected_wire) if selected_wire>=0 else (str(selected[0]) if not selected.is_empty() else "")
+					var target:=str(candidates[posmod(candidates.find(previous)+1,candidates.size())])
+					selected.clear();selected_wire=-1
+					if target.begins_with("wire:"):selected_wire=int(target.trim_prefix("wire:"))
+					else:selected=[target]
+					selection_updated.emit([target])
+					queue_redraw();accept_event();return
 			selected.clear()
 			selected_wire=-1
 			lead_drag_hole = ""
@@ -143,9 +157,9 @@ func _gui_input(event: InputEvent) -> void:
 			if not hole.is_empty() and input_position.distance_to(at(hole)) <= 7.0*zoom:
 				for index in range(board.parts.size()-1,-1,-1):
 					var part: Dictionary = board.parts[index]
-					if hole in Board.pins(part) and Board.pins(part).size()==2 and not Placement.uses_footprint(board,inventory_catalog,str(part.type)):
+					if hole in Board.pins(part):
 						selected = [part.id]
-						lead_drag_hole = hole
+						if Board.pins(part).size()==2 and not Placement.uses_footprint(board,inventory_catalog,str(part.type)):lead_drag_hole=hole
 						break
 			if selected.is_empty():
 				for index in range(board.parts.size()-1,-1,-1):
@@ -528,6 +542,17 @@ func rotate_or_preview() -> void:
 		design_changed.emit(board)
 		queue_redraw()
 
+# Shift-click cycles all items under the pointer without lifting a lead.
+func _selection_candidates(point: Vector2, hole: String) -> Array:
+	var result: Array=[]
+	for index in range(board.parts.size()-1,-1,-1):
+		var part: Dictionary=board.parts[index]
+		if (not hole.is_empty() and hole in Board.pins(part) and point.distance_to(at(hole))<=7.0*zoom) or _body_at(part,point):
+			result.append(str(part.id))
+	for index in range(board.wires.size()-1,-1,-1):
+		if wire_distance(board.wires[index],point)<maxf(4.0,4.0*zoom):result.append("wire:"+str(index))
+	return result
+
 func _body_at(part: Dictionary, point: Vector2) -> bool:
 	for pin in Board.pins(part):
 		if point.distance_to(at(pin)) <= 5 * zoom: return false
@@ -551,6 +576,9 @@ func _body_bounds(part: Dictionary) -> Dictionary:
 	var angle := float(part.get("surface_rotation",0.0))
 	var extent := Rect2(at(pins[0]).rotated(-angle),Vector2.ZERO)
 	for pin in pins: extent = extent.expand(at(pin).rotated(-angle))
+	var entry: Dictionary=inventory_catalog.get(part.type,{})
+	if pins.size()==3 and (entry.get("kind","")=="bjt" or entry.get("worker_model","") in ["mosfet","jfet"]):
+		return {"center":(extent.get_center()+Vector2(0,-13*zoom)).rotated(angle),"angle":angle,"size":Vector2(32,18)*zoom}
 	return {"center":extent.get_center().rotated(angle),"angle":angle,"size":Vector2(extent.size.x+13*zoom,maxf(14*zoom,extent.size.y-13*zoom))}
 
 func _led_radius(body_size: Vector2) -> float:
@@ -575,6 +603,7 @@ func _draw_part(part: Dictionary, entry: Dictionary, ghost: bool) -> void:
 	var width: Vector2 = bounds.size
 	var angle: float = bounds.angle
 	var kind := str(entry.get("kind",""))
+	var transistor: bool=kind=="bjt" or entry.get("worker_model","") in ["mosfet","jfet"]
 	var tint := Color.WHITE
 	tint.a = .65 if ghost else 1.0
 	var leads := Color("7b8b92",tint.a)
@@ -597,8 +626,18 @@ func _draw_part(part: Dictionary, entry: Dictionary, ghost: bool) -> void:
 		if part.id in selected: draw_rect(rect.grow(3),Color("ffc66b"),false,2)
 		draw_set_transform(Vector2.ZERO)
 		return
-	if part.id in selected and kind != "debug_meter": draw_rect(rect.grow(3),Color("ffc66b"),false,2)
+	if (part.id in selected or str(part.id)==hover_candidate and selected_type=="select") and kind != "debug_meter": draw_rect(rect.grow(3),Color("ffc66b"),false,2)
+	if transistor:kind="transistor"
 	match kind:
+		"transistor":
+			draw_style_box(style(Color("222c34",tint.a)),rect)
+			draw_arc(Vector2.ZERO,width.y*.46,PI,TAU,18,Color("8b9eaa",tint.a),maxf(1.0,zoom),true)
+			draw_line(Vector2(-width.x*.38,width.y*.33),Vector2(width.x*.38,width.y*.33),Color("4f6573",tint.a),maxf(1.0,1.4*zoom),true)
+			var mark:=str(entry.get("polarity","MOS" if entry.get("worker_model","")=="mosfet" else "JFET")).to_upper()
+			var font:=get_theme_default_font()
+			var font_size:=maxi(7,roundi(8*zoom))
+			var mark_width:=font.get_string_size(mark,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
+			draw_string(font,Vector2(-mark_width*.5,font_size*.27),mark,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,Color("e6f3f5",tint.a))
 		"toggle":
 			var closed: bool=board.get("controls",{}).get("board/"+str(part.id),{}).get("pressed",part.get("pressed",false))
 			var color := Color("82e3a8",tint.a) if closed else Color("ffc294",tint.a)
@@ -684,7 +723,7 @@ func _draw_part(part: Dictionary, entry: Dictionary, ghost: bool) -> void:
 			var padding := maxf(0, (text_width + 8 - width.x)*.5)
 			rect = rect.grow_individual(padding, 0, padding, 0)
 			draw_style_box(style(Color("1a4253",tint.a)),rect)
-			if part.id in selected and kind == "debug_meter": draw_rect(rect.grow(3),Color("ffc66b"),false,2)
+			if (part.id in selected or str(part.id)==hover_candidate and selected_type=="select") and kind == "debug_meter": draw_rect(rect.grow(3),Color("ffc66b"),false,2)
 			draw_string(font,Vector2(-text_width*.5,4),text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,Color("c6ecdb",tint.a))
 		"LED":
 			var radius := _led_radius(width)
@@ -715,6 +754,14 @@ func _draw_part(part: Dictionary, entry: Dictionary, ghost: bool) -> void:
 	draw_set_transform(Vector2.ZERO)
 	var pins := Board.pins(part)
 	if pins.size()==2:draw_polarity_labels(entry,at(pins[0]),at(pins[1]),get_theme_default_font(),tint.a)
+	elif transistor and entry.get("pins",[]).size()==pins.size() and zoom>=.45:
+		var font:=get_theme_default_font()
+		var label_size:=maxi(8,roundi(9*zoom))
+		for index in pins.size():
+			var label:=str(entry.pins[index]).left(1).to_upper()
+			var point:=at(pins[index])+Vector2(3,11)*zoom
+			draw_rect(Rect2(point-Vector2(1,label_size),Vector2(label_size+3,label_size+3)),Color("24353e",tint.a))
+			draw_string(font,point,label,HORIZONTAL_ALIGNMENT_LEFT,-1,label_size,Color("f6e9bd",tint.a))
 	if preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(entry) and not ghost and (part.id in selected or (selected_type=="interact" and center.distance_to(input_position)<20*zoom)):
 		var state := part.duplicate()
 		state.merge(board.get("controls",{}).get("board/"+str(part.id),{}),true)
@@ -727,6 +774,9 @@ func _draw_part(part: Dictionary, entry: Dictionary, ghost: bool) -> void:
 
 func _draw() -> void:
 	super._draw()
+	if selected_type=="select" and hover_candidate.begins_with("wire:"):
+		var index:=int(hover_candidate.trim_prefix("wire:"))
+		if index>=0 and index<board.wires.size():draw_polyline(wire_points(board.wires[index]),Color("ffc66b",.75),maxf(2.0,3.0*zoom),true)
 	if (selected_type=="wire" or hidden_wire_index>=0) and not first.is_empty():
 		var tint := wire_color
 		var bends:=pending_bends.duplicate()
