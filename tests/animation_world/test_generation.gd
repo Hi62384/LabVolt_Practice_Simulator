@@ -139,6 +139,15 @@ func run() -> void:
 	var fixed_font: Dictionary=await Generation.generate(client,"AW_LOCAL_FONT. "+SCRIPT,"segment",Callable(),func(message,details):font_progress.append(details))
 	check(fixed_font.ok and fixed_font.diagnostics.requests.size()==2,"Small font issue is corrected without an extra composition request")
 	check(font_progress.any(func(row):return row.get("phase")=="local_repair"),"Actual local correction is reported")
+	var stroke_alias: Dictionary=await Generation.generate(client,"AW_STROKE_ALIAS. "+SCRIPT)
+	check(stroke_alias.ok and stroke_alias.diagnostics.requests.map(func(row):return row.purpose)==["segment_plan","segment_review"],"Quoted thickness and nonconflicting SVG ink are repaired locally without another generation request: "+str(stroke_alias.get("errors",[])))
+	check(stroke_alias.diagnostics.requests[0].get("local_repairs",[]).any(func(note):return "stroke_width_literal" in note) and stroke_alias.diagnostics.requests[0].get("local_repairs",[]).any(func(note):return "stroke_ink_alias" in note),"Local style normalization is captured in diagnostics")
+	var stroke_conflict: Dictionary=await Generation.generate(client,"AW_STROKE_CONFLICT. "+SCRIPT)
+	check(stroke_conflict.ok and stroke_conflict.diagnostics.requests.map(func(row):return row.purpose)==["segment_plan","segment_plan","segment_review"],"Conflicting stroke ink receives one correctly scoped numeric patch and independent review: "+str(stroke_conflict.get("errors",[])))
+	if stroke_conflict.ok:
+		var track: Dictionary=stroke_conflict.minisegments[0].slide.elements[0].scene.objects[0]
+		check(track.stroke==4 and track.color=="#82c8dc" and stroke_conflict.narration=="AW_STROKE_CONFLICT. "+SCRIPT,"Targeted stroke repair preserves the canonical color, geometry and exact narration")
+		check(stroke_conflict.diagnostics.requests[1].get("targeted_patch",false),"Numeric-field repair is an applied patch, not a regenerated scene")
 	var repair_progress: Array=[]
 	var fixed_review: Dictionary=await Generation.generate(client,"AW_REVIEW_REPAIR. "+SCRIPT,"segment",Callable(),func(message,details):repair_progress.append(details))
 	check(fixed_review.ok,"Structural failure followed by semantic failure receives a separate repair opportunity: "+str(fixed_review.get("errors",[])))

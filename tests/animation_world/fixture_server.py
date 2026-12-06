@@ -454,6 +454,30 @@ class Handler(BaseHTTPRequestHandler):
                 return self.text({"animation_world_patch": [
                     {"op": "replace_object", "element": "tides", "id": "coast", "value": fixed}]})
             item = illustration(narration, [fact["id"] for fact in context["requirements"]])
+            if "AW_STROKE_ALIAS" in narration:
+                # Nonconflicting SVG ink on a rounded rectangle, and a
+                # quoted width on the path. Both must normalize locally.
+                scene = item["slide"]["elements"][0]["scene"]
+                scene["objects"][0]["stroke"] = "4px"
+                scene["objects"].append({"id": "swatch", "type": "round_rect", "x": 700, "y": 370,
+                                         "width": 120, "height": 50, "radius": 12,
+                                         "stroke": "#82c8dc", "fill": "#254b5a"})
+                return self.text({"minisegments": [item]})
+            if "AW_STROKE_CONFLICT" in narration:
+                # The report supplies the compiler error, not the raw
+                # value. Reproduce one plausible conflicting-ink input
+                # that requires an actual numeric-field repair.
+                if attempt == 1:
+                    item["slide"]["elements"][0]["scene"]["objects"][0]["stroke"] = "#ffc671"
+                    return self.text({"minisegments": [item]})
+                issues = context.get("validation_issues", [])
+                if not any(issue.get("code") == "numeric_property_type" and issue.get("object_id") == "track"
+                           and issue.get("actual", {}).get("stroke") == "#ffc671"
+                           and "stroke" in issue.get("permitted_properties", []) for issue in issues):
+                    return self.reply(400, {"error": {"message": "Expected exact invalid stroke field and permitted numeric repair."}})
+                return self.text({"animation_world_patch": [
+                    {"op": "update_object", "element": "motion", "id": "track", "set": {"stroke": 4}}
+                ]})
             if "AW_LATE_FORMULA" in narration:
                 # Reproduce the live fourth-scene unknown binding. Only a
                 # targeted, scoped correction may repair the saved candidate.

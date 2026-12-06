@@ -69,14 +69,9 @@ static func _normalize_scene_style(scene: Dictionary) -> void:
 		var kind:=str(object.get("type",""))
 		if object.get("fill") is String and str(object.fill).strip_edges().to_lower()=="none":
 			object.fill="00000000"
-		if kind in ["path","polygon","line","arrow","rectangle","circle","ellipse","arc"] and AnimationDocument._color(object.get("stroke")):
-			# SVG-style stroke means ink, not width. An explicit, different
-			# color is ambiguous and must not be overwritten.
-			if not object.has("color") or (AnimationDocument._color(object.color) and Color(object.color)==Color(object.stroke)):
-				object.color=object.stroke
-				object.erase("stroke")
-				if kind in ["path","polygon"] and AnimationDocument._number(object.get("width"),.5,20.):
-					object.stroke=object.width
+		# Use the compiler's single canonical style normalizer, including
+		# rounded rectangles, components and quoted numeric thickness.
+		AnimationDocument.normalize_stroke(object,scene.get("version",1))
 		# In the renderer width limits the actual drawn text. An omitted width
 		# is not an instruction to clip every label at the 120px default.
 		if kind=="text" and not object.has("width") and object.get("text") is String and not "{" in object.text and not object.has("parent") and not object.has("anchor") and not object.has("follow") and object.get("bindings",{}) is Dictionary and object.get("tracks",{}) is Dictionary:

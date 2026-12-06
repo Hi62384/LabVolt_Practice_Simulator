@@ -129,12 +129,37 @@ static func _issue_actual(object: Dictionary,properties: Array) -> Dictionary:
 		actual[property]=value if encoded.length()<=1200 else {"value_ref":"candidate object field","sha256":encoded.sha256_text(),"characters":encoded.length()}
 	return actual
 
+## Classify the exact compiler field BEFORE looking for words such as
+## "color" or "width" in the explanatory suffix of the error. The previous
+## generic classifier prohibited fixing wire.stroke because its message
+## ended in "stroke is width, color is ink".
+static func _numeric_property_issues(message: String,draft: Dictionary,scene_id: String) -> Array:
+	var issues: Array=[]
+	var pattern:=RegEx.create_from_string("(?:Animation ([^:;]+): )?Object ([A-Za-z][A-Za-z0-9_]{0,23})\\.([a-z_]+) needs a finite numeric value")
+	for found in pattern.search_all(message):
+		var element_id:=found.get_string(1)
+		var object_id:=found.get_string(2)
+		var field:=found.get_string(3)
+		if not Document.PROPERTIES.has(field):continue
+		for element in draft.get("slide",{}).get("elements",[]):
+			if not element is Dictionary or not element.get("scene") is Dictionary or not element.scene.get("objects") is Array:continue
+			if not element_id.is_empty() and str(element.get("id",""))!=element_id:continue
+			for object in element.scene.objects:
+				if not object is Dictionary or str(object.get("id",""))!=object_id:continue
+				issues.append({"code":"numeric_property_type","severity":"error","scene_id":scene_id,"element_id":element.get("id",""),"object_id":object_id,"property":field,"expected":message+" Set "+field+" to a finite JSON number, or remove the invalid optional literal. Preserve all unrelated properties and valid color. For stroke, use a numeric line thickness.","actual":_issue_actual(object,[field]),"permitted_properties":[field],"permitted_operations":["update_object","replace_object"]})
+	return issues
+
 static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="",phase: String="structure") -> Array:
 	var issues: Array=[]
 	for raw in errors:
 		var message:=str(raw)
 		if message.begins_with("Missing meaningful instructional delivery") and errors.size()>1:continue
 		var lower:=message.to_lower()
+		if phase!="review":
+			var numeric:=_numeric_property_issues(message,draft,scene_id)
+			if not numeric.is_empty():
+				issues.append_array(numeric)
+				continue
 		var code: String="semantic_rejection" if phase=="review" else "structural_error"
 		var properties: Array=[]
 		if phase!="review" and ("color" in lower or "contrast" in lower or "readable ink" in lower):
@@ -152,7 +177,7 @@ static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="
 			for object in element.scene.get("objects",[]):
 				if not object is Dictionary:continue
 				var id:=str(object.get("id",""))
-				if not Document._id(id):continue
+				if not Document._object_id(id):continue
 				if RegEx.create_from_string("(?i)(?<![a-z0-9_])"+id+"(?![a-z0-9_])").search(message)==null:continue
 				issues.append({"code":code,"severity":"error","scene_id":scene_id,"element_id":element.get("id",""),"object_id":id,"property":properties[0] if properties.size()==1 else "","expected":message,"actual":_issue_actual(object,properties),"permitted_properties":properties.duplicate(),"permitted_operations":["update_object","replace_object"] if not properties.is_empty() else ["update_object","replace_object","update_beat"]})
 				matched=true
@@ -189,7 +214,7 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 	var new_beats: Array=after.get("beats",[])
 	if old_beats.map(func(beat):return beat.get("narration","")).size()!=new_beats.size() or old_beats.map(func(beat):return beat.get("narration",""))!=new_beats.map(func(beat):return beat.get("narration","")):
 		return {"ok":false,"code":"repair_scope","error":"Visual repairs must preserve each narration beat; permitted topic wording corrections use a separate reviewed route."}
-	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid"])
+	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid","numeric_property_type"])
 	var strict: bool=not restrictive.is_empty() and restrictive.size()==issues.size()
 	if strict:
 		for field in _different_fields(before,after):
@@ -237,6 +262,18 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 			if key=="objects" or old.get("scene",{}).get(key)==element.scene.get(key):continue
 			fields_changed.append(str(element.id)+".scene."+str(key))
 			if strict and not restrictive.any(func(issue):return key in issue.get("permitted_properties",[])):return {"ok":false,"code":"repair_scope","error":"Unrelated scene-model change during property repair: "+str(key)}
+	# A numeric-type repair must actually resolve its named field. Reject
+	# a new invalid string or an unchanged value, not just unrelated edits.
+	for issue in issues:
+		if issue.get("code")!="numeric_property_type":continue
+		var element_index:=_find_id(new_elements,str(issue.element_id))
+		if element_index<0:return {"ok":false,"code":"repair_scope","error":"Numeric repair removed the affected animation element."}
+		var repaired_scene: Dictionary=new_elements[element_index].get("scene",{})
+		var target_index:=_find_id(repaired_scene.get("objects",[]),str(issue.object_id))
+		if target_index<0:return {"ok":false,"code":"repair_scope","error":"Numeric repair removed the affected object."}
+		var target: Dictionary=repaired_scene.objects[target_index]
+		var field:=str(issue.property)
+		if target.has(field) and not Document._number(target[field],-5000.,5000.):return {"ok":false,"code":"repair_scope","error":str(issue.object_id)+"."+field+" still needs a finite JSON number, not "+JSON.stringify(target[field]).left(100)+"."}
 	# Commit a proposed repair only if it does not break an already
 	# compilable scene or introduce new deterministic quality failures.
 	# The original and best renderable candidate remain immutable.

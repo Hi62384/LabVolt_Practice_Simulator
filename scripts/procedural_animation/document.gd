@@ -44,6 +44,34 @@ static func curve_examples() -> Array:
 		{"id":"spline","type":"path","curve_mode":"spline","curve":[[0,0],[30,40],[60,-10],[90,0]]}
 	]
 
+## SVG-style ink and quoted line thickness are common authoring aliases.
+## Keep actual geometry, explicit canonical ink, and animated channels intact.
+## Conflicting colors or unknown strings are NOT guessed by the compiler.
+static func normalize_stroke(object: Dictionary,version: Variant=2) -> Dictionary:
+	var raw: Variant=object.get("stroke")
+	if not raw is String or object.get("type","") not in ["path","polygon","line","arrow","rectangle","round_rect","circle","point","ellipse","arc","grid","coil","graph","component","table"]:return {}
+	var clean:=str(raw).strip_edges()
+	var id:=str(object.get("id","?"))
+	if _color(clean):
+		# A hex ink value cannot be a numeric width. Do not silently
+		# choose between two different explicitly supplied colors.
+		if object.has("color") and (not _color(object.color) or Color(object.color)!=Color(clean)):return {}
+		object.color=clean
+		object.erase("stroke")
+		# The existing path shorthand uses width as ink thickness. A line's
+		# width is signed displacement, not a stroke thickness.
+		if object.get("type") in ["path","polygon"] and _number(object.get("width"),.5,20.):
+			object.stroke=object.width
+		return {"code":"stroke_ink_alias","object_id":id,"field":"stroke","before":raw,"after":object.get("stroke",PROPERTIES.stroke),"reason":"Moved hex ink to color; kept existing path thickness or renderer default. Numeric stroke bindings/tracks are unchanged."}
+	# Accept only an unambiguous numeric literal (or pixel suffix).
+	# Never evaluate expressions, parse arbitrary text, or coerce geometry.
+	var number:=clean.trim_suffix("px").strip_edges()
+	if not number.is_valid_float():return {}
+	var thickness:=float(number)
+	if not _number(thickness,.5,80. if version==2 else 20.):return {}
+	object.stroke=thickness
+	return {"code":"stroke_width_literal","object_id":id,"field":"stroke","before":raw,"after":thickness,"reason":"Converted quoted numeric line thickness to a JSON number."}
+
 static func normalize_authoring_scene(source: Variant) -> Dictionary:
 	if not source is Dictionary:return _fail("Scene must be an object.")
 	var scene: Dictionary=source.duplicate(true)
@@ -52,6 +80,8 @@ static func normalize_authoring_scene(source: Variant) -> Dictionary:
 		for object in scene.objects:
 			if not object is Dictionary:continue
 			var id:=str(object.get("id","?"))
+			var stroke_repair:=normalize_stroke(object,scene.get("version",1))
+			if not stroke_repair.is_empty():repairs.append(stroke_repair)
 			var mode:=str(object.get("curve_mode",""))
 			if object.has("curve_points"):
 				if mode not in ["cubic","quadratic","spline"]:return _issue_error(scene,id,"curve_points","ambiguous_curve","curve with explicit curve_mode",object.curve_points,"curve_points is not canonical; declare curve_mode before converting to curve.")
@@ -740,7 +770,7 @@ static func supported_capabilities() -> Array:
 
 static func prompt_schema(detailed: bool=true,requested: Array=[]) -> String:
 	var core:="""Safe animation JSON: {version:2,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},derived:{name:{expression,unit,meaning,min,max}},objects:[...]}. V2 32KB/96 objects; V1 12KB/36 objects without V2 tools. <=12 parameters,32 derived calculations. Formula names lowercase <=24 chars; object IDs case-sensitive letters/digits/underscore, start with letter, <=24. Canvas960x520, artwork x0..960/y76..503. Colors RGB/RGBA hex, dark background#0b2030; bright ink. Omit fill for transparency.
-Object {id,type,parent,x,y,width,height,radius,rotation:degrees,scale,alpha,stroke,color,fill,font,layer,start,end,bindings,tracks}. start/end are scene seconds; end is exclusive. Types group,rectangle,round_rect,ellipse,circle,point,arc,line,arrow,path,polygon,particles,text,equation,value,table,graph,grid,coil,component,camera,spatial. Circle/ellipse centered; other boxes top-left; text left baseline; arrow/line signed width,height. Group passes transform/opacity; V2 child layers add ancestor group layers. V2 origin:'center' OR pivot:[localx,localy]; sockets:{name:[x,y]}; anchor:{to,socket,offset:[x,y],rotate:true} OR {to,side:'top'|'bottom'|'left'|'right'|'center',offset}. Omit x/y for exact attachment. References must be acyclic. clip:[x,y,w,h] on groups. Labels default foreground layer8.
+Object {id,type,parent,x,y,width,height,radius,rotation:degrees,scale,alpha,stroke,color,fill,font,layer,start,end,bindings,tracks}. start/end are scene seconds; end is exclusive. Types group,rectangle,round_rect,ellipse,circle,point,arc,line,arrow,path,polygon,particles,text,equation,value,table,graph,grid,coil,component,camera,spatial. Circle/ellipse centered; other boxes top-left; text left baseline; arrow/line signed width,height. Example line {id:'wire',type:'line',x:100,y:200,width:500,height:0,stroke:4,color:'82c8dc'}. stroke is NUMBER thickness, never hex/string; color is hex ink. Group passes transform/opacity; V2 child layers add ancestor group layers. V2 origin:'center' OR pivot:[localx,localy]; sockets:{name:[x,y]}; anchor:{to,socket,offset:[x,y],rotate:true} OR {to,side:'top'|'bottom'|'left'|'right'|'center',offset}. Omit x/y for exact attachment. References must be acyclic. clip:[x,y,w,h] on groups. Labels default foreground layer8.
 Bindings map numeric property to formula; tracks map property to increasing [[seconds,value],...] <=24; <=12 channels/object, no binding+track same property. easing:'linear'|'smooth'. t=scene/reveal seconds,sim_t=simulation seconds,u=graph/trajectory argument,pi,tau,parameters,derived,measurements. Safe functions sin cos tan asin acos atan atan2 absf sqrt pow exp log minf maxf clampf floorf ceilf roundf signf fmod lerpf. No code/resources. Formula bounds1024chars/256tokens/128weighted operations/depth16. Use shared derived calculations instead of repeating long physics; dependencies sorted, cycles rejected. Derived cannot use u. Optional min/max are physical checks, never clamps.
 simulation:{clock:'scene'|'presentation',rate:1,offset:0,period:0,unit:'s',label}; period0=unwrapped. Use sim_t with presentation clock for continuous motion; t for reveals/holds. Actual prepared speech clock is supplied separately. critical_times:[seconds,...]<=32. transitions:[{at,kind:'reset_replay'|'freeze_inspect'|'viewpoint'|'zoom'|'compare'|'crossfade'|'return',label,duration}] explicitly identifies nonphysical resets; do not count resets as measured movement.
 Path/polygon points:[[x,y],...]<=64 for straight segments. V2 curve field, never curve_points: curve_mode:'cubic' uses start+control/control/end triples; 'quadratic' start+control/end pairs; 'spline' interpolates 2..25 listed points. Choose curve OR points. progress reveals geometry; progress_mode:'distance' default or 'parameter'. follow:{path,progress:'formula',mode:'distance'|'parameter',rotate:true}; trace and follower must use same progress basis. trajectory:{x:'u',y:'u*u',from:0,to:1,samples:64} on V2 path generates shared geometry (8..128 samples); uses u plus fixed parameters/derived, no time. Follow/reveal its path instead of independently approximating a trail.

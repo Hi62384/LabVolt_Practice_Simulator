@@ -193,6 +193,17 @@ func run() -> void:
 	var shared:=provider.illustration(Provider.LINES[0])
 	var scoped_base:=shared.duplicate(true)
 	scoped_base.slide.elements.append({"id":"meaning","kind":"equation","stage":0,"text":"distance = speed × time"})
+	var stroke_base:=shared.duplicate(true)
+	stroke_base.slide.elements[0].scene.objects[0].stroke="#ffc671"
+	var stroke_error: String="p1_a3_m1: Presentation: Animation motion: Object track.stroke needs a finite numeric value; stroke is width, color is ink."
+	var stroke_issues:=Repair.structured_issues([stroke_error],stroke_base,"scene_1")
+	check(stroke_issues.size()==1 and stroke_issues[0].code=="numeric_property_type" and stroke_issues[0].property=="stroke" and stroke_issues[0].actual=={"stroke":"#ffc671"} and stroke_issues[0].permitted_properties==["stroke"],"Exact reported stroke error is not misclassified as color contrast")
+	check(Repair.scope_patch(stroke_base,[{"op":"update_object","element":"motion","id":"track","set":{"stroke":4.}}],stroke_issues).ok,"Correct numeric stroke patch passes the restrictive repair scope")
+	check(not Repair.scope_patch(stroke_base,[{"op":"update_object","element":"motion","id":"track","set":{"color":"ffc671"}}],stroke_issues).ok,"Color-only patch cannot pretend to resolve numeric stroke")
+	check(not Repair.scope_patch(stroke_base,[{"op":"update_object","element":"motion","id":"track","set":{"stroke":"still not numeric"}}],stroke_issues).ok,"Changed but still invalid stroke cannot consume a successful repair receipt")
+	check(not Repair.scope_patch(stroke_base,[{"op":"update_object","element":"motion","id":"track","set":{"stroke":4.,"x":200.}}],stroke_issues).ok,"Numeric repair cannot change unrelated wire geometry")
+	var other_numeric:=Repair.structured_issues(["Presentation: Animation motion: Object track.x needs a finite numeric value; stroke is width, color is ink."],stroke_base,"scene_1")
+	check(other_numeric.size()==1 and other_numeric[0].permitted_properties==["x"],"Explanatory stroke/color suffix does not hijack other numeric errors")
 	var color_issues:=Repair.structured_issues(["marker.color needs readable ink."],scoped_base,"scene_1")
 	var wrong_equation:=scoped_base.duplicate(true)
 	wrong_equation.slide.elements[1].text="distance = speed / time"

@@ -158,6 +158,19 @@ func run() -> void:
 	check(player.ordered[0].id=="a" and (player.object_pose(player.objects.z).transform as Transform2D).origin==Vector2(120,180),"V1 origins and layer ordering preserved")
 	var legacy_group: Dictionary={"version":1,"title":"Legacy group layers","duration":2.,"objects":[{"id":"group","type":"group","layer":6.},{"id":"child","type":"circle","parent":"group","x":120.,"y":180.,"layer":1.},{"id":"body","type":"rectangle","x":100.,"y":160.,"layer":2.}]}
 	check(player.load_scene(legacy_group) and player.ordered[0].id=="child" and player.draw_layer(player.objects.child)==1.,"V1 group layers retain original absolute child ordering")
+	# Safe style aliases are shared by both Animation World and lectures.
+	var style: Dictionary={"version":2,"title":"Line thickness aliases","duration":2.,"objects":[{"id":"wire","type":"line","x":120.,"y":180.,"width":500.,"height":0.,"stroke":"4px","color":"82c8dc"},{"id":"cutaway","type":"round_rect","x":120.,"y":210.,"width":500.,"height":50.,"radius":12.,"stroke":"#82c8dc","fill":"123746"}]}
+	var styled:=Document.normalize_authoring_scene(style)
+	check(styled.ok and styled.repairs.size()==2 and Document.compile(style).ok,"String width and nonconflicting hex stroke normalize before compile")
+	check(styled.scene.objects[0].stroke==4. and styled.scene.objects[0].width==500. and styled.scene.objects[1].color=="#82c8dc" and not styled.scene.objects[1].has("stroke"),"Style repair does not reinterpret line displacement or rounded rectangle geometry")
+	check(Document.normalize_authoring_scene(styled.scene).repairs.is_empty() and style.objects[0].stroke=="4px","Normalization is idempotent and preserves original source")
+	var conflict:=style.duplicate(true)
+	conflict.objects[0].stroke="#ffc671"
+	check(not Document.compile(conflict).ok,"Conflicting colors still require explicit correction")
+	conflict.objects[0].stroke="unknown"
+	check(not Document.compile(conflict).ok,"Unknown nonnumeric strings are not silently guessed")
+	conflict.objects[0].stroke="4.5"
+	check(Document.compile(conflict).ok,"Quoted finite numeric thickness is accepted")
 	await check_group_visibility()
 	check(player.load_scene(source),"Reload V2 scene")
 	var canvas:=Canvas.new()
