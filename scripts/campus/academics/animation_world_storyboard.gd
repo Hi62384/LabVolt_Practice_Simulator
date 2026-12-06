@@ -171,14 +171,14 @@ static func audit(spec: Dictionary) -> Dictionary:
 ## Allocate a single beat window over its actual speech parts. Parts may
 ## become ready asynchronously. Text-length weights are used only to divide
 ## multi-part beats; each individual part uses its measured playback fraction.
-static func part_fraction(parts: Array,owners: Array,index: int,fraction: float) -> float:
+static func part_fraction(parts: Array,owners: Array,index: int,fraction: float,durations: Array=[]) -> float:
 	var beat:=int(owners[index])
 	var previous:=0.
 	var total:=0.
 	var own:=0.
 	for i in parts.size():
 		if int(owners[i])!=beat:continue
-		var weight:=float(maxi(1,str(parts[i]).length()))
+		var weight:=maxf(.001,float(durations[i])) if durations.size()==parts.size() else float(maxi(1,str(parts[i]).length()))
 		total+=weight
 		if i<index:previous+=weight
 		elif i==index:own=weight

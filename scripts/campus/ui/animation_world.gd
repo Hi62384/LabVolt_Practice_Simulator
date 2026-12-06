@@ -33,6 +33,9 @@ var submit_button: Button
 var stop_button: Button
 var pause_button: Button
 var replay_button: Button
+var seek_slider: HSlider
+var seek_label: Label
+var _scrubbing:=false
 var setup_button: Button
 var status_label: Label
 var connection_label: Label
@@ -133,6 +136,8 @@ func build(owner: Node) -> void:
 	playback.status_changed.connect(_notice)
 	playback.state_changed.connect(_playback_state_changed)
 	playback.diagnostic.connect(_record_event)
+	playback.timeline_changed.connect(_update_timeline)
+	speed.value_changed.connect(func(value: float): playback.set_speed(value))
 	playback.finished.connect(func(): _run_status = "completed_unvalidated" if _result.get("playable_preview", false) else "completed"; _refresh_controls())
 	resized.connect(_reflow)
 	workspace.hide()
@@ -265,6 +270,23 @@ func _build_output() -> void:
 	subtitle = _label(subtitle_scroll, "Narration appears here when playback starts.", 16)
 	subtitle.name = "NarrationSubtitle"
 	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var timeline_row := HBoxContainer.new()
+	animation.add_child(timeline_row)
+	seek_slider = HSlider.new()
+	seek_slider.name = "AnimationTimeline"
+	seek_slider.size_flags_horizontal = SIZE_EXPAND_FILL
+	seek_slider.step = .01
+	seek_slider.editable = false
+	seek_slider.drag_started.connect(func(): _scrubbing = true)
+	seek_slider.drag_ended.connect(func(changed: bool):
+		_scrubbing = false
+		if changed: playback.seek(seek_slider.value))
+	seek_slider.value_changed.connect(func(value: float):
+		if not _scrubbing and seek_slider.editable: playback.seek(value))
+	timeline_row.add_child(seek_slider)
+	seek_label = _label(timeline_row, "0:00 / 0:00", 13, T.MUTED)
+	seek_label.size_flags_horizontal = SIZE_SHRINK_END
+	seek_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	var controls := HFlowContainer.new()
 	animation.add_child(controls)
 	pause_button = _button(controls, "Pause", "play", _toggle_pause)
@@ -349,7 +371,8 @@ func _refresh_controls() -> void:
 	for example: Button in _example_buttons: example.disabled = busy
 	_example_button.disabled = busy or not _connected() or state in ["preparing", "playing", "paused"]
 	_example_button.text = "Creating example…" if _example_pending else "Any-topic example"
-	speed.editable = not busy and state not in ["preparing", "playing", "paused"]
+	speed.editable = not busy
+	seek_slider.editable = not busy and playback.timeline_duration() > 0. and state in ["playing", "paused", "completed"]
 	var voice_status := "Kokoro (local)" if LocalSpeech.selected() else str(client.tts_model) if client.tts_enabled else "Cloud speech disabled"
 	connection_label.text = "OpenAI · %s   |   Text: %s   |   Voice: %s" % ["Connected" if _connected() else "Setup needed", str(client.model), voice_status]
 
@@ -530,6 +553,20 @@ func stop() -> void:
 		_set_subtitle("Stopped. Edit the input or submit another test.")
 	_notice("Stopped. Edit and submit again, or replay this prepared animation." if _playable() else "Stopped. Edit your text and submit another test.")
 	_refresh_controls()
+
+func _update_timeline(position: float,duration: float) -> void:
+	if not is_instance_valid(seek_slider): return
+	if not _scrubbing:
+		seek_slider.set_block_signals(true)
+		seek_slider.max_value = maxf(.01,duration)
+		seek_slider.set_value_no_signal(position)
+		seek_slider.set_block_signals(false)
+	var rate:=maxf(.01,float(playback.speed))
+	seek_label.text = "%s / %s" % [_time_label(seek_slider.value/rate),_time_label(duration/rate)]
+
+func _time_label(seconds: float) -> String:
+	var whole:=maxi(0,floori(seconds))
+	return "%d:%02d" % [floori(whole/60.),whole%60]
 
 func _toggle_pause() -> void:
 	playback.set_paused(str(playback.state) != "paused")

@@ -7,6 +7,7 @@ signal status_changed(message: String)
 signal state_changed(value: String)
 signal finished
 signal diagnostic(event: String,details: Dictionary)
+signal timeline_changed(position: float,duration: float)
 
 const Synth=preload("res://scripts/campus/academics/teacher_speech_synth.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
@@ -61,6 +62,19 @@ var _audio_cache: Dictionary={}
 var _cache_order: Array[String]=[]
 var _cache_bytes:=0
 var _audio_finished_callback: Callable
+var _manifest: Array[Dictionary]=[]
+var _timeline: Array[Dictionary]=[]
+var _preparing_all:=false
+var _preparation_queued:=false
+var _prepared_bytes:=0
+var _seek_generation:=0
+var _reconstructing:=false
+var _seek_offset:=0.
+var _seek_paused:=false
+var _voice_bus: StringName
+var _pitch_effect: AudioEffectPitchShift
+const MAX_TIMELINE_PARTS:=256
+const MAX_PREPARED_BYTES:=96000000
 
 func configure(service: Node) -> void:
 	stop()
@@ -78,7 +92,14 @@ func _ensure_nodes() -> void:
 		Mixer.ensure_buses()
 		audio=AudioStreamPlayer.new()
 		audio.name="AnimationWorldVoice"
-		audio.bus=Mixer.NPC_BUS
+		_voice_bus=StringName("AnimationWorldVoice_"+_room)
+		AudioServer.add_bus()
+		var bus_index:=AudioServer.bus_count-1
+		AudioServer.set_bus_name(bus_index,_voice_bus)
+		AudioServer.set_bus_send(bus_index,Mixer.NPC_BUS)
+		_pitch_effect=AudioEffectPitchShift.new()
+		AudioServer.add_bus_effect(bus_index,_pitch_effect)
+		audio.bus=_voice_bus
 		add_child(audio)
 	if not is_instance_valid(synth):
 		synth=Synth.new()
@@ -107,6 +128,9 @@ func start(minisegments: Array,requested_speed: float=.85) -> bool:
 	stop()
 	_ensure_nodes()
 	_items.clear()
+	_manifest.clear();_timeline.clear();_prepared_bytes=0;_preparation_queued=false
+	_preparing_all=false;_seek_generation=0;_reconstructing=false;_seek_offset=0.;_seek_paused=false
+	timeline_changed.emit(0.,0.)
 	_outcomes.clear()
 	_parts.clear();_part_beats.clear();_part_pauses.clear();_ready_parts.clear()
 	activity.clear();delivery.clear()
@@ -134,12 +158,16 @@ func start(minisegments: Array,requested_speed: float=.85) -> bool:
 		var options:=Runtime.presentation_speech_options(slide,narration)
 		if options.is_empty():return _fail("The prepared narration does not match its animation cues.")
 		_items.append({"slide_document":slide.duplicate(true),"narration":narration,"speech_options":options})
-	speed=requested_speed
+	var part_count:=0
+	for item: Dictionary in _items:part_count+=item.speech_options.presentation_parts.size()
+	if part_count>MAX_TIMELINE_PARTS:return _fail("The narration exceeds the bounded timeline size.")
+	set_speed(requested_speed)
 	_configure_provider()
 	delivery=_voice_delivery()
 	segment_index=-1
 	_record("playback_started",{"segments":_items.size(),"speed":speed,"provider":delivery.get("provider","openai"),"model":delivery.get("model",""),"voice":delivery.get("voice","")})
 	_set_state("preparing")
+	_preparing_all=true
 	_next_segment()
 	return state!="failed"
 
@@ -153,8 +181,8 @@ func _voice_delivery() -> Dictionary:
 	if result.is_empty():
 		var voices:=Models.speech_voices(model)
 		result={"ok":not voices.is_empty(),"provider":"openai","model":model,"voice":"alloy" if "alloy" in voices else str(voices[0]) if not voices.is_empty() else "alloy","voice_type":"preset"}
-	result.speed=speed
-	result.instructions="Read the supplied explanation exactly once, preserving all words, numbers, qualifiers and units. Use a clear, patient educational voice at approximately %.2f times ordinary speaking speed. %s Never add introductions, conclusions or spoken stage directions."%[speed,"Speak a little slower, with natural brief pauses between ideas." if speed<1. else "Use a natural, clearly articulated pace."]
+	result.speed=1.0
+	result.instructions="Read the supplied explanation exactly once, preserving all words, numbers, qualifiers and units. Use a clear, patient educational voice at a natural ordinary speaking rate. Never add introductions, conclusions or spoken stage directions."
 	result.projection="normal"
 	result.character_id="animation_world_narrator"
 	result.lecture_parts=true
@@ -163,9 +191,18 @@ func _voice_delivery() -> Dictionary:
 func _next_segment() -> void:
 	if state not in ["preparing","playing"]:return
 	if segment_index+1>=_items.size():
-		_complete()
+		if _preparing_all:
+			_preparing_all=false
+			_build_timeline()
+			segment_index=-1
+			_next_segment()
+		else:_complete()
 		return
 	segment_index+=1
+	if not _preparing_all:
+		if not _activate_segment(segment_index):return
+		_try_play_part()
+		return
 	_disconnect_audio_finished()
 	audio.stop();audio.stream=null;audio.stream_paused=false
 	_serial+=1
@@ -174,27 +211,48 @@ func _next_segment() -> void:
 	_mode="waiting"
 	_audio_position=0.;_audio_duration=0.
 	var item: Dictionary=_items[segment_index]
-	var slide: Dictionary=item.slide_document.duplicate(true)
+	if segment_index==0 and not _load_slide(segment_index):return
+	var slide: Dictionary=item.slide_document
+	_parts=item.speech_options.presentation_parts.duplicate()
+	_part_beats=slide.part_beats.duplicate()
+	_part_pauses=item.speech_options.part_pause_ms.duplicate()
+	subtitle_changed.emit("")
+	_set_state("preparing")
+	status_changed.emit("Preparing voice for segment %d of %d…"%[segment_index+1,_items.size()])
+	_request_segment_voice(item)
+
+func _load_slide(index: int) -> bool:
+	var slide: Dictionary=_items[index].slide_document.duplicate(true)
 	# A fresh run may keep the source title/ID but contain different geometry.
 	# Force the renderer to install exactly this compiled document on each run.
-	slide.id=str(slide.get("id","animation"))+":preview:"+_room+":"+str(_revision)+":"+str(segment_index)
-	slide.segment=segment_index
+	slide.id=str(slide.get("id","animation"))+":preview:"+_room+":"+str(_revision)+":"+str(index)+":"+str(_seek_generation)
+	slide.segment=index
 	slide.automatic=true
 	slide.prepared_direct=true
 	activity={"phase":"lesson"}
 	if not Visuals.prepare_presentation(activity,slide,_now()):
-		_fail("The prepared animation could not be loaded.")
-		return
+		return _fail("The prepared animation could not be loaded.")
 	# The UI previews prepared labels directly. A classroom's pending physical
 	# writing reservation would otherwise hide them forever without an actor.
 	for beat in slide.beats.size():activity.presentation_teacher_action_results[beat]={"mode":"ui_preview","physical_action":false}
-	_parts=item.speech_options.presentation_parts.duplicate()
-	_part_beats=slide.part_beats.duplicate()
-	_part_pauses=item.speech_options.part_pause_ms.duplicate()
 	_publish_slide()
-	subtitle_changed.emit("")
-	_set_state("preparing")
-	status_changed.emit("Preparing voice for segment %d of %d…"%[segment_index+1,_items.size()])
+	return true
+
+func _activate_segment(index: int) -> bool:
+	_disconnect_audio_finished()
+	audio.stop();audio.stream=null;audio.stream_paused=false
+	_serial+=1
+	part_index=0
+	_mode="waiting"
+	_audio_position=0.;_audio_duration=0.;_caption_elapsed=0.;_caption_duration=0.;_inspection_remaining=0.
+	var item: Dictionary=_items[index]
+	_parts=item.speech_options.presentation_parts.duplicate()
+	_part_beats=item.slide_document.part_beats.duplicate()
+	_part_pauses=item.speech_options.part_pause_ms.duplicate()
+	_ready_parts=_manifest[index].receipts.duplicate()
+	return _load_slide(index)
+
+func _request_segment_voice(item: Dictionary) -> void:
 	var speech_enabled: bool=delivery.get("provider","")=="kokoro" or (bool(client.get("tts_enabled")) and bool(client.get("enabled")))
 	var all_cached: bool=speech_enabled
 	for index in _parts.size():
@@ -219,7 +277,7 @@ func _next_segment() -> void:
 			for index in _parts.size():
 				if not _ready_parts.has(index):_ready_parts[index]={"stream":null,"status":status,"cached":false}
 	else:_record("speech_replay_cached",{"segment":segment_index,"parts":_parts.size()})
-	_try_play_part()
+	_maybe_finish_preparation()
 
 func _speech_part_completed(room: String,serial: int,key: String,stream: AudioStreamWAV,status: String,index: int,total: int,text: String) -> void:
 	if not _current_request(room,serial,key):return
@@ -237,7 +295,7 @@ func _speech_completed(room: String,serial: int,key: String,stream: AudioStreamW
 		# A cancellation or malformed provider response must not leave a wait.
 		for index in _parts.size():
 			if not _ready_parts.has(index):_ready_parts[index]={"stream":null,"status":status,"cached":false}
-		_try_play_part()
+		_maybe_finish_preparation()
 
 func _current_request(room: String,serial: int,key: String) -> bool:
 	return is_inside_tree() and room==_room and serial==_serial and key==_request_key and state in ["preparing","playing","paused"]
@@ -248,57 +306,161 @@ func _accept_part(index: int,stream: AudioStreamWAV,status: String) -> void:
 	_ready_parts[index]={"stream":stream,"status":status,"cached":false}
 	if stream!=null:_cache_part(str(_parts[index]),stream)
 	_record("speech_part_ready",{"segment":segment_index,"part":index,"status":status,"audio":stream!=null,"duration_seconds":stream.get_length() if stream!=null else 0.})
-	_try_play_part()
+	_maybe_finish_preparation()
 
-func _try_play_part() -> void:
-	if state not in ["preparing","playing"] or _mode!="waiting" or not _ready_parts.has(part_index):return
+func _maybe_finish_preparation() -> void:
+	if not _preparing_all or _preparation_queued or state=="paused" or _ready_parts.size()!=_parts.size():return
+	_preparation_queued=true
+	_finish_preparation.call_deferred(_revision,_serial)
+
+func _finish_preparation(revision: int,serial: int) -> void:
+	if revision!=_revision or serial!=_serial:return
+	_preparation_queued=false
+	if not _preparing_all or state!="preparing" or _ready_parts.size()!=_parts.size():return
+	var durations: Array[float]=[]
+	for index in _parts.size():
+		var receipt: Dictionary=_ready_parts[index]
+		var stream: AudioStreamWAV=receipt.stream
+		if stream!=null and _prepared_bytes+stream.data.size()>MAX_PREPARED_BYTES:
+			receipt.stream=null;receipt.status="prepared_audio_budget";stream=null
+		if stream!=null:_prepared_bytes+=stream.data.size()
+		durations.append(stream.get_length() if stream!=null else _caption_length(str(_parts[index])))
+	_manifest.append({"receipts":_ready_parts.duplicate(true),"durations":durations})
+	_request_key=""
+	_next_segment()
+
+func _caption_length(value: String) -> float:return maxf(2.,float(value.length())*.065)
+
+func _build_timeline() -> void:
+	_timeline.clear()
+	var cursor:=0.
+	for index in _manifest.size():
+		var pauses: Array=_items[index].speech_options.part_pause_ms
+		var durations: Array=_manifest[index].durations
+		for part in durations.size():
+			var duration:=float(durations[part])
+			var hold:=float(pauses[part])*.001 if part<pauses.size() else 0.
+			_timeline.append({"segment":index,"part":part,"start":cursor,"duration":duration,"hold":hold})
+			cursor+=duration+hold
+	timeline_changed.emit(0.,cursor)
+
+func timeline_duration() -> float:
+	if _timeline.is_empty():return 0.
+	var last: Dictionary=_timeline.back()
+	return float(last.start)+float(last.duration)+float(last.hold)
+
+func timeline_position() -> float:
+	if _timeline.is_empty():return 0.
+	if state=="completed":return timeline_duration()
+	for entry: Dictionary in _timeline:
+		if entry.segment!=segment_index or entry.part!=part_index:continue
+		var offset:=_audio_position if _mode=="audio" else _caption_elapsed if _mode=="caption" else float(entry.duration)+float(entry.hold)-_inspection_remaining if _mode=="inspection" else 0.
+		return clampf(float(entry.start)+offset,0.,timeline_duration())
+	return 0.
+
+func set_speed(value: float) -> bool:
+	if not is_finite(value) or value<.65 or value>1.25:return false
+	speed=value
+	if is_instance_valid(audio):audio.pitch_scale=speed
+	if _pitch_effect!=null:_pitch_effect.pitch_scale=1./speed
+	timeline_changed.emit(timeline_position(),timeline_duration())
+	return true
+
+func seek(seconds: float) -> bool:
+	if not is_finite(seconds) or _preparing_all or _timeline.is_empty() or state not in ["playing","paused","completed"]:return false
+	var target:=clampf(seconds,0.,timeline_duration())
+	var entry: Dictionary=_timeline.back()
+	for candidate: Dictionary in _timeline:
+		if target<float(candidate.start)+float(candidate.duration)+float(candidate.hold):entry=candidate;break
+	var paused:=state!="playing"
+	_seek_generation+=1
+	_reconstructing=true
+	segment_index=int(entry.segment)
+	if not _activate_segment(segment_index):_reconstructing=false;return false
+	for index in int(entry.part):
+		part_index=index
+		var prior: Dictionary=_ready_parts[index]
+		if not _apply_current_beat():_reconstructing=false;return false
+		var length:=float(_manifest[segment_index].durations[index])
+		_sample(length,length,prior.stream!=null)
+	part_index=int(entry.part)
+	_reconstructing=false
+	_seek_offset=clampf(target-float(entry.start),0.,float(entry.duration))
+	_seek_paused=paused
+	_set_state("preparing")
+	_try_play_part()
+	if state=="failed":return false
+	if target>=float(entry.start)+float(entry.duration):
+		_disconnect_audio_finished();audio.stop()
+		_mode="inspection"
+		_inspection_remaining=maxf(0.,float(entry.start)+float(entry.duration)+float(entry.hold)-target)
+		activity.presentation_audio_running=false
+	if paused:_set_state("paused");_paused_from="playing"
+	_publish_slide()
+	timeline_changed.emit(timeline_position(),timeline_duration())
+	_record("seek",{"position":target,"segment":segment_index,"part":part_index})
+	return true
+
+func _apply_current_beat() -> bool:
 	var slide: Dictionary=activity.get("lecture_presentation_slide",{})
 	var beat:=int(_part_beats[part_index])
-	if int(slide.get("beat_index",-1))!=beat and not Visuals.apply_presentation_beat(activity,beat,_now()):
-		_fail("The narration's animation cue could not be applied.")
-		return
+	if int(slide.get("beat_index",-1))!=beat and not Visuals.apply_presentation_beat(activity,beat,_now()):return _fail("The narration’s animation cue could not be applied.")
+	return true
+
+func _try_play_part() -> void:
+	if _preparing_all or state not in ["preparing","playing"] or _mode!="waiting" or not _ready_parts.has(part_index):return
+	var slide: Dictionary=activity.get("lecture_presentation_slide",{})
+	var beat:=int(_part_beats[part_index])
+	if not _apply_current_beat():return
 	var teacher_action: Dictionary=slide.beats[beat].get("teacher_action",{})
 	if not teacher_action.is_empty():_record("teacher_action_preview",{"segment":segment_index,"beat":beat,"action":teacher_action,"physical_action":false})
 	var receipt: Dictionary=_ready_parts[part_index]
 	var stream: AudioStreamWAV=receipt.stream
-	_audio_position=0.
+	var offset:=_seek_offset
+	var pause_after:=_seek_paused
+	_seek_offset=0.;_seek_paused=false
+	_audio_position=offset
 	_audio_duration=stream.get_length() if stream!=null else 0.
 	subtitle_changed.emit(str(_parts[part_index]))
 	_set_state("playing")
 	if stream!=null:
 		_mode="audio"
 		audio.stream=stream
-		audio.pitch_scale=1.0
+		audio.pitch_scale=speed
 		var gain:=float(stream.get_meta("teacher_speech_gain",1.))
 		audio.volume_db=linear_to_db(clampf(gain,.0001,2.)) if is_finite(gain) else 0.
 		_disconnect_audio_finished()
 		_audio_finished_callback=_audio_finished.bind(_revision,_serial,part_index)
 		audio.finished.connect(_audio_finished_callback,CONNECT_ONE_SHOT)
-		audio.play()
+		if offset<_audio_duration:audio.play(offset)
+		audio.stream_paused=pause_after
 		status_changed.emit("Playing segment %d of %d · narration %d of %d"%[segment_index+1,_items.size(),part_index+1,_parts.size()])
 	else:
 		_mode="caption"
 		_caption_parts+=1
-		_caption_elapsed=0.
-		_caption_duration=maxf(2.,float(str(_parts[part_index]).length())*.065/speed)
+		_caption_elapsed=offset
+		_caption_duration=_caption_length(str(_parts[part_index]))
 		status_changed.emit("Voice unavailable (%s). Showing this part with captions; details are in the debug report."%str(receipt.status))
 		_record("caption_fallback",{"segment":segment_index,"part":part_index,"status":receipt.status,"text":_parts[part_index]})
-	_sample(0.,_audio_duration if stream!=null else _caption_duration,stream!=null)
+	_sample(offset,_audio_duration if stream!=null else _caption_duration,stream!=null)
+	if pause_after:_paused_from="playing";_set_state("paused")
+	timeline_changed.emit(timeline_position(),timeline_duration())
 	_record("part_started",{"segment":segment_index,"part":part_index,"beat":beat,"mode":_mode,"text":_parts[part_index],"cached":receipt.cached})
 
 func _process(delta: float) -> void:
 	if state!="playing":return
 	if _mode=="audio":
-		var position:=clampf(audio.get_playback_position()+maxf(0.,AudioServer.get_time_since_last_mix())-maxf(0.,AudioServer.get_output_latency()),0.,_audio_duration)
+		var position:=clampf(audio.get_playback_position()+speed*(maxf(0.,AudioServer.get_time_since_last_mix())-maxf(0.,AudioServer.get_output_latency())),0.,_audio_duration)
 		_audio_position=maxf(_audio_position,position)
 		_sample(_audio_position,_audio_duration,true)
 	elif _mode=="caption":
-		_caption_elapsed=minf(_caption_duration,_caption_elapsed+maxf(0.,delta))
+		_caption_elapsed=minf(_caption_duration,_caption_elapsed+maxf(0.,delta)*speed)
 		_sample(_caption_elapsed,_caption_duration,false)
 		if _caption_elapsed>=_caption_duration:_finish_part()
 	elif _mode=="inspection":
-		_inspection_remaining=maxf(0.,_inspection_remaining-maxf(0.,delta))
+		_inspection_remaining=maxf(0.,_inspection_remaining-maxf(0.,delta)*speed)
 		if _inspection_remaining<=0.:_advance_part()
+	timeline_changed.emit(timeline_position(),timeline_duration())
 
 func _sample(seconds: float,duration: float,audible: bool) -> void:
 	var sample:={"serial":_serial,"part_index":part_index,"mode":"audio" if audible else "caption","clock_source":"audio_mixer" if audible else "caption_visible_time","part_seconds":seconds,"part_duration_seconds":duration,"audible":audible,"paused":false}
@@ -307,7 +469,7 @@ func _sample(seconds: float,duration: float,audible: bool) -> void:
 	var beat: Dictionary=slide.beats[int(_part_beats[part_index])]
 	var windows: Dictionary=beat.get("animation_windows",{})
 	var players: Dictionary=activity.get("presentation_playbacks",{})
-	var fraction:=Storyboard.part_fraction(_parts,_part_beats,part_index,seconds/maxf(duration,.001)) if not windows.is_empty() else 0.
+	var fraction:=Storyboard.part_fraction(_parts,_part_beats,part_index,seconds/maxf(duration,.001),_manifest[segment_index].durations if segment_index<_manifest.size() else []) if not windows.is_empty() else 0.
 	# A timed scene follows the measured narration fraction. The ordinary
 	# clock still drives scenes without windows (including cyclic demos).
 	for id in windows:
@@ -363,7 +525,8 @@ func set_paused(value: bool) -> void:
 		_set_state(_paused_from)
 		status_changed.emit("Resumed" if state=="playing" else "Waiting for narration…")
 		_record("resumed",{"segment":segment_index,"part":part_index})
-		_try_play_part()
+		if _preparing_all:_maybe_finish_preparation()
+		else:_try_play_part()
 
 func pause() -> void:set_paused(true)
 func resume() -> void:set_paused(false)
@@ -371,6 +534,7 @@ func resume() -> void:set_paused(false)
 func stop() -> void:
 	_revision+=1
 	_request_key=""
+	_preparing_all=false;_preparation_queued=false
 	_disconnect_audio_finished()
 	if is_instance_valid(audio):audio.stop();audio.stream_paused=false;audio.stream=null
 	if is_instance_valid(synth):synth.cancel(_room)
@@ -392,6 +556,7 @@ func _complete() -> void:
 	_publish_slide()
 	status_changed.emit("Finished · %d part(s) used captions because speech was unavailable. See the debug report."%_caption_parts if _caption_parts>0 else "Finished · Replay reuses the prepared animation and voice.")
 	_record("playback_completed",{"audio_seconds":_audio_total,"caption_parts":_caption_parts,"cache_hits":_cache_hits})
+	timeline_changed.emit(timeline_duration(),timeline_duration())
 	finished.emit()
 
 func _fail(message: String) -> bool:
@@ -403,6 +568,7 @@ func _fail(message: String) -> bool:
 	return false
 
 func _publish_slide() -> void:
+	if _reconstructing:return
 	var index:=mini(segment_index,_items.size()-1)
 	var slide:=BoardState.visible_slide(activity,index)
 	if slide.is_empty():return
@@ -444,10 +610,9 @@ func _record(event: String,details: Dictionary) -> void:
 	diagnostic.emit(event,safe)
 
 func report_snapshot() -> Dictionary:
-	var instruction_speed: bool=Models.verified_family(str(delivery.get("model",""))) in Models.LIVE+Models.REALTIME+["gpt-audio-1.5"]
 	return DebugLog.safe({"state":state,"segment_index":segment_index,"segments":_items.size(),"part_index":part_index,"parts":_parts.size(),"mode":_mode,
 		"speed":speed,"provider":delivery.get("provider",""),"model":delivery.get("model",""),"voice":delivery.get("voice",""),
-		"speed_control":"spoken performance instruction" if instruction_speed else "synthesis speed parameter","playback_pitch":1.,
+		"speed_control":"neutral synthesis + local playback rate + isolated pitch compensation","playback_pitch":speed,"timeline_position":timeline_position(),"timeline_duration":timeline_duration(),"prepared_audio_bytes":_prepared_bytes,
 		"audio_seconds":_audio_position,"audio_duration_seconds":_audio_duration,"completed_audio_seconds":_audio_total,"caption_parts":_caption_parts,
 		"elapsed_ms":maxi(0,(_stopped_ms if _stopped_ms>0 else Time.get_ticks_msec())-_started_ms) if _started_ms>0 else 0,
 		"cache_hits":_cache_hits,"cached_parts":_audio_cache.size(),"cache_bytes":_cache_bytes,"outcomes":_outcomes,
@@ -458,3 +623,6 @@ func _now() -> float:return float(Time.get_ticks_msec())*.001
 func _exit_tree() -> void:
 	stop()
 	_audio_cache.clear();_cache_order.clear();_cache_bytes=0
+	_manifest.clear();_timeline.clear()
+	var index:=AudioServer.get_bus_index(_voice_bus)
+	if index>0:AudioServer.remove_bus(index)
