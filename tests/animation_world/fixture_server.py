@@ -159,7 +159,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": {"message": "Unexpected fixture protocol."}})
         prompt = body.get("input", "")
         if isinstance(prompt, list):
-            prompt = str(prompt[-1].get("content", ""))
+            content = prompt[-1].get("content", "")
+            if isinstance(content, list):
+                images = [p for p in content if p.get("type") == "input_image"]
+                if images and not all(p.get("image_url", "").startswith("data:image/jpeg;base64,/9j/") for p in images):
+                    return self.reply(400, {"error": {"message": "Invalid rendered review image."}})
+                prompt = "\n".join(str(p.get("text", "")) for p in content if p.get("type") == "input_text")
+            else:
+                prompt = str(content)
         if prompt == "Reply with the single word Ready.":
             return self.text("Ready")
         try:

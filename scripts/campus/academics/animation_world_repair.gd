@@ -22,7 +22,7 @@ static func repair_prompt(prompt: String,draft: Dictionary) -> String:
 	var context: Variant=JSON.parse_string(prompt.substr(split+1))
 	if not context is Dictionary or not context.has("validation_feedback"):return prompt
 	context.rejected_draft=draft
-	var instructions:="\nRepair the rejected draft using the validation feedback. Preserve unrelated objects, IDs, narration, cues and layout. Prefer returning {\"animation_world_patch\":[...]} with 1–24 operations. Operations: {op:'replace_object'|'add_object'|'remove_object',element:'animation element id',id:'object id',value:complete object (omit for remove)}; {op:'replace_element'|'add_element'|'remove_element',id:'element id',value:complete element}; {op:'replace_beat',id:'beat id',value:complete beat with unchanged narration}. Use double quoted JSON keys and strings. Replacements keep the same id. Only use a full minisegments document if the patch cannot express the needed correction. The host applies patches to this exact rejected draft, then checks the entire animation again.\n"
+	var instructions:="\nRepair the rejected draft using the validation feedback. Preserve unrelated objects, IDs, narration, cues and layout. Prefer returning {\"animation_world_patch\":[...]} with 1–24 operations. Operations: {op:'replace_object'|'add_object'|'remove_object',element:'animation element id',id:'object id',value:complete object (omit for remove)}; {op:'replace_element'|'add_element'|'remove_element',id:'element id',value:complete element}; {op:'replace_beat',id:'beat id',value:complete beat with unchanged narration}; {op:'update_object',element,id,set:{fields},unset:[field names]}; {op:'replace_node'|'add_node'|'remove_node'|'update_node',element,region:'spatial object id',id,value or set/unset}. Update operations preserve every unspecified field. Use double quoted JSON keys and strings. Replacements keep the same id. Only use a full minisegments document if the patch cannot express the needed correction. The host applies patches to this exact rejected draft, then checks the entire animation again.\n"
 	var combined:=prompt.left(split)+instructions+JSON.stringify(context)
 	# Preserve the original full context if a large draft would exceed wire limits.
 	return combined if combined.length()<=23000 and JSON.stringify(combined).length()<=22000 else prompt
@@ -45,12 +45,18 @@ static func apply_patch(draft: Dictionary,operations: Variant) -> Dictionary:
 		var id:=str(operation.id)
 		if id.is_empty():return {}
 		var values: Array=[]
-		if op in ["replace_object","add_object","remove_object"]:
+		if op in ["replace_object","add_object","remove_object","update_object","replace_node","add_node","remove_node","update_node"]:
 			var element_index:=_find_id(slide.elements,str(operation.get("element","")))
 			if element_index<0:return {}
 			var element: Dictionary=slide.elements[element_index]
 			if not element.get("scene") is Dictionary or not element.scene.get("objects") is Array:return {}
 			values=element.scene.objects
+			if op.ends_with("_node"):
+				var region_index:=_find_id(values,str(operation.get("region","")))
+				if region_index<0:return {}
+				var region: Dictionary=values[region_index]
+				if region.get("type")!="spatial" or not region.get("spatial") is Dictionary or not region.spatial.get("nodes") is Array:return {}
+				values=region.spatial.nodes
 		elif op in ["replace_element","add_element","remove_element"]:values=slide.elements
 		elif op=="replace_beat":values=slide.beats
 		else:return {}
@@ -59,6 +65,15 @@ static func apply_patch(draft: Dictionary,operations: Variant) -> Dictionary:
 		if op.begins_with("remove"):
 			if index<0:return {}
 			values.remove_at(index)
+			continue
+		if op.begins_with("update"):
+			if index<0:return {}
+			var changes: Variant=operation.get("set",{})
+			var removed: Variant=operation.get("unset",[])
+			if not changes is Dictionary or not removed is Array or changes.size()+removed.size()>24 or changes.has("id") or "id" in removed:return {}
+			if removed.any(func(field):return not field is String or changes.has(field)):return {}
+			for field in removed:values[index].erase(field)
+			for field in changes:values[index][field]=changes[field]
 			continue
 		var value: Variant=operation.get("value")
 		if not value is Dictionary or value.get("id")!=id:return {}

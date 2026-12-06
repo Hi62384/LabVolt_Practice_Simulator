@@ -294,9 +294,15 @@ func _build_output() -> void:
 	pause_button.name = "PauseAnimation"
 	replay_button = _button(controls, "Replay", "refresh", replay)
 	replay_button.name = "ReplayAnimation"
-	navigation_buttons.append(_button(controls, "Previous beat", "play", func(): playback.skip_beat(-1)))
+	navigation_buttons.append(_button(controls, "Prev beat", "play", func(): playback.skip_beat(-1)))
+	var frame_back:=_button(controls, "−1f", "play", func(): playback.step_frame(-1))
+	frame_back.tooltip_text="Previous frame (pause)"
+	navigation_buttons.append(frame_back)
 	navigation_buttons.append(_button(controls, "-5s", "play", func(): playback.skip_seconds(-5.)))
 	navigation_buttons.append(_button(controls, "+5s", "play", func(): playback.skip_seconds(5.)))
+	var frame_next:=_button(controls, "+1f", "play", func(): playback.step_frame(1))
+	frame_next.tooltip_text="Next frame (pause)"
+	navigation_buttons.append(frame_next)
 	navigation_buttons.append(_button(controls, "Next beat", "play", func(): playback.skip_beat(1)))
 	_button(controls, "Debug report", "inventory", func(): tabs.current_tab = 1)
 	var report_page := VBoxContainer.new()

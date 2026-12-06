@@ -95,3 +95,5 @@ Focused regressions are `test_measured_motion.gd` (analytic events, reversal, co
 ### Native rendered review and replay
 
 Fresh AI compositions may be reviewed using a bounded six-frame contact sheet captured from the production renderer, including native 3D regions. The semantic reviewer receives the original composition, narration, frame map and image together when the selected image-capable provider and graphical renderer are available. Review diagnostics explicitly distinguish image review, text-only fallback, and image-request failure. Untimed narration previews are estimates; they are not measured audio. The workbench replays its prepared audio manifest, supports source-clock seeking, and offers beat navigation and five-second playback skips.
+
+Frame stepping in Animation World reconstructs the prepared source timeline at one 60 Hz playback frame per step, pauses audio, and makes no new provider request. Spatial node repairs can now edit only affected tracks, materials, attachments or transforms; untouched node fields are retained. JSON round trips support both integer-valued scene versions, not arbitrary fractional or string versions.

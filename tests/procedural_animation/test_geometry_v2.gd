@@ -29,6 +29,10 @@ func run() -> void:
 	check(compiled.ok,"Version 2 geometry compiles: "+str(compiled.get("error","")))
 	if not compiled.ok:quit(1);return
 	check(player.load_scene(source),"V2 scene loads")
+	check(Document.parse(JSON.stringify(source)).ok,"JSON-decoded V2 version is accepted")
+	for version in [true,"2",1.5,3,null]:
+		var bad_version:=source.duplicate(true);bad_version.version=version
+		check(not Document.compile(bad_version).ok,"Unsupported or nonnumeric version rejected: "+str(version))
 	player.seek(0.)
 	check(player.object_pose(player.objects.basket).transform*Vector2(20,15)==Vector2(180,260),"Basket pivot starts at beam's left socket")
 	player.seek(2.)
@@ -65,6 +69,7 @@ func run() -> void:
 	check(not Document.compile(many).ok,"Legacy budget unchanged")
 	var legacy: Dictionary={"version":1,"title":"Legacy","duration":2,"objects":[{"id":"z","type":"rectangle","x":120,"y":180,"width":80,"height":40},{"id":"a","type":"circle","x":120,"y":180,"radius":8}]}
 	check(player.load_scene(legacy),"Legacy scene still loads")
+	check(Document.parse(JSON.stringify(legacy)).ok,"JSON-decoded V1 version is accepted")
 	check(player.ordered[0].id=="a" and (player.object_pose(player.objects.z).transform as Transform2D).origin==Vector2(120,180),"V1 origins and layer ordering preserved")
 	check(player.load_scene(source),"Reload V2 scene")
 	var canvas:=Canvas.new()

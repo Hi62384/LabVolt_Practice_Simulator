@@ -402,13 +402,27 @@ func seek(seconds: float) -> bool:
 	return true
 
 func replay_prepared() -> bool:
-	if _timeline.is_empty() or _preparing_all:return false
+	if _timeline.is_empty() or _preparing_all or not is_instance_valid(client):return false
+	# Do not revive audible speech after disabling speech in the UI.
+	if delivery.get("provider","")!="kokoro" and (not bool(client.get("tts_enabled")) or not bool(client.get("enabled"))):
+		for segment in _manifest:
+			if segment.receipts.values().any(func(receipt):return receipt.stream!=null):return false
+	_audio_total=0.;_caption_parts=0
+	_started_ms=Time.get_ticks_msec();_stopped_ms=0
 	if not seek(0.):return false
 	if state=="paused":resume()
 	return true
 
 func skip_seconds(seconds: float) -> bool:
 	return seek(timeline_position()+seconds*speed)
+
+## Step one displayed 60 Hz frame without voice, leaving the source clock
+## and subtitle at the reconstructed location. No provider request.
+func step_frame(direction: int) -> bool:
+	if direction not in [-1,1] or _timeline.is_empty() or _preparing_all or state not in ["playing","paused","completed","canceled"]:return false
+	var at:=timeline_position()
+	if state=="playing":pause()
+	return seek(at+float(direction)*speed/60.)
 
 func skip_beat(direction: int) -> bool:
 	if _timeline.is_empty() or direction==0:return false
