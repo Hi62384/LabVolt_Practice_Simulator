@@ -1,7 +1,7 @@
 name: Animation World repair verification
 on:
   push:
-    branches: [codex/animation-world-repair-progress, codex/animation-world-storyboard-preview]
+    branches: [codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul]
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,6 +36,10 @@ jobs:
           dotnet build CollegeSimulator.sln --configuration Debug
           "$GODOT" --headless --path . --import > "$RUNNER_TEMP/animation-logs/import.log" 2>&1
           if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/animation-logs/import.log"; then exit 1; fi
+      - name: Versioned procedural geometry and actual native renderer
+        run: |
+          "$GODOT" --headless --path . --script res://tests/procedural_animation/test_geometry_v2.gd
+          LABVOLT_CAPTURE_VISUALS=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/animation-logs" xvfb-run -a -s "-screen 0 1600x1000x24" "$GODOT" --path . --rendering-method gl_compatibility --script res://tests/procedural_animation/test_geometry_v2.gd
       - name: Animation World generation, playback and UI integration
         run: python tests/animation_world/run_tests.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/workbench" --verbose
       - name: Native workbench rendering and layout

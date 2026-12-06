@@ -10,6 +10,8 @@ const ACCENT:=Color("46dfc1")
 signal frame_changed
 var player:=Playback.new()
 @export var show_progress:=true
+## Developer-only geometry overlay. Normal focus uses the artwork's ink.
+@export var show_diagnostic_bounds:=false
 var presentation_mode:=false:
 	set(value):
 		if presentation_mode==value:return
@@ -59,8 +61,7 @@ func _highlight_rect(item: Dictionary) -> Rect2:
 		"ellipse":return Rect2(-dims*.5,dims)
 		"path","polygon":
 			var points: PackedVector2Array=player.morph_points(item.id,item.get("easing","smooth")) if player.compiled.morph_tracks.has(item.id) else PackedVector2Array()
-			if points.is_empty():
-				for point in item.points:points.append(Vector2(point[0],point[1]))
+			if points.is_empty():points=player.compiled.paths[item.id].points
 			if points.is_empty():return Rect2(Vector2.ZERO,Vector2.ONE)
 			var region:=Rect2(points[0],Vector2.ZERO)
 			for point in points:region=region.expand(point)
@@ -307,17 +308,26 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 	var fill:=Color(item.get("fill","00000000"))
 	pen.a*=alpha
 	fill.a*=alpha
-	var stroke:=clampf(player.property(item,"stroke"),.5,20.)
+	var stroke:=clampf(player.property(item,"stroke"),.5,80. if player.scene.get("version",1)==2 else 20.)
 	var dims:=Vector2(player.property(item,"width"),player.property(item,"height")).clamp(Vector2.ONE,Vector2(1920.,1040.))
 	var radius:=clampf(player.property(item,"radius"),.5,500.)
 	var progress:=clampf(player.property(item,"progress"),0.,1.)
 	if _is_highlighted(str(item.id)):
-		surface.draw_rect(_highlight_rect(item).grow(6.),Color("ffc67199"),false,3.)
+		if show_diagnostic_bounds:surface.draw_rect(_highlight_rect(item).grow(6.),Color("ffc67199"),false,3.)
+		else:
+			pen=pen.lightened(.22)
+			fill=fill.lightened(.10)
 	match str(item.type):
 		"rectangle":
 			var box:=Rect2(Vector2.ZERO,dims)
 			if fill.a>0.:surface.draw_rect(box,fill)
 			surface.draw_rect(box,pen,false,stroke)
+		"round_rect":
+			var corner:=minf(radius,minf(dims.x,dims.y)*.5)
+			var points:=_rounded_outline(dims,corner)
+			if fill.a>0.:surface.draw_colored_polygon(points,fill)
+			points.append(points[0])
+			_trace(points,pen,stroke,progress,false)
 		"circle","point":
 			if item.type=="point":fill=pen
 			if fill.a>0.:surface.draw_circle(Vector2.ZERO,radius,fill,true,-1.,true)
@@ -341,7 +351,10 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 			var morphing: bool=player.compiled.morph_tracks.has(item.id)
 			if morphing:points=player.morph_points(item.id,item.get("easing","smooth"))
 			else:
-				for p in item.points:points.append(Vector2(p[0],p[1]))
+				points=player.compiled.paths[item.id].points.duplicate()
+				# The motion path closes polygons for sampling; the fill polygon
+				# must contain only distinct vertices.
+				if item.type=="polygon" and points.size()>1 and points[-1].is_equal_approx(points[0]):points.resize(points.size()-1)
 			if item.type=="polygon":
 				if fill.a>0. and (not morphing or not Geometry2D.triangulate_polygon(points).is_empty()):
 					surface.draw_colored_polygon(points,fill)
@@ -402,16 +415,37 @@ func _line(from: Vector2,to: Vector2,ink: Color,width: float,dash: bool,arrow: b
 		var heading:=(to-from).normalized()
 		surface.draw_colored_polygon(PackedVector2Array([to,to-heading.rotated(.44)*18,to-heading.rotated(-.44)*18]),ink)
 
-func _trace(points: PackedVector2Array,ink: Color,width: float,progress: float,dash: bool) -> void:
+static func _rounded_outline(dims: Vector2,radius: float) -> PackedVector2Array:
+	var points:=PackedVector2Array()
+	var centers: Array[Vector2]=[Vector2(dims.x-radius,radius),dims-Vector2.ONE*radius,Vector2(radius,dims.y-radius),Vector2.ONE*radius]
+	for i in 4:
+		for j in 9:
+			var angle: float=(float(i)-1.+float(j)/8.)*PI*.5
+			points.append(centers[i]+Vector2(cos(angle),sin(angle))*radius)
+	return points
+
+## A single continuous polyline gives the GPU joined thick geometry instead
+## of a series of independently capped segments that leave wedge-shaped gaps.
+static func traced_points(points: PackedVector2Array,progress: float) -> PackedVector2Array:
+	if points.size()<2 or progress<=0.:return PackedVector2Array()
 	var total:=0.
 	for i in range(1,points.size()):total+=points[i-1].distance_to(points[i])
-	var remaining:=total*progress
+	var remaining:=total*clampf(progress,0.,1.)
+	var result:=PackedVector2Array([points[0]])
 	for i in range(1,points.size()):
 		if remaining<=0.:break
 		var span:=points[i-1].distance_to(points[i])
 		if span<=.00001:continue
-		_line(points[i-1],points[i-1].lerp(points[i],minf(1.,remaining/span)),ink,width,dash,false)
+		result.append(points[i-1].lerp(points[i],minf(1.,remaining/span)))
 		remaining-=span
+	return result
+
+func _trace(points: PackedVector2Array,ink: Color,width: float,progress: float,dash: bool) -> void:
+	var visible_points:=traced_points(points,progress)
+	if visible_points.size()<2:return
+	if dash:
+		for i in range(1,visible_points.size()):_line(visible_points[i-1],visible_points[i],ink,width,true,false)
+	else:surface.draw_polyline(visible_points,ink,width,true)
 
 func _graph(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progress: float,alpha: float) -> void:
 	# Reserve real space for axes instead of painting tick values, axis labels

@@ -7,26 +7,29 @@ const MathParser=preload("res://scripts/mth147/parser.gd")
 const SIZE:=Vector2(960.,520.)
 const MAX_BYTES:=12000
 const OBJECTS:=36
-const KINDS:=["rectangle","ellipse","circle","polygon","path","line","arrow","text","equation","graph","particles","group","camera","point","arc","grid","coil","component","value","table"]
+const MAX_BYTES_V2:=32000
+const OBJECTS_V2:=96
+const KINDS:=["rectangle","round_rect","ellipse","circle","polygon","path","line","arrow","text","equation","graph","particles","group","camera","point","arc","grid","coil","component","value","table"]
 const PROPERTIES:={"x":0.,"y":0.,"width":120.,"height":72.,"rotation":0.,"scale":1.,"alpha":1.,"stroke":3.,"progress":1.,"font":30.,"radius":18.,"x_min":-6.28,"x_max":6.28,"y_min":-1.5,"y_max":1.5,"u_min":0.,"u_max":TAU,"rate":.2,"phase":0.,"amplitude":.15,"value":0.,"angle_start":0.,"angle_end":360.,"turns":6.,"secondary_turns":4.,"rows":4.,"columns":8.,"jitter":0.,"closed_state":1.}
 const COLORS:=["071a28","102a39","e2edf4","82c8dc","46dfc1","ffc671","ff8184","b4adff"]
 const LAYOUTS:=["right","left","full"]
 const ROOT_FIELDS:=["version","title","subtitle","duration","loop","parameters","objects","layout","cues","measurements"]
-const META_FIELDS:=["id","type","parent","text","notation","color","fill","points","function","x_function","x_label","y_label","plot_style","equal_axes","data_series","shade","count","bindings","tracks","dash","easing","layer","start","end","motion","closed","carrier","follow","anchor","symbol","unit","precision","cells","clip"]
+const META_FIELDS:=["id","type","parent","text","notation","color","fill","points","function","x_function","x_label","y_label","plot_style","equal_axes","data_series","shade","count","bindings","tracks","dash","easing","layer","start","end","motion","closed","carrier","follow","anchor","symbol","unit","precision","cells","clip","origin","pivot","sockets","curve"]
 const COMPONENTS:=["resistor","capacitor","inductor","battery","ac_source","switch","diode","led","transistor","transformer","motor","meter","ground","and","or","not","xor","nand","nor"]
-const CAPABILITIES:=["labels","geometry","path_motion","hierarchy","relative_layout","keyframes","parameter_animation","graph","parametric_graph","graph_shading","live_data","equation","dynamic_values","measurement","particle_crossings","stopwatch","electrical_symbols","magnetic_windings","digital_symbols","camera","morph","checkpoint","conditional_cues","clipping","tables"]
+const CAPABILITIES:=["labels","geometry","path_motion","hierarchy","relative_layout","keyframes","parameter_animation","graph","parametric_graph","graph_shading","live_data","equation","dynamic_values","measurement","particle_crossings","stopwatch","electrical_symbols","magnetic_windings","digital_symbols","camera","morph","checkpoint","conditional_cues","clipping","tables","centered_pivots","named_attachments","bezier_curves","rounded_rectangles"]
 static var id_pattern:=RegEx.create_from_string("^[a-z][a-z0-9_]{0,23}$")
 static var object_id_pattern:=RegEx.create_from_string("^[A-Za-z][A-Za-z0-9_]{0,23}$")
 
 static func parse(source: String) -> Dictionary:
-	if source.to_utf8_buffer().size()>MAX_BYTES:return _fail("Scene is too large.")
+	if source.to_utf8_buffer().size()>MAX_BYTES_V2:return _fail("Scene is too large.")
 	var json:=JSON.new()
 	if json.parse(source)!=OK:return _fail("Invalid scene JSON.")
 	return compile(json.data)
 
 static func compile(raw: Variant) -> Dictionary:
 	if not raw is Dictionary or not _known(raw,ROOT_FIELDS):return _fail("Unknown scene fields.")
-	if raw.get("version")!=1:return _fail("Unsupported scene version.")
+	if raw.get("version") not in [1,2]:return _fail("Unsupported scene version.")
+	var modern: bool=raw.version==2
 	if raw.get("layout","right") not in LAYOUTS:return _fail("Unknown presentation layout.")
 	if not _text(raw.get("title"),80) or str(raw.title).is_empty() or not _text(raw.get("subtitle",""),120):return _fail("Invalid scene title.")
 	if not _number(raw.get("duration"),1.,180.) or not raw.get("loop",false) is bool:return _fail("Invalid playback settings.")
@@ -76,7 +79,7 @@ static func compile(raw: Variant) -> Dictionary:
 		if condition==null or not cue.get("pause",false):return _fail("Invalid cue pause condition.")
 		cue_conditions[cue.id]=condition
 	var value: Variant=raw.get("objects")
-	if not value is Array or value.is_empty() or value.size()>OBJECTS:return _fail("Invalid object count.")
+	if not value is Array or value.is_empty() or value.size()>(OBJECTS_V2 if modern else OBJECTS):return _fail("Invalid object count.")
 	var objects: Dictionary={}
 	var programs: Dictionary={}
 	var animated_plots: Dictionary={}
@@ -98,6 +101,14 @@ static func compile(raw: Variant) -> Dictionary:
 		if not _object_id(id):return _fail("Invalid object ID "+str(id)+": use 1-24 letters/digits/underscores starting with a letter.")
 		if objects.has(id):return _fail("Duplicate object ID: "+str(id))
 		if not kind in KINDS:return _fail("Unsupported object type "+str(kind)+" on "+str(id))
+		if not modern and (kind=="round_rect" or ["origin","pivot","sockets","curve"].any(func(field):return object.has(field))):return _fail("Extended geometry requires scene version 2.")
+		if object.has("origin") and (object.origin not in ["legacy","center"] or object.has("pivot")):return _fail("Choose one origin convention.")
+		if object.has("pivot") and not _coordinate(object.pivot):return _fail("Invalid local pivot.")
+		if object.has("sockets"):
+			if not object.sockets is Dictionary or object.sockets.size()>12:return _fail("Invalid named attachment points.")
+			for socket in object.sockets:
+				if not _id(socket) or not _coordinate(object.sockets[socket]):return _fail("Invalid named attachment point.")
+			complexity+=object.sockets.size()
 		if kind=="camera":
 			if not camera_id.is_empty() or not _known(object,["id","type","x","y","scale","easing","tracks","bindings","follow","anchor"]):
 				return _fail("Only one independent camera is supported.")
@@ -132,7 +143,9 @@ static func compile(raw: Variant) -> Dictionary:
 			followers[id]=route
 		if object.has("anchor"):
 			var anchor: Variant=object.anchor
-			if not anchor is Dictionary or not _known(anchor,["to","side","offset"]) or not _object_id(anchor.get("to")) or anchor.get("side","center") not in ["center","top","bottom","left","right"]:return _fail("Invalid relative anchor.")
+			if not anchor is Dictionary or not _known(anchor,["to","side","offset","socket","rotate"] if modern else ["to","side","offset"]) or not _object_id(anchor.get("to")) or anchor.get("side","center") not in ["center","top","bottom","left","right"]:return _fail("Invalid relative anchor.")
+			if anchor.has("socket") and (anchor.has("side") or not _id(anchor.socket)):return _fail("Choose a named socket or bounds side.")
+			if not anchor.get("rotate",false) is bool:return _fail("Invalid anchor rotation flag.")
 			var offset: Variant=anchor.get("offset",[0.,0.])
 			if not offset is Array or offset.size()!=2 or offset.any(func(v):return not _number(v,-1920.,1920.)):return _fail("Invalid anchor offset.")
 			anchors[id]=anchor
@@ -149,6 +162,11 @@ static func compile(raw: Variant) -> Dictionary:
 		if not _number(object.get("layer",0.),-32.,32.) or not object.get("dash",false) is bool or object.get("easing","smooth") not in ["linear","smooth"]:return _fail("Invalid object styles.")
 		var points: Variant=object.get("points",[])
 		if not _valid_points(points):return _fail("Invalid points.")
+		if object.has("curve"):
+			if kind not in ["path","polygon"] or object.has("points"):return _fail("A Bezier curve must be a path or polygon without separate points.")
+			points=_curve_points(object.curve)
+			if points.size()<2:return _fail("Invalid bounded cubic Bezier curve.")
+		if modern:complexity+=ceili(float(points.size())/8.)
 		if kind=="particles":
 			if not _number(object.get("count",12),1.,48.) or int(object.get("count",12))!=float(object.get("count",12)):return _fail("Invalid particle count.")
 			if object.get("motion","")=="thermal" and not points.is_empty():return _fail("Thermal motion uses the enclosing region, not a path.")
@@ -208,7 +226,7 @@ static func compile(raw: Variant) -> Dictionary:
 			var frames: Variant=tracks[field]
 			if kind=="particles" and field in ["rate","phase","amplitude"]:return _fail("Change measured motion with parameter commands so crossing history is preserved.")
 			if field=="points":
-				if kind not in ["polygon","path"]:return _fail("Only paths and polygons can morph.")
+				if kind not in ["polygon","path"] or object.has("curve"):return _fail("Only point-based paths and polygons can morph.")
 				var morph:=_morph_frames(points,frames,float(raw.duration),kind=="polygon")
 				if morph.is_empty():return _fail("Morph frames require increasing times and a valid outline.")
 				morph_tracks[id]=morph
@@ -221,6 +239,9 @@ static func compile(raw: Variant) -> Dictionary:
 				last=float(frame[0])
 		objects[id]=object
 		complexity+=1+bindings.size()
+		if modern:
+			complexity+=tracks.size()
+			if kind=="particles":complexity+=ceili(float(object.get("count",12))/8.)
 	for measure in measurements:
 		if measure.type=="crossings":
 			var source: Dictionary=objects.get(measure.source,{})
@@ -234,10 +255,11 @@ static func compile(raw: Variant) -> Dictionary:
 		if not paths.has(path_id) or objects[path_id].type!="path" or id==path_id:return _fail("Path follower references an unknown path.")
 	for id in anchors:
 		if not objects.has(anchors[id].to) or anchors[id].to==id:return _fail("Unknown relative anchor target.")
+		if anchors[id].has("socket") and not objects[anchors[id].to].get("sockets",{}).has(anchors[id].socket):return _fail("Unknown named attachment point.")
 	for id in objects:
 		if _relative_cycle(id,objects,[]):return _fail("Relative transforms must form an acyclic hierarchy.")
 	complexity+=measurements.size()*2
-	if complexity>120:return _fail("Scene exceeds the rendering budget.")
+	if complexity>(280 if modern else 120):return _fail("Scene exceeds the rendering budget.")
 	for object in value:
 		var parent: String=object.get("parent","")
 		var visited: Array=[object.id]
@@ -245,11 +267,33 @@ static func compile(raw: Variant) -> Dictionary:
 			if visited.size()>4 or parent in visited or not objects.has(parent) or objects[parent].type!="group":return _fail("Invalid or cyclic object hierarchy.")
 			visited.append(parent)
 			parent=objects[parent].get("parent","")
-	if JSON.stringify(raw).to_utf8_buffer().size()>MAX_BYTES:return _fail("Scene is too large.")
+	if JSON.stringify(raw).to_utf8_buffer().size()>(MAX_BYTES_V2 if modern else MAX_BYTES):return _fail("Scene is too large.")
 	return {"ok":true,"scene":raw.duplicate(true),"programs":programs,"names":names,"animated_plots":animated_plots,"animated_shades":animated_shades,"series":series,"camera_id":camera_id,"notation":notation,"cue_conditions":cue_conditions,"morph_tracks":morph_tracks,"parameter_names":parameter_names,"measure_programs":measure_programs,"paths":paths,"followers":followers,"anchors":anchors,"has_motion":_has_motion(raw)}
 
 static func _uses_time(source: String) -> bool:
 	return Formula.token.search_all(source).any(func(word: RegExMatch):return word.get_string()=="t")
+
+static func _coordinate(value: Variant) -> bool:
+	return value is Array and value.size()==2 and _number(value[0],-1920.,1920.) and _number(value[1],-1920.,1920.)
+
+## One start point followed by up to eight triples (control, control, end).
+## Compile once. Every follower and renderer sees the same sampled geometry.
+static func _curve_points(raw: Variant) -> Array:
+	if not raw is Array or raw.size()<4 or raw.size()>25 or (raw.size()-1)%3!=0:return []
+	for point in raw:
+		if not _coordinate(point):return []
+	var result: Array=[raw[0].duplicate()]
+	for i in range(1,raw.size(),3):
+		var a:=Vector2(raw[i-1][0],raw[i-1][1])
+		var b:=Vector2(raw[i][0],raw[i][1])
+		var c:=Vector2(raw[i+1][0],raw[i+1][1])
+		var d:=Vector2(raw[i+2][0],raw[i+2][1])
+		var steps:=clampi(ceili((a.distance_to(b)+b.distance_to(c)+c.distance_to(d))/12.),8,24)
+		for j in range(1,steps+1):
+			var t:=float(j)/float(steps)
+			var point:=a.lerp(b,t).lerp(b.lerp(c,t),t).lerp(b.lerp(c,t).lerp(c.lerp(d,t),t),t)
+			result.append([point.x,point.y])
+	return result
 
 static func _valid_points(points: Variant) -> bool:
 	if not points is Array or points.size()>64:return false
@@ -380,7 +424,8 @@ static func supported_capabilities() -> Array:
 	return CAPABILITIES.duplicate()
 
 static func prompt_schema() -> String:
-	return """Animation scene v1: {version:1,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},objects:[...],measurements:[...]}. Logical canvas 960x520; artwork y=90..465. Max 36 objects,12KB,12 parameters,12 measurements. Dark stage #0b2030; bright inks #e2edf4/#82c8dc/#46dfc1/#ffc671/#ff8184. Hex color/fill; omit fill for transparency. Object {id,type,x,y,width,height,radius,font,color,fill,alpha,rotation(degrees),scale,layer,start,end,parent}; IDs are case-sensitive letters/digits/underscores, start with letter (max24); parameters/measurements use lowercase. start/end are SECONDS, not fractions: omit both for full-scene visibility. stroke is numeric thickness; color is ink. types rectangle,ellipse,circle,point,arc,line,arrow,path,polygon,particles,group,camera,text,equation,value,table,graph,grid,coil,component. path/polygon use points:[[x,y],...], max64. Text/equation text <=160 chars (use short labels <=90 chars); text/equation/value/table font must be >=18, prefer 24–32. Graph width >=164 and height >=167. Equation notation accepts math strings/fractions/exponents/radicals or <=4x4 matrix. Text substitutes {parameter_or_measurement}. value uses value,unit,precision:0..6. table uses cells:[[short text,...],...]. graph: function:'sin(u)' or points or data_series; x_function optional parametric, x_min,x_max,y_min,y_max,u_min,u_max,x_label,y_label,equal_axes,plot_style:'line'|'scatter',shade:{between:'0',from,to,color}. Bind numeric properties with bindings:{property:'safe formula'} OR tracks:{property:[[seconds,value],...]}; easing linear/smooth. t=time,u=graph coordinate,pi,tau,parameters,measurements. Functions sin cos tan atan2 absf sqrt pow exp log minf maxf clampf floorf roundf lerpf; no code. progress reveals paths; alpha reveals objects. Path morphs: tracks.points:[[time,[[x,y],...]],...]. group propagates transform; clip:[x,y,w,h] masks group. anchor:{to:object_id,side:'top'|'bottom'|'left'|'right'|'center',offset:[x,y]} or follow:{path:path_object_id,progress:'t*.1',rotate:true}. camera x,y=focus and scale=zoom. particles: points, count:1..48, motion:'flow'|'oscillate'|'thermal',rate:cycles/sec,phase,amplitude:normalized path fraction,closed:false,carrier:'packet'|'electron'; flow follows arclength across complete path, oscillate reverses drift, thermal moves in width/height. Bind rate/phase/amplitude to parameters only; change parameters with commands to preserve motion and counts. coil: turns,width,height. component object example {id:'r1',type:'component',symbol:'resistor',x:480,y:280,width:100,height:45}; never use a component field. Symbols: resistor capacitor inductor battery ac_source switch diode led transistor transformer motor meter ground and or not xor nand nor; switch closed_state=0/1, transformer turns and secondary_turns. Measurements in dependency order: {id,type:'elapsed',start,end,unit:'s'}; {id,type:'crossings',source:particle_id,at:normalized detector position,start,end,direction:'net'|'forward'|'backward'|'total',weight:charge_per_carrier,unit:'C'}; {id,type:'derived',expression:'charge/maxf(seconds,.001)',unit:'A'}; distance/angle use source,target IDs. Electron weight magnitude must equal 1.602176634e-19 C; use labelled packets for illustrative coulombs. Counters measure actual path crossings, never invent totals. Commands play,pause,restart,seek,parameter{id,value},highlight{id},add{object},remove{id},update{id,set},duplicate{id,new_id},speed,restore. Use measured variables in equations. Geometry/symbols alone do not solve arbitrary circuits; supply independently verified relationships."""
+	return """Animation scene v1: {version:1,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},objects:[...],measurements:[...]}. Logical canvas 960x520; artwork y=90..465. Max 36 objects,12KB,12 parameters,12 measurements. Dark stage #0b2030; bright inks #e2edf4/#82c8dc/#46dfc1/#ffc671/#ff8184. Hex color/fill; omit fill for transparency. Object {id,type,x,y,width,height,radius,font,color,fill,alpha,rotation(degrees),scale,layer,start,end,parent}; IDs are case-sensitive letters/digits/underscores, start with letter (max24); parameters/measurements use lowercase. start/end are SECONDS, not fractions: omit both for full-scene visibility. stroke is numeric thickness; color is ink. types rectangle,ellipse,circle,point,arc,line,arrow,path,polygon,particles,group,camera,text,equation,value,table,graph,grid,coil,component. path/polygon use points:[[x,y],...], max64. Text/equation text <=160 chars (use short labels <=90 chars); text/equation/value/table font must be >=18, prefer 24–32. Graph width >=164 and height >=167. Equation notation accepts math strings/fractions/exponents/radicals or <=4x4 matrix. Text substitutes {parameter_or_measurement}. value uses value,unit,precision:0..6. table uses cells:[[short text,...],...]. graph: function:'sin(u)' or points or data_series; x_function optional parametric, x_min,x_max,y_min,y_max,u_min,u_max,x_label,y_label,equal_axes,plot_style:'line'|'scatter',shade:{between:'0',from,to,color}. Bind numeric properties with bindings:{property:'safe formula'} OR tracks:{property:[[seconds,value],...]}; easing linear/smooth. t=time,u=graph coordinate,pi,tau,parameters,measurements. Functions sin cos tan atan2 absf sqrt pow exp log minf maxf clampf floorf roundf lerpf; no code. progress reveals paths; alpha reveals objects. Path morphs: tracks.points:[[time,[[x,y],...]],...]. group propagates transform; clip:[x,y,w,h] masks group. anchor:{to:object_id,side:'top'|'bottom'|'left'|'right'|'center',offset:[x,y]} or follow:{path:path_object_id,progress:'t*.1',rotate:true}. camera x,y=focus and scale=zoom. particles: points, count:1..48, motion:'flow'|'oscillate'|'thermal',rate:cycles/sec,phase,amplitude:normalized path fraction,closed:false,carrier:'packet'|'electron'; flow follows arclength across complete path, oscillate reverses drift, thermal moves in width/height. Bind rate/phase/amplitude to parameters only; change parameters with commands to preserve motion and counts. coil: turns,width,height. component object example {id:'r1',type:'component',symbol:'resistor',x:480,y:280,width:100,height:45}; never use a component field. Symbols: resistor capacitor inductor battery ac_source switch diode led transistor transformer motor meter ground and or not xor nand nor; switch closed_state=0/1, transformer turns and secondary_turns. Measurements in dependency order: {id,type:'elapsed',start,end,unit:'s'}; {id,type:'crossings',source:particle_id,at:normalized detector position,start,end,direction:'net'|'forward'|'backward'|'total',weight:charge_per_carrier,unit:'C'}; {id,type:'derived',expression:'charge/maxf(seconds,.001)',unit:'A'}; distance/angle use source,target IDs. Electron weight magnitude must equal 1.602176634e-19 C; use labelled packets for illustrative coulombs. Counters measure actual path crossings, never invent totals. Commands play,pause,restart,seek,parameter{id,value},highlight{id},add{object},remove{id},update{id,set},duplicate{id,new_id},speed,restore. Use measured variables in equations. Geometry/symbols alone do not solve arbitrary circuits; supply independently verified relationships.
+For new detailed artwork prefer version:2 (96 objects, 32KB, bounded rendering budget). Coordinates: circles/ellipses/points/arcs centered; rectangles/components/graphs/coil/grid/table top-left; text baseline left; lines/arrows extend by signed width,height; paths/polygons use local points. In v2 origin:'center' places the geometry bounds center at x,y, or pivot:[local_x,local_y] places that specific local point at x,y. Children inherit their group's transform. sockets:{name:[local_x,local_y]} defines named connection points; anchor:{to:'owner',socket:'name',offset:[local_x,local_y],rotate:true} attaches the object's pivot and optionally follows the owner's rotation. Omit x,y for an exact attachment. Without socket, offset remains world-space as in v1. Use group pivot for a joint; put related moving parts in that group or attach to sockets. V2 path/polygon curve:[[start_x,start_y],[c1x,c1y],[c2x,c2y],[end_x,end_y],...] supports up to eight connected cubic Bezier segments; choose curve or points, not both. Follow curve paths normally. round_rect uses radius for corner rounding. V2 stroke up to 80 logical pixels. V2 equal-layer order follows authored object order, with labels/equations/value readouts above ordinary artwork by default; explicit layer overrides. Compose detailed reusable shapes, no arbitrary code."""
 
 static func quality_report(raw: Variant) -> Dictionary:
 	var checked:=compile(raw)
@@ -411,7 +456,11 @@ static func quality_report(raw: Variant) -> Dictionary:
 		if kind=="value":_capability(capabilities,"dynamic_values")
 		if kind=="component":_capability(capabilities,"electrical_symbols" if item.symbol not in ["and","or","not","xor","nand","nor"] else "digital_symbols")
 		if kind=="coil":_capability(capabilities,"magnetic_windings")
-		if kind in ["circle","arc","path","polygon","rectangle","ellipse","line","arrow","point","grid"]:_capability(capabilities,"geometry")
+		if kind in ["circle","arc","path","polygon","rectangle","round_rect","ellipse","line","arrow","point","grid"]:_capability(capabilities,"geometry")
+		if item.has("origin") or item.has("pivot"):_capability(capabilities,"centered_pivots")
+		if item.has("sockets") or item.get("anchor",{}).has("socket"):_capability(capabilities,"named_attachments")
+		if item.has("curve"):_capability(capabilities,"bezier_curves")
+		if kind=="round_rect":_capability(capabilities,"rounded_rectangles")
 		if kind=="particles" and item.get("motion","") in ["flow","oscillate"]:_capability(capabilities,"path_motion")
 		if item.has("follow"):_capability(capabilities,"path_motion")
 		if item.has("parent"):_capability(capabilities,"hierarchy")
@@ -447,7 +496,7 @@ static func quality_report(raw: Variant) -> Dictionary:
 			# dark stage after compositing; text and paths still need ink.
 			var fill:=Color(item.get("fill","00000000"))
 			fill.a*=clampf(float(item.get("alpha",1.)),0.,1.)
-			var visible_fill: bool=kind in ["rectangle","ellipse","circle","polygon"] and _contrast(Color("0b2030").blend(fill),Color("0b2030"))>=2.5
+			var visible_fill: bool=kind in ["rectangle","round_rect","ellipse","circle","polygon"] and _contrast(Color("0b2030").blend(fill),Color("0b2030"))>=2.5
 			if not visible_fill:issues.append({"category":"visual","field":str(item.id)+".color","message":"Artwork needs readable ink or a contrasting filled shape on dark stage #0b2030."})
 		if kind=="text" and not item.has("parent") and not item.has("anchor") and not item.has("follow") and not item.has("bindings"):
 			var font_size:=float(item.get("font",30.))

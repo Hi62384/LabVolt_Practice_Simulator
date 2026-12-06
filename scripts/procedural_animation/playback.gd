@@ -49,10 +49,18 @@ func _install(value: Dictionary) -> void:
 	scene=value.scene
 	objects.clear()
 	ordered=scene.objects.duplicate()
-	ordered.sort_custom(func(a: Dictionary,b: Dictionary):
-		var first:=int(a.get("layer",0))
-		var second:=int(b.get("layer",0))
-		return str(a.id)<str(b.id) if first==second else first<second)
+	if scene.version==2:
+		var indices: Dictionary={}
+		for index in ordered.size():indices[ordered[index].id]=index
+		ordered.sort_custom(func(a: Dictionary,b: Dictionary):
+			var first:=float(a.get("layer",8 if a.type in ["text","equation","value"] else 0))
+			var second:=float(b.get("layer",8 if b.type in ["text","equation","value"] else 0))
+			return int(indices[a.id])<int(indices[b.id]) if first==second else first<second)
+	else:
+		ordered.sort_custom(func(a: Dictionary,b: Dictionary):
+			var first:=int(a.get("layer",0))
+			var second:=int(b.get("layer",0))
+			return str(a.id)<str(b.id) if first==second else first<second)
 	for item in ordered:objects[item.id]=item
 	inputs=[0.,0.,PI,TAU]
 	for id in compiled.names.slice(4):inputs.append(float(scene.get("parameters",{}).get(id,[0.])[0]))
@@ -477,6 +485,7 @@ func _refresh_measurements() -> void:
 func object_pose(item: Dictionary) -> Dictionary:
 	var position:=Vector2(property(item,"x"),property(item,"y"))
 	var rotation:=deg_to_rad(property(item,"rotation"))
+	var inherit_rotation:=false
 	if item.has("follow"):
 		var follow: Dictionary=item.follow
 		var path_object: Dictionary=objects[follow.path]
@@ -484,7 +493,9 @@ func object_pose(item: Dictionary) -> Dictionary:
 		var point:=MotionMath.path_sample(compiled.paths[follow.path],at,bool(path_object.get("closed",false)))
 		var path_pose:=object_pose(path_object)
 		position+=path_pose.transform*point.position
-		if follow.get("rotate",false):rotation+=float(point.angle)+path_pose.transform.get_rotation()
+		if follow.get("rotate",false):
+			rotation+=float(point.angle)+path_pose.transform.get_rotation()
+			inherit_rotation=true
 	elif item.has("anchor"):
 		var anchor: Dictionary=item.anchor
 		var target: Dictionary=objects[anchor.to]
@@ -497,7 +508,14 @@ func object_pose(item: Dictionary) -> Dictionary:
 			"left":location.x=bounds.position.x
 			"right":location.x=bounds.end.x
 		var offset: Array=anchor.get("offset",[0.,0.])
-		position+=target_pose.transform*location+Vector2(offset[0],offset[1])
+		if anchor.has("socket"):
+			var socket: Array=target.sockets[anchor.socket]
+			location=Vector2(socket[0],socket[1])+Vector2(offset[0],offset[1])
+			position+=target_pose.transform*location
+		else:position+=target_pose.transform*location+Vector2(offset[0],offset[1])
+		if anchor.get("rotate",false):
+			rotation+=target_pose.transform.get_rotation()
+			inherit_rotation=true
 	var scale_value:=clampf(property(item,"scale"),.02,8.)
 	var alpha:=clampf(property(item,"alpha"),0.,1.)
 	var transform:=Transform2D(rotation,Vector2.ONE*scale_value,0.,position)
@@ -510,10 +528,16 @@ func object_pose(item: Dictionary) -> Dictionary:
 		# coordinates first so a shared ancestor isn't applied twice.
 		if item.has("anchor") or item.has("follow"):
 			transform.origin=pose.transform.affine_inverse()*transform.origin
-			if item.get("follow",{}).get("rotate",false):
+			if inherit_rotation:
 				transform=Transform2D(rotation-pose.transform.get_rotation(),Vector2.ONE*scale_value,0.,transform.origin)
 		transform=pose.transform*transform
 		alpha*=float(pose.alpha)
+	# x,y identify the pivot position. Adjust the final basis so children and
+	# named points see the same geometry-space transform as the renderer.
+	var pivot:=Vector2.ZERO
+	if item.has("pivot"):pivot=Vector2(item.pivot[0],item.pivot[1])
+	elif item.get("origin","legacy")=="center":pivot=object_bounds(item).get_center()
+	transform.origin-=transform.basis_xform(pivot)
 	return {"transform":transform,"alpha":alpha}
 
 func object_bounds(item: Dictionary) -> Rect2:
@@ -543,7 +567,7 @@ func object_bounds(item: Dictionary) -> Rect2:
 		"line","arrow":return Rect2(Vector2.ZERO,Vector2.ZERO).expand(dims)
 		"path","polygon","particles":
 			if compiled.paths.has(item.id):
-				var points: PackedVector2Array=compiled.paths[item.id].points
+				var points: PackedVector2Array=morph_points(item.id,item.get("easing","smooth")) if compiled.morph_tracks.has(item.id) else compiled.paths[item.id].points
 				var box:=Rect2(points[0],Vector2.ZERO)
 				for point in points:box=box.expand(point)
 				return box
