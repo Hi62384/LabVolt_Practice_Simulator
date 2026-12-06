@@ -21,6 +21,8 @@ var grabbed_part := ""
 var grabbed_hole := ""
 var drag_preview := {}
 var lead_drag_hole := ""
+var pending_bends: Array=[]
+var hover_candidate: String=""
 
 func _ready() -> void:
 	maker = true
@@ -73,7 +75,7 @@ func _gui_input(event: InputEvent) -> void:
 		elif not grabbed_hole.is_empty():
 			cancel_grab()
 		elif selected_type=="wire" or selected_type=="place" or inventory_catalog.has(selected_type):
-			first=""
+			first="";pending_bends.clear()
 			selected_type="select"
 			grabbed_component.emit("","")
 			feedback.emit("Placement cancelled.")
@@ -163,7 +165,9 @@ func _gui_input(event: InputEvent) -> void:
 			elif not hole.is_empty():
 				if first.is_empty():
 					if _pin_taken(hole):feedback.emit("Hole "+hole+" is occupied. Choose another hole on the same node.")
-					else:first=hole
+					else:first=hole;pending_bends.clear()
+				elif event.shift_pressed:
+					if pending_bends.size()<16 and hole!=first and (pending_bends.is_empty() or pending_bends.back()!=hole):pending_bends.append(hole)
 				elif hole != first: _connect_wire(hole)
 		"place":
 			feedback.emit("Choose a component from the inventory.")
@@ -245,6 +249,7 @@ func _grab_wire_end(hole: String) -> bool:
 	return false
 
 func cancel_grab() -> void:
+	pending_bends.clear()
 	if grabbed_hole.is_empty():return
 	var was_part := not grabbed_part.is_empty()
 	hidden_wire_index=-1
@@ -275,6 +280,7 @@ func _finish_grab(hole: String) -> bool:
 		var next := board.duplicate(true)
 		var wire: Array=next.wires[hidden_wire_index]
 		var old_key := Board.wire_key(wire)
+		var old_bends:=Board.wire_bends(next,wire)
 		if hole in wire:
 			feedback.emit("Choose a hole other than the fixed end.")
 			return true
@@ -284,6 +290,8 @@ func _finish_grab(hole: String) -> bool:
 			if index!=hidden_wire_index and Board.wire_key(next.wires[index])==new_key:
 				feedback.emit("Those holes already have a jumper.")
 				return true
+		if next.has("wire_routes"):next.wire_routes.erase(old_key)
+		Board.set_wire_bends(next,wire,old_bends)
 		var error := Board.validate(next,{},true)
 		if error.is_empty():error=Board.placement_error(board,next,lab_leads)
 		if not error.is_empty():
@@ -366,7 +374,7 @@ func take_all() -> void:
 	commit()
 	board.parts=[]
 	board.wires=[]
-	for key in ["wire_colors","instance_ids","controls","io_controls","programs"]:board.erase(key)
+	for key in ["wire_colors","wire_routes","instance_ids","controls","io_controls","programs"]:board.erase(key)
 	design_changed.emit(board)
 	refresh_selection()
 	queue_redraw()
@@ -390,6 +398,8 @@ func _connect_wire(hole: String) -> void:
 		if board.get("wire_colors",{}).has(key):colors[key]=board.wire_colors[key]
 	colors[Board.wire_key(wire)]=wire_color.to_html(false)
 	board.wire_colors=colors
+	Board.set_wire_bends(board,wire,pending_bends)
+	pending_bends.clear()
 	first = ""
 	design_changed.emit(board)
 
@@ -398,7 +408,7 @@ func _wire_at(point: Vector2) -> int:
 	var distance := maxf(4,3.0*zoom)
 	for index in range(board.wires.size()-1,-1,-1):
 		var wire: Array = board.wires[index]
-		var candidate := Geometry2D.get_closest_point_to_segment(point, at(wire[0]), at(wire[1])).distance_to(point)
+		var candidate := wire_distance(wire,point)
 		if candidate < distance:
 			closest = index
 			distance = candidate
@@ -408,7 +418,7 @@ func _delete_wire_at(point: Vector2) -> bool:
 	var index := _wire_at(point)
 	if index < 0: return false
 	commit()
-	if board.has("wire_colors"):board.wire_colors.erase(Board.wire_key(board.wires[index]))
+	Board.erase_wire_style(board,board.wires[index])
 	board.wires.remove_at(index)
 	selected_wire = -1
 	design_changed.emit(board)
@@ -718,11 +728,18 @@ func _draw_part(part: Dictionary, entry: Dictionary, ghost: bool) -> void:
 func _draw() -> void:
 	super._draw()
 	if (selected_type=="wire" or hidden_wire_index>=0) and not first.is_empty():
-		var tint := Color("c99142")
+		var tint := wire_color
+		var bends:=pending_bends.duplicate()
 		if hidden_wire_index>=0 and hidden_wire_index<board.wires.size():
-			var key := Board.wire_key(board.wires[hidden_wire_index])
+			var grabbed_wire: Array=board.wires[hidden_wire_index]
+			bends=Board.wire_bends(board,grabbed_wire)
+			if str(grabbed_wire[0])==grabbed_hole:bends.reverse()
+			var key := Board.wire_key(grabbed_wire)
 			tint=Color.from_string(str(board.get("wire_colors",{}).get(key,"e3ab5c")),Color("e3ab5c"))
-		draw_line(at(first),at(hovered) if not hovered.is_empty() else input_position,tint,maxf(1.5,2.3*zoom),true)
+		var points:=PackedVector2Array([at(first)])
+		for bend in bends:points.append(at(str(bend)))
+		points.append(at(hovered) if not hovered.is_empty() else input_position)
+		draw_polyline(points,tint,maxf(1.5,2.3*zoom),true)
 	var preview := drag_preview if moving else placement
 	if preview.has("part"):
 		var part: Dictionary = preview.part
@@ -743,6 +760,6 @@ func _draw() -> void:
 		else: _draw_part(part,inventory_catalog.get(part.type,{}),true)
 		for pin in Board.pins(part): draw_arc(at(pin),7*zoom,0,TAU,16,tint,2,true)
 	if not hovered.is_empty() and selected_type != "select":
-		var valid := str(placement.get("error", "")).is_empty()
+		var valid := str(placement.get("error", "")).is_empty() and (not _pin_taken(hovered) or hovered==grabbed_hole)
 		draw_arc(at(hovered),8*zoom,0,TAU,16,Color("4b9e97") if valid else Color("cf535b"),2,true)
 

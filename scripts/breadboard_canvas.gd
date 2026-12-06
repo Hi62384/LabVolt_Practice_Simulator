@@ -332,13 +332,26 @@ func _zoom_at(pointer: Vector2, factor: float, minimum: float, maximum: float) -
 	queue_redraw()
 
 # Resolve one visible jumper segment, including wires crossing a hole.
+func wire_points(wire: Array) -> PackedVector2Array:
+	var points:=PackedVector2Array([at(str(wire[0]))])
+	for bend in BoardModel.wire_bends(board,wire):points.append(at(str(bend)))
+	points.append(at(str(wire[1])))
+	return points
+
+func wire_distance(wire: Array, point: Vector2) -> float:
+	var points:=wire_points(wire)
+	var distance:=INF
+	for index in range(1,points.size()):
+		distance=minf(distance,Geometry2D.get_closest_point_to_segment(point,points[index-1],points[index]).distance_to(point))
+	return distance
+
 func _wire_at_pointer(point: Vector2) -> int:
 	var nearest := 10.0*zoom
 	var found := -1
 	for index in board.wires.size():
 		var wire: Array=board.wires[index]
 		if wire.size()!=2:continue
-		var distance:=Geometry2D.get_closest_point_to_segment(point,at(str(wire[0])),at(str(wire[1]))).distance_to(point)
+		var distance:=wire_distance(wire,point)
 		if distance<nearest:
 			nearest=distance
 			found=index
@@ -425,7 +438,7 @@ func _gui_input(event: InputEvent) -> void:
 			if first.is_empty() and selected_type in ["wire","remove","select"]:
 				var wire_index:=_wire_at_pointer(event.position)
 				if wire_index>=0:
-					commit();board.wires.remove_at(wire_index);design_changed.emit(board)
+					commit();BoardModel.erase_wire_style(board,board.wires[wire_index]);board.wires.remove_at(wire_index);design_changed.emit(board)
 			first=""
 			queue_redraw()
 			accept_event()
@@ -454,7 +467,7 @@ func _gui_input(event: InputEvent) -> void:
 				if selected_type=="remove":
 					var wire_index:=_wire_at_pointer(event.position)
 					if wire_index>=0:
-						commit();board.wires.remove_at(wire_index);design_changed.emit(board)
+						commit();BoardModel.erase_wire_style(board,board.wires[wire_index]);board.wires.remove_at(wire_index);design_changed.emit(board)
 					else:
 						for part in board.parts:
 							if hole not in preload("res://scripts/breadboard_model.gd").pins(part):continue
@@ -492,7 +505,7 @@ func _gui_input(event: InputEvent) -> void:
 		if hovered=="":
 			for index in board.wires.size():
 				var wire: Array=board.wires[index]
-				if Geometry2D.get_closest_point_to_segment(event.position,at(wire[0]),at(wire[1])).distance_to(event.position)<6*zoom:hovered_wire=index;break
+				if wire_distance(wire,event.position)<6*zoom:hovered_wire=index;break
 var physical_surface := false
 var physical_pcb_surface := false
 
@@ -553,7 +566,7 @@ func _draw() -> void:
 		if index==hidden_wire_index:continue
 		var wire: Array=board.wires[index]
 		var key := preload("res://scripts/breadboard_model.gd").wire_key(wire)
-		draw_line(at(wire[0]),at(wire[1]),Color.from_string(str(board.get("wire_colors",{}).get(key,"e3ab5c")),Color("e3ab5c")),3*zoom,true)
+		draw_polyline(wire_points(wire),Color.from_string(str(board.get("wire_colors",{}).get(key,"e3ab5c")),Color("e3ab5c")),3*zoom,true)
 	var catalog := BoardModel.used_catalog(board)
 	for part in board.parts:
 		if _draw_workspace_part(part, catalog.get(part.type, {}), font): continue
@@ -795,6 +808,8 @@ func copy_selected() -> void:
 		var state: Dictionary=device.part.duplicate()
 		state.merge(board.get("controls",{}).get(device.id,{}),true)
 		clipboard_passives[device.id]=preload("res://scripts/electronics/component_values/adjustable_passive.gd").setting(model,preload("res://scripts/electronics/component_values/adjustable_passive.gd").value(model,state))
+func _allow_paste(_candidate: Dictionary) -> bool:return true
+
 func paste_selected() -> bool:
 	if clipboard.is_empty():return false
 	for dx in range(1,int(board.rows)):
@@ -815,7 +830,7 @@ func paste_selected() -> bool:
 				if not candidate.has("controls"):candidate.controls={}
 				candidate.controls[new_root+str(id).trim_prefix(source_root)]={"setting":clipboard_passives[id]}
 				if str(id)==source_root:part.setting=clipboard_passives[id]
-		if valid and preload("res://scripts/breadboard_model.gd").validate(candidate,{},true)=="":
+		if valid and preload("res://scripts/breadboard_model.gd").validate(candidate,{},true)=="" and _allow_paste(candidate):
 			commit();board=candidate;selected=new_ids;design_changed.emit(board);queue_redraw();return true
 	return false
 

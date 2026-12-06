@@ -89,6 +89,29 @@ static func placement_error(previous: Dictionary, candidate: Dictionary, lab_lea
 		if int(after[hole])>maxi(1,int(before.get(hole,0))):return "Hole "+str(hole)+" is occupied. Use another hole on the same electrical node."
 	return ""
 
+# Route points are visual bends, never terminals. Store them in canonical
+# endpoint order so reversing an equivalent jumper preserves its appearance.
+static func wire_bends(board: Dictionary, wire: Array) -> Array:
+	var bends: Array=board.get("wire_routes",{}).get(wire_key(wire),[]).duplicate()
+	if str(wire[0])>str(wire[1]):bends.reverse()
+	return bends
+
+static func set_wire_bends(board: Dictionary, wire: Array, bends: Array) -> void:
+	var routes: Dictionary=board.get("wire_routes",{})
+	var key:=wire_key(wire)
+	if bends.is_empty():routes.erase(key)
+	else:
+		var stored:=bends.duplicate()
+		if str(wire[0])>str(wire[1]):stored.reverse()
+		routes[key]=stored
+	if not routes.is_empty():board.wire_routes=routes
+	else:board.erase("wire_routes")
+
+static func erase_wire_style(board: Dictionary, wire: Array) -> void:
+	var key:=wire_key(wire)
+	for field in ["wire_routes","wire_colors"]:
+		if board.has(field):board[field].erase(key)
+
 static func validate(board: Dictionary,available: Dictionary={},unlimited := false) -> String:
 	if int(board.get("rows",0)) not in [10,20,30,40,50,60]:return "Board size must be between 10 and 60 rows."
 	if not board.get("expanded",false) is bool:return "Invalid board expansion"
@@ -204,6 +227,14 @@ static func validate(board: Dictionary,available: Dictionary={},unlimited := fal
 		if not wire is Array or wire.size()!=2:return "Invalid jumper"
 		for hole in wire:
 			if not valid_hole(board,str(hole)):return "Jumper outside board"
+	var routes: Variant=board.get("wire_routes",{})
+	if not routes is Dictionary or routes.size()>96:return "Invalid jumper routes"
+	var keys: Dictionary={}
+	for wire in board.wires:keys[wire_key(wire)]=true
+	for key in routes:
+		if not keys.has(key) or not routes[key] is Array or routes[key].size()>16:return "Invalid jumper route"
+		for bend in routes[key]:
+			if not bend is String or not valid_hole(board,bend):return "Jumper bend outside board"
 	var colors: Variant = board.get("wire_colors",{})
 	if not colors is Dictionary or colors.size()>96:return "Invalid wire colors"
 	for key in colors:

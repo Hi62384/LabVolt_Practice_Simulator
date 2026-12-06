@@ -13,6 +13,8 @@ var message:=""
 var context: PopupMenu
 var wire_context: PopupMenu
 var wire_clipboard: Array=[]
+var wire_clipboard_bends: Array=[]
+var wire_clipboard_color: String="e3ab5c"
 const Placement=preload("res://scripts/electronics/circuit_workspace/placement.gd")
 
 func _ready() -> void:
@@ -142,7 +144,7 @@ func _gui_input(event: InputEvent) -> void:
 func delete_selected() -> void:
 	if read_only:return
 	if selected_wire>=0 and selected_wire<board.wires.size():
-		commit();board.wires.remove_at(selected_wire);selected_wire=-1;design_changed.emit(board);queue_redraw()
+		commit();BoardModel.erase_wire_style(board,board.wires[selected_wire]);board.wires.remove_at(selected_wire);selected_wire=-1;design_changed.emit(board);queue_redraw()
 	else:super.delete_selected()
 	selection_updated.emit(selected.duplicate())
 
@@ -160,8 +162,14 @@ func refresh_selection() -> void:
 	selected_wire=-1;selection_updated.emit(selected.duplicate());queue_redraw()
 
 func copy_selected() -> void:
-	if selected_wire>=0 and selected_wire<board.wires.size():wire_clipboard=board.wires[selected_wire].duplicate();clipboard=[]
+	if selected_wire>=0 and selected_wire<board.wires.size():
+		wire_clipboard=board.wires[selected_wire].duplicate();clipboard=[]
+		wire_clipboard_bends=BoardModel.wire_bends(board,wire_clipboard)
+		wire_clipboard_color=str(board.get("wire_colors",{}).get(BoardModel.wire_key(wire_clipboard),"e3ab5c"))
 	else:wire_clipboard=[];super.copy_selected()
+
+func _allow_paste(candidate: Dictionary) -> bool:
+	return not maker or BoardModel.placement_error(board,candidate,lab_leads).is_empty()
 
 func paste_selected() -> bool:
 	if read_only:return false
@@ -171,6 +179,11 @@ func paste_selected() -> bool:
 		var wire: Array=[]
 		for hole in wire_clipboard:wire.append(str(hole).left(1)+str(int(str(hole).substr(1))+offset))
 		var candidate: Dictionary=board.duplicate(true);candidate.wires.append(wire)
+		var bends: Array=[]
+		for hole in wire_clipboard_bends:bends.append(str(hole).left(1)+str(int(str(hole).substr(1))+offset))
+		BoardModel.set_wire_bends(candidate,wire,bends)
+		if not candidate.has("wire_colors"):candidate.wire_colors={}
+		candidate.wire_colors[BoardModel.wire_key(wire)]=wire_clipboard_color
 		if preload("res://scripts/breadboard_model.gd").validate(candidate,{},true)=="" and (not maker or preload("res://scripts/breadboard_model.gd").placement_error(board,candidate,lab_leads)==""):
 			commit();board=candidate;selected_wire=board.wires.size()-1;design_changed.emit(board);queue_redraw();return true
 	return false
@@ -220,7 +233,7 @@ func _draw() -> void:
 					var hole: String=col+str(row)
 					if not occupied.has(hole):draw_arc(at(hole),5*zoom,0,TAU,12,Color("8de4cc",.25),1)
 	if selected_wire>=0 and selected_wire<board.wires.size():
-		var wire: Array=board.wires[selected_wire];draw_line(at(wire[0]),at(wire[1]),Color("8de4cc"),5,true)
+		var wire: Array=board.wires[selected_wire];draw_polyline(wire_points(wire),Color("8de4cc"),5,true)
 	if moving:
 		var offset: Vector2=get_local_mouse_position()-move_start
 		var trial: Dictionary=Placement.translated(board,selected,roundi(offset.x/(23*zoom)),roundi(offset.y/(23*zoom)))
