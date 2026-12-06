@@ -458,6 +458,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Nonconflicting SVG ink on a rounded rectangle, and a
                 # quoted width on the path. Both must normalize locally.
                 scene = item["slide"]["elements"][0]["scene"]
+                scene["version"] = 2  # Rounded rectangles are a V2 capability.
                 scene["objects"][0]["stroke"] = "4px"
                 scene["objects"].append({"id": "swatch", "type": "round_rect", "x": 700, "y": 370,
                                          "width": 120, "height": 50, "radius": 12,

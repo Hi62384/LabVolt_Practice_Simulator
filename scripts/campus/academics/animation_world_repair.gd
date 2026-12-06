@@ -146,7 +146,7 @@ static func _numeric_property_issues(message: String,draft: Dictionary,scene_id:
 			if not element_id.is_empty() and str(element.get("id",""))!=element_id:continue
 			for object in element.scene.objects:
 				if not object is Dictionary or str(object.get("id",""))!=object_id:continue
-				issues.append({"code":"numeric_property_type","severity":"error","scene_id":scene_id,"element_id":element.get("id",""),"object_id":object_id,"property":field,"expected":message+" Set "+field+" to a finite JSON number, or remove the invalid optional literal. Preserve all unrelated properties and valid color. For stroke, use a numeric line thickness.","actual":_issue_actual(object,[field]),"permitted_properties":[field],"permitted_operations":["update_object","replace_object"]})
+				issues.append({"code":"numeric_property_type","severity":"error","scene_id":scene_id,"element_id":element.get("id",""),"object_id":object_id,"property":field,"expected":message+" Set "+field+" to a finite JSON number. Preserve all unrelated properties and valid color." + (" For stroke, use a numeric line thickness, or omit the invalid literal for the renderer default." if field=="stroke" else ""),"actual":_issue_actual(object,[field]),"permitted_properties":[field],"permitted_operations":["update_object","replace_object"]})
 	return issues
 
 static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="",phase: String="structure") -> Array:
@@ -273,7 +273,7 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 		if target_index<0:return {"ok":false,"code":"repair_scope","error":"Numeric repair removed the affected object."}
 		var target: Dictionary=repaired_scene.objects[target_index]
 		var field:=str(issue.property)
-		if target.has(field) and not Document._number(target[field],-5000.,5000.):return {"ok":false,"code":"repair_scope","error":str(issue.object_id)+"."+field+" still needs a finite JSON number, not "+JSON.stringify(target[field]).left(100)+"."}
+		if (not target.has(field) and field!="stroke") or (target.has(field) and not Document._number(target[field],-5000.,5000.)):return {"ok":false,"code":"repair_scope","error":str(issue.object_id)+"."+field+" still needs a finite JSON number, not "+JSON.stringify(target.get(field)).left(100)+"."}
 	# Commit a proposed repair only if it does not break an already
 	# compilable scene or introduce new deterministic quality failures.
 	# The original and best renderable candidate remain immutable.
