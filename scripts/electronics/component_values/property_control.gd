@@ -48,6 +48,7 @@ static func add(parent: Control, entry: Dictionary, key: String, original: Dicti
 			if index>=band.x and index<=band.y:
 				decade.select(band_index)
 				slider.set_block_signals(true)
+				slider.min_value=0;slider.max_value=values.size()-1
 				slider.min_value=band.x;slider.max_value=band.y
 				slider.set_value_no_signal(index)
 				slider.set_block_signals(false)

@@ -56,8 +56,8 @@ func bind_selection(part: Dictionary, definition: Dictionary = {}, edit_validato
 	if part.has("a") and part.has("b"):
 		var labels := preload("res://scripts/electronics_catalog.gd").polarity_labels(definition)
 		var pins := preload("res://scripts/breadboard_model.gd").pins(part)
-		if not labels.is_empty() and pins.size()==2:
-			for index in 2:
+		if definition.has("pins") and definition.pins.size()==pins.size() and (not labels.is_empty() or pins.size()>2):
+			for index in pins.size():
 				content.add_child(UI.text("%s · %s" % [definition.pins[index],pins[index]]))
 		else:
 			content.add_child(UI.badge("%s ↔ %s"%[part.a,part.b],"circuit"))
@@ -80,9 +80,11 @@ func bind_selection(part: Dictionary, definition: Dictionary = {}, edit_validato
 		passive_model=definition.duplicate(true)
 		passive_readout=UI.text("Current value · "+preload("res://scripts/electronics/component_values/adjustable_passive.gd").display(definition,part))
 		content.add_child(passive_readout)
-		var direct:=HSlider.new();direct.accessibility_name="Current adjustment";direct.min_value=0;direct.max_value=1;direct.step=1.0/maxf(1.0,float(definition.get("steps",20)));direct.value=clampf(float(part.get("setting",.5)),0,1);content.add_child(direct)
+		var direct:=HSlider.new();direct.accessibility_name="Current adjustment";direct.min_value=0;direct.max_value=1;direct.step=0.0;direct.value=clampf(float(part.get("setting",(float(definition.initial)-float(definition.minimum))/maxf(1e-30,float(definition.value)-float(definition.minimum)))),0,1);content.add_child(direct)
 		direct.value_changed.connect(func(value: float):
-			var actual:=lerpf(float(definition.minimum),float(definition.value),value)
+			var low:=float(definition.minimum)
+			var high:=float(definition.value)
+			var actual:=high if value>=1.0 else clampf(low+roundf((high-low)*value/float(definition.step))*float(definition.step),low,high)
 			passive_readout.text="Current value · "+Values.format_value(actual,str(definition.unit))
 			action_requested.emit("passive_value",{"id":part.id,"raw":str(actual)}))
 	var debug_settings := Debug.settings(kind)
@@ -97,6 +99,7 @@ func bind_selection(part: Dictionary, definition: Dictionary = {}, edit_validato
 		field.get_node("Input").text_submitted.connect(func(value: String):_submit_property(key,value,field))
 	var passive_fields := {}
 	for key in properties:
+		if not passive_model.is_empty() and key=="steps":continue
 		var spec: Dictionary=properties[key]
 		var raw: Variant=definition.get(key,spec.get("default",part.get(key,0.0)))
 		var read_only_field: bool = (not passive_model.is_empty() and not allow_passive_configuration) or read_only_nominal and (key=="value" or (key=="frequency" and definition.get("kind","")=="portable_source"))
@@ -110,7 +113,7 @@ func bind_selection(part: Dictionary, definition: Dictionary = {}, edit_validato
 			if not passive_model.is_empty():passive_fields[key]=value
 			elif validator.is_valid():
 				var result: Dictionary=validator.call(selected.duplicate(true),str(key),str(value))
-				if result.get("ok",false):action_requested.emit.call_deferred("property",{"id":selected.get("id",""),"key":key,"value":result.value})
+				if result.get("ok",false):call_deferred("emit_signal","action_requested","property",{"id":selected.get("id",""),"key":key,"value":result.value})
 				else:content.add_child(UI.text(str(result.get("error","Invalid value")),"ErrorLabel")),passive_model.is_empty())
 	if not passive_fields.is_empty():
 		content.add_child(UI.action("Apply range and initial value","check",func():

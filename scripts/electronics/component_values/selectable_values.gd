@@ -24,11 +24,13 @@ static func specification(entry: Dictionary, key: String, original: Dictionary) 
 	if kind=="L" and key=="value":limits[key]=[1e-9,100.0]
 	if kind=="V" and key=="value":limits[key]=[-30.0,30.0]
 	if (kind=="D" or model=="diode") and key=="vf":
-		limits[key]=[.05,1.2] if float(entry.get("vf",.65))<=.4 else [.1,2.0]
+		limits[key]=[.05,1.2] if str(entry.get("name","")).to_lower().contains("schottky") else [.1,2.0]
 	# Do not expand a selectable range to a corrupt legacy setting.
 	if limits.has(key):
 		spec.minimum=maxf(float(original.minimum),float(limits[key][0]))
 		spec.maximum=minf(float(original.maximum),float(limits[key][1]))
+	if key=="step" and kind in ["variable_resistor","variable_cap","variable_inductor"]:
+		spec.minimum=maxf(float(spec.minimum),float({"variable_resistor":.001,"variable_cap":1e-12,"variable_inductor":1e-9}[kind]))
 	if key=="resistance_tolerance":spec.label="Resistance tolerance"
 	return spec
 
@@ -76,7 +78,7 @@ static func choices(entry: Dictionary, key: String, original: Dictionary, curren
 static func display(key: String, value: float, unit: String) -> String:
 	if key=="resistance_tolerance":return String.num(value*100.0,4)+"%"
 	if value!=0.0 and absf(value)<1e-12:return str(value)+(" "+unit if not unit.is_empty() else "")
-	return Values.format_slider_value(value,unit)
+	return Values.format_value(value,unit)
 
 static func title(entry: Dictionary, fallback: String = "Component") -> String:
 	var kind:=str(entry.get("kind",fallback))
