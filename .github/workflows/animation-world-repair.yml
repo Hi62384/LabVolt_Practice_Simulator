@@ -1,7 +1,7 @@
 name: Animation World quality and diagnostic verification
 on:
   push:
-    branches: [windows-launcher, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
+    branches: [windows-launcher, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
     paths:
       - 'scripts/procedural_animation/**'
       - 'scripts/campus/academics/**'
@@ -48,6 +48,8 @@ jobs:
           dotnet build CollegeSimulator.sln --configuration Debug
           "$GODOT" --headless --path . --import > "$RUNNER_TEMP/animation-logs/import.log" 2>&1
           if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/animation-logs/import.log"; then exit 1; fi
+      - name: Animation World transport, generation, playback and UI integration
+        run: python tests/animation_world/run_tests.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/workbench" --verbose
       - name: Targeted animation layout and electrical motion regressions
         run: |
           python tests/campus/academics/run_voice_pipeline_tests.py --godot "$GODOT" --logs "$RUNNER_TEMP/animation-logs/layout" --cases test_educational_digital_examples test_acceptance_electron_sequences test_acceptance_measurement_sequences
@@ -65,8 +67,6 @@ jobs:
         run: |
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_visual_regressions.gd
           LABVOLT_CAPTURE_VISUALS=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/animation-logs" xvfb-run -a -s "-screen 0 1600x1000x24" "$GODOT" --path . --rendering-method gl_compatibility --script res://tests/procedural_animation/test_visual_regressions.gd
-      - name: Animation World generation, playback and UI integration
-        run: python tests/animation_world/run_tests.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/workbench" --verbose
       - name: Original recorded failures and native diagnostic frame evidence
         run: |
           xvfb-run -a -s "-screen 0 1600x1000x24" python tests/procedural_animation/run_native_checks.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/evidence" --cases test_rendering_diagnostics test_recorded_rendering

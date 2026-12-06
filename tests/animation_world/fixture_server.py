@@ -31,6 +31,76 @@ TOPIC_NARRATION = (
 )
 
 
+# Exact reported requests. The following are TEST-AUTHORED explanation plans,
+# not recorded provider responses and not evidence of live scientific review.
+AC_TOPIC = "Explain how alternating current changes direction, showing electrons moving back and forth inside a wire, the changing polarity of the AC source, and a synchronized sine wave."
+OXBOW_TOPIC = "Explain how a river bend becomes an oxbow lake. Animate a top-down river as the outer banks erode, sand builds up on the inner banks, and a flood cuts through the narrowing neck. Narrate how sediment seals off the old bend."
+
+
+def reported_topic_plan(request: str) -> dict:
+    if request == AC_TOPIC:
+        title = "Alternating current changes direction"
+        shared = ("Use the same simple AC source, straight resistive wire and current graph in each view. "
+                  "Place positive and negative terminal signs outside the source with distinct readable colors. "
+                  "The signed graph uses time along the horizontal axis and current in amperes along the vertical axis. "
+                  "Use one shared phase variable for source polarity, signed current, electron motion and the graph marker. "
+                  "The electron displacement is illustrative rather than microscopic scale.")
+        assumptions = ["Ideal resistive circuit, so source voltage and current have the same phase.",
+                       "Electron drift is opposite to conventional current in the wire.",
+                       "Use a slowed illustrative cycle, not a claim about actual electron speed."]
+        rows = [
+            ("In this simple circuit, the AC source pushes charge through a wire. When the source has one polarity, the conventional current points one way and the electrons drift the other way.",
+             "Identify the source, wire, and two different directions in one circuit.",
+             ["AC source polarity", "Electron drift", "Conventional current"],
+             ["Positive signed current and the electron drift point in opposite directions.", "Both terminal signs stay outside the source."]),
+            ("The source voltage passes through zero and then reverses polarity. The current in this resistive circuit also passes through zero and reverses, so the electrons move back the other way.",
+             "Show zero current and the reversal continuously, without jumping to a new circuit.",
+             ["Zero crossing", "Changing polarity", "Back-and-forth electron movement"],
+             ["Both signs become neutral at zero.", "The source and wire remain connected while the current direction reverses."]),
+            ("The graph shows current against time. Its positive and negative halves describe opposite directions, not positive and negative electrons. The moving point on the graph matches the current at that moment.",
+             "Connect the same physical change to the moving sine-wave marker.",
+             ["Signed current", "Sine wave", "Synchronization"],
+             ["Current, graph marker and terminal signs use a common phase.", "At the zero crossing the signed current arrow vanishes."]),
+        ]
+    else:
+        title = "How an oxbow lake forms"
+        shared = ("Use a fixed overhead view of the same river and floodplain. Blue indicates water, tan indicates "
+                  "new sediment and muted green indicates land. Keep the direction of flow recognizable. "
+                  "Show river banks changing shape rather than unrelated arrows, and keep the developing bend "
+                  "in the same place across scenes. Show the new channel and old bend as distinct water paths "
+                  "once the cutoff occurs, then show sediment closing both connections.")
+        assumptions = ["Illustrative river bend, not a survey of one real river.",
+                       "Outer-bank erosion and inner-bank deposition gradually move and reshape a bend.",
+                       "A flood may cut through a sufficiently narrow neck; sediment can isolate the old bend."]
+        rows = [
+            ("A river flows around a bend. Water can erode the outer bank while sand and other sediment build up along the inner bank. Over time this changes the shape of the bend.",
+             "Show actual changes to the two banks in a stable top-down view.",
+             ["Outer-bank erosion", "Inner-bank deposition"],
+             ["The land-water boundary retreats on the eroding bank.", "New sediment occupies part of the old water area at the inner bank."]),
+            ("As the bend grows, the two sides of the river can come closer together. The thin strip of land between them is called the neck, and the river still follows the longer curved route.",
+             "Make the narrowing neck visible without disconnecting the original river.",
+             ["Bend growth", "Narrow neck"],
+             ["The gap between the approaching banks becomes smaller.", "The water remains connected along the original bend."]),
+            ("During a flood, water may cut a shorter channel through the narrow neck. More water then follows the new route instead of flowing around the long bend.",
+             "Show the continuous river before and after a cutoff through the neck.",
+             ["Flood cutoff", "New channel"],
+             ["Water visibly occupies the new channel.", "The old bend remains present beside the new channel."]),
+            ("Sediment builds up at the two ends of the old bend. When those connections close, the curved body of water is separated from the main river. This is an oxbow lake.",
+             "Show both connections sealing and the separated crescent-shaped lake.",
+             ["Sediment seals the ends", "Isolated oxbow lake"],
+             ["Both former connections contain sediment.", "The main river remains continuous while the old bend is isolated."]),
+        ]
+    scenes = [{"narration": narration, "goal": goal, "objectives": objectives,
+               "required_relationships": relations, "dependencies": [], "intent": "process"}
+              for narration, goal, objectives, relations in rows]
+    return {"title": title, "narration": " ".join(scene["narration"] for scene in scenes),
+            "visual_complexity": "complex",
+            "learning_plan": {"learning_objective": title, "shared_visuals": shared,
+                              "shared_model": {"assumptions": assumptions},
+                              "requested_concepts": [objective for scene in scenes for objective in scene["objectives"]],
+                              "scenes": scenes}}
+
+
 def illustration(narration: str, concept_ids: list[str]) -> dict:
     """A small authored motion document, not a pretend general AI generator."""
     sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", narration) if part.strip()]
@@ -103,16 +173,25 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass  # Tests deliberately cancel real in-flight HTTP requests.
 
-    def text(self, value):
+    def text(self, value, fragmented=False):
         text = value if isinstance(value, str) else json.dumps(value)
         result = {"id": "fixture-animation-world", "status": "completed",
-                  "model": "gpt-5.4-mini", "usage": {"input_tokens": 100, "output_tokens": 80},
+                  "model": getattr(self, "response_model", "gpt-5.4-mini"),
+                  "usage": {"input_tokens": 100, "output_tokens": 80},
                   "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}]}
         if getattr(self, "streaming", False):
-            events = [{"type": "response.created", "sequence_number": 0, "response": {"status": "in_progress"}},
-                      {"type": "response.output_text.delta", "sequence_number": 1, "delta": text},
-                      {"type": "response.completed", "sequence_number": 2, "response": result}]
+            events = [{"type": "response.created", "sequence_number": 0, "response": {"status": "in_progress"}}]
+            # A legal but highly fragmented stream: each tiny output delta
+            # repeats event metadata. Its compact terminal document is small.
+            parts = list(text) if fragmented else [text]
+            for sequence, part in enumerate(parts, 1):
+                events.append({"type": "response.output_text.delta", "sequence_number": sequence,
+                               "item_id": "msg_fixture_animation_document", "output_index": 0,
+                               "content_index": 0, "delta": part, "logprobs": []})
+            events.append({"type": "response.completed", "sequence_number": len(events), "response": result})
             wire = b"".join(("data: " + json.dumps(event) + "\r\n\r\n").encode() for event in events)
+            if fragmented:
+                assert len(wire) > 262144 and len(json.dumps(result).encode()) < 65536
             return self.reply(200, wire, "text/event-stream")
         return self.reply(200, result)
 
@@ -147,6 +226,7 @@ class Handler(BaseHTTPRequestHandler):
         with self.lock:
             self.requests.append({"sequence": len(self.requests) + 1, "path": self.path, "body": body})
         self.streaming = bool(body.get("stream"))
+        self.response_model = str(body.get("model", "gpt-5.4-mini"))
         if self.path == "/v1/audio/speech":
             if "AW_TTS_ERROR" in str(body.get("input", "")):
                 return self.reply(400, {"error": {"message": "Injected speech failure."}})
@@ -180,6 +260,21 @@ class Handler(BaseHTTPRequestHandler):
             context = json.loads(prompt.rsplit("\n", 1)[-1])
         except (ValueError, TypeError):
             return self.reply(400, {"error": {"message": "Expected bounded JSON context at end of prompt."}})
+        if isinstance(context, dict):
+            request = context.get("request")
+            if request in (AC_TOPIC, OXBOW_TOPIC):
+                return self.text(reported_topic_plan(request), fragmented=True)
+            if request == "AW_OVERSIZED_DOCUMENT" or (request == "AW_COMPACT_RETRY" and not context.get("validation_feedback")):
+                # The buffered body itself exceeds 1 MiB. Unlike the
+                # fragmented-stream case it must still be rejected.
+                return self.reply(200, b'{"oversized":"' + b'x' * (1024 * 1024) + b'"}')
+            if request == "AW_OVERLONG_TEXT":
+                # Within the transport limit, but above the 16k text cap.
+                return self.text("x" * 16001)
+            if request == "AW_COMPACT_RETRY":
+                if body.get("max_output_tokens") != 3200 or "under 12000 characters" not in prompt:
+                    return self.reply(400, {"error": {"message": "Expected a genuinely compact retry."}})
+                return self.text({"title": "How a dragon rises", "narration": TOPIC_NARRATION})
         if isinstance(context, list):
             decisions = []
             for item in context:
