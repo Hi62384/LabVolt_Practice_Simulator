@@ -20,11 +20,27 @@ static func primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 		"lathe":return lathe(node.profile,32)
 		"extrusion":return extrusion(node.outline)
 		"mesh":
+			if node.has("morph_vertices"):return morph_mesh(node)
 			var tool:=builder()
 			for face in node.triangles:triangle(tool,Spec.v3(node.vertices[int(face[0])]),Spec.v3(node.vertices[int(face[1])]),Spec.v3(node.vertices[int(face[2])]))
 			return finish(tool)
 		"surface":return surface(node.surface,compiled.surfaces[node.id])
 	return null
+
+static func _mesh_arrays(vertices: Array,faces: Array) -> Array:
+	var tool:=builder()
+	for face in faces:triangle(tool,Spec.v3(vertices[int(face[0])]),Spec.v3(vertices[int(face[1])]),Spec.v3(vertices[int(face[2])]))
+	tool.generate_normals()
+	return tool.commit_to_arrays()
+
+static func morph_mesh(node: Dictionary) -> ArrayMesh:
+	var mesh:=ArrayMesh.new()
+	mesh.add_blend_shape("deform")
+	mesh.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	var base:=_mesh_arrays(node.vertices,node.triangles)
+	var target:=_mesh_arrays(node.morph_vertices,node.triangles)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,base,[target])
+	return mesh
 
 static func builder() -> SurfaceTool:
 	var tool:=SurfaceTool.new();tool.begin(Mesh.PRIMITIVE_TRIANGLES)

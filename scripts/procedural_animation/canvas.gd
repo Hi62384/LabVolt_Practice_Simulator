@@ -319,6 +319,47 @@ func _update_clip_nodes() -> void:
 		entry.clip.z_index=clampi(int(item.get("layer",0)),-32,32)
 		entry.clip.visible=player.visible_at_time(item) and float(player.object_pose(item).alpha)>0.
 
+var paint_tiles: Dictionary={}
+
+func _paint_polygon(item: Dictionary,points: PackedVector2Array,fill: Color) -> void:
+	if not item.has("paint"):
+		surface.draw_colored_polygon(points,fill)
+		return
+	var paint: Dictionary=item.paint
+	var tint:=Color(paint.color)
+	tint.a*=fill.a
+	var direction:=Vector2.from_angle(deg_to_rad(float(paint.get("angle",0.))))
+	if paint.kind=="linear":
+		var low:=INF;var high:=-INF
+		for p in points:
+			var d:=p.dot(direction)
+			low=minf(low,d);high=maxf(high,d)
+		var colors:=PackedColorArray()
+		for p in points:colors.append(fill.lerp(tint,clampf((p.dot(direction)-low)/maxf(.001,high-low),0.,1.)))
+		surface.draw_polygon(points,colors)
+		return
+	var base:=Color(item.fill)
+	var accent:=Color(paint.color)
+	var key:=str(paint.kind)+":"+base.to_html(false)+":"+accent.to_html(false)
+	if not paint_tiles.has(key):
+		if paint_tiles.size()>=64:paint_tiles.clear()
+		var image:=Image.create(32,32,false,Image.FORMAT_RGBA8)
+		base.a=1.;accent.a=1.
+		for y in 32:
+			for x in 32:
+				var marked:=false
+				match str(paint.kind):
+					"stripes":marked=y<9
+					"dots":marked=Vector2(x-16,y-16).length_squared()<36.
+					"weave":marked=(x%16<6 and (y/16+x/16)%2==0) or (y%16<6 and (y/16+x/16)%2==1)
+				image.set_pixel(x,y,accent if marked else base)
+		paint_tiles[key]=ImageTexture.create_from_image(image)
+	var uv:=PackedVector2Array()
+	var spacing:=float(paint.get("spacing",16.))
+	for p in points:uv.append(Vector2(p.dot(direction),p.dot(direction.orthogonal()))/spacing)
+	surface.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
+	surface.draw_polygon(points,PackedColorArray([Color(1.,1.,1.,fill.a)]),uv,paint_tiles[key])
+
 func _draw_object(item: Dictionary,alpha: float) -> void:
 	var pen:=Color(item.get("color","e2edf4"))
 	var fill:=Color(item.get("fill","00000000"))
@@ -338,17 +379,22 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 			if spatial_views.has(item.id):surface.draw_texture_rect(spatial_views[item.id].get_texture(),Rect2(Vector2.ZERO,dims),false,Color(1.,1.,1.,alpha))
 		"rectangle":
 			var box:=Rect2(Vector2.ZERO,dims)
-			if fill.a>0.:surface.draw_rect(box,fill)
+			if fill.a>0.:_paint_polygon(item,PackedVector2Array([Vector2.ZERO,Vector2(dims.x,0.),dims,Vector2(0.,dims.y)]),fill)
 			surface.draw_rect(box,pen,false,stroke)
 		"round_rect":
 			var corner:=minf(radius,minf(dims.x,dims.y)*.5)
 			var points:=_rounded_outline(dims,corner)
-			if fill.a>0.:surface.draw_colored_polygon(points,fill)
+			if fill.a>0.:_paint_polygon(item,points,fill)
 			points.append(points[0])
 			_trace(points,pen,stroke,progress,false)
 		"circle","point":
 			if item.type=="point":fill=pen
-			if fill.a>0.:surface.draw_circle(Vector2.ZERO,radius,fill,true,-1.,true)
+			if fill.a>0.:
+				if item.has("paint"):
+					var circle:=PackedVector2Array()
+					for i in 48:circle.append(Vector2.from_angle(TAU*float(i)/48.)*radius)
+					_paint_polygon(item,circle,fill)
+				else:surface.draw_circle(Vector2.ZERO,radius,fill,true,-1.,true)
 			surface.draw_arc(Vector2.ZERO,radius,0.,TAU*progress,48,pen,stroke,true)
 		"arc":
 			var from:=deg_to_rad(player.property(item,"angle_start"))
@@ -359,7 +405,7 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 			for i in 49:
 				var angle:=TAU*float(i)/48.*progress
 				outline.append(Vector2(cos(angle),sin(angle))*dims*.5)
-			if fill.a>0. and progress>=1.:surface.draw_colored_polygon(outline.slice(0,-1),fill)
+			if fill.a>0. and progress>=1.:_paint_polygon(item,outline.slice(0,-1),fill)
 			surface.draw_polyline(outline,pen,stroke,true)
 		"line","arrow":
 			var endpoint:=Vector2(player.property(item,"width"),player.property(item,"height"))
@@ -375,7 +421,7 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 				if item.type=="polygon" and points.size()>1 and points[-1].is_equal_approx(points[0]):points.resize(points.size()-1)
 			if item.type=="polygon":
 				if fill.a>0. and (not morphing or not Geometry2D.triangulate_polygon(points).is_empty()):
-					surface.draw_colored_polygon(points,fill)
+					_paint_polygon(item,points,fill)
 				if morphing:points=points.duplicate()
 				points.append(points[0])
 			_trace(points,pen,stroke,progress,item.get("dash",false))
@@ -512,6 +558,15 @@ func _graph_body(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progres
 	else:
 		points=_graph_points(item,x0,x1)
 	_draw_plot(points,bounds,dims,pen,stroke,progress,item.get("plot_style","line")=="scatter")
+	if item.has("marker"):
+		var data: Vector2=player.graph_cursor(item)
+		if data.is_finite() and data.x>=bounds.position.x and data.x<=bounds.end.x and data.y>=bounds.position.y and data.y<=bounds.end.y:
+			var pixel:=Vector2((data.x-bounds.position.x)/bounds.size.x,(bounds.end.y-data.y)/bounds.size.y)*dims
+			var ink:=Color(item.marker.get("color","ffc671"));ink.a*=alpha
+			if item.marker.get("guide",true):
+				surface.draw_line(Vector2(pixel.x,0.),Vector2(pixel.x,dims.y),Color(ink,.36*ink.a),1.5,true)
+				surface.draw_line(Vector2(0.,pixel.y),Vector2(pixel.x,pixel.y),Color(ink,.36*ink.a),1.5,true)
+			surface.draw_circle(pixel,float(item.marker.get("radius",5.)),ink,true,-1.,true)
 	if first_plane:_draw_graph_limits(item,bounds,dims)
 
 func _draw_shaded_graph(item: Dictionary,bounds: Rect2,dims: Vector2,domain: Vector2,alpha: float) -> void:

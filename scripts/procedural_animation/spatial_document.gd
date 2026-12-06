@@ -2,8 +2,8 @@ extends RefCounted
 ## Strict, bounded spatial scene contract. Nothing here evaluates model code.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const TYPES:=["group","box","sphere","cylinder","cone","torus","tube","lathe","extrusion","mesh","surface","particles","vector","label"]
-const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","path","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset"]
-const NODE_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha","progress","cut_offset"]
+const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","path","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","deform"]
+const NODE_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha","progress","cut_offset","deform"]
 const CAMERA_CHANNELS:=["x","y","z","tx","ty","tz","size","fov"]
 
 static func number(value: Variant,low: float,high: float) -> bool:
@@ -78,7 +78,7 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 		if not node is Dictionary or not known(node,NODE_FIELDS):return failure("Unknown spatial node fields.")
 		if not identity(node.get("id")) or indexed.has(node.id) or node.get("type") not in TYPES:return failure("Invalid spatial node type or ID.")
 		if not vector(node.get("position",[0,0,0]),3) or not vector(node.get("pivot",[0,0,0]),3) or not vector(node.get("rotation",[0,0,0]),3,-3600.,3600.) or not vector(node.get("scale",[1,1,1]),3,.01,100.) or not vector(node.get("size",[1,1,1]),3,.01,100.):return failure("Invalid spatial transform.")
-		if not color_valid(node.get("color","82c8dc")) or node.get("material","solid") not in ["solid","glass","emissive"] or not number(node.get("alpha",1),0.,1.):return failure("Invalid spatial material.")
+		if not color_valid(node.get("color","82c8dc")) or node.get("material","solid") not in ["solid","glass","emissive","metal","water","tissue","sediment"] or not number(node.get("alpha",1),0.,1.):return failure("Invalid spatial material.")
 		if not number(node.get("start",0),0.,duration) or not number(node.get("end",duration),float(node.get("start",0)),duration):return failure("Invalid spatial visibility interval.")
 		if node.has("parent") and not identity(node.parent):return failure("Invalid spatial parent.")
 		if node.has("attach") and (not node.has("parent") or not identity(node.attach)):return failure("Invalid spatial attachment.")
@@ -89,6 +89,8 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 		if node.has("cut") and (node.type in ["group","label","particles"] or not vector(node.cut,4) or v3(node.cut).length_squared()<.0001):return failure("Invalid spatial clipping plane.")
 		if node.has("cut_offset") and (not node.has("cut") or not number(node.cut_offset,-100.,100.)):return failure("Invalid clipping offset.")
 		if not number(node.get("progress",0),-10000.,10000.):return failure("Invalid particle progress.")
+		if node.has("morph_vertices") and node.type!="mesh":return failure("Only custom meshes support vertex morphs.")
+		if not number(node.get("deform",0.),0.,1.):return failure("Invalid deformation weight.")
 		var checked:=channels(node,NODE_CHANNELS,names,duration)
 		if not checked.ok:return checked
 		motion=motion or checked.motion or node.has("start") or node.has("end")
@@ -126,10 +128,16 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 				var faces: Variant=node.get("triangles")
 				if not vertices is Array or vertices.size()<3 or vertices.size()>256 or not vertices.all(func(point):return vector(point,3)):return failure("Invalid mesh vertices.")
 				if not faces is Array or faces.is_empty() or faces.size()>512:return failure("Invalid mesh triangle count.")
+				var target: Variant=node.get("morph_vertices",[])
+				if node.has("morph_vertices") and (not target is Array or target.size()!=vertices.size() or not target.all(func(point):return vector(point,3))):return failure("Mesh morph must match vertex topology.")
 				for face in faces:
 					if not vector(face,3,0.,float(vertices.size()-1)) or not face.all(func(i):return float(i)==float(int(i))):return failure("Invalid mesh indices.")
 					var a:=v3(vertices[int(face[0])]);var b:=v3(vertices[int(face[1])]);var c:=v3(vertices[int(face[2])])
 					if (b-a).cross(c-a).length_squared()<.00000001:return failure("Degenerate mesh triangle.")
+					if not target.is_empty():
+						for weight in [.25,.5,.75,1.]:
+							var aa:=a.lerp(v3(target[int(face[0])]),weight);var bb:=b.lerp(v3(target[int(face[1])]),weight);var cc:=c.lerp(v3(target[int(face[2])]),weight)
+							if (bb-aa).cross(cc-aa).length_squared()<.00000001:return failure("Mesh morph collapses a triangle.")
 				triangles+=faces.size()
 			"surface":
 				var spec: Variant=node.get("surface")

@@ -55,6 +55,10 @@ func _material(node: Dictionary) -> Material:
 	material.cull_mode=BaseMaterial3D.CULL_DISABLED
 	material.roughness=.55
 	if node.get("material","solid")=="glass":material.roughness=.12;material.metallic=.15
+	elif node.get("material","solid")=="metal":material.roughness=.25;material.metallic=.8
+	elif node.get("material","solid")=="water":material.roughness=.08;material.metallic=.2
+	elif node.get("material","solid")=="tissue":material.roughness=.82
+	elif node.get("material","solid")=="sediment":material.roughness=1.
 	elif node.get("material","solid")=="emissive":
 		material.emission_enabled=true;material.emission=Color(str(node.get("color","82c8dc")));material.emission_energy_multiplier=.65
 	return material
@@ -82,6 +86,9 @@ func apply_state(inputs: Array,time: float) -> void:
 		transform_node.visible=time>=float(node.get("start",0.)) and time<float(node.get("end",INF)) and float(entry.alpha)>.001
 		var paint:=Color(str(node.get("color","82c8dc")));paint.a*=float(entry.alpha)
 		if node.get("material","solid")=="glass":paint.a*=.30
+		if node.get("material","solid")=="water":paint.a*=.65
+		if node.has("morph_vertices") and entry.drawable is MeshInstance3D:
+			entry.drawable.set_blend_shape_value(0,clampf(Spec.sample(node,programs,"deform",inputs,time,float(node.get("deform",0.))),0.,1.))
 		if entry.drawable is Label3D:
 			var label: Label3D=entry.drawable;label.modulate=paint
 		if entry.material is StandardMaterial3D:

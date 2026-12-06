@@ -354,6 +354,14 @@ func sample(id: String,axis_value: float,channel := "plot") -> float:
 	inputs[1]=0.
 	return result
 
+func graph_cursor(item: Dictionary) -> Vector2:
+	if not item.has("marker"):return Vector2(NAN,NAN)
+	var lo:=property(item,"u_min") if item.has("x_function") else property(item,"x_min")
+	var hi:=property(item,"u_max") if item.has("x_function") else property(item,"x_max")
+	var cursor:=property(item,"cursor")
+	if cursor<lo or cursor>lerpf(lo,hi,clampf(property(item,"progress"),0.,1.))+0.00001:return Vector2(NAN,NAN)
+	return sample_point(str(item.id),cursor)
+
 func sample_point(id: String,argument: float) -> Vector2:
 	var y:=sample(id,argument)
 	if not compiled.programs.has(id+":plot_x"):return Vector2(argument,y)
