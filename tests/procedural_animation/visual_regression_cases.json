@@ -1,0 +1,6563 @@
+[
+  {
+    "id": "a_ac",
+    "scene": {
+      "version": 2,
+      "title": "AC current and instantaneous readings",
+      "subtitle": "Conventional current and electron drift point in opposite directions",
+      "duration": 8,
+      "objects": [
+        {
+          "id": "conductor",
+          "type": "round_rect",
+          "x": 50,
+          "y": 162,
+          "width": 370,
+          "height": 116,
+          "radius": 16,
+          "fill": "b57943",
+          "color": "deb98f",
+          "paint": {
+            "kind": "linear",
+            "color": "774e37",
+            "angle": 90
+          }
+        },
+        {
+          "id": "wire",
+          "type": "path",
+          "x": 70,
+          "y": 220,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              330,
+              0
+            ]
+          ],
+          "color": "e4b477",
+          "stroke": 4
+        },
+        {
+          "id": "electrons",
+          "type": "particles",
+          "route": "wire",
+          "motion": "oscillate",
+          "carrier": "electron",
+          "count": 10,
+          "rate": 0.25,
+          "amplitude": 0.055,
+          "phase": 0.05,
+          "radius": 5,
+          "color": "d6f6ff"
+        },
+        {
+          "id": "drift",
+          "type": "text",
+          "x": 66,
+          "y": 151,
+          "text": "Electron drift",
+          "width": 250,
+          "font": 24,
+          "color": "e2edf4"
+        },
+        {
+          "id": "arrow",
+          "type": "arrow",
+          "x": 235,
+          "y": 312,
+          "width": 110,
+          "height": 0,
+          "color": "46dfc1",
+          "stroke": 6,
+          "bindings": {
+            "width": "-110*cos(tau*t/4)"
+          }
+        },
+        {
+          "id": "current",
+          "type": "text",
+          "x": 64,
+          "y": 354,
+          "text": "Conventional current",
+          "width": 320,
+          "font": 22,
+          "color": "e2edf4"
+        },
+        {
+          "id": "reading",
+          "type": "value",
+          "x": 65,
+          "y": 438,
+          "text": "Instantaneous current",
+          "unit": "A",
+          "width": 330,
+          "font": 30,
+          "bindings": {
+            "value": "-2*cos(tau*t/4)"
+          }
+        },
+        {
+          "id": "wave",
+          "type": "graph",
+          "x": 455,
+          "y": 112,
+          "width": 475,
+          "height": 345,
+          "function": "-2*cos(tau*u/4)",
+          "x_min": 0,
+          "x_max": 8,
+          "y_min": -2.5,
+          "y_max": 2.5,
+          "color": "46dfc1",
+          "stroke": 3,
+          "x_label": "time (s)",
+          "y_label": "current (A)",
+          "marker": {
+            "color": "ffc671",
+            "guide": true
+          },
+          "bindings": {
+            "cursor": "t",
+            "progress": "minf(1,t/8+0.04)"
+          }
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "graph_value",
+        "id": "wave",
+        "t": 2,
+        "expected": [
+          2,
+          2
+        ]
+      },
+      {
+        "kind": "same_pose",
+        "a": "wire",
+        "b": "electrons",
+        "t": 4
+      },
+      {
+        "kind": "property",
+        "id": "arrow",
+        "property": "width",
+        "t": 2,
+        "expected": 110
+      }
+    ]
+  },
+  {
+    "id": "b_tides",
+    "scene": {
+      "version": 2,
+      "title": "Moon and ocean tides",
+      "subtitle": "Tidal height exaggerated; orbital and rotation times compressed",
+      "duration": 8,
+      "objects": [
+        {
+          "id": "moon_system",
+          "type": "group",
+          "x": 435,
+          "y": 275,
+          "bindings": {
+            "rotation": "45*t/8"
+          }
+        },
+        {
+          "id": "bulge",
+          "type": "ellipse",
+          "x": 0,
+          "y": 0,
+          "width": 292,
+          "height": 206,
+          "fill": "2d8fb5",
+          "color": "7acde4",
+          "parent": "moon_system",
+          "paint": {
+            "kind": "linear",
+            "color": "144f7f",
+            "angle": 90
+          }
+        },
+        {
+          "id": "moon",
+          "type": "circle",
+          "x": 284,
+          "y": 0,
+          "radius": 32,
+          "fill": "b9c4cb",
+          "color": "b9c4cb",
+          "parent": "moon_system",
+          "paint": {
+            "kind": "linear",
+            "color": "657781",
+            "angle": 35
+          }
+        },
+        {
+          "id": "axis",
+          "type": "path",
+          "x": 0,
+          "y": 0,
+          "points": [
+            [
+              135,
+              0
+            ],
+            [
+              252,
+              0
+            ]
+          ],
+          "color": "8fa2b6",
+          "stroke": 2,
+          "parent": "moon_system",
+          "dash": true
+        },
+        {
+          "id": "earth",
+          "type": "circle",
+          "x": 435,
+          "y": 275,
+          "radius": 96,
+          "fill": "1b608e",
+          "color": "1b608e",
+          "paint": {
+            "kind": "linear",
+            "color": "318db5",
+            "angle": 30
+          }
+        },
+        {
+          "id": "earth_spin",
+          "type": "group",
+          "x": 435,
+          "y": 275,
+          "bindings": {
+            "rotation": "240*t/8"
+          }
+        },
+        {
+          "id": "land_a",
+          "type": "polygon",
+          "x": 0,
+          "y": 0,
+          "points": [
+            [
+              -64,
+              -55
+            ],
+            [
+              -20,
+              -79
+            ],
+            [
+              5,
+              -58
+            ],
+            [
+              -4,
+              -24
+            ],
+            [
+              28,
+              2
+            ],
+            [
+              6,
+              23
+            ],
+            [
+              -20,
+              18
+            ],
+            [
+              -30,
+              -3
+            ],
+            [
+              -52,
+              8
+            ]
+          ],
+          "fill": "5c9870",
+          "color": "5c9870",
+          "parent": "earth_spin"
+        },
+        {
+          "id": "land_b",
+          "type": "polygon",
+          "x": 0,
+          "y": 0,
+          "points": [
+            [
+              35,
+              -20
+            ],
+            [
+              67,
+              -37
+            ],
+            [
+              77,
+              -4
+            ],
+            [
+              60,
+              21
+            ],
+            [
+              49,
+              55
+            ],
+            [
+              25,
+              42
+            ],
+            [
+              15,
+              16
+            ]
+          ],
+          "fill": "7fb381",
+          "color": "7fb381",
+          "parent": "earth_spin"
+        },
+        {
+          "id": "coast",
+          "type": "circle",
+          "x": 75,
+          "y": 0,
+          "radius": 7,
+          "fill": "ffc671",
+          "color": "ffc671",
+          "parent": "earth_spin"
+        },
+        {
+          "id": "label_earth",
+          "type": "text",
+          "x": 337,
+          "y": 437,
+          "text": "Earth rotates independently",
+          "width": 340,
+          "font": 22,
+          "color": "e2edf4"
+        },
+        {
+          "id": "label_moon",
+          "type": "text",
+          "x": 640,
+          "y": 135,
+          "text": "Moon",
+          "width": 160,
+          "font": 22,
+          "color": "e2edf4"
+        },
+        {
+          "id": "label_water",
+          "type": "text",
+          "x": 60,
+          "y": 154,
+          "text": "Exaggerated ocean bulges",
+          "width": 360,
+          "font": 22,
+          "color": "e2edf4"
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "same_pose_angle",
+        "a": "bulge",
+        "b": "moon",
+        "t": 4
+      },
+      {
+        "kind": "different_pose_angle",
+        "a": "coast",
+        "b": "moon",
+        "t": 4
+      }
+    ]
+  },
+  {
+    "id": "c_flytrap",
+    "scene": {
+      "version": 2,
+      "title": "Venus flytrap: touch, then closure",
+      "subtitle": "Illustrative timing: repeated hair contact triggers the lobes",
+      "duration": 8,
+      "objects": [
+        {
+          "id": "stem",
+          "type": "path",
+          "x": 470,
+          "y": 405,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              -10,
+              -70
+            ],
+            [
+              0,
+              -95
+            ]
+          ],
+          "color": "77b869",
+          "stroke": 24
+        },
+        {
+          "id": "leaf_l",
+          "type": "ellipse",
+          "x": 390,
+          "y": 393,
+          "width": 152,
+          "height": 56,
+          "fill": "4a945c",
+          "color": "4a945c",
+          "rotation": -22
+        },
+        {
+          "id": "leaf_r",
+          "type": "ellipse",
+          "x": 550,
+          "y": 410,
+          "width": 162,
+          "height": 52,
+          "fill": "3d8058",
+          "color": "3d8058",
+          "rotation": 19
+        },
+        {
+          "id": "left_hinge",
+          "type": "group",
+          "x": 470,
+          "y": 310,
+          "tracks": {
+            "rotation": [
+              [
+                0,
+                0
+              ],
+              [
+                3,
+                0
+              ],
+              [
+                6,
+                86
+              ],
+              [
+                8,
+                86
+              ]
+            ]
+          }
+        },
+        {
+          "id": "right_hinge",
+          "type": "group",
+          "x": 470,
+          "y": 310,
+          "tracks": {
+            "rotation": [
+              [
+                0,
+                0
+              ],
+              [
+                3,
+                0
+              ],
+              [
+                6,
+                -86
+              ],
+              [
+                8,
+                -86
+              ]
+            ]
+          }
+        },
+        {
+          "id": "left_lobe",
+          "type": "polygon",
+          "parent": "left_hinge",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              -75,
+              40
+            ],
+            [
+              -180,
+              -5
+            ],
+            [
+              -177,
+              -70
+            ],
+            [
+              -160,
+              -138
+            ],
+            [
+              -45,
+              -98
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "fill": "cf777b",
+          "color": "8ad085",
+          "stroke": 5,
+          "paint": {
+            "kind": "linear",
+            "color": "81475d",
+            "angle": 90
+          }
+        },
+        {
+          "id": "right_lobe",
+          "type": "polygon",
+          "parent": "right_hinge",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              75,
+              40
+            ],
+            [
+              180,
+              -5
+            ],
+            [
+              177,
+              -70
+            ],
+            [
+              160,
+              -138
+            ],
+            [
+              45,
+              -98
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "fill": "cf777b",
+          "color": "8ad085",
+          "stroke": 5,
+          "paint": {
+            "kind": "linear",
+            "color": "81475d",
+            "angle": 90
+          }
+        },
+        {
+          "id": "tooth_l0",
+          "type": "path",
+          "x": -20,
+          "y": -87,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              -3,
+              -16
+            ]
+          ],
+          "color": "9ecb7a",
+          "stroke": 3,
+          "parent": "left_hinge"
+        },
+        {
+          "id": "tooth_l1",
+          "type": "path",
+          "x": -40,
+          "y": -92,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              -3,
+              -16
+            ]
+          ],
+          "color": "9ecb7a",
+          "stroke": 3,
+          "parent": "left_hinge"
+        },
+        {
+          "id": "tooth_l2",
+          "type": "path",
+          "x": -60,
+          "y": -87,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              -3,
+              -16
+            ]
+          ],
+          "color": "9ecb7a",
+          "stroke": 3,
+          "parent": "left_hinge"
+        },
+        {
+          "id": "tooth_l3",
+          "type": "path",
+          "x": -80,
+          "y": -92,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              -3,
+              -16
+            ]
+          ],
+          "color": "9ecb7a",
+          "stroke": 3,
+          "parent": "left_hinge"
+        },
+        {
+          "id": "tooth_l4",
+          "type": "path",
+          "x": -100,
+          "y": -87,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              -3,
+              -16
+            ]
+          ],
+          "color": "9ecb7a",
+          "stroke": 3,
+          "parent": "left_hinge"
+        },
+        {
+          "id": "tooth_l5",
+          "type": "path",
+          "x": -120,
+          "y": -92,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              -3,
+              -16
+            ]
+          ],
+          "color": "9ecb7a",
+          "stroke": 3,
+          "parent": "left_hinge"
+        },
+        {
+          "id": "tooth_l6",
+          "type": "path",
+          "x": -140,
+          "y": -87,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              -3,
+              -16
+            ]
+          ],
+          "color": "9ecb7a",
+          "stroke": 3,
+          "parent": "left_hinge"
+        },
+        {
+          "id": "tooth_r0",
+          "type": "path",
+          "x": 20,
+          "y": -87,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              3,
+              -16
+            ]
+          ],
+          "color": "9ecb7a",
+          "stroke": 3,
+          "parent": "right_hinge"
+        },
+        {
+          "id": "tooth_r1",
+          "type": "path",
+          "x": 40,
+          "y": -92,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              3,
+              -16
+            ]
+          ],
+          "color": "9ecb7a",
+          "stroke": 3,
+          "parent": "right_hinge"
+        },
+        {
+          "id": "tooth_r2",
+          "type": "path",
+          "x": 60,
+          "y": -87,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              3,
+              -16
+            ]
+          ],
+          "color": "9ecb7a",
+          "stroke": 3,
+          "parent": "right_hinge"
+        },
+        {
+          "id": "tooth_r3",
+          "type": "path",
+          "x": 80,
+          "y": -92,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              3,
+              -16
+            ]
+          ],
+          "color": "9ecb7a",
+          "stroke": 3,
+          "parent": "right_hinge"
+        },
+        {
+          "id": "tooth_r4",
+          "type": "path",
+          "x": 100,
+          "y": -87,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              3,
+              -16
+            ]
+          ],
+          "color": "9ecb7a",
+          "stroke": 3,
+          "parent": "right_hinge"
+        },
+        {
+          "id": "tooth_r5",
+          "type": "path",
+          "x": 120,
+          "y": -92,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              3,
+              -16
+            ]
+          ],
+          "color": "9ecb7a",
+          "stroke": 3,
+          "parent": "right_hinge"
+        },
+        {
+          "id": "tooth_r6",
+          "type": "path",
+          "x": 140,
+          "y": -87,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              3,
+              -16
+            ]
+          ],
+          "color": "9ecb7a",
+          "stroke": 3,
+          "parent": "right_hinge"
+        },
+        {
+          "id": "hair1",
+          "type": "path",
+          "x": 470,
+          "y": 310,
+          "points": [
+            [
+              0,
+              -7
+            ],
+            [
+              -15,
+              -45
+            ]
+          ],
+          "color": "ffc671",
+          "stroke": 3
+        },
+        {
+          "id": "hair2",
+          "type": "path",
+          "x": 470,
+          "y": 310,
+          "points": [
+            [
+              14,
+              -5
+            ],
+            [
+              28,
+              -47
+            ]
+          ],
+          "color": "ffc671",
+          "stroke": 3
+        },
+        {
+          "id": "bug",
+          "type": "group",
+          "x": 455,
+          "y": 220,
+          "tracks": {
+            "x": [
+              [
+                0,
+                400
+              ],
+              [
+                1.5,
+                455
+              ],
+              [
+                2.4,
+                498
+              ],
+              [
+                3,
+                478
+              ],
+              [
+                8,
+                478
+              ]
+            ],
+            "y": [
+              [
+                0,
+                175
+              ],
+              [
+                1.5,
+                265
+              ],
+              [
+                2.4,
+                263
+              ],
+              [
+                3,
+                250
+              ],
+              [
+                8,
+                250
+              ]
+            ]
+          }
+        },
+        {
+          "id": "bug_body",
+          "type": "ellipse",
+          "x": 0,
+          "y": 0,
+          "width": 22,
+          "height": 13,
+          "fill": "24292c",
+          "color": "24292c",
+          "parent": "bug"
+        },
+        {
+          "id": "wing_l",
+          "type": "ellipse",
+          "x": -8,
+          "y": -7,
+          "width": 16,
+          "height": 10,
+          "fill": "b6e0e0",
+          "color": "b6e0e0",
+          "parent": "bug",
+          "alpha": 0.8
+        },
+        {
+          "id": "wing_r",
+          "type": "ellipse",
+          "x": 8,
+          "y": -7,
+          "width": 16,
+          "height": 10,
+          "fill": "b6e0e0",
+          "color": "b6e0e0",
+          "parent": "bug",
+          "alpha": 0.8
+        },
+        {
+          "id": "touch",
+          "type": "text",
+          "x": 65,
+          "y": 148,
+          "text": "Trigger hairs",
+          "width": 230,
+          "font": 23,
+          "color": "e2edf4"
+        },
+        {
+          "id": "leader",
+          "type": "path",
+          "x": 224,
+          "y": 147,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              90,
+              65
+            ],
+            [
+              231,
+              116
+            ]
+          ],
+          "color": "e2edf4",
+          "stroke": 2,
+          "dash": true
+        },
+        {
+          "id": "contact",
+          "type": "text",
+          "x": 620,
+          "y": 420,
+          "text": "Contact precedes closure",
+          "width": 305,
+          "font": 22,
+          "color": "e2edf4",
+          "start": 2.4
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "property",
+        "id": "left_hinge",
+        "property": "rotation",
+        "t": 1,
+        "expected": 0
+      },
+      {
+        "kind": "property",
+        "id": "left_hinge",
+        "property": "rotation",
+        "t": 7,
+        "expected": 86
+      }
+    ]
+  },
+  {
+    "id": "d_tape",
+    "scene": {
+      "version": 2,
+      "title": "Tape measure cutaway",
+      "subtitle": "Extension turns the hub and loads the flat spring",
+      "duration": 8,
+      "objects": [
+        {
+          "id": "case",
+          "type": "round_rect",
+          "x": 85,
+          "y": 136,
+          "width": 322,
+          "height": 304,
+          "radius": 36,
+          "fill": "354b60",
+          "color": "96b3c8",
+          "paint": {
+            "kind": "linear",
+            "color": "172b39",
+            "angle": 50
+          }
+        },
+        {
+          "id": "recess",
+          "type": "circle",
+          "x": 245,
+          "y": 284,
+          "radius": 119,
+          "fill": "142433",
+          "color": "8da3b1",
+          "stroke": 6
+        },
+        {
+          "id": "hub",
+          "type": "group",
+          "x": 245,
+          "y": 284,
+          "bindings": {
+            "rotation": "160*sin(pi*t/8)"
+          }
+        },
+        {
+          "id": "spring",
+          "type": "path",
+          "x": 0,
+          "y": 0,
+          "points": [
+            [
+              12,
+              0
+            ],
+            [
+              12.6,
+              4.1
+            ],
+            [
+              11.8,
+              8.5
+            ],
+            [
+              9.3,
+              12.8
+            ],
+            [
+              5.3,
+              16.2
+            ],
+            [
+              0,
+              18.3
+            ],
+            [
+              -6.1,
+              18.6
+            ],
+            [
+              -12.3,
+              16.9
+            ],
+            [
+              -17.9,
+              13
+            ],
+            [
+              -22.3,
+              7.2
+            ],
+            [
+              -24.7,
+              0
+            ],
+            [
+              -24.7,
+              -8
+            ],
+            [
+              -22,
+              -16
+            ],
+            [
+              -16.7,
+              -23
+            ],
+            [
+              -9.2,
+              -28.3
+            ],
+            [
+              0,
+              -31
+            ],
+            [
+              10,
+              -30.7
+            ],
+            [
+              19.7,
+              -27.1
+            ],
+            [
+              28.2,
+              -20.5
+            ],
+            [
+              34.3,
+              -11.1
+            ],
+            [
+              37.3,
+              0
+            ],
+            [
+              36.7,
+              11.9
+            ],
+            [
+              32.3,
+              23.4
+            ],
+            [
+              24.2,
+              33.3
+            ],
+            [
+              13.1,
+              40.3
+            ],
+            [
+              0,
+              43.7
+            ],
+            [
+              -13.9,
+              42.7
+            ],
+            [
+              -27.2,
+              37.4
+            ],
+            [
+              -38.4,
+              27.9
+            ],
+            [
+              -46.3,
+              15.1
+            ],
+            [
+              -50,
+              0
+            ],
+            [
+              -48.8,
+              -15.8
+            ],
+            [
+              -42.5,
+              -30.9
+            ],
+            [
+              -31.6,
+              -43.5
+            ],
+            [
+              -17,
+              -52.4
+            ],
+            [
+              0,
+              -56.3
+            ],
+            [
+              17.8,
+              -54.8
+            ],
+            [
+              34.6,
+              -47.6
+            ],
+            [
+              48.6,
+              -35.3
+            ],
+            [
+              58.4,
+              -19
+            ],
+            [
+              62.7,
+              0
+            ],
+            [
+              60.8,
+              19.8
+            ],
+            [
+              52.7,
+              38.3
+            ],
+            [
+              39.1,
+              53.8
+            ],
+            [
+              20.9,
+              64.4
+            ],
+            [
+              0,
+              69
+            ],
+            [
+              -21.7,
+              66.8
+            ],
+            [
+              -42,
+              57.9
+            ],
+            [
+              -58.9,
+              42.8
+            ],
+            [
+              -70.4,
+              22.9
+            ],
+            [
+              -75.3,
+              0
+            ],
+            [
+              -72.9,
+              -23.7
+            ],
+            [
+              -63,
+              -45.8
+            ],
+            [
+              -46.5,
+              -64
+            ],
+            [
+              -24.8,
+              -76.5
+            ],
+            [
+              0,
+              -81.7
+            ],
+            [
+              25.6,
+              -78.9
+            ],
+            [
+              49.5,
+              -68.1
+            ],
+            [
+              69.1,
+              -50.2
+            ],
+            [
+              82.5,
+              -26.8
+            ],
+            [
+              88,
+              0
+            ]
+          ],
+          "color": "cdd6dc",
+          "stroke": 8,
+          "parent": "hub"
+        },
+        {
+          "id": "axle",
+          "type": "circle",
+          "x": 0,
+          "y": 0,
+          "radius": 13,
+          "fill": "718999",
+          "color": "718999",
+          "parent": "hub"
+        },
+        {
+          "id": "feed",
+          "type": "path",
+          "x": 245,
+          "y": 284,
+          "points": [
+            [
+              0,
+              88
+            ],
+            [
+              85,
+              88
+            ],
+            [
+              120,
+              48
+            ]
+          ],
+          "color": "e8c75d",
+          "stroke": 20
+        },
+        {
+          "id": "blade",
+          "type": "rectangle",
+          "x": 365,
+          "y": 321,
+          "width": 160,
+          "height": 34,
+          "fill": "d6b94b",
+          "color": "f5db6e",
+          "paint": {
+            "kind": "stripes",
+            "color": "7f6823",
+            "spacing": 20,
+            "angle": 90
+          },
+          "bindings": {
+            "width": "160+350*sin(pi*t/8)"
+          }
+        },
+        {
+          "id": "slot",
+          "type": "round_rect",
+          "x": 347,
+          "y": 306,
+          "width": 36,
+          "height": 65,
+          "radius": 8,
+          "fill": "263a4b",
+          "color": "9cb5c5"
+        },
+        {
+          "id": "hook",
+          "type": "round_rect",
+          "x": 0,
+          "y": 309,
+          "width": 17,
+          "height": 58,
+          "radius": 4,
+          "fill": "a9c2cf",
+          "color": "a9c2cf",
+          "bindings": {
+            "x": "365+160+350*sin(pi*t/8)"
+          }
+        },
+        {
+          "id": "case_label",
+          "type": "text",
+          "x": 82,
+          "y": 112,
+          "text": "Case and spring",
+          "width": 310,
+          "font": 23,
+          "color": "e2edf4"
+        },
+        {
+          "id": "blade_label",
+          "type": "text",
+          "x": 540,
+          "y": 301,
+          "text": "Marked steel blade",
+          "width": 350,
+          "font": 22,
+          "color": "e2edf4"
+        },
+        {
+          "id": "length",
+          "type": "value",
+          "x": 545,
+          "y": 425,
+          "text": "Extension (illustrative)",
+          "width": 350,
+          "font": 24,
+          "unit": "cm",
+          "bindings": {
+            "value": "35*sin(pi*t/8)"
+          }
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "property",
+        "id": "blade",
+        "property": "width",
+        "t": 4,
+        "expected": 510
+      },
+      {
+        "kind": "property",
+        "id": "hub",
+        "property": "rotation",
+        "t": 4,
+        "expected": 160
+      }
+    ]
+  },
+  {
+    "id": "e_catalyst",
+    "scene": {
+      "version": 2,
+      "title": "Catalyst: two energy pathways",
+      "subtitle": "Same reactants and products; lower activation barrier with catalyst",
+      "duration": 8,
+      "objects": [
+        {
+          "id": "without",
+          "type": "graph",
+          "x": 50,
+          "y": 104,
+          "width": 600,
+          "height": 364,
+          "function": "1+3*sin(pi*u)",
+          "x_min": 0,
+          "x_max": 1,
+          "y_min": 0,
+          "y_max": 4.7,
+          "color": "ff8184",
+          "stroke": 3,
+          "x_label": "reaction progress",
+          "y_label": "energy",
+          "marker": {
+            "color": "ffb3b4",
+            "guide": false
+          },
+          "bindings": {
+            "cursor": "clampf(t/3,0,1)",
+            "progress": "clampf(t/2,0,1)"
+          }
+        },
+        {
+          "id": "with",
+          "type": "graph",
+          "x": 50,
+          "y": 104,
+          "width": 600,
+          "height": 364,
+          "function": "1+1.45*sin(pi*u)",
+          "x_min": 0,
+          "x_max": 1,
+          "y_min": 0,
+          "y_max": 4.7,
+          "color": "46dfc1",
+          "stroke": 3,
+          "start": 3,
+          "marker": {
+            "color": "b6ffee",
+            "guide": false
+          },
+          "bindings": {
+            "cursor": "clampf((t-3)/4,0,1)",
+            "progress": "clampf((t-3)/2,0,1)"
+          }
+        },
+        {
+          "id": "high",
+          "type": "text",
+          "x": 670,
+          "y": 180,
+          "text": "Uncatalyzed",
+          "width": 250,
+          "font": 21,
+          "color": "ff8184"
+        },
+        {
+          "id": "low",
+          "type": "text",
+          "x": 670,
+          "y": 221,
+          "text": "Catalyzed",
+          "width": 250,
+          "font": 21,
+          "color": "46dfc1",
+          "start": 3
+        },
+        {
+          "id": "cat",
+          "type": "circle",
+          "x": 780,
+          "y": 310,
+          "radius": 33,
+          "fill": "d7bd67",
+          "color": "d7bd67",
+          "start": 3,
+          "paint": {
+            "kind": "linear",
+            "color": "ac8b3a",
+            "angle": 45
+          }
+        },
+        {
+          "id": "reactant",
+          "type": "circle",
+          "x": 720,
+          "y": 310,
+          "radius": 17,
+          "fill": "82c8dc",
+          "color": "82c8dc",
+          "start": 3,
+          "end": 7,
+          "tracks": {
+            "x": [
+              [
+                3,
+                720
+              ],
+              [
+                5,
+                759
+              ],
+              [
+                7,
+                850
+              ]
+            ]
+          }
+        },
+        {
+          "id": "regenerated",
+          "type": "text",
+          "x": 663,
+          "y": 425,
+          "text": "Catalyst unchanged",
+          "width": 275,
+          "font": 22,
+          "color": "e2edf4",
+          "start": 7
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "sample",
+        "id": "without",
+        "u": 0.5,
+        "expected": 4
+      },
+      {
+        "kind": "sample",
+        "id": "with",
+        "u": 0.5,
+        "expected": 2.45
+      }
+    ]
+  },
+  {
+    "id": "f_oxbow",
+    "scene": {
+      "version": 2,
+      "title": "Oxbow lake: meander to cutoff",
+      "subtitle": "Erosion and deposition change the neck before cutoff",
+      "duration": 8,
+      "objects": [
+        {
+          "id": "floodplain",
+          "type": "rectangle",
+          "x": 18,
+          "y": 94,
+          "width": 924,
+          "height": 382,
+          "fill": "4c7650",
+          "color": "4c7650",
+          "paint": {
+            "kind": "dots",
+            "color": "769763",
+            "spacing": 44
+          }
+        },
+        {
+          "id": "bank",
+          "type": "path",
+          "x": 82,
+          "y": 178,
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              130,
+              12
+            ],
+            [
+              230,
+              35
+            ],
+            [
+              280,
+              100
+            ],
+            [
+              245,
+              169
+            ],
+            [
+              151,
+              160
+            ],
+            [
+              108,
+              94
+            ],
+            [
+              160,
+              50
+            ],
+            [
+              240,
+              41
+            ],
+            [
+              380,
+              56
+            ],
+            [
+              515,
+              76
+            ],
+            [
+              620,
+              100
+            ],
+            [
+              760,
+              75
+            ]
+          ],
+          "curve_mode": "spline",
+          "color": "b7a276",
+          "stroke": 75,
+          "end": 5
+        },
+        {
+          "id": "river",
+          "type": "path",
+          "x": 82,
+          "y": 178,
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              130,
+              12
+            ],
+            [
+              230,
+              35
+            ],
+            [
+              280,
+              100
+            ],
+            [
+              245,
+              169
+            ],
+            [
+              151,
+              160
+            ],
+            [
+              108,
+              94
+            ],
+            [
+              160,
+              50
+            ],
+            [
+              240,
+              41
+            ],
+            [
+              380,
+              56
+            ],
+            [
+              515,
+              76
+            ],
+            [
+              620,
+              100
+            ],
+            [
+              760,
+              75
+            ]
+          ],
+          "curve_mode": "spline",
+          "color": "3e9bb7",
+          "stroke": 49,
+          "end": 5
+        },
+        {
+          "id": "flow",
+          "type": "particles",
+          "route": "river",
+          "motion": "flow",
+          "count": 22,
+          "rate": 0.1,
+          "radius": 3,
+          "color": "b2e8e8"
+        },
+        {
+          "id": "deposit",
+          "type": "polygon",
+          "x": 82,
+          "y": 178,
+          "points": [
+            [
+              190,
+              63
+            ],
+            [
+              237,
+              72
+            ],
+            [
+              250,
+              104
+            ],
+            [
+              223,
+              136
+            ],
+            [
+              189,
+              125
+            ],
+            [
+              163,
+              98
+            ]
+          ],
+          "fill": "c4b07b",
+          "color": "c4b07b",
+          "alpha": 0.85,
+          "tracks": {
+            "scale": [
+              [
+                0,
+                0.5
+              ],
+              [
+                5,
+                1.1
+              ]
+            ]
+          }
+        },
+        {
+          "id": "shortcut",
+          "type": "path",
+          "x": 82,
+          "y": 178,
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              130,
+              12
+            ],
+            [
+              230,
+              35
+            ],
+            [
+              380,
+              56
+            ],
+            [
+              515,
+              76
+            ],
+            [
+              620,
+              100
+            ],
+            [
+              760,
+              75
+            ]
+          ],
+          "curve_mode": "spline",
+          "color": "3e9bb7",
+          "stroke": 50,
+          "start": 5
+        },
+        {
+          "id": "newflow",
+          "type": "particles",
+          "route": "shortcut",
+          "motion": "flow",
+          "count": 18,
+          "rate": 0.12,
+          "radius": 3,
+          "color": "b2e8e8"
+        },
+        {
+          "id": "oxbow",
+          "type": "path",
+          "x": 82,
+          "y": 178,
+          "curve": [
+            [
+              237,
+              62
+            ],
+            [
+              280,
+              100
+            ],
+            [
+              245,
+              169
+            ],
+            [
+              151,
+              160
+            ],
+            [
+              108,
+              94
+            ],
+            [
+              156,
+              63
+            ]
+          ],
+          "curve_mode": "spline",
+          "color": "4ba8bd",
+          "stroke": 40,
+          "start": 5
+        },
+        {
+          "id": "plug1",
+          "type": "rectangle",
+          "x": 228,
+          "y": 228,
+          "width": 37,
+          "height": 27,
+          "fill": "b7a276",
+          "color": "b7a276",
+          "start": 5,
+          "bindings": {
+            "width": "maxf(2,37*clampf((t-5)/2,0,1))"
+          }
+        },
+        {
+          "id": "plug2",
+          "type": "rectangle",
+          "x": 298,
+          "y": 225,
+          "width": 40,
+          "height": 27,
+          "fill": "b7a276",
+          "color": "b7a276",
+          "start": 5,
+          "bindings": {
+            "width": "maxf(2,40*clampf((t-5)/2,0,1))"
+          }
+        },
+        {
+          "id": "before",
+          "type": "text",
+          "x": 55,
+          "y": 128,
+          "text": "Meander neck",
+          "width": 280,
+          "font": 24,
+          "color": "e2edf4",
+          "end": 5
+        },
+        {
+          "id": "after",
+          "type": "text",
+          "x": 55,
+          "y": 128,
+          "text": "Cutoff channel and isolated lake",
+          "width": 500,
+          "font": 24,
+          "color": "e2edf4",
+          "start": 5
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "same_pose",
+        "a": "river",
+        "b": "flow",
+        "t": 3
+      },
+      {
+        "kind": "same_pose",
+        "a": "shortcut",
+        "b": "newflow",
+        "t": 6
+      }
+    ]
+  },
+  {
+    "id": "g_factory",
+    "scene": {
+      "version": 2,
+      "title": "Sawtooth factory roof",
+      "subtitle": "Opaque slopes intercept direct sun; glass admits diffuse sky light",
+      "duration": 8,
+      "objects": [
+        {
+          "id": "factory",
+          "type": "spatial",
+          "x": 25,
+          "y": 91,
+          "width": 910,
+          "height": 365,
+          "spatial": {
+            "camera": {
+              "position": [
+                9,
+                6,
+                12
+              ],
+              "target": [
+                0,
+                0.6,
+                0
+              ],
+              "size": 11,
+              "bindings": {
+                "x": "9-2*t/8"
+              }
+            },
+            "nodes": [
+              {
+                "id": "floor",
+                "type": "box",
+                "position": [
+                  0,
+                  -1.3,
+                  0
+                ],
+                "size": [
+                  8,
+                  0.25,
+                  5
+                ],
+                "color": "a0a79e",
+                "material": "sediment"
+              },
+              {
+                "id": "back",
+                "type": "box",
+                "position": [
+                  0,
+                  0.1,
+                  -2.45
+                ],
+                "size": [
+                  8,
+                  2.7,
+                  0.18
+                ],
+                "color": "9b9c92"
+              },
+              {
+                "id": "side",
+                "type": "box",
+                "position": [
+                  -3.92,
+                  0.1,
+                  0
+                ],
+                "size": [
+                  0.16,
+                  2.7,
+                  5
+                ],
+                "color": "818f92"
+              },
+              {
+                "id": "opaque0",
+                "type": "box",
+                "position": [
+                  -2.65,
+                  1.95,
+                  0
+                ],
+                "size": [
+                  3.13,
+                  0.16,
+                  5
+                ],
+                "color": "44515f",
+                "rotation": [
+                  0,
+                  0,
+                  31
+                ],
+                "material": "metal"
+              },
+              {
+                "id": "opaque1",
+                "type": "box",
+                "position": [
+                  0,
+                  1.95,
+                  0
+                ],
+                "size": [
+                  3.13,
+                  0.16,
+                  5
+                ],
+                "color": "44515f",
+                "rotation": [
+                  0,
+                  0,
+                  31
+                ],
+                "material": "metal"
+              },
+              {
+                "id": "opaque2",
+                "type": "box",
+                "position": [
+                  2.65,
+                  1.95,
+                  0
+                ],
+                "size": [
+                  3.13,
+                  0.16,
+                  5
+                ],
+                "color": "44515f",
+                "rotation": [
+                  0,
+                  0,
+                  31
+                ],
+                "material": "metal"
+              },
+              {
+                "id": "glass0",
+                "type": "box",
+                "position": [
+                  -1.33,
+                  1.95,
+                  0
+                ],
+                "size": [
+                  0.12,
+                  1.45,
+                  5
+                ],
+                "color": "8bcad9",
+                "material": "glass"
+              },
+              {
+                "id": "glass1",
+                "type": "box",
+                "position": [
+                  1.3199999999999998,
+                  1.95,
+                  0
+                ],
+                "size": [
+                  0.12,
+                  1.45,
+                  5
+                ],
+                "color": "8bcad9",
+                "material": "glass"
+              },
+              {
+                "id": "glass2",
+                "type": "box",
+                "position": [
+                  3.9699999999999998,
+                  1.95,
+                  0
+                ],
+                "size": [
+                  0.12,
+                  1.45,
+                  5
+                ],
+                "color": "8bcad9",
+                "material": "glass"
+              },
+              {
+                "id": "bench0",
+                "type": "box",
+                "position": [
+                  -2.6,
+                  -0.35,
+                  0.8
+                ],
+                "size": [
+                  1.55,
+                  0.18,
+                  1
+                ],
+                "color": "c3965e"
+              },
+              {
+                "id": "bench1",
+                "type": "box",
+                "position": [
+                  0,
+                  -0.35,
+                  0.8
+                ],
+                "size": [
+                  1.55,
+                  0.18,
+                  1
+                ],
+                "color": "c3965e"
+              },
+              {
+                "id": "bench2",
+                "type": "box",
+                "position": [
+                  2.6,
+                  -0.35,
+                  0.8
+                ],
+                "size": [
+                  1.55,
+                  0.18,
+                  1
+                ],
+                "color": "c3965e"
+              },
+              {
+                "id": "leg0",
+                "type": "box",
+                "position": [
+                  -3.12,
+                  -0.85,
+                  0.8
+                ],
+                "size": [
+                  0.15,
+                  0.9,
+                  0.15
+                ],
+                "color": "667d87"
+              },
+              {
+                "id": "leg1",
+                "type": "box",
+                "position": [
+                  -2.08,
+                  -0.85,
+                  0.8
+                ],
+                "size": [
+                  0.15,
+                  0.9,
+                  0.15
+                ],
+                "color": "667d87"
+              },
+              {
+                "id": "leg2",
+                "type": "box",
+                "position": [
+                  -0.52,
+                  -0.85,
+                  0.8
+                ],
+                "size": [
+                  0.15,
+                  0.9,
+                  0.15
+                ],
+                "color": "667d87"
+              },
+              {
+                "id": "leg3",
+                "type": "box",
+                "position": [
+                  0.52,
+                  -0.85,
+                  0.8
+                ],
+                "size": [
+                  0.15,
+                  0.9,
+                  0.15
+                ],
+                "color": "667d87"
+              },
+              {
+                "id": "leg4",
+                "type": "box",
+                "position": [
+                  2.08,
+                  -0.85,
+                  0.8
+                ],
+                "size": [
+                  0.15,
+                  0.9,
+                  0.15
+                ],
+                "color": "667d87"
+              },
+              {
+                "id": "leg5",
+                "type": "box",
+                "position": [
+                  3.12,
+                  -0.85,
+                  0.8
+                ],
+                "size": [
+                  0.15,
+                  0.9,
+                  0.15
+                ],
+                "color": "667d87"
+              },
+              {
+                "id": "diffuse0",
+                "type": "vector",
+                "position": [
+                  -1.2,
+                  3.55,
+                  1.1
+                ],
+                "size": [
+                  0.22,
+                  2.9,
+                  0.22
+                ],
+                "color": "d4eaff",
+                "rotation": [
+                  0,
+                  0,
+                  158
+                ],
+                "material": "emissive",
+                "alpha": 0.55,
+                "start": 3
+              },
+              {
+                "id": "diffuse1",
+                "type": "vector",
+                "position": [
+                  1.45,
+                  3.55,
+                  1.1
+                ],
+                "size": [
+                  0.22,
+                  2.9,
+                  0.22
+                ],
+                "color": "d4eaff",
+                "rotation": [
+                  0,
+                  0,
+                  158
+                ],
+                "material": "emissive",
+                "alpha": 0.55,
+                "start": 3
+              },
+              {
+                "id": "diffuse2",
+                "type": "vector",
+                "position": [
+                  4.1,
+                  3.55,
+                  1.1
+                ],
+                "size": [
+                  0.22,
+                  2.9,
+                  0.22
+                ],
+                "color": "d4eaff",
+                "rotation": [
+                  0,
+                  0,
+                  158
+                ],
+                "material": "emissive",
+                "alpha": 0.55,
+                "start": 3
+              },
+              {
+                "id": "sunray",
+                "type": "vector",
+                "position": [
+                  -3.3,
+                  4.3,
+                  0
+                ],
+                "size": [
+                  0.25,
+                  2.5,
+                  0.25
+                ],
+                "color": "ffcd73",
+                "rotation": [
+                  0,
+                  0,
+                  141
+                ],
+                "material": "emissive",
+                "end": 4
+              }
+            ]
+          }
+        },
+        {
+          "id": "roof_note",
+          "type": "text",
+          "x": 55,
+          "y": 469,
+          "text": "Opaque slopes   /   translucent glazing   /   workbenches",
+          "width": 830,
+          "font": 22,
+          "color": "e2edf4"
+        }
+      ]
+    },
+    "checks": []
+  },
+  {
+    "id": "h_rabbit",
+    "scene": {
+      "version": 2,
+      "title": "Moon rabbit and the seesaw",
+      "subtitle": "A weighted basket lowers one end of the complete lever",
+      "duration": 8,
+      "objects": [
+        {
+          "id": "moon",
+          "type": "circle",
+          "x": 135,
+          "y": 154,
+          "radius": 46,
+          "fill": "e3d7a8",
+          "color": "e3d7a8",
+          "paint": {
+            "kind": "linear",
+            "color": "b8b9a0",
+            "angle": 40
+          }
+        },
+        {
+          "id": "cloud",
+          "type": "ellipse",
+          "x": 465,
+          "y": 448,
+          "width": 805,
+          "height": 51,
+          "fill": "c6dbe4",
+          "color": "c6dbe4"
+        },
+        {
+          "id": "house",
+          "type": "round_rect",
+          "x": 743,
+          "y": 312,
+          "width": 138,
+          "height": 117,
+          "radius": 6,
+          "fill": "ba9973",
+          "color": "ba9973"
+        },
+        {
+          "id": "roof",
+          "type": "polygon",
+          "x": 725,
+          "y": 313,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              85,
+              -70
+            ],
+            [
+              173,
+              0
+            ]
+          ],
+          "fill": "557b8d",
+          "color": "557b8d"
+        },
+        {
+          "id": "door",
+          "type": "rectangle",
+          "x": 795,
+          "y": 366,
+          "width": 39,
+          "height": 63,
+          "fill": "536674",
+          "color": "536674"
+        },
+        {
+          "id": "window",
+          "type": "rectangle",
+          "x": 762,
+          "y": 338,
+          "width": 27,
+          "height": 28,
+          "fill": "f9ce7a",
+          "color": "f9ce7a"
+        },
+        {
+          "id": "fulcrum",
+          "type": "polygon",
+          "x": 467,
+          "y": 430,
+          "points": [
+            [
+              -40,
+              0
+            ],
+            [
+              0,
+              -96
+            ],
+            [
+              40,
+              0
+            ]
+          ],
+          "fill": "98b3bd",
+          "color": "98b3bd"
+        },
+        {
+          "id": "lever",
+          "type": "group",
+          "x": 467,
+          "y": 337,
+          "tracks": {
+            "rotation": [
+              [
+                0,
+                0
+              ],
+              [
+                2,
+                0
+              ],
+              [
+                5,
+                -22
+              ],
+              [
+                8,
+                -22
+              ]
+            ]
+          }
+        },
+        {
+          "id": "beam",
+          "type": "round_rect",
+          "x": -255,
+          "y": -12,
+          "width": 510,
+          "height": 24,
+          "radius": 6,
+          "fill": "c79558",
+          "color": "c79558",
+          "parent": "lever",
+          "sockets": {
+            "left": [
+              0,
+              12
+            ],
+            "right": [
+              510,
+              12
+            ]
+          }
+        },
+        {
+          "id": "basket",
+          "type": "round_rect",
+          "x": -245,
+          "y": -81,
+          "width": 98,
+          "height": 74,
+          "radius": 12,
+          "fill": "c39a65",
+          "color": "c39a65",
+          "parent": "lever",
+          "paint": {
+            "kind": "weave",
+            "color": "806039",
+            "spacing": 22
+          }
+        },
+        {
+          "id": "basket_handle",
+          "type": "path",
+          "x": -245,
+          "y": -82,
+          "points": [
+            [
+              8,
+              0
+            ],
+            [
+              12,
+              -32
+            ],
+            [
+              49,
+              -42
+            ],
+            [
+              86,
+              -32
+            ],
+            [
+              90,
+              0
+            ]
+          ],
+          "color": "dab584",
+          "stroke": 5,
+          "parent": "lever"
+        },
+        {
+          "id": "rabbit",
+          "type": "group",
+          "x": 200,
+          "y": -13,
+          "parent": "lever"
+        },
+        {
+          "id": "rabbit_body",
+          "type": "ellipse",
+          "x": 0,
+          "y": -37,
+          "width": 61,
+          "height": 70,
+          "fill": "e5d5be",
+          "color": "e5d5be",
+          "parent": "rabbit",
+          "paint": {
+            "kind": "linear",
+            "color": "baa491",
+            "angle": 90
+          }
+        },
+        {
+          "id": "rabbit_head",
+          "type": "circle",
+          "x": 0,
+          "y": -90,
+          "radius": 28,
+          "fill": "e8dcc9",
+          "color": "e8dcc9",
+          "parent": "rabbit"
+        },
+        {
+          "id": "ear_l",
+          "type": "ellipse",
+          "x": -12,
+          "y": -128,
+          "width": 15,
+          "height": 49,
+          "fill": "e8dcc9",
+          "color": "e8dcc9",
+          "parent": "rabbit",
+          "rotation": -12
+        },
+        {
+          "id": "ear_r",
+          "type": "ellipse",
+          "x": 12,
+          "y": -130,
+          "width": 15,
+          "height": 51,
+          "fill": "e8dcc9",
+          "color": "e8dcc9",
+          "parent": "rabbit",
+          "rotation": 12
+        },
+        {
+          "id": "ear_inner_l",
+          "type": "ellipse",
+          "x": -12,
+          "y": -130,
+          "width": 6,
+          "height": 34,
+          "fill": "d8a3a4",
+          "color": "d8a3a4",
+          "parent": "rabbit",
+          "rotation": -12
+        },
+        {
+          "id": "ear_inner_r",
+          "type": "ellipse",
+          "x": 12,
+          "y": -131,
+          "width": 6,
+          "height": 34,
+          "fill": "d8a3a4",
+          "color": "d8a3a4",
+          "parent": "rabbit",
+          "rotation": 12
+        },
+        {
+          "id": "eye",
+          "type": "circle",
+          "x": 9,
+          "y": -93,
+          "radius": 4,
+          "fill": "293442",
+          "color": "293442",
+          "parent": "rabbit"
+        },
+        {
+          "id": "paw",
+          "type": "ellipse",
+          "x": 16,
+          "y": -7,
+          "width": 39,
+          "height": 16,
+          "fill": "dfd2bf",
+          "color": "dfd2bf",
+          "parent": "rabbit"
+        },
+        {
+          "id": "tail",
+          "type": "circle",
+          "x": -33,
+          "y": -35,
+          "radius": 13,
+          "fill": "ece6da",
+          "color": "ece6da",
+          "parent": "rabbit"
+        },
+        {
+          "id": "stone",
+          "type": "circle",
+          "x": 273,
+          "y": 200,
+          "radius": 18,
+          "fill": "d6d9a8",
+          "color": "d6d9a8",
+          "end": 2,
+          "tracks": {
+            "y": [
+              [
+                0,
+                160
+              ],
+              [
+                2,
+                267
+              ]
+            ]
+          }
+        },
+        {
+          "id": "held_stone",
+          "type": "circle",
+          "x": -196,
+          "y": -50,
+          "radius": 18,
+          "fill": "d6d9a8",
+          "color": "d6d9a8",
+          "parent": "lever",
+          "start": 2
+        },
+        {
+          "id": "weight_note",
+          "type": "text",
+          "x": 75,
+          "y": 111,
+          "text": "Moonstone loads the basket",
+          "width": 450,
+          "font": 24,
+          "color": "e2edf4"
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "same_pose_angle",
+        "a": "basket",
+        "b": "beam",
+        "t": 6
+      },
+      {
+        "kind": "same_pose_angle",
+        "a": "rabbit",
+        "b": "beam",
+        "t": 6
+      }
+    ]
+  },
+  {
+    "id": "i_seastar",
+    "scene": {
+      "version": 2,
+      "title": "Sea star tube foot",
+      "subtitle": "Whole-animal context and an enlarged water-vascular cutaway",
+      "duration": 8,
+      "objects": [
+        {
+          "id": "star",
+          "type": "polygon",
+          "x": 196,
+          "y": 266,
+          "points": [
+            [
+              0,
+              -128
+            ],
+            [
+              28,
+              -39
+            ],
+            [
+              122,
+              -40
+            ],
+            [
+              46,
+              15
+            ],
+            [
+              75,
+              104
+            ],
+            [
+              0,
+              48
+            ],
+            [
+              -75,
+              104
+            ],
+            [
+              -46,
+              15
+            ],
+            [
+              -122,
+              -40
+            ],
+            [
+              -28,
+              -39
+            ]
+          ],
+          "fill": "c58569",
+          "color": "d9a68b",
+          "stroke": 4,
+          "paint": {
+            "kind": "dots",
+            "color": "98634d",
+            "spacing": 16
+          }
+        },
+        {
+          "id": "foot0",
+          "type": "ellipse",
+          "x": 196,
+          "y": 199,
+          "width": 10,
+          "height": 18,
+          "fill": "ead2aa",
+          "color": "ead2aa",
+          "rotation": 0
+        },
+        {
+          "id": "foot1",
+          "type": "ellipse",
+          "x": 259.72078659177527,
+          "y": 245.29586137687852,
+          "width": 10,
+          "height": 18,
+          "fill": "ead2aa",
+          "color": "ead2aa",
+          "rotation": 72
+        },
+        {
+          "id": "foot2",
+          "type": "ellipse",
+          "x": 235.38161190359568,
+          "y": 320.2041386231215,
+          "width": 10,
+          "height": 18,
+          "fill": "ead2aa",
+          "color": "ead2aa",
+          "rotation": 144
+        },
+        {
+          "id": "foot3",
+          "type": "ellipse",
+          "x": 156.61838809640432,
+          "y": 320.2041386231215,
+          "width": 10,
+          "height": 18,
+          "fill": "ead2aa",
+          "color": "ead2aa",
+          "rotation": 216
+        },
+        {
+          "id": "foot4",
+          "type": "ellipse",
+          "x": 132.2792134082247,
+          "y": 245.29586137687852,
+          "width": 10,
+          "height": 18,
+          "fill": "ead2aa",
+          "color": "ead2aa",
+          "rotation": 288
+        },
+        {
+          "id": "site",
+          "type": "circle",
+          "x": 196,
+          "y": 198,
+          "radius": 12,
+          "fill": "00000000",
+          "color": "83dce4",
+          "stroke": 3
+        },
+        {
+          "id": "callout",
+          "type": "path",
+          "x": 209,
+          "y": 197,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              80,
+              -24
+            ],
+            [
+              156,
+              -24
+            ]
+          ],
+          "color": "a6d8e5",
+          "stroke": 3,
+          "dash": true
+        },
+        {
+          "id": "section",
+          "type": "spatial",
+          "x": 382,
+          "y": 98,
+          "width": 548,
+          "height": 367,
+          "spatial": {
+            "camera": {
+              "position": [
+                4,
+                2,
+                7
+              ],
+              "target": [
+                0,
+                0,
+                0
+              ],
+              "size": 5.6
+            },
+            "nodes": [
+              {
+                "id": "body_wall",
+                "type": "box",
+                "position": [
+                  0,
+                  1.15,
+                  0
+                ],
+                "size": [
+                  4,
+                  0.55,
+                  2.2
+                ],
+                "color": "c58c74",
+                "material": "tissue",
+                "cut": [
+                  0,
+                  0,
+                  1,
+                  0
+                ]
+              },
+              {
+                "id": "ampulla",
+                "type": "sphere",
+                "position": [
+                  0,
+                  1.05,
+                  0
+                ],
+                "size": [
+                  1.35,
+                  1.5,
+                  1.35
+                ],
+                "color": "84cad9",
+                "material": "water",
+                "bindings": {
+                  "sy": "1-.38*sin(pi*t/8)"
+                }
+              },
+              {
+                "id": "duct",
+                "type": "tube",
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "color": "76becd",
+                "path": [
+                  [
+                    0,
+                    0.6,
+                    0
+                  ],
+                  [
+                    0,
+                    0.1,
+                    0
+                  ],
+                  [
+                    0,
+                    -0.6,
+                    0
+                  ]
+                ],
+                "radius": 0.21,
+                "material": "water"
+              },
+              {
+                "id": "foot",
+                "type": "cylinder",
+                "position": [
+                  0,
+                  -0.9,
+                  0
+                ],
+                "size": [
+                  0.64,
+                  1.7,
+                  0.64
+                ],
+                "color": "d9ac95",
+                "material": "tissue",
+                "cut": [
+                  0,
+                  0,
+                  1,
+                  0
+                ],
+                "bindings": {
+                  "sy": "1+.55*sin(pi*t/8)",
+                  "y": "-.9-.45*sin(pi*t/8)"
+                }
+              },
+              {
+                "id": "fluid_core",
+                "type": "cylinder",
+                "position": [
+                  0,
+                  -0.9,
+                  0
+                ],
+                "size": [
+                  0.43,
+                  1.5,
+                  0.43
+                ],
+                "color": "60b4d0",
+                "material": "water",
+                "bindings": {
+                  "sy": "1+.55*sin(pi*t/8)",
+                  "y": "-.9-.45*sin(pi*t/8)"
+                }
+              },
+              {
+                "id": "sucker",
+                "type": "sphere",
+                "position": [
+                  0,
+                  -1.8,
+                  0
+                ],
+                "size": [
+                  0.95,
+                  0.25,
+                  0.95
+                ],
+                "color": "d1a38b",
+                "material": "tissue",
+                "bindings": {
+                  "y": "-1.8-.9*sin(pi*t/8)"
+                }
+              },
+              {
+                "id": "water",
+                "type": "particles",
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "color": "d2f5ff",
+                "path": [
+                  [
+                    0,
+                    1.55,
+                    0
+                  ],
+                  [
+                    0,
+                    0.6,
+                    0
+                  ],
+                  [
+                    0,
+                    -0.3,
+                    0
+                  ],
+                  [
+                    0,
+                    -1.45,
+                    0
+                  ]
+                ],
+                "radius": 0.055,
+                "count": 12,
+                "bindings": {
+                  "progress": "0.35*sin(pi*t/8)"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "whole",
+          "type": "text",
+          "x": 54,
+          "y": 449,
+          "text": "Tube feet on an arm",
+          "width": 310,
+          "font": 22,
+          "color": "e2edf4"
+        },
+        {
+          "id": "cutaway",
+          "type": "text",
+          "x": 416,
+          "y": 471,
+          "text": "Fluid-filled ampulla and extending foot",
+          "width": 500,
+          "font": 21,
+          "color": "e2edf4"
+        }
+      ]
+    },
+    "checks": []
+  },
+  {
+    "id": "j_relativity",
+    "scene": {
+      "version": 2,
+      "title": "General relativity: curvature analogy",
+      "subtitle": "A reduced-dimensional illustration, not literal four-dimensional spacetime",
+      "duration": 8,
+      "objects": [
+        {
+          "id": "curvature",
+          "type": "spatial",
+          "x": 25,
+          "y": 104,
+          "width": 500,
+          "height": 351,
+          "spatial": {
+            "camera": {
+              "position": [
+                5,
+                4,
+                7
+              ],
+              "target": [
+                0,
+                -0.45,
+                0
+              ],
+              "size": 6.6
+            },
+            "nodes": [
+              {
+                "id": "grid_surface",
+                "type": "mesh",
+                "position": [
+                  0,
+                  -0.9,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "color": "355d81",
+                "vertices": [
+                  [
+                    -2.75,
+                    0,
+                    -2.75
+                  ],
+                  [
+                    -2.2,
+                    0,
+                    -2.75
+                  ],
+                  [
+                    -1.6500000000000001,
+                    0,
+                    -2.75
+                  ],
+                  [
+                    -1.1,
+                    0,
+                    -2.75
+                  ],
+                  [
+                    -0.55,
+                    0,
+                    -2.75
+                  ],
+                  [
+                    0,
+                    0,
+                    -2.75
+                  ],
+                  [
+                    0.55,
+                    0,
+                    -2.75
+                  ],
+                  [
+                    1.1,
+                    0,
+                    -2.75
+                  ],
+                  [
+                    1.6500000000000001,
+                    0,
+                    -2.75
+                  ],
+                  [
+                    2.2,
+                    0,
+                    -2.75
+                  ],
+                  [
+                    2.75,
+                    0,
+                    -2.75
+                  ],
+                  [
+                    -2.75,
+                    0,
+                    -2.2
+                  ],
+                  [
+                    -2.2,
+                    0,
+                    -2.2
+                  ],
+                  [
+                    -1.6500000000000001,
+                    0,
+                    -2.2
+                  ],
+                  [
+                    -1.1,
+                    0,
+                    -2.2
+                  ],
+                  [
+                    -0.55,
+                    0,
+                    -2.2
+                  ],
+                  [
+                    0,
+                    0,
+                    -2.2
+                  ],
+                  [
+                    0.55,
+                    0,
+                    -2.2
+                  ],
+                  [
+                    1.1,
+                    0,
+                    -2.2
+                  ],
+                  [
+                    1.6500000000000001,
+                    0,
+                    -2.2
+                  ],
+                  [
+                    2.2,
+                    0,
+                    -2.2
+                  ],
+                  [
+                    2.75,
+                    0,
+                    -2.2
+                  ],
+                  [
+                    -2.75,
+                    0,
+                    -1.6500000000000001
+                  ],
+                  [
+                    -2.2,
+                    0,
+                    -1.6500000000000001
+                  ],
+                  [
+                    -1.6500000000000001,
+                    0,
+                    -1.6500000000000001
+                  ],
+                  [
+                    -1.1,
+                    0,
+                    -1.6500000000000001
+                  ],
+                  [
+                    -0.55,
+                    0,
+                    -1.6500000000000001
+                  ],
+                  [
+                    0,
+                    0,
+                    -1.6500000000000001
+                  ],
+                  [
+                    0.55,
+                    0,
+                    -1.6500000000000001
+                  ],
+                  [
+                    1.1,
+                    0,
+                    -1.6500000000000001
+                  ],
+                  [
+                    1.6500000000000001,
+                    0,
+                    -1.6500000000000001
+                  ],
+                  [
+                    2.2,
+                    0,
+                    -1.6500000000000001
+                  ],
+                  [
+                    2.75,
+                    0,
+                    -1.6500000000000001
+                  ],
+                  [
+                    -2.75,
+                    0,
+                    -1.1
+                  ],
+                  [
+                    -2.2,
+                    0,
+                    -1.1
+                  ],
+                  [
+                    -1.6500000000000001,
+                    0,
+                    -1.1
+                  ],
+                  [
+                    -1.1,
+                    0,
+                    -1.1
+                  ],
+                  [
+                    -0.55,
+                    0,
+                    -1.1
+                  ],
+                  [
+                    0,
+                    0,
+                    -1.1
+                  ],
+                  [
+                    0.55,
+                    0,
+                    -1.1
+                  ],
+                  [
+                    1.1,
+                    0,
+                    -1.1
+                  ],
+                  [
+                    1.6500000000000001,
+                    0,
+                    -1.1
+                  ],
+                  [
+                    2.2,
+                    0,
+                    -1.1
+                  ],
+                  [
+                    2.75,
+                    0,
+                    -1.1
+                  ],
+                  [
+                    -2.75,
+                    0,
+                    -0.55
+                  ],
+                  [
+                    -2.2,
+                    0,
+                    -0.55
+                  ],
+                  [
+                    -1.6500000000000001,
+                    0,
+                    -0.55
+                  ],
+                  [
+                    -1.1,
+                    0,
+                    -0.55
+                  ],
+                  [
+                    -0.55,
+                    0,
+                    -0.55
+                  ],
+                  [
+                    0,
+                    0,
+                    -0.55
+                  ],
+                  [
+                    0.55,
+                    0,
+                    -0.55
+                  ],
+                  [
+                    1.1,
+                    0,
+                    -0.55
+                  ],
+                  [
+                    1.6500000000000001,
+                    0,
+                    -0.55
+                  ],
+                  [
+                    2.2,
+                    0,
+                    -0.55
+                  ],
+                  [
+                    2.75,
+                    0,
+                    -0.55
+                  ],
+                  [
+                    -2.75,
+                    0,
+                    0
+                  ],
+                  [
+                    -2.2,
+                    0,
+                    0
+                  ],
+                  [
+                    -1.6500000000000001,
+                    0,
+                    0
+                  ],
+                  [
+                    -1.1,
+                    0,
+                    0
+                  ],
+                  [
+                    -0.55,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0.55,
+                    0,
+                    0
+                  ],
+                  [
+                    1.1,
+                    0,
+                    0
+                  ],
+                  [
+                    1.6500000000000001,
+                    0,
+                    0
+                  ],
+                  [
+                    2.2,
+                    0,
+                    0
+                  ],
+                  [
+                    2.75,
+                    0,
+                    0
+                  ],
+                  [
+                    -2.75,
+                    0,
+                    0.55
+                  ],
+                  [
+                    -2.2,
+                    0,
+                    0.55
+                  ],
+                  [
+                    -1.6500000000000001,
+                    0,
+                    0.55
+                  ],
+                  [
+                    -1.1,
+                    0,
+                    0.55
+                  ],
+                  [
+                    -0.55,
+                    0,
+                    0.55
+                  ],
+                  [
+                    0,
+                    0,
+                    0.55
+                  ],
+                  [
+                    0.55,
+                    0,
+                    0.55
+                  ],
+                  [
+                    1.1,
+                    0,
+                    0.55
+                  ],
+                  [
+                    1.6500000000000001,
+                    0,
+                    0.55
+                  ],
+                  [
+                    2.2,
+                    0,
+                    0.55
+                  ],
+                  [
+                    2.75,
+                    0,
+                    0.55
+                  ],
+                  [
+                    -2.75,
+                    0,
+                    1.1
+                  ],
+                  [
+                    -2.2,
+                    0,
+                    1.1
+                  ],
+                  [
+                    -1.6500000000000001,
+                    0,
+                    1.1
+                  ],
+                  [
+                    -1.1,
+                    0,
+                    1.1
+                  ],
+                  [
+                    -0.55,
+                    0,
+                    1.1
+                  ],
+                  [
+                    0,
+                    0,
+                    1.1
+                  ],
+                  [
+                    0.55,
+                    0,
+                    1.1
+                  ],
+                  [
+                    1.1,
+                    0,
+                    1.1
+                  ],
+                  [
+                    1.6500000000000001,
+                    0,
+                    1.1
+                  ],
+                  [
+                    2.2,
+                    0,
+                    1.1
+                  ],
+                  [
+                    2.75,
+                    0,
+                    1.1
+                  ],
+                  [
+                    -2.75,
+                    0,
+                    1.6500000000000001
+                  ],
+                  [
+                    -2.2,
+                    0,
+                    1.6500000000000001
+                  ],
+                  [
+                    -1.6500000000000001,
+                    0,
+                    1.6500000000000001
+                  ],
+                  [
+                    -1.1,
+                    0,
+                    1.6500000000000001
+                  ],
+                  [
+                    -0.55,
+                    0,
+                    1.6500000000000001
+                  ],
+                  [
+                    0,
+                    0,
+                    1.6500000000000001
+                  ],
+                  [
+                    0.55,
+                    0,
+                    1.6500000000000001
+                  ],
+                  [
+                    1.1,
+                    0,
+                    1.6500000000000001
+                  ],
+                  [
+                    1.6500000000000001,
+                    0,
+                    1.6500000000000001
+                  ],
+                  [
+                    2.2,
+                    0,
+                    1.6500000000000001
+                  ],
+                  [
+                    2.75,
+                    0,
+                    1.6500000000000001
+                  ],
+                  [
+                    -2.75,
+                    0,
+                    2.2
+                  ],
+                  [
+                    -2.2,
+                    0,
+                    2.2
+                  ],
+                  [
+                    -1.6500000000000001,
+                    0,
+                    2.2
+                  ],
+                  [
+                    -1.1,
+                    0,
+                    2.2
+                  ],
+                  [
+                    -0.55,
+                    0,
+                    2.2
+                  ],
+                  [
+                    0,
+                    0,
+                    2.2
+                  ],
+                  [
+                    0.55,
+                    0,
+                    2.2
+                  ],
+                  [
+                    1.1,
+                    0,
+                    2.2
+                  ],
+                  [
+                    1.6500000000000001,
+                    0,
+                    2.2
+                  ],
+                  [
+                    2.2,
+                    0,
+                    2.2
+                  ],
+                  [
+                    2.75,
+                    0,
+                    2.2
+                  ],
+                  [
+                    -2.75,
+                    0,
+                    2.75
+                  ],
+                  [
+                    -2.2,
+                    0,
+                    2.75
+                  ],
+                  [
+                    -1.6500000000000001,
+                    0,
+                    2.75
+                  ],
+                  [
+                    -1.1,
+                    0,
+                    2.75
+                  ],
+                  [
+                    -0.55,
+                    0,
+                    2.75
+                  ],
+                  [
+                    0,
+                    0,
+                    2.75
+                  ],
+                  [
+                    0.55,
+                    0,
+                    2.75
+                  ],
+                  [
+                    1.1,
+                    0,
+                    2.75
+                  ],
+                  [
+                    1.6500000000000001,
+                    0,
+                    2.75
+                  ],
+                  [
+                    2.2,
+                    0,
+                    2.75
+                  ],
+                  [
+                    2.75,
+                    0,
+                    2.75
+                  ]
+                ],
+                "triangles": [
+                  [
+                    0,
+                    11,
+                    1
+                  ],
+                  [
+                    1,
+                    11,
+                    12
+                  ],
+                  [
+                    1,
+                    12,
+                    2
+                  ],
+                  [
+                    2,
+                    12,
+                    13
+                  ],
+                  [
+                    2,
+                    13,
+                    3
+                  ],
+                  [
+                    3,
+                    13,
+                    14
+                  ],
+                  [
+                    3,
+                    14,
+                    4
+                  ],
+                  [
+                    4,
+                    14,
+                    15
+                  ],
+                  [
+                    4,
+                    15,
+                    5
+                  ],
+                  [
+                    5,
+                    15,
+                    16
+                  ],
+                  [
+                    5,
+                    16,
+                    6
+                  ],
+                  [
+                    6,
+                    16,
+                    17
+                  ],
+                  [
+                    6,
+                    17,
+                    7
+                  ],
+                  [
+                    7,
+                    17,
+                    18
+                  ],
+                  [
+                    7,
+                    18,
+                    8
+                  ],
+                  [
+                    8,
+                    18,
+                    19
+                  ],
+                  [
+                    8,
+                    19,
+                    9
+                  ],
+                  [
+                    9,
+                    19,
+                    20
+                  ],
+                  [
+                    9,
+                    20,
+                    10
+                  ],
+                  [
+                    10,
+                    20,
+                    21
+                  ],
+                  [
+                    11,
+                    22,
+                    12
+                  ],
+                  [
+                    12,
+                    22,
+                    23
+                  ],
+                  [
+                    12,
+                    23,
+                    13
+                  ],
+                  [
+                    13,
+                    23,
+                    24
+                  ],
+                  [
+                    13,
+                    24,
+                    14
+                  ],
+                  [
+                    14,
+                    24,
+                    25
+                  ],
+                  [
+                    14,
+                    25,
+                    15
+                  ],
+                  [
+                    15,
+                    25,
+                    26
+                  ],
+                  [
+                    15,
+                    26,
+                    16
+                  ],
+                  [
+                    16,
+                    26,
+                    27
+                  ],
+                  [
+                    16,
+                    27,
+                    17
+                  ],
+                  [
+                    17,
+                    27,
+                    28
+                  ],
+                  [
+                    17,
+                    28,
+                    18
+                  ],
+                  [
+                    18,
+                    28,
+                    29
+                  ],
+                  [
+                    18,
+                    29,
+                    19
+                  ],
+                  [
+                    19,
+                    29,
+                    30
+                  ],
+                  [
+                    19,
+                    30,
+                    20
+                  ],
+                  [
+                    20,
+                    30,
+                    31
+                  ],
+                  [
+                    20,
+                    31,
+                    21
+                  ],
+                  [
+                    21,
+                    31,
+                    32
+                  ],
+                  [
+                    22,
+                    33,
+                    23
+                  ],
+                  [
+                    23,
+                    33,
+                    34
+                  ],
+                  [
+                    23,
+                    34,
+                    24
+                  ],
+                  [
+                    24,
+                    34,
+                    35
+                  ],
+                  [
+                    24,
+                    35,
+                    25
+                  ],
+                  [
+                    25,
+                    35,
+                    36
+                  ],
+                  [
+                    25,
+                    36,
+                    26
+                  ],
+                  [
+                    26,
+                    36,
+                    37
+                  ],
+                  [
+                    26,
+                    37,
+                    27
+                  ],
+                  [
+                    27,
+                    37,
+                    38
+                  ],
+                  [
+                    27,
+                    38,
+                    28
+                  ],
+                  [
+                    28,
+                    38,
+                    39
+                  ],
+                  [
+                    28,
+                    39,
+                    29
+                  ],
+                  [
+                    29,
+                    39,
+                    40
+                  ],
+                  [
+                    29,
+                    40,
+                    30
+                  ],
+                  [
+                    30,
+                    40,
+                    41
+                  ],
+                  [
+                    30,
+                    41,
+                    31
+                  ],
+                  [
+                    31,
+                    41,
+                    42
+                  ],
+                  [
+                    31,
+                    42,
+                    32
+                  ],
+                  [
+                    32,
+                    42,
+                    43
+                  ],
+                  [
+                    33,
+                    44,
+                    34
+                  ],
+                  [
+                    34,
+                    44,
+                    45
+                  ],
+                  [
+                    34,
+                    45,
+                    35
+                  ],
+                  [
+                    35,
+                    45,
+                    46
+                  ],
+                  [
+                    35,
+                    46,
+                    36
+                  ],
+                  [
+                    36,
+                    46,
+                    47
+                  ],
+                  [
+                    36,
+                    47,
+                    37
+                  ],
+                  [
+                    37,
+                    47,
+                    48
+                  ],
+                  [
+                    37,
+                    48,
+                    38
+                  ],
+                  [
+                    38,
+                    48,
+                    49
+                  ],
+                  [
+                    38,
+                    49,
+                    39
+                  ],
+                  [
+                    39,
+                    49,
+                    50
+                  ],
+                  [
+                    39,
+                    50,
+                    40
+                  ],
+                  [
+                    40,
+                    50,
+                    51
+                  ],
+                  [
+                    40,
+                    51,
+                    41
+                  ],
+                  [
+                    41,
+                    51,
+                    52
+                  ],
+                  [
+                    41,
+                    52,
+                    42
+                  ],
+                  [
+                    42,
+                    52,
+                    53
+                  ],
+                  [
+                    42,
+                    53,
+                    43
+                  ],
+                  [
+                    43,
+                    53,
+                    54
+                  ],
+                  [
+                    44,
+                    55,
+                    45
+                  ],
+                  [
+                    45,
+                    55,
+                    56
+                  ],
+                  [
+                    45,
+                    56,
+                    46
+                  ],
+                  [
+                    46,
+                    56,
+                    57
+                  ],
+                  [
+                    46,
+                    57,
+                    47
+                  ],
+                  [
+                    47,
+                    57,
+                    58
+                  ],
+                  [
+                    47,
+                    58,
+                    48
+                  ],
+                  [
+                    48,
+                    58,
+                    59
+                  ],
+                  [
+                    48,
+                    59,
+                    49
+                  ],
+                  [
+                    49,
+                    59,
+                    60
+                  ],
+                  [
+                    49,
+                    60,
+                    50
+                  ],
+                  [
+                    50,
+                    60,
+                    61
+                  ],
+                  [
+                    50,
+                    61,
+                    51
+                  ],
+                  [
+                    51,
+                    61,
+                    62
+                  ],
+                  [
+                    51,
+                    62,
+                    52
+                  ],
+                  [
+                    52,
+                    62,
+                    63
+                  ],
+                  [
+                    52,
+                    63,
+                    53
+                  ],
+                  [
+                    53,
+                    63,
+                    64
+                  ],
+                  [
+                    53,
+                    64,
+                    54
+                  ],
+                  [
+                    54,
+                    64,
+                    65
+                  ],
+                  [
+                    55,
+                    66,
+                    56
+                  ],
+                  [
+                    56,
+                    66,
+                    67
+                  ],
+                  [
+                    56,
+                    67,
+                    57
+                  ],
+                  [
+                    57,
+                    67,
+                    68
+                  ],
+                  [
+                    57,
+                    68,
+                    58
+                  ],
+                  [
+                    58,
+                    68,
+                    69
+                  ],
+                  [
+                    58,
+                    69,
+                    59
+                  ],
+                  [
+                    59,
+                    69,
+                    70
+                  ],
+                  [
+                    59,
+                    70,
+                    60
+                  ],
+                  [
+                    60,
+                    70,
+                    71
+                  ],
+                  [
+                    60,
+                    71,
+                    61
+                  ],
+                  [
+                    61,
+                    71,
+                    72
+                  ],
+                  [
+                    61,
+                    72,
+                    62
+                  ],
+                  [
+                    62,
+                    72,
+                    73
+                  ],
+                  [
+                    62,
+                    73,
+                    63
+                  ],
+                  [
+                    63,
+                    73,
+                    74
+                  ],
+                  [
+                    63,
+                    74,
+                    64
+                  ],
+                  [
+                    64,
+                    74,
+                    75
+                  ],
+                  [
+                    64,
+                    75,
+                    65
+                  ],
+                  [
+                    65,
+                    75,
+                    76
+                  ],
+                  [
+                    66,
+                    77,
+                    67
+                  ],
+                  [
+                    67,
+                    77,
+                    78
+                  ],
+                  [
+                    67,
+                    78,
+                    68
+                  ],
+                  [
+                    68,
+                    78,
+                    79
+                  ],
+                  [
+                    68,
+                    79,
+                    69
+                  ],
+                  [
+                    69,
+                    79,
+                    80
+                  ],
+                  [
+                    69,
+                    80,
+                    70
+                  ],
+                  [
+                    70,
+                    80,
+                    81
+                  ],
+                  [
+                    70,
+                    81,
+                    71
+                  ],
+                  [
+                    71,
+                    81,
+                    82
+                  ],
+                  [
+                    71,
+                    82,
+                    72
+                  ],
+                  [
+                    72,
+                    82,
+                    83
+                  ],
+                  [
+                    72,
+                    83,
+                    73
+                  ],
+                  [
+                    73,
+                    83,
+                    84
+                  ],
+                  [
+                    73,
+                    84,
+                    74
+                  ],
+                  [
+                    74,
+                    84,
+                    85
+                  ],
+                  [
+                    74,
+                    85,
+                    75
+                  ],
+                  [
+                    75,
+                    85,
+                    86
+                  ],
+                  [
+                    75,
+                    86,
+                    76
+                  ],
+                  [
+                    76,
+                    86,
+                    87
+                  ],
+                  [
+                    77,
+                    88,
+                    78
+                  ],
+                  [
+                    78,
+                    88,
+                    89
+                  ],
+                  [
+                    78,
+                    89,
+                    79
+                  ],
+                  [
+                    79,
+                    89,
+                    90
+                  ],
+                  [
+                    79,
+                    90,
+                    80
+                  ],
+                  [
+                    80,
+                    90,
+                    91
+                  ],
+                  [
+                    80,
+                    91,
+                    81
+                  ],
+                  [
+                    81,
+                    91,
+                    92
+                  ],
+                  [
+                    81,
+                    92,
+                    82
+                  ],
+                  [
+                    82,
+                    92,
+                    93
+                  ],
+                  [
+                    82,
+                    93,
+                    83
+                  ],
+                  [
+                    83,
+                    93,
+                    94
+                  ],
+                  [
+                    83,
+                    94,
+                    84
+                  ],
+                  [
+                    84,
+                    94,
+                    95
+                  ],
+                  [
+                    84,
+                    95,
+                    85
+                  ],
+                  [
+                    85,
+                    95,
+                    96
+                  ],
+                  [
+                    85,
+                    96,
+                    86
+                  ],
+                  [
+                    86,
+                    96,
+                    97
+                  ],
+                  [
+                    86,
+                    97,
+                    87
+                  ],
+                  [
+                    87,
+                    97,
+                    98
+                  ],
+                  [
+                    88,
+                    99,
+                    89
+                  ],
+                  [
+                    89,
+                    99,
+                    100
+                  ],
+                  [
+                    89,
+                    100,
+                    90
+                  ],
+                  [
+                    90,
+                    100,
+                    101
+                  ],
+                  [
+                    90,
+                    101,
+                    91
+                  ],
+                  [
+                    91,
+                    101,
+                    102
+                  ],
+                  [
+                    91,
+                    102,
+                    92
+                  ],
+                  [
+                    92,
+                    102,
+                    103
+                  ],
+                  [
+                    92,
+                    103,
+                    93
+                  ],
+                  [
+                    93,
+                    103,
+                    104
+                  ],
+                  [
+                    93,
+                    104,
+                    94
+                  ],
+                  [
+                    94,
+                    104,
+                    105
+                  ],
+                  [
+                    94,
+                    105,
+                    95
+                  ],
+                  [
+                    95,
+                    105,
+                    106
+                  ],
+                  [
+                    95,
+                    106,
+                    96
+                  ],
+                  [
+                    96,
+                    106,
+                    107
+                  ],
+                  [
+                    96,
+                    107,
+                    97
+                  ],
+                  [
+                    97,
+                    107,
+                    108
+                  ],
+                  [
+                    97,
+                    108,
+                    98
+                  ],
+                  [
+                    98,
+                    108,
+                    109
+                  ],
+                  [
+                    99,
+                    110,
+                    100
+                  ],
+                  [
+                    100,
+                    110,
+                    111
+                  ],
+                  [
+                    100,
+                    111,
+                    101
+                  ],
+                  [
+                    101,
+                    111,
+                    112
+                  ],
+                  [
+                    101,
+                    112,
+                    102
+                  ],
+                  [
+                    102,
+                    112,
+                    113
+                  ],
+                  [
+                    102,
+                    113,
+                    103
+                  ],
+                  [
+                    103,
+                    113,
+                    114
+                  ],
+                  [
+                    103,
+                    114,
+                    104
+                  ],
+                  [
+                    104,
+                    114,
+                    115
+                  ],
+                  [
+                    104,
+                    115,
+                    105
+                  ],
+                  [
+                    105,
+                    115,
+                    116
+                  ],
+                  [
+                    105,
+                    116,
+                    106
+                  ],
+                  [
+                    106,
+                    116,
+                    117
+                  ],
+                  [
+                    106,
+                    117,
+                    107
+                  ],
+                  [
+                    107,
+                    117,
+                    118
+                  ],
+                  [
+                    107,
+                    118,
+                    108
+                  ],
+                  [
+                    108,
+                    118,
+                    119
+                  ],
+                  [
+                    108,
+                    119,
+                    109
+                  ],
+                  [
+                    109,
+                    119,
+                    120
+                  ]
+                ],
+                "morph_vertices": [
+                  [
+                    -2.75,
+                    -0.0006234896185858061,
+                    -2.75
+                  ],
+                  [
+                    -2.2,
+                    -0.0024322745193991603,
+                    -2.75
+                  ],
+                  [
+                    -1.6500000000000001,
+                    -0.007011676534905318,
+                    -2.75
+                  ],
+                  [
+                    -1.1,
+                    -0.014936783108088516,
+                    -2.75
+                  ],
+                  [
+                    -0.55,
+                    -0.0235135496484431,
+                    -2.75
+                  ],
+                  [
+                    0,
+                    -0.02735301706033481,
+                    -2.75
+                  ],
+                  [
+                    0.55,
+                    -0.0235135496484431,
+                    -2.75
+                  ],
+                  [
+                    1.1,
+                    -0.014936783108088516,
+                    -2.75
+                  ],
+                  [
+                    1.6500000000000001,
+                    -0.007011676534905318,
+                    -2.75
+                  ],
+                  [
+                    2.2,
+                    -0.0024322745193991603,
+                    -2.75
+                  ],
+                  [
+                    2.75,
+                    -0.0006234896185858061,
+                    -2.75
+                  ],
+                  [
+                    -2.75,
+                    -0.0024322745193991603,
+                    -2.2
+                  ],
+                  [
+                    -2.2,
+                    -0.009488464861912122,
+                    -2.2
+                  ],
+                  [
+                    -1.6500000000000001,
+                    -0.02735301706033479,
+                    -2.2
+                  ],
+                  [
+                    -1.1,
+                    -0.05826938552401193,
+                    -2.2
+                  ],
+                  [
+                    -0.55,
+                    -0.09172792291274436,
+                    -2.2
+                  ],
+                  [
+                    0,
+                    -0.10670594095126355,
+                    -2.2
+                  ],
+                  [
+                    0.55,
+                    -0.09172792291274436,
+                    -2.2
+                  ],
+                  [
+                    1.1,
+                    -0.05826938552401193,
+                    -2.2
+                  ],
+                  [
+                    1.6500000000000001,
+                    -0.02735301706033479,
+                    -2.2
+                  ],
+                  [
+                    2.2,
+                    -0.009488464861912122,
+                    -2.2
+                  ],
+                  [
+                    2.75,
+                    -0.0024322745193991603,
+                    -2.2
+                  ],
+                  [
+                    -2.75,
+                    -0.007011676534905318,
+                    -1.6500000000000001
+                  ],
+                  [
+                    -2.2,
+                    -0.02735301706033479,
+                    -1.6500000000000001
+                  ],
+                  [
+                    -1.6500000000000001,
+                    -0.07885232787300338,
+                    -1.6500000000000001
+                  ],
+                  [
+                    -1.1,
+                    -0.16797696145046706,
+                    -1.6500000000000001
+                  ],
+                  [
+                    -0.55,
+                    -0.2644300713398805,
+                    -1.6500000000000001
+                  ],
+                  [
+                    0,
+                    -0.30760818169808823,
+                    -1.6500000000000001
+                  ],
+                  [
+                    0.55,
+                    -0.2644300713398805,
+                    -1.6500000000000001
+                  ],
+                  [
+                    1.1,
+                    -0.16797696145046706,
+                    -1.6500000000000001
+                  ],
+                  [
+                    1.6500000000000001,
+                    -0.07885232787300338,
+                    -1.6500000000000001
+                  ],
+                  [
+                    2.2,
+                    -0.02735301706033479,
+                    -1.6500000000000001
+                  ],
+                  [
+                    2.75,
+                    -0.007011676534905318,
+                    -1.6500000000000001
+                  ],
+                  [
+                    -2.75,
+                    -0.014936783108088516,
+                    -1.1
+                  ],
+                  [
+                    -2.2,
+                    -0.05826938552401193,
+                    -1.1
+                  ],
+                  [
+                    -1.6500000000000001,
+                    -0.16797696145046706,
+                    -1.1
+                  ],
+                  [
+                    -1.1,
+                    -0.3578367353158648,
+                    -1.1
+                  ],
+                  [
+                    -0.55,
+                    -0.5633081622059605,
+                    -1.1
+                  ],
+                  [
+                    0,
+                    -0.6552893119676513,
+                    -1.1
+                  ],
+                  [
+                    0.55,
+                    -0.5633081622059605,
+                    -1.1
+                  ],
+                  [
+                    1.1,
+                    -0.3578367353158648,
+                    -1.1
+                  ],
+                  [
+                    1.6500000000000001,
+                    -0.16797696145046706,
+                    -1.1
+                  ],
+                  [
+                    2.2,
+                    -0.05826938552401193,
+                    -1.1
+                  ],
+                  [
+                    2.75,
+                    -0.014936783108088516,
+                    -1.1
+                  ],
+                  [
+                    -2.75,
+                    -0.0235135496484431,
+                    -0.55
+                  ],
+                  [
+                    -2.2,
+                    -0.09172792291274436,
+                    -0.55
+                  ],
+                  [
+                    -1.6500000000000001,
+                    -0.2644300713398805,
+                    -0.55
+                  ],
+                  [
+                    -1.1,
+                    -0.5633081622059605,
+                    -0.55
+                  ],
+                  [
+                    -0.55,
+                    -0.8867621859107331,
+                    -0.55
+                  ],
+                  [
+                    0,
+                    -1.0315593163230505,
+                    -0.55
+                  ],
+                  [
+                    0.55,
+                    -0.8867621859107331,
+                    -0.55
+                  ],
+                  [
+                    1.1,
+                    -0.5633081622059605,
+                    -0.55
+                  ],
+                  [
+                    1.6500000000000001,
+                    -0.2644300713398805,
+                    -0.55
+                  ],
+                  [
+                    2.2,
+                    -0.09172792291274436,
+                    -0.55
+                  ],
+                  [
+                    2.75,
+                    -0.0235135496484431,
+                    -0.55
+                  ],
+                  [
+                    -2.75,
+                    -0.02735301706033481,
+                    0
+                  ],
+                  [
+                    -2.2,
+                    -0.10670594095126355,
+                    0
+                  ],
+                  [
+                    -1.6500000000000001,
+                    -0.30760818169808823,
+                    0
+                  ],
+                  [
+                    -1.1,
+                    -0.6552893119676513,
+                    0
+                  ],
+                  [
+                    -0.55,
+                    -1.0315593163230505,
+                    0
+                  ],
+                  [
+                    0,
+                    -1.2,
+                    0
+                  ],
+                  [
+                    0.55,
+                    -1.0315593163230505,
+                    0
+                  ],
+                  [
+                    1.1,
+                    -0.6552893119676513,
+                    0
+                  ],
+                  [
+                    1.6500000000000001,
+                    -0.30760818169808823,
+                    0
+                  ],
+                  [
+                    2.2,
+                    -0.10670594095126355,
+                    0
+                  ],
+                  [
+                    2.75,
+                    -0.02735301706033481,
+                    0
+                  ],
+                  [
+                    -2.75,
+                    -0.0235135496484431,
+                    0.55
+                  ],
+                  [
+                    -2.2,
+                    -0.09172792291274436,
+                    0.55
+                  ],
+                  [
+                    -1.6500000000000001,
+                    -0.2644300713398805,
+                    0.55
+                  ],
+                  [
+                    -1.1,
+                    -0.5633081622059605,
+                    0.55
+                  ],
+                  [
+                    -0.55,
+                    -0.8867621859107331,
+                    0.55
+                  ],
+                  [
+                    0,
+                    -1.0315593163230505,
+                    0.55
+                  ],
+                  [
+                    0.55,
+                    -0.8867621859107331,
+                    0.55
+                  ],
+                  [
+                    1.1,
+                    -0.5633081622059605,
+                    0.55
+                  ],
+                  [
+                    1.6500000000000001,
+                    -0.2644300713398805,
+                    0.55
+                  ],
+                  [
+                    2.2,
+                    -0.09172792291274436,
+                    0.55
+                  ],
+                  [
+                    2.75,
+                    -0.0235135496484431,
+                    0.55
+                  ],
+                  [
+                    -2.75,
+                    -0.014936783108088516,
+                    1.1
+                  ],
+                  [
+                    -2.2,
+                    -0.05826938552401193,
+                    1.1
+                  ],
+                  [
+                    -1.6500000000000001,
+                    -0.16797696145046706,
+                    1.1
+                  ],
+                  [
+                    -1.1,
+                    -0.3578367353158648,
+                    1.1
+                  ],
+                  [
+                    -0.55,
+                    -0.5633081622059605,
+                    1.1
+                  ],
+                  [
+                    0,
+                    -0.6552893119676513,
+                    1.1
+                  ],
+                  [
+                    0.55,
+                    -0.5633081622059605,
+                    1.1
+                  ],
+                  [
+                    1.1,
+                    -0.3578367353158648,
+                    1.1
+                  ],
+                  [
+                    1.6500000000000001,
+                    -0.16797696145046706,
+                    1.1
+                  ],
+                  [
+                    2.2,
+                    -0.05826938552401193,
+                    1.1
+                  ],
+                  [
+                    2.75,
+                    -0.014936783108088516,
+                    1.1
+                  ],
+                  [
+                    -2.75,
+                    -0.007011676534905318,
+                    1.6500000000000001
+                  ],
+                  [
+                    -2.2,
+                    -0.02735301706033479,
+                    1.6500000000000001
+                  ],
+                  [
+                    -1.6500000000000001,
+                    -0.07885232787300338,
+                    1.6500000000000001
+                  ],
+                  [
+                    -1.1,
+                    -0.16797696145046706,
+                    1.6500000000000001
+                  ],
+                  [
+                    -0.55,
+                    -0.2644300713398805,
+                    1.6500000000000001
+                  ],
+                  [
+                    0,
+                    -0.30760818169808823,
+                    1.6500000000000001
+                  ],
+                  [
+                    0.55,
+                    -0.2644300713398805,
+                    1.6500000000000001
+                  ],
+                  [
+                    1.1,
+                    -0.16797696145046706,
+                    1.6500000000000001
+                  ],
+                  [
+                    1.6500000000000001,
+                    -0.07885232787300338,
+                    1.6500000000000001
+                  ],
+                  [
+                    2.2,
+                    -0.02735301706033479,
+                    1.6500000000000001
+                  ],
+                  [
+                    2.75,
+                    -0.007011676534905318,
+                    1.6500000000000001
+                  ],
+                  [
+                    -2.75,
+                    -0.0024322745193991603,
+                    2.2
+                  ],
+                  [
+                    -2.2,
+                    -0.009488464861912122,
+                    2.2
+                  ],
+                  [
+                    -1.6500000000000001,
+                    -0.02735301706033479,
+                    2.2
+                  ],
+                  [
+                    -1.1,
+                    -0.05826938552401193,
+                    2.2
+                  ],
+                  [
+                    -0.55,
+                    -0.09172792291274436,
+                    2.2
+                  ],
+                  [
+                    0,
+                    -0.10670594095126355,
+                    2.2
+                  ],
+                  [
+                    0.55,
+                    -0.09172792291274436,
+                    2.2
+                  ],
+                  [
+                    1.1,
+                    -0.05826938552401193,
+                    2.2
+                  ],
+                  [
+                    1.6500000000000001,
+                    -0.02735301706033479,
+                    2.2
+                  ],
+                  [
+                    2.2,
+                    -0.009488464861912122,
+                    2.2
+                  ],
+                  [
+                    2.75,
+                    -0.0024322745193991603,
+                    2.2
+                  ],
+                  [
+                    -2.75,
+                    -0.0006234896185858061,
+                    2.75
+                  ],
+                  [
+                    -2.2,
+                    -0.0024322745193991603,
+                    2.75
+                  ],
+                  [
+                    -1.6500000000000001,
+                    -0.007011676534905318,
+                    2.75
+                  ],
+                  [
+                    -1.1,
+                    -0.014936783108088516,
+                    2.75
+                  ],
+                  [
+                    -0.55,
+                    -0.0235135496484431,
+                    2.75
+                  ],
+                  [
+                    0,
+                    -0.02735301706033481,
+                    2.75
+                  ],
+                  [
+                    0.55,
+                    -0.0235135496484431,
+                    2.75
+                  ],
+                  [
+                    1.1,
+                    -0.014936783108088516,
+                    2.75
+                  ],
+                  [
+                    1.6500000000000001,
+                    -0.007011676534905318,
+                    2.75
+                  ],
+                  [
+                    2.2,
+                    -0.0024322745193991603,
+                    2.75
+                  ],
+                  [
+                    2.75,
+                    -0.0006234896185858061,
+                    2.75
+                  ]
+                ],
+                "bindings": {
+                  "deform": "clampf(t/4,0,1)"
+                }
+              },
+              {
+                "id": "sun",
+                "type": "sphere",
+                "position": [
+                  0,
+                  0.1,
+                  0
+                ],
+                "size": [
+                  1.1,
+                  1.1,
+                  1.1
+                ],
+                "color": "ffc675",
+                "material": "emissive"
+              },
+              {
+                "id": "planet",
+                "type": "sphere",
+                "position": [
+                  1.85,
+                  -0.25,
+                  0
+                ],
+                "size": [
+                  0.43,
+                  0.43,
+                  0.43
+                ],
+                "color": "6ba6cd",
+                "bindings": {
+                  "x": "1.85*cos(t/4)",
+                  "z": "1.85*sin(t/4)"
+                }
+              },
+              {
+                "id": "gridline0",
+                "type": "tube",
+                "position": [
+                  0,
+                  -0.87,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "color": "9bc6d9",
+                "path": [
+                  [
+                    -2.6,
+                    -0.0009313006102164724,
+                    -2.75
+                  ],
+                  [
+                    -2.6,
+                    -0.003633065694450975,
+                    -2.2
+                  ],
+                  [
+                    -2.6,
+                    -0.010473275642358061,
+                    -1.6500000000000001
+                  ],
+                  [
+                    -2.6,
+                    -0.02231093318728535,
+                    -1.1
+                  ],
+                  [
+                    -2.6,
+                    -0.035121969128563295,
+                    -0.55
+                  ],
+                  [
+                    -2.6,
+                    -0.040856945681519194,
+                    0
+                  ],
+                  [
+                    -2.6,
+                    -0.035121969128563295,
+                    0.55
+                  ],
+                  [
+                    -2.6,
+                    -0.02231093318728535,
+                    1.1
+                  ],
+                  [
+                    -2.6,
+                    -0.010473275642358061,
+                    1.6500000000000001
+                  ],
+                  [
+                    -2.6,
+                    -0.003633065694450975,
+                    2.2
+                  ],
+                  [
+                    -2.6,
+                    -0.0009313006102164724,
+                    2.75
+                  ]
+                ],
+                "radius": 0.015,
+                "start": 4
+              },
+              {
+                "id": "gridline1",
+                "type": "tube",
+                "position": [
+                  0,
+                  -0.87,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "color": "9bc6d9",
+                "path": [
+                  [
+                    -1.9500000000000002,
+                    -0.004086042246927785,
+                    -2.75
+                  ],
+                  [
+                    -1.9500000000000002,
+                    -0.01593992288906602,
+                    -2.2
+                  ],
+                  [
+                    -1.9500000000000002,
+                    -0.04595105626361356,
+                    -1.6500000000000001
+                  ],
+                  [
+                    -1.9500000000000002,
+                    -0.09788828072435271,
+                    -1.1
+                  ],
+                  [
+                    -1.9500000000000002,
+                    -0.1540961619484448,
+                    -0.55
+                  ],
+                  [
+                    -1.9500000000000002,
+                    -0.17925813030050158,
+                    0
+                  ],
+                  [
+                    -1.9500000000000002,
+                    -0.1540961619484448,
+                    0.55
+                  ],
+                  [
+                    -1.9500000000000002,
+                    -0.09788828072435271,
+                    1.1
+                  ],
+                  [
+                    -1.9500000000000002,
+                    -0.04595105626361356,
+                    1.6500000000000001
+                  ],
+                  [
+                    -1.9500000000000002,
+                    -0.01593992288906602,
+                    2.2
+                  ],
+                  [
+                    -1.9500000000000002,
+                    -0.004086042246927785,
+                    2.75
+                  ]
+                ],
+                "radius": 0.015,
+                "start": 4
+              },
+              {
+                "id": "gridline2",
+                "type": "tube",
+                "position": [
+                  0,
+                  -0.87,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "color": "9bc6d9",
+                "path": [
+                  [
+                    -1.3,
+                    -0.011749689747530703,
+                    -2.75
+                  ],
+                  [
+                    -1.3,
+                    -0.04583632210041589,
+                    -2.2
+                  ],
+                  [
+                    -1.3,
+                    -0.13213535789423983,
+                    -1.6500000000000001
+                  ],
+                  [
+                    -1.3,
+                    -0.28148434571255715,
+                    -1.1
+                  ],
+                  [
+                    -1.3,
+                    -0.4431138947574058,
+                    -0.55
+                  ],
+                  [
+                    -1.3,
+                    -0.5154688298528869,
+                    0
+                  ],
+                  [
+                    -1.3,
+                    -0.4431138947574058,
+                    0.55
+                  ],
+                  [
+                    -1.3,
+                    -0.28148434571255715,
+                    1.1
+                  ],
+                  [
+                    -1.3,
+                    -0.13213535789423983,
+                    1.6500000000000001
+                  ],
+                  [
+                    -1.3,
+                    -0.04583632210041589,
+                    2.2
+                  ],
+                  [
+                    -1.3,
+                    -0.011749689747530703,
+                    2.75
+                  ]
+                ],
+                "radius": 0.015,
+                "start": 4
+              },
+              {
+                "id": "gridline3",
+                "type": "tube",
+                "position": [
+                  0,
+                  -0.87,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "color": "9bc6d9",
+                "path": [
+                  [
+                    -0.65,
+                    -0.02214422711757609,
+                    -2.75
+                  ],
+                  [
+                    -0.65,
+                    -0.08638610453857261,
+                    -2.2
+                  ],
+                  [
+                    -0.65,
+                    -0.24903086280105222,
+                    -1.6500000000000001
+                  ],
+                  [
+                    -0.65,
+                    -0.5305036486440966,
+                    -1.1
+                  ],
+                  [
+                    -0.65,
+                    -0.8351211764143703,
+                    -0.55
+                  ],
+                  [
+                    -0.65,
+                    -0.9714859784014642,
+                    0
+                  ],
+                  [
+                    -0.65,
+                    -0.8351211764143703,
+                    0.55
+                  ],
+                  [
+                    -0.65,
+                    -0.5305036486440966,
+                    1.1
+                  ],
+                  [
+                    -0.65,
+                    -0.24903086280105222,
+                    1.6500000000000001
+                  ],
+                  [
+                    -0.65,
+                    -0.08638610453857261,
+                    2.2
+                  ],
+                  [
+                    -0.65,
+                    -0.02214422711757609,
+                    2.75
+                  ]
+                ],
+                "radius": 0.015,
+                "start": 4
+              },
+              {
+                "id": "gridline4",
+                "type": "tube",
+                "position": [
+                  0,
+                  -0.87,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "color": "9bc6d9",
+                "path": [
+                  [
+                    0,
+                    -0.02735301706033481,
+                    -2.75
+                  ],
+                  [
+                    0,
+                    -0.10670594095126355,
+                    -2.2
+                  ],
+                  [
+                    0,
+                    -0.30760818169808823,
+                    -1.6500000000000001
+                  ],
+                  [
+                    0,
+                    -0.6552893119676513,
+                    -1.1
+                  ],
+                  [
+                    0,
+                    -1.0315593163230505,
+                    -0.55
+                  ],
+                  [
+                    0,
+                    -1.2,
+                    0
+                  ],
+                  [
+                    0,
+                    -1.0315593163230505,
+                    0.55
+                  ],
+                  [
+                    0,
+                    -0.6552893119676513,
+                    1.1
+                  ],
+                  [
+                    0,
+                    -0.30760818169808823,
+                    1.6500000000000001
+                  ],
+                  [
+                    0,
+                    -0.10670594095126355,
+                    2.2
+                  ],
+                  [
+                    0,
+                    -0.02735301706033481,
+                    2.75
+                  ]
+                ],
+                "radius": 0.015,
+                "start": 4
+              },
+              {
+                "id": "gridline5",
+                "type": "tube",
+                "position": [
+                  0,
+                  -0.87,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "color": "9bc6d9",
+                "path": [
+                  [
+                    0.65,
+                    -0.02214422711757609,
+                    -2.75
+                  ],
+                  [
+                    0.65,
+                    -0.08638610453857261,
+                    -2.2
+                  ],
+                  [
+                    0.65,
+                    -0.24903086280105222,
+                    -1.6500000000000001
+                  ],
+                  [
+                    0.65,
+                    -0.5305036486440966,
+                    -1.1
+                  ],
+                  [
+                    0.65,
+                    -0.8351211764143703,
+                    -0.55
+                  ],
+                  [
+                    0.65,
+                    -0.9714859784014642,
+                    0
+                  ],
+                  [
+                    0.65,
+                    -0.8351211764143703,
+                    0.55
+                  ],
+                  [
+                    0.65,
+                    -0.5305036486440966,
+                    1.1
+                  ],
+                  [
+                    0.65,
+                    -0.24903086280105222,
+                    1.6500000000000001
+                  ],
+                  [
+                    0.65,
+                    -0.08638610453857261,
+                    2.2
+                  ],
+                  [
+                    0.65,
+                    -0.02214422711757609,
+                    2.75
+                  ]
+                ],
+                "radius": 0.015,
+                "start": 4
+              },
+              {
+                "id": "gridline6",
+                "type": "tube",
+                "position": [
+                  0,
+                  -0.87,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "color": "9bc6d9",
+                "path": [
+                  [
+                    1.3,
+                    -0.011749689747530703,
+                    -2.75
+                  ],
+                  [
+                    1.3,
+                    -0.04583632210041589,
+                    -2.2
+                  ],
+                  [
+                    1.3,
+                    -0.13213535789423983,
+                    -1.6500000000000001
+                  ],
+                  [
+                    1.3,
+                    -0.28148434571255715,
+                    -1.1
+                  ],
+                  [
+                    1.3,
+                    -0.4431138947574058,
+                    -0.55
+                  ],
+                  [
+                    1.3,
+                    -0.5154688298528869,
+                    0
+                  ],
+                  [
+                    1.3,
+                    -0.4431138947574058,
+                    0.55
+                  ],
+                  [
+                    1.3,
+                    -0.28148434571255715,
+                    1.1
+                  ],
+                  [
+                    1.3,
+                    -0.13213535789423983,
+                    1.6500000000000001
+                  ],
+                  [
+                    1.3,
+                    -0.04583632210041589,
+                    2.2
+                  ],
+                  [
+                    1.3,
+                    -0.011749689747530703,
+                    2.75
+                  ]
+                ],
+                "radius": 0.015,
+                "start": 4
+              },
+              {
+                "id": "gridline7",
+                "type": "tube",
+                "position": [
+                  0,
+                  -0.87,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "color": "9bc6d9",
+                "path": [
+                  [
+                    1.9500000000000002,
+                    -0.004086042246927785,
+                    -2.75
+                  ],
+                  [
+                    1.9500000000000002,
+                    -0.01593992288906602,
+                    -2.2
+                  ],
+                  [
+                    1.9500000000000002,
+                    -0.04595105626361356,
+                    -1.6500000000000001
+                  ],
+                  [
+                    1.9500000000000002,
+                    -0.09788828072435271,
+                    -1.1
+                  ],
+                  [
+                    1.9500000000000002,
+                    -0.1540961619484448,
+                    -0.55
+                  ],
+                  [
+                    1.9500000000000002,
+                    -0.17925813030050158,
+                    0
+                  ],
+                  [
+                    1.9500000000000002,
+                    -0.1540961619484448,
+                    0.55
+                  ],
+                  [
+                    1.9500000000000002,
+                    -0.09788828072435271,
+                    1.1
+                  ],
+                  [
+                    1.9500000000000002,
+                    -0.04595105626361356,
+                    1.6500000000000001
+                  ],
+                  [
+                    1.9500000000000002,
+                    -0.01593992288906602,
+                    2.2
+                  ],
+                  [
+                    1.9500000000000002,
+                    -0.004086042246927785,
+                    2.75
+                  ]
+                ],
+                "radius": 0.015,
+                "start": 4
+              },
+              {
+                "id": "gridline8",
+                "type": "tube",
+                "position": [
+                  0,
+                  -0.87,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "color": "9bc6d9",
+                "path": [
+                  [
+                    2.6,
+                    -0.0009313006102164724,
+                    -2.75
+                  ],
+                  [
+                    2.6,
+                    -0.003633065694450975,
+                    -2.2
+                  ],
+                  [
+                    2.6,
+                    -0.010473275642358061,
+                    -1.6500000000000001
+                  ],
+                  [
+                    2.6,
+                    -0.02231093318728535,
+                    -1.1
+                  ],
+                  [
+                    2.6,
+                    -0.035121969128563295,
+                    -0.55
+                  ],
+                  [
+                    2.6,
+                    -0.040856945681519194,
+                    0
+                  ],
+                  [
+                    2.6,
+                    -0.035121969128563295,
+                    0.55
+                  ],
+                  [
+                    2.6,
+                    -0.02231093318728535,
+                    1.1
+                  ],
+                  [
+                    2.6,
+                    -0.010473275642358061,
+                    1.6500000000000001
+                  ],
+                  [
+                    2.6,
+                    -0.003633065694450975,
+                    2.2
+                  ],
+                  [
+                    2.6,
+                    -0.0009313006102164724,
+                    2.75
+                  ]
+                ],
+                "radius": 0.015,
+                "start": 4
+              },
+              {
+                "id": "ray",
+                "type": "tube",
+                "position": [
+                  0,
+                  -0.65,
+                  0
+                ],
+                "size": [
+                  1,
+                  1,
+                  1
+                ],
+                "color": "f5d78e",
+                "path": [
+                  [
+                    -2.65,
+                    0,
+                    1.3
+                  ],
+                  [
+                    -1.4,
+                    0,
+                    1.22
+                  ],
+                  [
+                    0,
+                    0,
+                    0.9
+                  ],
+                  [
+                    1.4,
+                    0,
+                    1.05
+                  ],
+                  [
+                    2.65,
+                    0,
+                    1.5
+                  ]
+                ],
+                "radius": 0.045,
+                "start": 4
+              }
+            ]
+          }
+        },
+        {
+          "id": "straight",
+          "type": "graph",
+          "x": 540,
+          "y": 120,
+          "width": 390,
+          "height": 320,
+          "function": "0.5",
+          "x_min": -2.5,
+          "x_max": 2.5,
+          "y_min": -1,
+          "y_max": 2,
+          "color": "91aab9",
+          "stroke": 3,
+          "x_label": "spatial coordinate",
+          "y_label": "ray position"
+        },
+        {
+          "id": "bent",
+          "type": "graph",
+          "x": 540,
+          "y": 120,
+          "width": 390,
+          "height": 320,
+          "function": "0.5+0.7*exp(-u*u)",
+          "x_min": -2.5,
+          "x_max": 2.5,
+          "y_min": -1,
+          "y_max": 2,
+          "color": "ffc671",
+          "stroke": 3,
+          "start": 4,
+          "bindings": {
+            "progress": "clampf((t-4)/3,0,1)"
+          }
+        },
+        {
+          "id": "analogy",
+          "type": "text",
+          "x": 45,
+          "y": 470,
+          "text": "Illustrative curved surface",
+          "width": 430,
+          "font": 21,
+          "color": "e2edf4"
+        },
+        {
+          "id": "compare",
+          "type": "text",
+          "x": 555,
+          "y": 470,
+          "text": "Bent ray vs. straight reference",
+          "width": 395,
+          "font": 21,
+          "color": "e2edf4"
+        }
+      ]
+    },
+    "checks": []
+  },
+  {
+    "id": "k_new_pendulum",
+    "scene": {
+      "version": 2,
+      "title": "Pendulum: shared angular position",
+      "subtitle": "Gravity restores the bob toward equilibrium",
+      "duration": 8,
+      "objects": [
+        {
+          "id": "arm",
+          "type": "group",
+          "x": 255,
+          "y": 167,
+          "bindings": {
+            "rotation": "35*cos(tau*t/4)"
+          }
+        },
+        {
+          "id": "rod",
+          "type": "path",
+          "x": 0,
+          "y": 0,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              190
+            ]
+          ],
+          "color": "d6e3e7",
+          "stroke": 5,
+          "parent": "arm"
+        },
+        {
+          "id": "bob",
+          "type": "circle",
+          "x": 0,
+          "y": 190,
+          "radius": 31,
+          "fill": "b9d7c7",
+          "color": "b9d7c7",
+          "parent": "arm",
+          "paint": {
+            "kind": "linear",
+            "color": "567d75",
+            "angle": 30
+          }
+        },
+        {
+          "id": "pivot",
+          "type": "circle",
+          "x": 255,
+          "y": 167,
+          "radius": 12,
+          "fill": "ffc671",
+          "color": "ffc671"
+        },
+        {
+          "id": "mount",
+          "type": "path",
+          "x": 145,
+          "y": 142,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              220,
+              0
+            ]
+          ],
+          "color": "899fac",
+          "stroke": 13
+        },
+        {
+          "id": "equilibrium",
+          "type": "path",
+          "x": 255,
+          "y": 167,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              240
+            ]
+          ],
+          "color": "90a7ba",
+          "stroke": 2,
+          "dash": true
+        },
+        {
+          "id": "angle",
+          "type": "graph",
+          "x": 482,
+          "y": 118,
+          "width": 445,
+          "height": 350,
+          "function": "35*cos(tau*u/4)",
+          "x_min": 0,
+          "x_max": 8,
+          "y_min": -40,
+          "y_max": 40,
+          "color": "46dfc1",
+          "stroke": 3,
+          "x_label": "time (s)",
+          "y_label": "angle (deg)",
+          "marker": {},
+          "bindings": {
+            "cursor": "t"
+          }
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "graph_property",
+        "graph": "angle",
+        "id": "arm",
+        "property": "rotation",
+        "t": 1
+      }
+    ]
+  },
+  {
+    "id": "l_new_optics",
+    "scene": {
+      "version": 2,
+      "title": "Refraction through a lens",
+      "subtitle": "An illustrative converging lens bends rays toward a common focus",
+      "duration": 8,
+      "objects": [
+        {
+          "id": "lens",
+          "type": "ellipse",
+          "x": 465,
+          "y": 285,
+          "width": 94,
+          "height": 280,
+          "fill": "327c9b",
+          "color": "b4e9ed",
+          "alpha": 0.62,
+          "paint": {
+            "kind": "linear",
+            "color": "8fcee3",
+            "angle": 0
+          }
+        },
+        {
+          "id": "ray0",
+          "type": "path",
+          "x": 70,
+          "y": 185,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              350,
+              0
+            ],
+            [
+              395,
+              10
+            ],
+            [
+              725,
+              100
+            ]
+          ],
+          "color": "ffc671",
+          "stroke": 3,
+          "bindings": {
+            "progress": "clampf(t/5,0,1)"
+          }
+        },
+        {
+          "id": "ray1",
+          "type": "path",
+          "x": 70,
+          "y": 225,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              350,
+              0
+            ],
+            [
+              395,
+              6
+            ],
+            [
+              725,
+              60
+            ]
+          ],
+          "color": "ffc671",
+          "stroke": 3,
+          "bindings": {
+            "progress": "clampf(t/5,0,1)"
+          }
+        },
+        {
+          "id": "ray2",
+          "type": "path",
+          "x": 70,
+          "y": 285,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              350,
+              0
+            ],
+            [
+              395,
+              0
+            ],
+            [
+              725,
+              0
+            ]
+          ],
+          "color": "ffc671",
+          "stroke": 3,
+          "bindings": {
+            "progress": "clampf(t/5,0,1)"
+          }
+        },
+        {
+          "id": "ray3",
+          "type": "path",
+          "x": 70,
+          "y": 345,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              350,
+              0
+            ],
+            [
+              395,
+              -6
+            ],
+            [
+              725,
+              -60
+            ]
+          ],
+          "color": "ffc671",
+          "stroke": 3,
+          "bindings": {
+            "progress": "clampf(t/5,0,1)"
+          }
+        },
+        {
+          "id": "ray4",
+          "type": "path",
+          "x": 70,
+          "y": 385,
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              350,
+              0
+            ],
+            [
+              395,
+              -10
+            ],
+            [
+              725,
+              -100
+            ]
+          ],
+          "color": "ffc671",
+          "stroke": 3,
+          "bindings": {
+            "progress": "clampf(t/5,0,1)"
+          }
+        },
+        {
+          "id": "focus",
+          "type": "circle",
+          "x": 795,
+          "y": 285,
+          "radius": 7,
+          "fill": "ffc671",
+          "color": "ffc671",
+          "start": 5
+        },
+        {
+          "id": "incoming",
+          "type": "text",
+          "x": 68,
+          "y": 145,
+          "text": "Parallel incident rays",
+          "width": 340,
+          "font": 22,
+          "color": "e2edf4"
+        },
+        {
+          "id": "focal",
+          "type": "text",
+          "x": 665,
+          "y": 420,
+          "text": "Common focal point",
+          "width": 265,
+          "font": 22,
+          "color": "e2edf4",
+          "start": 5
+        }
+      ]
+    },
+    "checks": []
+  }
+]
