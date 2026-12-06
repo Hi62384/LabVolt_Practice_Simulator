@@ -10,6 +10,7 @@ var placement_height := 0
 var selected_index := -1
 var thumbnail_mode := false
 var auto_fit := false
+var active_tool := "select"
 var _camera: Camera3D
 var _ghost: MeshInstance3D
 var _ghost_material: StandardMaterial3D
@@ -177,7 +178,7 @@ func fit_view() -> void:
 		bounds=_selection_bounds[0].bounds
 		for entry in _selection_bounds:bounds=bounds.merge(entry.bounds)
 	camera_state.focus=bounds.get_center()
-	camera_state.distance=clampf(bounds.size.length()*1.65,1.0,12.0)
+	camera_state.distance=clampf(bounds.size.length()*1.85,2.0 if not thumbnail_mode else .85,12.0)
 	_update_camera()
 
 func preview_power(delta: float, channels: Dictionary, battery: bool) -> void:
@@ -216,7 +217,35 @@ func _grid_cell(at: Vector2) -> Vector3i:
 	return Vector3i(roundi(hit.x/.3),placement_height,roundi(hit.z/.3))
 
 func _inside_grid(cell: Vector3i) -> bool:
-	return absi(cell.x)<=6 and absi(cell.z)<=6
+	return absi(cell.x)<=6 and absi(cell.z)<=6 and cell.y>=0 and cell.y<=6
+
+func _target_cell(at: Vector2) -> Vector3i:
+	if active_tool!="place":return _grid_cell(at)
+	var origin:=_camera.project_ray_origin(at)
+	var direction:=_camera.project_ray_normal(at)
+	var nearest:=INF
+	var target:=_grid_cell(at)
+	for entry in _selection_bounds:
+		var bounds: AABB=entry.bounds
+		var hit: Variant=bounds.intersects_ray(origin,direction)
+		if hit==null or origin.distance_squared_to(hit)>=nearest:continue
+		nearest=origin.distance_squared_to(hit)
+		var point: Vector3=hit-bounds.get_center()
+		var normal:=Vector3i.ZERO
+		if absf(point.x)>=absf(point.y) and absf(point.x)>=absf(point.z):normal.x=1 if point.x>0 else -1
+		elif absf(point.y)>=absf(point.z):normal.y=1 if point.y>0 else -1
+		else:normal.z=1 if point.z>0 else -1
+		var center:=bounds.get_center()
+		var cell:=Vector3i(roundi(center.x/.3),roundi((center.y-.14)/.3),roundi(center.z/.3))
+		target=cell+normal
+	return target
+
+func _cell_occupied(cell: Vector3i) -> bool:
+	var point:=Vector3(cell)*.3+Vector3.UP*.14
+	for entry in _selection_bounds:
+		var bounds: AABB=entry.bounds
+		if bounds.has_point(point):return true
+	return false
 
 func _pick_part(at: Vector2) -> int:
 	var origin:=_camera.project_ray_origin(at)
@@ -245,7 +274,7 @@ func _gui_input(event: InputEvent) -> void:
 					_update_camera()
 			MOUSE_BUTTON_LEFT:
 				if event.pressed:
-					var cell:=_grid_cell(event.position)
+					var cell:=_target_cell(event.position)
 					var index:=_pick_part(event.position)
 					if _inside_grid(cell) or index>=0:cell_clicked.emit(cell,index)
 			_: return
@@ -260,9 +289,9 @@ func _gui_input(event: InputEvent) -> void:
 			camera_state.focus-=_camera.basis.x*event.relative.x*camera_scale
 			camera_state.focus+=_camera.basis.y*event.relative.y*camera_scale
 			_update_camera()
-		var cell:=_grid_cell(event.position)
-		_ghost.visible=_inside_grid(cell) and not _orbiting and not _panning
+		var cell:=_target_cell(event.position)
+		_ghost.visible=active_tool in ["place","move"] and _inside_grid(cell) and not _orbiting and not _panning
 		if _ghost.visible:
 			_ghost.position=Vector3(cell)*.3+Vector3.UP*.14
-			_ghost_material.albedo_color=Color(1,.32,.25,.42) if _pick_part(event.position)>=0 else Color(.23,.92,.77,.42)
+			_ghost_material.albedo_color=Color(1,.32,.25,.42) if _cell_occupied(cell) else Color(.23,.92,.77,.42)
 		accept_event()

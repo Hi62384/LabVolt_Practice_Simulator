@@ -2,7 +2,7 @@ name: Verify circuits and inventions
 
 on:
   push:
-    branches: [windows-launcher, dev/electronics-passives-20261203, dev/regression-repair-20261204]
+    branches: [windows-launcher, dev/electronics-passives-20261203, dev/regression-repair-20261204, codex/invention-workshop-ui-overhaul]
     paths:
       - 'scripts/electronics_solver.gd'
       - 'scripts/dc_station.gd'
@@ -24,6 +24,10 @@ on:
       - 'scripts/electronics/**'
       - 'scripts/component_models/**'
       - 'scripts/campus/facilities/circuit_studio/**'
+      - 'scripts/campus/presentation/decor/electronics_workshop.gd'
+      - 'scripts/shop_room.gd'
+      - 'assets/campus/world/room_registry.json'
+      - 'assets/campus/circuit_studio/room.json'
       - 'scripts/inventory_authority/ledger.gd'
       - 'tests/workers/**'
       - 'tests/electronics/**'

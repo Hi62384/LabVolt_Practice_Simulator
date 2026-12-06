@@ -48,7 +48,7 @@ func _run() -> void:
 		func(label):return label.text.begins_with("Same name") and label.get_parent().get_parent().name.begins_with("InventionCard"))
 	assert(revision_labels.size()==2 and revision_labels[0].text!=revision_labels[1].text,
 		"Same-named saved revisions are indistinguishable in the library")
-	assert(window.find_children("InventionCard","PanelContainer",true,false).size()==2,"Every blueprint needs a thumbnail card")
+	assert(window.find_children("InventionCard_*","PanelContainer",true,false).size()==2,"Every blueprint needs a thumbnail card")
 	assert(_button(window,"Remove blueprint").get_parent() is HFlowContainer,
 		"Blueprint buttons must wrap instead of being clipped on narrow windows")
 	game.electronics.profile.data.invention_copies={"inv:rev-one":100}

@@ -1,34 +1,91 @@
 {
   "schema": 1,
   "room": {
-    "id": "circuit_studio",
-    "number": "M210",
-    "title": "Invention Room",
-    "kind": "circuit_studio",
+    "id": "shop",
+    "number": "M102",
+    "title": "Invention Workshop",
+    "kind": "shop",
     "building": "MAIN",
-    "floor": 1,
-    "zone": "circuit_studio",
-    "center": [26, 5, 75],
-    "size": [20, 4, 12],
-    "door": [16, 5, 75],
+    "floor": 0,
+    "zone": "shop",
+    "center": [
+      26,
+      0,
+      3
+    ],
+    "size": [
+      20,
+      4,
+      14
+    ],
+    "door": [
+      16,
+      0,
+      3
+    ],
     "door_width": 2.4,
-    "approach": [13, 5, 75],
-    "anchor": [26, 5, 75],
-    "neighbors": ["hall_f1"],
-    "bounds_min": [16, 5, 69],
-    "bounds_max": [36, 9, 81]
+    "approach": [
+      13,
+      0,
+      3
+    ],
+    "anchor": [
+      26,
+      0,
+      3
+    ],
+    "neighbors": [
+      "hall_f0"
+    ],
+    "bounds_min": [
+      16,
+      0,
+      -4
+    ],
+    "bounds_max": [
+      36,
+      4,
+      10
+    ]
   },
   "workstations": {
-    "assembly_table": [31.8, 5.94, 71.3],
-    "ic_builder": [26.7, 6.47, 75.28],
-    "pcb_builder": [22.8, 6.06, 70.88],
-    "prototype_bench": [29.8, 5.93, 75],
-    "firmware_console": [25.32, 6.38, 79.38]
+    "assembly_table": [
+      21.2,
+      1.15,
+      -2.55
+    ],
+    "ic_builder": [
+      25.8,
+      1.15,
+      8.65
+    ],
+    "pcb_builder": [
+      29.4,
+      1.15,
+      8.65
+    ],
+    "prototype_bench": [
+      22.2,
+      1.15,
+      8.65
+    ],
+    "firmware_console": [
+      24.5,
+      1.15,
+      -2.55
+    ]
   },
   "clearances": {
-    "door_keep_clear_min": [16, 5, 73.8],
-    "door_keep_clear_max": [20, 7.4, 76.2],
+    "door_keep_clear_min": [
+      16,
+      0,
+      1.8
+    ],
+    "door_keep_clear_max": [
+      20,
+      2.4,
+      4.2
+    ],
     "main_aisle_width": 1.4
   }
 }
-

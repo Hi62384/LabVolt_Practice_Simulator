@@ -40,8 +40,8 @@
     {
       "id": "circuit_studio",
       "number": "M210",
-      "title": "Invention Room",
-      "kind": "circuit_studio",
+      "title": "Lecture Classroom",
+      "kind": "lecture",
       "building": "MAIN",
       "floor": 1,
       "zone": "circuit_studio",
@@ -274,7 +274,7 @@
     {
       "id": "shop",
       "number": "M102",
-      "title": "Electronics Workshop",
+      "title": "Invention Workshop",
       "kind": "shop",
       "building": "MAIN",
       "floor": 0,

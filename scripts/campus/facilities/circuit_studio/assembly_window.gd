@@ -18,6 +18,9 @@ var library_count: Label
 var library_prev: Button
 var library_next: Button
 var palette: ItemList
+var part_icons: Dictionary={}
+var current_preview: Control
+var tool_hint: Label
 var blueprint_label: Label
 var control_label: Label
 var inspector_title: Label
@@ -304,7 +307,7 @@ func _refresh_library() -> void:
 	for id in designs:repeated[designs[id].name]=int(repeated.get(designs[id].name,0))+1
 	for id in visible_ids:
 		var panel:=PanelContainer.new()
-		panel.name="InventionCard"
+		panel.name="InventionCard_"+str(library_grid.get_child_count())
 		panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		panel.add_theme_stylebox_override("panel",StudioTheme.card_style("Common",str(id)==library_selection))
 		library_grid.add_child(panel)
@@ -369,6 +372,7 @@ func _editor(message: String="") -> void:
 	var test:=_button(header,"Test",_test_draft);test.theme_type_variation="PrimaryButton"
 	_button(header,"Close",_close)
 	var preview:=preload("res://scripts/campus/facilities/circuit_studio/assembly_preview.gd").new()
+	current_preview=preview
 	preview.design=draft.duplicate(true)
 	preview.library=profile.data.get("inventions",{}).duplicate(true)
 	preview.library["inv:preview"]=draft.duplicate(true)
@@ -389,7 +393,7 @@ func _editor(message: String="") -> void:
 	canvas.add_child(tools)
 	var tool_group:=ButtonGroup.new()
 	for tool in ["select","place","move","rotate"]:
-		var button:=_button(tools,tool.capitalize(),func():viewport_tool=tool)
+		var button:=_button(tools,tool.capitalize(),_set_viewport_tool.bind(tool))
 		button.toggle_mode=true
 		button.button_group=tool_group
 		button.button_pressed=viewport_tool==tool
@@ -400,6 +404,8 @@ func _editor(message: String="") -> void:
 	preview.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	preview.tooltip_text="Right drag to orbit. Middle drag to pan. Scroll to zoom."
 	canvas.add_child(preview)
+	tool_hint=_label(canvas,"");tool_hint.theme_type_variation="MutedLabel";tool_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_set_viewport_tool(viewport_tool)
 	_label(canvas,"Right drag: orbit  ·  Middle drag: pan  ·  Scroll: zoom").theme_type_variation="MutedLabel"
 	var validation:=_label(canvas,"");validation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	validation.theme_type_variation="MutedLabel"
@@ -538,6 +544,7 @@ func _fill_parts(query: String) -> void:
 	_sync_palette_selection()
 
 func _part_icon(kind: String) -> Texture2D:
+	if part_icons.has(kind):return part_icons[kind]
 	var color: String=str(Model.PARTS[kind].color)
 	var shape: String='<path d="M3 10 L16 3 L29 10 L16 17 Z" fill="#'+color+'"/><path d="M3 10 V23 L16 30 V17 Z" fill="#'+color+'" opacity=".55"/><path d="M16 17 L29 10 V23 L16 30 Z" fill="#'+color+'" opacity=".8"/>'
 	match kind:
@@ -549,7 +556,9 @@ func _part_icon(kind: String) -> Texture2D:
 	var svg: String='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">'+shape+'</svg>'
 	var image:=Image.new()
 	if image.load_svg_from_string(svg)!=OK:return null
-	return ImageTexture.create_from_image(image)
+	var texture:=ImageTexture.create_from_image(image)
+	part_icons[kind]=texture
+	return texture
 
 func _sync_palette_selection() -> void:
 	if not is_instance_valid(palette):return
@@ -568,11 +577,19 @@ func _choose_palette_part(index: int) -> void:
 		return
 	part_kind.select(index)
 	part_kind.item_selected.emit(index)
-	if kind in ["dc_motor","servo","switch"] and part_control.selected==0:part_control.select(1)
-	viewport_tool="place"
+	if kind in ["dc_motor","servo","switch"]:
+		if part_control.selected==0:part_control.select(1)
+	else:part_control.select(0)
+	_set_viewport_tool("place")
 	for button in find_children("*","Button",true,false):
 		if button.text=="Place" and button.toggle_mode:button.button_pressed=true
 	if validation_refresh.is_valid():validation_refresh.call()
+
+func _set_viewport_tool(tool: String) -> void:
+	viewport_tool=tool
+	if is_instance_valid(current_preview):current_preview.set("active_tool",tool)
+	if is_instance_valid(tool_hint):
+		tool_hint.text={"select":"Select a part to inspect it. Click a part in the library to start building.","place":"Click an exposed part face to snap a new part beside it, or click the grid.","move":"Select a part first, then click its new position.","rotate":"Click a part to rotate it 90°."}.get(tool,"")
 
 func _update_property_visibility() -> void:
 	if not is_instance_valid(part_kind) or not is_instance_valid(part_ref):return
@@ -800,7 +817,7 @@ func _viewport_click(cell: Vector3i,index: int) -> void:
 			notice.text="Apply pending changes to the selected part before placing a new part."
 			return
 		selected_part=-1
-	if absi(cell.x)>6 or absi(cell.z)>6:return
+	if absi(cell.x)>6 or absi(cell.z)>6 or cell.y<0 or cell.y>6:return
 	for occupied_index in draft.parts.size():
 		var part: Dictionary=draft.parts[occupied_index]
 		if viewport_tool=="move" and occupied_index==selected_part:continue
