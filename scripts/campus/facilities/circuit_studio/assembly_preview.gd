@@ -1,5 +1,6 @@
 extends Control
 const Model=preload("res://scripts/campus/facilities/circuit_studio/assembly_model.gd")
+const Art=preload("res://scripts/campus/facilities/circuit_studio/assembly_part_art.gd")
 
 signal cell_clicked(cell: Vector3i, part_index: int)
 
@@ -110,7 +111,7 @@ func _ready() -> void:
 		instance.rotation.y=float(part.get("turns",0))*PI*.5
 		scene.add_child(instance)
 		instances.append(instance)
-		_add_part_details(instance,kind)
+		Art.add_details(instance,kind)
 		if kind=="wheel":
 			instance.set_meta("kind",kind)
 			instance.set_meta("channel",part.get("motor_control",""))
@@ -150,26 +151,7 @@ func _ready() -> void:
 			edge.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;edge.albedo_color=Color(.3,.9,.82,.13)
 			highlight.material_override=edge;highlight.position=bounds.get_center();scene.add_child(highlight)
 	if auto_fit:fit_view()
-
-func _add_detail(parent: Node3D,mesh: Mesh,color: Color,at: Vector3) -> void:
-	var detail:=MeshInstance3D.new();detail.mesh=mesh;detail.position=at
-	var material:=StandardMaterial3D.new();material.albedo_color=color;detail.material_override=material
-	parent.add_child(detail)
-
-func _add_part_details(parent: Node3D,kind: String) -> void:
-	if kind in ["dc_motor","wheel"]:
-		var hub:=CylinderMesh.new();hub.top_radius=.048 if kind=="wheel" else .025;hub.bottom_radius=hub.top_radius;hub.height=.105 if kind=="wheel" else .26
-		_add_detail(parent,hub,Color("a4b6be"),Vector3.ZERO)
-	elif kind=="battery":
-		for x in [-.075,.075]:
-			var terminal:=CylinderMesh.new();terminal.top_radius=.025;terminal.bottom_radius=.025;terminal.height=.018
-			_add_detail(parent,terminal,Color("d9d6b8") if x<0 else Color("8d5347"),Vector3(x,.065,0))
-	elif kind=="switch":
-		var cap:=BoxMesh.new();cap.size=Vector3(.11,.05,.11)
-		_add_detail(parent,cap,Color("d57560"),Vector3(0,.085,0))
-	elif kind=="pcb":
-		var chip:=BoxMesh.new();chip.size=Vector3(.09,.035,.1)
-		_add_detail(parent,chip,Color("283940"),Vector3(0,.078,0))
+	if thumbnail_mode:viewport.set_deferred("render_target_update_mode",SubViewport.UPDATE_ONCE)
 
 func fit_view() -> void:
 	if not is_instance_valid(_camera):return
@@ -221,10 +203,11 @@ func _inside_grid(cell: Vector3i) -> bool:
 
 func _target_cell(at: Vector2) -> Vector3i:
 	if active_tool!="place":return _grid_cell(at)
-	var origin:=_camera.project_ray_origin(at)
-	var direction:=_camera.project_ray_normal(at)
+	return _snap_from_ray(_camera.project_ray_origin(at),_camera.project_ray_normal(at),_grid_cell(at))
+
+func _snap_from_ray(origin: Vector3,direction: Vector3,fallback: Vector3i) -> Vector3i:
 	var nearest:=INF
-	var target:=_grid_cell(at)
+	var target:=fallback
 	for entry in _selection_bounds:
 		var bounds: AABB=entry.bounds
 		var hit: Variant=bounds.intersects_ray(origin,direction)

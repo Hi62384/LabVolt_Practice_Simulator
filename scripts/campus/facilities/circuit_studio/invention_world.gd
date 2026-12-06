@@ -687,10 +687,14 @@ func _create_view(key: String,item: Dictionary) -> StaticBody3D:
 			pivot.add_child(shaft)
 			shaft.add_child(mesh)
 			shafts.append(shaft)
+		elif kind=="dc_motor":
+			var cylinder:=CylinderMesh.new();cylinder.top_radius=.09;cylinder.bottom_radius=.09;cylinder.height=.20;mesh.mesh=cylinder;mesh.rotation.z=PI/2
+			pivot.add_child(mesh)
 		else:
 			var box:=BoxMesh.new();box.size=_part_size(kind);mesh.mesh=box
 			pivot.add_child(mesh)
 		var material:=StandardMaterial3D.new();material.albedo_color=Color(str(Model.PARTS.get(kind,{}).get("color","777777")));mesh.material_override=material
+		preload("res://scripts/campus/facilities/circuit_studio/assembly_part_art.gd").add_details(mesh,kind)
 		if kind=="pcb" and part.has("pin_map") and (item.drive.A!="manual" or item.drive.B!="manual"):
 			var pcb_target:=StaticBody3D.new();pcb_target.collision_layer=4;pcb_target.collision_mask=0;pcb_target.position=pivot.position+Vector3(0,.24,0);root.add_child(pcb_target)
 			pcb_target.set_meta("role","invention_pcb");pcb_target.set_meta("invention_key",key);pcb_target.set_meta("label",str(item.name)+" · inspect live PCB")

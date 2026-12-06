@@ -45,7 +45,7 @@ func _run() -> void:
 	game.electronics.profile.data.invention_copies={}
 	window._library()
 	var revision_labels: Array=window.find_children("*","Label",true,false).filter(
-		func(label):return label.text.begins_with("Same name") and label.get_parent().get_parent().name.begins_with("InventionCard"))
+		func(label):return label.text.begins_with("Same name") and label.find_parent("InventionCard_*")!=null)
 	assert(revision_labels.size()==2 and revision_labels[0].text!=revision_labels[1].text,
 		"Same-named saved revisions are indistinguishable in the library")
 	assert(window.find_children("InventionCard_*","PanelContainer",true,false).size()==2,"Every blueprint needs a thumbnail card")
@@ -59,6 +59,15 @@ func _run() -> void:
 		"Selected blueprint at its copy limit must disable Fabricate")
 	window._select_blueprint("inv:rev-two")
 	assert(not _button(window,"Fabricate").disabled,"Selecting a different blueprint must refresh its actions")
+	_button(window,"List").pressed.emit()
+	assert(window.library_grid.columns==1)
+	_button(window,"Grid").pressed.emit()
+	# Use the new visible palette and ray-based face snapping, not hidden spinboxes.
+	window._motor_example()
+	assert(window.draft.parts.size()==5 and window._draft_error()=="")
+	var preview=window.current_preview
+	assert(preview._snap_from_ray(Vector3(-2,.14,0),Vector3.RIGHT,Vector3i(6,0,6))==Vector3i(-1,0,0))
+	window._library()
 	game.electronics.profile.data=old_profile.duplicate(true)
 	window._library()
 	# Creating a new invention starts with a frame at (0,0,0); the
@@ -81,6 +90,13 @@ func _run() -> void:
 	window._add_part()
 	assert(window.draft.parts.size()==3 and window.selected_part==-1,
 		"Adding successive parts requires unexpected manual deselection")
+	# Duplicate and undo use the same transaction history as other editor tools.
+	window.selected_part=1
+	window._editor()
+	_button(window,"Duplicate part").pressed.emit()
+	assert(window.draft.parts.size()==4)
+	window._history(window.undo_stack,window.redo_stack)
+	assert(window.draft.parts.size()==3)
 	# Check the same raycast normalization used by the interactive game.
 	var fake_invention:=StaticBody3D.new()
 	fake_invention.set_meta("role","invention")
