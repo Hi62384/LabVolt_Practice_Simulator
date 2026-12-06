@@ -7,6 +7,7 @@ const Workspace=preload("res://scripts/electronics/circuit_workspace/workspace.g
 const Panels=preload("res://scripts/electronics/contextual_panels/panel_host.gd")
 const Guide=preload("res://scripts/electronics/component_shop_ui/guide_content.gd")
 const Adapter=preload("res://scripts/electronics/circuit_workspace/host_adapter.gd")
+const ControlFixture=preload("res://tests/electronics/discrete_control_fixture.gd")
 
 class BuilderHost extends Node:
 	var designing:=true
@@ -44,7 +45,7 @@ func _run() -> void:
 	panels.picker._edit_configuration("r1000_t5_w25")
 	var nominal:=panels.picker.find_child("Property_value",true,false) as HSlider
 	assert(nominal!=null)
-	nominal.value=460
+	ControlFixture.choose(nominal,1100.0)
 	var chosen_nominal: float=panels.picker.placement_settings["r1000_t5_w25"].value
 	var choose:=panels.picker.find_child("ConfirmComponentProperties",true,false) as Button
 	assert(choose!=null)
@@ -76,13 +77,14 @@ func _run() -> void:
 	assert(inspector_value!=null)
 	var before_edits:=edits.size()
 	inspector_value.value=minf(inspector_value.max_value,inspector_value.value+1)
+	await process_frame
 	assert(edits.size()==before_edits+1 and edits.back().op=="property")
 	panels.inspector.bind_selection({})
 	panels.picker._edit_configuration("signal_transformer")
 	var primary:=panels.picker.find_child("Property_primary_turns",true,false) as HSlider
 	var secondary:=panels.picker.find_child("Property_secondary_turns",true,false) as HSlider
 	assert(primary!=null and secondary!=null)
-	primary.value=575;secondary.value=620
+	ControlFixture.choose(primary,575.0);ControlFixture.choose(secondary,620.0)
 	var chosen_turns: float=panels.picker.placement_settings.signal_transformer.secondary_turns
 	(panels.picker.find_child("ConfirmComponentProperties",true,false) as Button).pressed.emit()
 	assert(workspace.canvas.inventory_catalog[workspace.canvas.selected_type].secondary_turns==chosen_turns)
@@ -94,20 +96,25 @@ func _run() -> void:
 		if colors.get_item_text(i)=="Cyan":cyan=i
 	assert(cyan>=0)
 	colors.select(cyan);colors.item_selected.emit(cyan)
+	await process_frame
 	(panels.picker.find_child("ConfirmComponentProperties",true,false) as Button).pressed.emit()
 	assert(workspace.canvas.inventory_catalog[workspace.canvas.selected_type].color=="4fe2e2")
 	var wire_buttons: Array=panels.picker.rows.get_children().filter(func(node):return node is Button and node.get_meta("placement_type","")=="wire")
 	assert(wire_buttons.size()==1)
 	wire_buttons[0].pressed.emit()
-	assert(workspace.canvas.selected_type=="wire" and panels.picker.wire_color.visible)
-	panels.picker.wire_color.color_changed.emit(Color("27a3ff"))
-	assert(workspace.canvas.wire_color.is_equal_approx(Color("27a3ff")))
-	workspace.canvas.board.wires=[["A1","E5"]]
+	assert(workspace.canvas.selected_type=="wire")
+	panels.picker._edit_configuration("wire")
+	var palette:=panels.picker.find_child("WireColor",true,false) as OptionButton
+	assert(palette!=null)
+	palette.select(2);palette.item_selected.emit(2)
+	(panels.picker.find_child("ConfirmComponentProperties",true,false) as Button).pressed.emit()
+	assert(workspace.canvas.wire_color.is_equal_approx(Color("4289ec")))
+	workspace.canvas.board.wires=[["B1","E5"]]
 	panels._selection_changed(["wire:0"])
-	var selected_wire_color:=panels.inspector.find_child("SelectedWireColor",true,false) as ColorPickerButton
+	var selected_wire_color:=panels.inspector.find_child("SelectedWireColor",true,false) as OptionButton
 	assert(selected_wire_color!=null)
-	selected_wire_color.color_changed.emit(Color("27a3ff"))
-	assert(workspace.canvas.board.wire_colors[preload("res://scripts/breadboard_model.gd").wire_key(["A1","E5"])]=="27a3ff")
+	selected_wire_color.select(3);selected_wire_color.item_selected.emit(3)
+	assert(workspace.canvas.board.wire_colors[Board.wire_key(["B1","E5"])]=="46b86b")
 	workspace.canvas.selected=["test_led"]
 	workspace.canvas.refresh_selection()
 	await process_frame
