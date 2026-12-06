@@ -26,8 +26,8 @@ The final rendering run used Godot 4.5.1 Mono, .NET 8, the OpenGL compatibility 
 | Full debug ZIP, native | PASS, 83 checks | Successful, partial, semantically rejected and structurally failed runs; native 2D/3D evidence; malicious archives and payload references; byte-exact review-image import/re-export; final-write cancellation |
 | Fresh-process ZIP replay, native | PASS, 19 checks | Actual imported source, graph values, clocks and camera/geometry; selected original JPEGs versus newly rendered frames with mean RGB error below 0.002 |
 | Full debug ZIP and fresh replay, headless | PASS, 80 + 9 checks | Bounded archive/metadata admission and exact declarative replay; unavailable rendering explicitly recorded |
-| Animation World UI, native | PASS, 120 checks | 1280×720 and 960×600 layouts; actual warning glyph pixels; candidate inspection; export/import/re-export; original review evidence; saved speed; superseded-import race and empty imports |
-| Animation World UI, headless | PASS, 111 checks | Same functional workbench interactions without claiming screenshot evidence |
+| Animation World UI, native | PASS, 121 checks | 1280×720 and 960×600 layouts; actual warning glyph pixels; readable inspector space; candidate inspection; export/import/re-export; original review evidence; saved speed; superseded-import race and empty imports |
+| Animation World UI, headless | PASS, 112 checks | Same functional workbench interactions without claiming screenshot evidence |
 | Menu startup, Singleplayer and Host Game | PASS, headless and native | Isolated saves, actual local Worker/relay, physical native pointer input, gameplay control and hosted room receipt |
 | Generation / playback / reliability | PASS, 129 / 60 / 164 checks | Real loopback HTTP, authored provider/TTS fixtures, all 28 actual historical requests, scoped repair, targeted retry, cancellation, deadlines and evidence retention |
 | Compiler/model regression | PASS, 107 checks | Formula bounds, curve normalization, derived dependencies, dual clocks, shared trajectories and numerical diagnostics |
@@ -39,7 +39,7 @@ The final rendering run used Godot 4.5.1 Mono, .NET 8, the OpenGL compatibility 
 
 The rendering run wrote `verification/rendering-final/results.json` under the task verification directory. Each case has its own `native.log`. The historical replay directory contains `recorded-rendering-results.json` and, for each subject/scene, individual JPEGs, chronological contact sheets, and `motion-and-frames.json`. These are generated verification artifacts rather than checked-in replacement animations.
 
-Final integration evidence is in `verification/animation-world-final`, `ui-last-pass`, `review-evidence-native`, `review-evidence-headless`, `geometry-visual-native-final`, `shared-presentation-final`, and the isolated menu-startup directories. The package tests use a second Godot process with a fresh profile for replay. The UI checks also start a new generation during the import function's responsive frame yield, ensuring that a stale import cannot strand the new generation in its busy state.
+Final integration evidence is in `verification/animation-world-final`, `ui-inspector-final`, `ui-inspector-headless`, `review-evidence-native`, `review-evidence-headless`, `geometry-visual-native-final`, `shared-presentation-final`, and the isolated menu-startup directories. The package tests use a second Godot process with a fresh profile for replay. The UI checks also start a new generation during the import function's responsive frame yield, ensuring that a stale import cannot strand the new generation in its busy state.
 
 ### Reproducing the native rendering checks
 

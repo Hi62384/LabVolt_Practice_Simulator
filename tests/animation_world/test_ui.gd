@@ -75,6 +75,7 @@ func exercise_debug_ui(ui: Control, client: Node) -> void:
 	check("Object definition" in ui.scene_detail.text and "track" in ui.scene_detail.text,"Object inspector shows the installed geometry")
 	ui._compare_candidates()
 	check(not ui._candidate_records.is_empty() and ui.candidate_choice.item_count>0,"Scene comparison retains original candidate versions")
+	check(ui.scene_detail.size.y>=130. and fully_visible(ui.scene_detail),"Scene inspector reserves readable space for source and validation details")
 	await capture("animation-world-scenes-1280")
 	var requests_before: int=client.session_requests
 	ui._preview_candidate()

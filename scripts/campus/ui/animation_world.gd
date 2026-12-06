@@ -362,6 +362,7 @@ func _build_output() -> void:
 	report_view.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	report_view.size_flags_vertical = SIZE_EXPAND_FILL
 	report_view.add_theme_font_size_override("font_size", 13)
+	report_view.add_theme_color_override("font_readonly_color", T.INK)
 	report_page.add_child(report_view)
 	export_notice = _label(report_page, "", 12, T.MUTED)
 	tabs.tab_changed.connect(func(index: int):
@@ -390,7 +391,8 @@ func _build_scene_overview() -> void:
 	scene_tree.set_column_title(2, "Learning objective")
 	scene_tree.set_column_expand_ratio(2, 3)
 	scene_tree.hide_root = true
-	scene_tree.custom_minimum_size.y = 130
+	scene_tree.custom_minimum_size.y = 88
+	scene_tree.add_theme_font_size_override("font_size", 14)
 	scene_tree.item_selected.connect(_inspect_scene)
 	scene_tree.item_activated.connect(_seek_selected_scene)
 	page.add_child(scene_tree)
@@ -401,13 +403,18 @@ func _build_scene_overview() -> void:
 	_button(actions, "Compare candidates", "inventory", _compare_candidates)
 	_button(actions, "Preview candidate", "play", _preview_candidate)
 	_button(actions, "Return to animation", "back", func(): _candidate_preview_id = ""; _start_playback())
+	for action: Button in actions.get_children():
+		action.add_theme_font_size_override("font_size", 14)
+		action.custom_minimum_size.y = 34
 	candidate_choice = OptionButton.new()
 	candidate_choice.name = "AnimationCandidateVersions"
+	candidate_choice.add_theme_font_size_override("font_size", 14)
 	candidate_choice.size_flags_horizontal = SIZE_EXPAND_FILL
 	candidate_choice.add_item("Select Compare candidates to inspect recorded versions")
 	page.add_child(candidate_choice)
 	scene_objects = OptionButton.new()
 	scene_objects.name = "AnimationObjectInspector"
+	scene_objects.add_theme_font_size_override("font_size", 14)
 	scene_objects.size_flags_horizontal = SIZE_EXPAND_FILL
 	scene_objects.item_selected.connect(_inspect_object)
 	page.add_child(scene_objects)
@@ -417,6 +424,7 @@ func _build_scene_overview() -> void:
 	scene_detail.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	scene_detail.size_flags_vertical = SIZE_EXPAND_FILL
 	scene_detail.add_theme_font_size_override("font_size", 13)
+	scene_detail.add_theme_color_override("font_readonly_color", T.INK)
 	page.add_child(scene_detail)
 
 func _refresh_scene_overview() -> void:
