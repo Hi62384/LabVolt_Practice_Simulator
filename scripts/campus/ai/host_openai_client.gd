@@ -263,6 +263,18 @@ func respond(prompt: String,timeout := 180.0) -> Dictionary:
 		verification_error=""
 	return response
 
+# Browser chats have bounded multi-turn context and can generate small text
+# attachments. Keep the request subject to the existing host usage/budget path.
+func respond_browser_chat(prompt: String,jpeg: PackedByteArray=PackedByteArray()) -> Dictionary:
+	if prompt.strip_edges().is_empty() or prompt.length()>26000:return {"ok":false,"error":"The chat context is too large."}
+	var output:=clampi(max_output_tokens,2048,4096)
+	if jpeg.is_empty():return await _request_text(prompt,model,output,reasoning_effort,true,{},180.0)
+	if jpeg.size()<4 or jpeg.size()>262144 or jpeg[0]!=255 or jpeg[1]!=216:return {"ok":false,"error":"Invalid image attachment."}
+	var choice:=image_model if not image_model.is_empty() else model
+	if not Models.available_for(choice,"image"):return {"ok":false,"error":"Choose an image-capable model in OpenAI Settings."}
+	var content: Array=[{"type":"input_text","text":prompt},{"type":"input_image","image_url":"data:image/jpeg;base64,"+Marshalls.raw_to_base64(jpeg),"detail":"low"}]
+	return await _request_text(content,choice,output,Models.normalize_effort(choice,image_reasoning_effort),true,{},180.0)
+
 func respond_class_plan(prompt: String,timeout: float) -> Dictionary:
 	if prompt.strip_edges().is_empty() or prompt.length()>32000:
 		return {"ok":false,"error":"Class plan context is too large."}

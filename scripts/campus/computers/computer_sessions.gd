@@ -17,6 +17,7 @@ const Files = preload("res://scripts/campus/computers/virtual_files.gd")
 const Documents = preload("res://scripts/campus/computers/local_documents.gd")
 const UsbArchive = preload("res://scripts/campus/computers/usb_archive.gd")
 const Preferences = preload("res://scripts/campus/computers/desktop_preferences.gd")
+const Chats=preload("res://scripts/campus/ai/assistant_chat_store.gd")
 const EquipmentConfig = preload("res://scripts/campus/items/equipment_configuration.gd")
 const Apps = preload("res://scripts/campus/computers/application_registry.gd")
 const UsbTransfer = preload("res://scripts/campus/computers/usb_transfer.gd")
@@ -252,7 +253,7 @@ func _accept(peer: int, action: Dictionary) -> void:
 				if not entry.power.usb.is_empty():
 					for path in entry.power.usb.drive.entries:
 						var file: Dictionary=entry.power.usb.drive.entries[path]
-						if file.type=="file" and Files.path(path)==path and Downloads.is_text(path.get_extension()):
+						if file.type=="file" and Files.path(path)==path and path.to_lower() not in [Preferences.PATH,Chats.PATH] and Downloads.is_text(path.get_extension()):
 							var bytes: PackedByteArray=file.data
 							if bytes.size()<=Files.MAX_FILE_BYTES and Downloads.valid(bytes,path.get_extension()):
 								profiles[owner_key].workspace.files[path]={"text":bytes.get_string_from_utf8(),"version":1}
@@ -276,7 +277,7 @@ func _accept(peer: int, action: Dictionary) -> void:
 	if op=="exit":_close(peer,false);return
 	if op=="save_preferences" and _save_temporary_preferences(peer,session,action):return
 	if op=="export_read":_export_file(peer,session,action);return
-	if action.get("revision",-1)!=session.revision:return
+	if op!="save_chats" and action.get("revision",-1)!=session.revision:return
 	var entry: Dictionary=stations[session.station]
 	if usb_writes.has(session.station):_error(peer,"Wait for the USB save to finish.");return
 	if not _has_access(peer,entry):_close(peer,false);return
@@ -288,17 +289,18 @@ func _accept(peer: int, action: Dictionary) -> void:
 		if action.is_empty():return
 		op="download"
 	var now := Time.get_ticks_msec()
-	if now-int(last_request.get(peer,-1000))<60:_error(peer,"Please retry after the current operation.");return
-	last_request[peer]=now
+	if op!="save_chats":
+		if now-int(last_request.get(peer,-1000))<60:_error(peer,"Please retry after the current operation.");return
+		last_request[peer]=now
 	var workspace: Dictionary=workspaces[peer]
 	var file_device := bool(session.get("public_device", false))
-	var writes_usb: bool=file_device and not entry.power.usb.is_empty() and (op in ["save","mkdir","delete","rename","download","copy_download","copy","zip","extract","save_preferences"] or op in Apps.OPERATIONS)
+	var writes_usb: bool=file_device and not entry.power.usb.is_empty() and (op in ["save","mkdir","delete","rename","download","copy_download","copy","zip","extract","save_preferences","save_chats"] or op in Apps.OPERATIONS)
 	var download_path: String=""
 	var usb_before: Dictionary=entry.power.usb.drive.entries.duplicate(true) if writes_usb else {}
 	var workspace_before: Dictionary=workspace.duplicate(true) if writes_usb else {}
 	for key in ["path","new_path"]:
 		var path:=str(action.get(key,"")).to_lower()
-		if path.begins_with(".recycle") or path==Preferences.PATH:
+		if path.begins_with(".recycle") or path in [Preferences.PATH,Chats.PATH]:
 			_error(peer,"That path is reserved.");return
 		var native_bundle: bool=not game.session.online and path.ends_with("/"+Apps.NATIVE_BUNDLE.to_lower())
 		if Apps.managed(path) and (op!="read_file" or not path.begins_with("program files/") or not (path.ends_with("/application.campusapp") or path.ends_with("/application.exe") or native_bundle)):
@@ -315,6 +317,14 @@ func _accept(peer: int, action: Dictionary) -> void:
 			if not writes_usb or settings.is_empty() or not entry.power.usb.drive.write_file(Preferences.PATH,JSON.stringify(settings).to_utf8_buffer()):
 				_error(peer,"Could not save Campus OS settings to this USB drive.");return
 			action={"op":op,"settings":settings}
+		"save_chats":
+			var owner: String=str(session.identity)
+			var incoming:=Chats.clean(action.get("chats"),owner)
+			if not writes_usb or incoming.is_empty():_error(peer,"Chat history requires an owned USB drive.");return
+			var merged:=Chats.merge(Chats.read_drive(entry.power.usb.drive,owner),incoming,owner)
+			if merged.is_empty() or not entry.power.usb.drive.write_file(Chats.PATH,JSON.stringify(merged).to_utf8_buffer()):
+				_error(peer,"Could not save chats: USB storage is full or the archive is invalid.");return
+			action={"op":op,"chats":merged}
 		"restore":
 			if restored.has(peer):_error(peer,"This connection has already restored its files.");return
 			var files = action.get("files",{})
@@ -661,6 +671,7 @@ func _begin_usb_write(actor: int,station: String,action: Dictionary,old_entries:
 	if action.op=="save":operation.text=str(action.text)
 	if action.op=="copy_download":operation.bytes=action.bytes
 	if action.op=="save_preferences":operation.settings=action.settings
+	if action.op=="save_chats":operation.chats=action.chats
 	if action.op=="install_app":
 		operation.sha256=str(action.get("sha256",""))
 		operation.folder=str(action.get("folder",""))
@@ -744,6 +755,11 @@ func _apply_owner_usb_write(station: String,token: String,id: String,capacity: i
 			"save_preferences":
 				var settings:=Preferences.clean(operation.get("settings"))
 				ok=not settings.is_empty() and drive.write_file(Preferences.PATH,JSON.stringify(settings).to_utf8_buffer())
+			"save_chats":
+				var owner: String=game.school.local_identity
+				var incoming:=Chats.clean(operation.get("chats"),owner)
+				var merged:=Chats.merge(Chats.read_drive(drive,owner),incoming,owner) if not incoming.is_empty() else {}
+				ok=not merged.is_empty() and drive.write_file(Chats.PATH,JSON.stringify(merged).to_utf8_buffer())
 			"save":ok=operation.get("text") is String and drive.write_file(path,str(operation.text).to_utf8_buffer())
 			"mkdir":ok=drive.make_folder(path)
 			"copy_download":
@@ -1013,6 +1029,7 @@ func _reply(peer: int) -> void:
 		if not device.usb.is_empty():
 			packet.usb_storage={"name":str(device.usb.name),"used":drive.used_bytes(),"capacity":drive.capacity}
 			packet.usb_preferences=Preferences.read(drive)
+			packet.usb_chats=Chats.read_drive(drive,identity)
 			var local: Variant=_workstation_drive(packet.station,peer)
 			if local!=null:
 				for path: String in local.entries:
@@ -1028,10 +1045,10 @@ func _reply(peer: int) -> void:
 				if recycled.has("data"):item.bytes=recycled.data.size()
 				packet.recycle.append(item)
 		for path in packet.files.keys():
-			if str(path).begins_with(".Recycle/"):packet.files.erase(path)
+			if str(path).begins_with(".Recycle/") or str(path).to_lower() in [Preferences.PATH,Chats.PATH]:packet.files.erase(path)
 		var icon_bytes:=0
 		for name: String in drive.entries:
-			if name==".Recycle" or name.begins_with(".Recycle/") or name.to_lower()==Preferences.PATH or name==Apps.DATA_ROOT or name.begins_with(Apps.DATA_ROOT+"/"):continue
+			if name==".Recycle" or name.begins_with(".Recycle/") or name.to_lower() in [Preferences.PATH,Chats.PATH] or name==Apps.DATA_ROOT or name.begins_with(Apps.DATA_ROOT+"/"):continue
 			if drive.entries[name].has("modified"):packet.modified[name]=drive.entries[name].modified
 			if drive.entries[name].type=="folder":packet.folders.append(name)
 			elif not packet.files.has(name) and Files.path(name)==name:
