@@ -30,6 +30,8 @@ static func history(value: Variant) -> Array:
 		var item: Variant=value[index]
 		if not item is Dictionary or item.get("role","") not in ["user","assistant"] or not item.get("text") is String:continue
 		var text: String=str(item.text).left(mini(4000,remaining))
+		if item.get("context","") is String and not str(item.get("context","")).is_empty() and text.length()<4000:
+			text+=("\nOriginal attached text:\n"+str(item.context)).left(4000-text.length())
 		for file: Dictionary in Chats.clean_files(item.get("files",[])):
 			if text.length()>=4000:break
 			text+=("\nFile "+str(file.name)+":\n"+str(file.text)).left(4000-text.length())

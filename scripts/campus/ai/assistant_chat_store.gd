@@ -61,7 +61,9 @@ static func clean(value: Variant,owner: String) -> Dictionary:
 				for name in attached:
 					if not name is String or name.length()>96:return {}
 					labels.append(name)
-				cleaned.append({"role":message.role,"text":message.text,"files":artifacts,"attachments":labels})
+				var context: Variant=message.get("context","")
+				if not context is String or context.length()>8000 or (message.role=="assistant" and not context.is_empty()):return {}
+				cleaned.append({"role":message.role,"text":message.text,"files":artifacts,"attachments":labels,"context":context})
 		out.chats[id]={"title":record.title,"updated":int(updated),"deleted":deleted,"messages":cleaned}
 	if JSON.stringify(out).to_utf8_buffer().size()>MAX_BYTES:return {}
 	return out
@@ -74,6 +76,17 @@ static func read_drive(drive: RefCounted,owner: String) -> Dictionary:
 	if drive==null:return {}
 	var bytes: PackedByteArray=drive.entries.get(PATH,{}).get("data",PackedByteArray())
 	return decode(bytes,owner)
+
+# Preserve a damaged archive instead of replacing it with an empty one. A
+# valid archive left by a previous owner is never exposed to a new owner.
+static func can_replace_drive(drive: RefCounted,owner: String) -> bool:
+	if not drive.entries.has(PATH):return true
+	var bytes: PackedByteArray=drive.entries.get(PATH,{}).get("data",PackedByteArray())
+	if bytes.is_empty() or bytes.size()>MAX_BYTES:return false
+	var parsed: Variant=JSON.parse_string(bytes.get_string_from_utf8())
+	if not parsed is Dictionary or not parsed.get("owner") is String:return false
+	var original_owner: String=parsed.owner
+	return not clean(parsed,original_owner).is_empty() and (original_owner==owner or valid_id(original_owner,48))
 
 # Merge independent conversations, including tombstones, deterministically.
 # Never discard existing messages to satisfy a storage quota.

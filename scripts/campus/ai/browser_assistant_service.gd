@@ -169,7 +169,10 @@ func _flush_usb_chats() -> void:
 		pending_usb_chats.erase(volume);return
 	if int(pending.attempts)>=3:
 		history_notice.emit("USB chat history has not been saved. Reopen the USB desktop to retry.");return
+	if Time.get_ticks_msec()-int(pending.get("last_attempt",-10000))<3000:
+		usb_chat_timer.start(3.0);return
 	pending.attempts+=1
+	pending.last_attempt=Time.get_ticks_msec()
 	game.computers.request({"op":"save_chats","lease":snapshot.lease,"revision":snapshot.revision,"chats":pending.state})
 	if pending_usb_chats.has(volume):usb_chat_timer.start(4.0)
 
@@ -277,7 +280,7 @@ func _answer(peer: int,request_id: int,kind: String,device_id: String,lease: Str
 					if busy.get(peer)!=request_id:return
 					var outgoing: Dictionary=await client.moderate(moderation_text.substr(offset,8000))
 					if not outgoing.get("ok",false) or outgoing.get("flagged",false):safe_output=false;break
-				if safe_output:output={"answer":answer,"action":parsed.get("action",{}),"url":view.url,"files":parsed.get("files",[]),"question":question}
+				if safe_output:output={"answer":answer,"action":parsed.get("action",{}),"url":view.url,"files":parsed.get("files",[]),"question":question,"attachment_context":file_text}
 				else:output={"error":"The assistant response could not be shown."}
 	if busy.get(peer)!=request_id:return
 	busy.erase(peer)

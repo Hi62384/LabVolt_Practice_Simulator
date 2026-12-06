@@ -1559,7 +1559,9 @@ func _assistant_reply(request_id: int,result: Dictionary) -> void:
  if not assistant_chats.get("chats",{}).has(id) or assistant_chats.chats[id].deleted:return
  var state:=assistant_chats.duplicate(true)
  var chat: Dictionary=state.chats[id]
- if voice and not chat.messages.is_empty() and chat.messages[-1].role=="user":chat.messages[-1].text=str(result.get("question","Voice question")).left(Policy.MAX_QUESTION)
+ if not chat.messages.is_empty() and chat.messages[-1].role=="user":
+  if voice:chat.messages[-1].text=str(result.get("question","Voice question")).left(Policy.MAX_QUESTION)
+  chat.messages[-1].context=str(result.get("attachment_context","")).left(8000)
  var answer:=str(result.get("answer","")).left(Chats.MAX_TEXT)
  var artifacts:=Chats.clean_files(result.get("files",[]))
  chat.messages.append({"role":"assistant","text":answer,"files":artifacts,"attachments":[]})

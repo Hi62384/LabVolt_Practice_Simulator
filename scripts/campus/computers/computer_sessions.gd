@@ -279,7 +279,9 @@ func _accept(peer: int, action: Dictionary) -> void:
 	if op=="export_read":_export_file(peer,session,action);return
 	if op!="save_chats" and action.get("revision",-1)!=session.revision:return
 	var entry: Dictionary=stations[session.station]
-	if usb_writes.has(session.station):_error(peer,"Wait for the USB save to finish.");return
+	if usb_writes.has(session.station):
+		if op!="save_chats":_error(peer,"Wait for the USB save to finish.")
+		return
 	if not _has_access(peer,entry):_close(peer,false);return
 	if entry.has("power"):entry.power.touch(Time.get_ticks_msec())
 	if op in ["browser","run"]:_error(peer,"Unavailable: browser and code execution are not installed.");return
@@ -321,6 +323,7 @@ func _accept(peer: int, action: Dictionary) -> void:
 			var owner: String=str(session.identity)
 			var incoming:=Chats.clean(action.get("chats"),owner)
 			if not writes_usb or incoming.is_empty():_error(peer,"Chat history requires an owned USB drive.");return
+			if not Chats.can_replace_drive(entry.power.usb.drive,owner):_error(peer,"The existing USB chat archive is damaged and was left untouched.");return
 			var merged:=Chats.merge(Chats.read_drive(entry.power.usb.drive,owner),incoming,owner)
 			if merged.is_empty() or not entry.power.usb.drive.write_file(Chats.PATH,JSON.stringify(merged).to_utf8_buffer()):
 				_error(peer,"Could not save chats: USB storage is full or the archive is invalid.");return
@@ -759,7 +762,7 @@ func _apply_owner_usb_write(station: String,token: String,id: String,capacity: i
 				var owner: String=game.school.local_identity
 				var incoming:=Chats.clean(operation.get("chats"),owner)
 				var merged:=Chats.merge(Chats.read_drive(drive,owner),incoming,owner) if not incoming.is_empty() else {}
-				ok=not merged.is_empty() and drive.write_file(Chats.PATH,JSON.stringify(merged).to_utf8_buffer())
+				ok=not merged.is_empty() and Chats.can_replace_drive(drive,owner) and drive.write_file(Chats.PATH,JSON.stringify(merged).to_utf8_buffer())
 			"save":ok=operation.get("text") is String and drive.write_file(path,str(operation.text).to_utf8_buffer())
 			"mkdir":ok=drive.make_folder(path)
 			"copy_download":
@@ -1014,6 +1017,7 @@ func _reply(peer: int) -> void:
 	sessions[peer].erase("download_path")
 	var identity: String=str(packet.get("identity",""))
 	packet.erase("identity")
+	packet.erase("chat_digest")
 	packet.merge(workspaces[peer].duplicate(true))
 	packet.desktop_preferences=temporary_preferences.get(packet.station,{}).get(identity,{}).duplicate(true)
 	if packet.get("public_device",false):
@@ -1029,7 +1033,11 @@ func _reply(peer: int) -> void:
 		if not device.usb.is_empty():
 			packet.usb_storage={"name":str(device.usb.name),"used":drive.used_bytes(),"capacity":drive.capacity}
 			packet.usb_preferences=Preferences.read(drive)
-			packet.usb_chats=Chats.read_drive(drive,identity)
+			var chat_state:=Chats.read_drive(drive,identity)
+			var chat_digest:=JSON.stringify(chat_state).sha256_text()
+			if str(sessions[peer].get("chat_digest",""))!=chat_digest:
+				packet.usb_chats=chat_state
+				sessions[peer].chat_digest=chat_digest
 			var local: Variant=_workstation_drive(packet.station,peer)
 			if local!=null:
 				for path: String in local.entries:
@@ -1079,7 +1087,9 @@ func _workstation_drive(station: String,peer: int) -> Variant:
 func _private(packet: Dictionary) -> void:
 	if multiplayer.get_remote_sender_id()==1:_receive(packet)
 func _receive(packet: Dictionary) -> void:
+	var prior_chats: Dictionary=local_snapshot.get("usb_chats",{}) if packet.get("lease")!=null and packet.get("lease")==local_snapshot.get("lease") and packet.get("app_volume","")==local_snapshot.get("app_volume","") else {}
 	local_snapshot=packet.duplicate(true)
+	if local_snapshot.has("usb_storage") and not local_snapshot.has("usb_chats"):local_snapshot.usb_chats=prior_chats
 	if packet.is_empty():
 		file_read.clear()
 		export_read.clear()

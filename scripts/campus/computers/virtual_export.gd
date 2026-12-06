@@ -7,7 +7,7 @@ const MAX_FILE_BYTES:=150*1024*1024
 static func allowed(path: String) -> bool:
 	if Files.path(path)!=path or path.is_empty() or Apps.managed(path):return false
 	for part: String in path.split("/"):
-		if part.begins_with(".") or part.ends_with(".") or part.ends_with(" "):return false
+		if part.to_lower() in [".campus-os.json",".campus-chats.json",".recycle"] or part.ends_with(".") or part.ends_with(" "):return false
 		var stem:=part.get_slice(".",0).to_upper()
 		if stem in ["CON","PRN","AUX","NUL","COM1","COM2","COM3","COM4","COM5","COM6","COM7","COM8","COM9","LPT1","LPT2","LPT3","LPT4","LPT5","LPT6","LPT7","LPT8","LPT9"]:return false
 	return true

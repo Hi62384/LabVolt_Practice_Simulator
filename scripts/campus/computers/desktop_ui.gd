@@ -3132,6 +3132,7 @@ func _on_desktop_changed(value: Dictionary) -> void:
 			game.paper_ui.open_sheet(id)
 		return
 	var prior_lease: Variant = snapshot.get("lease")
+	if prior_lease!=value.get("lease"):preferences_timer.stop()
 	var station := str(value.get("station",""))
 	var stored: Dictionary=parked_workspaces.get(station,{})
 	var can_restore: bool = value.has("power_cycle") and not stored.is_empty() and stored.cycle==int(value.get("power_cycle",-1)) and stored.profile==str(session.get("local_profile"))

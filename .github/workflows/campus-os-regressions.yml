@@ -1,0 +1,103 @@
+name: Campus OS focused regressions
+on:
+  push:
+    branches: [dev/campus-os-privacy-chat-export-20261206]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: campus-os-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  campus-os:
+    runs-on: windows-latest
+    timeout-minutes: 55
+    env:
+      GODOT_VERSION: 4.5.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Godot Mono and build C#
+        shell: pwsh
+        run: |
+          $engineDir = "$env:RUNNER_TEMP/godot"
+          New-Item -ItemType Directory -Force $engineDir | Out-Null
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/campus-os-logs" | Out-Null
+          $engine = "Godot_v$env:GODOT_VERSION-stable_mono_win64"
+          $base = "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION-stable"
+          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "$base/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
+          "GODOT=$engineDir/$engine/$($engine)_console.exe" >> $env:GITHUB_ENV
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+      - name: Import and check modified scripts
+        id: import
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP/campus-import-data"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          & $env:GODOT --headless --path . --import --log-file "$env:RUNNER_TEMP/campus-os-logs/import.log"
+          if ($LASTEXITCODE -or (Select-String -Path "$env:RUNNER_TEMP/campus-os-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Godot import failed' }
+          foreach ($path in @('scripts/campus/computers/desktop_ui.gd','scripts/campus/computers/computer_sessions.gd','scripts/campus/computers/browser_surface_native.gd','scripts/campus/computers/virtual_export.gd','scripts/campus/ai/assistant_chat_store.gd','scripts/campus/ai/browser_assistant_service.gd','scripts/campus/ai/browser_assistant_policy.gd','scripts/campus/ai/host_openai_client.gd')) {
+            $log = "$env:RUNNER_TEMP/campus-os-logs/parse-$([IO.Path]::GetFileNameWithoutExtension($path)).log"
+            & $env:GODOT --headless --path . --check-only --script "res://$path" --log-file $log
+            if ($LASTEXITCODE -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw "Syntax check failed: $path" }
+          }
+      - name: Focused Campus OS and assistant tests
+        if: ${{ !cancelled() && steps.import.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $cases = @(
+            @('tests/campus/ai/test_assistant_chat_store.gd','ASSISTANT_CHAT_STORE PASS'),
+            @('tests/campus/ai/test_browser_assistant_service.gd','BROWSER_ASSISTANT_SERVICE PASS'),
+            @('tests/campus/computers/test_virtual_export.gd','CAMPUS_EXPORT PASS'),
+            @('tests/campus/computers/test_desktop_preference_isolation.gd','CAMPUS_PREFERENCES_ISOLATION PASS'),
+            @('tests/campus/computers/test_campus_chat_sync.gd','CAMPUS_CHAT_SYNC PASS'),
+            @('tests/campus/computers/test_usb_gameplay.gd','USB_GAMEPLAY PASS'),
+            @('tests/campus/computers/test_public_workstation.gd','PUBLIC_WORKSTATION PASS'),
+            @('tests/campus/computers/test_portable_session.gd','PORTABLE_SESSION PASS')
+          )
+          $failures = @()
+          foreach ($case in $cases) {
+            $name = [IO.Path]::GetFileNameWithoutExtension($case[0])
+            $env:APPDATA = "$env:RUNNER_TEMP/campus-data-$name"
+            New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+            $log = "$env:RUNNER_TEMP/campus-os-logs/$name.log"
+            & $env:GODOT --headless --path . --script "res://$($case[0])" --log-file $log --max-fps 120 --quit-after 21600
+            if ($LASTEXITCODE -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch $case[1] -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Assertion failed' -Quiet)) { $failures += $name }
+          }
+          if ($failures.Count) { throw "Failed tests: $($failures -join ', ')" }
+      - name: Native browser drawer and conversation surface
+        if: ${{ !cancelled() && steps.import.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP/campus-browser-data"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $log = "$env:RUNNER_TEMP/campus-os-logs/browser-surface.log"
+          & $env:GODOT --path . --rendering-method gl_compatibility --script res://tests/campus/computers/test_browser_assistant_surface.gd --log-file $log --max-fps 60 --quit-after 10800
+          if ($LASTEXITCODE -or !(Select-String -Path $log -SimpleMatch 'BROWSER_ASSISTANT_SURFACE PASS' -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Assertion failed' -Quiet)) { throw 'Browser assistant UI failed' }
+      - name: Required isolated Singleplayer and Host Game startup
+        if: ${{ !cancelled() && steps.import.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          npm install --prefix relay --no-save --no-package-lock wrangler@4.158.0 @napi-rs/keyring@1.3.0
+          if ($LASTEXITCODE) { throw 'Wrangler install failed' }
+          python tests/menu_startup/run_menu_routes.py --godot "$env:GODOT" --wrangler relay/node_modules/wrangler/bin/wrangler.js --output "$env:RUNNER_TEMP/campus-os-logs/menu-routes" --timeout 180
+          if ($LASTEXITCODE) { throw 'Singleplayer or Host Game startup failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: campus-os-regression-logs
+          path: ${{ runner.temp }}/campus-os-logs/
+          if-no-files-found: warn
