@@ -268,6 +268,14 @@ class Handler(BaseHTTPRequestHandler):
                 # The buffered body itself exceeds 1 MiB. Unlike the
                 # fragmented-stream case it must still be rejected.
                 return self.reply(200, b'{"oversized":"' + b'x' * (1024 * 1024) + b'"}')
+            if request == "AW_BAD_COORDINATED_PLAN" and "validation_feedback" in context:
+                # Valid primary narration, invalid scene partition. Never accept
+                # the malformed plan; a separate storyboard must recover it.
+                return self.text({"title": "How a dragon rises", "narration": TOPIC_NARRATION,
+                                  "visual_complexity": "simple",
+                                  "learning_plan": {"shared_visuals": "Keep the same marker.",
+                                                    "scenes": [{"narration": "These are rewritten words.",
+                                                                "goal": "Show movement."}]}})
             if request == "AW_OVERLONG_TEXT":
                 # Within the transport limit, but above the 16k text cap.
                 return self.text("x" * 16001)

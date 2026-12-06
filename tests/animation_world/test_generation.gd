@@ -69,6 +69,12 @@ func run() -> void:
 	check(ac.get("minisegments",[]).size()==1 and ac.minisegments[0].slide_document.beats.size()==3,"AC example has three synchronized sentence beats")
 	var malformed_topic: Dictionary=await Generation.generate(client,"AW_TOPIC_MALFORMED a fictional story","topic")
 	check(not malformed_topic.ok and malformed_topic.diagnostics.requests.size()==2,"Invalid topic explanation is retried only within explicit bound")
+	check(malformed_topic.diagnostics.get("failure_code","")=="explanation_invalid_fields" and malformed_topic.diagnostics.get("explanation_attempts",[]).size()==2,"Failed explanation records both validation attempts and a specific failure code")
+	var recovered_plan: Dictionary=await Generation.generate(client,"AW_BAD_COORDINATED_PLAN","topic")
+	check(recovered_plan.ok and recovered_plan.get("narration","")==TOPIC_SCRIPT and recovered_plan.get("minisegments",[]).size()==2,"Valid narration survives rejected coordinated plan and independently rebuilt storyboard")
+	check(recovered_plan.diagnostics.get("generation_strategy","")=="staged_storyboard" and recovered_plan.diagnostics.has("explanation_plan_recovery"),"Report identifies independent storyboard recovery rather than approving the invalid plan")
+	check(recovered_plan.diagnostics.requests.map(func(row):return row.purpose)==["teaching_content","teaching_content","segment_plan","segment_review","segment_plan","segment_review","segment_review"],"Recovery reuses narration, composes both scenes, and independently reviews the assembled coverage")
+	check(recovered_plan.diagnostics.get("explanation_attempts",[]).size()==1,"Valid narration does not incur a redundant explanation request")
 	for marker in ["AW_REWRITE","AW_MALFORMED","AW_REVIEW_REJECT","AW_PROVIDER_FAIL"]:
 		var failed: Dictionary=await Generation.generate(client,marker+". "+SCRIPT)
 		check(not failed.ok and failed.minisegments.is_empty(),marker+" cannot enter playback or silently use source fallback")
@@ -192,6 +198,16 @@ func run() -> void:
 	check(not "secret123456" in serialized and not "fixture-secret" in serialized and not "fixturetoken" in serialized and not "private" in serialized,"Inline secrets redacted in nested errors")
 	check(clean.useful=={"phase":"compile","count":2},"Safe diagnostics retain useful technical evidence")
 	check(not Generation.decode_explanation('{"title":"a","narration":"A valid long explanation.","narration":"A duplicate value."}').ok,"Duplicate explanation JSON keys rejected")
+	var recovery_document: Dictionary={"title":"Marker","narration":SCRIPT,"learning_plan":[]}
+	var recovery_decoded:=Generation.decode_explanation(JSON.stringify(recovery_document))
+	check(recovery_decoded.ok and recovery_decoded.narration==SCRIPT and recovery_decoded.has("learning_plan_error") and not recovery_decoded.has("learning_plan"),"Invalid plan type is discarded without rewriting valid narration")
+	var first_line: String="The marker moves along the track."
+	var second_line: String="The marker moves back along the track."
+	var dependencies: Dictionary={"shared_visuals":"Same track","scenes":[{"narration":first_line,"goal":"First movement"},{"narration":second_line,"goal":"Second movement","dependencies":["scene_01"]}]}
+	var canonical:=Generation.decode_story_plan(JSON.stringify(dependencies),first_line+" "+second_line)
+	check(not canonical.is_empty() and canonical.scenes[1].dependencies==["scene_1"],"Numerically valid dependency IDs canonicalize to actual ledger IDs")
+	dependencies.scenes[1].dependencies=["scene_2"]
+	check(Generation.decode_story_plan(JSON.stringify(dependencies),first_line+" "+second_line).is_empty(),"Self and forward dependencies still fail closed")
 	var marker_scene: Dictionary={"version":2,"title":"Graph cursor motion","duration":8.,"objects":[{"id":"wave","type":"graph","x":80,"y":110,"width":760,"height":320,"function":"cos(u)","x_min":0,"x_max":8,"y_min":-2,"y_max":2,"marker":{"guide":true},"bindings":{"cursor":"t"}}]}
 	var marker_spec: Dictionary={"elements":[{"id":"motion","kind":"animation","scene":marker_scene}],"beats":[{"stage":0,"reveal_ids":["motion"],"animation_windows":{"motion":[0.,8.]}}]}
 	check(Storyboard.audit(marker_spec).ok,"Graph cursor motion is recognized without changing the whole graph or layout")

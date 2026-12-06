@@ -92,7 +92,14 @@ static func summary(report: Dictionary) -> String:
 		request_ms += int(request.get("elapsed_ms", 0))
 	lines.append("Requests: %d | Provider time: %.1f s | Known estimated cost: $%.6f USD%s" % [requests.size(), float(request_ms) / 1000., known_cost, " (%d unpriced)" % unpriced if unpriced > 0 else ""])
 	lines.append("Generation elapsed: " + str(diagnostic.get("elapsed_ms", result.get("elapsed_ms", "not recorded"))) + " ms")
-	if diagnostic.has("failure_stage"):lines.append("Failure stage: " + str(diagnostic.failure_stage) + " (" + str(diagnostic.get("failure_code", "unknown")) + ")")
+	if diagnostic.has("failure_stage"):
+		var code:=str(diagnostic.get("failure_code",""))
+		lines.append("Failure stage: " + str(diagnostic.failure_stage) + " (" + ("unknown" if code.is_empty() else code) + ")")
+	for attempt in diagnostic.get("explanation_attempts",[]):
+		if not attempt is Dictionary:continue
+		lines.append("Explanation validation #%s: %s %s — %s" % [str(attempt.get("attempt","?")),str(attempt.get("status","unknown")),str(attempt.get("code","")),str(attempt.get("error",""))])
+	if diagnostic.has("explanation_plan_recovery"):lines.append("Storyboard recovery: retained exact narration; discarded invalid plan. " + str(diagnostic.explanation_plan_recovery))
+	if diagnostic.has("storyboard_fallback"):lines.append("Storyboard fallback: " + str(diagnostic.storyboard_fallback))
 	lines.append("\nRequest details")
 	for request in requests:
 		if not request is Dictionary:continue
