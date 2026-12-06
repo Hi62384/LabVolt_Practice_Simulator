@@ -44,11 +44,29 @@ func _run() -> void:
 	game.electronics.profile.data.inventions={"inv:rev-one":Model.empty("Same name"),"inv:rev-two":Model.empty("Same name")}
 	game.electronics.profile.data.invention_copies={}
 	window._library()
-	var revision_labels: Array=window.find_children("*","Label",true,false).filter(
-		func(label):return label.text.begins_with("Same name") and label.find_parent("InventionCard_*")!=null)
-	assert(revision_labels.size()==2 and revision_labels[0].text!=revision_labels[1].text,
+	# Inspect the actual library cards and their visible title/identity rows,
+	# rather than relying on a wildcard parent match through transient widgets.
+	var cards: Array=window.library_grid.get_children()
+	assert(cards.size()==2,"Every blueprint needs a thumbnail card")
+	var identities: Dictionary={}
+	for card in cards:
+		var blueprint_id: String=str(card.get_meta("blueprint_id",""))
+		var title: Label=card.find_child("BlueprintTitle",true,false)
+		var tag: Label=card.find_child("BlueprintIdentity",true,false)
+		assert(is_instance_valid(title) and title.text=="Same name","Card must retain the readable blueprint name")
+		assert(is_instance_valid(tag) and tag.visible and tag.tooltip_text==blueprint_id and not tag.text.is_empty(),
+			"Duplicate names need a separate visible identity")
+		assert(not identities.has(blueprint_id),"Duplicate blueprint card")
+		identities[blueprint_id]=tag.text
+	assert(identities.has("inv:rev-one") and identities.has("inv:rev-two") and identities["inv:rev-one"]!=identities["inv:rev-two"],
 		"Same-named saved revisions are indistinguishable in the library")
-	assert(window.find_children("InventionCard_*","PanelContainer",true,false).size()==2,"Every blueprint needs a thumbnail card")
+	var collisions: Dictionary=WindowScript._blueprint_identity_tags({
+		"inv:a12345678":Model.empty("Long name"),
+		"inv:b12345678":Model.empty("LONG NAME"),
+		"inv:unique":Model.empty("Unique")
+	})
+	assert(collisions.size()==2 and collisions["inv:a12345678"]!=collisions["inv:b12345678"],
+		"Case-insensitive names and colliding short IDs must still have distinct tags")
 	assert(_button(window,"Remove blueprint").get_parent() is HFlowContainer,
 		"Blueprint buttons must wrap instead of being clipped on narrow windows")
 	game.electronics.profile.data.invention_copies={"inv:rev-one":100}
@@ -57,10 +75,22 @@ func _run() -> void:
 		func(button):return button.text=="Fabricate")
 	assert(fabricate_buttons.size()==1 and fabricate_buttons[0].disabled,
 		"Selected blueprint at its copy limit must disable Fabricate")
-	window._select_blueprint("inv:rev-two")
-	assert(not _button(window,"Fabricate").disabled,"Selecting a different blueprint must refresh its actions")
+	var second_card: Node=null
+	for card in window.library_grid.get_children():
+		if card.get_meta("blueprint_id","")=="inv:rev-two":second_card=card
+	assert(is_instance_valid(second_card))
+	var choose:=_button(second_card,"Select")
+	assert(is_instance_valid(choose),"Each unselected card must have a working selection action")
+	choose.pressed.emit()
+	assert(window.library_selection=="inv:rev-two" and not _button(window,"Fabricate").disabled,
+		"Selecting a different same-named blueprint must refresh its own actions")
+	var detail_tag: Label=window.library_details.find_child("DetailsIdentity",true,false)
+	assert(is_instance_valid(detail_tag) and detail_tag.text==identities["inv:rev-two"],"Details must display the selected blueprint identity")
 	_button(window,"List").pressed.emit()
 	assert(window.library_grid.columns==1)
+	for card in window.library_grid.get_children():
+		var tag: Label=card.find_child("BlueprintIdentity",true,false)
+		assert(is_instance_valid(tag) and tag.text==identities[card.get_meta("blueprint_id")],"List view must preserve blueprint identity")
 	_button(window,"Grid").pressed.emit()
 	# Use the new visible palette and ray-based face snapping, not hidden spinboxes.
 	window._motor_example()

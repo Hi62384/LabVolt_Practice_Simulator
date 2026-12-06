@@ -108,6 +108,7 @@ jobs:
           $env:APPDATA = "$env:RUNNER_TEMP/invention-circuit-test-data"
           New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
           $tests = [ordered]@{
+            'tests/campus/circuit_studio/invention_editor_test.gd' = 'INVENTION_EDITOR PASS'
             'tests/electronics/test_adjustable_passives.gd' = 'ADJUSTABLE_PASSIVES PASS'
             'tests/electronics/test_passive_catalog.gd' = 'PASSIVE_CATALOG PASS'
             'tests/electronics/test_catalogue_audit.gd' = 'CATALOGUE_AUDIT PASS'
@@ -160,7 +161,6 @@ jobs:
             'tests/electronics/test_mna_csharp_kernel.gd' = 'MNA_CSHARP_KERNEL PASS'
             'tests/campus/circuit_studio/source_contract_test.gd' = 'CIRCUIT_STUDIO_SOURCE_CONTRACT_OK'
             'tests/campus/circuit_studio/assembly_flow_test.gd' = 'ASSEMBLY_FLOW_PASS'
-            'tests/campus/circuit_studio/invention_editor_test.gd' = 'INVENTION_EDITOR PASS'
             'tests/campus/circuit_studio/pcb_panel_input_test.gd' = 'PCB_PANEL_INPUT PASS'
             'tests/campus/circuit_studio/invention_pcb_preview_input_test.gd' = 'INVENTION_PCB_PREVIEW_INPUT PASS'
             'tests/campus/circuit_studio/pcb_drive_test.gd' = 'CHAINED_HINGE_PASS'

@@ -293,6 +293,29 @@ func _library() -> void:
 	sort.item_selected.connect(func(index: int):library_sort=index;library_page=0;_refresh_library())
 	_refresh_library()
 
+# Distinguish equal display names independently of card order, filtering,
+# pagination and short-ID collisions. UUIDs do not encode revision order.
+static func _blueprint_identity_tags(designs: Dictionary) -> Dictionary:
+	var groups: Dictionary={}
+	for id in designs:
+		var key:=str(designs[id].name).strip_edges().to_lower()
+		var group: Array=groups.get(key,[])
+		group.append(str(id))
+		groups[key]=group
+	var tags: Dictionary={}
+	for group in groups.values():
+		if group.size()<2:continue
+		var width:=8
+		var longest:=0
+		for id in group:longest=maxi(longest,str(id).length())
+		while width<longest:
+			var seen: Dictionary={}
+			for id in group:seen[str(id).right(width)]=true
+			if seen.size()==group.size():break
+			width+=1
+		for id in group:tags[id]="ID · "+str(id).right(width)
+	return tags
+
 func _refresh_library() -> void:
 	library_grid.columns=1 if library_list_view or size.x<850 else 2
 	for child in library_grid.get_children():library_grid.remove_child(child);child.queue_free()
@@ -317,11 +340,12 @@ func _refresh_library() -> void:
 	if library_selection not in visible_ids:library_selection=str(visible_ids[0]) if not visible_ids.is_empty() else ""
 	library_prev.disabled=library_page==0;library_next.disabled=library_page>=pages-1
 	library_count.text="%d inventions · %d / %d"%[ids.size(),library_page+1,pages]
-	var repeated: Dictionary={}
-	for id in designs:repeated[designs[id].name]=int(repeated.get(designs[id].name,0))+1
+	var identity_tags:=_blueprint_identity_tags(designs)
 	for id in visible_ids:
 		var panel:=PanelContainer.new()
 		panel.name="InventionCard_"+str(library_grid.get_child_count())
+		panel.set_meta("blueprint_id",str(id))
+		panel.tooltip_text=str(designs[id].name)+" · "+str(id)
 		panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		panel.add_theme_stylebox_override("panel",StudioTheme.card_style("Common",str(id)==library_selection))
 		library_grid.add_child(panel)
@@ -338,8 +362,11 @@ func _refresh_library() -> void:
 		thumb_button.pressed.connect(_select_blueprint.bind(str(id)))
 		var metadata:=VBoxContainer.new();metadata.size_flags_horizontal=Control.SIZE_EXPAND_FILL;metadata.add_theme_constant_override("separation",4);card.add_child(metadata)
 		var display_name:=str(designs[id].name)
-		if int(repeated.get(display_name,0))>1:display_name+=" · "+str(id).right(8)
-		var heading:=_label(metadata,display_name);heading.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;heading.tooltip_text=display_name
+		var heading:=_label(metadata,display_name);heading.name="BlueprintTitle";heading.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;heading.tooltip_text=display_name
+		# The revision identity has its own row, so long names cannot hide it.
+		if identity_tags.has(str(id)):
+			var tag:=_label(metadata,str(identity_tags[str(id)]));tag.name="BlueprintIdentity";tag.theme_type_variation="MutedLabel"
+			tag.autowrap_mode=TextServer.AUTOWRAP_ARBITRARY;tag.tooltip_text=str(id)
 		_label(metadata,"%d parts · %d copies"%[designs[id].parts.size(),int(copies.get(id,0))]).theme_type_variation="MutedLabel"
 		var select:=_button(metadata,"Selected" if str(id)==library_selection else "Select",_select_blueprint.bind(str(id)))
 		if str(id)==library_selection:select.theme_type_variation="PrimaryButton"
@@ -351,7 +378,11 @@ func _refresh_library() -> void:
 	var cost:=Model.price(id,designs,profile.data.get("blueprints",{}))
 	var structure_error:=Model.structure_error(id,designs,profile.data.get("blueprints",{}))
 	var count:=int(copies.get(id,0))
-	_label(library_details,str(design.name)).theme_type_variation="SubtitleLabel"
+	var details_title:=_label(library_details,str(design.name));details_title.name="DetailsTitle";details_title.theme_type_variation="SubtitleLabel"
+	details_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	details_title.tooltip_text=id
+	if identity_tags.has(id):
+		var tag:=_label(library_details,str(identity_tags[id]));tag.name="DetailsIdentity";tag.theme_type_variation="MutedLabel";tag.autowrap_mode=TextServer.AUTOWRAP_ARBITRARY;tag.tooltip_text=id
 	library_details.add_child(_preview_for(design,false))
 	_label(library_details,"Right drag: orbit · Scroll: zoom").theme_type_variation="MutedLabel"
 	_label(library_details,"%d parts · %d available copies"%[design.parts.size(),count])
