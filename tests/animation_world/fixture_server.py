@@ -262,6 +262,31 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": {"message": "Expected bounded JSON context at end of prompt."}})
         if isinstance(context, dict):
             request = context.get("request")
+            if context.get("animation_world_indexed_story_plan"):
+                sentences = context["sentences"]
+                if request == "AW_PLAN_PERSISTENT_INVALID":
+                    # Repeatedly skip the first sentence. Never admit a partial
+                    # plan just because the text transport completed.
+                    return self.text({"shared_visuals": "", "scenes": [
+                        {"sentence_range": [2, len(sentences)], "goal": "Incomplete coverage"}]})
+                if request == "AW_PLAN_RETRY_RANGES" and "Ranges must" not in " ".join(context.get("validation_feedback", [])):
+                    return self.text({"shared_visuals": "", "scenes": [
+                        {"sentence_range": [2, len(sentences)], "goal": "Incorrect range"}]})
+                return self.text({"shared_visuals": "Same fixed track", "shared_model": {"assumptions": ["One visible marker per scene"]},
+                                  "scenes": [{"sentence_range": [1, len(sentences)], "goal": "Show the marker's movement",
+                                              "objectives": ["Changing position"], "required_relationships": ["Track remains fixed"],
+                                              "dependencies": [], "intent": "process"}]})
+            if request in ("AW_PLAN_CANONICAL", "AW_PLAN_LEGACY_MISMATCH", "AW_PLAN_RETRY_RANGES", "AW_PLAN_PERSISTENT_INVALID", "AW_PLAN_BAD_DEPENDENCY"):
+                narration = "A small marker moves along a straight path. Its position changes as time passes, and the line helps us compare two positions."
+                scene = {"narration": narration, "goal": "Compare positions", "objectives": ["Moving marker"],
+                         "required_relationships": ["Track remains fixed"], "intent": "process", "dependencies": []}
+                plan = {"title": "A moving marker", "learning_plan": {"shared_visuals": "Fixed track and moving marker", "scenes": [scene]}}
+                if request in ("AW_PLAN_LEGACY_MISMATCH", "AW_PLAN_RETRY_RANGES", "AW_PLAN_PERSISTENT_INVALID"):
+                    plan["narration"] = narration
+                    scene["narration"] = narration.replace("small marker", "large marker")
+                elif request == "AW_PLAN_BAD_DEPENDENCY":
+                    scene["dependencies"] = [2]
+                return self.text(plan)
             if request in (AC_TOPIC, OXBOW_TOPIC):
                 return self.text(reported_topic_plan(request), fragmented=True)
             if request == "AW_OVERSIZED_DOCUMENT" or (request == "AW_COMPACT_RETRY" and not context.get("validation_feedback")):

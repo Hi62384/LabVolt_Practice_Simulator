@@ -102,6 +102,17 @@ static func summary(report: Dictionary) -> String:
 		var sizes: String="%s / %s bytes" % [str(received) if received>=0 else "unknown",str(limit) if limit>=0 else "unknown"]
 		if timing.has("response_declared_bytes"):sizes+=" (declared %s bytes)" % str(timing.response_declared_bytes)
 		lines.append("#%s %s — %s · %s · %s · text %s/%s chars · output budget %s tokens · %s ms" % [str(request.get("index","?")),str(request.get("purpose","unknown")),str(request.get("code","")) if not str(request.get("code","")).is_empty() else str(request.get("status","unknown")),str(timing.get("transport_mode","unknown transport")),sizes,str(timing.get("response_text_chars","unknown")),str(timing.get("text_limit_chars","unknown")),str(timing.get("output_token_limit",request.get("output_limit","unknown"))),str(request.get("elapsed_ms","unknown"))])
+	if diagnostic.get("learning_plan_recovery") is Dictionary:
+		var recovery: Dictionary=diagnostic.learning_plan_recovery
+		lines.append("\nLearning plan recovery: "+str(recovery.get("status","unknown")))
+		if recovery.get("original_issue") is Dictionary:lines.append("Original issue: "+str(recovery.original_issue.get("error","")))
+		for event in diagnostic.get("planning_history",[]):
+			if not event is Dictionary:continue
+			lines.append("Request %s %s: %s%s" % [str(event.get("request_index","?")),str(event.get("stage","planning")),str(event.get("status","unknown")),(" — "+str(event.get("error",""))) if not str(event.get("error","")).is_empty() else ""])
+	elif not diagnostic.get("planning_history",[]).is_empty():
+		lines.append("\nPlanning validation")
+		for event in diagnostic.planning_history:
+			if event is Dictionary:lines.append("Request %s %s: %s%s" % [str(event.get("request_index","?")),str(event.get("stage","planning")),str(event.get("status","unknown")),(" — "+str(event.get("error",""))) if not str(event.get("error","")).is_empty() else ""])
 	lines.append("\nScenes")
 	if info.ledger.is_empty() and info.planned==0:lines.append("No scenes were planned.")
 	for scene in info.ledger:
