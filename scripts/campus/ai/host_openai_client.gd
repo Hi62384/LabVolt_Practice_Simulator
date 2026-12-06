@@ -868,7 +868,7 @@ func _release_lane(lane: String) -> void:
 func _queue_error(id: String) -> Dictionary:
 	var canceled:=_cancelled_requests.has(id)
 	_cancelled_requests.erase(id)
-	return {"ok":false,"error":"Request canceled." if canceled else "The AI request queue is full or timed out. Please try again.","canceled":canceled,"retryable":not canceled,"retry_after_ms":1000}
+	return {"ok":false,"error":"Request canceled." if canceled else "The AI request queue is full or reached its local deadline.","code":"request_cancelled" if canceled else "request_queue_timeout","canceled":canceled,"retryable":not canceled,"retry_after_ms":1000}
 
 func _stream_text_exchange(url: String,headers: PackedStringArray,payload: Dictionary,timeout: float,limit: int,id: String,draft: Dictionary) -> Dictionary:
 	var transport:=TextStream.new()

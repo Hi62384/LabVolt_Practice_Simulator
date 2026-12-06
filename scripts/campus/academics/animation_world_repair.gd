@@ -22,7 +22,7 @@ static func repair_prompt(prompt: String,draft: Dictionary) -> String:
 	var context: Variant=JSON.parse_string(prompt.substr(split+1))
 	if not context is Dictionary or not context.has("validation_feedback"):return prompt
 	context.rejected_draft=draft
-	var instructions:="\nRepair the rejected draft using the validation feedback. Preserve unrelated objects, IDs, narration, cues and layout. Prefer returning {\"animation_world_patch\":[...]} with 1–24 operations. Operations: {op:'replace_object'|'add_object'|'remove_object',element:'animation element id',id:'object id',value:complete object (omit for remove)}; {op:'replace_element'|'add_element'|'remove_element',id:'element id',value:complete element}; {op:'replace_beat',id:'beat id',value:complete beat with unchanged narration}; {op:'update_beat',id,set:{fields},unset:[field names]} (do not change narration); {op:'update_camera',element,region:'spatial object id',id:'camera',set:{fields},unset:[field names]}; {op:'update_element',id,set:{fields},unset:[field names]}; {op:'update_object',element,id,set:{fields},unset:[field names]}; {op:'replace_node'|'add_node'|'remove_node'|'update_node',element,region:'spatial object id',id,value or set/unset}. Update operations preserve every unspecified field. Use double quoted JSON keys and strings. Replacements keep the same id. Only use a full minisegments document if the patch cannot express the needed correction. The host applies patches to this exact rejected draft, then checks the entire animation again.\n"
+	var instructions:="\nRepair the rejected draft using the validation feedback. Preserve unrelated objects, IDs, narration, cues and layout. Prefer returning {\"animation_world_patch\":[...]} with 1–24 operations. Operations: {op:'replace_object'|'add_object'|'remove_object',element:'animation element id',id:'object id',value:complete object (omit for remove)}; {op:'replace_element'|'add_element'|'remove_element',id:'element id',value:complete element}; {op:'replace_beat',id:'beat id',value:complete beat with unchanged narration}; {op:'update_beat',id,set:{fields},unset:[field names]} (do not change narration); {op:'update_camera',element,region:'spatial object id',id:'camera',set:{fields},unset:[field names]}; {op:'update_element',id,set:{fields},unset:[field names]}; {op:'update_scene',element,id:'scene',set:{duration,parameters,relations,cues,...},unset:[fields]}; {op:'update_object',element,id,set:{fields},unset:[field names]}; {op:'replace_node'|'add_node'|'remove_node'|'update_node',element,region:'spatial object id',id,value or set/unset}. Update operations preserve every unspecified field. Use double quoted JSON keys and strings. Replacements keep the same id. Only use a full minisegments document if the patch cannot express the needed correction. The host applies patches to this exact rejected draft, then checks the entire animation again.\n"
 	var combined:=prompt.left(split)+instructions+JSON.stringify(context)
 	if combined.length()<=23000 and JSON.stringify(combined).length()<=22000:return combined
 	# A detailed scene can fit by itself while the original lecture authoring
@@ -120,6 +120,14 @@ static func apply_patch(draft: Dictionary,operations: Variant) -> Dictionary:
 		var op:=str(operation.get("op",""))
 		var id:=str(operation.id)
 		if id.is_empty():return {}
+		if op=="update_scene":
+			if id!="scene":return {}
+			var element_index:=_find_id(slide.elements,str(operation.get("element","")))
+			if element_index<0:return {}
+			var element: Dictionary=slide.elements[element_index]
+			if not element.get("scene") is Dictionary:return {}
+			if not _update_fields(element.scene,operation,["id","objects","version"]):return {}
+			continue
 		if op=="update_camera":
 			if id!="camera":return {}
 			var element_index:=_find_id(slide.elements,str(operation.get("element","")))

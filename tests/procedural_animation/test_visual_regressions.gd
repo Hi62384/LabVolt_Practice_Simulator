@@ -4,6 +4,7 @@ extends SceneTree
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Canvas=preload("res://scripts/procedural_animation/canvas.gd")
+const Spatial=preload("res://scripts/procedural_animation/spatial_document.gd")
 var failures: Array[String]=[]
 var checks:=0
 
@@ -14,7 +15,7 @@ func check(ok: bool,message: String) -> void:
 	if not ok:failures.append(message);push_error(message)
 
 func run() -> void:
-	create_timer(100.).timeout.connect(func():quit(1))
+	create_timer(180.).timeout.connect(func():quit(1))
 	var parsed: Variant=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/visual_regression_cases.json"))
 	if not parsed is Array:quit(1);return
 	var native:=DisplayServer.get_name()!="headless" and OS.get_environment("LABVOLT_CAPTURE_VISUALS")=="1"
@@ -34,6 +35,9 @@ func run() -> void:
 		var compiled:=Document.compile(spec)
 		check(compiled.ok,fixture.id+": compile "+str(compiled.get("error","")))
 		if not compiled.ok:continue
+		if fixture.get("quality",false):
+			var quality:=Document.quality_report(spec)
+			check(quality.ok,fixture.id+": generated scene quality "+JSON.stringify(quality.issues))
 		check(player.load_scene(spec),fixture.id+": load")
 		player.playing=false
 		for assertion: Dictionary in fixture.checks:
@@ -117,6 +121,11 @@ func verify(player: RefCounted,a: Dictionary,name: String) -> void:
 				for index in range(1,points.size()):
 					distance=minf(distance,local.distance_to(Geometry2D.get_closest_point_to_segment(local,points[index-1],points[index])))
 				ok=distance<2.
+		"spatial_channel":
+			var region: Dictionary=player.compiled.spatial_scenes.get(a.region,{})
+			var node: Dictionary=region.get("indexed",{}).get(a.node,{})
+			if not node.is_empty():
+				ok=is_equal_approx(Spatial.sample(node,region.programs[node.id],str(a.channel),player.inputs,player.clock,0.),float(a.expected))
 		"graph_property":
 			var value: Vector2=player.graph_cursor(player.objects[a.graph])
 			ok=is_equal_approx(value.y,float(player.property(player.objects[a.id],a.property)))

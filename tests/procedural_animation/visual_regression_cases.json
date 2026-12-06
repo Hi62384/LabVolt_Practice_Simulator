@@ -9452,5 +9452,2599 @@
       ]
     },
     "checks": []
+  },
+  {
+    "id": "m_rlc",
+    "quality": true,
+    "scene": {
+      "version": 2,
+      "title": "Series RLC: current peaks at resonance",
+      "subtitle": "Ideal series RLC: 10 V peak, R=10 ohm; frequency shown relative to resonance",
+      "duration": 8,
+      "parameters": {},
+      "objects": [
+        {
+          "id": "r_label",
+          "type": "text",
+          "text": "R",
+          "x": 110,
+          "y": 143,
+          "width": 40,
+          "font": 24,
+          "color": "e2edf4"
+        },
+        {
+          "id": "l_label",
+          "type": "text",
+          "text": "L",
+          "x": 240,
+          "y": 143,
+          "width": 40,
+          "font": 24,
+          "color": "e2edf4"
+        },
+        {
+          "id": "c_label",
+          "type": "text",
+          "text": "C",
+          "x": 365,
+          "y": 143,
+          "width": 40,
+          "font": 24,
+          "color": "e2edf4"
+        },
+        {
+          "id": "r",
+          "type": "component",
+          "symbol": "resistor",
+          "x": 75,
+          "y": 155,
+          "width": 120,
+          "height": 52,
+          "stroke": 3,
+          "color": "e2edf4"
+        },
+        {
+          "id": "l",
+          "type": "component",
+          "symbol": "inductor",
+          "x": 195,
+          "y": 155,
+          "width": 120,
+          "height": 52,
+          "stroke": 3,
+          "color": "e2edf4"
+        },
+        {
+          "id": "c",
+          "type": "component",
+          "symbol": "capacitor",
+          "x": 315,
+          "y": 155,
+          "width": 120,
+          "height": 52,
+          "stroke": 3,
+          "color": "e2edf4"
+        },
+        {
+          "id": "top_left",
+          "type": "line",
+          "x": 55,
+          "y": 181,
+          "width": 20,
+          "height": 0,
+          "color": "e2edf4",
+          "stroke": 3
+        },
+        {
+          "id": "top_right",
+          "type": "line",
+          "x": 435,
+          "y": 181,
+          "width": 10,
+          "height": 0,
+          "color": "e2edf4",
+          "stroke": 3
+        },
+        {
+          "id": "left_wire",
+          "type": "line",
+          "x": 55,
+          "y": 181,
+          "width": 0,
+          "height": 149,
+          "color": "e2edf4",
+          "stroke": 3
+        },
+        {
+          "id": "right_wire",
+          "type": "line",
+          "x": 445,
+          "y": 181,
+          "width": 0,
+          "height": 149,
+          "color": "e2edf4",
+          "stroke": 3
+        },
+        {
+          "id": "ac",
+          "type": "component",
+          "symbol": "ac_source",
+          "x": 55,
+          "y": 300,
+          "width": 390,
+          "height": 60,
+          "stroke": 3,
+          "color": "e2edf4"
+        },
+        {
+          "id": "peak",
+          "type": "value",
+          "text": "Peak current",
+          "unit": "A",
+          "x": 75,
+          "y": 453,
+          "width": 300,
+          "font": 28,
+          "precision": 2,
+          "color": "e2edf4",
+          "bindings": {
+            "value": "10/sqrt(100+1000*pow((.5+1.5*t/8)-1/(.5+1.5*t/8),2))"
+          }
+        },
+        {
+          "id": "response",
+          "type": "graph",
+          "x": 480,
+          "y": 105,
+          "width": 450,
+          "height": 325,
+          "function": "10/sqrt(100+1000*pow(u-1/u,2))",
+          "x_min": 0.5,
+          "x_max": 2,
+          "y_min": 0,
+          "y_max": 1.15,
+          "x_label": "Frequency / resonance",
+          "y_label": "Peak current (A)",
+          "color": "46dfc1",
+          "stroke": 3,
+          "legend": "Current",
+          "marker": {
+            "color": "46dfc1",
+            "guide": true
+          },
+          "bindings": {
+            "cursor": ".5+1.5*t/8"
+          }
+        },
+        {
+          "id": "resonance",
+          "type": "text",
+          "text": "Peak at f / f0 = 1",
+          "x": 510,
+          "y": 477,
+          "width": 390,
+          "font": 22,
+          "color": "e2edf4"
+        }
+      ],
+      "relations": [
+        {
+          "id": "same_current",
+          "target": {
+            "object": "peak",
+            "channel": "value"
+          },
+          "source": {
+            "object": "response",
+            "channel": "cursor_y"
+          },
+          "factor": 1,
+          "offset": 0,
+          "tolerance": 0.001
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "property",
+        "id": "peak",
+        "property": "value",
+        "t": 2.6666666666666665,
+        "expected": 1
+      }
+    ],
+    "capture_times": [
+      0.25,
+      3.9,
+      7.7
+    ]
+  },
+  {
+    "id": "n_transformer",
+    "quality": true,
+    "scene": {
+      "version": 2,
+      "title": "Ideal step-down transformer",
+      "subtitle": "Illustrative 2:1 turns ratio; a 10 ohm secondary load is applied at 4 s",
+      "duration": 8,
+      "parameters": {},
+      "objects": [
+        {
+          "id": "transformer",
+          "type": "spatial",
+          "x": 20,
+          "y": 105,
+          "width": 440,
+          "height": 350,
+          "spatial": {
+            "camera": {
+              "position": [
+                5,
+                3,
+                7
+              ],
+              "target": [
+                0,
+                0.2,
+                0
+              ],
+              "size": 5.2
+            },
+            "nodes": [
+              {
+                "id": "left_core",
+                "type": "box",
+                "position": [
+                  -1.1,
+                  0,
+                  0
+                ],
+                "size": [
+                  0.45,
+                  3.2,
+                  0.6
+                ],
+                "color": "#8198a6",
+                "material": "metal"
+              },
+              {
+                "id": "right_core",
+                "type": "box",
+                "position": [
+                  1.1,
+                  0,
+                  0
+                ],
+                "size": [
+                  0.45,
+                  3.2,
+                  0.6
+                ],
+                "color": "#8198a6",
+                "material": "metal"
+              },
+              {
+                "id": "top_core",
+                "type": "box",
+                "position": [
+                  0,
+                  1.45,
+                  0
+                ],
+                "size": [
+                  2.65,
+                  0.35,
+                  0.6
+                ],
+                "color": "#8198a6",
+                "material": "metal"
+              },
+              {
+                "id": "bottom_core",
+                "type": "box",
+                "position": [
+                  0,
+                  -1.45,
+                  0
+                ],
+                "size": [
+                  2.65,
+                  0.35,
+                  0.6
+                ],
+                "color": "#8198a6",
+                "material": "metal"
+              },
+              {
+                "id": "primary",
+                "type": "tube",
+                "position": [
+                  -1.1,
+                  0,
+                  0
+                ],
+                "color": "#ffc671",
+                "material": "metal",
+                "radius": 0.055,
+                "path_spec": {
+                  "kind": "helix",
+                  "radius": 0.46,
+                  "height": 1.9,
+                  "turns": 6
+                }
+              },
+              {
+                "id": "secondary",
+                "type": "tube",
+                "position": [
+                  1.1,
+                  0,
+                  0
+                ],
+                "color": "#82c8dc",
+                "material": "metal",
+                "radius": 0.055,
+                "path_spec": {
+                  "kind": "helix",
+                  "radius": 0.46,
+                  "height": 1.9,
+                  "turns": 3
+                }
+              },
+              {
+                "id": "flux",
+                "type": "vector",
+                "position": [
+                  -1.1,
+                  -0.9,
+                  0.65
+                ],
+                "size": [
+                  0.6,
+                  1.8,
+                  0.6
+                ],
+                "color": "#46dfc1",
+                "bindings": {
+                  "sy": "sin(t)"
+                }
+              },
+              {
+                "id": "primary_label",
+                "type": "label",
+                "text": "6 turns",
+                "position": [
+                  -1.1,
+                  2,
+                  0
+                ],
+                "color": "ffc671"
+              },
+              {
+                "id": "secondary_label",
+                "type": "label",
+                "text": "3 turns",
+                "position": [
+                  1.1,
+                  2,
+                  0
+                ],
+                "color": "82c8dc"
+              }
+            ]
+          }
+        },
+        {
+          "id": "primary_v",
+          "type": "graph",
+          "x": 475,
+          "y": 100,
+          "width": 465,
+          "height": 290,
+          "function": "120*sin(u)",
+          "x_min": 0,
+          "x_max": 8,
+          "y_min": -130,
+          "y_max": 130,
+          "x_label": "Time (s)",
+          "y_label": "Voltage (V)",
+          "color": "ffc671",
+          "stroke": 3,
+          "legend": "Primary",
+          "marker": {
+            "color": "ffc671",
+            "guide": true
+          },
+          "bindings": {
+            "cursor": "t"
+          }
+        },
+        {
+          "id": "secondary_v",
+          "type": "graph",
+          "x": 475,
+          "y": 100,
+          "width": 465,
+          "height": 290,
+          "function": "60*sin(u)",
+          "x_min": 0,
+          "x_max": 8,
+          "y_min": -130,
+          "y_max": 130,
+          "x_label": "Time (s)",
+          "y_label": "Voltage (V)",
+          "color": "82c8dc",
+          "stroke": 3,
+          "legend": "Secondary",
+          "marker": {
+            "color": "82c8dc",
+            "guide": true
+          },
+          "bindings": {
+            "cursor": "t"
+          }
+        },
+        {
+          "id": "primary_i",
+          "type": "value",
+          "text": "Primary load current",
+          "unit": "A",
+          "x": 480,
+          "y": 474,
+          "width": 232,
+          "font": 28,
+          "precision": 2,
+          "color": "e2edf4",
+          "bindings": {
+            "value": "3*sin(t)*clampf(t-4,0,1)"
+          }
+        },
+        {
+          "id": "secondary_i",
+          "type": "value",
+          "text": "Secondary current",
+          "unit": "A",
+          "x": 715,
+          "y": 474,
+          "width": 220,
+          "font": 28,
+          "precision": 2,
+          "color": "e2edf4",
+          "bindings": {
+            "value": "6*sin(t)*clampf(t-4,0,1)"
+          }
+        }
+      ],
+      "relations": [
+        {
+          "id": "turns_ratio",
+          "target": {
+            "object": "secondary_v",
+            "channel": "cursor_y"
+          },
+          "source": {
+            "object": "primary_v",
+            "channel": "cursor_y"
+          },
+          "factor": 0.5,
+          "offset": 0,
+          "tolerance": 0.001
+        },
+        {
+          "id": "load_ratio",
+          "target": {
+            "object": "primary_i",
+            "channel": "value"
+          },
+          "source": {
+            "object": "secondary_i",
+            "channel": "value"
+          },
+          "factor": 0.5,
+          "offset": 0,
+          "tolerance": 0.001
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "property",
+        "id": "secondary_i",
+        "property": "value",
+        "t": 3,
+        "expected": 0
+      },
+      {
+        "kind": "property",
+        "id": "secondary_i",
+        "property": "value",
+        "t": 6,
+        "expected": -1.6764929891935552
+      }
+    ],
+    "capture_times": [
+      0.25,
+      3.9,
+      7.7
+    ]
+  },
+  {
+    "id": "o_induction_motor",
+    "quality": true,
+    "scene": {
+      "version": 2,
+      "title": "Three-phase induction: rotating field",
+      "subtitle": "Balanced phase currents are normalized; rotor turns more slowly than the field",
+      "duration": 8,
+      "parameters": {},
+      "objects": [
+        {
+          "id": "motor",
+          "type": "spatial",
+          "x": 20,
+          "y": 100,
+          "width": 440,
+          "height": 365,
+          "spatial": {
+            "camera": {
+              "position": [
+                5,
+                6,
+                7
+              ],
+              "target": [
+                0,
+                0,
+                0
+              ],
+              "size": 6.2
+            },
+            "nodes": [
+              {
+                "id": "stator",
+                "type": "torus",
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  5.1,
+                  0.65,
+                  5.1
+                ],
+                "color": "#708da1",
+                "material": "metal"
+              },
+              {
+                "id": "rotor_group",
+                "type": "group",
+                "bindings": {
+                  "ry": "35*t"
+                }
+              },
+              {
+                "id": "rotor",
+                "type": "cylinder",
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  1.5,
+                  1.2,
+                  1.5
+                ],
+                "color": "#9caeba",
+                "parent": "rotor_group",
+                "material": "metal"
+              },
+              {
+                "id": "shaft",
+                "type": "cylinder",
+                "position": [
+                  0,
+                  0.65,
+                  0
+                ],
+                "size": [
+                  0.32,
+                  1.5,
+                  0.32
+                ],
+                "color": "#bcc8cf",
+                "parent": "rotor_group",
+                "material": "metal"
+              },
+              {
+                "id": "pole0",
+                "type": "box",
+                "position": [
+                  1.72,
+                  0,
+                  0
+                ],
+                "size": [
+                  0.65,
+                  0.9,
+                  0.5
+                ],
+                "color": "ffc671",
+                "rotation": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              {
+                "id": "pole1",
+                "type": "box",
+                "position": [
+                  0.8600000000000002,
+                  0,
+                  1.4895636945092343
+                ],
+                "size": [
+                  0.65,
+                  0.9,
+                  0.5
+                ],
+                "color": "82c8dc",
+                "rotation": [
+                  0,
+                  -60,
+                  0
+                ]
+              },
+              {
+                "id": "pole2",
+                "type": "box",
+                "position": [
+                  -0.8599999999999997,
+                  0,
+                  1.4895636945092345
+                ],
+                "size": [
+                  0.65,
+                  0.9,
+                  0.5
+                ],
+                "color": "ff8184",
+                "rotation": [
+                  0,
+                  -120,
+                  0
+                ]
+              },
+              {
+                "id": "pole3",
+                "type": "box",
+                "position": [
+                  -1.72,
+                  0,
+                  2.1063924945334475e-16
+                ],
+                "size": [
+                  0.65,
+                  0.9,
+                  0.5
+                ],
+                "color": "ffc671",
+                "rotation": [
+                  0,
+                  -180,
+                  0
+                ]
+              },
+              {
+                "id": "pole4",
+                "type": "box",
+                "position": [
+                  -0.8600000000000008,
+                  0,
+                  -1.4895636945092339
+                ],
+                "size": [
+                  0.65,
+                  0.9,
+                  0.5
+                ],
+                "color": "82c8dc",
+                "rotation": [
+                  0,
+                  -240,
+                  0
+                ]
+              },
+              {
+                "id": "pole5",
+                "type": "box",
+                "position": [
+                  0.8600000000000002,
+                  0,
+                  -1.4895636945092343
+                ],
+                "size": [
+                  0.65,
+                  0.9,
+                  0.5
+                ],
+                "color": "ff8184",
+                "rotation": [
+                  0,
+                  -300,
+                  0
+                ]
+              },
+              {
+                "id": "bar0",
+                "type": "box",
+                "position": [
+                  0.69,
+                  0,
+                  0
+                ],
+                "size": [
+                  0.13,
+                  1.22,
+                  0.13
+                ],
+                "color": "ffc671",
+                "parent": "rotor_group",
+                "material": "metal"
+              },
+              {
+                "id": "bar1",
+                "type": "box",
+                "position": [
+                  0.4879036790187178,
+                  0,
+                  0.48790367901871773
+                ],
+                "size": [
+                  0.13,
+                  1.22,
+                  0.13
+                ],
+                "color": "ffc671",
+                "parent": "rotor_group",
+                "material": "metal"
+              },
+              {
+                "id": "bar2",
+                "type": "box",
+                "position": [
+                  4.2250314570583685e-17,
+                  0,
+                  0.69
+                ],
+                "size": [
+                  0.13,
+                  1.22,
+                  0.13
+                ],
+                "color": "ffc671",
+                "parent": "rotor_group",
+                "material": "metal"
+              },
+              {
+                "id": "bar3",
+                "type": "box",
+                "position": [
+                  -0.48790367901871773,
+                  0,
+                  0.4879036790187178
+                ],
+                "size": [
+                  0.13,
+                  1.22,
+                  0.13
+                ],
+                "color": "ffc671",
+                "parent": "rotor_group",
+                "material": "metal"
+              },
+              {
+                "id": "bar4",
+                "type": "box",
+                "position": [
+                  -0.69,
+                  0,
+                  8.450062914116737e-17
+                ],
+                "size": [
+                  0.13,
+                  1.22,
+                  0.13
+                ],
+                "color": "ffc671",
+                "parent": "rotor_group",
+                "material": "metal"
+              },
+              {
+                "id": "bar5",
+                "type": "box",
+                "position": [
+                  -0.48790367901871784,
+                  0,
+                  -0.48790367901871773
+                ],
+                "size": [
+                  0.13,
+                  1.22,
+                  0.13
+                ],
+                "color": "ffc671",
+                "parent": "rotor_group",
+                "material": "metal"
+              },
+              {
+                "id": "bar6",
+                "type": "box",
+                "position": [
+                  -1.2675094371175104e-16,
+                  0,
+                  -0.69
+                ],
+                "size": [
+                  0.13,
+                  1.22,
+                  0.13
+                ],
+                "color": "ffc671",
+                "parent": "rotor_group",
+                "material": "metal"
+              },
+              {
+                "id": "bar7",
+                "type": "box",
+                "position": [
+                  0.4879036790187176,
+                  0,
+                  -0.48790367901871784
+                ],
+                "size": [
+                  0.13,
+                  1.22,
+                  0.13
+                ],
+                "color": "ffc671",
+                "parent": "rotor_group",
+                "material": "metal"
+              },
+              {
+                "id": "field_group",
+                "type": "group",
+                "position": [
+                  0,
+                  0.9,
+                  0
+                ],
+                "bindings": {
+                  "ry": "60*t"
+                }
+              },
+              {
+                "id": "field",
+                "type": "vector",
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  0.7,
+                  1.65,
+                  0.7
+                ],
+                "color": "46dfc1",
+                "parent": "field_group",
+                "rotation": [
+                  0,
+                  0,
+                  -90
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "phase0",
+          "type": "graph",
+          "x": 470,
+          "y": 108,
+          "width": 465,
+          "height": 340,
+          "function": "sin(tau*u/6)",
+          "x_min": 0,
+          "x_max": 8,
+          "y_min": -1.2,
+          "y_max": 1.2,
+          "x_label": "Time (s)",
+          "y_label": "Relative current",
+          "color": "ffc671",
+          "stroke": 3,
+          "legend": "A"
+        },
+        {
+          "id": "phase1",
+          "type": "graph",
+          "x": 470,
+          "y": 108,
+          "width": 465,
+          "height": 340,
+          "function": "sin(tau*u/6-tau/3)",
+          "x_min": 0,
+          "x_max": 8,
+          "y_min": -1.2,
+          "y_max": 1.2,
+          "x_label": "Time (s)",
+          "y_label": "Relative current",
+          "color": "82c8dc",
+          "stroke": 3,
+          "legend": "B"
+        },
+        {
+          "id": "phase2",
+          "type": "graph",
+          "x": 470,
+          "y": 108,
+          "width": 465,
+          "height": 340,
+          "function": "sin(tau*u/6+tau/3)",
+          "x_min": 0,
+          "x_max": 8,
+          "y_min": -1.2,
+          "y_max": 1.2,
+          "x_label": "Time (s)",
+          "y_label": "Relative current",
+          "color": "ff8184",
+          "stroke": 3,
+          "legend": "C"
+        },
+        {
+          "id": "field_caption",
+          "type": "text",
+          "text": "Green arrow: rotating field",
+          "x": 42,
+          "y": 489,
+          "width": 420,
+          "font": 22,
+          "color": "46dfc1"
+        }
+      ],
+      "relations": []
+    },
+    "checks": [
+      {
+        "kind": "spatial_channel",
+        "region": "motor",
+        "node": "field_group",
+        "channel": "ry",
+        "t": 2,
+        "expected": 120
+      },
+      {
+        "kind": "spatial_channel",
+        "region": "motor",
+        "node": "rotor_group",
+        "channel": "ry",
+        "t": 2,
+        "expected": 70
+      }
+    ],
+    "capture_times": [
+      0.25,
+      3.9,
+      7.7
+    ]
+  },
+  {
+    "id": "p_rectifier",
+    "quality": true,
+    "scene": {
+      "version": 2,
+      "title": "Full-wave bridge and smoothing capacitor",
+      "subtitle": "Idealized normalized peak-hold envelope; not a diode transient simulation",
+      "duration": 8,
+      "parameters": {},
+      "objects": [
+        {
+          "id": "d1",
+          "type": "component",
+          "symbol": "diode",
+          "x": 155.5,
+          "y": 191.5,
+          "width": 169.9941175452845,
+          "height": 43,
+          "stroke": 3,
+          "color": "e2edf4",
+          "origin": "center",
+          "rotation": -41.66152945623564
+        },
+        {
+          "id": "d2",
+          "type": "component",
+          "symbol": "diode",
+          "x": 282,
+          "y": 191.5,
+          "width": 169.24833824885843,
+          "height": 43,
+          "stroke": 3,
+          "color": "e2edf4",
+          "origin": "center",
+          "rotation": -138.1134387480572
+        },
+        {
+          "id": "d3",
+          "type": "component",
+          "symbol": "diode",
+          "x": 155.5,
+          "y": 304.5,
+          "width": 169.9941175452845,
+          "height": 43,
+          "stroke": 3,
+          "color": "e2edf4",
+          "origin": "center",
+          "rotation": -138.33847054376434
+        },
+        {
+          "id": "d4",
+          "type": "component",
+          "symbol": "diode",
+          "x": 282,
+          "y": 304.5,
+          "width": 169.24833824885843,
+          "height": 43,
+          "stroke": 3,
+          "color": "e2edf4",
+          "origin": "center",
+          "rotation": -41.88656125194279
+        },
+        {
+          "id": "source",
+          "type": "component",
+          "symbol": "ac_source",
+          "x": 92,
+          "y": 220,
+          "width": 253,
+          "height": 56,
+          "stroke": 3,
+          "color": "e2edf4"
+        },
+        {
+          "id": "positive_wire",
+          "type": "line",
+          "x": 219,
+          "y": 135,
+          "width": 206,
+          "height": 0,
+          "color": "ffc671",
+          "stroke": 3
+        },
+        {
+          "id": "negative_wire",
+          "type": "line",
+          "x": 219,
+          "y": 361,
+          "width": 206,
+          "height": 0,
+          "color": "82c8dc",
+          "stroke": 3
+        },
+        {
+          "id": "filter",
+          "type": "component",
+          "symbol": "capacitor",
+          "x": 425,
+          "y": 248,
+          "width": 226,
+          "height": 55,
+          "stroke": 3,
+          "color": "e2edf4",
+          "origin": "center",
+          "rotation": 90
+        },
+        {
+          "id": "plus",
+          "type": "text",
+          "text": "+",
+          "x": 231,
+          "y": 124,
+          "width": 35,
+          "font": 28,
+          "color": "ffc671"
+        },
+        {
+          "id": "minus",
+          "type": "text",
+          "text": "−",
+          "x": 231,
+          "y": 402,
+          "width": 35,
+          "font": 28,
+          "color": "82c8dc"
+        },
+        {
+          "id": "filter_label",
+          "type": "text",
+          "text": "Capacitor",
+          "x": 330,
+          "y": 460,
+          "width": 130,
+          "font": 22,
+          "color": "e2edf4"
+        },
+        {
+          "id": "raw",
+          "type": "graph",
+          "x": 480,
+          "y": 110,
+          "width": 450,
+          "height": 350,
+          "function": "absf(sin(u))",
+          "x_min": 0,
+          "x_max": 8,
+          "y_min": 0,
+          "y_max": 1.15,
+          "x_label": "Input phase (rad)",
+          "y_label": "Relative voltage",
+          "color": "82c8dc",
+          "stroke": 3,
+          "legend": "Rectified",
+          "marker": {
+            "color": "82c8dc",
+            "guide": true
+          },
+          "bindings": {
+            "cursor": "t"
+          }
+        },
+        {
+          "id": "smooth",
+          "type": "graph",
+          "x": 480,
+          "y": 110,
+          "width": 450,
+          "height": 350,
+          "function": "maxf(absf(sin(u)),exp(-fmod(u+pi/2,pi)/5))",
+          "x_min": 0,
+          "x_max": 8,
+          "y_min": 0,
+          "y_max": 1.15,
+          "x_label": "Input phase (rad)",
+          "y_label": "Relative voltage",
+          "color": "46dfc1",
+          "stroke": 3,
+          "legend": "Smoothed",
+          "marker": {
+            "color": "46dfc1",
+            "guide": true
+          },
+          "bindings": {
+            "cursor": "t"
+          }
+        }
+      ],
+      "relations": []
+    },
+    "checks": [
+      {
+        "kind": "sample",
+        "id": "raw",
+        "u": 0,
+        "t": 0,
+        "expected": 0
+      },
+      {
+        "kind": "sample",
+        "id": "smooth",
+        "u": 0,
+        "t": 0,
+        "expected": 0.7304026910486456
+      }
+    ],
+    "capture_times": [
+      0.25,
+      3.9,
+      7.7
+    ]
+  },
+  {
+    "id": "q_rc",
+    "quality": true,
+    "scene": {
+      "version": 2,
+      "title": "RC capacitor charging and discharging",
+      "subtitle": "5 V source, time constant 2 s; source removed and discharge begins at 4 s",
+      "duration": 8,
+      "parameters": {},
+      "objects": [
+        {
+          "id": "capacitor",
+          "type": "component",
+          "symbol": "capacitor",
+          "x": 95,
+          "y": 148,
+          "width": 310,
+          "height": 115,
+          "stroke": 3,
+          "color": "e2edf4"
+        },
+        {
+          "id": "stored",
+          "type": "text",
+          "text": "Stored charge (relative)",
+          "x": 76,
+          "y": 306,
+          "width": 370,
+          "font": 24,
+          "color": "e2edf4"
+        },
+        {
+          "id": "charge_bg",
+          "type": "round_rect",
+          "x": 76,
+          "y": 330,
+          "width": 350,
+          "height": 42,
+          "radius": 12,
+          "fill": "102f40",
+          "color": "82c8dc"
+        },
+        {
+          "id": "charge",
+          "type": "round_rect",
+          "x": 76,
+          "y": 330,
+          "width": 1,
+          "height": 42,
+          "radius": 12,
+          "fill": "46dfc1",
+          "color": "46dfc1",
+          "bindings": {
+            "width": "350*(5*(1-exp(-minf(t,4)/2))*exp(-maxf(t-4,0)/2))/5"
+          }
+        },
+        {
+          "id": "voltage",
+          "type": "value",
+          "text": "Capacitor voltage",
+          "unit": "V",
+          "x": 80,
+          "y": 461,
+          "width": 350,
+          "font": 28,
+          "precision": 2,
+          "color": "e2edf4",
+          "bindings": {
+            "value": "5*(1-exp(-minf(t,4)/2))*exp(-maxf(t-4,0)/2)"
+          }
+        },
+        {
+          "id": "capacitor_v",
+          "type": "graph",
+          "x": 470,
+          "y": 110,
+          "width": 465,
+          "height": 350,
+          "function": "5*(1-exp(-minf(u,4)/2))*exp(-maxf(u-4,0)/2)",
+          "x_min": 0,
+          "x_max": 8,
+          "y_min": 0,
+          "y_max": 5.2,
+          "x_label": "Time (s)",
+          "y_label": "Voltage (V)",
+          "color": "46dfc1",
+          "stroke": 3,
+          "legend": "Capacitor",
+          "marker": {
+            "color": "46dfc1",
+            "guide": true
+          },
+          "bindings": {
+            "cursor": "t"
+          }
+        }
+      ],
+      "relations": [
+        {
+          "id": "same_voltage",
+          "target": {
+            "object": "voltage",
+            "channel": "value"
+          },
+          "source": {
+            "object": "capacitor_v",
+            "channel": "cursor_y"
+          },
+          "factor": 1,
+          "offset": 0,
+          "tolerance": 0.001
+        },
+        {
+          "id": "charge_scale",
+          "target": {
+            "object": "charge",
+            "channel": "width"
+          },
+          "source": {
+            "object": "voltage",
+            "channel": "value"
+          },
+          "factor": 70,
+          "offset": 0,
+          "tolerance": 0.001
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "property",
+        "id": "voltage",
+        "property": "value",
+        "t": 4,
+        "expected": 4.323323583816936
+      }
+    ],
+    "capture_times": [
+      0.25,
+      3.9,
+      7.7
+    ]
+  },
+  {
+    "id": "r_induction",
+    "quality": true,
+    "scene": {
+      "version": 2,
+      "title": "Moving magnet: flux and induced voltage",
+      "subtitle": "Illustrative flux model; induced voltage is the negative time derivative of flux",
+      "duration": 8,
+      "parameters": {},
+      "objects": [
+        {
+          "id": "magnet_coil",
+          "type": "spatial",
+          "x": 20,
+          "y": 100,
+          "width": 445,
+          "height": 375,
+          "spatial": {
+            "camera": {
+              "position": [
+                5,
+                3.5,
+                7
+              ],
+              "target": [
+                0,
+                0,
+                0
+              ],
+              "size": 10
+            },
+            "nodes": [
+              {
+                "id": "winding",
+                "type": "tube",
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "color": "ffc671",
+                "material": "metal",
+                "radius": 0.055,
+                "path_spec": {
+                  "kind": "helix",
+                  "radius": 0.95,
+                  "height": 1.4,
+                  "turns": 5
+                }
+              },
+              {
+                "id": "magnet",
+                "type": "group",
+                "bindings": {
+                  "y": "t-4"
+                }
+              },
+              {
+                "id": "north",
+                "type": "box",
+                "position": [
+                  0,
+                  0.4,
+                  0
+                ],
+                "size": [
+                  0.65,
+                  0.8,
+                  0.65
+                ],
+                "color": "ff8184",
+                "parent": "magnet"
+              },
+              {
+                "id": "south",
+                "type": "box",
+                "position": [
+                  0,
+                  -0.4,
+                  0
+                ],
+                "size": [
+                  0.65,
+                  0.8,
+                  0.65
+                ],
+                "color": "82c8dc",
+                "parent": "magnet"
+              },
+              {
+                "id": "north_label",
+                "type": "label",
+                "text": "N",
+                "position": [
+                  0,
+                  0.4,
+                  0.4
+                ],
+                "parent": "magnet",
+                "color": "e2edf4"
+              },
+              {
+                "id": "south_label",
+                "type": "label",
+                "text": "S",
+                "position": [
+                  0,
+                  -0.4,
+                  0.4
+                ],
+                "parent": "magnet",
+                "color": "e2edf4"
+              }
+            ]
+          }
+        },
+        {
+          "id": "flux",
+          "type": "graph",
+          "x": 475,
+          "y": 112,
+          "width": 460,
+          "height": 350,
+          "function": "exp(-pow(u-4,2)/4)",
+          "x_min": 0,
+          "x_max": 8,
+          "y_min": -1.15,
+          "y_max": 1.15,
+          "x_label": "Time (s)",
+          "y_label": "Normalized value",
+          "color": "82c8dc",
+          "stroke": 3,
+          "legend": "Flux",
+          "marker": {
+            "color": "82c8dc",
+            "guide": true
+          },
+          "bindings": {
+            "cursor": "t"
+          }
+        },
+        {
+          "id": "emf",
+          "type": "graph",
+          "x": 475,
+          "y": 112,
+          "width": 460,
+          "height": 350,
+          "function": "(u-4)/2*exp(-pow(u-4,2)/4)",
+          "x_min": 0,
+          "x_max": 8,
+          "y_min": -1.15,
+          "y_max": 1.15,
+          "x_label": "Time (s)",
+          "y_label": "Normalized value",
+          "color": "ffc671",
+          "stroke": 3,
+          "legend": "Voltage",
+          "marker": {
+            "color": "ffc671",
+            "guide": true
+          },
+          "bindings": {
+            "cursor": "t"
+          }
+        }
+      ],
+      "relations": [
+        {
+          "id": "faraday_sign",
+          "target": {
+            "object": "emf",
+            "channel": "cursor_y"
+          },
+          "expected": "(t-4)/2*exp(-pow(t-4,2)/4)",
+          "tolerance": 0.001
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "spatial_channel",
+        "region": "magnet_coil",
+        "node": "magnet",
+        "channel": "y",
+        "t": 4,
+        "expected": 0
+      },
+      {
+        "kind": "graph_value",
+        "id": "emf",
+        "t": 4,
+        "expected": [
+          4,
+          0
+        ]
+      }
+    ],
+    "capture_times": [
+      0.25,
+      3.9,
+      7.7
+    ]
+  },
+  {
+    "id": "s_fourier",
+    "quality": true,
+    "scene": {
+      "version": 2,
+      "title": "Fourier series: building a square wave",
+      "subtitle": "Odd harmonics are added gradually; the finite sum approximates the square wave",
+      "duration": 8,
+      "parameters": {},
+      "objects": [
+        {
+          "id": "square",
+          "type": "graph",
+          "x": 32,
+          "y": 103,
+          "width": 896,
+          "height": 360,
+          "function": "signf(sin(u))",
+          "x_min": -6.28,
+          "x_max": 6.28,
+          "y_min": -1.5,
+          "y_max": 1.5,
+          "x_label": "Angle (rad)",
+          "y_label": "Relative amplitude",
+          "color": "82c8dc",
+          "stroke": 3,
+          "legend": "Square target"
+        },
+        {
+          "id": "series",
+          "type": "graph",
+          "x": 32,
+          "y": 103,
+          "width": 896,
+          "height": 360,
+          "function": "4/pi*(sin(u)+clampf(t/2,0,1)*sin(3*u)/3+clampf((t-2)/2,0,1)*sin(5*u)/5+clampf((t-4)/2,0,1)*sin(7*u)/7)",
+          "x_min": -6.28,
+          "x_max": 6.28,
+          "y_min": -1.5,
+          "y_max": 1.5,
+          "x_label": "Angle (rad)",
+          "y_label": "Relative amplitude",
+          "color": "ffc671",
+          "stroke": 3,
+          "legend": "Odd harmonics"
+        }
+      ],
+      "relations": []
+    },
+    "checks": [
+      {
+        "kind": "sample",
+        "id": "series",
+        "u": 1.5707963267948966,
+        "t": 0,
+        "expected": 1.2732395447351628
+      },
+      {
+        "kind": "sample",
+        "id": "series",
+        "u": 1.5707963267948966,
+        "t": 8,
+        "expected": 0.9215829085702132
+      }
+    ],
+    "capture_times": [
+      0.25,
+      3.9,
+      7.7
+    ]
+  },
+  {
+    "id": "t_derivative",
+    "quality": true,
+    "scene": {
+      "version": 2,
+      "title": "Derivative: tangent slope changes with position",
+      "subtitle": "For y=x squared, the tangent slope is 2x; the moving marker is the point of contact",
+      "duration": 8,
+      "parameters": {},
+      "objects": [
+        {
+          "id": "parabola",
+          "type": "graph",
+          "x": 22,
+          "y": 104,
+          "width": 625,
+          "height": 360,
+          "function": "pow(u,2)",
+          "x_min": -2.5,
+          "x_max": 2.5,
+          "y_min": -2,
+          "y_max": 7,
+          "x_label": "x",
+          "y_label": "y",
+          "color": "82c8dc",
+          "stroke": 3,
+          "legend": "y = x²",
+          "marker": {
+            "color": "82c8dc",
+            "guide": true
+          },
+          "bindings": {
+            "cursor": "t/2-2"
+          }
+        },
+        {
+          "id": "tangent",
+          "type": "graph",
+          "x": 22,
+          "y": 104,
+          "width": 625,
+          "height": 360,
+          "function": "2*(t/2-2)*u-pow(t/2-2,2)",
+          "x_min": -2.5,
+          "x_max": 2.5,
+          "y_min": -2,
+          "y_max": 7,
+          "x_label": "x",
+          "y_label": "y",
+          "color": "ffc671",
+          "stroke": 3,
+          "legend": "Tangent",
+          "marker": {
+            "color": "ffc671",
+            "guide": true
+          },
+          "bindings": {
+            "cursor": "t/2-2"
+          }
+        },
+        {
+          "id": "at",
+          "type": "value",
+          "text": "Position x",
+          "unit": "",
+          "x": 680,
+          "y": 240,
+          "width": 260,
+          "font": 28,
+          "precision": 2,
+          "color": "e2edf4",
+          "bindings": {
+            "value": "t/2-2"
+          }
+        },
+        {
+          "id": "slope",
+          "type": "value",
+          "text": "Tangent slope",
+          "unit": "",
+          "x": 680,
+          "y": 405,
+          "width": 260,
+          "font": 28,
+          "precision": 2,
+          "color": "e2edf4",
+          "bindings": {
+            "value": "t-4"
+          }
+        }
+      ],
+      "relations": [
+        {
+          "id": "same_point",
+          "target": {
+            "object": "tangent",
+            "channel": "cursor_y"
+          },
+          "source": {
+            "object": "parabola",
+            "channel": "cursor_y"
+          },
+          "factor": 1,
+          "offset": 0,
+          "tolerance": 0.001
+        },
+        {
+          "id": "slope_at_x",
+          "target": {
+            "object": "slope",
+            "channel": "value"
+          },
+          "source": {
+            "object": "at",
+            "channel": "value"
+          },
+          "factor": 2,
+          "offset": 0,
+          "tolerance": 0.001
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "property",
+        "id": "slope",
+        "property": "value",
+        "t": 4,
+        "expected": 0
+      }
+    ],
+    "capture_times": [
+      0.25,
+      3.9,
+      7.7
+    ]
+  },
+  {
+    "id": "u_volume",
+    "quality": true,
+    "scene": {
+      "version": 2,
+      "title": "Volume of revolution: moving cross section",
+      "subtitle": "Radius r(y)=0.5+0.4y; slice area is pi r squared and volume is its integral",
+      "duration": 8,
+      "parameters": {},
+      "objects": [
+        {
+          "id": "solid",
+          "type": "spatial",
+          "x": 20,
+          "y": 100,
+          "width": 445,
+          "height": 365,
+          "spatial": {
+            "camera": {
+              "position": [
+                6,
+                5,
+                7
+              ],
+              "target": [
+                0,
+                1.5,
+                0
+              ],
+              "size": 5.5
+            },
+            "nodes": [
+              {
+                "id": "solid_surface",
+                "type": "surface",
+                "color": "82c8dc",
+                "material": "glass",
+                "surface": {
+                  "x": "(.5+.4*u)*cos(v)",
+                  "y": "u",
+                  "z": "(.5+.4*u)*sin(v)",
+                  "u": [
+                    0,
+                    3
+                  ],
+                  "v": [
+                    0,
+                    6.283185
+                  ],
+                  "resolution": [
+                    16,
+                    24
+                  ]
+                }
+              },
+              {
+                "id": "slice",
+                "type": "cylinder",
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "size": [
+                  1,
+                  0.045,
+                  1
+                ],
+                "color": "ffc671",
+                "bindings": {
+                  "y": "3*t/8",
+                  "sx": "2*(.5+.4*3*t/8)",
+                  "sz": "2*(.5+.4*3*t/8)"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "area",
+          "type": "graph",
+          "x": 475,
+          "y": 106,
+          "width": 465,
+          "height": 285,
+          "function": "pi*pow(.5+.4*u,2)",
+          "x_min": 0,
+          "x_max": 3,
+          "y_min": 0,
+          "y_max": 10,
+          "x_label": "Height y",
+          "y_label": "Slice area",
+          "color": "ffc671",
+          "stroke": 3,
+          "legend": "Area",
+          "marker": {
+            "color": "ffc671",
+            "guide": true
+          },
+          "bindings": {
+            "cursor": "3*t/8"
+          }
+        },
+        {
+          "id": "volume",
+          "type": "value",
+          "text": "Accumulated volume",
+          "unit": "",
+          "x": 500,
+          "y": 476,
+          "width": 430,
+          "font": 28,
+          "precision": 2,
+          "color": "e2edf4",
+          "bindings": {
+            "value": "pi*(.25*3*t/8+.2*pow(3*t/8,2)+.16/3*pow(3*t/8,3))"
+          }
+        }
+      ],
+      "relations": [
+        {
+          "id": "volume_integral",
+          "target": {
+            "object": "volume",
+            "channel": "value"
+          },
+          "expected": "pi*(.25*3*t/8+.2*pow(3*t/8,2)+.16/3*pow(3*t/8,3))",
+          "tolerance": 0.001
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "spatial_channel",
+        "region": "solid",
+        "node": "slice",
+        "channel": "y",
+        "t": 4,
+        "expected": 1.5
+      },
+      {
+        "kind": "property",
+        "id": "volume",
+        "property": "value",
+        "t": 8,
+        "expected": 12.534954687823275
+      }
+    ],
+    "capture_times": [
+      0.25,
+      3.9,
+      7.7
+    ]
+  },
+  {
+    "id": "v_complex",
+    "quality": true,
+    "scene": {
+      "version": 2,
+      "title": "Complex multiplication rotates a vector",
+      "subtitle": "Multiply 1+i by a unit complex number; angle changes while length stays fixed",
+      "duration": 8,
+      "parameters": {},
+      "objects": [
+        {
+          "id": "plane",
+          "type": "grid",
+          "x": 75,
+          "y": 102,
+          "width": 400,
+          "height": 376,
+          "rows": 8,
+          "columns": 8,
+          "color": "82c8dc",
+          "stroke": 1
+        },
+        {
+          "id": "x_axis",
+          "type": "line",
+          "x": 75,
+          "y": 290,
+          "width": 400,
+          "height": 0,
+          "color": "e2edf4",
+          "stroke": 2
+        },
+        {
+          "id": "y_axis",
+          "type": "line",
+          "x": 275,
+          "y": 102,
+          "width": 0,
+          "height": 376,
+          "color": "e2edf4",
+          "stroke": 2
+        },
+        {
+          "id": "initial",
+          "type": "arrow",
+          "x": 275,
+          "y": 290,
+          "width": 70,
+          "height": -70,
+          "stroke": 6,
+          "color": "82c8dc"
+        },
+        {
+          "id": "result",
+          "type": "arrow",
+          "x": 275,
+          "y": 290,
+          "width": 70,
+          "height": -70,
+          "stroke": 8,
+          "color": "ffc671",
+          "bindings": {
+            "width": "70*(cos(pi*t/4)-sin(pi*t/4))",
+            "height": "-70*(sin(pi*t/4)+cos(pi*t/4))"
+          }
+        },
+        {
+          "id": "real_axis",
+          "type": "text",
+          "text": "Real",
+          "x": 395,
+          "y": 277,
+          "width": 80,
+          "font": 22,
+          "color": "e2edf4"
+        },
+        {
+          "id": "imag_axis",
+          "type": "text",
+          "text": "Imaginary",
+          "x": 288,
+          "y": 135,
+          "width": 180,
+          "font": 22,
+          "color": "e2edf4"
+        },
+        {
+          "id": "real_part",
+          "type": "value",
+          "text": "Real part",
+          "unit": "",
+          "x": 535,
+          "y": 205,
+          "width": 390,
+          "font": 28,
+          "precision": 2,
+          "color": "e2edf4",
+          "bindings": {
+            "value": "cos(pi*t/4)-sin(pi*t/4)"
+          }
+        },
+        {
+          "id": "imag_part",
+          "type": "value",
+          "text": "Imaginary part",
+          "unit": "",
+          "x": 535,
+          "y": 345,
+          "width": 390,
+          "font": 28,
+          "precision": 2,
+          "color": "e2edf4",
+          "bindings": {
+            "value": "sin(pi*t/4)+cos(pi*t/4)"
+          }
+        },
+        {
+          "id": "length",
+          "type": "text",
+          "text": "Length = sqrt(2)",
+          "x": 535,
+          "y": 456,
+          "width": 390,
+          "font": 24,
+          "color": "e2edf4"
+        }
+      ],
+      "relations": [
+        {
+          "id": "real_vector",
+          "target": {
+            "object": "result",
+            "channel": "width"
+          },
+          "source": {
+            "object": "real_part",
+            "channel": "value"
+          },
+          "factor": 70,
+          "offset": 0,
+          "tolerance": 0.001
+        },
+        {
+          "id": "imag_vector",
+          "target": {
+            "object": "result",
+            "channel": "height"
+          },
+          "source": {
+            "object": "imag_part",
+            "channel": "value"
+          },
+          "factor": -70,
+          "offset": 0,
+          "tolerance": 0.001
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "property",
+        "id": "real_part",
+        "property": "value",
+        "t": 2,
+        "expected": -1
+      },
+      {
+        "kind": "property",
+        "id": "imag_part",
+        "property": "value",
+        "t": 2,
+        "expected": 1
+      }
+    ],
+    "capture_times": [
+      0.25,
+      3.9,
+      7.7
+    ]
+  },
+  {
+    "id": "w_eigenvectors",
+    "quality": true,
+    "scene": {
+      "version": 2,
+      "title": "Eigenvectors keep their direction",
+      "subtitle": "Linear interpolation from identity to matrix [[2,1],[1,2]]; eigenvalues 3 and 1",
+      "duration": 8,
+      "parameters": {},
+      "objects": [
+        {
+          "id": "plane",
+          "type": "grid",
+          "x": 75,
+          "y": 102,
+          "width": 400,
+          "height": 376,
+          "rows": 8,
+          "columns": 8,
+          "color": "82c8dc",
+          "stroke": 1
+        },
+        {
+          "id": "x_axis",
+          "type": "line",
+          "x": 75,
+          "y": 290,
+          "width": 400,
+          "height": 0,
+          "color": "e2edf4",
+          "stroke": 2
+        },
+        {
+          "id": "y_axis",
+          "type": "line",
+          "x": 275,
+          "y": 102,
+          "width": 0,
+          "height": 376,
+          "color": "e2edf4",
+          "stroke": 2
+        },
+        {
+          "id": "eigen1",
+          "type": "arrow",
+          "x": 275,
+          "y": 290,
+          "width": 55,
+          "height": -55,
+          "color": "46dfc1",
+          "stroke": 8,
+          "bindings": {
+            "width": "55*(1+t/4)",
+            "height": "-55*(1+t/4)"
+          }
+        },
+        {
+          "id": "eigen2",
+          "type": "arrow",
+          "x": 275,
+          "y": 290,
+          "width": 55,
+          "height": 55,
+          "color": "82c8dc",
+          "stroke": 8
+        },
+        {
+          "id": "ordinary",
+          "type": "arrow",
+          "x": 275,
+          "y": 290,
+          "width": 55,
+          "height": 0,
+          "color": "ffc671",
+          "stroke": 6,
+          "bindings": {
+            "width": "55*(1+t/8)",
+            "height": "-55*t/8"
+          }
+        },
+        {
+          "id": "green",
+          "type": "text",
+          "text": "Green: same direction",
+          "x": 520,
+          "y": 160,
+          "width": 430,
+          "font": 25,
+          "color": "46dfc1"
+        },
+        {
+          "id": "blue_note",
+          "type": "text",
+          "text": "Blue: unchanged",
+          "x": 520,
+          "y": 232,
+          "width": 430,
+          "font": 25,
+          "color": "82c8dc"
+        },
+        {
+          "id": "orange",
+          "type": "text",
+          "text": "Gold: direction changes",
+          "x": 520,
+          "y": 304,
+          "width": 430,
+          "font": 25,
+          "color": "ffc671"
+        },
+        {
+          "id": "eigen_scale",
+          "type": "value",
+          "text": "Green scale",
+          "unit": "",
+          "x": 520,
+          "y": 446,
+          "width": 420,
+          "font": 28,
+          "precision": 2,
+          "color": "e2edf4",
+          "bindings": {
+            "value": "1+t/4"
+          }
+        }
+      ],
+      "relations": [
+        {
+          "id": "eigen_direction",
+          "target": {
+            "object": "eigen1",
+            "channel": "height"
+          },
+          "source": {
+            "object": "eigen1",
+            "channel": "width"
+          },
+          "factor": -1,
+          "offset": 0,
+          "tolerance": 0.001
+        },
+        {
+          "id": "eigen_length",
+          "target": {
+            "object": "eigen1",
+            "channel": "width"
+          },
+          "source": {
+            "object": "eigen_scale",
+            "channel": "value"
+          },
+          "factor": 55,
+          "offset": 0,
+          "tolerance": 0.001
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "property",
+        "id": "eigen_scale",
+        "property": "value",
+        "t": 8,
+        "expected": 3
+      },
+      {
+        "kind": "property",
+        "id": "ordinary",
+        "property": "height",
+        "t": 8,
+        "expected": -55
+      }
+    ],
+    "capture_times": [
+      0.25,
+      3.9,
+      7.7
+    ]
+  },
+  {
+    "id": "x_gradient",
+    "quality": true,
+    "scene": {
+      "version": 2,
+      "title": "Gradient descent on a 3D bowl",
+      "subtitle": "Discrete gradient descent: x and z multiply by 0.6 each step for f=x²+z²",
+      "duration": 8,
+      "parameters": {},
+      "objects": [
+        {
+          "id": "bowl_world",
+          "type": "spatial",
+          "x": 20,
+          "y": 100,
+          "width": 445,
+          "height": 365,
+          "spatial": {
+            "camera": {
+              "position": [
+                8,
+                8,
+                10
+              ],
+              "target": [
+                0,
+                3,
+                0
+              ],
+              "size": 10
+            },
+            "nodes": [
+              {
+                "id": "bowl",
+                "type": "surface",
+                "color": "82c8dc",
+                "material": "glass",
+                "surface": {
+                  "x": "u",
+                  "y": "u*u+v*v",
+                  "z": "v",
+                  "u": [
+                    -2,
+                    2
+                  ],
+                  "v": [
+                    -2,
+                    2
+                  ],
+                  "resolution": [
+                    24,
+                    24
+                  ]
+                }
+              },
+              {
+                "id": "point",
+                "type": "sphere",
+                "position": [
+                  1.7,
+                  4.45,
+                  1.2
+                ],
+                "size": [
+                  0.3,
+                  0.3,
+                  0.3
+                ],
+                "color": "ffc671",
+                "bindings": {
+                  "x": "1.7*pow(.6,floorf(t))",
+                  "z": "1.2*pow(.6,floorf(t))",
+                  "y": "4.33*pow(.36,floorf(t))+.15"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "loss",
+          "type": "graph",
+          "x": 475,
+          "y": 106,
+          "width": 465,
+          "height": 300,
+          "function": "4.33*pow(.36,u)",
+          "x_min": 0,
+          "x_max": 8,
+          "y_min": 0,
+          "y_max": 5,
+          "x_label": "Iteration",
+          "y_label": "Loss",
+          "color": "ffc671",
+          "stroke": 3,
+          "legend": "Loss",
+          "marker": {
+            "color": "ffc671",
+            "guide": true
+          },
+          "bindings": {
+            "cursor": "floorf(t)"
+          }
+        },
+        {
+          "id": "loss_value",
+          "type": "value",
+          "text": "Current loss",
+          "unit": "",
+          "x": 520,
+          "y": 482,
+          "width": 400,
+          "font": 28,
+          "precision": 2,
+          "color": "e2edf4",
+          "bindings": {
+            "value": "4.33*pow(.36,floorf(t))"
+          }
+        }
+      ],
+      "relations": [
+        {
+          "id": "same_loss",
+          "target": {
+            "object": "loss_value",
+            "channel": "value"
+          },
+          "source": {
+            "object": "loss",
+            "channel": "cursor_y"
+          },
+          "factor": 1,
+          "offset": 0,
+          "tolerance": 0.001
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "spatial_channel",
+        "region": "bowl_world",
+        "node": "point",
+        "channel": "x",
+        "t": 2,
+        "expected": 0.612
+      },
+      {
+        "kind": "property",
+        "id": "loss_value",
+        "property": "value",
+        "t": 2,
+        "expected": 0.561168
+      }
+    ],
+    "capture_times": [
+      0.1,
+      2.2,
+      6.1
+    ]
+  },
+  {
+    "id": "y_curling",
+    "quality": true,
+    "scene": {
+      "version": 2,
+      "title": "Curling stone: handle stays attached",
+      "subtitle": "The stone slides and turns; the handle is connected to the same rotating body",
+      "duration": 8,
+      "parameters": {},
+      "objects": [
+        {
+          "id": "curling",
+          "type": "spatial",
+          "x": 40,
+          "y": 100,
+          "width": 880,
+          "height": 365,
+          "spatial": {
+            "camera": {
+              "position": [
+                5,
+                5,
+                8
+              ],
+              "target": [
+                0,
+                0.2,
+                0
+              ],
+              "size": 5.8
+            },
+            "nodes": [
+              {
+                "id": "stone_motion",
+                "type": "group",
+                "bindings": {
+                  "x": "-1.4+.35*t",
+                  "ry": "40*t"
+                }
+              },
+              {
+                "id": "stone",
+                "type": "lathe",
+                "parent": "stone_motion",
+                "profile": [
+                  [
+                    0,
+                    -0.25
+                  ],
+                  [
+                    0.9,
+                    -0.25
+                  ],
+                  [
+                    1.15,
+                    -0.1
+                  ],
+                  [
+                    1.15,
+                    0.16
+                  ],
+                  [
+                    0.98,
+                    0.36
+                  ],
+                  [
+                    0,
+                    0.36
+                  ]
+                ],
+                "color": "#a7b0b6",
+                "material": "metal"
+              },
+              {
+                "id": "handle",
+                "type": "tube",
+                "parent": "stone_motion",
+                "path": [
+                  [
+                    -0.46,
+                    0.35,
+                    0
+                  ],
+                  [
+                    -0.46,
+                    0.55,
+                    0
+                  ],
+                  [
+                    -0.37,
+                    0.75,
+                    0
+                  ],
+                  [
+                    -0.2,
+                    0.83,
+                    0
+                  ],
+                  [
+                    0.2,
+                    0.83,
+                    0
+                  ],
+                  [
+                    0.37,
+                    0.75,
+                    0
+                  ],
+                  [
+                    0.46,
+                    0.55,
+                    0
+                  ],
+                  [
+                    0.46,
+                    0.35,
+                    0
+                  ]
+                ],
+                "radius": 0.095,
+                "color": "#ffc671"
+              },
+              {
+                "id": "ice",
+                "type": "box",
+                "position": [
+                  0,
+                  -0.31,
+                  0
+                ],
+                "size": [
+                  6,
+                  0.1,
+                  4
+                ],
+                "color": "#9cd3e6",
+                "material": "water"
+              }
+            ]
+          }
+        }
+      ],
+      "relations": []
+    },
+    "checks": [
+      {
+        "kind": "spatial_channel",
+        "region": "curling",
+        "node": "stone_motion",
+        "channel": "ry",
+        "t": 4,
+        "expected": 160
+      },
+      {
+        "kind": "spatial_channel",
+        "region": "curling",
+        "node": "stone_motion",
+        "channel": "x",
+        "t": 4,
+        "expected": 0
+      }
+    ],
+    "capture_times": [
+      0.25,
+      3.9,
+      7.7
+    ]
   }
 ]

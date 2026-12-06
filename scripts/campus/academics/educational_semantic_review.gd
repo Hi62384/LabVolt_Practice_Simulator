@@ -14,7 +14,7 @@ static func visible_artwork(document: Dictionary) -> Array[String]:
 		if element.kind!="animation":continue
 		for object in element.scene.get("objects",[]):
 			if object.type=="graph":
-				var size:=GraphGeometry.plot_size(Vector2(float(object.get("width",120.)),float(object.get("height",72.))))
+				var size:=GraphGeometry.plot_size(Vector2(float(object.get("width",120.)),float(object.get("height",72.))),object.has("legend"))
 				if size.x<GraphGeometry.MINIMUM_PLOT_SIZE.x or size.y<GraphGeometry.MINIMUM_PLOT_SIZE.y:errors.append("Graph "+str(object.id)+" is too small to render after its axis margins.")
 			if object.type!="text" or object.has("parent") or object.get("bindings",{}).has("y") or object.get("tracks",{}).has("y") or not is_zero_approx(float(object.get("rotation",0.))):continue
 			var font_size:=int(object.get("font",30));var baseline:=float(object.get("y",0.))
