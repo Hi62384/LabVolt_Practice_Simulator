@@ -2,7 +2,7 @@ name: Verify circuits and inventions
 
 on:
   push:
-    branches: [windows-launcher, dev/electronics-passives-20261203, dev/regression-repair-20261204]
+    branches: [windows-launcher, dev/electronics-passives-20261203, dev/regression-repair-20261204, codex/electronics-workshop-overhaul]
     paths:
       - 'scripts/electronics_solver.gd'
       - 'scripts/dc_station.gd'
@@ -104,6 +104,7 @@ jobs:
           $env:APPDATA = "$env:RUNNER_TEMP/invention-circuit-test-data"
           New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
           $tests = [ordered]@{
+            'tests/electronics/test_workshop_discrete_values.gd' = 'WORKSHOP_DISCRETE_VALUES PASS'
             'tests/electronics/test_adjustable_passives.gd' = 'ADJUSTABLE_PASSIVES PASS'
             'tests/electronics/test_passive_catalog.gd' = 'PASSIVE_CATALOG PASS'
             'tests/electronics/test_catalogue_audit.gd' = 'CATALOGUE_AUDIT PASS'
@@ -201,3 +202,12 @@ jobs:
           if ($failed.Count -gt 0) {
             throw ("Circuit/invention verification failures: " + ($failed -join ", "))
           }
+
+      - name: Verify both menu startup routes through the actual local relay
+        if: always() && github.ref == 'refs/heads/codex/electronics-workshop-overhaul'
+        shell: pwsh
+        run: |
+          npm install --prefix "$env:RUNNER_TEMP/workshop-relay" --no-save wrangler@4
+          if ($LASTEXITCODE) { throw 'Local relay dependency installation failed' }
+          python tests/menu_startup/run_menu_routes.py --godot "$env:GODOT" --wrangler "$env:RUNNER_TEMP/workshop-relay/node_modules/wrangler/bin/wrangler.js" --output "$env:RUNNER_TEMP/workshop-menu-smoke"
+          if ($LASTEXITCODE) { throw 'Actual local relay menu route verification failed' }
