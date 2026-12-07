@@ -5,6 +5,7 @@ const Playback=preload("res://scripts/procedural_animation/playback.gd")
 const ExpressionView=preload("res://scripts/math_ui/expression_view.gd")
 const PresentationLayout=preload("res://scripts/procedural_animation/presentation_layout.gd")
 const GraphGeometry=preload("res://scripts/procedural_animation/graph_geometry.gd")
+const AnnotationGeometry=preload("res://scripts/procedural_animation/annotation_geometry.gd")
 const SpatialView=preload("res://scripts/procedural_animation/spatial_view.gd")
 const MotionMath=preload("res://scripts/procedural_animation/motion_math.gd")
 const INK:=Color("e2edf4")
@@ -233,8 +234,6 @@ func _draw() -> void:
 	if presentation_mode:
 		draw_rect(Rect2(Vector2.ZERO,size),Color("0b2030"))
 		draw_set_transform_matrix(PresentationLayout.transform(Rect2(Vector2.ZERO,size),true))
-		for x in range(32,960,48):
-			for y in range(100,490,48):draw_circle(Vector2(x,y),1.,Color("214354"))
 		return
 	var zoom:=minf(size.x/Document.SIZE.x,size.y/Document.SIZE.y)
 	if zoom<=0.:return
@@ -248,8 +247,6 @@ func _draw() -> void:
 	draw_string(font,Vector2(39,39),player.scene.title,HORIZONTAL_ALIGNMENT_LEFT,892.,32,INK)
 	if not str(player.scene.get("subtitle","")).is_empty():
 		draw_string(font,Vector2(40,63),player.scene.subtitle,HORIZONTAL_ALIGNMENT_LEFT,888.,19,Color("a8c7d7"))
-	for x in range(32,960,48):
-		for y in range(100,490,48):draw_circle(Vector2(x,y),1.,Color("214354"))
 	if not data_status.is_empty():
 		draw_rect(Rect2(17,480,926,24),Color("0b2030"))
 		draw_string(font,Vector2(22,498),data_status,HORIZONTAL_ALIGNMENT_LEFT,916.,16,ACCENT)
@@ -497,16 +494,12 @@ func _draw_label(caption: String,baseline: Vector2,font_size: int,ink: Color,ite
 	surface.draw_string(font,baseline,caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size,ink)
 
 func _draw_polarity(item: Dictionary,dims: Vector2,alpha: float) -> void:
-	var polarity:=player.property(item,"polarity")
-	var neutral:=absf(polarity)<.0001
-	var left:="0" if neutral else "+" if polarity>0. else "−"
-	var right:="0" if neutral else "−" if polarity>0. else "+"
 	var style: Dictionary={"label_background":"0b2030","label_padding":3.,"outline_width":1.,"outline_color":"0b2030"}
-	var positive:=Color("ff8184",alpha);var negative:=Color("82c8dc",alpha)
-	# Terminals remain fixed while only the signs change. The signs are
-	# outside the source circle and differ by shape as well as color.
-	_draw_label(left,Vector2(-24.,dims.y*.5+8.),24,Color("e2edf4",alpha) if neutral else positive if polarity>0. else negative,style,alpha)
-	_draw_label(right,Vector2(dims.x+8.,dims.y*.5+8.),24,Color("e2edf4",alpha) if neutral else negative if polarity>0. else positive,style,alpha)
+	for entry: Dictionary in AnnotationGeometry.polarity(dims,player.property(item,"polarity"),object_transform,font):
+		surface.draw_set_transform_matrix(entry.transform)
+		var ink:=Color(str(entry.color));ink.a*=alpha
+		_draw_label(str(entry.text),entry.baseline,int(entry.font),ink,style,alpha)
+	surface.draw_set_transform_matrix(object_transform)
 
 func _draw_outline(item: Dictionary,dims: Vector2,radius: float,progress: float,ink: Color,width: float) -> void:
 	match str(item.type):
@@ -636,21 +629,21 @@ func _graph_body(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progres
 	var first_plane:=plane not in graph_planes
 	if first_plane:
 		graph_planes.append(plane)
-		if item.has("legend"):_draw_graph_legend(item,dims,bounds)
-		surface.draw_rect(Rect2(Vector2.ZERO,dims),Color("102f40"))
+		if item.has("legend"):_draw_graph_legend(item,dims,bounds,alpha)
+		surface.draw_rect(Rect2(Vector2.ZERO,dims),Color("102f40",alpha))
 		for i in range(1,8):
 			var gx:=dims.x*i/8.
-			surface.draw_line(Vector2(gx,0.),Vector2(gx,dims.y),Color("254c5b"))
+			surface.draw_line(Vector2(gx,0.),Vector2(gx,dims.y),Color("254c5b",alpha))
 		for j in range(1,5):
 			var gy:=dims.y*j/5.
-			surface.draw_line(Vector2(0.,gy),Vector2(dims.x,gy),Color("254c5b"))
+			surface.draw_line(Vector2(0.,gy),Vector2(dims.x,gy),Color("254c5b",alpha))
 	if item.has("shade"):
 		_draw_shaded_graph(item,bounds,dims,Vector2(x0,lerpf(x0,x1,progress)),alpha)
 	if first_plane:
-		surface.draw_rect(Rect2(Vector2.ZERO,dims),Color("87a5b1"),false,1.)
+		surface.draw_rect(Rect2(Vector2.ZERO,dims),Color("87a5b1",alpha),false,1.)
 		var axes:=Vector2(-bounds.position.x/bounds.size.x,bounds.end.y/bounds.size.y)*dims
-		if bounds.position.y<0. and bounds.end.y>0.:surface.draw_line(Vector2(0.,axes.y),Vector2(dims.x,axes.y),Color("87a5b1"),2.,true)
-		if bounds.position.x<0. and bounds.end.x>0.:surface.draw_line(Vector2(axes.x,0.),Vector2(axes.x,dims.y),Color("87a5b1"),2.,true)
+		if bounds.position.y<0. and bounds.end.y>0.:surface.draw_line(Vector2(0.,axes.y),Vector2(dims.x,axes.y),Color("87a5b1",alpha),2.,true)
+		if bounds.position.x<0. and bounds.end.x>0.:surface.draw_line(Vector2(axes.x,0.),Vector2(axes.x,dims.y),Color("87a5b1",alpha),2.,true)
 	var points:=PackedVector2Array()
 	if item.has("data_series"):
 		points=player.live_series.get(item.data_series,PackedVector2Array())
@@ -668,7 +661,7 @@ func _graph_body(item: Dictionary,dims: Vector2,pen: Color,stroke: float,progres
 				surface.draw_line(Vector2(pixel.x,0.),Vector2(pixel.x,dims.y),Color(ink,.36*ink.a),1.5,true)
 				surface.draw_line(Vector2(0.,pixel.y),Vector2(pixel.x,pixel.y),Color(ink,.36*ink.a),1.5,true)
 			surface.draw_circle(pixel,float(item.marker.get("radius",5.)),ink,true,-1.,true)
-	if first_plane:_draw_graph_limits(item,bounds,dims)
+	if first_plane:_draw_graph_limits(item,bounds,dims,alpha)
 
 func _draw_shaded_graph(item: Dictionary,bounds: Rect2,dims: Vector2,domain: Vector2,alpha: float) -> void:
 	var shade: Dictionary=item.shade
@@ -776,7 +769,7 @@ func _draw_plot(points: PackedVector2Array,bounds: Rect2,dims: Vector2,pen: Colo
 		elif previous.is_finite():surface.draw_line(previous,pixel,pen,stroke,true)
 		previous=pixel
 
-func _draw_graph_legend(item: Dictionary,dims: Vector2,bounds: Rect2) -> void:
+func _draw_graph_legend(item: Dictionary,dims: Vector2,bounds: Rect2,alpha: float) -> void:
 	var peers: Array=[]
 	var own_pose: Dictionary=player.object_pose(item)
 	for other: Dictionary in player.ordered:
@@ -788,52 +781,14 @@ func _draw_graph_legend(item: Dictionary,dims: Vector2,bounds: Rect2) -> void:
 		var range_rect:=Rect2(player.property(other,"x_min"),player.property(other,"y_min"),player.property(other,"x_max")-player.property(other,"x_min"),player.property(other,"y_max")-player.property(other,"y_min"))
 		if not GraphGeometry.effective_bounds(range_rect,dims,bool(other.get("equal_axes",other.has("x_function")))).is_equal_approx(bounds):continue
 		peers.append(other)
-	if peers.is_empty():return
-	var slot:=dims.x/float(peers.size())
-	for index in peers.size():
-		var trace: Dictionary=peers[index]
-		var x:=float(index)*slot
-		var name:=str(trace.legend)
-		var ink:=Color(trace.get("color","e2edf4"))
-		var font_size:=22
-		while font_size>18 and font.get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x>slot-30.:font_size-=1
-		surface.draw_line(Vector2(x,-48.),Vector2(x+18.,-48.),ink,4.,true)
-		surface.draw_string(font,Vector2(x+24.,-40.),name,HORIZONTAL_ALIGNMENT_LEFT,maxf(1.,slot-28.),font_size,INK)
+	for entry: Dictionary in GraphGeometry.legend_annotations(peers,dims,font):
+		var ink:=Color(str(entry.color));ink.a*=alpha
+		surface.draw_line(entry.sample[0],entry.sample[1],ink,4.,true)
+		surface.draw_string(font,entry.baseline,str(entry.text),HORIZONTAL_ALIGNMENT_LEFT,-1.,int(entry.font),Color(INK,alpha))
 
-func _draw_graph_limits(item: Dictionary,bounds: Rect2,dims: Vector2) -> void:
-	var tick_width:=minf(100.,dims.x*.5)
-	_draw_tick(_axis_number(bounds.position.x),Vector2(0,dims.y+30),tick_width,HORIZONTAL_ALIGNMENT_LEFT)
-	_draw_tick(_axis_number(bounds.end.x),Vector2(dims.x-tick_width,dims.y+30),tick_width,HORIZONTAL_ALIGNMENT_RIGHT)
-	_draw_tick(_axis_number(bounds.end.y),Vector2(-72.,24.),62.,HORIZONTAL_ALIGNMENT_RIGHT)
-	_draw_tick(_axis_number(bounds.position.y),Vector2(-72.,dims.y),62.,HORIZONTAL_ALIGNMENT_RIGHT)
-	if dims.x>=260.:
-		var middle:=bounds.get_center().x
-		_draw_tick(_axis_number(middle),Vector2(dims.x*.5-50.,dims.y+30),100.,HORIZONTAL_ALIGNMENT_CENTER)
-	if dims.y>=160. and not (bounds.position.y<0. and bounds.end.y>0.):
-		_draw_tick(_axis_number(bounds.get_center().y),Vector2(-72.,dims.y*.5+9.),62.,HORIZONTAL_ALIGNMENT_RIGHT)
-	if bounds.position.y<0. and bounds.end.y>0.:
-		var y:=bounds.end.y/bounds.size.y*dims.y
-		if y>36. and y<dims.y-36.:surface.draw_string(font,Vector2(-44.,y+9.),"0",HORIZONTAL_ALIGNMENT_RIGHT,34.,27,INK)
-	if item.has("x_label"):
-		_draw_axis_label(str(item.x_label),Vector2(0.,dims.y+63.),dims.x,HORIZONTAL_ALIGNMENT_CENTER)
-	if item.has("y_label"):
-		_draw_axis_label(str(item.y_label),Vector2(0.,-15.),dims.x,HORIZONTAL_ALIGNMENT_LEFT)
-
-func _draw_tick(value: String,position: Vector2,width: float,alignment: HorizontalAlignment) -> void:
-	var size:=25
-	while size>18 and font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1.,size).x>width:size-=1
-	surface.draw_string(font,position,value,alignment,width,size,INK)
-
-func _draw_axis_label(value: String,position: Vector2,width: float,alignment: HorizontalAlignment) -> void:
-	var size:=28
-	while size>18 and font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1.,size).x>width:size-=1
-	surface.draw_string(font,position,value,alignment,width,size,INK)
-
-func _axis_number(value: float) -> String:
-	if value!=0. and (absf(value)<.01 or absf(value)>=100000.):
-		var exponent:=floori(log(absf(value))/log(10.))
-		return String.num(value/pow(10.,exponent),1)+"e"+str(exponent)
-	return String.num(value,3)
+func _draw_graph_limits(item: Dictionary,bounds: Rect2,dims: Vector2,alpha: float) -> void:
+	for entry: Dictionary in GraphGeometry.annotations(item,bounds,dims,font):
+		surface.draw_string(font,entry.baseline,str(entry.text),HORIZONTAL_ALIGNMENT_LEFT,-1.,int(entry.font),Color(INK,alpha))
 
 func _draw_grid(item: Dictionary,dims: Vector2,ink: Color,stroke: float) -> void:
 	var columns:=clampi(roundi(player.property(item,"columns")),1,24)
@@ -907,7 +862,7 @@ func _draw_component(item: Dictionary,dims: Vector2,ink: Color,stroke: float,fil
 			_line(Vector2(plate_b,center.y),b,ink,stroke,false,false)
 			_line(Vector2(plate_a,dims.y*.12),Vector2(plate_a,dims.y*.88),ink,stroke,false,false)
 			_line(Vector2(plate_b,dims.y*(.12 if symbol=="capacitor" else .3)),Vector2(plate_b,dims.y*(.88 if symbol=="capacitor" else .7)),ink,stroke,false,false)
-			if symbol=="battery":
+			if symbol=="battery" and not (item.has("polarity") or item.get("bindings",{}).has("polarity") or item.get("tracks",{}).has("polarity")):
 				surface.draw_string(font,Vector2(plate_a-12.,-5.),"+",HORIZONTAL_ALIGNMENT_LEFT,24.,24,ink)
 				surface.draw_string(font,Vector2(plate_b-8.,-5.),"−",HORIZONTAL_ALIGNMENT_LEFT,24.,24,ink)
 		"inductor":

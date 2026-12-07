@@ -2,6 +2,8 @@ extends RefCounted
 ## Versioned document validator and compiler. Coordinates use logical pixels
 ## in a shared 960 × 520 canvas. Rejected documents never replace live state.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
+const Authoring=preload("res://scripts/procedural_animation/authoring_normalization.gd")
+const Relationships=preload("res://scripts/procedural_animation/model_relationships.gd")
 const Spatial=preload("res://scripts/procedural_animation/spatial_document.gd")
 const MotionMath=preload("res://scripts/procedural_animation/motion_math.gd")
 const MathParser=preload("res://scripts/mth147/parser.gd")
@@ -14,11 +16,12 @@ const KINDS:=["rectangle","round_rect","spatial","ellipse","circle","polygon","p
 const PROPERTIES:={"x":0.,"y":0.,"width":120.,"height":72.,"rotation":0.,"scale":1.,"alpha":1.,"stroke":3.,"progress":1.,"font":30.,"radius":18.,"x_min":-6.28,"x_max":6.28,"y_min":-1.5,"y_max":1.5,"u_min":0.,"u_max":TAU,"rate":.2,"phase":0.,"amplitude":.15,"value":0.,"angle_start":0.,"angle_end":360.,"turns":6.,"secondary_turns":4.,"rows":4.,"columns":8.,"jitter":0.,"closed_state":1.,"cursor":0.,"polarity":0.}
 const COLORS:=["071a28","102a39","e2edf4","82c8dc","46dfc1","ffc671","ff8184","b4adff"]
 const LAYOUTS:=["right","left","full"]
-const ROOT_FIELDS:=["version","title","subtitle","duration","loop","parameters","objects","layout","cues","measurements","relations","derived","simulation","transitions","critical_times"]
-const META_FIELDS:=["id","type","parent","text","notation","color","fill","points","function","x_function","x_label","y_label","legend","plot_style","equal_axes","data_series","shade","count","bindings","tracks","dash","easing","layer","start","end","motion","closed","carrier","follow","anchor","symbol","unit","precision","cells","clip","origin","pivot","sockets","curve","spatial","curve_mode","paint","marker","route","outline_color","outline_width","label_background","label_padding","arrowhead","progress_mode","trajectory"]
+const ROOT_FIELDS:=["version","title","subtitle","duration","loop","parameters","objects","layout","cues","measurements","relations","derived","simulation","transitions","critical_times","topology"]
+const META_FIELDS:=["id","type","parent","text","notation","color","fill","points","function","x_function","x_label","y_label","legend","plot_style","equal_axes","data_series","shade","count","bindings","tracks","dash","easing","layer","start","end","motion","closed","carrier","follow","anchor","symbol","unit","precision","cells","clip","origin","pivot","sockets","curve","spatial","curve_mode","paint","marker","route","outline_color","outline_width","label_background","label_padding","arrowhead","progress_mode","trajectory","track_easing","cursor_mode","model","quantity","connection","label_orientation","presentation_group"]
 const BASE_NAMES:=["t","u","pi","tau","sim_t"]
+const TERMINAL_COMPONENTS:=["resistor","capacitor","inductor","battery","ac_source","switch","diode","led","motor","meter"]
 const COMPONENTS:=["resistor","capacitor","inductor","battery","ac_source","switch","diode","led","transistor","transformer","motor","meter","ground","and","or","not","xor","nand","nor"]
-const CAPABILITIES:=["labels","geometry","path_motion","hierarchy","relative_layout","keyframes","parameter_animation","graph","parametric_graph","graph_shading","live_data","equation","dynamic_values","measurement","particle_crossings","stopwatch","electrical_symbols","magnetic_windings","digital_symbols","camera","morph","checkpoint","conditional_cues","clipping","tables","centered_pivots","named_attachments","bezier_curves","rounded_rectangles","spatial_3d","hybrid_views","spatial_materials","spatial_cutaways","paint_styles","graph_cursor","linked_particle_routes","mesh_deformation","procedural_spatial_paths","sampled_numeric_relations","graph_legends"]
+const CAPABILITIES:=["labels","geometry","path_motion","hierarchy","relative_layout","keyframes","parameter_animation","graph","parametric_graph","graph_shading","live_data","equation","dynamic_values","measurement","particle_crossings","stopwatch","electrical_symbols","magnetic_windings","digital_symbols","camera","morph","checkpoint","conditional_cues","clipping","tables","centered_pivots","named_attachments","bezier_curves","rounded_rectangles","spatial_3d","hybrid_views","spatial_materials","spatial_cutaways","paint_styles","graph_cursor","linked_particle_routes","mesh_deformation","procedural_spatial_paths","sampled_numeric_relations","graph_legends","shared_graph_models","quantity_encodings","graph_cursor_coordinates","connected_paths","circuit_topology","nested_assemblies","per_channel_easing","screen_space_labels"]
 static var id_pattern:=RegEx.create_from_string("^[a-z][a-z0-9_]{0,23}$")
 static var object_id_pattern:=RegEx.create_from_string("^[A-Za-z][A-Za-z0-9_]{0,23}$")
 
@@ -135,7 +138,7 @@ static func _model_formula_slots(scene: Dictionary) -> Array:
 		var path: String="objects."+str(object.get("id","?"))+"."
 		_formula_slots(object,["function","x_function","cursor"],path,slots)
 		_binding_slots(object,path,slots)
-		for entry in [["follow",["progress"]],["shade",["between"]],["trajectory",["x","y"]]]:
+		for entry in [["follow",["progress"]],["shade",["between"]],["trajectory",["x","y"]],["model",["quantity"]],["quantity",["name"]]]:
 			if object.get(entry[0]) is Dictionary:_formula_slots(object[entry[0]],entry[1],path+str(entry[0])+".",slots)
 		if object.get("type") in ["text","value","equation"] and object.get("text") is String:slots.append({"owner":object,"key":"text","path":path+"text","interpolation":true})
 		var spatial: Variant=object.get("spatial")
@@ -171,7 +174,7 @@ static func normalize_time_constant_alias(scene: Dictionary) -> Dictionary:
 	if not definition.get("unit") is String or definition.unit!="s" or not definition.get("meaning") is String or not "time constant" in str(definition.meaning).to_lower() or not definition.get("expression") is String:return {}
 	if "tau" in Formula.references(definition.expression):return {}
 	if measurements.any(func(row):return not row is Dictionary or str(row.get("id",""))=="tau"):return {}
-	if scene.objects.any(func(object):return not object is Dictionary or str(object.get("type",""))=="spatial"):return {}
+	if scene.objects.any(func(object):return not object is Dictionary):return {}
 	var affected: Array=[]
 	var time_ratio:=RegEx.create_from_string("(?<![A-Za-z0-9_])(?:sim_t|t|u)\\s*/\\s*(?:\\(\\s*)?tau(?![A-Za-z0-9_])")
 	for slot in _model_formula_slots(scene):
@@ -200,12 +203,27 @@ static func normalize_time_constant_alias(scene: Dictionary) -> Dictionary:
 
 static func normalize_authoring_scene(source: Variant) -> Dictionary:
 	if not source is Dictionary:return _fail("Scene must be an object.")
-	var scene: Dictionary=source.duplicate(true)
-	var repairs: Array=[]
+	if JSON.stringify(source).to_utf8_buffer().size()>MAX_BYTES_V2:return _fail("Scene is too large before normalization.")
+	var aliases:=Authoring.normalize(source)
+	if not aliases.ok:return aliases
+	var scene: Dictionary=aliases.scene
+	var repairs: Array=aliases.repairs
 	if scene.get("objects") is Array:
 		for object in scene.objects:
 			if not object is Dictionary:continue
 			var id:=str(object.get("id","?"))
+			if not object.get("bindings",{}) is Dictionary or not object.get("tracks",{}) is Dictionary:return _issue_error(scene,id,"bindings/tracks","invalid_animation_channels","objects mapping channels to formulas or keyframes",null,"Animation bindings and tracks must be objects.")
+			if object.has("model"):
+				var model: Variant=object.model
+				if object.get("type")!="graph" or not model is Dictionary or not _known(model,["quantity","argument"]) or not _id(model.get("quantity")) or model.get("argument","sim_t") not in ["sim_t","t"]:return _issue_error(scene,id,"model","invalid_graph_model","{quantity:shared_name,argument:sim_t|t}",model,"A graph model references one shared quantity and one time argument.")
+				if object.has("function") and object.function!=model.quantity or object.has("x_function") or object.has("points") or object.has("data_series"):return _issue_error(scene,id,"model","conflicting_graph_model","one shared graph model",model,"A shared model cannot be combined with a separate graph function or point data.")
+				object.function=model.quantity
+				if not object.has("marker"):object.marker={}
+				if not object.has("cursor") and not object.get("bindings",{}).has("cursor") and not object.get("tracks",{}).has("cursor"):
+					var bindings: Dictionary=object.get("bindings",{})
+					bindings.cursor=model.get("argument","sim_t")
+					object.bindings=bindings
+					repairs.append({"code":"shared_graph_cursor","object_id":id,"field":"bindings.cursor","after":bindings.cursor,"reason":"An instantaneous shared-model graph uses its declared model time as its domain coordinate."})
 			var stroke_repair:=normalize_stroke(object,scene.get("version",1))
 			if not stroke_repair.is_empty():repairs.append(stroke_repair)
 			repairs.append_array(normalize_motion_aliases(object,scene.get("version",1)))
@@ -226,6 +244,12 @@ static func normalize_authoring_scene(source: Variant) -> Dictionary:
 			if scene.derived[id] is String:scene.derived[id]={"expression":scene.derived[id]}
 	var symbol_repair:=normalize_time_constant_alias(scene)
 	if not symbol_repair.is_empty():repairs.append(symbol_repair)
+	if scene.has("composition"):
+		var composition: Script=load("res://scripts/procedural_animation/semantic_composition.gd")
+		var composed: Dictionary=composition.normalize(scene)
+		if not composed.ok:return composed
+		scene=composed.scene
+		repairs.append_array(composed.get("repairs",[]))
 	return {"ok":true,"scene":scene,"repairs":repairs,"issues":[],"errors":[]}
 
 static func _validate_clock(scene: Dictionary) -> Dictionary:
@@ -303,7 +327,7 @@ static func compile(raw: Variant) -> Dictionary:
 	# Array.has/in compares Variant types; use explicit numeric validation.
 	if not _number(version,1.,2.) or (float(version)!=1. and float(version)!=2.):return _fail("Unsupported scene version.")
 	var modern: bool=float(version)==2.
-	if not modern and ["derived","simulation","transitions","critical_times"].any(func(field):return raw.has(field)):return _fail("Shared models and explicit clocks require scene version 2.")
+	if not modern and ["derived","simulation","transitions","critical_times","topology"].any(func(field):return raw.has(field)):return _fail("Shared models and explicit clocks require scene version 2.")
 	if raw.get("layout","right") not in LAYOUTS:return _fail("Unknown presentation layout.")
 	if not _text(raw.get("title"),80) or str(raw.title).is_empty() or not _text(raw.get("subtitle",""),120):return _fail("Invalid scene title.")
 	if not _number(raw.get("duration"),1.,180.) or not raw.get("loop",false) is bool:return _fail("Invalid playback settings.")
@@ -394,6 +418,10 @@ static func compile(raw: Variant) -> Dictionary:
 			object.spatial=spatial.spec
 			complexity+=spatial.order.size()+ceili(float(spatial.triangles)/256.)
 		elif object.has("spatial"):return _fail("Spatial data requires a spatial region.")
+		if object.has("presentation_group"):
+			if not modern or kind!="group" or not object.presentation_group is bool:return _fail("presentation_group is a version 2 group setting.")
+			if object.presentation_group and (float(object.get("rotation",0.))!=0. or object.get("bindings",{}).has("rotation") or object.get("tracks",{}).has("rotation")):return _fail("Presentation groups may translate and uniformly scale, but physical rotations belong inside the assembly.")
+		if object.has("label_orientation") and (not modern or kind not in ["text","equation","value"] or object.label_orientation not in ["inherited","screen"]):return _fail("Screen orientation is a version 2 label setting.")
 		if object.has("origin") and (object.origin not in ["legacy","center"] or object.has("pivot")):return _fail("Choose one origin convention.")
 		if object.has("pivot") and not _coordinate(object.pivot):return _fail("Invalid local pivot.")
 		if object.has("sockets"):
@@ -402,7 +430,7 @@ static func compile(raw: Variant) -> Dictionary:
 				if not _id(socket) or not _coordinate(object.sockets[socket]):return _fail("Invalid named attachment point.")
 			complexity+=object.sockets.size()
 		if kind=="camera":
-			if not camera_id.is_empty() or not _known(object,["id","type","x","y","scale","easing","tracks","bindings","follow","anchor"]):
+			if not camera_id.is_empty() or not _known(object,["id","type","x","y","scale","easing","tracks","bindings","track_easing","follow","anchor"]):
 				return _fail("Only one independent camera is supported.")
 			camera_id=id
 		if not _text(object.get("text",""),160) or not _text(object.get("parent",""),24):return _fail("Invalid object text or parent.")
@@ -450,6 +478,9 @@ static func compile(raw: Variant) -> Dictionary:
 		for field in ["x_label","y_label"]:
 			if object.has(field) and (kind!="graph" or not _text(object[field],36)):return _fail("Invalid graph axis label.")
 		if object.has("legend") and (not modern or kind!="graph" or not _text(object.legend,28) or str(object.legend).strip_edges().is_empty()):return _fail("Graph legend needs a short nonempty name in version 2.")
+		if object.has("cursor_mode") and (not modern or kind!="graph" or object.cursor_mode not in ["domain","normalized"]):return _fail("Graph cursor_mode is domain or normalized; legacy cursors retain domain coordinates.")
+		if object.has("model") and not (params.has(object.model.quantity) or raw.get("derived",{}).has(object.model.quantity)):return _fail("Graph model quantity is not declared in the shared model.")
+		if object.has("model") and str(object.model.quantity) in BASE_NAMES:return _fail("Graph model quantity must be a declared parameter or derived quantity.")
 		if object.has("plot_style") and (kind!="graph" or object.plot_style not in ["line","scatter"]):return _fail("Invalid plot style.")
 		if object.has("equal_axes") and (kind!="graph" or not object.equal_axes is bool):return _fail("Invalid graph scale.")
 		if object.has("x_function") and (kind!="graph" or not object.has("function")):return _fail("A parametric graph needs both coordinate functions.")
@@ -471,6 +502,15 @@ static func compile(raw: Variant) -> Dictionary:
 			if not _color(marker.get("color","ffc671")) or not _number(marker.get("radius",5.),2.,16.) or not marker.get("guide",true) is bool:return _fail("Invalid graph marker.")
 		if object.has("curve_mode") and not object.has("curve"):return _issue_error(raw,str(id),"curve_mode","missing_curve","curve:[[x,y],...]",object.curve_mode,"curve_mode requires the curve field containing its control/interpolation points.")
 		var points: Variant=object.get("points",[])
+		if object.has("connection"):
+			var connection: Variant=object.connection
+			if not modern or kind!="path" or not connection is Dictionary or not _known(connection,["from","to","route"]):return _fail("A connected path needs version 2 connection from/to socket references.")
+			if ["points","curve","trajectory","origin","pivot","follow","anchor"].any(func(field):return object.has(field)) or object.get("tracks",{}).has("points"):return _fail("A connected path derives its geometry from endpoints; separate geometry or pivots conflict.")
+			if connection.get("route","straight") not in ["straight","horizontal_first","vertical_first"]:return _fail("Connection route is straight, horizontal_first or vertical_first.")
+			for endpoint in [connection.get("from"),connection.get("to")]:
+				if not endpoint is Dictionary or not _known(endpoint,["object","socket"]) or not _object_id(endpoint.get("object")) or not _id(endpoint.get("socket")):return _fail("Connection endpoints need object and socket names.")
+			points=[[0.,0.],[1.,0.]] # Bounded placeholder; playback resolves the actual transformed sockets.
+			complexity+=4
 		if not _valid_points(points):return _fail("Invalid points.")
 		if object.has("curve"):
 			if kind not in ["path","polygon"] or object.has("points"):return _issue_error(raw,str(id),"curve","conflicting_geometry","one curve representation on a path or polygon",object.curve,"Choose curve or ordinary polyline points; do not supply both.")
@@ -525,6 +565,7 @@ static func compile(raw: Variant) -> Dictionary:
 					expressions+=" "+object.x_function
 					complexity+=3
 				animated_plots[id]=_uses_time(expressions) or _uses_measurements(expressions,measurements) or _uses_derived(expressions,derived_check.animated)
+				if object.has("model"):animated_plots[id]=_model_other_time(raw,str(object.model.quantity),str(object.model.get("argument","sim_t")),[])
 			elif object.has("function"):return _fail("A graph must choose points or formulas.")
 			complexity+=4
 		if object.has("shade"):
@@ -544,6 +585,8 @@ static func compile(raw: Variant) -> Dictionary:
 		var bindings: Variant=object.get("bindings",{})
 		var tracks: Variant=object.get("tracks",{})
 		if not bindings is Dictionary or not tracks is Dictionary or bindings.size()+tracks.size()>12:return _fail("Invalid animation channels.")
+		var easing: Variant=object.get("track_easing",{})
+		if not easing is Dictionary or easing.keys().any(func(field):return not tracks.has(field) or easing[field] not in ["linear","smooth"]):return _fail("Per-channel easing must name an existing track and linear or smooth interpolation.")
 		if object.has("route") and ["x","y","rotation","scale"].any(func(field):return bindings.has(field) or tracks.has(field)):return _fail("Linked particles cannot override route transforms.")
 		if (object.has("cursor") or bindings.has("cursor") or tracks.has("cursor")) and (not modern or not object.has("marker")):return _issue_error(raw,str(id),"marker","graph_cursor_marker","V2 line formula graph with marker:{} and a valid cursor channel",object.get("marker"),"Cursor requires a version 2 formula graph marker.")
 		if kind=="spatial" and ["width","height"].any(func(field):return bindings.has(field) or tracks.has(field)):return _fail("Spatial regions use fixed dimensions; animate scale or camera.")
@@ -596,9 +639,22 @@ static func compile(raw: Variant) -> Dictionary:
 		if not paths.has(path_id) or objects[path_id].type!="path" or id==path_id:return _fail("Path follower references an unknown path.")
 	for id in anchors:
 		if not objects.has(anchors[id].to) or anchors[id].to==id:return _fail("Unknown relative anchor target.")
-		if anchors[id].has("socket") and not objects[anchors[id].to].get("sockets",{}).has(anchors[id].socket):return _fail("Unknown named attachment point.")
+		if anchors[id].has("socket") and not has_socket(objects[anchors[id].to],str(anchors[id].socket)):return _fail("Unknown named attachment point.")
 	for id in objects:
 		if _relative_cycle(id,objects,[]):return _fail("Relative transforms must form an acyclic hierarchy.")
+		var object: Dictionary=objects[id]
+		if object.has("connection"):
+			for endpoint: Dictionary in [object.connection.from,object.connection.to]:
+				if not objects.has(endpoint.object) or not has_socket(objects[endpoint.object],str(endpoint.socket)):return _fail("Connection references an unknown object/socket.")
+		if object.has("quantity"):
+			var quantity: Variant=object.quantity
+			if not quantity is Dictionary or not _known(quantity,["name","channel","scale","offset","unit","tolerance"]) or not _id(quantity.get("name")) or str(quantity.name) not in names or str(quantity.name) in BASE_NAMES:return _fail("Quantity encoding needs a declared model name and actual displayed channel.")
+			if not _relation_endpoint({"object":id,"channel":quantity.get("channel")},objects):return _fail("Quantity encoding refers to an unsupported displayed channel.")
+			if not _number(quantity.get("scale",1.),-10000.,10000.) or float(quantity.get("scale",1.))==0. or not _number(quantity.get("offset",0.),-10000.,10000.) or not _number(quantity.get("tolerance",.01),.000001,1.) or not _text(quantity.get("unit",""),16):return _fail("Quantity encoding requires a finite nonzero scale, bounded offset and tolerance.")
+			var unit:=str(raw.get("derived",{}).get(quantity.name,{}).get("unit",""))
+			if quantity.has("unit") and not unit.is_empty() and quantity.unit!=unit:return _fail("Displayed quantity units conflict with the shared model.")
+	var topology_check:=_validate_topology(raw.get("topology"),objects)
+	if not topology_check.ok:return topology_check
 	var relations: Variant=raw.get("relations",[])
 	if not relations is Array or relations.size()>12 or (not modern and not relations.is_empty()):return _fail("Use at most 12 version 2 numeric relations.")
 	var relation_programs: Dictionary={}
@@ -647,17 +703,86 @@ static func _relation_endpoint(endpoint: Variant,objects: Dictionary) -> bool:
 	var object: Dictionary=objects.get(endpoint.object,{})
 	if object.is_empty():return false
 	var channel:=str(endpoint.channel)
-	if endpoint.has("socket") and (not object.get("sockets",{}).has(endpoint.socket) or channel not in ["world_x","world_y"]):return false
+	if endpoint.has("socket") and (not has_socket(object,str(endpoint.socket)) or channel not in ["world_x","world_y"]):return false
 	if endpoint.has("node"):
 		return object.type=="spatial" and object.spatial.nodes.any(func(node):return node.id==endpoint.node) and channel in ["x","y","z","rx","ry","rz","sx","sy","sz","alpha","progress"]
 	if channel in ["world_x","world_y","world_rotation","velocity_x","velocity_y","acceleration_x","acceleration_y"]:return true
 	if channel in ["path_x","path_y","path_progress"]:return object.type=="path"
 	if channel in ["vector_x","vector_y","vector_magnitude"]:return object.type in ["line","arrow"]
 	match str(object.get("type","")):
-		"graph":return channel in ["cursor_x","cursor_y"] and object.has("marker")
+		"graph":return channel in ["cursor_x","cursor_y","cursor_argument"] and object.has("marker")
 		"value":return channel=="value"
+		"component":return channel in ["polarity","closed_state"]
 		"arrow","line":return channel in ["width","height","rotation"]
 		"point","circle","ellipse","group","rectangle","round_rect":return channel in ["x","y","rotation","width","height","radius","scale"]
+	return false
+
+static func has_socket(object: Dictionary,socket: String) -> bool:
+	if socket in ["terminal_a","terminal_b"] and object.get("type")=="component" and object.get("symbol") in TERMINAL_COMPONENTS:return true
+	return object.get("sockets",{}).has(socket)
+
+## Electrical topology is explicit rather than guessed from a lesson title.
+## Ideal wires join nodes; components join two distinct nodes. Every component
+## in a declared closed circuit must have a return path without itself.
+static func _validate_topology(topology: Variant,objects: Dictionary) -> Dictionary:
+	if topology==null:return {"ok":true}
+	if not topology is Dictionary or not _known(topology,["closed","components","connections"]) or not topology.get("closed",false) is bool:return _fail("Topology requires closed, components and connections.")
+	var components: Variant=topology.get("components")
+	var connections: Variant=topology.get("connections")
+	if not components is Array or components.is_empty() or components.size()>24 or not connections is Array or connections.is_empty() or connections.size()>48:return _fail("Topology requires 1..24 components and 1..48 connections.")
+	var nodes: Dictionary={}
+	var attached: Dictionary={}
+	var unique: Dictionary={}
+	for id in components:
+		if not id is String or unique.has(id) or not objects.has(id) or not has_socket(objects[id],"terminal_a") or not has_socket(objects[id],"terminal_b"):return _fail("Topology components must be unique two-terminal electrical symbols.")
+		unique[id]=true
+		for socket in ["terminal_a","terminal_b"]:nodes[id+":"+socket]=id+":"+socket
+	unique.clear()
+	for id in connections:
+		if not id is String or unique.has(id) or not objects.has(id) or not objects[id].has("connection"):return _fail("Topology connections must be unique connected-path IDs.")
+		unique[id]=true
+		var connection: Dictionary=objects[id].connection
+		var ends: Array=[]
+		for endpoint: Dictionary in [connection.from,connection.to]:
+			var key: String=endpoint.object+":"+endpoint.socket
+			if not nodes.has(key):nodes[key]=key
+			attached[key]=true
+			ends.append(key)
+		var a:=_node_root(nodes,ends[0]);var b:=_node_root(nodes,ends[1])
+		if a!=b:nodes[b]=a
+	var edges: Array=[]
+	for id: String in components:
+		var a: String=id+":terminal_a";var b: String=id+":terminal_b"
+		if topology.get("closed",false) and (not attached.has(a) or not attached.has(b)):return _fail("Declared closed circuit leaves an unconnected terminal on "+id+".")
+		a=_node_root(nodes,a);b=_node_root(nodes,b)
+		if a==b:return _fail("Ideal connection wires bypass component "+id+".")
+		edges.append({"id":id,"a":a,"b":b})
+	if topology.get("closed",false):
+		for edge: Dictionary in edges:
+			if not _node_reachable(edges,str(edge.a),str(edge.b),str(edge.id)):return _fail("Declared closed circuit has no return path around "+str(edge.id)+".")
+		for edge: Dictionary in edges:
+			if not _node_reachable(edges,str(edges[0].a),str(edge.a),""):return _fail("Declared circuit contains disconnected component networks.")
+	return {"ok":true,"nodes":nodes,"edges":edges}
+
+static func _node_root(nodes: Dictionary,key: String) -> String:
+	var current:=key
+	for _index in nodes.size():
+		if nodes[current]==current:return current
+		current=nodes[current]
+	return current
+
+static func _node_reachable(edges: Array,start: String,target: String,exclude: String) -> bool:
+	var pending: Array[String]=[start]
+	var seen: Dictionary={}
+	while not pending.is_empty():
+		var current: String=pending.pop_back()
+		if current==target:return true
+		if seen.has(current):continue
+		seen[current]=true
+		for edge: Dictionary in edges:
+			if edge.id==exclude:continue
+			if edge.a==current and not seen.has(edge.b):pending.append(edge.b)
+			if edge.b==current and not seen.has(edge.a):pending.append(edge.a)
 	return false
 
 static func _relation_value(player: RefCounted,endpoint: Dictionary) -> float:
@@ -666,28 +791,36 @@ static func _relation_value(player: RefCounted,endpoint: Dictionary) -> float:
 ## Deterministic counterexample search using the actual playback clock and
 ## evaluated properties. It is not a symbolic proof of the authored science.
 static func _relation_issues(checked: Dictionary) -> Array:
+	return _relationship_report(checked).issues
+
+static func relationship_report(raw: Variant) -> Dictionary:
+	var checked:=compile(raw)
+	return _relationship_report(checked) if checked.ok else {"ok":false,"issues":checked.get("issues",[{"category":"structural","field":"scene","message":checked.error}]),"sample_count":0,"relations":[]}
+
+static func _relationship_report(checked: Dictionary) -> Dictionary:
 	var issues: Array=[]
-	var relations: Array=checked.scene.get("relations",[])
-	if relations.is_empty():return issues
+	var relations:=Relationships.rules(checked.scene)
+	if relations.is_empty():return {"ok":true,"issues":[],"sample_count":0,"relations":[],"coverage":"No declared or unambiguously inferred relationships. Scientific agreement has not been established."}
 	var script: Script=load("res://scripts/procedural_animation/playback.gd")
 	var player: RefCounted=script.new()
-	if not player.load_scene(checked.scene):return issues
-	var samples: Array[float]=layout_sample_times(checked.scene)
-	# Also sample authored keyframes; uniform sampling alone can miss spikes.
-	for item: Dictionary in checked.scene.objects:
-		if not relations.any(func(relation):return relation.target.object==item.id or relation.get("source",{}).get("object","")==item.id):continue
-		for channel in item.get("tracks",{}):
-			if channel=="points":continue
-			for frame in item.tracks[channel]:
-				var at:=float(frame[0])
-				if at not in samples and samples.size()<128:samples.append(at)
-	samples.sort()
-	var passed: Dictionary={}
+	if not player.load_scene(checked.scene):return {"ok":false,"issues":[{"category":"scientific","field":"scene","message":"Cannot load relationship evidence."}],"sample_count":0,"relations":[]}
+	var programs: Dictionary={}
+	var records: Dictionary={}
+	for relation: Dictionary in relations:
+		if relation.has("expected"):programs[relation.id]=Formula.compile(relation.expected,checked.names)
+		records[relation.id]={"id":relation.id,"origin":relation.get("origin","authored_relation"),"target":relation.target,"source":relation.get("source",{}),"model":relation.get("expected",""),"factor":relation.get("factor",1.),"offset":relation.get("offset",0.),"sample_count":0,"maximum_residual":0.,"passed":true,"examples":[]}
+	var requests: Array=[]
+	for at in layout_sample_times(checked.scene):requests.append({"at":at,"parameters":{}})
+	for id in checked.scene.get("parameters",{}):
+		for extreme in [checked.scene.parameters[id][1],checked.scene.parameters[id][2]]:
+			for fraction in [.25,.5,.75]:requests.append({"at":float(checked.scene.duration)*float(fraction),"parameters":{id:extreme}})
 	var failed: Dictionary={}
-	for at in samples:
+	var comparisons:=0
+	for request: Dictionary in requests:
+		var at:=float(request.at)
+		player.set_live_parameters(request.parameters,false)
 		player.seek(at)
 		for relation: Dictionary in relations:
-			if failed.has(relation.id):continue
 			var derivative: bool=str(relation.target.channel).begins_with("velocity_") or str(relation.target.channel).begins_with("acceleration_") or str(relation.get("source",{}).get("channel","")).begins_with("velocity_") or str(relation.get("source",{}).get("channel","")).begins_with("acceleration_")
 			if derivative and (at<.001 or at>float(checked.scene.duration)-.001):continue
 			var target: Dictionary=player.objects[relation.target.object]
@@ -696,19 +829,43 @@ static func _relation_issues(checked: Dictionary) -> Array:
 				var source: Dictionary=player.objects[relation.source.object]
 				if not player.visible_at_time(source) or float(player.object_pose(source).alpha)<.01:continue
 			var actual:=_relation_value(player,relation.target)
-			var expected: float=_relation_value(player,relation.source) if relation.has("source") else Formula.value(checked.relation_programs[relation.id],player.inputs,NAN)
-			# A cursor outside its currently revealed domain is intentionally
-			# hidden. Require at least one finite co-visible comparison below.
-			if (not is_finite(actual) and (target.type=="graph" or player.is_reset_instant(at))) or (not is_finite(expected) and relation.has("source") and (player.objects[relation.source.object].type=="graph" or player.is_reset_instant(at))):continue
-			expected=expected*float(relation.get("factor",1.))+float(relation.get("offset",0.))
+			var source_value: float=_relation_value(player,relation.source) if relation.has("source") else Formula.value(programs[relation.id],player.inputs,NAN)
+			if (not is_finite(actual) and (target.type=="graph" or player.is_reset_instant(at))) or (not is_finite(source_value) and relation.has("source") and (player.objects[relation.source.object].type=="graph" or player.is_reset_instant(at))):continue
+			var display_scale:=1.
+			if relation.get("origin","")=="declared_quantity" and relation.target.channel in ["vector_x","vector_y","vector_magnitude"]:display_scale=player.presentation_scale(target)
+			if relation.get("origin","")=="identical_legacy_formula" and relation.has("source") and relation.source.channel in ["vector_x","vector_y","vector_magnitude"]:display_scale=1./player.presentation_scale(player.objects[relation.source.object])
+			var expected:=(source_value*float(relation.get("factor",1.))+float(relation.get("offset",0.)))*display_scale
 			var tolerance:=float(relation.get("tolerance",.01))+float(relation.get("relative_tolerance",0.))*maxf(absf(actual),absf(expected))
-			if not is_finite(actual) or not is_finite(expected) or absf(actual-expected)>tolerance:
-				failed[relation.id]=true
-				issues.append({"category":"scientific","field":str(relation.id),"message":"Displayed relation fails at t=%.3f: %s.%s = %.6f, expected %.6f."%[at,relation.target.object,relation.target.channel,actual,expected]})
-			else:passed[relation.id]=true
+			var residual:=absf(actual-expected) if is_finite(actual) and is_finite(expected) else INF
+			var example: Dictionary={"scene_time":at,"presentation_time":player.presentation_clock,"simulation_time":player.simulation_time,"actual":actual,"source_value":source_value,"expected":expected,"residual":residual,"tolerance":tolerance,"presentation_scale":display_scale,"parameters":request.parameters}
+			if target.type=="graph":
+				example.cursor_input=player.property(target,"cursor")
+				example.cursor_argument=player.graph_cursor_argument(target)
+				example.cursor_mode=target.get("cursor_mode","domain")
+			var record: Dictionary=records[relation.id]
+			record.sample_count+=1;comparisons+=1
+			if record.examples.size()<4:record.examples.append(example)
+			if residual>=float(record.maximum_residual):record.maximum_residual=residual;record.worst_sample=example
+			if residual>tolerance:
+				record.passed=false
+				if not failed.has(relation.id):
+					failed[relation.id]=true
+					issues.append({"category":"scientific","code":"synchronization_mismatch","field":str(relation.id),"object_id":str(relation.target.object),"source_object":str(relation.get("source",{}).get("object","")),"evidence":example,"message":"Displayed relation fails at t=%.3f: %s.%s = %.6f, expected %.6f (source %.6f)."%[at,relation.target.object,relation.target.channel,actual,expected,source_value],"repair_scope":["model","cursor","cursor_mode","bindings","quantity","relations"]})
 	for relation: Dictionary in relations:
-		if not passed.has(relation.id) and not failed.has(relation.id):issues.append({"category":"scientific","field":str(relation.id),"message":"No finite co-visible sample verifies this numeric relation."})
-	return issues
+		if int(records[relation.id].sample_count)==0:
+			records[relation.id].passed=false
+			issues.append({"category":"scientific","code":"relationship_unobserved","field":str(relation.id),"message":"No finite co-visible sample verifies this numeric relation."})
+	return {"ok":issues.is_empty(),"issues":issues,"sample_count":comparisons,"relations":records.values(),"coverage":"Actual transformed geometry, evaluated graph cursors and displayed values compared with shared models or independent displayed quantities; finite samples are counterexample searches, not proofs."}
+
+static func _model_other_time(scene: Dictionary,id: String,argument: String,visited: Array) -> bool:
+	if id in visited:return false
+	var definitions: Dictionary=scene.get("derived",{})
+	if not definitions.has(id):return false
+	var seen:=visited.duplicate();seen.append(id)
+	for reference in Formula.references(definitions[id].expression):
+		if reference in ["sim_t","t"] and reference!=argument:return true
+		if _model_other_time(scene,reference,argument,seen):return true
+	return false
 
 static func _uses_time(source: String) -> bool:
 	return Formula.token.search_all(source).any(func(word: RegExMatch):return word.get_string() in ["t","sim_t"])
@@ -889,30 +1046,36 @@ static func _relative_cycle(id: String,objects: Dictionary,visited: Array) -> bo
 	if id in visited or visited.size()>8:return true
 	var item: Dictionary=objects[id]
 	var chain:=visited.duplicate();chain.append(id)
-	for dependency in [str(item.get("parent","")),str(item.get("anchor",{}).get("to","")),str(item.get("follow",{}).get("path","")),str(item.get("route",""))]:
+	for dependency in [str(item.get("parent","")),str(item.get("anchor",{}).get("to","")),str(item.get("follow",{}).get("path","")),str(item.get("route","")),str(item.get("connection",{}).get("from",{}).get("object","")),str(item.get("connection",{}).get("to",{}).get("object",""))]:
 		if dependency.is_empty():continue
 		if not objects.has(dependency) or _relative_cycle(dependency,objects,chain):return true
 	return false
 
 static func supported_capabilities() -> Array:
-	return CAPABILITIES.duplicate()+["shared_models","simulation_clock","parametric_trajectories","parameter_progress","transition_events","numerical_diagnostics","readable_outlines","terminal_polarity"]
+	var composition: Script=load("res://scripts/procedural_animation/semantic_composition.gd")
+	return CAPABILITIES.duplicate()+["shared_models","simulation_clock","parametric_trajectories","parameter_progress","transition_events","numerical_diagnostics","readable_outlines","terminal_polarity"]+composition.supported_capabilities()
 
 static func prompt_schema(detailed: bool=true,requested: Array=[]) -> String:
-	var core:="""Safe animation JSON: {version:2,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},derived:{name:{expression,unit,meaning,min,max}},objects:[...]}. V2 32KB/96 objects; V1 12KB/36 objects without V2 tools. <=12 parameters,32 derived calculations. Formula names lowercase <=24 chars; object IDs case-sensitive letters/digits/underscore, start with letter, <=24. Canvas960x520, artwork x0..960/y76..503. Colors RGB/RGBA hex, dark background#0b2030; bright ink. Omit fill for transparency.
-Object {id,type,parent,x,y,width,height,radius,rotation:degrees,scale,alpha,stroke,color,fill,font,layer,start,end,bindings,tracks}. start/end are scene seconds; end is exclusive. Types group,rectangle,round_rect,ellipse,circle,point,arc,line,arrow,path,polygon,particles,text,equation,value,table,graph,grid,coil,component,camera,spatial. Circle/ellipse centered; other boxes top-left; text left baseline; arrow/line signed width,height. Example line {id:'wire',type:'line',x:100,y:200,width:500,height:0,stroke:4,color:'82c8dc'}. stroke is NUMBER thickness, never hex/string; color is hex ink. Group passes transform/opacity; V2 child layers add ancestor group layers. V2 origin:'center' OR pivot:[localx,localy]; sockets:{name:[x,y]}; anchor:{to,socket,offset:[x,y],rotate:true} OR {to,side:'top'|'bottom'|'left'|'right'|'center',offset}. Omit x/y for exact attachment. References must be acyclic. clip:[x,y,w,h] on groups. Labels default foreground layer8.
-Bindings map numeric property to formula; tracks map property to increasing [[seconds,value],...] <=24; <=12 channels/object, no binding+track same property. easing:'linear'|'smooth'. t=scene/reveal seconds,sim_t=simulation seconds,u=graph/trajectory argument,pi=3.14159,tau=2*pi. These names and function names are reserved; never declare them. Use rc_tau for a charging time constant. Rename declarations and ALL formula references together. Safe functions sin cos tan asin acos atan atan2 absf sqrt pow exp log minf maxf clampf floorf ceilf roundf signf fmod lerpf. No code/resources. Formula bounds1024chars/256tokens/128weighted operations/depth16. Use shared derived calculations instead of repeating long physics; dependencies sorted, cycles rejected. Derived cannot use u. Optional min/max are physical checks, never clamps.
-simulation:{clock:'scene'|'presentation',rate:1,offset:0,period:0,unit:'s',label}; period0=unwrapped. Use sim_t with presentation clock for continuous motion; t for reveals/holds. Actual prepared speech clock is supplied separately. critical_times:[seconds,...]<=32. transitions:[{at,kind:'reset_replay'|'freeze_inspect'|'viewpoint'|'zoom'|'compare'|'crossfade'|'return',label,duration}] explicitly identifies nonphysical resets; do not count resets as measured movement.
-Path/polygon points:[[x,y],...]<=64 for straight segments. V2 curve field, never curve_points: curve_mode:'cubic' uses start+control/control/end triples; 'quadratic' start+control/end pairs; 'spline' interpolates 2..25 listed points. Choose curve OR points. progress reveals geometry; progress_mode:'distance' default or 'parameter'. follow:{path,progress:'formula',mode:'distance'|'parameter',rotate:true}; trace and follower must use same progress basis. trajectory:{x:'u',y:'u*u',from:0,to:1,samples:64} on V2 path generates shared geometry (8..128 samples); uses u plus fixed parameters/derived, no time. Follow/reveal its path instead of independently approximating a trail.
-Text text<=160chars; use short labels, font>=18. value:{value,unit,precision:0..6,text:optional caption}; full number+unit rendered. outline_color/outline_width:0..20; text/equation/value label_background,label_padding:0..32. Straight type:'arrow' already has a head; never add arrowhead to it. V2 path/arc arrowhead:true attaches tangent head. component needs symbol (resistor,capacitor,inductor,battery,ac_source,switch,diode,led,transistor,transformer,motor,meter,ground,and,or,not,xor,nand,nor); AC/battery polarity:-1..1 (0 neutral, fixed terminal signs)."""
+	var core:="""Safe JSON scene {version:2,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},derived:{name:{expression,unit,meaning,min,max}},objects:[...]}. V2 <=32KB/96 objects/12 parameters/32 derived; V1 <=12KB/36 objects. IDs <=24 letters/digits/underscore, start with letter; model names lowercase. Canvas960x520, artwork x0..960/y76..503. Colors RGB/RGBA hex; bright ink on #0b2030, omit fill for transparency.
+Objects {id,type,parent,x,y,width,height,radius,rotation:degrees,scale,alpha,stroke,color,fill,font,layer,start,end,bindings,tracks}. Types group,rectangle,round_rect,ellipse,circle,point,arc,line,arrow,path,polygon,particles,text,equation,value,table,graph,grid,coil,component,camera,spatial. Circle/ellipse centered; boxes top-left; text left baseline; line/arrow width,height SIGNED displacement. stroke is numeric thickness; color is hex. Straight arrows already have heads. V2 path/arc arrowhead:true adds tangent head. start/end are scene seconds; end exclusive.
+Group passes transform/opacity; children:[objects] safely flattens with parent references. Local layers add ancestor layers; labels default8. origin:'center' OR pivot:[localx,localy]. sockets:{name:[x,y]}; anchor:{to,socket,offset:[x,y],rotate:true} OR {to,side:'top'|'bottom'|'left'|'right'|'center',offset}. Omit x/y for exact attachment. Acyclic references. clip:[x,y,w,h] on groups. label_orientation:'screen' keeps attached text upright.
+Bindings map numeric properties to formulas. Tracks map properties to increasing [[seconds,value],...] <=24; <=12 channels/object; never bind AND track one property. easing:'linear'|'smooth'; track_easing:{channel:'linear'|'smooth'} overrides per channel. Wrapped {values,easing} accepted without losing easing. t=scene/reveal seconds, sim_t=simulation seconds, u=graph/trajectory argument, pi, tau=2*pi. Those and function names are reserved; use rc_tau for RC time constant. Safe functions sin cos tan asin acos atan atan2 absf sqrt pow exp log minf maxf clampf floorf ceilf roundf signf fmod lerpf. <=1024chars/256tokens/128 operations/depth16 per formula. No code/resources. Shared derived calculations cannot use u; physical min/max validate, never clamp.
+simulation:{clock:'scene'|'presentation',rate:1,offset:0,period:0,unit:'s',label}; period0 unwrapped. sim_t drives physical motion, t reveals; speech clock supplied by player. critical_times:[seconds]<=32. Explicit transitions identify resets/inspection; never claim camera motion proves physical motion.
+Path/polygon points:[[x,y],...]<=64 OR curve with curve_mode:'cubic' (start+control/control/end triples),'quadratic' (start+control/end pairs),'spline' (2..25 points). progress reveals geometry. follow:{path,progress:'formula',mode:'distance'|'parameter',rotate:true}; share progress basis with path progress_mode. trajectory:{x:'u',y:'u*u',from:0,to:1,samples:8..128} generates a static route from u/parameters; animate follower/trace.
+Text short labels,font>=18,text<=160; speech carries paragraphs. value {value,unit,precision:0..6,text:caption}. Text {name} reads shared quantities. Optional outline_color,outline_width,label_background,label_padding. component uses symbol, not component. For coordinated diagrams/graphs use one derived model, declare quantity encodings, and select graphs/connections/composition capability details."""
 	var sections: Dictionary={
-		"graphs":"""Graph function:'sin(u)' OR points OR data_series; x_function optional parametric. x_min/x_max/y_min/y_max (increasing), optional u_min/u_max; x_label/y_label required with correct units, legend optional. Width>=164,height>=167 (199 with legend); leave ample real plotting area. For a moving marker use marker:{color,radius:2..16,guide:true} AND bindings:{cursor:'fmod(sim_t,1)'}. A direct cursor is a static NUMBER. Reserve >=199px height for each graph with a legend. Match the marker and depicted motion to the same clock. equal_axes keeps equal units/pixel; plot_style:'line'|'scatter'. shade:{between:'0',from,to,color}. Formula graphs use current shared model. Don't truncate units or change comparison scale silently.
-Relations <=12: {id,target:{object,channel,socket?,node?},source:{object,channel} OR expected:'formula',factor:1,offset:0,tolerance:.01,relative_tolerance:0,meaning}. Channels world_x/world_y/world_rotation, path_x/path_y (revealed endpoint), path_progress, vector_x/vector_y/vector_magnitude, value, graph cursor_x/cursor_y, numeric object properties; velocity_x/y and acceleration_x/y are scene-second finite differences, undefined at resets/endpoints. Spatial node channels x/y/z/rx/ry/rz/sx/sy/sz/alpha/progress. Compare independent displayed quantities, not a formula against itself. Numerical sampling is evidence, not proof.""",
+		"graphs":"""Graph {function:'sin(u)' OR model:{quantity:'current',argument:'sim_t'|'t'} OR points OR data_series}. model evaluates shared derived formulas at graph-domain time; it supplies an instantaneous marker/cursor when omitted. Never duplicate physics independently. x_function selects a parametric curve (uses u_min/u_max); Cartesian graphs use x_min/x_max. y_min/y_max increasing; x_label/y_label include units; legend optional short string. Width>=360,height>=240 (more with legend). marker:{color,radius:2..16,guide:true}; cursor static number or bindings.cursor formula. cursor_mode:'domain' DEFAULT expects actual x/u coordinate, e.g. fmod(sim_t,4) for 0..4s. cursor_mode:'normalized' explicitly maps 0..1 to full x/u range; never divide domain time by period without this mode. equal_axes preserves units/pixel. plot_style:'line'|'scatter'; shade:{between:'0',from,to,color}.
+Object quantity:{name:'current',channel:'vector_x'|'vector_y'|'vector_magnitude'|'value'|'polarity',scale:1,offset:0,unit,tolerance:.01} declares displayed = shared quantity*scale+offset, verified using actual transformed/revealed geometry. Keep its binding consistent. Root relations<=12 {id,target:{object,channel,socket?,node?},source:{object,channel} OR expected:'formula',factor:1,offset:0,tolerance:.01,relative_tolerance:0,meaning}. Other channels world_x/y/rotation, path_x/y/progress, graph cursor_x/y/argument, velocity_x/y and acceleration_x/y (scene-second derivatives undefined at resets). Spatial channels x/y/z/rx/ry/rz/sx/sy/sz/alpha/progress. Model graph + quantity declarations create mandatory checks automatically. Compare independent displayed quantities, not identical copied formulas.""",
+		"connections":"""Components symbol resistor,capacitor,inductor,battery,ac_source,switch,diode,led,motor,meter have built-in terminal_a:[0,height/2],terminal_b:[width,height/2], transformed with the complete assembly. Use rotation:90 for vertical orientation, never stretch a horizontal symbol into a vertical wire. Path connection:{from:{object,socket},to:{object,socket},route:'straight'|'horizontal_first'|'vertical_first'} creates exact dynamic endpoint geometry; omit points/curve/pivot. General objects can define their own sockets. For a declared circuit add root topology:{closed:true,components:[IDs],connections:[path IDs]}; every component needs a return path and bypass wires are rejected. This validates declared connections, not an arbitrary circuit solver. Ground/transistor/transformer/digital symbols require explicit correct custom sockets. AC/battery polarity:-1..1 has one clear state per terminal,0 neutral. Their sign and every current/vector must derive from the shared model. Nested group children preserve joints; do not replace assemblies with decorative lines.""",
 		"measurements":"""Particles points OR route:path_id (inherits its transform/shape), count1..48,motion:'flow'|'oscillate'|'thermal',rate:cycles/sec,phase,amplitude:path fraction,closed,carrier:'packet'|'electron'. Flow samples arc length. Rate/phase/amplitude bind parameters only (no time/feedback); change using parameter commands to retain crossing history. Measurements<=12, dependency order: {id,type:'elapsed',start,end,unit}; {id,type:'crossings',source,at:0..1,start,end,direction:'net'|'forward'|'backward'|'total',weight,unit}; {id,type:'derived',expression,unit}; {id,type:'distance'|'angle',source,target,unit}. True electron charge magnitude1.602176634e-19C; larger packets must be labelled illustrative. Never invent counts. Text {name} substitutes model/measurement values. Tables cells<=6x5; equation notation math string or <=4x4 matrix. Camera x/y focus,scale zoom. Path tracks.points supports bounded morphs.""",
 		"spatial":"""Native V2 spatial object {id,type:'spatial',x,y,width:96..960,height:96..427,spatial:{camera:{position:[6,4,8],target:[0,0,0],projection:'orthographic'|'perspective',size:8,fov:50,frame_ids?:[node_ids],frame_padding?:1.3},nodes:[...]}}. <=3 regions,48 expanded nodes/12000 triangles each. Camera frame_ids fits initial fixed view; don't combine with animated target/size. Node {id,type,parent,position:[x,y,z],rotation:[rx,ry,rz] in degrees,scale:[sx,sy,sz],size:[w,h,d],pivot,sockets:{name:[x,y,z]},attach:parent_socket,color,material,alpha,start,end,bindings,tracks}. Types group,box,sphere,cylinder,cone,torus,shell,vector,label,tube,particles,lathe,extrusion,mesh,surface. vector points+Y; sy signed length,zero hidden. label text<=64. Tube/particles path:[[x,y,z],...] OR path_spec:{kind:'helix',radius:1,height:2,turns:4,segments:48,start_angle:0}; height0 gives ring. radius bounded; particles count/progress. lathe profile:[[r,y],...]; extrusion outline:[[x,y],...]; mesh vertices and triangles of zero-based indices (optional morph_vertices same count/deform0..1). surface:{x:'u',y:'sin(u)',z:'v',u:[-3,3],v:[-3,3],resolution:[16,16]}, static only. Shell node fields: type:'shell',inner_radius:.4,angle_start:0,angle_span:270,segments:32,caps:true; outer radius.5, inner0..0.49; size scales to housing/cutaway/ring. Leaf node repeat:{count:2..24,axis:'z',radius:1,start_angle:0,angle_span:360,orient:true}; clones retain base ID then id_2,etc within budgets. Bind/track x/y/z/rx/ry/rz/sx/sy/sz/alpha/progress/cut_offset/deform. Camera x/y/z/tx/ty/tz/size/fov. material solid/glass/emissive/metal/water/tissue/sediment. cut:[nx,ny,nz,d] discards local surface (no cap). Transparent shells and 2D graphs can share sim_t. No scripts,resources,shaders,external files."""
 	}
 	if detailed or not requested.is_empty():
 		for capability in sections:
 			if detailed or capability in requested:core+="\n"+str(sections[capability])
+	if detailed or "composition" in requested:
+		var composition: Script=load("res://scripts/procedural_animation/semantic_composition.gd")
+		core+="\n"+composition.prompt_schema()
 	return core
 
 static func quality_report(raw: Variant) -> Dictionary:
@@ -1019,7 +1182,6 @@ static func quality_report(raw: Variant) -> Dictionary:
 		_capability(capabilities,"measurement")
 		if measure.type=="crossings":_capability(capabilities,"particle_crossings")
 		if measure.type=="elapsed":_capability(capabilities,"stopwatch")
-	issues.append_array(_relation_issues(checked))
 	issues.append_array(_static_bounds_issues(checked))
 	issues.append_array(_animated_label_bounds_issues(checked))
 	return {"ok":issues.is_empty(),"issues":issues,"capabilities":capabilities,"numerical_evidence":numeric}
@@ -1068,7 +1230,10 @@ static func _numeric_report(checked: Dictionary) -> Dictionary:
 			found[field]=evidence
 		sampled+=1
 		if found.size()>=32:break
-	return {"ok":found.is_empty(),"issues":found.values(),"sample_count":sampled,"parameter_strategy":"initial values and each parameter minimum/maximum separately","time_strategy":"uniform samples, visibility/keyframe boundaries, explicit critical times and transitions","limitation":"Finite samples find counterexamples; they do not prove arbitrary expressions or combined parameter extremes."}
+	var relationships: Dictionary=_relationship_report(checked) if found.is_empty() else {"ok":false,"issues":[],"relations":[],"sample_count":0,"coverage":"Deferred because model evaluation failed."}
+	var combined: Array=found.values()
+	combined.append_array(relationships.issues)
+	return {"ok":combined.is_empty(),"issues":combined,"relationships":relationships,"sample_count":sampled,"parameter_strategy":"initial values and each parameter minimum/maximum separately","time_strategy":"uniform samples, visibility/keyframe boundaries, explicit critical times and transitions","limitation":"Finite samples find counterexamples; they do not prove arbitrary expressions or combined parameter extremes."}
 
 static func _surface_numeric_issues(checked: Dictionary) -> Array:
 	var issues: Array=[]
@@ -1139,6 +1304,16 @@ static func layout_sample_times(scene: Dictionary) -> Array[float]:
 	var samples: Array[float]=[]
 	for index in 17:samples.append(duration*float(index)/16.)
 	var critical: Array[float]=[]
+	var simulation: Dictionary=scene.get("simulation",{})
+	var period:=float(simulation.get("period",0.))
+	var rate:=float(simulation.get("rate",1.))
+	if period>0. and rate>0.:
+		# Deliberately include both peaks, zero crossings and intermediate phases
+		# for three representative cycles, even when the uniform grid aliases.
+		for cycle in 3:
+			for phase in 9:
+				var at: float=(period*(float(cycle)+float(phase)/8.)-float(simulation.get("offset",0.)))/rate
+				if at>=0. and at<=duration:critical.append(at)
 	for at in scene.get("critical_times",[]):
 		for offset in [-.001,0.,.001]:critical.append(clampf(float(at)+float(offset),0.,duration))
 	for transition in scene.get("transitions",[]):

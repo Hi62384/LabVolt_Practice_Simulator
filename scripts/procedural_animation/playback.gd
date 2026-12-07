@@ -35,6 +35,7 @@ var motion_revision:=0
 var _morph_cache: Dictionary={}
 var _morph_clock: float=NAN
 var _trajectory_cache: Dictionary={}
+var _connection_cache: Dictionary={}
 var measurement_cache: Dictionary={}
 const MAX_MOTION_SEGMENTS:=128
 
@@ -57,6 +58,7 @@ func _install(value: Dictionary) -> void:
 	compiled=value
 	_morph_cache.clear();_morph_clock=NAN
 	_trajectory_cache.clear()
+	_connection_cache.clear()
 	scene=value.scene
 	objects.clear()
 	ordered=scene.objects.duplicate()
@@ -127,6 +129,7 @@ func set_live_parameters(values: Dictionary,record_motion: bool=true) -> bool:
 		if entries.size()>=MAX_MOTION_SEGMENTS and float(entries[-1].at)<clock:return false
 	live_parameters=next
 	_trajectory_cache.clear()
+	_connection_cache.clear()
 	for slot in range(Document.BASE_NAMES.size(),compiled.parameter_names.size()):
 		var id: String=compiled.names[slot]
 		inputs[slot]=float(next.get(id,parameters[id][0]))
@@ -176,6 +179,7 @@ func seek(at: float,presentation_at: float=NAN) -> void:
 		var origin:=presentation_clock if timing.get("clock","scene")=="presentation" else clock
 		simulation_time=origin*float(timing.get("rate",1.))+float(timing.get("offset",0.))
 		if float(timing.get("period",0.))>0.:simulation_time=fposmod(simulation_time,float(timing.period))
+	_connection_cache.clear()
 	inputs[0]=clock
 	inputs[4]=simulation_time
 	numeric_errors.clear()
@@ -368,7 +372,7 @@ func property(item: Dictionary,key: String,default_value := NAN) -> float:
 			var before: Array=frames[i-1]
 			var after: Array=frames[i]
 			var weight:=(clock-float(before[0]))/(float(after[0])-float(before[0]))
-			if item.get("easing","smooth")=="smooth":weight=smoothstep(0.,1.,weight)
+			if item.get("track_easing",{}).get(key,item.get("easing","smooth"))=="smooth":weight=smoothstep(0.,1.,weight)
 			return lerpf(float(before[1]),float(after[1]),weight)
 	return float(frames.back()[1])
 
@@ -396,6 +400,15 @@ func morph_points(id: String,easing: String) -> PackedVector2Array:
 func sample(id: String,axis_value: float,channel := "plot") -> float:
 	var program: Expression=compiled.programs.get(id+":"+channel)
 	if program==null:return NAN
+	var item: Dictionary=objects[id]
+	if item.has("model"):
+		var sampled:=inputs.duplicate()
+		sampled[1]=axis_value
+		sampled[0 if item.model.get("argument","sim_t")=="t" else 4]=axis_value
+		for name in compiled.derived_order:sampled[compiled.names.find(name)]=Formula.value(compiled.derived_programs[name],sampled,NAN)
+		var result:=Formula.value(program,sampled,NAN)
+		if not is_finite(result):numeric_errors[id+".model"]={"code":"non_finite_graph_model","field":id+".model","severity":"error","message":"Shared model cannot be evaluated at this graph-domain coordinate.","argument":axis_value,"scene_time":clock,"presentation_time":presentation_clock,"simulation_time":simulation_time}
+		return result
 	inputs[1]=axis_value
 	var result:=Formula.value(program,inputs,NAN)
 	if not is_finite(result):result=_numeric_value(program,id+"."+channel,NAN)
@@ -406,9 +419,19 @@ func graph_cursor(item: Dictionary) -> Vector2:
 	if not item.has("marker"):return Vector2(NAN,NAN)
 	var lo:=property(item,"u_min") if item.has("x_function") else property(item,"x_min")
 	var hi:=property(item,"u_max") if item.has("x_function") else property(item,"x_max")
-	var cursor:=property(item,"cursor")
+	var cursor:=graph_cursor_argument(item)
 	if cursor<lo or cursor>lerpf(lo,hi,clampf(property(item,"progress"),0.,1.))+0.00001:return Vector2(NAN,NAN)
 	return sample_point(str(item.id),cursor)
+
+## Raw progress and mathematical domain coordinates are separate concepts.
+## Omitted cursor_mode keeps the historical domain-coordinate behavior.
+func graph_cursor_argument(item: Dictionary) -> float:
+	var cursor:=property(item,"cursor")
+	if item.get("cursor_mode","domain")=="normalized":
+		var lo:=property(item,"u_min") if item.has("x_function") else property(item,"x_min")
+		var hi:=property(item,"u_max") if item.has("x_function") else property(item,"x_max")
+		return lerpf(lo,hi,cursor)
+	return cursor
 
 func sample_point(id: String,argument: float) -> Vector2:
 	var y:=sample(id,argument)
@@ -438,6 +461,7 @@ func sample_quantity(endpoint: Dictionary) -> float:
 		elif channel in ["sx","sy","sz"]:base=float(node.get("scale",[1.,1.,1.])[["sx","sy","sz"].find(channel)])
 		elif channel in ["alpha","progress"]:base=float(node.get(channel,1.))
 		return _numeric_value(spatial.programs[node.id][channel],str(item.id)+"."+str(node.id)+"."+channel,base) if spatial.programs[node.id].has(channel) else Document.Spatial.sample(node,spatial.programs[node.id],channel,inputs,clock,base)
+	if channel=="cursor_argument":return graph_cursor_argument(item)
 	if channel in ["cursor_x","cursor_y"]:
 		var cursor:=graph_cursor(item)
 		return cursor.x if channel=="cursor_x" else cursor.y
@@ -446,8 +470,7 @@ func sample_quantity(endpoint: Dictionary) -> float:
 		if channel=="world_rotation":return rad_to_deg(transform.get_rotation())
 		var point:=transform.origin
 		if endpoint.has("socket"):
-			var socket: Array=item.sockets[endpoint.socket]
-			point=transform*Vector2(socket[0],socket[1])
+			point=transform*socket_local(item,str(endpoint.socket))
 		return point.x if channel=="world_x" else point.y
 	if channel in ["path_x","path_y","path_progress"]:
 		var progress:=path_reveal_progress(item)
@@ -455,7 +478,7 @@ func sample_quantity(endpoint: Dictionary) -> float:
 		var point: Vector2=object_pose(item).transform*MotionMath.path_sample(path_geometry(str(item.id)),progress).position
 		return point.x if channel=="path_x" else point.y
 	if channel in ["vector_x","vector_y","vector_magnitude"]:
-		var vector: Vector2=(object_pose(item).transform as Transform2D).basis_xform(Vector2(property(item,"width"),property(item,"height")))
+		var vector: Vector2=(object_pose(item).transform as Transform2D).basis_xform(Vector2(property(item,"width"),property(item,"height"))*clampf(property(item,"progress"),0.,1.))
 		return vector.x if channel=="vector_x" else vector.y if channel=="vector_y" else vector.length()
 	if channel in ["velocity_x","velocity_y","acceleration_x","acceleration_y"]:
 		var step:=.001
@@ -486,7 +509,23 @@ func diagnostic_sample() -> Dictionary:
 		if item.type=="graph" and item.has("marker"):
 			var cursor:=graph_cursor(item)
 			record.graph_cursor=[cursor.x,cursor.y] if cursor.is_finite() else []
+			record.graph_cursor_input=property(item,"cursor")
+			record.graph_cursor_mode=item.get("cursor_mode","domain")
+			record.graph_cursor_argument=graph_cursor_argument(item)
+			if item.has("model"):record.graph_model=item.model
 		if item.type=="path":record.path_endpoint=[sample_quantity({"object":item.id,"channel":"path_x"}),sample_quantity({"object":item.id,"channel":"path_y"})]
+		if item.has("quantity"):record.quantity=item.quantity
+		if item.has("connection"):
+			record.connection=item.connection
+			record.world_endpoints=[]
+			for point in [path_geometry(item.id).points[0],path_geometry(item.id).points[-1]]:
+				var world: Vector2=transform*point
+				record.world_endpoints.append([world.x,world.y])
+		if item.type=="component" and Document.has_socket(item,"terminal_a"):
+			record.terminals={}
+			for socket in ["terminal_a","terminal_b"]:
+				var terminal:=socket_world(item.id,socket)
+				record.terminals[socket]=[terminal.x,terminal.y]
 		if item.type=="component" and item.get("symbol","") in ["ac_source","battery"]:record.polarity=property(item,"polarity")
 		if item.type=="spatial":
 			record.nodes=[]
@@ -566,6 +605,21 @@ func set_motion_history(value: Variant) -> bool:
 func path_geometry(id: String) -> Dictionary:
 	var item: Dictionary=objects[id]
 	var source: String=item.get("route",id)
+	if objects[source].has("connection"):
+		if _connection_cache.has(source):return _connection_cache[source]
+		var target: Dictionary=objects[source]
+		var connection: Dictionary=target.connection
+		var own: Transform2D=object_pose(target).transform
+		var first:=socket_world(str(connection.from.object),str(connection.from.socket))
+		var last:=socket_world(str(connection.to.object),str(connection.to.socket))
+		var world:=PackedVector2Array([first])
+		var bend:=Vector2(last.x,first.y) if connection.get("route","straight")=="horizontal_first" else Vector2(first.x,last.y)
+		if connection.get("route","straight")!="straight" and bend.distance_squared_to(first)>.000001 and bend.distance_squared_to(last)>.000001:world.append(bend)
+		world.append(last)
+		var local:=PackedVector2Array()
+		for point in world:local.append(own.affine_inverse()*point)
+		_connection_cache[source]=MotionMath.compile_points(local,false)
+		return _connection_cache[source]
 	if compiled.get("trajectory_programs",{}).has(source):
 		if not _trajectory_cache.has(source):
 			var generated:=Document.sample_trajectory(objects[source].trajectory,compiled.trajectory_programs[source],inputs)
@@ -580,7 +634,7 @@ func path_geometry(id: String) -> Dictionary:
 		_morph_cache.clear()
 	if not _morph_cache.has(source):
 		var target: Dictionary=objects[source]
-		_morph_cache[source]=MotionMath.compile_points(morph_points(source,str(target.get("easing","smooth"))),bool(compiled.paths[source].closed))
+		_morph_cache[source]=MotionMath.compile_points(morph_points(source,str(target.get("track_easing",{}).get("points",target.get("easing","smooth")))),bool(compiled.paths[source].closed))
 	return _morph_cache[source]
 
 func particle_samples(item: Dictionary) -> Array[Dictionary]:
@@ -699,8 +753,7 @@ func object_pose(item: Dictionary) -> Dictionary:
 			"right":location.x=bounds.end.x
 		var offset: Array=anchor.get("offset",[0.,0.])
 		if anchor.has("socket"):
-			var socket: Array=target.sockets[anchor.socket]
-			location=Vector2(socket[0],socket[1])+Vector2(offset[0],offset[1])
+			location=socket_local(target,str(anchor.socket))+Vector2(offset[0],offset[1])
 			position+=target_pose.transform*location
 		else:position+=target_pose.transform*location+Vector2(offset[0],offset[1])
 		if anchor.get("rotate",false):
@@ -722,6 +775,7 @@ func object_pose(item: Dictionary) -> Dictionary:
 				transform=Transform2D(rotation-pose.transform.get_rotation(),Vector2.ONE*scale_value,0.,transform.origin)
 		transform=pose.transform*transform
 		alpha*=float(pose.alpha)
+	if item.get("label_orientation","inherited")=="screen":transform=Transform2D(0.,transform.get_scale(),0.,transform.origin)
 	# x,y identify the pivot position. Adjust the final basis so children and
 	# named points see the same geometry-space transform as the renderer.
 	var pivot:=Vector2.ZERO
@@ -731,6 +785,28 @@ func object_pose(item: Dictionary) -> Dictionary:
 		pivot=Vector2(property(item,"width"),property(item,"height"))*.5 if item.type in ["line","arrow"] else object_bounds(item).get_center()
 	transform.origin-=transform.basis_xform(pivot)
 	return {"transform":transform,"alpha":alpha}
+
+## Built-in electrical sockets follow the renderer's local terminal positions,
+## including animated dimensions. Applying the world transform once handles
+## orientation, center pivots and complete assembly transforms.
+func presentation_scale(item: Dictionary) -> float:
+	var scale:=1.
+	var parent:=str(item.get("parent",""))
+	while not parent.is_empty():
+		var group: Dictionary=objects[parent]
+		if group.get("presentation_group",false):scale*=clampf(property(group,"scale"),.02,8.)
+		parent=str(group.get("parent",""))
+	return scale
+
+func socket_local(item: Dictionary,socket: String) -> Vector2:
+	if socket in ["terminal_a","terminal_b"] and item.type=="component" and item.get("symbol") in Document.TERMINAL_COMPONENTS:
+		return Vector2(0. if socket=="terminal_a" else property(item,"width"),property(item,"height")*.5)
+	var point: Array=item.get("sockets",{}).get(socket,[0.,0.])
+	return Vector2(point[0],point[1])
+
+func socket_world(id: String,socket: String) -> Vector2:
+	var item: Dictionary=objects[id]
+	return object_pose(item).transform*socket_local(item,socket)
 
 func object_bounds(item: Dictionary) -> Rect2:
 	var dims:=Vector2(property(item,"width"),property(item,"height"))
@@ -826,6 +902,7 @@ func _parameter(action: Dictionary) -> bool:
 	scene.parameters=parameters.duplicate(true)
 	scene.parameters[id][0]=float(value)
 	_trajectory_cache.clear()
+	_connection_cache.clear()
 	compiled.scene=scene
 	live_parameters.erase(id)
 	inputs[compiled.names.find(id)]=float(value)

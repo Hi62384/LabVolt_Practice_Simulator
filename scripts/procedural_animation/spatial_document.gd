@@ -2,7 +2,7 @@ extends RefCounted
 ## Strict, bounded spatial scene contract. Nothing here evaluates model code.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","tube","lathe","extrusion","mesh","surface","particles","vector","label"]
-const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","deform","inner_radius","angle_start","angle_span","segments","caps","repeat"]
+const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","deform","inner_radius","angle_start","angle_span","segments","caps","repeat"]
 const NODE_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha","progress","cut_offset","deform"]
 const CAMERA_CHANNELS:=["x","y","z","tx","ty","tz","size","fov"]
 
@@ -35,6 +35,8 @@ static func channels(raw: Dictionary,allowed: Array,names: PackedStringArray,dur
 	var tracks: Variant=raw.get("tracks",{})
 	if not bindings is Dictionary or not tracks is Dictionary or bindings.size()+tracks.size()>12:return failure("Invalid 3D animation channels.")
 	if raw.get("easing","smooth") not in ["linear","smooth"]:return failure("Invalid easing.")
+	var easing: Variant=raw.get("track_easing",{})
+	if not easing is Dictionary or easing.keys().any(func(key):return not tracks.has(key) or easing[key] not in ["linear","smooth"]):return failure("Invalid per-channel spatial easing.")
 	var programs: Dictionary={}
 	for key in bindings:
 		if key not in allowed or tracks.has(key):return failure("Unknown or duplicate 3D animation channel: "+str(key))
@@ -125,7 +127,7 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 	nodes=raw.nodes
 	var camera: Variant=raw.get("camera")
 	if not nodes is Array or nodes.is_empty() or nodes.size()>48:return failure("Spatial region requires 1–48 nodes.")
-	if not camera is Dictionary or not known(camera,["position","target","projection","size","fov","tracks","bindings","easing","frame_ids","frame_padding"]):return failure("Spatial region requires a camera.")
+	if not camera is Dictionary or not known(camera,["position","target","projection","size","fov","tracks","bindings","easing","track_easing","frame_ids","frame_padding"]):return failure("Spatial region requires a camera.")
 	if camera.has("frame_ids"):
 		if not camera.frame_ids is Array or camera.frame_ids.is_empty() or camera.frame_ids.size()>48 or not camera.frame_ids.all(func(id):return identity(id)) or not number(camera.get("frame_padding",1.2),1.,3.):return failure("Camera frame_ids requires 1–48 node IDs and frame_padding 1..3.")
 		if camera.get("projection","orthographic")!="orthographic":return failure("Camera frame_ids currently requires orthographic projection.")
@@ -262,7 +264,7 @@ static func sample(raw: Dictionary,programs: Dictionary,key: String,inputs: Arra
 	for i in range(1,frames.size()):
 		if time>float(frames[i][0]):continue
 		var amount:=inverse_lerp(float(frames[i-1][0]),float(frames[i][0]),time)
-		if raw.get("easing","smooth")=="smooth":amount=smoothstep(0.,1.,amount)
+		if raw.get("track_easing",{}).get(key,raw.get("easing","smooth"))=="smooth":amount=smoothstep(0.,1.,amount)
 		return lerpf(float(frames[i-1][1]),float(frames[i][1]),amount)
 	return float(frames[-1][1])
 
