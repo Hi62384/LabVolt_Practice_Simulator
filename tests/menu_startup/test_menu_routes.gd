@@ -38,11 +38,14 @@ func _run() -> void:
 	_check(not game.paper_ui.has_method("daq_page"), "Removed Computer I/O menu is still available")
 	_check(game.control_bodies.daq.get_meta("role", "") == "ac_daq_usb", "Computer I/O cable connection missing")
 	_check(game.terminal_bodies.has("DAQ_POWER_A") and game.terminal_bodies.has("DAQ_POWER_B"), "DAQ low-power sockets missing")
-	_check(game.campus.registry.rooms.has("circuit_studio"), "Circuit Studio missing from campus directory")
+	_check(game.campus.registry.get_room("shop").get("title")=="Invention Workshop", "M102 workshop name missing")
+	_check(game.campus.registry.get_room("circuit_studio").get("kind")=="lecture", "M210 was not converted to a lecture room")
 	_check(is_instance_valid(game.circuit_studio) and game.circuit_studio.mount_succeeded, "Circuit Studio failed to mount")
 	if is_instance_valid(game.circuit_studio) and game.circuit_studio.mount_succeeded:
 		_check(game.circuit_studio.room.adapter.stations.size() == 5, "Circuit Studio workstations missing")
-		_check(game.campus.streamer.contents.has("circuit_studio"), "Circuit Studio is not streamed into campus")
+		_check(game.campus.streamer.contents.get("shop",[]).has(game.circuit_studio.room), "Invention Workshop is not streamed into M102")
+		for station in game.circuit_studio.room.station_anchors.values():
+			_check(game.campus.registry.locate(station.global_position)=="shop","Station is outside M102")
 		for action in ["ic_builder", "pcb_builder", "assembly_table"]:
 			var station: Node=game.circuit_studio.room.station_anchors.get(action)
 			_check(is_instance_valid(station), action + " target missing")

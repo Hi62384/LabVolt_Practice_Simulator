@@ -71,6 +71,15 @@ func build_station(at: Vector3, action: String, label: String) -> Node3D:
 			_board_vise(bench, Vector3(-.83,1.03,.15))
 			_pcb(bench, Vector3(.20,1.061,-.10))
 			_probe(bench, Vector3(.90,1.063,-.29), BRASS)
+		"assembly_table":
+			_assembly_tools(bench)
+		"firmware_console":
+			_register(bench,Vector3(-.62,1.03,.17))
+			_register(bench,Vector3(.34,1.03,.17))
+			_box(bench,Vector3(-.16,1.06,-.25),Vector3(.78,.045,.24),DARK)
+			for i in 12:
+				_box(bench,Vector3(-.51+i*.061,1.087,-.24),Vector3(.04,.009,.16),PANEL)
+			_pcb(bench,Vector3(.82,1.065,-.25))
 		"kit_library", "components_counter":
 			for i in 3:
 				_parts_bin(bench,Vector3(-.13+i*.32,1.03,-.08),["b59d71","77a08f","ad7772"][i])
@@ -78,6 +87,37 @@ func build_station(at: Vector3, action: String, label: String) -> Node3D:
 			for i in 3:
 				_box(bench, Vector3(-.99+i*.17,1.14,.14), Vector3(.13,.12,.36), ["b59d71","77a08f","ad7772"][i])
 	return bench
+
+func _assembly_tools(bench: Node3D) -> void:
+	# A real assembly bench with drawers, vise, small demonstrator and stock.
+	_esd_mat(bench,Vector3(.18,1.035,-.10))
+	_board_vise(bench,Vector3(-.94,1.03,-.04))
+	_box(bench,Vector3(0,1.73,.53),Vector3(2.58,.98,.075),FRAME,true)
+	_box(bench,Vector3(0,1.73,.477),Vector3(2.45,.86,.035),"72848e")
+	_box(bench,Vector3(0,2.21,.31),Vector3(2.52,.09,.39),FRAME)
+	_box(bench,Vector3(0,2.15,.31),Vector3(2.38,.025,.20),"ffe1a7",false,.8)
+	for i in 5:
+		var x: float=-1.04+float(i)*.27
+		_rod(bench,Vector3(x,1.47,.44),Vector3(x+.07,1.77,.44),.018,STEEL)
+		_rod(bench,Vector3(x+.07,1.77,.44),Vector3(x+.09,1.94,.44),.044,["b69c63","6b9b92","ad756a"][i%3])
+	for i in 2:
+		_parts_bin(bench,Vector3(.57+i*.34,1.06,.27),["a8a598","ac8665"][i])
+	# Small rolling prototype: aluminum frame, two shafts, four tires, battery and motor.
+	var origin:=Vector3(.20,1.11,-.15)
+	_box(bench,origin,Vector3(.55,.07,.31),"9eacaf")
+	_box(bench,origin+Vector3(-.09,.088,0),Vector3(.20,.10,.20),BRASS)
+	_rod(bench,origin+Vector3(.03,.105,-.08),origin+Vector3(.22,.105,-.08),.064,STEEL)
+	for x in [-.19,.19]:
+		_rod(bench,origin+Vector3(x,0,-.24),origin+Vector3(x,0,.24),.018,STEEL)
+		for z in [-.215,.215]:
+			_rod(bench,origin+Vector3(x,0,z-.035),origin+Vector3(x,0,z+.035),.09,DARK)
+			_rod(bench,origin+Vector3(x,0,z-.04),origin+Vector3(x,0,z+.04),.037,STEEL)
+	# Hand tools and fasteners remain clear of the main interaction target.
+	_rod(bench,Vector3(.93,1.075,-.30),Vector3(1.12,1.075,-.25),.034,"a77357")
+	_rod(bench,Vector3(1.12,1.075,-.25),Vector3(1.26,1.075,-.20),.012,STEEL)
+	for x in [-.32,-.22,-.12]:
+		_rod(bench,Vector3(x,1.055,-.40),Vector3(x,1.09,-.40),.027,STEEL)
+	Light.down(bench,Vector3(0,2.12,.31),.48,2.2,Vector3(0,-1,-.24),55.0)
 
 func _register(parent: Node3D, at: Vector3) -> void:
 	_box(parent, at+Vector3(0,.055,0), Vector3(.48,.11,.34), DARK)

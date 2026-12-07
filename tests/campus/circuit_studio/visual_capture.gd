@@ -10,15 +10,15 @@ func _run() -> void:
 	game.front.screen.hide()
 	game.front.body.hide()
 	game.campus.streamer.clear_menu_rooms()
-	game.campus.streamer.set_viewer_position(Vector3(26,5,47))
+	game.campus.streamer.set_viewer_position(Vector3(24,0,2))
 	game.campus.streamer.set_process(false)
 	game.circuit_studio.room.show()
 	game.player.enabled=false
 	game.set_process(false);game.set_physics_process(false)
 	game.player.set_process(false);game.player.set_physics_process(false)
 	game.camera.current=true
-	game.camera.global_position=Vector3(26,6.4,44.0)
-	game.camera.look_at(Vector3(26,5.8,48.0),Vector3.UP)
+	game.camera.global_position=Vector3(23,1.65,2.6)
+	game.camera.look_at(Vector3(22.5,1.2,-2.55),Vector3.UP)
 	for i in 8:await process_frame
 	game.circuit_studio.room.show()
 	for i in 2:await process_frame

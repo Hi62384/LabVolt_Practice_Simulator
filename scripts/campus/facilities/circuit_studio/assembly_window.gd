@@ -7,6 +7,29 @@ var profile: RefCounted
 var body: VBoxContainer
 var frame: VBoxContainer
 var notice: Label
+var header: HBoxContainer
+var library_grid: GridContainer
+var library_details: VBoxContainer
+var library_selection := ""
+var library_query := ""
+var library_sort := 0
+var library_page := 0
+var library_list_view := false
+var palette_query := ""
+var palette_category := "All parts"
+var placement_controls: Dictionary={}
+var pending_saved_blueprint := ""
+var reveal_saved_blueprint := false
+var library_count: Label
+var library_prev: Button
+var library_next: Button
+var palette: ItemList
+var part_icons: Dictionary={}
+var current_preview: Control
+var tool_hint: Label
+var blueprint_label: Label
+var control_label: Label
+var inspector_title: Label
 var draft: Dictionary={}
 var editing_id: String=""
 var page: String="library"
@@ -57,7 +80,13 @@ func open_station(owner_game: Node) -> void:
 	game=owner_game;profile=game.electronics.profile
 	title="Invention Assembly Studio";borderless=true;theme=StudioTheme.create()
 	var available:=Vector2i(game.get_viewport().get_visible_rect().size)
-	size=Vector2i(maxi(680,mini(1080,available.x-50)),maxi(490,mini(780,available.y-70)))
+	size=Vector2i(maxi(650,mini(1280,available.x-32)),maxi(470,mini(850,available.y-42)))
+	for type in ["Button","OptionButton","LineEdit","SpinBox","Label"]:theme.set_font_size("font_size",type,14)
+	for type in ["Button","OptionButton"]:
+		for state in ["normal","hover","pressed","disabled","hover_pressed"]:
+			var style:=theme.get_stylebox(state,type).duplicate() as StyleBox
+			style.content_margin_left=8;style.content_margin_right=8;style.content_margin_top=5;style.content_margin_bottom=5
+			theme.set_stylebox(state,type,style)
 	min_size=Vector2i(650,470)
 	close_requested.connect(_close)
 	game.release_mouse()
@@ -80,6 +109,8 @@ func _on_host_operation_result(operation: String,result: Dictionary) -> void:
 		pending_host_save=""
 		if bool(result.get("ok",false)):
 			var revised:=pending_host_revision
+			_focus_saved_blueprint(pending_saved_blueprint)
+			pending_saved_blueprint=""
 			_library()
 			notice.text="New revision saved. Existing copies keep their original design." if revised else "Blueprint saved. Fabricate a copy to place it."
 		else:
@@ -182,73 +213,218 @@ func _ui(title_text: String) -> void:
 	var panel:=PanelContainer.new();panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(panel)
 	var column:=VBoxContainer.new();panel.add_child(column)
 	frame=column
-	var top:=HBoxContainer.new();column.add_child(top)
-	var heading:=_label(top,title_text);heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	_button(top,"Close",_close)
-	notice=_label(column,"");notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var scroll:=ScrollContainer.new();scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;column.add_child(scroll)
-	body=VBoxContainer.new();body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(body)
+	column.add_theme_constant_override("separation",8)
+	header=HBoxContainer.new();header.name="StudioHeader";column.add_child(header)
+	if page=="editor":_button(header,"Library",_go_library)
+	var heading:=_label(header,title_text)
+	heading.theme_type_variation="SubtitleLabel"
+	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	if page!="editor":_button(header,"Close",_close)
+	column.add_child(HSeparator.new())
+	body=VBoxContainer.new();body.name="StudioBody";body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	column.add_child(body)
+	notice=_label(column,"");notice.theme_type_variation="MutedLabel";notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	notice.custom_minimum_size.y=22
+
+func _sidebar(parent: Control,title_text: String,width: int) -> VBoxContainer:
+	var panel:=PanelContainer.new();panel.custom_minimum_size.x=width
+	panel.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	panel.theme_type_variation="CardPanel";parent.add_child(panel)
+	var column:=VBoxContainer.new();column.add_theme_constant_override("separation",6);panel.add_child(column)
+	var heading:=_label(column,title_text);heading.theme_type_variation="SubtitleLabel"
+	var scroll:=ScrollContainer.new();scroll.name=title_text.replace(" ","")+"Scroll"
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;column.add_child(scroll)
+	var content:=VBoxContainer.new();content.size_flags_horizontal=Control.SIZE_EXPAND_FILL;content.add_theme_constant_override("separation",6);scroll.add_child(content)
+	return content
+
+func _section(parent: Node,value: String) -> void:
+	parent.add_child(HSeparator.new())
+	_label(parent,value).theme_type_variation="MutedLabel"
+
+func _preview_for(design: Dictionary,thumbnail: bool) -> Control:
+	var view=preload("res://scripts/campus/facilities/circuit_studio/assembly_preview.gd").new()
+	view.design=design
+	view.library=profile.data.get("inventions",{}).duplicate(true)
+	view.library["inv:preview"]=design
+	view.pcbs=profile.data.get("blueprints",{})
+	view.thumbnail_mode=thumbnail
+	view.auto_fit=true
+	view.custom_minimum_size=Vector2(105,100) if thumbnail else Vector2(150,155)
+	view.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	return view
 
 func _label(parent: Node,value: String) -> Label:
 	var label:=Label.new();label.text=value;parent.add_child(label);return label
 
 func _button(parent: Node,value: String,action: Callable) -> Button:
-	var button:=Button.new();button.text=value;button.custom_minimum_size.y=35;parent.add_child(button);button.pressed.connect(action);return button
+	var button:=Button.new();button.text=value;button.custom_minimum_size.y=30;parent.add_child(button);button.pressed.connect(action);return button
 
 func _row(parent: Node) -> HBoxContainer:
 	var row:=HBoxContainer.new();parent.add_child(row);return row
 
 func _library() -> void:
-	page="library";_ui("INVENTION ASSEMBLY STUDIO")
+	page="library";_ui("Inventions")
 	selected_part=-1
 	viewport_tool="select"
 	undo_stack.clear()
 	redo_stack.clear()
 	camera_state={}
 	test_pcb=null
-	var description:=_label(body,"Build a reusable invention from structural, electrical and moving parts. Fabricate copies, then place one in the room.")
-	description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	_button(body,"New invention",func():editing_id="";draft=Model.empty();_editor())
+	var toolbar:=_row(body)
+	var search:=LineEdit.new();search.name="InventionSearch";search.placeholder_text="Search inventions...";search.text=library_query;search.size_flags_horizontal=Control.SIZE_EXPAND_FILL;toolbar.add_child(search)
+	var sort:=OptionButton.new();sort.add_item("Name");sort.add_item("Part count");sort.add_item("Available copies");sort.select(library_sort);toolbar.add_child(sort)
+	_button(toolbar,"Motor example",_motor_example).tooltip_text="Open a ready-to-test five-part example without fabricating or saving it."
+	_button(toolbar,"New invention",func():editing_id="";draft=Model.empty();_editor()).theme_type_variation="PrimaryButton"
+	var layout:=_row(body);layout.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	var left:=VBoxContainer.new();left.size_flags_horizontal=Control.SIZE_EXPAND_FILL;layout.add_child(left)
+	var library_tools:=_row(left)
+	var library_title:=_label(library_tools,"My inventions");library_title.theme_type_variation="SubtitleLabel";library_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_button(library_tools,"Grid",func():library_list_view=false;_refresh_library())
+	_button(library_tools,"List",func():library_list_view=true;_refresh_library())
+	var scroll:=ScrollContainer.new();scroll.name="InventionGridScroll";scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;left.add_child(scroll)
+	library_grid=GridContainer.new();library_grid.name="InventionGrid";library_grid.columns=2;library_grid.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(library_grid)
+	var footer:=_row(left)
+	library_prev=_button(footer,"Previous",func():library_page-=1;_refresh_library())
+	library_count=_label(footer,"");library_count.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	library_next=_button(footer,"Next",func():library_page+=1;_refresh_library())
+	library_details=_sidebar(layout,"Blueprint details",270)
+	search.text_changed.connect(func(value: String):library_query=value;library_page=0;_refresh_library())
+	sort.item_selected.connect(func(index: int):library_sort=index;library_page=0;_refresh_library())
+	_refresh_library()
+
+# Distinguish equal display names independently of card order, filtering,
+# pagination and short-ID collisions. UUIDs do not encode revision order.
+static func _blueprint_identity_tags(designs: Dictionary) -> Dictionary:
+	var groups: Dictionary={}
+	for id in designs:
+		var key:=str(designs[id].name).strip_edges().to_lower()
+		var group: Array=groups.get(key,[])
+		group.append(str(id))
+		groups[key]=group
+	var tags: Dictionary={}
+	for group in groups.values():
+		if group.size()<2:continue
+		var width:=8
+		var longest:=0
+		for id in group:longest=maxi(longest,str(id).length())
+		while width<longest:
+			var seen: Dictionary={}
+			for id in group:seen[str(id).right(width)]=true
+			if seen.size()==group.size():break
+			width+=1
+		for id in group:tags[id]="ID · "+str(id).right(width)
+	return tags
+
+func _refresh_library() -> void:
+	library_grid.columns=1 if library_list_view or size.x<850 else 2
+	for child in library_grid.get_children():library_grid.remove_child(child);child.queue_free()
+	for child in library_details.get_children():library_details.remove_child(child);child.queue_free()
 	var designs: Dictionary=profile.data.get("inventions",{})
-	var ids:=designs.keys();ids.sort()
-	var repeated_names: Dictionary={}
-	for saved_id in ids:
-		var saved_name: String=str(designs[saved_id].get("name",""))
-		repeated_names[saved_name]=int(repeated_names.get(saved_name,0))+1
-	for id in ids:
-		var error: String=Model.validate(str(id),designs,profile.data.get("blueprints",{}))
-		var structure_error: String=Model.structure_error(str(id),designs,profile.data.get("blueprints",{})) if error.is_empty() else error
-		var cost: int=Model.price(str(id),designs,profile.data.get("blueprints",{})) if error.is_empty() else -1
-		var panel:=PanelContainer.new();body.add_child(panel)
-		var column:=VBoxContainer.new();panel.add_child(column)
-		var display_name: String=str(designs[id].name)
-		if int(repeated_names.get(display_name,0))>1:display_name+=" · "+str(id).right(8)
-		var heading:=_label(column,"%s · %d parts · %d copies · %s"%[display_name,designs[id].parts.size(),int(profile.data.get("invention_copies",{}).get(id,0)),"$%d per copy"%cost if cost>=0 else error])
-		heading.tooltip_text="Blueprint "+str(id)
-		if not structure_error.is_empty():
-			heading.text+="\n"+structure_error
-			heading.tooltip_text+=" · "+structure_error
-		var actions:=HFlowContainer.new()
-		column.add_child(actions)
-		_button(actions,"Edit",func():editing_id=str(id);draft=designs[id].duplicate(true);_editor())
-		_button(actions,"Test",func():editing_id=str(id);draft=designs[id].duplicate(true);_test_draft()).disabled=cost<0
-		_button(actions,"Duplicate",func():
-			editing_id=""
-			draft=designs[id].duplicate(true)
-			draft.name=(str(draft.name).left(34)+" copy")
-			_editor())
-		var fabricate:=_button(actions,"Fabricate",_fabricate.bind(str(id)))
-		fabricate.disabled=cost<0 or not structure_error.is_empty() or int(profile.data.get("invention_copies",{}).get(id,0))>=100
-		if int(profile.data.get("invention_copies",{}).get(id,0))>=100:
-			fabricate.tooltip_text="Maximum 100 copies. Discard unused copies before fabricating more."
-		var place:=_button(actions,"Place copy",_place.bind(str(id)));place.disabled=cost<0 or not structure_error.is_empty() or int(profile.data.get("invention_copies",{}).get(id,0))<1
-		if not structure_error.is_empty():
-			fabricate.tooltip_text=structure_error
-			place.tooltip_text=structure_error
-		if int(profile.data.get("invention_copies",{}).get(id,0))>0 and not game.session.online:
-			_button(actions,"Discard copies",_discard_copies.bind(str(id)))
-		_button(actions,"Remove blueprint",_request_remove.bind(str(id)))
-	if ids.is_empty():_label(body,"No inventions saved yet.")
+	var copies: Dictionary=profile.data.get("invention_copies",{})
+	# Godot String.contains("") is false. An empty or whitespace-only search
+	# means "show all", not "hide all", including after saving a blueprint.
+	var needle:=library_query.strip_edges().to_lower()
+	var ids:=designs.keys()
+	if not needle.is_empty():
+		ids=ids.filter(func(id):return str(designs[id].name).to_lower().contains(needle))
+	ids.sort_custom(func(a,b):
+		if library_sort==1 and designs[a].parts.size()!=designs[b].parts.size():return designs[a].parts.size()>designs[b].parts.size()
+		if library_sort==2 and int(copies.get(a,0))!=int(copies.get(b,0)):return int(copies.get(a,0))>int(copies.get(b,0))
+		var left_name:=str(designs[a].name).to_lower()
+		var right_name:=str(designs[b].name).to_lower()
+		return str(a)<str(b) if left_name==right_name else left_name<right_name)
+	const PAGE_SIZE:=6
+	var pages:=maxi(1,ceili(float(ids.size())/PAGE_SIZE))
+	library_page=clampi(library_page,0,pages-1)
+	if reveal_saved_blueprint:
+		var selected_position:=ids.find(library_selection)
+		if selected_position>=0:library_page=int(float(selected_position)/PAGE_SIZE)
+		reveal_saved_blueprint=false
+	var visible_ids:=ids.slice(library_page*PAGE_SIZE,(library_page+1)*PAGE_SIZE)
+	if library_selection not in visible_ids:library_selection=str(visible_ids[0]) if not visible_ids.is_empty() else ""
+	library_prev.disabled=library_page==0;library_next.disabled=library_page>=pages-1
+	library_count.text="%d inventions · %d / %d"%[ids.size(),library_page+1,pages]
+	var identity_tags:=_blueprint_identity_tags(designs)
+	for id in visible_ids:
+		var panel:=PanelContainer.new()
+		panel.name="InventionCard_"+str(library_grid.get_child_count())
+		panel.set_meta("blueprint_id",str(id))
+		panel.tooltip_text=str(designs[id].name)+" · "+str(id)
+		panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		panel.add_theme_stylebox_override("panel",StudioTheme.card_style("Common",str(id)==library_selection))
+		library_grid.add_child(panel)
+		var card: BoxContainer=HBoxContainer.new() if library_list_view else VBoxContainer.new()
+		card.add_theme_constant_override("separation",6);panel.add_child(card)
+		var thumb:=_preview_for(designs[id],true)
+		thumb.custom_minimum_size=Vector2(115,85) if library_list_view else Vector2(105,148)
+		thumb.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN if library_list_view else Control.SIZE_EXPAND_FILL
+		card.add_child(thumb)
+		# A transparent button fills the thumbnail, so the card image itself
+		# selects the design without starting a live viewport interaction.
+		var thumb_button:=Button.new();thumb_button.flat=true;thumb_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		thumb_button.tooltip_text="Select "+str(designs[id].name);thumb.add_child(thumb_button)
+		thumb_button.pressed.connect(_select_blueprint.bind(str(id)))
+		var metadata:=VBoxContainer.new();metadata.size_flags_horizontal=Control.SIZE_EXPAND_FILL;metadata.add_theme_constant_override("separation",4);card.add_child(metadata)
+		var display_name:=str(designs[id].name)
+		var heading:=_label(metadata,display_name);heading.name="BlueprintTitle";heading.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;heading.tooltip_text=display_name
+		# The revision identity has its own row, so long names cannot hide it.
+		if identity_tags.has(str(id)):
+			var tag:=_label(metadata,str(identity_tags[str(id)]));tag.name="BlueprintIdentity";tag.theme_type_variation="MutedLabel"
+			tag.autowrap_mode=TextServer.AUTOWRAP_ARBITRARY;tag.tooltip_text=str(id)
+		_label(metadata,"%d parts · %d copies"%[designs[id].parts.size(),int(copies.get(id,0))]).theme_type_variation="MutedLabel"
+		var select:=_button(metadata,"Selected" if str(id)==library_selection else "Select",_select_blueprint.bind(str(id)))
+		if str(id)==library_selection:select.theme_type_variation="PrimaryButton"
+	if library_selection.is_empty():
+		_label(library_details,"No inventions match your search." if not designs.is_empty() else "Create your first invention to get started.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		return
+	var id:=library_selection
+	var design: Dictionary=designs[id]
+	var cost:=Model.price(id,designs,profile.data.get("blueprints",{}))
+	var structure_error:=Model.structure_error(id,designs,profile.data.get("blueprints",{}))
+	var count:=int(copies.get(id,0))
+	var details_title:=_label(library_details,str(design.name));details_title.name="DetailsTitle";details_title.theme_type_variation="SubtitleLabel"
+	details_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	details_title.tooltip_text=id
+	if identity_tags.has(id):
+		var tag:=_label(library_details,str(identity_tags[id]));tag.name="DetailsIdentity";tag.theme_type_variation="MutedLabel";tag.autowrap_mode=TextServer.AUTOWRAP_ARBITRARY;tag.tooltip_text=id
+	library_details.add_child(_preview_for(design,false))
+	_label(library_details,"Right drag: orbit · Scroll: zoom").theme_type_variation="MutedLabel"
+	_label(library_details,"%d parts · %d available copies"%[design.parts.size(),count])
+	_label(library_details,"Fabrication cost: $%d"%cost if cost>=0 else "Invalid blueprint")
+	if not structure_error.is_empty():_label(library_details,structure_error).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_button(library_details,"Edit",func():editing_id=id;draft=design.duplicate(true);_editor()).theme_type_variation="PrimaryButton"
+	var actions:=HFlowContainer.new();library_details.add_child(actions)
+	_button(actions,"Test",func():editing_id=id;draft=design.duplicate(true);_test_draft()).disabled=cost<0
+	_button(actions,"Duplicate",func():editing_id="";draft=design.duplicate(true);draft.name=(str(draft.name).left(34)+" copy");_editor())
+	var fabricate:=_button(actions,"Fabricate",_fabricate.bind(id))
+	fabricate.disabled=cost<0 or not structure_error.is_empty() or count>=100
+	if count>=100:fabricate.tooltip_text="Maximum 100 copies. Discard unused copies before fabricating more."
+	_button(actions,"Place copy",_place.bind(id)).disabled=cost<0 or not structure_error.is_empty() or count<1
+	if count>0 and not game.session.online:_button(actions,"Discard copies",_discard_copies.bind(id))
+	_button(actions,"Remove blueprint",_request_remove.bind(id)).theme_type_variation="DangerButton"
+
+func _select_blueprint(id: String) -> void:
+	library_selection=id
+	_refresh_library()
+
+func _focus_saved_blueprint(id: String) -> void:
+	if id.is_empty():return
+	library_selection=id
+	library_query=""
+	library_page=0
+	reveal_saved_blueprint=true
+
+func _motor_example() -> void:
+	editing_id=""
+	draft=Model.empty("Motor example")
+	draft.parts.append_array([
+		{"type":"battery","x":1,"y":0,"z":0,"control":"","ref":""},
+		{"type":"dc_motor","x":0,"y":1,"z":0,"control":"A","ref":""},
+		{"type":"wheel","x":1,"y":1,"z":0,"control":"","ref":""},
+		{"type":"switch","x":2,"y":0,"z":0,"control":"A","ref":""}
+	])
+	_editor("Press Test, then Hold A. This example is an unsaved draft.")
 
 func _editor(message: String="") -> void:
 	validation_refresh=Callable()
@@ -261,32 +437,33 @@ func _editor(message: String="") -> void:
 	# while the new part palette is being constructed.
 	part_ref=null
 	pin_row=null
+	palette=null
+	control_label=null
+	blueprint_label=null
+	inspector_title=null
 	pin_choices.clear()
-	page="editor";_ui("EDIT INVENTION")
+	page="editor";_ui("Edit invention")
 	notice.text=message
-	var guide:=_label(body,"Choose a part, then click the grid or Add part. Select a part to edit it; Save and Test include any changes in the inspector.")
-	guide.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var name_row:=_row(body)
-	_button(name_row,"Library",_go_library)
-	name_field=LineEdit.new();name_field.text=str(draft.get("name",""));name_field.max_length=40;name_field.size_flags_horizontal=Control.SIZE_EXPAND_FILL;name_row.add_child(name_field)
+	name_field=LineEdit.new();name_field.text=str(draft.get("name",""));name_field.max_length=40;name_field.size_flags_horizontal=Control.SIZE_EXPAND_FILL;header.add_child(name_field)
 	name_field.placeholder_text="Invention name"
+	var save:=_button(header,"Save blueprint",_save)
+	var test:=_button(header,"Test",_test_draft);test.theme_type_variation="PrimaryButton"
+	_button(header,"Close",_close)
 	var preview:=preload("res://scripts/campus/facilities/circuit_studio/assembly_preview.gd").new()
+	current_preview=preview
 	preview.design=draft.duplicate(true)
 	preview.library=profile.data.get("inventions",{}).duplicate(true)
 	preview.library["inv:preview"]=draft.duplicate(true)
 	preview.pcbs=profile.data.get("blueprints",{})
-	if camera_state.is_empty():camera_state=preview.camera_state
+	preview.selected_index=selected_part
+	if camera_state.is_empty():preview.auto_fit=true;camera_state=preview.camera_state
 	else:preview.camera_state=camera_state
-	var layout:=_row(body)
-	var library:=VBoxContainer.new()
-	library.custom_minimum_size.x=175
-	layout.add_child(library)
-	var canvas:=VBoxContainer.new()
-	canvas.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var layout:=_row(body);layout.name="EditorColumns";layout.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	var library:=_sidebar(layout,"Parts library",176)
+	var canvas:=VBoxContainer.new();canvas.name="AssemblyViewportColumn"
+	canvas.size_flags_horizontal=Control.SIZE_EXPAND_FILL;canvas.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	layout.add_child(canvas)
-	var inspector:=VBoxContainer.new()
-	inspector.custom_minimum_size.x=190
-	layout.add_child(inspector)
+	var inspector:=_sidebar(layout,"Inspector",220)
 	# Wrap toolbar actions rather than clipping the Undo/Redo buttons on
 	# small screens, where the parts palette and inspector must also fit.
 	var tools:=HFlowContainer.new()
@@ -294,32 +471,49 @@ func _editor(message: String="") -> void:
 	canvas.add_child(tools)
 	var tool_group:=ButtonGroup.new()
 	for tool in ["select","place","move","rotate"]:
-		var button:=_button(tools,tool.capitalize(),func():viewport_tool=tool)
+		var button:=_button(tools,tool.capitalize(),_set_viewport_tool.bind(tool))
 		button.toggle_mode=true
 		button.button_group=tool_group
 		button.button_pressed=viewport_tool==tool
 	var undo_button:=_button(tools,"Undo",_history.bind(undo_stack,redo_stack))
 	var redo_button:=_button(tools,"Redo",_history.bind(redo_stack,undo_stack))
-	preview.custom_minimum_size=Vector2(250,275)
+	_button(tools,"Fit",func():preview.fit_view())
+	preview.custom_minimum_size=Vector2(150,150)
+	preview.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	preview.tooltip_text="Right drag to orbit. Middle drag to pan. Scroll to zoom."
 	canvas.add_child(preview)
-	_label(library,"PARTS LIBRARY")
-	var lookup:=LineEdit.new()
+	tool_hint=_label(canvas,"");tool_hint.theme_type_variation="MutedLabel";tool_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_set_viewport_tool(viewport_tool)
+	_label(canvas,"Right drag: orbit  ·  Middle drag: pan  ·  Scroll: zoom").theme_type_variation="MutedLabel"
+	var validation:=_label(canvas,"");validation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	validation.theme_type_variation="MutedLabel"
+	var lookup:=LineEdit.new();lookup.name="PartSearch"
 	lookup.placeholder_text="Find parts"
+	if selected_part>=0:palette_query="";palette_category="All parts"
+	lookup.text=palette_query
 	library.add_child(lookup)
-	part_kind=OptionButton.new()
-	library.add_child(part_kind)
-	_fill_parts("")
-	lookup.text_changed.connect(_fill_parts)
-	_label(inspector,"PART INSPECTOR")
+	var category:=OptionButton.new();category.name="PartCategory"
+	for value in ["All parts","Structural","Mechanical","Electrical","Blueprints"]:category.add_item(value)
+	category.select(maxi(0,["All parts","Structural","Mechanical","Electrical","Blueprints"].find(palette_category)))
+	library.add_child(category)
+	palette=ItemList.new();palette.name="PartPalette";palette.custom_minimum_size.y=220;palette.size_flags_vertical=Control.SIZE_EXPAND_FILL;palette.allow_reselect=true;library.add_child(palette)
+	part_kind=OptionButton.new();library.add_child(part_kind);part_kind.hide()
+	_fill_parts(palette_query)
+	lookup.text_changed.connect(func(value: String):palette_query=value;_fill_parts(value))
+	category.item_selected.connect(func(index: int):palette_category=category.get_item_text(index);_fill_parts(lookup.text))
+	palette.item_selected.connect(_choose_palette_part)
+	inspector_title=_label(inspector,"New part" if selected_part<0 else "Selected part")
+	inspector_title.theme_type_variation="SubtitleLabel"
+	_section(inspector,"Transform")
 	var position:=GridContainer.new()
 	position.columns=2
 	inspector.add_child(position)
 	part_x=_axis(position,"X");part_y=_axis(position,"Y");part_y.min_value=0;part_z=_axis(position,"Z")
-	_label(inspector,"Control")
+	_section(inspector,"Properties")
+	control_label=_label(inspector,"Control channel")
 	part_control=OptionButton.new();inspector.add_child(part_control)
 	for value in ["None","A","B"]:part_control.add_item(value)
-	_label(inspector,"Blueprint")
+	blueprint_label=_label(inspector,"Blueprint")
 	part_ref=OptionButton.new();part_ref.fit_to_longest_item=false;inspector.add_child(part_ref)
 	part_kind.item_selected.connect(func(index: int):
 		placement_kind=str(part_kind.get_item_metadata(index))
@@ -358,14 +552,19 @@ func _editor(message: String="") -> void:
 		part_y.value=part.y
 		part_z.value=part.z
 		preview.placement_height=int(part_y.value)
-		_label(inspector,"Selected  ·  "+str(Model.PARTS[part.type].name))
+		inspector_title.text=str(Model.PARTS[part.type].name)
+		var part_image:=TextureRect.new();part_image.texture=_part_icon(str(part.type));part_image.custom_minimum_size=Vector2(0,48)
+		part_image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;part_image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		inspector.add_child(part_image)
+		_section(inspector,"Part actions")
 		var apply:=_button(inspector,"Apply selected changes",_apply_selected)
 		apply.tooltip_text="Apply position, control, PCB pins and an intentional part-type replacement from the library."
 		var rotate:=_button(inspector,"Rotate %d°"%[int(part.get("turns",0))*90],_rotate_part.bind(selected_part))
 		if part.type=="hinge":
 			var forward:=Model.rotate_grid(Vector3i.FORWARD,int(part.get("turns",0)))
 			rotate.tooltip_text="Moving side: %+d X, %+d Z. Mount a frame or servo on the opposite side."%[forward.x,forward.z]
-		_button(inspector,"Delete selected",_remove_part.bind(selected_part))
+		_button(inspector,"Duplicate part",_duplicate_part.bind(selected_part))
+		_button(inspector,"Delete selected",_remove_part.bind(selected_part)).theme_type_variation="DangerButton"
 	# An untouched invention already contains its starter frame at (0,0,0).
 	# Suggest an available cell so the first Add part click actually adds a part.
 	if selected_part<0:
@@ -385,23 +584,26 @@ func _editor(message: String="") -> void:
 			if found_cell:break
 	part_y.value_changed.connect(func(value: float):preview.placement_height=int(value))
 	preview.cell_clicked.connect(_viewport_click)
-	var add:=_button(library,"Add part",_add_part)
+	var add:=_button(library,"Add part",_add_part);add.theme_type_variation="PrimaryButton"
+	add.disabled=part_kind.item_count==0
 	lookup.text_changed.connect(func(_value: String):add.disabled=part_kind.item_count==0)
-	var controls:=_row(body)
-	mode_a=_mode(controls,"A",str(draft.get("controls",{}).get("A","hold")))
-	drive_a=_drive_mode(controls,"A",str(draft.get("drive",{}).get("A","manual")))
-	var second_controls:=_row(body)
-	mode_b=_mode(second_controls,"B",str(draft.get("controls",{}).get("B","toggle")))
-	drive_b=_drive_mode(second_controls,"B",str(draft.get("drive",{}).get("B","manual")))
-	var actions:=_row(frame)
-	var validation:=_label(actions,"")
-	validation.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	validation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var save:=_button(actions,"Save blueprint",_save)
-	var test:=_button(actions,"Test",_test_draft)
+	category.item_selected.connect(func(_index: int):add.disabled=part_kind.item_count==0)
+	_label(library,"Choose a part, then click a grid cell or Add part.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_section(inspector,"Invention settings")
+	_label(inspector,"Channel A").theme_type_variation="MutedLabel"
+	mode_a=_mode(inspector,"A",str(draft.get("controls",{}).get("A","hold")))
+	drive_a=_drive_mode(inspector,"A",str(draft.get("drive",{}).get("A","manual")))
+	_label(inspector,"Channel B").theme_type_variation="MutedLabel"
+	mode_b=_mode(inspector,"B",str(draft.get("controls",{}).get("B","toggle")))
+	drive_b=_drive_mode(inspector,"B",str(draft.get("drive",{}).get("B","manual")))
+	_sync_palette_selection()
+	_update_property_visibility()
+	if selected_part<0 and part_kind.selected>=0:
+		var kind:=str(part_kind.get_item_metadata(part_kind.selected))
+		if kind in ["dc_motor","servo","switch"]:part_control.select(int(placement_controls.get(kind,1)))
 	var refresh:=func():
 		var error:=_draft_error()
-		validation.text=error
+		validation.text=("%d parts · %s"%[draft.parts.size(),"Unsaved changes" if _has_unsaved_changes() else "Saved"]) + (" · Ready to test" if error.is_empty() else " · "+error)
 		save.disabled=not error.is_empty() or not pending_host_save.is_empty()
 		test.disabled=save.disabled
 		var staged: Dictionary=_staged_draft()
@@ -419,15 +621,83 @@ func _editor(message: String="") -> void:
 
 func _fill_parts(query: String) -> void:
 	part_kind.clear()
+	if is_instance_valid(palette):palette.clear()
 	var needle:=query.strip_edges().to_lower()
 	for key in Model.PARTS:
 		var item: Dictionary=Model.PARTS[key]
 		if not needle.is_empty() and not str(item.name+" "+item.group).to_lower().contains(needle):continue
+		if palette_category=="Structural" and item.group!="Material":continue
+		if palette_category=="Mechanical" and key not in ["wheel","hinge","dc_motor","servo"]:continue
+		if palette_category=="Electrical" and key not in ["dc_motor","servo","battery","switch"]:continue
+		if palette_category=="Blueprints" and key not in ["pcb","nested"]:continue
 		part_kind.add_item(str(item.name))
 		part_kind.set_item_metadata(part_kind.item_count-1,key)
 		part_kind.get_popup().set_item_tooltip(part_kind.item_count-1,str(item.group))
+		if is_instance_valid(palette):
+			palette.add_item(str(item.name),_part_icon(str(key)))
+			palette.set_item_tooltip(palette.item_count-1,str(item.group))
 		if key==placement_kind:part_kind.select(part_kind.item_count-1)
 	if is_instance_valid(part_ref) and is_instance_valid(pin_row):_reference_options()
+	_sync_palette_selection()
+
+func _part_icon(kind: String) -> Texture2D:
+	if part_icons.has(kind):return part_icons[kind]
+	var color: String=str(Model.PARTS[kind].color)
+	var shape: String='<path d="M3 10 L16 3 L29 10 L16 17 Z" fill="#'+color+'"/><path d="M3 10 V23 L16 30 V17 Z" fill="#'+color+'" opacity=".55"/><path d="M16 17 L29 10 V23 L16 30 Z" fill="#'+color+'" opacity=".8"/>'
+	match kind:
+		"wheel":shape='<ellipse cx="16" cy="16" rx="11" ry="14" fill="#27343c" stroke="#8da4ae" stroke-width="2"/><ellipse cx="19" cy="16" rx="5" ry="8" fill="#9badb5"/>'
+		"dc_motor":shape='<rect x="2" y="7" width="22" height="18" rx="6" fill="#9aadb8"/><ellipse cx="23" cy="16" rx="5" ry="9" fill="#617985"/><path d="M25 16 H31" stroke="#cad5d9" stroke-width="4"/>'
+		"battery":shape='<rect x="3" y="8" width="25" height="17" rx="3" fill="#b79c4b"/><path d="M28 13h3v7h-3M7 16h8M11 12v8" stroke="#ecf0df" stroke-width="2"/>'
+		"switch":shape='<rect x="4" y="11" width="24" height="17" rx="3" fill="#8d9ca3"/><rect x="9" y="4" width="14" height="14" rx="4" fill="#df7562"/>'
+		"pcb":shape='<rect x="3" y="5" width="26" height="22" rx="2" fill="#348a6b"/><rect x="10" y="10" width="12" height="12" fill="#283941"/><path d="M3 12h7M3 20h7M22 12h7M22 20h7" stroke="#d1b86c" stroke-width="2"/>'
+	var svg: String='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">'+shape+'</svg>'
+	var image:=Image.new()
+	if image.load_svg_from_string(svg)!=OK:return null
+	var texture:=ImageTexture.create_from_image(image)
+	part_icons[kind]=texture
+	return texture
+
+func _sync_palette_selection() -> void:
+	if not is_instance_valid(palette):return
+	palette.deselect_all()
+	if part_kind.selected>=0 and part_kind.selected<palette.item_count:palette.select(part_kind.selected)
+
+func _choose_palette_part(index: int) -> void:
+	if index<0 or index>=part_kind.item_count:return
+	var kind:=str(part_kind.get_item_metadata(index))
+	if selected_part>=0:
+		if not _commit_selected_changes():return
+		selected_part=-1
+		placement_kind=kind
+		viewport_tool="place"
+		_editor()
+		return
+	part_kind.select(index)
+	part_kind.item_selected.emit(index)
+	if kind in ["dc_motor","servo","switch"]:
+		if part_control.selected==0:part_control.select(1)
+	else:part_control.select(0)
+	_set_viewport_tool("place")
+	for button in find_children("*","Button",true,false):
+		if button.text=="Place" and button.toggle_mode:button.button_pressed=true
+	if validation_refresh.is_valid():validation_refresh.call()
+
+func _set_viewport_tool(tool: String) -> void:
+	viewport_tool=tool
+	if is_instance_valid(current_preview):current_preview.set("active_tool",tool)
+	if is_instance_valid(tool_hint):
+		tool_hint.text={"select":"Select a part to inspect it. Click a part in the library to start building.","place":"Click an exposed part face to snap a new part beside it, or click the grid.","move":"Select a part first, then click its new position.","rotate":"Click a part to rotate it 90°."}.get(tool,"")
+
+func _update_property_visibility() -> void:
+	if not is_instance_valid(part_kind) or not is_instance_valid(part_ref):return
+	var kind:=str(part_kind.get_item_metadata(part_kind.selected)) if part_kind.selected>=0 else ""
+	if is_instance_valid(control_label):
+		control_label.visible=kind in ["dc_motor","servo","switch"]
+		part_control.visible=control_label.visible
+	if is_instance_valid(blueprint_label):
+		blueprint_label.visible=kind in ["pcb","nested"]
+		part_ref.visible=blueprint_label.visible
+	if selected_part<0 and is_instance_valid(inspector_title) and Model.PARTS.has(kind):inspector_title.text="Place "+str(Model.PARTS[kind].name)
 
 func _test_draft() -> void:
 	# A part inspector is staged while the user types. Testing should always
@@ -442,16 +712,21 @@ func _test_draft() -> void:
 	# those as manual; the live preview must use the same default.
 	if not draft.has("drive"):draft.drive={"A":"manual","B":"manual"}
 	page="test"
-	_ui("TEST INVENTION")
-	_button(body,"Back to editor",func():test_pcb=null;_editor())
-	notice.text="This test uses a temporary copy of the draft."
+	_ui("Test invention")
+	_button(header,"Back to editor",func():test_pcb=null;_editor())
+	notice.text="Temporary test copy · The saved blueprint is not changed."
+	var layout:=_row(body);layout.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	var viewport_column:=VBoxContainer.new();viewport_column.size_flags_horizontal=Control.SIZE_EXPAND_FILL;viewport_column.size_flags_vertical=Control.SIZE_EXPAND_FILL;layout.add_child(viewport_column)
+	var test_controls:=_sidebar(layout,"Test controls",300)
 	test_view=preload("res://scripts/campus/facilities/circuit_studio/assembly_preview.gd").new()
 	test_view.design=draft
 	test_view.library=profile.data.get("inventions",{}).duplicate(true)
 	test_view.library["inv:preview"]=draft
 	test_view.pcbs=profile.data.get("blueprints",{})
-	test_view.custom_minimum_size=Vector2(260,360)
-	body.add_child(test_view)
+	test_view.set("auto_fit",true)
+	test_view.custom_minimum_size=Vector2(150,150);test_view.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	viewport_column.add_child(test_view)
+	_label(viewport_column,"Right drag: orbit · Scroll: zoom").theme_type_variation="MutedLabel"
 	test_parts=Model.flattened("inv:preview",test_view.library,test_view.pcbs)
 	Model.connect_wheels(test_parts)
 	test_clock=0.0
@@ -459,7 +734,8 @@ func _test_draft() -> void:
 	test_touch_active.clear()
 	test_output={"A":0.0,"B":0.0}
 	test_pcb=null
-	var controls:=_row(body)
+	var controls:=HFlowContainer.new();test_controls.add_child(controls)
+	_label(test_controls,"Operate the switches below to test the assembly.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	for channel in ["A","B"]:
 		var selected_channel:=String(channel)
 		var hold_mode: bool=str(draft.controls.get(selected_channel,"hold"))=="hold"
@@ -478,7 +754,7 @@ func _test_draft() -> void:
 		if joint.control!="":continue
 		var button:=_button(controls,"Hinge %d"%(index+1),func():joint.manual=not joint.manual)
 		button.toggle_mode=true
-	test_status=_label(body,"")
+	test_status=_label(test_controls,"");test_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	if draft.drive.A=="manual" and draft.drive.B=="manual":return
 	for part in test_parts:
 		if part.type!="pcb" or not part.has("pin_map"):continue
@@ -488,7 +764,8 @@ func _test_draft() -> void:
 			test_pcb=null
 			return
 		var inputs:=VBoxContainer.new()
-		body.add_child(inputs)
+		_section(test_controls,"PCB inputs")
+		test_controls.add_child(inputs)
 		_test_pcb_controls(inputs)
 		break
 
@@ -504,7 +781,7 @@ func _test_pcb_controls(parent: VBoxContainer) -> void:
 	for entry in test_pcb.inputs:
 		var id:=str(entry.id)
 		var kind:=str(entry.kind)
-		var row:=_row(parent)
+		var row:=HFlowContainer.new();parent.add_child(row)
 		_label(row,str(entry.name))
 		if kind=="button":
 			var hold:=_button(row,"Hold",func():pass)
@@ -556,7 +833,8 @@ func _test_pcb_controls(parent: VBoxContainer) -> void:
 		elif kind in ["battery_adjustable","battery_generator","battery_generator_adjustable"]:
 			var settings: Array=["wave"] if kind=="battery_generator" else ["voltage"] if kind=="battery_adjustable" else ["voltage","frequency","wave"]
 			for setting in settings:
-				var setting_row:=row if settings.size()==1 else _row(parent)
+				var setting_row:=row if settings.size()==1 else HFlowContainer.new()
+				if setting_row!=row:parent.add_child(setting_row)
 				var setting_name: String={"voltage":"Voltage","frequency":"Frequency","wave":"Waveform"}[setting]
 				for reverse in [true,false]:
 					_button(setting_row,setting_name+(" −" if reverse else " +"),_test_source_input.bind(id,reverse,setting))
@@ -644,7 +922,7 @@ func _viewport_click(cell: Vector3i,index: int) -> void:
 			notice.text="Apply pending changes to the selected part before placing a new part."
 			return
 		selected_part=-1
-	if absi(cell.x)>6 or absi(cell.z)>6:return
+	if absi(cell.x)>6 or absi(cell.z)>6 or cell.y<0 or cell.y>6:return
 	for occupied_index in draft.parts.size():
 		var part: Dictionary=draft.parts[occupied_index]
 		if viewport_tool=="move" and occupied_index==selected_part:continue
@@ -743,6 +1021,7 @@ func _reference_options() -> void:
 	if desired_index>=0:part_ref.select(desired_index)
 	part_ref.disabled=kind not in ["pcb","nested"]
 	reference_kind=kind
+	_update_property_visibility()
 	_pin_options()
 
 func _pin_options() -> void:
@@ -843,6 +1122,8 @@ func _add_part() -> void:
 	_track_edit()
 	draft=staged.draft
 	draft.parts.append(part)
+	placement_kind=kind
+	placement_controls[kind]=part_control.selected
 	# Keep Place and Add Part usable for consecutive placements. The new part
 	# can still be inspected by selecting it on the canvas.
 	selected_part=-1
@@ -915,6 +1196,26 @@ func _commit_selected_changes(replace_type := false) -> bool:
 	_track_edit()
 	draft=candidate
 	return true
+func _duplicate_part(index: int) -> void:
+	if index<0 or index>=draft.parts.size() or draft.parts.size()>=Model.MAX_PARTS:return
+	if not _commit_selected_changes():return
+	var original: Dictionary=draft.parts[index]
+	var occupied: Dictionary={}
+	for part in draft.parts:occupied[Vector3i(part.x,part.y,part.z)]=true
+	var origin:=Vector3i(original.x,original.y,original.z)
+	for offset in [Vector3i.RIGHT,Vector3i.BACK,Vector3i.LEFT,Vector3i.FORWARD,Vector3i.UP,Vector3i.DOWN]:
+		var cell: Vector3i=origin+offset
+		if absi(cell.x)>6 or absi(cell.z)>6 or cell.y<0 or cell.y>6 or occupied.has(cell):continue
+		var duplicate: Dictionary=original.duplicate(true)
+		duplicate.x=cell.x;duplicate.y=cell.y;duplicate.z=cell.z
+		var candidate: Dictionary=draft.duplicate(true);candidate.parts.append(duplicate)
+		var designs: Dictionary=profile.data.get("inventions",{}).duplicate(true)
+		designs["inv:duplicate_check"]=candidate
+		# Check nested footprints as well as the direct cells.
+		if Model._expanded_check("inv:duplicate_check",designs,Vector3i.ZERO,0,{})!="":continue
+		_track_edit();draft=candidate;selected_part=draft.parts.size()-1;_editor("Part duplicated.");return
+	notice.text="No adjacent free cell. Move another part or place a new one."
+
 func _remove_part(index: int) -> void:
 	if index<0 or index>=draft.parts.size():return
 	_track_edit()
@@ -961,6 +1262,7 @@ func _save() -> void:
 		var operation_id:=Crypto.new().generate_random_bytes(16).hex_encode()
 		pending_host_save=operation_id
 		pending_host_revision=revised
+		pending_saved_blueprint=id
 		var accepted: String=game.electronics_trade.authority.submit("metadata",[candidate],operation_id)
 		if accepted.is_empty():
 			if pending_host_save==operation_id:pending_host_save=""
@@ -973,6 +1275,7 @@ func _save() -> void:
 	profile.data=candidate
 	if profile.save()!=OK:
 		profile.data=before;notice.text="Could not save blueprint";return
+	_focus_saved_blueprint(id)
 	_library();notice.text="New revision saved. Existing copies keep their original design." if revised else "Blueprint saved. Fabricate a copy to place it."
 
 func _fabricate(id: String) -> void:

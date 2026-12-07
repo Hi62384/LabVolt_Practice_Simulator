@@ -1,7 +1,7 @@
 class_name CircuitStudioContract
 extends RefCounted
 
-const ROOM_ID := "circuit_studio"
+const ROOM_ID := "shop"
 const LEGACY_PAGE := "ics"
 const ROLE := "circuit_studio_station"
 const MANIFEST_PATH := "res://assets/campus/circuit_studio/room.json"

@@ -7,8 +7,10 @@ func _init() -> void:
 	assert(Contract.ACTION_PAGES.ic_builder!=Contract.ACTION_PAGES.pcb_builder)
 	assert(Contract.ACTION_PAGES.has("prototype_bench"))
 	var low:=Contract.vector(room.bounds_min);var high:=Contract.vector(room.bounds_max)
-	var keep_min:=Vector3(16,5,45.8);var keep_max:=Vector3(20,7.4,48.2)
 	var manifest: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(Contract.MANIFEST_PATH))
+	var keep_min:=Contract.vector(manifest.clearances.door_keep_clear_min)
+	var keep_max:=Contract.vector(manifest.clearances.door_keep_clear_max)
+	assert(room.number=="M102" and room.title=="Invention Workshop")
 	for values in manifest.workstations.values():
 		var p:=Contract.vector(values)
 		assert(p.x>low.x and p.x<high.x and p.z>low.z and p.z<high.z)
@@ -18,6 +20,8 @@ func _init() -> void:
 	assert(mount_source.contains("return not mount_succeeded"))
 	var registry:=preload("res://scripts/campus/world/room_registry.gd").new()
 	assert(registry.get_room(Contract.ROOM_ID).get("center")==room.center)
+	assert(registry.get_room("circuit_studio").get("number")=="M210" and registry.get_room("circuit_studio").get("kind")=="lecture")
+	assert("circuit_studio" in registry.lecture_rooms())
 	var ui_source:=FileAccess.get_file_as_string("res://scripts/electronics/ic_pcb_editor/converter_ui.gd")
 	for action in ["Blueprint saved.","Buy · $", "Open as standalone PCB", "Duplicate as New Blueprint"]:
 		assert(ui_source.contains(action),"Studio blueprint action missing: "+action)
