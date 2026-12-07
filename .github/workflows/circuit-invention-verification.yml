@@ -205,3 +205,16 @@ jobs:
           if ($failed.Count -gt 0) {
             throw ("Circuit/invention verification failures: " + ($failed -join ", "))
           }
+      - name: Verify actual hosted and singleplayer startup with local relay
+        if: github.ref_name == 'codex/invention-workshop-ui-overhaul'
+        shell: pwsh
+        run: |
+          npm install --prefix relay --no-save --no-package-lock wrangler@4.158.0
+          if ($LASTEXITCODE) { throw 'Wrangler install failed' }
+          $output = "$env:RUNNER_TEMP/invention-menu-relay"
+          python tests/menu_startup/run_menu_routes.py --godot "$env:GODOT" --wrangler relay/node_modules/wrangler/bin/wrangler.js --output "$output" --timeout 120
+          if ($LASTEXITCODE) {
+            if (Test-Path "$output/menu-routes.log") { Get-Content "$output/menu-routes.log" -Tail 100 }
+            if (Test-Path "$output/relay.log") { Get-Content "$output/relay.log" -Tail 50 }
+            throw 'Live local-relay menu startup verification failed'
+          }

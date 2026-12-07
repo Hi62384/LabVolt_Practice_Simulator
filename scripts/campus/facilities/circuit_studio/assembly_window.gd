@@ -322,7 +322,12 @@ func _refresh_library() -> void:
 	for child in library_details.get_children():library_details.remove_child(child);child.queue_free()
 	var designs: Dictionary=profile.data.get("inventions",{})
 	var copies: Dictionary=profile.data.get("invention_copies",{})
-	var ids:=designs.keys().filter(func(id):return str(designs[id].name).to_lower().contains(library_query.strip_edges().to_lower()))
+	# Godot String.contains("") is false. An empty or whitespace-only search
+	# means "show all", not "hide all", including after saving a blueprint.
+	var needle:=library_query.strip_edges().to_lower()
+	var ids:=designs.keys()
+	if not needle.is_empty():
+		ids=ids.filter(func(id):return str(designs[id].name).to_lower().contains(needle))
 	ids.sort_custom(func(a,b):
 		if library_sort==1 and designs[a].parts.size()!=designs[b].parts.size():return designs[a].parts.size()>designs[b].parts.size()
 		if library_sort==2 and int(copies.get(a,0))!=int(copies.get(b,0)):return int(copies.get(a,0))>int(copies.get(b,0))

@@ -47,7 +47,7 @@ func _run() -> void:
 	# Inspect the actual library cards and their visible title/identity rows,
 	# rather than relying on a wildcard parent match through transient widgets.
 	var cards: Array=window.library_grid.get_children()
-	assert(cards.size()==2,"Every blueprint needs a thumbnail card")
+	assert(cards.size()==2,"Every blueprint needs a thumbnail card (expected 2, found %d; query '%s'; profile contains %d)" % [cards.size(),window.library_query,window.profile.data.get("inventions",{}).size()])
 	var identities: Dictionary={}
 	for card in cards:
 		var blueprint_id: String=str(card.get_meta("blueprint_id",""))
@@ -92,6 +92,41 @@ func _run() -> void:
 		var tag: Label=card.find_child("BlueprintIdentity",true,false)
 		assert(is_instance_valid(tag) and tag.text==identities[card.get_meta("blueprint_id")],"List view must preserve blueprint identity")
 	_button(window,"Grid").pressed.emit()
+	# Exercise real search signals, including empty and whitespace-only searches.
+	# Godot's contains("") does not match, so the default unfiltered library
+	# needs an explicit empty-query path.
+	var search: LineEdit=window.find_child("InventionSearch",true,false)
+	assert(is_instance_valid(search))
+	for query in ["  ","  SAME NAME  "]:
+		search.text=query
+		search.text_changed.emit(query)
+		assert(window.library_grid.get_child_count()==2,"Blank or case-insensitive search hid matching blueprints: "+query)
+	search.text="no matching invention"
+	search.text_changed.emit(search.text)
+	assert(window.library_grid.get_child_count()==0 and window.library_selection.is_empty(),"No-match search must clear the cards and selection")
+	assert(_button(window,"Fabricate")==null,"No-match search retained an action for a hidden blueprint")
+	search.text=""
+	search.text_changed.emit("")
+	assert(window.library_grid.get_child_count()==2 and not window.library_selection.is_empty(),"Clearing search must restore the full library")
+	# Verify partial pages, last-page selection, and resetting the page when
+	# a search narrows the results. Preserve the original fixture afterwards.
+	var two_designs: Dictionary=game.electronics.profile.data.inventions.duplicate(true)
+	for i in 5:
+		game.electronics.profile.data.inventions["inv:extra-"+str(i)]=Model.empty("Extra "+str(i))
+	window._library()
+	assert(window.library_grid.get_child_count()==6 and not window.library_next.disabled,"First page must contain six of seven blueprints")
+	window.library_next.pressed.emit()
+	assert(window.library_page==1 and window.library_grid.get_child_count()==1 and window.library_next.disabled,"Last page must contain the remaining blueprint")
+	search=window.find_child("InventionSearch",true,false)
+	search.text="extra 2"
+	search.text_changed.emit(search.text)
+	assert(window.library_page==0 and window.library_grid.get_child_count()==1 and window.library_selection=="inv:extra-2","Filtered results must reset pagination and select the actual match")
+	search.text=""
+	search.text_changed.emit("")
+	assert(window.library_grid.get_child_count()==6,"Clearing a filtered search must restore the first full page")
+	game.electronics.profile.data.inventions=two_designs
+	window._library()
+	assert(window.library_grid.get_child_count()==2,"Rebuilding the library must reflect its current profile")
 	# Use the new visible palette and ray-based face snapping, not hidden spinboxes.
 	window._motor_example()
 	assert(window.draft.parts.size()==5 and window._draft_error()=="")
@@ -441,6 +476,8 @@ func _run() -> void:
 	assert(game.electronics.profile.data.inventions["inv:child"]==child,"Fabricated parent's child blueprint changed in place")
 	assert(game.electronics.profile.data.inventions["inv:parent"].parts[1].ref=="inv:child","Fabricated parent was silently rewired to a new child")
 	assert(game.electronics.profile.data.inventions.size()==3,"A fresh revision should be saved")
+	assert(window.page=="library" and window.library_grid.get_child_count()==3,"Saving a revision must return to the unfiltered library")
+	assert(window.library_selection!="inv:child" and window.library_selection!="inv:parent" and game.electronics.profile.data.inventions.has(window.library_selection),"Saved revision must be selected rather than an older design")
 	window._discard_copies("inv:parent")
 	var copies_dialogs: Array=window.get_children().filter(func(node):return node is ConfirmationDialog and node.title.contains("Discard fabricated"))
 	assert(copies_dialogs.size()==1,"Discard copies must open exactly one confirmation")
