@@ -66,6 +66,35 @@ func run() -> void:
 	check(not numeric.ok and not numeric.issues.is_empty(),"Numerical singularity is rejected before educational approval")
 	broken=model.duplicate(true);broken.derived.current.max=.01
 	check(not Document.numerical_report(broken).ok,"Declared physical range enforced without clamping")
+	# Reproduce both live RC schema failures and verify the actual numerical
+	# result, not simply successful compilation after a rename.
+	var rc: Dictionary={"version":2,"title":"RC charging","duration":5.,"parameters":{"supply":[12,12,12],"resistance":[1000,1000,1000],"capacitance":[.001,.001,.001]},"derived":{"tau":{"expression":"resistance*capacitance","unit":"s","meaning":"charging time constant"},"v_cap":{"expression":"supply*(1-exp(-sim_t/tau))"},"i_charge":{"expression":"supply/resistance*exp(-sim_t/tau)"}},"objects":[{"id":"voltage_graph","type":"graph","x":20,"y":90,"width":440,"height":360,"function":"supply*(1-exp(-u/tau))","x_min":0,"x_max":5,"y_min":0,"y_max":12,"x_label":"time (s)","y_label":"Voltage (V)","bindings":{"cursor":"sim_t"}},{"id":"current_graph","type":"graph","x":500,"y":90,"width":440,"height":360,"function":"supply/resistance*exp(-u/tau)","x_min":0,"x_max":5,"y_min":0,"y_max":.012,"x_label":"time (s)","y_label":"Current (A)","cursor":"sim_t"}]}
+	var rc_normal:=Document.normalize_authoring_scene(rc)
+	check(rc_normal.ok and rc_normal.scene.derived.has("model_tau") and not rc_normal.scene.derived.has("tau"),"Seconds-valued reserved name is normalized atomically")
+	check(rc_normal.repairs.size()==4 and Document.normalize_authoring_scene(rc_normal.scene).repairs.is_empty(),"Two missing markers, cursor alias and model alias are repaired together and idempotently")
+	check(Document.model_symbol_references(rc_normal.scene,"tau").is_empty() and rc_normal.scene.objects[0].bindings.cursor=="sim_t" and rc_normal.scene.objects[1].bindings.cursor=="sim_t","No stale built-in constant references or frozen cursor")
+	check(rc.derived.has("tau") and not rc.objects[0].has("marker"),"Recorded source is not mutated")
+	var rc_loaded:=player.load_scene(rc)
+	check(rc_loaded,"Repaired original RC formulas load in actual player")
+	if rc_loaded:
+		for at in [0.,.25,1.,2.,4.9]:
+			player.seek(at,at)
+			var voltage:=12.*(1.-exp(-float(at)))
+			var current:=.012*exp(-float(at))
+			check(is_equal_approx(player.derived_values.v_cap,voltage) and is_equal_approx(player.derived_values.i_charge,current),"Independent RC solution at "+str(at))
+			check(player.graph_cursor(player.objects.voltage_graph).is_equal_approx(Vector2(at,voltage)) and player.graph_cursor(player.objects.current_graph).is_equal_approx(Vector2(at,current)),"Both graph cursors match circuit model at "+str(at))
+	var ambiguous:=rc.duplicate(true)
+	ambiguous.derived.angle={"expression":"tau*sim_t"}
+	check(not Document.compile(ambiguous).get("ok",false),"Mixed angular/time-constant usage cannot be silently guessed")
+	var nonconflict:=rc.duplicate(true)
+	nonconflict.derived.erase("tau")
+	nonconflict.derived.erase("v_cap");nonconflict.derived.erase("i_charge")
+	nonconflict.objects[0].function="sin(tau*u)"
+	nonconflict.objects[1].function="sin(tau*u)"
+	check(Document.normalize_authoring_scene(nonconflict).scene.objects[0].function=="sin(tau*u)","Legitimate built-in tau is preserved")
+	var occupied_name:=rc.duplicate(true)
+	occupied_name.derived.model_tau={"expression":"2"}
+	check(Document.normalize_authoring_scene(occupied_name).scene.derived.has("model_tau_1"),"Existing name does not get overwritten")
 	var clocks: Dictionary={"version":2,"title":"Independent continuous motion","duration":4,"simulation":{"clock":"presentation","rate":2.,"period":4.},"objects":[{"id":"rotor","type":"circle","x":300,"y":200,"bindings":{"rotation":"90*sim_t"}},{"id":"reveal","type":"line","x":100,"y":300,"bindings":{"width":"t*10"}}]}
 	check(player.load_scene(clocks),"Presentation-clock model loads")
 	player.seek(1.,5.25)

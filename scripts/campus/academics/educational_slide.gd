@@ -157,6 +157,8 @@ static func normalize_generated(spec: Dictionary) -> Dictionary:
 		by_id[raw.id]=raw
 		if raw.get("kind","")=="animation" and raw.get("scene") is Dictionary and raw.scene.get("objects") is Array:
 			_normalize_scene_style(raw.scene)
+			var canonical_scene:=AnimationDocument.normalize_authoring_scene(raw.scene)
+			if canonical_scene.get("ok",false):raw.scene=canonical_scene.scene
 			SemanticVisuals.repair_label_spacing(raw.scene)
 			animation_ids[raw.id]=raw.scene
 			for object in raw.scene.objects:

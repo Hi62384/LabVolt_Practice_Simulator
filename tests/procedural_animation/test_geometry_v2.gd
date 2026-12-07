@@ -197,6 +197,13 @@ func run() -> void:
 	bad_alias=alias_scene.duplicate(true);bad_alias.objects[0].arrowhead=false
 	check(not Document.compile(bad_alias).get("ok",false),"Explicitly contradictory arrowhead false is not silently ignored")
 	check(alias_scene.objects[0].arrowhead and alias_scene.objects[2].cursor=="fmod(sim_t,1)","Alias normalization never mutates the recorded source")
+	var missing_marker:=alias_scene.duplicate(true)
+	missing_marker.objects[2].erase("marker")
+	check(Document.compile(missing_marker).get("ok",false),"Formula cursor requests an implicit native graph marker")
+	missing_marker.objects[2].marker=false
+	check(not Document.compile(missing_marker).get("ok",false),"Explicit malformed marker is not overwritten")
+	missing_marker=alias_scene.duplicate(true);missing_marker.objects[2].erase("marker");missing_marker.objects[2].plot_style="scatter"
+	check(not Document.compile(missing_marker).get("ok",false),"No implicit marker on unsupported scatter plots")
 	await check_group_visibility()
 	check(player.load_scene(source),"Reload V2 scene")
 	var canvas:=Canvas.new()

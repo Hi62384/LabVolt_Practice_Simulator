@@ -157,6 +157,37 @@ static func _numeric_property_issues(message: String,draft: Dictionary,scene_id:
 				issues.append({"code":code,"severity":"error","scene_id":scene_id,"element_id":element.get("id",""),"object_id":object_id,"property":field,"expected":message+instruction,"actual":_issue_actual(object,properties),"permitted_properties":properties,"permitted_operations":["update_object","replace_object"]})
 	return issues
 
+## Locate model declarations by their compiler field, not by words in the
+## title (e.g. "Capacitor charging" is not an error on object capacitor).
+static func _model_name_issues(message: String,draft: Dictionary,scene_id: String) -> Array:
+	var issues: Array=[]
+	if not "Derived names must be unique and cannot shadow parameters or reserved names." in message:return issues
+	for element in draft.get("slide",{}).get("elements",[]):
+		if not element is Dictionary or not element.get("scene") is Dictionary or not element.scene.get("derived") is Dictionary:continue
+		if not ("Animation "+str(element.get("id",""))+":") in message:continue
+		for symbol in element.scene.derived:
+			if not (" / derived."+str(symbol)+":" in message or " / "+str(symbol)+":" in message):continue
+			var references:=Document.model_symbol_references(element.scene,str(symbol))
+			var properties: Array=["derived"]
+			for path in references:
+				var parts: PackedStringArray=str(path).split(".")
+				var field: String=parts[2] if parts.size()>2 and parts[0]=="objects" else parts[0]
+				if field not in properties:properties.append(field)
+			issues.append({"code":"model_name_conflict","severity":"error","scene_id":scene_id,"element_id":element.id,"object_id":"","property":"derived."+str(symbol),"symbol":str(symbol),"expected":message+" Rename the declaration with update_scene; update EVERY dependent formula, including graph functions. Preserve expression, units and meaning. Use 2*pi for intentional angular tau.","actual":{"name":symbol,"definition":element.scene.derived[symbol],"references":references},"reference_paths":references.keys(),"permitted_properties":properties,"permitted_operations":["update_scene","update_object","replace_object","update_camera","update_node"]})
+	return issues
+
+static func _graph_marker_issues(message: String,draft: Dictionary,scene_id: String) -> Array:
+	var issues: Array=[]
+	if not "Cursor requires a version 2 formula graph marker." in message:return issues
+	for element in draft.get("slide",{}).get("elements",[]):
+		if not element is Dictionary or not element.get("scene") is Dictionary or not element.scene.get("objects") is Array:continue
+		if not ("Animation "+str(element.get("id",""))+":") in message:continue
+		for object in element.scene.objects:
+			if not object is Dictionary or not object.get("id") is String:continue
+			if not ("/ "+str(object.id)+".marker:" in message):continue
+			issues.append({"code":"graph_cursor_marker","severity":"error","scene_id":scene_id,"element_id":element.id,"object_id":object.id,"property":"marker","expected":message+" Use a V2 line formula graph with marker:{} and preserve the intended cursor motion.","actual":_issue_actual(object,["marker","cursor","bindings","tracks","function","plot_style"]),"permitted_properties":["marker","cursor","bindings","tracks","function","x_function","points","data_series","plot_style"],"permitted_operations":["update_object","replace_object"]})
+	return issues
+
 static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="",phase: String="structure") -> Array:
 	var issues: Array=[]
 	for raw in errors:
@@ -164,6 +195,11 @@ static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="
 		if message.begins_with("Missing meaningful instructional delivery") and errors.size()>1:continue
 		var lower:=message.to_lower()
 		if phase!="review":
+			var model_issues:=_model_name_issues(message,draft,scene_id)
+			model_issues.append_array(_graph_marker_issues(message,draft,scene_id))
+			if not model_issues.is_empty():
+				issues.append_array(model_issues)
+				continue
 			var numeric:=_numeric_property_issues(message,draft,scene_id)
 			if not numeric.is_empty():
 				issues.append_array(numeric)
@@ -258,7 +294,7 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 	var new_beats: Array=after.get("beats",[])
 	if not _same_value(old_beats.map(func(beat):return beat.get("narration","")),new_beats.map(func(beat):return beat.get("narration",""))):
 		return {"ok":false,"code":"repair_scope","error":"Visual repairs must preserve each narration beat; permitted topic wording corrections use a separate reviewed route."}
-	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid","numeric_property_type","cursor_binding"])
+	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid","numeric_property_type","cursor_binding","model_name_conflict","graph_cursor_marker"])
 	var strict: bool=not restrictive.is_empty() and restrictive.size()==issues.size()
 	if strict:
 		for field in _different_fields(before,after):
@@ -298,7 +334,11 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 				var path:=str(element.id)+"."+str(object.id)+"."+str(key)
 				fields_changed.append(path)
 				if strict:
-					var permitted:=restrictive.any(func(issue):return (str(issue.get("object_id","")) in ["",str(object.id)]) and (str(issue.get("element_id","")) in ["",str(element.id)]) and key in issue.get("permitted_properties",[]))
+					var permitted:=restrictive.any(func(issue):
+						if not (str(issue.get("object_id","")) in ["",str(object.id)]) or not (str(issue.get("element_id","")) in ["",str(element.id)]) or key not in issue.get("permitted_properties",[]):return false
+						if issue.get("code")!="model_name_conflict":return true
+						var prefix: String="objects."+str(object.id)+"."+str(key)
+						return issue.get("reference_paths",[]).any(func(path):return str(path)==prefix or str(path).begins_with(prefix+".")))
 					if not permitted:return {"ok":false,"code":"repair_scope","error":"Unrelated property change: "+path+". Only the reported fields and their direct dependencies may change."}
 		var scene_keys: Array=old.get("scene",{}).keys()
 		for key in element.scene:
@@ -306,10 +346,21 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 		for key in scene_keys:
 			if key=="objects" or _same_field(old.get("scene",{}),element.scene,key):continue
 			fields_changed.append(str(element.id)+".scene."+str(key))
-			if strict and not restrictive.any(func(issue):return key in issue.get("permitted_properties",[])):return {"ok":false,"code":"repair_scope","error":"Unrelated scene-model change during property repair: "+str(key)}
+			if strict and not restrictive.any(func(issue):
+				if key not in issue.get("permitted_properties",[]) or str(issue.get("element_id","")) not in ["",str(element.id)]:return false
+				if issue.get("code")!="model_name_conflict":return true
+				return key=="derived" or issue.get("reference_paths",[]).any(func(path):return str(path).begins_with(str(key)+"."))):return {"ok":false,"code":"repair_scope","error":"Unrelated scene-model change during property repair: "+str(key)}
 	# A numeric-type repair must actually resolve its named field. Reject
 	# a new invalid string or an unchanged value, not just unrelated edits.
 	for issue in issues:
+		if issue.get("code")=="model_name_conflict":
+			var model_index:=_find_id(new_elements,str(issue.element_id))
+			if model_index<0:return {"ok":false,"code":"repair_scope","error":"Model rename removed its animation element."}
+			var model_scene: Dictionary=new_elements[model_index].get("scene",{})
+			var symbol:=str(issue.get("symbol",""))
+			if not model_scene.get("derived",{}) is Dictionary or model_scene.get("derived",{}).has(symbol):return {"ok":false,"code":"repair_scope","error":"Conflicting declaration remains: "+symbol}
+			if symbol in ["pi","tau"] and not Document.model_symbol_references(model_scene,symbol).is_empty():return {"ok":false,"code":"repair_scope","error":"Incomplete model rename: formulas still reference reserved "+symbol+". Update all dependent references; express intentional built-in constants separately."}
+			continue
 		if issue.get("code") not in ["numeric_property_type","cursor_binding"]:continue
 		var element_index:=_find_id(new_elements,str(issue.element_id))
 		if element_index<0:return {"ok":false,"code":"repair_scope","error":"Numeric repair removed the affected animation element."}
