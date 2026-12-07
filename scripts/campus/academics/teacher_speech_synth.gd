@@ -12,6 +12,8 @@ const Mixer=preload("res://scripts/campus/voice/audio_voice_mixer.gd")
 const Delivery=preload("res://scripts/campus/academics/character_voice_delivery.gd")
 const SpeechPlayer=preload("res://scripts/campus/academics/teacher_speech_player.gd")
 const Transcript=preload("res://scripts/campus/ai/speech_transcript.gd")
+const Narration=preload("res://scripts/campus/academics/animation_narration.gd")
+const Continuity=preload("res://scripts/campus/academics/speech_continuity.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 const Models=preload("res://scripts/campus/ai/openai_models.gd")
 const MAX_PREFETCH_ACTIVE:=2
@@ -189,6 +191,7 @@ func _render_prefetch(entry: Dictionary) -> void:
 func _prefetch_audio_ready(result: Dictionary,entry: Dictionary) -> void:
 	if not is_inside_tree() or not _prefetch_valid(entry) or entry.has("stream"):return
 	if bool(result.get("ok",false)) and result.get("stream") is AudioStreamWAV and SpeechPlayer.valid_stream(result.stream):
+		_retain_speech_evidence(result)
 		entry.stream=result.stream
 
 func _claim_prefetch(job: Dictionary) -> void:
@@ -257,7 +260,7 @@ func request(room: String,serial: int,id: String,text: String,key: String,priori
 		# A caller-provided cache key cannot attach a different cue contract to
 		# an in-flight waveform. Faculty includes the partition in its key too.
 		for existing: Dictionary in cloud_pending+cloud_active.values():
-			if str(existing.key)==key and (not presentation.is_empty() or existing.delivery.has("presentation_parts")) and existing.get("parts",[])!=presentation:return "invalid_presentation_parts"
+			if str(existing.key)==key and (not presentation.is_empty() or existing.delivery.has("presentation_parts")) and existing.get("visual_parts",existing.get("parts",[]))!=presentation:return "invalid_presentation_parts"
 		discard_prefetch(str(delivery.get("prefetch_turn","")))
 		var listeners: Array=cloud_keys[key]
 		for listener in listeners:
@@ -265,7 +268,11 @@ func request(room: String,serial: int,id: String,text: String,key: String,priori
 		if listeners.size()>=MAX_LISTENERS:return "busy"
 		listeners.append({"room":room,"serial":serial})
 		for running: Dictionary in cloud_active.values():
-			if str(running.key)==key and running.get("parts",[]).size()>1:
+			if str(running.key)!=key:continue
+			if running.has("visual_parts"):
+				for index in running.get("visual_streams",{}):segment_completed.emit.call_deferred(room,serial,key,running.visual_streams[index],"ok",int(index),running.visual_parts.size(),str(running.visual_parts[index]))
+				for index in running.get("visual_failures",{}):segment_completed.emit.call_deferred(room,serial,key,null,str(running.visual_failures[index]),int(index),running.visual_parts.size(),str(running.visual_parts[index]))
+			elif running.get("parts",[]).size()>1:
 				for index in running.get("part_streams",{}):segment_completed.emit.call_deferred(room,serial,key,running.part_streams[index],"ok",int(index),running.parts.size(),str(running.parts[index]))
 				for index in running.get("part_failures",{}):segment_completed.emit.call_deferred(room,serial,key,null,str(running.part_failures[index]),int(index),running.parts.size(),str(running.parts[index]))
 		for queued_job in cloud_pending:
@@ -294,6 +301,15 @@ func request(room: String,serial: int,id: String,text: String,key: String,priori
 		# A speculative lecture request may become stale while its board is
 		# being prepared. Regenerate that part instead of cancelling the line.
 		job.delivery.whole_prefetch=true
+		if bool(delivery.get("continuous_narration",false)) and presentation.size()>1:
+			var pauses: Array=delivery.get("part_pause_ms",[])
+			if pauses.is_empty():pauses.resize(presentation.size());pauses.fill(0)
+			var groups:=Narration.plan(presentation,pauses,text)
+			if groups.is_empty():return "invalid_presentation_parts"
+			job.visual_parts=presentation.duplicate()
+			job.utterance_groups=groups
+			job.parts=groups.map(func(value):return value.text)
+			job.visual_byte_sizes={};job.continuous_groups=[]
 		_claim_prefetch(job)
 	elif text.length()>Speech.MAX_PART_TEXT:
 		job.parts=Speech.bounded_parts(text)
@@ -342,7 +358,7 @@ func _pump_cloud() -> void:
 		_run_cloud(job)
 
 func _run_cloud(job: Dictionary) -> void:
-	if job.get("parts",[]).size()>1:
+	if job.get("parts",[]).size()>1 or job.has("visual_parts"):
 		await _run_segmented(job)
 		return
 	job.attempts=int(job.attempts)+1
@@ -441,6 +457,7 @@ func _cloud_timing_ready(offset: int,chars: int,total: int,job: Dictionary) -> v
 func _cloud_audio_ready(result: Dictionary,job: Dictionary) -> void:
 	if not is_inside_tree() or int(job.epoch)!=session_epoch or not cloud_active.has(job.request_id) or bool(job.get("delivered",false)):return
 	if not bool(result.get("ok",false)) or not result.get("stream") is AudioStreamWAV or not SpeechPlayer.valid_stream(result.stream):return
+	_retain_speech_evidence(result)
 	job.delivered=true
 	_record_chunk(job,0,job.delivery,"verified",result)
 	if job.delivery.get("sentence_mode",false) or persistent_cache!=null:_cache_part(str(job.text),job.delivery,result.stream)
@@ -504,7 +521,23 @@ func _publish_parts(job: Dictionary) -> void:
 		var stream: AudioStreamWAV=job.part_streams.get(index)
 		var status: String="ok" if stream!=null else str(job.part_failures[index])
 		job.next_publish_part=index+1
-		for listener: Dictionary in cloud_keys.get(job.key,[]):segment_completed.emit(str(listener.room),int(listener.serial),str(job.key),stream,status,index,job.parts.size(),str(job.parts[index]))
+		if job.has("visual_parts"):
+			var group: Dictionary=job.utterance_groups[index]
+			var texts: Array=[]
+			for at in group.parts:texts.append(job.visual_parts[int(at)])
+			var pieces: Dictionary=Continuity.split(stream,texts,int(group.parts[0]),job.visual_parts.size()) if stream!=null else {}
+			if stream!=null and pieces.is_empty():
+				status="invalid_continuous_audio";job.part_failures[index]=status;job.part_streams.erase(index)
+			for at in group.parts:
+				var piece: AudioStreamWAV=pieces.get(int(at),{}).get("stream")
+				if piece!=null:
+					job.visual_byte_sizes[int(at)]=piece.data.size()
+					job.get_or_add("visual_streams",{})[int(at)]=piece
+				else:job.get_or_add("visual_failures",{})[int(at)]=status
+				for listener: Dictionary in cloud_keys.get(job.key,[]):segment_completed.emit(str(listener.room),int(listener.serial),str(job.key),piece,status,int(at),job.visual_parts.size(),str(job.visual_parts[int(at)]))
+			if not pieces.is_empty():job.continuous_groups.append(pieces[int(group.parts[0])].stream.get_meta(Continuity.META).duplicate(true))
+		else:
+			for listener: Dictionary in cloud_keys.get(job.key,[]):segment_completed.emit(str(listener.room),int(listener.serial),str(job.key),stream,status,index,job.parts.size(),str(job.parts[index]))
 
 func _start_part(job: Dictionary,index: int) -> void:
 	if not _job_current(job) or job.started_parts.has(index):return
@@ -580,12 +613,20 @@ func _part_details(job: Dictionary,index: int) -> Dictionary:
 func _part_audio_ready(result: Dictionary,job: Dictionary,index: int) -> void:
 	if not is_inside_tree() or int(job.epoch)!=session_epoch or not cloud_active.has(job.request_id) or job.part_streams.has(index):return
 	if not bool(result.get("ok",false)) or not result.get("stream") is AudioStreamWAV or not SpeechPlayer.valid_stream(result.stream):return
+	_retain_speech_evidence(result)
 	if job.delivery.get("sentence_mode",false) or persistent_cache!=null:_cache_part(str(job.parts[index]),_part_details(job,index),result.stream)
 	var stream:=Mixer.normalise(result.stream,job.delivery)
 	job.part_streams[index]=stream
 	job.last_progress=Time.get_ticks_msec()
 	if index==0:last_synthesis_ms=Time.get_ticks_msec()-int(job.created)
 	_publish_parts(job)
+
+static func _retain_speech_evidence(result: Dictionary) -> void:
+	# Keep evidence separate from the waveform's existence. A cache may retain
+	# verified provenance; ordinary TTS without a transcript stays unavailable.
+	if result.has("transcript_verified") or not result.stream.has_meta("speech_transcript_verified"):
+		result.stream.set_meta("speech_transcript_verified",bool(result.get("transcript_verified",false)))
+	if result.get("speech_alignment") is Dictionary:result.stream.set_meta("speech_alignment",result.speech_alignment.duplicate(true))
 
 func _combine_parts(job: Dictionary) -> AudioStreamWAV:
 	var first: AudioStreamWAV=job.part_streams[0]
@@ -598,7 +639,13 @@ func _combine_parts(job: Dictionary) -> AudioStreamWAV:
 	var result:=first.duplicate() as AudioStreamWAV
 	result.data=data
 	# Preserve exact audio boundaries when the complete waveform is reused.
-	result.set_meta("speech_parts",{"texts":job.parts.duplicate(),"byte_sizes":sizes})
+	if job.has("visual_parts"):
+		var visual_sizes: Array[int]=[]
+		for index in job.visual_parts.size():
+			if not job.visual_byte_sizes.has(index):return null
+			visual_sizes.append(int(job.visual_byte_sizes[index]))
+		result.set_meta("speech_parts",{"texts":job.visual_parts.duplicate(),"byte_sizes":visual_sizes,"continuous_groups":job.continuous_groups.duplicate(true)})
+	else:result.set_meta("speech_parts",{"texts":job.parts.duplicate(),"byte_sizes":sizes})
 	return result
 
 func _cancel_provider_job(job: Dictionary) -> void:

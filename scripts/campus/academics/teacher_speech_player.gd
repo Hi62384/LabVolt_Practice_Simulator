@@ -20,6 +20,7 @@ const MAX_SEGMENTS:=Speech.MAX_SEGMENTS
 const MAX_CACHED:=32
 const MAX_CACHE_BYTES:=64_000_000
 const MAX_WAV_BYTES:=16_000_000
+const Continuity=preload("res://scripts/campus/academics/speech_continuity.gd")
 const MAX_UTTERANCE_SEGMENT_BYTES:=64_000_000
 const WAIT_MS:=120000
 const COMPLETION_DISPATCH_GRACE_MS:=750
@@ -42,11 +43,46 @@ func set_annotation_boundary(channel: String,serial: int,last_part: int,held: bo
 	var key:=channel+"|"+str(serial)
 	if held:
 		if not was_cancelled(channel,serial) and not presentation_results.has(key):annotation_boundaries[key]=last_part
+		_limit_active_continuity(channel,serial)
 	else:annotation_boundaries.erase(key)
 
 func _annotation_blocked(channel: String,item: Dictionary) -> bool:
 	var key:=channel+"|"+str(item.serial)
 	return annotation_boundaries.has(key) and int(item.get("segment_index",0))>int(annotation_boundaries[key])
+
+func _continuous_playback_source(channel: String,item: Dictionary) -> AudioStreamWAV:
+	var stream: AudioStreamWAV=item.get("stream")
+	var source:=Continuity.source(stream)
+	if stream==null or not stream.has_meta(Continuity.META):return source
+	var current:=int(item.get("segment_index",0))
+	var last:=int(annotation_boundaries.get(channel+"|"+str(item.serial),MAX_SEGMENTS))
+	var pauses: Array=item.options.get("part_pause_ms",[])
+	for index in range(current,pauses.size()):
+		if int(pauses[index])>0:last=mini(last,index);break
+	var final: AudioStreamWAV=item.get("segments",{}).get(last,{}).get("stream")
+	if last<current or final==null or Continuity.source(final)!=source:return source
+	var frame_bytes:=4 if source.stereo else 2
+	var end:=roundi((Continuity.offset(final)+final.get_length())*source.mix_rate)*frame_bytes
+	if end<=0 or end>=source.data.size():return source
+	# A declared inspection boundary also bounds the native stream. The audio
+	# thread cannot speak through it while the game/render thread is stalled.
+	var prefix:=source.duplicate() as AudioStreamWAV
+	prefix.remove_meta(Continuity.META);prefix.remove_meta(Continuity.PARENT);prefix.remove_meta(Continuity.OFFSET)
+	prefix.data=source.data.slice(0,end)
+	return prefix
+
+func _limit_active_continuity(channel: String,serial: int) -> void:
+	var state: Dictionary=active.get(channel,{})
+	if state.is_empty() or int(state.serial)!=serial or state.has("live_buffer"):return
+	var player: AudioStreamPlayer3D=state.get("player")
+	var limited:=_continuous_playback_source(channel,state.item)
+	if not is_instance_valid(player) or limited==null or limited.get_length()>=player.stream.get_length():return
+	var position:=player.get_playback_position()
+	var was_paused:=player.stream_paused
+	player.stream=limited
+	if simulation_paused_at<0:
+		player.play(minf(position,maxf(0.,limited.get_length()-.0001)))
+		player.stream_paused=was_paused
 signal utterance_lifecycle(channel: String,serial: int,stage: String,details: Dictionary)
 var subtitles: Dictionary={}
 var presentations: Dictionary={}
@@ -84,7 +120,7 @@ func configure(speech: bool,captions: bool) -> void:
 			var item: Dictionary=active[channel].item
 			if item.has("live_buffer"):
 				cancel_utterance(channel,int(item.serial));continue
-			item.resume_seconds=active[channel].player.get_playback_position()
+			item.resume_seconds=clampf(active[channel].player.get_playback_position()-Continuity.offset(item.get("stream")),0.,item.stream.get_length() if item.get("stream") is AudioStreamWAV else 0.)
 			_stop(channel)
 			if not bool(item.options.get("authoritative_audio",false)):item.stream=null
 			item.expect_audio=false
@@ -95,6 +131,9 @@ func configure(speech: bool,captions: bool) -> void:
 					var paused_player: AudioStreamPlayer3D=snapshot.active.get("player")
 					if is_instance_valid(paused_player):paused_player.stop();paused_player.queue_free()
 					snapshot.active={}
+					# A suspended native cursor addresses the shared utterance;
+					# virtual and caption timelines address only the current cue.
+					if not snapshot.presentation.is_empty():snapshot.playback_position=maxf(0.,float(snapshot.get("playback_position",0.))-Continuity.offset(snapshot.presentation.item.get("stream")))
 				if not snapshot.presentation.is_empty():
 					var item: Dictionary=snapshot.presentation.item
 					if not bool(item.options.get("authoritative_audio",false)):item.stream=null
@@ -139,7 +178,8 @@ func set_simulation_paused(value: bool) -> void:
 				if state.has("live_buffer"):player.stream_paused=true
 				else:
 					# Stop also cancels playback deferred to the next physics frame.
-					state.simulation_audible_position=maxf(float(state.get("last_audible_position",0.)),_mixed_audio_position(player)) if state.get("playback_reported",false) else 0.
+					var stream: AudioStreamWAV=state.item.get("stream")
+					state.simulation_audible_position=clampf(maxf(float(state.get("last_audible_position",0.)),_mixed_audio_position(player)-Continuity.offset(stream)),0.,stream.get_length()) if stream!=null and state.get("playback_reported",false) else 0.
 					state.simulation_position=player.get_playback_position()
 					player.stop()
 		return
@@ -206,7 +246,9 @@ static func stream_matches_parts(stream: AudioStreamWAV,parts: Array,text: Strin
 	for bytes in sizes:
 		if not bytes is int or bytes<=0 or bytes%frame_bytes!=0:return false
 		total+=bytes
-	return total==stream.data.size()
+	if total!=stream.data.size():return false
+	if metadata.has("continuous_groups") and _cached_segments(stream,text).is_empty():return false
+	return true
 
 func stream_for(key: String) -> AudioStreamWAV:
 	if cached.has(key):cache_order.erase(key);cache_order.append(key)
@@ -222,8 +264,8 @@ func accept(channel: String,teacher: String,serial: int,text: String,priority: i
 	if queued.get(channel,[]).size()>=MAX_QUEUED:return false
 	var presentation_parts: Variant=options.get("presentation_parts",[])
 	if not presentation_parts is Array or (not presentation_parts.is_empty() and not _valid_presentation_parts(presentation_parts,text)):return false
-	# A whole waveform has no trustworthy per-beat timing. Regenerate matching
-	# parts rather than estimating cues from text or accepting old cache splits.
+	# A waveform must carry the exact cue contract, including the provenance of
+	# estimated boundaries inside continuous speech. Unrelated cache splits fail.
 	if stream!=null and not stream_matches_parts(stream as AudioStreamWAV,presentation_parts,text):stream=null
 	var part_pauses: Variant=options.get("part_pause_ms",[])
 	if not part_pauses is Array or part_pauses.size()>MAX_SEGMENTS:return false
@@ -281,8 +323,10 @@ static func _cached_segments(stream: AudioStreamWAV,text: String) -> Dictionary:
 	for index in parts.size():
 		var piece:=stream.duplicate() as AudioStreamWAV
 		piece.remove_meta("speech_parts")
+		piece.remove_meta(Continuity.META);piece.remove_meta(Continuity.PARENT);piece.remove_meta(Continuity.OFFSET)
 		piece.data=stream.data.slice(offset,offset+int(sizes[index]));offset+=int(sizes[index])
 		result[index]={"stream":piece,"text":parts[index]}
+	if metadata.has("continuous_groups") and not Continuity.decorate_cached(result,metadata.continuous_groups,parts.size()):return {}
 	return result
 
 func has_pending(channel: String,serial: int) -> bool:
@@ -363,14 +407,14 @@ func playback_state(channel: String,serial: int=0) -> Dictionary:
 			if buffer.rebuffering or state.has("live_recovery_frames"):reason="audio_starvation";paused=true
 		elif is_instance_valid(audio):
 			clock_source="mixer_position"
-			duration=audio.stream.get_length()
+			duration=item.stream.get_length() if item.get("stream") is AudioStreamWAV else audio.stream.get_length()
 			if frozen_seconds>=0.:seconds=frozen_seconds
 			elif state.has("simulation_audible_position"):seconds=float(state.simulation_audible_position)
 			elif audible:
 				# A newly scheduled/resumed player can report zero until its next
 				# physics/audio mix. Never turn the mixer timer into unheard speech
 				# or let that temporary reset rewind a previously audible cursor.
-				seconds=maxf(float(state.get("last_audible_position",0.)),_mixed_audio_position(audio))
+				seconds=clampf(maxf(float(state.get("last_audible_position",0.)),_mixed_audio_position(audio)-Continuity.offset(item.get("stream"))),0.,duration)
 				state.last_audible_position=seconds
 			paused=paused or audio.stream_paused
 	elif mode=="virtual_audio":
@@ -385,7 +429,8 @@ func playback_state(channel: String,serial: int=0) -> Dictionary:
 	for index in item.get("segments",{}):
 		var next: Dictionary=item.segments[index]
 		if int(index)>int(item.get("segment_index",0)) and next.get("stream") is AudioStreamWAV:buffered+=next.stream.get_length()
-	return {"serial":int(item.serial),"part_index":int(item.get("segment_index",0)),"mode":mode,"clock_source":clock_source,"paused":paused,"audible":audible,"part_seconds":seconds/maxf(.1,float(item.pitch)),"part_duration_seconds":duration/maxf(.1,float(item.pitch)),"buffered_seconds":buffered/maxf(.1,float(item.pitch)),"audible_seconds":float(item.get("audio_playback_ms",0.))*.001+(seconds/maxf(.1,float(item.pitch)) if mode=="audio" else 0.),"wait_reason":reason,"wait_ms":maxi(0,_playback_clock_ms()-int(item.get("speech_wait",{}).get("started",_playback_clock_ms()))) if not reason.is_empty() else 0}
+	var continuity: Dictionary=item.stream.get_meta(Continuity.META,{}) if item.get("stream") is AudioStreamWAV else {}
+	return {"serial":int(item.serial),"part_index":int(item.get("segment_index",0)),"mode":mode,"clock_source":clock_source,"paused":paused,"audible":audible,"part_seconds":seconds/maxf(.1,float(item.pitch)),"part_duration_seconds":duration/maxf(.1,float(item.pitch)),"buffered_seconds":buffered/maxf(.1,float(item.pitch)),"audible_seconds":float(item.get("audio_playback_ms",0.))*.001+(seconds/maxf(.1,float(item.pitch)) if mode=="audio" else 0.),"cue_alignment":continuity.get("alignment_source","individual_audio_clip"),"transcript_verification":continuity.get("transcript_verification","unavailable"),"wait_reason":reason,"wait_ms":maxi(0,_playback_clock_ms()-int(item.get("speech_wait",{}).get("started",_playback_clock_ms()))) if not reason.is_empty() else 0}
 
 static func _mixed_audio_position(player: AudioStreamPlayer3D) -> float:
 	var raw:=player.get_playback_position()
@@ -642,7 +687,7 @@ func _start(channel: String,item: Dictionary) -> void:
 		_begin_wait(channel,item,"speaker_queue")
 		return
 	var player:=AudioStreamPlayer3D.new();player.name="NpcSpeech"
-	player.stream=stream;player.pitch_scale=item.pitch;player.bus=Mixer.NPC_BUS
+	player.stream=_continuous_playback_source(channel,item);player.pitch_scale=item.pitch;player.bus=Mixer.NPC_BUS
 	var delivery: Dictionary=item.options.get("delivery",{})
 	Mixer.configure_spatial(player,delivery)
 	var gain:=float(stream.get_meta(GAIN_META,1.))
@@ -657,7 +702,7 @@ func _start(channel: String,item: Dictionary) -> void:
 	active[channel]={"serial":item.serial,"priority":item.priority,"teacher":item.teacher,"player":player,"mouth":mouth,"item":item,"base_db":linear_to_db(clampf(gain,.0001,2.)),"occlusion_clock":0.0,"playback_reported":false}
 	duration=int(ceil(stream.get_length()*1000./float(item.pitch)))
 	var offset_seconds:=clampf(float(item.get("resume_seconds",0.)),0.,maxf(0.,stream.get_length()-.001))
-	presentations[channel].until=now+duration-int(offset_seconds*1000./float(item.pitch))+750
+	presentations[channel].until=now+int(ceil((player.stream.get_length()-Continuity.offset(stream))*1000./float(item.pitch)))-int(offset_seconds*1000./float(item.pitch))+750
 	presentations[channel].started=now-int(offset_seconds*1000./float(item.pitch))
 	presentations[channel].waiting=false
 	if caption:
@@ -666,7 +711,7 @@ func _start(channel: String,item: Dictionary) -> void:
 	_erase_completed_pending(channel,item)
 	player.finished.connect(func():
 		if active.get(channel,{}).get("player")==player:_finished(channel,int(item.serial)))
-	player.play(offset_seconds)
+	player.play(Continuity.offset(stream)+offset_seconds)
 	_begin_wait(channel,item,"playback_buffering")
 	if int(item.get("segment_count",0))>1:
 		utterance_lifecycle.emit(channel,int(item.serial),"part_started",{"index":int(item.get("segment_index",0)),"spoken_text":str(item.text),"mode":"audio","duration_ms":duration,"audible":false})
@@ -752,16 +797,54 @@ func deliver_segment(channel: String,serial: int,stream: AudioStreamWAV,index: i
 		item.segments={};item.segment_count=total;item.segment_index=0;item.full_text=str(item.text).strip_edges();item.segment_bytes=0
 	if int(item.segment_count)!=total:return false
 	if item.has("presentation_parts") and str(item.presentation_parts[index])!=text:return false
+	if stream.has_meta(Continuity.META) and not Continuity.group_valid(stream.get_meta(Continuity.META),index,total,stream.data.size(),4 if stream.stereo else 2):return false
 	if item.segments.has(index):
 		var prior: Dictionary=item.segments[index]
 		return prior.get("stream") is AudioStreamWAV and prior.text==text and prior.stream.data==stream.data and prior.stream.mix_rate==stream.mix_rate and prior.stream.stereo==stream.stereo
 	if int(item.segment_bytes)+stream.data.size()>MAX_UTTERANCE_SEGMENT_BYTES:return false
 	item.accepted=_playback_clock_ms()
 	item.segments[index]={"stream":stream,"text":text};item.segment_bytes=int(item.segment_bytes)+stream.data.size()
-	if index==int(item.segment_index):
-		item.stream=stream;item.text=text;item.expect_audio=false
-		if int(presentations.get(channel,{}).get("serial",-1))==serial and not active.has(channel):_start(channel,item)
+	if stream.has_meta(Continuity.META):
+		var group: Dictionary=stream.get_meta(Continuity.META)
+		if not _discard_failed_continuity(channel,item,group):
+			var members_ready:=true
+			for member in range(int(group.first),int(group.first)+int(group.count)):
+				if not item.segments.has(member):members_ready=false;break
+			if members_ready and not Continuity.prepare_group(item.segments,index,total):
+				# A rejected final member must not poison the assembly or consume
+				# the pending slot; a valid retransmission can still complete it.
+				item.segments.erase(index);item.segment_bytes=int(item.segment_bytes)-stream.data.size()
+				return false
+	_activate_received_current(channel,item)
 	_erase_completed_pending(channel,item)
+	return true
+
+func _activate_received_current(channel: String,item: Dictionary) -> void:
+	var index:=int(item.segment_index)
+	var current: Dictionary=item.segments.get(index,{})
+	if current.is_empty():return
+	if current.get("stream")!=null and not Continuity.prepare_group(item.segments,index,int(item.segment_count)):return
+	if current.get("stream")==null and not current.has("failure") and not current.get("caption_only",false):return
+	item.stream=current.get("stream");item.text=current.text;item.expect_audio=false
+	if int(presentations.get(channel,{}).get("serial",-1))==int(item.serial) and not active.has(channel):_start(channel,item)
+
+func _discard_failed_continuity(channel: String,item: Dictionary,group: Dictionary) -> bool:
+	var first:=int(group.first)
+	var end:=first+int(group.count)
+	var failed:=false
+	for index in range(first,end):
+		if item.segments.get(index,{}).has("failure"):failed=true;break
+	if not failed:return false
+	# An incomplete utterance cannot safely reconstruct its source audio. Keep
+	# every original cue as an explicit caption fallback, then permit the next
+	# independent utterance to play. Never wait forever for an acknowledged loss.
+	item.audio_failed=true;item.segment_failure=true
+	for index in range(first,end):
+		var part: Dictionary=item.segments.get(index,{})
+		if part.get("stream")==null:continue
+		item.segment_bytes=maxi(0,int(item.segment_bytes)-part.stream.data.size())
+		part.stream=null;part.failure="incomplete_continuous_audio"
+		utterance_lifecycle.emit(channel,int(item.serial),"part_audio_failed",{"index":index,"total":int(item.segment_count),"code":"incomplete_continuous_audio","spoken_text":str(part.text),"fallback":"caption"})
 	return true
 
 ## Close only this failed sentence. Its exact text occupies the same ordered
@@ -779,9 +862,9 @@ func fail_segment(channel: String,serial: int,index: int,total: int,text: String
 	item.audio_failed=true;item.segment_failure=true
 	item.accepted=_playback_clock_ms()
 	utterance_lifecycle.emit(channel,serial,"part_audio_failed",{"index":index,"total":total,"code":reason,"spoken_text":text,"fallback":"caption"})
-	if index==int(item.segment_index):
-		item.stream=null;item.text=text;item.expect_audio=false
-		if int(presentations.get(channel,{}).get("serial",-1))==serial and not active.has(channel):_start(channel,item)
+	for part in item.segments.values():
+		if part.get("stream") is AudioStreamWAV and part.stream.has_meta(Continuity.META):_discard_failed_continuity(channel,item,part.stream.get_meta(Continuity.META))
+	_activate_received_current(channel,item)
 	_erase_completed_pending(channel,item)
 	return true
 
@@ -802,6 +885,8 @@ func _advance_segment(channel: String,item: Dictionary) -> bool:
 	var segment: Dictionary=item.segments.get(next,{})
 	item.stream=segment.get("stream")
 	item.expect_audio=segment.is_empty() and not bool(item.get("segments_closed",false))
+	if item.stream!=null and not Continuity.prepare_group(item.segments,next,int(item.segment_count)):
+		item.stream=null;item.expect_audio=not bool(item.get("segments_closed",false))
 	# Known failed chunks have their own exact text. Whole-request cancellation
 	# retains the unread tail only when no further independent chunks can arrive.
 	item.text=str(segment.get("text",_remaining_text(item,next)))
@@ -852,6 +937,9 @@ func fail_stream(channel: String,serial: int,_reason: String="unavailable") -> b
 		if item.has("presentation_parts"):
 			for index in int(item.segment_count):
 				if not item.segments.has(index):item.segments[index]={"stream":null,"text":item.presentation_parts[index],"failure":_reason}
+			for part in item.segments.values():
+				if part.get("stream") is AudioStreamWAV and part.stream.has_meta(Continuity.META):_discard_failed_continuity(channel,item,part.stream.get_meta(Continuity.META))
+			if not active.has(channel):item.stream=item.segments.get(int(item.segment_index),{}).get("stream")
 			item.text=str(item.presentation_parts[int(item.segment_index)])
 		elif item.stream==null:
 			item.text=_remaining_text(item,int(item.segment_index))
@@ -921,7 +1009,12 @@ func _process_playback(delta: float) -> void:
 			if is_instance_valid(mouth):Face.speech_level(mouth,buffer.level(),delta)
 		else:
 			var cursor:=_mixed_audio_position(player)
-			if player.playing and not player.stream_paused and player.get_playback_position()>float(state.item.get("resume_seconds",0.))+.0001 and cursor>float(state.item.get("resume_seconds",0.))+.0001:_report_audible(channel,state)
+			var source_offset:=Continuity.offset(state.item.get("stream"))
+			if player.playing and not player.stream_paused and player.get_playback_position()>source_offset+float(state.item.get("resume_seconds",0.))+.0001 and cursor>source_offset+float(state.item.get("resume_seconds",0.))+.0001:_report_audible(channel,state)
+			if state.item.get("stream") is AudioStreamWAV and state.item.stream.has_meta(Continuity.META) and not player.stream_paused:
+				if not _advance_continuous_cues(channel,state,cursor):continue
+				if cursor>=Continuity.offset(state.item.stream)+state.item.stream.get_length():
+					_finished(channel,int(state.serial));continue
 			if is_instance_valid(mouth):
 				var level:=_pcm_level(player.stream,player.get_playback_position())
 				Face.speech_level(mouth,level,delta)
@@ -936,7 +1029,10 @@ func _process_playback(delta: float) -> void:
 		var progress:=clampf(float(now-int(subtitle.started))/maxf(1.,float(subtitle.duration)),0.,.9999)
 		if has_audio:
 			var player: AudioStreamPlayer3D=active[channel].player
-			progress=active[channel].live_buffer.progress(maxf(2.,str(subtitle.item.text).length()*.065)) if active[channel].has("live_buffer") else buffered_progress(player.get_playback_position(),player.stream.get_length(),AudioServer.get_time_since_last_mix(),AudioServer.get_output_latency(),player.pitch_scale)
+			if subtitle.item.get("stream") is AudioStreamWAV and subtitle.item.stream.has_meta(Continuity.META):
+				var sample:=playback_state(str(channel),int(subtitle.item.serial))
+				progress=clampf(float(sample.get("part_seconds",0.))/maxf(.001,float(sample.get("part_duration_seconds",0.))),0.,.9999)
+			else:progress=active[channel].live_buffer.progress(maxf(2.,str(subtitle.item.text).length()*.065)) if active[channel].has("live_buffer") else buffered_progress(player.get_playback_position(),player.stream.get_length(),AudioServer.get_time_since_last_mix(),AudioServer.get_output_latency(),player.pitch_scale)
 			subtitle.audio_progress=maxf(float(subtitle.get("audio_progress",0.)),progress)
 			progress=subtitle.audio_progress
 		if pages.size()>1:
@@ -1015,11 +1111,56 @@ static func _pcm_level(stream: AudioStreamWAV,seconds: float) -> float:
 		peak=maxf(peak,absf(float(data.decode_s16(at))/32768.))
 	return peak
 
+## Advance visual cues using one source PCM cursor. Existing lifecycle events
+## still drive whiteboard actions, marks, captions and interruption ownership.
+## A held annotation boundary deliberately ends this native play and resumes
+## from the next cue's exact source offset once the teacher is ready.
+func _advance_continuous_cues(channel: String,state: Dictionary,absolute: float) -> bool:
+	var item: Dictionary=state.item
+	var player: AudioStreamPlayer3D=state.player
+	for _crossing in MAX_SEGMENTS:
+		if not active.has(channel) or active[channel].get("player")!=player:return false
+		var stream: AudioStreamWAV=item.get("stream")
+		if stream==null or not stream.has_meta(Continuity.META) or absolute+0.00001<Continuity.offset(stream)+stream.get_length():return true
+		var next:=int(item.get("segment_index",0))+1
+		var next_part: Dictionary=item.get("segments",{}).get(next,{})
+		var next_stream: AudioStreamWAV=next_part.get("stream")
+		var pauses: Array=item.options.get("part_pause_ms",[])
+		var held: bool=next-1<pauses.size() and int(pauses[next-1])>0
+		var future:=item.duplicate();future.segment_index=next
+		if next_stream==null or Continuity.source(next_stream)!=Continuity.source(stream) or Continuity.offset(next_stream)>=player.stream.get_length()-.00001 or held or _annotation_blocked(channel,future):return true
+		_report_part_completed(channel,item,"audio",true)
+		_presentation_part(item,"audio",true,stream.get_length()*1000./float(item.pitch))
+		if not active.has(channel) or active[channel].get("player")!=player:return false
+		item.segment_index=next;item.stream=next_stream;item.text=next_part.text;item.expect_audio=false
+		item.erase("resume_seconds")
+		state.playback_reported=false;state.last_audible_position=0.
+		var now:=_playback_clock_ms()
+		var duration:=maxi(1,int(ceil(next_stream.get_length()*1000./float(item.pitch))))
+		var elapsed:=int(maxf(0.,absolute-Continuity.offset(next_stream))*1000./float(item.pitch))
+		presentations[channel].started=now-elapsed
+		_clear_subtitle(channel)
+		if subtitles_enabled and bool(item.options.get("show_subtitles",true)):
+			_show_subtitle(channel,item,now-elapsed,duration)
+			if subtitles.has(channel):subtitles[channel].until=presentations[channel].until
+		utterance_lifecycle.emit(channel,int(item.serial),"part_started",{"index":next,"spoken_text":str(item.text),"mode":"audio","duration_ms":duration,"audible":true,"continuous":true,"cue_alignment":next_stream.get_meta(Continuity.META).alignment_source})
+		if not active.has(channel) or active[channel].get("player")!=player:return false
+		_report_audible(channel,state)
+	return true
+
 func _finished(channel: String,serial: int,delivered: bool=true) -> void:
 	if not active.has(channel) or int(active[channel].serial)!=serial:return
 	if simulation_paused_at>=0:
 		paused_completions[channel]={"serial":serial,"delivered":delivered}
 		return
+	if delivered:
+		var state: Dictionary=active[channel]
+		var current_stream: AudioStreamWAV=state.item.get("stream")
+		if current_stream!=null and current_stream.has_meta(Continuity.META):
+			# A real native endpoint can overtake the game thread. Reconstruct
+			# every interior cue, then credit only the final remaining cue below.
+			var at: float=state.player.stream.get_length() if not state.player.playing else _mixed_audio_position(state.player)
+			if not _advance_continuous_cues(channel,state,at):return
 	var item: Dictionary=active[channel].item
 	if delivered and not bool(active[channel].get("playback_reported",false)):_report_audible(channel,active[channel],"native_completion")
 	if item.has("live_buffer"):
@@ -1108,7 +1249,10 @@ func _caption_current(channel: String) -> void:
 	var progress:=clampf(float(_playback_clock_ms()-int(presentation.started))/duration,0.,.9999)
 	if active.has(channel):
 		var player: AudioStreamPlayer3D=active[channel].player
-		progress=active[channel].live_buffer.progress(maxf(2.,str(item.text).length()*.065)) if active[channel].has("live_buffer") else buffered_progress(player.get_playback_position(),player.stream.get_length(),AudioServer.get_time_since_last_mix(),AudioServer.get_output_latency(),player.pitch_scale)
+		if item.get("stream") is AudioStreamWAV and item.stream.has_meta(Continuity.META):
+			var sample:=playback_state(channel,int(item.serial))
+			progress=clampf(float(sample.get("part_seconds",0.))/maxf(.001,float(sample.get("part_duration_seconds",0.))),0.,.9999)
+		else:progress=active[channel].live_buffer.progress(maxf(2.,str(item.text).length()*.065)) if active[channel].has("live_buffer") else buffered_progress(player.get_playback_position(),player.stream.get_length(),AudioServer.get_time_since_last_mix(),AudioServer.get_output_latency(),player.pitch_scale)
 	var page:=_page_at(subtitles[channel].pages,progress)
 	subtitles[channel].page=page
 	subtitles[channel].label.text=_caption_text(item,str(subtitles[channel].pages[page]))

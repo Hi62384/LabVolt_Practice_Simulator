@@ -194,6 +194,21 @@ func run() -> void:
 	ui.pause_button.pressed.emit()
 	check(ui.playback.state=="paused" and ui.pause_button.text=="Resume","UI Pause switches synchronized playback and label")
 	await capture("animation-world-preview-1280")
+	var compact_scale: float=ui.renderer.scale.x
+	ui.set_enlarged_view(true)
+	for frame in 4:await process_frame
+	check(not ui.input_panel.visible and ui.enlarge_button.text=="Restore editor","Enlarged view gives the stage the editor's screen area and keeps an exit control")
+	check(ui.renderer.scale.x>compact_scale*1.15 and ui.preview.size.y>ui.subtitle_panel.size.y*3.,"Enlarged mode measurably increases actual rendered size and makes the animation dominant")
+	check(fully_visible(ui.pause_button) and fully_visible(ui.enlarge_button),"Pause and restore controls remain usable in enlarged mode")
+	check(ui.report_snapshot().renderer.enlarged_view and float(ui.report_snapshot().renderer.display_scale)>compact_scale,"Debug report records the actual composed display scale")
+	await capture("animation-world-enlarged-1280")
+	ui._show_validation_details()
+	for frame in 3:await process_frame
+	check(ui._validation_dialog.visible and "Speech and visual timing" in ui._validation_detail_text.text,"Validation details expose full scrollable timing and transcript evidence")
+	ui._validation_dialog.hide()
+	ui.set_enlarged_view(false)
+	for frame in 3:await process_frame
+	check(ui.input_panel.visible and ui.enlarge_button.text=="Enlarge view","Restoring the editor preserves the prepared animation")
 	root.size=Vector2i(960,600)
 	for index in 4:await process_frame
 	check(root.get_visible_rect().encloses(ui.preview.get_global_rect()),"Animation preview fits 960 by 600")
@@ -218,6 +233,7 @@ func run() -> void:
 	var report: Dictionary=JSON.parse_string(ui.report_text())
 	check(report.input_text==SCRIPT and report.status=="completed" and report.generation.ok,"Report identifies submitted input and completed pipeline")
 	check(report.generation.diagnostics.requests.size()==2 and report.playback.completed_audio_seconds>0.,"Report contains model requests plus actual audio evidence")
+	check(report.validation.layers.narration_playback.status=="passed" and report.validation.layers.narration_playback.evidence.cue_alignment=="estimated_within_measured_utterance" and report.validation_status=="playable_with_limitations","Completed playback merges only its measured narration evidence and preserves estimated timing limitations")
 	if DisplayServer.get_name()!="headless" and client.supports_lecture_frames():
 		check(report.generation.diagnostics.requests.any(func(row):return row.purpose=="segment_review" and row.get("review_input","")=="rendered_frames"),"Native animation review sends actual bounded rendered frames through the provider")
 	var exported: Dictionary=ui.export_report()

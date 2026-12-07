@@ -1419,6 +1419,9 @@ func _prefetch_prepared_speech(room: String,state: Dictionary,board: Dictionary,
  if line.is_empty():return
  var speech_options:=LectureRuntime.presentation_speech_options(item.get("prepared_slide",{}),line)
  var parts: Array=speech_options.get("presentation_parts",CharacterSpeech.presentation_parts(line))
+ if speech_options.get("continuous_narration",false):
+  var utterances:=preload("res://scripts/campus/academics/animation_narration.gd").plan(parts,speech_options.part_pause_ms,line)
+  parts=utterances.map(func(value):return value.text)
  if parts.is_empty():return
  var class_id:=str(_ai_activity(room).get("id",""))
  var instance:=int(plan.get("instance",0))
@@ -5372,6 +5375,9 @@ func _provider_speech_key(id: String,text: String,delivery: Dictionary) -> Strin
   "projection":delivery.get("projection","normal"),"intensity":delivery.get("intensity",.5)}
  stable.local_voice=delivery.get("local_voice",{})
  if delivery.has("presentation_parts"):stable.presentation_parts=delivery.presentation_parts
+ if delivery.get("continuous_narration",false):
+  stable.continuous_narration=true
+  stable.part_pause_ms=delivery.get("part_pause_ms",[])
  return id+":"+str(stable.provider)+":"+JSON.stringify(stable).sha256_text()
 
 func _broadcast_reaction(room: String,id: String,text: String,point: Vector3,serial: int,priority: int) -> void:
@@ -5522,10 +5528,14 @@ func _show_reaction(room: String,id: String,text: String,point: Vector3,serial: 
    # have no private question transaction, including for priority-3 supplements.
    for option in ["presentation_parts","part_pause_ms"]:
     if audio_delivery.has(option):options[option]=audio_delivery[option]
+   if audio_delivery.has("continuous_narration"):
+    if not audio_delivery.continuous_narration is bool:return
+    options.continuous_narration=audio_delivery.continuous_narration
   for option in ["presentation_parts","part_pause_ms"]:
    if options.has(option):
     if not options[option] is Array:return
     delivery[option]=options[option].duplicate()
+  if options.get("continuous_narration",false):delivery.continuous_narration=true
   if options.has("presentation_parts") and not CharacterSpeech.valid_presentation_parts(options.presentation_parts,text):return
   options.delivery=delivery
   var key:=_provider_speech_key(id,text,delivery) if use_openai else speech_cache_key(id,text)
@@ -5541,6 +5551,7 @@ func _show_reaction(room: String,id: String,text: String,point: Vector3,serial: 
    speech_routes[_voice_key(room,serial)].audio_delivery={"projection":delivery.get("projection","normal"),"intensity":delivery.get("intensity",.5)}
    for option in ["presentation_parts","part_pause_ms"]:
     if options.has(option):speech_routes[_voice_key(room,serial)].audio_delivery[option]=options[option].duplicate()
+   if options.get("continuous_narration",false):speech_routes[_voice_key(room,serial)].audio_delivery.continuous_narration=true
    _request_reaction_audio(room,serial,id,text,key,priority+(10 if local_room==room else 0),delivery)
 
 func _lesson_caption_fallback(room: String,priority: int,local_room: String) -> bool:
@@ -5790,6 +5801,7 @@ func _send_voice_clip_to(peer: int,channel: String,serial: int,stream: AudioStre
  var samples:=stream.data
  var metadata:={"sha256":preload("res://scripts/campus/voice/speech_audio_transfer.gd").digest(samples),"projection":str(stream.get_meta("voice_projection","normal")),"normalized":bool(stream.get_meta("voice_normalized",false))}
  metadata.merge(segment)
+ if stream.has_meta("speech_continuity"):metadata.continuity=stream.get_meta("speech_continuity").duplicate(true)
  for offset in range(0,samples.size(),12000):
   if epoch!=character_epoch or not game.session.online or not game.session.peer_connected_now(peer):break
   if not route.is_empty() and (not _speech_route_current(channel,serial,route) or not _speech_route_recipient(peer,route)):

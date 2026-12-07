@@ -75,25 +75,25 @@ func run() -> void:
 	synth.segment_completed.connect(func(channel,serial,_key,stream,status,index,total,part):check(status=="ok" and speech.deliver_segment(channel,serial,stream,index,total,part),"Each caller-requested part reaches its exact native playback slot."))
 	faculty._show_reaction(ROOM,"mr_bro",text,Vector3.ZERO,1,3)
 	var expected: Array=document.presentation_parts
-	check(expected.size()==4,"Two narrated beats keep four independently verified sentence parts.")
+	check(expected.size()==4,"Two narrated beats preserve four ordered visual sentence cues.")
 	check(speech.has_pending(ROOM,1),"The production supplementary caller queues audio while the question hold is active.")
 	if not speech.has_pending(ROOM,1):game.queue_free();quit(1);return
 	check(speech.awaiting[ROOM].items[1].options.presentation_parts==expected,"_show_reaction gives the player the compiler's exact presentation partition.")
-	check(synth.cloud_pending.size()==1 and synth.cloud_pending[0].parts==expected,"_show_reaction forwards the same partition through _request_reaction_audio into the actual Synth job.")
+	check(synth.cloud_pending.size()==1 and synth.cloud_pending[0].parts==[text] and synth.cloud_pending[0].visual_parts==expected,"The actual Synth job groups exact narration while preserving the caller's separate visual cue contract.")
 	check(synth.cloud_pending[0].delivery.lecture_parts and not synth.cloud_pending[0].delivery.early_stream,"Question-active priority3 narration still uses verified parts and cannot start unsegmented PCM.")
 	check(faculty.speech_routes[ROOM+"|1"].audio_delivery.presentation_parts==expected,"The reliable guest payload retains the same supplementary parts.")
 	var delivery: Dictionary=synth.cloud_pending[0].delivery
 	var altered:=delivery.duplicate(true);altered.presentation_parts=[text]
 	check(faculty._provider_speech_key("mr_bro",text,delivery)!=faculty._provider_speech_key("mr_bro",text,altered),"Different valid cue partitions cannot collide in the provider cache key.")
 	while speech.has_utterance(ROOM,1):await process_frame
-	check(game.host_openai.calls.map(func(call):return call.text)==expected,"The provider renders the exact four caller-owned parts, never the whole utterance.")
+	check(game.host_openai.calls.map(func(call):return call.text)==[text],"The provider renders one natural utterance containing every caller-owned word in order.")
 	check(game.host_openai.calls.all(func(call):return call.lecture_parts and not call.early_stream and call.parts==expected),"Every controlled provider invocation preserves the presentation contract.")
 	check(audible.map(func(event):return event.index)==[0,1,2,3] and audible.map(func(event):return event.text)==expected,"Actual native PCM starts produce all four ordered audible cues.")
-	check(speech.presentation_result(ROOM,1).audio and is_equal_approx(speech.presentation_result(ROOM,1).audio_playback_ms,400.),"The caller reaches complete, exact400ms native playback.")
+	check(speech.presentation_result(ROOM,1).audio and is_equal_approx(speech.presentation_result(ROOM,1).audio_playback_ms,100.),"The caller credits the exact 100 ms single-utterance PCM duration once across all four cues.")
 	var output:=OS.get_environment("LABVOLT_PRESENTATION_CALLER_TRACE")
 	if not output.is_empty():
 		var file:=FileAccess.open(output,FileAccess.WRITE)
 		if file!=null:file.store_string(JSON.stringify({"passed":failures.is_empty(),"checks":checks,"failures":failures,"scope":"Production Faculty caller and real Synth/player, deterministic PCM provider, no live service or physical speaker claim","provider_calls":game.host_openai.calls,"audible":audible,"result":speech.presentation_result(ROOM,1)},"\t"));file.close()
 	speech.clear_session();synth.clear_session();game.queue_free();await process_frame
-	print("PRESENTATION_SPEECH_CALLERS ","PASS" if failures.is_empty() else "FAIL"," checks=",checks," priority3 question hold, exact provider parts, cache identity and native PCM")
+	print("PRESENTATION_SPEECH_CALLERS ","PASS" if failures.is_empty() else "FAIL"," checks=",checks," priority3 question hold, exact continuous provider input, visual cues, cache identity and native PCM")
 	quit(0 if failures.is_empty() else 1)

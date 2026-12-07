@@ -107,6 +107,13 @@ var retry_scene_button: Button
 var cancel_export_button: Button
 var export_progress: ProgressBar
 var import_dialog: FileDialog
+var subtitle_panel: PanelContainer
+var enlarge_button: Button
+var _stage_enlarged:=false
+var _shell_header: HBoxContainer
+var _shell_margin: MarginContainer
+var _validation_dialog: AcceptDialog
+var _validation_detail_text: TextEdit
 
 func build(owner: Node) -> void:
 	if _built: return
@@ -121,6 +128,7 @@ func build(owner: Node) -> void:
 	backdrop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(backdrop)
 	var margin := MarginContainer.new()
+	_shell_margin=margin
 	margin.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	for edge in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + edge, 18)
@@ -129,6 +137,7 @@ func build(owner: Node) -> void:
 	shell.add_theme_constant_override("separation", 10)
 	margin.add_child(shell)
 	var header := HBoxContainer.new()
+	_shell_header=header
 	header.add_theme_constant_override("separation", 16)
 	shell.add_child(header)
 	var heading := VBoxContainer.new()
@@ -276,7 +285,7 @@ func _build_output() -> void:
 	output.add_child(tabs)
 	var animation := VBoxContainer.new()
 	animation.name = "Animation"
-	animation.add_theme_constant_override("separation", 10)
+	animation.add_theme_constant_override("separation", 6)
 	tabs.add_child(animation)
 	preview_warning = _label(animation, "", 14, Color("ffc671"))
 	preview_warning.name = "UnvalidatedPreviewWarning"
@@ -301,13 +310,14 @@ func _build_output() -> void:
 	empty_preview.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_build_progress_panel()
 	preview.resized.connect(_layout_preview)
-	var subtitle_panel := _panel(animation)
-	subtitle_panel.custom_minimum_size.y = 96
+	subtitle_panel = _panel(animation)
+	subtitle_panel.name = "CompactNarrationPanel"
+	subtitle_panel.custom_minimum_size.y = 66
 	subtitle_panel.add_theme_stylebox_override("panel", T.surface(Color("102735"), Color("365465"), 12))
 	subtitle_scroll = ScrollContainer.new()
 	subtitle_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	subtitle_panel.add_child(subtitle_scroll)
-	subtitle = _label(subtitle_scroll, "Narration appears here when playback starts.", 16)
+	subtitle = _label(subtitle_scroll, "Narration appears here when playback starts.", 18)
 	subtitle.name = "NarrationSubtitle"
 	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var timeline_row := HBoxContainer.new()
@@ -350,6 +360,20 @@ func _build_output() -> void:
 	navigation_buttons.append(_button(controls, "Next beat", "play", func(): playback.skip_beat(1)))
 	_button(controls, "Debug report", "inventory", func(): tabs.current_tab = 1)
 	_button(controls, "Export Full Debug Package", "inventory", _export_full_pressed)
+	enlarge_button=_button(controls,"Enlarge view","play",func():set_enlarged_view(not _stage_enlarged))
+	enlarge_button.name="EnlargeAnimation"
+	enlarge_button.tooltip_text="Give the animation the full workspace width. Press Escape to restore the editor."
+	_button(controls,"Validation details","inventory",_show_validation_details)
+	_validation_dialog=AcceptDialog.new()
+	_validation_dialog.title="Animation validation and playback"
+	_validation_dialog.dialog_autowrap=true
+	add_child(_validation_dialog)
+	_validation_detail_text=TextEdit.new()
+	_validation_detail_text.editable=false
+	_validation_detail_text.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
+	_validation_detail_text.custom_minimum_size=Vector2(0,320)
+	_validation_detail_text.add_theme_font_size_override("font_size",16)
+	_validation_dialog.add_child(_validation_detail_text)
 	var report_page := VBoxContainer.new()
 	report_page.name = "Debug report"
 	report_page.add_theme_constant_override("separation", 8)
@@ -658,7 +682,10 @@ func _refresh_controls() -> void:
 	seek_slider.editable = not busy and playback.timeline_duration() > 0. and state in ["playing", "paused", "completed", "canceled"]
 	for button in navigation_buttons: button.disabled = not seek_slider.editable
 	var voice_status := "Kokoro (local)" if LocalSpeech.selected() else str(client.tts_model) if client.tts_enabled else "Cloud speech disabled"
-	connection_label.text = "OpenAI · %s   |   Text: %s   |   Voice: %s" % ["Connected" if _connected() else "Setup needed", str(client.model), voice_status]
+	var profile: Dictionary=client.animation_reasoning_profile() if client.has_method("animation_reasoning_profile") else {}
+	var selected_effort:=str(profile.get("configured_effort",client.reasoning_effort))
+	var effort_label:=selected_effort.capitalize()+" (explicit)" if not selected_effort.is_empty() else "Provider default"+(" ("+str(profile.effective_effort).capitalize()+")" if not str(profile.get("effective_effort","")).is_empty() else "")
+	connection_label.text = "OpenAI · %s   |   Text: %s   |   Reasoning: %s   |   Voice: %s" % ["Connected" if _connected() else "Setup needed", str(client.model), effort_label, voice_status]
 	_refresh_completion_banner()
 	_refresh_retry_button()
 
@@ -729,6 +756,9 @@ func submit() -> void:
 	var generation_options: Dictionary = {"animation_length_mode":length_choice.get_selected_metadata(), "voice_speed":_run_speed}
 	_run_status = "generating"
 	_settings_snapshot = {"text_model": client.model, "reasoning_effort": client.reasoning_effort, "reasoning_mode": client.reasoning_mode, "tts_model": client.tts_model, "tts_enabled": client.tts_enabled, "voice_speed": _run_speed}
+	if client.has_method("animation_reasoning_profile"):
+		_settings_snapshot.requested_composition=client.animation_reasoning_profile()
+		_settings_snapshot.requested_review=client.animation_reasoning_profile(true)
 	_settings_snapshot.animation_length_mode = generation_options.animation_length_mode
 	_generating = true
 	_awaiting_first_voice = false
@@ -799,9 +829,14 @@ func _refresh_completion_banner() -> void:
 		preview_warning.hide()
 		return
 	var info := Diagnostics.completion(_result)
-	var reason: String = _preview_warning_content(_result).reason if info.status != "approved" else "All required scenes passed validation."
-	preview_warning.text = str(info.text)
+	var reason: String = _preview_warning_content(_result).reason if info.status != "approved" else "Scene checks passed. Narration, rendered evidence and semantic review retain their own validation status."
+	preview_warning.text = "Scenes ready — %d of %d scene checks passed"%[info.approved,info.planned] if info.status=="approved" else str(info.text)
 	if info.status != "approved" and not reason.is_empty(): preview_warning.text += " · " + str(reason).left(150)
+	if info.status=="approved" and is_instance_valid(playback):
+		var speech: Dictionary=playback.validation_snapshot()
+		var audio_status:=str(speech.evidence.audio_status)
+		preview_warning.text+=" · "+("Narration ready; cue timing estimated" if audio_status in ["prepared_measured_pcm","completed_measured_pcm"] and speech.evidence.cue_alignment!="provider_character_timestamps" else "Narration ready" if speech.status=="passed" else "Caption playback; audio unavailable" if audio_status in ["caption_only","mixed_audio_caption"] else "Preparing narration" if speech.status=="pending" else "Audio validation unavailable")
+		reason+="\n"+"\n".join(speech.limitations)
 	preview_warning.tooltip_text = reason
 	preview_warning.add_theme_color_override("font_color", Color("79dfb6") if info.status == "approved" else Color("ffc671"))
 	preview_warning.show()
@@ -1090,23 +1125,73 @@ func _finish_progress(message: String) -> void:
 	if not _progress_errors.is_empty(): progress_body.get_v_scroll_bar().set_deferred("value", 0.)
 
 func _set_subtitle(value: String) -> void:
-	subtitle.text = ("Unvalidated draft. Preparing its first spoken part…" if _result.get("playable_preview", false) else "The animation is validated. Preparing its first spoken part…") if value.is_empty() and _awaiting_first_voice else value
+	subtitle.text = ("Unvalidated draft. Preparing narration…" if _result.get("playable_preview", false) else "Scene checks passed. Preparing narration…") if value.is_empty() and _awaiting_first_voice else value
 	subtitle_scroll.scroll_vertical = 0
+	# Bounded active caption pages are normally two or three lines. The scroll
+	# remains available for unusually long unbroken terms without truncating text.
+	var font: Font=subtitle.get_theme_font("font")
+	var available:=maxf(180.,subtitle_scroll.size.x-8.)
+	var measured:=font.get_multiline_string_size(subtitle.text,HORIZONTAL_ALIGNMENT_LEFT,available,18)
+	subtitle_panel.custom_minimum_size.y=clampf(measured.y+20.,52.,82.)
 
 func _layout_preview() -> void:
 	if not is_instance_valid(renderer): return
 	var ratio := maxf(.01, minf(preview.size.x / 1600., preview.size.y / 700.))
 	renderer.scale = Vector2.ONE * ratio
 	renderer.position = (preview.size - Vector2(1600, 700) * ratio) * .5
+	if is_instance_valid(playback):playback.subtitle_character_limit=clampi(int((preview.size.x-48.)/9.)*3,80,180)
 
 func _reflow() -> void:
 	if not is_instance_valid(workspace): return
-	workspace.vertical = size.x < 900
+	workspace.vertical = size.x < 900 and not _stage_enlarged
+	input_panel.visible=not _stage_enlarged
 	input_panel.custom_minimum_size.x = 0 if workspace.vertical else 340
 	input_panel.custom_minimum_size.y = 210 if workspace.vertical else 0
 	input_panel.size_flags_vertical = SIZE_FILL if workspace.vertical else SIZE_EXPAND_FILL
 	input_field.custom_minimum_size.y = 90 if workspace.vertical else 220
 	_layout_preview()
+
+func set_enlarged_view(value: bool) -> void:
+	_stage_enlarged=value
+	if is_instance_valid(_shell_header):_shell_header.visible=not value
+	if is_instance_valid(connection_label):connection_label.visible=not value
+	if is_instance_valid(enlarge_button):enlarge_button.text="Restore editor" if value else "Enlarge view"
+	if is_instance_valid(_shell_margin):
+		for edge in ["left","right","top","bottom"]:_shell_margin.add_theme_constant_override("margin_"+edge,8 if value else 18)
+	_reflow()
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if _stage_enlarged and event.is_action_pressed("ui_cancel"):
+		set_enlarged_view(false)
+		get_viewport().set_input_as_handled()
+
+func _show_validation_details() -> void:
+	var lines: Array[String]=[]
+	var summary:=Diagnostics.completion(_result)
+	lines.append(str(summary.get("text","No animation has been generated.")))
+	for value in _result.get("errors",[]):lines.append(str(DebugLog.safe(value)))
+	var layers: Variant=_current_validation().get("layers",{})
+	if not layers.is_empty():lines.append("Validation layers\n"+JSON.stringify(DebugLog.safe(layers),"\t"))
+	if is_instance_valid(playback) and not playback.diagnostic_items().is_empty():
+		lines.append("Speech and visual timing\n"+JSON.stringify(playback.diagnostic_timeline().segments.map(func(value):return {"scene":value.scene_id,"audio_timing":value.timing_source,"cue_alignment":value.get("cue_alignment_source","unavailable"),"transcript_verification":value.get("transcript_verification","unavailable")}),"\t"))
+	_validation_detail_text.text="\n\n".join(lines)
+	_validation_dialog.popup_centered(Vector2i(mini(850,int(size.x)-60),mini(600,int(size.y)-60)))
+
+func _current_validation() -> Dictionary:
+	var validation: Dictionary=_result.get("diagnostics",{}).get("validation",_result.get("validation",{})).duplicate(true)
+	var layers: Dictionary=validation.get("layers",{}).duplicate(true)
+	if is_instance_valid(playback) and not _result.is_empty():layers.narration_playback=playback.validation_snapshot()
+	validation.layers=layers
+	return validation
+
+func _validation_status() -> String:
+	if _result.get("playable_preview",false) or not _candidate_preview_id.is_empty():return "unvalidated_preview"
+	if not _result.get("ok",false):return "not_approved"
+	var layers: Dictionary=_current_validation().get("layers",{})
+	if layers.is_empty():return "generation_accepted"
+	for layer: Dictionary in layers.values():
+		if layer.get("status","")!="passed" or not layer.get("limitations",[]).is_empty():return "playable_with_limitations"
+	return "validated"
 
 func _record_event(event: String, details: Dictionary = {}) -> void:
 	_events.append({"elapsed_ms": maxi(0, Time.get_ticks_msec() - _started_ms) if _started_ms > 0 else 0, "event": event, "details": DebugLog.safe(details)})
@@ -1123,9 +1208,9 @@ func _raw_report_snapshot() -> Dictionary:
 		"captured_at": Time.get_datetime_string_from_system(true), "build": DebugLog.build_info(),
 		"status": _run_status, "mode": _run_mode, "input_text": _run_input, "ui_run_serial": _report_serial,
 		"settings": _settings_snapshot, "generation": _result,
-		"validation_status": "unvalidated_preview" if _result.get("playable_preview", false) else "approved" if _result.get("ok", false) else "not_approved",
+		"validation_status": _validation_status(), "validation": _current_validation(),
 		"playback": playback.report_snapshot() if is_instance_valid(playback) else {},
-		"renderer": {"geometry_builds": renderer.geometry_builds, "checkpoint_updates": renderer.checkpoint_updates} if is_instance_valid(renderer) else {},
+		"renderer": {"geometry_builds": renderer.geometry_builds, "checkpoint_updates": renderer.checkpoint_updates,"stage_pixels":preview.size,"authored_pixels":[1600,700],"display_scale":renderer.scale.x,"enlarged_view":_stage_enlarged,"subtitle_pixels":subtitle_panel.size,"caption_font_pixels":subtitle.get_theme_font_size("font_size")} if is_instance_valid(renderer) else {},
 		"events": _events.duplicate(true),
 		"scope": "This standalone run uses the production presentation pipeline. Reports omit credentials, callbacks, and raw audio."
 	}

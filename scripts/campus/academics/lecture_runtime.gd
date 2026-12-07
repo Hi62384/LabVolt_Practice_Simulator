@@ -216,4 +216,9 @@ static func presentation_speech_options(slide: Dictionary,text: String) -> Dicti
 		var beat:=int(mapping[index])
 		if beat<0 or beat>=beats.size():return {}
 		pauses.append(clampi(int(beats[beat].get("inspection_ms",0)),0,5000) if index+1<mapping.size() and mapping[index+1]!=mapping[index] else 0)
-	return {"presentation_parts":parts.duplicate(),"part_pause_ms":pauses}
+	var result:={"presentation_parts":parts.duplicate(),"part_pause_ms":pauses}
+	# Procedural lessons share the same visual-cue/continuous-utterance contract
+	# as Animation World. Ordinary dialogue keeps its existing delivery policy.
+	if slide.get("elements",[]).any(func(element):return element is Dictionary and element.get("kind","")=="animation"):
+		result.continuous_narration=true
+	return result

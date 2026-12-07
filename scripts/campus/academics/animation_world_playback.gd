@@ -21,6 +21,7 @@ const Mixer=preload("res://scripts/campus/voice/audio_voice_mixer.gd")
 const LocalSpeech=preload("res://scripts/campus/academics/kokoro_speech_provider.gd")
 const LocalProfiles=preload("res://scripts/campus/academics/kokoro_voice_profiles.gd")
 const Storyboard=preload("res://scripts/campus/academics/animation_world_storyboard.gd")
+const Narration=preload("res://scripts/campus/academics/animation_narration.gd")
 const MAX_SEGMENTS:=64
 const MAX_AUDIO_CACHE_BYTES:=64000000
 const MAX_AUDIO_CACHE_PARTS:=128
@@ -44,6 +45,15 @@ var _parts: Array=[]
 var _part_beats: Array=[]
 var _part_pauses: Array=[]
 var _ready_parts: Dictionary={}
+var _utterances: Array[Dictionary]=[]
+var _utterance_receipts: Dictionary={}
+var _audio_stream_offset:=0.
+var _active_utterance:=-1
+var _last_audible_sample:=0.
+var _subtitle_pages: Array[Dictionary]=[]
+var _last_subtitle:=""
+var subtitle_character_limit:=Narration.DEFAULT_SUBTITLE_CHARACTERS
+var _audio_starts:=0
 var _request_key:=""
 var _mode:=""
 var _caption_elapsed:=0.
@@ -62,6 +72,7 @@ var _audio_cache: Dictionary={}
 var _cache_order: Array[String]=[]
 var _cache_bytes:=0
 var _audio_finished_callback: Callable
+var _pending_audio_finish: Dictionary={}
 var _manifest: Array[Dictionary]=[]
 var _timeline: Array[Dictionary]=[]
 var _preparing_all:=false
@@ -136,6 +147,8 @@ func reset_for_generation() -> void:
 	_preparing_all=false;_seek_generation=0;_reconstructing=false;_seek_offset=0.;_seek_paused=false
 	_outcomes.clear()
 	_parts.clear();_part_beats.clear();_part_pauses.clear();_ready_parts.clear()
+	_utterances.clear();_utterance_receipts.clear();_subtitle_pages.clear();_last_subtitle=""
+	_audio_stream_offset=0.;_active_utterance=-1;_last_audible_sample=0.;_audio_starts=0
 	activity.clear();delivery.clear()
 	segment_index=-1;part_index=-1
 	_audio_position=0.;_audio_duration=0.;_caption_elapsed=0.;_caption_duration=0.;_inspection_remaining=0.
@@ -164,7 +177,9 @@ func _install_items(minisegments: Array) -> bool:
 				return _fail("The prepared storyboard contains an invalid animation timing window.")
 		var options:=Runtime.presentation_speech_options(slide,narration)
 		if options.is_empty():return _fail("The prepared narration does not match its animation cues.")
-		_items.append({"slide_document":slide.duplicate(true),"narration":narration,"speech_options":options,"scene_id":str(value.get("scene_id","scene_%d"%(_items.size()+1))),"source_index":int(value.get("source_index",_items.size())),"validation_status":str(value.get("validation_status",""))})
+		var utterances:=Narration.plan(options.presentation_parts,options.part_pause_ms,narration)
+		if utterances.is_empty():return _fail("The narration could not be divided into safe continuous utterances.")
+		_items.append({"slide_document":slide.duplicate(true),"narration":narration,"speech_options":options,"speech_utterances":utterances,"scene_id":str(value.get("scene_id","scene_%d"%(_items.size()+1))),"source_index":int(value.get("source_index",_items.size())),"validation_status":str(value.get("validation_status",""))})
 	var part_count:=0
 	for item: Dictionary in _items:part_count+=item.speech_options.presentation_parts.size()
 	if part_count>MAX_TIMELINE_PARTS:return _fail("The narration exceeds the bounded timeline size.")
@@ -263,6 +278,7 @@ func _next_segment() -> void:
 	_serial+=1
 	part_index=0
 	_ready_parts.clear()
+	_utterance_receipts.clear()
 	_mode="waiting"
 	_audio_position=0.;_audio_duration=0.
 	var item: Dictionary=_items[segment_index]
@@ -271,6 +287,7 @@ func _next_segment() -> void:
 	_parts=item.speech_options.presentation_parts.duplicate()
 	_part_beats=slide.part_beats.duplicate()
 	_part_pauses=item.speech_options.part_pause_ms.duplicate()
+	_utterances.assign(item.speech_utterances)
 	subtitle_changed.emit("")
 	_set_state("preparing")
 	status_changed.emit("Preparing voice for segment %d of %d…"%[segment_index+1,_items.size()])
@@ -304,63 +321,85 @@ func _activate_segment(index: int) -> bool:
 	_parts=item.speech_options.presentation_parts.duplicate()
 	_part_beats=item.slide_document.part_beats.duplicate()
 	_part_pauses=item.speech_options.part_pause_ms.duplicate()
+	_utterances.assign(item.speech_utterances)
 	_ready_parts=_manifest[index].receipts.duplicate()
+	_audio_stream_offset=0.;_active_utterance=-1;_last_audible_sample=0.
 	return _load_slide(index)
 
 func _request_segment_voice(item: Dictionary) -> void:
 	var speech_enabled: bool=delivery.get("provider","")=="kokoro" or (bool(client.get("tts_enabled")) and bool(client.get("enabled")))
 	var all_cached: bool=speech_enabled
-	for index in _parts.size():
+	for index in _utterances.size():
 		if not speech_enabled:
-			_ready_parts[index]={"stream":null,"status":"speech_disabled","cached":false}
+			_accept_utterance(index,null,"speech_disabled")
 			continue
-		var signature:=_part_signature(str(_parts[index]))
+		var signature:=_part_signature(str(_utterances[index].text))
 		var stream: AudioStreamWAV=_audio_cache.get(signature)
 		if stream==null:all_cached=false
 		else:
-			_ready_parts[index]={"stream":stream,"status":"ok","cached":true}
+			_accept_utterance(index,stream,"ok",true)
 			_cache_hits+=1
-	_request_key=JSON.stringify([_room,_revision,_serial,_parts,delivery]).sha256_text()
+	var utterance_texts: Array=_utterances.map(func(value):return value.text)
+	_request_key=JSON.stringify([_room,_revision,_serial,utterance_texts,delivery]).sha256_text()
 	if not speech_enabled:
 		_record("speech_unavailable",{"status":"speech_disabled","segment":segment_index})
 	elif not all_cached:
 		var options:=delivery.duplicate(true)
-		options.presentation_parts=_parts.duplicate()
+		options.presentation_parts=utterance_texts
 		var status: String=synth.request(_room,_serial,"animation_world_narrator",item.narration,_request_key,3,options)
 		if status not in ["queued","duplicate"]:
 			_record("speech_unavailable",{"status":status,"segment":segment_index})
-			for index in _parts.size():
-				if not _ready_parts.has(index):_ready_parts[index]={"stream":null,"status":status,"cached":false}
-	else:_record("speech_replay_cached",{"segment":segment_index,"parts":_parts.size()})
+			for index in _utterances.size():
+				if not _utterance_receipts.has(index):_accept_utterance(index,null,status)
+	else:_record("speech_replay_cached",{"segment":segment_index,"utterances":_utterances.size(),"visual_cues":_parts.size()})
 	_maybe_finish_preparation()
 
 func _speech_part_completed(room: String,serial: int,key: String,stream: AudioStreamWAV,status: String,index: int,total: int,text: String) -> void:
 	if not _current_request(room,serial,key):return
-	if total!=_parts.size() or index<0 or index>=_parts.size() or text!=str(_parts[index]):
+	if total!=_utterances.size() or index<0 or index>=_utterances.size() or text!=str(_utterances[index].text):
 		_fail("The speech provider returned mismatched narration boundaries.")
 		return
-	_accept_part(index,stream,status)
+	_accept_utterance(index,stream,status)
 
 func _speech_completed(room: String,serial: int,key: String,stream: AudioStreamWAV,status: String) -> void:
 	if not _current_request(room,serial,key):return
-	if _parts.size()==1:
-		_accept_part(0,stream,status)
+	if _utterances.size()==1:
+		_accept_utterance(0,stream,status)
 	else:
 		# The synth publishes each verified/failure receipt before completion.
 		# A cancellation or malformed provider response must not leave a wait.
-		for index in _parts.size():
-			if not _ready_parts.has(index):_ready_parts[index]={"stream":null,"status":status,"cached":false}
+		for index in _utterances.size():
+			if not _utterance_receipts.has(index):_accept_utterance(index,null,status)
 		_maybe_finish_preparation()
 
 func _current_request(room: String,serial: int,key: String) -> bool:
 	return is_inside_tree() and room==_room and serial==_serial and key==_request_key and state in ["preparing","playing","paused"]
 
-func _accept_part(index: int,stream: AudioStreamWAV,status: String) -> void:
-	if _ready_parts.has(index):return
+func _accept_utterance(index: int,stream: AudioStreamWAV,status: String,cached:=false) -> void:
+	if _utterance_receipts.has(index) or index<0 or index>=_utterances.size():return
 	if stream!=null and not SpeechPlayer.valid_stream(stream):stream=null;status="invalid_audio"
-	_ready_parts[index]={"stream":stream,"status":status,"cached":false}
-	if stream!=null:_cache_part(str(_parts[index]),stream)
-	_record("speech_part_ready",{"segment":segment_index,"part":index,"status":status,"audio":stream!=null,"duration_seconds":stream.get_length() if stream!=null else 0.})
+	if stream!=null and _prepared_bytes+stream.data.size()>MAX_PREPARED_BYTES:stream=null;status="prepared_audio_budget"
+	if stream!=null:
+		_prepared_bytes+=stream.data.size()
+		if not cached:_cache_part(str(_utterances[index].text),stream)
+	var cue_texts: Array=[]
+	var fallback_duration:=0.
+	for part in _utterances[index].parts:
+		cue_texts.append(_parts[int(part)])
+		fallback_duration+=_caption_length(str(_parts[int(part)]))
+	var metadata: Dictionary=stream.get_meta("speech_alignment",{}) if stream!=null and stream.get_meta("speech_alignment",{}) is Dictionary else {}
+	var alignment:=Narration.align(cue_texts,stream.get_length() if stream!=null else fallback_duration,metadata)
+	if alignment.is_empty():_fail("The speech duration could not be aligned safely to the narration.");return
+	if stream==null:
+		alignment.alignment_source="caption_estimate"
+		alignment.alignment_measured=false
+		alignment.alignment_limitations="Audio is unavailable. Caption and visual timing are estimates."
+	var verification:="verified_by_provider" if stream!=null and bool(stream.get_meta("speech_transcript_verified",false)) else "unavailable"
+	_utterance_receipts[index]={"text":_utterances[index].text,"parts":_utterances[index].parts.duplicate(),"status":status,"audio":stream!=null,"cached":cached,"duration":alignment.duration,"alignment_source":alignment.alignment_source,"alignment_measured":alignment.alignment_measured,"alignment_limitations":alignment.alignment_limitations,"transcript_verification":verification}
+	for cue in _utterances[index].parts.size():
+		var part:=int(_utterances[index].parts[cue])
+		_ready_parts[part]={"stream":stream,"status":status,"cached":cached,"duration":alignment.durations[cue],"stream_offset":alignment.starts[cue],"utterance":index,"alignment_source":alignment.alignment_source,"transcript_verification":verification}
+	_record("speech_utterance_ready",_utterance_receipts[index].merged({"segment":segment_index,"utterance":index}))
 	_maybe_finish_preparation()
 
 func _maybe_finish_preparation() -> void:
@@ -375,12 +414,8 @@ func _finish_preparation(revision: int,serial: int) -> void:
 	var durations: Array[float]=[]
 	for index in _parts.size():
 		var receipt: Dictionary=_ready_parts[index]
-		var stream: AudioStreamWAV=receipt.stream
-		if stream!=null and _prepared_bytes+stream.data.size()>MAX_PREPARED_BYTES:
-			receipt.stream=null;receipt.status="prepared_audio_budget";stream=null
-		if stream!=null:_prepared_bytes+=stream.data.size()
-		durations.append(stream.get_length() if stream!=null else _caption_length(str(_parts[index])))
-	_manifest.append({"receipts":_ready_parts.duplicate(true),"durations":durations})
+		durations.append(float(receipt.duration))
+	_manifest.append({"receipts":_ready_parts.duplicate(true),"durations":durations,"utterances":_utterance_receipts.values().duplicate(true)})
 	_request_key=""
 	_next_segment()
 
@@ -520,21 +555,29 @@ func _try_play_part() -> void:
 	var pause_after:=_seek_paused
 	_seek_offset=0.;_seek_paused=false
 	_audio_position=offset
-	_audio_duration=stream.get_length() if stream!=null else 0.
-	subtitle_changed.emit(str(_parts[part_index]))
+	_audio_duration=float(receipt.get("duration",stream.get_length() if stream!=null else 0.))
+	_audio_stream_offset=float(receipt.get("stream_offset",0.))
+	_last_audible_sample=offset
+	_subtitle_pages=Narration.subtitle_pages(str(_parts[part_index]),subtitle_character_limit)
 	_set_state("playing")
 	if stream!=null:
 		_mode="audio"
-		audio.stream=stream
+		var utterance:=int(receipt.get("utterance",part_index))
+		var continuing:=audio.stream==stream and audio.playing and _active_utterance==utterance
+		_active_utterance=utterance
 		audio.pitch_scale=speed
 		var gain:=float(stream.get_meta("teacher_speech_gain",1.))
 		audio.volume_db=linear_to_db(clampf(gain,.0001,2.)) if is_finite(gain) else 0.
-		_disconnect_audio_finished()
-		_audio_finished_callback=_audio_finished.bind(_revision,_serial,part_index)
-		audio.finished.connect(_audio_finished_callback,CONNECT_ONE_SHOT)
-		if offset<_audio_duration:audio.play(offset)
+		if not continuing:
+			audio.stream=stream
+			_disconnect_audio_finished()
+			_audio_finished_callback=_audio_finished.bind(_revision,_serial,utterance)
+			audio.finished.connect(_audio_finished_callback,CONNECT_ONE_SHOT)
+			if _audio_stream_offset+offset<stream.get_length():
+				audio.play(_audio_stream_offset+offset)
+				_audio_starts+=1
 		audio.stream_paused=pause_after
-		status_changed.emit("Playing segment %d of %d · narration %d of %d"%[segment_index+1,_items.size(),part_index+1,_parts.size()])
+		status_changed.emit("Playing scene %d of %d · visual cue %d of %d"%[segment_index+1,_items.size(),part_index+1,_parts.size()])
 	else:
 		_mode="caption"
 		_caption_elapsed=offset
@@ -554,9 +597,7 @@ func _process(delta: float) -> void:
 	if state!="playing":return
 	if _mode in ["audio","caption","inspection"]:_displayed_seconds+=maxf(0.,delta)
 	if _mode=="audio":
-		var position:=clampf(audio.get_playback_position()+speed*(maxf(0.,AudioServer.get_time_since_last_mix())-maxf(0.,AudioServer.get_output_latency())),0.,_audio_duration)
-		_audio_position=maxf(_audio_position,position)
-		_sample(_audio_position,_audio_duration,true)
+		_advance_audible_cues()
 	elif _mode=="caption":
 		_caption_elapsed=minf(_caption_duration,_caption_elapsed+maxf(0.,delta)*speed)
 		_sample(_caption_elapsed,_caption_duration,false)
@@ -566,7 +607,29 @@ func _process(delta: float) -> void:
 		if _inspection_remaining<=0.:_advance_part()
 	timeline_changed.emit(timeline_position(),timeline_duration())
 
+func _advance_audible_cues() -> void:
+	# One native audio stream crosses multiple visual cues without being stopped
+	# or requeued. A slow frame may cross several cues; apply all of them in order.
+	# A new utterance or an inspection pause has its own native clock.
+	var utterance:=_active_utterance
+	var serial:=_serial
+	var absolute:=maxf(0.,audio.get_playback_position()+speed*(maxf(0.,AudioServer.get_time_since_last_mix())-maxf(0.,AudioServer.get_output_latency())))
+	for _crossing in MAX_TIMELINE_PARTS:
+		if state!="playing" or _mode!="audio" or _active_utterance!=utterance or _serial!=serial:return
+		_audio_position=maxf(_audio_position,clampf(absolute-_audio_stream_offset,0.,_audio_duration))
+		_sample(_audio_position,_audio_duration,true)
+		if absolute+0.00001<_audio_stream_offset+_audio_duration:return
+		_finish_part()
+
 func _sample(seconds: float,duration: float,audible: bool) -> void:
+	if audible and not _reconstructing:
+		_audio_total+=maxf(0.,seconds-_last_audible_sample)
+		_last_audible_sample=maxf(_last_audible_sample,seconds)
+	if not _reconstructing:
+		var caption:=Narration.subtitle_at(_subtitle_pages,seconds,duration)
+		if caption!=_last_subtitle:
+			_last_subtitle=caption
+			subtitle_changed.emit(caption)
 	var sample:={"serial":_serial,"part_index":part_index,"mode":"audio" if audible else "caption","clock_source":"audio_mixer" if audible else "caption_visible_time","part_seconds":seconds,"part_duration_seconds":duration,"audible":audible,"paused":false}
 	Visuals.speech_clock(activity,sample,_now())
 	var slide: Dictionary=activity.get("lecture_presentation_slide",{})
@@ -599,15 +662,39 @@ func _scene_presentation_seconds(part_seconds: float) -> float:
 		value+=float(durations[index])
 	return value
 
-func _audio_finished(revision: int,serial: int,index: int) -> void:
-	if revision!=_revision or serial!=_serial or index!=part_index or state!="playing" or _mode!="audio":return
-	_audio_position=_audio_duration
-	_sample(_audio_duration,_audio_duration,true)
-	_audio_total+=_audio_duration
-	_finish_part()
+func _audio_finished(revision: int,serial: int,utterance: int) -> void:
+	if revision!=_revision or serial!=_serial or utterance!=_active_utterance or _mode!="audio":return
+	# The audio thread can finish immediately before a user pauses the main
+	# thread. Retain that endpoint instead of losing it or replaying the tail.
+	if state=="paused" and _paused_from=="playing":
+		_pending_audio_finish={"revision":revision,"serial":serial,"utterance":utterance}
+		return
+	if state!="playing":return
+	# Native finish may arrive after a stalled frame, before every interior cue
+	# was sampled. Complete those visual cues without replaying the finished PCM.
+	for _crossing in MAX_TIMELINE_PARTS:
+		if state!="playing" or _mode!="audio" or _active_utterance!=utterance or _serial!=serial:return
+		_audio_position=_audio_duration
+		_sample(_audio_duration,_audio_duration,true)
+		_finish_part(true)
 
-func _finish_part() -> void:
+func _finish_part(stream_finished:=false) -> void:
 	_record("part_finished",{"segment":segment_index,"part":part_index,"mode":_mode,"audio_seconds":_audio_duration if _mode=="audio" else 0.})
+	var next: Dictionary=_ready_parts.get(part_index+1,{})
+	var current: Dictionary=_ready_parts.get(part_index,{})
+	var continuous: bool=_mode=="audio" and not next.is_empty() and next.get("stream")!=null and next.get("stream")==current.get("stream") and int(next.get("utterance",-1))==_active_utterance and (part_index>=_part_pauses.size() or float(_part_pauses[part_index])==0.)
+	if continuous:
+		if stream_finished:
+			# Keep the ended stream assigned, but do not start it again while
+			# reconstructing unobserved interior cues at the native endpoint.
+			part_index+=1
+			if not _apply_current_beat():return
+			_audio_stream_offset=float(next.stream_offset)
+			_audio_duration=float(next.duration)
+			_audio_position=0.;_last_audible_sample=0.
+			_subtitle_pages=Narration.subtitle_pages(str(_parts[part_index]),subtitle_character_limit)
+		else:_advance_part(true)
+		return
 	_disconnect_audio_finished()
 	audio.stop()
 	activity.presentation_audio_running=false
@@ -618,14 +705,15 @@ func _finish_part() -> void:
 		status_changed.emit("Inspecting the animation before the next explanation…")
 	else:_advance_part()
 
-func _advance_part() -> void:
+func _advance_part(continuous:=false) -> void:
 	part_index+=1
 	if part_index>=_parts.size():
 		_next_segment()
 		return
 	_mode="waiting"
-	_set_state("preparing")
-	status_changed.emit("Preparing narration %d of %d…"%[part_index+1,_parts.size()])
+	if not continuous:
+		_set_state("preparing")
+		status_changed.emit("Preparing narration %d of %d…"%[part_index+1,_parts.size()])
 	_try_play_part()
 
 func set_paused(value: bool) -> void:
@@ -643,6 +731,11 @@ func set_paused(value: bool) -> void:
 		_set_state(_paused_from)
 		status_changed.emit("Resumed" if state=="playing" else "Waiting for narration…")
 		_record("resumed",{"segment":segment_index,"part":part_index})
+		if not _pending_audio_finish.is_empty():
+			var endpoint:=_pending_audio_finish.duplicate()
+			_pending_audio_finish.clear()
+			_audio_finished(int(endpoint.revision),int(endpoint.serial),int(endpoint.utterance))
+			return
 		if _preparing_all:_maybe_finish_preparation()
 		else:_try_play_part()
 
@@ -701,6 +794,7 @@ func _set_state(value: String) -> void:
 	state_changed.emit(state)
 
 func _disconnect_audio_finished() -> void:
+	_pending_audio_finish.clear()
 	if is_instance_valid(audio) and _audio_finished_callback.is_valid() and audio.finished.is_connected(_audio_finished_callback):audio.finished.disconnect(_audio_finished_callback)
 	_audio_finished_callback=Callable()
 
@@ -729,12 +823,50 @@ func _record(event: String,details: Dictionary) -> void:
 
 func report_snapshot() -> Dictionary:
 	return DebugLog.safe({"state":state,"segment_index":segment_index,"segments":_items.size(),"part_index":part_index,"parts":_parts.size(),"mode":_mode,
+		"validation":validation_snapshot(),
 		"speed":speed,"provider":delivery.get("provider",""),"model":delivery.get("model",""),"voice":delivery.get("voice",""),
 		"speed_control":"neutral synthesis + local playback rate + isolated pitch compensation","playback_pitch":speed,"timeline_position":timeline_position(),"timeline_duration":timeline_duration(),"timeline":_timeline,"effective_playback_rate":speed,"prepared_audio_bytes":_prepared_bytes,
+		"speech_chunking":"continuous utterances independent of visual cues","audio_stream_starts":_audio_starts,"cue_alignment":"provider timestamps when supplied; otherwise estimates within measured utterance duration","subtitle_alignment":"estimated within each visual cue; no precise word timestamps claimed","utterances":_manifest.map(func(value):return value.get("utterances",[])),
 		"audio_seconds":_audio_position,"audio_duration_seconds":_audio_duration,"completed_audio_seconds":_audio_total,"caption_parts":_caption_parts,"actual_displayed_seconds":_displayed_seconds,"offline_diagnostic":_offline_replay,"timing_source":"exported_timeline_without_audio" if _offline_replay else "measured_prepared_audio_and_caption_estimates",
 		"elapsed_ms":maxi(0,(_stopped_ms if _stopped_ms>0 else Time.get_ticks_msec())-_started_ms) if _started_ms>0 else 0,
 		"cache_hits":_cache_hits,"cached_parts":_audio_cache.size(),"cache_bytes":_cache_bytes,"outcomes":_outcomes,
 		"speech":synth.diagnostics() if is_instance_valid(synth) and not _items.is_empty() else {}})
+
+## This layer certifies the evidence that exists. Measured PCM length cannot
+## certify intelligibility, an exact transcript, or precise internal word times.
+func validation_snapshot() -> Dictionary:
+	var expected:=0
+	var cues:=0
+	for item in _items:
+		expected+=item.speech_utterances.size()
+		cues+=item.speech_options.presentation_parts.size()
+	var utterances: Array=[]
+	for item in _manifest:utterances.append_array(item.get("utterances",[]))
+	var measured:=0
+	var aligned:=0
+	var verified:=0
+	var failures: Array=[]
+	for item: Dictionary in utterances:
+		if item.get("audio",false):measured+=1
+		else:failures.append({"status":item.get("status","audio_unavailable"),"parts":item.get("parts",[])})
+		if item.get("alignment_measured",false):aligned+=1
+		if item.get("transcript_verification","")=="verified_by_provider":verified+=1
+	var status:="pending"
+	var audio_status:="preparing" if not _items.is_empty() else "not_started"
+	if _offline_replay:status="unavailable";audio_status="offline_without_audio"
+	elif state=="failed":status="failed";audio_status="failed"
+	elif expected>0 and utterances.size()==expected:
+		if measured==expected:status="passed";audio_status="completed_measured_pcm" if state=="completed" else "prepared_measured_pcm"
+		else:status="unavailable" if failures.all(func(value):return value.status=="speech_disabled") else "failed";audio_status="mixed_audio_caption" if measured>0 else "caption_only"
+	var test_endpoint: Variant=client.get("_test_base") if is_instance_valid(client) else null
+	var provenance:="local_http_fixture" if test_endpoint is String and not test_endpoint.is_empty() and delivery.get("provider","")!="kokoro" else "provider_response" if measured>0 else "no_audio"
+	var limitations: Array[String]=[]
+	if measured>aligned:limitations.append("Internal visual-cue boundaries are estimated within the measured utterance duration; precise spoken-word timestamps are unavailable.")
+	if verified<expected:limitations.append("The produced audio transcript has not been independently verified; preserving the requested input does not prove that the provider spoke every word.")
+	limitations.append("Subtitle pages use estimated timing within their current cue.")
+	if provenance=="local_http_fixture":limitations.append("Deterministic local HTTP audio fixtures verify scheduling and clocks, not real provider speech quality.")
+	if _offline_replay:limitations.append("This diagnostic replay contains no audio and cannot verify a new speech delivery.")
+	return {"status":status,"evidence":{"audio_status":audio_status,"utterances_expected":expected,"utterances_prepared":utterances.size(),"measured_pcm_utterances":measured,"visual_cues":cues,"input_contract":"exact narration words in original order, whitespace normalized","cue_alignment":"provider_character_timestamps" if expected>0 and aligned==expected else "estimated_within_measured_utterance" if measured>0 else "caption_estimate","transcript_verification":"verified_by_provider" if expected>0 and verified==expected else "unavailable","subtitle_alignment":"estimated_within_current_cue","audio_provenance":provenance,"native_audio_starts":_audio_starts,"playback_completed":state=="completed","offline_diagnostic":_offline_replay,"failures":failures},"limitations":limitations}
 
 func diagnostic_items() -> Array:
 	return _items.duplicate(true)
@@ -759,7 +891,8 @@ func diagnostic_timeline() -> Dictionary:
 			beat_values[int(item.slide_document.part_beats[part])]+=value+hold
 		var timing_source:="measured_prepared_audio" if audio_parts==part_values.size() else "mixed_audio_caption" if audio_parts>0 else "representative_estimate"
 		if _offline_replay and index<_manifest.size():timing_source=str(_manifest[index].get("timing_source",timing_source))
-		segments.append({"scene_id":item.get("scene_id","scene_%d"%(index+1)),"part_durations":part_values,"part_beats":item.slide_document.part_beats.duplicate(),"part_pauses_ms":item.speech_options.part_pause_ms.duplicate(),"beat_durations":beat_values,"duration":duration,"timing_source":timing_source})
+		var utterances: Array=_manifest[index].get("utterances",[]) if index<_manifest.size() else []
+		segments.append({"scene_id":item.get("scene_id","scene_%d"%(index+1)),"part_durations":part_values,"part_beats":item.slide_document.part_beats.duplicate(),"part_pauses_ms":item.speech_options.part_pause_ms.duplicate(),"beat_durations":beat_values,"duration":duration,"timing_source":timing_source,"utterances":utterances.duplicate(true),"cue_alignment_source":"provider_character_timestamps" if not utterances.is_empty() and utterances.all(func(value):return value.get("alignment_measured",false)) else "estimated_within_measured_utterance" if audio_parts>0 else "caption_estimate","transcript_verification":"verified_by_provider" if not utterances.is_empty() and utterances.all(func(value):return value.get("transcript_verification","")=="verified_by_provider") else "unavailable"})
 	return {"schema_version":1,"clock":"neutral_audio_timeline_seconds","simulation_clock":"active_neutral_narration_seconds_excluding_inspection_holds","playback_rate":speed,"segments":segments,"parts":_timeline.duplicate(true),"duration":timeline_duration(),"position_at_export":timeline_position(),"state_at_export":state,"actual_displayed_seconds":_displayed_seconds,"audio_included":false}
 
 func _now() -> float:return float(Time.get_ticks_msec())*.001
