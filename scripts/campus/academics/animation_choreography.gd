@@ -53,8 +53,8 @@ static func _object_state(player: RefCounted,item: Dictionary,mapping: Transform
 		# is stationary. Sample the actual plot mapping, not object x/y.
 		if item.has("marker"):points.append(_graph_point(player,item,transform,player.graph_cursor(item)))
 		if item.has("function"):
-			var low:=player.property(item,"u_min" if item.has("x_function") else "x_min")
-			var high:=player.property(item,"u_max" if item.has("x_function") else "x_max")
+			var low: float=player.property(item,"u_min" if item.has("x_function") else "x_min")
+			var high: float=player.property(item,"u_max" if item.has("x_function") else "x_max")
 			for fraction in [0.,.25,.5,.75,1.]:
 				points.append(_graph_point(player,item,transform,player.sample_point(str(item.id),lerpf(low,high,float(fraction)*progress))))
 	elif kind=="particles":

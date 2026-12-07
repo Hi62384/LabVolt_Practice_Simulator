@@ -86,6 +86,9 @@ func run() -> void:
 	var ambiguous:=rc.duplicate(true)
 	ambiguous.derived.angle={"expression":"tau*sim_t"}
 	check(not Document.compile(ambiguous).get("ok",false),"Mixed angular/time-constant usage cannot be silently guessed")
+	var malformed_unit:=rc.duplicate(true)
+	malformed_unit.derived.tau.unit=5
+	check(not Document.compile(malformed_unit).get("ok",false),"Malformed model units are rejected without incompatible Variant comparisons")
 	var nonconflict:=rc.duplicate(true)
 	nonconflict.derived.erase("tau")
 	nonconflict.derived.erase("v_cap");nonconflict.derived.erase("i_charge")

@@ -168,7 +168,7 @@ static func normalize_time_constant_alias(scene: Dictionary) -> Dictionary:
 	if not definitions is Dictionary or not params is Dictionary or not measurements is Array or params.has("tau") or not scene.get("objects") is Array:return {}
 	if not definitions.get("tau") is Dictionary:return {}
 	var definition: Dictionary=definitions.tau
-	if definition.get("unit")!="s" or not definition.get("meaning") is String or not "time constant" in str(definition.meaning).to_lower() or not definition.get("expression") is String:return {}
+	if not definition.get("unit") is String or definition.unit!="s" or not definition.get("meaning") is String or not "time constant" in str(definition.meaning).to_lower() or not definition.get("expression") is String:return {}
 	if "tau" in Formula.references(definition.expression):return {}
 	if measurements.any(func(row):return not row is Dictionary or str(row.get("id",""))=="tau"):return {}
 	if scene.objects.any(func(object):return not object is Dictionary or str(object.get("type",""))=="spatial"):return {}

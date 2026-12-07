@@ -48,6 +48,10 @@ jobs:
           dotnet build CollegeSimulator.sln --configuration Debug
           "$GODOT" --headless --path . --import > "$RUNNER_TEMP/animation-logs/import.log" 2>&1
           if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/animation-logs/import.log"; then exit 1; fi
+      - name: Targeted choreography and shared-model regressions
+        run: |
+          "$GODOT" --headless --path . --script res://tests/animation_world/test_choreography.gd
+          "$GODOT" --headless --path . --script res://tests/procedural_animation/test_models.gd
       - name: Animation World transport, generation, playback and UI integration
         run: python tests/animation_world/run_tests.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/workbench" --verbose
       - name: Targeted animation layout and electrical motion regressions
@@ -56,8 +60,6 @@ jobs:
           python tests/animation_world/run_tests.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/label-repair" --only reliability
       - name: Versioned procedural geometry and actual native renderer
         run: |
-          "$GODOT" --headless --path . --script res://tests/animation_world/test_choreography.gd
-          "$GODOT" --headless --path . --script res://tests/procedural_animation/test_models.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_geometry_v2.gd
           LABVOLT_CAPTURE_VISUALS=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/animation-logs" xvfb-run -a -s "-screen 0 1600x1000x24" "$GODOT" --path . --rendering-method gl_compatibility --script res://tests/procedural_animation/test_geometry_v2.gd
       - name: Native spatial and hybrid renderer verification
