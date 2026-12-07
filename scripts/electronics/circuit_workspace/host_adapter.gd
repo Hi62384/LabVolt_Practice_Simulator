@@ -173,6 +173,7 @@ func accept_candidate(candidate: Dictionary) -> Dictionary:
 				error="That component is already assigned to another kit."
 				break
 	if error=="" and not host.designing:error=Model.validate(candidate,kit.items if physical else _stock(),false)
+	if physical and error.is_empty():error=Model.placement_error(previous,candidate,host.canvas.lab_leads)
 	if physical and error.is_empty():
 		for lead in host.canvas.lab_leads.values():
 			var hole := str(lead.get("hole",""))
@@ -262,7 +263,7 @@ func validate_property(part: Dictionary, key: String, raw: String) -> Dictionary
 		var changed: Dictionary=values.configure(raw,resolved.settings,catalog)
 		return {"ok":true,"value":changed.id} if changed.ok else changed
 	var settings: Dictionary={}
-	if host.designing and resolved.entry.get("fixed_catalog_variant",false):
+	if host.designing and resolved.entry.get("fixed_catalog_variant",false) and resolved.entry.get("kind","") not in ["C","polar_cap"]:
 		var base: String={"R":"r1000","C":"c0.1","polar_cap":"polar_cap","L":"l1"}.get(str(resolved.entry.kind),"")
 		if base.is_empty() or not catalog.has(base):return {"ok":false,"error":"This component cannot be configured."}
 		settings["value"]=resolved.entry.value

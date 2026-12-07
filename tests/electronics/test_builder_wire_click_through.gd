@@ -64,12 +64,19 @@ func _run() -> void:
 	assert(canvas.selected_type=="select","Right-click must leave wire placement")
 	canvas.selected_type="wire"
 	canvas._gui_input(_click(canvas.at("A1")))
-	assert(canvas.first=="A1" and canvas.grabbed_hole.is_empty() and canvas.hidden_wire_index<0,
-		"Wire click at a component pin mistakenly picked up the component")
-	canvas._gui_input(_click(canvas.at("A2")))
-	assert(design.wires.size()+1==canvas.board.wires.size()
-		and canvas.board.wires.has(["A1","A2"]),
-		"Two clicks across a component lead must make one straight jumper")
+	assert(canvas.first.is_empty() and canvas.grabbed_hole.is_empty() and canvas.hidden_wire_index<0,
+		"An occupied component pin must reject a new jumper")
+	canvas._gui_input(_click(canvas.at("B1")))
+	assert(canvas.first=="B1")
+	canvas._gui_input(_click(canvas.at("F2")))
+	assert(canvas.first=="B1" and canvas.board.wires.size()==1,"Occupied second endpoint must be rejected")
+	var bend:=_click(canvas.at("C2"));bend.shift_pressed=true
+	canvas._gui_input(bend)
+	canvas._gui_input(_click(canvas.at("B2")))
+	assert(design.wires.size()+1==canvas.board.wires.size() and canvas.board.wires.has(["B1","B2"]))
+	assert(Board.wire_bends(canvas.board,["B1","B2"])==["C2"])
+	assert(Board.wire_bends(canvas.board,["B2","B1"])==["C2"])
+	assert(not Board.hole_counts(canvas.board).has("C2"),"Bend points are not electrical terminals")
 	# The same right-click, with no pending wire, should favor the actual
 	# jumper crossing the component body over destructive part deletion.
 	canvas.board.wires.append(["A1","F1"])
@@ -83,7 +90,7 @@ func _run() -> void:
 	canvas.selected_type="wire"
 	canvas.first=""
 	canvas._gui_input(_click(canvas.at("F2")))
-	assert(canvas.first=="F2" and canvas.hidden_wire_index<0 and canvas.grabbed_hole.is_empty(),
+	assert(canvas.first.is_empty() and canvas.hidden_wire_index<0 and canvas.grabbed_hole.is_empty(),
 		"Wire click at an existing jumper endpoint mistakenly began moving it")
 	canvas.first=""
 	canvas._gui_input(_click(canvas.at("F2"),true))

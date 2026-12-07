@@ -17,7 +17,7 @@ const PARAMETERS := {
 	"vmin":["Minimum supply","V",0.0,1e9], "vmax":["Maximum supply","V",1e-12,1e9],
 	"driver":["Driver resistance","Ω",0.001,1e12],
 	"power_rating_w":["Power rating","W",1e-12,100.0],
-	"resistance_tolerance":["Resistance tolerance (fraction)","",1e-12,0.2],
+	"resistance_tolerance":["Resistance tolerance","",1e-12,0.2],
 	"capacity_ah":["Battery capacity","Ah",.001,1000.0]
 }
 
@@ -118,6 +118,14 @@ static func format_value(value: float, unit: String = "") -> String:
 			if absf(value)>=pow(10.0,int(pair[1])):prefix=pair[0];exponent=int(pair[1]);break
 	return _plain(str(result.canonical),-exponent)+(" "+prefix+unit if not unit.is_empty() else "")
 
+# Godot's String.num can retain a decimal suffix even for a whole number.
+# Display tolerance consistently in both the editor and configured part names.
+static func format_percentage(fraction: float) -> String:
+	var text:=String.num(fraction*100.0,12)
+	if "." in text:
+		text=text.rstrip("0").trim_suffix(".")
+	return text+"%"
+
 static func round_slider_value(value: float) -> float:
 	if value==0.0 or not is_finite(value):return value
 	var exponent:=floori(log(absf(value))/log(10.0))
@@ -137,7 +145,8 @@ static func format_slider_value(value: float, unit: String = "") -> String:
 static func fields(entry: Dictionary) -> Dictionary:
 	if entry.get("fixed_catalog_variant",false):
 		if entry.get("kind","") in ["C","polar_cap"] and entry.has("max_voltage"):
-			return {"max_voltage":{"label":"Maximum voltage","unit":"V","minimum":1.0,"maximum":1000.0,"default":entry.max_voltage}}
+			var bounds: Array={"ceramic":[1e-12,1e-7],"film":[1e-9,1.0],"electrolytic":[1e-6,.1],"bipolar":[1e-6,.001],"supercap":[.1,10.0]}.get(str(entry.get("passive_family","")),[1e-12,10.0])
+			return {"value":{"label":"Capacitance","unit":"F","minimum":minf(float(bounds[0]),float(entry.value)),"maximum":maxf(float(bounds[1]),float(entry.value)),"default":entry.value},"max_voltage":{"label":"Maximum voltage","unit":"V","minimum":1.0,"maximum":1000.0,"default":entry.max_voltage}}
 		return {}
 	var out := {}
 	var kind := str(entry.get("kind",""))
@@ -238,7 +247,7 @@ static func fields(entry: Dictionary) -> Dictionary:
 	return out
 
 static func editable_fields(entry: Dictionary) -> Dictionary:
-	if not entry.get("fixed_catalog_variant",false):return fields(entry)
+	if not entry.get("fixed_catalog_variant",false) or entry.get("kind","") in ["C","polar_cap"]:return fields(entry)
 	var editable:=entry.duplicate(true)
 	editable.fixed_catalog_variant=false
 	return fields(editable)
@@ -257,6 +266,7 @@ static func _price(base: Dictionary, entry: Dictionary) -> int:
 
 static func _family(a: Dictionary, b: Dictionary) -> bool:
 	if a.get("kind","")!=b.get("kind","") or a.get("fixed_catalog_variant",false)!=b.get("fixed_catalog_variant",false):return false
+	if a.get("fixed_catalog_variant",false) and a.get("value")!=b.get("value"):return false
 	var a_fields := fields(a)
 	if a_fields.keys()!=fields(b).keys():return false
 	var keys := a.keys()
@@ -272,6 +282,25 @@ static func configure(base_id: String, settings: Variant, catalog: Dictionary) -
 	if not catalog.has(base_id) or base_id.begins_with(PREFIX):return fail("Unknown base component")
 	if not settings is Dictionary or settings.size()>24:return fail("Invalid component settings")
 	var base: Dictionary=catalog[base_id]
+	# Preserve historical voltage-only variants while giving each new
+	# capacitance within a material family one deterministic base identity.
+	if base.get("fixed_catalog_variant",false) and base.get("kind","") in ["C","polar_cap"] and settings.has("value"):
+		var requested:=parse(settings["value"],"F")
+		var nominal: Dictionary=fields(base).get("value",{})
+		if not requested.ok:return requested
+		if float(requested.value)<float(nominal.minimum) or float(requested.value)>float(nominal.maximum):return fail("Capacitance is outside the selected family range")
+		if float(requested.value)!=float(base.value):
+			settings=settings.duplicate()
+			if not settings.has("max_voltage"):settings["max_voltage"]=base.max_voltage
+			var ids:=catalog.keys();ids.sort()
+			var anchor:=""
+			for candidate in ids:
+				var other: Dictionary=catalog[candidate]
+				if str(candidate).begins_with(PREFIX) or not other.get("fixed_catalog_variant",false) or other.get("kind","")!=base.kind or other.get("passive_family","")!=base.get("passive_family",""):continue
+				if anchor.is_empty():anchor=str(candidate)
+				if float(other.value)==float(requested.value):
+					anchor=str(candidate);break
+			if not anchor.is_empty():base_id=anchor;base=catalog[base_id]
 	var specs := fields(base)
 	var entry := base.duplicate(true)
 	if entry.get("kind","") in ["speaker","buzzer"] and not entry.has("resistance"):entry.resistance=8.0 if entry.kind=="speaker" else 1000.0
@@ -289,7 +318,7 @@ static func configure(base_id: String, settings: Variant, catalog: Dictionary) -
 		if key in ["primary_turns","secondary_turns","steps"] and float(parsed.value)!=floorf(float(parsed.value)):return fail(str(spec.label)+" must be a whole number")
 		entry[key]=parsed.value
 		if float(parsed.value)!=float(spec.default):normalized[key]=parsed.canonical
-	if settings.has("steps") and entry.get("kind","") in ["variable_resistor","variable_cap","variable_inductor"]:
+	if settings.has("steps") and not settings.has("step") and entry.get("kind","") in ["variable_resistor","variable_cap","variable_inductor"]:
 		entry.step=maxf(1e-30,(float(entry.value)-float(entry.minimum))/float(entry.steps))
 		var step_value:=parse(entry.step,str(entry.unit),1e-30)
 		if not step_value.ok:return step_value
@@ -346,7 +375,13 @@ static func configure(base_id: String, settings: Variant, catalog: Dictionary) -
 	if id.begins_with(PREFIX):
 		var descriptions: PackedStringArray=[]
 		for key in normalized:descriptions.append(str(specs[key].label)+" "+format_value(float(entry[key]),str(specs[key].unit)))
-		entry.name=str(base.get("name",base_id))+" · "+", ".join(descriptions)
+		var kind:=str(entry.get("kind",""))
+		if kind=="R":
+			entry.name=format_value(float(entry.value),"Ω")+" resistor"
+			if entry.get("physical_resistor",false):entry.name+=" · ±"+format_percentage(float(entry.resistance_tolerance))+" · "+format_value(float(entry.power_rating_w),"W")
+		elif kind in ["C","polar_cap","L"]:
+			entry.name=format_value(float(entry.value),str(entry.unit))+" "+str({"C":"capacitor","polar_cap":"polarized capacitor","L":"inductor"}[kind])
+		else:entry.name=str(base.get("name",base_id)).split(" · ")[0]+" · "+", ".join(descriptions)
 	return {"ok":true,"id":id,"base_id":base_id,"settings":normalized,"entry":entry}
 
 static func resolve(id: String, catalog: Dictionary) -> Dictionary:

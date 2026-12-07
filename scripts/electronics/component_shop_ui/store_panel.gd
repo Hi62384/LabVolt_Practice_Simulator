@@ -368,53 +368,12 @@ func _select(id: String, exact_id := "") -> void:
 				state.fields["resistance_tolerance"] = .01 if index == 0 else .05
 				_requote())
 			continue
-		_label(details,str(spec.get("label",key))+(" ("+str(spec.unit)+")" if not str(spec.get("unit","")).is_empty() else ""),14)
-		var choices: Array = []
-		if kind == "R":
-			match key:
-				"value": choices = _preferred_values(["resistor"])
-				"power_rating_w": choices = preload("res://scripts/physical_resistors.gd").POWER_RATINGS.duplicate()
-		if kind == "V" and key == "value": choices = [1.5,3.0,3.7,4.5,5.0,6.0,9.0,12.0,24.0]
-		if kind == "L" and key == "value": choices = _preferred_values(["rf_inductor","choke"])
-		if kind == "pot" and key == "value": choices = _preferred_values(["resistor"])
-		if kind == "photoresistor" and key in ["light_resistance","dark_resistance"]: choices = _preferred_values(["resistor"])
-		if not choices.is_empty():
-			choices.sort()
-			var slider := HSlider.new()
-			slider.custom_minimum_size.y = 36
-			slider.accessibility_name = str(spec.get("label",key))
-			slider.max_value=choices.size()-1
-			slider.step=1
-			var default := Values.parse(spec.default, str(spec.unit))
-			var selected := _nearest_choice(choices,float(default.value)) if default.ok else 0
-			slider.value=selected
-			state.fields[key] = choices[selected]
-			var format_choice := func(index: int) -> String:
-				return Values.format_value(float(choices[index]),str(spec.unit))
-			var current := _label(details,format_choice.call(selected),15)
-			rating_fields.append(slider)
-			details.add_child(slider)
-			slider.value_changed.connect(func(index: float):
-				state.fields[key]=choices[int(index)]
-				current.text=format_choice.call(int(index))
-				_requote())
-			continue
-		var parsed:=Values.parse(spec.get("default",0),str(spec.get("unit","")))
+		var parsed:=Values.parse(spec.get("default",0),str(spec.get("unit","")),1e-30 if key=="step" else 1e-12)
 		if not parsed.ok:continue
-		var low:=float(spec.get("minimum",0.0));var high:=float(spec.get("maximum",100.0))
-		var logarithmic:=low>0.0 and high/low>1000.0
-		var input:=HSlider.new();input.custom_minimum_size.y=36;input.min_value=0;input.max_value=1000;input.step=1
-		input.accessibility_name=str(spec.get("label",key));input.tooltip_text=str(spec.get("help",""));details.add_child(input);rating_fields.append(input)
-		var position:=log(float(parsed.value)/low)/log(high/low) if logarithmic else (float(parsed.value)-low)/maxf(high-low,1e-30)
-		input.set_value_no_signal(clampf(position*1000.0,0,1000))
-		var current:=_label(details,Values.format_value(float(parsed.value),str(spec.get("unit",""))),15)
 		state.fields[key]=float(parsed.value)
-		input.value_changed.connect(func(position_value: float):
-			var fraction:=position_value/1000.0
-			var value:=low*pow(high/low,fraction) if logarithmic else lerpf(low,high,fraction)
-			if key in ["primary_turns","secondary_turns","steps"]:value=roundf(value)
-			else:value=Values.round_slider_value(value)
-			state.fields[key]=value;current.text=Values.format_slider_value(value,str(spec.get("unit","")));_requote())
+		var controls:=preload("res://scripts/electronics/component_values/property_control.gd").add(details,entry,key,spec,float(parsed.value),func(value: float):
+			state.fields[key]=value;_requote())
+		rating_fields.append_array(controls)
 	var count_label := _label(details,"Quantity · "+state.quantity_text,14)
 	quantity=HSlider.new();quantity.name="PurchaseQuantity";quantity.accessibility_name="Purchase quantity in whole units";quantity.custom_minimum_size.y=36
 	quantity.min_value=1;quantity.max_value=20;quantity.step=1;quantity.value=clampi(int(state.quantity_text),1,20);details.add_child(quantity)
@@ -447,6 +406,14 @@ func _nearest_choice(choices: Array,value: float) -> int:
 		if distance<difference:difference=distance;best=i
 	return best
 
+func _add_property_control(parent: Control, entry: Dictionary, key: String, name: String = "") -> void:
+	var spec: Dictionary=Values.fields(entry)[key]
+	var initial:=float(spec.default)
+	state.fields[key]=initial
+	var controls:=preload("res://scripts/electronics/component_values/property_control.gd").add(parent,entry,key,spec,initial,func(value: float):
+		state.fields[key]=value;_requote(),false,name)
+	rating_fields.append_array(controls)
+
 func _capacitor_controls(id: String) -> void:
 	var variants: Array=[]
 	for member in grouped[id]:
@@ -454,87 +421,21 @@ func _capacitor_controls(id: String) -> void:
 	if variants.is_empty():variants=grouped[id].duplicate()
 	variants.sort_custom(func(a,b):return float(catalog[a].value)<float(catalog[b].value))
 	var values: Array=variants.map(func(member):return float(catalog[member].value))
-	var selected:=_nearest_choice(values,1e-7)
-	_label(details,"Capacitance",14)
-	var current:=_label(details,Values.format_value(values[selected],"F"),15)
-	var slider:=HSlider.new();slider.name="CapacitanceRating";slider.accessibility_name="Capacitance rating"
-	slider.custom_minimum_size.y=36;slider.max_value=variants.size()-1;slider.step=1;slider.value=selected
-	details.add_child(slider);rating_fields.append(slider)
-	purchase_variant=str(variants[selected])
-	rating_picture.texture=_thumbnail(catalog[purchase_variant])
-	var rating:=_label(details,"",14)
-	var voltage_label:=_label(details,"",15)
-	var voltage:=HSlider.new();voltage.name="CapacitorVoltage";voltage.accessibility_name="Capacitor maximum voltage";voltage.custom_minimum_size.y=36
-	voltage.min_value=1;voltage.max_value=1000;voltage.step=.1;voltage.value=float(catalog[purchase_variant].get("max_voltage",25.0))
-	details.add_child(voltage);rating_fields.append(voltage)
-	state.fields["max_voltage"]=voltage.value;voltage_label.text="Maximum voltage · %s V"%str(voltage.value)
-	var update_rating:=func():
-		var description:=str(catalog[purchase_variant].get("rating",""))
-		var separator:=description.find(" · ")
-		rating.text=description.substr(separator+3) if separator>=0 else description
-	update_rating.call()
-	voltage.value_changed.connect(func(value: float):state.fields["max_voltage"]=value;voltage_label.text="Maximum voltage · %s V"%str(value);_requote())
-	slider.value_changed.connect(func(index: float):
-		purchase_variant=str(variants[int(index)])
-		current.text=Values.format_value(values[int(index)],"F")
-		update_rating.call()
-		rating_picture.texture=_thumbnail(catalog[purchase_variant])
-		_requote())
+	purchase_variant=str(variants[_nearest_choice(values,float(catalog[id].value))])
+	var entry: Dictionary=catalog[purchase_variant]
+	rating_picture.texture=_thumbnail(entry)
+	_add_property_control(details,entry,"value","CapacitanceRating")
+	if Values.fields(entry).has("max_voltage"):_add_property_control(details,entry,"max_voltage","CapacitorVoltage")
 
 func _adjustable_controls(entry: Dictionary) -> void:
 	var kind:=str(entry.kind)
-	var families: Array=["resistor"]
-	if kind=="variable_cap":families=["ceramic","film","electrolytic","bipolar","supercap"]
-	elif kind=="variable_inductor":families=["rf_inductor","choke"]
-	var choices:=_preferred_values(families)
-	if kind=="portable_source":
-		choices=[]
-		for index in 61:choices.append(float(index)*.5)
-	else:choices.push_front(0.0)
-	if choices.size()<2:return
-	var minimum_index:=_nearest_choice(choices,float(entry.get("minimum",0.0)))
-	var maximum_index:=_nearest_choice(choices,float(entry.get("maximum",30.0) if kind=="portable_source" else entry.value))
-	minimum_index=mini(minimum_index,maximum_index)
-	var unit:=str(entry.unit)
 	_label(details,"Adjustment range",14)
-	var minimum_label:=_label(details,"",15)
-	var minimum:=HSlider.new();minimum.name="MinimumRating";minimum.accessibility_name="Minimum rating"
-	minimum.custom_minimum_size.y=36;minimum.max_value=choices.size()-1;minimum.step=1;minimum.value=minimum_index
-	details.add_child(minimum);rating_fields.append(minimum)
-	var maximum_label:=_label(details,"",15)
-	var maximum:=HSlider.new();maximum.name="MaximumRating";maximum.accessibility_name="Maximum rating"
-	maximum.custom_minimum_size.y=36;maximum.max_value=choices.size()-1;maximum.step=1
-	if kind in ["pot","io_slider"]:maximum.min_value=1
-	maximum.value=maximum_index
-	details.add_child(maximum);rating_fields.append(maximum)
-	var steps_label:=_label(details,"",15)
-	var steps:=HSlider.new();steps.name="AdjustmentSteps";steps.accessibility_name="Number of adjustment steps"
-	steps.custom_minimum_size.y=36;steps.min_value=1;steps.max_value=100;steps.step=1;steps.value=clampi(int(entry.get("steps",60 if kind=="portable_source" else 20)),1,100)
-	details.add_child(steps);rating_fields.append(steps)
-	if kind=="variable_cap":
-		var voltage_label:=_label(details,"Maximum voltage · "+str(float(entry.get("max_voltage",50.0)))+" V",15)
-		var voltage:=HSlider.new();voltage.name="CapacitorVoltage";voltage.accessibility_name="Capacitor maximum voltage";voltage.custom_minimum_size.y=36;voltage.min_value=1;voltage.max_value=1000;voltage.step=.1;voltage.value=float(entry.get("max_voltage",50.0))
-		details.add_child(voltage);rating_fields.append(voltage);state.fields["max_voltage"]=voltage.value
-		voltage.value_changed.connect(func(value: float):state.fields["max_voltage"]=value;voltage_label.text="Maximum voltage · "+str(value)+" V";_requote())
-	var update:=func():
-		var low:=float(choices[int(minimum.value)])
-		var high:=float(choices[int(maximum.value)])
-		minimum_label.text="Minimum · "+Values.format_value(low,unit)
-		maximum_label.text="Maximum · "+Values.format_value(high,unit)
-		steps_label.text="Steps · "+str(int(steps.value))
-		state.fields["minimum"]=low;state.fields["value"]=high
-		state.fields["steps"]=int(steps.value)
-		if kind not in ["pot","io_slider","portable_source"]:
-			state.fields["initial"]=low
-			state.fields["step"]=maxf(1e-30,(high-low)/steps.value)
-	minimum.value_changed.connect(func(_value: float):
-		if minimum.value>maximum.value:maximum.set_value_no_signal(minimum.value)
-		update.call();_requote())
-	maximum.value_changed.connect(func(_value: float):
-		if maximum.value<minimum.value:minimum.set_value_no_signal(maximum.value)
-		update.call();_requote())
-	steps.value_changed.connect(func(_value: float):update.call();_requote())
-	update.call()
+	var specs:=Values.fields(entry)
+	for key in ["minimum","value","step","initial","steps","max_voltage"]:
+		if not specs.has(key):continue
+		if key=="steps" and kind in ["variable_resistor","variable_cap","variable_inductor"]:continue
+		var names: Dictionary={"minimum":"MinimumRating","value":"MaximumRating","step":"AdjustmentStep","initial":"InitialRating","steps":"AdjustmentSteps","max_voltage":"CapacitorVoltage"}
+		_add_property_control(details,entry,key,str(names[key]))
 
 func _led_controls(id: String) -> void:
 	_label(details,"LED color",14)
@@ -545,19 +446,21 @@ func _led_controls(id: String) -> void:
 	var selected:=ids.find("led")
 	if selected<0:selected=0
 	selector.select(selected);purchase_variant=str(ids[selected])
-	rating_picture.texture=_thumbnail(catalog[purchase_variant])
 	details.add_child(selector);rating_fields.append(selector)
-	for specification in [["max_voltage","Maximum voltage"," V",5.0,1.0,100.0],["brightness","Maximum brightness","×",1.0,1.0,100.0]]:
-		var key: String=specification[0]
-		var caption:=_label(details,"",15)
-		var slider:=HSlider.new();slider.name="LED_"+key;slider.accessibility_name=str(specification[1]);slider.custom_minimum_size.y=36
-		slider.min_value=float(specification[4]);slider.max_value=float(specification[5]);slider.step=1;slider.value=float(specification[3]);details.add_child(slider);rating_fields.append(slider)
-		state.fields[key]=slider.value
-		caption.text=str(specification[1])+" · "+str(int(slider.value))+str(specification[2])
-		slider.value_changed.connect(func(value: float):
-			state.fields[key]=value;caption.text=str(specification[1])+" · "+str(int(value))+str(specification[2]);_requote())
+	var properties:=VBoxContainer.new();details.add_child(properties)
+	var rebuild:=func():
+		for child in properties.get_children():
+			for field in rating_fields.duplicate():
+				if child==field or child.is_ancestor_of(field):rating_fields.erase(field)
+			properties.remove_child(child);child.queue_free()
+		state.fields.clear()
+		var entry: Dictionary=catalog[purchase_variant]
+		rating_picture.texture=_thumbnail(entry)
+		for key in ["vf","ron","max_voltage","brightness"]:
+			if Values.fields(entry).has(key):_add_property_control(properties,entry,key,"LED_"+key)
+	rebuild.call()
 	selector.item_selected.connect(func(index: int):
-		purchase_variant=str(ids[index]);rating_picture.texture=_thumbnail(catalog[purchase_variant]);_requote())
+		purchase_variant=str(ids[index]);rebuild.call();_requote())
 
 func _show_guide(type_id: String, entry: Dictionary) -> void:
 	if is_instance_valid(guide_overlay):return
@@ -647,6 +550,8 @@ func _requote() -> void:
 	last_quote=quote.call(purchase_variant,state.fields.duplicate(true),int(state.quantity_text)) if not purchase_variant.is_empty() else (quote.call(state.selected_id,state.fields.duplicate(true),int(state.quantity_text)) if restock_id.is_empty() else restock_quote.call(restock_id,{},int(state.quantity_text)))
 	if not last_quote.get("ok",false):total.text=str(last_quote.get("error","This specification is unavailable."));return
 	_refresh_ownership(str(last_quote.get("id",state.selected_id)))
+	var resolved:=Values.resolve(str(last_quote.get("id",state.selected_id)),catalog)
+	if resolved.ok and is_instance_valid(rating_picture):rating_picture.texture=_thumbnail(resolved.entry)
 	if is_instance_valid(band_legend):
 		var entry: Dictionary = catalog[state.selected_id].duplicate()
 		entry.value = state.fields.get("value", entry.value)

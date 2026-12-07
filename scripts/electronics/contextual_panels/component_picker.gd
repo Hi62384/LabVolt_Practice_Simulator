@@ -36,7 +36,7 @@ var placement_settings := {}
 var placement_colors := {}
 var list_scroll: ScrollContainer
 var saved_list_scroll := 0
-var wire_color: ColorPickerButton
+var wire_color := Color("ed5555")
 const PAGE_SIZE := 40
 var page := 0
 var page_controls: HBoxContainer
@@ -60,7 +60,6 @@ func set_board(board: Dictionary) -> void:
 func set_placing(type_id: String, instance_id: String) -> void:
 	placing_type=type_id
 	placing_instance=instance_id
-	if is_instance_valid(wire_color):wire_color.visible=type_id=="wire" and not debug_source
 	if not is_instance_valid(rows):return
 	for button in rows.get_children():
 		if button is Button:_style_placement(button)
@@ -108,12 +107,6 @@ func _ready() -> void:
 		search.add_theme_stylebox_override("normal",Tokens.surface(Color("0d202c"),Tokens.BORDER,5))
 	search.text_changed.connect(func(_value):page=0;_refresh())
 	if persistent:
-		wire_color=ColorPickerButton.new()
-		wire_color.name="WireColor";wire_color.accessibility_name="Wire color";wire_color.tooltip_text="Choose the color for new wires"
-		wire_color.color=Color("ed5555");wire_color.edit_alpha=false;wire_color.custom_minimum_size.y=34
-		wire_color.color_changed.connect(func(color: Color):wire_color_changed.emit(color))
-		root.add_child(wire_color);wire_color.hide()
-	if persistent:
 		back=Button.new()
 		back.icon=UI.icon("back")
 		back.expand_icon=true
@@ -152,7 +145,6 @@ func close_picker() -> void:
 
 func _change_source(index: int) -> void:
 	debug_source=index==1
-	if is_instance_valid(wire_color):wire_color.visible=placing_type=="wire" and not debug_source
 	family="All"
 	page=0
 	search.clear()
@@ -178,13 +170,13 @@ func _compact_row(title: String, detail: String, entry: Dictionary, select: Call
 	_style_placement(button)
 	button.accessibility_name=title+" "+detail
 	button.tooltip_text=button.accessibility_name
-	var editable:=persistent and creative and not physical_kit and not debug_source and not group and not type_id.is_empty() and not Values.fields(entry).is_empty()
+	var editable:=persistent and not debug_source and not group and not type_id.is_empty() and (type_id=="wire" or (creative and not physical_kit and not Values.fields(entry).is_empty()))
 	if editable:
 		var summary:=PackedStringArray()
 		var settings: Dictionary=placement_settings.get(type_id,{})
 		for key in Values.fields(entry):
 			var spec: Dictionary=Values.fields(entry)[key]
-			summary.append(str(spec.label)+": "+Values.format_value(float(settings.get(key,spec.default)),str(spec.unit)))
+			summary.append(str(spec.label)+": "+preload("res://scripts/electronics/component_values/selectable_values.gd").display(str(key),float(settings.get(key,spec.default)),str(spec.unit)))
 		if entry.get("led_color_option",false):summary.append("Color: "+str(catalog.get(placement_colors.get(type_id,type_id),entry).get("name","LED")))
 		button.tooltip_text=title+"\n"+"\n".join(summary)
 	rows.add_child(button)
@@ -412,7 +404,10 @@ func _restore_list_scroll() -> void:
 	if is_instance_valid(list_scroll) and configuring_type.is_empty():list_scroll.scroll_vertical=saved_list_scroll
 
 func _show_configuration(id: String) -> void:
-	var entry: Dictionary=catalog.get(id,{})
+	if id=="wire":
+		_show_wire_configuration()
+		return
+	var entry: Dictionary=catalog.get(str(placement_colors.get(id,id)),{})
 	if entry.is_empty():configuring_type="";return
 	var fields:=Values.fields(entry)
 	var inputs:={}
@@ -424,34 +419,18 @@ func _show_configuration(id: String) -> void:
 		var selector:=OptionButton.new();selector.name="LEDColor";selector.accessibility_name="LED color"
 		for color_id in colors:selector.add_item(str(catalog[color_id].name).trim_suffix(" LED"))
 		selector.select(colors.find(str(placement_colors.get(id,id))));rows.add_child(selector)
-		selector.item_selected.connect(func(index: int):placement_colors[id]=str(colors[index]))
+		selector.item_selected.connect(func(index: int):
+			placement_colors[id]=str(colors[index]);placement_settings.erase(id);call_deferred("_refresh"))
 	for key in fields:
+		if entry.get("kind","") in ["variable_resistor","variable_cap","variable_inductor"] and key=="steps":continue
 		var spec: Dictionary=fields[key]
 		var saved: Dictionary=placement_settings.get(id,{})
 		var value:=float(saved.get(key,spec.default))
-		var low:=float(spec.minimum);var high:=float(spec.maximum)
-		var logarithmic:=low>0.0 and high/low>1000.0
-		var choices:=preload("res://scripts/electronics/contextual_panels/selection_inspector.gd")._property_choices(entry,str(key))
-		var caption:=UI.text(str(spec.label)+" · "+Values.format_value(value,str(spec.unit)),"MutedLabel");rows.add_child(caption)
-		var input:=HSlider.new();input.name="Property_"+str(key);input.accessibility_name=str(spec.label);input.min_value=0;input.max_value=choices.size()-1 if not choices.is_empty() else 1000;input.step=1;input.custom_minimum_size.y=30
-		var position:=0.0
-		if not choices.is_empty():
-			var difference:=INF
-			for index in choices.size():
-				var distance:=absf(float(choices[index])-value)/maxf(maxf(absf(float(choices[index])),absf(value)),1e-30)
-				if distance<difference:difference=distance;position=index
-		else:position=(log(value/low)/log(high/low) if logarithmic else (value-low)/maxf(high-low,1e-30))*1000.0
-		input.set_value_no_signal(clampf(position,0,input.max_value));rows.add_child(input)
 		inputs[str(key)]=value
-		input.value_changed.connect(func(position_value: float):
-			var fraction:=position_value/1000.0
-			var next:=float(choices[int(position_value)]) if not choices.is_empty() else low*pow(high/low,fraction) if logarithmic else lerpf(low,high,fraction)
-			if key in ["steps","primary_turns","secondary_turns"]:next=roundf(next)
-			else:next=Values.round_slider_value(next)
+		preload("res://scripts/electronics/component_values/property_control.gd").add(rows,entry,str(key),spec,value,func(next: float):
 			inputs[str(key)]=next
 			var cache: Dictionary=placement_settings.get(id,{})
-			cache[str(key)]=next;placement_settings[id]=cache
-			caption.text=str(spec.label)+" · "+Values.format_slider_value(next,str(spec.unit)))
+			cache[str(key)]=next;placement_settings[id]=cache)
 	var place:=UI.action("Choose for placement","plus",func():
 		var settings:={}
 		for key in inputs:settings[key]=inputs[key]
@@ -464,3 +443,26 @@ func _show_configuration(id: String) -> void:
 	place.name="ConfirmComponentProperties"
 	rows.add_child(place)
 	feedback.text="Choose values, then select the mounting holes."
+
+func _show_wire_configuration() -> void:
+	rows.add_child(UI.text("Wire","SubtitleLabel"))
+	var preview:=TextureRect.new()
+	preview.texture=UI.icon("mode_wire")
+	preview.custom_minimum_size=Vector2(0,64)
+	preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	preview.modulate=wire_color
+	rows.add_child(preview)
+	rows.add_child(UI.text("Wire color"))
+	preload("res://scripts/electronics/component_values/wire_palette.gd").add(rows,wire_color,func(color: Color):
+		wire_color=color
+		preview.modulate=color
+		wire_color_changed.emit(color))
+	var place:=UI.action("Choose for placement","plus",func():
+		configuring_type=""
+		wire_color_changed.emit(wire_color)
+		chosen.emit("wire","")
+		_refresh();_restore_list_scroll())
+	place.name="ConfirmComponentProperties"
+	rows.add_child(place)
+	feedback.text="Choose a color, then connect two available holes."
