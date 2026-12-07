@@ -1,7 +1,7 @@
 name: Animation World quality and diagnostic verification
 on:
   push:
-    branches: [windows-launcher, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
+    branches: [windows-launcher, dev/animation-model-integrity-20261207, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
     paths:
       - 'scripts/procedural_animation/**'
       - 'scripts/campus/academics/**'
@@ -56,6 +56,7 @@ jobs:
           python tests/animation_world/run_tests.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/label-repair" --only reliability
       - name: Versioned procedural geometry and actual native renderer
         run: |
+          "$GODOT" --headless --path . --script res://tests/animation_world/test_choreography.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_models.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_geometry_v2.gd
           LABVOLT_CAPTURE_VISUALS=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/animation-logs" xvfb-run -a -s "-screen 0 1600x1000x24" "$GODOT" --path . --rendering-method gl_compatibility --script res://tests/procedural_animation/test_geometry_v2.gd

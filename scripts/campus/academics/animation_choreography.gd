@@ -1,0 +1,246 @@
+extends RefCounted
+## Estimate the visible choreography using the actual bounded playback
+## evaluator and the same beat/clock rules as the rendered review.
+## This is evidence about staging and motion, not scientific proof.
+const Slide=preload("res://scripts/campus/academics/educational_slide.gd")
+const Player=preload("res://scripts/procedural_animation/playback.gd")
+const Evidence=preload("res://scripts/campus/academics/presentation_evidence.gd")
+const Layout=preload("res://scripts/procedural_animation/presentation_layout.gd")
+const Graph=preload("res://scripts/procedural_animation/graph_geometry.gd")
+const Motion=preload("res://scripts/procedural_animation/motion_math.gd")
+const Spatial=preload("res://scripts/procedural_animation/spatial_document.gd")
+const STATIC_INTENTS:=["introduce","name_parts","static_relationship","inspect","result"]
+const DYNAMIC_INTENTS:=["process","continuous","transform"]
+const FRACTIONS:=[0.,.11,.23,.37,.51,.66,.81,.93,1.]
+# Coordinates are normalized to an 800x350 review frame. These thresholds
+# distinguish a visible change from numeric noise; they are not physics units.
+const VISIBLE_ALPHA:=.15
+const CHANGE_PIXELS:=1.5
+
+static func _graph_point(player: RefCounted,item: Dictionary,transform: Transform2D,value: Vector2) -> Vector2:
+	if not value.is_finite():return Vector2.INF
+	var box:=Rect2(player.property(item,"x_min"),player.property(item,"y_min"),player.property(item,"x_max")-player.property(item,"x_min"),player.property(item,"y_max")-player.property(item,"y_min"))
+	var size:=Graph.plot_size(Vector2(player.property(item,"width"),player.property(item,"height")),item.has("legend"))
+	box=Graph.effective_bounds(box,size,bool(item.get("equal_axes",item.has("x_function"))))
+	if size.x<=0. or size.y<=0. or box.size.x<=0. or box.size.y<=0. or not box.grow(.00001).has_point(value):return Vector2.INF
+	var point:=Graph.inset(item.has("legend"))+Vector2((value.x-box.position.x)/box.size.x,(box.end.y-value.y)/box.size.y)*size
+	return transform*point
+
+static func _object_state(player: RefCounted,item: Dictionary,mapping: Transform2D,allowed: Rect2) -> Dictionary:
+	var kind:=str(item.type)
+	if kind in ["camera","group"] or not player.visible_at_time(item):return {}
+	var pose: Dictionary=player.object_pose(item)
+	var alpha:=float(pose.alpha)
+	if alpha<VISIBLE_ALPHA:return {}
+	var transform: Transform2D=mapping*player.camera_transform()*(pose.transform as Transform2D)
+	var bounds: Rect2=transform*(player.visual_bounds(item) as Rect2)
+	if not allowed.intersects(bounds.grow(1.)):return {}
+	var points:=PackedVector2Array([transform.origin,bounds.position,bounds.end])
+	var state: Dictionary={"kind":kind,"alpha":alpha,"points":points,"rotation":transform.get_rotation()}
+	var progress:=clampf(player.property(item,"progress",1.),0.,1.)
+	if kind in ["text","equation","value","table"]:
+		var label:=str(item.get("text",""))
+		for symbol in player.compiled.names:label=label.replace("{"+str(symbol)+"}",player.formatted_value(float(player.inputs[player.compiled.names.find(symbol)]),2))
+		if kind=="value":label+=" "+player.formatted_value(player.property(item,"value"),int(item.get("precision",2)))
+		if kind=="table":label=JSON.stringify(item.get("cells",[]))
+		state.label=label
+	elif kind in ["line","arrow"]:
+		var tip: Vector2=transform*(Vector2(player.property(item,"width"),player.property(item,"height"))*progress)
+		if kind=="arrow" and tip.distance_to(transform.origin)<.5:return {}
+		points.append(tip)
+	elif kind=="graph":
+		# Cursor motion and curve motion can occur while the graph's frame
+		# is stationary. Sample the actual plot mapping, not object x/y.
+		if item.has("marker"):points.append(_graph_point(player,item,transform,player.graph_cursor(item)))
+		if item.has("function"):
+			var low:=player.property(item,"u_min" if item.has("x_function") else "x_min")
+			var high:=player.property(item,"u_max" if item.has("x_function") else "x_max")
+			for fraction in [0.,.25,.5,.75,1.]:
+				points.append(_graph_point(player,item,transform,player.sample_point(str(item.id),lerpf(low,high,float(fraction)*progress))))
+	elif kind=="particles":
+		# Preserve index alignment for moving charge/flow samples.
+		var particles: Array=player.particle_samples(item)
+		for particle: Dictionary in particles.slice(0,12):
+			points.append(transform*(particle.position as Vector2) if particle.visible else Vector2.INF)
+	elif kind in ["path","polygon"] and player.compiled.paths.has(item.id):
+		var geometry: Dictionary=player.path_geometry(str(item.id))
+		for fraction in [0.,.25,.5,.75,1.]:
+			var location: Dictionary=Motion.path_sample(geometry,float(fraction)*player.path_reveal_progress(item))
+			points.append(transform*(location.position as Vector2))
+	elif kind=="spatial":
+		# These are evaluated 3D channels, not an occlusion/pixel guarantee.
+		state.spatial=Spatial.state_signature(player.compiled.spatial_scenes[item.id],player.inputs,player.clock)
+	elif kind=="component":
+		state.polarity=player.property(item,"polarity",0.)
+	elif kind in ["arc","coil"]:
+		state.progress=progress
+		state.turns=player.property(item,"turns",1.)
+	state.points=points
+	return state
+
+static func _state(players: Dictionary,document: Dictionary) -> Dictionary:
+	var result: Dictionary={}
+	var frame:=Transform2D(0.,Vector2(.5,.5),0.,Vector2.ZERO)
+	for element: Dictionary in document.get("elements",[]):
+		if element.id not in document.get("visible_ids",[]):continue
+		if element.kind!="animation":
+			result[str(element.id)]={"kind":str(element.kind),"label":str(element.get("text","")),"alpha":1.,"points":PackedVector2Array(),"rotation":0.}
+			continue
+		if not players.has(element.id):continue
+		var player: RefCounted=players[element.id]
+		var region: Rect2=element.rect
+		var mapping:=frame*Layout.transform(region,bool(element.get("presentation_mode",false)))
+		for item: Dictionary in player.ordered:
+			var state:=_object_state(player,item,mapping,frame*region)
+			if not state.is_empty():result[str(element.id)+"."+str(item.id)]=state
+	return result
+
+static func _changed(before: Dictionary,after: Dictionary) -> bool:
+	if absf(float(before.alpha)-float(after.alpha))>=.08:return true
+	if absf(wrapf(float(before.rotation)-float(after.rotation),-PI,PI))>=.035:return true
+	var a: PackedVector2Array=before.points
+	var b: PackedVector2Array=after.points
+	if a.size()!=b.size():return true
+	for index in a.size():
+		if a[index].is_finite()!=b[index].is_finite():return true
+		if a[index].is_finite() and a[index].distance_to(b[index])>=CHANGE_PIXELS:return true
+	if before.has("spatial") and after.has("spatial") and before.spatial!=after.spatial:return true
+	for field in ["polarity","progress","turns"]:
+		if before.has(field) and after.has(field) and absf(float(before[field])-float(after[field]))>=.04:return true
+	return str(before.get("label",""))!=str(after.get("label",""))
+
+static func _is_label(state: Dictionary) -> bool:
+	return str(state.get("kind","")) in ["text","equation","value","table"]
+
+static func _difference(before: Dictionary,after: Dictionary) -> Dictionary:
+	var moved: Array=[]
+	var changed: Array=[]
+	var shown: Array=[]
+	var hidden: Array=[]
+	for id in after:
+		if not before.has(id):shown.append(id);continue
+		if not _changed(before[id],after[id]):continue
+		changed.append(id)
+		if not _is_label(after[id]):moved.append(id)
+	for id in before:
+		if not after.has(id):hidden.append(id)
+	return {"motion":moved,"change":changed,"shown":shown,"hidden":hidden}
+
+static func _add_unique(destination: Array,source: Array) -> void:
+	for id in source:
+		if id not in destination:destination.append(id)
+
+static func _counts(state: Dictionary,focus: Array) -> Dictionary:
+	var labels:=0
+	var words:=0
+	var unfocused:=0
+	for id in state:
+		if not _is_label(state[id]):continue
+		labels+=1
+		words+=str(state[id].get("label","")).split(" ",false).size()
+		var relevant:=focus.any(func(target):return str(id)==str(target) or str(id).begins_with(str(target)+"."))
+		if not relevant:unfocused+=1
+	return {"objects":state.size(),"labels":labels,"words":words,"unfocused_labels":unfocused}
+
+static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
+	var source:=Slide.normalize_generated(spec)
+	source.prepared_direct=true
+	var document:=Slide.compile(source,0)
+	if not document.get("ok",false):return {"status":"unavailable","reason":"Presentation could not be compiled for timeline sampling.","beats":[],"errors":[],"findings":[]}
+	var players: Dictionary={}
+	for element: Dictionary in document.elements:
+		if element.kind!="animation":continue
+		var player:=Player.new()
+		if player.load_scene(element.scene):player.playing=false;players[element.id]=player
+	if players.is_empty():return {"status":"no_animation","beats":[],"errors":[],"findings":[]}
+	var rows: Array=[]
+	var errors: Array[String]=[]
+	var findings: Array=[]
+	var prior_end: Dictionary={}
+	var elapsed:=0.
+	var total:=0.
+	var moving: Array=[]
+	var staged: Array=[]
+	var dense_seconds:=0.
+	var idle_run:=0.
+	var longest_idle:=0.
+	var idle_beats: Array=[]
+	var has_explicit_process:=false
+	for index in document.beats.size():
+		var beat: Dictionary=document.beats[index]
+		var current:=Slide.apply_beat(document,index)
+		for action: Dictionary in beat.get("animation_commands",[]):
+			if players.has(action.get("target","")):players[action.target].command(action.command)
+		var starts: Dictionary={}
+		for id in players:starts[id]={"clock":players[id].clock,"playing":players[id].playing,"speed":players[id].speed}
+		var windows: Dictionary=beat.get("animation_windows",{})
+		var seconds:=Evidence.beat_duration(beat,index,options)
+		var speech_seconds:=maxf(.05,seconds-float(beat.get("inspection_ms",0))*.001)
+		var intent:=str(beat.get("intent",""))
+		var dynamic: bool=intent in DYNAMIC_INTENTS
+		has_explicit_process=has_explicit_process or dynamic
+		var motion_ids: Array=[]
+		var change_ids: Array=[]
+		var shown: Array=[]
+		var hidden: Array=[]
+		var first_state: Dictionary={}
+		var previous: Dictionary={}
+		var counts: Dictionary={}
+		var active:=0.
+		var last_action:=0.
+		var prior_fraction:=0.
+		var start_counts: Dictionary={}
+		for fraction in FRACTIONS:
+			for id in players:
+				var player: RefCounted=players[id]
+				var scene_time:=float(starts[id].clock)
+				if windows.has(id) and windows[id] is Array and windows[id].size()==2:scene_time=lerpf(float(windows[id][0]),float(windows[id][1]),float(fraction))
+				elif starts[id].playing:scene_time+=speech_seconds*float(fraction)*float(starts[id].speed)
+				player.seek(scene_time,elapsed+speech_seconds*float(fraction))
+			var state:=_state(players,current)
+			var snapshot:=_counts(state,beat.get("focus_ids",[]))
+			for key in snapshot:counts[key]=maxi(int(counts.get(key,0)),int(snapshot[key]))
+			if float(fraction)==0.:
+				first_state=state;start_counts=snapshot
+				if index>0:
+					var boundary:=_difference(prior_end,state)
+					_add_unique(shown,boundary.shown);_add_unique(hidden,boundary.hidden)
+				previous=state
+				continue
+			var diff:=_difference(previous,state)
+			_add_unique(motion_ids,diff.motion);_add_unique(change_ids,diff.change)
+			_add_unique(shown,diff.shown);_add_unique(hidden,diff.hidden)
+			if not diff.change.is_empty() or not diff.shown.is_empty() or not diff.hidden.is_empty():
+				active+=float(fraction)-prior_fraction
+				last_action=float(fraction)
+			previous=state;prior_fraction=float(fraction)
+		# Include gradual motion spanning an entire beat, even if every
+		# individual sampling interval was just below the pixel threshold.
+		var overall:=_difference(first_state,previous)
+		_add_unique(motion_ids,overall.motion);_add_unique(change_ids,overall.change)
+		prior_end=previous
+		_add_unique(moving,motion_ids)
+		_add_unique(staged,shown);_add_unique(staged,hidden)
+		var meaningful:=not motion_ids.is_empty() or not shown.is_empty() or not hidden.is_empty() or not change_ids.is_empty()
+		var static_tail:=seconds*(1.-last_action)
+		var row: Dictionary={"beat":str(beat.id),"intent":intent,"seconds":snappedf(seconds,.1),"visible_at_start":start_counts.get("objects",0),"max_visible_objects":counts.get("objects",0),"max_visible_labels":counts.get("labels",0),"max_visible_words":counts.get("words",0),"max_unfocused_labels":counts.get("unfocused_labels",0),"moving_geometry_count":motion_ids.size(),"moving_geometry":motion_ids.slice(0,8),"changed_content_count":change_ids.size(),"revealed":shown.slice(0,8),"retired":hidden.slice(0,8),"staging_changes":shown.size()+hidden.size(),"active_sample_fraction":snappedf(active,.01),"unchanged_tail_seconds":snappedf(static_tail,.1)}
+		rows.append(row)
+		total+=seconds;elapsed+=speech_seconds
+		if int(counts.get("labels",0))>=7 and int(counts.get("words",0))>=16 and int(counts.get("objects",0))>=16 and int(counts.get("unfocused_labels",0))>=4:dense_seconds+=seconds
+		if not meaningful:
+			idle_run+=seconds;longest_idle=maxf(longest_idle,idle_run);idle_beats.append(str(beat.id))
+		else:idle_run=0.
+		if dynamic and seconds>=3. and motion_ids.is_empty() and change_ids.is_empty() and shown.is_empty() and hidden.is_empty():
+			errors.append("Visual progression: beat "+str(beat.id)+" is marked "+intent+" but no visible explanatory change occurs during its narration. Add or retime the actual action, or identify a genuine static explanation with the appropriate intent.")
+		elif dynamic and seconds>=10. and not motion_ids.is_empty() and active>0. and static_tail>=6. and static_tail/seconds>=.65:
+			errors.append("Visual progression: beat "+str(beat.id)+" finishes its visible change after roughly "+str(snappedf(seconds-static_tail,.1))+" seconds, then holds the same image through "+str(snappedf(static_tail,.1))+" seconds of a process explanation. Align the authored animation window with the spoken action.")
+	if longest_idle>=8. and longest_idle>=total*.25 and not moving.is_empty():
+		findings.append({"code":"long_unchanged_explanation","severity":"warning","actual":{"longest_unchanged_seconds":snappedf(longest_idle,.1),"estimated_total_seconds":snappedf(total,.1),"beats":idle_beats.slice(0,8)},"reason":"The presentation contains a long stretch with unchanged visible content after or around movement. Check that each beat teaches a real new visual relationship. A justified focused static comparison is fine; repeated narration over a finished illustration is not."})
+	if rows.size()>=3 and total>=15. and dense_seconds>=total*.65 and staged.size()<=2:
+		var reason:="Most of the explanation keeps many visible labels and objects on screen without staging. Reveal only relevant details, retire obsolete labels, and isolate the current relationship. Merely highlighting a different object or moving a single decorative shape is not progressive explanation."
+		findings.append({"code":"crowded_unchanging_composition","severity":"warning","actual":{"dense_seconds":snappedf(dense_seconds,.1),"total_seconds":snappedf(total,.1),"distinct_visibility_changes":staged.size(),"moving_geometry_count":moving.size()},"reason":reason})
+		# Apply the hard gate only to explicitly authored process stories
+		# with the combined density + stagnant staging symptoms, not to
+		# a static circuit diagram merely because it has many labels.
+		if has_explicit_process and moving.size()<=2:errors.append("Visual progression: "+reason)
+	return {"status":"sampled","timing_source":"representative_estimate","beats":rows,"errors":errors,"findings":findings,"sample_count":document.beats.size()*FRACTIONS.size(),"estimated_seconds":snappedf(total,.1),"limitations":"Estimated speech timeline, sampled transformed geometry and evaluated 3D channels. Does not establish pixel occlusion, physical truth or exact recorded-audio timing. Intentional static comparisons remain valid."}

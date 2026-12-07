@@ -11,6 +11,7 @@ const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 const MathText=preload("res://scripts/campus/academics/speech_math.gd")
 const Ledger=preload("res://scripts/campus/academics/animation_world_ledger.gd")
 const GraphGeometry=preload("res://scripts/procedural_animation/graph_geometry.gd")
+const Choreography=preload("res://scripts/campus/academics/animation_choreography.gd")
 const READABLE_AREA:=Rect2(0.,76.,960.,427.)
 const MAX_TEXT_OCCUPANCY:=0.34
 
@@ -153,7 +154,7 @@ static func _visible_labels(player: RefCounted) -> Dictionary:
 
 ## Sample the same evaluator the renderer uses. This is a bounded readability
 ## and choreography check, not a claim that code can verify arbitrary science.
-static func audit(spec: Dictionary) -> Dictionary:
+static func audit(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 	var errors:=window_errors(spec)
 	var samples: Array=[]
 	var findings: Array=[]
@@ -246,7 +247,12 @@ static func audit(spec: Dictionary) -> Dictionary:
 					if index==0:first_state[object.id]=state
 					elif state!=first_state.get(object.id,[]):changed=true
 			if not changed and beat.get("intent","") not in Ledger.STATIC_INTENTS:errors.append(str(beat.get("id","beat"))+": the timed window has no changing explanatory geometry. Use a real action, or identify an intentional introduction/inspection hold with intent.")
-	return {"ok":errors.is_empty(),"errors":errors,"samples":samples,"findings":findings}
+	var progression: Dictionary={}
+	if not beats.is_empty() and errors.is_empty():
+		progression=Choreography.probe(spec,options)
+		errors.append_array(progression.get("errors",[]))
+		findings.append_array(progression.get("findings",[]))
+	return {"ok":errors.is_empty(),"errors":errors,"samples":samples,"findings":findings,"progression":progression}
 
 ## Allocate a single beat window over its actual speech parts. Parts may
 ## become ready asynchronously. Text-length weights are used only to divide
