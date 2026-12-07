@@ -49,6 +49,12 @@ func test_composition() -> void:
 	player.seek(2.5)
 	check(float(player.object_pose(player.objects.wave).alpha)==1. and float(player.object_pose(player.objects.name).alpha)==0.,"Graph becomes dominant and obsolete annotation retires")
 	check(is_equal_approx(player.property(player.objects.spoke,"rotation"),150.),"Presentation fade preserves physical simulation")
+	player.seek(2.225)
+	check(float(player.object_pose(player.objects.wave).alpha)==0.,"The next graph stays hidden while its camera frame is moving")
+	player.seek(5.225)
+	check(float(player.object_pose(player.objects.wave).alpha)==0.,"Graph axes retire completely before the feature closeup moves them offscreen")
+	var transition_report:=VisualLayout.report(normalized.scene)
+	check(transition_report.ok,"Critical transition midpoints preserve readable, unclipped labels: "+JSON.stringify(transition_report.issues))
 	player.seek(5.5)
 	check(player.camera_transform().x.length()>1.15,"Closeup measurably enlarges the selected part")
 	var checkpoint:=player.snapshot()
@@ -83,6 +89,52 @@ func test_generated_graph_text() -> void:
 	var tiny:=scene.duplicate(true);tiny.objects.pop_back()
 	report=VisualLayout.report(tiny,Vector2(480.,214.))
 	check(report.issues.any(func(issue):return issue.code=="rendered_text_size"),"Actual display downscaling is included in readability evidence")
+	var progressive:=tiny.duplicate(true)
+	progressive.objects[0].function="0";progressive.objects[0].bindings={"progress":"clampf(t/4,0,1)"}
+	var location:=Graph.point(progressive.objects[0],Vector2(3.,0.))
+	progressive.objects.append({"id":"early_note","type":"text","text":"Temporary note","x":location.x-30.,"y":location.y+6.,"font":24.})
+	check(player.load_scene(progressive),"Progressive-ink layout fixture compiles")
+	for at in [0.,1.]:
+		player.seek(float(at));sample=VisualLayout.sample(player,Transform2D.IDENTITY,Rect2(0.,76.,960.,427.))
+		check(not VisualLayout.sample_issues(sample).any(func(issue):return issue.code=="label_ink_obstruction"),"Unrevealed plotted ink cannot falsely obstruct earlier text at "+str(at))
+	player.seek(4.);sample=VisualLayout.sample(player,Transform2D.IDENTITY,Rect2(0.,76.,960.,427.))
+	check(VisualLayout.sample_issues(sample).any(func(issue):return issue.code=="label_ink_obstruction"),"The same collision is detected once the plotted curve is actually revealed")
+
+func test_seeded_generalization() -> void:
+	var random:=RandomNumberGenerator.new();random.seed=6202607
+	var layouts: Array=["split","comparison","diagram_graph","graph_inset"]
+	for index in 12:
+		var radius:=random.randf_range(22.,47.)
+		var rate:=random.randf_range(23.,137.)
+		var physical_scale:=random.randf_range(.75,1.3)
+		var period:=random.randf_range(2.4,6.2)
+		var amplitude:=random.randf_range(.6,2.2)
+		var scene:=mechanism_scene(radius,rate)
+		scene.composition.layout=layouts[index%layouts.size()]
+		scene.composition.ratio=random.randf_range(.34,.65)
+		scene.objects[0].rotation=random.randf_range(-23.,23.)
+		scene.objects[0].scale=physical_scale
+		scene.objects[1].width=random.randf_range(210.,280.)
+		scene.objects[1].height=random.randf_range(145.,190.)
+		scene.simulation={"clock":"scene","period":period}
+		scene.derived={"signal":{"expression":str(amplitude)+"*sin(tau*sim_t/"+str(period)+")","unit":"A"},"reach":{"expression":str(radius*physical_scale),"unit":"px"}}
+		scene.objects[3].quantity={"name":"reach","channel":"vector_magnitude","scale":1.,"unit":"px","tolerance":.02}
+		var graph: Dictionary=scene.objects[-1]
+		graph.erase("function");graph.erase("bindings")
+		graph.model={"quantity":"signal","argument":"sim_t"}
+		graph.x_max=period;graph.y_min=-amplitude*1.2;graph.y_max=amplitude*1.2
+		var player:=Player.new()
+		check(player.load_scene(scene),"Seeded physical/composition variation compiles "+str(index))
+		if player.scene.is_empty():continue
+		var numeric:=Document.numerical_report(player.scene)
+		check(numeric.get("ok",false),"Presentation groups preserve independently declared physical vector magnitude in seeded case "+str(index)+": "+JSON.stringify(numeric.get("issues",[])))
+		check(is_equal_approx(player.property(player.objects.wave,"x_max"),period) and is_equal_approx(player.property(player.objects.wave,"y_min"),-amplitude*1.2),"Panel reflow preserves random authored graph domains "+str(index))
+		for phase in [.25,.75]:
+			var sample: Vector2=player.sample_point("wave",period*float(phase))
+			var expected:=amplitude if phase<.5 else -amplitude
+			check(absf(sample.y-expected)<.0001,"Rendered graph model retains independent positive/negative extrema after generic reflow "+str(index))
+		player.seek(1.7)
+		check(absf(player.property(player.objects.spoke,"rotation")-rate*1.7)<.0001,"Semantic focus does not alter the authored motion rate in seeded case "+str(index))
 
 func test_label_placement() -> void:
 	var source: Dictionary={"version":2,"title":"Moving annotations","duration":4.,"objects":[{"id":"body","type":"circle","x":470.,"y":270.,"radius":45.},{"id":"a","type":"text","text":"First label","x":100.,"y":180.,"font":26.},{"id":"b","type":"text","text":"Second label","x":100.,"font":26.,"tracks":{"y":[[0.,180.],[4.,190.]]},"easing":"linear"}]}
@@ -127,6 +179,7 @@ func run() -> void:
 	create_timer(90.).timeout.connect(func():quit(1))
 	test_composition()
 	test_generated_graph_text()
+	test_seeded_generalization()
 	test_label_placement()
 	await capture_native()
 	print("SEMANTIC_COMPOSITION "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))

@@ -72,6 +72,10 @@ static func completion(result: Dictionary) -> Dictionary:
 	elif status == "incomplete": headline = "Incomplete — %d of %d scenes available" % [available, planned]
 	elif status == "unvalidated": headline = "Unvalidated — %d of %d scenes approved" % [approved, planned]
 	if result.get("imported_debug", false): headline = "Imported diagnostic — %d of %d scenes available; not approved" % [available, planned]
+	elif status=="approved" and diagnostics.get("validation",{}).get("layers") is Dictionary:
+		var layers: Dictionary=diagnostics.validation.layers
+		if layers.get("rendered_visual",{}).get("status")!="passed":headline="Generation reviewed — rendered visual review unavailable"
+		elif layers.get("narration_playback",{}).get("status")=="pending":headline="Scene checks passed — narration pending"
 	return {"status": status, "text": headline, "planned": planned, "available": available, "approved": approved, "ledger": ledger, "coverage": coverage}
 
 static func summary(report: Dictionary) -> String:
@@ -98,6 +102,13 @@ static func summary(report: Dictionary) -> String:
 		request_ms += int(request.get("elapsed_ms", 0))
 	lines.append("Requests: %d | Provider time: %.1f s | Known estimated cost: $%.6f USD%s" % [requests.size(), float(request_ms) / 1000., known_cost, " (%d unpriced)" % unpriced if unpriced > 0 else ""])
 	lines.append("Generation elapsed: " + str(diagnostic.get("elapsed_ms", result.get("elapsed_ms", "not recorded"))) + " ms")
+	var validation: Dictionary=report.get("validation",diagnostic.get("validation",{}))
+	if validation.get("layers") is Dictionary:
+		lines.append("\nValidation layers")
+		for key in validation.layers:
+			var layer: Dictionary=validation.layers[key]
+			lines.append(str(key).replace("_"," ")+": "+str(layer.get("status","unavailable")))
+			if not str(layer.get("limitations","")).is_empty():lines.append("  "+str(layer.limitations))
 	if diagnostic.has("failure_stage"):
 		var code:=str(diagnostic.get("failure_code",""))
 		lines.append("Failure stage: " + str(diagnostic.failure_stage) + " (" + ("unknown" if code.is_empty() else code) + ")")
@@ -239,6 +250,9 @@ static func export_package(host: Node, report: Dictionary, items: Array, timelin
 	_json_file(files, "generation/requests.json", compact_diagnostic.get("requests", []))
 	_json_file(files, "generation/storyboard.json", {"scene_ledger": info.ledger, "coverage": info.coverage, "storyboard": compact_diagnostic.get("storyboard", {})})
 	_json_file(files, "generation/validation.json", compact_diagnostic.get("validation_history", compact_diagnostic.get("audits", [])))
+	_json_file(files, "generation/validation_layers.json", clean_report.get("validation",diagnostic.get("validation",{})))
+	_json_file(files, "generation/numerical_evidence.json", diagnostic.get("storyboard_audits",[]).map(func(audit):return {"scene_id":audit.get("scene_id",""),"source_sha256":audit.get("source_sha256",""),"request_index":audit.get("request_index",0),"evidence":audit.get("numerical_evidence",{})}))
+	_json_file(files, "generation/layout_and_choreography.json", diagnostic.get("storyboard_audits",[]).map(func(audit):return {"scene_id":audit.get("scene_id",""),"source_sha256":audit.get("source_sha256",""),"layout":audit.get("layout",{}),"progression":audit.get("progression",{})}))
 	_json_file(files, "generation/repair_history.json", compact_diagnostic.get("repair_history", []))
 	_json_file(files, "generation/candidate_scenes.json", compact_diagnostic.get("candidate_scenes", compact_diagnostic.get("candidate_drafts", [])))
 	result.diagnostics = {"path": "generation/diagnostics.json"}

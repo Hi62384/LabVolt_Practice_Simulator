@@ -12,6 +12,9 @@ const MathText=preload("res://scripts/campus/academics/speech_math.gd")
 const Ledger=preload("res://scripts/campus/academics/animation_world_ledger.gd")
 const GraphGeometry=preload("res://scripts/procedural_animation/graph_geometry.gd")
 const Choreography=preload("res://scripts/campus/academics/animation_choreography.gd")
+const VisualLayout=preload("res://scripts/procedural_animation/visual_layout.gd")
+const PresentationLayout=preload("res://scripts/procedural_animation/presentation_layout.gd")
+const PresentationEvidence=preload("res://scripts/campus/academics/presentation_evidence.gd")
 const READABLE_AREA:=Rect2(0.,76.,960.,427.)
 const MAX_TEXT_OCCUPANCY:=0.34
 
@@ -86,71 +89,170 @@ static func window_errors(spec: Dictionary) -> Array[String]:
 	return errors
 
 static func _visible_labels(player: RefCounted) -> Dictionary:
-	var count:=0
+	var state:=VisualLayout.sample(player,Transform2D.IDENTITY,READABLE_AREA)
 	var words:=0
-	var boxes: Array=[]
-	var arrows: Array=[]
-	var overlaps: Array[String]=[]
-	var arrow_overlaps: Array[String]=[]
 	var occupied_area:=0.
 	var smallest_font:=INF
 	var regions: Array=[0.,0.,0.,0.,0.,0.]
-	var graph_plots: Array=[]
-	for object: Dictionary in player.scene.objects:
-		if not player.visible_at_time(object) or float(player.object_pose(object).alpha)<.15:continue
-		var kind:=str(object.type)
-		if kind in ["text","equation","value"]:
-			var value:=str(object.get("text","")).strip_edges()
-			count+=1
-			words+=maxi(1,value.split(" ",false).size())
-			if kind in ["text","value"]:
-				var transform: Transform2D=player.camera_transform()*player.object_pose(object).transform
-				var local: Rect2=player.object_bounds(object)
-				if not local.has_area() or player.property(object,"progress")<=.001:continue
-				var box: Rect2=transform*local
-				occupied_area+=box.intersection(READABLE_AREA).get_area()
-				smallest_font=minf(smallest_font,player.property(object,"font")*minf(transform.x.length(),transform.y.length()))
-				for region_index in 6:
-					var cell:=Rect2(float(region_index%3)*320.,76.+float(region_index/3)*213.5,320.,213.5)
-					regions[region_index]+=box.intersection(cell).get_area()/cell.get_area()
-				var polygon:=PackedVector2Array([local.position,Vector2(local.end.x,local.position.y),local.end,Vector2(local.position.x,local.end.y)])
-				for other: Dictionary in boxes:
-					if box.intersects(other.box) and box.intersection(other.box).get_area()>20.:
-						overlaps.append(str(other.id)+" / "+str(object.id))
-				boxes.append({"id":object.id,"box":box,"polygon":transform*polygon})
-		elif kind=="arrow":
-			var endpoint:=Vector2(player.property(object,"width"),player.property(object,"height"))*clampf(player.property(object,"progress"),0.,1.)
-			var width:=clampf(player.property(object,"stroke"),.5,80. if player.scene.get("version",1)==2 else 20.)
-			var geometry:=MotionMath.arrow_geometry(Vector2.ZERO,endpoint,width)
-			if geometry.is_empty():continue
-			var transform: Transform2D=player.camera_transform()*player.object_pose(object).transform
-			var polygons: Array=[transform*geometry.head]
-			if not geometry.shaft.is_empty():polygons.append(transform*geometry.shaft)
-			arrows.append({"id":object.id,"box":transform*geometry.bounds,"polygons":polygons})
-		elif kind=="graph":
-			var transform: Transform2D=player.camera_transform()*player.object_pose(object).transform
-			var plot:=GraphGeometry.plot_size(Vector2(player.property(object,"width"),player.property(object,"height")),object.has("legend"))
-			graph_plots.append({"object_id":object.id,"width":plot.x*transform.x.length(),"height":plot.y*transform.y.length(),"axis_font":20.*minf(transform.x.length(),transform.y.length())})
-			for field in ["x_label","y_label"]:
-				var label:=str(object.get(field,"")).strip_edges()
-				if not label.is_empty():count+=1;words+=label.split(" ",false).size()
-	# Compare actual arrowhead and shaft polygons against oriented text bounds.
-	# Bounding rectangles alone falsely reject diagonal arrows. Do not ban
-	# intentional overlaps between non-text shapes (wires, markers, joints).
-	for label: Dictionary in boxes:
-		for arrow: Dictionary in arrows:
-			if not (label.box as Rect2).intersects(arrow.box):continue
-			var collision:=false
-			for polygon: PackedVector2Array in arrow.polygons:
-				for overlap in Geometry2D.intersect_polygons(label.polygon,polygon):
-					var area:=0.
-					for i in overlap.size():area+=overlap[i].cross(overlap[(i+1)%overlap.size()])
-					if absf(area)*.5>20.:
-						collision=true
-						break
-				if collision:break
-			if collision:arrow_overlaps.append(str(arrow.id)+" / "+str(label.id))
-	return {"count":count,"words":words,"overlaps":overlaps,"arrow_overlaps":arrow_overlaps,"text_occupancy":occupied_area/READABLE_AREA.get_area(),"max_region_occupancy":regions.max(),"smallest_font":smallest_font if is_finite(smallest_font) else 0.,"graph_plots":graph_plots}
+	for label: Dictionary in state.labels:
+		words+=maxi(1,str(label.text).split(" ",false).size())
+		var box: Rect2=label.rect
+		occupied_area+=box.intersection(READABLE_AREA).get_area()
+		smallest_font=minf(smallest_font,float(label.font_pixels))
+		for region_index in 6:
+			var cell:=Rect2(float(region_index%3)*320.,76.+float(region_index/3)*213.5,320.,213.5)
+			regions[region_index]+=box.intersection(cell).get_area()/cell.get_area()
+	var issues:=VisualLayout.sample_issues(state,18.)
+	var overlaps: Array[String]=[]
+	var arrow_overlaps: Array[String]=[]
+	for issue: Dictionary in issues:
+		if issue.code=="label_overlap":overlaps.append(str(issue.field))
+		if issue.code=="label_ink_obstruction":arrow_overlaps.append(str(issue.field))
+	var plots: Array=[]
+	for graph: Dictionary in state.graphs:
+		plots.append({"object_id":graph.id,"width":graph.plot_pixels.x,"height":graph.plot_pixels.y,"axis_font":20.})
+	return {"count":state.labels.size(),"words":words,"overlaps":overlaps,"arrow_overlaps":arrow_overlaps,"text_occupancy":occupied_area/READABLE_AREA.get_area(),"max_region_occupancy":regions.max(),"smallest_font":smallest_font if is_finite(smallest_font) else 0.,"graph_plots":plots,"issues":issues,"semantic_units":state.semantic_units.size()}
+
+static func _display_dimensions(options: Dictionary) -> Vector2:
+	# The review contact sheet is a thumbnail, not the learner's display.
+	# Callers with an actual workbench/whiteboard size can supply it here.
+	var value: Variant=options.get("display_size",Vector2(1600.,700.))
+	var dimensions:=Vector2(1600.,700.)
+	if value is Vector2 or value is Vector2i:dimensions=Vector2(value)
+	elif value is Array and value.size()==2 and Document._number(value[0],1.,8192.) and Document._number(value[1],1.,8192.):dimensions=Vector2(float(value[0]),float(value[1]))
+	return dimensions if dimensions.is_finite() and dimensions.x>0. and dimensions.y>0. else Vector2(1600.,700.)
+
+static func _focused_graph(player: RefCounted,element_id: String,id: String,focus: Array) -> bool:
+	if focus.is_empty() or element_id in focus:return true
+	var target:=id
+	while not target.is_empty():
+		if element_id+"."+target in focus:return true
+		target=str(player.objects.get(target,{}).get("parent",""))
+	return false
+
+static func _outer_text(element: Dictionary,mapping: Transform2D,allowed: Rect2) -> Array:
+	var labels: Array=[]
+	var font: Font=ThemeDB.fallback_font
+	var region: Rect2=element.rect
+	var gain:=minf(mapping.x.length(),mapping.y.length())
+	if element.has("math_operations"):
+		for index in element.math_operations.size():
+			var operation: Array=element.math_operations[index]
+			if operation[0]!="text":continue
+			var pixels:=int(operation[3])
+			var baseline: Vector2=region.position+operation[2]
+			var rect:=Rect2(baseline-Vector2(0.,font.get_ascent(pixels)),Vector2(font.get_string_size(str(operation[1]),HORIZONTAL_ALIGNMENT_LEFT,-1.,pixels).x,font.get_height(pixels)))
+			var label:=VisualLayout._label(str(element.id)+"::math::"+str(index),str(element.id),rect,mapping,float(pixels)*gain,"equation",str(operation[1]))
+			label.allowed=allowed;labels.append(label)
+		return labels
+	var pixels:=int(element.get("font_size",34))
+	var baseline:=region.position+Vector2(12.,10.+font.get_ascent(pixels))
+	var index:=0
+	for text in str(element.get("text","")).split("\n",true):
+		var rect:=Rect2(baseline-Vector2(0.,font.get_ascent(pixels)),Vector2(font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1.,pixels).x,font.get_height(pixels)))
+		var label:=VisualLayout._label(str(element.id)+"::line::"+str(index),str(element.id),rect,mapping,float(pixels)*gain,"slide_text",text)
+		label.allowed=allowed;labels.append(label)
+		baseline.y+=float(element.get("line_height",font.get_height(pixels)))
+		index+=1
+	return labels
+
+## Reproduce the outer educational renderer, including element cells,
+## stage visibility, authored windows and the destination's uniform fit.
+## A readable 24px source label can become 7px inside a small slide cell.
+static func presentation_layout_report(spec: Dictionary,options: Dictionary={}) -> Dictionary:
+	if not spec.get("beats",[]) is Array or spec.get("beats",[]).is_empty():return {"ok":false,"status":"unavailable","issues":[],"samples":[],"sample_count":0,"reason":"Narration beats are required to reconstruct visible slide regions; source layout evidence remains available."}
+	var source:=Slide.normalize_generated(spec)
+	source.prepared_direct=true
+	var document:=Slide.compile(source,0)
+	if not document.get("ok",false):return {"ok":false,"status":"unavailable","issues":[],"samples":[],"reason":"Presentation must compile before measuring its outer display layout."}
+	var dimensions:=_display_dimensions(options)
+	var gain:=minf(dimensions.x/1600.,dimensions.y/700.)
+	var frame:=Transform2D(0.,Vector2.ONE*gain,0.,(dimensions-Vector2(1600.,700.)*gain)*.5)
+	var players: Dictionary={}
+	for element: Dictionary in document.get("elements",[]):
+		if element.kind!="animation":continue
+		var player:=Player.new()
+		if player.load_scene(element.scene):player.playing=false;players[element.id]=player
+	var issues: Array=[];var seen: Dictionary={};var samples: Array=[]
+	var elapsed:=0.;var demonstration_elapsed:=0.
+	var source_times: Dictionary={}
+	for id in players:source_times[id]=Document.layout_sample_times(players[id].scene)
+	for beat_index in document.get("beats",[]).size():
+		var beat: Dictionary=document.beats[beat_index]
+		var current:=Slide.apply_beat(document,beat_index)
+		for action: Dictionary in beat.get("animation_commands",[]):
+			if players.has(action.get("target","")):players[action.target].command(action.command)
+		var starts: Dictionary={}
+		for id in players:starts[id]={"clock":players[id].clock,"speed":players[id].speed,"playing":players[id].playing}
+		var seconds:=PresentationEvidence.beat_duration(beat,beat_index,options)
+		var spoken:=maxf(.05,seconds-float(beat.get("inspection_ms",0))*.001)
+		var parts:=PresentationEvidence._parts(beat_index,options)
+		if not parts.is_empty():
+			seconds=float(parts[-1].start)+float(parts[-1].duration)+float(parts[-1].hold)
+			spoken=float(parts[-1].spoken_start)+float(parts[-1].duration)
+		var timing: Dictionary={"duration":seconds,"spoken_duration":spoken,"parts":parts}
+		var windows: Dictionary=beat.get("animation_windows",{})
+		var fractions: Array[float]=[0.,.125,.25,.375,.5,.625,.75,.875,1.]
+		for id in players:
+			var start:=float(starts[id].clock)
+			var finish:=start+(spoken*float(starts[id].speed) if starts[id].playing else 0.)
+			if windows.has(id) and windows[id] is Array and windows[id].size()==2:start=float(windows[id][0]);finish=float(windows[id][1])
+			if finish-start<.0001:continue
+			for at in source_times[id]:
+				if at<start or at>finish or fractions.size()>=33:continue
+				var fraction: float=(at-start)/(finish-start)
+				if fraction not in fractions:fractions.append(fraction)
+		fractions.sort()
+		for fraction in fractions:
+			for id in players:
+				var at:=float(starts[id].clock)
+				if windows.has(id) and windows[id] is Array and windows[id].size()==2:at=lerpf(float(windows[id][0]),float(windows[id][1]),fraction)
+				elif starts[id].playing:at+=spoken*fraction*float(starts[id].speed)
+				players[id].seek(at,demonstration_elapsed+spoken*fraction)
+			var actual_seconds:=elapsed+PresentationEvidence.offset_for_fraction(timing,fraction)
+			var state: Dictionary={"labels":[],"shapes":[],"graphs":[],"semantic_units":[],"scene_time":demonstration_elapsed+spoken*fraction}
+			var cells: Array=[]
+			for element: Dictionary in current.get("elements",[]):
+				if element.id not in current.get("visible_ids",[]):continue
+				var region: Rect2=element.rect
+				var expanded:=str(current.get("expanded_animation",""))
+				if not expanded.is_empty():
+					if expanded!=str(element.id):continue
+					region=Slide.CONTENT
+				var allowed: Rect2=frame*region
+				if element.kind!="animation":
+					if element.kind in ["text","equation"]:state.labels.append_array(_outer_text(element,frame,allowed))
+					continue
+				if not players.has(element.id):continue
+				var player: RefCounted=players[element.id]
+				var mapping:=frame*PresentationLayout.transform(region,bool(element.get("presentation_mode",false)))
+				var inner:=VisualLayout.sample(player,mapping,allowed)
+				var smallest:=INF
+				for label: Dictionary in inner.labels:
+					label.id=str(element.id)+"."+str(label.id);label.owner=str(element.id)+"."+str(label.owner)
+					smallest=minf(smallest,float(label.font_pixels))
+				for shape: Dictionary in inner.shapes:shape.id=str(element.id)+"."+str(shape.id)
+				for graph: Dictionary in inner.graphs:
+					graph.primary=_focused_graph(player,str(element.id),str(graph.id),beat.get("focus_ids",[]))
+					graph.id=str(element.id)+"."+str(graph.id)
+				state.labels.append_array(inner.labels);state.shapes.append_array(inner.shapes);state.graphs.append_array(inner.graphs)
+				for unit in inner.semantic_units:state.semantic_units.append(str(element.id)+"."+str(unit))
+				cells.append({"element":str(element.id),"rect_pixels":[allowed.position.x,allowed.position.y,allowed.size.x,allowed.size.y],"artwork_scale":mapping.x.length(),"minimum_font_pixels":smallest if is_finite(smallest) else null})
+			for issue: Dictionary in VisualLayout.sample_issues(state,18.):
+				# A small secondary graph remains possible when its labels are
+				# readable and it has an adequate actual inset plot. A focused
+				# instructional graph always receives the full readability gate.
+				if issue.code=="graph_plot_size":
+					for graph: Dictionary in state.graphs:
+						if graph.id==issue.field and not graph.primary and graph.plot_pixels.x>=120. and graph.plot_pixels.y>=70.:
+							issue.severity="warning";issue.code="supporting_graph_inset"
+							issue.message="A secondary inset uses a small plotting area; the focused explanation and all labels remain subject to full readability checks."
+				issue.beat_id=str(beat.id);issue.viewport_pixels=[dimensions.x,dimensions.y];issue.coordinate_space="display_pixels"
+				var key:=str(issue.code)+":"+str(issue.field)
+				if not seen.has(key) and issues.size()<80:seen[key]=true;issues.append(issue)
+			samples.append({"beat":str(beat.id),"fraction":fraction,"presentation_seconds":actual_seconds/clampf(float(options.get("playback_rate",1.)),.1,4.),"demonstration_seconds":demonstration_elapsed+spoken*fraction,"cells":cells,"visible_labels":state.labels.size(),"graphs":state.graphs.map(func(graph):return {"id":graph.id,"plot_pixels":[graph.plot_pixels.x,graph.plot_pixels.y],"primary":graph.primary})})
+		elapsed+=seconds;demonstration_elapsed+=spoken
+	return {"ok":not issues.any(func(issue):return issue.severity=="error"),"status":"sampled","issues":issues,"samples":samples,"sample_count":samples.size(),"viewport_pixels":[dimensions.x,dimensions.y],"timing_source":str(options.get("timing_source","representative_estimate")),"limitations":"Actual outer composition and sampled source evaluator transforms at the supplied display size. Does not establish glyph occlusion or exact speech alignment when timings are estimated."}
 
 ## Sample the same evaluator the renderer uses. This is a bounded readability
 ## and choreography check, not a claim that code can verify arbitrary science.
@@ -159,11 +261,21 @@ static func audit(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 	var samples: Array=[]
 	var findings: Array=[]
 	var scenes: Dictionary={}
+	var numerical: Dictionary={}
+	var layout_findings: Dictionary={}
+	var has_presentation: bool=spec.get("beats",[]) is Array and not spec.get("beats",[]).is_empty()
 	for element: Dictionary in spec.get("elements",[]):
 		if element.get("kind","")!="animation":continue
 		var player:=Player.new()
-		if not player.load_scene(element.get("scene",{})):continue
+		if not player.load_scene(element.get("scene",{})):
+			errors.append(str(element.get("id","scene"))+": scene is not structurally renderable.")
+			continue
 		scenes[str(element.id)]=player
+		var numeric:=Document.numerical_report(player.scene)
+		numerical[str(element.id)]=numeric
+		for issue: Dictionary in numeric.get("issues",[]):
+			errors.append(str(element.id)+"."+str(issue.get("field","scene"))+": "+str(issue.get("message","Numerical validation failed.")))
+			findings.append(issue.merged({"scene_id":str(element.id)},true))
 		var max_labels:=0
 		var max_words:=0
 		var max_occupancy:=0.
@@ -177,6 +289,15 @@ static func audit(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 		for at in timeline_samples:
 			player.seek(at)
 			var counts:=_visible_labels(player)
+			for issue: Dictionary in counts.issues:
+				# Final pixel sizes depend on the compiled slide's allocated
+				# region. Evaluate them below after the actual outer transform.
+				if has_presentation and issue.code in ["rendered_text_size","graph_plot_size"]:continue
+				var key:=str(element.id)+":"+str(issue.code)+":"+str(issue.field)
+				if layout_findings.has(key):continue
+				layout_findings[key]=issue.merged({"scene_id":str(element.id)},true)
+				findings.append(layout_findings[key])
+				if issue.severity=="error":errors.append(str(element.id)+"."+str(issue.field)+": "+str(issue.message)+" Evidence: "+JSON.stringify(issue.get("actual",{})))
 			max_labels=maxi(max_labels,int(counts.count))
 			max_words=maxi(max_words,int(counts.words))
 			max_occupancy=maxf(max_occupancy,float(counts.text_occupancy))
@@ -194,8 +315,6 @@ static func audit(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 		if not overlaps.is_empty():errors.append(str(element.id)+": labels intersect in sampled animation frames: "+", ".join(overlaps)+". Use separate positions or nonoverlapping reveal times.")
 		if max_occupancy>MAX_TEXT_OCCUPANCY and max_region_occupancy>.48:
 			errors.append(str(element.id)+": text occupies %.0f%% of the available artwork with %.0f%% in its busiest region. Enlarge the diagram or distribute essential labels across separate views."%[max_occupancy*100.,max_region_occupancy*100.])
-		if minimum_font<16.:
-			errors.append(str(element.id)+": transformed text is smaller than 16 logical pixels. Increase the actual rendered label size.")
 		for plot: Dictionary in graph_plots.values():
 			var minimum_height:=maxf(80.,4.*float(plot.axis_font))
 			if float(plot.height)>=minimum_height and float(plot.width)>=120.:continue
@@ -235,7 +354,7 @@ static func audit(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 						if object.type=="graph" and object.has("marker"):
 							var cursor: Vector2=player.graph_cursor(object)
 							state.append(cursor if cursor.is_finite() else "hidden_cursor")
-						if object.type=="graph" and object.has("function"):
+						if object.type=="graph" and (object.has("function") or object.has("model")):
 							var lo: float=player.property(object,"u_min" if object.has("x_function") else "x_min")
 							var hi: float=player.property(object,"u_max" if object.has("x_function") else "x_max")
 							for sample in [0.,.5,1.]:
@@ -248,11 +367,16 @@ static func audit(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 					elif state!=first_state.get(object.id,[]):changed=true
 			if not changed and beat.get("intent","") not in Ledger.STATIC_INTENTS:errors.append(str(beat.get("id","beat"))+": the timed window has no changing explanatory geometry. Use a real action, or identify an intentional introduction/inspection hold with intent.")
 	var progression: Dictionary={}
-	if not beats.is_empty() and errors.is_empty():
+	if not beats.is_empty() and not scenes.is_empty():
 		progression=Choreography.probe(spec,options)
 		errors.append_array(progression.get("errors",[]))
 		findings.append_array(progression.get("findings",[]))
-	return {"ok":errors.is_empty(),"errors":errors,"samples":samples,"findings":findings,"progression":progression}
+	var outer_layout:=presentation_layout_report(spec,options)
+	for issue: Dictionary in outer_layout.get("issues",[]):
+		var key:="display:"+str(issue.code)+":"+str(issue.field)
+		layout_findings[key]=issue;findings.append(issue)
+		if issue.severity=="error":errors.append(str(issue.field)+": "+str(issue.message)+" Display evidence: "+JSON.stringify(issue.get("actual",{})))
+	return {"ok":errors.is_empty(),"errors":errors,"samples":samples,"findings":findings,"progression":progression,"numerical_evidence":numerical,"layout":{"status":"sampled" if not scenes.is_empty() else "unavailable","issues":layout_findings.values(),"viewport_pixels":outer_layout.get("viewport_pixels",[1600,700]),"generated_graph_annotations":true,"outer_presentation":outer_layout},"limitations":"Bounded deterministic samples; native frames and semantic review remain separate evidence."}
 
 ## Allocate a single beat window over its actual speech parts. Parts may
 ## become ready asynchronously. Text-length weights are used only to divide

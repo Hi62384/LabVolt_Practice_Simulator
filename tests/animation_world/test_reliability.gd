@@ -30,6 +30,11 @@ class Provider extends Node:
 				var valid:=not (reject_last and str(item.get("narration","")).begins_with("The last marker"))
 				if reject_overall and str(item.id).begins_with("scene_"):valid=false
 				var decision: Dictionary={"id":item.id,"valid":valid,"reason":"Controlled test review; not live factual verification."}
+				if item.get("slide",{}).has("elements"):
+					var required: Array=item.get("animation_world_story_context",{}).get("required_relationships",[])
+					decision.checks=[]
+					for relation in required if not required.is_empty() else ["Marker follows its fixed track"]:
+						decision.checks.append({"relationship":relation,"objects":["motion.marker","motion.track"],"evidence":"The authored fixture keeps a circular marker on the fixed horizontal path and changes its path progress with scene time.","source":"source_spec"})
 				if revise_first and str(item.get("narration","")).begins_with("The first marker"):
 					decision.valid=false
 					decision.reason="This generated description needs a clearer meaning."

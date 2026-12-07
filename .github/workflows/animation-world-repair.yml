@@ -1,7 +1,7 @@
 name: Animation World quality and diagnostic verification
 on:
   push:
-    branches: [windows-launcher, dev/animation-model-integrity-20261207, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
+    branches: [windows-launcher, dev/animation-semantic-engine-20261207, dev/animation-model-integrity-20261207, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
     paths:
       - 'scripts/procedural_animation/**'
       - 'scripts/campus/academics/**'
@@ -52,6 +52,13 @@ jobs:
         run: |
           "$GODOT" --headless --path . --script res://tests/animation_world/test_choreography.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_models.gd
+          "$GODOT" --headless --path . --script res://tests/procedural_animation/test_engine_correctness.gd
+          "$GODOT" --headless --path . --script res://tests/procedural_animation/test_semantic_composition.gd
+          "$GODOT" --headless --path . --script res://tests/procedural_animation/test_presentation_evidence.gd
+          "$GODOT" --headless --path . --script res://tests/procedural_animation/test_presentation_layout.gd
+          "$GODOT" --headless --path . --script res://tests/animation_world/test_semantic_validation.gd
+          "$GODOT" --headless --path . --script res://tests/animation_world/test_narration.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/animation-settings-profile" "$GODOT" --headless --path . --script res://tests/campus/ai/test_openai_model_picker.gd
       - name: Animation World transport, generation, playback and UI integration
         run: python tests/animation_world/run_tests.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/workbench" --verbose
       - name: Targeted animation layout and electrical motion regressions
@@ -72,7 +79,7 @@ jobs:
           LABVOLT_CAPTURE_VISUALS=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/animation-logs" xvfb-run -a -s "-screen 0 1600x1000x24" "$GODOT" --path . --rendering-method gl_compatibility --script res://tests/procedural_animation/test_visual_regressions.gd
       - name: Original recorded failures and native diagnostic frame evidence
         run: |
-          xvfb-run -a -s "-screen 0 1600x1000x24" python tests/procedural_animation/run_native_checks.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/evidence" --cases test_rendering_diagnostics test_recorded_rendering
+          xvfb-run -a -s "-screen 0 1600x1000x24" python tests/procedural_animation/run_native_checks.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/evidence" --cases test_rendering_diagnostics test_recorded_rendering test_shared_state_native test_semantic_composition test_presentation_evidence test_presentation_layout test_latest_recorded_rendering
           "$GODOT" --headless --path . --script res://tests/campus/ai/test_speech_transcript.gd
       - name: Full ZIP safety and fresh-instance 2D and 3D replay
         run: |
@@ -84,7 +91,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           test -x "$GODOT"
-          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$GODOT" --logs "$RUNNER_TEMP/animation-logs/lectures" --cases test_fresh_presentation_generation test_segment_minisegment_plan test_curriculum_generation_contract test_generated_semantic_flexibility test_educational_slide test_generated_presentation_fixtures test_interactive_presentation_quality
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$GODOT" --logs "$RUNNER_TEMP/animation-logs/lectures" --cases test_fresh_presentation_generation test_segment_minisegment_plan test_curriculum_generation_contract test_generated_semantic_flexibility test_educational_slide test_generated_presentation_fixtures test_interactive_presentation_quality test_presentation_speech_contract test_presentation_speech_callers test_speech_continuity test_speech_continuity_controls test_recorded_continuous_narration test_remote_presentation_audio_clock test_speech_nested_resume test_presentation_transport
       - name: Main menu Singleplayer and Host Game startup with real local relay
         if: ${{ !cancelled() }}
         run: |

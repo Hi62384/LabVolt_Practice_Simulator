@@ -28,6 +28,22 @@ func run() -> void:
 	check(absf(player.property(player.objects.tip,"x")-30.)<.0001 and absf(player.property(player.objects.tip,"y")-6.25)<.0001,"Per-channel linear and smooth easing remain different")
 	var tip: Vector2=player.object_pose(player.objects.tip).transform.origin
 	check(tip.distance_to(Vector2(187.5,280.))<.001,"Flattened nested geometry keeps exact transformed coordinates")
+	var measured:=base([{"id":"physical","type":"group","x":200,"y":200,"rotation":30,"scale":2.},{"id":"a","type":"circle","parent":"physical","radius":8.},{"id":"b","type":"circle","parent":"physical","x":100.,"radius":8.},{"id":"anchored","type":"circle","radius":5.,"anchor":{"to":"b","side":"center"}},{"id":"trail","type":"path","parent":"physical","points":[[0,0],[100,0]]},{"id":"follower","type":"circle","radius":5.,"follow":{"path":"trail","progress":".5"}},{"id":"readout","type":"value","x":400,"y":400,"bindings":{"value":"gap"}}])
+	measured.measurements=[{"id":"gap","type":"distance","source":"a","target":"b"},{"id":"heading","type":"angle","source":"a","target":"b"},{"id":"attached_gap","type":"distance","source":"a","target":"anchored"},{"id":"half_gap","type":"distance","source":"a","target":"follower"}]
+	check(player.load_scene(measured),"Physical measurements compile with nested scale, rotation, attachments and a follower")
+	check(absf(player.measurements.gap-200.)<.001 and absf(player.measurements.heading-30.)<.001 and absf(player.measurements.attached_gap-200.)<.001 and absf(player.measurements.half_gap-100.)<.001,"Independent model measurements include real physical scale and rotation")
+	var composed:=measured.duplicate(true)
+	composed.composition={"layout":"single","subjects":["physical"]}
+	check(player.load_scene(composed),"Semantic fitting retains a measurement-driven readout")
+	if player.objects.has("a"):
+		check(not is_equal_approx(player.presentation_scale(player.objects.a),1.),"Measurement regression exercises a nontrivial presentation gain")
+		check(absf(player.measurements.gap-200.)<.001 and absf(player.measurements.heading-30.)<.001 and absf(player.measurements.attached_gap-200.)<.001 and absf(player.measurements.half_gap-100.)<.001 and absf(player.property(player.objects.readout,"value")-200.)<.001,"Presentation fitting cannot change physical distance, direction, attachment, follower or readout values")
+		check(absf((player.object_pose(player.objects.a).transform.origin as Vector2).distance_to(player.object_pose(player.objects.b).transform.origin)-200.*player.presentation_scale(player.objects.a))<.001,"Rendered geometry still receives its complete presentation scale")
+	var hidden_measurement:=measured.duplicate(true)
+	hidden_measurement.objects[0].start=2.
+	check(player.load_scene(hidden_measurement),"A physical assembly may begin after its measurement timeline")
+	player.seek(1.)
+	check(absf(player.measurements.gap-200.)<.001 and absf(player.measurements.heading-30.)<.001 and absf(player.measurements.attached_gap-200.)<.001 and absf(player.measurements.half_gap-100.)<.001,"Hiding a physical parent preserves its model position, rotation and scale in measurements")
 	var conflict:=nested.duplicate(true)
 	conflict.objects[0].children[0].parent="other"
 	check(not Document.compile(conflict).ok,"Conflicting nested parent is rejected rather than silently reassigned")
@@ -68,6 +84,17 @@ func run() -> void:
 		check(absf(marker.y-expected)<.0001,"Correct peaks/zero crossings/repeated cycles at "+str(at))
 	var shared:=shared_wave()
 	check(Document.numerical_report(shared).ok,"Shared graph model and independent displayed quantity encodings agree")
+	var implicit_normalized:=shared.duplicate(true)
+	implicit_normalized.objects[2].cursor_mode="normalized";implicit_normalized.objects[2].bindings={"x_min":"-amp","x_max":"2*amp"}
+	check(player.load_scene(implicit_normalized),"Shared graph can supply a normalized cursor for an explicit bound domain")
+	player.set_live_parameters({"amp":3.});player.seek(1.,1.)
+	check(absf(player.property(player.objects.plot,"cursor")-4./9.)<.000001 and absf(player.graph_cursor(player.objects.plot).x-1.)<.000001 and absf(player.graph_cursor(player.objects.plot).y-3.)<.000001,"Implicit normalized cursor retains the live model time under a parameter-dependent domain")
+	implicit_normalized.objects[2].tracks={"x_max":[[0,6],[12,8]]};implicit_normalized.objects[2].bindings.erase("x_max")
+	check(not Document.compile(implicit_normalized).ok,"A keyframed domain requires explicit normalized cursor coordinates instead of silently reinterpreting time")
+	var colliding_rule:=shared.duplicate(true)
+	colliding_rule.relations=[{"id":"quantity_arrow","target":{"object":"readout","channel":"value"},"expected":"signal"}]
+	var rule_report:=Document.relationship_report(colliding_rule)
+	check(rule_report.ok and rule_report.relations.size()==4,"An authored rule cannot overwrite a mandatory shared-quantity relationship by matching its old generated ID")
 	check(player.load_scene(shared),"Shared graph without copied physical formula loads")
 	check(not player.compiled.animated_plots.plot,"Shared model time plots cache their fixed geometry instead of rebuilding every frame")
 	for amplitude in [.5,1.75,4.]:
@@ -100,6 +127,10 @@ func run() -> void:
 	circuit.topology={"closed":true,"components":["source","load"],"connections":["upper","lower"]}
 	var compiled:=Document.compile(circuit)
 	check(compiled.ok,"Connected circuit compiles from transformed terminal references: "+str(compiled.get("error","")))
+	var moved_terminal:=circuit.duplicate(true);moved_terminal.objects[1].sockets={"terminal_a":[20,20]}
+	check(not Document.compile(moved_terminal).ok,"A custom socket cannot move a built-in electrical terminal away from actual rendered leads")
+	moved_terminal.objects[1].sockets.terminal_a=[0,20]
+	check(Document.compile(moved_terminal).ok,"A legacy explicit socket matching the real terminal remains compatible")
 	check(player.load_scene(circuit),"Connected electrical/mechanical assembly loads")
 	for at in [0.,.5,2.,5.,11.9]:
 		player.seek(at)

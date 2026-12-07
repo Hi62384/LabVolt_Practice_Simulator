@@ -219,6 +219,42 @@ def illustration(narration: str, concept_ids: list[str]) -> dict:
                 {"id": "motion", "kind": "animation", "stage": 0, "scene": scene}], "beats": beats}}
 
 
+def review_checks(item, frames=None):
+    """Authored protocol fixtures, never presented as live scientific review."""
+    objects = []
+    for element in item.get("slide", {}).get("elements", []):
+        for obj in element.get("scene", {}).get("objects", []):
+            if obj.get("type") not in ("group", "camera", "text", "equation", "value"):
+                objects.append(element["id"] + "." + obj["id"])
+        if not objects:
+            objects.append(element["id"])
+    requirements = item.get("animation_world_story_context", {}).get("required_relationships", [])
+    cited_frame = None
+    if frames is not None:
+        # A fixture that received actual pixels must cite geometry present in
+        # the same supplied frame map; source-only acceptance is insufficient.
+        for frame in frames:
+            visible = frame.get("visible_objects", [])
+            actual = [ref for ref in objects if ref in visible or any(
+                value.startswith(ref + ".") for value in visible)]
+            if actual:
+                objects = actual
+                cited_frame = int(frame["frame"])
+                break
+        if cited_frame is None:
+            return []
+    checks = [{"relationship": relation, "objects": objects[:3],
+               "evidence": ("Authored transport fixture: the supplied renderer frame contains the cited visible scene geometry; this is not live scientific review."
+                            if cited_frame is not None else
+                            "Authored protocol fixture: source geometry, time bindings and beat windows retain the requested demonstration."),
+               "source": "rendered_frame" if cited_frame is not None else "source_spec"}
+              for relation in (requirements or ["Authored fixture demonstration"])] if objects else []
+    if cited_frame is not None:
+        for check in checks:
+            check["frame_index"] = cited_frame
+    return checks
+
+
 class Handler(BaseHTTPRequestHandler):
     requests: list[dict] = []
     transient_attempts: dict[str, int] = {}
@@ -328,6 +364,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/v1/responses" or body.get("store") is not False:
             return self.reply(400, {"error": {"message": "Unexpected fixture protocol."}})
         prompt = body.get("input", "")
+        images = []
         if isinstance(prompt, list):
             content = prompt[-1].get("content", "")
             if isinstance(content, list):
@@ -384,6 +421,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(400, {"error": {"message": "Expected a genuinely compact retry."}})
                 return self.text({"title": "How a dragon rises", "narration": TOPIC_NARRATION})
         if isinstance(context, list):
+            frames = None
+            if images:
+                try:
+                    frames = json.loads(prompt.rsplit("\n", 2)[-2]).get("frames", [])
+                except (ValueError, TypeError, AttributeError):
+                    return self.reply(400, {"error": {"message": "Rendered review needs its actual frame map."}})
             decisions = []
             for item in context:
                 narration = str(item.get("narration", ""))
@@ -416,7 +459,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif "AW_REVIEW_REPAIR" in narration:
                     valid = "1-t*pace" in spec
                     reason = "Authored repair acceptance." if valid else "Marker moves in the wrong direction; reverse its path."
-                decisions.append({"id": item["id"], "valid": valid, "reason": reason})
+                decisions.append({"id": item["id"], "valid": valid, "reason": reason, "checks": review_checks(item, frames)})
             return self.text({"decisions": decisions})
         if isinstance(context, dict) and "previous_example" in context and "nonce" in context:
             time.sleep(.35)
@@ -493,7 +536,7 @@ class Handler(BaseHTTPRequestHandler):
                 scene["objects"].extend([
                     {"id": "direction", "type": "arrow", "x": 150, "y": 385, "width": 160,
                      "height": 0, "stroke": 5, "color": "#ffc671", "arrowhead": True},
-                    {"id": "wave", "type": "graph", "x": 500, "y": 310, "width": 400, "height": 178,
+                    {"id": "wave", "type": "graph", "x": 500, "y": 300, "width": 400, "height": 200,
                      "function": "sin(tau*u)", "x_min": 0, "x_max": 1, "y_min": -1.2, "y_max": 1.2,
                      "x_label": "Time (s)", "y_label": "Value", "marker": {}, "cursor": "clampf(t/12,0,1)"}
                 ])

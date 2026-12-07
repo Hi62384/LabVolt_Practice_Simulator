@@ -602,24 +602,25 @@ func set_motion_history(value: Variant) -> bool:
 	_refresh_measurements()
 	return true
 
-func path_geometry(id: String) -> Dictionary:
+func path_geometry(id: String,include_presentation: bool=true) -> Dictionary:
 	var item: Dictionary=objects[id]
 	var source: String=item.get("route",id)
 	if objects[source].has("connection"):
-		if _connection_cache.has(source):return _connection_cache[source]
+		var cache_key:=source if include_presentation else source+":model"
+		if _connection_cache.has(cache_key):return _connection_cache[cache_key]
 		var target: Dictionary=objects[source]
 		var connection: Dictionary=target.connection
-		var own: Transform2D=object_pose(target).transform
-		var first:=socket_world(str(connection.from.object),str(connection.from.socket))
-		var last:=socket_world(str(connection.to.object),str(connection.to.socket))
+		var own: Transform2D=object_pose(target,include_presentation).transform
+		var first:=socket_world(str(connection.from.object),str(connection.from.socket),include_presentation)
+		var last:=socket_world(str(connection.to.object),str(connection.to.socket),include_presentation)
 		var world:=PackedVector2Array([first])
 		var bend:=Vector2(last.x,first.y) if connection.get("route","straight")=="horizontal_first" else Vector2(first.x,last.y)
 		if connection.get("route","straight")!="straight" and bend.distance_squared_to(first)>.000001 and bend.distance_squared_to(last)>.000001:world.append(bend)
 		world.append(last)
 		var local:=PackedVector2Array()
 		for point in world:local.append(own.affine_inverse()*point)
-		_connection_cache[source]=MotionMath.compile_points(local,false)
-		return _connection_cache[source]
+		_connection_cache[cache_key]=MotionMath.compile_points(local,false)
+		return _connection_cache[cache_key]
 	if compiled.get("trajectory_programs",{}).has(source):
 		if not _trajectory_cache.has(source):
 			var generated:=Document.sample_trajectory(objects[source].trajectory,compiled.trajectory_programs[source],inputs)
@@ -692,8 +693,8 @@ func _refresh_measurements() -> void:
 				result*=float(measure.get("weight",1.))
 			"derived":result=_numeric_value(compiled.measure_programs[measure.id],"measurements."+str(measure.id),NAN)
 			"distance","angle":
-				var a:=object_pose(objects[measure.source]).transform.origin as Vector2
-				var b:=object_pose(objects[measure.target]).transform.origin as Vector2
+				var a:=object_pose(objects[measure.source],false).transform.origin as Vector2
+				var b:=object_pose(objects[measure.target],false).transform.origin as Vector2
 				result=a.distance_to(b) if measure.type=="distance" else rad_to_deg((b-a).angle())
 		measurements[measure.id]=result
 		var slot: int=compiled.names.find(measure.id)
@@ -722,10 +723,12 @@ func _refresh_derived() -> void:
 		derived_values[id]=value
 		inputs[compiled.names.find(id)]=value
 
-func object_pose(item: Dictionary) -> Dictionary:
+## Measurements use the original model coordinates. Semantic layout wrappers
+## only change presentation, while ordinary physical transforms still apply.
+func object_pose(item: Dictionary,include_presentation: bool=true) -> Dictionary:
 	if item.has("route"):
 		var target: Dictionary=objects[item.route]
-		var pose:=object_pose(target)
+		var pose:=object_pose(target,include_presentation)
 		return {"transform":pose.transform,"alpha":float(pose.alpha)*clampf(property(item,"alpha"),0.,1.) if visible_at_time(target) else 0.}
 	var position:=Vector2(property(item,"x"),property(item,"y"))
 	var rotation:=deg_to_rad(property(item,"rotation"))
@@ -734,8 +737,8 @@ func object_pose(item: Dictionary) -> Dictionary:
 		var follow: Dictionary=item.follow
 		var path_object: Dictionary=objects[follow.path]
 		var at:=_numeric_value(compiled.followers[item.id],str(item.id)+".follow.progress",0.)
-		var point:=MotionMath.path_sample(path_geometry(str(follow.path)),at,bool(path_object.get("closed",false)),str(follow.get("mode","distance")))
-		var path_pose:=object_pose(path_object)
+		var point:=MotionMath.path_sample(path_geometry(str(follow.path),include_presentation),at,bool(path_object.get("closed",false)),str(follow.get("mode","distance")))
+		var path_pose:=object_pose(path_object,include_presentation)
 		position+=path_pose.transform*point.position
 		if follow.get("rotate",false):
 			rotation+=float(point.angle)+path_pose.transform.get_rotation()
@@ -743,8 +746,8 @@ func object_pose(item: Dictionary) -> Dictionary:
 	elif item.has("anchor"):
 		var anchor: Dictionary=item.anchor
 		var target: Dictionary=objects[anchor.to]
-		var target_pose:=object_pose(target)
-		var bounds:=object_bounds(target)
+		var target_pose:=object_pose(target,include_presentation)
+		var bounds:=object_bounds(target,include_presentation)
 		var location:=bounds.get_center()
 		match str(anchor.get("side","center")):
 			"top":location.y=bounds.position.y
@@ -762,11 +765,15 @@ func object_pose(item: Dictionary) -> Dictionary:
 	var scale_value:=clampf(property(item,"scale"),.02,8.)
 	var alpha:=clampf(property(item,"alpha"),0.,1.)
 	var transform:=Transform2D(rotation,Vector2.ONE*scale_value,0.,position)
+	var omit_layout: bool=not include_presentation and item.get("presentation_group",false)
+	if omit_layout:transform=Transform2D.IDENTITY
 	var parent: String=item.get("parent","")
 	if not parent.is_empty():
 		var group: Dictionary=objects[parent]
-		var pose:=object_pose(group)
-		if not visible_at_time(group):return {"transform":transform,"alpha":0.}
+		var pose:=object_pose(group,include_presentation)
+		if not visible_at_time(group):
+			if include_presentation:return {"transform":transform,"alpha":0.}
+			alpha=0.
 		# Relative references use world coordinates. Convert to parent local
 		# coordinates first so a shared ancestor isn't applied twice.
 		if item.has("anchor") or item.has("follow"):
@@ -779,10 +786,10 @@ func object_pose(item: Dictionary) -> Dictionary:
 	# x,y identify the pivot position. Adjust the final basis so children and
 	# named points see the same geometry-space transform as the renderer.
 	var pivot:=Vector2.ZERO
-	if item.has("pivot"):pivot=Vector2(item.pivot[0],item.pivot[1])
-	elif item.get("origin","legacy")=="center":
+	if not omit_layout and item.has("pivot"):pivot=Vector2(item.pivot[0],item.pivot[1])
+	elif not omit_layout and item.get("origin","legacy")=="center":
 		# Keep the authored midpoint independent of arrowhead width and reveal progress.
-		pivot=Vector2(property(item,"width"),property(item,"height"))*.5 if item.type in ["line","arrow"] else object_bounds(item).get_center()
+		pivot=Vector2(property(item,"width"),property(item,"height"))*.5 if item.type in ["line","arrow"] else object_bounds(item,include_presentation).get_center()
 	transform.origin-=transform.basis_xform(pivot)
 	return {"transform":transform,"alpha":alpha}
 
@@ -804,11 +811,11 @@ func socket_local(item: Dictionary,socket: String) -> Vector2:
 	var point: Array=item.get("sockets",{}).get(socket,[0.,0.])
 	return Vector2(point[0],point[1])
 
-func socket_world(id: String,socket: String) -> Vector2:
+func socket_world(id: String,socket: String,include_presentation: bool=true) -> Vector2:
 	var item: Dictionary=objects[id]
-	return object_pose(item).transform*socket_local(item,socket)
+	return object_pose(item,include_presentation).transform*socket_local(item,socket)
 
-func object_bounds(item: Dictionary) -> Rect2:
+func object_bounds(item: Dictionary,include_presentation: bool=true) -> Rect2:
 	var dims:=Vector2(property(item,"width"),property(item,"height"))
 	match str(item.type):
 		"circle","point","arc":
@@ -841,7 +848,7 @@ func object_bounds(item: Dictionary) -> Rect2:
 			return Rect2(Vector2.ZERO,Vector2.ZERO).expand(dims*clampf(property(item,"progress"),0.,1.)).grow(stroke*.5)
 		"path","polygon","particles":
 			if compiled.paths.has(item.id):
-				var points: PackedVector2Array=path_geometry(str(item.id)).points
+				var points: PackedVector2Array=path_geometry(str(item.id),include_presentation).points
 				var box:=Rect2(points[0],Vector2.ZERO)
 				for point in points:box=box.expand(point)
 				return box
@@ -864,9 +871,11 @@ func visual_bounds(item: Dictionary) -> Rect2:
 			bounds=bounds.merge((head.get("bounds",Rect2()) as Rect2).grow(outline))
 	if kind=="component" and item.get("symbol","") in ["ac_source","battery"] and (item.has("polarity") or item.get("bindings",{}).has("polarity") or item.get("tracks",{}).has("polarity")):
 		var font: Font=ThemeDB.fallback_font
-		var glyph_width:=maxf(font.get_string_size("+",HORIZONTAL_ALIGNMENT_LEFT,-1.,24).x,font.get_string_size("0",HORIZONTAL_ALIGNMENT_LEFT,-1.,24).x)
-		var y:=property(item,"height")*.5+8.-font.get_ascent(24)
-		for x in [-24.,property(item,"width")+8.]:bounds=bounds.merge(Rect2(x,y,glyph_width,font.get_height(24)).grow(3.))
+		var glyph_width:=maxf(font.get_string_size("+",HORIZONTAL_ALIGNMENT_LEFT,-1.,24).x,font.get_string_size("−",HORIZONTAL_ALIGNMENT_LEFT,-1.,24).x)
+		# Polarity glyphs remain upright while terminals rotate. A local square
+		# enclosing their circumcircle conservatively covers every world angle.
+		var side:=Vector2(glyph_width,font.get_height(24)).length()+6.
+		for x in [-16.,property(item,"width")+16.]:bounds=bounds.merge(Rect2(Vector2(x,property(item,"height")*.5)-Vector2.ONE*side*.5,Vector2.ONE*side))
 	return bounds
 
 func formatted_value(value: float,precision: int=2) -> String:

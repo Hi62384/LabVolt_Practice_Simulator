@@ -69,13 +69,24 @@ static func _object_state(player: RefCounted,item: Dictionary,mapping: Transform
 			points.append(transform*(location.position as Vector2))
 	elif kind=="spatial":
 		# These are evaluated 3D channels, not an occlusion/pixel guarantee.
-		state.spatial=Spatial.state_signature(player.compiled.spatial_scenes[item.id],player.inputs,player.clock)
+		var signature:=Spatial.state_signature(player.compiled.spatial_scenes[item.id],player.inputs,player.clock)
+		state.spatial=signature.filter(func(row):return row[0]!="camera")
+		state.spatial_camera=signature.filter(func(row):return row[0]=="camera")
 	elif kind=="component":
 		state.polarity=player.property(item,"polarity",0.)
 	elif kind in ["arc","coil"]:
 		state.progress=progress
 		state.turns=player.property(item,"turns",1.)
 	state.points=points
+	# Remove presentation-camera motion before measuring physical action.
+	# An overview pan is useful direction, but it does not make a stationary
+	# mechanism turn or a fluid flow.
+	var undo_camera: Transform2D=mapping*player.camera_transform().affine_inverse()*mapping.affine_inverse()
+	var physical_points:=PackedVector2Array()
+	for point in points:physical_points.append(undo_camera*point if point.is_finite() else Vector2.INF)
+	state.physical_points=physical_points
+	state.physical_rotation=(pose.transform as Transform2D).get_rotation()
+	state.unit=str(item.get("parent",item.id))
 	return state
 
 static func _state(players: Dictionary,document: Dictionary) -> Dictionary:
@@ -112,8 +123,22 @@ static func _changed(before: Dictionary,after: Dictionary) -> bool:
 static func _is_label(state: Dictionary) -> bool:
 	return str(state.get("kind","")) in ["text","equation","value","table"]
 
+static func _physical_change(before: Dictionary,after: Dictionary) -> bool:
+	var a: PackedVector2Array=before.get("physical_points",before.points)
+	var b: PackedVector2Array=after.get("physical_points",after.points)
+	if a.size()!=b.size():return true
+	for index in a.size():
+		if a[index].is_finite()!=b[index].is_finite():return true
+		if a[index].is_finite() and a[index].distance_to(b[index])>=CHANGE_PIXELS:return true
+	if absf(wrapf(float(before.get("physical_rotation",0.))-float(after.get("physical_rotation",0.)),-PI,PI))>=.035:return true
+	if before.has("spatial") and after.has("spatial") and before.spatial!=after.spatial:return true
+	for field in ["progress","turns"]:
+		if before.has(field) and after.has(field) and absf(float(before[field])-float(after[field]))>=.04:return true
+	return false
+
 static func _difference(before: Dictionary,after: Dictionary) -> Dictionary:
 	var moved: Array=[]
+	var state_changes: Array=[]
 	var changed: Array=[]
 	var shown: Array=[]
 	var hidden: Array=[]
@@ -121,10 +146,17 @@ static func _difference(before: Dictionary,after: Dictionary) -> Dictionary:
 		if not before.has(id):shown.append(id);continue
 		if not _changed(before[id],after[id]):continue
 		changed.append(id)
-		if not _is_label(after[id]):moved.append(id)
+		if not _is_label(after[id]) and _physical_change(before[id],after[id]):moved.append(id)
+		if before[id].has("polarity") and after[id].has("polarity") and absf(float(before[id].polarity)-float(after[id].polarity))>=.04:state_changes.append(id)
 	for id in before:
 		if not after.has(id):hidden.append(id)
-	return {"motion":moved,"change":changed,"shown":shown,"hidden":hidden}
+	return {"motion":moved,"state":state_changes,"change":changed,"shown":shown,"hidden":hidden}
+
+static func _visibility_events(events: Dictionary,difference: Dictionary) -> void:
+	for field in ["shown","hidden"]:
+		for id in difference[field]:
+			var record: Dictionary=events.get_or_add(id,{"shown":0,"hidden":0})
+			record[field]=int(record[field])+1
 
 static func _add_unique(destination: Array,source: Array) -> void:
 	for id in source:
@@ -134,13 +166,18 @@ static func _counts(state: Dictionary,focus: Array) -> Dictionary:
 	var labels:=0
 	var words:=0
 	var unfocused:=0
+	var units: Dictionary={}
 	for id in state:
+		units[str(state[id].get("unit",id))]=true
 		if not _is_label(state[id]):continue
+		# Terminal signs are a state of an existing physical symbol, not
+		# independent explanatory annotations competing for the label budget.
+		if str(state[id].get("label","")).strip_edges() in ["+","-","−"]:continue
 		labels+=1
 		words+=str(state[id].get("label","")).split(" ",false).size()
 		var relevant:=focus.any(func(target):return str(id)==str(target) or str(id).begins_with(str(target)+"."))
 		if not relevant:unfocused+=1
-	return {"objects":state.size(),"labels":labels,"words":words,"unfocused_labels":unfocused}
+	return {"objects":state.size(),"semantic_units":units.size(),"labels":labels,"words":words,"unfocused_labels":unfocused}
 
 static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 	var source:=Slide.normalize_generated(spec)
@@ -161,6 +198,7 @@ static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 	var total:=0.
 	var moving: Array=[]
 	var staged: Array=[]
+	var visibility_events: Dictionary={}
 	var dense_seconds:=0.
 	var idle_run:=0.
 	var longest_idle:=0.
@@ -180,6 +218,7 @@ static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 		var dynamic: bool=intent in DYNAMIC_INTENTS
 		has_explicit_process=has_explicit_process or dynamic
 		var motion_ids: Array=[]
+		var state_ids: Array=[]
 		var change_ids: Array=[]
 		var shown: Array=[]
 		var hidden: Array=[]
@@ -188,6 +227,8 @@ static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 		var counts: Dictionary={}
 		var active:=0.
 		var last_action:=0.
+		var last_physical_action:=0.
+		var physical_active:=0.
 		var prior_fraction:=0.
 		var start_counts: Dictionary={}
 		for fraction in FRACTIONS:
@@ -204,36 +245,55 @@ static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 				first_state=state;start_counts=snapshot
 				if index>0:
 					var boundary:=_difference(prior_end,state)
+					_visibility_events(visibility_events,boundary)
 					_add_unique(shown,boundary.shown);_add_unique(hidden,boundary.hidden)
 				previous=state
 				continue
 			var diff:=_difference(previous,state)
+			_visibility_events(visibility_events,diff)
 			_add_unique(motion_ids,diff.motion);_add_unique(change_ids,diff.change)
+			_add_unique(state_ids,diff.state)
 			_add_unique(shown,diff.shown);_add_unique(hidden,diff.hidden)
 			if not diff.change.is_empty() or not diff.shown.is_empty() or not diff.hidden.is_empty():
 				active+=float(fraction)-prior_fraction
 				last_action=float(fraction)
+			if not diff.motion.is_empty() or not diff.state.is_empty():
+				physical_active+=float(fraction)-prior_fraction
+				last_physical_action=float(fraction)
 			previous=state;prior_fraction=float(fraction)
 		# Include gradual motion spanning an entire beat, even if every
 		# individual sampling interval was just below the pixel threshold.
 		var overall:=_difference(first_state,previous)
 		_add_unique(motion_ids,overall.motion);_add_unique(change_ids,overall.change)
+		_add_unique(state_ids,overall.state)
 		prior_end=previous
 		_add_unique(moving,motion_ids)
-		_add_unique(staged,shown);_add_unique(staged,hidden)
 		var meaningful:=not motion_ids.is_empty() or not shown.is_empty() or not hidden.is_empty() or not change_ids.is_empty()
-		var static_tail:=seconds*(1.-last_action)
-		var row: Dictionary={"beat":str(beat.id),"intent":intent,"seconds":snappedf(seconds,.1),"visible_at_start":start_counts.get("objects",0),"max_visible_objects":counts.get("objects",0),"max_visible_labels":counts.get("labels",0),"max_visible_words":counts.get("words",0),"max_unfocused_labels":counts.get("unfocused_labels",0),"moving_geometry_count":motion_ids.size(),"moving_geometry":motion_ids.slice(0,8),"changed_content_count":change_ids.size(),"revealed":shown.slice(0,8),"retired":hidden.slice(0,8),"staging_changes":shown.size()+hidden.size(),"active_sample_fraction":snappedf(active,.01),"unchanged_tail_seconds":snappedf(static_tail,.1)}
+		var static_tail:=seconds*(1.-(last_physical_action if dynamic else last_action))
+		var row: Dictionary={"beat":str(beat.id),"intent":intent,"seconds":snappedf(seconds,.1),"visible_at_start":start_counts.get("objects",0),"max_visible_objects":counts.get("objects",0),"max_semantic_units":counts.get("semantic_units",0),"max_visible_labels":counts.get("labels",0),"max_visible_words":counts.get("words",0),"max_unfocused_labels":counts.get("unfocused_labels",0),"moving_geometry_count":motion_ids.size(),"moving_geometry":motion_ids.slice(0,8),"changed_content_count":change_ids.size(),"revealed":shown,"retired":hidden,"staging_changes":0,"active_sample_fraction":snappedf(active,.01),"unchanged_tail_seconds":snappedf(static_tail,.1)}
 		rows.append(row)
+		row.state_transformations=state_ids
+		row.physical_action_sample_fraction=snappedf(physical_active,.01)
 		total+=seconds;elapsed+=speech_seconds
 		if int(counts.get("labels",0))>=7 and int(counts.get("words",0))>=16 and int(counts.get("objects",0))>=16 and int(counts.get("unfocused_labels",0))>=4:dense_seconds+=seconds
 		if not meaningful:
 			idle_run+=seconds;longest_idle=maxf(longest_idle,idle_run);idle_beats.append(str(beat.id))
 		else:idle_run=0.
-		if dynamic and seconds>=3. and motion_ids.is_empty() and change_ids.is_empty() and shown.is_empty() and hidden.is_empty():
-			errors.append("Visual progression: beat "+str(beat.id)+" is marked "+intent+" but no visible explanatory change occurs during its narration. Add or retime the actual action, or identify a genuine static explanation with the appropriate intent.")
+		if dynamic and seconds>=3. and motion_ids.is_empty() and state_ids.is_empty():
+			errors.append("Visual progression: beat "+str(beat.id)+" is marked "+intent+" but no physical action or meaningful state transformation occurs during its narration. Labels, blinking and camera movement alone do not demonstrate a process. Add or retime the actual action, or identify a genuine static explanation with the appropriate intent.")
 		elif dynamic and seconds>=10. and not motion_ids.is_empty() and active>0. and static_tail>=6. and static_tail/seconds>=.65:
 			errors.append("Visual progression: beat "+str(beat.id)+" finishes its visible change after roughly "+str(snappedf(seconds-static_tail,.1))+" seconds, then holds the same image through "+str(snappedf(static_tail,.1))+" seconds of a process explanation. Align the authored animation window with the spoken action.")
+	var cyclic: Array=[]
+	for id in visibility_events:
+		var event: Dictionary=visibility_events[id]
+		if int(event.shown)>1 or int(event.hidden)>1:cyclic.append(id)
+	for row: Dictionary in rows:
+		row.cyclic_visibility=row.revealed.filter(func(id):return id in cyclic)
+		row.revealed=row.revealed.filter(func(id):return id not in cyclic)
+		row.retired=row.retired.filter(func(id):return id not in cyclic)
+		row.staging_changes=row.revealed.size()+row.retired.size()
+		_add_unique(staged,row.revealed);_add_unique(staged,row.retired)
+		row.revealed=row.revealed.slice(0,12);row.retired=row.retired.slice(0,12)
 	if longest_idle>=8. and longest_idle>=total*.25 and not moving.is_empty():
 		findings.append({"code":"long_unchanged_explanation","severity":"warning","actual":{"longest_unchanged_seconds":snappedf(longest_idle,.1),"estimated_total_seconds":snappedf(total,.1),"beats":idle_beats.slice(0,8)},"reason":"The presentation contains a long stretch with unchanged visible content after or around movement. Check that each beat teaches a real new visual relationship. A justified focused static comparison is fine; repeated narration over a finished illustration is not."})
 	if rows.size()>=3 and total>=15. and dense_seconds>=total*.65 and staged.size()<=2:
@@ -243,4 +303,4 @@ static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 		# with the combined density + stagnant staging symptoms, not to
 		# a static circuit diagram merely because it has many labels.
 		if has_explicit_process and moving.size()<=2:errors.append("Visual progression: "+reason)
-	return {"status":"sampled","timing_source":"representative_estimate","beats":rows,"errors":errors,"findings":findings,"sample_count":document.beats.size()*FRACTIONS.size(),"estimated_seconds":snappedf(total,.1),"limitations":"Estimated speech timeline, sampled transformed geometry and evaluated 3D channels. Does not establish pixel occlusion, physical truth or exact recorded-audio timing. Intentional static comparisons remain valid."}
+	return {"status":"sampled","timing_source":str(options.get("timing_source","representative_estimate")),"beats":rows,"errors":errors,"findings":findings,"cyclic_visibility":cyclic,"semantic_staging_objects":staged,"sample_count":document.beats.size()*FRACTIONS.size(),"estimated_seconds":snappedf(total,.1),"limitations":"Sampled physical geometry excludes camera-only motion; repeated visibility cycles are not semantic stages. Timing is measured only when supplied with prepared speech evidence. Does not establish pixel occlusion or arbitrary physical truth."}

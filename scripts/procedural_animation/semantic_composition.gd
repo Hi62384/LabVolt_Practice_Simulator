@@ -100,7 +100,12 @@ static func _add_key(keys: Array,at: float,value: float) -> void:
 	if not keys.is_empty() and is_equal_approx(float(keys[-1][0]),at):keys[-1]=[at,value]
 	else:keys.append([at,value])
 
-static func _transition_keys(stages: Array,values: Array,duration: float) -> Array:
+static func _transition_span(stages: Array,index: int,duration: float) -> float:
+	var remaining:=duration-float(stages[index].at)
+	if index+1<stages.size():remaining=minf(remaining,float(stages[index+1].at)-float(stages[index].at))
+	return minf(.45,remaining*.8)
+
+static func _transition_keys(stages: Array,values: Array,duration: float,phase: String="alpha",camera_changes: Array=[]) -> Array:
 	var keys: Array=[]
 	var previous:=float(values[0])
 	_add_key(keys,0.,previous)
@@ -108,9 +113,17 @@ static func _transition_keys(stages: Array,values: Array,duration: float) -> Arr
 		var at:=float(stages[index].at)
 		var next:=float(values[index])
 		if is_equal_approx(next,previous):continue
-		_add_key(keys,at,previous)
-		var finish:=minf(duration,at+.3)
-		if index+1<stages.size():finish=minf(finish,float(stages[index+1].at))
+		var span:=_transition_span(stages,index,duration)
+		var begin:=at
+		var finish:=at+span
+		if index<camera_changes.size() and camera_changes[index]:
+			# Retire old annotations/panels before moving their coordinate
+			# system. Reveal the next panel only once its camera is in place.
+			# Concurrent reveal/zoom briefly clipped axes at every transition.
+			if phase=="camera":begin=at+span/3.;finish=at+span*2./3.
+			elif previous>=.15 and next<.15:finish=at+span/3.
+			elif previous<.15 and next>=.15:begin=at+span*2./3.
+		_add_key(keys,begin,previous)
 		_add_key(keys,finish,next)
 		previous=next
 	if keys.size()==1:keys.append([duration,previous])
@@ -257,13 +270,23 @@ static func normalize(source: Dictionary) -> Dictionary:
 			if zoom<1.15:return _fail("The requested closeup would not enlarge the selected feature; select a smaller part.")
 			target=bounds.get_center();need_camera=true
 		camera_x.append(target.x);camera_y.append(target.y);camera_scale.append(zoom)
+	var camera_changes: Array=[false]
+	for index in range(1,stages.size()):
+		camera_changes.append(not is_equal_approx(float(camera_x[index]),float(camera_x[index-1])) or not is_equal_approx(float(camera_y[index]),float(camera_y[index-1])) or not is_equal_approx(float(camera_scale[index]),float(camera_scale[index-1])))
 	for id in managed:
 		var wrapper: Dictionary=wrappers[id] if wrappers.has(id) else _wrapper(scene,indexed,str(id))
-		wrapper.tracks={"alpha":_transition_keys(stages,values[id],duration)}
+		wrapper.tracks={"alpha":_transition_keys(stages,values[id],duration,"alpha",camera_changes)}
 		wrapper.easing="smooth"
 	if need_camera:
 		var camera_id:=_new_id(indexed,"cp_camera_")
-		scene.objects.append({"id":camera_id,"type":"camera","easing":"smooth","tracks":{"x":_transition_keys(stages,camera_x,duration),"y":_transition_keys(stages,camera_y,duration),"scale":_transition_keys(stages,camera_scale,duration)}})
+		scene.objects.append({"id":camera_id,"type":"camera","easing":"smooth","tracks":{"x":_transition_keys(stages,camera_x,duration,"camera",camera_changes),"y":_transition_keys(stages,camera_y,duration,"camera",camera_changes),"scale":_transition_keys(stages,camera_scale,duration,"camera",camera_changes)}})
+		var critical: Array=scene.get("critical_times",[]).duplicate()
+		for index in range(1,stages.size()):
+			if not camera_changes[index]:continue
+			for fraction in [1./6.,.5,5./6.]:
+				var at:=float(stages[index].at)+_transition_span(stages,index,duration)*float(fraction)
+				if critical.size()<32 and at not in critical:critical.append(at)
+		scene.critical_times=critical
 	for id in annotations+essential:indexed[id].label_orientation="screen"
 	if scene.objects.size()>96:return _fail("Composition expansion exceeds the 96-object safety limit. Reduce independent staging groups.")
 	repairs.append({"code":"semantic_staging","field":"composition.stages","stages":stages.size(),"managed_annotations":annotations.size(),"real_camera":need_camera,"reason":"Compiled presentation-only groups and camera tracks; simulation properties remain unchanged."})

@@ -1,0 +1,810 @@
+{
+  "schema_version": 1,
+  "description": "Compact evidence for docs/animation-semantic-engine.md. Individual completed snapshots, not a claim that every suite was rerun after every later edit.",
+  "branch": "dev/animation-semantic-engine-20261207",
+  "baseline_commit": "464c3c1e222088c4192a70ebbf885b0e242d1cd2",
+  "published_verified_checkpoints": [
+    "994d614a82f7eed5de6c1230e516f51d18460c69",
+    "4890629e7aea802c426e713a3780cc5e5ba463fe"
+  ],
+  "final_ci_status": "Reported separately in repository handoff; not inferred from local runs.",
+  "live_api": false,
+  "native_field_means": "Uses a native rendered viewport, not merely native PCM while headless.",
+  "environment": {
+    "godot": "4.5.1 Mono",
+    "dotnet": "8",
+    "rendering": "OpenGL compatibility, software renderer, isolated dummy Xorg",
+    "audio": "Dummy output; decoded native PCM and a local Flite speech fixture; no physical speaker/microphone claim",
+    "known_native_environment_exclusion": "Unavailable Linux CEF extension only; unexpected script errors fail."
+  },
+  "build_and_import": [
+    {
+      "kind": "dotnet_build",
+      "passed": true,
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/build.log",
+      "source_log_sha256": "67bc550d2805da62b85ef5ba9d8615496ac6faad0f9895a454d13c24e880df00",
+      "warnings": [
+        "Existing SYSLIB0014 WebRequest obsolescence warning."
+      ]
+    },
+    {
+      "kind": "sdk_configured_import",
+      "passed": true,
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/import-semantic-sdk-final.log",
+      "source_log_sha256": "27358c4aef084b25f033575ef3470768781e96345a0a1568de267e321298df11",
+      "unexpected_script_errors": false
+    }
+  ],
+  "suites": [
+    {
+      "suite": "engine_correctness",
+      "passed": true,
+      "count": 293,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "deterministic engine",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/engine-correctness-final.log",
+      "source_log_sha256": "34f1286a90f7f8a5c4e04e81d64d0caef24e91cea955d880058bea6a23423f04",
+      "scope": "Current model-pose distance/angle separation, hidden physical parent, exact AC and geometry relationships."
+    },
+    {
+      "suite": "models",
+      "passed": true,
+      "count": 126,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "deterministic engine",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/test_models-semantic-final.log",
+      "source_log_sha256": "44ce9ed802c012c8821c08fe333579d6e8264c235cd058324a45754f847c1da3"
+    },
+    {
+      "suite": "measured_motion",
+      "passed": true,
+      "count": 72,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "deterministic engine",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/test_measured_motion-semantic-final.log",
+      "source_log_sha256": "d66b495d29ce9f4d94fd475495f3db143b019f6bfe1755c7ba81b48cfed17225"
+    },
+    {
+      "suite": "measurement_transport",
+      "passed": true,
+      "count": 22,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "production projections over real local two-peer ENet",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/test_measurement_transport-semantic-final.log",
+      "source_log_sha256": "ba1d7efa67a60b5e3d61ff1b7283dc5841209fbefbb26094a69f59eb9b6ac78a",
+      "scope": "Includes question and late-join checkpoint restoration."
+    },
+    {
+      "suite": "shared_state_native",
+      "passed": true,
+      "count": 128,
+      "count_unit": "assertions",
+      "native": true,
+      "live_api": false,
+      "evidence_mode": "production native renderer",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/native-state-upright/test_shared_state_native/native.log",
+      "source_log_sha256": "9895aa8e6209a216d879f5e01b056debdbfc329ffdcd30947609c9fc2811aec0",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/native-state-upright/results.json",
+      "warnings": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver."
+      ],
+      "elapsed_seconds": 3.32,
+      "frames": 12,
+      "viewports": [
+        [
+          960,
+          520
+        ],
+        [
+          1280,
+          720
+        ],
+        [
+          800,
+          600
+        ]
+      ]
+    },
+    {
+      "suite": "rendering_diagnostics",
+      "passed": true,
+      "count": 114,
+      "count_unit": "assertions",
+      "native": true,
+      "live_api": false,
+      "evidence_mode": "production native renderer",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/native-review-framing-final/test_rendering_diagnostics/native.log",
+      "source_log_sha256": "54700d253dd0858136854c1a3245e4769c1c8a17657b3475c0da95cfb0baa4e5",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/native-review-framing-final/results.json",
+      "warnings": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver."
+      ],
+      "elapsed_seconds": 11.74
+    },
+    {
+      "suite": "presentation_evidence",
+      "passed": true,
+      "count": 32,
+      "count_unit": "assertions",
+      "native": true,
+      "live_api": false,
+      "evidence_mode": "production native renderer",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/native-evidence-final/test_presentation_evidence/native.log",
+      "source_log_sha256": "7f908aaedc5f55333d113e305ca5ab508284452e14ae4c9849908d0584cf6b67",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/native-evidence-final/results.json",
+      "warnings": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver."
+      ],
+      "elapsed_seconds": 2.56
+    },
+    {
+      "suite": "presentation_layout",
+      "passed": true,
+      "count": 26,
+      "count_unit": "assertions",
+      "native": true,
+      "live_api": false,
+      "evidence_mode": "production native renderer",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/native-layout-final/test_presentation_layout/native.log",
+      "source_log_sha256": "e44349f76ca80b6ed335d2592a90340163330bc4db9faf759cd6599ee9af8901",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/native-layout-final/results.json",
+      "warnings": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver."
+      ],
+      "elapsed_seconds": 4.09,
+      "frames": 2,
+      "viewports": [
+        [
+          1280,
+          560
+        ],
+        [
+          1600,
+          700
+        ]
+      ]
+    },
+    {
+      "suite": "semantic_composition",
+      "passed": true,
+      "count": 142,
+      "count_unit": "assertions",
+      "native": true,
+      "live_api": false,
+      "evidence_mode": "production native renderer",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/native-layout-final/test_semantic_composition/native.log",
+      "source_log_sha256": "a77806e18feec51f1eb2ab5c39589ac2ae67c997f33553756868f01cd8e7e8f8",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/native-layout-final/results.json",
+      "warnings": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver."
+      ],
+      "elapsed_seconds": 3.32,
+      "frames": 8,
+      "seeded_variants": 12,
+      "viewports": [
+        [
+          960,
+          520
+        ],
+        [
+          1440,
+          810
+        ]
+      ]
+    },
+    {
+      "suite": "geometry_v2",
+      "passed": true,
+      "count": 3077,
+      "count_unit": "assertions",
+      "native": true,
+      "live_api": false,
+      "evidence_mode": "production native renderer",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/native-full-regression/test_geometry_v2/native.log",
+      "source_log_sha256": "9e18123bed7fa42185302f813256eabfa123c5b3813312075cc5c1c1267c82b7",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/native-full-regression/results.json",
+      "warnings": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver."
+      ],
+      "elapsed_seconds": 2.71
+    },
+    {
+      "suite": "spatial_v2",
+      "passed": true,
+      "count": 57,
+      "count_unit": "assertions",
+      "native": true,
+      "live_api": false,
+      "evidence_mode": "production native renderer",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/native-full-regression/test_spatial_v2/native.log",
+      "source_log_sha256": "a640366ec9a00c976b4077b51304617f483747ed770c3f0e4148373606fbf645",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/native-full-regression/results.json",
+      "warnings": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver."
+      ],
+      "elapsed_seconds": 4.51
+    },
+    {
+      "suite": "visual_regressions",
+      "passed": true,
+      "count": 426,
+      "count_unit": "assertions",
+      "native": true,
+      "live_api": false,
+      "evidence_mode": "production native renderer",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/native-full-regression/test_visual_regressions/native.log",
+      "source_log_sha256": "fa19eb5b0a6b2bd2cf48a5e09e14ed8916be166cef550ff195785e1c576c8d0c",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/native-full-regression/results.json",
+      "warnings": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver."
+      ],
+      "elapsed_seconds": 10.27,
+      "fixtures": 26
+    },
+    {
+      "suite": "recorded_rendering",
+      "passed": true,
+      "count": 31,
+      "count_unit": "assertions",
+      "native": true,
+      "live_api": false,
+      "evidence_mode": "production native renderer",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/native-full-regression/test_recorded_rendering/native.log",
+      "source_log_sha256": "80d5568d278976b0cd38256aa37db82051fedf55b42084cd1e5eb9328e67fcfd",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/native-full-regression/results.json",
+      "warnings": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver."
+      ],
+      "elapsed_seconds": 14.32
+    },
+    {
+      "suite": "latest_recorded_rendering",
+      "passed": true,
+      "count": 374,
+      "count_unit": "assertions",
+      "native": true,
+      "live_api": false,
+      "evidence_mode": "production native renderer",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/native-latest-recorded-final/test_latest_recorded_rendering/native.log",
+      "source_log_sha256": "64e82088340027bd28c8c0ce8b4fb3cb202bb6d48d9918094c38050734bf5b12",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/native-latest-recorded-final/results.json",
+      "warnings": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver."
+      ],
+      "elapsed_seconds": 14.92,
+      "fixtures": 7,
+      "selected_scenes": 11,
+      "frames": 99,
+      "semantic_approval": false,
+      "validation_status": "unvalidated",
+      "historical_selection": "actual_playback"
+    },
+    {
+      "suite": "transport",
+      "passed": true,
+      "count": 61,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "local HTTP fixture and recorded provider replay",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/workbench-semantic-full/transport.log",
+      "source_log_sha256": "e59dcb037e4ac0ac7a768620b28e8f0a78fd6495e2d2177796103552206c867f",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/workbench-semantic-full/summary.json"
+    },
+    {
+      "suite": "generation",
+      "passed": true,
+      "count": 157,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "local HTTP fixture and recorded provider replay",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/receipt-generation-final/generation.log",
+      "source_log_sha256": "618fe6e8addce1d83e3c31d1c46d6e6fdb1047657147d3d0bdcc7b149ae0c3ac",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/receipt-generation-final/summary.json"
+    },
+    {
+      "suite": "length",
+      "passed": true,
+      "count": 62,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "local HTTP fixture and recorded provider replay",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/workbench-semantic-full/length.log",
+      "source_log_sha256": "ff96769d9d8cdf84b32ee4cd659ffa79954afa12edaf253aecb091d9b77012e4",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/workbench-semantic-full/summary.json"
+    },
+    {
+      "suite": "reliability",
+      "passed": true,
+      "count": 204,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "local HTTP fixture and recorded provider replay",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/repair-preservation-reliability-final/reliability.log",
+      "source_log_sha256": "c4db8abb58aad58fbac428f2bd3a024896024b2683c31a3101cccb40e09beb63",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/repair-preservation-reliability-final/summary.json",
+      "snapshot_note": "Final rerun after all physical repair preservation guards, including bounds and integration fields."
+    },
+    {
+      "suite": "workbench_playback",
+      "passed": true,
+      "count": 68,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "local HTTP fixture and recorded provider replay",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/playback-semantic-final/playback.log",
+      "source_log_sha256": "1cc627da04b535380ae1406574a3381b3158aec174e2f55b20a2e8c87b16424a",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/playback-semantic-final/summary.json"
+    },
+    {
+      "suite": "workbench_ui",
+      "passed": true,
+      "count": 135,
+      "count_unit": "assertions",
+      "native": true,
+      "live_api": false,
+      "evidence_mode": "local HTTP fixture and native UI",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/ui-evidence-final/ui.log",
+      "source_log_sha256": "117bfc57692a3f8a4303ec911bcb66eb9fb193324ce484c330aed0d8152aefc7",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/ui-evidence-final/summary.json",
+      "warnings": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver."
+      ],
+      "snapshot_note": "Completed after the final review framing and model-pose measurement guards."
+    },
+    {
+      "suite": "semantic_validation",
+      "passed": true,
+      "count": 63,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "deterministic engine",
+      "source_result": "/workspace/scratch/484ad5bb6a6e/runtime/repair-preservation-final/recorded_semantic_replay.json",
+      "source_result_sha256": "4709ea1601efa5a63bb0c7990930e75d89dcbc6e9c32aefeb793a5b25aef9228",
+      "snapshot_note": "Final sealed preservation run covers valid-scene negative and positive cases, including measured text bounds and particle integration fields.",
+      "scope": "Protects measured non-label movement, physical parents, whole elements, object-specific and cross-element scientific exemptions; permits safe presentation reflow, exact numeric corrections and unrelated decorative removal.",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/repair-preservation-final/semantic.log",
+      "source_log_sha256": "2e6cdee1dcee5238a6a989810bb493e580cf58ade26d70d69fc7683ca6e732af"
+    },
+    {
+      "suite": "fresh_presentation_generation",
+      "passed": true,
+      "count": 178,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "deterministic shared lecture component fixture",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/lectures-semantic/test_fresh_presentation_generation.log",
+      "source_log_sha256": "e3ced30171cd5149e8356bcf07e7c597ea683648ed24c5e3091661c181d159b6",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/lectures-semantic/summary.json"
+    },
+    {
+      "suite": "segment_minisegment_plan",
+      "passed": true,
+      "count": null,
+      "count_unit": "pass_marker_only",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "deterministic shared lecture component fixture",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/lectures-semantic/test_segment_minisegment_plan.log",
+      "source_log_sha256": "43a0497860bc5bc4c92ec2a180cd68e4e8fc33bb6b6d16350efbc0c053d51faa",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/lectures-semantic/summary.json"
+    },
+    {
+      "suite": "generated_semantic_flexibility",
+      "passed": true,
+      "count": 34,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "deterministic shared lecture component fixture",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/lectures-semantic/test_generated_semantic_flexibility.log",
+      "source_log_sha256": "f13bf12423249293558c0618b127abf06e7f5bd2b798ce15f5507534879693e9",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/lectures-semantic/summary.json"
+    },
+    {
+      "suite": "educational_slide",
+      "passed": true,
+      "count": null,
+      "count_unit": "pass_marker_only",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "deterministic shared lecture component fixture",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/lectures-semantic/test_educational_slide.log",
+      "source_log_sha256": "f14feade4d2e440faa1a2522ab3c5dd32368cfe6c34bcecac9fba5de86e7e255",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/lectures-semantic/summary.json"
+    },
+    {
+      "suite": "generated_presentation_fixtures",
+      "passed": true,
+      "count": 137,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "deterministic shared lecture component fixture",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/lectures-semantic/test_generated_presentation_fixtures.log",
+      "source_log_sha256": "685c890c33b0b908ba05f202aa2a55a5051b68a0df7d3474e8b8416bca423600",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/lectures-semantic/summary.json"
+    },
+    {
+      "suite": "interactive_presentation_quality",
+      "passed": true,
+      "count": 445,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "deterministic shared lecture component fixture",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/lectures-semantic/test_interactive_presentation_quality.log",
+      "source_log_sha256": "ae02a939d2f1ae8569a5e5a71799808668801886405df461254869daa0a8e877",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/lectures-semantic/summary.json"
+    },
+    {
+      "suite": "curriculum_generation_contract",
+      "passed": true,
+      "count": 55022,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "deterministic shared lecture component fixture",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/curriculum-semantic-confirm/test_curriculum_generation_contract.log",
+      "source_log_sha256": "8051be2e44726626f8e79d5f2ea6bf04f29e10528862861db553a115e35f6201",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/curriculum-semantic-confirm/summary.json"
+    },
+    {
+      "suite": "speech_continuity",
+      "passed": true,
+      "count": 33,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_speech_continuity.log",
+      "source_log_sha256": "21598f2b6045a423989519d52bd6326a8c70389bfd3e56a29a7e0d643ed85929",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 4.016
+    },
+    {
+      "suite": "speech_continuity_controls",
+      "passed": true,
+      "count": 31,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_speech_continuity_controls.log",
+      "source_log_sha256": "e638d4d965f5ce55316ed8a5aac633eda6ecc0375477ace4aa7410aa928667ae",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 6.988
+    },
+    {
+      "suite": "recorded_continuous_narration",
+      "passed": true,
+      "count": 21,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_recorded_continuous_narration.log",
+      "source_log_sha256": "4a73de0c748ab177e73b1393f5774cd6e8bef45a88ba5e227d5e4c0615c49bf0",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 5.59
+    },
+    {
+      "suite": "presentation_speech_contract",
+      "passed": true,
+      "count": 70,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_presentation_speech_contract.log",
+      "source_log_sha256": "8ca46a4e9fef023701324bdc165c9d711971a376bc1018271bc967c06806a0bf",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 5.668
+    },
+    {
+      "suite": "presentation_speech_callers",
+      "passed": true,
+      "count": 16,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_presentation_speech_callers.log",
+      "source_log_sha256": "631ab05aa13aaef742c730409d71284a18f6ecb30e48f4360f42d52a44c8cda1",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "warnings": [
+        "WARNING: ObjectDB instances leaked at exit (run with --verbose for details)."
+      ],
+      "elapsed_seconds": 3.891
+    },
+    {
+      "suite": "speech_playback_frame_stall",
+      "passed": true,
+      "count": null,
+      "count_unit": "pass_marker_only",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_speech_playback_frame_stall.log",
+      "source_log_sha256": "3a0c0d73eb9015a6f7695eeebf5739ae399dd014f08e8d8e6b1d9db26eabab97",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 3.707
+    },
+    {
+      "suite": "speech_nested_resume",
+      "passed": true,
+      "count": null,
+      "count_unit": "pass_marker_only",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_speech_nested_resume.log",
+      "source_log_sha256": "727fdd18e7a05baa2c12a99d5749a954ebe8c09476c6439b503e98f1d690c4dc",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 2.127
+    },
+    {
+      "suite": "voice_audio_transport",
+      "passed": true,
+      "count": null,
+      "count_unit": "pass_marker_only",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_voice_audio_transport.log",
+      "source_log_sha256": "cd5b4c42300badbbb2e349fd8a41370525743ea50297e96742a884b977b5c4ee",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 0.379
+    },
+    {
+      "suite": "teacher_speech_synth",
+      "passed": true,
+      "count": null,
+      "count_unit": "pass_marker_only",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_teacher_speech_synth.log",
+      "source_log_sha256": "ac2c8f03214830a99b6385a4064cf89a2ed3f06b0066cd32f2398a032f0d3538",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 0.722
+    },
+    {
+      "suite": "speech_chunk_recovery",
+      "passed": true,
+      "count": null,
+      "count_unit": "pass_marker_only",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_speech_chunk_recovery.log",
+      "source_log_sha256": "efc735eff36cccb0f47444b4d6360d337daa66b9af944005e028aa48929efd65",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 0.998
+    },
+    {
+      "suite": "voice_segment_route",
+      "passed": true,
+      "count": null,
+      "count_unit": "pass_marker_only",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_voice_segment_route.log",
+      "source_log_sha256": "ddb6a73ce5892cdfd45daa360c70569ddc85ec8bb9a0d4bd98799257c3b1d0d5",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 4.185
+    },
+    {
+      "suite": "voice_segment_pipeline",
+      "passed": true,
+      "count": null,
+      "count_unit": "pass_marker_only",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_voice_segment_pipeline.log",
+      "source_log_sha256": "a6b0ac255d3ffa521818a53b7bd728c2a70adca7ce4f273cc4ee5cd317712b27",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 1.203
+    },
+    {
+      "suite": "teacher_speech_player",
+      "passed": true,
+      "count": null,
+      "count_unit": "pass_marker_only",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_teacher_speech_player.log",
+      "source_log_sha256": "caa6d7cac3b60a077fd697828f8c87dc81626b35ca347c15b4c491f94e2a62e6",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 0.549
+    },
+    {
+      "suite": "teacher_speech_long_delivery",
+      "passed": true,
+      "count": null,
+      "count_unit": "pass_marker_only",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_teacher_speech_long_delivery.log",
+      "source_log_sha256": "aa88d662aafe4a2373adf52431a5c4be2bdc9ddeb7e2c528f36ae65ac54803d0",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 2.938
+    },
+    {
+      "suite": "lecture_interruptions",
+      "passed": true,
+      "count": null,
+      "count_unit": "pass_marker_only",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_lecture_interruptions.log",
+      "source_log_sha256": "7af372f59a8a5e9ebb5a96b7ed4b67a79c132c636712d3462e7ad9aa60a21c56",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 4.406
+    },
+    {
+      "suite": "remote_presentation_audio_clock",
+      "passed": true,
+      "count": 32,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_remote_presentation_audio_clock.log",
+      "source_log_sha256": "0731acf4567c0e6630ecca173ba451f02a2c442a3f6f4484c443d36cf7585b2f",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 3.389
+    },
+    {
+      "suite": "presentation_audio_receiver_geometry",
+      "passed": true,
+      "count": 49,
+      "count_unit": "assertions",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "headless lecture components with native PCM where applicable",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/test_presentation_audio_receiver_geometry.log",
+      "source_log_sha256": "5df8d5d7903d76365cae4b6aaac808cb5ed1e0b3de2c30467a694cc24a4a847c",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/narration-shared-verified/summary.json",
+      "elapsed_seconds": 1.996
+    },
+    {
+      "suite": "debug_package_export",
+      "passed": true,
+      "count": 83,
+      "count_unit": "assertions",
+      "native": true,
+      "live_api": false,
+      "evidence_mode": "native debug ZIP and fresh-process replay",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/packages-evidence-final/export.log",
+      "source_log_sha256": "61f4961f2e81c04f999e03b69fffa707ef3b123dcd78f5a477302a02eee83ff3",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/packages-evidence-final/summary.json",
+      "warnings": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver."
+      ],
+      "snapshot_note": "Completed after the final review framing and model-pose measurement guards.",
+      "elapsed_seconds": 17.63
+    },
+    {
+      "suite": "debug_package_fresh_replay",
+      "passed": true,
+      "count": 19,
+      "count_unit": "assertions",
+      "native": true,
+      "live_api": false,
+      "evidence_mode": "native debug ZIP and fresh-process replay",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/packages-evidence-final/fresh_replay.log",
+      "source_log_sha256": "333c6feb4edcb194ae6697f154f7d9da465300032ec24b0429f8acd6e6eb953a",
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/packages-evidence-final/summary.json",
+      "warnings": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver."
+      ],
+      "snapshot_note": "Completed after the final review framing and model-pose measurement guards.",
+      "elapsed_seconds": 8.17
+    },
+    {
+      "suite": "menu_startup_headless",
+      "passed": true,
+      "count": 2,
+      "count_unit": "routes",
+      "native": false,
+      "live_api": false,
+      "evidence_mode": "Singleplayer and Host with isolated user data and actual local relay worker",
+      "elapsed_seconds": 20.675822848000053,
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/menu-semantic/result.json",
+      "source_summary_sha256": "e720efd7f1ce62b11d8629844d9c9150ceabcb824bea354c49066b4c965fbc91"
+    },
+    {
+      "suite": "menu_startup_native",
+      "passed": true,
+      "count": 2,
+      "count_unit": "routes",
+      "native": true,
+      "live_api": false,
+      "evidence_mode": "Singleplayer and Host with isolated user data and actual local relay worker",
+      "elapsed_seconds": 35.22596728999997,
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/menu-overhaul-final/result.json",
+      "source_summary_sha256": "aecb813bcb46d90c00726177a5210fa523d90122c36c6c325139bd7304862672",
+      "snapshot_note": "Final native startup rerun after receipt, framing, model-pose and principal repair-preservation changes. Both Singleplayer and Host routes passed with the actual local relay."
+    }
+  ],
+  "shared_speech_case_count": 17,
+  "images": [
+    {
+      "file": "shared-current-negative.png",
+      "sha256": "e477cd3ac9f841c5ede7f80b33592d82e4345bf466861462fde1904758dded96",
+      "bytes": 91322,
+      "source": "/workspace/scratch/484ad5bb6a6e/native-state-upright/test_shared_state_native/current_1280x720_t3.png",
+      "test": "tests/procedural_animation/test_shared_state_native.gd",
+      "viewport": [
+        1280,
+        720
+      ],
+      "scene_time_seconds": 3,
+      "description": "Controlled negative-peak current fixture; independent marker, arrow, terminal and polarity pixel assertions.",
+      "image_edited": false,
+      "historical_generated_lesson": false
+    },
+    {
+      "file": "semantic-closeup.png",
+      "sha256": "7c0069c27e7d87b62d9f71de9705af96ad86fc438875dde3b914ac13935fa81f",
+      "bytes": 64373,
+      "source": "/workspace/scratch/484ad5bb6a6e/runtime/native-layout-final/test_semantic_composition/semantic_1440x810_5.5.png",
+      "test": "tests/procedural_animation/test_semantic_composition.gd",
+      "viewport": [
+        1440,
+        810
+      ],
+      "scene_time_seconds": 5.5,
+      "description": "Controlled semantic assembly closeup; actual compiled camera and retired graph.",
+      "image_edited": false,
+      "historical_generated_lesson": false
+    },
+    {
+      "file": "outer-readable-plot.png",
+      "sha256": "ca7fdee8bd24c7ddea07cccffcc2b477a43b07ac816c9bea6e67a67feb1ec031",
+      "bytes": 45742,
+      "source": "/workspace/scratch/484ad5bb6a6e/runtime/native-layout-final/test_presentation_layout/outer_flow_plot_1280x560.png",
+      "test": "tests/procedural_animation/test_presentation_layout.gd",
+      "viewport": [
+        1280,
+        560
+      ],
+      "scene_time_seconds": null,
+      "description": "Controlled generic flow and plot through production outer slide fit; glyph pixels and actual plot bounds checked.",
+      "image_edited": false,
+      "historical_generated_lesson": false
+    }
+  ],
+  "limitations": [
+    "No live AI/TTS calls, live Luna Low quality/cost/latency experiment, acoustic listening, physical-speaker output or microphone test.",
+    "Native captures and numerical samples are finite; not exhaustive every-frame collision or 3D occlusion proofs.",
+    "Seven original failures remain unvalidated; 99 replay frames and passing rendering checks do not imply semantic approval.",
+    "Controlled screenshots are engine fixtures, not automatically regenerated historical lessons.",
+    "Generic recognizability, unseen-topic success and complete subject-specific scientific causality are not established.",
+    "Narration cue alignment is estimated unless complete exact-text provider character offsets are available; no universal transcript claim.",
+    "Explicit connection/topology and quantity/model declarations enable stronger checks; arbitrary physics is not inferred from legacy drawing lines.",
+    "Some source summary files contain earlier failing cases; only the individually confirmed passing cases are represented here, with later playback/UI/curriculum reruns referenced explicitly.",
+    "Counts are per run and overlap; no aggregate assertion total is claimed.",
+    "Absolute source paths are provenance from the verification workspace, not portable repository links."
+  ]
+}

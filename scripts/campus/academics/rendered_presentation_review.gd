@@ -102,6 +102,7 @@ static func capture(host: Node,spec: Dictionary,guard: Callable,options: Diction
 			var frame_number:=samples.size()+1
 			var metadata: Dictionary={"frame":frame_number,"scene_id":str(options.get("scene_id",document.get("id",document.get("title","")))),"beat":str(beat.get("id",i)),"beat_index":i,"fraction":fraction,"presentation_seconds":evidence.presentation_seconds,"neutral_timeline_seconds":neutral_time,"scene_times":evidence.scene_times,"parameters":evidence.parameters,"narration":str(beat.get("narration","")),"validation_status":str(options.get("validation_status","awaiting_review")),"capture_resolution":[frame_size.x,frame_size.y],"capture_source":"isolated_production_renderer","timing":str(plan.timing_source),"selection_reasons":selected[0].reasons,"visible_objects":[],"label_overlaps":evidence.label_overlaps,"clipped_objects":evidence.clipped_objects}
 			metadata.simulation_times=evidence.simulation_times;metadata.derived_values=evidence.derived_values;metadata.numeric_errors=evidence.numeric_errors;metadata.arrow_label_overlaps=evidence.arrow_label_overlaps
+			metadata.graph_label_overlaps=evidence.graph_label_overlaps;metadata.layout_issues=evidence.layout_issues;metadata.generated_annotations=evidence.generated_annotations
 			for id in evidence.objects:
 				if evidence.objects[id].visible:metadata.visible_objects.append(id)
 			var spatial: Dictionary={}
@@ -114,6 +115,7 @@ static func capture(host: Node,spec: Dictionary,guard: Callable,options: Diction
 					if not canvas.player.visible_at_time(region) or float(canvas.player.object_pose(region).alpha)<.15:continue
 					var state: Dictionary=canvas.spatial_views[region_id].state_evidence()
 					var entry: Dictionary=evidence.objects.get(str(element_id)+"."+str(region_id),{})
+					if not entry.get("visible",false):continue
 					if entry.has("region_transform"):
 						var numbers: Array=entry.region_transform
 						var mapping:=Transform2D(Vector2(numbers[0],numbers[1]),Vector2(numbers[2],numbers[3]),Vector2(numbers[4],numbers[5]))
@@ -169,13 +171,16 @@ static func provider_evidence(visual: Dictionary,minimal: bool=false) -> Diction
 	var frames: Array=[]
 	for sample: Dictionary in visual.get("samples",[]):
 		var frame: Dictionary={"frame":sample.get("frame",0),"beat":sample.get("beat",""),"fraction":snappedf(float(sample.get("fraction",0)),.001)}
+		var visible: Array=sample.get("visible_objects",[]).filter(func(id):return id is String and "::" not in id)
+		frame.visible_objects=visible.slice(0,6 if minimal else 16)
+		if visible.size()>frame.visible_objects.size():frame.omitted_visible_objects=visible.size()-frame.visible_objects.size()
 		for key in ["scene_times","simulation_times"]:
 			if minimal and key=="simulation_times":continue
 			var times: Dictionary={}
 			for id in sample.get(key,{}):times[id]=snappedf(float(sample[key][id]),.001)
 			if not times.is_empty():frame[key]=times
 		if not minimal:
-			for key in ["label_overlaps","arrow_label_overlaps","clipped_objects","camera_bounds"]:
+			for key in ["label_overlaps","arrow_label_overlaps","graph_label_overlaps","layout_issues","clipped_objects","camera_bounds"]:
 				if sample.has(key) and not sample[key].is_empty():frame[key]=sample[key]
 			var numeric: Dictionary={}
 			for id in sample.get("numeric_errors",{}):
@@ -183,7 +188,7 @@ static func provider_evidence(visual: Dictionary,minimal: bool=false) -> Diction
 			if not numeric.is_empty():frame.numeric_errors=numeric
 		frames.append(frame)
 	var source: Dictionary=visual.get("motion_analysis",{})
-	var motion: Dictionary={"sample_count":source.get("sample_count",0),"timing_source":source.get("timing_source","representative_estimate"),"limits":"Finite sampled evidence, not proof; intentional holds are allowed."}
+	var motion: Dictionary={"sample_count":source.get("sample_count",0),"timing_source":source.get("timing_source","representative_estimate"),"limits":"Finite samples, not proof; travel tracks visible ink features and includes camera motion. origin_travel_px separates object translation. State changes do not imply physical travel; intentional holds are allowed."}
 	if not minimal:
 		var objects: Dictionary={}
 		var omitted:=0
@@ -192,9 +197,12 @@ static func provider_evidence(visual: Dictionary,minimal: bool=false) -> Diction
 				var metric: Dictionary=source[field][id]
 				var distance:=float(metric.get("distance_pixels",0.))
 				var rotation:=float(metric.get("max_rotation_degrees_per_second",0.))
-				if distance<.5 and rotation<.1:continue
+				var changes:=int(metric.get("value_changes",0))+int(metric.get("polarity_changes",0))+int(metric.get("text_changes",0))
+				if distance<.5 and rotation<.1 and changes==0:continue
 				if objects.size()>=16:omitted+=1;continue
-				objects[id]={"travel_px":snappedf(distance,.1),"max_px_s":snappedf(float(metric.get("max_speed_pixels_per_second",0.)),.1),"reversals":metric.get("direction_changes",0),"max_deg_s":snappedf(rotation,.1)}
+				objects[id]={"travel_px":snappedf(distance,.1),"origin_travel_px":snappedf(float(metric.get("origin_distance_pixels",distance)),.1),"motion_channels":metric.get("motion_channels",[]),"max_px_s":snappedf(float(metric.get("max_speed_pixels_per_second",0.)),.1),"reversals":metric.get("direction_changes",0),"max_deg_s":snappedf(rotation,.1)}
+				for key in ["value_changes","polarity_changes","text_changes"]:
+					if int(metric.get(key,0))>0:objects[id][key]=metric[key]
 		motion.moving_objects=objects
 		motion.omitted_moving_objects=omitted
 		motion.events=source.get("events",[]).slice(0,8)

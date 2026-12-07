@@ -39,16 +39,23 @@ Prefer {id:'g',kind:'plot',stage:0,plot:{function:'sin(u)',x_range:[0,6.28],y_ra
 Do NOT ask the teacher to trace or copy the prepared slide. Direct display; optional teacher_action points at an existing visual. Handwriting only additional short live_annotation:true with explicit text. Inspection defaults to zero; justify pauses. Use large readable diagrams, short bright labels and successive equations. Each requirement has motion_required: true requires actual time-driven motion or a changing parameter affecting the depicted relationship. False permits relevant fixed geometry, a genuine table or progressive equations for a fixed mathematical relationship; subject-specific visual requirements still apply. Do not animate merely because a formula mentions frequency. Never substitute headings, unrelated artwork or repeated highlights for explanation.
 Use real connected components, no bypasses or disconnected leads presented as connected. Charge packets are illustrative, electrons are not coulombs; no electron path through battery electrolyte. AC drift reverses; branch current splits/recombines. Transformers have separate windings and changing flux; induced voltage follows flux rate and polarity; ideal turns ratios require ideal assumptions. Counters use actual measurements. Preserve required numerical examples.
 Circuit element command:{circuit:{terminals:['A','B'],branches:[{parts:[{kind:'battery',label:'12 V'}]},{parts:[{kind:'resistor',label:'R1'}],current:'I1',reverse:false}]}}. 1–4 branches share terminals; 1–4 parts per branch in series; optional nodes:['C'] between parts. Kinds battery,source,resistor,capacitor,inductor,switch,diode,ammeter,voltmeter,wire. Series: source branch plus one branch with multiple series resistors. Parallel: source branch plus multiple resistor branches. Never add an empty wire bypass. Freehand drawings do not encode topology; use circuit for actual connections, separate scene for microscopic motion.
-"""+Document.prompt_schema(detailed,capabilities)
+Prefer scene.composition for subject/graph placement, annotations and staged focus; the engine fits complete motion envelopes and preserves physical attachments. Use one shared derived model for related physical values, vectors and graph markers, with explicit cursor coordinates.\n"""+Document.prompt_schema(detailed,capabilities)
+
+## Bounded requests retain every source fact and capability.
+## Omit repeated policy for unusually large curriculum or scene metadata.
+static func compact_instructions(capabilities: Array=[]) -> String:
+	return """Create fresh visuals; do not select a finished template. Do NOT ask the teacher to trace or copy the prepared slide. Display it directly; live annotations must be additional, explicit and brief. Create a fresh explanation with recognizable connected parts, visible cause and effect, concise technical labels and accurate shared quantities. No finished templates or executable code. slide:{title,layout:'auto'|'diagram_focus'|'comparison',elements,beats}. Element:{id,kind:'animation'|'flow'|'plot'|'procedure'|'table'|'diagram'|'equation'|'text',stage:0..6}; animation contains scene, text/equation contains text. Beat:{id,narration,stage,focus_ids:[element or element.object],reveal_ids:[elements],hide_ids?:[elements],animation_commands?:[{target,command}],inspection_ms?:0..1500,observation_reason?}. Keep exact narration in connected beats, show referenced objects immediately, and keep relevant context visible. Real motion is required for a changing process; progressive equations/tables can explain fixed relationships. End with a visible result. Use meaningful arrows and clear graph axes/units. Prefer scene.composition for automatic layout/focus.
+Building blocks: flow:{axis:'horizontal',motion:'flow'|'oscillate',carrier:'packet',count:6,rate:0.15,caption} produces wire,counting_point,packets,caption. plot:{function:'sin(u)',x_range:[0,6.28],y_range:[-1.2,1.2],x_label,y_label,trace_seconds:4} or points instead of function; focus element.curve. procedure has steps:[2..6 short strings]; table has cells:[[short strings]]. These primitives do not establish measured results. Raw scene objects support arbitrary subjects. Keep circuit terminals connected with no bypasses; use explicit graph cursor units and shared model quantities. Preserve assumptions, scientific qualifications and exact requested numerical examples.
+"""+Document.prompt_schema(false,capabilities)
 
 ## Distinguish actual time-domain behavior from incidental references to
 ## frequency, phase, period, or other quantities in a fixed relationship.
 ## The same policy is used in composition, compilation and semantic review.
 static func motion_required(fact: Dictionary) -> bool:
 	var intent:=str(fact.get("animation_world_intent",""))
+	if fact.get("animation_world_motion_required",false):return true
 	if intent in ["introduce","name_parts","static_relationship","inspect","result"]:return false
 	if intent in ["process","continuous","transform"]:return true
-	if fact.get("animation_world_motion_required",false):return true
 	var title:=str(fact.get("title",fact.get("focus",""))).to_lower()
 	var source:=str(fact.get("text","")).to_lower()
 	var temporal: RegEx=RegEx.create_from_string("\\b(?:charge flow|electron drift|charge (?:crosses|passing|passes|moving)|alternating current|charging|discharging|changing flux|rotating (?:reference|point|vector|arrow|field)|transient response|timing diagram|clock edges?)\\b")
@@ -137,6 +144,7 @@ static func quality(document: Dictionary,stage: Dictionary,item: Dictionary) -> 
 	var text_characters:=0
 	var revealed: Dictionary={}
 	var motion: Dictionary={}
+	var numerical: Dictionary={}
 	for beat: Dictionary in beats:
 		for id in beat.get("reveal_ids",[]):revealed[str(id)]=true
 	for element: Dictionary in elements:
@@ -146,6 +154,7 @@ static func quality(document: Dictionary,stage: Dictionary,item: Dictionary) -> 
 		if element.get("kind","")!="animation":continue
 		var scene: Dictionary=element.get("scene",{})
 		var scene_quality:=Document.quality_report(scene)
+		numerical[id]=scene_quality.get("numerical_evidence",{})
 		for issue: Dictionary in scene_quality.get("issues",[]):errors.append(id+"."+str(issue.get("field",""))+": "+str(issue.get("message","Invalid visual.")))
 		if not revealed.has(id) or not scene_quality.ok:continue
 		for object: Dictionary in scene.get("objects",[]):
@@ -183,7 +192,7 @@ static func quality(document: Dictionary,stage: Dictionary,item: Dictionary) -> 
 	# independently authored narration with a different template's explanation.
 	var spaces:=RegEx.create_from_string("\\s+")
 	if spaces.sub(expected," ",true)!=spaces.sub(actual," ",true):errors.append("The minisegment narration and its visual beats must be the same spoken explanation.")
-	return {"ok":errors.is_empty(),"errors":errors,"dynamic_required":dynamic,"visible_geometry":visible_geometry,"equation_progress":reasoning_steps,"changing_geometry":changing_geometry,"meaningful_commands":meaningful_commands,"evidence":"deterministic_document_review"}
+	return {"ok":errors.is_empty(),"errors":errors,"dynamic_required":dynamic,"visible_geometry":visible_geometry,"equation_progress":reasoning_steps,"changing_geometry":changing_geometry,"meaningful_commands":meaningful_commands,"numerical_evidence":numerical,"evidence":"deterministic_document_review"}
 
 static func request_record(response: Dictionary,portion: int,attempt: int,prompt_chars: int) -> Dictionary:
 	# HostOpenAIClient consumes private API metadata after recording it and

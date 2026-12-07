@@ -1,0 +1,2337 @@
+{
+  "provenance": {
+    "archive": "Animation_World_Debug_2026-12-06_22-35-57_520538200.zip",
+    "source": "Original user debug export; metadata and credentials excluded",
+    "build": {
+      "engine_version": "4.5.1-stable (official)",
+      "game_version": "",
+      "git_commit": "464c3c1e222088c4192a70ebbf885b0e242d1cd2"
+    },
+    "request": "In AC, voltage can reverse polarity and current can reverse direction. On a graph of current against time, the positive and negative portions indicate opposite current directions. One instantaneous reading describes only that moment, not the whole cycle.",
+    "settings": {
+      "animation_length_mode": "standard",
+      "reasoning_effort": "",
+      "reasoning_mode": "standard",
+      "text_model": "gpt-6-luna",
+      "tts_enabled": true,
+      "tts_model": "gpt-realtime-2.1-mini",
+      "voice_speed": 0.8500000000000001
+    },
+    "approval_at_export": "approved"
+  },
+  "responses": [
+    {
+      "index": 1,
+      "purpose": "segment_plan",
+      "configured_reasoning_effort": "",
+      "requested_reasoning_effort": "",
+      "observed_reasoning_effort": "medium",
+      "response_text": "{\"minisegments\":[{\"method\":\"brief_explanation\",\"purpose\":\"Show and explain the supplied script through relevant progressive visuals.\",\"concept_ids\":[\"animation_world_text\"],\"slide\":{\"title\":\"AC Current: Direction and Instantaneous Reading\",\"layout\":\"auto\",\"elements\":[{\"id\":\"ac\",\"kind\":\"animation\",\"stage\":0,\"scene\":{\"version\":2,\"title\":\"AC current and its graph\",\"duration\":6,\"loop\":false,\"simulation\":{\"clock\":\"presentation\",\"rate\":1,\"offset\":0,\"period\":4,\"unit\":\"s\",\"label\":\"AC cycle\"},\"objects\":[{\"id\":\"topwire\",\"type\":\"line\",\"x\":260,\"y\":150,\"width\":440,\"height\":0,\"stroke\":4,\"color\":\"82c8dc\"},{\"id\":\"bottomwire\",\"type\":\"line\",\"x\":260,\"y\":250,\"width\":440,\"height\":0,\"stroke\":4,\"color\":\"82c8dc\"},{\"id\":\"source\",\"type\":\"component\",\"symbol\":\"ac_source\",\"x\":230,\"y\":150,\"width\":60,\"height\":100,\"color\":\"f4d35e\"},{\"id\":\"load\",\"type\":\"component\",\"symbol\":\"resistor\",\"x\":670,\"y\":150,\"width\":60,\"height\":100,\"color\":\"f4d35e\"},{\"id\":\"source_label\",\"type\":\"text\",\"text\":\"AC source\",\"x\":145,\"y\":280,\"font\":20,\"color\":\"f4d35e\"},{\"id\":\"load_label\",\"type\":\"text\",\"text\":\"resistor\",\"x\":660,\"y\":280,\"font\":20,\"color\":\"f4d35e\"},{\"id\":\"current_label\",\"type\":\"text\",\"text\":\"current direction\",\"x\":360,\"y\":115,\"font\":20,\"color\":\"70e1ce\"},{\"id\":\"current_arrow\",\"type\":\"arrow\",\"x\":480,\"y\":150,\"width\":100,\"height\":0,\"stroke\":5,\"color\":\"70e1ce\",\"bindings\":{\"width\":\"100*sin(tau*sim_t/4)\"}},{\"id\":\"plus_top\",\"type\":\"text\",\"text\":\"+\",\"x\":296,\"y\":174,\"font\":24,\"color\":\"f4d35e\",\"bindings\":{\"alpha\":\"clampf(0.5+sin(tau*sim_t/4)*10,0,1)\"}},{\"id\":\"minus_top\",\"type\":\"text\",\"text\":\"−\",\"x\":296,\"y\":174,\"font\":24,\"color\":\"f4d35e\",\"bindings\":{\"alpha\":\"clampf(0.5-sin(tau*sim_t/4)*10,0,1)\"}},{\"id\":\"minus_bottom\",\"type\":\"text\",\"text\":\"−\",\"x\":296,\"y\":232,\"font\":24,\"color\":\"f4d35e\",\"bindings\":{\"alpha\":\"clampf(0.5+sin(tau*sim_t/4)*10,0,1)\"}},{\"id\":\"plus_bottom\",\"type\":\"text\",\"text\":\"+\",\"x\":296,\"y\":232,\"font\":24,\"color\":\"f4d35e\",\"bindings\":{\"alpha\":\"clampf(0.5-sin(tau*sim_t/4)*10,0,1)\"}},{\"id\":\"graph\",\"type\":\"graph\",\"x\":100,\"y\":300,\"width\":760,\"height\":203,\"start\":2,\"function\":\"sin(tau*u/4)\",\"x_min\":0,\"x_max\":4,\"y_min\":-1.2,\"y_max\":1.2,\"u_min\":0,\"u_max\":4,\"x_label\":\"time (s)\",\"y_label\":\"current (A)\",\"legend\":[\"current i(t)\"],\"color\":\"78d6ff\",\"marker\":{\"color\":\"fff176\",\"radius\":7,\"guide\":true},\"bindings\":{\"cursor\":\"fmod(sim_t,4)/4\"}},{\"id\":\"positive_label\",\"type\":\"text\",\"text\":\"positive current\",\"x\":710,\"y\":355,\"font\":18,\"color\":\"78d6ff\",\"start\":2},{\"id\":\"negative_label\",\"type\":\"text\",\"text\":\"negative current\",\"x\":710,\"y\":465,\"font\":18,\"color\":\"78d6ff\",\"start\":2}]}}],\"beats\":[{\"id\":\"b1\",\"narration\":\"In AC, voltage can reverse polarity and current can reverse direction.\",\"stage\":0,\"focus_ids\":[\"ac.source\",\"ac.current_arrow\"],\"reveal_ids\":[\"ac\"],\"intent\":\"process\",\"animation_windows\":{\"ac\":[0,2]}},{\"id\":\"b2\",\"narration\":\"On a graph of current against time, the positive and negative portions indicate opposite current directions.\",\"stage\":0,\"focus_ids\":[\"ac.graph\",\"ac.current_arrow\"],\"reveal_ids\":[],\"intent\":\"process\",\"animation_windows\":{\"ac\":[2,4]}},{\"id\":\"b3\",\"narration\":\"One instantaneous reading describes only that moment, not the whole cycle.\",\"stage\":0,\"focus_ids\":[\"ac.graph\"],\"reveal_ids\":[],\"intent\":\"result\",\"animation_windows\":{\"ac\":[4,6]}}]}}]}"
+    },
+    {
+      "index": 2,
+      "purpose": "segment_plan",
+      "configured_reasoning_effort": "",
+      "requested_reasoning_effort": "",
+      "observed_reasoning_effort": "medium",
+      "response_text": "{\"animation_world_patch\":[{\"op\":\"update_object\",\"element\":\"ac\",\"id\":\"graph\",\"set\":{\"legend\":\"current i(t)\"}}]}"
+    },
+    {
+      "index": 3,
+      "purpose": "segment_plan",
+      "configured_reasoning_effort": "",
+      "requested_reasoning_effort": "",
+      "observed_reasoning_effort": "medium",
+      "response_text": "{\"animation_world_patch\":[{\"op\":\"update_object\",\"element\":\"ac\",\"id\":\"plus_top\",\"set\":{\"x\":286}},{\"op\":\"update_object\",\"element\":\"ac\",\"id\":\"minus_top\",\"set\":{\"x\":316}},{\"op\":\"update_object\",\"element\":\"ac\",\"id\":\"minus_bottom\",\"set\":{\"x\":286}},{\"op\":\"update_object\",\"element\":\"ac\",\"id\":\"plus_bottom\",\"set\":{\"x\":316}}]}"
+    },
+    {
+      "index": 4,
+      "purpose": "segment_review",
+      "configured_reasoning_effort": "minimal",
+      "requested_reasoning_effort": "minimal",
+      "observed_reasoning_effort": "minimal",
+      "response_text": "{\"decisions\":[{\"id\":\"p1_a3_m1\",\"valid\":true,\"reason\":\"Narration corresponds to AC concepts: polarity reversal and instantaneous reading on current–time graph. Visuals show AC source, circuit, and graph labeling. Technical terms used are coherent with the slide content.\"}]}"
+    }
+  ],
+  "candidates": [
+    {
+      "id": "candidate_f7fecc935312abb7bbf7",
+      "kind": "provider_draft",
+      "request_index": 1,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "method": "brief_explanation",
+        "purpose": "Show and explain the supplied script through relevant progressive visuals.",
+        "slide": {
+          "beats": [
+            {
+              "animation_windows": {
+                "ac": [
+                  0.0,
+                  2.0
+                ]
+              },
+              "focus_ids": [
+                "ac.source",
+                "ac.current_arrow"
+              ],
+              "id": "b1",
+              "intent": "process",
+              "narration": "In AC, voltage can reverse polarity and current can reverse direction.",
+              "reveal_ids": [
+                "ac"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  2.0,
+                  4.0
+                ]
+              },
+              "focus_ids": [
+                "ac.graph",
+                "ac.current_arrow"
+              ],
+              "id": "b2",
+              "intent": "process",
+              "narration": "On a graph of current against time, the positive and negative portions indicate opposite current directions.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  4.0,
+                  6.0
+                ]
+              },
+              "focus_ids": [
+                "ac.graph"
+              ],
+              "id": "b3",
+              "intent": "result",
+              "narration": "One instantaneous reading describes only that moment, not the whole cycle.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "ac",
+              "kind": "animation",
+              "scene": {
+                "duration": 6.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "82c8dc",
+                    "height": 0.0,
+                    "id": "topwire",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 440.0,
+                    "x": 260.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "82c8dc",
+                    "height": 0.0,
+                    "id": "bottomwire",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 440.0,
+                    "x": 260.0,
+                    "y": 250.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "height": 100.0,
+                    "id": "source",
+                    "symbol": "ac_source",
+                    "type": "component",
+                    "width": 60.0,
+                    "x": 230.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "height": 100.0,
+                    "id": "load",
+                    "symbol": "resistor",
+                    "type": "component",
+                    "width": 60.0,
+                    "x": 670.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "font": 20.0,
+                    "id": "source_label",
+                    "text": "AC source",
+                    "type": "text",
+                    "x": 145.0,
+                    "y": 280.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "font": 20.0,
+                    "id": "load_label",
+                    "text": "resistor",
+                    "type": "text",
+                    "x": 660.0,
+                    "y": 280.0
+                  },
+                  {
+                    "color": "70e1ce",
+                    "font": 20.0,
+                    "id": "current_label",
+                    "text": "current direction",
+                    "type": "text",
+                    "x": 360.0,
+                    "y": 115.0
+                  },
+                  {
+                    "bindings": {
+                      "width": "100*sin(tau*sim_t/4)"
+                    },
+                    "color": "70e1ce",
+                    "height": 0.0,
+                    "id": "current_arrow",
+                    "stroke": 5.0,
+                    "type": "arrow",
+                    "width": 100.0,
+                    "x": 480.0,
+                    "y": 150.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5+sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "plus_top",
+                    "text": "+",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 174.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5-sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "minus_top",
+                    "text": "−",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 174.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5+sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "minus_bottom",
+                    "text": "−",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 232.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5-sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "plus_bottom",
+                    "text": "+",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 232.0
+                  },
+                  {
+                    "bindings": {
+                      "cursor": "fmod(sim_t,4)/4"
+                    },
+                    "color": "78d6ff",
+                    "function": "sin(tau*u/4)",
+                    "height": 203.0,
+                    "id": "graph",
+                    "legend": [
+                      "current i(t)"
+                    ],
+                    "marker": {
+                      "color": "fff176",
+                      "guide": true,
+                      "radius": 7.0
+                    },
+                    "start": 2.0,
+                    "type": "graph",
+                    "u_max": 4.0,
+                    "u_min": 0.0,
+                    "width": 760.0,
+                    "x": 100.0,
+                    "x_label": "time (s)",
+                    "x_max": 4.0,
+                    "x_min": 0.0,
+                    "y": 300.0,
+                    "y_label": "current (A)",
+                    "y_max": 1.2,
+                    "y_min": -1.2
+                  },
+                  {
+                    "color": "78d6ff",
+                    "font": 18.0,
+                    "id": "positive_label",
+                    "start": 2.0,
+                    "text": "positive current",
+                    "type": "text",
+                    "x": 710.0,
+                    "y": 355.0
+                  },
+                  {
+                    "color": "78d6ff",
+                    "font": 18.0,
+                    "id": "negative_label",
+                    "start": 2.0,
+                    "text": "negative current",
+                    "type": "text",
+                    "x": 710.0,
+                    "y": 465.0
+                  }
+                ],
+                "simulation": {
+                  "clock": "presentation",
+                  "label": "AC cycle",
+                  "offset": 0.0,
+                  "period": 4.0,
+                  "rate": 1.0,
+                  "unit": "s"
+                },
+                "title": "AC current and its graph",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "auto",
+          "title": "AC Current: Direction and Instantaneous Reading"
+        }
+      }
+    },
+    {
+      "id": "candidate_e714b0ecd023e32abb67",
+      "kind": "locally_repaired",
+      "request_index": 1,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "method": "brief_explanation",
+        "purpose": "Show and explain the supplied script through relevant progressive visuals.",
+        "slide": {
+          "beats": [
+            {
+              "animation_windows": {
+                "ac": [
+                  0.0,
+                  2.0
+                ]
+              },
+              "focus_ids": [
+                "ac.source",
+                "ac.current_arrow"
+              ],
+              "id": "b1",
+              "intent": "process",
+              "narration": "In AC, voltage can reverse polarity and current can reverse direction.",
+              "reveal_ids": [
+                "ac"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  2.0,
+                  4.0
+                ]
+              },
+              "focus_ids": [
+                "ac.graph",
+                "ac.current_arrow"
+              ],
+              "id": "b2",
+              "intent": "process",
+              "narration": "On a graph of current against time, the positive and negative portions indicate opposite current directions.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  4.0,
+                  6.0
+                ]
+              },
+              "focus_ids": [
+                "ac.graph"
+              ],
+              "id": "b3",
+              "intent": "result",
+              "narration": "One instantaneous reading describes only that moment, not the whole cycle.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "ac",
+              "kind": "animation",
+              "scene": {
+                "duration": 6.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "82c8dc",
+                    "height": 0.0,
+                    "id": "topwire",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 440.0,
+                    "x": 260.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "82c8dc",
+                    "height": 0.0,
+                    "id": "bottomwire",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 440.0,
+                    "x": 260.0,
+                    "y": 250.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "height": 100.0,
+                    "id": "source",
+                    "symbol": "ac_source",
+                    "type": "component",
+                    "width": 60.0,
+                    "x": 230.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "height": 100.0,
+                    "id": "load",
+                    "symbol": "resistor",
+                    "type": "component",
+                    "width": 60.0,
+                    "x": 670.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "font": 20.0,
+                    "id": "source_label",
+                    "text": "AC source",
+                    "type": "text",
+                    "x": 145.0,
+                    "y": 280.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "font": 20.0,
+                    "id": "load_label",
+                    "text": "resistor",
+                    "type": "text",
+                    "x": 660.0,
+                    "y": 280.0
+                  },
+                  {
+                    "color": "70e1ce",
+                    "font": 20.0,
+                    "id": "current_label",
+                    "text": "current direction",
+                    "type": "text",
+                    "width": 168.0,
+                    "x": 360.0,
+                    "y": 115.0
+                  },
+                  {
+                    "bindings": {
+                      "width": "100*sin(tau*sim_t/4)"
+                    },
+                    "color": "70e1ce",
+                    "height": 0.0,
+                    "id": "current_arrow",
+                    "stroke": 5.0,
+                    "type": "arrow",
+                    "width": 100.0,
+                    "x": 480.0,
+                    "y": 150.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5+sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "plus_top",
+                    "text": "+",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 174.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5-sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "minus_top",
+                    "text": "−",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 174.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5+sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "minus_bottom",
+                    "text": "−",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 232.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5-sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "plus_bottom",
+                    "text": "+",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 232.0
+                  },
+                  {
+                    "bindings": {
+                      "cursor": "fmod(sim_t,4)/4"
+                    },
+                    "color": "78d6ff",
+                    "function": "sin(tau*u/4)",
+                    "height": 203.0,
+                    "id": "graph",
+                    "legend": [
+                      "current i(t)"
+                    ],
+                    "marker": {
+                      "color": "fff176",
+                      "guide": true,
+                      "radius": 7.0
+                    },
+                    "start": 2.0,
+                    "type": "graph",
+                    "u_max": 4.0,
+                    "u_min": 0.0,
+                    "width": 760.0,
+                    "x": 100.0,
+                    "x_label": "time (s)",
+                    "x_max": 4.0,
+                    "x_min": 0.0,
+                    "y": 300.0,
+                    "y_label": "current (A)",
+                    "y_max": 1.2,
+                    "y_min": -1.2
+                  },
+                  {
+                    "color": "78d6ff",
+                    "font": 18.0,
+                    "id": "positive_label",
+                    "start": 2.0,
+                    "text": "positive current",
+                    "type": "text",
+                    "width": 142.0,
+                    "x": 710.0,
+                    "y": 355.0
+                  },
+                  {
+                    "color": "78d6ff",
+                    "font": 18.0,
+                    "id": "negative_label",
+                    "start": 2.0,
+                    "text": "negative current",
+                    "type": "text",
+                    "width": 148.0,
+                    "x": 710.0,
+                    "y": 465.0
+                  }
+                ],
+                "simulation": {
+                  "clock": "presentation",
+                  "label": "AC cycle",
+                  "offset": 0.0,
+                  "period": 4.0,
+                  "rate": 1.0,
+                  "unit": "s"
+                },
+                "title": "AC current and its graph",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "auto",
+          "title": "AC Current: Direction and Instantaneous Reading"
+        }
+      }
+    },
+    {
+      "id": "candidate_4c41f279be5523fbd09a",
+      "kind": "rejected_structure",
+      "request_index": 1,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "depends_on": [],
+        "method": "brief_explanation",
+        "purpose": "Show and explain the supplied script through relevant progressive visuals.",
+        "slide": {
+          "beats": [
+            {
+              "animation_windows": {
+                "ac": [
+                  0.0,
+                  2.0
+                ]
+              },
+              "focus_ids": [
+                "ac.source",
+                "ac.current_arrow"
+              ],
+              "id": "b1",
+              "intent": "process",
+              "narration": "In AC, voltage can reverse polarity and current can reverse direction.",
+              "reveal_ids": [
+                "ac"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  2.0,
+                  4.0
+                ]
+              },
+              "focus_ids": [
+                "ac.graph",
+                "ac.current_arrow"
+              ],
+              "id": "b2",
+              "intent": "process",
+              "narration": "On a graph of current against time, the positive and negative portions indicate opposite current directions.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  4.0,
+                  6.0
+                ]
+              },
+              "focus_ids": [
+                "ac.graph"
+              ],
+              "id": "b3",
+              "intent": "result",
+              "narration": "One instantaneous reading describes only that moment, not the whole cycle.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "ac",
+              "kind": "animation",
+              "scene": {
+                "duration": 6.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "82c8dc",
+                    "height": 0.0,
+                    "id": "topwire",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 440.0,
+                    "x": 260.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "82c8dc",
+                    "height": 0.0,
+                    "id": "bottomwire",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 440.0,
+                    "x": 260.0,
+                    "y": 250.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "height": 100.0,
+                    "id": "source",
+                    "symbol": "ac_source",
+                    "type": "component",
+                    "width": 60.0,
+                    "x": 230.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "height": 100.0,
+                    "id": "load",
+                    "symbol": "resistor",
+                    "type": "component",
+                    "width": 60.0,
+                    "x": 670.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "font": 20.0,
+                    "id": "source_label",
+                    "text": "AC source",
+                    "type": "text",
+                    "x": 145.0,
+                    "y": 280.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "font": 20.0,
+                    "id": "load_label",
+                    "text": "resistor",
+                    "type": "text",
+                    "x": 660.0,
+                    "y": 280.0
+                  },
+                  {
+                    "color": "70e1ce",
+                    "font": 20.0,
+                    "id": "current_label",
+                    "text": "current direction",
+                    "type": "text",
+                    "width": 168.0,
+                    "x": 360.0,
+                    "y": 115.0
+                  },
+                  {
+                    "bindings": {
+                      "width": "100*sin(tau*sim_t/4)"
+                    },
+                    "color": "70e1ce",
+                    "height": 0.0,
+                    "id": "current_arrow",
+                    "stroke": 5.0,
+                    "type": "arrow",
+                    "width": 100.0,
+                    "x": 480.0,
+                    "y": 150.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5+sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "plus_top",
+                    "text": "+",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 174.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5-sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "minus_top",
+                    "text": "−",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 174.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5+sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "minus_bottom",
+                    "text": "−",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 232.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5-sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "plus_bottom",
+                    "text": "+",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 232.0
+                  },
+                  {
+                    "bindings": {
+                      "cursor": "fmod(sim_t,4)/4"
+                    },
+                    "color": "78d6ff",
+                    "function": "sin(tau*u/4)",
+                    "height": 203.0,
+                    "id": "graph",
+                    "legend": [
+                      "current i(t)"
+                    ],
+                    "marker": {
+                      "color": "fff176",
+                      "guide": true,
+                      "radius": 7.0
+                    },
+                    "start": 2.0,
+                    "type": "graph",
+                    "u_max": 4.0,
+                    "u_min": 0.0,
+                    "width": 760.0,
+                    "x": 100.0,
+                    "x_label": "time (s)",
+                    "x_max": 4.0,
+                    "x_min": 0.0,
+                    "y": 300.0,
+                    "y_label": "current (A)",
+                    "y_max": 1.2,
+                    "y_min": -1.2
+                  },
+                  {
+                    "color": "78d6ff",
+                    "font": 18.0,
+                    "id": "positive_label",
+                    "start": 2.0,
+                    "text": "positive current",
+                    "type": "text",
+                    "width": 142.0,
+                    "x": 710.0,
+                    "y": 355.0
+                  },
+                  {
+                    "color": "78d6ff",
+                    "font": 18.0,
+                    "id": "negative_label",
+                    "start": 2.0,
+                    "text": "negative current",
+                    "type": "text",
+                    "width": 148.0,
+                    "x": 710.0,
+                    "y": 465.0
+                  }
+                ],
+                "simulation": {
+                  "clock": "presentation",
+                  "label": "AC cycle",
+                  "offset": 0.0,
+                  "period": 4.0,
+                  "rate": 1.0,
+                  "unit": "s"
+                },
+                "title": "AC current and its graph",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "auto",
+          "title": "AC Current: Direction and Instantaneous Reading"
+        }
+      }
+    },
+    {
+      "id": "candidate_fea8d8177a575b09d88b",
+      "kind": "applied_patch",
+      "request_index": 2,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "depends_on": [],
+        "method": "brief_explanation",
+        "purpose": "Show and explain the supplied script through relevant progressive visuals.",
+        "slide": {
+          "beats": [
+            {
+              "animation_windows": {
+                "ac": [
+                  0.0,
+                  2.0
+                ]
+              },
+              "focus_ids": [
+                "ac.source",
+                "ac.current_arrow"
+              ],
+              "id": "b1",
+              "intent": "process",
+              "narration": "In AC, voltage can reverse polarity and current can reverse direction.",
+              "reveal_ids": [
+                "ac"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  2.0,
+                  4.0
+                ]
+              },
+              "focus_ids": [
+                "ac.graph",
+                "ac.current_arrow"
+              ],
+              "id": "b2",
+              "intent": "process",
+              "narration": "On a graph of current against time, the positive and negative portions indicate opposite current directions.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  4.0,
+                  6.0
+                ]
+              },
+              "focus_ids": [
+                "ac.graph"
+              ],
+              "id": "b3",
+              "intent": "result",
+              "narration": "One instantaneous reading describes only that moment, not the whole cycle.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "ac",
+              "kind": "animation",
+              "scene": {
+                "duration": 6.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "82c8dc",
+                    "height": 0.0,
+                    "id": "topwire",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 440.0,
+                    "x": 260.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "82c8dc",
+                    "height": 0.0,
+                    "id": "bottomwire",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 440.0,
+                    "x": 260.0,
+                    "y": 250.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "height": 100.0,
+                    "id": "source",
+                    "symbol": "ac_source",
+                    "type": "component",
+                    "width": 60.0,
+                    "x": 230.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "height": 100.0,
+                    "id": "load",
+                    "symbol": "resistor",
+                    "type": "component",
+                    "width": 60.0,
+                    "x": 670.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "font": 20.0,
+                    "id": "source_label",
+                    "text": "AC source",
+                    "type": "text",
+                    "x": 145.0,
+                    "y": 280.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "font": 20.0,
+                    "id": "load_label",
+                    "text": "resistor",
+                    "type": "text",
+                    "x": 660.0,
+                    "y": 280.0
+                  },
+                  {
+                    "color": "70e1ce",
+                    "font": 20.0,
+                    "id": "current_label",
+                    "text": "current direction",
+                    "type": "text",
+                    "width": 168.0,
+                    "x": 360.0,
+                    "y": 115.0
+                  },
+                  {
+                    "bindings": {
+                      "width": "100*sin(tau*sim_t/4)"
+                    },
+                    "color": "70e1ce",
+                    "height": 0.0,
+                    "id": "current_arrow",
+                    "stroke": 5.0,
+                    "type": "arrow",
+                    "width": 100.0,
+                    "x": 480.0,
+                    "y": 150.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5+sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "plus_top",
+                    "text": "+",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 174.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5-sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "minus_top",
+                    "text": "−",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 174.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5+sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "minus_bottom",
+                    "text": "−",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 232.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5-sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "plus_bottom",
+                    "text": "+",
+                    "type": "text",
+                    "x": 296.0,
+                    "y": 232.0
+                  },
+                  {
+                    "bindings": {
+                      "cursor": "fmod(sim_t,4)/4"
+                    },
+                    "color": "78d6ff",
+                    "function": "sin(tau*u/4)",
+                    "height": 203.0,
+                    "id": "graph",
+                    "legend": "current i(t)",
+                    "marker": {
+                      "color": "fff176",
+                      "guide": true,
+                      "radius": 7.0
+                    },
+                    "start": 2.0,
+                    "type": "graph",
+                    "u_max": 4.0,
+                    "u_min": 0.0,
+                    "width": 760.0,
+                    "x": 100.0,
+                    "x_label": "time (s)",
+                    "x_max": 4.0,
+                    "x_min": 0.0,
+                    "y": 300.0,
+                    "y_label": "current (A)",
+                    "y_max": 1.2,
+                    "y_min": -1.2
+                  },
+                  {
+                    "color": "78d6ff",
+                    "font": 18.0,
+                    "id": "positive_label",
+                    "start": 2.0,
+                    "text": "positive current",
+                    "type": "text",
+                    "width": 142.0,
+                    "x": 710.0,
+                    "y": 355.0
+                  },
+                  {
+                    "color": "78d6ff",
+                    "font": 18.0,
+                    "id": "negative_label",
+                    "start": 2.0,
+                    "text": "negative current",
+                    "type": "text",
+                    "width": 148.0,
+                    "x": 710.0,
+                    "y": 465.0
+                  }
+                ],
+                "simulation": {
+                  "clock": "presentation",
+                  "label": "AC cycle",
+                  "offset": 0.0,
+                  "period": 4.0,
+                  "rate": 1.0,
+                  "unit": "s"
+                },
+                "title": "AC current and its graph",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "auto",
+          "title": "AC Current: Direction and Instantaneous Reading"
+        }
+      }
+    },
+    {
+      "id": "candidate_ede08bfcc4319ebb6fb5",
+      "kind": "applied_patch",
+      "request_index": 3,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "depends_on": [],
+        "method": "brief_explanation",
+        "purpose": "Show and explain the supplied script through relevant progressive visuals.",
+        "slide": {
+          "beats": [
+            {
+              "animation_windows": {
+                "ac": [
+                  0.0,
+                  2.0
+                ]
+              },
+              "focus_ids": [
+                "ac.source",
+                "ac.current_arrow"
+              ],
+              "id": "b1",
+              "intent": "process",
+              "narration": "In AC, voltage can reverse polarity and current can reverse direction.",
+              "reveal_ids": [
+                "ac"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  2.0,
+                  4.0
+                ]
+              },
+              "focus_ids": [
+                "ac.graph",
+                "ac.current_arrow"
+              ],
+              "id": "b2",
+              "intent": "process",
+              "narration": "On a graph of current against time, the positive and negative portions indicate opposite current directions.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  4.0,
+                  6.0
+                ]
+              },
+              "focus_ids": [
+                "ac.graph"
+              ],
+              "id": "b3",
+              "intent": "result",
+              "narration": "One instantaneous reading describes only that moment, not the whole cycle.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "ac",
+              "kind": "animation",
+              "scene": {
+                "duration": 6.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "82c8dc",
+                    "height": 0.0,
+                    "id": "topwire",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 440.0,
+                    "x": 260.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "82c8dc",
+                    "height": 0.0,
+                    "id": "bottomwire",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 440.0,
+                    "x": 260.0,
+                    "y": 250.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "height": 100.0,
+                    "id": "source",
+                    "symbol": "ac_source",
+                    "type": "component",
+                    "width": 60.0,
+                    "x": 230.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "height": 100.0,
+                    "id": "load",
+                    "symbol": "resistor",
+                    "type": "component",
+                    "width": 60.0,
+                    "x": 670.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "font": 20.0,
+                    "id": "source_label",
+                    "text": "AC source",
+                    "type": "text",
+                    "x": 145.0,
+                    "y": 280.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "font": 20.0,
+                    "id": "load_label",
+                    "text": "resistor",
+                    "type": "text",
+                    "x": 660.0,
+                    "y": 280.0
+                  },
+                  {
+                    "color": "70e1ce",
+                    "font": 20.0,
+                    "id": "current_label",
+                    "text": "current direction",
+                    "type": "text",
+                    "width": 168.0,
+                    "x": 360.0,
+                    "y": 115.0
+                  },
+                  {
+                    "bindings": {
+                      "width": "100*sin(tau*sim_t/4)"
+                    },
+                    "color": "70e1ce",
+                    "height": 0.0,
+                    "id": "current_arrow",
+                    "stroke": 5.0,
+                    "type": "arrow",
+                    "width": 100.0,
+                    "x": 480.0,
+                    "y": 150.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5+sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "plus_top",
+                    "text": "+",
+                    "type": "text",
+                    "x": 286.0,
+                    "y": 174.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5-sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "minus_top",
+                    "text": "−",
+                    "type": "text",
+                    "x": 316.0,
+                    "y": 174.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5+sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "minus_bottom",
+                    "text": "−",
+                    "type": "text",
+                    "x": 286.0,
+                    "y": 232.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5-sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "plus_bottom",
+                    "text": "+",
+                    "type": "text",
+                    "x": 316.0,
+                    "y": 232.0
+                  },
+                  {
+                    "bindings": {
+                      "cursor": "fmod(sim_t,4)/4"
+                    },
+                    "color": "78d6ff",
+                    "function": "sin(tau*u/4)",
+                    "height": 203.0,
+                    "id": "graph",
+                    "legend": "current i(t)",
+                    "marker": {
+                      "color": "fff176",
+                      "guide": true,
+                      "radius": 7.0
+                    },
+                    "start": 2.0,
+                    "type": "graph",
+                    "u_max": 4.0,
+                    "u_min": 0.0,
+                    "width": 760.0,
+                    "x": 100.0,
+                    "x_label": "time (s)",
+                    "x_max": 4.0,
+                    "x_min": 0.0,
+                    "y": 300.0,
+                    "y_label": "current (A)",
+                    "y_max": 1.2,
+                    "y_min": -1.2
+                  },
+                  {
+                    "color": "78d6ff",
+                    "font": 18.0,
+                    "id": "positive_label",
+                    "start": 2.0,
+                    "text": "positive current",
+                    "type": "text",
+                    "width": 142.0,
+                    "x": 710.0,
+                    "y": 355.0
+                  },
+                  {
+                    "color": "78d6ff",
+                    "font": 18.0,
+                    "id": "negative_label",
+                    "start": 2.0,
+                    "text": "negative current",
+                    "type": "text",
+                    "width": 148.0,
+                    "x": 710.0,
+                    "y": 465.0
+                  }
+                ],
+                "simulation": {
+                  "clock": "presentation",
+                  "label": "AC cycle",
+                  "offset": 0.0,
+                  "period": 4.0,
+                  "rate": 1.0,
+                  "unit": "s"
+                },
+                "title": "AC current and its graph",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "auto",
+          "title": "AC Current: Direction and Instantaneous Reading"
+        }
+      }
+    },
+    {
+      "id": "candidate_87ca6b4257a69382601f",
+      "kind": "approved",
+      "request_index": 4,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "depends_on": [],
+        "method": "brief_explanation",
+        "purpose": "Show and explain the supplied script through relevant progressive visuals.",
+        "slide": {
+          "beats": [
+            {
+              "animation_commands": [
+                {
+                  "command": {
+                    "op": "play"
+                  },
+                  "target": "ac"
+                }
+              ],
+              "animation_windows": {
+                "ac": [
+                  0.0,
+                  2.0
+                ]
+              },
+              "focus_ids": [
+                "ac.source",
+                "ac.current_arrow"
+              ],
+              "id": "b1",
+              "intent": "process",
+              "narration": "In AC, voltage can reverse polarity and current can reverse direction.",
+              "reveal_ids": [
+                "ac"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  2.0,
+                  4.0
+                ]
+              },
+              "focus_ids": [
+                "ac.graph",
+                "ac.current_arrow"
+              ],
+              "id": "b2",
+              "intent": "process",
+              "narration": "On a graph of current against time, the positive and negative portions indicate opposite current directions.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  4.0,
+                  6.0
+                ]
+              },
+              "focus_ids": [
+                "ac.graph"
+              ],
+              "id": "b3",
+              "intent": "result",
+              "narration": "One instantaneous reading describes only that moment, not the whole cycle.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "ac",
+              "kind": "animation",
+              "scene": {
+                "duration": 6.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "82c8dc",
+                    "height": 0.0,
+                    "id": "topwire",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 440.0,
+                    "x": 260.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "82c8dc",
+                    "height": 0.0,
+                    "id": "bottomwire",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 440.0,
+                    "x": 260.0,
+                    "y": 250.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "height": 100.0,
+                    "id": "source",
+                    "symbol": "ac_source",
+                    "type": "component",
+                    "width": 60.0,
+                    "x": 230.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "height": 100.0,
+                    "id": "load",
+                    "symbol": "resistor",
+                    "type": "component",
+                    "width": 60.0,
+                    "x": 670.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "font": 20.0,
+                    "id": "source_label",
+                    "text": "AC source",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 145.0,
+                    "y": 280.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "font": 20.0,
+                    "id": "load_label",
+                    "text": "resistor",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 660.0,
+                    "y": 280.0
+                  },
+                  {
+                    "color": "70e1ce",
+                    "font": 20.0,
+                    "id": "current_label",
+                    "text": "current direction",
+                    "type": "text",
+                    "width": 168.0,
+                    "x": 360.0,
+                    "y": 115.0
+                  },
+                  {
+                    "bindings": {
+                      "width": "100*sin(tau*sim_t/4)"
+                    },
+                    "color": "70e1ce",
+                    "height": 0.0,
+                    "id": "current_arrow",
+                    "stroke": 5.0,
+                    "type": "arrow",
+                    "width": 100.0,
+                    "x": 480.0,
+                    "y": 150.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5+sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "plus_top",
+                    "text": "+",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 286.0,
+                    "y": 174.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5-sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "minus_top",
+                    "text": "−",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 316.0,
+                    "y": 174.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5+sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "minus_bottom",
+                    "text": "−",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 286.0,
+                    "y": 232.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5-sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "plus_bottom",
+                    "text": "+",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 316.0,
+                    "y": 232.0
+                  },
+                  {
+                    "bindings": {
+                      "cursor": "fmod(sim_t,4)/4"
+                    },
+                    "color": "78d6ff",
+                    "function": "sin(tau*u/4)",
+                    "height": 203.0,
+                    "id": "graph",
+                    "legend": "current i(t)",
+                    "marker": {
+                      "color": "fff176",
+                      "guide": true,
+                      "radius": 7.0
+                    },
+                    "start": 2.0,
+                    "type": "graph",
+                    "u_max": 4.0,
+                    "u_min": 0.0,
+                    "width": 760.0,
+                    "x": 100.0,
+                    "x_label": "time (s)",
+                    "x_max": 4.0,
+                    "x_min": 0.0,
+                    "y": 300.0,
+                    "y_label": "current (A)",
+                    "y_max": 1.2,
+                    "y_min": -1.2
+                  },
+                  {
+                    "color": "78d6ff",
+                    "font": 18.0,
+                    "id": "positive_label",
+                    "start": 2.0,
+                    "text": "positive current",
+                    "type": "text",
+                    "width": 142.0,
+                    "x": 710.0,
+                    "y": 355.0
+                  },
+                  {
+                    "color": "78d6ff",
+                    "font": 18.0,
+                    "id": "negative_label",
+                    "start": 2.0,
+                    "text": "negative current",
+                    "type": "text",
+                    "width": 148.0,
+                    "x": 710.0,
+                    "y": 465.0
+                  }
+                ],
+                "simulation": {
+                  "clock": "presentation",
+                  "label": "AC cycle",
+                  "offset": 0.0,
+                  "period": 4.0,
+                  "rate": 1.0,
+                  "unit": "s"
+                },
+                "title": "AC current and its graph",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "auto",
+          "prepared_direct": true,
+          "session_id": "1b62822a16354c33f3d88291f9267141",
+          "title": "AC Current: Direction and Instantaneous Reading"
+        }
+      }
+    }
+  ],
+  "validation": [
+    {
+      "at_ms": 388026,
+      "candidate_id": "candidate_4c41f279be5523fbd09a",
+      "errors": [
+        "p1_a1_m1: Presentation: Animation ac: Graph legend needs a short nonempty name in version 2."
+      ],
+      "issues": [
+        {
+          "actual": {},
+          "code": "structural_error",
+          "element_id": "ac",
+          "expected": "p1_a1_m1: Presentation: Animation ac: Graph legend needs a short nonempty name in version 2.",
+          "object_id": "graph",
+          "permitted_operations": [
+            "update_object",
+            "replace_object",
+            "update_beat"
+          ],
+          "permitted_properties": [],
+          "property": "",
+          "scene_id": "scene_1",
+          "severity": "error"
+        }
+      ],
+      "ok": false,
+      "phase": "structure",
+      "request_index": 1,
+      "scene_id": "scene_1"
+    },
+    {
+      "at_ms": 390468,
+      "candidate_id": "candidate_fea8d8177a575b09d88b",
+      "errors": [
+        "ac: labels intersect in sampled animation frames: plus_top / minus_top, minus_bottom / plus_bottom. Use separate positions or nonoverlapping reveal times."
+      ],
+      "issues": [
+        {
+          "actual": {
+            "font": 24.0,
+            "x": 296.0,
+            "y": 174.0
+          },
+          "code": "label_layout",
+          "element_id": "ac",
+          "expected": "ac: labels intersect in sampled animation frames: plus_top / minus_top, minus_bottom / plus_bottom. Use separate positions or nonoverlapping reveal times.",
+          "object_id": "plus_top",
+          "permitted_operations": [
+            "update_object",
+            "replace_object"
+          ],
+          "permitted_properties": [
+            "x",
+            "y",
+            "width",
+            "height",
+            "font",
+            "outline_color",
+            "outline_width",
+            "anchor"
+          ],
+          "property": "",
+          "scene_id": "scene_1",
+          "severity": "error"
+        },
+        {
+          "actual": {
+            "font": 24.0,
+            "x": 296.0,
+            "y": 174.0
+          },
+          "code": "label_layout",
+          "element_id": "ac",
+          "expected": "ac: labels intersect in sampled animation frames: plus_top / minus_top, minus_bottom / plus_bottom. Use separate positions or nonoverlapping reveal times.",
+          "object_id": "minus_top",
+          "permitted_operations": [
+            "update_object",
+            "replace_object"
+          ],
+          "permitted_properties": [
+            "x",
+            "y",
+            "width",
+            "height",
+            "font",
+            "outline_color",
+            "outline_width",
+            "anchor"
+          ],
+          "property": "",
+          "scene_id": "scene_1",
+          "severity": "error"
+        },
+        {
+          "actual": {
+            "font": 24.0,
+            "x": 296.0,
+            "y": 232.0
+          },
+          "code": "label_layout",
+          "element_id": "ac",
+          "expected": "ac: labels intersect in sampled animation frames: plus_top / minus_top, minus_bottom / plus_bottom. Use separate positions or nonoverlapping reveal times.",
+          "object_id": "minus_bottom",
+          "permitted_operations": [
+            "update_object",
+            "replace_object"
+          ],
+          "permitted_properties": [
+            "x",
+            "y",
+            "width",
+            "height",
+            "font",
+            "outline_color",
+            "outline_width",
+            "anchor"
+          ],
+          "property": "",
+          "scene_id": "scene_1",
+          "severity": "error"
+        },
+        {
+          "actual": {
+            "font": 24.0,
+            "x": 296.0,
+            "y": 232.0
+          },
+          "code": "label_layout",
+          "element_id": "ac",
+          "expected": "ac: labels intersect in sampled animation frames: plus_top / minus_top, minus_bottom / plus_bottom. Use separate positions or nonoverlapping reveal times.",
+          "object_id": "plus_bottom",
+          "permitted_operations": [
+            "update_object",
+            "replace_object"
+          ],
+          "permitted_properties": [
+            "x",
+            "y",
+            "width",
+            "height",
+            "font",
+            "outline_color",
+            "outline_width",
+            "anchor"
+          ],
+          "property": "",
+          "scene_id": "scene_1",
+          "severity": "error"
+        }
+      ],
+      "ok": false,
+      "phase": "structure",
+      "request_index": 2,
+      "scene_id": "scene_1"
+    },
+    {
+      "at_ms": 394359,
+      "candidate_id": "candidate_ede08bfcc4319ebb6fb5",
+      "errors": [],
+      "issues": [],
+      "ok": true,
+      "phase": "structure",
+      "request_index": 3,
+      "scene_id": "scene_1"
+    },
+    {
+      "at_ms": 397260,
+      "candidate_id": "candidate_87ca6b4257a69382601f",
+      "errors": [],
+      "issues": [],
+      "ok": true,
+      "phase": "review",
+      "request_index": 4,
+      "scene_id": "scene_1"
+    }
+  ],
+  "repairs": [
+    {
+      "accepted": true,
+      "changes": [
+        "ac.current_label: expanded text width using the actual font metrics.",
+        "ac.positive_label: expanded text width using the actual font metrics.",
+        "ac.negative_label: expanded text width using the actual font metrics."
+      ],
+      "id": "local_1",
+      "kind": "deterministic",
+      "request_index": 1,
+      "scene_id": "scene_1",
+      "validation": "complete scene recompiled; full presentation validation follows"
+    },
+    {
+      "accepted": true,
+      "base_candidate_id": "candidate_4c41f279be5523fbd09a",
+      "candidate_id": "candidate_fea8d8177a575b09d88b",
+      "changed_fields": [
+        "ac.graph.legend"
+      ],
+      "error": "",
+      "id": "repair_2",
+      "operations": [
+        {
+          "element": "ac",
+          "id": "graph",
+          "op": "update_object",
+          "set": {
+            "legend": "current i(t)"
+          }
+        }
+      ],
+      "request_index": 2,
+      "scene_id": "scene_1"
+    },
+    {
+      "accepted": true,
+      "base_candidate_id": "candidate_fea8d8177a575b09d88b",
+      "candidate_id": "candidate_ede08bfcc4319ebb6fb5",
+      "changed_fields": [
+        "ac.plus_top.x",
+        "ac.minus_top.x",
+        "ac.minus_bottom.x",
+        "ac.plus_bottom.x"
+      ],
+      "error": "",
+      "id": "repair_3",
+      "operations": [
+        {
+          "element": "ac",
+          "id": "plus_top",
+          "op": "update_object",
+          "set": {
+            "x": 286.0
+          }
+        },
+        {
+          "element": "ac",
+          "id": "minus_top",
+          "op": "update_object",
+          "set": {
+            "x": 316.0
+          }
+        },
+        {
+          "element": "ac",
+          "id": "minus_bottom",
+          "op": "update_object",
+          "set": {
+            "x": 286.0
+          }
+        },
+        {
+          "element": "ac",
+          "id": "plus_bottom",
+          "op": "update_object",
+          "set": {
+            "x": 316.0
+          }
+        }
+      ],
+      "request_index": 3,
+      "scene_id": "scene_1"
+    }
+  ],
+  "replay": {
+    "selected": "actual_playback",
+    "schema_version": 1,
+    "approval_at_export": "approved",
+    "source_files": [
+      "animation.json",
+      "timeline.json"
+    ],
+    "sanitization": "Only source session_id omitted; scene objects, authored beats, narration and recorded timing retained. No source repairs applied.",
+    "scenes": [
+      {
+        "id": "scene_1",
+        "index": 0,
+        "narration": "In AC, voltage can reverse polarity and current can reverse direction. On a graph of current against time, the positive and negative portions indicate opposite current directions. One instantaneous reading describes only that moment, not the whole cycle.",
+        "status": "approved",
+        "source_redacted": false,
+        "source": {
+          "beats": [
+            {
+              "animation_commands": [
+                {
+                  "command": {
+                    "op": "play"
+                  },
+                  "target": "ac"
+                }
+              ],
+              "animation_windows": {
+                "ac": [
+                  0.0,
+                  2.0
+                ]
+              },
+              "focus_ids": [
+                "ac.source",
+                "ac.current_arrow"
+              ],
+              "id": "b1",
+              "intent": "process",
+              "narration": "In AC, voltage can reverse polarity and current can reverse direction.",
+              "reveal_ids": [
+                "ac"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  2.0,
+                  4.0
+                ]
+              },
+              "focus_ids": [
+                "ac.graph",
+                "ac.current_arrow"
+              ],
+              "id": "b2",
+              "intent": "process",
+              "narration": "On a graph of current against time, the positive and negative portions indicate opposite current directions.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "ac": [
+                  4.0,
+                  6.0
+                ]
+              },
+              "focus_ids": [
+                "ac.graph"
+              ],
+              "id": "b3",
+              "intent": "result",
+              "narration": "One instantaneous reading describes only that moment, not the whole cycle.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "ac",
+              "kind": "animation",
+              "scene": {
+                "duration": 6.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "82c8dc",
+                    "height": 0.0,
+                    "id": "topwire",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 440.0,
+                    "x": 260.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "82c8dc",
+                    "height": 0.0,
+                    "id": "bottomwire",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 440.0,
+                    "x": 260.0,
+                    "y": 250.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "height": 100.0,
+                    "id": "source",
+                    "symbol": "ac_source",
+                    "type": "component",
+                    "width": 60.0,
+                    "x": 230.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "height": 100.0,
+                    "id": "load",
+                    "symbol": "resistor",
+                    "type": "component",
+                    "width": 60.0,
+                    "x": 670.0,
+                    "y": 150.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "font": 20.0,
+                    "id": "source_label",
+                    "text": "AC source",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 145.0,
+                    "y": 280.0
+                  },
+                  {
+                    "color": "f4d35e",
+                    "font": 20.0,
+                    "id": "load_label",
+                    "text": "resistor",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 660.0,
+                    "y": 280.0
+                  },
+                  {
+                    "color": "70e1ce",
+                    "font": 20.0,
+                    "id": "current_label",
+                    "text": "current direction",
+                    "type": "text",
+                    "width": 168.0,
+                    "x": 360.0,
+                    "y": 115.0
+                  },
+                  {
+                    "bindings": {
+                      "width": "100*sin(tau*sim_t/4)"
+                    },
+                    "color": "70e1ce",
+                    "height": 0.0,
+                    "id": "current_arrow",
+                    "stroke": 5.0,
+                    "type": "arrow",
+                    "width": 100.0,
+                    "x": 480.0,
+                    "y": 150.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5+sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "plus_top",
+                    "text": "+",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 286.0,
+                    "y": 174.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5-sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "minus_top",
+                    "text": "−",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 316.0,
+                    "y": 174.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5+sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "minus_bottom",
+                    "text": "−",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 286.0,
+                    "y": 232.0
+                  },
+                  {
+                    "bindings": {
+                      "alpha": "clampf(0.5-sin(tau*sim_t/4)*10,0,1)"
+                    },
+                    "color": "f4d35e",
+                    "font": 24.0,
+                    "id": "plus_bottom",
+                    "text": "+",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 316.0,
+                    "y": 232.0
+                  },
+                  {
+                    "bindings": {
+                      "cursor": "fmod(sim_t,4)/4"
+                    },
+                    "color": "78d6ff",
+                    "function": "sin(tau*u/4)",
+                    "height": 203.0,
+                    "id": "graph",
+                    "legend": "current i(t)",
+                    "marker": {
+                      "color": "fff176",
+                      "guide": true,
+                      "radius": 7.0
+                    },
+                    "start": 2.0,
+                    "type": "graph",
+                    "u_max": 4.0,
+                    "u_min": 0.0,
+                    "width": 760.0,
+                    "x": 100.0,
+                    "x_label": "time (s)",
+                    "x_max": 4.0,
+                    "x_min": 0.0,
+                    "y": 300.0,
+                    "y_label": "current (A)",
+                    "y_max": 1.2,
+                    "y_min": -1.2
+                  },
+                  {
+                    "color": "78d6ff",
+                    "font": 18.0,
+                    "id": "positive_label",
+                    "start": 2.0,
+                    "text": "positive current",
+                    "type": "text",
+                    "width": 142.0,
+                    "x": 710.0,
+                    "y": 355.0
+                  },
+                  {
+                    "color": "78d6ff",
+                    "font": 18.0,
+                    "id": "negative_label",
+                    "start": 2.0,
+                    "text": "negative current",
+                    "type": "text",
+                    "width": 148.0,
+                    "x": 710.0,
+                    "y": 465.0
+                  }
+                ],
+                "simulation": {
+                  "clock": "presentation",
+                  "label": "AC cycle",
+                  "offset": 0.0,
+                  "period": 4.0,
+                  "rate": 1.0,
+                  "unit": "s"
+                },
+                "title": "AC current and its graph",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "auto",
+          "prepared_direct": true,
+          "title": "AC Current: Direction and Instantaneous Reading"
+        },
+        "sanitized_source_sha256": "20e5bd56ff7625647c293e4dc7b878e50960137ba2cd3c09a7ad01193cef1119"
+      }
+    ],
+    "timeline": {
+      "actual_displayed_seconds": 19.391459925925965,
+      "audio_included": false,
+      "clock": "neutral_audio_timeline_seconds",
+      "duration": 15.599999999999998,
+      "parts": [
+        {
+          "duration": 4.6,
+          "hold": 0.0,
+          "part": 0,
+          "segment": 0,
+          "start": 0.0
+        },
+        {
+          "duration": 6.05,
+          "hold": 0.0,
+          "part": 1,
+          "segment": 0,
+          "start": 4.6
+        },
+        {
+          "duration": 4.95,
+          "hold": 0.0,
+          "part": 2,
+          "segment": 0,
+          "start": 10.649999999999999
+        }
+      ],
+      "playback_rate": 0.8500000000000001,
+      "position_at_export": 1.0324354076378048,
+      "schema_version": 1,
+      "segments": [
+        {
+          "beat_durations": [
+            4.6,
+            6.05,
+            4.95
+          ],
+          "duration": 15.599999999999998,
+          "part_beats": [
+            0,
+            1,
+            2
+          ],
+          "part_durations": [
+            4.6,
+            6.05,
+            4.95
+          ],
+          "part_pauses_ms": [
+            0,
+            0,
+            0
+          ],
+          "scene_id": "scene_1",
+          "timing_source": "measured_prepared_audio"
+        }
+      ],
+      "simulation_clock": "active_neutral_narration_seconds_excluding_inspection_holds",
+      "state_at_export": "paused"
+    }
+  }
+}

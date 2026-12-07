@@ -109,15 +109,30 @@ static func sample(player: RefCounted,mapping: Transform2D,allowed: Rect2) -> Di
 					generated.overflow=entry.overflow;generated.allowed=crop;labels.append(generated)
 			# Plot ink is sampled as narrow segment polygons, not a solid box;
 			# an annotation in empty graph space is not automatically an error.
-			if item.has("function") or item.has("model") or item.has("points"):
+			if item.has("function") or item.has("model") or item.has("points") or item.has("data_series"):
 				var previous:=Vector2.INF
 				var from: float=player.property(item,"u_min" if item.has("x_function") else "x_min")
 				var to: float=player.property(item,"u_max" if item.has("x_function") else "x_max")
-				for index in 49:
-					var value: Vector2=player.sample_point(id,lerpf(from,to,float(index)/48.))
+				var points:=PackedVector2Array()
+				if item.has("data_series"):points=player.live_series.get(item.data_series,PackedVector2Array())
+				elif item.has("points"):
+					for value: Array in item.points:points.append(Vector2(float(value[0]),float(value[1])))
+				else:
+					# Match the renderer's 97 source samples and index-based
+					# reveal. Unrevealed ink must not obstruct an earlier label.
+					for index in 97:points.append(player.sample_point(id,lerpf(from,to,float(index)/96.)))
+				var progress:=clampf(player.property(item,"progress"),0.,1.)
+				for index in mini(points.size(),ceili(progress*maxi(0,points.size()-1))+1):
+					var value: Vector2=points[index]
 					if not value.is_finite() or not bounds.grow(.00001).has_point(value):previous=Vector2.INF;continue
-					var pixel: Vector2=plot_transform*(Vector2((value.x-bounds.position.x)/bounds.size.x,(bounds.end.y-value.y)/bounds.size.y)*size)
-					if previous.is_finite():
+					var local_pixel:=Vector2((value.x-bounds.position.x)/bounds.size.x,(bounds.end.y-value.y)/bounds.size.y)*size
+					var pixel: Vector2=plot_transform*local_pixel
+					if item.get("plot_style","line")=="scatter":
+						var radius:=maxf(2.5,player.property(item,"stroke"))
+						var polygon:=PackedVector2Array()
+						for edge in 16:polygon.append(plot_transform*(local_pixel+Vector2.from_angle(TAU*float(edge)/16.)*radius))
+						shapes.append({"id":id,"rect":plot_transform*Rect2(local_pixel-Vector2.ONE*radius,Vector2.ONE*radius*2.),"polygon":polygon,"kind":"graph_curve"})
+					elif previous.is_finite():
 						var normal:=(pixel-previous).normalized().orthogonal()*maxf(1.,player.property(item,"stroke")*minf(transform.x.length(),transform.y.length())*.5)
 						var polygon:=PackedVector2Array([previous+normal,pixel+normal,pixel-normal,previous-normal])
 						var segment:=Rect2(previous,Vector2.ZERO).expand(pixel).grow(normal.length())
@@ -225,6 +240,9 @@ static func _position_dependency(scene: Dictionary,id: String) -> bool:
 	# repair instead of an automatic cosmetic offset.
 	for item: Dictionary in scene.objects:
 		if item.get("parent","")==id or item.get("anchor",{}).get("to","")==id or item.get("follow",{}).get("path","")==id:return true
+		if item.has("connection"):
+			for endpoint: Dictionary in [item.connection.from,item.connection.to]:
+				if endpoint.object==id:return true
 	for measurement: Dictionary in scene.get("measurements",[]):
 		if measurement.get("type","") in ["distance","angle"] and (measurement.get("source","")==id or measurement.get("target","")==id):return true
 	for relation: Dictionary in scene.get("relations",[]):

@@ -201,11 +201,16 @@ static func plot_scene(value: Variant) -> Dictionary:
 	if not Document._number(value.get("trace_seconds",0.),0.,20.):return {}
 	var trace: float=float(value.get("trace_seconds",0.))
 	if trace>0. and (trace<1. or value.get("plot_style","line")=="scatter"):return {}
-	var graph: Dictionary={"id":"curve","type":"graph","x":64.,"y":98.,"width":832.,"height":374.,"x_min":value.x_range[0],"x_max":value.x_range[1],"y_min":value.y_range[0],"y_max":value.y_range[1],"x_label":value.x_label,"y_label":value.y_label,"color":"46dfc1","stroke":4,"plot_style":value.get("plot_style","line"),"equal_axes":value.get("equal_axes",false)}
+	# A plot is commonly paired with a physical view in a 744px slide cell.
+	# Fitting an entire 960px scene into that cell made its 22px tick labels
+	# only 17px on the actual board. Reserve larger typography while keeping
+	# the curve inside the same logical artwork area. This is presentation
+	# scaling, not a change to the author-supplied scientific coordinates.
+	var graph: Dictionary={"id":"curve","type":"graph","x":32.,"y":100.,"width":640.,"height":268.,"scale":1.4,"x_min":value.x_range[0],"x_max":value.x_range[1],"y_min":value.y_range[0],"y_max":value.y_range[1],"x_label":value.x_label,"y_label":value.y_label,"color":"46dfc1","stroke":4,"plot_style":value.get("plot_style","line"),"equal_axes":value.get("equal_axes",false)}
 	if value.has("function"):graph.function=value.function
 	else:graph.points=value.points.duplicate(true)
 	if trace>0.:graph.bindings={"progress":"clampf(t/"+str(trace)+",0,1)"}
-	var scene: Dictionary={"version":1,"title":"Function and relationship","duration":maxf(4.,trace),"loop":false,"objects":[graph],"parameters":value.get("parameters",{})}
+	var scene: Dictionary={"version":2,"title":"Function and relationship","duration":maxf(4.,trace),"loop":false,"objects":[graph],"parameters":value.get("parameters",{})}
 	return scene if Document.compile(scene).get("ok",false) else {}
 
 ## Tables for actual comparisons, truth tables and values. Measure every

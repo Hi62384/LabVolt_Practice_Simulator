@@ -12,6 +12,7 @@ const Slide=preload("res://scripts/campus/academics/educational_slide.gd")
 const RenderedReview=preload("res://scripts/campus/academics/rendered_presentation_review.gd")
 const EducationPlan=preload("res://scripts/campus/academics/educational_presentation_plan.gd")
 const Generation=preload("res://scripts/campus/academics/presentation_generation.gd")
+const AnimationValidation=preload("res://scripts/campus/academics/animation_validation.gd")
 const LengthPolicy=preload("res://scripts/campus/academics/animation_length_policy.gd")
 const SpeechText=preload("res://scripts/campus/academics/character_speech.gd")
 const SpeechMathText=preload("res://scripts/campus/academics/speech_math.gd")
@@ -138,7 +139,7 @@ static func _fits_prompt(text: String) -> bool:
 
 static func _animation_capabilities(stage: Dictionary) -> Array:
 	var text: String=(str(stage.get("animation_world_text",""))+" "+JSON.stringify(stage.get("animation_world_story_context",{}))+" "+str(stage.get("animation_world_request",""))+" "+JSON.stringify(stage.get("trusted_facts",[]))+" "+str(stage.get("learning_objective",""))).to_lower()
-	var result: Array=[]
+	var result: Array=["composition","connections"]
 	if RegEx.create_from_string("3d|three.dimension|cutaway|spatial|volume|motor|anatom|organ|housing|fluid|layer|cross.section|shaft|bearing|coil|winding").search(text)!=null:result.append("spatial")
 	if RegEx.create_from_string("graph|plot|wave|phasor|frequency|function|derivative|integral|fourier|curve|trajectory|path|gradient|sine|cosine|scale|phase").search(text)!=null:result.append("graphs")
 	if RegEx.create_from_string("count|measure|stopwatch|elapsed|crossing|charge|coulomb|distance|speed|velocity|time|current|energy|quantity").search(text)!=null:result.append("measurements")
@@ -268,6 +269,23 @@ Return JSON only: {"version":1,"segment_id":"supplied id","source_version":"supp
 			story.erase("previous_narration_end")
 			removed.append("animation_world_optional_transition")
 			text=instructions+JSON.stringify(context)
+	if not _fits_prompt(text) and stage.has("animation_world_text"):
+		# Keep the complete capability schema and immutable source/model.
+		# The standalone policy repeats the same timing/layout rules above;
+		# compact that repetition before sacrificing authoring capabilities.
+		var start:=instructions.find("Animation World: exactly ONE")
+		if start>=0:
+			var end:=instructions.find("\n",start)
+			if end>=start:
+				var compact:="Animation World: exactly ONE brief_explanation. Join slide.beats to reproduce animation_world_text exactly, except whitespace; preserve every requested action and relationship. Use one large recognizable subject and scene.composition for layout, staged focus and readable labels. Reveal supporting geometry/labels when first referenced and retire obsolete annotations. Show connected mechanisms and meaningful changes throughout process beats; names, blinking and camera movement alone are insufficient. Use shared derived quantities for related geometry and graphs, explicit cursor coordinates and simulation units. For nonloop actions, beat.animation_windows:{element:[start,end]} maps scene time to audible cue progress; windows move forward without overlap and cannot mix with seek/parameter commands. A [time,time] hold needs explicit static intent. Use intent introduce/name_parts/static_relationship/process/comparison/inspect/continuous/transform/result. Keep t for staged visibility and periodic sim_t for cycles. Preserve mathematical models; never invent timestamps for speech, placeholders or executable code. Fiction is allowed; assess internal consistency.\n"
+				instructions=instructions.left(start)+compact+instructions.substr(end+1)
+				removed.append("duplicate_standalone_guidance")
+				text=instructions+JSON.stringify(context)
+	if not _fits_prompt(text) and stage.get("generated_presentation",false):
+		var capabilities:=_animation_capabilities(stage)
+		instructions=instructions.replace(Generation.instructions(false,capabilities),Generation.compact_instructions(capabilities))
+		removed.append("duplicate_presentation_guidance")
+		text=instructions+JSON.stringify(context)
 	return {"ok":_fits_prompt(text),"text":text,"chars":text.length(),"encoded_chars":JSON.stringify(text).length(),"removed_categories":removed,"error":"Required segment material exceeds the planning budget (%d chars, %d encoded)."%[text.length(),JSON.stringify(text).length()] if not _fits_prompt(text) else ""}
 
 static func _reveals_answer(answer: String,fields: Array) -> bool:
@@ -1370,6 +1388,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 	instruction+="Read narration from slide.beats in order when no top-level narration is supplied. Check that technical names have clear meanings, references identify the intended labeled/colored/positioned object, and the actual object is visible from the start of its first referencing beat. Reject a delayed reveal while the narration already describes it; an explicitly explained disappearance is valid. A label or JSON object alone is not proof of visible geometry. Reject ambiguous references between plotted curves and component symbols, or vague replacement terms that obscure the meaning.\n"
 	if stage.has("animation_world_text"):
 		instruction=instruction.replace("Review each minisegment against trusted_material, resources, units and established prerequisites.","Review each candidate against the request, visible evidence, sound subject knowledge, units and stated assumptions. Its narration has not been independently fact checked.")
+		instruction+="Every valid decision MUST include checks:[{relationship:1-based required_relationships number (or exact entry text; goal when none),objects:[exact element.object IDs],evidence:specific observed state/change,source:'source_spec'|'sampled_state'|'rendered_frame',frame_index:actual frame number when rendered_frame}]. Cover every required relationship, at most12 checks. Reject when a required relation is missing or cannot be assessed. Generic approval is insufficient. Cite sampled_state only for objects with supplied numerical samples. When actual pixels are supplied, include at least one rendered_frame check citing objects visible in that frame; source-only approval is insufficient. An element container requires a visible child. Other mathematical checks may cite sampled_state or source_spec. State uncertainty instead of inventing observed motion.\n"
 		instruction+="Animation World scope: the supplied narration is the complete script for a standalone visualization, not a curriculum lesson. Require accurate visual support for that script without demanding added narration, extra prerequisites, homework or a derivation it never promised. Explicit fictional scenes, imaginary objects and illustrative stories are valid; assess their internal consistency and visible action instead of rejecting them for not being real observations. Apply factual and numerical accuracy checks to claims presented as facts, and preserve the distinction between an illustration and a measured physical result. Check the original animation_world_request when present, including requested objects and actions. Evaluate each beat's visible objects, focus, timing window, and narrative purpose. Reject missing or misleading motions, incorrect axes, clipped labels, all-at-once visual dumps, and generic decoration. Inspect each beat's actual visible action, not just whether any object moves. Reject crowded unchanged backgrounds with a single tiny moving detail, unexplained arrows/lines, and a long unchanged tail while narration continues describing a process. Require relevant details to appear and retire in order; allow a useful static diagram or brief focused comparison when appropriate. A moving catalyst is not a reactant traversing an energy curve; moving parts must remain connected and labels must stay with their targets. Do not approve merely because a shape moves or a diagram matches the topic. Require a beginner to be able to follow the causal explanation from the visible sequence. The supplied words are not proof that their factual claims are correct. For source_kind generated_explanation, a meaningful narration accuracy/clarity failure may include corrected_narration with a concise complete replacement for this scene only; keep every requested objective and do not add filler. For user_supplied_segment never propose changing the submitted words: report inaccuracies or ambiguity in findings.\n"
 	if stage.has("animation_world_story_context"):
 		instruction+=("This candidate is one connected scene of a larger planned explanation. Review its exact scene narration and shared visual continuity, not whether it alone covers the entire original request.\n" if int(stage.animation_world_story_context.get("count",1))>1 else "This single scene is the complete requested animation. Require every original requested concept, visible action and required relationship to be explained accurately here; no other scene or final assembly review will fill gaps.\n")
@@ -1389,6 +1408,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 	var narration_corrections: Dictionary={}
 	var narration_needs_revision: Dictionary={}
 	var review_findings: Array=[]
+	var review_receipts: Array=[]
 	var errors: Array[String]=[]
 	var facts: Dictionary={}
 	var established: Dictionary={}
@@ -1401,6 +1421,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		var candidate:={"id":item.id,"method":item.method,"narration":item.narration,"trusted_material":evidence,"established_material":[]}
 		if stage.has("animation_world_text"):
 			candidate.source_kind=str(stage.get("source_kind","user_supplied_segment"))
+			candidate.numerical_evidence=AnimationValidation.compact_numerical(item.get("prepared_slide",{}))
 			if not plan.get("readability_findings",[]).is_empty():candidate.readability_findings=plan.readability_findings
 			candidate.erase("trusted_material")
 			candidate.script_factual_status="unverified_generated_content" if candidate.source_kind=="generated_explanation" else "user_words_preserved_not_independently_fact_checked"
@@ -1453,7 +1474,13 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 			if facts.has(str(id)):established[str(id)]=facts[str(id)]
 		var digest:=JSON.stringify({"session":stage.get("presentation_session_id",""),"source":stage.get("source_fingerprint",""),"instruction":instruction,"vision_available":vision_available,"candidate":candidate}).sha256_text()
 		digests[str(item.id)]=digest
-		if approvals.get(str(item.id),"")==digest:
+		var cached: Variant=approvals.get(str(item.id),"")
+		if stage.has("animation_world_text"):
+			if cached is Dictionary and cached.get("digest")==digest and cached.get("receipt",{}).get("valid",false) and (not vision_available or cached.receipt.get("rendered_review",false)):
+				reviewed[str(item.id)]=true
+				review_receipts.append(cached.receipt.duplicate(true))
+				continue
+		elif cached is String and cached==digest:
 			reviewed[str(item.id)]=true
 			continue
 		if candidate.has("prerequisite_budget_exceeded") or not _fits_prompt(instruction+JSON.stringify([candidate])):
@@ -1504,7 +1531,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		var motion_evidence: Dictionary=visual.get("motion_analysis",{}).duplicate(true)
 		motion_evidence.erase("samples")
 		record.motion_analysis=motion_evidence
-		record.rendered_visual_review={"status":"reviewed_frames" if actual_vision and result.get("ok",false) else "image_request_failed" if actual_vision else visual.status,"samples":visual.get("samples",[]),"image_bytes":visual.get("jpeg",PackedByteArray()).size()}
+		record.rendered_visual_review={"status":("frames_supplied" if stage.has("animation_world_text") else "reviewed_frames") if actual_vision and result.get("ok",false) else "image_request_failed" if actual_vision else visual.status,"samples":visual.get("samples",[]),"image_bytes":visual.get("jpeg",PackedByteArray()).size()}
 		requests.append(record)
 		if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"review_requests":requests}
 		if not result.get("ok",false):
@@ -1519,12 +1546,28 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		var rejected_ids: Array[String]=[]
 		var batch_errors: Array[String]=[]
 		var batch_decisions: Dictionary={}
+		var batch_receipts: Dictionary={}
 		for decision in parsed.decisions:
 			if not decision is Dictionary or not decision.get("id") is String or decision.id not in expected or reviewed.has(decision.id) or batch_decisions.has(decision.id) or not decision.get("valid") is bool:
 				_record_rejected_reply(record,result,["Malformed semantic review decision."])
 				record.response_preview_kind="review_reply"
 				return _failure("Malformed semantic review decision.").merged({"review_requests":requests,"review_unavailable":true,"reviewed_valid_minisegments":plan.minisegments.filter(func(item):return reviewed.get(item.id,false))})
+			if stage.has("animation_world_text"):
+				var source: Dictionary=group.filter(func(candidate):return candidate.id==decision.id)[0]
+				var receipt:=AnimationValidation.review_receipt(decision,source,actual_vision,visual.get("samples",[]))
+				batch_receipts[decision.id]=receipt
+				var evidence_error:=str(receipt.validation_error)
+				if not evidence_error.is_empty():
+					record.validation_ok=false;record.validation_errors=[evidence_error]
+					record.rendered_visual_review.status="evidence_unavailable" if actual_vision else visual.status
+					record.review_receipts=[receipt]
+					approvals.erase(decision.id)
+					if client.has_method("record_animation_review"):client.record_animation_review([receipt])
+					return _failure(evidence_error).merged({"review_requests":requests,"review_unavailable":true,"reviewed_valid_minisegments":plan.minisegments.filter(func(item):return reviewed.get(item.id,false))})
 			batch_decisions[decision.id]=decision.valid
+			if decision.get("checks") is Array:
+				for check in decision.checks.slice(0,12):
+					if check is Dictionary:review_findings.append({"minisegment_id":decision.id,"check":check})
 			if decision.get("findings") is Array:
 				for finding in decision.findings.slice(0,12):
 					if finding is Dictionary and JSON.stringify(finding).length()<=1600:review_findings.append({"minisegment_id":decision.id,"finding":finding})
@@ -1537,9 +1580,14 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 				rejected_ids.append(str(decision.id))
 				batch_errors.append(str(decision.id)+": "+str(decision.get("reason","Insufficient educational content.")).left(400))
 		# A malformed decision list must not leave a partially trusted batch.
+		if not batch_receipts.is_empty():
+			record.review_receipts=batch_receipts.values().duplicate(true)
+			review_receipts.append_array(record.review_receipts)
+			if client.has_method("record_animation_review"):client.record_animation_review(record.review_receipts)
+			if actual_vision:record.rendered_visual_review.status="reviewed_frames" if rejected_ids.is_empty() else "rejected_frames"
 		for id in batch_decisions:
 			reviewed[id]=batch_decisions[id]
-			if batch_decisions[id]:approvals[id]=digests[id]
+			if batch_decisions[id]:approvals[id]={"digest":digests[id],"receipt":batch_receipts[id].duplicate(true)} if batch_receipts.has(id) else digests[id]
 			else:approvals.erase(id)
 		record.validation_ok=rejected_ids.is_empty()
 		if not rejected_ids.is_empty():
@@ -1563,6 +1611,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 	plan.validation.semantic="reviewed"
 	plan.validation.review_batches=batches.size()
 	plan.validation.review_findings=review_findings
+	if stage.has("animation_world_text"):plan.validation.review_receipts=review_receipts
 	return {"ok":true,"plan":plan,"review_requests":requests}
 
 ## Older reviewers may omit the typed field. Route only an explicit spoken

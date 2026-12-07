@@ -51,6 +51,9 @@ func run() -> void:
 		check(document.presentation_parts==["A small marker moves along a straight path.","Its position changes as time passes, and the line helps us compare two positions."],"Speech parts respect actual beat boundaries")
 		check(result.diagnostics.status=="ready" and not result.diagnostics.persistent_presentation_cache,"Ready report records fresh generation")
 		check(result.diagnostics.requests.map(func(row):return row.purpose)==["segment_plan","segment_review"],"Production composer and independent review both executed")
+		var layers: Dictionary=result.diagnostics.validation.layers
+		check(layers.document.status=="passed" and layers.mathematical_physical.status=="passed" and layers.layout_readability.status=="passed" and layers.choreography.status=="passed","Accepted candidate retains independent deterministic layer evidence")
+		check(layers.rendered_visual.status=="unavailable" and layers.narration_playback.status=="pending","Headless text review and unprepared audio are not reported as completed visual/speech checks")
 		check(progress.any(func(row):return row.details.get("phase","")=="compile"),"Progress exposes actual compile phase")
 		check(not "sk-test-" in JSON.stringify(result.diagnostics),"Provider credential excluded from captured prompts/results")
 	var repeated: Dictionary=await Generation.generate(client,SCRIPT)
@@ -65,7 +68,7 @@ func run() -> void:
 	check(arbitrary.diagnostics.source_kind=="generated_explanation","Report distinguishes generated explanation from supplied narration")
 	check(arbitrary.diagnostics.requests.any(func(row):return row.purpose=="segment_review" and "animation_world_request" in row.prompt and "wings help it rise" in row.prompt),"Independent reviewer retains the original requested action")
 	var ac: Dictionary=await Generation.generate(client,AC_SCRIPT)
-	check(ac.ok and ac.get("narration","")==AC_SCRIPT,"User's complete AC example survives actual generation and compilation")
+	check(ac.ok and ac.get("narration","")==AC_SCRIPT,"User's complete AC example survives actual generation and compilation: "+str(ac.get("errors",[])))
 	check(ac.get("minisegments",[]).size()==1 and ac.minisegments[0].slide_document.beats.size()==3,"AC example has three synchronized sentence beats")
 	var malformed_topic: Dictionary=await Generation.generate(client,"AW_TOPIC_MALFORMED a fictional story","topic")
 	check(not malformed_topic.ok and malformed_topic.diagnostics.requests.size()==2,"Invalid topic explanation is retried only within explicit bound")
@@ -243,7 +246,7 @@ func run() -> void:
 	var collision_scene: Dictionary={"version":2,"title":"Moving current direction","duration":8.,"objects":[{"id":"direction","type":"arrow","x":100,"y":240,"width":150,"height":0,"stroke":18,"bindings":{"x":"100+90*t"}},{"id":"direction_label","type":"text","text":"Current direction","font":24,"width":240,"x":450,"y":250}]}
 	var collision_spec: Dictionary={"elements":[{"id":"moving","kind":"animation","scene":collision_scene}],"beats":[]}
 	var collision_audit:=Storyboard.audit(collision_spec)
-	check(not collision_audit.ok and not collision_audit.samples.is_empty() and "direction / direction_label" in collision_audit.samples[0].sampled_arrow_label_overlaps,"Moving arrow crossing a label only in intermediate frames is rejected")
+	check(not collision_audit.ok and not collision_audit.samples.is_empty() and collision_audit.samples[0].sampled_arrow_label_overlaps.any(func(pair):return "direction" in str(pair) and "direction_label" in str(pair)),"Moving arrow crossing a label only in intermediate frames is rejected")
 	collision_scene.objects[1].y=180
 	check(Storyboard.audit(collision_spec).ok,"Moving label out of full arrow path resolves collision")
 	collision_scene.objects[0].erase("bindings")
@@ -288,7 +291,7 @@ func run() -> void:
 	var late_narrator: Dictionary={"id":"animation_world_narrator","name":"Animation World narrator","style":"Clear, calm and natural."}
 	var late_feedback: Dictionary={"errors":["p1_a1_m1: Presentation: Animation motion / label.bindings.x: Unknown variable 'if_placeholder'; declare a parameter or derived calculation."]}
 	var bounded_prompt:=Generation.Plans.prompt(late_stage,{},late_narrator,"neutral",late_feedback,{"index":1,"count":1,"namespace":"p1_a2_","retained_ids":[],"previous_narration_end":""})
-	check(bounded_prompt.ok and Generation.Plans._fits_prompt(bounded_prompt.text),"Late-scene repair preflight fits despite full schema and reuse index")
+	check(bounded_prompt.ok and Generation.Plans._fits_prompt(bounded_prompt.text),"Late-scene repair preflight fits despite full schema and reuse index: "+str(bounded_prompt.get("error","")))
 	var prompt_context: Variant=JSON.parse_string(bounded_prompt.text.substr(bounded_prompt.text.rfind("\n")+1))
 	check(prompt_context is Dictionary and prompt_context.animation_world_text==late_stage.animation_world_text and prompt_context.animation_world_story_context.required_relationships==late_stage.animation_world_story_context.required_relationships and prompt_context.animation_world_story_context.shared_model==late_stage.animation_world_story_context.shared_model,"Prompt compaction retains exact required material and shared model")
 	check(JSON.stringify(late_stage.animation_world_story_context)==original_context,"Prompt compaction never mutates the saved storyboard")

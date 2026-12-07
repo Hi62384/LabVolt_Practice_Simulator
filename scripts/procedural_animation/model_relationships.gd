@@ -59,9 +59,9 @@ static func rules(scene: Dictionary) -> Array:
 	for item: Dictionary in scene.objects:
 		if item.has("quantity"):
 			var quantity: Dictionary=item.quantity
-			rules.append({"id":"quantity_"+str(item.id),"target":{"object":item.id,"channel":quantity.channel},"expected":quantity.name,"factor":quantity.get("scale",1.),"offset":quantity.get("offset",0.),"tolerance":quantity.get("tolerance",.01),"relative_tolerance":.001,"origin":"declared_quantity","meaning":"Displayed encoding of shared quantity "+str(quantity.name)})
+			rules.append({"id":"quantity:"+str(item.id),"target":{"object":item.id,"channel":quantity.channel},"expected":quantity.name,"factor":quantity.get("scale",1.),"offset":quantity.get("offset",0.),"tolerance":quantity.get("tolerance",.01),"relative_tolerance":.001,"origin":"declared_quantity","meaning":"Displayed encoding of shared quantity "+str(quantity.name)})
 		if item.type=="graph" and item.has("model"):
-			rules.append({"id":"model_"+str(item.id),"target":{"object":item.id,"channel":"cursor_y"},"expected":item.model.quantity,"tolerance":.001,"relative_tolerance":.001,"origin":"shared_graph_model","meaning":"Instantaneous graph marker must agree with the live shared model."})
+			rules.append({"id":"model:"+str(item.id),"target":{"object":item.id,"channel":"cursor_y"},"expected":item.model.quantity,"tolerance":.001,"relative_tolerance":.001,"origin":"shared_graph_model","meaning":"Instantaneous graph marker must agree with the live shared model."})
 	# Historic documents remain playable with unchanged cursor semantics. A
 	# mathematically identical graph and scalar/vector establish an unambiguous
 	# relationship, so a wrong cursor cannot escape by omitting relations.
@@ -88,7 +88,7 @@ static func rules(scene: Dictionary) -> Array:
 			var factor:=proportional(expression,reference)
 			if not is_finite(factor) or absf(factor)<.000001 or absf(factor)>1000000.:continue
 			if rules.any(func(rule):return rule.target.get("object")==graph.id and rule.get("source",{}).get("object")==object.id):continue
-			rules.append({"id":"inferred_"+str(inferred),"target":{"object":graph.id,"channel":"cursor_y"},"source":{"object":object.id,"channel":channel},"factor":1./factor,"tolerance":.001,"relative_tolerance":.001,"origin":"identical_legacy_formula","meaning":"Graph formula and displayed quantity are token-identical after explicit clock substitution and constant unit scaling."})
+			rules.append({"id":"inferred:"+str(inferred),"target":{"object":graph.id,"channel":"cursor_y"},"source":{"object":object.id,"channel":channel},"factor":1./factor,"tolerance":.001,"relative_tolerance":.001,"origin":"identical_legacy_formula","meaning":"Graph formula and displayed quantity are token-identical after explicit clock substitution and constant unit scaling."})
 			inferred+=1
 			if inferred>=16:return rules
 	return rules

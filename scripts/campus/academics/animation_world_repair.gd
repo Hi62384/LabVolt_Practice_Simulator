@@ -6,6 +6,10 @@ const DebugLog=preload("res://scripts/campus/academics/classroom_debug_log.gd")
 const MAX_PATCH_OPS:=24
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Ledger=preload("res://scripts/campus/academics/animation_world_ledger.gd")
+const VisualLayout=preload("res://scripts/procedural_animation/visual_layout.gd")
+const LABEL_CHANNELS: Array[String]=["x","y","width","height","font","rotation","scale"]
+const LABEL_TYPES: Array[String]=["text","equation","value","table"]
+const PHYSICAL_FIELDS: Array[String]=["type","origin","pivot","anchor","follow","route","trajectory","motion","carrier","count","closed","symbol","presentation_group","points","curve","curve_mode","spatial","x","y","width","height","radius","rotation","scale","angle_start","angle_end","turns","secondary_turns","x_min","x_max","y_min","y_max","u_min","u_max","cursor_mode","rate","phase","amplitude","polarity","value"]
 
 static func draft_from(items: Array) -> Dictionary:
 	if items.size()!=1 or not items[0] is Dictionary:return {}
@@ -216,18 +220,23 @@ static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="
 		var properties: Array=[]
 		if phase!="review" and ("color" in lower or "contrast" in lower or "readable ink" in lower):
 			code="appearance_contrast";properties=["color","fill","outline_color","outline_width"]
+		elif "graph" in lower and ("plotting area" in lower or "generated graph text" in lower):
+			code="graph_layout";properties=["x","y","width","height","axis_font","tick_font","composition"]
+		elif "font" in lower or (("label" in lower or "text" in lower) and ["clip","width","overlap","intersect","outside","margin","too small","illegible","readable"].any(func(word):return word in lower)):
+			code="label_layout";properties=["x","y","width","height","font","rotation","scale","origin","pivot","outline_color","outline_width","anchor","follow","bindings","tracks"]
+		elif "synchronization" in lower or "relationship residual" in lower or "displayed relation fails" in lower:
+			code="graph_synchronization";properties=["cursor","cursor_mode","bindings","tracks","model","quantity","relations"]
 		elif phase!="review" and ("curve" in lower or "spline" in lower):
 			code="curve_representation";properties=["curve","curve_mode","points","curve_points"]
 		elif phase!="review" and ("formula" in lower or "expression" in lower or "unknown variable" in lower):
 			code="formula_invalid";properties=["bindings","function","x_function","follow","shade","derived","measurements"]
-		elif "font" in lower or (("label" in lower or "text" in lower) and ["clip","width","overlap","intersect","outside","margin","too small","illegible","readable"].any(func(word):return word in lower)):
-			code="label_layout";properties=["x","y","width","height","font","outline_color","outline_width","anchor"]
 		elif "narration" in lower or "script" in lower:code="narration_mismatch"
 		var matched:=false
 		for element in draft.get("slide",{}).get("elements",[]):
 			if not element is Dictionary or not element.get("scene") is Dictionary:continue
 			for object in element.scene.get("objects",[]):
 				if not object is Dictionary:continue
+				if code=="label_layout" and object.get("type","") not in ["text","equation","value","table"]:continue
 				var id:=str(object.get("id",""))
 				if not Document._object_id(id):continue
 				if RegEx.create_from_string("(?i)(?<![a-z0-9_])"+id+"(?![a-z0-9_])").search(message)==null:continue
@@ -280,6 +289,163 @@ static func _different_fields(before: Dictionary,after: Dictionary) -> Array:
 		if key not in keys:keys.append(key)
 	return keys.filter(func(key):return not _same_field(before,after,key))
 
+## Moving annotations depend on their positional tracks/bindings and anchor
+## offsets. Permit those exact dependencies without granting a label repair
+## authority to change a value, its units, visibility, or the physical model.
+static func _label_dependency_error(before: Dictionary,after: Dictionary,scene: Dictionary) -> String:
+	var spatial:=false
+	for field in LABEL_CHANNELS+["origin","pivot","anchor","follow"]:
+		if not _same_field(before,after,field):spatial=true
+	for field in ["bindings","tracks"]:
+		if not before.get(field,{}) is Dictionary or not after.get(field,{}) is Dictionary:return "Label animation channels must be dictionaries."
+		for channel in LABEL_CHANNELS:
+			if not _same_field(before.get(field,{}),after.get(field,{}),channel):spatial=true
+	if spatial and _position_is_referenced(scene,str(before.get("id",""))):return "This annotation is a measured or attached physical reference. A cosmetic repair cannot change its position without a reviewed dependent-model correction."
+	for channel in ["bindings","tracks"]:
+		if not before.get(channel,{}) is Dictionary or not after.get(channel,{}) is Dictionary:return "Label animation channels must be dictionaries."
+		var first: Dictionary=before.get(channel,{}).duplicate(true)
+		var second: Dictionary=after.get(channel,{}).duplicate(true)
+		for property in LABEL_CHANNELS:first.erase(property);second.erase(property)
+		if not _same_value(first,second):return "Label layout may change positional animation channels, not values, opacity or process timing."
+	for field in ["anchor","follow"]:
+		if not before.has(field) and not after.has(field):continue
+		if not before.get(field,{}) is Dictionary or not after.get(field,{}) is Dictionary:return "Label attachment must preserve its reference."
+		var first: Dictionary=before.get(field,{})
+		var second: Dictionary=after.get(field,{})
+		for key in ["to","object","target","path","route"]:
+			if not _same_field(first,second,key):return "Label layout cannot detach or retarget the annotation."
+	return ""
+
+static func _nested_objects(objects: Array,result: Dictionary,depth: int=0,parent: String="") -> void:
+	if depth>8 or result.size()>192:return
+	for object in objects:
+		if not object is Dictionary:continue
+		var id:=str(object.get("id",""))
+		if not id.is_empty():
+			result[id]=object.duplicate(true)
+			if not parent.is_empty() and not object.has("parent"):result[id].parent=parent
+		for field in ["objects","children"]:
+			if object.get(field) is Array:_nested_objects(object[field],result,depth+1,id)
+
+static func _scientific_scope(issues: Array,element_id: String,object_id: String="") -> bool:
+	for issue in issues:
+		if issue.get("code","") not in ["formula_invalid","model_name_conflict","graph_synchronization","physical_relationship","semantic_rejection"]:continue
+		if str(issue.get("element_id","")) not in ["",element_id]:continue
+		var target:=str(issue.get("object_id",""))
+		if object_id.is_empty():
+			# An object-only synchronization fix cannot rewrite the entire model.
+			if not target.is_empty() and issue.get("code")!="semantic_rejection":continue
+		elif target not in ["",object_id]:continue
+		return true
+	return false
+
+static func _physical_parent(object: Dictionary,indexed: Dictionary) -> String:
+	var parent:=str(object.get("parent",""))
+	for _level in 8:
+		if parent.is_empty() or not indexed.has(parent) or not indexed[parent].get("presentation_group",false):return parent
+		parent=str(indexed[parent].get("parent",""))
+	return parent
+
+static func _physical_channels(object: Dictionary,field: String,preserve_layout: bool=false) -> Variant:
+	var channels: Variant=object.get(field,{})
+	if not channels is Dictionary:return channels
+	channels=channels.duplicate(true)
+	for property in ["alpha"] if preserve_layout else ["alpha","progress"]:channels.erase(property)
+	if object.get("presentation_group",false):
+		for property in ["x","y","scale"]:channels.erase(property)
+	elif object.get("type") in LABEL_TYPES and not preserve_layout:
+		for property in LABEL_CHANNELS:channels.erase(property)
+	return channels
+
+static func _protected_geometry(scene: Dictionary,object: Dictionary,indexed: Dictionary) -> bool:
+	for field in ["quantity","model","sockets","connection","connect","function","x_function","trajectory","spatial","follow","anchor","route","motion"]:
+		if object.has(field):return true
+	if object.get("type")=="particles":return true
+	if object.get("type")=="camera" or object.get("presentation_group",false):return false
+	for field in ["bindings","tracks"]:
+		var channels: Variant=_physical_channels(object,field)
+		if not channels is Dictionary or not channels.is_empty():return true
+	return not _physical_parent(object,indexed).is_empty() or _position_is_referenced(scene,str(object.get("id","")))
+
+static func _position_is_referenced(scene: Dictionary,id: String) -> bool:
+	var indexed: Dictionary={}
+	if scene.get("objects") is Array:_nested_objects(scene.objects,indexed)
+	for object: Dictionary in indexed.values():
+		if str(object.get("parent",""))==id or str(object.get("route",""))==id:return true
+		for field in ["anchor","follow"]:
+			var link: Variant=object.get(field,{})
+			if link is Dictionary and (str(link.get("to",""))==id or str(link.get("path",""))==id):return true
+		var connection: Variant=object.get("connection",{})
+		if connection is Dictionary:
+			for endpoint in [connection.get("from",{}),connection.get("to",{})]:
+				if endpoint is Dictionary and str(endpoint.get("object",""))==id:return true
+	for measure in scene.get("measurements",[]) if scene.get("measurements",[]) is Array else []:
+		if measure is Dictionary and measure.get("type") in ["distance","angle","crossings"] and (str(measure.get("source",""))==id or str(measure.get("target",""))==id):return true
+	for relation in scene.get("relations",[]) if scene.get("relations",[]) is Array else []:
+		if not relation is Dictionary:continue
+		for side in [relation.get("source",{}),relation.get("target",{})]:
+			if side is Dictionary and str(side.get("object",""))==id and str(side.get("channel","")) not in ["value","alpha","progress"]:return true
+	return false
+
+## Formatting/layout repairs must not make invalid assemblies compile by
+## deleting their mechanism. Preserve all authored nested children even when
+## a provider chooses to flatten the representation into canonical parents.
+static func _semantic_preservation_error(before: Dictionary,after: Dictionary,issues: Array,element_id: String="") -> String:
+	if not _scientific_scope(issues,element_id):
+		for field in ["parameters","derived","simulation","measurements","relations","topology"]:
+			if not _same_field(before,after,field):return "Formatting or layout repair changed protected scene mathematics: "+field
+	var old: Dictionary={};var next: Dictionary={}
+	_nested_objects(before.get("objects",[]),old)
+	_nested_objects(after.get("objects",[]),next)
+	for id in old:
+		var object: Dictionary=old[id]
+		var scientific:=_scientific_scope(issues,element_id,str(id))
+		var protected:=_protected_geometry(before,object,old)
+		var referenced:=_position_is_referenced(before,str(id))
+		if object.get("objects") is Array or object.get("children") is Array:
+			var descendants: Dictionary={}
+			for field in ["objects","children"]:
+				if object.get(field) is Array:_nested_objects(object[field],descendants,0,str(id))
+			for child in descendants:
+				if not next.has(child):return "Repair removed a required assembly part: "+str(child)
+		if not next.has(id):
+			if protected:return "Repair removed modeled, animated or attached geometry: "+str(id)+". Preserve its identity and retire its presentation instead."
+			continue
+		if not scientific:
+			for field in ["function","x_function","quantity","model","unit","sockets","connection","connect"]:
+				if not _same_field(object,next[id],field):return "Formatting or layout repair changed protected object meaning: "+str(id)+"."+field
+			var cursor_repair: bool=issues.any(func(issue):return issue.get("code")=="cursor_binding" and str(issue.get("element_id","")) in ["",element_id] and str(issue.get("object_id",""))==str(id))
+			if not cursor_repair:
+				for field in ["bindings","tracks"]:
+					var first: Variant=_physical_channels(object,field,referenced)
+					var second: Variant=_physical_channels(next[id],field,referenced)
+					if not _same_value(first,second):return "Formatting or staging repair changed physical animation channels: "+str(id)+"."+field+". Preserve the physical model; use presentation windows or an explicit scientific correction."
+			if protected:
+				if _physical_parent(object,old)!=_physical_parent(next[id],next):return "Formatting or staging repair detached physical geometry: "+str(id)+". Presentation-only wrappers may reflow the view; physical parents must remain intact."
+				var geometry_fields: Array=PHYSICAL_FIELDS.duplicate()
+				# Bounds participate in centered pivots and side attachments. A
+				# measured source lifetime is also its integration interval.
+				if referenced:geometry_fields.append_array(["font","text","precision","label_padding","stroke","label_orientation"])
+				if before.get("measurements",[]) is Array and before.get("measurements",[]).any(func(measure):return measure is Dictionary and measure.get("type")=="crossings" and str(measure.get("source",""))==str(id)):geometry_fields.append_array(["start","end"])
+				for field in geometry_fields:
+					# A rejected nonnumeric scalar has no valid physical value to
+					# preserve. Only its explicitly named numeric correction is
+					# exempt; the full corrected field is validated below.
+					if issues.any(func(issue):return issue.get("code")=="numeric_property_type" and str(issue.get("element_id",""))==element_id and str(issue.get("object_id",""))==str(id) and str(issue.get("property",""))==field) and not object.get(field) is float and not object.get(field) is int:continue
+					# Graph-panel placement and sizing do not change its domain or
+					# values unless geometry explicitly participates in a relation.
+					if object.get("type")=="graph" and field in ["x","y","width","height"] and not referenced:continue
+					if object.get("type") in LABEL_TYPES and field in LABEL_CHANNELS and not referenced:continue
+					if field=="spatial":
+						var first: Variant=object.get(field,{})
+						var second: Variant=next[id].get(field,{})
+						if first is Dictionary and second is Dictionary:
+							first=first.duplicate(true);second=second.duplicate(true)
+							for camera_field in ["camera","background"]:first.erase(camera_field);second.erase(camera_field)
+							if _same_value(first,second):continue
+					if not _same_field(object,next[id],field):return "Formatting or staging repair changed protected physical reference geometry: "+str(id)+"."+field+". Use presentation framing or a targeted scientific correction."
+	return ""
+
 static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Array) -> Dictionary:
 	if not draft.get("slide") is Dictionary or not candidate.get("slide") is Dictionary:return {"ok":false,"code":"invalid_patch","error":"Repair must retain a slide object."}
 	var before: Dictionary=draft.get("slide",{})
@@ -297,7 +463,7 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 	var new_beats: Array=after.get("beats",[])
 	if not _same_value(old_beats.map(func(beat):return beat.get("narration","")),new_beats.map(func(beat):return beat.get("narration",""))):
 		return {"ok":false,"code":"repair_scope","error":"Visual repairs must preserve each narration beat; permitted topic wording corrections use a separate reviewed route."}
-	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid","numeric_property_type","cursor_binding","model_name_conflict","graph_cursor_marker"])
+	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid","numeric_property_type","cursor_binding","model_name_conflict","graph_cursor_marker","graph_synchronization","graph_layout"])
 	var strict: bool=not restrictive.is_empty() and restrictive.size()==issues.size()
 	if strict:
 		for field in _different_fields(before,after):
@@ -306,6 +472,13 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 	var fields_changed: Array=[]
 	var old_elements: Array=before.get("elements",[])
 	var new_elements: Array=after.get("elements",[])
+	for element in old_elements:
+		if not element.get("scene") is Dictionary:continue
+		var retained:=_find_id(new_elements,str(element.get("id","")))
+		if retained>=0 and new_elements[retained].get("scene") is Dictionary:continue
+		var indexed: Dictionary={};_nested_objects(element.scene.get("objects",[]),indexed)
+		for object: Dictionary in indexed.values():
+			if _protected_geometry(element.scene,object,indexed):return {"ok":false,"code":"repair_scope","error":"Repair removed an animation element containing protected physical geometry: "+str(element.id)+"."+str(object.id)}
 	if strict and not _same_value(old_elements.map(func(element):return element.get("id")),new_elements.map(func(element):return element.get("id"))):
 		return {"ok":false,"code":"repair_scope","error":"A local property repair cannot add, remove or replace unrelated visual elements."}
 	for element in new_elements:
@@ -321,6 +494,8 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 		if not old.get("scene",{}) is Dictionary or not old.get("scene",{}).get("objects",[]) is Array:return {"ok":false,"code":"repair_scope","error":"Repair changed the animation element's container type."}
 		var old_objects: Array=old.get("scene",{}).get("objects",[])
 		var new_objects: Array=element.scene.get("objects",[])
+		var preservation:=_semantic_preservation_error(old.get("scene",{}),element.scene,issues,str(element.id))
+		if not preservation.is_empty():return {"ok":false,"code":"repair_scope","error":preservation}
 		var ids: Array=old_objects.map(func(object):return object.get("id"))
 		var added:=new_objects.filter(func(object):return not ids.any(func(id):return _same_value(id,object.get("id"))))
 		if (strict or not broad_missing) and not added.is_empty():return {"ok":false,"code":"repair_scope","error":"Repair added unrelated objects: "+", ".join(added.map(func(object):return str(object.id)))+". Preserve the current scene goal."}
@@ -329,6 +504,9 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 			var prior_index:=_find_id(old_objects,str(object.get("id","")))
 			if prior_index<0:continue
 			var prior: Dictionary=old_objects[prior_index]
+			if issues.any(func(issue):return issue.get("code")=="label_layout" and str(issue.get("element_id","")) in ["",str(element.id)] and str(issue.get("object_id","")) in ["",str(object.id)]):
+				var dependency_error:=_label_dependency_error(prior,object,old.get("scene",{}))
+				if not dependency_error.is_empty():return {"ok":false,"code":"repair_scope","error":str(element.id)+"."+str(object.id)+": "+dependency_error}
 			var keys: Array=prior.keys()
 			for key in object:
 				if key not in keys:keys.append(key)
@@ -534,6 +712,7 @@ static func local_formatting(item: Dictionary) -> Array[String]:
 					for node in object.spatial.nodes:
 						if node is Dictionary:_trim_color(node,"color",object_path+"."+str(node.get("id","node")),repairs)
 			if object.get("type","") not in ["text","equation","value","table"]:continue
+			if _position_is_referenced(element.scene,str(object.get("id",""))):continue
 			if not Document._number(object.get("font"),13.,17.999):continue
 			if not object.get("bindings",{}) is Dictionary or not object.get("tracks",{}) is Dictionary:continue
 			if object.get("bindings",{}).has("font") or object.get("tracks",{}).has("font"):continue
@@ -564,7 +743,7 @@ static func local_formatting(item: Dictionary) -> Array[String]:
 				if not visible_fill and not object.has("outline_color") and kind not in ["group","camera","spatial"]:
 					object.outline_color="e2edf4";object.outline_width=2.0
 					notes.append(path+": added a contrasting outline; preserved original ink and fill.")
-			if kind=="text" and object.get("text") is String and not "{" in object.text and _static_property(object,"width"):
+			if kind=="text" and object.get("text") is String and not "{" in object.text and _static_property(object,"width") and not _position_is_referenced(element.scene,str(object.get("id",""))):
 				var pixels:=clampi(roundi(float(object.get("font",30.))),18,90)
 				var needed:=ceilf(ThemeDB.fallback_font.get_string_size(object.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,pixels).x)+4.
 				if needed<=900. and float(object.get("width",120.))+0.01<needed:
@@ -580,7 +759,15 @@ static func local_formatting(item: Dictionary) -> Array[String]:
 					var baseline:=Document.compile(element.scene)
 					if not baseline.get("ok",false) and str(baseline.get("error",""))==str(checked.get("error","")):
 						object.clear();object.merge(proposed,true);repairs.append_array(notes)
+		# Keep the small font-metric correction for plain static labels first.
 		_safe_label_repairs(element,repairs)
+		# Compile and sample the full trajectory before choosing one stable
+		# annotation offset. This also handles positional tracks and bindings.
+		var placement:=VisualLayout.repair_labels(element.scene)
+		if placement.get("ok",false) and not placement.get("repairs",[]).is_empty():
+			element.scene=placement.scene
+			for change: Dictionary in placement.repairs:
+				repairs.append(str(element.get("id","scene"))+"."+str(change.object_id)+": "+str(change.reason)+" Offset "+JSON.stringify(change.offset)+".")
 	# An explicitly static introduction may intentionally hold its current
 	# image. Do not invent movement or adjust physical motion to pass a gate.
 	for beat in slide.get("beats",[]):
@@ -648,6 +835,7 @@ static func _safe_label_repairs(element: Dictionary,repairs: Array[String]) -> v
 	var original: Dictionary=element.scene.duplicate(true)
 	for entry: Dictionary in occupied:
 		var object: Dictionary=entry.object
+		if _position_is_referenced(player.scene,str(object.id)):continue
 		if object.type!="text" or object.has("parent") or object.has("anchor") or object.has("follow") or object.has("pivot") or object.has("sockets") or object.get("origin","legacy")!="legacy" or referenced.has(object.id):continue
 		if not is_zero_approx(float(object.get("rotation",0.))) or not is_equal_approx(float(object.get("scale",1.)),1.) or "{" in str(object.get("text","")):continue
 		var bounds: Rect2=entry.bounds

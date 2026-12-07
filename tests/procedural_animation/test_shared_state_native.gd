@@ -37,6 +37,16 @@ func count_color(image: Image,point: Vector2,radius: int,kind: String) -> int:
 			elif kind=="connection" and ink.r>.45 and ink.g>.65 and ink.b>.65:matches+=1
 	return matches
 
+func minus_bounds(image: Image,point: Vector2,radius: int) -> Rect2:
+	var bounds:=Rect2();var found:=false
+	for y in range(maxi(0,roundi(point.y)-radius),mini(image.get_height(),roundi(point.y)+radius+1)):
+		for x in range(maxi(0,roundi(point.x)-radius),mini(image.get_width(),roundi(point.x)+radius+1)):
+			var ink:=image.get_pixel(x,y)
+			if ink.r>.4 and ink.r<.65 and ink.g>.65 and ink.b>.7:
+				bounds=bounds.expand(Vector2(x,y)) if found else Rect2(Vector2(x,y),Vector2.ONE)
+				found=true
+	return bounds
+
 func run() -> void:
 	var spec:=fixture()
 	check(Document.numerical_report(spec).ok,"Native fixture passes independent numerical relationships")
@@ -74,6 +84,10 @@ func run() -> void:
 			check(arrow_pixels>=3 if absf(expected)>.01 else arrow_pixels==0,"Rendered current arrow has correct signed endpoint and vanishes at zero")
 			for x in [140.,410.]:
 				for y in [170.,290.]:check(count_color(frame,transform*Vector2(x,y),4,"connection")>=3,"Rendered wire contacts rotated component terminal")
+			if absf(expected)>.01:
+				var minus_center:=transform*Vector2(140.,306. if expected>0. else 154.)
+				var glyph:=minus_bounds(frame,minus_center,roundi(11.*transform.x.length()))
+				check(glyph.size.x>glyph.size.y*2. and glyph.size.x>=6.,"Rotated source retains a horizontal readable minus sign")
 			var filename:="current_%dx%d_t%d.png"%[dimensions.x,dimensions.y,int(at)]
 			if not destination.is_empty():check(frame.save_png(destination.path_join(filename))==OK,"Native frame saved")
 			evidence.append({"image":filename,"viewport":[dimensions.x,dimensions.y],"time":at,"expected_current":expected,"graph_cursor":[cursor.x,cursor.y],"marker_pixel":[marker.x,marker.y],"arrow_endpoint_pixel":[tip.x,tip.y],"marker_pixels":marker_pixels,"arrow_pixels":arrow_pixels,"state":canvas.player.diagnostic_sample()})

@@ -10,6 +10,7 @@ const Review=preload("res://scripts/campus/academics/rendered_presentation_revie
 const Plans=preload("res://scripts/campus/academics/segment_minisegment_plan.gd")
 const World=preload("res://scripts/campus/academics/animation_world_generation.gd")
 const SafeEvidence=preload("res://scripts/campus/academics/animation_world_evidence.gd")
+const Validation=preload("res://scripts/campus/academics/animation_validation.gd")
 var checks:=0
 var failures: Array[String]=[]
 
@@ -18,11 +19,20 @@ var failures: Array[String]=[]
 class FrameReceiver extends Node:
 	var frames: Array=[]
 	var text_requests:=0
+	var source_only:=false
 	func supports_lecture_frames() -> bool:return true
-	func reply(prompt: String) -> Dictionary:
+	func reply(prompt: String,rendered: bool=false) -> Dictionary:
 		var candidates: Variant=JSON.parse_string(prompt.substr(prompt.rfind("\n")+1))
 		if not candidates is Array:return {"ok":false,"error":"Expected a final candidate array."}
-		return {"ok":true,"text":JSON.stringify({"decisions":candidates.map(func(candidate):return {"id":candidate.id,"valid":true,"reason":"Controlled native transport fixture; no scientific approval."})})}
+		var decisions: Array=[]
+		for candidate: Dictionary in candidates:
+			var checks: Array=[]
+			var relationships: Array=candidate.get("animation_world_story_context",{}).get("required_relationships",[])
+			if relationships.is_empty():relationships=["Controlled native frame transport"]
+			for relationship in relationships:
+				checks.append({"relationship":relationship,"objects":[str(candidate.slide.elements[0].id)],"evidence":"The supplied frame contains the scene's visible geometry. This controlled transport fixture does not assess the scientific relationship.","source":"rendered_frame" if rendered and not source_only else "source_spec","frame_index":1})
+			decisions.append({"id":candidate.id,"valid":true,"reason":"Controlled native transport fixture; no scientific approval.","checks":checks})
+		return {"ok":true,"text":JSON.stringify({"decisions":decisions})}
 	func respond_lecture_content(prompt: String,_timeout: float,_limit: int,_purpose: String,_guard: Callable) -> Dictionary:
 		text_requests+=1
 		return reply(prompt)
@@ -32,7 +42,7 @@ class FrameReceiver extends Node:
 		var lines:=prompt.split("\n")
 		var mapping: Variant=JSON.parse_string(lines[-2]) if lines.size()>=2 else null
 		frames.append({"prompt_chars":prompt.length(),"encoded_chars":JSON.stringify(prompt).length(),"image_bytes":jpeg.size(),"decoded":decoded,"size":image.get_size() if decoded else Vector2i.ZERO,"mapping":mapping,"jpeg":jpeg})
-		return reply(prompt)
+		return reply(prompt,true)
 
 func _initialize() -> void:call_deferred("run")
 func check(value: bool,message: String) -> void:
@@ -71,6 +81,7 @@ func recorded_review_transport() -> void:
 	check(SafeEvidence.redact(raw)==raw,"Recorded AC fixture contains no credential-shaped text")
 	var receiver:=FrameReceiver.new();root.add_child(receiver)
 	var results: Array=[]
+	var negative_checked:=false
 	for entry: Dictionary in fixture.cases:
 		var source: Dictionary=entry.candidate.duplicate(true)
 		var compiled:=Slide.compile(source.slide,0)
@@ -100,15 +111,55 @@ func recorded_review_transport() -> void:
 		check(sent.mapping is Dictionary and sent.mapping.get("frames",[]).size()==8,str(entry.id)+": compact evidence maps every one of the eight actual frames")
 		var requests: Array=result.get("review_requests",[])
 		check(requests.size()==1 and requests[0].rendered_visual_review.status=="reviewed_frames",str(entry.id)+": report records rendered-frame review")
+		var receipts: Array=result.get("plan",{}).get("validation",{}).get("review_receipts",[])
+		check(receipts.size()==1 and receipts[0].get("rendered_review",false) and receipts[0].source_sha256==JSON.stringify(source.slide).sha256_text(),str(entry.id)+": accepted frame checks are bound to the exact reviewed source")
+		if not receipts.is_empty():
+			var receipt: Dictionary=receipts[0].duplicate(true);receipt.scene_id=entry.id
+			var layers:=Validation.generation_layers({"coverage":{"planned":1,"approved":1,"fully_approved":true},"review_receipts":[receipt]},[{"scene_id":entry.id,"slide":source.slide}])
+			check(layers.rendered_visual.status=="passed" and layers.semantic_review.status=="passed",str(entry.id)+": grounded matching receipt supports the rendered layer")
+		if not negative_checked:
+			receiver.source_only=true
+			var ungrounded:=await Plans.review(receiver,stage,plan,func():return true)
+			receiver.source_only=false;negative_checked=true
+			check(not ungrounded.get("ok",true) and ungrounded.get("review_unavailable",false),"Actual supplied pixels cannot be approved by source-only checks")
+			var rejected_receipts: Array=ungrounded.get("review_requests",[{}])[0].get("review_receipts",[])
+			check(rejected_receipts.size()==1 and rejected_receipts[0].validation_status=="unavailable" and not rejected_receipts[0].valid,"Ungrounded approval retains an unavailable receipt instead of image-transport approval")
 		results.append({"scene":entry.id,"objects":source.slide.elements[0].scene.objects.size(),"encoded_chars":sent.encoded_chars,"jpeg_bytes":sent.image_bytes,"frames":sent.mapping.frames.size(),"status":"native_transport_verified_not_model_reviewed"})
 		var output:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
 		if not output.is_empty():
 			var file:=FileAccess.open(output.path_join(str(entry.id)+"_review.jpg"),FileAccess.WRITE);file.store_buffer(sent.jpeg)
-	if DisplayServer.get_name()!="headless":check(receiver.frames.size()==3,"All three original renderable AC scenes use native frame review")
+	if DisplayServer.get_name()!="headless":check(receiver.frames.size()==4,"Three original AC scenes and one negative evidence case use actual native frame review")
 	var output:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
 	if not output.is_empty():
 		var file:=FileAccess.open(output.path_join("recorded-ac-review-transport.json"),FileAccess.WRITE);file.store_string(JSON.stringify({"ai_calls":false,"text_fallbacks":receiver.text_requests,"results":results},"  "))
 	receiver.queue_free()
+
+func native_offstage_review() -> void:
+	var source: Dictionary={"version":2,"title":"Framing evidence","duration":1.,"objects":[
+		{"id":"gone","type":"text","text":"Beyond the artwork","x":2500.,"y":200.,"font":24.},
+		{"id":"header_hidden","type":"circle","x":200.,"y":20.,"radius":8.},
+		{"id":"mask","type":"group","x":100.,"y":200.,"clip":[0,0,50,50]},
+		{"id":"masked","type":"circle","parent":"mask","x":200.,"radius":8.},
+		{"id":"partial","type":"graph","x":2500.,"y":150.,"width":500.,"height":300.,"function":"u","x_min":0.,"x_max":4.,"y_min":0.,"y_max":4.,"x_label":"Horizontal coordinate","y_label":"Value","tracks":{"x":[[0,2500],[1,850]]}}
+	]}
+	var slide: Dictionary={"title":"Only onstage geometry can be cited","prepared_direct":true,"elements":[{"id":"view","kind":"animation","scene":source}],"beats":[{"id":"frame","narration":"The graph moves into the visible artwork region.","focus_ids":["view.partial"],"reveal_ids":["view"],"animation_windows":{"view":[0.,1.]}}]}
+	var captured:=await Review.capture(root,slide,func():return true,{"include_frames":true,"max_frames":2,"beat_durations":[1.],"frame_size":Vector2i(800,350)})
+	check(captured.get("status")=="captured","Native offstage source remains structurally renderable: "+str(captured.get("errors",captured.get("status"))))
+	if captured.get("status")!="captured":return
+	check(captured.samples.size()==2 and captured.samples[0].visible_objects.is_empty(),"Offstage, header-clipped and ancestor-masked geometry cannot enter actual frame visible IDs")
+	var first: Dictionary=captured.motion_analysis.samples[0].objects
+	check(first["view.gone"].declared_visible and not first["view.gone"].visible and not first["view.masked"].visible,"Evidence separates declared visibility from actual stage and ancestor framing")
+	var candidate: Dictionary={"id":"framing","slide":slide}
+	var decision: Dictionary={"valid":true,"checks":[{"relationship":"Framing","objects":["view.gone"],"source":"rendered_frame","frame_index":1,"evidence":"The object is asserted to appear in the supplied first frame."}]}
+	check(not Validation.review_evidence_error(decision,candidate,true,captured.samples).is_empty(),"Native receipt rejects an authored object entirely outside its cited frame")
+	decision.checks[0].objects=["view"]
+	check(not Validation.review_evidence_error(decision,candidate,true,captured.samples).is_empty(),"A container without an onstage child cannot support rendered approval")
+	decision.checks[0].objects=["view.partial"];decision.checks[0].frame_index=2
+	check(Validation.review_evidence_error(decision,candidate,true,captured.samples).is_empty(),"A partially framed object can be cited in the actual frame that contains it")
+	var last: Dictionary=captured.motion_analysis.samples[-1].objects
+	var offstage_annotations: Array=last.keys().filter(func(id):return last[id].type=="generated_annotation" and not last[id].visible)
+	check(not offstage_annotations.is_empty() and offstage_annotations.all(func(id):return id not in captured.samples[-1].visible_objects),"Clipped graph furniture cannot supply generated visible evidence")
+	check(pixel_difference(captured.frames[0].jpeg,captured.frames[1].jpeg)>.0001,"The second native frame contains the entering graph's actual rendered pixels")
 
 func run() -> void:
 	create_timer(75.).timeout.connect(func():quit(1))
@@ -253,6 +304,7 @@ func run() -> void:
 			var out:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
 			if not out.is_empty():
 				var file:=FileAccess.open(out.path_join("native-shell-contact-sheet.jpg"),FileAccess.WRITE);file.store_buffer(spatial_capture.contact_sheets[0].jpeg)
+	if DisplayServer.get_name()!="headless":await native_offstage_review()
 	await recorded_review_transport()
 	canvas.queue_free()
 	print("RENDERING_DIAGNOSTICS ","PASS" if failures.is_empty() else "FAIL"," checks=",checks," native=",DisplayServer.get_name()!="headless"," failures=",failures)

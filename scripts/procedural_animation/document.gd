@@ -222,8 +222,13 @@ static func normalize_authoring_scene(source: Variant) -> Dictionary:
 				if not object.has("cursor") and not object.get("bindings",{}).has("cursor") and not object.get("tracks",{}).has("cursor"):
 					var bindings: Dictionary=object.get("bindings",{})
 					bindings.cursor=model.get("argument","sim_t")
+					if object.get("cursor_mode","domain")=="normalized":
+						if object.get("tracks",{}).has("x_min") or object.get("tracks",{}).has("x_max"):return _issue_error(scene,id,"cursor","normalized_cursor_required","explicit normalized cursor when the graph domain is keyframed",null,"A shared graph with a keyframed domain needs an explicit normalized cursor formula or track.")
+						var lower:=str(bindings.get("x_min",object.get("x_min",PROPERTIES.x_min)))
+						var upper:=str(bindings.get("x_max",object.get("x_max",PROPERTIES.x_max)))
+						bindings.cursor="("+str(bindings.cursor)+"-("+lower+"))/(("+upper+")-("+lower+"))"
 					object.bindings=bindings
-					repairs.append({"code":"shared_graph_cursor","object_id":id,"field":"bindings.cursor","after":bindings.cursor,"reason":"An instantaneous shared-model graph uses its declared model time as its domain coordinate."})
+					repairs.append({"code":"shared_graph_cursor","object_id":id,"field":"bindings.cursor","after":bindings.cursor,"reason":"Mapped the declared model time into the selected domain or normalized cursor coordinates."})
 			var stroke_repair:=normalize_stroke(object,scene.get("version",1))
 			if not stroke_repair.is_empty():repairs.append(stroke_repair)
 			repairs.append_array(normalize_motion_aliases(object,scene.get("version",1)))
@@ -428,6 +433,10 @@ static func compile(raw: Variant) -> Dictionary:
 			if not object.sockets is Dictionary or object.sockets.size()>12:return _fail("Invalid named attachment points.")
 			for socket in object.sockets:
 				if not _id(socket) or not _coordinate(object.sockets[socket]):return _fail("Invalid named attachment point.")
+				if kind=="component" and object.get("symbol") in TERMINAL_COMPONENTS and socket in ["terminal_a","terminal_b"]:
+					if not _number(object.get("width",PROPERTIES.width),-1920.,1920.) or not _number(object.get("height",PROPERTIES.height),-1920.,1920.):return _fail("Component terminal geometry needs finite numeric dimensions.")
+					var expected:=Vector2(0. if socket=="terminal_a" else float(object.get("width",PROPERTIES.width)),float(object.get("height",PROPERTIES.height))*.5)
+					if Vector2(float(object.sockets[socket][0]),float(object.sockets[socket][1])).distance_to(expected)>.000001:return _fail("Built-in component terminal sockets cannot be moved away from the rendered electrical leads.")
 			complexity+=object.sockets.size()
 		if kind=="camera":
 			if not camera_id.is_empty() or not _known(object,["id","type","x","y","scale","easing","tracks","bindings","track_easing","follow","anchor"]):

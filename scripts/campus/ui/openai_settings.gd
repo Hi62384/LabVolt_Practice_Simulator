@@ -492,7 +492,7 @@ func _build_picker() -> void:
 	category_filter.item_selected.connect(func(_index):_set_purpose(str(category_filter.get_selected_metadata())))
 	var effort_names:=EFFORTS.map(func(value: String):return Comparison.display_effort(value))
 	preview_effort=_filter(settings,"Preview Thinking Effort",effort_names,EFFORTS)
-	preview_effort.tooltip_text="For comparison only. The effort used for real requests is set in OpenAI Settings."
+	preview_effort.tooltip_text="Compare effort levels here. Select keeps the model's saved effort; Use with effort applies this explicit choice to actual requests."
 	preview_mode=_filter(settings,"Preview mode",["Standard","Pro"],["standard","pro"])
 	scenario=_filter(settings,"Workload",SCENARIOS.keys(),SCENARIOS.keys())
 	pricing_tier=_filter(settings,"Rate card",["Standard","Batch","Flex","Fast","Ultrafast","Background 2h","Background 8h"],["standard","batch","flex","fast","ultrafast","background_2h","background_8h"])
@@ -568,8 +568,13 @@ func _link(parent: Control,title: String,url: String) -> void:
 	link.uri=url
 	parent.add_child(link)
 
-func _choose_model(id: String) -> void:
+func _choose_model(id: String,use_preview_effort: bool=false) -> void:
 	if not Models.available_for(id,picker_purpose) or (account_models_known and id not in model_ids):return
+	if use_preview_effort:
+		var selected:=str(preview_effort.get_selected_metadata())
+		if picker_purpose not in ["text","image"] or selected.is_empty() or selected not in Models.efforts(id):return
+		var saved: Dictionary=model_efforts if picker_purpose=="text" else image_model_efforts
+		saved[id]=selected
 	chosen[picker_purpose]=id
 	picker.hide()
 	_model_changed()
@@ -739,6 +744,11 @@ func _build_model_row(row: Dictionary,maxima: Dictionary) -> void:
 	if life.status=="deprecated":_label("Replacement: "+str(life.get("replacement","")),12,T.ACCENT,split,true)
 	var apply:=_button(header,"Select","",_choose_model.bind(row.id))
 	apply.disabled=not Models.available_for(row.id,picker_purpose) or (account_models_known and row.id not in model_ids)
+	var selected_effort:=str(preview_effort.get_selected_metadata())
+	if picker_purpose in ["text","image"] and not selected_effort.is_empty() and selected_effort in Models.efforts(row.id):
+		var apply_effort:=_button(header,"Use with "+Comparison.display_effort(selected_effort),"",_choose_model.bind(row.id,true))
+		apply_effort.tooltip_text="Use this model and thinking effort for real requests after saving settings."
+		apply_effort.disabled=apply.disabled
 	var stats:=HBoxContainer.new()
 	stats.add_theme_constant_override("separation",9)
 	split.add_child(stats)

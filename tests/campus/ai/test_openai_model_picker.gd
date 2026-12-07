@@ -49,6 +49,23 @@ func _run() -> void:
 	assert(bars[1].value==0.)
 	assert(bars[2].value==8. and bars[3].value==40.)
 	assert(bars[4].value>0. and bars[5].value==4.)
+	# Comparing models is read-only; the explicitly labeled action carries
+	# the chosen effort into the real settings draft, then persistent client.
+	var original_effort: Variant=settings._read_draft().effort
+	settings.preview_effort.select(Settings.EFFORTS.find("low"))
+	assert(settings._read_draft().effort==original_effort)
+	settings.model_ids.append("gpt-6-luna")
+	settings._choose_model("gpt-6-luna",true)
+	var selected: Dictionary=settings._read_draft()
+	assert(selected.model=="gpt-6-luna" and selected.effort=="low")
+	assert(host.host_openai.configure(selected.model,int(selected.output),selected.effort,true)==OK)
+	assert(host.host_openai.animation_reasoning_profile().effective_effort=="low")
+	var restored:=Client.new()
+	restored._environment_key_disconnected=true
+	root.add_child(restored)
+	assert(restored.model=="gpt-6-luna" and restored.reasoning_effort=="low")
+	assert(restored.animation_reasoning_profile().configured_effort=="low")
+	settings._open_picker("Text model","text")
 	var capture:=OS.get_environment("LABVOLT_MODEL_PICKER_CAPTURE")
 	if not capture.is_empty():
 		await RenderingServer.frame_post_draw

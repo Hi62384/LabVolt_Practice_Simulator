@@ -13,6 +13,7 @@ const Storyboard=preload("res://scripts/campus/academics/animation_world_storybo
 const Ledger=preload("res://scripts/campus/academics/animation_world_ledger.gd")
 const Evidence=preload("res://scripts/campus/academics/animation_world_evidence.gd")
 const Length=preload("res://scripts/campus/academics/animation_length_policy.gd")
+const Validation=preload("res://scripts/campus/academics/animation_validation.gd")
 const MAX_INPUT_CHARS:=4000
 const MAX_GENERATION_MS:=240000
 const MAX_COMPLEX_GENERATION_MS:=420000
@@ -59,6 +60,7 @@ class RequestCapture extends Node:
 	var audits: Array=[]
 	var review_images: Array=[]
 	var capture_records: Array=[]
+	var review_receipts: Array=[]
 	var deadline_ms: int=0
 	var transient_retries: int=0
 	var scene_index: int=0
@@ -142,7 +144,7 @@ class RequestCapture extends Node:
 		return {"ok":true,"item":next,"count":count}
 
 	func record_rendered_review(visual: Dictionary,slide: Dictionary) -> void:
-		var record: Dictionary={"request_index":requests.size()+1,"status":str(visual.get("status","unavailable")),"samples":Evidence.snapshot(visual.get("samples",[])),"image_bytes":0}
+		var record: Dictionary={"request_index":requests.size()+1,"scene_id":"scene_"+str(scene_index),"source_sha256":JSON.stringify(slide).sha256_text(),"status":str(visual.get("status","unavailable")),"samples":Evidence.snapshot(visual.get("samples",[])),"image_bytes":0}
 		var jpeg: PackedByteArray=visual.get("jpeg",PackedByteArray())
 		if record.status=="captured" and not jpeg.is_empty():
 			# Pixels cannot be redacted after capture. Retain no image if the
@@ -157,9 +159,21 @@ class RequestCapture extends Node:
 			else:record.status="capture_retention_limit"
 		capture_records.append(record)
 		if progress.is_valid():progress.call("Rendered review frames — "+str(record.status).replace("_"," "),{"phase":"rendered_review_capture","capture":record})
+	func record_animation_review(receipts: Array) -> void:
+		var retained: Array=[]
+		for receipt: Dictionary in receipts:
+			var value: Dictionary=Evidence.snapshot(receipt)
+			value.scene_id="scene_"+str(scene_index)
+			value.request_index=requests.size()
+			review_receipts.append(value)
+			retained.append(value)
+		if not requests.is_empty():requests[-1].review_receipts=retained
 	func animation_world_quality(items: Array) -> Dictionary:
 		if items.size()!=1:return {"ok":false,"errors":["Animation World requires one visual story."]}
 		var audit:=Storyboard.audit(items[0].slide)
+		audit.scene_id="scene_"+str(scene_index)
+		audit.source_sha256=JSON.stringify(items[0].slide).sha256_text()
+		audit.request_index=requests.size()
 		audits.append(audit)
 		if progress.is_valid():progress.call("Checking visual progression and readability",{"phase":"storyboard_audit","ok":audit.ok,"errors":Evidence.snapshot(audit.errors),"samples":audit.samples,"progression":Evidence.snapshot(audit.get("progression",{}))})
 		return audit
@@ -489,6 +503,7 @@ static func _finish_composition(result: Dictionary,report: Dictionary,composed: 
 	report.transient_retries=capture.transient_retries
 	report.storyboard_audits=capture.audits
 	report.rendered_captures=capture.capture_records
+	report.review_receipts=capture.review_receipts
 	report.candidate_scenes=capture.candidate_drafts
 	report.validation_history=capture.validation_history
 	report.repair_history=capture.repair_history
@@ -523,6 +538,8 @@ static func _finish_composition(result: Dictionary,report: Dictionary,composed: 
 	report.action_elapsed_ms=Time.get_ticks_msec()-started
 	report.elapsed_ms=int(report.get("elapsed_before_retry",0))+int(report.action_elapsed_ms)
 	report.validation={"structural_renderable":not playable.is_empty(),"semantic":"reviewed" if coverage.fully_approved else "not_approved","approved_scene_count":coverage.approved,"playable_preview":not coverage.fully_approved and not playable.is_empty(),"partial":not coverage.complete}
+	report.validation.layers=Validation.generation_layers(report,playable)
+	report.validation.scope="generation_only; speech and delivery evaluated during playback"
 	if coverage.fully_approved:
 		if progress.is_valid():progress.call("Compiling validated animation",{"phase":"compile","run_id":session.run_id})
 		var joined:=normalized_narration(" ".join(items.map(func(item):return str(item.narration))))
@@ -587,6 +604,7 @@ static func retry_scene(client: Node,previous_result: Dictionary,scene_id: Strin
 	capture.reusable_scenes=session.reusable_scenes.duplicate(true)
 	capture.review_images=previous_result.get("review_images",[]).duplicate(true)
 	capture.capture_records=report.get("rendered_captures",[]).duplicate(true)
+	capture.review_receipts=report.get("review_receipts",[]).duplicate(true)
 	capture.audits=report.get("storyboard_audits",[]).duplicate(true)
 	capture.reused_scene_count=int(report.get("reused_scene_count",0))
 	capture.transient_retries=int(report.get("transient_retries",0))
@@ -760,7 +778,7 @@ static func _compose_story(capture: RequestCapture,stage: Dictionary,state: Dict
 		local_stage.generation_deadline_ms=mini(global_deadline,Time.get_ticks_msec()+local_budget)
 		local_stage.animation_world_intent=entry.intent
 		local_stage.trusted_facts[0].animation_world_intent=entry.intent
-		local_stage.trusted_facts[0].animation_world_motion_required=entry.intent in ["process","continuous","transform"]
+		local_stage.trusted_facts[0].animation_world_motion_required=entry.intent in ["process","continuous","transform"] or (scenes.size()==1 and stage.trusted_facts[0].get("animation_world_motion_required",false))
 		if scenes.size()>1 or not session.storyboard.is_empty():
 			local_stage.animation_world_story_context=_story_context(scene,index,scenes.size(),session.storyboard)
 			local_stage.animation_world_story_context.previous_narration_end=str(scenes[index-1].narration).right(160) if index>0 and session.ledger[index-1].status=="approved" else ""
