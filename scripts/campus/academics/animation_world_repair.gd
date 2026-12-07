@@ -192,6 +192,42 @@ static func _graph_marker_issues(message: String,draft: Dictionary,scene_id: Str
 			issues.append({"code":"graph_cursor_marker","severity":"error","scene_id":scene_id,"element_id":element.id,"object_id":object.id,"property":"marker","expected":message+" Use a V2 line formula graph with marker:{} and preserve the intended cursor motion.","actual":_issue_actual(object,["marker","cursor","bindings","tracks","function","plot_style"]),"permitted_properties":["marker","cursor","bindings","tracks","function","x_function","points","data_series","plot_style"],"permitted_operations":["update_object","replace_object"]})
 	return issues
 
+static func _review_has_qualified_id(message: String,reference: String) -> bool:
+	# Element IDs can contain punctuation. Match them literally rather than
+	# interpolating provider-authored identifiers into a regular expression.
+	var identifier_characters:="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_"
+	var offset:=message.find(reference)
+	while offset>=0:
+		var previous:=message.substr(offset-1,1) if offset>0 else ""
+		var following:=message.substr(offset+reference.length(),1)
+		var joined_before: bool=not previous.is_empty() and (identifier_characters+".").contains(previous)
+		var joined_after: bool=not following.is_empty() and identifier_characters.contains(following)
+		if not joined_before and not joined_after:return true
+		offset=message.find(reference,offset+1)
+	return false
+
+static func _review_object_targets(message: String,draft: Dictionary) -> Dictionary:
+	# Natural-language nouns such as "path" are not object references. Only
+	# qualified IDs, or uniquely quoted IDs, narrow a semantic repair's scope.
+	var objects: Array=[]
+	var counts: Dictionary={}
+	for element in draft.get("slide",{}).get("elements",[]):
+		if not element is Dictionary or not element.get("scene") is Dictionary or not element.scene.get("objects") is Array:continue
+		for object in element.scene.objects:
+			if not object is Dictionary:continue
+			var id:=str(object.get("id",""))
+			if not Document._object_id(id):continue
+			objects.append({"reference":str(element.get("id",""))+"."+id,"id":id})
+			counts[id]=int(counts.get(id,0))+1
+	var targets: Dictionary={}
+	for object: Dictionary in objects:
+		var quoted:=false
+		if int(counts[object.id])==1:
+			for delimiters in [["`","`"],["\"","\""],["'","'"],["“","”"],["‘","’"]]:
+				if message.contains(str(delimiters[0])+str(object.id)+str(delimiters[1])):quoted=true;break
+		if quoted or _review_has_qualified_id(message,str(object.reference)):targets[object.reference]=true
+	return targets
+
 static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="",phase: String="structure") -> Array:
 	var issues: Array=[]
 	for raw in errors:
@@ -232,6 +268,7 @@ static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="
 			code="formula_invalid";properties=["bindings","function","x_function","follow","shade","derived","measurements"]
 		elif "narration" in lower or "script" in lower:code="narration_mismatch"
 		var matched:=false
+		var review_targets:=_review_object_targets(message,draft) if phase=="review" else {}
 		for element in draft.get("slide",{}).get("elements",[]):
 			if not element is Dictionary or not element.get("scene") is Dictionary:continue
 			for object in element.scene.get("objects",[]):
@@ -239,7 +276,9 @@ static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="
 				if code=="label_layout" and object.get("type","") not in ["text","equation","value","table"]:continue
 				var id:=str(object.get("id",""))
 				if not Document._object_id(id):continue
-				if RegEx.create_from_string("(?i)(?<![a-z0-9_])"+id+"(?![a-z0-9_])").search(message)==null:continue
+				if phase=="review":
+					if not review_targets.has(str(element.get("id",""))+"."+id):continue
+				elif RegEx.create_from_string("(?i)(?<![a-z0-9_])"+id+"(?![a-z0-9_])").search(message)==null:continue
 				issues.append({"code":code,"severity":"error","scene_id":scene_id,"element_id":element.get("id",""),"object_id":id,"property":properties[0] if properties.size()==1 else "","expected":message,"actual":_issue_actual(object,properties),"permitted_properties":properties.duplicate(),"permitted_operations":["update_object","replace_object"] if not properties.is_empty() else ["update_object","replace_object","update_beat"]})
 				matched=true
 		if not matched:issues.append({"code":code,"severity":"error","scene_id":scene_id,"object_id":"","property":"","expected":message,"actual":null,"permitted_properties":properties,"permitted_operations":["update_object","replace_object","update_scene","update_beat"]})
@@ -428,6 +467,10 @@ static func _semantic_preservation_error(before: Dictionary,after: Dictionary,is
 				if referenced:geometry_fields.append_array(["font","text","precision","label_padding","stroke","label_orientation"])
 				if before.get("measurements",[]) is Array and before.get("measurements",[]).any(func(measure):return measure is Dictionary and measure.get("type")=="crossings" and str(measure.get("source",""))==str(id)):geometry_fields.append_array(["start","end"])
 				for field in geometry_fields:
+					# An unsupported kind has no valid rendered interpretation.
+					# Permit only its reported type correction; IDs, descendants,
+					# geometry and physical channels still pass every other guard.
+					if field=="type" and object.get("type") not in Document.KINDS and next[id].get("type") in Document.KINDS and issues.any(func(issue):return issue.get("code")=="structural_error" and str(issue.get("element_id",""))==element_id and str(issue.get("object_id",""))==str(id) and str(issue.get("expected","")).contains("Unsupported object type "+str(object.get("type"))+" on "+str(id))):continue
 					# A rejected nonnumeric scalar has no valid physical value to
 					# preserve. Only its explicitly named numeric correction is
 					# exempt; the full corrected field is validated below.

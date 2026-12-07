@@ -77,6 +77,7 @@ func run() -> void:
 	var physical_decision:=Repair.scope_candidate(modeled,changed,[{"code":"visual_progression"}])
 	check(not physical_decision.ok and "physical animation channels" in str(physical_decision.get("error","")),"Progression repair cannot freeze a displayed encoding while retaining its model dictionary")
 	_preservation_regressions(base,modeled)
+	_review_target_regressions(base)
 	check(Generation.motion_required({"animation_world_intent":"result","animation_world_motion_required":true}),"A provider intent label cannot remove the user's explicit motion requirement")
 	var candidate: Dictionary={"slide":base.slide,"animation_world_story_context":{"required_relationships":["Current reverses direction"]}}
 	var decision: Dictionary={"valid":true,"reason":"Looks good"}
@@ -195,3 +196,57 @@ func _preservation_regressions(base: Dictionary,modeled: Dictionary) -> void:
 	decorative.slide.elements[0].scene.objects.append({"id":"decoration","type":"circle","x":800.,"y":400.,"radius":5.})
 	changed=decorative.duplicate(true);changed.slide.elements[0].scene.objects.pop_back()
 	check(Repair.scope_candidate(decorative,changed,progression).ok,"Staging can still remove an independent unmodeled decorative object")
+
+func _review_target_regressions(base: Dictionary) -> void:
+	var source:=base.duplicate(true)
+	source.slide.title="Correct a marker direction"
+	source.slide.elements[0].scene={"version":2,"title":"Two independent motions","duration":4.,"parameters":{"pace":[.25,0.,1.]},"objects":[
+		{"id":"path","type":"path","x":120.,"y":250.,"points":[[0.,0.],[600.,0.]],"stroke":4.},
+		{"id":"moving","type":"circle","radius":18.,"follow":{"path":"path","progress":"t*pace"}},
+		{"id":"other","type":"arrow","x":400.,"y":400.,"bindings":{"width":"60+20*sin(t)"}},
+		{"id":"label","type":"text","text":"Marker direction","x":120.,"y":180.,"width":250.,"font":24.}]}
+	source.slide.beats[0].narration="The marker moves along a path while the other arrow keeps changing."
+	source.slide.beats[0].focus_ids=["a.moving"]
+	var corrected:=source.duplicate(true);corrected.slide.elements[0].scene.objects[1].follow.progress="1-t*pace"
+	check(Slide.generated_input_error(source.slide).is_empty() and Slide.generated_input_error(corrected.slide).is_empty() and Document.compile(source.slide.elements[0].scene).ok and Document.compile(corrected.slide.elements[0].scene).ok,"Review-routing regression retains complete valid original and corrected scenes")
+	var player:=Playback.new();var reverse_player:=Playback.new()
+	player.load_scene(source.slide.elements[0].scene);reverse_player.load_scene(corrected.slide.elements[0].scene)
+	var start: float=player.object_pose(player.objects.moving).transform.origin.x
+	var reverse_start: float=reverse_player.object_pose(reverse_player.objects.moving).transform.origin.x
+	player.seek(4.);reverse_player.seek(4.)
+	check(player.object_pose(player.objects.moving).transform.origin.x>start and reverse_player.object_pose(reverse_player.objects.moving).transform.origin.x<reverse_start,"The proposed follow correction actually reverses evaluated physical direction")
+	var reason:="Marker moves in the wrong direction; reverse its path."
+	var issues:=Repair.structured_issues([reason],source,"scene_1","review")
+	check(issues.size()==1 and issues[0].code=="semantic_rejection" and str(issues[0].get("object_id","")).is_empty(),"Ordinary review nouns do not accidentally target a same-named object")
+	check(Repair.scope_candidate(source,corrected,issues).ok,"Natural-language direction feedback permits correction of the follower rather than only the named path noun")
+	for quoted in ["`moving`","\"moving\"","'moving'"]:
+		issues=Repair.structured_issues([quoted+" moves in the wrong direction; reverse its path."],source,"scene_1","review")
+		check(issues.size()==1 and issues[0].get("element_id")=="a" and issues[0].get("object_id")=="moving","A unique explicitly quoted review ID targets only its object: "+quoted)
+		check(Repair.scope_candidate(source,corrected,issues).ok,"An explicitly identified object can receive its scientific direction correction: "+quoted)
+	issues=Repair.structured_issues(["a.moving moves in the wrong direction; reverse its path."],source,"scene_1","review")
+	check(issues.size()==1 and issues[0].get("element_id")=="a" and issues[0].get("object_id")=="moving","A qualified review ID does not additionally target an incidental path noun")
+	var unrelated:=corrected.duplicate(true);unrelated.slide.elements[0].scene.objects[2].bindings.width="60"
+	check(not Repair.scope_candidate(source,unrelated,issues).ok,"Explicitly targeted review feedback still cannot freeze another object's physical channel")
+	var multiple:=source.duplicate(true);var second: Dictionary=source.slide.elements[0].duplicate(true);second.id="b";multiple.slide.elements.append(second)
+	issues=Repair.structured_issues(["a.moving moves in the wrong direction; reverse its path."],multiple,"scene_1","review")
+	corrected=multiple.duplicate(true);corrected.slide.elements[0].scene.objects[1].follow.progress="1-t*pace"
+	check(issues.size()==1 and issues[0].get("element_id")=="a" and Repair.scope_candidate(multiple,corrected,issues).ok,"A qualified review ID remains unambiguous when another element reuses the object name")
+	corrected.slide.elements[1].scene.objects[1].follow.progress="0"
+	check(not Repair.scope_candidate(multiple,corrected,issues).ok,"Explicit review targeting cannot exempt a same-named object in another element")
+	issues=Repair.structured_issues(["`moving` moves in the wrong direction; reverse its path."],multiple,"scene_1","review")
+	check(issues.size()==1 and str(issues[0].get("object_id","")).is_empty(),"An ambiguous quoted ID does not invent a specific object target")
+	issues=Repair.structured_issues(["extraa.moving and a.moving_extra describe the wrong direction along the path."],source,"scene_1","review")
+	check(issues.size()==1 and str(issues[0].get("object_id","")).is_empty(),"Qualified review IDs require exact token boundaries")
+	issues=Repair.structured_issues(["path: curve points are invalid."],source,"scene_1")
+	check(issues.size()==1 and issues[0].code=="curve_representation" and issues[0].get("object_id")=="path","Structural compiler issue matching retains its existing object parsing")
+	var invalid_type:=source.duplicate(true);invalid_type.slide.elements[0].scene.objects[0].type="invalid"
+	var compiler_error:=Document.compile(invalid_type.slide.elements[0].scene)
+	issues=Repair.structured_issues([compiler_error.error],invalid_type,"scene_1")
+	check(not compiler_error.ok and issues.size()==1 and issues[0].get("object_id")=="path" and Repair.scope_candidate(invalid_type,source,issues).ok,"A reported unsupported type can be corrected while preserving its referenced geometry")
+	corrected=source.duplicate(true);corrected.slide.elements[0].scene.objects[0].points=[[0.,0.],[500.,0.]]
+	check(not Repair.scope_candidate(invalid_type,corrected,issues).ok,"An invalid-type correction cannot also change the referenced path geometry")
+	corrected=source.duplicate(true);corrected.slide.elements[0].scene.objects[1].follow.progress="0"
+	check(not Repair.scope_candidate(invalid_type,corrected,issues).ok,"An invalid-type correction cannot freeze an unrelated follower")
+	corrected=source.duplicate(true);corrected.slide.elements[0].scene.objects[0].type="line"
+	check(not Repair.scope_candidate(source,corrected,issues).ok,"A stale unsupported-type issue cannot authorize replacing an already valid physical kind")
+	check(not Repair.scope_candidate(invalid_type,source,[{"code":"visual_progression","element_id":"a"}]).ok,"The unsupported-type exemption requires its exact structural issue")

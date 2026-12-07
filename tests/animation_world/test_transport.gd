@@ -69,9 +69,11 @@ func run() -> void:
 	check(not text_limited.get("ok",true) and text_limited.get("code","")=="response_text_size","Decoded response text is still independently bounded")
 	# Check the review adapter as well as the ordinary text route. This
 	# JPEG marker fixture checks wire routing, not rendered image quality.
-	var review_prompt: String="Review the supplied item.\n"+JSON.stringify([{"id":"fixture_review","narration":"A visible marker moves."}])
+	var review_frame_map: Dictionary={"frames":[{"frame":1,"beat":"b1","fraction":.5,"visible_objects":["motion.moving"]}]}
+	var review_item: Dictionary={"id":"fixture_review","narration":"A visible marker moves.","slide":{"elements":[{"id":"motion","kind":"animation","scene":{"objects":[{"id":"moving","type":"circle"}]}}]}}
+	var review_prompt: String="Review the supplied item.\n"+JSON.stringify(review_frame_map)+"\n"+JSON.stringify([review_item])
 	var review: Dictionary=await capture.respond_lecture_frames(review_prompt,PackedByteArray([255,216,255,217]),30.,800,guard)
-	check(review.get("ok",false) and review.get("timing",{}).get("transport_mode","")=="buffered","Rendered-review requests use the animation document route")
+	check(review.get("ok",false) and review.get("timing",{}).get("transport_mode","")=="buffered","Rendered-review requests use the animation document route: "+str(review.get("error","")))
 	check((await Generation.random_example(client,"",guard)).get("ok",false),"Random example still uses the same bounded document client")
 	# Simulate the exact no-visible-output accounting in the latest live
 	# capacitor report, without a paid API call or pretend science approval.
