@@ -5,9 +5,28 @@
   "baseline_commit": "464c3c1e222088c4192a70ebbf885b0e242d1cd2",
   "published_verified_checkpoints": [
     "994d614a82f7eed5de6c1230e516f51d18460c69",
-    "4890629e7aea802c426e713a3780cc5e5ba463fe"
+    "4890629e7aea802c426e713a3780cc5e5ba463fe",
+    "b2062ab581ae7d6e5f4321913c00625c271cb0b1",
+    "166568edd12c3ddba8921f3db9c4f0d3246da419"
   ],
-  "final_ci_status": "Reported separately in repository handoff; not inferred from local runs.",
+  "final_ci_status": {
+    "workflow": "Animation World quality and diagnostic verification",
+    "run_id": 47780174671,
+    "run_number": 55,
+    "head_sha": "166568edd12c3ddba8921f3db9c4f0d3246da419",
+    "url": "https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/47780174671",
+    "status": "completed",
+    "conclusion": "success",
+    "job_id": 146496945818,
+    "job_url": "https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/47780174671/job/146496945818",
+    "started_at": "2026-12-07T08:25:17Z",
+    "completed_at": "2026-12-07T08:39:46Z",
+    "required_build_test_gates": 12,
+    "successful_steps": 23,
+    "failed_steps": 0,
+    "skipped_steps": 0,
+    "evidence_source": "GitHub Actions REST run and job metadata"
+  },
   "live_api": false,
   "native_field_means": "Uses a native rendered viewport, not merely native PCM while headless.",
   "environment": {
@@ -295,9 +314,11 @@
       "native": false,
       "live_api": false,
       "evidence_mode": "local HTTP fixture and recorded provider replay",
-      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/workbench-semantic-full/transport.log",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/ci-transport-correction/transport.log",
       "source_log_sha256": "e59dcb037e4ac0ac7a768620b28e8f0a78fd6495e2d2177796103552206c867f",
-      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/workbench-semantic-full/summary.json"
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/ci-transport-correction/summary.json",
+      "snapshot_note": "Passing focused rerun after the first CI integration findings. Required frame-map transport, review target discovery and narrowly scoped unsupported-type correction are verified without relaxing preservation checks.",
+      "source_summary_sha256": "c2ba09665b6259d65af3df2194019d3f9c242f0f7d0c887600d9272ec6b9b626"
     },
     {
       "suite": "generation",
@@ -307,9 +328,11 @@
       "native": false,
       "live_api": false,
       "evidence_mode": "local HTTP fixture and recorded provider replay",
-      "source_log": "/workspace/scratch/484ad5bb6a6e/receipt-generation-final/generation.log",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/repair-review-targeting/generation/generation.log",
       "source_log_sha256": "618fe6e8addce1d83e3c31d1c46d6e6fdb1047657147d3d0bdcc7b149ae0c3ac",
-      "source_summary": "/workspace/scratch/484ad5bb6a6e/receipt-generation-final/summary.json"
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/repair-review-targeting/generation/summary.json",
+      "snapshot_note": "Passing focused rerun after the first CI integration findings. Required frame-map transport, review target discovery and narrowly scoped unsupported-type correction are verified without relaxing preservation checks.",
+      "source_summary_sha256": "7164a0872349f5a98712dbac329b13df379927c521f872b1882f1953721e9b9c"
     },
     {
       "suite": "length",
@@ -331,10 +354,11 @@
       "native": false,
       "live_api": false,
       "evidence_mode": "local HTTP fixture and recorded provider replay",
-      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/repair-preservation-reliability-final/reliability.log",
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/repair-review-targeting/reliability/reliability.log",
       "source_log_sha256": "c4db8abb58aad58fbac428f2bd3a024896024b2683c31a3101cccb40e09beb63",
-      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/repair-preservation-reliability-final/summary.json",
-      "snapshot_note": "Final rerun after all physical repair preservation guards, including bounds and integration fields."
+      "source_summary": "/workspace/scratch/484ad5bb6a6e/runtime/repair-review-targeting/reliability/summary.json",
+      "snapshot_note": "Passing focused rerun after the first CI integration findings. Required frame-map transport, review target discovery and narrowly scoped unsupported-type correction are verified without relaxing preservation checks.",
+      "source_summary_sha256": "12f65c96fc368aabe42da7c9e18f784c40f688c625226a3309e114ea9498d077"
     },
     {
       "suite": "workbench_playback",
@@ -367,17 +391,17 @@
     {
       "suite": "semantic_validation",
       "passed": true,
-      "count": 63,
+      "count": 85,
       "count_unit": "assertions",
       "native": false,
       "live_api": false,
       "evidence_mode": "deterministic engine",
-      "source_result": "/workspace/scratch/484ad5bb6a6e/runtime/repair-preservation-final/recorded_semantic_replay.json",
-      "source_result_sha256": "4709ea1601efa5a63bb0c7990930e75d89dcbc6e9c32aefeb793a5b25aef9228",
-      "snapshot_note": "Final sealed preservation run covers valid-scene negative and positive cases, including measured text bounds and particle integration fields.",
+      "source_result": "/workspace/scratch/484ad5bb6a6e/runtime/repair-review-targeting/recorded_semantic_replay.json",
+      "source_result_sha256": "644a8703268498501fd04b82f12eca401ea7fc458878b51b4c9686b62d5b0347",
+      "snapshot_note": "Passing focused rerun after the first CI integration findings. Required frame-map transport, review target discovery and narrowly scoped unsupported-type correction are verified without relaxing preservation checks.",
       "scope": "Protects measured non-label movement, physical parents, whole elements, object-specific and cross-element scientific exemptions; permits safe presentation reflow, exact numeric corrections and unrelated decorative removal.",
-      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/repair-preservation-final/semantic.log",
-      "source_log_sha256": "2e6cdee1dcee5238a6a989810bb493e580cf58ade26d70d69fc7683ca6e732af"
+      "source_log": "/workspace/scratch/484ad5bb6a6e/runtime/repair-review-targeting/semantic.log",
+      "source_log_sha256": "53a40efca0bc8a40b7beed8325e959740e919b64c39e61e5d9621a72368e9114"
     },
     {
       "suite": "fresh_presentation_generation",
@@ -806,5 +830,238 @@
     "Some source summary files contain earlier failing cases; only the individually confirmed passing cases are represented here, with later playback/UI/curriculum reruns referenced explicitly.",
     "Counts are per run and overlap; no aggregate assertion total is claimed.",
     "Absolute source paths are provenance from the verification workspace, not portable repository links."
-  ]
+  ],
+  "ci_runs": [
+    {
+      "workflow": "Animation World quality and diagnostic verification",
+      "run_id": 47777007076,
+      "run_number": 54,
+      "head_sha": "b2062ab581ae7d6e5f4321913c00625c271cb0b1",
+      "url": "https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/47777007076",
+      "status": "completed",
+      "conclusion": "failure",
+      "failed_gate": "Animation World transport, generation, playback and UI integration",
+      "failures": [
+        "Transport image-marker fixture lacked the required frame map.",
+        "Physical preservation incorrectly blocked an explicitly reported unsupported object type from being corrected to a supported type, preventing the later semantic review from running.",
+        "Review text matched the bare noun path to an object ID, incorrectly blocking a valid follower direction correction."
+      ],
+      "passed_gates": [
+        "Godot Mono build/import",
+        "Targeted choreography and shared-model regressions",
+        "Shared lecture and presentation suite",
+        "Singleplayer and Host startup with the actual local relay"
+      ],
+      "skipped_gates": "Native geometry/evidence/export/workbench stages were skipped after the integration failure."
+    },
+    {
+      "workflow": "Animation World quality and diagnostic verification",
+      "run_id": 47780174671,
+      "run_number": 55,
+      "head_sha": "166568edd12c3ddba8921f3db9c4f0d3246da419",
+      "url": "https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/47780174671",
+      "status": "completed",
+      "conclusion": "success",
+      "job_id": 146496945818,
+      "job_url": "https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/47780174671/job/146496945818",
+      "started_at": "2026-12-07T08:25:17Z",
+      "completed_at": "2026-12-07T08:39:46Z",
+      "required_build_test_gates": 12,
+      "successful_steps": 23,
+      "failed_steps": 0,
+      "skipped_steps": 0,
+      "evidence_source": "GitHub Actions REST run and job metadata",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-07T08:25:18Z",
+          "completed_at": "2026-12-07T08:25:19Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-07T08:25:19Z",
+          "completed_at": "2026-12-07T08:26:02Z"
+        },
+        {
+          "name": "Run actions/setup-dotnet@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-07T08:26:02Z",
+          "completed_at": "2026-12-07T08:26:03Z"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-07T08:26:03Z",
+          "completed_at": "2026-12-07T08:26:03Z"
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-07T08:26:03Z",
+          "completed_at": "2026-12-07T08:26:04Z"
+        },
+        {
+          "name": "Install and compile Godot Mono",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-07T08:26:04Z",
+          "completed_at": "2026-12-07T08:34:18Z"
+        },
+        {
+          "name": "Targeted choreography and shared-model regressions",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-07T08:34:18Z",
+          "completed_at": "2026-12-07T08:34:30Z"
+        },
+        {
+          "name": "Animation World transport, generation, playback and UI integration",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-07T08:34:30Z",
+          "completed_at": "2026-12-07T08:35:34Z"
+        },
+        {
+          "name": "Targeted animation layout and electrical motion regressions",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-07T08:35:34Z",
+          "completed_at": "2026-12-07T08:35:46Z"
+        },
+        {
+          "name": "Versioned procedural geometry and actual native renderer",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-07T08:35:46Z",
+          "completed_at": "2026-12-07T08:35:54Z"
+        },
+        {
+          "name": "Native spatial and hybrid renderer verification",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-07T08:35:54Z",
+          "completed_at": "2026-12-07T08:35:59Z"
+        },
+        {
+          "name": "Reported subjects and unseen-topic visual regressions",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-07T08:35:59Z",
+          "completed_at": "2026-12-07T08:36:11Z"
+        },
+        {
+          "name": "Original recorded failures and native diagnostic frame evidence",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-07T08:36:11Z",
+          "completed_at": "2026-12-07T08:37:11Z"
+        },
+        {
+          "name": "Full ZIP safety and fresh-instance 2D and 3D replay",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-07T08:37:11Z",
+          "completed_at": "2026-12-07T08:37:35Z"
+        },
+        {
+          "name": "Native workbench rendering and layout",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15,
+          "started_at": "2026-12-07T08:37:35Z",
+          "completed_at": "2026-12-07T08:38:00Z"
+        },
+        {
+          "name": "Shared lecture and presentation regression suite",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16,
+          "started_at": "2026-12-07T08:38:00Z",
+          "completed_at": "2026-12-07T08:39:13Z"
+        },
+        {
+          "name": "Main menu Singleplayer and Host Game startup with real local relay",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 17,
+          "started_at": "2026-12-07T08:39:13Z",
+          "completed_at": "2026-12-07T08:39:38Z"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 18,
+          "started_at": "2026-12-07T08:39:38Z",
+          "completed_at": "2026-12-07T08:39:42Z"
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 33,
+          "started_at": "2026-12-07T08:39:42Z",
+          "completed_at": "2026-12-07T08:39:42Z"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 34,
+          "started_at": "2026-12-07T08:39:42Z",
+          "completed_at": "2026-12-07T08:39:42Z"
+        },
+        {
+          "name": "Post Run actions/setup-dotnet@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 35,
+          "started_at": "2026-12-07T08:39:42Z",
+          "completed_at": "2026-12-07T08:39:42Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 36,
+          "started_at": "2026-12-07T08:39:42Z",
+          "completed_at": "2026-12-07T08:39:42Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 37,
+          "started_at": "2026-12-07T08:39:42Z",
+          "completed_at": "2026-12-07T08:39:42Z"
+        }
+      ]
+    }
+  ],
+  "primary_branch_verification": {
+    "branch": "windows-launcher",
+    "head_sha": "464c3c1e222088c4192a70ebbf885b0e242d1cd2",
+    "merge_performed": false
+  }
 }

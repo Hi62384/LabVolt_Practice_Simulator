@@ -18,7 +18,18 @@ The durable [verification summary](animation-semantic-engine/verification-summar
 | Development branch | `dev/animation-semantic-engine-20261207` |
 | Core engine checkpoint, pushed and verified | `994d614a82f7eed5de6c1230e516f51d18460c69` |
 | Continuous narration checkpoint, pushed and verified | `4890629e7aea802c426e713a3780cc5e5ba463fe` |
-| Final checkpoint and CI | Recorded separately by the repository handoff; this report makes no merge or final-CI claim. |
+| Evidence and validation checkpoint, pushed and verified | `b2062ab581ae7d6e5f4321913c00625c271cb0b1` |
+| Final implementation correction, pushed and verified | `166568edd12c3ddba8921f3db9c4f0d3246da419` |
+| GitHub verification | [Animation World run 55](https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/47780174671) — **passed** on `166568edd12c3ddba8921f3db9c4f0d3246da419`; all 12 build/test gates succeeded. |
+| Primary branch | No merge performed. |
+
+### CI integration corrections
+
+The first complete cloud run passed the targeted engine, shared lecture and gameplay startup gates, but caught two integration failures. The transport fixture lacked the frame map required by the strengthened image-review contract. The generation repair case exposed both an overly protected invalid object type and an accidental review target selected from the ordinary word “path.” The unsupported type had no valid physical interpretation, but its correction was blocked before the later semantic review could run.
+
+The follow-up preserves every existing geometry guard. Only an explicitly rejected unsupported type may change to a supported type; identities, descendants, physical channels and unrelated fields remain protected. Semantic review targets now require a literal qualified ID or a uniquely quoted/backticked ID. Natural-language nouns do not silently become exact targets. The transport fixture now supplies the required frame map while remaining explicitly a transport-only JPEG-marker test.
+
+Focused reruns pass: transport 61, generation 157, semantic validation 85 and reliability 204. The 85 semantic checks retain all original 63 and add 22 focused positive/negative cases. The [first CI run](https://github.com/Hi62384/LabVolt_Practice_Simulator/actions/runs/47777007076) is retained as failed evidence; skipped native stages are not represented as having passed that run. The complete follow-up CI passed on the exact final implementation commit. All 23 job steps succeeded, including native geometry/spatial/hybrid rendering, original failure replay and frame evidence, ZIP safety and fresh 2D/3D replay, native workbench layout, the shared lecture suite, and both Singleplayer and Host Game startup with the actual local relay. No gates were skipped. The verification summary retains the run/job identities, step conclusions and timestamps. This report publication changes documentation only.
 
 ## What failed in the seven supplied exports
 
@@ -194,7 +205,7 @@ Deterministic normalization and label placement run before another model request
 
 Reserved-name repair is token-aware and atomic. The recorded RC scene's time-constant `tau` is renamed consistently where needed while retaining the mathematical constant in unambiguous uses. Mixed ambiguous intent fails explicitly. Independent RC checks evaluate `V = 12(1 − exp(−t))`, `I = 0.012 exp(−t)` and both graph cursors at 0, 0.25, 1, 2 and 4.9 s; RLC current is compared with an independently calculated result at five frequencies. See [test_models.gd](../tests/procedural_animation/test_models.gd).
 
-The final preservation regression reproduces and blocks seven valid-document bypasses: moving a measured physical object, detaching its physical parent, deleting a whole protected element, applying one object's scientific repair exemption to an unrelated object, extending an exemption across elements, changing measured centered-label bounds through font size, and changing particle detector integration through lifetime. Negative measured-label track changes are also covered. Positive cases retain safe presentation-wrapper reflow, model-space distance invariance, exact numeric-type corrections, targeted scientific fixes and unrelated decorative removal. The final semantic suite passes 63 checks and the subsequent reliability run passes 204. The mechanism still depends on declared semantics and evidence: it is not a theorem prover for all educational content.
+The final preservation regression reproduces and blocks seven valid-document bypasses: moving a measured physical object, detaching its physical parent, deleting a whole protected element, applying one object's scientific repair exemption to an unrelated object, extending an exemption across elements, changing measured centered-label bounds through font size, and changing particle detector integration through lifetime. Negative measured-label track changes are also covered. Positive cases retain safe presentation-wrapper reflow, model-space distance invariance, exact numeric-type corrections, targeted scientific fixes and unrelated decorative removal. The final semantic suite passes 85 checks and the subsequent reliability run passes 204. The mechanism still depends on declared semantics and evidence: it is not a theorem prover for all educational content.
 
 ### Seven validation layers and grounded approval
 
@@ -233,7 +244,7 @@ The [machine-readable summary](animation-semantic-engine/verification-summary.js
 | Native composition/layout | 142 composition and 26 outer-layout checks | Eight staged frames at two sizes; two actual outer-layout captures; 12 seeded geometric/model variants and negative readability cases |
 | Native broad rendering | Geometry 3,077; spatial 57; 26 visual fixtures/426 checks; older recorded rendering 31 | Production rendering and prior regressions at the tested snapshot |
 | Latest seven exports | 374 checks; 11 selected scenes; 99 native frames | Faithful bounded replay/evidence; explicitly no semantic approval |
-| Review/evidence | Presentation evidence 32; final native rendered diagnostics 114; semantic validation/preservation 63 | Supplied-frame identity, source binding, sampled state, visible-stage/mask checks, bounded capture selection and negative review/repair cases |
+| Review/evidence | Presentation evidence 32; final native rendered diagnostics 114; semantic validation/preservation 85 | Supplied-frame identity, source binding, sampled state, visible-stage/mask checks, bounded capture selection and negative review/repair cases |
 | Generation/recovery | Local HTTP transport 61, generation 157, length 62; final reliability 204 after preservation guards | Actual HTTP payload/response behavior, exact historical replay, retries, budgets, dependency and repair preservation behavior |
 | Workbench playback/UI | Playback 68; final native UI 135 after framing/model-pose guards | Continuous player integration, controls, stage mode, captions and validation UI |
 | Shared speech/lecture components | 17/17 component cases; continuity 33, controls 31, recorded speech 21, caller integration 16 | Whole-utterance transport/playback, interruptions, stale data, recovery, local PCM and actual receiver/Canvas state |
@@ -259,7 +270,7 @@ python3 tests/procedural_animation/run_native_checks.py \
   --timeout 180
 ```
 
-Use an available isolated display number. With an existing `DISPLAY`, omit `--display`. [run_native_checks.py](../tests/procedural_animation/run_native_checks.py) sets capture flags, isolated profiles, software rendering and the dummy audio driver; it writes per-case logs/images plus `results.json`. Startup instructions are in [tests/menu_startup/HANDOFF.md](../tests/menu_startup/HANDOFF.md). The repository [Animation World workflow](../.github/workflows/animation-world-repair.yml) contains the automated suite entry points; its final execution status belongs in the repository handoff.
+Use an available isolated display number. With an existing `DISPLAY`, omit `--display`. [run_native_checks.py](../tests/procedural_animation/run_native_checks.py) sets capture flags, isolated profiles, software rendering and the dummy audio driver; it writes per-case logs/images plus `results.json`. Startup instructions are in [tests/menu_startup/HANDOFF.md](../tests/menu_startup/HANDOFF.md). The repository [Animation World workflow](../.github/workflows/animation-world-repair.yml) contains the automated suite entry points; its execution status and exact implementation commit are recorded above.
 
 ### Generalization and performance limits
 
@@ -275,7 +286,7 @@ Layout solving, label candidate search, frame selection and reviews are bounded 
 
 | Brief § | Coverage | Delivered capability and remaining boundary |
 | --- | --- | --- |
-| 1 | Verified / handoff pending | Dedicated branch and two published verified checkpoints; build and both startup routes tested. Final CI/checkpoint/merge status is separate. |
+| 1 | Verified | Dedicated branch and four published verified implementation checkpoints; build and both startup routes tested. CI status is recorded above. No merge performed. |
 | 2 | Partial | Substantial shared engine implementation and negative regressions; arbitrary educational quality is not guaranteed. |
 | 3 | Live-unverified | Explicit supported Low setting, compact shared contracts and bounded recovery; live Luna Low quality/cost not measured. |
 | 4 | Verified | All seven exports investigated and sanitized; actual selected sources replayed into 99 frames. Old approval is not inherited. |
@@ -335,7 +346,7 @@ Layout solving, label candidate search, frame selection and reviews are bounded 
 | 48 | Verified under integration fixtures | Shared production lecture callers, receiver, continuity, interruption/recovery, late data and curriculum contracts exercised. |
 | 49 | Partial | Bounded expressions, documents, placement, captures, requests and audio/package transport; no broad production performance or adversarial security proof. |
 | 50 | Partial | Historical replay, unit/numerical/native/audio/generalization/integration phases executed; live-provider phase deliberately unexecuted. |
-| 51 | Verified process / handoff pending | Core correctness and speech work preserved in coherent checkpoints; final consolidation and CI recorded separately. |
+| 51 | Verified process | Core engine, speech and final validation changes preserved in four coherent verified checkpoints; CI status is recorded above. |
 | 52 | Partial | Concrete engine acceptance subsets have tests; universal recognition, scientific completeness, natural live speech and live Luna Low reliability are not established. |
 | 53 | Verified reporting / acceptance partial | This report, complete brief matrix, durable evidence summary and recoverable checkpoints distinguish confirmed results from remaining work. |
 
