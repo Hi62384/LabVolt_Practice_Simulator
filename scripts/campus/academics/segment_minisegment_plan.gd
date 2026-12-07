@@ -741,7 +741,7 @@ static func generate_fresh(client: Node,stage: Dictionary,state: Dictionary,pers
 				if not guard.call():return {"ok":false,"cancelled":true,"generation_requests":diagnostics}
 				if not response.get("ok",false):
 					feedback={"errors":[str(response.get("error","Presentation generation failed."))]}
-					if world and response.get("code","") in ["repair_stalled","scene_request_budget","generation_deadline","animation_repair_prompt_budget"]:
+					if world and response.get("code","") in ["repair_stalled","scene_request_budget","generation_deadline","animation_repair_prompt_budget","animation_reasoning_exhausted"]:
 						saved.feedback=feedback
 						break
 					saved.feedback=feedback
@@ -1509,7 +1509,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"review_requests":requests}
 		if not result.get("ok",false):
 			var already_reviewed: Array=plan.minisegments.filter(func(item):return reviewed.get(item.id,false))
-			return _failure("Semantic review unavailable: "+str(result.get("error","provider error"))).merged({"review_requests":requests,"review_unavailable":true,"provider_unavailable":not _repairable_provider_reply(result) and result.get("code","")!="response_refusal","transient_retry_ms":_transient_retry_ms(result),"reviewed_valid_minisegments":already_reviewed})
+			return _failure("Semantic review unavailable: "+str(result.get("error","provider error"))).merged({"review_requests":requests,"review_unavailable":true,"provider_unavailable":not _repairable_provider_reply(result) and result.get("code","") not in ["response_refusal","animation_reasoning_exhausted"],"transient_retry_ms":_transient_retry_ms(result),"reviewed_valid_minisegments":already_reviewed})
 		var parsed: Variant=JSON.parse_string(str(result.get("text","")))
 		if not parsed is Dictionary or not parsed.get("decisions") is Array or parsed.decisions.size()!=group.size():
 			_record_rejected_reply(record,result,["Semantic review returned an incomplete decision list."])

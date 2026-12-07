@@ -76,7 +76,33 @@ class RequestCapture extends Node:
 	var last_phase: String="structure"
 	var last_candidate_id: String=""
 	var repair_stalled: bool=false
+	# Retain successful recovery settings across this run's explanation and
+	# composition calls, but never change the user's saved API settings.
+	# Independent text and visual reviewers have their own recovery lanes.
+	var reasoning_overrides: Dictionary={}
 	const MAX_TRANSIENT_RETRIES:=2
+	const REASONING_ORDER:=["none","minimal","low","medium","high","xhigh","max"]
+
+	static func _lower_reasoning(profile: Dictionary,current: String) -> String:
+		if profile.get("mode","standard")!="standard":return ""
+		var supported: Array=profile.get("supported_efforts",[])
+		var rank:=REASONING_ORDER.find(current)
+		# With no documented default, an explicit low setting is a bounded
+		# alternative to relying on the same unspecified provider default.
+		if rank<0:rank=REASONING_ORDER.size()
+		if rank>REASONING_ORDER.find("low") and "low" in supported:return "low"
+		for index in range(rank-1,-1,-1):
+			if REASONING_ORDER[index] in supported:return REASONING_ORDER[index]
+		return ""
+
+	static func _reasoning_exhaustion(response: Dictionary,usage: Dictionary) -> bool:
+		if response.get("code")!="output_token_limit":return false
+		var output:=int(usage.get("output",0))
+		var reasoning:=int(usage.get("reasoning",0))
+		# Actual reported token consumption distinguishes this from a long
+		# but otherwise valid document being cut off by the output limit.
+		if output>0:return reasoning>0 and float(reasoning)/float(output)>=.9
+		return str(response.get("partial_text","")).strip_edges().is_empty() and str(response.get("text","")).strip_edges().is_empty()
 
 	## Wait in small guarded increments, so cancelling during provider backoff
 	## does not keep the workbench busy or issue another billable request.
@@ -200,24 +226,46 @@ class RequestCapture extends Node:
 		var message:="Reviewing animation" if purpose=="segment_review" else "Writing explanation" if purpose=="teaching_content" else "Repairing rejected animation" if patch_allowed else "Composing animation"
 		var record: Dictionary={}
 		var response: Dictionary={}
-		# At most one retry of this request and two across the entire session.
-		# Reuse the same prompt and image; never discard successful composition
-		# because the independent reviewer had a temporary provider failure.
-		for attempt in 2:
+		# At most one transient retry and one changed-effort retry per logical
+		# request. Both are charged against the same scene and run limits.
+		# Reuse the exact prompt/image; never buy another composition merely
+		# because the independent reviewer consumed its reasoning budget.
+		var used_transient_retry:=false
+		var used_reasoning_retry:=false
+		var recovery_note: Dictionary={}
+		for attempt in 3:
 			if not is_instance_valid(client) or not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"error":"Animation generation cancelled."}
 			if requests.size()>=request_ceiling:return {"ok":false,"code":"scene_request_budget","error":"This scene used its reserved request budget; preserve capacity for later scenes.","retryable":false}
 			var allowed:=timeout
 			if deadline_ms>0:allowed=minf(allowed,float(deadline_ms-Time.get_ticks_msec()-1000)/1000.)
 			if allowed<5.:return {"ok":false,"code":"generation_deadline","error":"Insufficient time for another provider request.","retryable":false}
+			var rendered:=not jpeg.is_empty()
+			var profile: Dictionary=client.animation_reasoning_profile(rendered) if client.has_method("animation_reasoning_profile") else {}
+			var lane: String=("review_frames" if rendered else "review_text") if purpose=="segment_review" else "composition"
+			var reasoning_key:=lane+":"+str(profile.get("model",""))+":"+str(profile.get("mode","standard"))+":"+str(profile.get("configured_effort",""))
+			var override_effort:=str(reasoning_overrides.get(reasoning_key,""))
+			var effective_effort:=override_effort if not override_effort.is_empty() else str(profile.get("effective_effort",""))
 			var began:=Time.get_ticks_msec()
 			record={"index":requests.size()+1,"scene_index":scene_index,"purpose":purpose,"prompt":Evidence.redact(prompt),"prompt_chars":prompt.length(),"timeout_seconds":allowed,"output_limit":output_limit,"status":"running","retry_attempt":attempt}
+			if not profile.is_empty():
+				record.reasoning_model=profile.model
+				record.reasoning_mode=profile.mode
+				record.configured_reasoning_effort=profile.configured_effort
+				record.requested_reasoning_effort=override_effort if not override_effort.is_empty() else str(profile.configured_effort)
+				record.expected_reasoning_effort=effective_effort
+				record.reasoning_lane=lane
+				if not recovery_note.is_empty():record.reasoning_recovery=recovery_note.duplicate(true)
 			requests.append(record)
 			if progress.is_valid():progress.call(message,{"phase":purpose,"request_index":record.index,"request":Evidence.snapshot(record)})
 			record.review_input="rendered_frames" if not jpeg.is_empty() else "text"
-			if not jpeg.is_empty():
-				if client.has_method("respond_animation_frames"):response=await client.respond_animation_frames(prompt,jpeg,allowed,output_limit,guard)
+			if rendered:
+				if client.has_method("respond_animation_frames"):
+					if not profile.is_empty():response=await client.respond_animation_frames(prompt,jpeg,allowed,output_limit,guard,override_effort)
+					else:response=await client.respond_animation_frames(prompt,jpeg,allowed,output_limit,guard)
 				else:response=await client.respond_lecture_frames(prompt,jpeg,allowed,output_limit,guard)
-			elif client.has_method("respond_animation_content"):response=await client.respond_animation_content(prompt,allowed,output_limit,purpose,guard)
+			elif client.has_method("respond_animation_content"):
+				if not profile.is_empty():response=await client.respond_animation_content(prompt,allowed,output_limit,purpose,guard,override_effort)
+				else:response=await client.respond_animation_content(prompt,allowed,output_limit,purpose,guard)
 			else:response=await client.respond_lecture_content(prompt,allowed,output_limit,purpose,guard)
 			record.merge(Evidence.snapshot(Generation.request_record(response,1,int(record.index),prompt.length())),true)
 			record.elapsed_ms=Time.get_ticks_msec()-began
@@ -229,10 +277,29 @@ class RequestCapture extends Node:
 				if reply.length()>Plans.MAX_RESPONSE_CHARS:record.response_exceeds_compiler_budget=true
 			if progress.is_valid() and guard.is_valid() and guard.call():
 				progress.call(message+" — request finished",{"phase":purpose,"request_index":record.index,"ok":response.get("ok",false),"elapsed_ms":record.elapsed_ms,"error":Evidence.snapshot(str(response.get("error",""))),"request":Evidence.snapshot(record)})
+			var measurement: Dictionary=response.get("measurement",{})
+			if measurement.has("effort"):record.observed_reasoning_effort=str(measurement.effort)
+			if not profile.is_empty() and not response.get("ok",false) and _reasoning_exhaustion(response,record.get("usage",{})) and guard.is_valid() and guard.call():
+				var lower:=_lower_reasoning(profile,effective_effort)
+				var room: bool=attempt<2 and requests.size()<request_ceiling and (deadline_ms<=0 or deadline_ms-Time.get_ticks_msec()>=6000)
+				if not used_reasoning_retry and not lower.is_empty() and room:
+					used_reasoning_retry=true
+					reasoning_overrides[reasoning_key]=lower
+					recovery_note={"status":"lower_effort_retry","from":effective_effort,"to":lower,"trigger_request":record.index,"reason":"Output budget exhausted by reasoning before a usable document was returned."}
+					record.reasoning_recovery=recovery_note.duplicate(true)
+					if progress.is_valid():progress.call("Reasoning used the output budget — retrying at "+lower+" effort",{"phase":"reasoning_recovery","purpose":purpose,"request_index":record.index,"recovery":recovery_note})
+					continue
+				# Stop this logical recovery path rather than letting the outer
+				# structural repair loop purchase another identical failure.
+				repair_stalled=true
+				record.reasoning_recovery={"status":"exhausted","effort":effective_effort,"retry_used":used_reasoning_retry,"reason":"No further bounded reasoning adjustment is available for this request."}
+				response=response.merged({"code":"animation_reasoning_exhausted","error":"The model exhausted the output budget on reasoning without a usable document. Bounded automatic recovery stopped at "+(effective_effort if not effective_effort.is_empty() else "the selected")+" effort. Select a different reasoning setting or model before retrying.","retryable":false},true)
+				break
 			var delay_ms:=Plans._transient_retry_ms(response)
-			if attempt>0 or delay_ms<=0 or transient_retries>=MAX_TRANSIENT_RETRIES or not guard.is_valid() or not guard.call():break
+			if used_transient_retry or attempt>=2 or delay_ms<=0 or transient_retries>=MAX_TRANSIENT_RETRIES or not guard.is_valid() or not guard.call():break
 			if int(response.get("status",0)) in [400,401,403,404,422] or (deadline_ms>0 and deadline_ms-Time.get_ticks_msec()<delay_ms+6000):break
 			transient_retries+=1
+			used_transient_retry=true
 			record.retry_wait_ms=delay_ms
 			if progress.is_valid():progress.call("Temporary provider failure — retrying the same request",{"phase":"transient_retry","request_index":record.index,"retry_after_ms":delay_ms,"purpose":purpose,"retry_count":transient_retries})
 			if not await wait_retry(delay_ms,guard):return {"ok":false,"cancelled":true,"error":"Animation generation cancelled during provider backoff."}
@@ -798,7 +865,7 @@ static func _correct_narration(capture: RequestCapture,session: SessionState,sce
 	if not Plans._fits_prompt(prompt):return {"ok":false,"error":"Narration correction exceeds the bounded review context."}
 	var response:=await capture.respond_lecture_content(prompt,35.,1600,"teaching_content",guard)
 	if not guard.call():return {"ok":false,"cancelled":true,"error":"Narration correction was interrupted."}
-	if not response.get("ok",false):return {"ok":false,"error":"Narration correction unavailable: "+str(response.get("error","Provider failure.")),"provider_unavailable":not Plans._repairable_provider_reply(response),"generation_deadline":response.get("code")=="generation_deadline"}
+	if not response.get("ok",false):return {"ok":false,"error":"Narration correction unavailable: "+str(response.get("error","Provider failure.")),"provider_unavailable":not Plans._repairable_provider_reply(response) and response.get("code")!="animation_reasoning_exhausted","generation_deadline":response.get("code")=="generation_deadline"}
 	var raw:=str(response.get("text",""))
 	if raw.length()>8000:return {"ok":false,"error":"Narration correction exceeds its response limit."}
 	var object_text:=Plans._single_object(raw)

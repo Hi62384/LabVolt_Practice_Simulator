@@ -281,12 +281,24 @@ func respond_lecture_content(prompt: String,timeout: float=45.0,output_limit: in
 ## Animation World consumes complete declarative documents at every stage:
 ## explanation, storyboard, scene/patch, and review. There is no useful
 ## incremental output to display. Keep this policy separate from live classes.
-func respond_animation_content(prompt: String,timeout: float,output_limit: int,purpose: String,guard: Callable) -> Dictionary:
+## Read-only capabilities for a host-owned, session-local recovery policy.
+## The provider response never selects a model, mode or reasoning effort.
+func animation_reasoning_profile(rendered: bool=false) -> Dictionary:
+	var choice:=image_model if rendered and not image_model.is_empty() else model
+	var configured:=image_reasoning_effort if rendered and not image_model.is_empty() else reasoning_effort
+	var mode:=image_reasoning_mode if rendered else reasoning_mode
+	if not _mode_allowed(choice,mode):mode="standard"
+	if Models.verified_family(choice).ends_with("-pro"):mode="pro"
+	var selected:=Models.normalize_effort(choice,configured)
+	var effective:=selected if not selected.is_empty() else str(Models.DEFAULT_EFFORT.get(Models.verified_family(choice),""))
+	return {"model":choice,"mode":mode,"configured_effort":selected,"effective_effort":effective,"supported_efforts":Models.efforts(choice).duplicate()}
+
+func respond_animation_content(prompt: String,timeout: float,output_limit: int,purpose: String,guard: Callable,effort_override: String="") -> Dictionary:
 	if purpose not in ["teaching_content","segment_plan","segment_review"]:
 		return {"ok":false,"error":"Unsupported Animation World request purpose."}
-	return await _respond_teaching_document(prompt,timeout,output_limit,purpose,guard,true)
+	return await _respond_teaching_document(prompt,timeout,output_limit,purpose,guard,true,effort_override)
 
-func _respond_teaching_document(prompt: String,timeout: float,output_limit: int,purpose: String,guard: Callable,animation_document: bool) -> Dictionary:
+func _respond_teaching_document(prompt: String,timeout: float,output_limit: int,purpose: String,guard: Callable,animation_document: bool,effort_override: String="") -> Dictionary:
 	# Complete segment/assessment JSON needs a different budget from a
 	# one-line plan. This is teaching work, below active student conversations
 	# and above optional population generation in the shared request queue.
@@ -297,8 +309,14 @@ func _respond_teaching_document(prompt: String,timeout: float,output_limit: int,
 	if purpose in ["segment_plan","segment_review"] and prompt.length()>23000:
 		return {"ok":false,"error":"Segment planning exceeds its reserved context budget."}
 	var draft:={"origin":"background" if purpose in ["teaching_prefetch","prefetch_review","event_questions","event_review"] else "teaching","subsystem":"lectures","request_purpose":purpose,"_valid":guard}
-	if animation_document:draft._animation_document=true
-	return await _request_text(prompt,model,clampi(output_limit,800,10000),reasoning_effort,true,draft,clampf(timeout,5.0,150.0 if purpose=="segment_plan" else 90.0))
+	var effort:=reasoning_effort
+	if animation_document:
+		draft._animation_document=true
+		if not effort_override.is_empty():
+			var policy:=animation_reasoning_profile()
+			if policy.mode!="standard" or effort_override not in policy.supported_efforts:return {"ok":false,"code":"animation_reasoning_policy","error":"Unsupported per-request animation reasoning effort."}
+			effort=effort_override
+	return await _request_text(prompt,model,clampi(output_limit,800,10000),effort,true,draft,clampf(timeout,5.0,150.0 if purpose=="segment_plan" else 90.0))
 
 static func _text_response_limit(draft: Dictionary) -> int:
 	# Only host-owned lecture metadata selects a larger structured JSON budget.
@@ -392,16 +410,21 @@ func supports_lecture_frames() -> bool:
 func respond_lecture_frames(prompt: String,jpeg: PackedByteArray,timeout: float,output_limit: int,guard: Callable) -> Dictionary:
 	return await _respond_review_frames(prompt,jpeg,timeout,output_limit,guard,false)
 
-func respond_animation_frames(prompt: String,jpeg: PackedByteArray,timeout: float,output_limit: int,guard: Callable) -> Dictionary:
-	return await _respond_review_frames(prompt,jpeg,timeout,output_limit,guard,true)
+func respond_animation_frames(prompt: String,jpeg: PackedByteArray,timeout: float,output_limit: int,guard: Callable,effort_override: String="") -> Dictionary:
+	return await _respond_review_frames(prompt,jpeg,timeout,output_limit,guard,true,effort_override)
 
-func _respond_review_frames(prompt: String,jpeg: PackedByteArray,timeout: float,output_limit: int,guard: Callable,animation_document: bool) -> Dictionary:
+func _respond_review_frames(prompt: String,jpeg: PackedByteArray,timeout: float,output_limit: int,guard: Callable,animation_document: bool,effort_override: String="") -> Dictionary:
 	if not supports_lecture_frames() or prompt.strip_edges().is_empty() or prompt.length()>23000 or jpeg.size()<4 or jpeg.size()>262144 or jpeg[0]!=255 or jpeg[1]!=216:
 		return {"ok":false,"error":"Rendered lecture review exceeds its image or context budget, or no image-capable model is selected."}
 	var choice:=image_model if not image_model.is_empty() else model
 	var effort:=image_reasoning_effort if not image_model.is_empty() else reasoning_effort
 	var draft:={"origin":"teaching","subsystem":"lectures","request_purpose":"segment_render_review","_valid":guard}
-	if animation_document:draft._animation_document=true
+	if animation_document:
+		draft._animation_document=true
+		if not effort_override.is_empty():
+			var policy:=animation_reasoning_profile(true)
+			if policy.mode!="standard" or effort_override not in policy.supported_efforts:return {"ok":false,"code":"animation_reasoning_policy","error":"Unsupported per-request visual review reasoning effort."}
+			effort=effort_override
 	var content: Array=[{"type":"input_text","text":prompt},{"type":"input_image","image_url":"data:image/jpeg;base64,"+Marshalls.raw_to_base64(jpeg),"detail":"high"}]
 	return await _request_text(content,choice,clampi(output_limit,800,10000),Models.normalize_effort(choice,effort),true,draft,clampf(timeout,5.,90.))
 

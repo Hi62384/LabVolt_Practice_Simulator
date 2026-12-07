@@ -115,6 +115,15 @@ static func summary(report: Dictionary) -> String:
 		var sizes: String="%s / %s bytes" % [str(received) if received>=0 else "unknown",str(limit) if limit>=0 else "unknown"]
 		if timing.has("response_declared_bytes"):sizes+=" (declared %s bytes)" % str(timing.response_declared_bytes)
 		lines.append("#%s %s — %s · %s · %s · text %s/%s chars · output budget %s tokens · %s ms" % [str(request.get("index","?")),str(request.get("purpose","unknown")),str(request.get("code","")) if not str(request.get("code","")).is_empty() else str(request.get("status","unknown")),str(timing.get("transport_mode","unknown transport")),sizes,str(timing.get("response_text_chars","unknown")),str(timing.get("text_limit_chars","unknown")),str(timing.get("output_token_limit",request.get("output_limit","unknown"))),str(request.get("elapsed_ms","unknown"))])
+		if request.has("reasoning_model"):
+			var requested:=str(request.get("requested_reasoning_effort",""))
+			var observed:=str(request.get("observed_reasoning_effort",""))
+			var usage: Dictionary=request.get("usage",{})
+			lines.append("  Model: %s · reasoning: %s%s · reasoning tokens: %s / %s output tokens"%[str(request.reasoning_model),requested if not requested.is_empty() else "provider default",(" (observed "+observed+")") if not observed.is_empty() and observed!=requested else "",str(usage.get("reasoning","unknown")),str(usage.get("output","unknown"))])
+		var recovery: Dictionary=request.get("reasoning_recovery",{})
+		if not recovery.is_empty():
+			if recovery.get("status")=="lower_effort_retry":lines.append("  Recovery: %s → %s reasoning effort."%[str(recovery.get("from","default")),str(recovery.get("to",""))])
+			elif recovery.get("status")=="exhausted":lines.append("  Recovery: bounded reasoning retries exhausted.")
 	lines.append("\nScenes")
 	if info.ledger.is_empty() and info.planned==0:lines.append("No scenes were planned.")
 	for scene in info.ledger:

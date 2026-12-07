@@ -244,6 +244,18 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass  # Tests deliberately cancel real in-flight HTTP requests.
 
+    def reasoning_exhausted(self, body):
+        # Reproduce the reported Responses API incomplete result. All
+        # output tokens were reasoning tokens, with no final output text.
+        limit = int(body.get("max_output_tokens", 0))
+        return self.reply(200, {"id": "fixture-reasoning-exhausted", "model": self.response_model,
+                                "status": "incomplete",
+                                "incomplete_details": {"reason": "max_output_tokens"},
+                                "reasoning": body.get("reasoning", {}),
+                                "usage": {"input_tokens": 715, "output_tokens": limit,
+                                          "output_tokens_details": {"reasoning_tokens": limit}},
+                                "output": [{"type": "reasoning", "summary": []}]})
+
     def text(self, value, fragmented=False):
         text = value if isinstance(value, str) else json.dumps(value)
         result = {"id": "fixture-animation-world", "status": "completed",
@@ -333,6 +345,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": {"message": "Expected bounded JSON context at end of prompt."}})
         if isinstance(context, dict):
             request = context.get("request")
+            if isinstance(request, str) and request.startswith("AW_REASONING_") and "animation_length" in context:
+                effort = body.get("reasoning", {}).get("effort", "")
+                if request == "AW_REASONING_EXPLANATION_PERSISTENT" or (request == "AW_REASONING_RECOVERY" and effort == "high"):
+                    return self.reasoning_exhausted(body)
+                if request == "AW_REASONING_RECOVERY" and effort != "low":
+                    return self.reply(400, {"error": {"message": "Explanation recovery must explicitly request low effort."}})
+                return self.text(length_topic_plan(request, str(context["animation_length"]["mode"]), context.get("validation_feedback", [])))
             if isinstance(request, str) and request.startswith("AW_LENGTH_"):
                 if context.get("animation_world_narration_repair"):
                     if request.startswith("AW_LENGTH_REPAIR_OUTAGE"):
@@ -369,6 +388,12 @@ class Handler(BaseHTTPRequestHandler):
             for item in context:
                 narration = str(item.get("narration", ""))
                 request = str(item.get("animation_world_request", item.get("original_request", "")))
+                if request.startswith("AW_REASONING_"):
+                    effort = body.get("reasoning", {}).get("effort", "")
+                    if request == "AW_REASONING_REVIEW_PERSISTENT" or (request == "AW_REASONING_RECOVERY" and effort == "high"):
+                        return self.reasoning_exhausted(body)
+                    if request == "AW_REASONING_RECOVERY" and effort != "low":
+                        return self.reply(400, {"error": {"message": "Reviewer has its own high-to-low recovery lane."}})
                 if request.startswith(("AW_LENGTH_REPAIR", "AW_LENGTH_LARGE_CORRECTION")) and "triangle" in narration:
                     decision = {"id": item["id"], "valid": False,
                                 "reason": "The narration incorrectly identifies the circle as a triangle."}
@@ -409,6 +434,14 @@ class Handler(BaseHTTPRequestHandler):
             narration = str(context.get("animation_world_text", ""))
             if not narration:
                 return self.reply(400, {"error": {"message": "Exact narration context missing."}})
+            reasoning_request = context.get("animation_world_request", "")
+            if isinstance(reasoning_request, str) and reasoning_request.startswith("AW_REASONING_"):
+                effort = body.get("reasoning", {}).get("effort", "")
+                if reasoning_request == "AW_REASONING_PLAN_PERSISTENT" or (reasoning_request == "AW_REASONING_RECOVERY" and effort in ("high", "low")) or (reasoning_request == "AW_REASONING_PLAN_RECOVERY" and effort == "high"):
+                    return self.reasoning_exhausted(body)
+                expected_effort = "none" if reasoning_request == "AW_REASONING_RECOVERY" else "low" if reasoning_request == "AW_REASONING_PLAN_RECOVERY" else "high"
+                if effort != expected_effort:
+                    return self.reply(400, {"error": {"message": "Unexpected adaptive composition effort: " + effort}})
             if "AW_DELAY" in narration:
                 time.sleep(0.75)
             if "AW_PROVIDER_FAIL" in narration:
