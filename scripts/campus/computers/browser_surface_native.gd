@@ -6,17 +6,18 @@ const MAX_TABS:=8
 const WHEEL_STEP:=12
 const HOME_URL:="https://www.google.com/"
 const Policy=preload("res://scripts/campus/ai/browser_assistant_policy.gd")
+const Chats=preload("res://scripts/campus/ai/assistant_chat_store.gd")
 const Downloads=preload("res://scripts/campus/computers/browser_download.gd")
 const WAV=preload("res://scripts/campus/academics/teacher_ai.gd")
 const Tokens=preload("res://scripts/ui/design_system/tokens.gd")
 const Widgets=preload("res://scripts/ui/design_system/widgets.gd")
 static var runtime: Node
 static var next_session_serial:=0
+static var next_assistant_request:=0
 var attachment_loader: Callable
 var attachment_catalog: Callable
 var attachment_camera: Callable
 var upload_picker: ConfirmationDialog
-var assistant_virtual_save: Callable
 var virtual_download_save: Callable
 var download_request: HTTPRequest
 var download_dialog: ConfirmationDialog
@@ -49,16 +50,27 @@ var status: Label
 var home_screen: VBoxContainer
 var attachment: Label
 var assistant_panel: VBoxContainer
-var assistant_input: LineEdit
+var assistant_split: HSplitContainer
+var assistant_page_split: HSplitContainer
+var assistant_toggle: Button
+var assistant_input: TextEdit
 var assistant_answer: Label
 var assistant_action_button: Button
-var assistant_download_button: Button
-var assistant_virtual_button: Button
 var assistant_record_button: Button
+var assistant_send_button: Button
+var assistant_history: OptionButton
+var assistant_messages: VBoxContainer
+var assistant_scroll: ScrollContainer
+var assistant_attachment_label: Label
+var assistant_page_context: CheckBox
 var assistant_pending: Dictionary={}
 var assistant_action: Dictionary={}
-var assistant_response: String=""
-var assistant_serial:=0
+var assistant_chats: Dictionary={}
+var assistant_chat_id:=""
+var assistant_attachments: Array=[]
+var assistant_saving:=false
+var assistant_picker: ConfirmationDialog
+var assistant_download_picker: FileDialog
 var record_player: AudioStreamPlayer
 var record_samples:=PackedByteArray()
 var record_phase:=0.0
@@ -157,7 +169,13 @@ func close_session() -> void:
  context_pending.clear()
  inspect_pending.clear()
  inspected_browser=null
- assistant_pending.clear();assistant_action.clear();assistant_response=""
+ assistant_pending.clear();assistant_action.clear();assistant_chats.clear();assistant_chat_id="";assistant_attachments.clear()
+ if is_instance_valid(assistant_picker):assistant_picker.queue_free()
+ if is_instance_valid(assistant_download_picker):assistant_download_picker.queue_free()
+ assistant_picker=null;assistant_download_picker=null
+ if is_instance_valid(game) and is_instance_valid(game.browser_assistant):
+  if game.browser_assistant.has_signal("history_changed") and game.browser_assistant.history_changed.is_connected(_assistant_reload_history):game.browser_assistant.history_changed.disconnect(_assistant_reload_history)
+  if game.browser_assistant.has_signal("history_notice") and game.browser_assistant.history_notice.is_connected(_assistant_notice):game.browser_assistant.history_notice.disconnect(_assistant_notice)
  if is_instance_valid(game) and is_instance_valid(game.browser_assistant) and game.browser_assistant.reply_received.is_connected(_assistant_reply):game.browser_assistant.reply_received.disconnect(_assistant_reply)
  for tab in tabs:
   if is_instance_valid(tab.browser):tab.browser.close()
@@ -166,7 +184,7 @@ func close_session() -> void:
    tab.speaker.queue_free()
  _release_speaker_bus()
  if not session_key.is_empty() and is_instance_valid(runtime) and runtime.has_method("release_context"):runtime.release_context(session_key)
- tabs.clear();active=0;device_kind="";device_id="";lease="";session_key="";candidates.clear();selected_attachment.clear();attachment_loader=Callable();assistant_virtual_save=Callable()
+ tabs.clear();active=0;device_kind="";device_id="";lease="";session_key="";candidates.clear();selected_attachment.clear();attachment_loader=Callable()
  for child in get_children():remove_child(child);child.queue_free()
 
 func _exit_tree() -> void:
@@ -207,6 +225,8 @@ func _build() -> void:
  address=LineEdit.new();address.right_icon=preload("res://scripts/ui/design_system/widgets.gd").icon("search");address.placeholder_text="Search or enter address";address.max_length=2048;address.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  nav.add_child(address)
  address.text_submitted.connect(func(_text):_navigate())
+ assistant_toggle=Button.new();assistant_toggle.text="AI";assistant_toggle.toggle_mode=true;assistant_toggle.tooltip_text="Open or close AI assistant";assistant_toggle.accessibility_name="AI assistant";nav.add_child(assistant_toggle)
+ assistant_toggle.toggled.connect(_assistant_set_open)
  var menu:=MenuButton.new();menu.text="⋯";menu.tooltip_text="Browser tools";menu.accessibility_name="Browser tools";nav.add_child(menu)
  var popup:=menu.get_popup()
  popup.add_item("Attach photo" if device_kind=="phone" else "Attach virtual file",0)
@@ -214,14 +234,18 @@ func _build() -> void:
  if device_kind=="computer":popup.add_item("Download address to virtual files",2)
  popup.id_pressed.connect(func(id: int):
   if id==0:_choose_attachment()
-  elif id==1 and is_instance_valid(assistant_panel):assistant_panel.visible=not assistant_panel.visible
+  elif id==1 and is_instance_valid(assistant_panel):_assistant_set_open(not assistant_panel.visible)
   elif id==2:_download_address())
  attachment=Label.new();attachment.add_theme_font_size_override("font_size",12);chrome.add_child(attachment)
  var page_frame:=PanelContainer.new()
  page_frame.add_theme_stylebox_override("panel",preload("res://scripts/ui/design_system/tokens.gd").surface(Color("062434"),Color("326979"),2 if device_kind=="phone" else 9))
+ assistant_split=HSplitContainer.new()
+ assistant_split.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ add_child(assistant_split)
  var split:=HSplitContainer.new()
- split.size_flags_vertical=Control.SIZE_EXPAND_FILL
- add_child(split)
+ assistant_page_split=split
+ split.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ assistant_split.add_child(split)
  page_frame.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  split.add_child(page_frame)
  inspector=VBoxContainer.new()
@@ -246,20 +270,261 @@ func _build() -> void:
  status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
  status.z_index=2
  holder.add_child(status)
- assistant_panel=VBoxContainer.new();assistant_panel.hide();add_child(assistant_panel)
- var privacy:=Label.new();privacy.text="Ask about this page. Visible page text, your question and chosen attachment go through the host to OpenAI.";privacy.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;assistant_panel.add_child(privacy)
- assistant_input=LineEdit.new();assistant_input.placeholder_text="Ask about the current page";assistant_input.max_length=Policy.MAX_QUESTION;assistant_input.text_submitted.connect(func(_value: String):_assistant_ask());assistant_panel.add_child(assistant_input)
- var controls:=HFlowContainer.new();assistant_panel.add_child(controls)
- var ask:=Button.new();ask.text="Ask";ask.pressed.connect(_assistant_ask);controls.add_child(ask)
- assistant_record_button=Button.new();assistant_record_button.text="Record question";assistant_record_button.pressed.connect(_toggle_recording);controls.add_child(assistant_record_button)
- assistant_answer=Label.new();assistant_answer.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;assistant_answer.custom_minimum_size.y=36;assistant_panel.add_child(assistant_answer)
- assistant_action_button=Button.new();assistant_action_button.text="Apply suggested page action";assistant_action_button.hide();assistant_action_button.pressed.connect(_assistant_apply_action);assistant_panel.add_child(assistant_action_button)
- assistant_download_button=Button.new();assistant_download_button.text="Download answer";assistant_download_button.hide();assistant_download_button.pressed.connect(_assistant_download);assistant_panel.add_child(assistant_download_button)
- if device_kind=="computer":
-  assistant_virtual_button=Button.new();assistant_virtual_button.text="Save to virtual files";assistant_virtual_button.hide();assistant_virtual_button.pressed.connect(_assistant_save_virtual);assistant_panel.add_child(assistant_virtual_button)
- if is_instance_valid(game) and is_instance_valid(game.browser_assistant) and not game.browser_assistant.reply_received.is_connected(_assistant_reply):game.browser_assistant.reply_received.connect(_assistant_reply)
+ _build_assistant()
+ if is_instance_valid(game) and is_instance_valid(game.browser_assistant):
+  if not game.browser_assistant.reply_received.is_connected(_assistant_reply):game.browser_assistant.reply_received.connect(_assistant_reply)
+  if game.browser_assistant.has_signal("history_changed"):game.browser_assistant.history_changed.connect(_assistant_reload_history)
+  if game.browser_assistant.has_signal("history_notice"):game.browser_assistant.history_notice.connect(_assistant_notice)
+ _assistant_reload_history()
  if not _runtime_ready():status.text="Chromium could not start. Check the installed browser files and restart the game.";_refresh();return
  _add_tab()
+
+# The right pane participates in layout, rather than consuming the entire
+# height below the browser. The divider is the native HSplit drag handle.
+func _build_assistant() -> void:
+ assistant_panel=VBoxContainer.new()
+ assistant_panel.custom_minimum_size.x=210 if device_kind=="phone" else 280
+ assistant_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ assistant_panel.size_flags_stretch_ratio=.64
+ assistant_panel.add_theme_constant_override("separation",7)
+ assistant_split.add_child(assistant_panel)
+ assistant_panel.hide()
+ var heading:=HBoxContainer.new();assistant_panel.add_child(heading)
+ var title:=Label.new();title.text="AI Assistant";title.add_theme_font_size_override("font_size",17);title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;heading.add_child(title)
+ var close:=Button.new();close.text="×";close.tooltip_text="Close assistant";heading.add_child(close);close.pressed.connect(_assistant_set_open.bind(false))
+ var history_row:=HBoxContainer.new();assistant_panel.add_child(history_row)
+ assistant_history=OptionButton.new();assistant_history.size_flags_horizontal=Control.SIZE_EXPAND_FILL;assistant_history.fit_to_longest_item=false;assistant_history.tooltip_text="Conversation history";history_row.add_child(assistant_history)
+ assistant_history.item_selected.connect(func(index: int):
+  var id:=str(assistant_history.get_item_metadata(index))
+  if id.is_empty():return
+  assistant_chat_id=id;assistant_action.clear();assistant_action_button.hide();_assistant_render_messages())
+ var fresh:=Button.new();fresh.text="+";fresh.tooltip_text="New chat";history_row.add_child(fresh);fresh.pressed.connect(_assistant_new_chat)
+ var manage:=MenuButton.new();manage.text="⋯";manage.tooltip_text="Manage chat";history_row.add_child(manage)
+ manage.get_popup().add_item("Rename chat",0);manage.get_popup().add_item("Delete chat",1)
+ manage.get_popup().id_pressed.connect(func(id: int):
+  if id==0:_assistant_rename_chat()
+  else:_assistant_delete_chat())
+ assistant_scroll=ScrollContainer.new()
+ assistant_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ assistant_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ assistant_scroll.custom_minimum_size.y=75
+ assistant_panel.add_child(assistant_scroll)
+ assistant_messages=VBoxContainer.new();assistant_messages.size_flags_horizontal=Control.SIZE_EXPAND_FILL;assistant_messages.add_theme_constant_override("separation",10);assistant_scroll.add_child(assistant_messages)
+ assistant_action_button=Button.new();assistant_action_button.hide();assistant_action_button.text="Confirm page action";assistant_action_button.pressed.connect(_assistant_apply_action);assistant_panel.add_child(assistant_action_button)
+ assistant_answer=Label.new();assistant_answer.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;assistant_answer.add_theme_font_size_override("font_size",12);assistant_answer.add_theme_color_override("font_color",Color("afc7d4"));assistant_panel.add_child(assistant_answer)
+ assistant_attachment_label=Label.new();assistant_attachment_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;assistant_attachment_label.add_theme_font_size_override("font_size",12);assistant_attachment_label.hide();assistant_panel.add_child(assistant_attachment_label)
+ assistant_input=TextEdit.new();assistant_input.placeholder_text="Ask anything…";assistant_input.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;assistant_input.custom_minimum_size.y=62;assistant_panel.add_child(assistant_input)
+ assistant_input.gui_input.connect(func(event: InputEvent):
+  if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.shift_pressed:
+   assistant_input.accept_event();_assistant_ask())
+ var controls:=HFlowContainer.new();assistant_panel.add_child(controls)
+ var attach:=Button.new();attach.text="+ Attach";attach.tooltip_text="Attach virtual text/code files or a phone photo";attach.pressed.connect(_assistant_choose_attachments);controls.add_child(attach)
+ var clear:=Button.new();clear.text="Clear";clear.tooltip_text="Remove attachments";clear.pressed.connect(func():assistant_attachments.clear();_assistant_update_attachments());controls.add_child(clear)
+ assistant_record_button=Button.new();assistant_record_button.text="Mic";assistant_record_button.tooltip_text="Record a voice question";assistant_record_button.pressed.connect(_toggle_recording);controls.add_child(assistant_record_button)
+ assistant_send_button=Button.new();assistant_send_button.text="Send ↑";assistant_send_button.pressed.connect(_assistant_ask);controls.add_child(assistant_send_button)
+ assistant_page_context=CheckBox.new();assistant_page_context.text="Include current page";assistant_page_context.button_pressed=true;assistant_page_context.tooltip_text="Visible page text, selected files and the question go through the host to OpenAI.";assistant_panel.add_child(assistant_page_context)
+ var privacy:=Label.new();privacy.text="Messages go through the game host to OpenAI.";privacy.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;privacy.add_theme_font_size_override("font_size",11);assistant_panel.add_child(privacy)
+ assistant_split.resized.connect(_assistant_layout)
+ _assistant_layout()
+
+func _assistant_layout() -> void:
+ if not is_instance_valid(assistant_panel):return
+ # Phones have less width; when narrow the open drawer uses the phone screen.
+ assistant_page_split.visible=not assistant_panel.visible or device_kind!="phone" or assistant_split.size.x>=470
+
+func _assistant_set_open(open: bool) -> void:
+ if not is_instance_valid(assistant_panel):return
+ assistant_panel.visible=open
+ assistant_toggle.set_pressed_no_signal(open)
+ _assistant_layout()
+ if open:
+  _assistant_reload_history()
+  assistant_input.grab_focus()
+ _resize_tabs.call_deferred()
+
+func _assistant_notice(message: String) -> void:
+ if is_instance_valid(assistant_answer):assistant_answer.text=message
+
+func _assistant_reload_history() -> void:
+ if assistant_saving or session_key.is_empty() or not is_instance_valid(assistant_history):return
+ var incoming: Dictionary={}
+ if is_instance_valid(game) and is_instance_valid(game.browser_assistant) and game.browser_assistant.has_method("chat_history"):
+  incoming=game.browser_assistant.chat_history(device_kind,device_id,lease)
+  if incoming.is_empty():_assistant_notice("Chat storage is unavailable or full.");return
+ else:
+  incoming=Chats.empty("0".repeat(48))
+ if assistant_chats.is_empty():assistant_chats=incoming
+ else:
+  var combined:=Chats.merge(assistant_chats,incoming,str(incoming.owner))
+  if combined.is_empty():_assistant_notice("Chat archives exceed the storage quota.");return
+  assistant_chats=combined
+ _assistant_refresh_chat_list()
+ _assistant_render_messages()
+
+func _assistant_refresh_chat_list() -> void:
+ assistant_history.clear()
+ var records: Dictionary=assistant_chats.get("chats",{})
+ var ids: Array=records.keys().filter(func(id):return not records[id].get("deleted",false))
+ ids.sort_custom(func(x,y):return int(records[x].updated)>int(records[y].updated))
+ if assistant_chat_id not in ids:assistant_chat_id=str(ids[0]) if not ids.is_empty() else ""
+ if ids.is_empty():
+  assistant_history.add_item("New conversation");assistant_history.set_item_metadata(0,"");assistant_history.select(0)
+  return
+ for id in ids:
+  var index:=assistant_history.item_count
+  assistant_history.add_item(str(records[id].title).left(38));assistant_history.set_item_metadata(index,id)
+  if id==assistant_chat_id:assistant_history.select(index)
+
+func _assistant_commit_state(next: Dictionary) -> bool:
+ if assistant_chats.is_empty():_assistant_notice("Chat storage is unavailable.");return false
+ var safe:=Chats.clean(next,str(assistant_chats.owner))
+ if safe.is_empty():_assistant_notice("Chat storage is full. Delete an unused conversation or shorten the message.");return false
+ assistant_chats=safe
+ var saved:=true
+ assistant_saving=true
+ if is_instance_valid(game) and is_instance_valid(game.browser_assistant) and game.browser_assistant.has_method("save_chat_history"):
+  saved=game.browser_assistant.save_chat_history(device_kind,device_id,lease,safe)
+ assistant_saving=false
+ _assistant_refresh_chat_list()
+ _assistant_render_messages()
+ if not saved:_assistant_notice("Chat could not be saved to your phone or USB. It remains in this window.")
+ return true
+
+func _assistant_new_chat() -> void:
+ if assistant_chats.is_empty():_assistant_reload_history()
+ if assistant_chats.is_empty():return
+ var id:=Crypto.new().generate_random_bytes(16).hex_encode()
+ var state:=assistant_chats.duplicate(true)
+ state.chats[id]={"title":"New chat","updated":Chats.stamp({}),"deleted":false,"messages":[]}
+ var old:=assistant_chat_id
+ assistant_chat_id=id
+ if not _assistant_commit_state(state):assistant_chat_id=old;return
+ assistant_action.clear();assistant_action_button.hide();assistant_input.clear();assistant_attachments.clear();_assistant_update_attachments()
+ assistant_input.grab_focus()
+
+func _assistant_rename_chat() -> void:
+ var id:=assistant_chat_id
+ if id.is_empty():return
+ var expected:=session_key
+ var dialog:=ConfirmationDialog.new();dialog.title="Rename conversation"
+ var field:=LineEdit.new();field.text=str(assistant_chats.chats[id].title);field.max_length=80;field.custom_minimum_size.x=280
+ dialog.add_child(field);dialog.register_text_enter(field);add_child(dialog)
+ dialog.confirmed.connect(func():
+  if expected==session_key and assistant_chats.get("chats",{}).has(id) and not assistant_chats.chats[id].deleted and not field.text.strip_edges().is_empty():
+   var state:=assistant_chats.duplicate(true);state.chats[id].title=field.text.strip_edges();state.chats[id].updated=Chats.stamp(state.chats[id]);_assistant_commit_state(state)
+  dialog.queue_free())
+ dialog.canceled.connect(dialog.queue_free);dialog.popup_centered();field.grab_focus();field.select_all()
+
+func _assistant_delete_chat() -> void:
+ var id:=assistant_chat_id
+ if id.is_empty():return
+ if assistant_pending.get("chat","")==id:_assistant_notice("Wait for the current answer before deleting this chat.");return
+ var expected:=session_key
+ var dialog:=ConfirmationDialog.new();dialog.title="Delete conversation";dialog.dialog_text="Delete this conversation from your phone and connected USB?";dialog.ok_button_text="Delete";add_child(dialog)
+ dialog.confirmed.connect(func():
+  if expected==session_key and assistant_chats.get("chats",{}).has(id):
+   var state:=assistant_chats.duplicate(true);state.chats[id].deleted=true;state.chats[id].messages=[];state.chats[id].updated=Chats.stamp(state.chats[id])
+   if _assistant_commit_state(state):assistant_action.clear();assistant_action_button.hide()
+  dialog.queue_free())
+ dialog.canceled.connect(dialog.queue_free);dialog.popup_centered()
+
+func _assistant_render_messages() -> void:
+ if not is_instance_valid(assistant_messages):return
+ for child in assistant_messages.get_children():assistant_messages.remove_child(child);child.queue_free()
+ var record: Dictionary=assistant_chats.get("chats",{}).get(assistant_chat_id,{})
+ var messages: Array=record.get("messages",[])
+ if messages.is_empty():
+  var welcome:=Label.new();welcome.text="How can I help? Ask a question, attach a file or discuss the current page.";welcome.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;welcome.add_theme_color_override("font_color",Color("b5ced9"));assistant_messages.add_child(welcome)
+ for message: Dictionary in messages:
+  var bubble:=PanelContainer.new()
+  var user: bool=message.role=="user"
+  bubble.add_theme_stylebox_override("panel",Tokens.surface(Color("19485d") if user else Color("102d3b"),Color("326273") if user else Color("244452"),8))
+  assistant_messages.add_child(bubble)
+  var body:=VBoxContainer.new();body.add_theme_constant_override("separation",5);bubble.add_child(body)
+  var speaker:=Label.new();speaker.text="You" if user else "Assistant";speaker.add_theme_font_size_override("font_size",12);speaker.add_theme_color_override("font_color",Color("a7cddf"));body.add_child(speaker)
+  var rich:=RichTextLabel.new();rich.fit_content=true;rich.scroll_active=false;rich.selection_enabled=true;rich.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_child(rich)
+  _assistant_markdown(rich,str(message.text))
+  for name: String in message.get("attachments",[]):
+   var label:=Label.new();label.text="Attachment: "+name;label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.add_theme_font_size_override("font_size",12);body.add_child(label)
+  for artifact: Dictionary in message.get("files",[]):
+   var file_row:=HBoxContainer.new();body.add_child(file_row)
+   var label:=Label.new();label.text=str(artifact.name);label.tooltip_text=str(artifact.name)+" · "+String.humanize_size(str(artifact.text).to_utf8_buffer().size());label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;file_row.add_child(label)
+   var download:=Button.new();download.text="↓";download.tooltip_text="Download "+str(artifact.name);download.accessibility_name=download.tooltip_text;file_row.add_child(download);download.pressed.connect(_assistant_download_artifact.bind(artifact.duplicate(true)))
+ assistant_scroll.set_deferred("scroll_vertical",2147483647)
+
+# Render common Markdown safely with RichTextLabel's literal add_text API,
+# rather than executing model-supplied BBCode tags, links or image resources.
+func _assistant_markdown(label: RichTextLabel,text: String) -> void:
+ var code:=false
+ for line: String in text.split("\n"):
+  if line.begins_with("```"):
+   code=not code;continue
+  if code:
+   label.push_mono();label.add_text(line+"\n");label.pop();continue
+  var heading:=line.begins_with("# ")
+  if heading:label.push_bold()
+  var parts:=line.trim_prefix("# ") if heading else line
+  if parts.begins_with("- "):parts="• "+parts.substr(2)
+  var bold:=false
+  for part: String in parts.split("**"):
+   if bold:label.push_bold()
+   label.add_text(part)
+   if bold:label.pop()
+   bold=not bold
+  if heading:label.pop()
+  label.add_text("\n")
+
+func _assistant_choose_attachments() -> void:
+ if is_instance_valid(assistant_picker) or not assistant_pending.is_empty():return
+ var items: Array=attachment_catalog.call() if attachment_catalog.is_valid() else candidates.duplicate(true)
+ items=items.filter(func(item):return item is Dictionary and (item.get("kind","")=="photo" if device_kind=="phone" else item.get("kind","")=="virtual_file" and Downloads.is_text(str(item.get("name","")).get_extension()) and int(item.get("bytes",-1))>=0 and int(item.get("bytes",0))<=32768))
+ var expected:=session_key
+ var picker:=ConfirmationDialog.new();assistant_picker=picker
+ picker.title="Attach a photo" if device_kind=="phone" else "Attach up to four text/code files"
+ picker.ok_button_text="Attach"
+ var list:=ItemList.new();list.custom_minimum_size=Vector2(300,230);list.select_mode=ItemList.SELECT_SINGLE if device_kind=="phone" else ItemList.SELECT_MULTI;picker.add_child(list);add_child(picker)
+ for item in items:list.add_item("%s · %s"%[item.name,String.humanize_size(int(item.bytes))])
+ if items.is_empty():picker.dialog_text="No supported files on this device."
+ picker.get_ok_button().disabled=items.is_empty()
+ picker.confirmed.connect(func():
+  if expected==session_key:
+   var selected:=list.get_selected_items()
+   if selected.size()>4:_assistant_notice("Choose at most four files.")
+   else:
+    assistant_attachments.clear()
+    for index in selected:assistant_attachments.append(items[index].duplicate(true))
+    _assistant_update_attachments()
+  assistant_picker=null;picker.queue_free())
+ picker.canceled.connect(func():assistant_picker=null;picker.queue_free())
+ picker.popup_centered()
+
+func _assistant_update_attachments() -> void:
+ var names: Array[String]=[]
+ for item: Dictionary in assistant_attachments:names.append(str(item.name))
+ assistant_attachment_label.text="Attached: "+", ".join(names)
+ assistant_attachment_label.visible=not names.is_empty()
+
+func _assistant_download_artifact(artifact: Dictionary) -> void:
+ var files:=Chats.clean_files([artifact])
+ if files.is_empty():_assistant_notice("This generated file is invalid.");return
+ var name: String=files[0].name
+ var bytes: PackedByteArray=str(files[0].text).to_utf8_buffer()
+ if virtual_download_save.is_valid():
+  _offer_download(name,name.get_extension(),bytes,"AI Assistant");return
+ if is_instance_valid(assistant_download_picker):return
+ var expected:=session_key
+ var picker:=FileDialog.new();assistant_download_picker=picker
+ picker.title="Download "+name;picker.access=FileDialog.ACCESS_FILESYSTEM;picker.file_mode=FileDialog.FILE_MODE_SAVE_FILE;picker.use_native_dialog=true;picker.current_file=name;add_child(picker)
+ picker.file_selected.connect(func(path: String):
+  if expected==session_key:
+   var file:=FileAccess.open(path,FileAccess.WRITE)
+   if file==null:_assistant_notice("Could not save the file.")
+   else:
+    file.store_buffer(bytes);file.flush();var error:=file.get_error();file.close()
+    _assistant_notice("Downloaded "+name if error==OK else "Could not save the file.")
+  assistant_download_picker=null;picker.queue_free())
+ picker.canceled.connect(func():assistant_download_picker=null;picker.queue_free())
+ picker.popup_centered(Vector2i(650,440))
 
 func _runtime_ready() -> bool:
  return ensure_runtime(get_tree())
@@ -1194,32 +1459,55 @@ func _assistant_ask() -> void:
 
 func _assistant_request_page(question: String,wav: PackedByteArray) -> void:
  if not assistant_pending.is_empty() or (question.is_empty() and wav.is_empty()):return
- if not renderer_available() or not is_instance_valid(game) or not is_instance_valid(game.browser_assistant):assistant_answer.text="The browser assistant is unavailable on this device.";return
+ if question.length()>Policy.MAX_QUESTION:_assistant_notice("Keep the message under %d characters."%Policy.MAX_QUESTION);return
+ if not is_instance_valid(game) or not is_instance_valid(game.browser_assistant):_assistant_notice("The browser assistant is unavailable on this device.");return
+ if assistant_chats.is_empty():_assistant_reload_history()
+ if assistant_chats.is_empty():return
  var browser: Variant=_browser()
- if browser==null or str(browser.get_url())=="about:blank":assistant_answer.text="Open a page before asking the assistant.";return
- var chosen: Dictionary=selected_attachment.duplicate(true)
+ var chosen: Dictionary={}
  var photo:=PackedByteArray()
- if not chosen.is_empty() and device_kind=="phone":
-  var raw: PackedByteArray=attachment_bytes()
-  var image:=Image.new()
-  if raw.is_empty() or image.load_jpg_from_buffer(raw)!=OK:assistant_answer.text="The selected phone photo is unavailable.";return
-  if image.get_width()>768 or image.get_height()>768:
-   var scale:=768.0/float(maxi(image.get_width(),image.get_height()))
-   image.resize(maxi(1,roundi(image.get_width()*scale)),maxi(1,roundi(image.get_height()*scale)),Image.INTERPOLATE_LANCZOS)
-  photo=image.save_jpg_to_buffer(.72)
-  if photo.size()>game.browser_assistant.MAX_PHOTO_BYTES:assistant_answer.text="Choose a smaller phone photo.";return
- assistant_serial+=1
- var token:=str(Time.get_ticks_usec())+":"+str(assistant_serial)
- assistant_pending={"request_id":assistant_serial,"token":token,"browser":browser,"question":question,"wav":wav,"attachment":chosen,"photo":photo,"session":session_key,"phase":"page"}
- assistant_input.clear();assistant_answer.text="Reading this page…";assistant_action_button.hide();assistant_download_button.hide()
- if is_instance_valid(assistant_virtual_button):assistant_virtual_button.hide()
- browser.execute_javascript(_assistant_context_script(token))
- _assistant_page_timeout(token)
+ var names: Array[String]=[]
+ if not assistant_attachments.is_empty():
+  for item: Dictionary in assistant_attachments:names.append(str(item.name))
+  if device_kind=="computer":chosen={"kind":"virtual_files","names":names.duplicate()}
+  elif device_kind=="phone":
+   chosen=assistant_attachments[0].duplicate(true)
+   var raw: Variant=attachment_loader.call(device_kind,device_id,lease,chosen) if attachment_loader.is_valid() else PackedByteArray()
+   var image:=Image.new()
+   if not raw is PackedByteArray or raw.is_empty() or image.load_jpg_from_buffer(raw)!=OK:_assistant_notice("The selected phone photo is unavailable.");return
+   if image.get_width()>768 or image.get_height()>768:
+    var scale:=768.0/float(maxi(image.get_width(),image.get_height()))
+    image.resize(maxi(1,roundi(image.get_width()*scale)),maxi(1,roundi(image.get_height()*scale)),Image.INTERPOLATE_LANCZOS)
+   photo=image.save_jpg_to_buffer(.72)
+   if photo.size()>game.browser_assistant.MAX_PHOTO_BYTES:_assistant_notice("Choose a smaller phone photo.");return
+ var state:=assistant_chats.duplicate(true)
+ var old_id:=assistant_chat_id
+ if assistant_chat_id.is_empty():
+  assistant_chat_id=Crypto.new().generate_random_bytes(16).hex_encode()
+  state.chats[assistant_chat_id]={"title":"New chat","updated":Chats.stamp({}),"deleted":false,"messages":[]}
+ var chat: Dictionary=state.chats[assistant_chat_id]
+ var previous:=Policy.history(chat.messages)
+ if chat.messages.is_empty() and chat.title=="New chat":chat.title=question.left(55) if not question.is_empty() else "Voice chat"
+ if chat.messages.size()>=Chats.MAX_MESSAGES-1:_assistant_notice("This chat has reached its message limit. Start another chat.");assistant_chat_id=old_id;return
+ chat.messages.append({"role":"user","text":question if not question.is_empty() else "Voice question","files":[],"attachments":names})
+ chat.updated=Chats.stamp(chat)
+ if not _assistant_commit_state(state):assistant_chat_id=old_id;return
+ next_assistant_request+=1
+ var token:=str(Time.get_ticks_usec())+":"+str(next_assistant_request)
+ assistant_pending={"request_id":next_assistant_request,"token":token,"browser":browser,"question":question,"wav":wav,"attachment":chosen,"photo":photo,"session":session_key,"phase":"page","chat":assistant_chat_id,"history":previous}
+ assistant_input.clear();assistant_attachments.clear();_assistant_update_attachments();assistant_action.clear();assistant_action_button.hide()
+ assistant_send_button.disabled=true
+ if assistant_page_context.button_pressed and renderer_available() and is_instance_valid(browser) and str(browser.get_url())!="about:blank":
+  _assistant_notice("Reading this page…")
+  browser.execute_javascript(_assistant_context_script(token))
+  _assistant_page_timeout(token)
+ else:_assistant_send_page({})
 
 func _assistant_page_timeout(token: String) -> void:
  await get_tree().create_timer(5.0).timeout
  if assistant_pending.get("phase","")=="page" and assistant_pending.get("token","")==token:
-  assistant_pending.clear();assistant_answer.text="Could not read this page. Try again after it finishes loading."
+  # A slow or unsupported web page must not break ordinary conversations.
+  _assistant_send_page({})
 
 func _assistant_context_script(token: String) -> String:
  return """(function(){const token=TOKEN;const url=location.href;const nodes=[];const items=[];for(const el of document.querySelectorAll('a[href],input,textarea')){if(items.length>=12)break;const rect=el.getBoundingClientRect();const style=getComputedStyle(el);if(rect.width<2||rect.height<2||style.display==='none'||style.visibility==='hidden')continue;let kind='';if(el.tagName==='A'){try{const link=new URL(el.href,url);if(link.origin!==location.origin||!['http:','https:'].includes(link.protocol))continue;kind='click';}catch(_){continue;}}else if(el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&['text','search','email','url'].includes(el.type)))kind='fill';else continue;const label=(el.innerText||el.getAttribute('aria-label')||el.placeholder||el.name||el.href||'').trim().slice(0,48);items.push({kind:kind,label:label,index:items.length});nodes.push(el);}window.__labvoltAssistantTargets={url:url,nodes:nodes,items:items};window.__labvoltAssistantAct=function(action){const state=window.__labvoltAssistantTargets;if(!state||state.url!==location.href||!action||!Number.isInteger(action.index))return false;const el=state.nodes[action.index],info=state.items[action.index];if(!el||!el.isConnected||!info||info.kind!==action.kind)return false;if(info.kind==='click'){try{const link=new URL(el.href,location.href);if(link.origin!==location.origin||!['http:','https:'].includes(link.protocol))return false;el.click();return true;}catch(_){return false;}}if(info.kind==='fill'&&typeof action.value==='string'&&action.value.length<=300){el.value=action.value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return true;}return false;};const text=(document.body?document.body.innerText:'').slice(0,1800);const report={token:token,url:url,title:document.title,text:text,targets:items};window.__labvoltAssistantOriginalTitle=document.title;document.title='__LVAI__'+token+'|'+btoa(unescape(encodeURIComponent(JSON.stringify(report))));})();""".replace("TOKEN",JSON.stringify(token))
@@ -1241,32 +1529,48 @@ func assistant_page_report(raw: String) -> void:
  var report: Variant=JSON.parse_string(raw)
  if not report is Dictionary or str(report.get("token",""))!=str(assistant_pending.token) or str(report.get("url",""))!=str(browser.get_url()):return
  var view: Dictionary=Policy.page(report)
- if view.is_empty():assistant_pending.clear();assistant_answer.text="This page cannot be shared with the assistant.";return
+ _assistant_send_page(view)
+
+func _assistant_send_page(view: Dictionary) -> void:
+ if assistant_pending.is_empty() or assistant_pending.get("phase")!="page":return
  assistant_pending.phase="answer"
  assistant_pending.page=view
- var payload:={"request_id":int(assistant_pending.request_id),"kind":device_kind,"device_id":device_id,"lease":lease,"question":str(assistant_pending.question),"wav":assistant_pending.wav,"page":view,"attachment":assistant_pending.attachment,"photo":assistant_pending.photo}
- assistant_answer.text="Waiting for the host assistant…"
+ var request_id:=int(assistant_pending.request_id)
+ var expected_session:=session_key
+ var payload:={"request_id":request_id,"kind":device_kind,"device_id":device_id,"lease":lease,"question":str(assistant_pending.question),"wav":assistant_pending.wav,"page":view,"attachment":assistant_pending.attachment,"photo":assistant_pending.photo,"history":assistant_pending.history}
+ _assistant_notice("Waiting for the host assistant…")
  game.browser_assistant.ask(payload)
- _assistant_answer_timeout(int(assistant_pending.request_id),session_key)
+ _assistant_answer_timeout(request_id,expected_session)
 
 func _assistant_answer_timeout(request_id: int,expected_session: String) -> void:
- await get_tree().create_timer(55.0).timeout
+ await get_tree().create_timer(240.0).timeout
  if int(assistant_pending.get("request_id",0))==request_id and assistant_pending.get("phase","")=="answer" and session_key==expected_session:
-  assistant_pending.clear();assistant_answer.text="The host assistant did not respond. Please try again."
+  assistant_pending.clear();assistant_send_button.disabled=false;_assistant_notice("The host assistant did not respond. Please try again.")
 
 func _assistant_reply(request_id: int,result: Dictionary) -> void:
  if assistant_pending.is_empty() or int(assistant_pending.get("request_id",0))!=request_id or str(assistant_pending.get("session",""))!=session_key:return
  var browser: Variant=assistant_pending.browser
  var page: Dictionary=assistant_pending.get("page",{})
+ var id: String=assistant_pending.chat
+ var voice: bool=not assistant_pending.wav.is_empty()
  assistant_pending.clear()
- if result.has("error"):assistant_answer.text=str(result.error);return
- assistant_response=str(result.get("answer","")).left(1600)
- assistant_answer.text=assistant_response
- assistant_download_button.visible=not assistant_response.is_empty()
- if is_instance_valid(assistant_virtual_button):assistant_virtual_button.visible=not assistant_response.is_empty()
+ assistant_send_button.disabled=false
+ if result.has("error"):_assistant_notice(str(result.error));return
+ if not assistant_chats.get("chats",{}).has(id) or assistant_chats.chats[id].deleted:return
+ var state:=assistant_chats.duplicate(true)
+ var chat: Dictionary=state.chats[id]
+ if not chat.messages.is_empty() and chat.messages[-1].role=="user":
+  if voice:chat.messages[-1].text=str(result.get("question","Voice question")).left(Policy.MAX_QUESTION)
+  chat.messages[-1].context=str(result.get("attachment_context","")).left(8000)
+ var answer:=str(result.get("answer","")).left(Chats.MAX_TEXT)
+ var artifacts:=Chats.clean_files(result.get("files",[]))
+ chat.messages.append({"role":"assistant","text":answer,"files":artifacts,"attachments":[]})
+ chat.updated=Chats.stamp(chat)
+ _assistant_notice("")
+ if not _assistant_commit_state(state):return
  assistant_action.clear();assistant_action_button.hide()
  var action: Variant=result.get("action",{})
- if action is Dictionary and not action.is_empty() and browser==_browser() and str(browser.get_url())==str(page.get("url","")) and int(action.get("index",-1))>=0 and int(action.get("index",-1))<page.get("targets",[]).size() and str(action.get("kind",""))==str(page.targets[int(action.index)].kind):
+ if assistant_chat_id==id and action is Dictionary and not action.is_empty() and is_instance_valid(browser) and browser==_browser() and str(browser.get_url())==str(page.get("url","")) and int(action.get("index",-1))>=0 and int(action.get("index",-1))<page.get("targets",[]).size() and str(action.get("kind",""))==str(page.targets[int(action.index)].kind):
   assistant_action={"browser":browser,"url":str(page.url),"action":action}
   assistant_action_button.text="Apply: "+str(action.kind).capitalize()+" "+str(page.targets[int(action.index)].label).left(38)
   assistant_action_button.show()
@@ -1277,20 +1581,6 @@ func _assistant_apply_action() -> void:
  if browser!=_browser() or str(browser.get_url())!=str(assistant_action.url):assistant_action.clear();assistant_action_button.hide();assistant_answer.text="Page changed. Ask again before applying an action.";return
  browser.execute_javascript("window.__labvoltAssistantAct("+JSON.stringify(assistant_action.action)+");")
  assistant_action.clear();assistant_action_button.hide()
-
-func _assistant_download() -> void:
- if assistant_response.is_empty():return
- var folder:=ProjectSettings.globalize_path("user://browser_assistant_downloads")
- if DirAccess.make_dir_recursive_absolute(folder)!=OK:assistant_answer.text="Could not create the game downloads folder.";return
- var filename:="answer_"+Time.get_datetime_string_from_system().replace(":","").replace("-","").replace("T","_")+".txt"
- var path:=folder.path_join(filename)
- var file:=FileAccess.open(path,FileAccess.WRITE)
- if file==null:assistant_answer.text="Could not save the answer.";return
- file.store_string(assistant_response);file.close()
- status.text="Answer saved to "+path
-
-func _assistant_save_virtual() -> void:
- if not assistant_response.is_empty() and assistant_virtual_save.is_valid():assistant_virtual_save.call(assistant_response)
 
 func _toggle_recording() -> void:
  if recording:_finish_recording();return
@@ -1320,7 +1610,7 @@ func _cancel_recording() -> void:
  recording=false;record_samples.clear()
  if is_instance_valid(record_player):record_player.stop();record_player.queue_free()
  record_player=null
- if is_instance_valid(assistant_record_button):assistant_record_button.text="Record question"
+ if is_instance_valid(assistant_record_button):assistant_record_button.text="Mic"
 
 func _finish_recording() -> void:
  if not recording:return

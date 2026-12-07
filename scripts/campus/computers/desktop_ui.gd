@@ -94,6 +94,9 @@ var _covered_viewport_disabled_3d := false
 const Icon = preload("res://scripts/ui/design_system/widgets.gd")
 const FileTypes = preload("res://scripts/campus/computers/browser_download.gd")
 const VirtualFiles = preload("res://scripts/campus/computers/virtual_files.gd")
+const Export=preload("res://scripts/campus/computers/virtual_export.gd")
+var pending_export: Dictionary={}
+var export_picker: FileDialog
 const NativeClient=preload("res://scripts/campus/computers/CampusNativeClient.cs")
 const NativeWindow=preload("res://scripts/campus/computers/native_windows_surface.gd")
 const Viewer = preload("res://scripts/campus/computers/file_viewer.gd")
@@ -130,6 +133,7 @@ func build(source: Node, owner_game: Node = null) -> void:
 	if not session.operation_failed.is_connected(_on_operation_failed):
 		session.operation_failed.connect(_on_operation_failed)
 	if session.has_signal("file_opened"):session.file_opened.connect(_show_file_preview)
+	if session.has_signal("export_file_opened"):session.export_file_opened.connect(_receive_export_file)
 	autosave_timer=Timer.new()
 	autosave_timer.one_shot=true
 	autosave_timer.wait_time=.55
@@ -557,7 +561,21 @@ func _create_window(key: String,name: String,viewer_icon: Texture2D = null) -> D
 		bar.add_child(control)
 	var area := VBoxContainer.new()
 	area.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	column.add_child(area)
+	area.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var calculator_scroll: ScrollContainer
+	if name=="Calculator":
+		# Advanced keys, equation results and graph controls may have a larger
+		# minimum size than the desktop. Keep that minimum inside a scrollable
+		# client area rather than letting it force the outer window off screen.
+		calculator_scroll=ScrollContainer.new()
+		calculator_scroll.name="CalculatorScroll"
+		calculator_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+		calculator_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		calculator_scroll.follow_focus=true
+		column.add_child(calculator_scroll)
+		calculator_scroll.add_child(area)
+	else:
+		column.add_child(area)
 	var footer:=HBoxContainer.new()
 	column.add_child(footer)
 	var message := Label.new()
@@ -582,6 +600,7 @@ func _create_window(key: String,name: String,viewer_icon: Texture2D = null) -> D
 		base=base.min(workspace.size)
 		window.position=(workspace.size-base)*.5
 	var state := {"shell":window,"title":title,"content":area,"status":message,"app":name,"built":false,"maximized":false,"rect":Rect2(window.position,base),"restore":Rect2(window.position,base)}
+	if calculator_scroll!=null:state.calculator_scroll=calculator_scroll
 	if name=="Recycle Bin" and not snapshot.get("recycle_available",false):
 		state.rect=Rect2((workspace.size-base)*.5,base)
 		state.restore=state.rect
@@ -646,7 +665,7 @@ func _fit_windows() -> void:
 			var rect: Rect2=state.rect
 			window.size=rect.size.max(window.get_combined_minimum_size()).min(workspace.size)
 			window.position=_recoverable_window_position(rect.position,window.size)
-			if state.app=="Recycle Bin":
+			if state.app in ["Recycle Bin","Calculator"]:
 				window.position=window.position.clamp(Vector2.ZERO,(workspace.size-window.size).max(Vector2.ZERO))
 
 func _window_drag(key: String,event: InputEvent) -> void:
@@ -658,7 +677,7 @@ func _window_drag(key: String,event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT and not state.maximized:
 		var window: PanelContainer=state.shell
 		window.position=_recoverable_window_position(window.position+event.relative,window.size)
-		if state.app=="Recycle Bin":
+		if state.app in ["Recycle Bin","Calculator"]:
 			window.position=window.position.clamp(Vector2.ZERO,(workspace.size-window.size).max(Vector2.ZERO))
 		state.rect=Rect2(window.position,window.size)
 
@@ -809,14 +828,9 @@ func _switch_app(name: String) -> void:
 			browser_surface.speaker_position=speaker
 			browser_surface.speaker_volume=workstation_volume(station_id)
 		browser_surface.size_flags_vertical=Control.SIZE_EXPAND_FILL;content.add_child(browser_surface)
-		var files: Array=[]
-		for row in _file_rows():
-			if row is Dictionary:
-				var text_value:=str(row.get("text",""))
-				files.append({"kind":"virtual_file","name":str(row.get("path","")),"bytes":text_value.to_utf8_buffer().size()})
-		browser_surface.configure("computer",str(snapshot.get("station","")),str(snapshot.get("lease","")),files)
+		browser_surface.configure("computer",str(snapshot.get("station","")),str(snapshot.get("lease","")),_browser_file_catalog())
 		browser_surface.attachment_loader=_browser_attachment
-		browser_surface.assistant_virtual_save=_browser_save_answer
+		browser_surface.attachment_catalog=_browser_file_catalog
 		if snapshot.get("public_device",false):
 			browser_surface.virtual_download_save=_browser_save_download
 			browser_surface.download_destination=func():return "USB Downloads" if session.connected_usb_ports.has(station_id) else "Campus Downloads"
@@ -832,7 +846,12 @@ func _switch_app(name: String) -> void:
 	elif name=="Recycle Bin":_build_recycle_bin()
 	if new_window:
 		var initial: Rect2=state.rect
-		initial.size=initial.size.max(state.shell.get_combined_minimum_size()).min(workspace.size)
+		var preferred: Vector2=state.shell.get_combined_minimum_size()
+		if state.has("calculator_scroll"):
+			# Prefer the full keypad when the display has room; scrolling is
+			# the fallback for smaller displays or intentionally small windows.
+			preferred=preferred-state.calculator_scroll.get_combined_minimum_size()+state.content.get_combined_minimum_size()+Vector2(14,0)
+		initial.size=initial.size.max(preferred).min(workspace.size)
 		initial.position=initial.position.clamp(Vector2.ZERO,(workspace.size-initial.size).max(Vector2.ZERO))
 		state.rect=initial
 		state.restore=initial
@@ -1056,9 +1075,6 @@ func _message(heading: String, message: String) -> void:
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered(Vector2i(360,120))
 
-func _os_prefs_path() -> String:
-	return "user://campus_os_%s.cfg" % str(session.get("local_profile")).sha256_text().left(24)
-
 func _build_volume_control(taskbar: HBoxContainer) -> void:
 	var tokens=preload("res://scripts/ui/design_system/tokens.gd")
 	volume_button=Button.new()
@@ -1158,28 +1174,15 @@ func _sync_volume_slider() -> void:
 	volume_button.tooltip_text="Computer volume · %d%%"%value
 
 func _save_os_preferences() -> void:
+	if snapshot.is_empty():return
+	preferences_timer.stop()
 	var volume:=workstation_volume(str(snapshot.get("station","")))
-	if snapshot.has("usb_storage"):
-		_send({"op":"save_preferences","settings":{"style":style_choice,"wallpaper":wallpaper_choice,"image":wallpaper_image,"pinned":pinned_apps,"volume":volume}})
-		return
-	var cfg:=ConfigFile.new()
-	cfg.set_value("desktop","pinned",pinned_apps)
-	cfg.set_value("desktop","pins_configured",true)
-	cfg.set_value("desktop","style",style_choice)
-	cfg.set_value("desktop","wallpaper",wallpaper_choice)
-	cfg.set_value("desktop","image",wallpaper_image)
-	cfg.set_value("desktop","volume",volume)
-	var error:=cfg.save(_os_prefs_path())
-	if error!=OK:desktop_status.text="Desktop preferences could not be saved."
+	_send({"op":"save_preferences","settings":{"style":style_choice,"wallpaper":wallpaper_choice,"image":wallpaper_image,"pinned":pinned_apps.duplicate(),"volume":volume}})
 
 func _load_os_preferences() -> void:
-	var cfg:=ConfigFile.new()
-	var settings:={"style":0,"wallpaper":0,"image":"","pinned":[],"volume":35}
-	if cfg.load(_os_prefs_path())==OK:
-		var saved: Variant=cfg.get_value("desktop","pinned",[])
-		var old_defaults: bool=not cfg.get_value("desktop","pins_configured",false) and saved==["Files","Browser"]
-		settings=Preferences.clean({"style":cfg.get_value("desktop","style",0),"wallpaper":cfg.get_value("desktop","wallpaper",0),"image":cfg.get_value("desktop","image",""),"pinned":saved if not old_defaults else [],"volume":cfg.get_value("desktop","volume",35)})
-	if not snapshot.get("usb_preferences",{}).is_empty():settings=snapshot.usb_preferences
+	# A mounted USB is the only persistent desktop preference store. An empty
+	# USB starts from defaults, never another drive's or a previous game's settings.
+	var settings: Dictionary=Preferences.clean(snapshot.get("usb_preferences",{}) if snapshot.has("usb_storage") else snapshot.get("desktop_preferences",{}))
 	_apply_appearance_preferences(settings)
 	var station:=str(snapshot.get("station",""))
 	if not station.is_empty():
@@ -1192,7 +1195,7 @@ func _load_os_preferences() -> void:
 	for name in app_names:task_buttons[name].visible=name in pinned_apps or windows.has(name)
 
 func _apply_appearance_preferences(settings: Dictionary) -> void:
-	pinned_apps=settings.get("pinned",[])
+	pinned_apps=settings.get("pinned",[]).duplicate()
 	style_choice=settings.get("style",0)
 	wallpaper_choice=settings.get("wallpaper",0)
 	wallpaper_image=settings.get("image","")
@@ -1442,6 +1445,9 @@ func _build_files(name: String) -> void:
 	var actions: HFlowContainer
 	if name=="Files":
 		toolbar.add_child(delete_button)
+		var export_button:=_button("Export…",_export_selected)
+		export_button.tooltip_text="Copy selected files and folders to your real computer"
+		export_button.icon=Icon.icon("download");toolbar.add_child(export_button)
 	else:
 		actions=HFlowContainer.new()
 		actions.hide()
@@ -1549,6 +1555,7 @@ func _build_files(name: String) -> void:
 		copy.icon=Icon.icon("save")
 		shortcuts.add_child(copy)
 	file_list = Tree.new()
+	if name=="Files":file_list.select_mode=Tree.SELECT_MULTI
 	file_list.set_meta("nav_history",[""])
 	file_list.set_meta("nav_index",0)
 	file_list.set_meta("nav_back",back_button)
@@ -1856,7 +1863,8 @@ func _file_list_input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_RIGHT or not event.pressed:return
 	var row:=file_list.get_item_at_position(event.position)
 	var entry: Variant=row.get_metadata(0) if row!=null else null
-	if entry is Dictionary:row.select(0)
+	if entry is Dictionary and not row.is_selected(0):
+		file_list.deselect_all();row.select(0)
 	_show_file_menu(entry if entry is Dictionary else {},file_list.get_global_mouse_position())
 	file_list.accept_event()
 
@@ -1899,6 +1907,7 @@ func _show_file_menu(entry: Dictionary, pointer: Vector2) -> void:
 		if public_device:
 			if not is_zip:add.call("Compress to ZIP…",func():_archive_entry(path,"zip"))
 			add.call("Delete…",func():_delete_path(path),"trash")
+		add.call("Export to computer…",_export_selected,"download")
 		add.call("Properties",func():_entry_properties(path,folder),"info")
 	if actions.is_empty():menu.queue_free();return
 	add_child(menu)
@@ -2303,6 +2312,90 @@ func _selected_entry() -> Dictionary:
 	if file_list == null or file_list.get_selected() == null: return {}
 	var metadata: Variant = file_list.get_selected().get_metadata(0)
 	return metadata if metadata is Dictionary else {}
+
+func _export_selected() -> void:
+	if not pending_export.is_empty() or is_instance_valid(export_picker):return
+	if not is_instance_valid(file_list) or snapshot.is_empty():return
+	var selected: Array=[]
+	var item: TreeItem=file_list.get_next_selected(null)
+	while item!=null:
+		var record: Variant=item.get_metadata(0)
+		if record is Dictionary and record not in selected:selected.append(record)
+		item=file_list.get_next_selected(item)
+	if selected.is_empty():
+		var entry:=_selected_entry()
+		if not entry.is_empty():selected.append(entry)
+	var plan:=Export.plan(snapshot,selected)
+	if plan.has("error"):_message("Export",str(plan.error));return
+	var lease: Variant=snapshot.get("lease")
+	var picker:=FileDialog.new()
+	export_picker=picker
+	picker.title="Choose a destination folder on your computer"
+	picker.access=FileDialog.ACCESS_FILESYSTEM
+	picker.file_mode=FileDialog.FILE_MODE_OPEN_DIR
+	picker.use_native_dialog=true
+	add_child(picker)
+	picker.dir_selected.connect(func(base: String):
+		export_picker=null;picker.queue_free()
+		if snapshot.is_empty() or snapshot.get("lease")!=lease:return
+		var conflicts: Array[String]=[]
+		for entry: Dictionary in plan.entries:
+			var problem:=Export.check_target(base,entry)
+			if not problem.is_empty():_message("Export",problem);return
+			if not entry.folder and FileAccess.file_exists(base.path_join(str(entry.relative))):conflicts.append(str(entry.relative))
+		if not conflicts.is_empty():
+			_confirm_action("Overwrite %d existing file(s) in the selected folder? Original virtual files will not change."%conflicts.size(),func():
+				if snapshot.get("lease")==lease:_start_export(base,plan.entries,conflicts))
+		else:_start_export(base,plan.entries,conflicts))
+	picker.canceled.connect(func():export_picker=null;picker.queue_free())
+	picker.popup_centered(Vector2i(650,440))
+
+func _start_export(base: String,entries: Array,overwrite: Array[String]) -> void:
+	if snapshot.is_empty() or not pending_export.is_empty():return
+	pending_export={"base":base,"lease":snapshot.lease,"entries":entries.duplicate(true),"index":0,"completed":0,"overwrite":overwrite.duplicate()}
+	_export_next()
+
+func _export_next() -> void:
+	if pending_export.is_empty():return
+	if snapshot.get("lease")!=pending_export.lease:_stop_export("Computer session closed.");return
+	var entries: Array=pending_export.entries
+	while int(pending_export.index)<entries.size():
+		var entry: Dictionary=entries[int(pending_export.index)]
+		if not entry.folder:
+			var token:=Crypto.new().generate_random_bytes(16).hex_encode()
+			pending_export.token=token
+			desktop_status.text="Exporting "+str(entry.relative)+"…"
+			_send({"op":"export_read","path":entry.source,"token":token,"size":entry.bytes})
+			_export_timeout(token)
+			return
+		var problem:=Export.check_target(str(pending_export.base),entry)
+		if not problem.is_empty() or DirAccess.make_dir_recursive_absolute(str(pending_export.base).path_join(str(entry.relative)))!=OK:
+			_stop_export(problem if not problem.is_empty() else "Could not create "+str(entry.relative));return
+		pending_export.index+=1
+	var count:=int(pending_export.completed)
+	pending_export.clear()
+	_message("Export complete","Copied %d file(s) to the selected folder. Original virtual files are unchanged."%count)
+
+func _receive_export_file(token: String,path: String,bytes: PackedByteArray) -> void:
+	if pending_export.get("token","")!=token or snapshot.get("lease")!=pending_export.get("lease"):return
+	var entry: Dictionary=pending_export.entries[int(pending_export.index)]
+	if entry.source!=path:return
+	var error:=Export.write_file(str(pending_export.base),entry,bytes,entry.relative in pending_export.overwrite)
+	if not error.is_empty():_stop_export(error);return
+	pending_export.completed+=1
+	pending_export.index+=1
+	pending_export.erase("token")
+	_export_next.call_deferred()
+
+func _export_timeout(token: String) -> void:
+	await get_tree().create_timer(120.0).timeout
+	if pending_export.get("token","")==token:_stop_export("The file transfer timed out.")
+
+func _stop_export(reason: String) -> void:
+	if pending_export.is_empty():return
+	var count:=int(pending_export.completed)
+	pending_export.clear()
+	if visible and not snapshot.is_empty():_message("Export stopped","%s\n%d file(s) were copied before stopping."%[reason,count])
 
 func _new_folder() -> void:
 	if path_field==null:return
@@ -2862,6 +2955,7 @@ func _send(payload: Dictionary) -> void:
 	session.request(payload)
 
 func _on_operation_failed(message: String) -> void:
+	if not pending_export.is_empty():_stop_export(message)
 	if not pending_web_project.is_empty():
 		pending_web_project.finished.call(message)
 	if pending_browser_download and is_instance_valid(browser_surface):browser_surface.status.text=message
@@ -2882,6 +2976,8 @@ func _on_operation_failed(message: String) -> void:
 		game.ui.log_message(message)
 
 func _request_exit() -> void:
+	if is_instance_valid(game) and is_instance_valid(game.get("browser_assistant")):game.browser_assistant.flush_chat_history()
+	if not snapshot.is_empty() and not preferences_timer.is_stopped():_save_os_preferences()
 	_capture_draft()
 	exit_requested=true
 	autosave_timer.stop()
@@ -2907,6 +3003,8 @@ func _exit_now() -> void:
 	_send({"op":"exit"})
 
 func _clear_powered_off(power: Dictionary) -> void:
+	for id in workstation_volumes.keys():
+		if power.is_empty() or (power.has(id) and not power[id]):workstation_volumes.erase(id)
 	for id in parked_workspaces.keys():
 		if not power.get(id,false):parked_workspaces.erase(id)
 	if not parked_device.is_empty() and not power.get(parked_device,false):_reset_windows()
@@ -2942,6 +3040,7 @@ func _reset_windows() -> void:
 	pending_new=false
 
 func _power_off() -> void:
+	if is_instance_valid(game) and is_instance_valid(game.get("browser_assistant")):game.browser_assistant.flush_chat_history()
 	if is_instance_valid(browser_surface):browser_surface.close_session()
 	_send({"op":"power", "station":str(snapshot.get("station",""))})
 
@@ -2953,16 +3052,15 @@ func _browser_attachment(kind: String,id: String,lease: String,item: Dictionary)
 	var data:=str(file.get("text","")).to_utf8_buffer()
 	return data if data.size()<=browser_surface.MAX_ATTACHMENT_BYTES and data.size()==int(item.get("bytes",-1)) else PackedByteArray()
 
-func _browser_save_answer(answer: String) -> void:
-	if not visible or snapshot.is_empty() or answer.is_empty():return
-	var stem:="assistant_"+Time.get_datetime_string_from_system().replace(":","").replace("-","").replace("T","_")
-	var path:=stem+".txt"
-	var suffix:=1
-	while not _file(path).is_empty() and suffix<100:
-		path=stem+"_"+str(suffix)+".txt";suffix+=1
-	if not _file(path).is_empty():status_label.text="No free name for the assistant answer.";return
-	_send({"op":"save","path":path,"text":answer.left(1600),"version":0})
-	status_label.text="Saving assistant answer as "+path+"…"
+func _browser_file_catalog() -> Array:
+	var files: Array=[]
+	for row in _file_rows():
+		if not row is Dictionary:continue
+		var path:=str(row.get("path",""))
+		if Export.allowed(path):files.append({"kind":"virtual_file","name":path,"bytes":str(row.get("text","")).to_utf8_buffer().size()})
+	for path: String in snapshot.get("binary_files",{}):
+		if Export.allowed(path) and FileTypes.is_text(path.get_extension()):files.append({"kind":"virtual_file","name":path,"bytes":int(snapshot.binary_files[path])})
+	return files
 
 func _import_local_file() -> void:
 	var picker:=FileDialog.new()
@@ -3016,6 +3114,8 @@ func _on_desktop_changed(value: Dictionary) -> void:
 		if is_instance_valid(browser_surface):browser_surface.status.text="Saved to "+str(value.download_path)
 		pending_browser_download=false
 	if value.is_empty():
+		pending_export.clear()
+		if is_instance_valid(export_picker):export_picker.queue_free();export_picker=null
 		_close_run_prompt()
 		performance.configure("",DevicePerformance.MAX)
 		pending_app=""
@@ -3053,6 +3153,7 @@ func _on_desktop_changed(value: Dictionary) -> void:
 			game.paper_ui.open_sheet(id)
 		return
 	var prior_lease: Variant = snapshot.get("lease")
+	if prior_lease!=value.get("lease"):preferences_timer.stop()
 	var station := str(value.get("station",""))
 	var stored: Dictionary=parked_workspaces.get(station,{})
 	var can_restore: bool = value.has("power_cycle") and not stored.is_empty() and stored.cycle==int(value.get("power_cycle",-1)) and stored.profile==str(session.get("local_profile"))
@@ -3073,7 +3174,9 @@ func _on_desktop_changed(value: Dictionary) -> void:
 			_close_window(key)
 	_refresh_installed_apps()
 	_sync_volume_slider()
-	if resumed and is_instance_valid(browser_surface):browser_surface.lease=str(snapshot.get("lease",""))
+	if resumed and is_instance_valid(browser_surface):
+		browser_surface.lease=str(snapshot.get("lease",""))
+		browser_surface._assistant_reload_history()
 	parked_device=""
 	parked_cycle=-1
 	var grain:=float(snapshot.get("display_noise",0.0))
@@ -3107,7 +3210,7 @@ func _on_desktop_changed(value: Dictionary) -> void:
 		pending_new = false
 		status_label.text = "Saved"
 	var was_visible := visible
-	if not was_visible:_load_os_preferences()
+	if not was_visible or prior_lease!=snapshot.get("lease"):_load_os_preferences()
 	desktop_status.text=""
 	visible = true
 	if game != null and not was_visible:
