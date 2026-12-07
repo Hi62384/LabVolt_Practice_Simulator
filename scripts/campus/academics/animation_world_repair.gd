@@ -146,7 +146,15 @@ static func _numeric_property_issues(message: String,draft: Dictionary,scene_id:
 			if not element_id.is_empty() and str(element.get("id",""))!=element_id:continue
 			for object in element.scene.objects:
 				if not object is Dictionary or str(object.get("id",""))!=object_id:continue
-				issues.append({"code":"numeric_property_type","severity":"error","scene_id":scene_id,"element_id":element.get("id",""),"object_id":object_id,"property":field,"expected":message+" Set "+field+" to a finite JSON number. Preserve all unrelated properties and valid color." + (" For stroke, use a numeric line thickness, or omit the invalid literal for the renderer default." if field=="stroke" else ""),"actual":_issue_actual(object,[field]),"permitted_properties":[field],"permitted_operations":["update_object","replace_object"]})
+				var properties: Array=[field]
+				var code: String="numeric_property_type"
+				var instruction: String=" Set "+field+" to a finite JSON number. Preserve all unrelated properties and valid color."
+				if field=="stroke":instruction+=" For stroke, use a numeric line thickness, or omit the invalid literal for the renderer default."
+				if field=="cursor" and str(object.get("type",""))=="graph" and object.get("cursor") is String:
+					code="cursor_binding"
+					properties=["cursor","bindings","tracks"]
+					instruction=" Resolve the conflicting cursor definition without freezing the graph: preserve the intended motion in bindings.cursor or tracks.cursor and omit the invalid direct string. Do not alter other animation channels."
+				issues.append({"code":code,"severity":"error","scene_id":scene_id,"element_id":element.get("id",""),"object_id":object_id,"property":field,"expected":message+instruction,"actual":_issue_actual(object,properties),"permitted_properties":properties,"permitted_operations":["update_object","replace_object"]})
 	return issues
 
 static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="",phase: String="structure") -> Array:
@@ -160,6 +168,11 @@ static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="
 			if not numeric.is_empty():
 				issues.append_array(numeric)
 				continue
+		if phase!="review" and "missing narration-referenced object:" in lower:
+			# A nonexistent reference is not malformed curve geometry, even
+			# when the misspelled reference ends in ".curve".
+			issues.append({"code":"reference_invalid","severity":"error","scene_id":scene_id,"object_id":"","property":"focus_ids","expected":message+" Correct the beat reference to an existing exact element.object ID; if truly missing, create the intended visual. Do not replace valid graph geometry just to resolve a reference.","actual":message,"permitted_properties":["focus_ids","reveal_ids","hide_ids","teacher_action"],"permitted_operations":["update_beat","replace_beat","add_object"]})
+			continue
 		var code: String="semantic_rejection" if phase=="review" else "structural_error"
 		var properties: Array=[]
 		if phase!="review" and ("color" in lower or "contrast" in lower or "readable ink" in lower):
@@ -245,7 +258,7 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 	var new_beats: Array=after.get("beats",[])
 	if not _same_value(old_beats.map(func(beat):return beat.get("narration","")),new_beats.map(func(beat):return beat.get("narration",""))):
 		return {"ok":false,"code":"repair_scope","error":"Visual repairs must preserve each narration beat; permitted topic wording corrections use a separate reviewed route."}
-	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid","numeric_property_type"])
+	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid","numeric_property_type","cursor_binding"])
 	var strict: bool=not restrictive.is_empty() and restrictive.size()==issues.size()
 	if strict:
 		for field in _different_fields(before,after):
@@ -297,7 +310,7 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 	# A numeric-type repair must actually resolve its named field. Reject
 	# a new invalid string or an unchanged value, not just unrelated edits.
 	for issue in issues:
-		if issue.get("code")!="numeric_property_type":continue
+		if issue.get("code") not in ["numeric_property_type","cursor_binding"]:continue
 		var element_index:=_find_id(new_elements,str(issue.element_id))
 		if element_index<0:return {"ok":false,"code":"repair_scope","error":"Numeric repair removed the affected animation element."}
 		var repaired_scene: Dictionary=new_elements[element_index].get("scene",{})
@@ -305,6 +318,23 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 		if target_index<0:return {"ok":false,"code":"repair_scope","error":"Numeric repair removed the affected object."}
 		var target: Dictionary=repaired_scene.objects[target_index]
 		var field:=str(issue.property)
+		if issue.get("code")=="cursor_binding":
+			var original_index:=_find_id(old_elements,str(issue.element_id))
+			if original_index<0:return {"ok":false,"code":"repair_scope","error":"Cursor repair has no original graph."}
+			var original_objects: Array=old_elements[original_index].scene.objects
+			var original_object_index:=_find_id(original_objects,str(issue.object_id))
+			if original_object_index<0:return {"ok":false,"code":"repair_scope","error":"Cursor repair has no original graph."}
+			var original: Dictionary=original_objects[original_object_index]
+			for channel in ["bindings","tracks"]:
+				if not original.get(channel,{}) is Dictionary or not target.get(channel,{}) is Dictionary:return {"ok":false,"code":"repair_scope","error":"Cursor repair needs valid animation channel dictionaries."}
+				var old_channels: Dictionary=original.get(channel,{}).duplicate(true)
+				var new_channels: Dictionary=target.get(channel,{}).duplicate(true)
+				old_channels.erase("cursor");new_channels.erase("cursor")
+				if not _same_value(old_channels,new_channels):return {"ok":false,"code":"repair_scope","error":"Cursor repair changed another animation channel."}
+			var bound: bool=target.get("bindings",{}).has("cursor")
+			var tracked: bool=target.get("tracks",{}).has("cursor")
+			if bound==tracked or (target.has("cursor") and not Document._number(target.cursor,-5000.,5000.)):return {"ok":false,"code":"repair_scope","error":"Cursor repair must preserve exactly one motion channel and remove the invalid literal."}
+			continue
 		if (not target.has(field) and field!="stroke") or (target.has(field) and not Document._number(target[field],-5000.,5000.)):return {"ok":false,"code":"repair_scope","error":str(issue.object_id)+"."+field+" still needs a finite JSON number, not "+JSON.stringify(target.get(field)).left(100)+"."}
 	# Commit a proposed repair only if it does not break an already
 	# compilable scene or introduce new deterministic quality failures.

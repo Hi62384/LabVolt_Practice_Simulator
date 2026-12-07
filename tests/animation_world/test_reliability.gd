@@ -225,6 +225,39 @@ func run() -> void:
 	check(not Repair.scope_patch(stroke_base,[{"op":"update_object","element":"motion","id":"track","set":{"stroke":4.,"x":200.}}],stroke_issues).ok,"Numeric repair cannot change unrelated wire geometry")
 	var other_numeric:=Repair.structured_issues(["Presentation: Animation motion: Object track.x needs a finite numeric value; stroke is width, color is ink."],stroke_base,"scene_1")
 	check(other_numeric.size()==1 and other_numeric[0].permitted_properties==["x"],"Explanatory stroke/color suffix does not hijack other numeric errors")
+	# User's 2026-12-07 failed AC composition, original provider content
+	# only. This tests structural recovery, not scientific approval.
+	var recorded: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://tests/animation_world/ac_alias_recorded.json"))
+	var ac_draft: Dictionary=recorded.minisegments[0].duplicate(true)
+	var ac_before: Dictionary=ac_draft.duplicate(true)
+	var ac_repairs:=Repair.local_formatting(ac_draft)
+	check(ac_repairs.any(func(note):return "intrinsic_arrowhead" in note) and ac_repairs.any(func(note):return "cursor_formula_alias" in note),"Recorded AC authoring aliases repaired together before spending a retry")
+	var ac_normalized:=Slide.normalize_generated(ac_draft.slide)
+	ac_normalized.prepared_direct=true
+	var ac_scene: Dictionary=ac_normalized.elements[0].scene
+	var ac_compiled:=Document.compile(ac_scene)
+	check(ac_compiled.get("ok",false),"Recorded AC scene compiles after lossless alias normalization: "+str(ac_compiled.get("error","")))
+	var ac_objects: Dictionary={}
+	for object in ac_scene.objects:ac_objects[object.id]=object
+	check(ac_objects.conv_left.type=="arrow" and ac_objects.conv_left.width==-100 and ac_objects.conv_left.x==305 and not ac_objects.conv_left.has("arrowhead") and ac_objects.conv_right.type=="arrow" and ac_objects.conv_right.width==100,"Keep both signed arrows at their original positions, not a shifted path replacement")
+	check(ac_objects.graph.get("bindings",{}).get("cursor")=="fmod(sim_t,1)" and not ac_objects.graph.has("cursor"),"Exact graph cursor formula retained instead of freezing at zero")
+	check(ac_normalized.beats[4].focus_ids.has("ac.graph") and ac_normalized.beats[5].focus_ids.count("ac.graph")==1 and not JSON.stringify(ac_normalized.beats).contains("ac.graph.curve"),"Graph focus alias resolved and duplicate graph focus removed")
+	var ac_presentation:=Slide.compile(ac_normalized,0)
+	check(ac_presentation.get("ok",false),"Original complete AC presentation reaches structural admission: "+str(ac_presentation.get("errors",[])))
+	check(ac_before==recorded.minisegments[0],"Original fixture stays immutable")
+	check(ac_normalized.beats.map(func(beat):return beat.narration)==ac_before.slide.beats.map(func(beat):return beat.narration),"No narration rewritten during structural repair")
+	var invalid_reference:=ac_normalized.duplicate(true)
+	invalid_reference.beats[4].focus_ids=["ac.conv_left.curve"]
+	check(Slide.normalize_generated(invalid_reference).beats[4].focus_ids==["ac.conv_left.curve"],"Do not map a nonexistent non-graph child")
+	var ref_issues:=Repair.structured_issues(["p1_a3_m1: Presentation: Missing narration-referenced object: ac.graph.curve"],ac_before,"scene_1")
+	check(ref_issues.size()==1 and ref_issues[0].code=="reference_invalid" and "update_beat" in ref_issues[0].permitted_operations,"Missing curve reference is not misclassified as curve geometry")
+	var conflict_draft:=ac_before.duplicate(true)
+	conflict_draft.slide.elements[0].scene.objects[20].bindings={"cursor":"sim_t","alpha":"1"}
+	var cursor_issues:=Repair.structured_issues(["Presentation: Animation ac: Object graph.cursor needs a finite numeric value; stroke is width, color is ink."],conflict_draft,"scene_1")
+	check(cursor_issues.size()==1 and cursor_issues[0].code=="cursor_binding","Conflicting cursor definitions have a motion-preserving repair scope")
+	check(Repair.scope_patch(conflict_draft,[{"op":"update_object","element":"ac","id":"graph","set":{"bindings":{"cursor":"fmod(sim_t,1)","alpha":"1"}},"unset":["cursor"]}],cursor_issues).get("ok",false),"Correct conflicting cursor using a binding without changing other channels")
+	check(not Repair.scope_patch(conflict_draft,[{"op":"update_object","element":"ac","id":"graph","set":{"cursor":0,"bindings":{"alpha":"1"}}}],cursor_issues).get("ok",false),"Do not accept a repair that freezes the intended moving cursor")
+	check(not Repair.scope_patch(conflict_draft,[{"op":"update_object","element":"ac","id":"graph","set":{"bindings":{"cursor":"fmod(sim_t,1)","alpha":"0"}},"unset":["cursor"]}],cursor_issues).get("ok",false),"Cursor repair cannot change unrelated opacity")
 	var color_issues:=Repair.structured_issues(["marker.color needs readable ink."],scoped_base,"scene_1")
 	var wrong_equation:=scoped_base.duplicate(true)
 	wrong_equation.slide.elements[1].text="distance = speed / time"

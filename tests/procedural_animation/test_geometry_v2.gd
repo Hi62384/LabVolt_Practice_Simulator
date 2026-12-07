@@ -174,6 +174,29 @@ func run() -> void:
 	var invalid_version:=style.duplicate(true)
 	invalid_version.version="2"
 	check(not Document.compile(invalid_version).get("ok",false),"Quoted thickness normalization does not crash on or admit a nonnumeric scene version")
+	# Straight arrows carry their own heads; cursor shorthand must retain
+	# motion through the same validated formula evaluator, not become zero.
+	var alias_scene: Dictionary={"version":2,"title":"Moving graph cursor","duration":1.,"loop":true,"simulation":{"clock":"presentation","period":1.},"objects":[{"id":"right","type":"arrow","x":140.,"y":190.,"width":100.,"height":0.,"arrowhead":true},{"id":"left","type":"arrow","x":240.,"y":220.,"width":-100.,"height":0.,"arrowhead":true},{"id":"graph","type":"graph","x":480.,"y":100.,"width":420.,"height":280.,"x_min":0.,"x_max":1.,"y_min":-1.2,"y_max":1.2,"x_label":"Time (s)","y_label":"Current (A)","function":"sin(tau*u)","marker":{},"cursor":"fmod(sim_t,1)"}]}
+	var alias_normalized:=Document.normalize_authoring_scene(alias_scene)
+	check(alias_normalized.ok and alias_normalized.repairs.size()==3 and Document.normalize_authoring_scene(alias_normalized.scene).repairs.is_empty(),"All three harmless authoring aliases normalize idempotently")
+	var alias_player:=Player.new()
+	var alias_loaded:=alias_player.load_scene(alias_scene)
+	check(alias_loaded,"Native playback accepts the repaired cursor and straight arrows")
+	if alias_loaded:
+		alias_player.seek(.25,.25)
+		var positive_cursor: Vector2=alias_player.graph_cursor(alias_player.objects.graph)
+		alias_player.seek(.75,.75)
+		var negative_cursor: Vector2=alias_player.graph_cursor(alias_player.objects.graph)
+		check(positive_cursor.is_equal_approx(Vector2(.25,1.)) and negative_cursor.is_equal_approx(Vector2(.75,-1.)),"Exact graph cursor formula follows both signed half-cycles")
+		check(alias_player.objects.left.width==-100. and alias_player.objects.left.x==240. and alias_player.objects.right.width==100.,"Signed arrow direction and placement remain unchanged")
+	var bad_alias:=alias_scene.duplicate(true)
+	bad_alias.objects[2].bindings={"cursor":"0"}
+	check(not Document.compile(bad_alias).get("ok",false),"Conflicting cursor definitions are not silently discarded")
+	bad_alias=alias_scene.duplicate(true);bad_alias.objects[2].cursor="undeclared_variable"
+	check(not Document.compile(bad_alias).get("ok",false),"Moved cursor expressions still require declared variables and valid formulas")
+	bad_alias=alias_scene.duplicate(true);bad_alias.objects[0].arrowhead=false
+	check(not Document.compile(bad_alias).get("ok",false),"Explicitly contradictory arrowhead false is not silently ignored")
+	check(alias_scene.objects[0].arrowhead and alias_scene.objects[2].cursor=="fmod(sim_t,1)","Alias normalization never mutates the recorded source")
 	await check_group_visibility()
 	check(player.load_scene(source),"Reload V2 scene")
 	var canvas:=Canvas.new()

@@ -142,6 +142,13 @@ func run() -> void:
 	var stroke_alias: Dictionary=await Generation.generate(client,"AW_STROKE_ALIAS. "+SCRIPT)
 	check(stroke_alias.ok and stroke_alias.diagnostics.requests.map(func(row):return row.purpose)==["segment_plan","segment_review"],"Quoted thickness and nonconflicting SVG ink are repaired locally without another generation request: "+str(stroke_alias.get("errors",[])))
 	check(stroke_alias.diagnostics.requests[0].get("local_repairs",[]).any(func(note):return "stroke_width_literal" in note) and stroke_alias.diagnostics.requests[0].get("local_repairs",[]).any(func(note):return "stroke_ink_alias" in note),"Local style normalization is captured in diagnostics")
+	var graph_alias: Dictionary=await Generation.generate(client,"AW_GRAPH_ALIASES. "+SCRIPT)
+	check(graph_alias.ok and graph_alias.diagnostics.requests.map(func(row):return row.purpose)==["segment_plan","segment_review"],"Redundant arrowhead, moving cursor shorthand and nested graph focus all recover before another API request: "+str(graph_alias.get("errors",[])))
+	if graph_alias.ok:
+		var alias_objects: Dictionary={}
+		for object in graph_alias.minisegments[0].slide_document.elements[0].scene.objects:alias_objects[object.id]=object
+		check(alias_objects.wave.bindings.cursor=="clampf(t/12,0,1)" and alias_objects.direction.type=="arrow","HTTP integration retains motion and native arrow type")
+		check(graph_alias.diagnostics.requests[0].get("local_repairs",[]).any(func(note):return "cursor_formula_alias" in note),"Cursor normalization is logged")
 	var stroke_conflict: Dictionary=await Generation.generate(client,"AW_STROKE_CONFLICT. "+SCRIPT)
 	check(stroke_conflict.ok and stroke_conflict.diagnostics.requests.map(func(row):return row.purpose)==["segment_plan","segment_plan","segment_review"],"Conflicting stroke ink receives one correctly scoped numeric patch and independent review: "+str(stroke_conflict.get("errors",[])))
 	if stroke_conflict.ok:

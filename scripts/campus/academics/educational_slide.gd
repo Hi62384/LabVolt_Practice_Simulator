@@ -57,7 +57,12 @@ static func _regions(count: int,layout: String) -> Array[Rect2]:
 static func _canonical_reference(value: Variant,declared: Dictionary) -> Variant:
 	if not value is String:return value
 	var parts: PackedStringArray=value.split(".")
-	if parts.size()!=3 or parts[1]!="object":return value
+	if parts.size()!=3:return value
+	# Raw graph curves are rendered by the graph object itself; unlike the
+	# top-level plot shorthand they do not create a nested curve object.
+	var graph_key:=parts[0]+"."+parts[1]
+	if parts[2]=="curve" and declared.get(graph_key,"")=="graph":return graph_key
+	if parts[1]!="object":return value
 	var key:=parts[0]+"."+parts[2]
 	return key if declared.has(key) else value
 
@@ -72,6 +77,7 @@ static func _normalize_scene_style(scene: Dictionary) -> void:
 		# Use the compiler's single canonical style normalizer, including
 		# rounded rectangles, components and quoted numeric thickness.
 		AnimationDocument.normalize_stroke(object,scene.get("version",1))
+		AnimationDocument.normalize_motion_aliases(object,scene.get("version",1))
 		# In the renderer width limits the actual drawn text. An omitted width
 		# is not an instruction to clip every label at the 120px default.
 		if kind=="text" and not object.has("width") and object.get("text") is String and not "{" in object.text and not object.has("parent") and not object.has("anchor") and not object.has("follow") and object.get("bindings",{}) is Dictionary and object.get("tracks",{}) is Dictionary:
@@ -158,7 +164,7 @@ static func normalize_generated(spec: Dictionary) -> Dictionary:
 				if not object is Dictionary:continue
 				if object.get("type","")=="component" and not object.has("symbol") and object.get("component") in AnimationDocument.COMPONENTS:
 					object.symbol=object.component;object.erase("component")
-				if object.get("id") is String:declared[str(raw.id)+"."+str(object.id)]=true
+				if object.get("id") is String:declared[str(raw.id)+"."+str(object.id)]=str(object.get("type",""))
 	if result.get("semantic_roles") is Dictionary:
 		for role in result.semantic_roles:
 			result.semantic_roles[role]=_canonical_reference(result.semantic_roles[role],declared)
@@ -190,7 +196,11 @@ static func normalize_generated(spec: Dictionary) -> Dictionary:
 		if not hidden is Array or not shows is Array or not focuses is Array:continue
 		for target in hidden:
 			if target is String:revealed.erase(target)
-		beat.focus_ids=focuses.map(func(ref):return _canonical_reference(ref,declared))
+		var canonical_focus: Array=[]
+		for ref in focuses:
+			var target: Variant=_canonical_reference(ref,declared)
+			if target not in canonical_focus:canonical_focus.append(target)
+		beat.focus_ids=canonical_focus
 		var references: Array=beat.focus_ids.duplicate()
 		var commands: Variant=beat.get("animation_commands",[])
 		if commands is Array:

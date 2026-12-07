@@ -454,6 +454,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.text({"animation_world_patch": [
                     {"op": "replace_object", "element": "tides", "id": "coast", "value": fixed}]})
             item = illustration(narration, [fact["id"] for fact in context["requirements"]])
+            if "AW_GRAPH_ALIASES" in narration:
+                scene = item["slide"]["elements"][0]["scene"]
+                scene["version"] = 2
+                scene["objects"].extend([
+                    {"id": "direction", "type": "arrow", "x": 150, "y": 385, "width": 160,
+                     "height": 0, "stroke": 5, "color": "#ffc671", "arrowhead": True},
+                    {"id": "wave", "type": "graph", "x": 500, "y": 310, "width": 400, "height": 178,
+                     "function": "sin(tau*u)", "x_min": 0, "x_max": 1, "y_min": -1.2, "y_max": 1.2,
+                     "x_label": "Time (s)", "y_label": "Value", "marker": {}, "cursor": "clampf(t/12,0,1)"}
+                ])
+                item["slide"]["beats"][-1]["focus_ids"].append("motion.wave.curve")
+                return self.text({"minisegments": [item]})
             if "AW_STROKE_ALIAS" in narration:
                 # Nonconflicting SVG ink on a rounded rectangle, and a
                 # quoted width on the path. Both must normalize locally.

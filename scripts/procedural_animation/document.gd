@@ -72,6 +72,33 @@ static func normalize_stroke(object: Dictionary,version: Variant=2) -> Dictionar
 	object.stroke=thickness
 	return {"code":"stroke_width_literal","object_id":id,"field":"stroke","before":raw,"after":thickness,"reason":"Converted quoted numeric line thickness to a JSON number."}
 
+## Unambiguous authored shorthand must preserve motion, not replace it
+## with a static value just to satisfy the schema. The regular compiler
+## still validates every moved expression, channel and object.
+static func normalize_motion_aliases(object: Dictionary,version: Variant=2) -> Array:
+	var repairs: Array=[]
+	var id:=str(object.get("id","?"))
+	var kind:=str(object.get("type",""))
+	if kind=="arrow" and object.get("arrowhead") is bool and object.arrowhead:
+		object.erase("arrowhead")
+		repairs.append({"code":"intrinsic_arrowhead","object_id":id,"field":"arrowhead","operation":"remove_redundant_flag","reason":"A straight arrow already has a head. Preserve signed displacement and all animation channels."})
+	if not _number(version,2.,2.) or kind!="graph" or not object.get("function") is String or not object.get("marker") is Dictionary:return repairs
+	var raw: Variant=object.get("cursor")
+	if not raw is String:return repairs
+	var expression:=str(raw).strip_edges()
+	if expression.is_empty() or expression.length()>1024:return repairs
+	var bindings: Variant=object.get("bindings",{})
+	var tracks: Variant=object.get("tracks",{})
+	if not bindings is Dictionary or not tracks is Dictionary or tracks.has("cursor"):return repairs
+	# Never choose between conflicting motion definitions. Only move the
+	# exact supplied expression or remove an identical redundant alias.
+	if bindings.has("cursor") and (not bindings.cursor is String or str(bindings.cursor).strip_edges()!=expression):return repairs
+	bindings["cursor"]=expression
+	object.bindings=bindings
+	object.erase("cursor")
+	repairs.append({"code":"cursor_formula_alias","object_id":id,"field":"cursor","operation":"move_to_bindings","before":raw,"after_field":"bindings.cursor","reason":"Retained the exact cursor expression; the normal formula compiler validates it."})
+	return repairs
+
 static func normalize_authoring_scene(source: Variant) -> Dictionary:
 	if not source is Dictionary:return _fail("Scene must be an object.")
 	var scene: Dictionary=source.duplicate(true)
@@ -82,6 +109,7 @@ static func normalize_authoring_scene(source: Variant) -> Dictionary:
 			var id:=str(object.get("id","?"))
 			var stroke_repair:=normalize_stroke(object,scene.get("version",1))
 			if not stroke_repair.is_empty():repairs.append(stroke_repair)
+			repairs.append_array(normalize_motion_aliases(object,scene.get("version",1)))
 			var mode:=str(object.get("curve_mode",""))
 			if object.has("curve_points"):
 				if mode not in ["cubic","quadratic","spline"]:return _issue_error(scene,id,"curve_points","ambiguous_curve","curve with explicit curve_mode",object.curve_points,"curve_points is not canonical; declare curve_mode before converting to curve.")
@@ -329,7 +357,7 @@ static func compile(raw: Variant) -> Dictionary:
 		if object.has("outline_width") and (not modern or not _number(object.outline_width,0.,20.)):return _fail("Outline width must be 0..20 logical pixels in version 2.")
 		if object.has("label_padding") and (not modern or not _number(object.label_padding,0.,32.)):return _fail("Label padding must be 0..32 logical pixels in version 2.")
 		if (object.has("label_background") or object.has("label_padding")) and kind not in ["text","equation","value"]:return _fail("Label backgrounds and padding require text, equation, or value.")
-		if object.has("arrowhead") and (not modern or kind not in ["path","arc"] or not object.arrowhead is bool):return _fail("A directional arrowhead requires a version 2 path or arc.")
+		if object.has("arrowhead") and (not modern or kind not in ["path","arc"] or not object.arrowhead is bool):return _fail("Object "+str(id)+".arrowhead: a directional arrowhead flag requires a version 2 path or arc; straight arrows already have heads.")
 		if object.has("progress_mode") and (not modern or kind not in ["path","polygon"] or object.progress_mode not in ["distance","parameter"]):return _fail("Path progress_mode must be distance or parameter in version 2.")
 		if not _number(object.get("layer",0.),-32.,32.) or not object.get("dash",false) is bool or object.get("easing","smooth") not in ["linear","smooth"]:return _fail("Invalid object styles.")
 		if object.has("paint"):
@@ -774,9 +802,9 @@ Object {id,type,parent,x,y,width,height,radius,rotation:degrees,scale,alpha,stro
 Bindings map numeric property to formula; tracks map property to increasing [[seconds,value],...] <=24; <=12 channels/object, no binding+track same property. easing:'linear'|'smooth'. t=scene/reveal seconds,sim_t=simulation seconds,u=graph/trajectory argument,pi,tau,parameters,derived,measurements. Safe functions sin cos tan asin acos atan atan2 absf sqrt pow exp log minf maxf clampf floorf ceilf roundf signf fmod lerpf. No code/resources. Formula bounds1024chars/256tokens/128weighted operations/depth16. Use shared derived calculations instead of repeating long physics; dependencies sorted, cycles rejected. Derived cannot use u. Optional min/max are physical checks, never clamps.
 simulation:{clock:'scene'|'presentation',rate:1,offset:0,period:0,unit:'s',label}; period0=unwrapped. Use sim_t with presentation clock for continuous motion; t for reveals/holds. Actual prepared speech clock is supplied separately. critical_times:[seconds,...]<=32. transitions:[{at,kind:'reset_replay'|'freeze_inspect'|'viewpoint'|'zoom'|'compare'|'crossfade'|'return',label,duration}] explicitly identifies nonphysical resets; do not count resets as measured movement.
 Path/polygon points:[[x,y],...]<=64 for straight segments. V2 curve field, never curve_points: curve_mode:'cubic' uses start+control/control/end triples; 'quadratic' start+control/end pairs; 'spline' interpolates 2..25 listed points. Choose curve OR points. progress reveals geometry; progress_mode:'distance' default or 'parameter'. follow:{path,progress:'formula',mode:'distance'|'parameter',rotate:true}; trace and follower must use same progress basis. trajectory:{x:'u',y:'u*u',from:0,to:1,samples:64} on V2 path generates shared geometry (8..128 samples); uses u plus fixed parameters/derived, no time. Follow/reveal its path instead of independently approximating a trail.
-Text text<=160chars; use short labels, font>=18. value:{value,unit,precision:0..6,text:optional caption}; full number+unit rendered. outline_color/outline_width:0..20; text/equation/value label_background,label_padding:0..32. path/arc arrowhead:true attaches tangent head. component needs symbol (resistor,capacitor,inductor,battery,ac_source,switch,diode,led,transistor,transformer,motor,meter,ground,and,or,not,xor,nand,nor); AC/battery polarity:-1..1 (0 neutral, fixed terminal signs)."""
+Text text<=160chars; use short labels, font>=18. value:{value,unit,precision:0..6,text:optional caption}; full number+unit rendered. outline_color/outline_width:0..20; text/equation/value label_background,label_padding:0..32. Straight type:'arrow' already has a head; never add arrowhead to it. V2 path/arc arrowhead:true attaches tangent head. component needs symbol (resistor,capacitor,inductor,battery,ac_source,switch,diode,led,transistor,transformer,motor,meter,ground,and,or,not,xor,nand,nor); AC/battery polarity:-1..1 (0 neutral, fixed terminal signs)."""
 	var sections: Dictionary={
-		"graphs":"""Graph function:'sin(u)' OR points OR data_series; x_function optional parametric. x_min/x_max/y_min/y_max (increasing), optional u_min/u_max; x_label/y_label required with correct units, legend optional. Width>=164,height>=167 (199 with legend); leave ample real plotting area. marker:{color,radius:2..16,guide:true}, cursor numeric/binding follows actual function. equal_axes keeps equal units/pixel; plot_style:'line'|'scatter'. shade:{between:'0',from,to,color}. Formula graphs use current shared model. Don't truncate units or change comparison scale silently.
+		"graphs":"""Graph function:'sin(u)' OR points OR data_series; x_function optional parametric. x_min/x_max/y_min/y_max (increasing), optional u_min/u_max; x_label/y_label required with correct units, legend optional. Width>=164,height>=167 (199 with legend); leave ample real plotting area. marker:{color,radius:2..16,guide:true}; cursor is a static NUMBER or use bindings:{cursor:'fmod(sim_t,1)'} for motion, never put a formula directly in cursor. Match the marker and depicted motion to the same clock. equal_axes keeps equal units/pixel; plot_style:'line'|'scatter'. shade:{between:'0',from,to,color}. Formula graphs use current shared model. Don't truncate units or change comparison scale silently.
 Relations <=12: {id,target:{object,channel,socket?,node?},source:{object,channel} OR expected:'formula',factor:1,offset:0,tolerance:.01,relative_tolerance:0,meaning}. Channels world_x/world_y/world_rotation, path_x/path_y (revealed endpoint), path_progress, vector_x/vector_y/vector_magnitude, value, graph cursor_x/cursor_y, numeric object properties; velocity_x/y and acceleration_x/y are scene-second finite differences, undefined at resets/endpoints. Spatial node channels x/y/z/rx/ry/rz/sx/sy/sz/alpha/progress. Compare independent displayed quantities, not a formula against itself. Numerical sampling is evidence, not proof.""",
 		"measurements":"""Particles points OR route:path_id (inherits its transform/shape), count1..48,motion:'flow'|'oscillate'|'thermal',rate:cycles/sec,phase,amplitude:path fraction,closed,carrier:'packet'|'electron'. Flow samples arc length. Rate/phase/amplitude bind parameters only (no time/feedback); change using parameter commands to retain crossing history. Measurements<=12, dependency order: {id,type:'elapsed',start,end,unit}; {id,type:'crossings',source,at:0..1,start,end,direction:'net'|'forward'|'backward'|'total',weight,unit}; {id,type:'derived',expression,unit}; {id,type:'distance'|'angle',source,target,unit}. True electron charge magnitude1.602176634e-19C; larger packets must be labelled illustrative. Never invent counts. Text {name} substitutes model/measurement values. Tables cells<=6x5; equation notation math string or <=4x4 matrix. Camera x/y focus,scale zoom. Path tracks.points supports bounded morphs.""",
 		"spatial":"""Native V2 spatial object {id,type:'spatial',x,y,width:96..960,height:96..427,spatial:{camera:{position:[6,4,8],target:[0,0,0],projection:'orthographic'|'perspective',size:8,fov:50,frame_ids?:[node_ids],frame_padding?:1.3},nodes:[...]}}. <=3 regions,48 expanded nodes/12000 triangles each. Camera frame_ids fits initial fixed view; don't combine with animated target/size. Node {id,type,parent,position:[x,y,z],rotation:[rx,ry,rz] in degrees,scale:[sx,sy,sz],size:[w,h,d],pivot,sockets:{name:[x,y,z]},attach:parent_socket,color,material,alpha,start,end,bindings,tracks}. Types group,box,sphere,cylinder,cone,torus,shell,vector,label,tube,particles,lathe,extrusion,mesh,surface. vector points+Y; sy signed length,zero hidden. label text<=64. Tube/particles path:[[x,y,z],...] OR path_spec:{kind:'helix',radius:1,height:2,turns:4,segments:48,start_angle:0}; height0 gives ring. radius bounded; particles count/progress. lathe profile:[[r,y],...]; extrusion outline:[[x,y],...]; mesh vertices and triangles of zero-based indices (optional morph_vertices same count/deform0..1). surface:{x:'u',y:'sin(u)',z:'v',u:[-3,3],v:[-3,3],resolution:[16,16]}, static only. Shell node fields: type:'shell',inner_radius:.4,angle_start:0,angle_span:270,segments:32,caps:true; outer radius.5, inner0..0.49; size scales to housing/cutaway/ring. Leaf node repeat:{count:2..24,axis:'z',radius:1,start_angle:0,angle_span:360,orient:true}; clones retain base ID then id_2,etc within budgets. Bind/track x/y/z/rx/ry/rz/sx/sy/sz/alpha/progress/cut_offset/deform. Camera x/y/z/tx/ty/tz/size/fov. material solid/glass/emissive/metal/water/tissue/sediment. cut:[nx,ny,nz,d] discards local surface (no cap). Transparent shells and 2D graphs can share sim_t. No scripts,resources,shaders,external files."""

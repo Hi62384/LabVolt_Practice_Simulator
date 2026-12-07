@@ -1,0 +1,403 @@
+{
+  "minisegments": [
+    {
+      "method": "brief_explanation",
+      "purpose": "Explain how AC source polarity reversals produce electron drift reversals and changing conventional current on a synchronized sine-wave graph.",
+      "concept_ids": [
+        "animation_world_text"
+      ],
+      "slide": {
+        "title": "Alternating Current Reverses Direction",
+        "layout": "diagram_focus",
+        "elements": [
+          {
+            "id": "ac",
+            "kind": "animation",
+            "stage": 0,
+            "scene": {
+              "version": 2,
+              "title": "AC polarity, electron drift, and current",
+              "duration": 1,
+              "loop": true,
+              "simulation": {
+                "clock": "presentation",
+                "rate": 1,
+                "offset": 0,
+                "period": 1,
+                "unit": "s",
+                "label": "time"
+              },
+              "parameters": {},
+              "derived": {},
+              "objects": [
+                {
+                  "id": "source",
+                  "type": "component",
+                  "symbol": "ac_source",
+                  "x": 95,
+                  "y": 218,
+                  "width": 80,
+                  "height": 100,
+                  "color": "#79dcff",
+                  "stroke": 4,
+                  "layer": 3
+                },
+                {
+                  "id": "toplead",
+                  "type": "line",
+                  "x": 135,
+                  "y": 218,
+                  "width": 0,
+                  "height": -66,
+                  "color": "#79dcff",
+                  "stroke": 4,
+                  "layer": 2
+                },
+                {
+                  "id": "topwire",
+                  "type": "line",
+                  "x": 135,
+                  "y": 152,
+                  "width": 290,
+                  "height": 0,
+                  "color": "#79dcff",
+                  "stroke": 4,
+                  "layer": 2
+                },
+                {
+                  "id": "rightwire",
+                  "type": "line",
+                  "x": 425,
+                  "y": 152,
+                  "width": 0,
+                  "height": 210,
+                  "color": "#79dcff",
+                  "stroke": 4,
+                  "layer": 2
+                },
+                {
+                  "id": "bottomwire",
+                  "type": "line",
+                  "x": 135,
+                  "y": 362,
+                  "width": 290,
+                  "height": 0,
+                  "color": "#79dcff",
+                  "stroke": 4,
+                  "layer": 2
+                },
+                {
+                  "id": "bottomlead",
+                  "type": "line",
+                  "x": 135,
+                  "y": 318,
+                  "width": 0,
+                  "height": 44,
+                  "color": "#79dcff",
+                  "stroke": 4,
+                  "layer": 2
+                },
+                {
+                  "id": "topterminal",
+                  "type": "circle",
+                  "x": 135,
+                  "y": 218,
+                  "radius": 5,
+                  "fill": "#ffe27a",
+                  "color": "#ffe27a",
+                  "layer": 4
+                },
+                {
+                  "id": "bottomterminal",
+                  "type": "circle",
+                  "x": 135,
+                  "y": 313,
+                  "radius": 5,
+                  "fill": "#ffe27a",
+                  "color": "#ffe27a",
+                  "layer": 4
+                },
+                {
+                  "id": "plus_top",
+                  "type": "text",
+                  "text": "+",
+                  "x": 155,
+                  "y": 220,
+                  "font": 28,
+                  "color": "#ffe27a",
+                  "layer": 8,
+                  "bindings": {
+                    "alpha": "maxf(0,signf(sin(tau*sim_t)))"
+                  }
+                },
+                {
+                  "id": "minus_top",
+                  "type": "text",
+                  "text": "−",
+                  "x": 155,
+                  "y": 220,
+                  "font": 28,
+                  "color": "#ffe27a",
+                  "layer": 8,
+                  "bindings": {
+                    "alpha": "maxf(0,-signf(sin(tau*sim_t)))"
+                  }
+                },
+                {
+                  "id": "plus_bottom",
+                  "type": "text",
+                  "text": "+",
+                  "x": 155,
+                  "y": 316,
+                  "font": 28,
+                  "color": "#ffe27a",
+                  "layer": 8,
+                  "bindings": {
+                    "alpha": "maxf(0,-signf(sin(tau*sim_t)))"
+                  }
+                },
+                {
+                  "id": "minus_bottom",
+                  "type": "text",
+                  "text": "−",
+                  "x": 155,
+                  "y": 316,
+                  "font": 28,
+                  "color": "#ffe27a",
+                  "layer": 8,
+                  "bindings": {
+                    "alpha": "maxf(0,signf(sin(tau*sim_t)))"
+                  }
+                },
+                {
+                  "id": "source_label",
+                  "type": "text",
+                  "text": "AC source",
+                  "x": 42,
+                  "y": 352,
+                  "font": 22,
+                  "color": "#ffffff",
+                  "layer": 8
+                },
+                {
+                  "id": "wire_label",
+                  "type": "text",
+                  "text": "wire",
+                  "x": 245,
+                  "y": 126,
+                  "font": 20,
+                  "color": "#ffffff",
+                  "layer": 8
+                },
+                {
+                  "id": "electron_route",
+                  "type": "line",
+                  "x": 175,
+                  "y": 152,
+                  "width": 205,
+                  "height": 0,
+                  "color": "#ffffff",
+                  "stroke": 1,
+                  "alpha": 0,
+                  "layer": 1
+                },
+                {
+                  "id": "electrons",
+                  "type": "particles",
+                  "route": "electron_route",
+                  "count": 6,
+                  "carrier": "electron",
+                  "motion": "oscillate",
+                  "rate": 1,
+                  "phase": 0.5,
+                  "amplitude": 0.12,
+                  "color": "#ffdc70",
+                  "radius": 6,
+                  "layer": 6
+                },
+                {
+                  "id": "electron_label",
+                  "type": "text",
+                  "text": "electron drift",
+                  "x": 205,
+                  "y": 179,
+                  "font": 20,
+                  "color": "#ffdc70",
+                  "layer": 8
+                },
+                {
+                  "id": "conv_right",
+                  "type": "arrow",
+                  "x": 205,
+                  "y": 111,
+                  "width": 100,
+                  "height": 0,
+                  "color": "#75ffab",
+                  "stroke": 5,
+                  "arrowhead": true,
+                  "layer": 5,
+                  "bindings": {
+                    "alpha": "maxf(0,signf(sin(tau*sim_t)))"
+                  }
+                },
+                {
+                  "id": "conv_left",
+                  "type": "arrow",
+                  "x": 305,
+                  "y": 111,
+                  "width": -100,
+                  "height": 0,
+                  "color": "#75ffab",
+                  "stroke": 5,
+                  "arrowhead": true,
+                  "layer": 5,
+                  "bindings": {
+                    "alpha": "maxf(0,-signf(sin(tau*sim_t)))"
+                  }
+                },
+                {
+                  "id": "current_label",
+                  "type": "text",
+                  "text": "conventional current",
+                  "x": 190,
+                  "y": 91,
+                  "font": 20,
+                  "color": "#75ffab",
+                  "layer": 8
+                },
+                {
+                  "id": "graph",
+                  "type": "graph",
+                  "x": 505,
+                  "y": 126,
+                  "width": 405,
+                  "height": 300,
+                  "function": "sin(tau*u)",
+                  "x_min": 0,
+                  "x_max": 1,
+                  "y_min": -1.25,
+                  "y_max": 1.25,
+                  "x_label": "time (s)",
+                  "y_label": "conventional current (A)",
+                  "color": "#ff8b78",
+                  "stroke": 4,
+                  "layer": 3,
+                  "cursor": "fmod(sim_t,1)",
+                  "marker": {
+                    "color": "#ffe27a",
+                    "radius": 8,
+                    "guide": true
+                  }
+                },
+                {
+                  "id": "positive_label",
+                  "type": "text",
+                  "text": "positive current",
+                  "x": 670,
+                  "y": 190,
+                  "font": 20,
+                  "color": "#75ffab",
+                  "layer": 8
+                },
+                {
+                  "id": "negative_label",
+                  "type": "text",
+                  "text": "negative current",
+                  "x": 670,
+                  "y": 355,
+                  "font": 20,
+                  "color": "#75ffab",
+                  "layer": 8
+                },
+                {
+                  "id": "zero_label",
+                  "type": "text",
+                  "text": "zero current",
+                  "x": 790,
+                  "y": 267,
+                  "font": 18,
+                  "color": "#ffffff",
+                  "layer": 8
+                }
+              ]
+            }
+          }
+        ],
+        "beats": [
+          {
+            "id": "b1",
+            "narration": "Alternating current, or AC, is electric current that repeatedly reverses direction.",
+            "stage": 0,
+            "focus_ids": [
+              "ac.source",
+              "ac.topwire",
+              "ac.graph"
+            ],
+            "reveal_ids": [
+              "ac"
+            ]
+          },
+          {
+            "id": "b2",
+            "narration": "In this illustration, the source’s terminals, labeled plus and minus, swap polarity; that reverses the electric field in the wire.",
+            "stage": 0,
+            "focus_ids": [
+              "ac.source",
+              "ac.plus_top",
+              "ac.minus_top",
+              "ac.plus_bottom",
+              "ac.minus_bottom",
+              "ac.topwire"
+            ]
+          },
+          {
+            "id": "b3",
+            "narration": "The wire’s electrons therefore drift back and forth rather than traveling steadily in one direction.",
+            "stage": 0,
+            "focus_ids": [
+              "ac.electrons",
+              "ac.electron_label",
+              "ac.topwire"
+            ]
+          },
+          {
+            "id": "b4",
+            "narration": "Their motion is opposite to conventional current, the direction assigned to positive charge.",
+            "stage": 0,
+            "focus_ids": [
+              "ac.electrons",
+              "ac.conv_right",
+              "ac.conv_left",
+              "ac.current_label"
+            ]
+          },
+          {
+            "id": "b5",
+            "narration": "Beside the circuit, a sine-wave graph plots conventional current against time: above zero it points one way, below zero the other.",
+            "stage": 0,
+            "focus_ids": [
+              "ac.graph.curve",
+              "ac.positive_label",
+              "ac.negative_label",
+              "ac.zero_label"
+            ]
+          },
+          {
+            "id": "b6",
+            "narration": "Each crossing of zero marks a reversal, synchronized with the source changing polarity and the electrons reversing drift.",
+            "stage": 0,
+            "focus_ids": [
+              "ac.graph.curve",
+              "ac.graph",
+              "ac.plus_top",
+              "ac.minus_top",
+              "ac.electrons",
+              "ac.conv_right",
+              "ac.conv_left"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
