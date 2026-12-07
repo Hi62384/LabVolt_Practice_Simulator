@@ -82,13 +82,20 @@ static func normalize_motion_aliases(object: Dictionary,version: Variant=2) -> A
 	if kind=="arrow" and object.get("arrowhead") is bool and object.arrowhead:
 		object.erase("arrowhead")
 		repairs.append({"code":"intrinsic_arrowhead","object_id":id,"field":"arrowhead","operation":"remove_redundant_flag","reason":"A straight arrow already has a head. Preserve signed displacement and all animation channels."})
-	if not _number(version,2.,2.) or kind!="graph" or not object.get("function") is String or not object.get("marker") is Dictionary:return repairs
+	if not _number(version,2.,2.) or kind!="graph" or not object.get("function") is String or str(object.get("plot_style","line"))!="line" or object.has("data_series") or object.has("points"):return repairs
+	var bindings: Variant=object.get("bindings",{})
+	var tracks: Variant=object.get("tracks",{})
+	if not bindings is Dictionary or not tracks is Dictionary:return repairs
+	# A cursor explicitly requests a visible marker. Use renderer defaults;
+	# do not invent a new curve, clock, or cursor value.
+	if not object.has("marker") and (object.has("cursor") or bindings.has("cursor") or tracks.has("cursor")):
+		object.marker={}
+		repairs.append({"code":"implicit_graph_marker","object_id":id,"field":"marker","operation":"add_default","reason":"An explicit cursor requests the default graph marker; all cursor channels remain unchanged."})
+	if not object.get("marker") is Dictionary:return repairs
 	var raw: Variant=object.get("cursor")
 	if not raw is String:return repairs
 	var expression:=str(raw).strip_edges()
 	if expression.is_empty() or expression.length()>1024:return repairs
-	var bindings: Variant=object.get("bindings",{})
-	var tracks: Variant=object.get("tracks",{})
 	if not bindings is Dictionary or not tracks is Dictionary or tracks.has("cursor"):return repairs
 	# Never choose between conflicting motion definitions. Only move the
 	# exact supplied expression or remove an identical redundant alias.
@@ -98,6 +105,98 @@ static func normalize_motion_aliases(object: Dictionary,version: Variant=2) -> A
 	object.erase("cursor")
 	repairs.append({"code":"cursor_formula_alias","object_id":id,"field":"cursor","operation":"move_to_bindings","before":raw,"after_field":"bindings.cursor","reason":"Retained the exact cursor expression; the normal formula compiler validates it."})
 	return repairs
+
+## Enumerate shared numeric expressions, not arbitrary strings. Keep
+## object IDs, prose, units and the separate surface-formula namespace intact.
+static func _formula_slots(owner: Dictionary,fields: Array,path: String,slots: Array) -> void:
+	for key in fields:
+		if owner.get(key) is String:slots.append({"owner":owner,"key":key,"path":path+str(key),"interpolation":false})
+
+static func _binding_slots(owner: Dictionary,path: String,slots: Array) -> void:
+	var bindings: Variant=owner.get("bindings",{})
+	if bindings is Dictionary:_formula_slots(bindings,bindings.keys(),path+"bindings.",slots)
+
+static func _model_formula_slots(scene: Dictionary) -> Array:
+	var slots: Array=[]
+	var derived: Variant=scene.get("derived",{})
+	if derived is Dictionary:
+		for id in derived:
+			if derived[id] is Dictionary:_formula_slots(derived[id],["expression"],"derived."+str(id)+".",slots)
+			elif derived[id] is String:_formula_slots(derived,[id],"derived.",slots)
+	for entry in [["measurements","expression"],["cues","pause_when"],["relations","expected"]]:
+		var rows: Variant=scene.get(entry[0],[])
+		if not rows is Array:continue
+		for index in rows.size():
+			var row: Variant=rows[index]
+			if row is Dictionary:_formula_slots(row,[entry[1]],str(entry[0])+"."+str(row.get("id",index))+".",slots)
+	if not scene.get("objects") is Array:return slots
+	for object in scene.objects:
+		if not object is Dictionary:continue
+		var path: String="objects."+str(object.get("id","?"))+"."
+		_formula_slots(object,["function","x_function","cursor"],path,slots)
+		_binding_slots(object,path,slots)
+		for entry in [["follow",["progress"]],["shade",["between"]],["trajectory",["x","y"]]]:
+			if object.get(entry[0]) is Dictionary:_formula_slots(object[entry[0]],entry[1],path+str(entry[0])+".",slots)
+		if object.get("type") in ["text","value","equation"] and object.get("text") is String:slots.append({"owner":object,"key":"text","path":path+"text","interpolation":true})
+		var spatial: Variant=object.get("spatial")
+		if spatial is Dictionary:
+			if spatial.get("camera") is Dictionary:_binding_slots(spatial.camera,path+"spatial.camera.",slots)
+			if spatial.get("nodes") is Array:
+				for node in spatial.nodes:
+					if node is Dictionary:_binding_slots(node,path+"spatial.nodes."+str(node.get("id","?"))+".",slots)
+	return slots
+
+static func _slot_references(slot: Dictionary,symbol: String) -> bool:
+	var value: String=slot.owner[slot.key]
+	return ("{"+symbol+"}") in value if slot.interpolation else symbol in Formula.references(value)
+
+static func model_symbol_references(scene: Dictionary,symbol: String) -> Dictionary:
+	var references: Dictionary={}
+	for slot in _model_formula_slots(scene):
+		if _slot_references(slot,symbol):references[slot.path]=slot.owner[slot.key]
+	return references
+
+## A declared seconds-valued time constant is a common collision with the
+## built-in tau=2*pi. Rename it and its explicit time-ratio/readout uses
+## atomically. Ambiguous angular expressions, competing declarations and
+## hybrid namespaces require explicit correction; never guess their physics.
+static func normalize_time_constant_alias(scene: Dictionary) -> Dictionary:
+	if not _number(scene.get("version"),2.,2.):return {}
+	var definitions: Variant=scene.get("derived",{})
+	var params: Variant=scene.get("parameters",{})
+	var measurements: Variant=scene.get("measurements",[])
+	if not definitions is Dictionary or not params is Dictionary or not measurements is Array or params.has("tau") or not scene.get("objects") is Array:return {}
+	if not definitions.get("tau") is Dictionary:return {}
+	var definition: Dictionary=definitions.tau
+	if not definition.get("unit") is String or definition.unit!="s" or not definition.get("meaning") is String or not "time constant" in str(definition.meaning).to_lower() or not definition.get("expression") is String:return {}
+	if "tau" in Formula.references(definition.expression):return {}
+	if measurements.any(func(row):return not row is Dictionary or str(row.get("id",""))=="tau"):return {}
+	if scene.objects.any(func(object):return not object is Dictionary or str(object.get("type",""))=="spatial"):return {}
+	var affected: Array=[]
+	var time_ratio:=RegEx.create_from_string("(?<![A-Za-z0-9_])(?:sim_t|t|u)\\s*/\\s*(?:\\(\\s*)?tau(?![A-Za-z0-9_])")
+	for slot in _model_formula_slots(scene):
+		if not _slot_references(slot,"tau"):continue
+		var expression: String=slot.owner[slot.key]
+		if not slot.interpolation and expression.strip_edges()!="tau" and "tau" in Formula.references(time_ratio.sub(expression,"1",true)):return {}
+		affected.append(slot)
+	# Avoid binding even a pre-existing undeclared identifier by accident.
+	var encoded:=JSON.stringify(scene)
+	var replacement: String=""
+	for index in 32:
+		var proposed: String="model_tau" if index==0 else "model_tau_"+str(index)
+		if RegEx.create_from_string("(?<![A-Za-z0-9_])"+proposed+"(?![A-Za-z0-9_])").search(encoded)==null:
+			replacement=proposed
+			break
+	if replacement.is_empty():return {}
+	var pattern:=RegEx.create_from_string("(?<![A-Za-z0-9_])tau(?![A-Za-z0-9_])")
+	var changed: Array=[]
+	for slot in affected:
+		var expression: String=slot.owner[slot.key]
+		slot.owner[slot.key]=expression.replace("{tau}","{"+replacement+"}") if slot.interpolation else pattern.sub(expression,replacement,true)
+		changed.append(slot.path)
+	definitions.erase("tau")
+	definitions[replacement]=definition
+	return {"code":"reserved_time_constant_alias","object_id":"","field":"derived.tau","operation":"atomic_symbol_rename","before":"tau","after":replacement,"references":changed,"reason":"Renamed the declared time constant and all unambiguous references; built-in tau remains 2*pi."}
 
 static func normalize_authoring_scene(source: Variant) -> Dictionary:
 	if not source is Dictionary:return _fail("Scene must be an object.")
@@ -125,6 +224,8 @@ static func normalize_authoring_scene(source: Variant) -> Dictionary:
 	if scene.get("derived") is Dictionary:
 		for id in scene.derived:
 			if scene.derived[id] is String:scene.derived[id]={"expression":scene.derived[id]}
+	var symbol_repair:=normalize_time_constant_alias(scene)
+	if not symbol_repair.is_empty():repairs.append(symbol_repair)
 	return {"ok":true,"scene":scene,"repairs":repairs,"issues":[],"errors":[]}
 
 static func _validate_clock(scene: Dictionary) -> Dictionary:
@@ -148,7 +249,7 @@ static func _compile_derived(scene: Dictionary,base_names: PackedStringArray) ->
 	if not definitions is Dictionary or definitions.size()>32:return _fail("Use at most 32 shared derived calculations.")
 	var names:=base_names.duplicate()
 	for id in definitions:
-		if not _id(id) or id in names or id in Formula.FUNCTIONS:return _issue_error(scene,"",str(id),"invalid_dependency","unique derived identifier",id,"Derived names must be unique and cannot shadow parameters or reserved names.")
+		if not _id(id) or id in names or id in Formula.FUNCTIONS:return _issue_error(scene,"derived",str(id),"model_name_conflict","unique derived identifier",id,"Derived names must be unique and cannot shadow parameters or reserved names.")
 		names.append(id)
 	var programs: Dictionary={}
 	var dependencies: Dictionary={}
@@ -444,7 +545,7 @@ static func compile(raw: Variant) -> Dictionary:
 		var tracks: Variant=object.get("tracks",{})
 		if not bindings is Dictionary or not tracks is Dictionary or bindings.size()+tracks.size()>12:return _fail("Invalid animation channels.")
 		if object.has("route") and ["x","y","rotation","scale"].any(func(field):return bindings.has(field) or tracks.has(field)):return _fail("Linked particles cannot override route transforms.")
-		if (object.has("cursor") or bindings.has("cursor") or tracks.has("cursor")) and (not modern or not object.has("marker")):return _fail("Cursor requires a version 2 formula graph marker.")
+		if (object.has("cursor") or bindings.has("cursor") or tracks.has("cursor")) and (not modern or not object.has("marker")):return _issue_error(raw,str(id),"marker","graph_cursor_marker","V2 line formula graph with marker:{} and a valid cursor channel",object.get("marker"),"Cursor requires a version 2 formula graph marker.")
 		if kind=="spatial" and ["width","height"].any(func(field):return bindings.has(field) or tracks.has(field)):return _fail("Spatial regions use fixed dimensions; animate scale or camera.")
 		if kind=="camera" and not _known(bindings,["x","y","scale"]):return _fail("Invalid camera binding.")
 		if kind=="camera" and not _known(tracks,["x","y","scale"]):return _fail("Invalid camera track.")
@@ -799,12 +900,12 @@ static func supported_capabilities() -> Array:
 static func prompt_schema(detailed: bool=true,requested: Array=[]) -> String:
 	var core:="""Safe animation JSON: {version:2,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},derived:{name:{expression,unit,meaning,min,max}},objects:[...]}. V2 32KB/96 objects; V1 12KB/36 objects without V2 tools. <=12 parameters,32 derived calculations. Formula names lowercase <=24 chars; object IDs case-sensitive letters/digits/underscore, start with letter, <=24. Canvas960x520, artwork x0..960/y76..503. Colors RGB/RGBA hex, dark background#0b2030; bright ink. Omit fill for transparency.
 Object {id,type,parent,x,y,width,height,radius,rotation:degrees,scale,alpha,stroke,color,fill,font,layer,start,end,bindings,tracks}. start/end are scene seconds; end is exclusive. Types group,rectangle,round_rect,ellipse,circle,point,arc,line,arrow,path,polygon,particles,text,equation,value,table,graph,grid,coil,component,camera,spatial. Circle/ellipse centered; other boxes top-left; text left baseline; arrow/line signed width,height. Example line {id:'wire',type:'line',x:100,y:200,width:500,height:0,stroke:4,color:'82c8dc'}. stroke is NUMBER thickness, never hex/string; color is hex ink. Group passes transform/opacity; V2 child layers add ancestor group layers. V2 origin:'center' OR pivot:[localx,localy]; sockets:{name:[x,y]}; anchor:{to,socket,offset:[x,y],rotate:true} OR {to,side:'top'|'bottom'|'left'|'right'|'center',offset}. Omit x/y for exact attachment. References must be acyclic. clip:[x,y,w,h] on groups. Labels default foreground layer8.
-Bindings map numeric property to formula; tracks map property to increasing [[seconds,value],...] <=24; <=12 channels/object, no binding+track same property. easing:'linear'|'smooth'. t=scene/reveal seconds,sim_t=simulation seconds,u=graph/trajectory argument,pi,tau,parameters,derived,measurements. Safe functions sin cos tan asin acos atan atan2 absf sqrt pow exp log minf maxf clampf floorf ceilf roundf signf fmod lerpf. No code/resources. Formula bounds1024chars/256tokens/128weighted operations/depth16. Use shared derived calculations instead of repeating long physics; dependencies sorted, cycles rejected. Derived cannot use u. Optional min/max are physical checks, never clamps.
+Bindings map numeric property to formula; tracks map property to increasing [[seconds,value],...] <=24; <=12 channels/object, no binding+track same property. easing:'linear'|'smooth'. t=scene/reveal seconds,sim_t=simulation seconds,u=graph/trajectory argument,pi=3.14159,tau=2*pi. These names and function names are reserved; never declare them. Use rc_tau for a charging time constant. Rename declarations and ALL formula references together. Safe functions sin cos tan asin acos atan atan2 absf sqrt pow exp log minf maxf clampf floorf ceilf roundf signf fmod lerpf. No code/resources. Formula bounds1024chars/256tokens/128weighted operations/depth16. Use shared derived calculations instead of repeating long physics; dependencies sorted, cycles rejected. Derived cannot use u. Optional min/max are physical checks, never clamps.
 simulation:{clock:'scene'|'presentation',rate:1,offset:0,period:0,unit:'s',label}; period0=unwrapped. Use sim_t with presentation clock for continuous motion; t for reveals/holds. Actual prepared speech clock is supplied separately. critical_times:[seconds,...]<=32. transitions:[{at,kind:'reset_replay'|'freeze_inspect'|'viewpoint'|'zoom'|'compare'|'crossfade'|'return',label,duration}] explicitly identifies nonphysical resets; do not count resets as measured movement.
 Path/polygon points:[[x,y],...]<=64 for straight segments. V2 curve field, never curve_points: curve_mode:'cubic' uses start+control/control/end triples; 'quadratic' start+control/end pairs; 'spline' interpolates 2..25 listed points. Choose curve OR points. progress reveals geometry; progress_mode:'distance' default or 'parameter'. follow:{path,progress:'formula',mode:'distance'|'parameter',rotate:true}; trace and follower must use same progress basis. trajectory:{x:'u',y:'u*u',from:0,to:1,samples:64} on V2 path generates shared geometry (8..128 samples); uses u plus fixed parameters/derived, no time. Follow/reveal its path instead of independently approximating a trail.
 Text text<=160chars; use short labels, font>=18. value:{value,unit,precision:0..6,text:optional caption}; full number+unit rendered. outline_color/outline_width:0..20; text/equation/value label_background,label_padding:0..32. Straight type:'arrow' already has a head; never add arrowhead to it. V2 path/arc arrowhead:true attaches tangent head. component needs symbol (resistor,capacitor,inductor,battery,ac_source,switch,diode,led,transistor,transformer,motor,meter,ground,and,or,not,xor,nand,nor); AC/battery polarity:-1..1 (0 neutral, fixed terminal signs)."""
 	var sections: Dictionary={
-		"graphs":"""Graph function:'sin(u)' OR points OR data_series; x_function optional parametric. x_min/x_max/y_min/y_max (increasing), optional u_min/u_max; x_label/y_label required with correct units, legend optional. Width>=164,height>=167 (199 with legend); leave ample real plotting area. marker:{color,radius:2..16,guide:true}; cursor is a static NUMBER or use bindings:{cursor:'fmod(sim_t,1)'} for motion, never put a formula directly in cursor. Match the marker and depicted motion to the same clock. equal_axes keeps equal units/pixel; plot_style:'line'|'scatter'. shade:{between:'0',from,to,color}. Formula graphs use current shared model. Don't truncate units or change comparison scale silently.
+		"graphs":"""Graph function:'sin(u)' OR points OR data_series; x_function optional parametric. x_min/x_max/y_min/y_max (increasing), optional u_min/u_max; x_label/y_label required with correct units, legend optional. Width>=164,height>=167 (199 with legend); leave ample real plotting area. For a moving marker use marker:{color,radius:2..16,guide:true} AND bindings:{cursor:'fmod(sim_t,1)'}. A direct cursor is a static NUMBER. Reserve >=199px height for each graph with a legend. Match the marker and depicted motion to the same clock. equal_axes keeps equal units/pixel; plot_style:'line'|'scatter'. shade:{between:'0',from,to,color}. Formula graphs use current shared model. Don't truncate units or change comparison scale silently.
 Relations <=12: {id,target:{object,channel,socket?,node?},source:{object,channel} OR expected:'formula',factor:1,offset:0,tolerance:.01,relative_tolerance:0,meaning}. Channels world_x/world_y/world_rotation, path_x/path_y (revealed endpoint), path_progress, vector_x/vector_y/vector_magnitude, value, graph cursor_x/cursor_y, numeric object properties; velocity_x/y and acceleration_x/y are scene-second finite differences, undefined at resets/endpoints. Spatial node channels x/y/z/rx/ry/rz/sx/sy/sz/alpha/progress. Compare independent displayed quantities, not a formula against itself. Numerical sampling is evidence, not proof.""",
 		"measurements":"""Particles points OR route:path_id (inherits its transform/shape), count1..48,motion:'flow'|'oscillate'|'thermal',rate:cycles/sec,phase,amplitude:path fraction,closed,carrier:'packet'|'electron'. Flow samples arc length. Rate/phase/amplitude bind parameters only (no time/feedback); change using parameter commands to retain crossing history. Measurements<=12, dependency order: {id,type:'elapsed',start,end,unit}; {id,type:'crossings',source,at:0..1,start,end,direction:'net'|'forward'|'backward'|'total',weight,unit}; {id,type:'derived',expression,unit}; {id,type:'distance'|'angle',source,target,unit}. True electron charge magnitude1.602176634e-19C; larger packets must be labelled illustrative. Never invent counts. Text {name} substitutes model/measurement values. Tables cells<=6x5; equation notation math string or <=4x4 matrix. Camera x/y focus,scale zoom. Path tracks.points supports bounded morphs.""",
 		"spatial":"""Native V2 spatial object {id,type:'spatial',x,y,width:96..960,height:96..427,spatial:{camera:{position:[6,4,8],target:[0,0,0],projection:'orthographic'|'perspective',size:8,fov:50,frame_ids?:[node_ids],frame_padding?:1.3},nodes:[...]}}. <=3 regions,48 expanded nodes/12000 triangles each. Camera frame_ids fits initial fixed view; don't combine with animated target/size. Node {id,type,parent,position:[x,y,z],rotation:[rx,ry,rz] in degrees,scale:[sx,sy,sz],size:[w,h,d],pivot,sockets:{name:[x,y,z]},attach:parent_socket,color,material,alpha,start,end,bindings,tracks}. Types group,box,sphere,cylinder,cone,torus,shell,vector,label,tube,particles,lathe,extrusion,mesh,surface. vector points+Y; sy signed length,zero hidden. label text<=64. Tube/particles path:[[x,y,z],...] OR path_spec:{kind:'helix',radius:1,height:2,turns:4,segments:48,start_angle:0}; height0 gives ring. radius bounded; particles count/progress. lathe profile:[[r,y],...]; extrusion outline:[[x,y],...]; mesh vertices and triangles of zero-based indices (optional morph_vertices same count/deform0..1). surface:{x:'u',y:'sin(u)',z:'v',u:[-3,3],v:[-3,3],resolution:[16,16]}, static only. Shell node fields: type:'shell',inner_radius:.4,angle_start:0,angle_span:270,segments:32,caps:true; outer radius.5, inner0..0.49; size scales to housing/cutaway/ring. Leaf node repeat:{count:2..24,axis:'z',radius:1,start_angle:0,angle_span:360,orient:true}; clones retain base ID then id_2,etc within budgets. Bind/track x/y/z/rx/ry/rz/sx/sy/sz/alpha/progress/cut_offset/deform. Camera x/y/z/tx/ty/tz/size/fov. material solid/glass/emissive/metal/water/tissue/sediment. cut:[nx,ny,nz,d] discards local surface (no cap). Transparent shells and 2D graphs can share sim_t. No scripts,resources,shaders,external files."""

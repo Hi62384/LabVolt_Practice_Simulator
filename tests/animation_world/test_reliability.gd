@@ -258,6 +258,14 @@ func run() -> void:
 	check(Repair.scope_patch(conflict_draft,[{"op":"update_object","element":"ac","id":"graph","set":{"bindings":{"cursor":"fmod(sim_t,1)","alpha":"1"}},"unset":["cursor"]}],cursor_issues).get("ok",false),"Correct conflicting cursor using a binding without changing other channels")
 	check(not Repair.scope_patch(conflict_draft,[{"op":"update_object","element":"ac","id":"graph","set":{"cursor":0,"bindings":{"alpha":"1"}}}],cursor_issues).get("ok",false),"Do not accept a repair that freezes the intended moving cursor")
 	check(not Repair.scope_patch(conflict_draft,[{"op":"update_object","element":"ac","id":"graph","set":{"bindings":{"cursor":"fmod(sim_t,1)","alpha":"0"}},"unset":["cursor"]}],cursor_issues).get("ok",false),"Cursor repair cannot change unrelated opacity")
+	var conflict_model:=ac_before.duplicate(true)
+	var conflict_scene: Dictionary=conflict_model.slide.elements[0].scene
+	conflict_scene.title="Capacitor charging"
+	conflict_scene.derived={"tau":{"expression":"1","unit":"s","meaning":"charging time constant"}}
+	var model_issues:=Repair.structured_issues(["Presentation: Animation ac: Capacitor charging / derived.tau: Derived names must be unique and cannot shadow parameters or reserved names."],conflict_model,"scene_1")
+	check(model_issues.size()==1 and model_issues[0].code=="model_name_conflict" and model_issues[0].object_id=="" and model_issues[0].property=="derived.tau","Reserved-name errors identify the scene model rather than an unrelated drawing")
+	var rename_only: Array=[{"op":"update_scene","element":"ac","id":"scene","set":{"derived":{"rc_tau":{"expression":"1","unit":"s","meaning":"charging time constant"}}}}]
+	check(not Repair.scope_patch(conflict_model,rename_only,model_issues).get("ok",false),"Incomplete rename with residual reserved-constant references cannot pass repair scope")
 	var color_issues:=Repair.structured_issues(["marker.color needs readable ink."],scoped_base,"scene_1")
 	var wrong_equation:=scoped_base.duplicate(true)
 	wrong_equation.slide.elements[1].text="distance = speed / time"
