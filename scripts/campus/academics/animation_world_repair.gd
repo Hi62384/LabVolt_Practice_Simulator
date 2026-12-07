@@ -188,14 +188,45 @@ static func scope_patch(draft: Dictionary,operations: Variant,issues: Array) -> 
 	var next:=apply_patch(draft,operations)
 	if next.is_empty():return {"ok":false,"code":"invalid_patch","error":"Patch operations or fields are invalid for the exact rejected draft."}
 	var decision:=scope_candidate(draft,next,issues)
-	if not decision.ok:return decision.merged({"candidate":next})
+	if not decision.get("ok",false):return {"ok":false,"code":"repair_scope","error":"Repair comparison did not produce a valid decision."}.merged(decision,true).merged({"candidate":next},true)
 	return {"ok":true,"item":next,"changed_fields":decision.changed_fields}
+
+## Provider drafts are untrusted JSON. GDScript's equality operator errors
+## on incompatible Variant pairs (e.g. String and float). Compare types
+## before values, recursively for nested arrays/maps. JSON int and float
+## representations of the same number are interchangeable; never use an
+## approximate comparison for scientific quantities or protected fields.
+## The depth bound fails closed on excessively nested untrusted material.
+static func _same_value(before: Variant,after: Variant,depth: int=0) -> bool:
+	if depth>64:return false
+	var first:=typeof(before)
+	var second:=typeof(after)
+	if first!=second:
+		if first in [TYPE_INT,TYPE_FLOAT] and second in [TYPE_INT,TYPE_FLOAT]:return before==after
+		return false
+	match first:
+		TYPE_NIL:return true
+		TYPE_ARRAY:
+			if before.size()!=after.size():return false
+			for index in before.size():
+				if not _same_value(before[index],after[index],depth+1):return false
+			return true
+		TYPE_DICTIONARY:
+			if before.size()!=after.size():return false
+			for key in before:
+				if not after.has(key) or not _same_value(before[key],after[key],depth+1):return false
+			return true
+		_:return before==after
+
+static func _same_field(before: Dictionary,after: Dictionary,key: Variant) -> bool:
+	if before.has(key)!=after.has(key):return false
+	return not before.has(key) or _same_value(before[key],after[key])
 
 static func _different_fields(before: Dictionary,after: Dictionary) -> Array:
 	var keys: Array=before.keys()
 	for key in after:
 		if key not in keys:keys.append(key)
-	return keys.filter(func(key):return before.has(key)!=after.has(key) or before.get(key)!=after.get(key))
+	return keys.filter(func(key):return not _same_field(before,after,key))
 
 static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Array) -> Dictionary:
 	if not draft.get("slide") is Dictionary or not candidate.get("slide") is Dictionary:return {"ok":false,"code":"invalid_patch","error":"Repair must retain a slide object."}
@@ -209,10 +240,10 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 			if element.get("kind")!="animation":continue
 			var objects: Variant=element.scene.get("objects")
 			if not objects is Array or objects.any(func(object):return not object is Dictionary):return {"ok":false,"code":"invalid_patch","error":"Repair needs an array of scene object dictionaries."}
-	if JSON.stringify(before)==JSON.stringify(after):return {"ok":false,"code":"unchanged_repair","error":"Repair returned the unchanged rejected draft."}
+	if _same_value(before,after):return {"ok":false,"code":"unchanged_repair","error":"Repair returned the unchanged rejected draft."}
 	var old_beats: Array=before.get("beats",[])
 	var new_beats: Array=after.get("beats",[])
-	if old_beats.map(func(beat):return beat.get("narration","")).size()!=new_beats.size() or old_beats.map(func(beat):return beat.get("narration",""))!=new_beats.map(func(beat):return beat.get("narration","")):
+	if not _same_value(old_beats.map(func(beat):return beat.get("narration","")),new_beats.map(func(beat):return beat.get("narration",""))):
 		return {"ok":false,"code":"repair_scope","error":"Visual repairs must preserve each narration beat; permitted topic wording corrections use a separate reviewed route."}
 	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid","numeric_property_type"])
 	var strict: bool=not restrictive.is_empty() and restrictive.size()==issues.size()
@@ -223,7 +254,7 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 	var fields_changed: Array=[]
 	var old_elements: Array=before.get("elements",[])
 	var new_elements: Array=after.get("elements",[])
-	if strict and old_elements.map(func(element):return element.get("id"))!=new_elements.map(func(element):return element.get("id")):
+	if strict and not _same_value(old_elements.map(func(element):return element.get("id")),new_elements.map(func(element):return element.get("id"))):
 		return {"ok":false,"code":"repair_scope","error":"A local property repair cannot add, remove or replace unrelated visual elements."}
 	for element in new_elements:
 		var old_index:=_find_id(old_elements,str(element.get("id","")))
@@ -235,12 +266,13 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 			for field in _different_fields(old,element):
 				if field!="scene":return {"ok":false,"code":"repair_scope","error":"Property repair changed an unrelated element field: "+str(element.id)+"."+str(field)}
 		if not element.get("scene") is Dictionary:continue
+		if not old.get("scene",{}) is Dictionary or not old.get("scene",{}).get("objects",[]) is Array:return {"ok":false,"code":"repair_scope","error":"Repair changed the animation element's container type."}
 		var old_objects: Array=old.get("scene",{}).get("objects",[])
 		var new_objects: Array=element.scene.get("objects",[])
 		var ids: Array=old_objects.map(func(object):return object.get("id"))
-		var added:=new_objects.filter(func(object):return object.get("id") not in ids)
+		var added:=new_objects.filter(func(object):return not ids.any(func(id):return _same_value(id,object.get("id"))))
 		if (strict or not broad_missing) and not added.is_empty():return {"ok":false,"code":"repair_scope","error":"Repair added unrelated objects: "+", ".join(added.map(func(object):return str(object.id)))+". Preserve the current scene goal."}
-		if strict and ids!=new_objects.map(func(object):return object.get("id")):return {"ok":false,"code":"repair_scope","error":"Property repair changed the object roster or drawing order."}
+		if strict and not _same_value(ids,new_objects.map(func(object):return object.get("id"))):return {"ok":false,"code":"repair_scope","error":"Property repair changed the object roster or drawing order."}
 		for object in new_objects:
 			var prior_index:=_find_id(old_objects,str(object.get("id","")))
 			if prior_index<0:continue
@@ -249,7 +281,7 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 			for key in object:
 				if key not in keys:keys.append(key)
 			for key in keys:
-				if prior.get(key)==object.get(key) and prior.has(key)==object.has(key):continue
+				if _same_field(prior,object,key):continue
 				var path:=str(element.id)+"."+str(object.id)+"."+str(key)
 				fields_changed.append(path)
 				if strict:
@@ -259,7 +291,7 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 		for key in element.scene:
 			if key not in scene_keys:scene_keys.append(key)
 		for key in scene_keys:
-			if key=="objects" or old.get("scene",{}).get(key)==element.scene.get(key):continue
+			if key=="objects" or _same_field(old.get("scene",{}),element.scene,key):continue
 			fields_changed.append(str(element.id)+".scene."+str(key))
 			if strict and not restrictive.any(func(issue):return key in issue.get("permitted_properties",[])):return {"ok":false,"code":"repair_scope","error":"Unrelated scene-model change during property repair: "+str(key)}
 	# A numeric-type repair must actually resolve its named field. Reject
@@ -282,7 +314,7 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 		var old_index:=_find_id(old_elements,str(element.get("id","")))
 		if old_index<0 or not old_elements[old_index].get("scene") is Dictionary:continue
 		var prior_scene: Dictionary=old_elements[old_index].scene
-		if prior_scene==element.scene:continue
+		if _same_value(prior_scene,element.scene):continue
 		var prior_check:=Document.compile(prior_scene)
 		var next_check:=Document.compile(element.scene)
 		if prior_check.get("ok",false) and not next_check.get("ok",false):return {"ok":false,"code":"repair_regression","error":"Repair introduced a new compiler failure in "+str(element.id)+": "+str(next_check.get("error",next_check.get("errors",[])))}
@@ -293,14 +325,14 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 		for issue in next_quality.get("issues",[]):
 			var signature:=str(issue.get("field",""))+":"+str(issue.get("message",""))
 			if signature not in old_issues:return {"ok":false,"code":"repair_regression","error":"Repair introduced a new validation failure: "+signature}
-	if strict and before.get("beats",[])!=after.get("beats",[]):return {"ok":false,"code":"repair_scope","error":"Property repairs cannot rewrite unrelated beat choreography."}
+	if strict and not _same_value(before.get("beats",[]),after.get("beats",[])):return {"ok":false,"code":"repair_scope","error":"Property repairs cannot rewrite unrelated beat choreography."}
 	if fields_changed.size()>64:return {"ok":false,"code":"repair_scope","error":"Repair exceeds the bounded modification scope."}
 	return {"ok":true,"changed_fields":fields_changed}
 
 static func _find_id(items: Array,id: String) -> int:
 	var found:=-1
 	for index in items.size():
-		if not items[index] is Dictionary or str(items[index].get("id",""))!=id:continue
+		if not items[index] is Dictionary or not _same_value(items[index].get("id"),id):continue
 		if found>=0:return -2
 		found=index
 	return found
@@ -332,7 +364,7 @@ static func apply_patch(draft: Dictionary,operations: Variant) -> Dictionary:
 			var region_index:=_find_id(element.scene.objects,str(operation.get("region","")))
 			if region_index<0:return {}
 			var region: Dictionary=element.scene.objects[region_index]
-			if region.get("type")!="spatial" or not region.get("spatial") is Dictionary or not region.spatial.get("camera",{}) is Dictionary:return {}
+			if not _same_value(region.get("type"),"spatial") or not region.get("spatial") is Dictionary or not region.spatial.get("camera",{}) is Dictionary:return {}
 			var camera: Dictionary=region.spatial.get("camera",{}).duplicate(true)
 			if not _update_fields(camera,operation,["id"]):return {}
 			region.spatial.camera=camera
@@ -348,7 +380,7 @@ static func apply_patch(draft: Dictionary,operations: Variant) -> Dictionary:
 				var region_index:=_find_id(values,str(operation.get("region","")))
 				if region_index<0:return {}
 				var region: Dictionary=values[region_index]
-				if region.get("type")!="spatial" or not region.get("spatial") is Dictionary or not region.spatial.get("nodes") is Array:return {}
+				if not _same_value(region.get("type"),"spatial") or not region.get("spatial") is Dictionary or not region.spatial.get("nodes") is Array:return {}
 				values=region.spatial.nodes
 		elif op in ["replace_element","add_element","remove_element","update_element"]:values=slide.elements
 		elif op in ["replace_beat","update_beat"]:values=slide.beats
@@ -364,13 +396,13 @@ static func apply_patch(draft: Dictionary,operations: Variant) -> Dictionary:
 			if not _update_fields(values[index],operation,["id","narration"] if op=="update_beat" else ["id"]):return {}
 			continue
 		var value: Variant=operation.get("value")
-		if not value is Dictionary or value.get("id")!=id:return {}
+		if not value is Dictionary or not _same_value(value.get("id"),id):return {}
 		if op.begins_with("add"):
 			if index!=-1:return {}
 			values.append(value.duplicate(true))
 		else:
 			if index<0:return {}
-			if op=="replace_beat" and value.get("narration")!=values[index].get("narration"):return {}
+			if op=="replace_beat" and not _same_value(value.get("narration"),values[index].get("narration")):return {}
 			values[index]=value.duplicate(true)
 	if not Slide.generated_input_error(slide).is_empty():return {}
 	return next

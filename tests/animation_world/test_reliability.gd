@@ -198,7 +198,28 @@ func run() -> void:
 	var stroke_error: String="p1_a3_m1: Presentation: Animation motion: Object track.stroke needs a finite numeric value; stroke is width, color is ink."
 	var stroke_issues:=Repair.structured_issues([stroke_error],stroke_base,"scene_1")
 	check(stroke_issues.size()==1 and stroke_issues[0].code=="numeric_property_type" and stroke_issues[0].property=="stroke" and stroke_issues[0].actual=={"stroke":"#ffc671"} and stroke_issues[0].permitted_properties==["stroke"],"Exact reported stroke error is not misclassified as color contrast")
-	check(Repair.scope_patch(stroke_base,[{"op":"update_object","element":"motion","id":"track","set":{"stroke":4.}}],stroke_issues).ok,"Correct numeric stroke patch passes the restrictive repair scope")
+	var stroke_fixed:=Repair.scope_patch(stroke_base,[{"op":"update_object","element":"motion","id":"track","set":{"stroke":4.}}],stroke_issues)
+	check(stroke_fixed.get("ok",false) and stroke_fixed.get("changed_fields",[])==["motion.track.stroke"],"Correct numeric stroke patch passes the restrictive repair scope without mixed-type comparison failure")
+	check(stroke_base.slide.elements[0].scene.objects[0].stroke=="#ffc671","Numeric patch preserves the exact rejected draft")
+	# Mixed types are normal in a repair of malformed model data. Compare
+	# nested JSON structurally and preserve the distinction between null,
+	# missing, booleans, numeric values and strings.
+	check(Repair._same_value({"nested":[{"stroke":4,"bindings":{"x":"t"}}]},{"nested":[{"bindings":{"x":"t"},"stroke":4.}]}),"Equal nested JSON tolerates key order and integer/float representation")
+	check(not Repair._same_value({"nested":[{"stroke":"4"}]},{"nested":[{"stroke":4.}]}),"Nested numeric/string changes are detected safely")
+	check(not Repair._same_value({"nested":[true]},{"nested":[1]}) and not Repair._same_value({"nested":[null]},{"nested":[[]]}),"Boolean and null remain distinct from numeric and container types")
+	check(not Repair._same_value({"x":4.},{"x":4.0000000001}),"Scientific numeric changes are compared exactly, not approximately")
+	check(not Repair._same_field({"stroke":null},{},"stroke") and Repair._same_field({},{},"stroke"),"Absent fields and explicit null are distinguished")
+	check(Repair._different_fields({"a":"bad","b":{"x":[null]},"c":4},{"a":4.,"b":{"x":[3]},"c":4.})==["a","b"],"Metadata diff handles different types recursively")
+	var bad_id_patch: Array=[{"op":"replace_object","element":"motion","id":"track","value":{"id":123,"type":"path"}}]
+	check(Repair.apply_patch(stroke_base,bad_id_patch).is_empty(),"Malformed replacement ID fails safely before comparison")
+	var bad_beat: Dictionary=stroke_base.slide.beats[0].duplicate(true);bad_beat.narration=123
+	check(Repair.apply_patch(stroke_base,[{"op":"replace_beat","id":bad_beat.id,"value":bad_beat}]).is_empty(),"Non-string replacement narration fails safely")
+	var wrong_scene_type:=stroke_base.duplicate(true)
+	wrong_scene_type.slide.elements[0].scene.duration="8"
+	check(not Repair.scope_candidate(stroke_base,wrong_scene_type,stroke_issues).get("ok",false),"Invalid unrelated scene scalar cannot crash the comparison or escape scope")
+	var wrong_nested:=stroke_base.duplicate(true)
+	wrong_nested.slide.elements[0].scene.objects[0].points=[[0.,0.],["not numeric",0.]]
+	check(not Repair.scope_candidate(stroke_base,wrong_nested,stroke_issues).get("ok",false),"Invalid nested geometry is rejected safely without altering the draft")
 	check(not Repair.scope_patch(stroke_base,[{"op":"update_object","element":"motion","id":"track","set":{"color":"ffc671"}}],stroke_issues).ok,"Color-only patch cannot pretend to resolve numeric stroke")
 	check(not Repair.scope_patch(stroke_base,[{"op":"update_object","element":"motion","id":"track","set":{"stroke":"still not numeric"}}],stroke_issues).ok,"Changed but still invalid stroke cannot consume a successful repair receipt")
 	check(not Repair.scope_patch(stroke_base,[{"op":"update_object","element":"motion","id":"track","set":{"stroke":4.,"x":200.}}],stroke_issues).ok,"Numeric repair cannot change unrelated wire geometry")

@@ -68,7 +68,7 @@ static func normalize_stroke(object: Dictionary,version: Variant=2) -> Dictionar
 	var number:=clean.trim_suffix("px").strip_edges()
 	if not number.is_valid_float():return {}
 	var thickness:=float(number)
-	if not _number(thickness,.5,80. if version==2 else 20.):return {}
+	if not _number(thickness,.5,80. if _number(version,2.,2.) else 20.):return {}
 	object.stroke=thickness
 	return {"code":"stroke_width_literal","object_id":id,"field":"stroke","before":raw,"after":thickness,"reason":"Converted quoted numeric line thickness to a JSON number."}
 

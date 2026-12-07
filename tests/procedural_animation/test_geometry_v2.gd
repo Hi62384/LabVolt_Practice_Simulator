@@ -171,6 +171,9 @@ func run() -> void:
 	check(not Document.compile(conflict).ok,"Unknown nonnumeric strings are not silently guessed")
 	conflict.objects[0].stroke="4.5"
 	check(Document.compile(conflict).ok,"Quoted finite numeric thickness is accepted")
+	var invalid_version:=style.duplicate(true)
+	invalid_version.version="2"
+	check(not Document.compile(invalid_version).get("ok",false),"Quoted thickness normalization does not crash on or admit a nonnumeric scene version")
 	await check_group_visibility()
 	check(player.load_scene(source),"Reload V2 scene")
 	var canvas:=Canvas.new()
