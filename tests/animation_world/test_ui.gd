@@ -110,7 +110,21 @@ func exercise_debug_ui(ui: Control, client: Node) -> void:
 	ui.playback.pause();ui.playback.seek(.3);ui.playback.step_frame(1);ui.playback.skip_beat(1)
 	check(client.session_requests==requests_before and ui.retry_scene_button.disabled,"Imported navigation never calls the provider or grants a generation session")
 	check(ui.preview_warning.visible and "Imported diagnostic" in ui.preview_warning.text,"Imported status remains visible while navigating")
-	check(fully_visible(ui.imported_tts_button) and not ui.imported_tts_button.disabled,"Imported animation exposes an explicit TTS action")
+	# Switching from the report tab and showing a previously hidden button
+	# queues Container layout. Check geometry after the actual layout passes,
+	# while still asserting availability immediately, not after a long timeout.
+	check(ui.imported_tts_button.is_visible_in_tree() and not ui.imported_tts_button.disabled,"Imported animation exposes an enabled explicit TTS action")
+	for frame in 3:await process_frame
+	check(fully_visible(ui.imported_tts_button),"Imported TTS action fits the settled 1280 by 720 layout: "+str(ui.imported_tts_button.get_global_rect()))
+	root.size=Vector2i(960,600)
+	for frame in 4:await process_frame
+	check(fully_visible(ui.imported_tts_button) and fully_visible(ui.pause_button) and fully_visible(ui.seek_slider),"Imported TTS, timeline and pause remain reachable at 960 by 600: "+str(ui.imported_tts_button.get_global_rect()))
+	ui.set_enlarged_view(true)
+	for frame in 4:await process_frame
+	check(fully_visible(ui.imported_tts_button) and fully_visible(ui.enlarge_button),"Imported speech remains reachable in enlarged view")
+	ui.set_enlarged_view(false)
+	root.size=Vector2i(1280,720)
+	for frame in 4:await process_frame
 	client.tts_enabled=false;ui._refresh_controls()
 	check(ui.imported_tts_button.disabled,"Imported voice requires enabled speech")
 	ui._generate_imported_tts()
@@ -200,7 +214,8 @@ func exercise_manual_import(ui: Control,client: Node) -> void:
 		await capture("manual-ac-negative")
 	ui.set_enlarged_view(false)
 	check((await fixture_requests()).size()==before.size(),"Manual import, native playback and seeking make zero provider requests")
-	check(ui.imported_tts_button.visible and ui.imported_tts_button.disabled,"Import is available without voice permission, but TTS is disabled")
+	for frame in 3:await process_frame
+	check(fully_visible(ui.imported_tts_button) and ui.imported_tts_button.disabled,"Import is available without voice permission, but the visible TTS action is disabled")
 	client.tts_enabled=true
 	ui._refresh_controls()
 	check(not ui.imported_tts_button.disabled,"Enabling configured voice exposes explicit imported TTS")

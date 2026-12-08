@@ -324,6 +324,13 @@ func _build_output() -> void:
 	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var timeline_row := HBoxContainer.new()
 	animation.add_child(timeline_row)
+	# Imported speech is a primary playback action, not an extra item in the
+	# wrapping debug toolbar. Showing it after import must not add a toolbar
+	# row or push the animation controls below the viewport.
+	imported_tts_button = _button(timeline_row, "Generate TTS", "play", _generate_imported_tts)
+	imported_tts_button.name = "GenerateImportedAnimationTTS"
+	imported_tts_button.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	imported_tts_button.hide()
 	seek_slider = HSlider.new()
 	seek_slider.name = "AnimationTimeline"
 	seek_slider.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -350,9 +357,6 @@ func _build_output() -> void:
 	pause_button.name = "PauseAnimation"
 	replay_button = _button(controls, "Replay", "refresh", replay)
 	replay_button.name = "ReplayAnimation"
-	imported_tts_button = _button(controls, "Generate TTS", "play", _generate_imported_tts)
-	imported_tts_button.name = "GenerateImportedAnimationTTS"
-	imported_tts_button.hide()
 	navigation_buttons.append(_button(controls, "Prev beat", "play", func(): playback.skip_beat(-1)))
 	var frame_back:=_button(controls, "−1f", "play", func(): playback.step_frame(-1))
 	frame_back.tooltip_text="Previous frame (pause)"
