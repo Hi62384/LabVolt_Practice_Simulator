@@ -68,6 +68,9 @@ func warning_has_ink(control: Control) -> bool:
 			if color.r>.65 and color.g>.35 and color.b<.6 and color.r>color.g*1.12:ink+=1
 	return ink>20
 
+func imported_tts_state(ui: Control, client: Node) -> String:
+	return JSON.stringify({"visible":ui.imported_tts_button.visible,"visible_in_tree":ui.imported_tts_button.is_visible_in_tree(),"disabled":ui.imported_tts_button.disabled,"blocked_reason":ui._imported_tts_block_reason(),"tab":ui.tabs.current_tab,"state":ui.playback.state,"awaiting_first_voice":ui._awaiting_first_voice,"speech_pending":ui.playback.speech_preparation_pending(),"configured":client.configured(),"enabled":client.enabled,"tts_enabled":client.tts_enabled,"candidate":ui._candidate_preview_id})
+
 func exercise_debug_ui(ui: Control, client: Node) -> void:
 	ui.tabs.current_tab=2
 	for frame in 3:await process_frame
@@ -110,18 +113,18 @@ func exercise_debug_ui(ui: Control, client: Node) -> void:
 	ui.playback.pause();ui.playback.seek(.3);ui.playback.step_frame(1);ui.playback.skip_beat(1)
 	check(client.session_requests==requests_before and ui.retry_scene_button.disabled,"Imported navigation never calls the provider or grants a generation session")
 	check(ui.preview_warning.visible and "Imported diagnostic" in ui.preview_warning.text,"Imported status remains visible while navigating")
-	# Switching from the report tab and showing a previously hidden button
-	# queues Container layout. Check geometry after the actual layout passes,
-	# while still asserting availability immediately, not after a long timeout.
-	check(ui.imported_tts_button.is_visible_in_tree() and not ui.imported_tts_button.disabled,"Imported animation exposes an enabled explicit TTS action")
+	# The selected tab can still be awaiting Godot's visibility notification.
+	# Its own action must already be enabled; after layout require both actual
+	# on-screen visibility and enabled state, not merely the local flag.
+	check(ui.imported_tts_button.visible and not ui.imported_tts_button.disabled and ui._imported_tts_block_reason().is_empty(),"Imported TTS is logically available after seeking: "+imported_tts_state(ui,client))
 	for frame in 3:await process_frame
-	check(fully_visible(ui.imported_tts_button),"Imported TTS action fits the settled 1280 by 720 layout: "+str(ui.imported_tts_button.get_global_rect()))
+	check(fully_visible(ui.imported_tts_button) and not ui.imported_tts_button.disabled,"Imported TTS action is visible and enabled in the settled 1280 by 720 layout: "+imported_tts_state(ui,client))
 	root.size=Vector2i(960,600)
 	for frame in 4:await process_frame
-	check(fully_visible(ui.imported_tts_button) and fully_visible(ui.pause_button) and fully_visible(ui.seek_slider),"Imported TTS, timeline and pause remain reachable at 960 by 600: "+str(ui.imported_tts_button.get_global_rect()))
+	check(fully_visible(ui.imported_tts_button) and not ui.imported_tts_button.disabled and fully_visible(ui.pause_button) and fully_visible(ui.seek_slider),"Imported TTS, timeline and pause remain reachable at 960 by 600: "+imported_tts_state(ui,client))
 	ui.set_enlarged_view(true)
 	for frame in 4:await process_frame
-	check(fully_visible(ui.imported_tts_button) and fully_visible(ui.enlarge_button),"Imported speech remains reachable in enlarged view")
+	check(fully_visible(ui.imported_tts_button) and not ui.imported_tts_button.disabled and fully_visible(ui.enlarge_button),"Imported speech remains enabled and reachable in enlarged view: "+imported_tts_state(ui,client))
 	ui.set_enlarged_view(false)
 	root.size=Vector2i(1280,720)
 	for frame in 4:await process_frame
@@ -220,7 +223,12 @@ func exercise_manual_import(ui: Control,client: Node) -> void:
 	ui._refresh_controls()
 	check(not ui.imported_tts_button.disabled,"Enabling configured voice exposes explicit imported TTS")
 	ui.imported_tts_button.pressed.emit()
+	check(ui.playback.speech_preparation_pending() and ui.imported_tts_button.disabled and ui.replay_button.disabled,"Pending imported speech blocks duplicate requests and replay: "+imported_tts_state(ui,client))
+	ui._generate_imported_tts()
+	ui.replay()
+	check(ui.playback.speech_preparation_pending(),"Duplicate activation and Replay cannot interrupt in-flight speech preparation")
 	check(await until(func():return ui.playback.state=="completed",10.),"Imported narration plays to completion using prepared fixture audio")
+	check(not ui.playback.speech_preparation_pending() and not ui.imported_tts_button.disabled,"Completed imported speech restores its action: "+imported_tts_state(ui,client))
 	var after:=await fixture_requests()
 	var added: Array=after.slice(before.size())
 	check(added.size()==1 and added[0].path=="/v1/audio/speech" and added[0].body.input==narration,"Explicit import TTS sends exactly one speech-only request containing the complete original narration")

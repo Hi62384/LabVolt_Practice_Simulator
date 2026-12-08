@@ -414,7 +414,10 @@ func _build_output() -> void:
 	report_page.add_child(report_view)
 	export_notice = _label(report_page, "", 12, T.MUTED)
 	tabs.tab_changed.connect(func(index: int):
-		if index == 1: refresh_report())
+		if index == 1: refresh_report()
+		# TabContainer updates child visibility and layout separately from the
+		# playback notifications. Reconcile controls after the tab is installed.
+		_refresh_controls.call_deferred())
 	_build_scene_overview()
 	import_dialog = FileDialog.new()
 	import_dialog.name = "ImportAnimationDebugPackage"
@@ -680,11 +683,8 @@ func _refresh_controls() -> void:
 	stop_button.disabled = not busy and state not in ["preparing", "playing", "paused"]
 	pause_button.disabled = _generating or state not in ["playing", "paused"]
 	pause_button.text = "Resume" if state == "paused" else "Pause"
-	replay_button.disabled = busy or not _playable()
-	if is_instance_valid(imported_tts_button):
-		imported_tts_button.visible = bool(_result.get("imported_debug", false)) and _playable() and _candidate_preview_id.is_empty()
-		imported_tts_button.disabled = busy or _closing or state == "preparing" or _awaiting_first_voice or not _imported_voice_available()
-		imported_tts_button.tooltip_text = "Speak the imported narration using your saved speech settings. Cloud speech may incur charges. No text generation or visual review is requested." if _imported_voice_available() else "Enable a local speech provider, or connect OpenAI and enable speech in Setup."
+	replay_button.disabled = busy or not _playable() or (_result.get("imported_debug", false) and playback.speech_preparation_pending())
+	_refresh_imported_tts()
 	mode_choice.disabled = busy
 	length_choice.disabled = busy or mode_choice.selected == 0
 	input_field.editable = not busy
@@ -899,15 +899,37 @@ func _retain_canceled_result(serial: int, result: Dictionary) -> void:
 func _imported_voice_available() -> bool:
 	return is_instance_valid(client) and (LocalSpeech.selected() or (_connected() and bool(client.tts_enabled)))
 
+## Availability depends on the imported source and actual speech work, not a
+## transient visual seek state or an earlier run's progress panel. The button
+## and direct action use exactly the same policy.
+func _imported_tts_block_reason() -> String:
+	if _closing or _generating or _example_pending:
+		return "Stop the current operation before generating imported speech."
+	if not bool(_result.get("imported_debug", false)) or not _playable() or not _candidate_preview_id.is_empty():
+		return "Import a playable animation and return to its main preview."
+	if not is_instance_valid(playback):
+		return "Playback is unavailable."
+	if playback.speech_preparation_pending():
+		return "Narration is already being prepared. Use Stop to cancel."
+	if not _imported_voice_available():
+		return "Enable a local speech provider, or connect OpenAI and enable speech in Setup."
+	return ""
+
+func _refresh_imported_tts() -> void:
+	if not is_instance_valid(imported_tts_button): return
+	imported_tts_button.visible = bool(_result.get("imported_debug", false)) and _playable() and _candidate_preview_id.is_empty()
+	var reason := _imported_tts_block_reason()
+	imported_tts_button.disabled = not reason.is_empty()
+	imported_tts_button.tooltip_text = reason if not reason.is_empty() else "Speak the imported narration using your saved speech settings. Cloud speech may incur charges. No text generation or visual review is requested."
+
 ## Imported files cannot select a provider, authorize a request, or grant
 ## classroom approval. Only this explicit local user action enables speech.
 ## The compiled imported scene and exact narration go straight to the existing
 ## speech-only playback pipeline; generation/review are never invoked.
 func _generate_imported_tts() -> void:
-	if _closing or _generating or _example_pending or _awaiting_first_voice or not _result.get("imported_debug", false) or not _playable() or not _candidate_preview_id.is_empty(): return
-	if str(playback.state) == "preparing": return
-	if not _imported_voice_available():
-		_notice("Enable speech in OpenAI Setup or configure the local speech provider first. The imported animation can still play silently.")
+	var reason := _imported_tts_block_reason()
+	if not reason.is_empty():
+		_notice(reason)
 		return
 	_settings_snapshot.imported_speech_requested = true
 	_settings_snapshot.tts_enabled = bool(client.tts_enabled)
@@ -946,6 +968,7 @@ func _start_playback(with_imported_voice: bool = false) -> void:
 
 func replay() -> void:
 	if _generating or _example_pending or _closing or not _playable(): return
+	if _result.get("imported_debug", false) and playback.speech_preparation_pending(): return
 	_record_event("replay", {"speed": float(speed.value)})
 	tabs.current_tab = 0
 	playback.set_speed(float(speed.value))

@@ -197,8 +197,8 @@ func start(minisegments: Array,requested_speed: float=.85) -> bool:
 	delivery=_voice_delivery()
 	segment_index=-1
 	_record("playback_started",{"segments":_items.size(),"speed":speed,"provider":delivery.get("provider","openai"),"model":delivery.get("model",""),"voice":delivery.get("voice","")})
-	_set_state("preparing")
 	_preparing_all=true
+	_set_state("preparing")
 	_next_segment()
 	return state!="failed"
 
@@ -433,6 +433,11 @@ func _build_timeline() -> void:
 			_timeline.append({"segment":index,"part":part,"start":cursor,"duration":duration,"hold":hold})
 			cursor+=duration+hold
 	timeline_changed.emit(0.,cursor)
+
+## Unlike the transient "preparing" state during an offline seek, this
+## remains true throughout asynchronous voice preparation, even while paused.
+func speech_preparation_pending() -> bool:
+	return _preparing_all
 
 func timeline_duration() -> float:
 	if _timeline.is_empty():return 0.
