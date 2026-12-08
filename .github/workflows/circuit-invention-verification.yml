@@ -208,7 +208,7 @@ jobs:
             throw ("Circuit/invention verification failures: " + ($failed -join ", "))
           }
       - name: Verify actual hosted and singleplayer startup with local relay
-        if: github.ref_name == 'windows-launcher' || github.ref_name == 'codex/invention-workshop-ui-overhaul'
+        if: github.ref_name == 'windows-launcher' || github.ref_name == 'codex/invention-workshop-ui-overhaul' || github.ref_name == 'dev/invention-precision-overhaul-20261207'
         shell: pwsh
         run: |
           npm install --prefix relay --no-save --no-package-lock wrangler@4.158.0

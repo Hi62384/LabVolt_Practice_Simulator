@@ -1,4 +1,6 @@
 extends Node3D
+const Precision=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
+const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Model=preload("res://scripts/campus/facilities/circuit_studio/assembly_model.gd")
 const PCBRun=preload("res://scripts/campus/facilities/circuit_studio/assembly_pcb_runtime.gd")
 const PCB_STEP := 0.05
@@ -297,6 +299,7 @@ func _apply(peer: int,action: Dictionary) -> void:
 func _key(peer: int,id: String,slot: int) -> String:return "%d:%s:%d"%[peer,id,slot]
 
 func _part_center(part: Dictionary) -> Vector3:
+	if part.get("type")=="structural_block":return Precision.center(part)
 	return Vector3(float(part.x),float(part.y),float(part.z))*.3+Vector3(0,.36,0)
 
 func _part_size(kind: String) -> Vector3:
@@ -308,6 +311,11 @@ func _bounds(parts: Array) -> Dictionary:
 	var low:=Vector3.INF
 	var high:=-Vector3.INF
 	for part in parts:
+		if part.get("type")=="structural_block":
+			var box:=Precision.world_bounds(part)
+			low=low.min(box.position)
+			high=high.max(box.end)
+			continue
 		var point:=_part_center(part)
 		var extent:=_part_size(str(part.type))
 		if int(part.get("turns",0))%2==1:extent=Vector3(extent.z,extent.y,extent.x)
@@ -661,15 +669,15 @@ func _create_view(key: String,item: Dictionary) -> StaticBody3D:
 	for part in item.parts:
 		var kind:=str(part.type)
 		var pivot:=Node3D.new();pivot.position=_part_center(part);root.add_child(pivot)
-		pivot.rotation.y=float(part.get("turns",0))*PI*.5
+		if kind=="structural_block":pivot.basis=Precision.orientation(part)
+		else:pivot.rotation.y=float(part.get("turns",0))*PI*.5
 		pivot.set_meta("assembly_kind",kind)
 		if kind=="switch" and str(part.get("control","")) in ["A","B"]:
 			var channel: String=str(part.control)
 			if not switch_mounts.has(channel):switch_mounts[channel]=[]
 			switch_mounts[channel].append(pivot)
 		var part_hit:=CollisionShape3D.new()
-		var part_box:=BoxShape3D.new();part_box.size=_part_size(kind);part_hit.shape=part_box;part_hit.position=pivot.position;solid.add_child(part_hit)
-		part_hit.rotation.y=pivot.rotation.y
+		var part_box:=BoxShape3D.new();part_box.size=Precision.dimensions(part) if kind=="structural_block" else _part_size(kind);part_hit.shape=part_box;part_hit.transform=pivot.transform;solid.add_child(part_hit)
 		var moving_nodes: Array=[{"node":pivot,"rest":pivot.transform},{"node":part_hit,"rest":part_hit.transform}]
 		var interaction_shape:=CollisionShape3D.new()
 		interaction_shape.shape=part_box
@@ -691,9 +699,9 @@ func _create_view(key: String,item: Dictionary) -> StaticBody3D:
 			var cylinder:=CylinderMesh.new();cylinder.top_radius=.09;cylinder.bottom_radius=.09;cylinder.height=.20;mesh.mesh=cylinder;mesh.rotation.z=PI/2
 			pivot.add_child(mesh)
 		else:
-			var box:=BoxMesh.new();box.size=_part_size(kind);mesh.mesh=box
+			var box:=BoxMesh.new();box.size=Precision.dimensions(part) if kind=="structural_block" else _part_size(kind);mesh.mesh=box
 			pivot.add_child(mesh)
-		var material:=StandardMaterial3D.new();material.albedo_color=Color(str(Model.PARTS.get(kind,{}).get("color","777777")));mesh.material_override=material
+		var material:=StandardMaterial3D.new();material.albedo_color=Color(str(Materials.info(part.material).color if kind=="structural_block" else Model.PARTS.get(kind,{}).get("color","777777")));mesh.material_override=material
 		preload("res://scripts/campus/facilities/circuit_studio/assembly_part_art.gd").add_details(mesh,kind)
 		if kind=="pcb" and part.has("pin_map") and (item.drive.A!="manual" or item.drive.B!="manual"):
 			var pcb_target:=StaticBody3D.new();pcb_target.collision_layer=4;pcb_target.collision_mask=0;pcb_target.position=pivot.position+Vector3(0,.24,0);root.add_child(pcb_target)

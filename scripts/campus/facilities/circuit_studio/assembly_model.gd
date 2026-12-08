@@ -1,6 +1,7 @@
 extends RefCounted
 ## Small, bounded electromechanical assemblies. All prices and references are
 ## derived from trusted catalogs; clients never submit a cost or a world mesh.
+const Precision=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const Custom=preload("res://scripts/custom_circuit.gd")
 const Copper=preload("res://scripts/pcb_design/design.gd")
 const PARTS={
@@ -31,7 +32,7 @@ static func hinges(parts: Array) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	var used := {}
 	for i in parts.size():
-		if parts[i].type!="hinge":cells[_cell(parts[i])]=i
+		if parts[i].type not in ["hinge","structural_block"]:cells[_cell(parts[i])]=i
 	for part_index in parts.size():
 		var part: Dictionary=parts[part_index]
 		if part.type!="hinge":continue
@@ -175,6 +176,9 @@ static func validate(id: String,designs: Dictionary,pcbs: Dictionary,depth: int=
 	if depth>MAX_DEPTH or id in stack:return "Nested design limit or cycle"
 	if not designs.has(id) or not designs[id] is Dictionary:return "Unknown invention"
 	var design: Dictionary=designs[id]
+	if design.get("version",1)==Precision.VERSION:
+		return Precision.validate(design) if depth==0 else "Precision assemblies cannot be embedded in legacy designs"
+	if design.get("version",1)!=1:return "Unsupported invention version"
 	if not design.get("name") is String or str(design.name).strip_edges().is_empty() or str(design.name).length()>40:return "Invalid invention name"
 	if not design.get("parts") is Array or design.parts.is_empty() or design.parts.size()>MAX_PARTS:return "Invention needs 1–32 parts"
 	var controls: Variant=design.get("controls",{})
@@ -248,6 +252,7 @@ static func validate(id: String,designs: Dictionary,pcbs: Dictionary,depth: int=
 	return ""
 
 static func _expanded_check(id: String,designs: Dictionary,offset: Vector3i,turns: int,occupied: Dictionary) -> String:
+	if not designs.has(id) or designs[id].get("version",1)!=1:return "Invalid legacy nested design"
 	for part in designs[id].parts:
 		var point:=offset+rotate_grid(Vector3i(part.x,part.y,part.z),turns)
 		if part.type=="nested":
@@ -284,6 +289,8 @@ static func fabricated_dependencies(designs: Dictionary,copies: Dictionary) -> D
 static func structure_error(id: String,designs: Dictionary,pcbs: Dictionary) -> String:
 	var error:=validate(id,designs,pcbs)
 	if not error.is_empty():return error
+	if designs[id].get("version",1)==Precision.VERSION:
+		return "Connect all disconnected components before fabrication." if not Precision.unanchored(designs[id]).is_empty() else ""
 	var parts:=flattened(id,designs,pcbs)
 	if parts.is_empty():return "The assembly has no physical parts"
 	for part in parts:
@@ -312,6 +319,7 @@ static func structure_error(id: String,designs: Dictionary,pcbs: Dictionary) -> 
 
 static func price(id: String,designs: Dictionary,pcbs: Dictionary) -> int:
 	if validate(id,designs,pcbs)!="":return -1
+	if designs[id].get("version",1)==Precision.VERSION:return Precision.price(designs[id])
 	return _price(id,designs,pcbs)
 
 static func _price(id: String,designs: Dictionary,pcbs: Dictionary) -> int:
@@ -325,6 +333,7 @@ static func _price(id: String,designs: Dictionary,pcbs: Dictionary) -> int:
 
 static func flattened(id: String,designs: Dictionary,pcbs: Dictionary) -> Array:
 	if validate(id,designs,pcbs)!="":return []
+	if designs[id].get("version",1)==Precision.VERSION:return designs[id].parts.duplicate(true)
 	var result: Array=[]
 	_flatten(id,designs,Vector3i.ZERO,0,result)
 	return result
