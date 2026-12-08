@@ -82,5 +82,8 @@ func _initialize() -> void:
 	var corrupted:=joined.duplicate(true)
 	corrupted.groups[0].members.append(corrupted.groups[0].id)
 	check(P.validate(corrupted)!="","reject cyclic hierarchy")
+	var demo:=P.demonstration()
+	check(P.validate(demo)=="","precision demonstration is a valid blueprint")
+	check(P.unanchored(demo).is_empty() and demo.groups.size()==1,"demonstration is connected and grouped")
 	if failures.is_empty():print("PRECISION_MODEL PASS ",checks);quit(0)
 	else:printerr("PRECISION_MODEL FAIL ",failures.size(),"/",checks);quit(1)

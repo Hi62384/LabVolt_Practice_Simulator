@@ -40,7 +40,11 @@ func _run() -> void:
 	var viewport_id: int=editor.view.viewport.get_instance_id()
 	var first_id: int=editor.view.nodes[base.id].get_instance_id()
 	editor._selection([second.id])
-	editor._number("dimensions",0,180.0)
+	editor._numeric_text("dimensions",0,"")
+	check(not editor.invalid_fields.is_empty(),"incomplete numeric input blocks save")
+	editor._numeric_text("dimensions",0,"200")
+	check(editor.invalid_fields.is_empty(),"returning to original value clears invalid input")
+	editor._numeric_text("dimensions",0,"180")
 	check(is_equal_approx(P.dimensions(editor.blueprint.parts[1]).x,.18),"live numeric inspector edit")
 	check(editor.view.nodes[base.id].get_instance_id()==first_id,"unaffected render node persists")
 	editor._change_property("material","steel")
@@ -58,6 +62,31 @@ func _run() -> void:
 	check(editor.blueprint.groups.is_empty(),"separate constituent preserves hierarchy validity")
 	check(editor.view.viewport.get_instance_id()==viewport_id,"same persistent viewport across all edits")
 	check(P.validate(editor.blueprint)=="","editor output validates for persistence")
+	editor._selection(["part:missing"])
+	check(editor.selection.is_empty(),"stale or failed insertion IDs cannot enter inspector")
+	# Exercise the production pointer handler, including a cancelled preview.
+	# Actual rendered interaction has a separate native fixture.
+	editor._selection([second.id])
+	var v: Control=editor.view
+	v.set_selection([second.id])
+	var handles: Array=v._scale_handles()
+	check(handles.size()==6,"all six face handles available")
+	var before: Dictionary=editor.blueprint.duplicate(true)
+	var press:=InputEventMouseButton.new()
+	press.button_index=MOUSE_BUTTON_LEFT
+	press.pressed=true
+	press.position=handles[0].at
+	v._gui_input(press)
+	var motion:=InputEventMouseMotion.new()
+	motion.position=press.position+Vector2(30,0)
+	motion.button_mask=MOUSE_BUTTON_MASK_LEFT
+	v._gui_input(motion)
+	var cancel:=InputEventMouseButton.new()
+	cancel.button_index=MOUSE_BUTTON_RIGHT
+	cancel.pressed=true
+	cancel.position=motion.position
+	v._gui_input(cancel)
+	check(editor.blueprint==before and not v.dragging,"right click cancels preview without mutation")
 	editor.queue_free()
 	await process_frame
 	if failures.is_empty():print("PRECISION_EDITOR PASS ",checks);quit(0)

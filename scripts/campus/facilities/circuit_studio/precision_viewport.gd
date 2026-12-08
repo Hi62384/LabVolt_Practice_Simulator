@@ -10,6 +10,7 @@ var blueprint: Dictionary={}
 var selection: Array=[]
 var drag_offset:=Vector3.ZERO
 var thumbnail_mode:=false
+var inspection_only:=false
 var auto_fit:=true
 var tool:="select"
 var material_id:="softwood"
@@ -40,6 +41,7 @@ var start: Dictionary={}
 var proposed: Dictionary={}
 var proposal_error:=""
 var ghost: Dictionary={}
+var disconnected: Array=[]
 var proposal_dirty:=false
 
 func _ready() -> void:
@@ -87,6 +89,7 @@ func _ready() -> void:
 		if not pressed:
 			ghost.clear()
 			overlay.queue_redraw())
+	disconnected=P.unanchored(blueprint) if not blueprint.get("parts",[]).is_empty() else []
 	_sync_nodes(blueprint.get("parts",[]))
 	if auto_fit:fit_view()
 	else:_camera_update()
@@ -94,6 +97,7 @@ func _ready() -> void:
 
 func set_blueprint(value: Dictionary) -> void:
 	blueprint=value.duplicate(true)
+	disconnected=P.unanchored(blueprint) if not blueprint.get("parts",[]).is_empty() else []
 	selection=selection.filter(func(id):return _part(id)!=null)
 	if is_instance_valid(scene):
 		_sync_nodes(blueprint.get("parts",[]))
@@ -254,7 +258,12 @@ func _draw_box(part: Dictionary,color: Color) -> void:
 			if (i&bit)==0:overlay.draw_line(points[i],points[i|bit],color,2.0,true)
 
 func _draw_overlay() -> void:
-	if thumbnail_mode or not is_instance_valid(camera):return
+	if thumbnail_mode or inspection_only or not is_instance_valid(camera):return
+	if not dragging:
+		for id in disconnected:
+			if id not in selection:
+				var floating: Variant=_part(id)
+				if floating!=null:_draw_box(floating,Color("d9a65d"))
 	var source:=proposed if dragging and not proposed.is_empty() else blueprint
 	for id in selection:
 		var part: Variant=_part(id,source)
@@ -307,7 +316,7 @@ func _placement_preview(at: Vector2) -> void:
 	if ghost.is_empty():proposal_error="No construction surface";overlay.queue_redraw();return
 	var parts: Array=blueprint.parts.duplicate()
 	parts.append(ghost)
-	proposal_error=P.geometry_error(parts)
+	proposal_error=P.geometry_error(parts,[ghost.id])
 	feedback.emit("Place block" if proposal_error.is_empty() else proposal_error)
 	overlay.queue_redraw()
 
@@ -415,6 +424,7 @@ func _gui_input(event: InputEvent) -> void:
 					distance=clampf(distance*(.88 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.14),.003,180.0)
 					_camera_update()
 			MOUSE_BUTTON_LEFT:
+				if inspection_only:accept_event();return
 				if event.pressed:
 					grab_focus()
 					if tool=="place":
@@ -467,5 +477,5 @@ func _gui_input(event: InputEvent) -> void:
 			if dragging or press_at.distance_to(event.position)>5.0:
 				dragging=true
 				_drag_proposal(event.position,event.shift_pressed)
-		elif tool=="place":_placement_preview(event.position)
+		elif tool=="place" and not inspection_only:_placement_preview(event.position)
 		accept_event()

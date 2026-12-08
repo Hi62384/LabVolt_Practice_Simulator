@@ -51,9 +51,47 @@ permissions:
 
 concurrency:
   group: verify-circuit-invention-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_name != 'dev/invention-precision-overhaul-20261207' }}
 
 jobs:
+  precision-fast:
+    if: github.ref_name == 'dev/invention-precision-overhaul-20261207'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+      - name: Install Godot 4.5.1 for focused precision checks
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.5.1-stable_linux.x86_64"
+      - name: Run isolated precision model and editor fixtures
+        run: |
+          set -euo pipefail
+          project="$RUNNER_TEMP/precision-fixture"
+          source_path="scripts/campus/facilities/circuit_studio"
+          test_path="tests/campus/circuit_studio"
+          mkdir -p "$project/$source_path" "$project/$test_path"
+          for name in precision_materials precision_model precision_viewport precision_editor; do
+            cp "$source_path/$name.gd" "$project/$source_path/"
+          done
+          for name in precision_model_test precision_ui_smoke_test; do
+            cp "$test_path/$name.gd" "$project/$test_path/"
+          done
+          printf '[application]\nconfig/name="Precision fixture"\n[display]\nwindow/size/viewport_width=1280\nwindow/size/viewport_height=800\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n' > "$project/project.godot"
+          export XDG_DATA_HOME="$RUNNER_TEMP/precision-userdata"
+          godot="$RUNNER_TEMP/Godot_v4.5.1-stable_linux.x86_64"
+          for pair in "precision_model_test:PRECISION_MODEL PASS" "precision_ui_smoke_test:PRECISION_UI_SMOKE PASS"; do
+            name="${pair%%:*}"
+            marker="${pair#*:}"
+            echo "RUN $name"
+            timeout 45s "$godot" --headless --path "$project" --script "res://$test_path/$name.gd" 2>&1 | tee "$RUNNER_TEMP/$name.log"
+            grep -F "$marker" "$RUNNER_TEMP/$name.log"
+            if grep -E 'SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:' "$RUNNER_TEMP/$name.log"; then exit 1; fi
+          done
   test:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -208,6 +246,28 @@ jobs:
           if ($failed.Count -gt 0) {
             throw ("Circuit/invention verification failures: " + ($failed -join ", "))
           }
+      - name: Render precision construction and exercise native pointer interaction
+        if: github.ref_name == 'dev/invention-precision-overhaul-20261207'
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $env:LABVOLT_PRECISION_VISUAL_DIR = "$env:RUNNER_TEMP/precision-visual"
+          $env:APPDATA = "$env:RUNNER_TEMP/invention-circuit-test-data"
+          $log = "$env:RUNNER_TEMP/precision-native.log"
+          $proc = Start-Process -FilePath $env:GODOT -ArgumentList @('--path','.','--rendering-method','gl_compatibility','--audio-driver','Dummy','--script','res://tests/campus/circuit_studio/precision_native_visual_test.gd','--log-file',$log) -PassThru -NoNewWindow
+          if (!$proc.WaitForExit(120000)) { $proc.Kill($true); throw 'Native renderer unavailable or timed out' }
+          if (Test-Path $log) { Get-Content $log -Tail 100 }
+          if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'PRECISION_NATIVE_VISUAL PASS' -Quiet) -or (Select-String -Path $log -SimpleMatch 'SCRIPT ERROR:' -Quiet)) { throw 'Native renderer or input verification failed; inspect log and screenshots' }
+      - name: Publish precision renderer evidence
+        if: always() && github.ref_name == 'dev/invention-precision-overhaul-20261207'
+        uses: actions/upload-artifact@v4
+        with:
+          name: precision-native-visual
+          path: |
+            ${{ runner.temp }}/precision-visual/*.png
+            ${{ runner.temp }}/precision-native.log
+          if-no-files-found: ignore
+
       - name: Verify actual hosted and singleplayer startup with local relay
         if: github.ref_name == 'windows-launcher' || github.ref_name == 'codex/invention-workshop-ui-overhaul' || github.ref_name == 'dev/invention-precision-overhaul-20261207'
         shell: pwsh

@@ -10,12 +10,12 @@ var raw_selection: Array=[]
 var assembly_library: Dictionary={}
 var tree_items: Dictionary={}
 var tree_signature: Array=[]
-var invalid_field:=""
+var invalid_fields: Dictionary={}
 var mass_label: Label
 var attachment_label: Label
 var undo: Array[Dictionary]=[]
 var redo: Array[Dictionary]=[]
-var view: Control
+var view: View
 var tree: Tree
 var inspector: VBoxContainer
 var status: Label
@@ -226,10 +226,12 @@ func _tool(kind: String) -> void:
 	_status()
 
 func _selection(ids: Array) -> void:
-	raw_selection=ids.duplicate()
-	selection=P.expand_rigid(blueprint,ids)
+	var known: Array=blueprint.parts.map(func(part):return part.id)
+	known.append_array(P.group_map(blueprint).keys())
+	raw_selection=ids.filter(func(id):return id in known)
+	selection=P.expand_rigid(blueprint,raw_selection)
 	field_edit_key=""
-	invalid_field=""
+	invalid_fields.clear()
 	view.set_selection(selection)
 	_refresh_tree()
 	_refresh_inspector()
@@ -243,7 +245,7 @@ func _tree_selected(item: TreeItem,_column: int,selected: bool) -> void:
 	elif not selected:raw_selection.erase(id)
 	selection=P.expand_rigid(blueprint,raw_selection)
 	field_edit_key=""
-	invalid_field=""
+	invalid_fields.clear()
 	view.set_selection(selection)
 	_refresh_inspector()
 	_status()
@@ -318,6 +320,7 @@ func _refresh_inspector() -> void:
 		_material_selector()
 		return
 	var part: Dictionary=_selected_part()
+	if part.is_empty():return
 	var name_edit:=LineEdit.new()
 	name_edit.text=part.name
 	name_edit.max_length=80
@@ -335,18 +338,16 @@ func _refresh_inspector() -> void:
 	for field in ["position","rotation","dimensions"]:
 		_label(table,{"position":"Pos mm","rotation":"Rot °","dimensions":"Size mm"}[field])
 		for axis in 3:
-			var number:=SpinBox.new()
+			var number:=LineEdit.new()
+			number.name=field.capitalize()+str(axis)
 			number.custom_minimum_size.x=43
 			number.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-			number.min_value=-360.0 if field=="rotation" else .1 if field=="dimensions" else -100000.0
-			number.max_value=360.0 if field=="rotation" else 20000.0 if field=="dimensions" else 100000.0
-			number.step=.1 if field=="rotation" else .0001
-			number.value=float(part[field][axis])*(1.0 if field=="rotation" else 1000.0)
+			number.expand_to_text_length=false
+			number.text=String.num(float(part[field][axis])*(1.0 if field=="rotation" else 1000.0),4)
+			number.tooltip_text="Degrees" if field=="rotation" else "Millimetres"
+			number.add_theme_constant_override("minimum_character_width",3)
 			table.add_child(number)
-			var line:=number.get_line_edit()
-			line.text_changed.connect(func(raw):
-				if raw.is_valid_float():_number(field,axis,float(raw)))
-			number.value_changed.connect(func(value):_number(field,axis,value))
+			number.text_changed.connect(func(raw):_numeric_text(field,axis,raw))
 	_material_selector()
 
 func _material_selector() -> void:
@@ -365,9 +366,20 @@ func _selected_part() -> Dictionary:
 		if part.id in selection:return part
 	return {}
 
+func _numeric_text(field: String,axis: int,raw: String) -> void:
+	if locked or field_sync:return
+	if not raw.is_valid_float() or not is_finite(float(raw)):
+		invalid_fields[field+str(axis)]=true
+		status.text="Enter a finite number before saving."
+		return
+	_number(field,axis,float(raw))
+
 func _number(field: String,axis: int,raw: float) -> void:
 	if locked or field_sync or selection.size()!=1:return
-	if not is_finite(raw):return
+	if not is_finite(raw):
+		invalid_fields[field+str(axis)]=true
+		_status()
+		return
 	var candidate:=blueprint.duplicate(true)
 	for part in candidate.parts:
 		if part.id!=selection[0]:continue
@@ -383,32 +395,43 @@ func _change_property(field: String,value: Variant) -> void:
 
 func _rename(value: String) -> void:
 	if locked or field_sync:return
+	if value.strip_edges().is_empty():
+		invalid_fields["title"]=true
+		status.text="Blueprint name cannot be blank."
+		return
 	var candidate:=blueprint.duplicate(true)
-	candidate.name=value
+	candidate.name=value.strip_edges()
 	_apply(candidate,"title",false,true)
 
 func _commit(candidate: Dictionary) -> void:
 	_apply(candidate,"",true)
 
 func _apply(candidate: Dictionary,key: String,rebuild: bool,allow_empty_title:=false) -> void:
-	if locked or candidate==blueprint:return
+	if locked:return
+	if candidate==blueprint:
+		invalid_fields.erase(key)
+		_status()
+		return
 	var error:=P.geometry_error(candidate.parts)
 	if not error.is_empty():
-		if not key.is_empty():invalid_field=key
+		if not key.is_empty():invalid_fields[key]=true
 		status.text=error
 		view.set_blueprint(blueprint)
 		return
 	if not allow_empty_title:
 		for part in candidate.parts:
-			if str(part.name).strip_edges().is_empty():status.text="Component name cannot be blank";return
+			if str(part.name).strip_edges().is_empty():
+				if not key.is_empty():invalid_fields[key]=true
+				status.text="Component name cannot be blank"
+				return
 	candidate=P.with_contacts(candidate)
 	var group_error:=P.group_error(candidate)
 	if not group_error.is_empty():
-		if not key.is_empty():invalid_field=key
+		if not key.is_empty():invalid_fields[key]=true
 		status.text=group_error
 		view.set_blueprint(blueprint)
 		return
-	if invalid_field==key:invalid_field=""
+	invalid_fields.erase(key)
 	var now:=Time.get_ticks_msec()
 	if key.is_empty() or field_edit_key!=key or now-field_edit_time>750:
 		undo.append(blueprint.duplicate(true))
@@ -416,9 +439,9 @@ func _apply(candidate: Dictionary,key: String,rebuild: bool,allow_empty_title:=f
 	field_edit_key=key
 	field_edit_time=now
 	redo.clear()
-	_set(candidate,rebuild)
+	_install_blueprint(candidate,rebuild)
 
-func _set(candidate: Dictionary,rebuild: bool) -> void:
+func _install_blueprint(candidate: Dictionary,rebuild: bool) -> void:
 	blueprint=candidate.duplicate(true)
 	var ids: Array=blueprint.parts.map(func(part):return part.id)
 	ids.append_array(P.group_map(blueprint).keys())
@@ -428,7 +451,7 @@ func _set(candidate: Dictionary,rebuild: bool) -> void:
 	view.set_selection(selection)
 	_refresh_tree()
 	if rebuild:
-		invalid_field=""
+		invalid_fields.clear()
 		field_sync=true
 		title_field.text=str(blueprint.name)
 		_refresh_inspector()
@@ -444,7 +467,7 @@ func _history(is_redo: bool) -> void:
 	if source.is_empty():return
 	target.append(blueprint.duplicate(true))
 	field_edit_key=""
-	_set(source.pop_back(),true)
+	_install_blueprint(source.pop_back(),true)
 
 func _delete() -> void:
 	if locked or selection.is_empty():return
@@ -472,7 +495,7 @@ func _status() -> void:
 		if not part.is_empty():
 			if is_instance_valid(mass_label):mass_label.text="Mass: %.4f kg"%M.mass(part.material,P.dimensions(part))
 			if is_instance_valid(attachment_label):attachment_label.text="⚠ Unanchored" if part.id in P.unanchored(blueprint) else "Connected"
-	if not invalid_field.is_empty():status.text+=" · Correct the invalid inspector entry"
+	if not invalid_fields.is_empty():status.text+=" · Correct the invalid inspector entry"
 
 func set_locked(on: bool) -> void:
 	locked=on
@@ -496,7 +519,10 @@ func handle_key(event: InputEventKey) -> bool:
 
 func _request_save() -> void:
 	if locked:return
-	if not invalid_field.is_empty():
+	if title_field.text.strip_edges().is_empty():
+		status.text="Blueprint name cannot be blank."
+		return
+	if not invalid_fields.is_empty():
 		status.text="Correct the invalid inspector entry or select another component to discard it."
 		return
 	save_requested.emit()
@@ -509,6 +535,7 @@ func _group(kind: String) -> void:
 		return
 	var group: Dictionary=candidate.groups.back()
 	_commit(candidate)
+	if not P.group_map(blueprint).has(group.id):return
 	raw_selection=[group.id]
 	selection=P.expand_rigid(blueprint,raw_selection)
 	view.set_selection(selection)
@@ -538,4 +565,5 @@ func _insert(id: String) -> void:
 	var grouped:=P.grouped(candidate,inserted_ids,"organization",str(source.name))
 	if not grouped.is_empty():candidate=grouped
 	_commit(candidate)
-	_selection(inserted_ids)
+	var current_ids: Array=blueprint.parts.map(func(part):return part.id)
+	if inserted_ids.all(func(part_id):return part_id in current_ids):_selection(inserted_ids)

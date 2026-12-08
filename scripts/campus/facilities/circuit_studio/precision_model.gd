@@ -8,7 +8,7 @@ const MAX_PARTS:=128
 const MAX_POSITION:=100.0
 const MIN_DIMENSION:=0.0001
 const MAX_DIMENSION:=20.0
-const EPS:=0.0000001
+const EPS:=0.0000003
 const MAX_GROUPS:=64
 const AXES: Array[Vector3]=[Vector3.RIGHT,Vector3.UP,Vector3.BACK]
 
@@ -73,9 +73,16 @@ static func support(basis: Basis,half: Vector3,normal: Vector3) -> float:
 
 ## Separating axis test over all six face normals and nine edge cross products.
 ## -1: separated, 0: touching within tolerance, 1: positive-volume overlap.
+static func tolerance(a: Dictionary,b: Dictionary) -> float:
+	# Vector3 uses single precision in the standard engine build. Allow a
+	# small scale-aware rounding margin without accepting grid-sized gaps.
+	var magnitude:=center(a).abs().max(center(b).abs())
+	return maxf(EPS,maxf(magnitude.x,maxf(magnitude.y,magnitude.z))*0.0000002)
+
 static func relation(a: Dictionary,b: Dictionary) -> int:
-	var ab:=world_bounds(a).grow(EPS)
-	if not ab.intersects(world_bounds(b).grow(EPS)):return -1
+	var eps:=tolerance(a,b)
+	var ab:=world_bounds(a).grow(eps)
+	if not ab.intersects(world_bounds(b).grow(eps)):return -1
 	var ar:=orientation(a)
 	var br:=orientation(b)
 	var ah:=dimensions(a)*.5
@@ -89,8 +96,8 @@ static func relation(a: Dictionary,b: Dictionary) -> int:
 	var touching:=false
 	for n in axes:
 		var overlap:=support(ar,ah,n)+support(br,bh,n)-absf(offset.dot(n))
-		if overlap < -EPS:return -1
-		if overlap<=EPS:touching=true
+		if overlap < -eps:return -1
+		if overlap<=eps:touching=true
 	return 0 if touching else 1
 
 ## Face contacts must have positive area; an isolated edge or corner does not
@@ -98,6 +105,7 @@ static func relation(a: Dictionary,b: Dictionary) -> int:
 ## Face numbers are 2*axis + (1 for positive, 0 for negative).
 static func face_contact(a: Dictionary,b: Dictionary) -> Dictionary:
 	if relation(a,b)!=0:return {}
+	var eps:=tolerance(a,b)
 	var ar:=orientation(a)
 	var br:=orientation(b)
 	var ah:=dimensions(a)*.5
@@ -106,11 +114,11 @@ static func face_contact(a: Dictionary,b: Dictionary) -> Dictionary:
 	for i in 3:
 		for j in 3:
 			if absf(ar[i].dot(br[j]))<1.0-1e-7:continue
-			if absf(absf(offset.dot(ar[i]))-ah[i]-bh[j])>EPS:continue
+			if absf(absf(offset.dot(ar[i]))-ah[i]-bh[j])>eps:continue
 			var area:=true
 			for k in 3:
-				if k!=i and support(ar,ah,ar[k])+support(br,bh,ar[k])-absf(offset.dot(ar[k]))<=EPS:area=false
-				if k!=j and support(ar,ah,br[k])+support(br,bh,br[k])-absf(offset.dot(br[k]))<=EPS:area=false
+				if k!=i and support(ar,ah,ar[k])+support(br,bh,ar[k])-absf(offset.dot(ar[k]))<=eps:area=false
+				if k!=j and support(ar,ah,br[k])+support(br,bh,br[k])-absf(offset.dot(br[k]))<=eps:area=false
 			if area:
 				return {"a":a.id,"b":b.id,"a_face":2*i+(1 if offset.dot(ar[i])>0 else 0),"b_face":2*j+(1 if offset.dot(br[j])<0 else 0)}
 	return {}
@@ -473,3 +481,25 @@ static func copied(design: Dictionary,ids: Array,offset: Vector3) -> Dictionary:
 		copy.members=copy.members.map(func(id):return remap[id])
 		result.groups.append(copy)
 	return result
+
+## Opens a structural example as a draft; no inventory or saved state changes.
+static func demonstration() -> Dictionary:
+	var design:=empty("Precision construction demo")
+	var base:=block("aluminum",Vector3(0,.005,0),Vector3(.24,.01,.18))
+	base.name="10 mm base plate"
+	var left:=block("steel",Vector3(-.08,.045,0),Vector3(.025,.07,.04))
+	left.name="Upright A"
+	var right:=block("steel",Vector3(.08,.045,0),Vector3(.025,.07,.04))
+	right.name="Upright B"
+	var cap:=block("brass",Vector3(0,.0825,0),Vector3(.20,.005,.05))
+	cap.name="5 mm crosspiece"
+	var pad:=block("copper",Vector3(0,.086,0),Vector3(.012,.002,.012))
+	pad.rotation=[0,35,0]
+	pad.name="Rotated copper pad"
+	var detail:=block("rubber",Vector3(0,.0885,0),Vector3(.003,.003,.003))
+	detail.rotation=[0,35,0]
+	detail.name="3 mm detail"
+	design.parts=[base,left,right,cap,pad,detail]
+	design=with_contacts(design)
+	var joined:=grouped(design,[base.id,left.id,right.id,cap.id],"rigid","Fixture frame")
+	return design if joined.is_empty() else joined

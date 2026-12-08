@@ -2,7 +2,7 @@ extends Window
 const Precision=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const PrecisionView=preload("res://scripts/campus/facilities/circuit_studio/precision_viewport.gd")
 const PrecisionEditor=preload("res://scripts/campus/facilities/circuit_studio/precision_editor.gd")
-var precision_editor: Control
+var precision_editor: PrecisionEditor
 const Model=preload("res://scripts/campus/facilities/circuit_studio/assembly_model.gd")
 const StudioTheme=preload("res://scripts/ui/design_system/theme.gd")
 const PCBRun=preload("res://scripts/campus/facilities/circuit_studio/assembly_pcb_runtime.gd")
@@ -258,6 +258,7 @@ func _preview_for(design: Dictionary,thumbnail: bool) -> Control:
 		var precision:=PrecisionView.new()
 		precision.blueprint=design.duplicate(true)
 		precision.thumbnail_mode=thumbnail
+		precision.inspection_only=true
 		precision.custom_minimum_size=Vector2(105,100) if thumbnail else Vector2(150,155)
 		precision.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		return precision
@@ -295,6 +296,7 @@ func _library() -> void:
 	_button(toolbar,"Motor example",_motor_example).tooltip_text="Open a ready-to-test five-part example without fabricating or saving it."
 	_button(toolbar,"New invention",func():editing_id="";draft=Model.empty();_editor())
 	_button(toolbar,"Precision build",func():editing_id="";draft=Precision.empty();_editor()).theme_type_variation="PrimaryButton"
+	_button(toolbar,"Precision demo",func():editing_id="";draft=Precision.demonstration();_editor()).tooltip_text="Open an unsaved millimetre-scale construction example."
 	var layout:=_row(body);layout.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var left:=VBoxContainer.new();left.size_flags_horizontal=Control.SIZE_EXPAND_FILL;layout.add_child(left)
 	var library_tools:=_row(left)
