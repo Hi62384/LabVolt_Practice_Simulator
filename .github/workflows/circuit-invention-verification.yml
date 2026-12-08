@@ -2,7 +2,7 @@ name: Verify circuits and inventions
 
 on:
   push:
-    branches: [windows-launcher, dev/electronics-passives-20261203, dev/regression-repair-20261204, codex/electronics-workshop-overhaul, codex/invention-workshop-ui-overhaul]
+    branches: [windows-launcher, dev/electronics-passives-20261203, dev/regression-repair-20261204, codex/electronics-workshop-overhaul, codex/invention-workshop-ui-overhaul, dev/invention-precision-overhaul-20261207]
     paths:
       - 'scripts/electronics_solver.gd'
       - 'scripts/dc_station.gd'
@@ -109,6 +109,7 @@ jobs:
           New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
           $tests = [ordered]@{
             'tests/electronics/test_workshop_discrete_values.gd' = 'WORKSHOP_DISCRETE_VALUES PASS'
+            'tests/campus/circuit_studio/precision_model_test.gd' = 'PRECISION_MODEL PASS'
             'tests/campus/circuit_studio/invention_editor_test.gd' = 'INVENTION_EDITOR PASS'
             'tests/electronics/test_adjustable_passives.gd' = 'ADJUSTABLE_PASSIVES PASS'
             'tests/electronics/test_passive_catalog.gd' = 'PASSIVE_CATALOG PASS'
