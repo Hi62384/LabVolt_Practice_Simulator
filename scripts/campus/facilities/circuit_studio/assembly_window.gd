@@ -289,7 +289,7 @@ func _library() -> void:
 	redo_stack.clear()
 	camera_state={}
 	test_pcb=null
-	var toolbar:=_row(body)
+	var toolbar:=HFlowContainer.new();body.add_child(toolbar)
 	var search:=LineEdit.new();search.name="InventionSearch";search.placeholder_text="Search inventions...";search.text=library_query;search.size_flags_horizontal=Control.SIZE_EXPAND_FILL;toolbar.add_child(search)
 	var sort:=OptionButton.new();sort.add_item("Name");sort.add_item("Part count");sort.add_item("Available copies");sort.select(library_sort);toolbar.add_child(sort)
 	_button(toolbar,"Motor example",_motor_example).tooltip_text="Open a ready-to-test five-part example without fabricating or saving it."
@@ -415,7 +415,7 @@ func _refresh_library() -> void:
 	_button(library_details,"Edit",func():editing_id=id;draft=design.duplicate(true);_editor()).theme_type_variation="PrimaryButton"
 	var actions:=HFlowContainer.new();library_details.add_child(actions)
 	_button(actions,"Test",func():editing_id=id;draft=design.duplicate(true);_test_draft()).disabled=cost<0 or design.get("version",1)==Precision.VERSION
-	if design.get("version",1)==1 and not Precision.from_legacy(design).is_empty():
+	if Precision.can_upgrade_legacy(design):
 		_button(actions,"Precision copy",func():editing_id="";draft=Precision.from_legacy(design);_editor("Original legacy blueprint preserved. Inspect existing gaps before fabrication."))
 	_button(actions,"Duplicate",func():editing_id="";draft=design.duplicate(true);draft.name=(str(draft.name).left(34)+" copy");_editor())
 	var fabricate:=_button(actions,"Fabricate",_fabricate.bind(id))
@@ -454,6 +454,7 @@ func _precision_editor(message: String) -> void:
 	notice.text=message
 	precision_editor=PrecisionEditor.new()
 	precision_editor.blueprint=draft.duplicate(true)
+	precision_editor.assembly_library=profile.data.get("inventions",{}).duplicate(true)
 	precision_editor.changed.connect(func(value):draft=value)
 	precision_editor.save_requested.connect(_save)
 	body.add_child(precision_editor)

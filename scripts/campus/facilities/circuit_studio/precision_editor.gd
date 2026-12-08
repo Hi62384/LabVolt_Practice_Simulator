@@ -6,6 +6,13 @@ signal changed(value: Dictionary)
 signal save_requested
 var blueprint: Dictionary={}
 var selection: Array=[]
+var raw_selection: Array=[]
+var assembly_library: Dictionary={}
+var tree_items: Dictionary={}
+var tree_signature: Array=[]
+var invalid_field:=""
+var mass_label: Label
+var attachment_label: Label
 var undo: Array[Dictionary]=[]
 var redo: Array[Dictionary]=[]
 var view: Control
@@ -33,7 +40,7 @@ func _ready() -> void:
 	title_field.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	top.add_child(title_field)
 	title_field.text_changed.connect(_rename)
-	_button(top,"Save blueprint",func():save_requested.emit()).theme_type_variation="PrimaryButton"
+	_button(top,"Save blueprint",_request_save).theme_type_variation="PrimaryButton"
 	var split:=HSplitContainer.new()
 	split.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	add_child(split)
@@ -72,8 +79,11 @@ func _ready() -> void:
 	_button(toolbar,"↷ Redo",_history.bind(true)).tooltip_text="Ctrl+Y"
 	_button(toolbar,"Duplicate",_duplicate)
 	_button(toolbar,"Delete",_delete)
+	_button(toolbar,"Join",_group.bind("rigid"))
+	_button(toolbar,"Group",_group.bind("organization"))
+	_button(toolbar,"Separate",_separate)
 	_button(toolbar,"Fit",func():view.fit_view(not selection.is_empty()))
-	var magnet:=_button(toolbar,"Snap",func():pass)
+	var magnet:=_button(toolbar,"🧲 Snap",func():pass)
 	magnet.toggle_mode=true
 	magnet.button_pressed=true
 	magnet.tooltip_text="Magnet: snap to grid in empty space. Surface contact always takes priority."
@@ -82,9 +92,19 @@ func _ready() -> void:
 	for mm in [.1,.5,1,5,10,20,50,100,250,300,500,1000]:
 		increments.add_item("%.3f mm"%mm)
 		increments.set_item_metadata(increments.item_count-1,float(mm)/1000.0)
+	increments.add_item("Custom…")
+	increments.set_item_metadata(increments.item_count-1,-1.0)
 	increments.select(4)
 	toolbar.add_child(increments)
-	increments.item_selected.connect(func(index):view.snap_step=float(increments.get_item_metadata(index));view.update_grid();_status())
+	var custom:=SpinBox.new()
+	custom.min_value=.1;custom.max_value=10000.0;custom.step=.1;custom.value=10.0;custom.suffix=" mm"
+	custom.hide();toolbar.add_child(custom)
+	custom.value_changed.connect(func(value):view.snap_step=value/1000.0;view.update_grid();_status())
+	increments.item_selected.connect(func(index):
+		var step: float=float(increments.get_item_metadata(index))
+		custom.visible=step<0.0
+		view.snap_step=custom.value/1000.0 if step<0.0 else step
+		view.update_grid();_status())
 	var angular:=OptionButton.new()
 	for value in [0,1,5,15,30,45,90]:
 		angular.add_item("Free angle" if value==0 else "%d°"%value)
@@ -113,6 +133,17 @@ func _ready() -> void:
 	side.custom_minimum_size.x=200
 	right_split.add_child(side)
 	_label(side,"ASSEMBLY")
+	if not assembly_library.is_empty():
+		var insert:=OptionButton.new()
+		insert.fit_to_longest_item=false
+		insert.add_item("Insert saved assembly…")
+		for id in assembly_library:
+			if assembly_library[id].get("version",1)!=P.VERSION:continue
+			insert.add_item(str(assembly_library[id].name)+" · "+str(id).right(6))
+			insert.set_item_metadata(insert.item_count-1,id)
+		insert.item_selected.connect(func(index):
+			if index>0:_insert(str(insert.get_item_metadata(index)));insert.select(0))
+		side.add_child(insert)
 	tree=Tree.new()
 	tree.hide_root=true
 	tree.select_mode=Tree.SELECT_MULTI
@@ -195,8 +226,10 @@ func _tool(kind: String) -> void:
 	_status()
 
 func _selection(ids: Array) -> void:
-	selection=ids.duplicate()
+	raw_selection=ids.duplicate()
+	selection=P.expand_rigid(blueprint,ids)
 	field_edit_key=""
+	invalid_field=""
 	view.set_selection(selection)
 	_refresh_tree()
 	_refresh_inspector()
@@ -206,28 +239,76 @@ func _tree_selected(item: TreeItem,_column: int,selected: bool) -> void:
 	if tree_sync or locked:return
 	var id: String=str(item.get_metadata(0))
 	if id.is_empty():return
-	if selected and id not in selection:selection.append(id)
-	elif not selected:selection.erase(id)
+	if selected and id not in raw_selection:raw_selection.append(id)
+	elif not selected:raw_selection.erase(id)
+	selection=P.expand_rigid(blueprint,raw_selection)
 	field_edit_key=""
+	invalid_field=""
 	view.set_selection(selection)
 	_refresh_inspector()
 	_status()
 
 func _refresh_tree() -> void:
 	tree_sync=true
-	tree.clear()
-	var root:=tree.create_item()
+	var ids: Array=blueprint.parts.map(func(part):return part.id)
+	var signature: Array=[ids,blueprint.get("groups",[]).duplicate(true)]
+	if signature!=tree_signature or tree.get_root()==null:
+		var collapsed: Dictionary={}
+		for id in tree_items:
+			collapsed[id]=tree_items[id].collapsed
+		tree.clear()
+		tree_items.clear()
+		tree_signature=signature
+		var root:=tree.create_item()
+		var owner:=P.parents(blueprint)
+		var groups:=P.group_map(blueprint)
+		for group in blueprint.get("groups",[]):
+			if not owner.has(group.id):_add_group(group.id,root,groups,collapsed)
+		for part in blueprint.parts:
+			if not owner.has(part.id):_add_leaf(part.id,root)
 	var unanchored:=P.unanchored(blueprint)
 	for part in blueprint.parts:
-		var item:=tree.create_item(root)
+		var item: TreeItem=tree_items[part.id]
 		item.set_text(0,("⚠ " if part.id in unanchored else "")+str(part.name))
-		item.set_metadata(0,part.id)
 		item.set_tooltip_text(0,"Disconnected from base assembly" if part.id in unanchored else "Attached")
-		if part.id in selection:item.select(0)
+		if part.id in raw_selection:item.select(0)
+		else:item.deselect(0)
+	for group in blueprint.get("groups",[]):
+		var item: TreeItem=tree_items[group.id]
+		if group.id in raw_selection:item.select(0)
+		else:item.deselect(0)
 	tree_sync=false
 
+func _add_leaf(id: String,parent: TreeItem) -> void:
+	var item:=tree.create_item(parent)
+	item.set_metadata(0,id)
+	tree_items[id]=item
+
+func _add_group(id: String,parent: TreeItem,groups: Dictionary,collapsed: Dictionary) -> void:
+	var group: Dictionary=groups[id]
+	var item:=tree.create_item(parent)
+	item.set_text(0,("▣ " if group.kind=="rigid" else "▸ ")+str(group.name))
+	item.set_metadata(0,id)
+	item.collapsed=bool(collapsed.get(id,false))
+	tree_items[id]=item
+	for member in group.members:
+		if groups.has(member):_add_group(member,item,groups,collapsed)
+		else:_add_leaf(member,item)
+
 func _refresh_inspector() -> void:
+	mass_label=null
+	attachment_label=null
 	_clear(inspector)
+	var group_lookup:=P.group_map(blueprint)
+	if raw_selection.size()==1 and group_lookup.has(raw_selection[0]):
+		var group: Dictionary=group_lookup[raw_selection[0]]
+		var group_name:=LineEdit.new()
+		group_name.text=group.name;group_name.max_length=80;inspector.add_child(group_name)
+		group_name.text_changed.connect(func(value):
+			var candidate:=blueprint.duplicate(true)
+			for member in candidate.get("groups",[]):
+				if member.id==group.id:member.name=value
+			_apply(candidate,"group_name",false))
 	if selection.is_empty():
 		_label(inspector,"Select a block to edit it.")
 		return
@@ -243,9 +324,9 @@ func _refresh_inspector() -> void:
 	inspector.add_child(name_edit)
 	name_edit.text_changed.connect(func(value):_change_property("name",value))
 	var unanchored:=P.unanchored(blueprint)
-	_label(inspector,"⚠ Unanchored" if part.id in unanchored else "Connected")
+	attachment_label=_label(inspector,"⚠ Unanchored" if part.id in unanchored else "Connected")
 	var mass:=M.mass(part.material,P.dimensions(part))
-	_label(inspector,"Mass: %.4f kg"%mass)
+	mass_label=_label(inspector,"Mass: %.4f kg"%mass)
 	var table:=GridContainer.new()
 	table.columns=4
 	inspector.add_child(table)
@@ -312,11 +393,22 @@ func _commit(candidate: Dictionary) -> void:
 func _apply(candidate: Dictionary,key: String,rebuild: bool,allow_empty_title:=false) -> void:
 	if locked or candidate==blueprint:return
 	var error:=P.geometry_error(candidate.parts)
-	if not error.is_empty():status.text=error;return
+	if not error.is_empty():
+		if not key.is_empty():invalid_field=key
+		status.text=error
+		view.set_blueprint(blueprint)
+		return
 	if not allow_empty_title:
 		for part in candidate.parts:
 			if str(part.name).strip_edges().is_empty():status.text="Component name cannot be blank";return
 	candidate=P.with_contacts(candidate)
+	var group_error:=P.group_error(candidate)
+	if not group_error.is_empty():
+		if not key.is_empty():invalid_field=key
+		status.text=group_error
+		view.set_blueprint(blueprint)
+		return
+	if invalid_field==key:invalid_field=""
 	var now:=Time.get_ticks_msec()
 	if key.is_empty() or field_edit_key!=key or now-field_edit_time>750:
 		undo.append(blueprint.duplicate(true))
@@ -329,11 +421,14 @@ func _apply(candidate: Dictionary,key: String,rebuild: bool,allow_empty_title:=f
 func _set(candidate: Dictionary,rebuild: bool) -> void:
 	blueprint=candidate.duplicate(true)
 	var ids: Array=blueprint.parts.map(func(part):return part.id)
-	selection=selection.filter(func(id):return id in ids)
+	ids.append_array(P.group_map(blueprint).keys())
+	raw_selection=raw_selection.filter(func(id):return id in ids)
+	selection=P.expand_rigid(blueprint,raw_selection)
 	view.set_blueprint(blueprint)
 	view.set_selection(selection)
 	_refresh_tree()
 	if rebuild:
+		invalid_field=""
 		field_sync=true
 		title_field.text=str(blueprint.name)
 		_refresh_inspector()
@@ -353,9 +448,7 @@ func _history(is_redo: bool) -> void:
 
 func _delete() -> void:
 	if locked or selection.is_empty():return
-	var candidate:=blueprint.duplicate(true)
-	candidate.parts=candidate.parts.filter(func(part):return part.id not in selection)
-	_commit(candidate)
+	_commit(P.remove_parts(blueprint,selection))
 
 func _duplicate() -> void:
 	if locked or selection.is_empty():return
@@ -363,11 +456,10 @@ func _duplicate() -> void:
 	var originals: Array=candidate.parts.filter(func(part):return part.id in selection)
 	var bounds:=P.world_bounds(originals[0])
 	for part in originals:bounds=bounds.merge(P.world_bounds(part))
-	for part in originals:
-		var duplicate: Dictionary=part.duplicate(true)
-		duplicate.id=P.new_id()
-		duplicate.position=P.encode(P.center(part)+Vector3(bounds.size.x,0,0))
-		candidate.parts.append(duplicate)
+	var copies:=P.copied(blueprint,selection,Vector3(bounds.size.x,0,0))
+	candidate.parts.append_array(copies.parts)
+	if not candidate.has("groups"):candidate.groups=[]
+	candidate.groups.append_array(copies.groups)
 	_commit(candidate)
 
 func _status() -> void:
@@ -375,6 +467,12 @@ func _status() -> void:
 	var unanchored:=P.unanchored(blueprint).size()
 	status.text="%s · %d selected · %d blocks · %d disconnected · %s"%[view.tool.capitalize(),selection.size(),blueprint.parts.size(),unanchored,"%.3f mm snap"%(view.snap_step*1000.0) if view.snap_enabled else "Free placement"]
 	if unanchored>0:status.text+=" · Connect before fabrication"
+	if selection.size()==1:
+		var part:=_selected_part()
+		if not part.is_empty():
+			if is_instance_valid(mass_label):mass_label.text="Mass: %.4f kg"%M.mass(part.material,P.dimensions(part))
+			if is_instance_valid(attachment_label):attachment_label.text="⚠ Unanchored" if part.id in P.unanchored(blueprint) else "Connected"
+	if not invalid_field.is_empty():status.text+=" · Correct the invalid inspector entry"
 
 func set_locked(on: bool) -> void:
 	locked=on
@@ -394,3 +492,50 @@ func handle_key(event: InputEventKey) -> bool:
 	if event.ctrl_pressed and event.keycode==KEY_Z:_history(event.shift_pressed);return true
 	if event.ctrl_pressed and event.keycode==KEY_Y:_history(true);return true
 	return false
+
+
+func _request_save() -> void:
+	if locked:return
+	if not invalid_field.is_empty():
+		status.text="Correct the invalid inspector entry or select another component to discard it."
+		return
+	save_requested.emit()
+
+func _group(kind: String) -> void:
+	if locked:return
+	var candidate:=P.grouped(blueprint,selection,kind,"Joined structure" if kind=="rigid" else "Assembly")
+	if candidate.is_empty():
+		status.text="Select at least two ungrouped members; a rigid join needs connected faces."
+		return
+	var group: Dictionary=candidate.groups.back()
+	_commit(candidate)
+	raw_selection=[group.id]
+	selection=P.expand_rigid(blueprint,raw_selection)
+	view.set_selection(selection)
+	_refresh_tree();_refresh_inspector();_status()
+
+func _separate() -> void:
+	if locked:return
+	var candidate:=P.separated(blueprint,raw_selection)
+	_commit(candidate)
+
+func _insert(id: String) -> void:
+	if locked or not assembly_library.has(id):return
+	var source: Dictionary=assembly_library[id]
+	if P.validate(source)!="":return
+	var source_ids: Array=source.parts.map(func(part):return part.id)
+	var low:=P.world_bounds(source.parts[0]).position.x
+	for part in source.parts:low=minf(low,P.world_bounds(part).position.x)
+	var high:=0.0
+	for part in blueprint.parts:high=maxf(high,P.world_bounds(part).end.x)
+	var copied:=P.copied(source,source_ids,Vector3(high-low+.01,0,0))
+	var candidate:=blueprint.duplicate(true)
+	candidate.parts.append_array(copied.parts)
+	if not candidate.has("groups"):candidate.groups=[]
+	candidate.groups.append_array(copied.groups)
+	candidate=P.with_contacts(candidate)
+	var inserted_ids: Array=copied.parts.map(func(part):return part.id)
+	var grouped:=P.grouped(candidate,inserted_ids,"organization",str(source.name))
+	if not grouped.is_empty():candidate=grouped
+	_commit(candidate)
+	_selection(inserted_ids)

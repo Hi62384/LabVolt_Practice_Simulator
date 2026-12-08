@@ -8,6 +8,7 @@ signal committed(candidate: Dictionary)
 signal feedback(message: String)
 var blueprint: Dictionary={}
 var selection: Array=[]
+var drag_offset:=Vector3.ZERO
 var thumbnail_mode:=false
 var auto_fit:=true
 var tool:="select"
@@ -51,7 +52,8 @@ func _ready() -> void:
 	add_child(holder)
 	viewport=SubViewport.new()
 	viewport.own_world_3d=true
-	viewport.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
+	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE if thumbnail_mode else SubViewport.UPDATE_WHEN_VISIBLE
+	if thumbnail_mode:holder.resized.connect(func():viewport.render_target_update_mode=SubViewport.UPDATE_ONCE)
 	holder.add_child(viewport)
 	scene=Node3D.new()
 	viewport.add_child(scene)
@@ -88,6 +90,7 @@ func _ready() -> void:
 	_sync_nodes(blueprint.get("parts",[]))
 	if auto_fit:fit_view()
 	else:_camera_update()
+	if thumbnail_mode:viewport.set_deferred("render_target_update_mode",SubViewport.UPDATE_ONCE)
 
 func set_blueprint(value: Dictionary) -> void:
 	blueprint=value.duplicate(true)
@@ -368,12 +371,15 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 		for id in selection:
 			var part: Dictionary=_part(id,start)
 			support=maxf(support,P.support(P.orientation(part),P.dimensions(part)*.5,normal)-(P.center(part)-P.center(anchor)).dot(normal))
-		var delta:=point+normal*support-P.center(anchor)
+		var tangent:=drag_offset-normal*drag_offset.dot(normal)
+		var target:=point-tangent
+		if hit.is_empty():target=P.snap_point(target,snap_step if snap_enabled else 0.0);target.y=0.0
+		var delta:=target+normal*support-P.center(anchor)
 		for id in selection:
 			var part: Dictionary=_part(id,start).duplicate(true)
 			part.position=P.encode(P.center(part)+delta)
 			_replace(candidate,part)
-	proposal_error=P.geometry_error(candidate.parts)
+	proposal_error=P.geometry_error(candidate.parts,selection)
 	proposed=candidate
 	proposal_dirty=proposed!=start
 	_sync_nodes(proposed.parts)
@@ -400,7 +406,8 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		match event.button_index:
 			MOUSE_BUTTON_RIGHT:
-				if event.pressed and cancel_action():accept_event();return
+				if event.pressed and (pressed or dragging) and cancel_action():accept_event();return
+				if event.pressed:ghost.clear();overlay.queue_redraw()
 				orbiting=event.pressed
 			MOUSE_BUTTON_MIDDLE:panning=event.pressed
 			MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
@@ -426,10 +433,15 @@ func _gui_input(event: InputEvent) -> void:
 						var hit:=P.ray_hit(ray[0],ray[1],blueprint.parts)
 						if hit.is_empty():selection.clear()
 						elif event.shift_pressed:
-							if hit.id in selection:selection.erase(hit.id)
+							if hit.id in selection:
+								var remove:=P.expand_rigid(blueprint,[hit.id])
+								selection=selection.filter(func(id):return id not in remove)
 							else:selection.append(hit.id)
 						elif hit.id not in selection:selection=[hit.id]
+						selection=P.expand_rigid(blueprint,selection)
 						selection_changed.emit(selection.duplicate())
+						if not hit.is_empty() and not selection.is_empty():drag_offset=hit.point-P.center(_part(selection[0]))
+						else:drag_offset=Vector3.ZERO
 					overlay.queue_redraw()
 					if selection.is_empty():accept_event();return
 					pressed=true

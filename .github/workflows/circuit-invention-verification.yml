@@ -110,6 +110,7 @@ jobs:
           $tests = [ordered]@{
             'tests/electronics/test_workshop_discrete_values.gd' = 'WORKSHOP_DISCRETE_VALUES PASS'
             'tests/campus/circuit_studio/precision_model_test.gd' = 'PRECISION_MODEL PASS'
+            'tests/campus/circuit_studio/precision_editor_test.gd' = 'PRECISION_EDITOR PASS'
             'tests/campus/circuit_studio/invention_editor_test.gd' = 'INVENTION_EDITOR PASS'
             'tests/electronics/test_adjustable_passives.gd' = 'ADJUSTABLE_PASSIVES PASS'
             'tests/electronics/test_passive_catalog.gd' = 'PASSIVE_CATALOG PASS'
