@@ -65,7 +65,11 @@ func _initialize() -> void:
 	malformed.parts[1].id=malformed.parts[0].id
 	check(P.validate(malformed)!="","reject duplicate ID")
 	var parsed: Variant=JSON.parse_string(JSON.stringify(design))
-	check(P.validate(parsed)=="","JSON round trip")
+	var round_trip_error:=P.validate(parsed)
+	check(round_trip_error=="","JSON round trip: "+round_trip_error)
+	if parsed is Dictionary and not parsed.get("attachments",[]).is_empty():
+		parsed.attachments[0].a_face=float(parsed.attachments[0].a_face)+.5
+		check(P.validate(parsed)!="","reject fractional persisted face ID")
 	var legacy: Dictionary={"name":"Old frame","parts":[{"type":"wood_frame","x":0,"y":0,"z":0}]}
 	var upgraded:=P.from_legacy(legacy)
 	check(P.validate(upgraded)=="" and not legacy.has("version"),"explicit nonmutating migration")

@@ -133,6 +133,21 @@ static func contacts(parts: Array) -> Array:
 			if not edge.is_empty():result.append(edge)
 	return result
 
+## JSON round trips numeric fields as floats. Require exact integer values
+## rather than Variant type identity; never trust client-supplied face IDs.
+static func valid_contacts(raw: Variant,expected: Array) -> bool:
+	if not raw is Array or raw.size()!=expected.size():return false
+	for i in expected.size():
+		var edge: Variant=raw[i]
+		var canonical: Dictionary=expected[i]
+		if not edge is Dictionary or edge.size()!=4:return false
+		for field in ["a","b"]:
+			if not edge.get(field) is String or edge[field]!=canonical[field]:return false
+		for field in ["a_face","b_face"]:
+			var face: Variant=edge.get(field)
+			if not (face is float or face is int) or not is_finite(float(face)) or float(face)!=float(canonical[field]):return false
+	return true
+
 static func with_contacts(design: Dictionary) -> Dictionary:
 	var candidate:=design.duplicate(true)
 	candidate.attachments=contacts(candidate.parts)
@@ -159,7 +174,7 @@ static func validate(design: Variant) -> String:
 	if design.get("controls")!={"A":"hold","B":"toggle"} or design.get("drive")!={"A":"manual","B":"manual"}:return "Precision structural blueprints cannot use legacy control channels"
 	var error:=geometry_error(design.parts)
 	if not error.is_empty():return error
-	if not design.get("attachments") is Array or design.attachments!=contacts(design.parts):return "Invalid or stale structural attachments"
+	if not valid_contacts(design.get("attachments"),contacts(design.parts)):return "Invalid or stale structural attachments"
 	if design.size()==7 and not design.has("groups"):return "Unknown blueprint field"
 	return group_error(design)
 

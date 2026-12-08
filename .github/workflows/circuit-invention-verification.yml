@@ -51,7 +51,7 @@ permissions:
 
 concurrency:
   group: verify-circuit-invention-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_name != 'dev/invention-precision-overhaul-20261207' }}
+  cancel-in-progress: true
 
 jobs:
   precision-fast:
@@ -84,14 +84,16 @@ jobs:
           printf '[application]\nconfig/name="Precision fixture"\n[display]\nwindow/size/viewport_width=1280\nwindow/size/viewport_height=800\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n' > "$project/project.godot"
           export XDG_DATA_HOME="$RUNNER_TEMP/precision-userdata"
           godot="$RUNNER_TEMP/Godot_v4.5.1-stable_linux.x86_64"
+          failed=0
           for pair in "precision_model_test:PRECISION_MODEL PASS" "precision_ui_smoke_test:PRECISION_UI_SMOKE PASS"; do
             name="${pair%%:*}"
             marker="${pair#*:}"
             echo "RUN $name"
-            timeout 45s "$godot" --headless --path "$project" --script "res://$test_path/$name.gd" 2>&1 | tee "$RUNNER_TEMP/$name.log"
-            grep -F "$marker" "$RUNNER_TEMP/$name.log"
-            if grep -E 'SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:' "$RUNNER_TEMP/$name.log"; then exit 1; fi
+            if ! timeout 45s "$godot" --headless --path "$project" --script "res://$test_path/$name.gd" 2>&1 | tee "$RUNNER_TEMP/$name.log"; then failed=1; fi
+            if ! grep -F "$marker" "$RUNNER_TEMP/$name.log"; then failed=1; fi
+            if grep -E 'SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:' "$RUNNER_TEMP/$name.log"; then failed=1; fi
           done
+          exit "$failed"
   test:
     runs-on: windows-latest
     timeout-minutes: 30
