@@ -7,6 +7,8 @@ const wait=ms=>Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms);
 if(!isMainThread){
   if(process.env.LABVOLT_TEST_SLOW_WORKER==='startup')wait(2500);
   if(process.env.LABVOLT_TEST_SLOW_WORKER==='tick'){
-    parentPort.prependListener('message',req=>{if(req.op==='group_tick')wait(7000);});
+    // The preload is executed before bridge.cjs registers its own handler.
+    // MessagePort listeners run in registration order.
+    parentPort.on('message',req=>{if(req.op==='group_tick')wait(7000);});
   }
 }
