@@ -347,7 +347,24 @@ class Handler(BaseHTTPRequestHandler):
         self.streaming = bool(body.get("stream"))
         self.response_model = str(body.get("model", "gpt-5.4-mini"))
         if self.path == "/v1/audio/speech":
-            if "AW_TTS_ERROR" in str(body.get("input", "")):
+            spoken = str(body.get("input", ""))
+            # The exact manual meter reference uses deliberately different PCM
+            # durations and one slow response. A text-weighted timeline cannot
+            # reconstruct these boundaries. These are test tones, not speech.
+            frames = 14400
+            if spoken.startswith("Our twelve volt source drives one amp"):
+                time.sleep(0.65)
+            elif spoken.startswith("Think of the voltmeter as a measuring device"):
+                frames = 36000
+            elif spoken.startswith("Both branches connect to the same two points"):
+                frames = 7200
+            if spoken == "This test deliberately fails once.":
+                with self.lock:
+                    count = sum(row["path"] == self.path and row["body"].get("input") == spoken
+                                for row in self.requests)
+                if count == 1:
+                    return self.reply(400, {"error": {"message": "Injected one-time missing narration."}})
+            if "AW_TTS_ERROR" in spoken:
                 return self.reply(400, {"error": {"message": "Injected speech failure."}})
             if "AW_SLOW_SPEECH" in str(body.get("input", "")):
                 time.sleep(0.65)
@@ -359,7 +376,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Synthetic audio lasts long enough to test pause/resume and
                 # real audio clocks. It never pretends to synthesize the words.
                 wav.writeframes(b"".join(struct.pack("<h", int(1000 * math.sin(i * 2 * math.pi * 220 / 24000)))
-                                         for i in range(14400)))
+                                         for i in range(frames)))
             return self.reply(200, output.getvalue(), "audio/wav")
         if self.path != "/v1/responses" or body.get("store") is not False:
             return self.reply(400, {"error": {"message": "Unexpected fixture protocol."}})

@@ -233,7 +233,7 @@ func exercise_manual_import(ui: Control,client: Node) -> void:
 	var after:=await fixture_requests()
 	var added: Array=after.slice(before.size())
 	var inputs: Array=added.map(func(value):return str(value.body.get("input","")))
-	var expected_inputs:=speech_parts.duplicate()
+	var expected_inputs: Array=speech_parts.map(func(value):return preload("res://scripts/campus/ai/speech_transcript.gd").spoken_form(str(value)))
 	inputs.sort();expected_inputs.sort()
 	check(added.size()==speech_parts.size() and added.all(func(value):return value.path=="/v1/audio/speech") and inputs==expected_inputs and " ".join(speech_parts)==narration,"Explicit import TTS renders every original cue without text-generation requests")
 	var voice_report: Dictionary=ui.playback.report_snapshot()

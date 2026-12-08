@@ -19,3 +19,15 @@ spoken transcript. A provider that returns valid PCM containing incorrect
 words still requires its transcript validation or human listening. The
 initial preparation has more individual TTS requests than a whole-lesson
 render; replay never makes another request for prepared audio.
+
+## Regression fixture
+
+`tests/animation_world/fixtures/manual_meter_v6.zip` is the exact user-tested
+manual lesson (11 visual beats, SHA-256
+`4db887d34641ed02dfd03465d6f95ce2b6adee642610561873cbfb083b2980e0`).
+The `imported_speech_sync` integration case imports the actual archive,
+exercises the real loopback synthesis transport and Godot PCM player with
+different measured clip durations, checks that the cue offsets match the
+actual PCM, injects a failed cue, retries with cached audio, and simulates an
+unexpectedly stopped native stream. The fixture uses synthetic tones, not
+live-provider speech. It cannot prove acoustic quality or word accuracy.
