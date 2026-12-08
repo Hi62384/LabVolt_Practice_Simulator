@@ -177,6 +177,7 @@ func exercise_manual_import(ui: Control,client: Node) -> void:
 	check(ui._result.preview_items.size()==1 and ui._result.preview_items[0].slide_document.beats.size()==7,"All seven cues share one prepared animation")
 	var document: Dictionary=ui._result.preview_items[0].slide_document
 	var narration: String=document.narration
+	var speech_parts: Array=document.presentation_parts.duplicate()
 	var player:=ManualPlayer.new()
 	var loaded: bool=player.load_scene(document.elements[0].scene)
 	check(loaded,"Manual circuit loads in the production procedural evaluator")
@@ -231,8 +232,12 @@ func exercise_manual_import(ui: Control,client: Node) -> void:
 	check(not ui.playback.speech_preparation_pending() and not ui.imported_tts_button.disabled,"Completed imported speech restores its action: "+imported_tts_state(ui,client))
 	var after:=await fixture_requests()
 	var added: Array=after.slice(before.size())
-	check(added.size()==1 and added[0].path=="/v1/audio/speech" and added[0].body.input==narration,"Explicit import TTS sends exactly one speech-only request containing the complete original narration")
-	check(not ui.playback.report_snapshot().offline_diagnostic and ui.playback.report_snapshot().audio_stream_starts==1 and ui._result.diagnostics.coverage.approved==0,"Continuous audio does not promote imported geometry to approved")
+	var inputs: Array=added.map(func(value):return str(value.body.get("input","")))
+	var expected_inputs:=speech_parts.duplicate()
+	inputs.sort();expected_inputs.sort()
+	check(added.size()==speech_parts.size() and added.all(func(value):return value.path=="/v1/audio/speech") and inputs==expected_inputs and " ".join(speech_parts)==narration,"Explicit import TTS renders every original cue without text-generation requests")
+	var voice_report: Dictionary=ui.playback.report_snapshot()
+	check(not voice_report.offline_diagnostic and voice_report.audio_stream_starts==1 and voice_report.caption_parts==0 and voice_report.validation.evidence.cue_alignment=="independent_pcm_boundaries" and ui._result.diagnostics.coverage.approved==0,"Measured cue audio joins into one continuous native stream without promoting imported geometry")
 	ui.replay()
 	check(await until(func():return ui.playback.state=="completed",10.),"Audible imported animation replays")
 	check((await fixture_requests()).size()==after.size(),"Replay reuses prepared voice without another provider request")

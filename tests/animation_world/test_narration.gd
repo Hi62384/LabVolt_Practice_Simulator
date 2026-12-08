@@ -15,6 +15,8 @@ func run() -> void:
 	var text:=" ".join(parts)
 	var plan:=Narration.plan(parts,[0,0,0],text)
 	check(plan.size()==1 and plan[0].text==text and plan[0].parts==[0,1,2],"Three visual cues retain exact text in one continuous utterance")
+	var independent:=Narration.plan(parts,[0,0,0],text,true)
+	check(independent.size()==parts.size() and independent.map(func(value):return value.text)==parts and independent.map(func(value):return value.parts)==[[0],[1],[2]],"Exact imported speech preserves each cue without inserting pauses")
 	var held:=Narration.plan(parts,[800,0,0],text)
 	check(held.size()==2 and held[0].parts==[0] and held[1].parts==[1,2],"Only an explicit inspection pause creates a speech boundary")
 	check(Narration.plan(parts,[0,0,0],text+" Extra words.").is_empty(),"Mismatched narration cannot be silently truncated")

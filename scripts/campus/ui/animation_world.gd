@@ -684,6 +684,7 @@ func _refresh_controls() -> void:
 	pause_button.disabled = _generating or state not in ["playing", "paused"]
 	pause_button.text = "Resume" if state == "paused" else "Pause"
 	replay_button.disabled = busy or not _playable() or (_result.get("imported_debug", false) and playback.speech_preparation_pending())
+	replay_button.text = "Replay captions" if _result.get("imported_debug", false) and playback.requires_cue_audio() and state=="failed" else "Replay"
 	_refresh_imported_tts()
 	mode_choice.disabled = busy
 	length_choice.disabled = busy or mode_choice.selected == 0
@@ -920,7 +921,7 @@ func _refresh_imported_tts() -> void:
 	imported_tts_button.visible = bool(_result.get("imported_debug", false)) and _playable() and _candidate_preview_id.is_empty()
 	var reason := _imported_tts_block_reason()
 	imported_tts_button.disabled = not reason.is_empty()
-	imported_tts_button.tooltip_text = reason if not reason.is_empty() else "Speak the imported narration using your saved speech settings. Cloud speech may incur charges. No text generation or visual review is requested."
+	imported_tts_button.tooltip_text = reason if not reason.is_empty() else "Prepare all imported speech cues before playback. Cloud speech may incur charges for each cue. No text generation or visual review is requested."
 
 ## Imported files cannot select a provider, authorize a request, or grant
 ## classroom approval. Only this explicit local user action enables speech.
@@ -932,6 +933,7 @@ func _generate_imported_tts() -> void:
 		_notice(reason)
 		return
 	_settings_snapshot.imported_speech_requested = true
+	_settings_snapshot.speech_timing = "independent_pcm_cues"
 	_settings_snapshot.tts_enabled = bool(client.tts_enabled)
 	_settings_snapshot.tts_model = str(client.tts_model)
 	_settings_snapshot.voice_speed = float(speed.value)
@@ -957,7 +959,7 @@ func _start_playback(with_imported_voice: bool = false) -> void:
 	var offline: bool = bool(_result.get("imported_debug", false)) and not with_imported_voice
 	_update_progress("Loading imported animation" if offline else "Preparing narration audio", {"phase": "offline_import" if offline else "voice"})
 	var items: Array = _result.get("preview_items", []) if _result.get("playable_preview", false) else _result.get("minisegments", [])
-	var started: bool = playback.start_offline(items, _imported_package.get("timeline", {}), _run_speed) if offline else playback.start(items, _run_speed)
+	var started: bool = playback.start_offline(items, _imported_package.get("timeline", {}), _run_speed) if offline else playback.start(items, _run_speed, with_imported_voice)
 	if not started:
 		_run_status = "failed"
 		_awaiting_first_voice = false

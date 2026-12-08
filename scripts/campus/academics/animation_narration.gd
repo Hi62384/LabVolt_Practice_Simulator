@@ -6,7 +6,9 @@ const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 const MAX_ALIGNMENT_POINTS:=2048
 const DEFAULT_SUBTITLE_CHARACTERS:=160
 
-static func plan(parts: Array,pauses: Array,text: String) -> Array[Dictionary]:
+## Independent cue audio is opt-in for exact workbench playback. No synthetic
+## inspection pauses are added, and the original narration is unchanged.
+static func plan(parts: Array,pauses: Array,text: String,independent_cues: bool=false) -> Array[Dictionary]:
 	var result: Array[Dictionary]=[]
 	if not Speech.valid_presentation_parts(parts,text) or pauses.size()!=parts.size():return result
 	var words: Array[String]=[]
@@ -19,7 +21,7 @@ static func plan(parts: Array,pauses: Array,text: String) -> Array[Dictionary]:
 			result.append({"text":" ".join(words),"parts":indices.duplicate()})
 			words.clear();indices.clear()
 		words.append(value);indices.append(index)
-		if float(pause)>0.:
+		if independent_cues or float(pause)>0.:
 			result.append({"text":" ".join(words),"parts":indices.duplicate()})
 			words.clear();indices.clear()
 	if not words.is_empty():result.append({"text":" ".join(words),"parts":indices.duplicate()})
