@@ -38,6 +38,7 @@ var submit_button: Button
 var stop_button: Button
 var pause_button: Button
 var replay_button: Button
+var imported_tts_button: Button
 var seek_slider: HSlider
 var beat_ticks: Control
 var seek_label: Label
@@ -251,6 +252,7 @@ func _build_input() -> void:
 	_example_button = _button(examples, "Any-topic example", "play", _request_example)
 	_example_button.name = "RandomAnimationExample"
 	_example_buttons.append(_example_button)
+	_button(examples, "Import Animation ZIP", "inventory", _show_import_dialog)
 	var voice_row := HBoxContainer.new()
 	column.add_child(voice_row)
 	var speed_label := _label(voice_row, "Voice speed", 14)
@@ -348,6 +350,9 @@ func _build_output() -> void:
 	pause_button.name = "PauseAnimation"
 	replay_button = _button(controls, "Replay", "refresh", replay)
 	replay_button.name = "ReplayAnimation"
+	imported_tts_button = _button(controls, "Generate TTS", "play", _generate_imported_tts)
+	imported_tts_button.name = "GenerateImportedAnimationTTS"
+	imported_tts_button.hide()
 	navigation_buttons.append(_button(controls, "Prev beat", "play", func(): playback.skip_beat(-1)))
 	var frame_back:=_button(controls, "−1f", "play", func(): playback.step_frame(-1))
 	frame_back.tooltip_text="Previous frame (pause)"
@@ -618,7 +623,7 @@ func show_workspace() -> void:
 	workspace.show()
 	_refresh_controls()
 	_reflow()
-	_notice("Ready. Submit your narration or a topic to generate a fresh animation." if _connected() else "Connect and accept your OpenAI settings before submitting.")
+	_notice("Ready. Submit your narration or a topic to generate a fresh animation." if _connected() else "Import an animation ZIP offline, or connect OpenAI before submitting a new generation.")
 	input_field.grab_focus.call_deferred()
 
 func show_setup() -> void:
@@ -672,6 +677,10 @@ func _refresh_controls() -> void:
 	pause_button.disabled = _generating or state not in ["playing", "paused"]
 	pause_button.text = "Resume" if state == "paused" else "Pause"
 	replay_button.disabled = busy or not _playable()
+	if is_instance_valid(imported_tts_button):
+		imported_tts_button.visible = bool(_result.get("imported_debug", false)) and _playable() and _candidate_preview_id.is_empty()
+		imported_tts_button.disabled = busy or _closing or state == "preparing" or _awaiting_first_voice or not _imported_voice_available()
+		imported_tts_button.tooltip_text = "Speak the imported narration using your saved speech settings. Cloud speech may incur charges. No text generation or visual review is requested." if _imported_voice_available() else "Enable a local speech provider, or connect OpenAI and enable speech in Setup."
 	mode_choice.disabled = busy
 	length_choice.disabled = busy or mode_choice.selected == 0
 	input_field.editable = not busy
@@ -883,7 +892,28 @@ func _retain_canceled_result(serial: int, result: Dictionary) -> void:
 			previous.generation = DebugLog.safe(canceled)
 			return
 
-func _start_playback() -> void:
+func _imported_voice_available() -> bool:
+	return is_instance_valid(client) and (LocalSpeech.selected() or (_connected() and bool(client.tts_enabled)))
+
+## Imported files cannot select a provider, authorize a request, or grant
+## classroom approval. Only this explicit local user action enables speech.
+## The compiled imported scene and exact narration go straight to the existing
+## speech-only playback pipeline; generation/review are never invoked.
+func _generate_imported_tts() -> void:
+	if _closing or _generating or _example_pending or _awaiting_first_voice or not _result.get("imported_debug", false) or not _playable() or not _candidate_preview_id.is_empty(): return
+	if str(playback.state) == "preparing": return
+	if not _imported_voice_available():
+		_notice("Enable speech in OpenAI Setup or configure the local speech provider first. The imported animation can still play silently.")
+		return
+	_settings_snapshot.imported_speech_requested = true
+	_settings_snapshot.tts_enabled = bool(client.tts_enabled)
+	_settings_snapshot.tts_model = str(client.tts_model)
+	_settings_snapshot.voice_speed = float(speed.value)
+	_record_event("imported_tts_requested", {"source": "explicit_user_action", "visual_generation": false})
+	tabs.current_tab = 0
+	_start_playback(true)
+
+func _start_playback(with_imported_voice: bool = false) -> void:
 	_candidate_preview_id = ""
 	_run_speed = float(speed.value)
 	_run_status = "preparing"
@@ -898,9 +928,10 @@ func _start_playback() -> void:
 	if _result.get("playable_preview", false):
 		for error in _result.get("errors", []): _progress_errors.append(str(error))
 	_progress_narration = str(_result.get("narration", _progress_narration))
-	_update_progress("Preparing narration audio", {"phase": "voice"})
+	var offline: bool = bool(_result.get("imported_debug", false)) and not with_imported_voice
+	_update_progress("Loading imported animation" if offline else "Preparing narration audio", {"phase": "offline_import" if offline else "voice"})
 	var items: Array = _result.get("preview_items", []) if _result.get("playable_preview", false) else _result.get("minisegments", [])
-	var started: bool = playback.start_offline(items, _imported_package.get("timeline", {}), _run_speed) if _result.get("imported_debug", false) else playback.start(items, _run_speed)
+	var started: bool = playback.start_offline(items, _imported_package.get("timeline", {}), _run_speed) if offline else playback.start(items, _run_speed)
 	if not started:
 		_run_status = "failed"
 		_awaiting_first_voice = false
@@ -971,6 +1002,9 @@ func _playback_state_changed(value: String) -> void:
 		_finish_progress("Unvalidated draft ready" if _result.get("playable_preview", false) else "Animation ready")
 		progress_panel.hide()
 		renderer.show()
+	elif value == "failed" and _awaiting_first_voice:
+		_awaiting_first_voice = false
+		_finish_progress("Playback could not start")
 	_refresh_controls()
 
 func _show_slide(slide: Dictionary) -> void:
@@ -1299,6 +1333,7 @@ func _import_debug_animation(path: String) -> void:
 	if not imported.get("ok", false):
 		export_notice.text = "Import failed: " + str(imported.get("error", "Invalid debug package."))
 		return
+	_awaiting_first_voice = false
 	playback.reset_for_generation()
 	_candidate_preview_id = ""
 	_imported_package = imported
@@ -1311,7 +1346,7 @@ func _import_debug_animation(path: String) -> void:
 	_run_mode = str(original.get("mode", "segment"))
 	_run_status = "imported_diagnostic"
 	_started_ms = Time.get_ticks_msec()
-	_settings_snapshot = {"provider": "offline", "audio_included": false}
+	_settings_snapshot = {"provider": "offline", "audio_included": false, "imported_speech_requested": false}
 	var recorded_rate := float(imported.timeline.get("playback_rate", .85))
 	# The saved rate is part of the viewing timeline; retain it on initial import.
 	# Later user changes still use the normal supported playback-speed bounds.
@@ -1341,7 +1376,7 @@ func _import_debug_animation(path: String) -> void:
 	input_field.text = _run_input
 	_refresh_scene_overview()
 	_refresh_controls()
-	export_notice.text = "Diagnostic package loaded. Native replay uses the saved scene data and captions, with no AI or speech requests."
+	export_notice.text = "Animation ZIP loaded. Replay is silent by default. Generate TTS on the Animation tab to speak the exact imported narration."
 	if _playable():
 		tabs.current_tab = 0
 		_start_playback()
