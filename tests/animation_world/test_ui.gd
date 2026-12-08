@@ -2,6 +2,8 @@ extends SceneTree
 ## Real workbench scene + shared API settings with an isolated host service.
 const Client=preload("res://scripts/campus/ai/host_openai_client.gd")
 const World=preload("res://scenes/AnimationWorld.tscn")
+const ManualPlayer=preload("res://scripts/procedural_animation/playback.gd")
+const MANUAL_PACKAGE="res://tests/animation_world/fixtures/manual_ac_reference.zip"
 const SCRIPT:="A small marker moves along a straight path. Its position changes as time passes, and the line helps us compare two positions."
 var failures: Array[String]=[]
 var checks:=0
@@ -129,6 +131,89 @@ func exercise_debug_ui(ui: Control, client: Node) -> void:
 	ui.input_field.text=SCRIPT;ui.input_field.text_changed.emit();ui.submit()
 	check(await until(func():return not ui._generating and ui._result.get("ok",false),10.),"A generation started during import completes normally")
 	check(not ui._result.get("imported_debug",false),"Superseded import cannot replace the newer generation")
+
+func fixture_requests() -> Array:
+	var http:=HTTPRequest.new()
+	root.add_child(http)
+	http.timeout=5.
+	var endpoint: String="http://127.0.0.1:%s/v1/fixture/requests"%OS.get_environment("LABVOLT_OPENAI_FIXTURE_PORT")
+	if http.request(endpoint,["Authorization: Bearer sk-test-12345678901234567890"])!=OK:
+		check(false,"Request-log transport starts");http.queue_free();return []
+	var response: Array=await http.request_completed
+	http.queue_free()
+	if response[1]!=200:check(false,"Request-log transport succeeds");return []
+	return JSON.parse_string(response[3].get_string_from_utf8()).requests
+
+## The exact downloadable, hand-authored package exercises the production
+## ZIP reader, slide compiler, timeline, renderer and speech-only UI route.
+## Fixture audio is synthetic PCM, not evidence of natural speech quality.
+func exercise_manual_import(ui: Control,client: Node) -> void:
+	var before:=await fixture_requests()
+	client.tts_enabled=false
+	await ui._import_debug_animation(ProjectSettings.globalize_path(MANUAL_PACKAGE))
+	check(ui._result.get("imported_debug",false) and ui._playable(),"Directly authored ZIP compiles through the safe production importer: "+ui.export_notice.text)
+	if not ui._playable():
+		client.tts_enabled=true
+		return
+	check(await until(func():return ui.playback.state in ["playing","completed"]),"Manual ZIP starts caption-only playback")
+	check(ui.playback.report_snapshot().offline_diagnostic and ui._result.diagnostics.coverage.approved==0,"Manual package never grants independent approval or classroom credit")
+	check(ui._result.preview_items.size()==1 and ui._result.preview_items[0].slide_document.beats.size()==7,"All seven cues share one prepared animation")
+	var document: Dictionary=ui._result.preview_items[0].slide_document
+	var narration: String=document.narration
+	var player:=ManualPlayer.new()
+	var loaded: bool=player.load_scene(document.elements[0].scene)
+	check(loaded,"Manual circuit loads in the production procedural evaluator")
+	if loaded:
+		for at: float in [0.,2.,4.,6.,8.,10.,12.,14.,16.,20.,24.]:
+			player.seek(at,at)
+			var expected:=cos(TAU*fposmod(at,8.)/8.)
+			check(absf(player.sample_quantity({"object":"current","channel":"vector_x"})-100.*expected)<.001,"Actual current arrow agrees with the independent expected phase at "+str(at))
+			check(absf(player.property(player.objects.reading,"value")-expected)<.0001,"Current readout agrees at "+str(at))
+			check(absf(player.property(player.objects.source,"polarity")-expected)<.0001,"Source polarity agrees, including neutral zero crossing at "+str(at))
+			if at>=6.:
+				var cursor: Vector2=player.graph_cursor(player.objects.graph)
+				check(absf(cursor.x-fposmod(at,8.))<.0001 and absf(cursor.y-expected)<.0001,"Actual graph marker agrees with the independent expected phase at "+str(at))
+			for path_id: String in ["upper","lower"]:
+				var wire: Dictionary=player.objects[path_id]
+				var path_points: PackedVector2Array=player.path_geometry(path_id).points
+				var transform: Transform2D=player.object_pose(wire).transform
+				var first: Vector2=player.socket_world(wire.connection.from.object,wire.connection.from.socket)
+				var last: Vector2=player.socket_world(wire.connection.to.object,wire.connection.to.socket)
+				check((transform*path_points[0]).distance_to(first)<.001 and (transform*path_points[-1]).distance_to(last)<.001,"Wire remains attached during the composition transition: "+path_id)
+		player.seek(0.,0.)
+		check(not player.visible_at_time(player.objects.graph),"Graph starts hidden")
+		player.seek(6.,6.)
+		check(player.visible_at_time(player.objects.graph) and player.property(player.objects.graph,"alpha")>.99,"Graph is revealed after the circuit demonstration")
+	ui.playback.pause()
+	ui.playback.seek(0.)
+	ui.set_enlarged_view(true)
+	for frame in 3:await process_frame
+	await capture("manual-ac-introduction")
+	var markers: Array=ui.playback.timeline_markers()
+	check(markers.size()==7,"All seven manual narration cues have accessible timeline markers")
+	if markers.size()==7:
+		ui.playback.seek(lerpf(float(markers[4]),float(markers[5]),.5))
+		for frame in 3:await process_frame
+		await capture("manual-ac-positive")
+		ui.playback.seek(lerpf(float(markers[5]),float(markers[6]),.5))
+		for frame in 3:await process_frame
+		await capture("manual-ac-negative")
+	ui.set_enlarged_view(false)
+	check((await fixture_requests()).size()==before.size(),"Manual import, native playback and seeking make zero provider requests")
+	check(ui.imported_tts_button.visible and ui.imported_tts_button.disabled,"Import is available without voice permission, but TTS is disabled")
+	client.tts_enabled=true
+	ui._refresh_controls()
+	check(not ui.imported_tts_button.disabled,"Enabling configured voice exposes explicit imported TTS")
+	ui.imported_tts_button.pressed.emit()
+	check(await until(func():return ui.playback.state=="completed",10.),"Imported narration plays to completion using prepared fixture audio")
+	var after:=await fixture_requests()
+	var added: Array=after.slice(before.size())
+	check(added.size()==1 and added[0].path=="/v1/audio/speech" and added[0].body.input==narration,"Explicit import TTS sends exactly one speech-only request containing the complete original narration")
+	check(not ui.playback.report_snapshot().offline_diagnostic and ui.playback.report_snapshot().audio_stream_starts==1 and ui._result.diagnostics.coverage.approved==0,"Continuous audio does not promote imported geometry to approved")
+	ui.replay()
+	check(await until(func():return ui.playback.state=="completed",10.),"Audible imported animation replays")
+	check((await fixture_requests()).size()==after.size(),"Replay reuses prepared voice without another provider request")
+	ui.stop()
 
 func run() -> void:
 	create_timer(110.).timeout.connect(func():push_error("Animation UI test timed out");quit(1))
@@ -320,6 +405,7 @@ func run() -> void:
 	ui.show_setup()
 	check(ui.setup_page.visible and ui.input_field.text==SCRIPT,"Reopening API setup preserves entered text")
 	ui.show_workspace()
+	await exercise_manual_import(ui,client)
 	var closed:={"value":false}
 	ui.closed.connect(func():closed.value=true)
 	ui.input_field.text="AW_DELAY. "+SCRIPT;ui.input_field.text_changed.emit();ui.submit()
