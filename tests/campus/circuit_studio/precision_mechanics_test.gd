@@ -46,15 +46,17 @@ func _run() -> void:
 	var configurable:=S.enable(_part("dc_motor"))
 	var baseline_mass:=M.mass(configurable)
 	var baseline_inertia:=M.inertia(configurable)
-	configurable.submaterials.shaft="aluminum"
+	configurable.submaterials["shaft"]="aluminum"
 	_check(M.mass(configurable)<baseline_mass and M.inertia(configurable)<baseline_inertia,"Lighter shaft changes actual mass and rotor inertia")
-	configurable.submaterials.windings="aluminum"
+	configurable.submaterials["windings"]="aluminum"
 	var expected_resistance:=4.0*5.8e7/3.5e7
 	_check(is_equal_approx(S.resistance(configurable,4.0),expected_resistance),"Winding resistance from material conductivity")
 	var configured_solver:=M.new()
-	_check(configured_solver.configure({"parts":[configurable],"joints":[]}).is_empty(),"Configured motor accepted by real mechanics")
-	_check(is_equal_approx(float(configured_solver.electrical_feedback()[configurable.id].resistance),expected_resistance),"Electrical solver receives effective resistance")
-	configurable.submaterials.windings="softwood"
+	var configuration_error:=configured_solver.configure({"parts":[configurable],"joints":[]})
+	_check(configuration_error.is_empty(),"Configured motor accepted by real mechanics: "+configuration_error)
+	var configured_feedback: Dictionary=configured_solver.electrical_feedback() if configuration_error.is_empty() else {}
+	_check(configured_feedback.has(configurable.id) and is_equal_approx(float(configured_feedback[configurable.id].resistance),expected_resistance),"Electrical solver receives effective resistance")
+	configurable.submaterials["windings"]="softwood"
 	_check(not M.part_error(configurable).is_empty(),"Reject insulating winding material")
 	var bad:=_part("spur_gear")
 	bad.parameters.module=NAN

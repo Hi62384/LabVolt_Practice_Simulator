@@ -123,7 +123,7 @@ static func error(part: Dictionary) -> String:
 	if not supported(part) or not part.submaterials is Dictionary:return "Invalid component subparts"
 	var known:=roles(part)
 	for role in part.submaterials:
-		if not role is String or not known.has(role):return "Unknown physical subpart"
+		if not (role is String or role is StringName) or not known.has(str(role)):return "Unknown physical subpart"
 		if not part.submaterials[role] is String or not allowed(role,str(part.submaterials[role])):return "Incompatible material for "+str(role)
 	return ""
 
