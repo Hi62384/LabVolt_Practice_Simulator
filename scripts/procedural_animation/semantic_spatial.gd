@@ -71,17 +71,19 @@ static func _resolve(parts: Array) -> Dictionary:
 				size*=parent_size[ parent_size.min_axis_index() ]*float(raw.relative_size)/size[size.max_axis_index()]
 			var position:=Vector3.ZERO
 			var parent:=""
+			var rotation:=Basis.from_euler(Spec.v3(raw.get("rotation",[0,0,0]))*PI/180.)
+			var cluster: String=name
 			if target.is_empty():
 				roots.append(name)
 			else:
 				# A group parent has no mesh scale, only a transform. Attached
 				# parts therefore maintain their physical dimensions and joint.
 				parent=str(target.id)
+				cluster=target.cluster
 				var direction: Vector3=SIDES[raw.get("side","center" if row.relation=="inside" else "right")]
 				if row.relation=="inside":
 					if direction!=Vector3.ZERO:return fail(row.field,"Containment uses a centered local frame.")
 					var parent_size: Vector3=target.size
-					var rotation:=Basis.from_euler(Spec.v3(raw.get("rotation",[0,0,0]))*PI/180.)
 					var rotated_size:=rotation.x.abs()*size.x+rotation.y.abs()*size.y+rotation.z.abs()*size.z
 					if rotated_size.x>parent_size.x+.001 or rotated_size.y>parent_size.y+.001 or rotated_size.z>parent_size.z+.001:return fail(row.field,"Contained geometry exceeds the target dimensions.")
 				else:
@@ -90,30 +92,49 @@ static func _resolve(parts: Array) -> Dictionary:
 					var child_extent:=child_basis.x.abs()*size.x+child_basis.y.abs()*size.y+child_basis.z.abs()*size.z
 					var extents: Vector3=(parent_size+child_extent)*.5
 					position=direction*(extents+Vector3.ONE*float(raw.get("clearance",.12 if row.relation=="beside" else 0.)))
+			var world_basis:=rotation
+			var world_position:=position
+			if not target.is_empty():
+				var target_basis: Basis=target.world_basis
+				var target_position: Vector3=target.world_position
+				if row.relation=="beside":
+					# A neighboring subject is not a mechanical child. Place it
+					# once in world coordinates, without inheriting motion.
+					var direction: Vector3=SIDES[raw.get("side","right")]
+					var target_extent: Vector3=target_basis.x.abs()*target.size.x+target_basis.y.abs()*target.size.y+target_basis.z.abs()*target.size.z
+					var own_extent:=rotation.x.abs()*size.x+rotation.y.abs()*size.y+rotation.z.abs()*size.z
+					position=target_position+direction*((target_extent+own_extent)*.5+Vector3.ONE*float(raw.get("clearance",.12)))
+					world_position=position
+					parent=""
+				else:
+					world_position=target_position+target_basis*position
+					world_basis=target_basis*rotation
 			row.size=size;row.position=position;row.parent=parent;row.resolved=true
+			row.cluster=cluster;row.world_position=world_position;row.world_basis=world_basis
 			remaining-=1;progress=true
 		if remaining==0:break
 		if not progress:return fail("parts","Placement relationships contain a cycle.")
 	# Separate independent assemblies using their full conservative reach,
 	# including descendants. No individual mesh is resized or distorted.
-	var by_id: Dictionary={}
-	for name in records:by_id[records[name].id]=records[name]
 	var cursor:=0.
+	var shifts: Dictionary={}
 	for root_name in roots:
-		var root: Dictionary=records[root_name]
-		var reach:=0.
+		var low:=INF
+		var high:=-INF
 		for name in records:
 			var row: Dictionary=records[name]
-			var distance: float=(row.size as Vector3).length()*.5
-			var ancestor:=row
-			while not str(ancestor.parent).is_empty():
-				distance+=(ancestor.position as Vector3).length()
-				ancestor=by_id[ancestor.parent]
-			if ancestor.id==root.id:reach=maxf(reach,distance)
-		root.position=Vector3(cursor+reach,0.,0.);cursor+=reach*2.+.4
-	for root_name in roots:
-		var root_position: Vector3=records[root_name].position
-		root_position.x-=cursor*.5;records[root_name].position=root_position
+			if row.cluster!=root_name:continue
+			var center: Vector3=row.world_position
+			var radius: float=(row.size as Vector3).length()*.5
+			low=minf(low,center.x-radius);high=maxf(high,center.x+radius)
+		shifts[root_name]=cursor-low
+		cursor+=high-low+.4
+	for name in records:
+		var row: Dictionary=records[name]
+		if not str(row.parent).is_empty():continue
+		var pos: Vector3=row.position
+		pos.x+=float(shifts[row.cluster])-cursor*.5
+		row.position=pos
 	return {"ok":true,"records":records}
 
 static func _mesh(row: Dictionary) -> Dictionary:

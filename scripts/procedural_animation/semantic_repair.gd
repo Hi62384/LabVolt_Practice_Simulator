@@ -52,7 +52,7 @@ static func normalize(source: Dictionary) -> Dictionary:
 			for key in ["focus","show","hide"]:
 				if not beat.has(key):continue
 				var next: Variant=_refs(beat[key])
-				if next!=beat[key]:
+				if JSON.stringify(next)!=JSON.stringify(beat[key]):
 					beat[key]=next;_record(changes,"beats[%d].%s"%[index,key],"canonical_unique_references")
 			if beat.get("annotations") is Dictionary:
 				beat.annotations=[beat.annotations];_record(changes,"beats[%d].annotations"%index,"single_annotation_alias")
@@ -176,7 +176,7 @@ static func apply(source: Dictionary,allowed: Array,reply: Variant) -> Dictionar
 		var target: Dictionary={"section":operation.get("section"),"id":operation.get("id"),"field":operation.get("field")}
 		if not allowed.any(func(row):return row.target==target) or changes.has(target):return _fail("Patch changes an unrelated or duplicate field.")
 		var row:=_find(revised,str(target.section),str(target.id))
-		if row.is_empty() or row.get(target.field)==operation.value:return _fail("Patch target is missing or unchanged.")
+		if row.is_empty() or JSON.stringify(row.get(target.field))==JSON.stringify(operation.value):return _fail("Patch target is missing or unchanged.")
 		row[target.field]=operation.value
 		changes.append(target)
 	if JSON.stringify(revised).to_utf8_buffer().size()>24000:return _fail("Patched source exceeds the semantic byte budget.")

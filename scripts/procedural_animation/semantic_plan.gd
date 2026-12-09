@@ -8,7 +8,7 @@ const Player=preload("res://scripts/procedural_animation/playback.gd")
 const SpatialSemantic=preload("res://scripts/procedural_animation/semantic_spatial.gd")
 const SemanticLayout=preload("res://scripts/procedural_animation/semantic_layout.gd")
 const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
-const VERSION:=5
+const VERSION:=6
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -745,7 +745,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		scene.parameters.erase(name)
 	if scene.objects.size()>Document.OBJECTS_V2:return _fail("objects","Expansion exceeds the existing bounded runtime object budget; reduce repeated decorative detail.")
 	var graph_ids: Array=graphs.map(func(name):return records[name].id)
-	var framing:=SemanticLayout.frame(scene,art,graph_ids,beats,records,has_annotations,BEAT_SECONDS)
+	var framing:=SemanticLayout.frame(scene,art,graph_ids,beats,records,has_annotations,BEAT_SECONDS,spatial_receipts.keys().map(func(name):return records[name].body_id))
 	if not framing.ok:return framing
 	var callouts:=SemanticLayout.route_callouts(scene,annotation_targets,records)
 	var normalized:=Document.normalize_authoring_scene(scene)

@@ -158,7 +158,7 @@ func test_scoped_repair() -> void:
 	shorthand.objects[0].appearance=shorthand.objects[0].material;shorthand.objects[0].erase("material")
 	shorthand.beats[0].focus="nucleus"
 	var normalized:=Semantic.compile(shorthand)
-	check(normalized.ok and normalized.receipt.source_normalizations.size()>=2,"Safe shorthand is normalized without a provider request")
+	check(normalized.get("ok",false) and normalized.get("receipt",{}).get("source_normalizations",[]).size()>=2,"Safe shorthand is normalized without a provider request")
 
 static func social_scene() -> Dictionary:
 	return {"title":"A simple greeting","objects":[{"id":"people","shape":"spatial","size":[5,4],"geometry":{"view":"front","parts":[{"id":"speaker","shape":"human","size":[1.4,3.2,.85],"material":"fabric","skin":"medium"},{"id":"listener","shape":"human","size":[1.4,3.2,.85],"beside":"speaker","side":"right","clearance":.65,"material":"plastic","skin":"dark"}]}}],"beats":[{"say":"One person stands beside another at a comfortable distance.","focus":["people/speaker","people/listener"],"intent":"introduce"},{"say":"They can greet the other person with a friendly wave.","focus":["people/speaker.right_arm"],"intent":"process","actions":[{"op":"wave","target":"people/speaker.right_arm"}]}]}
@@ -173,6 +173,7 @@ func test_asset_and_layout() -> void:
 			var native: Dictionary=player.compiled.spatial_scenes[ids.people.body]
 			var arm: String=ids["people/speaker.right_arm"].spatial_part
 			var forearm: String=ids["people/speaker.right_forearm"].spatial_part
+			check(not native.indexed[ids["people/listener"].spatial_part].has("parent"),"Neighboring actors are not mechanically attached")
 			check(native.indexed[forearm].parent==arm,"Forearm shares its real joint hierarchy")
 			check(native.indexed[arm].tracks.rz.size()>=4 and native.indexed[forearm].tracks.rz.size()>=6,"Wave expands to coordinated arm and elbow tracks")
 			check(native.triangles<=12000 and native.order.size()<=48,"Native characters retain resource accounting")
@@ -221,13 +222,17 @@ func native_frames() -> void:
 		if not player.load_scene(compiled.slide.elements[0].scene):viewport.queue_free();continue
 		for beat in compiled.slide.beats:
 			var interval: Array=beat.animation_windows.visual
-			player.seek((float(interval[0])+float(interval[1]))*.5);player.playing=false
-			canvas.show_checkpoint("semantic_plan",player.snapshot())
-			for tick in 3:await process_frame
-			await RenderingServer.frame_post_draw
-			var image:=viewport.get_texture().get_image()
-			check(not image.is_empty(),"Native semantic plan produces actual pixels")
-			if not image.is_empty():check(image.save_png(path.path_join("semantic_plan_"+str(source.title).replace(" ","_")+"_"+str(beat.id)+".png"))==OK,"Semantic frame saved")
+			for fraction in [.05,.5,.9]:
+				player.seek(lerpf(float(interval[0]),float(interval[1]),fraction));player.playing=false
+				canvas.show_checkpoint("semantic_plan",player.snapshot())
+				for tick in 3:await process_frame
+				await RenderingServer.frame_post_draw
+				var image:=viewport.get_texture().get_image()
+				check(not image.is_empty(),"Native semantic plan produces actual pixels")
+				if not image.is_empty():check(image.save_png(path.path_join("semantic_plan_"+str(source.title).replace(" ","_")+"_"+str(beat.id)+"_"+str(fraction)+".png"))==OK,"Semantic frame saved")
+				for id in canvas.spatial_views:
+					var evidence: Dictionary=canvas.spatial_views[id].framing_evidence()
+					check(evidence.tested>0 and evidence.outside.is_empty() and evidence.clipped.is_empty(),"Native overview keeps moving meshes in frame: "+str(evidence))
 		viewport.queue_free();await process_frame
 
 func run() -> void:

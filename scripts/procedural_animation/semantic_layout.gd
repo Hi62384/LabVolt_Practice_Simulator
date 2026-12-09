@@ -3,6 +3,7 @@ extends RefCounted
 ## physical relationship is modified by screen-space framing.
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Document=preload("res://scripts/procedural_animation/document.gd")
+const SpatialLayout=preload("res://scripts/procedural_animation/semantic_spatial_layout.gd")
 const MAX_SAMPLES:=193
 const SOLIDS:=["rectangle","round_rect","ellipse","circle","polygon","component","spatial"]
 
@@ -81,12 +82,19 @@ static func _sample_window(player: RefCounted,focus: Array,start: float,finish: 
 				selected=box if not focused else selected.merge(box);focused=true
 	return {"ok":true,"bounds":bounds,"found":found,"selected":selected,"focused":focused,"visible":visible_ids.keys(),"graphs":active_graphs.keys()}
 
-static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Array,records: Dictionary,has_annotations: bool,beat_seconds: float) -> Dictionary:
+static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Array,records: Dictionary,has_annotations: bool,beat_seconds: float,spatial_ids: Array=[]) -> Dictionary:
 	var player:=Player.new()
 	if not player.load_scene(scene):return _fail(str(Document.compile(scene).get("error","Cannot evaluate the scene.")))
 	var times:=_times(player,beats,beat_seconds)
 	var by_id: Dictionary={}
 	for item: Dictionary in scene.objects:by_id[item.id]=item
+	var spatial_views: Dictionary={}
+	for id in spatial_ids:
+		var fitted:=SpatialLayout.fit(player,str(id),beats,records,beat_seconds,times)
+		if not fitted.ok:return _fail(str(fitted.error))
+		by_id[id].spatial.camera=fitted.camera
+		spatial_views[id]=fitted.views
+	if not spatial_views.is_empty() and not player.load_scene(scene):return _fail("Fitted spatial scene failed canonical validation.")
 	var rows: Array=[]
 	var bottom:=423. if has_annotations else 480.
 	var mask_needed:=false
@@ -142,7 +150,7 @@ static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Arra
 			var mask: Dictionary={"id":"art_mask","type":"group","clip":[30.,98.,900.,bottom-98.],"presentation_group":true}
 			art.parent="art_mask";scene.objects.append(mask)
 	for id in graph_ids:_assign(by_id[id],graph_channels[id],rows,beat_seconds)
-	return {"ok":true,"samples":times.size(),"views":receipts,"coverage":"Beat boundaries, interior samples and renderer critical times; continuous formula extrema are not proven.","closeup_mask":mask_needed}
+	return {"ok":true,"samples":times.size(),"views":receipts,"coverage":"Beat boundaries, interior samples and renderer critical times; continuous formula extrema are not proven.","closeup_mask":mask_needed,"spatial_views":spatial_views}
 
 static func _polygon(player: RefCounted,item: Dictionary) -> PackedVector2Array:
 	var bounds: Rect2=player.object_bounds(item)
@@ -264,7 +272,9 @@ static func route_callouts(scene: Dictionary,annotations: Array,records: Diction
 	var player:=Player.new()
 	if not player.load_scene(scene):return {"routed":0,"unrouted":annotations.map(func(a):return a.target)}
 	var owners:=_owner_map(records)
-	var rail: Dictionary={"id":"ann_rail","type":"group","sockets":{}}
+	var rails: Array=[]
+	var rail: Dictionary={"id":"ann_rail0","type":"group","sockets":{}}
+	rails.append(rail)
 	var result: Dictionary={"routed":0,"unrouted":[]}
 	var additions: Array=[]
 	for annotation: Dictionary in annotations:
@@ -305,12 +315,15 @@ static func route_callouts(scene: Dictionary,annotations: Array,records: Diction
 						if not clear:break
 					if not clear:break
 				if clear and cost<best_cost:best={"side":side,"route":route};best_cost=cost
-		if best.is_empty() or scene.objects.size()+additions.size()+2>Document.OBJECTS_V2:
+		if best.is_empty() or scene.objects.size()+additions.size()+rails.size()+2>Document.OBJECTS_V2:
 			result.unrouted.append(annotation.target);continue
 		var slot: String="s"+str(roundi(end.x))
+		if not rail.sockets.has(slot) and rail.sockets.size()>=12:
+			rail={"id":"ann_rail"+str(rails.size()),"type":"group","sockets":{}}
+			rails.append(rail)
 		rail.sockets[slot]=[end.x,end.y]
-		additions.append({"id":"leader"+str(additions.size()),"type":"path","stroke":1.5,"color":annotation.color,"layer":-1,"start":annotation.start,"end":annotation.end,"connection":{"from":{"object":id,"socket":best.side},"to":{"object":"ann_rail","socket":slot},"route":best.route}})
+		additions.append({"id":"leader"+str(additions.size()),"type":"path","stroke":1.5,"color":annotation.color,"layer":-1,"start":annotation.start,"end":annotation.end,"connection":{"from":{"object":id,"socket":best.side},"to":{"object":rail.id,"socket":slot},"route":best.route}})
 		result.routed+=1
 	if not additions.is_empty():
-		scene.objects.append(rail);scene.objects.append_array(additions)
+		scene.objects.append_array(rails);scene.objects.append_array(additions)
 	return result
