@@ -52,9 +52,16 @@ func _run() -> void:
 	var library_item:=_find_item(editor.library.get_root(),"material:steel")
 	check(library_item!=null and library_item.get_icon(0).get_width()<=26,"material row uses a compact icon, not a full-size texture")
 	var persistent_viewport:=editor.view.viewport.get_instance_id()
-	if library_item!=null:editor._library_choose(library_item)
-	else:editor._choose_catalogue("material:steel")
-	check(editor.placement_inspector and editor.view.material_id=="steel","material inspected before placement")
+	if library_item!=null:
+		library_item.select(0)
+		# Headless fixture drives the actual connected selection signal.
+		editor.library.item_selected.emit()
+	check(editor.placement_inspector and editor.view.material_id=="steel" and editor.library_selected=="material:steel","library selection signal enters placement and updates inspector")
+	check(editor.library.allow_reselect,"same material can be selected again")
+	for value in [0.0,0.0000003,0.000000000001,0.031234567]:
+		var formatted: String=editor._rounded(value)
+		check(formatted.is_valid_float() and (value==0.0 or float(formatted)>0.0),"small physical value remains numeric and nonzero: "+formatted)
+	check(absf(float(editor._rounded(0.0000003))-0.0000003)<1e-12,"scientific display preserves miniature component volume")
 	for i in 3:await process_frame
 	check(editor.placement_bar.size.y<64.0 and editor.view.size.y>=120.0 and editor.view.viewport.get_instance_id()==persistent_viewport,"placement scale remains a compact row without consuming the viewport")
 	editor._choose_catalogue("battery")

@@ -50,6 +50,39 @@ func _find_leaf(item: TreeItem,id: String) -> TreeItem:
 		child=child.get_next()
 	return null
 
+# Validate the native click against the actual visible Tree hit-test before
+# dispatching it. This distinguishes an offscreen/incorrect test coordinate
+# from a production selection signal failure.
+func _click_leaf(tree: Tree,item: TreeItem) -> bool:
+	var parent:=item.get_parent()
+	while parent!=null:
+		parent.collapsed=false
+		parent=parent.get_parent()
+	tree.scroll_to_item(item)
+	for i in 3:await process_frame
+	var rect:=tree.get_item_area_rect(item,0)
+	var visible:=Rect2(Vector2.ZERO,tree.size)
+	var point:=rect.intersection(visible).get_center()
+	if not visible.has_point(point) or tree.get_item_at_position(point)!=item:
+		# Godot's item-area rectangle and the hit test can differ by the
+		# Tree's scrolling/indentation. Resolve the real clickable row.
+		var found:=false
+		for y in range(4,int(tree.size.y)-3,3):
+			var probe:=Vector2(tree.size.x*.65,float(y))
+			if tree.get_item_at_position(probe)==item:
+				point=probe;found=true;break
+		if not found:
+			printerr("Tree leaf not reachable: ",item.get_text(0)," rect=",rect," tree=",tree.size," scroll=",tree.get_scroll())
+			return false
+	var at:=tree.get_global_transform_with_canvas()*point
+	_motion(at,Vector2.ZERO,0)
+	_click(at,MOUSE_BUTTON_LEFT,true);_click(at,MOUSE_BUTTON_LEFT,false)
+	await process_frame
+	if tree.get_selected()!=item:
+		printerr("Native click did not select expected row: ",item.get_text(0)," local=",point," global=",at)
+		return false
+	return true
+
 func _run() -> void:
 	if DisplayServer.get_name()=="headless":
 		printerr("Native visual fixture cannot run headless");quit(1);return
@@ -91,13 +124,20 @@ func _run() -> void:
 	# functional, including at a smaller screen size.
 	var library_item:=_find_leaf(editor.library.get_root(),"material:softwood")
 	if library_item==null:printerr("Missing material tree entry");quit(1);return
-	var item_rect:=editor.library.get_item_area_rect(library_item,0)
-	var click_at:=editor.library.get_global_rect().position+item_rect.get_center()
-	_click(click_at,MOUSE_BUTTON_LEFT,true);_click(click_at,MOUSE_BUTTON_LEFT,false)
+	if not await _click_leaf(editor.library,library_item):quit(1);return
 	for i in 4:await process_frame
-	if editor.view.tool!="place" or editor.view.size.y<120 or editor.placement_bar.size.y>64.0:
-		printerr("Library click did not preserve the viewport and compact scale row");quit(1);return
+	if editor.view.tool!="place" or editor.view.material_id!="softwood" or not editor.placement_bar.is_visible_in_tree() or editor.view.size.y<120 or editor.placement_bar.size.y>64.0:
+		printerr("Library click did not preserve the viewport and compact scale row: tool=",editor.view.tool," selected=",editor.library_selected," material=",editor.view.material_id," viewport=",editor.view.size," row=",editor.placement_bar.size," visible=",editor.placement_bar.is_visible_in_tree())
+		await _capture("precision-placement-failure")
+		quit(1);return
 	if not await _capture("precision-placement-1280"):printerr("Placement screenshot failed");quit(1);return
+	var click_at: Vector2=editor.active_buttons.select.get_global_rect().get_center()
+	_click(click_at,MOUSE_BUTTON_LEFT,true);_click(click_at,MOUSE_BUTTON_LEFT,false)
+	await process_frame
+	if editor.view.tool!="select":printerr("Could not leave Place through visible toolbar");quit(1);return
+	if not await _click_leaf(editor.library,library_item):quit(1);return
+	if editor.view.tool!="place":
+		printerr("Re-clicking the selected library material did not restart Place");quit(1);return
 	# Verify every split has actual room to shrink. Exercise the same offset
 	# setter used by the native splitter rather than altering child minimums.
 	for index in [0,2]:
@@ -122,7 +162,9 @@ func _run() -> void:
 	root.size=Vector2i(960,600)
 	for i in 6:await process_frame
 	if editor.view.size.y<120 or editor.placement_bar.size.y>64.0 or editor.view.viewport.get_instance_id()!=initial_id:
-		printerr("Small window lost its construction viewport");quit(1);return
+		printerr("Small window lost its construction viewport: root=",root.size," viewport=",editor.view.size," row=",editor.placement_bar.size)
+		await _capture("precision-compact-failure")
+		quit(1);return
 	if not await _capture("precision-placement-960"):printerr("Compact placement screenshot failed");quit(1);return
 	root.size=Vector2i(1280,800)
 	for i in 4:await process_frame

@@ -130,6 +130,9 @@ func _ready() -> void:
 	library=Tree.new()
 	library.name="ComponentLibraryTree"
 	library.hide_root=true
+	library.select_mode=Tree.SELECT_ROW
+	# Selecting the same component again must also re-enter Place.
+	library.allow_reselect=true
 	library.set_column_clip_content(0,true)
 	library.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	library.custom_minimum_size.y=80
@@ -138,9 +141,10 @@ func _ready() -> void:
 		if library_rebuilding:return
 		var key: Variant=item.get_metadata(0)
 		if key is Dictionary:open_categories[str(key.category)]=not item.collapsed)
-	library.item_mouse_selected.connect(func(position,mouse_button):
-		if mouse_button==MOUSE_BUTTON_LEFT:_library_choose(library.get_item_at_position(position)))
-	library.item_activated.connect(func():_library_choose(library.get_selected()))
+	# The selected item is authoritative. Re-hit-testing the position carried
+	# by item_mouse_selected mixes Tree-local and internal scroll coordinates.
+	# A single selection signal also avoids double insertion of saved assemblies.
+	library.item_selected.connect(func():_library_choose(library.get_selected()))
 	search.text_changed.connect(func(value):search_text=value;_fill_library())
 	var info_row:=HBoxContainer.new()
 	palette.add_child(info_row)
@@ -440,9 +444,9 @@ func _set_library_filter(mode: String) -> void:
 	_fill_library()
 
 func _library_choose(item: TreeItem) -> void:
-	if item==null or library_rebuilding:return
+	if item==null or library_rebuilding or not item.is_selectable(0):return
 	var id: Variant=item.get_metadata(0)
-	if id is String:_choose_catalogue(id)
+	if id is String and catalogue.has(id):_choose_catalogue(id)
 
 func _tree_folder(target: Tree,parent: TreeItem,title: String,key: String,expanded: bool,icon: String="folder") -> TreeItem:
 	var item:=target.create_item(parent)
@@ -889,7 +893,9 @@ func _show_material_details(id: String) -> void:
 	_section_rows(inspector,"Other",other,"material.other",false)
 
 func _rounded(value: float) -> String:
-	return String.num(value,6) if absf(value)>=.000001 or value==0.0 else "%.3e"%value
+	# Godot's percent formatter does not support the C printf %e conversion.
+	# Keep nonzero miniature parts readable without rounding them to zero.
+	return String.num(value,6) if absf(value)>=.000001 or value==0.0 else String.num_scientific(value)
 
 func _update_material_summary(part: Dictionary) -> void:
 	if not is_instance_valid(material_summary):return

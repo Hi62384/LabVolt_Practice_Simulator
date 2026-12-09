@@ -326,7 +326,7 @@ jobs:
           $proc = Start-Process -FilePath $env:GODOT -ArgumentList @('--path','.','--rendering-method','gl_compatibility','--audio-driver','Dummy','--script','res://tests/campus/circuit_studio/precision_native_visual_test.gd','--log-file',$log) -PassThru -NoNewWindow
           if (!$proc.WaitForExit(120000)) { $proc.Kill($true); throw 'Native renderer unavailable or timed out' }
           if (Test-Path $log) { Get-Content $log -Tail 100 }
-          if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'PRECISION_NATIVE_VISUAL PASS' -Quiet) -or (Select-String -Path $log -SimpleMatch 'SCRIPT ERROR:' -Quiet)) { throw 'Native renderer or input verification failed; inspect log and screenshots' }
+          if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'PRECISION_NATIVE_VISUAL PASS' -Quiet) -or (Select-String -Path $log -Pattern '(^|\s)(SCRIPT ERROR:|ERROR:)' -Quiet)) { throw 'Native renderer or input verification failed; inspect log and screenshots' }
       - name: Render electromechanical workspaces and operate real inputs
         if: (github.ref_name == 'dev/invention-precision-overhaul-20261207' || github.ref_name == 'fix/invention-default-editor' || github.ref_name == 'dev/invention-editor-experience-overhaul' || github.ref_name == 'fix/invention-editor-usability')
         shell: pwsh
