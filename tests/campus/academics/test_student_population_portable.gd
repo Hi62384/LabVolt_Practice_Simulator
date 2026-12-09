@@ -38,6 +38,13 @@ func _initialize() -> void:
 	check(Programs.eligible({"program":seed.identity.program},"ELM253"),"new generation seed guarantees pending course eligibility")
 	check(Store.queue_student(pending_id,seed) and Store.jobs[pending_id].seed==seed,"generation queue preserves authoritative program seed")
 	var generated:=DossierFixture.make(pending_id,"Pending Student",false)
+	# Synthetic transport fixture must satisfy the production seed constraints.
+	for key in seed.trait_constraints:
+		var bounds: Array=seed.trait_constraints[key]
+		generated.traits[key]=clampf(float(generated.traits[key]),float(bounds[0]),float(bounds[1]))
+		if generated.trait_evidence.has(key):
+			var value:=float(generated.traits[key])
+			generated.trait_evidence[key].level="low" if value<.34 else "high" if value>.66 else "moderate"
 	generated.identity.program="hospitality"
 	check(not Dossier.validate(generated,seed).ok,"generator cannot change student to an ineligible program")
 	generated.identity.program=seed.identity.program
