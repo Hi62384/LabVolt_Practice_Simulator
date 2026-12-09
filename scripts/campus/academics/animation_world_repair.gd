@@ -265,6 +265,17 @@ static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="
 		var message:=str(raw)
 		if message.begins_with("Missing meaningful instructional delivery") and errors.size()>1:continue
 		var lower:=message.to_lower()
+		if phase!="review" and "derived quantity falls outside its declared physical range" in lower:
+			var found_range:=false
+			for element in draft.get("slide",{}).get("elements",[]):
+				if not element is Dictionary or not element.get("scene") is Dictionary or not element.scene.get("derived") is Dictionary:continue
+				for name in element.scene.derived:
+					if not (str(element.id)+".derived."+str(name)+":") in message or not element.scene.derived[name] is Dictionary:continue
+					var definition: Dictionary=element.scene.derived[name]
+					if not definition.has("min") and not definition.has("max"):continue
+					issues.append({"code":"declared_range","severity":"error","scene_id":scene_id,"element_id":element.id,"object_id":"","property":"derived."+str(name),"symbol":name,"expected":message+" Preserve the equation and units; correct only this quantity's erroneous bounds using the numerical evidence. Omit estimated bounds if they are not physical constraints.","actual":definition,"permitted_properties":["derived"],"permitted_operations":["update_scene"]})
+					found_range=true
+			if found_range:continue
 		if phase!="review" and "only text, equations and value readouts are annotation labels" in lower:
 			var found_roles:=false
 			for element in draft.get("slide",{}).get("elements",[]):
@@ -476,7 +487,16 @@ static func _position_is_referenced(scene: Dictionary,id: String) -> bool:
 static func _semantic_preservation_error(before: Dictionary,after: Dictionary,issues: Array,element_id: String="") -> String:
 	if not _scientific_scope(issues,element_id):
 		for field in ["parameters","derived","simulation","measurements","relations","topology"]:
-			if not _same_field(before,after,field):return "Formatting or layout repair changed protected scene mathematics: "+field
+			if _same_field(before,after,field):continue
+			if field=="derived" and before.get("derived") is Dictionary and after.get("derived") is Dictionary:
+				var permitted: Array=issues.filter(func(issue):return issue.get("code")=="declared_range" and issue.get("element_id")==element_id).map(func(issue):return issue.get("symbol"))
+				var old: Dictionary=before.derived.duplicate(true)
+				var next: Dictionary=after.derived.duplicate(true)
+				for name in permitted:
+					if old.get(name) is Dictionary and next.get(name) is Dictionary:
+						for key in ["min","max"]:old[name].erase(key);next[name].erase(key)
+				if not permitted.is_empty() and _same_value(old,next):continue
+			return "Formatting or layout repair changed protected scene mathematics: "+field
 	var old: Dictionary={};var next: Dictionary={}
 	_nested_objects(before.get("objects",[]),old)
 	_nested_objects(after.get("objects",[]),next)
@@ -744,7 +764,7 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 	var new_beats: Array=after.get("beats",[])
 	if not _same_value(old_beats.map(func(beat):return beat.get("narration","")),new_beats.map(func(beat):return beat.get("narration",""))):
 		return {"ok":false,"code":"repair_scope","error":"Visual repairs must preserve each narration beat; permitted topic wording corrections use a separate reviewed route."}
-	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid","numeric_property_type","cursor_binding","model_name_conflict","graph_cursor_marker","graph_synchronization","graph_layout","composition_annotation_roles"])
+	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid","numeric_property_type","cursor_binding","model_name_conflict","graph_cursor_marker","graph_synchronization","graph_layout","composition_annotation_roles","declared_range"])
 	var strict: bool=not restrictive.is_empty() and restrictive.size()==issues.size()
 	var construction_only: bool=not issues.is_empty() and issues.all(func(issue):return issue.get("code")=="construction_authoring")
 	if construction_only:

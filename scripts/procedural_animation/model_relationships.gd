@@ -62,6 +62,9 @@ static func rules(scene: Dictionary) -> Array:
 			rules.append({"id":"quantity:"+str(item.id),"target":{"object":item.id,"channel":quantity.channel},"expected":quantity.name,"factor":quantity.get("scale",1.),"offset":quantity.get("offset",0.),"tolerance":quantity.get("tolerance",.01),"relative_tolerance":.001,"origin":"declared_quantity","meaning":"Displayed encoding of shared quantity "+str(quantity.name)})
 		if item.type=="graph" and item.has("model"):
 			rules.append({"id":"model:"+str(item.id),"target":{"object":item.id,"channel":"cursor_y"},"expected":item.model.quantity,"tolerance":.001,"relative_tolerance":.001,"origin":"shared_graph_model","meaning":"Instantaneous graph marker must agree with the live shared model."})
+			var axis:=str(item.model.get("argument","sim_t"))
+			if axis not in ["t","sim_t"]:
+				rules.append({"id":"model_axis:"+str(item.id),"target":{"object":item.id,"channel":"cursor_argument"},"expected":axis,"tolerance":.001,"relative_tolerance":.001,"origin":"shared_graph_axis","meaning":"The graph cursor uses the actual shared independent quantity, not an unrelated time."})
 	# Historic documents remain playable with unchanged cursor semantics. A
 	# mathematically identical graph and scalar/vector establish an unambiguous
 	# relationship, so a wrong cursor cannot escape by omitting relations.

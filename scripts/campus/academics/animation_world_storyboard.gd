@@ -32,10 +32,33 @@ static func compile_draft(item: Dictionary,stage: Dictionary) -> Dictionary:
 	if not window_errors(source).is_empty():
 		for beat: Dictionary in source.beats:beat.erase("animation_windows")
 	var document:=Slide.compile(source,int(stage.get("index",0)))
+	var preview_notes: Array=[]
+	if not document.get("ok",false):
+		# The original candidate remains in the ledger. Only a failed
+		# presentation wrapper may be removed, and only if the entire
+		# underlying declarative geometry compiles. Never alter physics.
+		var fallback: Dictionary=source.duplicate(true)
+		for element: Dictionary in fallback.elements:
+			if element.get("kind")!="animation" or not element.get("scene") is Dictionary or not element.scene.has("composition"):continue
+			var original:=Document.compile(element.scene)
+			if original.get("ok",false):continue
+			var issue: Dictionary=original.get("issues",[{}])[0] if not original.get("issues",[]).is_empty() else {}
+			if issue.get("code")!="composition_layout":continue
+			var bare: Dictionary=element.scene.duplicate(true)
+			bare.erase("composition")
+			if not Document.compile(bare).get("ok",false):continue
+			element.scene=bare
+			preview_notes.append(str(element.id)+": automatic composition failed; diagnostic uses original safe geometry without presentation framing.")
+		if preview_notes.is_empty():return {}
+		source=Slide.normalize_generated(fallback)
+		if not window_errors(source).is_empty():
+			for beat: Dictionary in source.beats:beat.erase("animation_windows")
+		document=Slide.compile(source,int(stage.get("index",0)))
 	if not document.get("ok",false):return {}
 	if normalized(str(document.get("narration","")))!=normalized(str(stage.animation_world_text)):return {}
 	if not document.get("elements",[]).any(func(element):return element.get("kind","") in ["animation","diagram","equation"]):return {}
 	var preview: Dictionary={"id":str(item.get("id","debug_preview")),"method":"brief_explanation","purpose":str(item.get("purpose","Debug preview")),"narration":str(document.narration),"slide":source,"prepared_slide":document,"slide_document":document,"preview_only":true,"completion_requirements":[]}
+	if not preview_notes.is_empty():preview.preview_limitations=preview_notes;document.preview_limitations=preview_notes
 	document.origin="animation_world_unvalidated_preview"
 	document.preview_only=true
 	return preview

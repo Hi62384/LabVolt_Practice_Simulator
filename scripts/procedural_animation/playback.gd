@@ -402,11 +402,7 @@ func sample(id: String,axis_value: float,channel := "plot") -> float:
 	if program==null:return NAN
 	var item: Dictionary=objects[id]
 	if item.has("model"):
-		var sampled:=inputs.duplicate()
-		sampled[1]=axis_value
-		sampled[0 if item.model.get("argument","sim_t")=="t" else 4]=axis_value
-		for name in compiled.derived_order:sampled[compiled.names.find(name)]=Formula.value(compiled.derived_programs[name],sampled,NAN)
-		var result:=Formula.value(program,sampled,NAN)
+		var result:=Document.ModelSampling.evaluate(program,inputs,compiled.names,compiled.derived_order,compiled.derived_programs,str(item.model.get("argument","sim_t")),axis_value)
 		if not is_finite(result):numeric_errors[id+".model"]={"code":"non_finite_graph_model","field":id+".model","severity":"error","message":"Shared model cannot be evaluated at this graph-domain coordinate.","argument":axis_value,"scene_time":clock,"presentation_time":presentation_clock,"simulation_time":simulation_time}
 		return result
 	inputs[1]=axis_value
