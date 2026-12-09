@@ -114,6 +114,16 @@ func _run() -> void:
 		for caption in ["Back","Play"]:
 			var action := _button(front.body,caption)
 			_check(is_instance_valid(action) and front.menu_scroll.get_global_rect().encloses(action.get_global_rect()) and viewport_rect.encloses(action.get_global_rect()), label + " clips " + caption)
+		# Keep the original no-scroll contract and exercise the redesigned
+		# form at the same compact window size as the home-page checks.
+		root.size=Vector2i(960,600)
+		for index in 4:await process_frame
+		_check(front.menu_scroll.vertical_scroll_mode==ScrollContainer.SCROLL_MODE_DISABLED and not front.menu_scroll.get_v_scroll_bar().visible,label+" Play options can scroll at 960 by 600")
+		for caption in ["Back","Play","Programming Setup","OpenAI Settings"]:
+			var compact_action := _button(front.body,caption)
+			_check(is_instance_valid(compact_action) and front.menu_scroll.get_global_rect().encloses(compact_action.get_global_rect()) and root.get_visible_rect().encloses(compact_action.get_global_rect()),label+" clips "+caption+" at 960 by 600")
+		root.size=original_window_size
+		for index in 4:await process_frame
 		var programming := _button(front.body,"Programming Setup")
 		_usable(programming, viewport_rect, label + " Programming Setup")
 		if is_instance_valid(programming):

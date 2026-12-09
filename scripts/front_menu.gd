@@ -172,7 +172,10 @@ func clear(next_page: String,heading: String) -> void:
 	page=next_page
 	body.add_theme_constant_override("separation", 7 if next_page=="home" else 12)
 	title.text=heading
-	menu_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
+	# Play options fit without a scroll bar at normal sizes. The layout
+	# method can enable a scrollbar only if the actual window is too short.
+	menu_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED if next_page in ["host","singleplayer"] else ScrollContainer.SCROLL_MODE_AUTO
+	menu_scroll.set_deferred("scroll_vertical",0)
 	status.custom_minimum_size.y=0 if next_page in ["host","singleplayer","home"] else 28
 	title.add_theme_font_size_override("font_size", 27 if next_page in ["join","host","singleplayer"] else 34)
 	for child in body.get_children():
@@ -191,6 +194,16 @@ func _layout_menu() -> void:
 	var target_width:=460.0 if page in ["host","singleplayer","join"] else 408.0
 	if page in ["openai","programming"]:target_width=580.0
 	var target_height:=530.0 if page=="home" else 450.0 if page in ["host","singleplayer","join"] else 610.0
+	if page in ["host","singleplayer"]:
+		# Measure the entire form, including headers, margins and actions.
+		# Measuring body independently of scroll mode avoids toggling between
+		# a small scrollable minimum and a larger non-scrollable minimum.
+		var scroll_min:=menu_scroll.get_combined_minimum_size().y
+		var form_height:=panel.get_combined_minimum_size().y-scroll_min+maxf(scroll_min,body.get_combined_minimum_size().y)
+		var fits:=form_height<=available.y
+		var mode:=ScrollContainer.SCROLL_MODE_DISABLED if fits else ScrollContainer.SCROLL_MODE_AUTO
+		if menu_scroll.vertical_scroll_mode!=mode:menu_scroll.vertical_scroll_mode=mode
+		target_height=form_height if fits else available.y
 	panel.size=Vector2(minf(target_width,available.x),minf(target_height,available.y))
 	panel.position=Vector2(edge,maxf(12.0,(screen.size.y-panel.size.y)*.5))
 
