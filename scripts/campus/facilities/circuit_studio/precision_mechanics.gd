@@ -4,6 +4,7 @@ extends RefCounted
 ## ideal constraints, lumped inertia, viscous/Coulomb friction and copper losses
 ## are simulated. Tooth elasticity, wear and finite-element fields are not.
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
+const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 const MU0:=1.2566370614359173e-6
 const MAX_PARTS:=512
 const MAX_JOINTS:=1024
@@ -216,7 +217,7 @@ static func part_error(part: Dictionary) -> String:
 	if p.has("bore") and float(p.bore)>=outer:return "Bore must fit inside the component root diameter"
 	if p.has("shaft_radius") and float(p.shaft_radius)>=float(p.radius):return "Output shaft must fit inside its housing"
 	if kind=="bevel_gear" and float(p.face_width)>pitch_radius(part)/sin(deg_to_rad(float(p.cone_angle)))*0.45:return "Bevel face width exceeds its pitch cone"
-	return ""
+	return Subparts.error(part)
 
 static func _width(part: Dictionary) -> float:
 	return _v(part.dimensions).y
@@ -583,6 +584,7 @@ static func physical_connections(parts: Array,joints: Array=[]) -> Array:
 	return result
 
 static func mass(part: Dictionary) -> float:
+	if Subparts.enabled(part):return Subparts.mass(part)
 	var p: Dictionary=part.get("parameters",{})
 	if p.has("mass"):return float(p.mass)
 	var density:=float(Materials.info(str(part.get("material","steel"))).get("density",7850.0))
@@ -596,6 +598,7 @@ static func mass(part: Dictionary) -> float:
 static func inertia(part: Dictionary) -> float:
 	var p: Dictionary=part.get("parameters",{})
 	if float(p.get("inertia",0.0))>0.0:return float(p.inertia)
+	if Subparts.enabled(part):return Subparts.inertia(part)
 	var radius:=minf(_v(part.dimensions).x,_v(part.dimensions).z)*0.5
 	return maxf(1e-10,mass(part)*radius*radius*0.5)
 
@@ -1066,7 +1069,7 @@ func _step_solenoid(id: String,dt: float,electrical: Dictionary) -> void:
 	var field:=clampf(MU0*float(p.turns)*current/effective_gap,-float(p.saturation),float(p.saturation))
 	var force:=field*field*float(p.area)/(2.0*MU0)
 	var net:=force-float(p.spring)*float(state.displacement)-float(p.load_force)
-	var moving_mass:=float(p.mass)
+	var moving_mass:=Subparts.mass(part,"slider") if Subparts.enabled(part) else float(p.mass)
 	for joint in _followers:
 		if joint.kind=="slider" and joint.a==id:
 			for payload in _payload_members.get(joint.b,[joint.b]):moving_mass+=mass(parts[payload])
@@ -1093,11 +1096,11 @@ func electrical_feedback() -> Dictionary:
 			var offset:=int(_fast_indices[id])*12
 			if str(part.type)!="coil":emf=_fast_output[offset+11]
 			torque=_fast_output[offset+3]
-		var info:={"back_emf":emf,"resistance":float(p.get("resistance",10.0)),"inductance":float(p.get("inductance",0.0)),"closed":true,"polarity":1}
+		var info:={"back_emf":emf,"resistance":Subparts.resistance(part,float(p.get("resistance",10.0))),"inductance":float(p.get("inductance",0.0)),"closed":true,"polarity":1}
 		if str(part.type)=="servo":
 			# Servo supply accounts for effort; position control is bounded above.
 			var effort:=absf(torque)/maxf(0.001,float(p.stall_torque))
-			info.resistance=float(p.resistance)/(1.0+4.0*effort)
+			info.resistance=Subparts.resistance(part,float(p.resistance))/(1.0+4.0*effort)
 		elif str(part.type) in ["contact","commutator"]:
 			var angle:=_current_angle(str(_cams.get(id,"")))+deg_to_rad(float(p.phase))
 			if str(part.type)=="contact":angle-=deg_to_rad(float(p.contact_angle))

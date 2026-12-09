@@ -1,6 +1,7 @@
 extends VBoxContainer
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const M=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
+const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 const View=preload("res://scripts/campus/facilities/circuit_studio/precision_viewport.gd")
 const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
@@ -451,7 +452,7 @@ func _choose_catalogue(id: String) -> void:
 		component=Electrical.make_part(id,Vector3(0,.15,0),_definitions())
 		if component.is_empty():component=Mechanics.component(id)
 	if component.is_empty():status.text="Component is unavailable";return
-	view.prototype=component
+	view.prototype=Subparts.enable(component)
 	_workspace("build")
 	_tool("place")
 	_update_placement_metrics()
@@ -627,6 +628,7 @@ func _refresh_inspector() -> void:
 				_label(inspector,str(entry.get("rating",""))).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 			else:_show_material_details(str(view.prototype.material))
 			_functional_inspector(view.prototype)
+			_subparts_inspector(view.prototype)
 		return
 	var group_lookup:=P.group_map(blueprint)
 	if raw_selection.size()==1 and group_lookup.has(raw_selection[0]):
@@ -695,6 +697,7 @@ func _refresh_inspector() -> void:
 			material_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		_material_selector()
 	_functional_inspector(part)
+	_subparts_inspector(part)
 	_connections_inspector(part)
 
 func _show_material_details(id: String) -> void:
@@ -729,11 +732,12 @@ func _update_placement_metrics() -> void:
 	if part.type=="electrical":design.definitions=_definitions()
 	placement_metrics.text="%.2f × %.2f × %.2f mm · %.4f kg · $%d"%[d.x,d.y,d.z,Mechanics.mass(part),P.price(design)]
 
-func _material_selector() -> void:
-	var toggle:=_button(inspector,"Change material…",func():pass)
+func _material_selector(role: String="",parent: Control=null) -> void:
+	if parent==null:parent=inspector
+	var toggle:=_button(parent,"Change material…",func():pass)
 	toggle.toggle_mode=true
 	var picker:=VBoxContainer.new()
-	inspector.add_child(picker)
+	parent.add_child(picker)
 	picker.hide()
 	var search:=LineEdit.new()
 	search.placeholder_text="Search materials"
@@ -746,7 +750,10 @@ func _material_selector() -> void:
 	preview.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var apply:=_button(picker,"Apply material",func():
 		var item:=choices.get_selected()
-		if item!=null and item.get_metadata(0) is String:_change_property("material",item.get_metadata(0)))
+		if item!=null and item.get_metadata(0) is String:
+			if role.is_empty():_change_property("material",item.get_metadata(0))
+			else:_subpart_change(role,str(item.get_metadata(0)))
+	)
 	apply.disabled=true
 	var populate:=func():
 		choices.clear()
@@ -754,8 +761,13 @@ func _material_selector() -> void:
 		var root:=choices.create_item()
 		var categories: Dictionary={}
 		var needle:=search.text.strip_edges().to_lower()
-		var current: Dictionary=_selected_part()
+		var current: Dictionary=view.prototype if placement_inspector else _selected_part()
+		var current_material:=str(current.get("material",""))
+		if not role.is_empty():
+			var details: Dictionary=Subparts.roles(current).get(role,{})
+			current_material=Subparts.material(current,role,str(details.get("default",current_material)))
 		for id in M.DATA:
+			if not role.is_empty() and not Subparts.allowed(role,id):continue
 			var info:=M.info(id)
 			if not needle.is_empty() and not (str(info.name)+" "+str(info.category)).to_lower().contains(needle):continue
 			if not categories.has(info.category):
@@ -763,7 +775,7 @@ func _material_selector() -> void:
 				heading.set_text(0,str(info.category));heading.set_selectable(0,false)
 				categories[info.category]=heading
 			var item:=choices.create_item(categories[info.category])
-			item.set_text(0,str(info.name)+(" · current" if current.get("material","")==id else ""))
+			item.set_text(0,str(info.name)+(" · current" if current_material==id else ""))
 			item.set_icon(0,_catalogue_icon({"id":"material:"+id,"color":info.color}))
 			item.set_metadata(0,id)
 	choices.item_selected.connect(func():
@@ -776,6 +788,61 @@ func _material_selector() -> void:
 	toggle.toggled.connect(func(on):
 		picker.visible=on
 		if on:populate.call();search.grab_focus())
+
+func _subparts_inspector(part: Dictionary) -> void:
+	if not Subparts.supported(part):return
+	_label(inspector,"Physical subparts")
+	if not Subparts.enabled(part):
+		_label(inspector,"Legacy lumped model. Enable independent materials to use the dimension-derived internal model.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		_button(inspector,"Enable independent subparts",_enable_subparts)
+		return
+	_label(inspector,"Material-specific mass and cost. Inertia uses the moving geometry when override is zero. Winding resistance is a copper reference; magnetic constants remain explicit.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	for role in Subparts.roles(part):
+		var info: Dictionary=Subparts.roles(part)[role]
+		var current:=Subparts.material(part,role,str(info.default))
+		var toggle:=_button(inspector,role.capitalize().replace("_"," ")+" · "+str(M.info(current).name),func():pass)
+		toggle.toggle_mode=true
+		var content:=VBoxContainer.new()
+		inspector.add_child(content)
+		toggle.button_pressed=bool(open_categories.get("subpart."+role,false))
+		content.visible=toggle.button_pressed
+		_label(content,Subparts.summary(part,role)).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		if role in ["windings","segments","contact_leaf"]:
+			_label(content,"Effective resistance: %.6f Ω"%Subparts.resistance(part,float(part.parameters.get("resistance",0.0))))
+		_material_selector(role,content)
+		if not placement_inspector:_button(content,"Isolate in viewport",view.focus_subpart.bind(role))
+		toggle.toggled.connect(func(on):content.visible=on;open_categories["subpart."+role]=on)
+	if not placement_inspector:_button(inspector,"Show whole component",view.focus_subpart.bind(""))
+	_label(inspector,"Total mass: %.6f kg · material cost: $%d"%[Subparts.mass(part),Subparts.price(part)]).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+
+func _enable_subparts() -> void:
+	if locked or workspace=="simulate":return
+	if placement_inspector:
+		view.prototype=Subparts.enable(view.prototype)
+		view.refresh_placement_preview();_update_placement_metrics();_refresh_inspector()
+		return
+	var candidate:=blueprint.duplicate(true)
+	for i in candidate.parts.size():
+		if candidate.parts[i].id in selection:candidate.parts[i]=Subparts.enable(candidate.parts[i])
+	_apply(candidate,"subparts",true)
+
+func _subpart_change(role: String,id: String) -> void:
+	if locked or workspace=="simulate" or not Subparts.allowed(role,id):return
+	if placement_inspector:
+		var part:=Subparts.enable(view.prototype)
+		part.submaterials[role]=id
+		var issue:=Mechanics.part_error(part)
+		if not issue.is_empty():status.text=issue;return
+		view.prototype=part
+		view.refresh_placement_preview();_update_placement_metrics();_refresh_inspector()
+		return
+	var candidate:=blueprint.duplicate(true)
+	for i in candidate.parts.size():
+		if candidate.parts[i].id not in selection:continue
+		var part:=Subparts.enable(candidate.parts[i])
+		part.submaterials[role]=id
+		candidate.parts[i]=part
+	_apply(candidate,"subparts."+role,true)
 
 func _selected_part() -> Dictionary:
 	for part in blueprint.parts:

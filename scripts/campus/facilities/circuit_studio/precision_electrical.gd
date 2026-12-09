@@ -1,4 +1,5 @@
 extends RefCounted
+const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 ## Alternative physical frontend for the authoritative electronics catalogue.
 ## Pin identifiers are package ordinals, never renderer nodes or route vertices.
 const Catalog=preload("res://scripts/electronics_catalog.gd")
@@ -318,7 +319,9 @@ static func expand_board(board: Dictionary,prefix: String,voltages: Dictionary={
 static func _actuator_parts(part: Dictionary,id: String,nodes: Array,feedback: Dictionary) -> Array:
 	var p: Dictionary=part.get("parameters",{})
 	var kind:=str(part.type)
-	var resistance:=maxf(.001,float(feedback.get("resistance",p.get("resistance",20.0 if kind=="servo" else 4.0))))
+	var nominal:=float(p.get("resistance",20.0 if kind=="servo" else 4.0))
+	var effective:=Subparts.resistance(part,nominal)
+	var resistance:=maxf(.001,float(feedback.get("resistance",effective)))
 	var emf:=float(feedback.get("back_emf",0.0))
 	if not is_finite(emf):emf=0.0
 	if kind in ["dc_motor","generator"]:

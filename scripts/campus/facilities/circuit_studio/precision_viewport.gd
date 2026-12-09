@@ -54,6 +54,7 @@ var obstruct_enabled:=true
 var placement_multiplier:=1.0
 var ghost_art: Node3D
 var ghost_signature: Array=[]
+var subpart_focus:=""
 var preview_pointer:=Vector2.ZERO
 var preview_position_known:=false
 var transform_warning:=""
@@ -146,8 +147,14 @@ func set_blueprint(value: Dictionary) -> void:
 		overlay.queue_redraw()
 
 func set_selection(ids: Array) -> void:
+	if selection!=ids:focus_subpart("")
 	selection=ids.duplicate()
 	if is_instance_valid(overlay):overlay.queue_redraw()
+
+func focus_subpart(role: String) -> void:
+	subpart_focus=role
+	for id in nodes:
+		MechanicalArt.isolate_subpart(nodes[id],role if id in selection and workspace!="simulate" else "")
 
 func _part(id: String,source: Dictionary={}) -> Variant:
 	var data:=blueprint if source.is_empty() else source
@@ -169,7 +176,7 @@ func _sync_nodes(parts: Array) -> void:
 		retained[id]=true
 		var node: Node3D=nodes.get(id)
 		var structural: bool=part.get("type")=="structural_block"
-		var signature: Array=[part.get("type"),part.get("dimensions"),part.get("material"),part.get("parameters",{})]
+		var signature: Array=[part.get("type"),part.get("dimensions"),part.get("material"),part.get("parameters",{}),part.get("submaterials",null)]
 		if is_instance_valid(node) and not structural and node.get_meta("art_signature",[])!=signature:
 			scene.remove_child(node)
 			node.queue_free()
@@ -204,6 +211,7 @@ func _sync_nodes(parts: Array) -> void:
 				var mesh:=solid.mesh as BoxMesh
 				if mesh.size!=dimensions:mesh.size=dimensions
 			solid.material_override=M.surface(str(part.material))
+		if part.has("submaterials"):MechanicalArt.isolate_subpart(node,subpart_focus if id in selection and workspace!="simulate" else "")
 		var pose:=P.pose(part)
 		if node.transform!=pose:node.transform=pose
 		if workspace!="simulate" and part.get("type")=="electrical":ElectricalArt.update_state(node,{},part.get("parameters",{}))
@@ -488,7 +496,7 @@ func _clear_ghost() -> void:
 
 func _update_ghost_art() -> void:
 	if ghost.is_empty():_clear_ghost();return
-	var signature: Array=[ghost.type,ghost.material,ghost.dimensions,ghost.get("parameters",{})]
+	var signature: Array=[ghost.type,ghost.material,ghost.dimensions,ghost.get("parameters",{}),ghost.get("submaterials",null)]
 	if not is_instance_valid(ghost_art) or ghost_signature!=signature:
 		if is_instance_valid(ghost_art):scene.remove_child(ghost_art);ghost_art.queue_free()
 		if ghost.type=="structural_block":

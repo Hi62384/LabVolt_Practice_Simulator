@@ -2,6 +2,7 @@ extends SceneTree
 const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Art=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanical_geometry.gd")
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
+const S=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 var checks:=0
 var errors: Array=[]
 var sequence:=0
@@ -35,6 +36,26 @@ func _run() -> void:
 		art.free()
 		var mesh:=Art.mesh(part)
 		_check(mesh.get_surface_count()>0,"Generated mesh "+str(entry.id))
+	for kind in S.KINDS:
+		var complex:=S.enable(_part(kind))
+		_check(M.part_error(complex).is_empty(),"Valid independent physical subparts "+kind)
+		_check(S.mass(complex)>0.0 and S.price(complex)>0,"Physical subpart mass and cost "+kind)
+		var rendered:=Art.build(complex)
+		_check(rendered.find_children("*","MeshInstance3D",true,false).size()==S.specs(complex).size(),"Physical render geometry follows descriptors "+kind)
+		rendered.free()
+	var configurable:=S.enable(_part("dc_motor"))
+	var baseline_mass:=M.mass(configurable)
+	var baseline_inertia:=M.inertia(configurable)
+	configurable.submaterials.shaft="aluminum"
+	_check(M.mass(configurable)<baseline_mass and M.inertia(configurable)<baseline_inertia,"Lighter shaft changes actual mass and rotor inertia")
+	configurable.submaterials.windings="aluminum"
+	var expected_resistance:=4.0*5.8e7/3.5e7
+	_check(is_equal_approx(S.resistance(configurable,4.0),expected_resistance),"Winding resistance from material conductivity")
+	var configured_solver:=M.new()
+	_check(configured_solver.configure({"parts":[configurable],"joints":[]}).is_empty(),"Configured motor accepted by real mechanics")
+	_check(is_equal_approx(float(configured_solver.electrical_feedback()[configurable.id].resistance),expected_resistance),"Electrical solver receives effective resistance")
+	configurable.submaterials.windings="softwood"
+	_check(not M.part_error(configurable).is_empty(),"Reject insulating winding material")
 	var bad:=_part("spur_gear")
 	bad.parameters.module=NAN
 	_check(not M.part_error(bad).is_empty(),"Reject nonfinite module")

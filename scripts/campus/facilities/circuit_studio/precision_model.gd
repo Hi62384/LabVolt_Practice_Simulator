@@ -5,6 +5,7 @@ extends RefCounted
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
+const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 const VERSION:=2
 const MAX_PARTS:=512
 const MAX_POSITION:=100.0
@@ -58,7 +59,7 @@ static func part_error(part: Variant,definitions: Dictionary={}) -> String:
 	if not part is Dictionary:return "Invalid component"
 	if not valid_id(part.get("id")):return "Invalid precision component identity"
 	for key in part:
-		if key not in ["id","type","name","material","position","rotation","dimensions","parameters"]:return "Unknown component field"
+		if key not in ["id","type","name","material","position","rotation","dimensions","parameters","submaterials"]:return "Unknown component field"
 	if part.size()<7 or not part.get("type") is String:return "Invalid precision component"
 	if not part.get("name") is String or part.name.strip_edges().is_empty() or part.name.length()>80:return "Invalid component name"
 	if not part.get("material") is String or not Materials.DATA.has(part.material):return "Unknown structural material"
@@ -72,6 +73,7 @@ static func part_error(part: Variant,definitions: Dictionary={}) -> String:
 	if part.type=="structural_block":
 		if part.size()!=7:return "Structural blocks cannot contain functional parameters"
 	elif part.type=="electrical":
+		if part.has("submaterials"):return "Electrical catalogue parts use their authoritative definitions"
 		return Electrical.part_error(part,definitions)
 	else:
 		return Mechanics.part_error(part)
@@ -262,7 +264,7 @@ static func price(design: Dictionary) -> int:
 	var total:=0
 	for part in design.parts:
 		if part.type=="electrical":total+=Electrical.price(part,design.get("definitions",{}))
-		else:total+=Materials.price(part.material,dimensions(part))+ (0 if part.type=="structural_block" else int(Mechanics.CATALOG[part.type][3]))
+		else:total+=(Subparts.price(part) if Subparts.enabled(part) else Materials.price(part.material,dimensions(part)))+(0 if part.type=="structural_block" else int(Mechanics.CATALOG[part.type][3]))
 	for wire in design.get("wires",[]):total+=1+int(wire.get("points",[]).size()/8)
 	return total
 

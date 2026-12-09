@@ -3,6 +3,7 @@ extends RefCounted
 ## Bodies and moving shafts are separate nodes so a motor housing never spins.
 const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
+const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 static var _cache: Dictionary={}
 static var _cache_order: Array=[]
 const CACHE_LIMIT:=256
@@ -225,6 +226,7 @@ static func art(part: Dictionary) -> Node3D:
 	return build(part)
 
 static func build(part: Dictionary) -> Node3D:
+	if Subparts.enabled(part):return _build_subparts(part)
 	var root:=Node3D.new()
 	root.name="Mechanism"
 	var p: Dictionary=part.parameters
@@ -285,3 +287,26 @@ static func build(part: Dictionary) -> Node3D:
 			_add(root,mesh(part),metal,Vector3.ZERO,"Thread")
 		_:_add(root,mesh(part),metal)
 	return root
+
+## Renderer uses the exact same primitive descriptors as mass and cost.
+static func _build_subparts(part: Dictionary) -> Node3D:
+	var root:=Node3D.new()
+	root.name="Mechanism"
+	var rotor:=Node3D.new();rotor.name="Rotor";root.add_child(rotor)
+	var slider:=Node3D.new();slider.name="Plunger"
+	if part.type=="solenoid":root.add_child(slider)
+	else:slider.free()
+	for spec in Subparts.specs(part):
+		var parent:=rotor if spec.motion=="rotor" else slider if spec.motion=="slider" else root
+		var geometry: Mesh
+		if spec.shape=="box":geometry=_box(spec.size)
+		elif float(spec.bore)>0.0:geometry=_ring_mesh(float(spec.radius),float(spec.bore),float(spec.length))
+		else:geometry=_cylinder(float(spec.radius),float(spec.length))
+		var id:=Subparts.material(part,str(spec.role),str(spec.default))
+		var node:=_add(parent,geometry,Materials.surface(id),spec.position,str(spec.role).capitalize().replace(" ",""))
+		node.set_meta("subpart_role",str(spec.role))
+	return root
+
+static func isolate_subpart(root: Node3D,role: String) -> void:
+	for node in root.find_children("*","MeshInstance3D",true,false):
+		if node.has_meta("subpart_role"):node.visible=role.is_empty() or node.get_meta("subpart_role")==role
