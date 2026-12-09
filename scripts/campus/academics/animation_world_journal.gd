@@ -64,3 +64,62 @@ func _prune(root: String,active: String) -> void:
 		for file in directory.get_files():
 			if event_pattern.search(file)!=null:directory.remove(file)
 		DirAccess.remove_absolute(path)
+
+
+## Read completed records only. The journal is diagnostic input, not a
+## trusted execution or approval store. Never follow a symlink or parse an
+## unbounded file. Recover the latest structurally safe candidate locally.
+static func recover_latest() -> Dictionary:
+	var root:=ProjectSettings.globalize_path(ROOT)
+	var directory:=DirAccess.open(root)
+	if directory==null:return {"ok":false,"error":"No local recovery runs are available."}
+	var names:=directory.get_directories()
+	names.sort();names.reverse()
+	var folder_pattern:=RegEx.create_from_string("^run_[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}_[a-f0-9]{32}_[0-9]+$")
+	var event_pattern:=RegEx.create_from_string("^[0-9]{4}\\.json$")
+	var bytes_read:=0
+	var inspected:=0
+	for name in names:
+		if folder_pattern.search(name)==null or directory.is_link(name):continue
+		inspected+=1
+		if inspected>MAX_RUNS:break
+		var path:=root.path_join(name)
+		var run:=DirAccess.open(path)
+		if run==null:continue
+		var files:=run.get_files()
+		files.sort();files.reverse()
+		var count:=0
+		for file in files:
+			if event_pattern.search(file)==null or run.is_link(file):continue
+			count+=1
+			if count>MAX_EVENTS:break
+			var stream:=FileAccess.open(path.path_join(file),FileAccess.READ)
+			if stream==null:continue
+			var length:=stream.get_length()
+			if length<=0 or length>MAX_EVENT_BYTES:stream.close();continue
+			if bytes_read+length>MAX_RUN_BYTES:
+				stream.close()
+				return {"ok":false,"error":"Recovery scan reached its bounded read budget. Open the recovery folder to inspect individual records."}
+			bytes_read+=length
+			var contents:=stream.get_as_text();stream.close()
+			var event: Variant=JSON.parse_string(contents)
+			if not event is Dictionary or event.get("version")!=1 or not event.get("data") is Dictionary:continue
+			if event.get("sequence")!=int(file.get_basename()):continue
+			var data: Dictionary=event.data
+			var item: Dictionary={}
+			match str(event.get("event","")):
+				"candidate":
+					if data.get("source") is Dictionary:item=data.source
+				"semantic_compile":
+					if data.get("ok",false) and data.get("slide") is Dictionary and data.get("narration") is String:item={"id":"recovered","method":"brief_explanation","purpose":"Recover the exact local diagnostic animation.","narration":data.narration,"slide":data.slide}
+			if item.is_empty() or not item.get("slide") is Dictionary or not item.get("narration") is String or item.narration.length()>6000:continue
+			# Source redaction can alter semantics. Do not reopen a candidate
+			# with protected content removed from its actual scene or narration.
+			if "[redacted]" in JSON.stringify(item.slide) or "[redacted]" in item.narration:continue
+			var storyboard: Script=load("res://scripts/campus/academics/animation_world_storyboard.gd")
+			var stage: Dictionary={"animation_world_text":item.narration,"presentation_session_id":"recovered_local","index":0}
+			var safe: Dictionary=storyboard.compile_draft(item,stage)
+			if safe.is_empty():continue
+			safe.id="recovered_preview";safe.scene_id="scene_1";safe.preview_only=true;safe.completion_requirements=[]
+			return {"ok":true,"item":safe,"folder":path,"event":file,"bytes_read":bytes_read,"approval":"none; local structural recovery only"}
+	return {"ok":false,"error":"No completed, structurally safe candidate was found in the bounded recovery journal."}

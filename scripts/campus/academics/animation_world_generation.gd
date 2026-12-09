@@ -549,6 +549,7 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 	var feedback:=""
 	var compiled: Dictionary={}
 	var source: Variant={}
+	var compile_attempts: Array=[]
 	for attempt in 2:
 		var prompt:=semantic_prompt(exact if mode=="segment" else input_text,mode,length_mode,voice_speed,feedback)
 		if progress.is_valid():progress.call("Describing the visual story",{"phase":"semantic_plan","attempt":attempt+1})
@@ -572,6 +573,8 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 		if compiled.get("ok",false) and mode=="topic" and not Length.accepts_narration(str(compiled.narration),length_mode,voice_speed):
 			compiled={"ok":false,"error":"The spoken explanation exceeds the chosen length. Shorten it without dropping the requested concept or necessary qualifications."}
 		capture.checkpoint("semantic_compile",compiled)
+		compile_attempts.append({"attempt":attempt+1,"ok":compiled.get("ok",false),"error":compiled.get("error",""),"receipt":compiled.get("receipt",{})})
+		report.semantic_compile_attempts=compile_attempts
 		if compiled.get("ok",false):break
 		feedback=str(compiled.get("error","Invalid semantic plan."))
 		if capture.requests.size()>=3:break
@@ -583,6 +586,7 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 		return _failed(result,report,feedback if not feedback.is_empty() else "Semantic compilation failed.",started)
 	report.semantic_source=source
 	report.semantic_compilation=compiled.receipt
+	report.visual_ready_ms=Time.get_ticks_msec()-started
 	var script: String=compiled.narration
 	var title: String=compiled.slide.title
 	report.title=title;report.narration=script

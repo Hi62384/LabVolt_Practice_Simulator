@@ -416,3 +416,55 @@ static func part_fraction(parts: Array,owners: Array,index: int,fraction: float,
 		if i<index:previous+=weight
 		elif i==index:own=weight
 	return clampf((previous+own*clampf(fraction,0.,1.))/maxf(total,.001),0.,1.)
+
+
+## Legacy generated, nonloop scenes sometimes omit their time windows. Map
+## the complete finite authored event sequence across its visible narration,
+## but never override explicit playback edits, loops, pause cues or clocks.
+## This only changes presentation pacing, not source formulas or approval.
+static func compatibility_windows(document: Dictionary) -> Dictionary:
+	var result:=document.duplicate(true)
+	var beats: Variant=result.get("beats")
+	if not beats is Array or beats.is_empty():return result
+	var allocated: Dictionary={}
+	for element in result.get("elements",[]):
+		if not element is Dictionary or element.get("kind")!="animation" or not element.get("scene") is Dictionary:continue
+		var scene: Dictionary=element.scene
+		var id: String=str(element.get("id",""))
+		if id.is_empty() or scene.get("loop",false) or scene.has("simulation") or not scene.get("cues",[]).is_empty():continue
+		if not Document._number(scene.get("duration"),1.,180.):continue
+		if beats.any(func(beat):return beat.get("animation_windows",{}).has(id)):continue
+		var controlled:=false
+		for beat: Dictionary in beats:
+			for command: Dictionary in beat.get("animation_commands",[]):
+				if command.get("target")==id and command.get("command",{}).get("op") not in ["play","highlight"]:controlled=true
+		if controlled:continue
+		# Only an explicitly timed/revealed finite scene needs this
+		# compatibility path. A static picture or continuous free-running
+		# oscillator without authored endpoints keeps its normal clock.
+		var finite_events: bool=scene.get("objects",[]).any(func(object):return object is Dictionary and (object.has("tracks") or object.has("start") or object.has("end") or object.has("follow") or object.get("bindings",{}).has("progress")))
+		if not finite_events:continue
+		var active:=false
+		var previous_stage:=-1
+		var indices: Array[int]=[]
+		for i in beats.size():
+			var beat: Dictionary=beats[i]
+			if previous_stage!=int(beat.get("stage",0)) and not element.get("persistent",false):active=false
+			previous_stage=int(beat.get("stage",0))
+			if id in beat.get("hide_ids",[]):active=false
+			if id in beat.get("reveal_ids",[]):active=true
+			if active:indices.append(i)
+		if indices.is_empty():continue
+		var duration:=float(scene.duration)
+		for i in indices.size():
+			var beat: Dictionary=beats[indices[i]]
+			beat.get_or_add("animation_windows",{})[id]=[duration*float(i)/float(indices.size()),duration*float(i+1)/float(indices.size())]
+		allocated[id]=indices
+	if not allocated.is_empty():
+		# Keep the replay/export source equivalent to the actual installed
+		# pacing. Imported/manual documents are not modified by this helper.
+		if result.get("source_spec") is Dictionary and result.source_spec.get("beats") is Array and result.source_spec.beats.size()==beats.size():
+			for i in beats.size():
+				if beats[i].has("animation_windows"):result.source_spec.beats[i].animation_windows=beats[i].animation_windows.duplicate(true)
+		result.compatibility_timing={"source":"compiler_allocated_finite_event_windows","scenes":allocated,"limitations":"Narration alignment follows prepared audio; no precise word timestamps are invented."}
+	return result

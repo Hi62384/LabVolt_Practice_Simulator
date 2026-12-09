@@ -88,6 +88,7 @@ var _offline_replay := false
 # Explicit imported voice playback cannot substitute captions for missing audio
 # or estimate a transition from the length of a different spoken sentence.
 var _strict_cue_audio := false
+var _require_complete_audio := false
 var _native_end_due_usec:=0
 var _native_progress_usec:=0
 var _native_position:=0.
@@ -159,7 +160,7 @@ func reset_for_generation() -> void:
 	segment_index=-1;part_index=-1
 	_audio_position=0.;_audio_duration=0.;_caption_elapsed=0.;_caption_duration=0.;_inspection_remaining=0.
 	_audio_total=0.;_caption_parts=0;_cache_hits=0
-	_offline_replay=false;_strict_cue_audio=false;_displayed_seconds=0.;_caption_seen.clear()
+	_offline_replay=false;_strict_cue_audio=false;_require_complete_audio=false;_displayed_seconds=0.;_caption_seen.clear()
 	_started_ms=0;_stopped_ms=0;_paused_from="preparing"
 	if is_instance_valid(synth):synth.reset_run_diagnostics()
 	_set_state("idle")
@@ -178,6 +179,8 @@ func _install_items(minisegments: Array) -> bool:
 			return _fail("A prepared slide is missing its narration cues.")
 		if not slide.beats.all(func(beat):return beat is Dictionary and beat.get("narration") is String):
 			return _fail("A prepared narration cue is malformed.")
+		if str(slide.get("origin",""))=="ai_session_presentation" and not _offline_replay:
+			slide=Storyboard.compatibility_windows(slide)
 		if slide.beats.any(func(beat):return beat.has("animation_windows")):
 			if not slide.elements.all(func(element):return element is Dictionary) or not Storyboard.window_errors(slide).is_empty():
 				return _fail("The prepared storyboard contains an invalid animation timing window.")
@@ -191,9 +194,10 @@ func _install_items(minisegments: Array) -> bool:
 	if part_count>MAX_TIMELINE_PARTS:return _fail("The narration exceeds the bounded timeline size.")
 	return true
 
-func start(minisegments: Array,requested_speed: float=.85,require_cue_audio: bool=false) -> bool:
+func start(minisegments: Array,requested_speed: float=.85,require_cue_audio: bool=false,prefer_cue_audio: bool=false) -> bool:
 	reset_for_generation()
-	_strict_cue_audio=require_cue_audio
+	_strict_cue_audio=require_cue_audio or prefer_cue_audio
+	_require_complete_audio=require_cue_audio
 	_ensure_nodes()
 	_started_ms=Time.get_ticks_msec()
 	if not is_instance_valid(client) or not is_finite(requested_speed) or requested_speed<.65 or requested_speed>1.25:
@@ -440,7 +444,9 @@ func _finish_preparation(revision: int,serial: int) -> void:
 		if missing.is_empty():_join_cue_audio()
 	_manifest.append({"receipts":_ready_parts.duplicate(true),"durations":durations,"utterances":_utterance_receipts.values().duplicate(true)})
 	_request_key=""
-	if not missing.is_empty():
+	if not missing.is_empty() and not _require_complete_audio:
+		_record("speech_cue_fallback",{"segment":segment_index,"failures":missing,"mode":"mixed_audio_caption"})
+	if not missing.is_empty() and _require_complete_audio:
 		_record("speech_preparation_blocked",{"segment":segment_index,"failures":missing})
 		_fail("Narration is incomplete (%d missing audio parts). No narrated playback started. Generate TTS to retry, or Replay captions for a silent preview."%missing.size())
 		return

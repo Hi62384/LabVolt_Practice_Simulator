@@ -173,7 +173,19 @@ func test_reasoning_and_journal() -> void:
 	check("retained after interrupted UI" in data and not FileAccess.file_exists(journal.folder.path_join("0003.json.part")),"Completed responses survive without manually exporting")
 	check(not "private-fixture-token" in FileAccess.get_file_as_string(journal.folder.path_join("0001.json")),"Credentials never enter recovery files")
 
+func test_recovered_semantic_candidate() -> void:
+	var journal:=Journal.new()
+	journal.begin("a".repeat(32),{"mode":"segment"})
+	var compiled: Dictionary=load("res://scripts/procedural_animation/semantic_plan.gd").compile({"title":"Recovered moving marker","objects":[{"id":"mark","shape":"sphere","size":[1,1]}],"beats":[{"say":"The marker is visible in the local diagnostic preview.","focus":["mark"],"intent":"inspect"}]})
+	check(compiled.ok,"Recovery fixture compiles into the native runtime")
+	if not compiled.ok:return
+	journal.append("semantic_compile",compiled)
+	var recovered:=Journal.recover_latest()
+	check(recovered.ok and recovered.item.preview_only and recovered.item.completion_requirements.is_empty(),"Recovery opens a safe candidate without granting approval")
+	if recovered.ok:check(recovered.item.narration==compiled.narration,"Recovery preserves the complete spoken script")
+
 func run() -> void:
+	test_recovered_semantic_candidate()
 	create_timer(120.).timeout.connect(func():push_error("Live reliability regression timed out");quit(1))
 	test_graph()
 	test_repair()

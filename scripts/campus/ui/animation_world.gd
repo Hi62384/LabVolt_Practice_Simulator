@@ -15,6 +15,7 @@ const Renderer = preload("res://scripts/campus/academics/educational_slide_rende
 const DebugLog = preload("res://scripts/campus/academics/classroom_debug_log.gd")
 const LocalSpeech = preload("res://scripts/campus/academics/kokoro_speech_provider.gd")
 const Diagnostics = preload("res://scripts/campus/academics/animation_world_diagnostics.gd")
+const Journal = preload("res://scripts/campus/academics/animation_world_journal.gd")
 const DebugJob = preload("res://scripts/campus/academics/animation_world_debug_job.gd")
 const REPORT_FOLDER := "user://animation_world_debug"
 const MAX_EVENTS := 240
@@ -396,6 +397,8 @@ func _build_output() -> void:
 	_button(report_actions, "Export Full Debug Package", "inventory", _export_full_pressed)
 	_button(report_actions, "Export JSON / TXT", "inventory", _export_pressed)
 	_button(report_actions, "Open Export Folder", "inventory", _open_report_folder)
+	_button(report_actions, "Recovery Folder", "inventory", _open_recovery_folder)
+	_button(report_actions, "Recover Latest Draft", "inventory", _recover_latest_draft)
 	_button(report_actions, "Import Debug Animation", "inventory", _show_import_dialog)
 	_button(report_actions, "View Captured Frames", "inventory", _view_captured_frames)
 	cancel_export_button = _button(report_actions, "Cancel Export", "close", _cancel_export)
@@ -966,7 +969,8 @@ func _start_playback(with_imported_voice: bool = false) -> void:
 	var offline: bool = bool(_result.get("imported_debug", false)) and not with_imported_voice
 	_update_progress("Loading imported animation" if offline else "Preparing narration audio", {"phase": "offline_import" if offline else "voice"})
 	var items: Array = _result.get("preview_items", []) if _result.get("playable_preview", false) else _result.get("minisegments", [])
-	var started: bool = playback.start_offline(items, _imported_package.get("timeline", {}), _run_speed) if offline else playback.start(items, _run_speed, with_imported_voice)
+	var semantic_cues: bool=_result.get("diagnostics",{}).get("pipeline")=="semantic_animation_v1"
+	var started: bool = playback.start_offline(items, _imported_package.get("timeline", {}), _run_speed) if offline else playback.start(items, _run_speed, with_imported_voice, semantic_cues)
 	if not started:
 		_run_status = "failed"
 		_awaiting_first_voice = false
@@ -1352,6 +1356,36 @@ func _full_export_finished(result: Dictionary) -> void:
 func _cancel_export() -> void:
 	if is_instance_valid(_debug_job): _debug_job.cancel()
 	export_notice.text = "Canceling debug export…"
+
+func _open_recovery_folder() -> void:
+	var path:=ProjectSettings.globalize_path(Journal.ROOT)
+	var created:=DirAccess.make_dir_recursive_absolute(path)
+	if created!=OK:
+		export_notice.text="Could not create recovery folder: "+error_string(created);return
+	var opened:=OS.shell_open(path)
+	if opened!=OK:export_notice.text="Could not open recovery folder: "+error_string(opened)
+
+func _recover_latest_draft() -> void:
+	if _generating or _example_pending or _exporting or _closing:
+		_notice("Stop the active operation before recovering a local draft.");return
+	var recovered:=Journal.recover_latest()
+	if not recovered.ok:
+		export_notice.text=str(recovered.error);return
+	var item: Dictionary=recovered.item
+	playback.reset_for_generation()
+	_generation_serial+=1;_report_serial=_generation_serial
+	_generation_session=null;_candidate_preview_id="";_last_package_path=""
+	_run_input=str(item.narration);_run_mode="segment";_run_status="imported_diagnostic"
+	_started_ms=Time.get_ticks_msec();_events.clear();_review_images.clear()
+	_settings_snapshot={"provider":"offline","recovered_journal":true,"imported_speech_requested":false}
+	_imported_package={"timeline":{},"candidate_scenes":[{"id":"recovered","scene_id":"scene_1","kind":"journal_candidate","source":{"slide":item.slide,"narration":item.narration}}],"files":{}}
+	var reason: String="Recovered local candidate — not independently approved. Source: "+str(recovered.folder.get_file())+"/"+str(recovered.event)
+	_result={"ok":false,"imported_debug":true,"playable_preview":true,"preview_items":[item],"narration":item.narration,"errors":[reason],"diagnostics":{"pipeline":"local_journal_recovery","recovery_folder":recovered.folder,"recovery_event":recovered.event,"coverage":{"planned":1,"available":1,"approved":0},"scene_ledger":[{"id":"scene_1","goal":"Recovered diagnostic","status":"diagnostic_only","available":true,"errors":[reason]}]}}
+	input_field.text=_run_input
+	_refresh_scene_overview()
+	export_notice.text="Recovered a structurally safe local draft. No provider request was made."
+	tabs.current_tab=0
+	_start_playback()
 
 func _show_import_dialog() -> void:
 	if _generating or _example_pending or _closing:
