@@ -1,0 +1,93 @@
+name: Notebook paper regressions
+on:
+  push:
+    branches: [dev/notebook-paper-types-20261209]
+    paths:
+      - 'scripts/campus/items/equipment_configuration.gd'
+      - 'scripts/campus/items/notebook_model.gd'
+      - 'scripts/ui/store_bundles_equipment/equipment_configurator.gd'
+      - 'scripts/notebook_store.gd'
+      - 'scripts/school_session.gd'
+      - 'scripts/electronics_ui.gd'
+      - 'scripts/paper_ui.gd'
+      - 'scripts/worksheet_page.gd'
+      - 'tests/electronics/test_notebook.gd'
+      - 'tests/paper_workspace/**'
+      - '.github/workflows/notebook-paper-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: notebook-paper-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  notebook:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile and import
+        shell: pwsh
+        run: |
+          $engineDir = "$env:RUNNER_TEMP/godot-notebooks"
+          New-Item -ItemType Directory -Force $engineDir | Out-Null
+          $engine = "Godot_v4.5.1-stable_mono_win64"
+          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
+          $godot = "$engineDir/$engine/$($engine)_console.exe"
+          "GODOT=$godot" >> $env:GITHUB_ENV
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/notebook-logs" | Out-Null
+          & $godot --headless --path . --import --log-file "$env:RUNNER_TEMP/notebook-logs/import.log"
+          if ($LASTEXITCODE) { throw 'Godot import failed' }
+          if (Select-String -Path "$env:RUNNER_TEMP/notebook-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Godot import logged a script compilation failure' }
+      - name: Verify notebook purchase, reader and persistence
+        shell: pwsh
+        run: |
+          @'
+          import os, pathlib, subprocess, tempfile, sys
+          logs = pathlib.Path(os.environ["RUNNER_TEMP"]) / "notebook-logs"
+          cases = [
+              ("electronics/test_notebook", "HYBRID_NOTEBOOK_PASS"),
+              ("paper_workspace/test_reader_integration", "PAPER_READER_INTEGRATION_RESULT failures=0"),
+              ("paper_workspace/test_workspace", "PAPER_WORKSPACE_RESULT failures=0"),
+          ]
+          failed = False
+          for case, marker in cases:
+              with tempfile.TemporaryDirectory(prefix="notebook-test-") as data:
+                  env = dict(os.environ, APPDATA=data, LOCALAPPDATA=data, XDG_DATA_HOME=data)
+                  env.pop("OPENAI_API_KEY", None)
+                  try:
+                      proc = subprocess.run([os.environ["GODOT"], "--headless", "--path", ".", "--script", f"res://tests/{case}.gd"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", timeout=120)
+                      output, code = proc.stdout, proc.returncode
+                  except subprocess.TimeoutExpired as e:
+                      output = (e.stdout or b"").decode("utf-8", "replace") if isinstance(e.stdout, bytes) else e.stdout or ""
+                      output += "\nTEST TIMEOUT"
+                      code = 124
+                  (logs / (case.split("/")[-1] + ".log")).write_text(output, encoding="utf-8")
+                  ok = code == 0 and marker in output and not any(s in output for s in ("SCRIPT ERROR", "Parse Error", "Compile Error", "Assertion failed", "TEST TIMEOUT"))
+                  if case == "electronics/test_notebook":
+                      ok = ok and "INDEPENDENT_DOCUMENTS PASS" in output
+                  print(("PASS " if ok else "FAIL ") + case, flush=True)
+                  if not ok:
+                      print("\n".join(output.splitlines()[-80:]), flush=True)
+                  failed |= not ok
+          sys.exit(int(failed))
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'Notebook regression failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: notebook-regression-logs
+          path: ${{ runner.temp }}/notebook-logs
+          if-no-files-found: warn

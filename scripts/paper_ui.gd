@@ -1,6 +1,7 @@
 extends CanvasLayer
 const UI = preload("res://scripts/ui/design_system/widgets.gd")
 const Course = preload("res://scripts/course_generator.gd")
+const NotebookEquipment = preload("res://scripts/campus/items/equipment_configuration.gd")
 var game: Node
 var school: Node
 var screen: PanelContainer
@@ -11,6 +12,7 @@ var page_index := 0
 var page_label: Label
 var save_status: Label
 var zoom_control: MenuButton
+var page_type_control: OptionButton
 var page_body: VBoxContainer
 var ink: Control
 var rendered_revision := -1
@@ -93,6 +95,7 @@ func _clear() -> void:
 	restoring_view=false
 	view_initialized=false
 	ink=null
+	page_type_control=null
 	page_view=null
 	workspace_view=null
 	annotation_layer=null
@@ -294,7 +297,7 @@ func _reader_copy(source: Dictionary) -> Dictionary:
 	copy.erase("identity")
 	if int(copy.owner)!=multiplayer.get_unique_id():
 		if not school.shared_document_access(multiplayer.get_unique_id(),source):
-			copy.answers={};copy.strokes={};copy.annotations={};copy.erase("math_ui")
+			copy.answers={};copy.strokes={};copy.annotations={};copy.erase("math_ui");copy.erase("page_rulings")
 		copy.mark={}
 		copy.erase("procedure");copy.erase("annotation_history")
 	copy.project=school._public_project(source.project,(source.lesson or not source.mark.is_empty()) and int(source.owner)==multiplayer.get_unique_id())
@@ -311,6 +314,14 @@ func _reader_request(generation: int,id: int,page: int,action: Dictionary) -> vo
 	var request: Dictionary=action.duplicate(true)
 	request.id=id;request.page=page
 	school.request(request)
+func _sync_notebook_ruling(paper: Dictionary) -> void:
+	if is_instance_valid(page_view) and page_view.has_method("sync_notebook_ruling"):
+		page_view.sync_notebook_ruling(paper)
+	if is_instance_valid(page_type_control):
+		var ruling := NotebookEquipment.notebook_page_ruling(paper,page_index)
+		page_type_control.select(NotebookEquipment.NOTEBOOK_PAGE_TYPES.find(ruling))
+		page_type_control.disabled=not _editable(paper)
+
 func _build_reader() -> void:
 	if is_instance_valid(calculator_widget):
 		calculator_state=calculator_widget.display.text
@@ -363,6 +374,21 @@ func _build_reader() -> void:
 		_button(toolbar,"Add page",func():
 			flush()
 			school.request({"op":"notebook_page","id":document_id}))
+	if NotebookEquipment.notebook_is_hybrid(paper):
+		page_type_control=OptionButton.new()
+		page_type_control.name="NotebookPageType"
+		page_type_control.custom_minimum_size=Vector2(118,40)
+		page_type_control.tooltip_text="Paper type · change only this page (Hybrid notebook)"
+		for ruling in NotebookEquipment.NOTEBOOK_PAGE_TYPES:page_type_control.add_item(ruling.capitalize())
+		page_type_control.select(NotebookEquipment.NOTEBOOK_PAGE_TYPES.find(NotebookEquipment.notebook_page_ruling(paper,source_page)))
+		page_type_control.disabled=not _editable(paper)
+		page_type_control.item_selected.connect(func(index: int):
+			if not _reader_current(generation,source_id) or source_page!=page_index:return
+			if index not in range(NotebookEquipment.NOTEBOOK_PAGE_TYPES.size()):return
+			_reader_request(generation,source_id,source_page,{"op":"notebook_ruling","ruling":NotebookEquipment.NOTEBOOK_PAGE_TYPES[index]})
+			# Display the authoritative type until a remote request is acknowledged.
+			if _reader_current(generation,source_id):_sync_notebook_ruling(school.papers[source_id]))
+		toolbar.add_child(page_type_control)
 	view_zoom=float(view_states.get(_reader_key(paper),{}).get("zoom",1.0))
 	zoom_control = MenuButton.new()
 	zoom_control.text = "%d%%" % roundi(view_zoom * 100.0)
@@ -694,6 +720,7 @@ func _updated() -> void:
 	if rendered_revision==paper.revision:return
 	rendered_revision=paper.revision
 	awaiting_annotation_undo=false
+	_sync_notebook_ruling(paper)
 	if not is_instance_valid(ink) or not is_instance_valid(annotation_layer):return
 	var key := str(page_index)
 	ink.strokes=paper.strokes.get(key,[]).duplicate(true)

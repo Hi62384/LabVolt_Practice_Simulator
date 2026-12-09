@@ -1,4 +1,5 @@
 extends RefCounted
+const Equipment = preload("res://scripts/campus/items/equipment_configuration.gd")
 static func path(identity: String, document_uid := "") -> String:
 	var identity_key := identity.sha256_text().left(24)
 	return "user://notebook_"+identity_key+("_"+document_uid.sha256_text().left(32) if not document_uid.is_empty() else "")+".cfg"
@@ -24,6 +25,11 @@ static func write(identity: String,data: Dictionary,document_uid := "") -> bool:
 static func valid(data: Variant) -> bool:
 	if not data is Dictionary or var_to_bytes(data).size()>2000000:return false
 	if data.has("document_uid") and (not data.document_uid is String or data.document_uid.length() != 32 or not data.document_uid.is_valid_hex_number(false)):return false
+	var rulings: Variant=data.get("page_rulings",{})
+	if not rulings is Dictionary or rulings.size()>100:return false
+	for page in rulings:
+		if not page is String or not page.is_valid_int() or str(int(page))!=page or int(page) not in range(100):return false
+		if not rulings[page] is String or rulings[page] not in Equipment.NOTEBOOK_PAGE_TYPES:return false
 	for key in ["strokes","annotations"]:
 		if not data.get(key,{}) is Dictionary:return false
 		for page in data.get(key,{}):

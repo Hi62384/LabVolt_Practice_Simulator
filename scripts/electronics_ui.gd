@@ -974,7 +974,7 @@ func save_notebook() -> void:
 		var version := Vector2i(int(paper.id),int(paper.revision))
 		if notebook_saved.get(key)==version:continue
 		var uid := str(paper.get("document_uid",(game.characters.selected+":legacy notebook").sha256_text().left(32)))
-		var data := {"document_uid":uid,"page":paper.page,"pages":paper.project.guide_pages.size(),"strokes":paper.strokes,"annotations":paper.get("annotations",{})}
+		var data := {"document_uid":uid,"page":paper.page,"pages":paper.project.guide_pages.size(),"strokes":paper.strokes,"annotations":paper.get("annotations",{}),"page_rulings":paper.get("page_rulings",{})}
 		if Store.write(game.characters.selected,data,Dorm.notebook_uid(key)):
 			notebook_saved[key]=version
 			notebook_failed_save.erase(key)

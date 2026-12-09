@@ -44,13 +44,15 @@ static func update(book: Node3D, configuration: Dictionary, opened := false) -> 
 static func _open_spread(book: Node3D,configuration: Dictionary,size: Vector3,cover: float,shade: Color) -> void:
 	var width:=size.x
 	var height:=size.y*.68
-	var style: String=Config.value(Config.NOTEBOOK,configuration,"hardware","ruling","lined")
+	var notebook_style: String=Config.value(Config.NOTEBOOK,configuration,"hardware","ruling","lined")
 	_box(book,Vector3(width*.5+.0025,cover*.5,0),Vector3(width,cover,size.z),Color("416b78"),"shell").set_meta("material_segment","back")
 	var front:=_box(book,Vector3(-width*.5-.0025,cover*.5,0),Vector3(width,cover,size.z),Color("416b78"),"shell")
 	front.set_meta("material_segment","front")
 	front.rotation.z=PI
 	_box(book,Vector3(0,height*.5,0),Vector3(.009,height,size.z+.001),Color("254854"),"trim").set_meta("material_segment","binding")
 	for side in [-1.0,1.0]:
+		# Show two sample page types in the Hybrid purchase preview.
+		var style := ("lined" if side<0 else "grid") if notebook_style=="hybrid" else notebook_style
 		var x: float=side*(width*.5+.004)
 		_box(book,Vector3(x,height*.5+cover,0),Vector3(width-.008,height,size.z-.008),shade,"").set_meta("material_segment","paper")
 		var ink:=shade.lerp(Color("7193ab"),.48)
