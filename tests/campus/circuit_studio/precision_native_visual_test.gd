@@ -41,7 +41,8 @@ func _capture(name: String) -> bool:
 
 func _find_leaf(item: TreeItem,id: String) -> TreeItem:
 	if item==null:return null
-	if item.get_metadata(0)==id:return item
+	var metadata: Variant=item.get_metadata(0)
+	if metadata is String and metadata==id:return item
 	var child:=item.get_first_child()
 	while child!=null:
 		var found:=_find_leaf(child,id)
@@ -52,6 +53,7 @@ func _find_leaf(item: TreeItem,id: String) -> TreeItem:
 func _run() -> void:
 	if DisplayServer.get_name()=="headless":
 		printerr("Native visual fixture cannot run headless");quit(1);return
+	root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
 	root.size=Vector2i(1280,800)
 	var editor:=Editor.new()
 	editor.theme=ThemeFactory.create()
@@ -96,6 +98,27 @@ func _run() -> void:
 	if editor.view.tool!="place" or editor.view.size.y<120 or editor.placement_bar.size.y>64.0:
 		printerr("Library click did not preserve the viewport and compact scale row");quit(1);return
 	if not await _capture("precision-placement-1280"):printerr("Placement screenshot failed");quit(1);return
+	# Verify every split has actual room to shrink. Exercise the same offset
+	# setter used by the native splitter rather than altering child minimums.
+	for index in [0,2]:
+		var divider: SplitContainer=editor.layout_splits[index]
+		var left: Control=divider.get_child(0)
+		var right: Control=divider.get_child(1)
+		var original_offset:=divider.split_offset
+		var original_left:=left.size.x
+		var original_right:=right.size.x
+		divider.split_offset=original_offset-40
+		for i in 3:await process_frame
+		if left.size.x>=original_left-2.0:
+			printerr("Left panel still cannot shrink: ",index);quit(1);return
+		divider.split_offset=original_offset+40
+		for i in 3:await process_frame
+		if right.size.x>=original_right-2.0:
+			printerr("Right panel still cannot shrink: ",index);quit(1);return
+		divider.split_offset=original_offset
+		for i in 3:await process_frame
+	if editor.view.viewport.get_instance_id()!=initial_id:
+		printerr("Panel resizing replaced the viewport");quit(1);return
 	root.size=Vector2i(960,600)
 	for i in 6:await process_frame
 	if editor.view.size.y<120 or editor.placement_bar.size.y>64.0 or editor.view.viewport.get_instance_id()!=initial_id:

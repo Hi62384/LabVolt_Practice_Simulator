@@ -13,7 +13,8 @@ func _initialize() -> void:call_deferred("_run")
 
 func _find_item(item: TreeItem,id: String) -> TreeItem:
 	if item==null:return null
-	if item.get_metadata(0)==id:return item
+	var metadata: Variant=item.get_metadata(0)
+	if metadata is String and metadata==id:return item
 	var child:=item.get_first_child()
 	while child!=null:
 		var found:=_find_item(child,id)
