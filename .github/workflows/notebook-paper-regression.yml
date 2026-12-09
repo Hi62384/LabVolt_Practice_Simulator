@@ -11,6 +11,8 @@ on:
       - 'scripts/electronics_ui.gd'
       - 'scripts/paper_ui.gd'
       - 'scripts/worksheet_page.gd'
+      - 'scripts/paper_ink.gd'
+      - 'scripts/ui/paper_workspace/**'
       - 'tests/electronics/test_notebook.gd'
       - 'tests/paper_workspace/**'
       - '.github/workflows/notebook-paper-regression.yml'

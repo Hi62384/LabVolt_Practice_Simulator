@@ -153,13 +153,16 @@ func run():
 	assert(hybrid.strokes["0"].size()==1 and hybrid.page_rulings["1"]=="blank")
 	game.paper_ui.close()
 	print("HYBRID_NOTEBOOK_PASS")
-	var assignment := {"title":"Identical worksheet","questions":[]}
+	# Supply a complete worksheet, since the world also renders these fixtures.
+	var assignment := {"title":"Identical worksheet","course_id":"ETY155","kind":"lab","topic":0,"difficulty":0,"source":"Regression fixture","theory":"Ohm’s law","data":"12 V across 1 kΩ","procedure":"Calculate the current.","questions":[]}
 	var first: int=game.school._give(1,assignment,false,false)
 	var second: int=game.school._give(1,assignment,false,false)
 	assert(first!=0 and second!=0)
 	assert(game.paper_ui._reader_key(game.school.papers[first])!=game.paper_ui._reader_key(game.school.papers[second]))
 	game.school.papers[first].answers["temporary"]="first answer"
 	assert(game.school.papers[second].answers.is_empty())
+	# Let both worksheet previews render before reporting success.
+	for i in 3:await process_frame
 	print("INDEPENDENT_DOCUMENTS PASS")
 	print("PASS: notebook manager opens paper, page and ink persist, character isolation, reopened notebook restores content")
 	quit()
