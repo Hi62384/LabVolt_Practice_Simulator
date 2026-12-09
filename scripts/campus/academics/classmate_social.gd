@@ -9,7 +9,7 @@ static func choose(actors: Array,brain: RefCounted,used_pairs: Dictionary,phase:
 	var now:=int(Time.get_unix_time_from_system())
 	for speaker in actors:
 		var person: Dictionary=speaker.profile
-		if float(person.traits.initiative)<.25 or bool(speaker.get("removed_from_class",false)) or SocialStyle.mode(person)=="reticent":continue
+		if float(person.traits.initiative)<.25 or bool(speaker.get("removed_from_class",false)):continue
 		if phase=="assignment" and str(speaker.get("action","")) not in ["whispering","joking","arguing"]:continue
 		for listener in actors:
 			var other: Dictionary=listener.profile

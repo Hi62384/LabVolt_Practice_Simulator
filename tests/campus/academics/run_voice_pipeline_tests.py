@@ -19,6 +19,8 @@ import time
 
 SPAWN_CASES = ("test_faculty", "test_npc_spawn_smoke")
 
+SOCIAL_CASES = ("test_student_background_budget", "test_student_population_portable")
+
 LECTURE_CASES = (
     "test_predefined_curriculum",
     "test_predefined_plan_content",
@@ -141,7 +143,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", required=True)
     parser.add_argument("--logs", required=True)
-    parser.add_argument("--cases", nargs="+", choices=CASES + SPAWN_CASES + LECTURE_CASES, default=CASES)
+    parser.add_argument("--cases", nargs="+", choices=CASES + SPAWN_CASES + LECTURE_CASES + SOCIAL_CASES, default=CASES)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[3]
     sys.path.insert(0, str(root / "tests/menu_startup"))

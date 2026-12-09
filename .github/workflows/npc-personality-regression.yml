@@ -1,0 +1,72 @@
+name: NPC personality regressions
+on:
+  push:
+    branches: [dev/npc-personality-diversity-20261209]
+    paths:
+      - 'scripts/campus/academics/**'
+      - 'scripts/campus/ai/**'
+      - 'tests/campus/academics/**'
+      - '.github/workflows/npc-personality-regression.yml'
+  pull_request:
+    branches: [windows-launcher]
+    paths:
+      - 'scripts/campus/academics/character_social_style.gd'
+      - 'scripts/campus/academics/character_behavior.gd'
+      - 'scripts/campus/academics/character_interaction.gd'
+      - 'scripts/campus/academics/classmate_social.gd'
+      - 'scripts/campus/academics/classroom_students.gd'
+      - 'scripts/campus/academics/student_population.gd'
+      - 'scripts/campus/academics/character_dossier*.gd'
+      - 'tests/campus/academics/test_student_background_budget.gd'
+      - 'tests/campus/academics/test_character_interaction_pipeline.gd'
+      - 'tests/campus/academics/test_student_population_portable.gd'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: npc-personality-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  personality:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Compile and prepare Godot Mono
+        shell: pwsh
+        run: |
+          $engineDir = "$env:RUNNER_TEMP/godot-personality"
+          New-Item -ItemType Directory -Force $engineDir | Out-Null
+          $engine = "Godot_v4.5.1-stable_mono_win64"
+          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
+          "GODOT=$engineDir/$engine/$($engine)_console.exe" >> $env:GITHUB_ENV
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+      - name: Import game and check for script errors
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/personality-logs" | Out-Null
+          & $env:GODOT --headless --path . --import --log-file "$env:RUNNER_TEMP/personality-logs/import.log"
+          if ($LASTEXITCODE) { throw 'Godot import failed' }
+          if (Select-String -Path "$env:RUNNER_TEMP/personality-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Godot import logged a script compilation failure' }
+      - name: Verify social signatures, scheduling, persistence and dialogue
+        shell: pwsh
+        run: |
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/personality-logs" --cases test_character_interaction_pipeline test_student_background_budget test_student_population_portable test_character_worldviews test_character_dossier_pipeline test_character_evolution_pipeline test_character_request_accounting test_student_population_and_discipline test_student_voice_turns test_withdrawal_recovery test_teacher_personality_isolated
+          if ($LASTEXITCODE) { throw 'NPC personality regression failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: npc-personality-logs
+          path: ${{ runner.temp }}/personality-logs
+          if-no-files-found: warn

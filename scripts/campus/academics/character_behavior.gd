@@ -209,7 +209,7 @@ static func reaction(person: Dictionary,event: String,relationship: Dictionary,e
 		if SocialStyle.mode(person) in ["abrasive","chad"] and float(relationship.get("familiarity",0.))<4.:
 			strategy="unsolicited_snark";pose="shrug"
 		elif SocialStyle.mode(person)=="gregarious":
-			strategy="sustain_conversation";pose="talk"
+			strategy="sustain_conversation";pose="wave" if event=="greeting" else ""
 		elif float(t.get("shyness",.5))>.65 and float(relationship.get("familiarity",0.))<2.:
 			strategy="awkward_acknowledgment";pose="nod"
 		elif float(orientation.engagement)<.3:
