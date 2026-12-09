@@ -34,7 +34,12 @@ static func _vec(v: Array) -> Vector2:
 	return Vector2(float(v[0]),float(v[1]))
 
 static func _valid_ids(value: Variant,records: Dictionary,limit: int=24) -> bool:
-	return value is Array and value.size()<=limit and value.all(func(id):return id is String and records.has(id)) and value.size()==Array(value).duplicate().size()
+	if not value is Array or value.size()>limit:return false
+	var seen: Dictionary={}
+	for id in value:
+		if not id is String or not records.has(id) or seen.has(id):return false
+		seen[id]=true
+	return true
 
 static func _known(value: Dictionary,fields: Array) -> bool:
 	return value.keys().all(func(key):return key in fields)
@@ -105,9 +110,11 @@ static func _resolve_records(raw_objects: Array) -> Dictionary:
 		if not Document._number(raw.get("rotation",0.),-360.,360.) or not Document._number(raw.get("clearance",.12),0.,2.):return _fail(field,"Rotation/clearance out of range.")
 		if raw.get("side","top") not in ["top","bottom","left","right","center"]:return _fail(field+".side","Choose top, bottom, left, right or center.")
 		if not Geometry.integer(raw.get("count",1),1,20) or raw.get("pattern","grid") not in ["grid","row","radial"]:return _fail(field+".count","Patterns need 1–20 copies and grid, row or radial layout.")
-		if raw.shape in ["group","graph","spatial","particles"] and int(raw.get("count",1))!=1:return _fail(field+".count","Repeat a primitive or procedural profile, not a whole panel or particle field.")
+		if raw.shape in ["group","graph","spatial"] and int(raw.get("count",1))!=1:return _fail(field+".count","Repeat a primitive or procedural profile, not a whole panel or particle field.")
 		if raw.shape=="graph" and not relation.is_empty():return _fail(field,"A graph is an independent supporting panel.")
 		if raw.has("bindings") and not raw.bindings is Dictionary:return _fail(field+".bindings","Bindings must be safe numeric expressions.")
+		if raw.has("quantity") and not raw.quantity is Dictionary:return _fail(field+".quantity","Quantity encoding must be an object.")
+		if raw.shape in ["cylinder","group","graph"] and (raw.has("bindings") or raw.has("quantity")):return _fail(field,"Use beat actions or a supported primitive for this encoding.")
 		records[raw.id]={"id":"o%d"%(index+1),"raw":raw,"field":field,"relation":relation,"target":str(raw.get(relation,"")),"done":false}
 	var pending:=records.size()
 	for iteration in records.size():
@@ -208,6 +215,7 @@ static func _body(record: Dictionary,id: String,offset: Vector2,ordinal: int) ->
 		"custom":
 			var custom: Variant=raw.get("geometry")
 			if not custom is Dictionary or custom.get("type") in ["group","camera","text","value","equation","graph"] or ["id","parent","anchor","follow","connection","route","start","end"].any(func(f):return custom.has(f)):return _fail(record.field+".geometry","Custom geometry is a bounded V2 primitive, not an independent scene, label or executable.")
+			if not Document._number(custom.get("x",0.),-1920.,1920.) or not Document._number(custom.get("y",0.),-1920.,1920.):return _fail(record.field+".geometry","Custom offsets must be finite.")
 			body=custom.duplicate(true);body.id=id;body.parent=record.id
 			body.x=float(body.get("x",0.))+offset.x;body.y=float(body.get("y",0.))+offset.y
 		_:
@@ -321,6 +329,8 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	for i in beats.size():
 		var beat: Variant=beats[i]
 		if not beat is Dictionary or not _known(beat,["say","focus","show","hide","actions","annotations","intent","view","observation_reason"]):return _fail("beats[%d]"%i,"Unknown beat field or malformed beat.")
+		for field in ["focus","show","hide","actions","annotations"]:
+			if not beat.get(field,[]) is Array:return _fail("beats[%d].%s"%[i,field],"Expected an array.")
 		if not _text(beat.get("say"),900):return _fail("beats[%d].say"%i,"A short complete spoken clause is required.")
 		if beat.get("intent","process" if not beat.get("actions",[]).is_empty() else "static_relationship") not in INTENTS:return _fail("beats[%d].intent"%i,"Unknown teaching intent.")
 		if beat.get("view","overview") not in ["overview","closeup"]:return _fail("beats[%d].view"%i,"View is overview or closeup.")
@@ -361,7 +371,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		if records[name].raw.shape=="graph":graphs.append(name)
 		else:physical.append(name)
 	if graphs.size()>2 or (not physical.is_empty() and graphs.size()>1):return _fail("objects","Use at most one graph alongside physical artwork or two comparison graphs; split further views into separate plans.")
-	var has_annotations:=beats.any(func(b):return not b.get("annotations",[]).is_empty() or b.get("focus",[]).any(func(id):return records.has(id) and records[id].raw.has("label")))
+	var has_annotations: bool=beats.any(func(b):return not b.get("annotations",[]).is_empty() or b.get("focus",[]).any(func(id):return records.has(id) and records[id].raw.has("label")))
 	var bottom:=423. if has_annotations else 480.
 	var art_region:=Rect2(30.,98.,900.,bottom-98.)
 	if not physical.is_empty() and not graphs.is_empty():art_region.size.x=438.
@@ -457,6 +467,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 			if not records.has(route) or records[route].raw.shape!="path":return _fail(record.field+".route","Particles must follow an existing path or named connection.")
 			var particle: Dictionary=by_id[record.body_id]
 			particle.erase("parent");particle.erase("points");particle.erase("x");particle.erase("y");particle.route=records[route].body_id
+			record.id=record.body_id
 	# Visibility and action compilation use beat indices, never guessed audio
 	# durations. Every supported transition is deterministic on seek/replay.
 	var deferred: Dictionary={}
@@ -485,7 +496,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 			if op=="sweep":
 				var quantity: String=str(action.get("quantity",""))
 				var params: Dictionary=scene.get("parameters",{})
-				if not params.has(quantity) or not params[quantity] is Array or params[quantity].size()!=3 or not Document._number(params[quantity][0],-5000.,5000.) or not Document._number(action.get("to"),float(params[quantity][1]),float(params[quantity][2])):return _fail("beats[%d].sweep"%i,"Sweep must target a declared bounded parameter.")
+				if not params.has(quantity) or not params[quantity] is Array or params[quantity].size()!=3 or not params[quantity].all(func(v):return Document._number(v,-5000.,5000.)) or not Document._number(action.get("to"),float(params[quantity][1]),float(params[quantity][2])):return _fail("beats[%d].sweep"%i,"Sweep must target a declared bounded parameter.")
 				var list: Array=sweeps.get_or_add(quantity,[])
 				list.append({"at":at,"to":float(action.to)});continue
 			var target: Variant=action.get("target")

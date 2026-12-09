@@ -15,6 +15,7 @@ const Evidence=preload("res://scripts/campus/academics/animation_world_evidence.
 const Length=preload("res://scripts/campus/academics/animation_length_policy.gd")
 const Validation=preload("res://scripts/campus/academics/animation_validation.gd")
 const Journal=preload("res://scripts/campus/academics/animation_world_journal.gd")
+const Semantic=preload("res://scripts/procedural_animation/semantic_plan.gd")
 const MAX_INPUT_CHARS:=4000
 const MAX_GENERATION_MS:=240000
 const MAX_COMPLEX_GENERATION_MS:=420000
@@ -43,6 +44,7 @@ class SessionState extends RefCounted:
 	var retries := 0
 	var active := false
 	var overall_review: Dictionary = {}
+	var semantic_authoring := false
 
 ## Keep credentials, audio, callbacks and arbitrary provider fields outside the
 ## report. Capture bounded actual prompts/replies so rejected art is reproducible.
@@ -456,6 +458,8 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 	report.recovery_error=capture.journal.error
 	client.add_child(capture)
 	report.requests=capture.requests
+	if options.get("semantic_authoring",false):
+		return await _generate_semantic(result,report,capture,input_text,mode,length_mode,voice_speed,valid,lease_valid,progress,started)
 	var script:=normalized_narration(input_text)
 	var title:="Animation World"
 	var complex_visuals:=false
@@ -524,6 +528,123 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 	result.session_state=session
 	var composed:=await _compose_story(capture,stage,state,narrator,valid,progress,report,session)
 	return _finish_composition(result,report,composed,capture,session,started,lease_valid,progress)
+
+## The production workbench composes a compact semantic story in one document
+## request. Existing curriculum and manual V2 consumers retain their contract.
+static func semantic_prompt(request: String,mode: String,length_mode: String,voice_speed: float,feedback: String="") -> String:
+	var prompt:="Return ONE compact JSON animation plan, no Markdown. Describe observable things, relationships and beat actions; the local compiler creates geometry, IDs, framing, styling, tracks, and time windows. No renderer coordinates, keyframes, camera math or durations. Explain the requested subject accurately, with one clear visual story, progressive reveals and short connected speech. Never invent physical facts or imply decorative motion is a measurement.\n"
+	prompt+="Root: {title,objects:[{id,shape,...}],beats:[{say,focus:[id],intent,show:[id],hide:[id],actions:[...],annotations:[{target,text,quantity?,unit?}]}],links?:[{id?,from,to,from_socket?,to_socket?,route?}],model?:{parameters,derived,simulation},circuit?:bool}. Omit unnecessary fields. 1–24 objects, 1–12 beats, <=3 annotations per beat. Shapes: group,box,rectangle,sphere,ellipse,cylinder,gear,spring,polygon,path,arrow,line,component,particles,graph,spatial,custom. IDs are meaningful names. Optional size:[width,height] in relative design units .06–6, rotation in degrees, label (short), material (abstract,metal,copper,wood,glass,plastic,rubber,liquid,organic,schematic). One placement: inside,around,attach,beside,above,below,left,right (value: another object's ID); relative_size instead of size; optional side:top/bottom/left/right/center and clearance. Attach/inside/around inherit transforms. Around or count+pattern(grid,row,radial) repeats a primitive; 1–20 copies. Gear teeth, spring turns; polygon/path points are local design units. Component symbol is a standard electrical symbol; connect terminal_a/terminal_b via links. Particles: count,motion(flow/oscillate/thermal),carrier,rate,route(path ID). Explicit show/hide only when needed; an object first shown in a later beat starts hidden. Focus identifies actual geometry, not a heading. Intents: introduce,name_parts,static_relationship,process,comparison,inspect,continuous,transform,result.\n"
+	prompt+="Actions: {op:'move',target,direction:'left'|'right'|'up'|'down',distance} or move to a fixed root object via to; rotate {target,by:degrees}; expand/compress/scale {target,factor}; draw {target}; sweep {quantity,to}. Motion is aligned to the beat and holds its result. Shared model parameters:{name:[initial,min,max]}, derived:{name:{expression:'safe numeric formula',unit?,min?,max?}}; expressions use t,sim_t,pi,tau and named quantities. Graph {id,shape:'graph',model:quantityName,argument:parameterName,range:[min,max],x_label,y_label} computes graph and cursor from model; sweep the parameter instead of inventing samples. One graph beside an assembly or two graph-only panels. Use exact measured data points only when supplied. Safe primitive bindings and quantity encodings are supported as advanced options. Example: objects:[{id:'atom',shape:'sphere',size:[4,4],material:'glass'},{id:'nucleus',shape:'sphere',inside:'atom',relative_size:0.3},{id:'electrons',shape:'sphere',around:'atom',relative_size:0.1,count:6}],beats:[{say:'The nucleus is at the center of the atom.',focus:['nucleus'],intent:'introduce',annotations:[{target:'nucleus',text:'Nucleus'}]}]. For an unsupported specialized illustration use a custom V2 primitive (geometry) or explicit raw_scene (bounded existing V2 scene) with narration/focus beats, not an executable script. Do not use raw_scene for routine geometry.\n"
+	prompt+=Length.prompt_guidance(length_mode,mode=="segment",voice_speed)+Length.clarity_guidance()
+	if not feedback.is_empty():prompt+="Correct the following specific error in the next complete semantic plan: "+feedback.left(1600)+"\n"
+	prompt+=JSON.stringify({"request":request,"mode":mode})
+	return prompt
+
+static func _generate_semantic(result: Dictionary,report: Dictionary,capture: RequestCapture,input_text: String,mode: String,length_mode: String,voice_speed: float,valid: Callable,lease_valid: Callable,progress: Callable,started: int) -> Dictionary:
+	report.pipeline="semantic_animation_v1"
+	report.generation_strategy="one_semantic_document_then_independent_review"
+	capture.request_ceiling=5
+	capture.scene_index=1
+	var exact:=normalized_narration(input_text) if mode=="segment" else ""
+	var feedback:=""
+	var compiled: Dictionary={}
+	var source: Variant={}
+	for attempt in 2:
+		var prompt:=semantic_prompt(exact if mode=="segment" else input_text,mode,length_mode,voice_speed,feedback)
+		if progress.is_valid():progress.call("Describing the visual story",{"phase":"semantic_plan","attempt":attempt+1})
+		var response:=await capture.respond_lecture_content(prompt,75.,3600 if length_mode=="brief" else 6200,"teaching_content",valid)
+		if not valid.call():
+			capture.checkpoint("run_interrupted",{"phase":"semantic_plan"})
+			capture.queue_free()
+			return _interrupted(result,report,started,lease_valid)
+		if not response.get("ok",false):
+			feedback=str(response.get("error","Semantic plan request failed."))
+			break
+		var raw:=str(response.get("text",""))
+		var document:=Plans._single_object(raw) if raw.length()<=Semantic.MAX_BYTES else ""
+		source=JSON.parse_string(document) if not document.is_empty() and Plans._duplicate_json_key(document).is_empty() else null
+		if source is Dictionary and source.get("beats") is Array:
+			for beat in source.beats:
+				if beat is Dictionary and beat.get("say") is String:beat.say=normalized_narration(beat.say)
+		capture.checkpoint("semantic_source",{"attempt":attempt+1,"source":source})
+		if progress.is_valid():progress.call("Building objects, connections and timing locally",{"phase":"semantic_compile"})
+		compiled=Semantic.compile(source,exact)
+		if compiled.get("ok",false) and mode=="topic" and not Length.accepts_narration(str(compiled.narration),length_mode,voice_speed):
+			compiled={"ok":false,"error":"The spoken explanation exceeds the chosen length. Shorten it without dropping the requested concept or necessary qualifications."}
+		capture.checkpoint("semantic_compile",compiled)
+		if compiled.get("ok",false):break
+		feedback=str(compiled.get("error","Invalid semantic plan."))
+		if capture.requests.size()>=3:break
+	if not compiled.get("ok",false):
+		report.semantic_error=feedback
+		capture.checkpoint("run_finished",{"status":"failed","phase":"semantic_compile","error":feedback})
+		report.recovery_error=capture.journal.error
+		capture.queue_free()
+		return _failed(result,report,feedback if not feedback.is_empty() else "Semantic compilation failed.",started)
+	report.semantic_source=source
+	report.semantic_compilation=compiled.receipt
+	var script: String=compiled.narration
+	var title: String=compiled.slide.title
+	report.title=title;report.narration=script
+	report.source_kind="generated_explanation" if mode=="topic" else "user_supplied_segment"
+	var stage:=stage_for_text(script,str(report.run_id),str(report.source_kind))
+	stage.animation_length_mode=length_mode
+	stage.animation_voice_speed=voice_speed
+	stage.generation_deadline_ms=capture.deadline_ms
+	stage.generation_complexity="simple"
+	if mode=="topic":stage.animation_world_request=input_text
+	var moving: bool=compiled.slide.beats.any(func(beat):return beat.get("intent") in ["process","continuous","transform"])
+	stage.trusted_facts[0].animation_world_motion_required=moving
+	stage.animation_world_intent="process" if moving else "static_relationship"
+	stage.trusted_facts[0].animation_world_intent=stage.animation_world_intent
+	var session:=SessionState.new()
+	session.semantic_authoring=true;session.run_id=str(report.run_id);session.mode=mode;session.input_text=input_text;session.title=title;session.active=true
+	session.stage=stage
+	session.state={"presentation_session_id":session.run_id,"lecture_taught_facts":{}}
+	session.scenes=[{"goal":title,"narration":script,"objectives":[input_text if mode=="topic" else title],"intent":stage.animation_world_intent}]
+	session.ledger=Ledger.create(session.scenes)
+	var entry: Dictionary=session.ledger[0]
+	entry.attempts=1;entry.first_request=1
+	Ledger.update(entry,"composing")
+	capture.stage=stage;capture.ledger_entry=entry
+	result.session_state=session
+	if progress.is_valid():progress.call("Preparing your animation",{"phase":"narration_ready","run_id":session.run_id,"title":title,"narration":safe_diagnostics(script)})
+	var item: Dictionary={"id":"semantic_scene","method":"brief_explanation","purpose":"Explain "+title+" through the depicted relationships.","concept_ids":["animation_world_text"],"depends_on":[],"narration":script,"slide":compiled.slide}
+	capture.retain_candidate(item,"semantic_compilation")
+	var wrapper: Dictionary={"version":Plans.VERSION,"session_id":session.run_id,"segment_id":stage.id,"source_version":stage.source_fingerprint,"minisegments":[item]}
+	var checked:=Plans.validate(JSON.stringify(wrapper),stage,session.state,Plans.MAX_ASSEMBLED_CHARS,true)
+	var candidates: Array=[item]
+	if checked.get("ok",false):
+		candidates=checked.plan.minisegments
+		var audit:=capture.animation_world_quality(candidates)
+		if not audit.ok:checked={"ok":false,"errors":audit.errors,"error":"Visual progression or readability check failed."}
+		else:checked.plan.readability_findings=audit.get("findings",[])
+	capture.animation_world_validation("structure",checked,candidates)
+	var outcome: Dictionary=checked
+	if checked.get("ok",false) and valid.call():
+		outcome=await Plans.review(capture,stage,checked.plan,valid,{})
+		capture.animation_world_validation("review",outcome,candidates)
+	elif checked.get("ok",false):
+		outcome={"ok":false,"errors":["Review did not run within the generation deadline."],"generation_deadline":true}
+	if outcome.get("ok",false):
+		item=outcome.plan.minisegments[0].duplicate(true)
+		var document:=Slide.build(stage,item)
+		if document.get("ok",false) and normalized_narration(str(document.get("narration","")))==script:
+			item.prepared_slide=document;item.slide_document=document;item.narration=str(document.narration);item.scene_id=entry.id;item.scene_index=1;item.candidate_id=capture.last_candidate_id
+			session.approved_items[entry.id]=item;entry.available=true;entry.selected_candidate_id=item.candidate_id;Ledger.update(entry,"approved")
+		else:outcome={"ok":false,"errors":document.get("errors",["Approved scene does not preserve narration."])}
+	if not outcome.get("ok",false):
+		var errors: Array=outcome.get("errors",[outcome.get("error","Semantic animation validation failed.")])
+		Ledger.update(entry,"semantically_rejected" if capture.best_phase=="review" else "structurally_invalid",errors)
+		if not capture.best_preview.is_empty():
+			var preview: Dictionary=capture.best_preview.duplicate(true)
+			preview.id=str(entry.id)+"_preview";preview.scene_id=entry.id;preview.scene_index=1;preview.candidate_id=capture.best_candidate_id
+			session.preview_items[entry.id]=preview;entry.available=true;entry.selected_candidate_id=preview.candidate_id
+			entry.selected_validation={"phase":capture.best_phase,"request_index":capture.best_request_index,"candidate_id":capture.best_candidate_id,"errors":capture.best_errors.duplicate(true)}
+	entry.last_request=capture.requests.size()
+	session.overall_review={"ok":Ledger.coverage(session.ledger).fully_approved,"kind":"single_scene_review"}
+	capture.ledger_entry={}
+	return _finish_composition(result,report,{"generated":outcome,"generation_requests":capture.requests.duplicate(true)},capture,session,started,lease_valid,progress)
 
 static func _finish_composition(result: Dictionary,report: Dictionary,composed: Dictionary,capture: RequestCapture,session: SessionState,started: int,lease_valid: Callable,progress: Callable) -> Dictionary:
 	report.generation_requests=composed.get("generation_requests",[])
@@ -616,6 +737,17 @@ static func retry_scene(client: Node,previous_result: Dictionary,scene_id: Strin
 	var session: Variant=previous_result.get("session_state")
 	if not session is SessionState:return {"ok":false,"error":"Only scenes from the current generation session can be retried.","minisegments":[]}
 	if session.active:return {"ok":false,"error":"This generation session already has an active request.","session_state":session,"minisegments":[]}
+	# Explicitly retry the same semantic authoring path; never silently switch
+	# a rejected semantic draft to the legacy renderer-document prompt.
+	if session.semantic_authoring:
+		if session.retries>=3:return {"ok":false,"error":"This session has used its three explicit scene retries.","session_state":session,"minisegments":[]}
+		if not session.ledger.any(func(entry):return entry.id==scene_id and entry.status!="approved"):return {"ok":false,"error":"Select a failed semantic scene.","session_state":session,"minisegments":[]}
+		session.active=true;session.retries+=1
+		var next:=await generate(client,session.input_text,session.mode,guard,progress,{"semantic_authoring":true,"animation_length_mode":session.stage.animation_length_mode,"voice_speed":session.stage.animation_voice_speed})
+		session.active=false
+		var next_session: Variant=next.get("session_state")
+		if next_session is SessionState:next_session.retries=session.retries
+		return next
 	if session.retries>=3:return {"ok":false,"error":"This session has used its three explicit scene retries. Start a fresh generation to continue.","session_state":session,"minisegments":[]}
 	var target: Array=session.ledger.filter(func(entry):return entry.id==scene_id)
 	var review_retry: bool=scene_id=="overall_review" and Ledger.coverage(session.ledger).fully_approved and not session.overall_review.get("ok",false)
