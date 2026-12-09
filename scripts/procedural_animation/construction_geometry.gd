@@ -18,7 +18,20 @@ static func known(value: Dictionary,fields: Array) -> bool:
 static func fail(message: String) -> Dictionary:
 	return {"ok":false,"error":message}
 
+static var profile_cache: Dictionary={}
+static var profile_order: Array[String]=[]
+
 static func profile(raw: Variant) -> Dictionary:
+	if not raw is Dictionary:return fail("shape must be an object.")
+	var key:=JSON.stringify([1,raw]).sha256_text()
+	if profile_cache.has(key):return profile_cache[key].duplicate(true)
+	var built:=_profile(raw)
+	if built.ok:
+		while profile_order.size()>=64:profile_cache.erase(profile_order.pop_front())
+		profile_order.append(key);profile_cache[key]=built.duplicate(true)
+	return built
+
+static func _profile(raw: Variant) -> Dictionary:
 	if not raw is Dictionary:return fail("shape must be an object.")
 	var kind: String=str(raw.get("kind",""))
 	var points: Array=[]

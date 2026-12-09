@@ -160,6 +160,34 @@ func test_scoped_repair() -> void:
 	var normalized:=Semantic.compile(shorthand)
 	check(normalized.ok and normalized.receipt.source_normalizations.size()>=2,"Safe shorthand is normalized without a provider request")
 
+static func social_scene() -> Dictionary:
+	return {"title":"A simple greeting","objects":[{"id":"people","shape":"spatial","size":[5,4],"geometry":{"view":"front","parts":[{"id":"speaker","shape":"human","size":[1.4,3.2,.85],"material":"fabric","skin":"medium"},{"id":"listener","shape":"human","size":[1.4,3.2,.85],"beside":"speaker","side":"right","clearance":.65,"material":"plastic","skin":"dark"}]}}],"beats":[{"say":"One person stands beside another at a comfortable distance.","focus":["people/speaker","people/listener"],"intent":"introduce"},{"say":"They can greet the other person with a friendly wave.","focus":["people/speaker.right_arm"],"intent":"process","actions":[{"op":"wave","target":"people/speaker.right_arm"}]}]}
+
+func test_asset_and_layout() -> void:
+	var compiled:=compile_fixture(social_scene())
+	if not compiled.is_empty():
+		var player:=Player.new()
+		check(player.load_scene(compiled.slide.elements[0].scene),"Articulated reusable human assembly loads")
+		if not player.scene.is_empty():
+			var ids: Dictionary=compiled.receipt.identities
+			var native: Dictionary=player.compiled.spatial_scenes[ids.people.body]
+			var arm: String=ids["people/speaker.right_arm"].spatial_part
+			var forearm: String=ids["people/speaker.right_forearm"].spatial_part
+			check(native.indexed[forearm].parent==arm,"Forearm shares its real joint hierarchy")
+			check(native.indexed[arm].tracks.rz.size()>=4 and native.indexed[forearm].tracks.rz.size()>=6,"Wave expands to coordinated arm and elbow tracks")
+			check(native.triangles<=12000 and native.order.size()<=48,"Native characters retain resource accounting")
+	var source: Dictionary={"title":"A layout of samples","objects":[{"id":"stand","shape":"box","size":[1,2]},{"id":"a","shape":"box","size":[1,1],"beside":"stand"},{"id":"b","shape":"sphere","size":[1,1],"beside":"stand"},{"id":"c","shape":"box","size":[1,1],"beside":"stand","rotation":45}],"beats":[{"say":"Three samples are arranged separately beside the stand.","focus":["a","b","c"],"intent":"inspect"}]}
+	var arranged:=compile_fixture(source)
+	if not arranged.is_empty():check(arranged.receipt.layout_check.ok,"Presentation siblings use separate slots without an AI repair")
+	var motion: Dictionary={"title":"Coupled illustrative shafts","objects":[{"id":"driver","shape":"gear","size":[2,2],"teeth":12},{"id":"follower","shape":"gear","size":[1,1],"teeth":6,"beside":"driver","drive":{"source":"driver","ratio":-2}}],"beats":[{"say":"The linked shaft turns in the opposite direction twice as far.","focus":["driver","follower"],"intent":"process","actions":[{"op":"rotate","target":"driver","by":90}]}]}
+	var driven:=compile_fixture(motion)
+	if not driven.is_empty():
+		var player:=Player.new()
+		check(player.load_scene(driven.slide.elements[0].scene),"Dependent motion compiles")
+		if not player.scene.is_empty():
+			player.seek(4.)
+			check(is_equal_approx(player.property(player.objects[driven.receipt.identities.follower.group],"rotation"),-180.),"Dependent rotation follows declared exact ratio")
+
 func test_limits() -> void:
 	var invalid:=atom();invalid.objects[0].inside="nucleus"
 	check(not Semantic.compile(invalid).ok,"Cyclic attachment graph fails deterministically")
@@ -183,7 +211,7 @@ func native_frames() -> void:
 	if OS.get_environment("LABVOLT_CAPTURE_VISUALS")!="1" or DisplayServer.get_name()=="headless":return
 	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
 	if path.is_empty():return
-	for source in [atom(),mechanism(),resonance()]:
+	for source in [atom(),mechanism(),resonance(),social_scene()]:
 		var compiled:=Semantic.compile(source)
 		if not compiled.ok:continue
 		var viewport:=SubViewport.new();viewport.size=Vector2i(960,520);viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
@@ -204,7 +232,7 @@ func native_frames() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_limits()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits()
 	await native_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

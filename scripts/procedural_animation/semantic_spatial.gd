@@ -4,8 +4,9 @@ extends RefCounted
 ## are local compiler decisions; arbitrary geometry is still declarative.
 const Spec=preload("res://scripts/procedural_animation/spatial_document.gd")
 const Geometry=preload("res://scripts/procedural_animation/construction_geometry.gd")
+const Assets=preload("res://scripts/procedural_animation/semantic_assets.gd")
 const MAX_PARTS:=18
-const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","spring","tube","lathe","extrusion","gear","surface","mesh","vector","particles"]
+const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","spring","tube","lathe","extrusion","gear","surface","mesh","vector","particles","human","pulley","vessel","leaf"]
 const AXES:={"x":Vector3.RIGHT,"y":Vector3.UP,"z":Vector3.BACK}
 const SIDES:={"left":Vector3.LEFT,"right":Vector3.RIGHT,"above":Vector3.UP,"below":Vector3.DOWN,"front":Vector3.FORWARD,"behind":Vector3.BACK,"center":Vector3.ZERO}
 const MATERIALS:={"abstract":["46dfc1","solid"],"schematic":["82c8dc","solid"],"metal":["9cadbc","metal"],"copper":["d79762","metal"],"wood":["b58a60","solid"],"glass":["b5e8f5","glass"],"plastic":["63a9bd","solid"],"rubber":["495966","solid"],"liquid":["53a8d9","water"],"tissue":["e18ca3","tissue"],"paper":["eeeddb","solid"],"fabric":["9180ba","solid"],"ceramic":["d3e6e8","solid"]}
@@ -22,6 +23,10 @@ static func _name(value: Variant) -> bool:
 static func _default_size(raw: Dictionary) -> Vector3:
 	match str(raw.shape):
 		"gear":return Vector3(2.,2.,.35)
+		"human":return Vector3(1.4,3.2,.85)
+		"pulley":return Vector3(2.,.6,2.)
+		"vessel":return Vector3(1.6,2.,1.6)
+		"leaf":return Vector3(1.5,2.5,.12)
 		"cylinder","cone","shell","spring":return Vector3(1.,2.,1.)
 		"vector":return Vector3(.5,1.5,.5)
 		_:return Vector3.ONE
@@ -31,7 +36,7 @@ static func _resolve(parts: Array) -> Dictionary:
 	for index in parts.size():
 		var raw: Variant=parts[index]
 		var field:="parts[%d]"%index
-		if not raw is Dictionary or not Spec.known(raw,["id","shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","bindings","cut"]):return fail(field,"Unknown part field.")
+		if not raw is Dictionary or not Spec.known(raw,["id","shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","bindings","cut","skin"]):return fail(field,"Unknown part field.")
 		if not _name(raw.get("id")) or records.has(raw.id) or raw.get("shape") not in TYPES:return fail(field,"Use a unique part name and supported shape.")
 		var relation:=""
 		for key in ["inside","attach","beside"]:
@@ -42,7 +47,8 @@ static func _resolve(parts: Array) -> Dictionary:
 		if raw.has("relative_size") and (relation.is_empty() or raw.has("size") or not Spec.number(raw.relative_size,.05,2.)):return fail(field+".relative_size","Relative size requires one target and no explicit size.")
 		if not Spec.vector(raw.get("rotation",[0,0,0]),3,-360.,360.) or not Spec.number(raw.get("clearance",0.),0.,4.) or raw.get("side","center" if relation=="inside" else "right") not in SIDES or not MATERIALS.has(raw.get("material","abstract")):return fail(field,"Invalid rotation, clearance, side or material.")
 		if not Spec.number(raw.get("count",1),1.,16.) or float(raw.get("count",1))!=float(int(raw.get("count",1))) or not AXES.has(raw.get("axis","y")) or not Spec.number(raw.get("radius",.65),.02,10.):return fail(field,"Invalid repeat count, axis or radial dimension.")
-		if raw.shape=="group" and int(raw.get("count",1))!=1:return fail(field,"A group is not a repeated leaf.")
+		if (raw.shape=="group" or raw.shape in Assets.TYPES) and int(raw.get("count",1))!=1:return fail(field,"A group or reusable assembly is not a repeated leaf.")
+		if raw.has("skin") and raw.shape!="human":return fail(field,"Skin style belongs to a human asset.")
 		if raw.has("bindings") and not raw.bindings is Dictionary:return fail(field,"Bindings must be safe numeric channels.")
 		records[raw.id]={"id":"p%d"%(index+1),"raw":raw,"field":field,"relation":relation,"target":str(raw.get(relation,"")),"resolved":false}
 	var remaining:=records.size()
@@ -114,6 +120,10 @@ static func _mesh(row: Dictionary) -> Dictionary:
 	var raw: Dictionary=row.raw
 	var dims: Vector3=row.size
 	var palette: Array=MATERIALS[raw.get("material","abstract")]
+	if raw.shape in Assets.TYPES:
+		if raw.has("bindings") or raw.has("cut"):return fail(row.field,"Apply beat actions to named asset joints or use custom geometry for formula-bound meshes.")
+		var asset:=Assets.build(row,palette)
+		return asset if asset.ok else fail(row.field,str(asset.error))
 	var node: Dictionary={"id":row.id+"_mesh","type":raw.shape,"parent":row.id,"size":arr(dims),"color":palette[0],"material":palette[1]}
 	match str(raw.shape):
 		"group":return {"ok":true,"nodes":[]}
@@ -203,6 +213,7 @@ static func _camera(records: Dictionary,groups: Dictionary,view: String) -> Dict
 	for name in records:
 		var row: Dictionary=records[name]
 		var local_radius: float=(row.size as Vector3).length()*.5
+		if row.raw.shape=="human":local_radius=maxf(local_radius,float(row.size.y)*.78+float(row.size.x)*.20)
 		if row.raw.shape in ["tube","particles"]:
 			for p in row.raw.get("points",[]):local_radius=maxf(local_radius,Spec.v3(p).length()+float(row.raw.get("radius",.08)))
 		if row.raw.shape=="lathe":
@@ -246,25 +257,32 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 	var records: Dictionary=resolved.records
 	var groups: Dictionary={}
 	var meshes: Dictionary={}
+	var targets: Dictionary={}
+	var recipes: Dictionary={}
 	var nodes: Array=[]
 	for name in records:
 		var row: Dictionary=records[name]
 		var group: Dictionary={"id":row.id,"type":"group","position":arr(row.position),"rotation":row.raw.get("rotation",[0,0,0])}
 		if not str(row.parent).is_empty():group.parent=row.parent
-		groups[row.id]=group;nodes.append(group)
+		groups[row.id]=group;targets[name]=group;nodes.append(group)
 		var made:=_mesh(row)
 		if not made.ok:return made
 		for node: Dictionary in made.nodes:meshes[name]=node;nodes.append(node)
+		if made.has("recipe"):recipes[name]=made.recipe
+		for alias in made.get("aliases",{}):
+			var qualified:=str(name)+"."+str(alias)
+			if records.has(qualified) or targets.has(qualified):return fail(owner,"Duplicate generated asset joint "+qualified)
+			targets[qualified]=made.aliases[alias];meshes[qualified]=made.aliases[alias]
 	var prefix:=owner+"/"
 	var first_shows: Dictionary={}
 	for index in beats.size():
 		for id in beats[index].get("show",[]):
 			if id is String and id.begins_with(prefix):
 				var part: String=id.trim_prefix(prefix)
-				if not records.has(part):return fail(owner,"Unknown show target "+id)
+				if not targets.has(part):return fail(owner,"Unknown show target "+id)
 				if not first_shows.has(part):first_shows[part]=index
 	for name in first_shows:
-		if int(first_shows[name])>0:groups[records[name].id].alpha=0.
+		if int(first_shows[name])>0:targets[name].alpha=0.
 	for index in beats.size():
 		var beat: Dictionary=beats[index]
 		var at:=float(index)*beat_seconds
@@ -273,15 +291,32 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 			for target in beat.get(field,[]):
 				if not target is String or not target.begins_with(prefix):continue
 				var part: String=target.trim_prefix(prefix)
-				if not records.has(part) or not _visibility(groups[records[part].id],at,1. if field=="show" else 0.):return fail(owner,"Conflicting or unknown visibility event.")
+				if not targets.has(part) or not _visibility(targets[part],at,1. if field=="show" else 0.):return fail(owner,"Conflicting or unknown visibility event.")
 		for action in beat.get("actions",[]):
 			if not action is Dictionary or not action.get("target") is String or not action.target.begins_with(prefix):continue
 			var name: String=action.target.trim_prefix(prefix)
-			if not records.has(name) or not Spec.known(action,["op","target","axis","by","factor","direction","distance","to"]):return fail(owner,"Invalid spatial action.")
-			var node: Dictionary=groups[records[name].id]
+			if not targets.has(name) or not Spec.known(action,["op","target","axis","by","factor","direction","distance","to"]):return fail(owner,"Invalid spatial action.")
+			var node: Dictionary=targets[name]
 			var axis: String=str(action.get("axis","y"))
 			if axis not in AXES:return fail(owner,"Action axis is x, y or z.")
 			match str(action.get("op","")):
+				"wave":
+					if not (name.ends_with(".left_arm") or name.ends_with(".right_arm")):return fail(owner,"Wave targets a reusable human's left_arm or right_arm.")
+					var actor:=name.get_slice(".",0)
+					var forearm_name:=name.trim_suffix("_arm")+"_forearm"
+					if not targets.has(forearm_name) or recipes.get(actor)!="articulated_illustrative_human_v1":return fail(owner,"Wave needs an articulated human arm.")
+					var forearm: Dictionary=targets[forearm_name]
+					var sign_value: float=-1. if name.ends_with(".left_arm") else 1.
+					var arm_start:=_base(node,"rz")
+					var elbow_start:=_base(forearm,"rz")
+					if not _track(node,"rz",at,at+beat_seconds*.22,sign_value*145.) or not _track(node,"rz",at+beat_seconds*.80,end,arm_start):return fail(owner,"Conflicting arm gesture.")
+					var stamps: Array=[.22,.36,.50,.64,.80,.92]
+					var angles: Array=[elbow_start+sign_value*18.,elbow_start-sign_value*22.,elbow_start+sign_value*18.,elbow_start-sign_value*22.,elbow_start+sign_value*18.,elbow_start]
+					var last:=at
+					for k in stamps.size():
+						var finish:=at+beat_seconds*float(stamps[k])
+						if not _track(forearm,"rz",last,finish,float(angles[k])):return fail(owner,"Conflicting forearm gesture.")
+						last=finish
 				"rotate","hinge":
 					if not Spec.number(action.get("by"),-1440.,1440.) or not _track(node,"r"+axis,at,end,_base(node,"r"+axis)+float(action.by)):return fail(owner,"Invalid or conflicting spatial rotation.")
 				"move","slide":
@@ -304,5 +339,5 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 	var camera:=_camera(records,groups,str(raw.get("view","isometric")))
 	if camera.is_empty():return fail(owner,"Assembly motion exceeds the bounded spatial camera extent.")
 	var aliases: Dictionary={}
-	for name in records:aliases[prefix+str(name)]=records[name].id
-	return {"ok":true,"geometry":{"nodes":nodes,"camera":camera,"background":"0b2030"},"aliases":aliases,"receipt":{"semantic_parts":parts.size(),"native_nodes":nodes.size(),"camera_policy":"conservative tracked assembly envelope; formula motion requires sampled verification"}}
+	for name in targets:aliases[prefix+str(name)]=targets[name].id
+	return {"ok":true,"geometry":{"nodes":nodes,"camera":camera,"background":"0b2030"},"aliases":aliases,"receipt":{"semantic_parts":parts.size(),"native_nodes":nodes.size(),"asset_recipes":recipes,"camera_policy":"conservative tracked assembly envelope; formula motion requires sampled verification"}}
