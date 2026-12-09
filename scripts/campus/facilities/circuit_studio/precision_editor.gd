@@ -282,10 +282,10 @@ func _ready() -> void:
 		panel_menu.set_item_checked(2,inspector_panel.visible)
 		panel_menu.popup(Rect2i(Vector2i(panels.get_screen_position()+Vector2(0,panels.size.y)),Vector2i.ZERO)))
 	panel_menu.id_pressed.connect(func(id):
-		match id:
-			0:palette.visible=not palette.visible and workspace!="simulate"
-			1:side.visible=not side.visible
-			2:inspector_panel.visible=not inspector_panel.visible)
+		if id==0:palette.visible=not palette.visible and workspace!="simulate"
+		elif id==1:side.visible=not side.visible
+		elif id==2:inspector_panel.visible=not inspector_panel.visible
+	)
 	var props:=ScrollContainer.new()
 	props.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	props.size_flags_vertical=Control.SIZE_EXPAND_FILL
