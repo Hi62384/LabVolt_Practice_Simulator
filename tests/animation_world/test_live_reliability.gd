@@ -126,6 +126,28 @@ func test_repair() -> void:
 	correction.slide.elements[0].scene.derived.current.erase("min")
 	correction.slide.elements[0].scene.derived.z.max=1000.
 	check(not Repair.scope_candidate(bad,correction,issues).ok,"Range correction cannot touch another derived quantity")
+	# Reproduce the actual rejected combination: a moving marker on manually
+	# authored point data. A repair may link this trace to existing physics,
+	# but must not drop the marker or rewrite another physical object.
+	var old_scene:=rlc()
+	old_scene.objects[0].erase("model")
+	old_scene.objects[0].y_min=0.;old_scene.objects[0].y_max=.3
+	old_scene.objects[0].points=[[20.,.249],[50.,.25],[100.,.25]]
+	old_scene.objects[0].marker={}
+	old_scene.objects[0].bindings={"cursor":"f"}
+	var failed_graph:=Document.compile(old_scene)
+	check(not failed_graph.ok and failed_graph.get("issues",[]).any(func(issue):return issue.get("code")=="graph_cursor_marker"),"Invalid point/marker trace returns an exact object diagnostic")
+	var old_graph_draft:=draft(old_scene)
+	var graph_issues:=Repair.structured_issues(["Presentation: Animation motion: "+str(failed_graph.get("error",""))],old_graph_draft,"scene_1")
+	check(graph_issues.size()==1 and graph_issues[0].get("code")=="graph_cursor_marker","Trace repair targets the reported graph")
+	var graph_fix:=old_graph_draft.duplicate(true)
+	graph_fix.slide.elements[0].scene.objects[0].erase("points")
+	graph_fix.slide.elements[0].scene.objects[0].model={"quantity":"current","argument":"f"}
+	check(Repair.scope_candidate(old_graph_draft,graph_fix,graph_issues).ok,"Graph can link to existing physical model while preserving cursor")
+	var fixed_graph_scene: Dictionary=graph_fix.slide.elements[0].scene
+	check(Document.numerical_report(fixed_graph_scene).ok,"Repaired marker agrees with shared model")
+	graph_fix.slide.elements[0].scene.objects[1].quantity.scale=15.
+	check(not Repair.scope_candidate(old_graph_draft,graph_fix,graph_issues).ok,"Graph repair cannot change unrelated vector quantity")
 	var preview_scene:=simple_scene()
 	preview_scene.composition={"layout":"not_a_layout","subjects":["body"]}
 	var preview:=Storyboard.compile_draft(draft(preview_scene),Generation.stage_for_text(NARRATION,"layout-preview"))

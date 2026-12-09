@@ -574,7 +574,7 @@ static func compile(raw: Variant) -> Dictionary:
 			if paint.get("kind") not in ["linear","stripes","dots","weave"] or not _color(paint.get("color")) or not _number(paint.get("angle",0.),-360.,360.) or not _number(paint.get("spacing",16.),4.,128.):return _fail("Invalid bounded paint.")
 		if object.has("marker"):
 			var marker: Variant=object.marker
-			if kind!="graph" or not object.has("function") or object.get("plot_style","line")!="line" or not marker is Dictionary or not _known(marker,["color","radius","guide"]):return _fail("Graph marker requires a function trace.")
+			if kind!="graph" or not object.has("function") or object.get("plot_style","line")!="line" or not marker is Dictionary or not _known(marker,["color","radius","guide"]):return _issue_error(raw,str(id),"marker","graph_cursor_marker","V2 line formula graph with marker:{} and a valid cursor channel",marker,"Graph marker requires a function trace.")
 			if not _color(marker.get("color","ffc671")) or not _number(marker.get("radius",5.),2.,16.) or not marker.get("guide",true) is bool:return _fail("Invalid graph marker.")
 		if object.has("curve_mode") and not object.has("curve"):return _issue_error(raw,str(id),"curve_mode","missing_curve","curve:[[x,y],...]",object.curve_mode,"curve_mode requires the curve field containing its control/interpolation points.")
 		var points: Variant=object.get("points",[])
