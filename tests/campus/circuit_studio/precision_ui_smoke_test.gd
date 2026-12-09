@@ -1,6 +1,7 @@
 extends SceneTree
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const Editor=preload("res://scripts/campus/facilities/circuit_studio/precision_editor.gd")
+const E=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 var failures: Array[String]=[]
 var checks:=0
 
@@ -21,6 +22,20 @@ func _run() -> void:
 	editor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(editor)
 	for i in 3:await process_frame
+	var entries:=E.catalogue()
+	var resistors: Array=entries.filter(func(entry):return entry.get("entry",{}).get("kind")=="R")
+	check(resistors.size()==1,"one configurable resistor construction entry")
+	check(entries.filter(func(entry):return entry.get("entry",{}).get("led_color_option",false)).size()==1,"one configurable LED entry")
+	if resistors.size()==1:
+		var resistor:=E.make_part(str(resistors[0].id))
+		var configured:=E.configure_property(resistor,"value",1100.0)
+		check(configured.get("ok",false) and is_equal_approx(float(E.entry(configured.get("part",resistor)).value),1100.0),"deduplicated resistor uses real configurable catalogue ID")
+	editor._choose_catalogue("material:steel")
+	check(editor.placement_inspector and editor.view.material_id=="steel","material inspected before placement")
+	editor._choose_catalogue("battery")
+	editor._functional_change("value",8.0)
+	check(is_equal_approx(float(E.entry(editor.view.prototype).value),8.0),"electrical prototype rating configured before placement")
+	editor._tool("select")
 	var viewport_id: int=editor.view.viewport.get_instance_id()
 	var first_id: int=editor.view.nodes[base.id].get_instance_id()
 	editor._selection([second.id])

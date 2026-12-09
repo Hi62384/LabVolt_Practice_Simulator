@@ -13,12 +13,40 @@ const MAX_BENDS:=32
 const STATE_FIELDS: Array[String]=["firmware","native_firmware","native_sources","code_files","run","pressed","setting","source_voltage","source_frequency","source_wave","io_input"]
 
 static func catalogue(definitions: Dictionary={}) -> Array:
+	# Only the construction browser is deduplicated. Saved IDs, shop stock,
+	# pricing, custom circuit definitions and the authoritative solver stay intact.
 	var result: Array=[]
 	var entries:=Custom.catalog(definitions)
 	var ids:=entries.keys();ids.sort()
+	var representatives: Dictionary={}
 	for id in ids:
+		if str(id).begins_with("cv1:"):continue
 		var model: Dictionary=entries[id]
-		result.append({"id":id,"name":model.name,"category":"Custom" if str(id).begins_with("ic:") else "Electrical","subcategory":subcategory(model),"entry":model})
+		var kind:=str(model.get("kind",""))
+		var family:=str(model.get("passive_family",""))
+		var key: String=str(id)
+		var label:=str(model.name)
+		var preferred: String=""
+		match kind:
+			"R":
+				key="resistor";label="Resistor";preferred="r1000_t5_w25"
+			"L":
+				key="inductor";label="Inductor";preferred="l1"
+			"C","polar_cap":
+				if family.is_empty():family="film" if kind=="C" else "electrolytic"
+				key="capacitor:"+family
+				label=str({"ceramic":"Ceramic capacitor","film":"Film capacitor (non-polar)","electrolytic":"Polarized electrolytic capacitor","bipolar":"Non-polar electrolytic capacitor","supercap":"Supercapacitor"}.get(family,"Capacitor"))
+				preferred=str({"ceramic":"passive_ceramic_10e-10","film":"passive_film_10e-8","electrolytic":"passive_electrolytic_10e-5","bipolar":"passive_bipolar_10e-5","supercap":"passive_supercap_10e-1"}.get(family,""))
+			"LED":
+				if model.get("led_color_option",false):key="led";label="LED";preferred="led"
+			"V":
+				if id=="battery":label="DC battery"
+			"pot":
+				if id=="pot10k":label="Potentiometer"
+		var row: Dictionary={"id":id,"name":label,"category":"Custom" if str(id).begins_with("ic:") else "Electrical","subcategory":subcategory(model),"entry":model}
+		if not representatives.has(key) or id==preferred:representatives[key]=row
+	for row in representatives.values():result.append(row)
+	result.sort_custom(func(a,b):return str(a.name).nocasecmp_to(str(b.name))<0)
 	return result
 
 static func catalog(definitions: Dictionary={}) -> Dictionary:
@@ -110,7 +138,17 @@ static func part_error(part: Dictionary,definitions: Dictionary={}) -> String:
 	return ""
 
 static func property_schema(part: Dictionary,definitions: Dictionary={}) -> Dictionary:
-	return Values.editable_fields(entry(part,definitions)) if str(part.get("type",""))=="electrical" else {}
+	if str(part.get("type",""))!="electrical":return {}
+	var model:=entry(part,definitions)
+	var fields:=Values.editable_fields(model)
+	if model.get("led_color_option",false):
+		var catalog_entries:=Catalog.all()
+		var options: Array=[]
+		for id in catalog_entries:
+			if catalog_entries[id].get("led_color_option",false):options.append(id)
+		var selected:=str(Values.resolve(str(part.parameters.catalog_id),catalog_entries).get("base_id",part.parameters.catalog_id))
+		fields.color={"label":"LED colour","options":options,"value":selected}
+	return fields
 
 static func configure_property(part: Dictionary,key: String,value: Variant,definitions: Dictionary={}) -> Dictionary:
 	if str(part.get("type",""))!="electrical":return {"ok":false,"error":"Not an electrical catalogue component"}

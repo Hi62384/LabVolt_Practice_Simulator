@@ -56,6 +56,16 @@ var field_edit_time:=0
 var locked:=false
 var open_categories: Dictionary={}
 var search_text:=""
+var library_filter:="All"
+var library_selected:=""
+var library_favorites: Dictionary={}
+var library_recent: Array[String]=[]
+var library_info: Label
+var favorite_button: Button
+var inspector_panel: VBoxContainer
+var assembly_panel: VBoxContainer
+var material_summary: Label
+var placement_inspector:=false
 
 func _ready() -> void:
 	_compact_theme()
@@ -84,12 +94,16 @@ func _ready() -> void:
 	add_child(split)
 	var palette:=VBoxContainer.new()
 	palette_panel=palette
-	palette.custom_minimum_size.x=210
+	palette.custom_minimum_size.x=176
 	split.add_child(palette)
 	_label(palette,"COMPONENT LIBRARY")
 	var search:=LineEdit.new()
 	search.placeholder_text="Search components and materials"
 	palette.add_child(search)
+	var filter:=OptionButton.new()
+	for label in ["All","Materials","Components","Favorites","Recent"]:filter.add_item(label)
+	palette.add_child(filter)
+	filter.item_selected.connect(func(index):library_filter=filter.get_item_text(index);_fill_library())
 	var scroll:=ScrollContainer.new()
 	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -98,6 +112,10 @@ func _ready() -> void:
 	library.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	scroll.add_child(library)
 	search.text_changed.connect(func(value):search_text=value;_fill_library())
+	library_info=_label(palette,"Choose a component")
+	library_info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	favorite_button=_button(palette,"☆ Favorite",_toggle_favorite)
+	favorite_button.disabled=true
 	var right_split:=HSplitContainer.new()
 	right_split.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	split.add_child(right_split)
@@ -191,9 +209,12 @@ func _ready() -> void:
 	hint_label=_label(central,"Drag to move · Rings rotate · Face handles resize · Shift for symmetric scale / multi-select")
 	hint_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	hint_label.theme_type_variation="MutedLabel"
+	var detail_split:=HSplitContainer.new()
+	right_split.add_child(detail_split)
 	var side:=VBoxContainer.new()
-	side.custom_minimum_size.x=235
-	right_split.add_child(side)
+	assembly_panel=side
+	side.custom_minimum_size.x=145
+	detail_split.add_child(side)
 	_label(side,"ASSEMBLY")
 	if not assembly_library.is_empty():
 		var insert:=OptionButton.new()
@@ -215,12 +236,29 @@ func _ready() -> void:
 	tree.multi_selected.connect(_tree_selected)
 	tree.item_activated.connect(func():view.fit_view(true))
 	side.add_child(tree)
-	_label(side,"INSPECTOR")
+	inspector_panel=VBoxContainer.new()
+	inspector_panel.custom_minimum_size.x=235
+	detail_split.add_child(inspector_panel)
+	_label(inspector_panel,"INSPECTOR")
+	var panels:=_button(top,"Panels",func():pass)
+	var panel_menu:=PopupMenu.new()
+	panels.add_child(panel_menu)
+	for title in ["Component Library","Assembly","Inspector"]:panel_menu.add_check_item(title)
+	panels.pressed.connect(func():
+		panel_menu.set_item_checked(0,palette.visible)
+		panel_menu.set_item_checked(1,side.visible)
+		panel_menu.set_item_checked(2,inspector_panel.visible)
+		panel_menu.popup(Rect2i(Vector2i(panels.get_screen_position()+Vector2(0,panels.size.y)),Vector2i.ZERO)))
+	panel_menu.id_pressed.connect(func(id):
+		match id:
+			0:palette.visible=not palette.visible and workspace!="simulate"
+			1:side.visible=not side.visible
+			2:inspector_panel.visible=not inspector_panel.visible)
 	var props:=ScrollContainer.new()
 	props.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	props.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	props.size_flags_stretch_ratio=1.5
-	side.add_child(props)
+	inspector_panel.add_child(props)
 	inspector=VBoxContainer.new()
 	inspector.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	props.add_child(inspector)
@@ -265,6 +303,11 @@ func _fill_library() -> void:
 	var needle:=search_text.strip_edges().to_lower()
 	for entry in entries:
 		catalogue[entry.id]=entry
+		var is_material:=str(entry.id).begins_with("material:")
+		if library_filter=="Materials" and not is_material:continue
+		if library_filter=="Components" and is_material:continue
+		if library_filter=="Favorites" and not library_favorites.has(entry.id):continue
+		if library_filter=="Recent" and entry.id not in library_recent:continue
 		var search:=str(entry.name)+" "+str(entry.category)+" "+str(entry.get("subcategory",""))
 		if not needle.is_empty() and not search.to_lower().contains(needle):continue
 		var category:=str(entry.category)
@@ -315,6 +358,7 @@ func _component_cards(rows: VBoxContainer,entries: Array) -> void:
 		button.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		button.tooltip_text=str(entry.name)+" · "+str(entry.get("subcategory",""))
 		button.icon=_catalogue_icon(entry)
+		button.custom_minimum_size.y=24
 
 func _catalogue_icon(entry: Dictionary) -> Texture2D:
 	var kind:=str(entry.get("entry",{}).get("kind",entry.id))
@@ -350,9 +394,23 @@ func _catalogue_icon(entry: Dictionary) -> Texture2D:
 	icon_cache[key]=texture
 	return texture
 
+func _toggle_favorite() -> void:
+	if library_selected.is_empty():return
+	if library_favorites.has(library_selected):library_favorites.erase(library_selected)
+	else:library_favorites[library_selected]=true
+	favorite_button.text="★ Favorite" if library_favorites.has(library_selected) else "☆ Favorite"
+	if library_filter=="Favorites":_fill_library()
+
 func _choose_catalogue(id: String) -> void:
 	if locked or workspace=="simulate":return
 	var entry: Dictionary=catalogue.get(id,{})
+	library_selected=id
+	library_recent.erase(id)
+	library_recent.push_front(id)
+	if library_recent.size()>24:library_recent.pop_back()
+	library_info.text=str(entry.get("name",id))+" · "+str(entry.get("subcategory",""))
+	favorite_button.disabled=false
+	favorite_button.text="★ Favorite" if library_favorites.has(id) else "☆ Favorite"
 	if entry.get("assembly",false):_insert(id);return
 	if id.begins_with("material:"):_choose(id.trim_prefix("material:"));return
 	var component: Dictionary
@@ -364,6 +422,7 @@ func _choose_catalogue(id: String) -> void:
 	view.prototype=component
 	_workspace("build")
 	_tool("place")
+	_refresh_inspector()
 
 func _choose(id: String) -> void:
 	if locked or workspace=="simulate":return
@@ -371,14 +430,17 @@ func _choose(id: String) -> void:
 	view.prototype={}
 	_workspace("build")
 	_tool("place")
+	_refresh_inspector()
 
 func _tool(kind: String) -> void:
 	if locked or workspace=="simulate":return
 	view.cancel_action()
 	if kind=="wire" and workspace!="wire":_workspace("wire");return
 	if kind!="wire" and workspace=="wire":_workspace("build")
+	var was_placing: bool=view.tool=="place"
 	view.tool=kind
 	if active_buttons.has(kind):active_buttons[kind].button_pressed=true
+	if was_placing!=(kind=="place"):_refresh_inspector()
 	_status()
 
 func _selection(ids: Array) -> void:
@@ -459,9 +521,24 @@ func _refresh_inspector() -> void:
 	readout=null
 	mass_label=null
 	attachment_label=null
+	material_summary=null
+	placement_inspector=false
 	_clear(inspector)
 	if not selected_wire.is_empty():_wire_inspector();return
 	if workspace=="simulate":_simulation_inspector();return
+	if workspace=="build" and view.tool=="place":
+		placement_inspector=true
+		_label(inspector,"PLACEMENT · before construction")
+		if view.prototype.is_empty():
+			_show_material_details(view.material_id)
+		else:
+			_label(inspector,str(view.prototype.name)).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			if view.prototype.type=="electrical":
+				var entry:=Electrical.entry(view.prototype,_definitions())
+				_label(inspector,str(entry.get("rating",""))).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			else:_show_material_details(str(view.prototype.material))
+			_functional_inspector(view.prototype)
+		return
 	var group_lookup:=P.group_map(blueprint)
 	if raw_selection.size()==1 and group_lookup.has(raw_selection[0]):
 		var group: Dictionary=group_lookup[raw_selection[0]]
@@ -519,20 +596,74 @@ func _refresh_inspector() -> void:
 			number.add_theme_constant_override("minimum_character_width",3)
 			table.add_child(number)
 			number.text_changed.connect(func(raw):_numeric_text(field,axis,raw))
-	if part.get("type")=="structural_block" or part.get("type")!="electrical":_material_selector()
+	if part.get("type")!="electrical":
+		_show_material_details(str(part.material))
+		if part.type=="structural_block":
+			material_summary=_label(inspector,_material_metrics(part))
+			material_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		_material_selector()
 	_functional_inspector(part)
 	_connections_inspector(part)
 
+func _show_material_details(id: String) -> void:
+	var info:=M.info(id)
+	if info.is_empty():return
+	_label(inspector,str(info.name)+" · "+str(info.category)).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var properties:=_label(inspector,"Density: %s kg/m³\nPrice: $%s/m³\nDensity affects mass; price determines fabrication cost. Strength and thermal/electrical behaviour of structural materials are not simulated."%[str(info.density),str(info.cost_per_m3)])
+	properties.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	properties.theme_type_variation="MutedLabel"
+
+func _material_metrics(part: Dictionary) -> String:
+	var d:=P.dimensions(part)
+	return "Volume: %.6g m³\nSurface: %.6g m²\nMaterial cost: $%d (rounded per part)"%[d.x*d.y*d.z,2.0*(d.x*d.y+d.y*d.z+d.z*d.x),M.price(str(part.material),d)]
+
 func _material_selector() -> void:
-	_label(inspector,"Material")
-	var options:=OptionButton.new()
-	options.fit_to_longest_item=false
-	for id in M.DATA:
-		options.add_item(str(M.info(id).name))
-		options.set_item_metadata(options.item_count-1,id)
-		if selection.size()==1 and _selected_part().material==id:options.select(options.item_count-1)
-	inspector.add_child(options)
-	options.item_selected.connect(func(index):_change_property("material",options.get_item_metadata(index)))
+	var toggle:=_button(inspector,"Change material…",func():pass)
+	toggle.toggle_mode=true
+	var picker:=VBoxContainer.new()
+	inspector.add_child(picker)
+	picker.hide()
+	var search:=LineEdit.new()
+	search.placeholder_text="Search materials"
+	picker.add_child(search)
+	var choices:=Tree.new()
+	choices.hide_root=true
+	choices.custom_minimum_size.y=180
+	picker.add_child(choices)
+	var preview:=_label(picker,"Choose a material to preview")
+	preview.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var apply:=_button(picker,"Apply material",func():
+		var item:=choices.get_selected()
+		if item!=null and item.get_metadata(0) is String:_change_property("material",item.get_metadata(0)))
+	apply.disabled=true
+	var populate:=func():
+		choices.clear()
+		apply.disabled=true
+		var root:=choices.create_item()
+		var categories: Dictionary={}
+		var needle:=search.text.strip_edges().to_lower()
+		var current: Dictionary=_selected_part()
+		for id in M.DATA:
+			var info:=M.info(id)
+			if not needle.is_empty() and not (str(info.name)+" "+str(info.category)).to_lower().contains(needle):continue
+			if not categories.has(info.category):
+				var heading:=choices.create_item(root)
+				heading.set_text(0,str(info.category));heading.set_selectable(0,false)
+				categories[info.category]=heading
+			var item:=choices.create_item(categories[info.category])
+			item.set_text(0,str(info.name)+(" · current" if current.get("material","")==id else ""))
+			item.set_icon(0,_catalogue_icon({"id":"material:"+id,"color":info.color}))
+			item.set_metadata(0,id)
+	choices.item_selected.connect(func():
+		var item:=choices.get_selected()
+		if item==null or not item.get_metadata(0) is String:return
+		var info:=M.info(str(item.get_metadata(0)))
+		preview.text="%s · %s kg/m³ · $%s/m³"%[info.name,info.density,info.cost_per_m3]
+		apply.disabled=false)
+	search.text_changed.connect(func(_value):populate.call())
+	toggle.toggled.connect(func(on):
+		picker.visible=on
+		if on:populate.call();search.grab_focus())
 
 func _selected_part() -> Dictionary:
 	for part in blueprint.parts:
@@ -700,6 +831,7 @@ func _status() -> void:
 		var part:=_selected_part()
 		if not part.is_empty():
 			if is_instance_valid(mass_label):mass_label.text="Mass: %.4f kg"%Mechanics.mass(part)
+			if is_instance_valid(material_summary):material_summary.text=_material_metrics(part)
 			if is_instance_valid(attachment_label):attachment_label.text="⚠ Unanchored" if part.id in P.unanchored(blueprint) else "Connected"
 	if not invalid_fields.is_empty():status.text+=" · Correct the invalid inspector entry"
 
@@ -905,13 +1037,15 @@ func _functional_inspector(part: Dictionary) -> void:
 		elif field.has("options"):
 			var options:=OptionButton.new();row.add_child(options)
 			for option in field.options:
-				options.add_item(str(option));options.set_item_metadata(options.item_count-1,option)
+				var option_label:=str(option)
+				if field.key=="color":option_label=option_label.trim_prefix("led_").capitalize() if option_label!="led" else "Red"
+				options.add_item(option_label);options.set_item_metadata(options.item_count-1,option)
 				if current==option:options.select(options.item_count-1)
 			options.item_selected.connect(func(index):_functional_change(str(field.key),options.get_item_metadata(index)))
 		else:
 			var number:=LineEdit.new()
 			number.custom_minimum_size.x=78;number.add_theme_constant_override("minimum_character_width",5)
-			number.text=str(current)
+			number.text=String.num(float(current),12)
 			number.tooltip_text=str(field.get("unit",""))+" · "+str(field.get("minimum",field.get("min","")))+" … "+str(field.get("maximum",field.get("max","")))
 			row.add_child(number)
 			if not str(field.get("unit","")).is_empty():_label(row,str(field.unit))
@@ -922,13 +1056,30 @@ func _functional_inspector(part: Dictionary) -> void:
 	if part.get("type")=="electrical":
 		var catalog_id:=str(part.get("parameters",{}).get("catalog_id",""))
 		var entry:=Electrical.entry(part,_definitions())
-		if str(entry.get("kind","")) in ["controller","native_controller"]:
+		if not placement_inspector and str(entry.get("kind","")) in ["controller","native_controller"]:
 			_button(inspector,"⌨ Firmware studio",_open_program.bind(part.id))
 		var identity:=_label(inspector,catalog_id)
 		identity.autowrap_mode=TextServer.AUTOWRAP_ARBITRARY;identity.theme_type_variation="MutedLabel"
 
 func _functional_change(key: String,value: Variant) -> void:
-	if locked or workspace=="simulate" or selection.size()!=1:return
+	if locked or workspace=="simulate":return
+	if placement_inspector and view.tool=="place" and not view.prototype.is_empty():
+		var next:=view.prototype.duplicate(true)
+		if next.type=="electrical":
+			var configured:=Electrical.configure_property(next,key,value,_definitions())
+			if not configured.get("ok",false):status.text=str(configured.get("error","Invalid value"));return
+			next=configured.part
+		else:
+			next.parameters[key]=value
+			next=Mechanics.normalize(next)
+			var issue:=Mechanics.part_error(next)
+			if not issue.is_empty():status.text=issue;return
+		view.prototype=next
+		invalid_fields.erase("functional."+key)
+		view.cancel_action()
+		status.text="Placement configuration updated"
+		return
+	if selection.size()!=1:return
 	var candidate:=blueprint.duplicate(true)
 	for i in candidate.parts.size():
 		var part: Dictionary=candidate.parts[i]
@@ -1181,7 +1332,7 @@ func _compact_theme() -> void:
 			if state=="disabled":box.bg_color=Color("142b38")
 			box.border_color=Color("69d9c1") if state in ["pressed","hover_pressed"] else Color("3e6170")
 			box.set_border_width_all(1);box.set_corner_radius_all(4)
-			box.content_margin_left=8;box.content_margin_right=8;box.content_margin_top=5;box.content_margin_bottom=5
+			box.content_margin_left=6;box.content_margin_right=6;box.content_margin_top=3;box.content_margin_bottom=3
 			theme.set_stylebox(state,type,box)
 		theme.set_constant("h_separation",type,6)
 	for type in ["LineEdit","Tree"]:
