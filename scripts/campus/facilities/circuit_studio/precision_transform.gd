@@ -12,7 +12,7 @@ static func _translated(part: Dictionary,delta: Vector3) -> Dictionary:
 
 ## Continuous separating-axis interval for translating OBBs. Touching/sliding
 ## is allowed; intersections are prevented before the end of a fast drag.
-static func _entry(a: Dictionary,b: Dictionary,delta: Vector3) -> float:
+static func _entry_contact(a: Dictionary,b: Dictionary,delta: Vector3) -> Dictionary:
 	var ar:=P.orientation(a)
 	var br:=P.orientation(b)
 	var ah:=P.dimensions(a)*.5
@@ -23,44 +23,102 @@ static func _entry(a: Dictionary,b: Dictionary,delta: Vector3) -> float:
 		for j in 3:
 			var cross:=ar[i].cross(br[j])
 			if cross.length_squared()>1e-12:axes.append(cross.normalized())
-	var enter:=0.0
+	var enter: float=-INF
 	var leave:=1.0
+	var normal:=Vector3.ZERO
 	var epsilon:=P.tolerance(a,b)
 	for axis in axes:
 		var extent:=P.support(ar,ah,axis)+P.support(br,bh,axis)
 		var separation:=offset.dot(axis)
 		var speed:=delta.dot(axis)
 		if absf(speed)<1e-12:
-			if absf(separation)>=extent-epsilon:return INF
+			if absf(separation)>=extent-epsilon:return {}
 			continue
 		var lo:=(-extent-separation)/speed
 		var hi:=(extent-separation)/speed
-		enter=maxf(enter,minf(lo,hi))
+		var axis_enter:=minf(lo,hi)
+		if axis_enter>enter:
+			enter=axis_enter
+			normal=-axis if speed>0.0 else axis
 		leave=minf(leave,maxf(lo,hi))
-		if enter>=leave:return INF
-	if leave<=0.0 or enter>=1.0:return INF
-	return maxf(0.0,enter)
+		if enter>=leave:return {}
+	if leave<=0.0 or enter>=1.0 or normal.is_zero_approx():return {}
+	# Tiny negative entry times can mean a rounded touching face. Reject only
+	# inward motion, never a tangent or separating motion from that face.
+	if enter<0.0 and delta.dot(normal)>=-1e-10:return {}
+	return {"fraction":maxf(0.0,enter),"normal":normal}
 
 static func translation_limit(parts: Array,ids: Array,delta: Vector3) -> Dictionary:
 	var fraction:=1.0
 	var warning:=""
+	var normal:=Vector3.ZERO
 	for a in parts:
 		if a.id not in ids:continue
 		var target:=_translated(a,delta)
 		var bounds:=P.world_bounds(a)
 		if delta.y<0.0 and bounds.position.y+delta.y<0.0:
 			var floor_fraction:=clampf(bounds.position.y/-delta.y,0.0,1.0)
-			if floor_fraction<fraction:fraction=floor_fraction;warning="Construction floor"
+			if floor_fraction<fraction:
+				fraction=floor_fraction;warning="Construction floor";normal=Vector3.UP
 		var swept:=bounds.merge(P.world_bounds(target)).grow(P.EPS)
 		for b in parts:
 			if b.id in ids or not swept.intersects(P.world_bounds(b).grow(P.EPS)):continue
-			# The authoritative mechanical compatibility checks allow legitimate
-			# shaft insertion/meshing at the target, not arbitrary intersections.
 			if Mechanics.allowed_overlap(target,b):continue
 			if Mechanics.allowed_overlap(a,b) and P.relation(target,b)<=0:continue
-			var entry:=_entry(a,b,delta)
-			if entry<fraction:fraction=entry;warning=str(b.name)
-	return {"fraction":fraction,"warning":warning}
+			var hit:=_entry_contact(a,b,delta)
+			if not hit.is_empty() and float(hit.fraction)<fraction:
+				fraction=float(hit.fraction);warning=str(b.name);normal=hit.normal
+	return {"fraction":fraction,"warning":warning,"normal":normal}
+
+## Sweep to contact, then project the unused motion onto the allowed tangent.
+## The original input plane is kept throughout; a wall must not force the
+## component back to its drag start or push it outside the chosen axis plane.
+static func translation_slide(parts: Array,ids: Array,delta: Vector3,plane_normal: Vector3,definitions: Dictionary={}) -> Dictionary:
+	var working: Array=parts.duplicate(true)
+	var total:=Vector3.ZERO
+	var remaining:=delta
+	var warning:=""
+	var restriction:=plane_normal.normalized()
+	for iteration in 6:
+		if remaining.length_squared()<1e-16:break
+		var limit:=translation_limit(working,ids,remaining)
+		var fraction:=float(limit.fraction)
+		var accepted:=remaining*fraction
+		var candidate: Array=working.duplicate(true)
+		for i in candidate.size():
+			if candidate[i].id in ids:candidate[i]=_translated(candidate[i],accepted)
+		# Float rounding or a construction bound must not invalidate the
+		# whole drag. Retain the last valid swept interval.
+		if not P.geometry_error(candidate,ids,definitions).is_empty():
+			var lo:=0.0
+			var hi:=fraction
+			for step in 18:
+				var mid:=(lo+hi)*.5
+				var probe: Array=working.duplicate(true)
+				for i in probe.size():
+					if probe[i].id in ids:probe[i]=_translated(probe[i],remaining*mid)
+				if P.geometry_error(probe,ids,definitions).is_empty():lo=mid;candidate=probe
+				else:hi=mid
+			fraction=lo
+			accepted=remaining*fraction
+			if lo==0.0:candidate=working
+			warning="Construction limit"
+		working=candidate
+		total+=accepted
+		if fraction>=1.0-1e-7:break
+		if not str(limit.warning).is_empty():warning=str(limit.warning)
+		var normal: Vector3=limit.normal
+		remaining*=1.0-fraction
+		if normal.is_zero_approx():break
+		# Correct only within the drag plane. This preserves XY/XZ/YZ
+		# constraints even when the obstacle is tilted.
+		var tangent_normal:=normal-restriction*normal.dot(restriction)
+		if tangent_normal.length_squared()<1e-10:break
+		tangent_normal=tangent_normal.normalized()
+		var inward:=remaining.dot(tangent_normal)
+		if inward>=-1e-10:break
+		remaining-=tangent_normal*inward
+	return {"delta":total,"warning":warning}
 
 static func _error(design: Dictionary,ids: Array,definitions: Dictionary) -> String:
 	return P.geometry_error(design.parts,ids,definitions)

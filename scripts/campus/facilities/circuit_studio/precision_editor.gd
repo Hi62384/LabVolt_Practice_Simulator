@@ -586,7 +586,7 @@ func _tool(kind: String) -> void:
 	if kind=="wire" and workspace!="wire":_workspace("wire");return
 	if kind!="wire" and workspace=="wire":_workspace("build")
 	var was_placing: bool=view.tool=="place"
-	view.tool=kind
+	view.set_tool(kind)
 	if active_buttons.has(kind):active_buttons[kind].button_pressed=true
 	placement_bar.visible=workspace=="build" and kind=="place"
 	if kind=="place":_update_placement_metrics()
@@ -641,10 +641,12 @@ func _refresh_tree() -> void:
 	var unanchored:=P.unanchored(blueprint)
 	for part in blueprint.parts:
 		var item: TreeItem=tree_items[part.id]
-		item.set_text(0,("⚠ " if part.id in unanchored else "")+str(part.name))
+		var overlaps: Array=view.overlap_warnings.get(part.id,[])
+		item.set_text(0,("⚠ " if part.id in unanchored or not overlaps.is_empty() else "")+str(part.name))
+		item.set_custom_color(0,Color("f58b82") if not overlaps.is_empty() else Color("e0edf2"))
 		item.set_icon(0,_catalogue_icon({"id":"material:"+str(part.material),"color":M.info(str(part.material)).color}) if part.type=="structural_block" else _catalogue_icon({"id":str(part.type),"entry":Electrical.entry(part,_definitions()) if part.type=="electrical" else {}}))
 		item.set_icon_max_width(0,19)
-		item.set_tooltip_text(0,"Disconnected from base assembly" if part.id in unanchored else "Attached")
+		item.set_tooltip_text(0,"Intersects: "+", ".join(overlaps) if not overlaps.is_empty() else "Disconnected from base assembly" if part.id in unanchored else "Attached")
 		if part.id in raw_selection:item.select(0)
 		else:item.deselect(0)
 	for group in blueprint.get("groups",[]):
@@ -787,7 +789,8 @@ func _refresh_inspector() -> void:
 	inspector.add_child(name_edit)
 	name_edit.text_changed.connect(func(value):_change_property("name",value))
 	var unanchored:=P.unanchored(blueprint)
-	attachment_label=_label(inspector,"⚠ Unanchored" if part.id in unanchored else "Connected")
+	attachment_label=_label(inspector,_attachment_text(part,unanchored))
+	attachment_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var mass:=Mechanics.mass(part)
 	mass_label=_label(inspector,"Mass: %.4f kg"%mass)
 	var table:=GridContainer.new()
@@ -1265,6 +1268,11 @@ func _duplicate() -> void:
 			candidate[field].append_array(copies[field])
 	_commit(candidate)
 
+func _attachment_text(part: Dictionary,unanchored: Array) -> String:
+	var overlaps: Array=view.overlap_warnings.get(part.id,[])
+	if not overlaps.is_empty():return "⚠ Intersects: "+", ".join(overlaps)
+	return "⚠ Unanchored" if part.id in unanchored else "Connected"
+
 func _status() -> void:
 	if not is_instance_valid(status):return
 	var unanchored:=P.unanchored(blueprint).size()
@@ -1280,7 +1288,7 @@ func _status() -> void:
 		if not part.is_empty():
 			if is_instance_valid(mass_label):mass_label.text="Mass: %.4f kg"%Mechanics.mass(part)
 			if is_instance_valid(material_summary):_update_material_summary(part)
-			if is_instance_valid(attachment_label):attachment_label.text="⚠ Unanchored" if part.id in P.unanchored(blueprint) else "Connected"
+			if is_instance_valid(attachment_label):attachment_label.text=_attachment_text(part,P.unanchored(blueprint))
 	var warning:=P.geometry_error(blueprint.parts,[],_definitions())
 	if not warning.is_empty():status.text+=" · "+warning+" · Resolve before saving/simulating"
 	if not invalid_fields.is_empty():status.text+=" · Correct the invalid inspector entry"
@@ -1373,7 +1381,7 @@ func _definitions() -> Dictionary:
 func _workspace(kind: String) -> void:
 	if locked or not is_instance_valid(view):return
 	if kind==workspace:
-		if kind=="wire":view.tool="wire"
+		if kind=="wire":view.set_tool("wire")
 		return
 	view.cancel_action()
 	if workspace=="simulate" and simulation!=null:
@@ -1393,7 +1401,7 @@ func _workspace(kind: String) -> void:
 		probe_label.text=""
 	workspace=kind
 	view.set_workspace(kind)
-	view.tool="wire" if kind=="wire" else "select"
+	view.set_tool("wire" if kind=="wire" else "select")
 	if kind=="build":active_buttons[view.tool].button_pressed=true
 	workspace_buttons[kind].button_pressed=true
 	# Wiring is an editing workspace too: keep history, fit, projection and
