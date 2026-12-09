@@ -182,7 +182,9 @@ static func schema(part: Dictionary) -> Array:
 			out.append({"key":key,"label":"Allow back drive" if key=="backdrivable" else "Limit rotation","type":"bool"})
 		elif definitions.has(key):
 			var row: Array=definitions[key]
-			out.append(_number_schema(key,row[0],row[1],row[2],row[3],row[4],row.size()>5 and row[5]))
+			if key=="mass" and part.get("type")=="solenoid" and Subparts.enabled(part):
+				out.append(_number_schema(key,"Moving mass override (0 = material)",0.0,row[2],row[3],row[4]))
+			else:out.append(_number_schema(key,row[0],row[1],row[2],row[3],row[4],row.size()>5 and row[5]))
 	return out
 
 static func property_schema(kind: String) -> Array:
@@ -1059,7 +1061,8 @@ func _same_shaft(a: String,b: String) -> bool:
 	return false
 
 func _step_solenoid(id: String,dt: float,electrical: Dictionary) -> void:
-	var p: Dictionary=parts[id].parameters
+	var part: Dictionary=parts[id]
+	var p: Dictionary=part.parameters
 	var state: Dictionary=_states[id]
 	var current:=clampf(float(electrical.get("current",0.0)),-float(p.max_current),float(p.max_current))
 	if not is_finite(current):current=0.0
@@ -1069,7 +1072,7 @@ func _step_solenoid(id: String,dt: float,electrical: Dictionary) -> void:
 	var field:=clampf(MU0*float(p.turns)*current/effective_gap,-float(p.saturation),float(p.saturation))
 	var force:=field*field*float(p.area)/(2.0*MU0)
 	var net:=force-float(p.spring)*float(state.displacement)-float(p.load_force)
-	var moving_mass:=Subparts.mass(part,"slider") if Subparts.enabled(part) else float(p.mass)
+	var moving_mass:=Subparts.mass(part,"slider") if Subparts.enabled(part) and float(p.mass)<=0.0 else float(p.mass)
 	for joint in _followers:
 		if joint.kind=="slider" and joint.a==id:
 			for payload in _payload_members.get(joint.b,[joint.b]):moving_mass+=mass(parts[payload])

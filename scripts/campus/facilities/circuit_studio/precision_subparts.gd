@@ -40,7 +40,7 @@ static func specs(part: Dictionary) -> Array:
 			var magnet_inner:=s+gap*.68
 			var bearing_outer:=s+gap*.18
 			if part.type=="servo":
-				var wall:=gap*.14
+				var wall:=minf(gap*.14,l*.07)
 				_box(out,"casing",body,Vector3(2*r,wall,2*r),Vector3(0,c-l*.5+wall*.5,0))
 				_box(out,"casing",body,Vector3(2*r,wall,2*r),Vector3(0,c+l*.5-wall*.5,0))
 				for side in [-1.0,1.0]:
@@ -132,6 +132,7 @@ static func enable(part: Dictionary) -> Dictionary:
 	if supported(part) and not enabled(part):
 		result.submaterials={}
 		if result.parameters.has("inertia"):result.parameters.inertia=0.0
+		if result.type=="solenoid":result.parameters.mass=0.0
 	return result
 
 static func mass(part: Dictionary,motion: String="") -> float:

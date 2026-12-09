@@ -796,7 +796,7 @@ func _subparts_inspector(part: Dictionary) -> void:
 		_label(inspector,"Legacy lumped model. Enable independent materials to use the dimension-derived internal model.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		_button(inspector,"Enable independent subparts",_enable_subparts)
 		return
-	_label(inspector,"Material-specific mass and cost. Inertia uses the moving geometry when override is zero. Winding resistance is a copper reference; magnetic constants remain explicit.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_label(inspector,"Material-specific mass and cost. Inertia and solenoid moving mass use geometry when the override is zero. Winding resistance is a copper reference; magnetic constants remain explicit.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	for role in Subparts.roles(part):
 		var info: Dictionary=Subparts.roles(part)[role]
 		var current:=Subparts.material(part,role,str(info.default))
