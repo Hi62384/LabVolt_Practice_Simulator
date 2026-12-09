@@ -627,6 +627,10 @@ func show_workspace() -> void:
 	if not _built or _closing: return
 	length_choice.select(AnimationLength.MODES.find(AnimationLength.normalize(client.animation_length_mode)))
 	setup_page.hide()
+	# The workspace has no settings-owned provider work. Detach immediately,
+	# not merely hide: catalog discovery has a deferred start and an in-flight
+	# weak lifetime guard. A later Setup visit builds a fresh settings panel.
+	_clear_setup_settings()
 	workspace.show()
 	_refresh_controls()
 	_reflow()
@@ -640,13 +644,16 @@ func show_setup() -> void:
 	workspace.hide()
 	setup_page.show()
 	# Reopen with the actual current configuration; preserve the input and report.
-	for child in settings_host.get_children():
-		settings_host.remove_child(child)
-		child.queue_free()
+	_clear_setup_settings()
 	var settings := Settings.new()
 	settings_host.add_child(settings)
 	settings.build(game, _notice, show_workspace)
 	_notice("Accept your settings to return to Animation World.")
+
+func _clear_setup_settings() -> void:
+	for child in settings_host.get_children():
+		settings_host.remove_child(child)
+		child.queue_free()
 
 func _connected() -> bool:
 	return is_instance_valid(client) and client.host_allowed() and client.configured() and client.enabled

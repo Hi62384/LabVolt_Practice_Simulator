@@ -430,9 +430,14 @@ func run() -> void:
 	await ui._import_debug_animation(ui._last_package_path)
 	check(ui._result.get("imported_debug",false) and not ui._playable() and not ui.renderer.visible and ui._candidate_preview_id.is_empty(),"An empty diagnostic import cannot display stale geometry or a previous candidate banner")
 	ui.input_field.text=SCRIPT;ui.input_field.text_changed.emit()
+	var before_setup:=await fixture_requests()
 	ui.show_setup()
 	check(ui.setup_page.visible and ui.input_field.text==SCRIPT,"Reopening API setup preserves entered text")
 	ui.show_workspace()
+	check(ui.settings_host.get_child_count()==0,"Entering workspace detaches the settings request owner immediately")
+	for frame in 4:await process_frame
+	check(request_workers(client,"OpenAIModelDiscovery").is_empty(),"Deferred catalog discovery cannot start after leaving Setup")
+	check((await fixture_requests()).size()==before_setup.size(),"Immediate Setup exit makes no provider requests before manual import")
 	await exercise_manual_import(ui,client)
 	var closed:={"value":false}
 	ui.closed.connect(func():closed.value=true)
@@ -451,6 +456,10 @@ func run() -> void:
 		check(is_instance_valid(refresh),"Repeated settings setup retains model refresh control")
 		if is_instance_valid(refresh):refresh.pressed.emit()
 		check(await until(func():return not client._http_requests.is_empty() and not request_workers(client,"OpenAIModelDiscovery").is_empty(),2.),"Repeated setup starts actual delayed model discovery")
+		if iteration==0:
+			settings_page.show_workspace()
+			check(settings_page.settings_host.get_child_count()==0,"Entering workspace detaches an in-flight catalog request owner")
+			check(await until(func():return client._http_requests.is_empty() and client.active_requests.is_empty() and request_workers(client,"OpenAIModelDiscovery").is_empty(),2.),"Entering workspace cancels in-flight catalog discovery and releases its worker")
 		settings_page.queue_free()
 		check(await until(func():return client._http_requests.is_empty() and client.active_requests.is_empty() and request_workers(client,"OpenAIModelDiscovery").is_empty(),2.),"Destroyed setup cancels HTTP and releases its model worker, iteration "+str(iteration+1))
 	host.queue_free();await process_frame;await process_frame
