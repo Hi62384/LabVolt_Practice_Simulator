@@ -138,6 +138,14 @@ static func resized(part: Dictionary,new_dimensions: Vector3) -> Dictionary:
 		p.length=maxf(0.0001,new_dimensions.y-float(p.get("shaft_length",0.0)))
 	return normalize(result)
 
+## Uniform construction scale changes length-valued geometry, not electrical
+## ratings, configured inertia, tooth counts or transmission constants.
+static func scaled(part: Dictionary,factor: float) -> Dictionary:
+	var result:=normalize(part)
+	for key in ["module","face_width","bore","radius","length","height","pitch_diameter","shaft_radius","shaft_length","travel","stroke","gap"]:
+		if result.parameters.has(key):result.parameters[key]=float(result.parameters[key])*factor
+	return normalize(result)
+
 static func _number_schema(key: String,label: String,minimum: float,maximum: float,step: float,unit: String="",integer: bool=false) -> Dictionary:
 	return {"key":key,"label":label,"type":"int" if integer else "float","min":minimum,"max":maximum,"step":step,"unit":unit}
 

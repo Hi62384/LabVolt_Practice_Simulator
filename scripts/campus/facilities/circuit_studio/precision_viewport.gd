@@ -8,6 +8,7 @@ const ElectricalArt=preload("res://scripts/campus/facilities/circuit_studio/prec
 const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const MechanicalArt=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanical_geometry.gd")
 const JoinedArt=preload("res://scripts/campus/facilities/circuit_studio/precision_joined_geometry.gd")
+const TransformTools=preload("res://scripts/campus/facilities/circuit_studio/precision_transform.gd")
 signal selection_changed(ids: Array)
 signal committed(candidate: Dictionary)
 signal feedback(message: String)
@@ -49,6 +50,11 @@ var auto_fit:=true
 var tool:="select"
 var material_id:="softwood"
 var snap_enabled:=true
+var obstruct_enabled:=true
+var placement_multiplier:=1.0
+var ghost_art: Node3D
+var ghost_signature: Array=[]
+var transform_warning:=""
 var snap_step:=.01
 var angle_step:=0.0
 var local_axes:=true
@@ -121,7 +127,7 @@ func _ready() -> void:
 	resized.connect(func():overlay.queue_redraw())
 	mouse_exited.connect(func():
 		if not pressed:
-			ghost.clear()
+			_clear_ghost()
 			overlay.queue_redraw())
 	disconnected=P.unanchored(blueprint) if not blueprint.get("parts",[]).is_empty() else []
 	_sync_nodes(blueprint.get("parts",[]))
@@ -316,6 +322,15 @@ func _ring_points(axis: int) -> PackedVector2Array:
 		result.append(camera.unproject_position(world))
 	return result
 
+func _axis_screen(axis: Vector3,pivot: Vector3) -> Vector2:
+	var projected:=camera.unproject_position(pivot+axis*maxf(distance*.1,.0001))-camera.unproject_position(pivot)
+	return projected
+
+func _screen_direction(axis: int,basis: Basis,pivot: Vector3) -> Vector2:
+	var projected:=_axis_screen(basis[axis],pivot)
+	if projected.length()<1.0:return Vector2.from_angle(TAU*float(axis)/3.0-.5)
+	return projected.normalized()
+
 func _scale_handles() -> Array:
 	var result: Array=[]
 	if selection.size()!=1:return result
@@ -323,16 +338,52 @@ func _scale_handles() -> Array:
 	if part==null:return result
 	var pivot:=P.center(part)
 	var basis:=P.orientation(part)
+	var center_screen:=camera.unproject_position(pivot)
 	for axis in 3:
+		var direction:=_screen_direction(axis,basis,pivot)
 		for sign_value in [-1,1]:
 			var world:=pivot+basis[axis]*P.dimensions(part)[axis]*.5*float(sign_value)
 			if camera.is_position_behind(world):continue
-			var at:=camera.unproject_position(world)
-			# Keep opposing handles accessible even in nearly axial views.
-			var center_screen:=camera.unproject_position(pivot)
-			if at.distance_to(center_screen)<12.0:at=center_screen+Vector2(10.0+axis*7.0,12.0*sign_value)
+			var offset:=camera.unproject_position(world)-center_screen
+			var radius:=maxf(absf(offset.dot(direction)),65.0 if tool=="select" else 23.0)
+			var at:=center_screen+direction*radius*float(sign_value)
+			# Stable face identity: separate crowded projections without
+			# moving the physical drag origin or crossing the opposite face.
+			for _attempt in 8:
+				if not result.any(func(item):return at.distance_to(item.at)<17.0):break
+				radius+=17.0
+				at=center_screen+direction*radius*float(sign_value)
 			result.append({"kind":"scale","axis":axis,"positive":sign_value>0,"at":at,"world":world})
 	return result
+
+func _move_handles() -> Array:
+	var result: Array=[]
+	var pivot:=_pivot()
+	var at:=camera.unproject_position(pivot)
+	var basis:=_axes()
+	for axis in 3:
+		var direction:=_screen_direction(axis,basis,pivot)
+		result.append({"kind":"axis_move","axis":axis,"at":at+direction*44.0,"origin":at})
+	for axis in 3:
+		var direction:=_screen_direction((axis+1)%3,basis,pivot)+_screen_direction((axis+2)%3,basis,pivot)
+		if direction.length()<.2:direction=_screen_direction(axis,basis,pivot).orthogonal()
+		result.append({"kind":"plane_move","axis":axis,"at":at+direction.normalized()*22.0})
+	return result
+
+func _extra_scale_handles() -> Array:
+	var at:=camera.unproject_position(_pivot())
+	var result: Array=[]
+	if selection.size()==1:
+		var basis:=P.orientation(_part(selection[0]))
+		for axis in 3:
+			var direction:=_screen_direction((axis+1)%3,basis,_pivot())+_screen_direction((axis+2)%3,basis,_pivot())
+			if direction.length()<.2:direction=_screen_direction(axis,basis,_pivot()).orthogonal()
+			result.append({"kind":"plane_scale","axis":axis,"at":at-direction.normalized()*(82.0 if tool=="select" else 43.0)})
+	result.append({"kind":"uniform_scale","axis":0,"at":at+Vector2(0,-95 if tool=="select" else 0)})
+	return result
+
+func _trackball_handle() -> Dictionary:
+	return {"kind":"trackball","axis":0,"at":camera.unproject_position(_pivot())+Vector2(0,-115 if tool=="select" else -58)}
 
 func _draw_box(part: Dictionary,color: Color) -> void:
 	var points: Array[Vector2]=[]
@@ -364,28 +415,44 @@ func _draw_overlay() -> void:
 		var part: Variant=_part(id,source)
 		if part!=null:_draw_box(part,Color("fa6b65") if dragging and not proposal_error.is_empty() else Color("61e0d1"))
 	if not ghost.is_empty():_draw_box(ghost,Color("ef6b63") if not proposal_error.is_empty() else Color("63e4d2"))
-	if tool not in ["select","rotate"] or selection.is_empty() or dragging:return
+	if tool not in ["select","move","scale","rotate"] or selection.is_empty() or dragging:return
 	var colors: Array[Color]=[Color("f16d72"),Color("78d884"),Color("77aaff")]
-	for axis in 3:
-		var points:=_ring_points(axis)
-		if points.size()>1:overlay.draw_polyline(points,colors[axis],2.0,true)
-	for item in _scale_handles():
-		overlay.draw_rect(Rect2(item.at-Vector2(5,5),Vector2(10,10)),Color("192b38"))
-		overlay.draw_rect(Rect2(item.at-Vector2(4,4),Vector2(8,8)),Color.WHITE if hovered_handle==item else colors[int(item.axis)])
-	# Small world-axis indicator, independent of object visibility.
+	if tool in ["select","rotate"]:
+		for axis in 3:
+			var points:=_ring_points(axis)
+			if points.size()>1:overlay.draw_polyline(points,colors[axis],2.0,true)
+		var trackball:=_trackball_handle()
+		overlay.draw_circle(trackball.at,6.0,Color("f1d8a2"))
+	if tool in ["select","move"]:
+		for item in _move_handles():
+			var color: Color=colors[int(item.axis)]
+			if item.kind=="axis_move":
+				var direction: Vector2=(item.at-item.origin).normalized()
+				overlay.draw_line(item.origin,item.at,color,2.0,true)
+				overlay.draw_colored_polygon(PackedVector2Array([item.at+direction*5.0,item.at-direction*7.0+direction.orthogonal()*5.0,item.at-direction*7.0-direction.orthogonal()*5.0]),color)
+			else:overlay.draw_rect(Rect2(item.at-Vector2(5,5),Vector2(10,10)),color,false,2.0)
+	if tool in ["select","scale"]:
+		for item in _scale_handles()+_extra_scale_handles():
+			overlay.draw_rect(Rect2(item.at-Vector2(6,6),Vector2(12,12)),Color("192b38"))
+			var color: Color=colors[int(item.axis)] if item.kind=="scale" else Color("f1d8a2")
+			overlay.draw_rect(Rect2(item.at-Vector2(4,4),Vector2(8,8)),Color.WHITE if hovered_handle==item else color)
 	var axis_origin:=Vector2(35,size.y-35)
 	for i in 3:
 		var projected:=Vector2(camera.basis.x.dot(P.AXES[i]),-camera.basis.y.dot(P.AXES[i]))
 		overlay.draw_line(axis_origin,axis_origin+projected*24.0,colors[i],2.0,true)
 
 func _handle_at(at: Vector2) -> Dictionary:
-	if selection.is_empty() or tool not in ["select","rotate"]:return {}
+	if selection.is_empty() or tool not in ["select","move","scale","rotate"]:return {}
 	var closest:=9.0
 	var result: Dictionary={}
-	for item in _scale_handles():
+	var handles: Array=[]
+	if tool in ["select","scale"]:handles.append_array(_scale_handles()+_extra_scale_handles())
+	if tool in ["select","move"]:handles.append_array(_move_handles())
+	if tool in ["select","rotate"]:handles.append(_trackball_handle())
+	for item in handles:
 		var gap: float=at.distance_to(item.at)
 		if gap<closest:result=item;closest=gap
-	if not result.is_empty():return result
+	if not result.is_empty() or tool not in ["select","rotate"]:return result
 	closest=6.0
 	for axis in 3:
 		var points:=_ring_points(axis)
@@ -404,24 +471,66 @@ func _placement(at: Vector2,prototype: Dictionary,excluded: Array=[],align:=true
 	var ray:=_ray(at)
 	return P.placement(ray[0],ray[1],prototype,blueprint.parts,snap_step if snap_enabled else 0.0,excluded,align)
 
+func _preview_materials(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh_node:=node as MeshInstance3D
+		if mesh_node.mesh!=null:
+			for surface in mesh_node.mesh.get_surface_count():
+				var original:=mesh_node.get_active_material(surface)
+				if original is BaseMaterial3D:
+					var material:=original.duplicate() as BaseMaterial3D
+					material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+					var color:=material.albedo_color;color.a=.48;material.albedo_color=color
+					mesh_node.set_surface_override_material(surface,material)
+			mesh_node.material_override=null
+	for child in node.get_children():_preview_materials(child)
+
+func _clear_ghost() -> void:
+	ghost.clear()
+	if is_instance_valid(ghost_art):ghost_art.hide()
+
+func _update_ghost_art() -> void:
+	if ghost.is_empty():_clear_ghost();return
+	var signature: Array=[ghost.type,ghost.material,ghost.dimensions,ghost.get("parameters",{})]
+	if not is_instance_valid(ghost_art) or ghost_signature!=signature:
+		if is_instance_valid(ghost_art):scene.remove_child(ghost_art);ghost_art.queue_free()
+		if ghost.type=="structural_block":
+			var solid:=MeshInstance3D.new()
+			var mesh:=BoxMesh.new();mesh.size=P.dimensions(ghost);solid.mesh=mesh
+			var material:=StandardMaterial3D.new();material.albedo_color=Color(str(M.info(ghost.material).color))
+			solid.material_override=material;ghost_art=solid
+		elif ghost.type=="electrical":ghost_art=ElectricalArt.create(ghost,_definitions())
+		else:ghost_art=MechanicalArt.build(ghost)
+		ghost_signature=signature.duplicate(true)
+		_preview_materials(ghost_art)
+		scene.add_child(ghost_art)
+	ghost_art.transform=P.pose(ghost)
+	ghost_art.show()
+
 func _placement_preview(at: Vector2) -> void:
-	# The temporary ID is not written to disk; the final click gets a fresh ID.
 	var draft:=prototype.duplicate(true) if not prototype.is_empty() else P.block(material_id,Vector3.ZERO,Vector3(.3,.3,.3))
+	draft=P.scaled_part(draft,placement_multiplier)
 	draft.id="part:000000000000000000000000"
 	ghost=_placement(at,draft)
-	if not ghost.is_empty() and ghost.get("type")!="structural_block":
-		var ray:=_ray(at)
-		var hit:=P.ray_hit(ray[0],ray[1],blueprint.parts)
-		if not hit.is_empty():
-			var target: Dictionary=_part(hit.id)
-			if Mechanics.CATALOG.has(str(ghost.get("type"))) and Mechanics.CATALOG.has(str(target.get("type"))):
-				var engaged:=Mechanics.snap_to(ghost,target)
-				if not engaged.is_empty():ghost=engaged
-	if ghost.is_empty():proposal_error="No construction surface";overlay.queue_redraw();return
+	if not ghost.is_empty() and snap_enabled and Mechanics.CATALOG.has(str(ghost.get("type"))):
+		var best:=INF
+		var snapped: Dictionary={}
+		var attraction:=maxf(.003,minf(.08,P.dimensions(ghost).length()*.4))
+		for target in blueprint.parts:
+			if not Mechanics.CATALOG.has(str(target.get("type"))):continue
+			if P.world_bounds(target).grow(attraction).intersects(P.world_bounds(ghost)):
+				var candidate:=Mechanics.snap_to(ghost,target)
+				if candidate.is_empty() or not Mechanics.allowed_overlap(candidate,target):continue
+				var gap:=P.center(candidate).distance_to(P.center(ghost))
+				if gap<=attraction and gap<best:snapped=candidate;best=gap
+		if not snapped.is_empty():ghost=snapped
+	if ghost.is_empty():_clear_ghost();proposal_error="No construction surface";overlay.queue_redraw();return
 	var parts: Array=blueprint.parts.duplicate()
 	parts.append(ghost)
-	proposal_error=P.geometry_error(parts,[ghost.id],_definitions())
-	feedback.emit("Place "+str(ghost.get("name","component")) if proposal_error.is_empty() else proposal_error)
+	proposal_error=P.geometry_error(parts,[ghost.id],_definitions(),not obstruct_enabled)
+	var warning:=P.geometry_error(parts,[ghost.id],_definitions()) if not obstruct_enabled else ""
+	_update_ghost_art()
+	feedback.emit(("Place "+str(ghost.get("name","component"))+(" · "+warning if not warning.is_empty() else "")) if proposal_error.is_empty() else proposal_error)
 	overlay.queue_redraw()
 
 func _replace(source: Dictionary,changed: Dictionary) -> void:
@@ -430,76 +539,146 @@ func _replace(source: Dictionary,changed: Dictionary) -> void:
 			source.parts[i]=changed
 			return
 
+func _axis_travel(at: Vector2,pivot: Vector3,direction: Vector3) -> float:
+	var reference:=maxf(distance*.1,.0001)
+	var projected:=_axis_screen(direction,pivot)
+	if projected.length()>1.0:return (at-press_at).dot(projected.normalized())*reference/projected.length()
+	return (press_at.y-at.y)*distance/maxf(size.y,1.0)
+
+func _plane_delta(at: Vector2,pivot: Vector3,normal: Vector3) -> Vector3:
+	var ray0:=_ray(press_at)
+	var ray1:=_ray(at)
+	var plane:=Plane(normal,normal.dot(pivot))
+	var a: Variant=plane.intersects_ray(ray0[0],ray0[1])
+	var b: Variant=plane.intersects_ray(ray1[0],ray1[1])
+	if a!=null and b!=null:return b-a
+	var delta: Vector3=(camera.basis.x*(at.x-press_at.x)-camera.basis.y*(at.y-press_at.y))*distance/maxf(size.y,1.0)
+	return delta-normal*delta.dot(normal)
+
+func _support_normal() -> Vector3:
+	for id in selection:
+		var part: Dictionary=_part(id,start)
+		if P.world_bounds(part).position.y<=P.EPS:return Vector3.UP
+	for contact in start.get("attachments",[]):
+		if contact.a in selection and contact.b not in selection:
+			var part: Dictionary=_part(contact.a,start)
+			return P.orientation(part)[int(contact.a_face)/2]
+		if contact.b in selection and contact.a not in selection:
+			var part: Dictionary=_part(contact.b,start)
+			return P.orientation(part)[int(contact.b_face)/2]
+	return camera.basis.z
+
+func _moved(delta: Vector3) -> Dictionary:
+	var candidate:=start.duplicate(true)
+	for id in selection:
+		var part: Dictionary=_part(id,start).duplicate(true)
+		part.position=P.encode(P.center(part)+delta)
+		_replace(candidate,part)
+	return candidate
+
+func _rotated(pivot: Vector3,normal: Vector3,angle: float,fraction: float) -> Dictionary:
+	var candidate:=start.duplicate(true)
+	var rotation:=Basis(normal,angle*fraction)
+	for id in selection:
+		var part: Dictionary=_part(id,start).duplicate(true)
+		part.position=P.encode(pivot+rotation*(P.center(part)-pivot))
+		part.rotation=P.encode((rotation*P.orientation(part)).get_euler()*180.0/PI)
+		_replace(candidate,part)
+	return candidate
+
+func _scaled(pivot: Vector3,kind: String,axis: int,travel: float,shift: bool,fraction: float) -> Dictionary:
+	var candidate:=start.duplicate(true)
+	if kind=="scale":
+		var part: Dictionary=_part(selection[0],start)
+		_replace(candidate,P.face_resize(part,axis,bool(handle.positive),travel*fraction,shift))
+	elif kind=="plane_scale":
+		var part: Dictionary=_part(selection[0],start)
+		var dimensions:=P.dimensions(part)
+		for i in 3:
+			if i!=axis:dimensions[i]=clampf(dimensions[i]*(1.0+travel*fraction),P.MIN_DIMENSION,P.MAX_DIMENSION)
+		_replace(candidate,P.normalize_dimensions(part,dimensions))
+	else:
+		var factor:=maxf(.001,1.0+travel*fraction)
+		for id in selection:
+			var part: Dictionary=_part(id,start)
+			var scaled:=P.scaled_part(part,factor)
+			scaled.position=P.encode(pivot+(P.center(part)-pivot)*factor)
+			_replace(candidate,scaled)
+	return candidate
+
 func _drag_proposal(at: Vector2,shift: bool) -> void:
 	if selection.is_empty():return
-	var candidate:=start.duplicate(true)
 	var pivot:=_pivot(start)
 	var axis:=int(handle.get("axis",0))
 	var kind:=str(handle.get("kind","move"))
-	if kind=="scale":
-		var part: Variant=_part(selection[0],start)
-		var direction:=P.orientation(part)[axis]*(1.0 if handle.positive else -1.0)
-		var reference:=maxf(distance*.1,.0001)
-		var projected:=camera.unproject_position(pivot+direction*reference)-camera.unproject_position(pivot)
+	var candidate:=start.duplicate(true)
+	transform_warning=""
+	if kind in ["scale","plane_scale","uniform_scale"]:
 		var travel:=0.0
-		if projected.length()>1.0:travel=(at-press_at).dot(projected.normalized())*reference/projected.length()
-		else:travel=(press_at.y-at.y)*distance/maxf(size.y,1.0)
-		if snap_enabled:travel=snappedf(travel,snap_step)
-		_replace(candidate,P.face_resize(part,axis,bool(handle.positive),travel,shift))
-	elif kind=="rotate":
+		if kind=="scale":
+			var part: Dictionary=_part(selection[0],start)
+			var direction:=P.orientation(part)[axis]*(1.0 if handle.positive else -1.0)
+			travel=_axis_travel(at,pivot,direction)
+			if snap_enabled:travel=snappedf(travel,snap_step)
+		else:travel=maxf(-.999,(at.x-press_at.x+press_at.y-at.y)/120.0)
+		var make:=func(fraction):return _scaled(pivot,kind,axis,travel,shift,fraction)
+		candidate=make.call(1.0)
+		if obstruct_enabled:
+			var swept:=TransformTools.sweep(start,selection,make,absf(travel)*(2.0 if shift else 1.0)*(1.0 if kind=="scale" else _ring_radius()*3.0),_definitions())
+			candidate=swept.design;transform_warning=swept.warning
+	elif kind in ["rotate","trackball"]:
 		var normal:=_axes(start)[axis]
-		var ray0:=_ray(press_at)
-		var ray1:=_ray(at)
-		var plane:=Plane(normal,normal.dot(pivot))
-		var hit0: Variant=plane.intersects_ray(ray0[0],ray0[1])
-		var hit1: Variant=plane.intersects_ray(ray1[0],ray1[1])
 		var angle: float=(at.x-press_at.x)*.012
-		if hit0!=null and hit1!=null:
-			var u: Vector3=(hit0-pivot).normalized()
-			var v: Vector3=(hit1-pivot).normalized()
-			if u.length_squared()>.5 and v.length_squared()>.5:angle=atan2(normal.dot(u.cross(v)),u.dot(v))
-		if angle_step>0:angle=snappedf(angle,deg_to_rad(angle_step))
-		var rotation:=Basis(normal,angle)
-		for id in selection:
-			var part: Dictionary=_part(id,start).duplicate(true)
-			part.position=P.encode(pivot+rotation*(P.center(part)-pivot))
-			part.rotation=P.encode((rotation*P.orientation(part)).get_euler()*180.0/PI)
-			_replace(candidate,part)
-	else:
-		var anchor: Dictionary=_part(selection[0],start)
-		var ray:=_ray(at)
-		var hit:=P.ray_hit(ray[0],ray[1],start.parts,selection)
-		var normal:=Vector3.UP
-		var point:=Vector3.ZERO
-		if hit.is_empty():
-			var on_floor: Variant=Plane(Vector3.UP,0.0).intersects_ray(ray[0],ray[1])
-			if on_floor==null:return
-			point=P.snap_point(on_floor,snap_step if snap_enabled else 0.0)
-			point.y=0.0
+		if kind=="trackball":
+			var movement:=at-press_at
+			if movement.length()>0.0:normal=(camera.basis.y*movement.x+camera.basis.x*movement.y).normalized()
+			angle=movement.length()*.012
 		else:
-			point=hit.point
-			normal=hit.normal
-		# Support the entire group, not merely the clicked member.
-		var support:=0.0
-		for id in selection:
-			var part: Dictionary=_part(id,start)
-			support=maxf(support,P.support(P.orientation(part),P.dimensions(part)*.5,normal)-(P.center(part)-P.center(anchor)).dot(normal))
-		var tangent:=drag_offset-normal*drag_offset.dot(normal)
-		var target:=point-tangent
-		if hit.is_empty():target=P.snap_point(target,snap_step if snap_enabled else 0.0);target.y=0.0
-		var delta:=target+normal*support-P.center(anchor)
-		for id in selection:
-			var part: Dictionary=_part(id,start).duplicate(true)
-			part.position=P.encode(P.center(part)+delta)
-			_replace(candidate,part)
-	proposal_error=P.geometry_error(candidate.parts,selection,_definitions())
+			var ray0:=_ray(press_at)
+			var ray1:=_ray(at)
+			var plane:=Plane(normal,normal.dot(pivot))
+			var hit0: Variant=plane.intersects_ray(ray0[0],ray0[1])
+			var hit1: Variant=plane.intersects_ray(ray1[0],ray1[1])
+			if hit0!=null and hit1!=null:
+				var u: Vector3=(hit0-pivot).normalized()
+				var v: Vector3=(hit1-pivot).normalized()
+				if u.length_squared()>.5 and v.length_squared()>.5:angle=atan2(normal.dot(u.cross(v)),u.dot(v))
+		if angle_step>0:angle=snappedf(angle,deg_to_rad(angle_step))
+		var make:=func(fraction):return _rotated(pivot,normal,angle,fraction)
+		candidate=make.call(1.0)
+		if obstruct_enabled:
+			var swept:=TransformTools.sweep(start,selection,make,absf(angle)*_ring_radius(),_definitions())
+			candidate=swept.design;transform_warning=swept.warning
+	else:
+		var basis:=_axes(start)
+		var delta:=Vector3.ZERO
+		if kind=="axis_move":
+			var travel:=_axis_travel(at,pivot,basis[axis])
+			if snap_enabled:travel=snappedf(travel,snap_step)
+			delta=basis[axis]*travel
+		else:
+			var normal:=basis[axis] if kind=="plane_move" else _support_normal()
+			delta=_plane_delta(at,pivot,normal)
+			if snap_enabled:
+				var local:=basis.inverse()*delta
+				local=P.snap_point(local,snap_step)
+				delta=basis*local
+				delta-=normal*delta.dot(normal)
+		if obstruct_enabled:
+			var limit:=TransformTools.translation_limit(start.parts,selection,delta)
+			delta*=float(limit.fraction)
+			if float(limit.fraction)<1.0:transform_warning="Obstructed by "+str(limit.warning)
+		candidate=_moved(delta)
+	proposal_error=P.geometry_error(candidate.parts,selection,_definitions(),not obstruct_enabled)
 	proposed=candidate
 	proposal_dirty=proposed!=start
 	var persistent:=blueprint
 	blueprint=P.move_routes(start,proposed)
 	_sync_nodes(proposed.parts)
 	blueprint=persistent
-	feedback.emit("Release to confirm · Right click to cancel" if proposal_error.is_empty() else proposal_error)
+	var warning:=transform_warning
+	if not obstruct_enabled:warning=P.geometry_error(candidate.parts,selection,_definitions())
+	feedback.emit(("Release to confirm · "+("Right click to cancel" if warning.is_empty() else warning)) if proposal_error.is_empty() else proposal_error)
 	overlay.queue_redraw()
 
 func cancel_action() -> bool:
@@ -515,7 +694,7 @@ func cancel_action() -> bool:
 	start.clear()
 	proposed.clear()
 	handle.clear()
-	ghost.clear()
+	_clear_ghost()
 	proposal_error=""
 	_sync_nodes(blueprint.parts)
 	overlay.queue_redraw()
@@ -528,7 +707,7 @@ func _gui_input(event: InputEvent) -> void:
 		match event.button_index:
 			MOUSE_BUTTON_RIGHT:
 				if event.pressed and (pressed or dragging or not wire_start.is_empty() or not wire_drag.is_empty()) and cancel_action():accept_event();return
-				if event.pressed:ghost.clear();overlay.queue_redraw()
+				if event.pressed:_clear_ghost();overlay.queue_redraw()
 				orbiting=event.pressed
 			MOUSE_BUTTON_MIDDLE:panning=event.pressed
 			MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
@@ -552,7 +731,7 @@ func _gui_input(event: InputEvent) -> void:
 							var part:=ghost.duplicate(true)
 							part.id=P.new_id()
 							candidate.parts.append(part)
-							ghost.clear()
+							_clear_ghost()
 							committed.emit(P.with_contacts(candidate))
 						accept_event();return
 					handle=_handle_at(event.position)
@@ -572,6 +751,7 @@ func _gui_input(event: InputEvent) -> void:
 						else:drag_offset=Vector3.ZERO
 					overlay.queue_redraw()
 					if selection.is_empty():accept_event();return
+					if handle.is_empty() and tool in ["rotate","scale"]:accept_event();return
 					pressed=true
 					press_at=event.position
 					start=blueprint.duplicate(true)

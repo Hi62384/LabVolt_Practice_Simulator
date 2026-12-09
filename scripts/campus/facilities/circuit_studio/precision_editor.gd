@@ -66,6 +66,10 @@ var inspector_panel: VBoxContainer
 var assembly_panel: VBoxContainer
 var material_summary: Label
 var placement_inspector:=false
+var placement_bar: HFlowContainer
+var placement_metrics: Label
+var tree_menu: PopupMenu
+var assembly_search:=""
 
 func _ready() -> void:
 	_compact_theme()
@@ -127,26 +131,25 @@ func _ready() -> void:
 	construction_bar=toolbar
 	central.add_child(toolbar)
 	var tools:=ButtonGroup.new()
-	for tool in ["select","place","move","rotate","wire"]:
-		var b:=_button(toolbar,{"select":"↖","place":"＋","move":"✥","rotate":"⟳","wire":"⌁"}[tool],_tool.bind(tool))
-		b.tooltip_text={"select":"Select · V · Drag to move; rings rotate; face handles resize","place":"Place selected component · P","move":"Move selection · G","rotate":"Rotate selection · R","wire":"Connect terminals · W"}[tool]
+	for tool in ["select","move","scale","rotate","place"]:
+		var b:=_button(toolbar,{"select":"↖ Select","place":"＋ Place","move":"✥ Move","scale":"↔ Scale","rotate":"⟳ Rotate"}[tool],_tool.bind(tool))
+		b.tooltip_text={"select":"Select · V · all transform handles","place":"Place selected component · P","move":"Move selection · G","scale":"Scale selection · S","rotate":"Rotate selection · R"}[tool]
 		b.toggle_mode=true
 		b.button_group=tools
 		b.button_pressed=tool=="select"
 		active_buttons[tool]=b
 	_button(toolbar,"↶ Undo",_history.bind(false)).tooltip_text="Ctrl+Z"
 	_button(toolbar,"↷ Redo",_history.bind(true)).tooltip_text="Ctrl+Y"
-	_button(toolbar,"⧉",_duplicate).tooltip_text="Duplicate selection · Ctrl+D"
-	_button(toolbar,"⌫",_delete).tooltip_text="Delete selected component or wire · Delete"
-	_button(toolbar,"Join",_group.bind("rigid"))
-	_button(toolbar,"Group",_group.bind("organization"))
-	_button(toolbar,"Separate",_separate)
 	_button(toolbar,"Fit",func():view.fit_view(not selection.is_empty()))
 	var magnet:=_button(toolbar,"🧲 Snap",func():pass)
 	magnet.toggle_mode=true
 	magnet.button_pressed=true
-	magnet.tooltip_text="Magnet: snap to grid in empty space. Surface contact always takes priority."
+	magnet.tooltip_text="Snap grid and compatible mechanical connections; independent of obstruction."
 	magnet.toggled.connect(func(on):view.snap_enabled=on;view.update_grid();_status())
+	var obstruct:=_button(toolbar,"Obstruct",func():pass)
+	obstruct.toggle_mode=true;obstruct.button_pressed=true
+	obstruct.tooltip_text="Prevent intersecting geometry during construction. Invalid overlap drafts cannot be saved or simulated."
+	obstruct.toggled.connect(func(on):view.cancel_action();view.obstruct_enabled=on;_status())
 	var increments:=OptionButton.new()
 	for mm in [.1,.5,1,5,10,20,50,100,250,300,500,1000]:
 		increments.add_item("%.3f mm"%mm)
@@ -177,6 +180,25 @@ func _ready() -> void:
 	var projection:=_button(toolbar,"Perspective",func():pass)
 	projection.toggle_mode=true
 	projection.toggled.connect(func(on):view.orthographic=on;projection.text="Orthographic" if on else "Perspective";view._camera_update())
+	placement_bar=HFlowContainer.new()
+	central.add_child(placement_bar)
+	_label(placement_bar,"Placement scale")
+	var placement_slider:=HSlider.new()
+	placement_slider.min_value=.05;placement_slider.max_value=5.0;placement_slider.step=.01;placement_slider.value=1.0
+	placement_slider.custom_minimum_size.x=75;placement_bar.add_child(placement_slider)
+	var multiplier:=SpinBox.new()
+	multiplier.min_value=.001;multiplier.max_value=50.0;multiplier.step=.001;multiplier.value=1.0;multiplier.suffix=" ×"
+	placement_bar.add_child(multiplier)
+	placement_slider.value_changed.connect(func(value):multiplier.value=value)
+	multiplier.value_changed.connect(func(value):
+		placement_slider.set_value_no_signal(clampf(value,placement_slider.min_value,placement_slider.max_value))
+		view.placement_multiplier=value
+		view.cancel_action()
+		_update_placement_metrics())
+	_button(placement_bar,"1×",func():multiplier.value=1.0)
+	placement_metrics=_label(placement_bar,"")
+	placement_metrics.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	placement_bar.hide()
 	simulation_bar=HFlowContainer.new()
 	central.add_child(simulation_bar)
 	_button(simulation_bar,"▶ Run",func():running=true;_status())
@@ -216,6 +238,8 @@ func _ready() -> void:
 	side.custom_minimum_size.x=145
 	detail_split.add_child(side)
 	_label(side,"ASSEMBLY")
+	var assembly_filter:=LineEdit.new();assembly_filter.placeholder_text="Find in assembly";side.add_child(assembly_filter)
+	assembly_filter.text_changed.connect(func(value):assembly_search=value;_filter_tree())
 	if not assembly_library.is_empty():
 		var insert:=OptionButton.new()
 		insert.fit_to_longest_item=false
@@ -235,7 +259,11 @@ func _ready() -> void:
 	tree.size_flags_stretch_ratio=.65
 	tree.multi_selected.connect(_tree_selected)
 	tree.item_activated.connect(func():view.fit_view(true))
+	tree.allow_rmb_select=true
+	tree.item_mouse_selected.connect(_tree_context)
 	side.add_child(tree)
+	tree_menu=PopupMenu.new();tree.add_child(tree_menu)
+	tree_menu.id_pressed.connect(_tree_action)
 	inspector_panel=VBoxContainer.new()
 	inspector_panel.custom_minimum_size.x=235
 	detail_split.add_child(inspector_panel)
@@ -422,6 +450,7 @@ func _choose_catalogue(id: String) -> void:
 	view.prototype=component
 	_workspace("build")
 	_tool("place")
+	_update_placement_metrics()
 	_refresh_inspector()
 
 func _choose(id: String) -> void:
@@ -430,6 +459,7 @@ func _choose(id: String) -> void:
 	view.prototype={}
 	_workspace("build")
 	_tool("place")
+	_update_placement_metrics()
 	_refresh_inspector()
 
 func _tool(kind: String) -> void:
@@ -440,6 +470,8 @@ func _tool(kind: String) -> void:
 	var was_placing: bool=view.tool=="place"
 	view.tool=kind
 	if active_buttons.has(kind):active_buttons[kind].button_pressed=true
+	placement_bar.visible=workspace=="build" and kind=="place"
+	if kind=="place":_update_placement_metrics()
 	if was_placing!=(kind=="place"):_refresh_inspector()
 	_status()
 
@@ -492,6 +524,7 @@ func _refresh_tree() -> void:
 	for part in blueprint.parts:
 		var item: TreeItem=tree_items[part.id]
 		item.set_text(0,("⚠ " if part.id in unanchored else "")+str(part.name))
+		item.set_icon(0,_catalogue_icon({"id":"material:"+str(part.material),"color":M.info(str(part.material)).color}) if part.type=="structural_block" else _catalogue_icon({"id":str(part.type),"entry":Electrical.entry(part,_definitions()) if part.type=="electrical" else {}}))
 		item.set_tooltip_text(0,"Disconnected from base assembly" if part.id in unanchored else "Attached")
 		if part.id in raw_selection:item.select(0)
 		else:item.deselect(0)
@@ -499,7 +532,57 @@ func _refresh_tree() -> void:
 		var item: TreeItem=tree_items[group.id]
 		if group.id in raw_selection:item.select(0)
 		else:item.deselect(0)
+	_filter_tree()
 	tree_sync=false
+
+func _filter_branch(item: TreeItem,needle: String) -> bool:
+	var matches:=needle.is_empty() or item.get_text(0).to_lower().contains(needle)
+	var child:=item.get_first_child()
+	while child!=null:
+		if _filter_branch(child,needle if not matches or item==tree.get_root() else ""):matches=true
+		child=child.get_next()
+	item.visible=matches or item==tree.get_root()
+	if not needle.is_empty() and matches:item.collapsed=false
+	return matches
+
+func _filter_tree() -> void:
+	if is_instance_valid(tree) and tree.get_root()!=null:_filter_branch(tree.get_root(),assembly_search.strip_edges().to_lower())
+
+func _tree_context(position: Vector2,mouse_button: int) -> void:
+	if mouse_button!=MOUSE_BUTTON_RIGHT or locked:return
+	var item:=tree.get_item_at_position(position)
+	if item==null:return
+	var id:=str(item.get_metadata(0))
+	if id not in raw_selection:_selection([id])
+	tree_menu.clear()
+	if workspace!="simulate":
+		for entry in [[0,"Rename"],[1,"Duplicate"],[2,"Delete"],[3,"Group"],[4,"Join rigid"],[5,"Ungroup / Separate"]]:
+			tree_menu.add_item(entry[1],entry[0])
+		tree_menu.set_item_disabled(0,raw_selection.size()!=1)
+		tree_menu.set_item_disabled(3,selection.size()<2)
+		tree_menu.set_item_disabled(4,selection.size()<2)
+		tree_menu.add_separator()
+	tree_menu.add_item("Focus camera",6)
+	tree_menu.add_item("Inspect properties / connections",7)
+	tree_menu.popup(Rect2i(Vector2i(tree.get_screen_position()+position),Vector2i.ZERO))
+
+func _tree_action(id: int) -> void:
+	match id:
+		0:
+			_tool("select")
+			_refresh_inspector()
+			for control in inspector.get_children():
+				if control is LineEdit:control.grab_focus();control.select_all();break
+		1:_duplicate()
+		2:_delete()
+		3:_group("organization")
+		4:_group("rigid")
+		5:_separate()
+		6:view.fit_view(true)
+		7:
+			inspector_panel.show()
+			if workspace=="build":_tool("select")
+			_refresh_inspector()
 
 func _add_leaf(id: String,parent: TreeItem) -> void:
 	var item:=tree.create_item(parent)
@@ -615,7 +698,16 @@ func _show_material_details(id: String) -> void:
 
 func _material_metrics(part: Dictionary) -> String:
 	var d:=P.dimensions(part)
-	return "Volume: %.6g m³\nSurface: %.6g m²\nMaterial cost: $%d (rounded per part)"%[d.x*d.y*d.z,2.0*(d.x*d.y+d.y*d.z+d.z*d.x),M.price(str(part.material),d)]
+	return "Volume: %s m³\nSurface: %s m²\nMaterial cost: $%d (rounded per part)"%[String.num(d.x*d.y*d.z,12),String.num(2.0*(d.x*d.y+d.y*d.z+d.z*d.x),9),M.price(str(part.material),d)]
+
+func _update_placement_metrics() -> void:
+	if not is_instance_valid(placement_metrics) or not is_instance_valid(view):return
+	var part: Dictionary=view.prototype if not view.prototype.is_empty() else P.block(view.material_id)
+	part=P.scaled_part(part,view.placement_multiplier)
+	var d:=P.dimensions(part)*1000.0
+	var design: Dictionary={"parts":[part]}
+	if part.type=="electrical":design.definitions=_definitions()
+	placement_metrics.text="%.2f × %.2f × %.2f mm · %.4f kg · $%d"%[d.x,d.y,d.z,Mechanics.mass(part),P.price(design)]
 
 func _material_selector() -> void:
 	var toggle:=_button(inspector,"Change material…",func():pass)
@@ -732,7 +824,7 @@ func _apply(candidate: Dictionary,key: String,rebuild: bool,allow_empty_title:=f
 					candidate.definitions[id]=captured[id]
 	var definitions:=custom_library.duplicate(true)
 	definitions.merge(candidate.get("definitions",{}),true)
-	var error:=P.geometry_error(candidate.parts,[],definitions)
+	var error:=P.geometry_error(candidate.parts,[],definitions,not view.obstruct_enabled)
 	if not error.is_empty():
 		if not key.is_empty():invalid_fields[key]=true
 		status.text=error
@@ -745,7 +837,7 @@ func _apply(candidate: Dictionary,key: String,rebuild: bool,allow_empty_title:=f
 				status.text="Component name cannot be blank"
 				return
 	candidate=P.with_contacts(candidate)
-	var group_error:=P.validate(candidate) if not candidate.parts.is_empty() else P.group_error(candidate)
+	var group_error:=P.validate(candidate,not view.obstruct_enabled) if not candidate.parts.is_empty() else P.group_error(candidate)
 	if not group_error.is_empty():
 		if not key.is_empty():invalid_fields[key]=true
 		status.text=group_error
@@ -833,6 +925,9 @@ func _status() -> void:
 			if is_instance_valid(mass_label):mass_label.text="Mass: %.4f kg"%Mechanics.mass(part)
 			if is_instance_valid(material_summary):material_summary.text=_material_metrics(part)
 			if is_instance_valid(attachment_label):attachment_label.text="⚠ Unanchored" if part.id in P.unanchored(blueprint) else "Connected"
+	if not view.obstruct_enabled:
+		var warning:=P.geometry_error(blueprint.parts,[],_definitions())
+		if not warning.is_empty():status.text+=" · "+warning+" · Resolve before saving/simulating"
 	if not invalid_fields.is_empty():status.text+=" · Correct the invalid inspector entry"
 
 func set_locked(on: bool) -> void:
@@ -857,8 +952,8 @@ func handle_key(event: InputEventKey) -> bool:
 	if event.ctrl_pressed and event.keycode==KEY_Z:_history(event.shift_pressed);return true
 	if event.ctrl_pressed and event.keycode==KEY_Y:_history(true);return true
 	if event.ctrl_pressed and event.keycode==KEY_D:_duplicate();return true
-	if event.keycode in [KEY_V,KEY_P,KEY_G,KEY_R,KEY_W]:
-		_tool({KEY_V:"select",KEY_P:"place",KEY_G:"move",KEY_R:"rotate",KEY_W:"wire"}[event.keycode]);return true
+	if event.keycode in [KEY_V,KEY_P,KEY_G,KEY_S,KEY_R,KEY_W]:
+		_tool({KEY_V:"select",KEY_P:"place",KEY_G:"move",KEY_S:"scale",KEY_R:"rotate",KEY_W:"wire"}[event.keycode]);return true
 	if event.keycode==KEY_F:view.fit_view(not selection.is_empty());return true
 	return false
 
@@ -871,6 +966,8 @@ func _request_save() -> void:
 	if not invalid_fields.is_empty():
 		status.text="Correct the invalid inspector entry or select another component to discard it."
 		return
+	var error:=P.validate(blueprint)
+	if not error.is_empty():status.text=error;return
 	save_requested.emit()
 
 func _group(kind: String) -> void:
@@ -920,7 +1017,7 @@ func _definitions() -> Dictionary:
 func _workspace(kind: String) -> void:
 	if locked or not is_instance_valid(view):return
 	if kind==workspace:
-		if kind=="wire":view.tool="wire";active_buttons.wire.button_pressed=true
+		if kind=="wire":view.tool="wire"
 		return
 	view.cancel_action()
 	if workspace=="simulate" and simulation!=null:
@@ -941,9 +1038,10 @@ func _workspace(kind: String) -> void:
 	workspace=kind
 	view.set_workspace(kind)
 	view.tool="wire" if kind=="wire" else "select"
-	if kind!="simulate":active_buttons[view.tool].button_pressed=true
+	if kind=="build":active_buttons[view.tool].button_pressed=true
 	workspace_buttons[kind].button_pressed=true
-	construction_bar.visible=kind!="simulate"
+	construction_bar.visible=kind=="build"
+	placement_bar.hide()
 	palette_panel.visible=kind!="simulate"
 	hint_label.text={"build":"Drag to move · Rings rotate · Face handles resize · Shift for symmetric scale / multi-select","wire":"Click terminals to wire · Click empty space for bends · Drag cable handles to reroute · Escape cancels","simulate":"Click switches and inputs to operate · Select to measure · Space pauses · Right-drag orbits"}[kind]
 	simulation_bar.visible=kind=="simulate"
@@ -1075,6 +1173,7 @@ func _functional_change(key: String,value: Variant) -> void:
 			var issue:=Mechanics.part_error(next)
 			if not issue.is_empty():status.text=issue;return
 		view.prototype=next
+		_update_placement_metrics()
 		invalid_fields.erase("functional."+key)
 		view.cancel_action()
 		status.text="Placement configuration updated"

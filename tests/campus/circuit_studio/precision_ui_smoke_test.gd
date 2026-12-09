@@ -35,6 +35,9 @@ func _run() -> void:
 	editor._choose_catalogue("battery")
 	editor._functional_change("value",8.0)
 	check(is_equal_approx(float(E.entry(editor.view.prototype).value),8.0),"electrical prototype rating configured before placement")
+	check(editor.active_buttons.keys().size()==5 and editor.active_buttons.has("scale"),"five construction tools; wire is separate")
+	editor._tool("scale")
+	check(editor.view.tool=="scale","scale mode is reachable")
 	editor._tool("select")
 	var viewport_id: int=editor.view.viewport.get_instance_id()
 	var first_id: int=editor.view.nodes[base.id].get_instance_id()
@@ -70,6 +73,10 @@ func _run() -> void:
 	v.set_selection([second.id])
 	var handles: Array=v._scale_handles()
 	check(handles.size()==6,"all six face handles available")
+	for i in handles.size():
+		for j in range(i+1,handles.size()):
+			check(handles[i].at.distance_to(handles[j].at)>=16.0,"face handle separation")
+	check(v._move_handles().size()==6,"three axis and three plane move controls")
 	var before: Dictionary=editor.blueprint.duplicate(true)
 	var press:=InputEventMouseButton.new()
 	press.button_index=MOUSE_BUTTON_LEFT
