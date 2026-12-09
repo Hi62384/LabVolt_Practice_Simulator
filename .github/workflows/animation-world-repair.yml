@@ -1,7 +1,7 @@
 name: Animation World quality and diagnostic verification
 on:
   push:
-    branches: [windows-launcher, dev/animation-live-reliability, dev/procedural-animation-openai, dev/imported-animation-speech-sync-20261208, dev/manual-animation-authoring-20261207, dev/animation-semantic-engine-20261207, dev/animation-model-integrity-20261207, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
+    branches: [windows-launcher, dev/intelligent-semantic-animation-20261209, dev/animation-live-reliability, dev/procedural-animation-openai, dev/imported-animation-speech-sync-20261208, dev/manual-animation-authoring-20261207, dev/animation-semantic-engine-20261207, dev/animation-model-integrity-20261207, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
     paths:
       - 'scripts/procedural_animation/**'
       - 'scripts/campus/academics/**'
@@ -50,6 +50,8 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/animation-logs/import.log"; then exit 1; fi
       - name: Targeted choreography and shared-model regressions
         run: |
+          "$GODOT" --headless --path . --script res://tests/procedural_animation/test_semantic_plan.gd
+          "$GODOT" --headless --path . --script res://tests/animation_world/test_semantic_generation.gd
           "$GODOT" --headless --path . --script res://tests/animation_world/test_choreography.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_models.gd
           XDG_DATA_HOME="$RUNNER_TEMP/animation-live-reliability-profile" "$GODOT" --headless --path . --script res://tests/animation_world/test_live_reliability.gd
@@ -75,6 +77,9 @@ jobs:
         run: |
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_geometry_v2.gd
           LABVOLT_CAPTURE_VISUALS=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/animation-logs" xvfb-run -a -s "-screen 0 1600x1000x24" "$GODOT" --path . --rendering-method gl_compatibility --script res://tests/procedural_animation/test_geometry_v2.gd
+      - name: Native semantic-plan renderer
+        run: |
+          LABVOLT_CAPTURE_VISUALS=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/animation-logs" xvfb-run -a -s "-screen 0 1600x1000x24" "$GODOT" --path . --rendering-method gl_compatibility --script res://tests/procedural_animation/test_semantic_plan.gd
       - name: Native spatial and hybrid renderer verification
         run: |
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_spatial_v2.gd

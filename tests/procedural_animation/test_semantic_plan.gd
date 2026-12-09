@@ -1,0 +1,134 @@
+extends SceneTree
+const Semantic=preload("res://scripts/procedural_animation/semantic_plan.gd")
+const Player=preload("res://scripts/procedural_animation/playback.gd")
+const Document=preload("res://scripts/procedural_animation/document.gd")
+const Canvas=preload("res://scripts/procedural_animation/canvas.gd")
+var failures: Array[String]=[]
+var checks:=0
+func _initialize() -> void:call_deferred("run")
+func check(ok: bool,message: String) -> void:
+	checks+=1
+	if not ok:failures.append(message);push_error(message)
+
+static func atom() -> Dictionary:
+	return {"title":"Structure of an atom","objects":[{"id":"atom","shape":"sphere","size":[4,4],"material":"glass"},{"id":"nucleus","shape":"sphere","inside":"atom","relative_size":.3,"material":"metal"},{"id":"electrons","shape":"sphere","around":"atom","relative_size":.08,"count":6,"material":"copper"}],"beats":[{"say":"The nucleus sits at the center of the atom.","focus":["nucleus"],"intent":"introduce"},{"say":"Electrons are represented around the nucleus in this simplified picture.","focus":["electrons"],"intent":"inspect"}]}
+
+static func mechanism() -> Dictionary:
+	return {"title":"An illustrative rotary assembly","objects":[{"id":"shaft","shape":"cylinder","size":[2,1.1],"material":"metal"},{"id":"wheel","shape":"gear","size":[2,2],"attach":"shaft","side":"center","teeth":12,"material":"copper"},{"id":"pin","shape":"sphere","inside":"wheel","relative_size":.14,"material":"metal"}],"beats":[{"say":"The copper gear is fixed to the shaft.","focus":["shaft","wheel"],"intent":"introduce"},{"say":"Turning the shaft rotates the gear and its central pin together.","focus":["wheel"],"intent":"process","actions":[{"op":"rotate","target":"shaft","by":180}]}]}
+
+static func resonance() -> Dictionary:
+	return {"title":"Series RLC resonance","objects":[{"id":"response","shape":"graph","model":"current","argument":"f","range":[20,1000],"x_label":"Frequency (Hz)","y_label":"Current (A)"}],"model":{"parameters":{"f":[20,20,1000],"r":[10,10,10],"l":[.01,.01,.01],"c":[.0001,.0001,.0001],"v":[10,10,10]},"derived":{"current":{"expression":"v/sqrt(r*r+pow(tau*f*l-1/(tau*f*c),2))","unit":"A"}}},"beats":[{"say":"As frequency increases, the series RLC current peaks at resonance before falling again.","focus":["response"],"intent":"process","actions":[{"op":"sweep","quantity":"f","to":1000}]}]}
+
+func compile_fixture(source: Dictionary) -> Dictionary:
+	var original:=JSON.stringify(source)
+	var compiled:=Semantic.compile(source)
+	check(compiled.get("ok",false),source.title+": "+str(compiled.get("error","")))
+	check(JSON.stringify(source)==original,"Compiler does not mutate provider source")
+	if not compiled.get("ok",false):return {}
+	var runtime: Dictionary=compiled.slide.elements[0].scene
+	check(Document.compile(runtime).get("ok",false),"Expanded runtime passes production validation")
+	check(int(compiled.receipt.source_bytes)<int(compiled.receipt.expanded_bytes),"Semantic source is more compact than the runtime")
+	check(not runtime.has("semantic_plan"),"Runtime contains no unresolved semantic source")
+	return compiled
+
+func test_atom() -> void:
+	var source:=atom()
+	var compiled:=compile_fixture(source)
+	if compiled.is_empty():return
+	var ids: Dictionary=compiled.receipt.identities
+	var player:=Player.new()
+	check(player.load_scene(compiled.slide.elements[0].scene),"Atom loads in real playback")
+	if player.scene.is_empty():return
+	var outer: Transform2D=player.object_pose(player.objects[ids.atom.group]).transform
+	var inner: Transform2D=player.object_pose(player.objects[ids.nucleus.group]).transform
+	check(outer.origin.distance_to(inner.origin)<.001,"Nucleus is centered by a containment relationship")
+	var copies:=0
+	for key in player.objects:
+		if str(key).begins_with(str(ids.electrons.group)+"_b"):copies+=1
+	check(copies==6,"Radial pattern creates exactly six bodies")
+	var repeat:=Semantic.compile(source)
+	check(repeat.ok and repeat.receipt.cache_hit,"Bounded structural cache reuses an identical plan")
+	repeat.slide.title="changed"
+	check(Semantic.compile(source).slide.title==source.title,"Cache returns isolated copies")
+	check(not Semantic.compile(source,"Different exact narration cannot be substituted.").ok,"Exact narration mismatches are rejected")
+
+func test_mechanism() -> void:
+	var compiled:=compile_fixture(mechanism())
+	if compiled.is_empty():return
+	var ids: Dictionary=compiled.receipt.identities
+	var player:=Player.new()
+	check(player.load_scene(compiled.slide.elements[0].scene),"Novel attachment assembly loads")
+	if player.scene.is_empty():return
+	player.seek(4.)
+	var before: Transform2D=player.object_pose(player.objects[ids.wheel.group]).transform
+	player.seek(8.)
+	var after: Transform2D=player.object_pose(player.objects[ids.wheel.group]).transform
+	check(before.x.dot(after.x)<0.,"Attached wheel inherits the shaft's half turn")
+	check(compiled.slide.beats[0].animation_windows.visual==[0.,4.] and compiled.slide.beats[1].animation_windows.visual==[4.,8.],"Every narration beat receives a contiguous authored interval")
+	player.seek(4.)
+	check(player.object_pose(player.objects[ids.wheel.group]).transform.is_equal_approx(before),"Seeking reconstructs the same assembly transform")
+
+func test_model() -> void:
+	var compiled:=compile_fixture(resonance())
+	if compiled.is_empty():return
+	var player:=Player.new()
+	check(player.load_scene(compiled.slide.elements[0].scene),"Shared-state graph loads")
+	if player.scene.is_empty():return
+	var graph_id: String=compiled.receipt.identities.response.body
+	var frequency:=1./(TAU*sqrt(.01*.0001))
+	check(absf(player.sample_point(graph_id,frequency).y-1.)<.001,"Calculated series RLC peak matches independent analytic result")
+	for at in [0.,1.,2.,3.,4.]:
+		player.seek(float(at))
+		var cursor:=player.graph_cursor(player.objects[graph_id])
+		var f:=lerpf(20.,1000.,clampf(float(at)/3.68,0.,1.))
+		var x:=TAU*f*.01-1./(TAU*f*.0001)
+		var current:=10./sqrt(100.+x*x)
+		check(absf(cursor.x-f)<.02 and absf(cursor.y-current)<.001,"Graph cursor follows the same frequency and physical model at "+str(at))
+
+func test_limits() -> void:
+	var invalid:=atom();invalid.objects[0].inside="nucleus"
+	check(not Semantic.compile(invalid).ok,"Cyclic attachment graph fails deterministically")
+	invalid=atom();invalid.objects[1].id="atom"
+	check(not Semantic.compile(invalid).ok,"Duplicate semantic IDs are rejected")
+	invalid=atom();invalid.beats[0].focus=["unknown"]
+	check(not Semantic.compile(invalid).ok,"Unknown focus cannot silently disappear")
+	invalid=atom();invalid.beats[0].actions=5
+	check(not Semantic.compile(invalid).ok,"Malformed array is a diagnostic, not a crash")
+	invalid=atom();invalid.beats[0].focus=["atom","atom"]
+	check(not Semantic.compile(invalid).ok,"Duplicate focus cannot inflate evidence")
+	var long_story:=atom()
+	long_story.beats=[]
+	for i in 8:long_story.beats.append({"say":"This is a simplified representation of the atom.","focus":["atom"],"intent":"inspect"})
+	var compiled:=Semantic.compile(long_story)
+	check(compiled.ok,"Eight beats do not consume eight renderer stages")
+	if compiled.ok:check(compiled.slide.beats.size()==8 and compiled.slide.beats[-1].animation_windows.visual[1]==32.,"All eight beats retain complete timing")
+
+func native_frames() -> void:
+	if OS.get_environment("LABVOLT_CAPTURE_VISUALS")!="1" or DisplayServer.get_name()=="headless":return
+	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
+	if path.is_empty():return
+	for source in [atom(),mechanism(),resonance()]:
+		var compiled:=Semantic.compile(source)
+		if not compiled.ok:continue
+		var viewport:=SubViewport.new();viewport.size=Vector2i(960,520);viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+		root.add_child(viewport)
+		var canvas:=Canvas.new();canvas.size=Vector2(960,520);canvas.show_progress=false;viewport.add_child(canvas)
+		var player:=Player.new()
+		if not player.load_scene(compiled.slide.elements[0].scene):viewport.queue_free();continue
+		for beat in compiled.slide.beats:
+			var interval: Array=beat.animation_windows.visual
+			player.seek((float(interval[0])+float(interval[1]))*.5);player.playing=false
+			canvas.show_checkpoint("semantic_plan",player.snapshot())
+			for tick in 3:await process_frame
+			await RenderingServer.frame_post_draw
+			var image:=viewport.get_texture().get_image()
+			check(not image.is_empty(),"Native semantic plan produces actual pixels")
+			if not image.is_empty():check(image.save_png(path.path_join("semantic_plan_"+str(source.title).replace(" ","_")+"_"+str(beat.id)+".png"))==OK,"Semantic frame saved")
+		viewport.queue_free();await process_frame
+
+func run() -> void:
+	create_timer(120.).timeout.connect(func():quit(1))
+	test_atom();test_mechanism();test_model();test_limits()
+	await native_frames()
+	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
+	quit(0 if failures.is_empty() else 1)
