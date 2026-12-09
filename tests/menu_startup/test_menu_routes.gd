@@ -138,6 +138,9 @@ func _run() -> void:
 			ai_settings.pressed.emit()
 			await process_frame
 			_check(front.page=="openai", label + " did not open OpenAI Settings")
+			var settings_owner: Node=front.body.get_child(-1)
+			var installer_ref: WeakRef=weakref(settings_owner.local_installer)
+			_check(installer_ref.get_ref()!=null,label+" missing local voice installer bridge")
 			var key_caption := "Remove connected API key" if game.host_openai.configured() else "Connect API Key"
 			_check(is_instance_valid(_button(front.body,key_caption)), label + " OpenAI key control missing")
 			if not game.host_openai.configured():
@@ -164,11 +167,13 @@ func _run() -> void:
 			_button(front.body,"Cancel").pressed.emit()
 			await process_frame
 			_check(front.page==("singleplayer" if offline else "host"), label + " OpenAI Cancel returned to the wrong screen")
+			_check(installer_ref.get_ref()==null,label+" closing OpenAI Settings leaked the managed local installer")
 			if OS.get_environment("LABVOLT_TEST_OPENAI_FIXTURE")=="1":
 				game.host_openai.set_local_test_endpoint("http://127.0.0.1:%s/v1"%OS.get_environment("LABVOLT_OPENAI_FIXTURE_PORT") if OS.has_environment("LABVOLT_OPENAI_FIXTURE_PORT") else "http://127.0.0.1:28768/v1")
 				_button(front.body,"OpenAI Settings").pressed.emit()
 				await process_frame
 				var controls: VBoxContainer=front.body.get_child(-1)
+				var configured_installer_ref: WeakRef=weakref(controls.local_installer)
 				if controls.remove_key.visible:
 					var key_deadline:=Time.get_ticks_msec()+5000
 					while controls.fetching_models and Time.get_ticks_msec()<key_deadline:await process_frame
@@ -218,6 +223,7 @@ func _run() -> void:
 				_check(game.host_openai.image_reasoning_effort=="xhigh" and game.host_openai.reasoning_effort.is_empty(),label+" did not save independent reasoning settings")
 				await process_frame
 				_check(front.page==("singleplayer" if offline else "host"), label + " OpenAI Accept returned to the wrong screen")
+				_check(configured_installer_ref.get_ref()==null,label+" accepting OpenAI Settings leaked the managed local installer")
 		var play := _button(front.body, "Play")
 		if not offline and Session.relay_endpoint().is_empty():
 			_usable(_button(front.body, "Relay account · Not connected"), viewport_rect, "Relay account setup")
@@ -259,7 +265,8 @@ func _run() -> void:
 				await _check_singleplayer_pause(game)
 				await _check_invention_world(game)
 		if front.in_game or game.session.online:
-			front.leave_game()
+			await front.leave_game()
+			_check(not front.in_game and not game.session.online and not front.leaving_game,label+" did not finish graceful session departure")
 		else:
 			front.home()
 		await process_frame
@@ -279,6 +286,13 @@ func _run() -> void:
 	_check(invite == {"code": "ABCDEFGHJK", "endpoint": "wss://labvolt-relay.example-team.workers.dev"}, "Personal room code did not route to its relay")
 	_check(RelayAccount.parse_invite("ABCDEFGHJK@example.com/path", "").is_empty(), "Invalid room relay address accepted")
 	_check_food_icons()
+	# Finish actual ownership teardown with Mono alive, including any
+	# queue_free operations issued by the final fixture. The Python runner
+	# still requires a clean process exit after this marker.
+	game.queue_free()
+	await process_frame
+	await process_frame
+	_check(not is_instance_valid(game),"Main scene was not destroyed before shutdown")
 	_finish()
 
 func _check_singleplayer_pause(game: Node) -> void:

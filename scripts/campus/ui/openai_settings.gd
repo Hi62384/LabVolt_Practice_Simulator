@@ -67,6 +67,7 @@ var account_only: CheckBox
 var detail_id:=""
 var pinned: Array[String]=[]
 var evaluation:=Evaluation.new()
+var local_installer: RefCounted
 var evaluation_status: Label
 var usage_name: LineEdit
 var actual_mode: OptionButton
@@ -211,7 +212,7 @@ func _build_local_voice_settings() -> void:
 	_label("NPC voice engine (restart the game to apply)",15,T.INK,self,true)
 	var mode:=_openai_choice(self,"Speech provider",LocalSpeech.MODES.duplicate(),preferences.mode)
 	var threads:=_openai_choice(self,"Local CPU threads",[1,2,3,4],preferences.threads)
-	var installer=LocalInstaller.new()
+	if not is_instance_valid(local_installer):local_installer=LocalInstaller.new()
 	_label("Selecting Kokoro downloads the optional CPU-only runtime and models (~395 MB, plus extracted files) from their original publishers. No Python setup or administrator access is needed. Keep the game open until the check finishes; then restart to switch engines.",13,T.MUTED,self,true)
 	var install_status:=_label("",13,T.MUTED,self,true)
 	var progress_bar:=ProgressBar.new()
@@ -230,7 +231,7 @@ func _build_local_voice_settings() -> void:
 			status.text="Voice settings could not be saved."
 			return
 		if choice==LocalSpeech.MODES[1] and not LocalSpeech.assets_available():
-			installer.StartInstall()
+			if is_instance_valid(local_installer):local_installer.StartInstall()
 			status.text="Local voice choice saved. Restart only after installation succeeds."
 		else:
 			status.text="Saved. Restart to use the selected engine and CPU limit."
@@ -239,17 +240,18 @@ func _build_local_voice_settings() -> void:
 	# A timer belongs to the panel, but the actual installation belongs to the
 	# process. Closing or reopening settings does not restart or cancel it.
 	var refresh:=func():
-		var snapshot: Dictionary=installer.GetStatus()
+		if not is_instance_valid(local_installer):return
+		var snapshot: Dictionary=local_installer.GetStatus()
 		var running:=str(snapshot.state)=="running"
 		var available:=not running and LocalSpeech.assets_available()
 		var local_choice:=str(mode.get_selected_metadata())==LocalSpeech.MODES[1]
 		progress_bar.visible=running
 		progress_bar.value=int(snapshot.progress)
-		retry.visible=local_choice and not available and not running and installer.Supported()
+		retry.visible=local_choice and not available and not running and local_installer.Supported()
 		if running:install_status.text=str(snapshot.message)
 		elif available:
 			install_status.text=(str(snapshot.message)+" " if snapshot.state=="complete" else "Local Kokoro is installed. ")+"Restart to apply your saved voice settings."
-		elif not installer.Supported():install_status.text="Automatic installation is available on Windows x64 only."
+		elif not local_installer.Supported():install_status.text="Automatic installation is available on Windows x64 only."
 		elif snapshot.state=="error":install_status.text="Kokoro installation failed: "+str(snapshot.message)+" Retry to resume verified downloads."
 		else:install_status.text="Kokoro is not installed. Select Kokoro to download it."
 	mode.item_selected.connect(func(_index: int):
@@ -946,3 +948,11 @@ func _button(parent: Node, title: String, icon: String, action: Callable) -> But
 
 func _exit_tree() -> void:
 	evaluation.canceled=true
+
+func _notification(what: int) -> void:
+	if what!=NOTIFICATION_PREDELETE:return
+	# The polling timer and button callbacks belong to this panel. Native
+	# installer ownership ends with permanent destruction, not temporary
+	# tree removal. The static installation task continues independently.
+	if is_instance_valid(local_installer):local_installer.Release()
+	local_installer=null
