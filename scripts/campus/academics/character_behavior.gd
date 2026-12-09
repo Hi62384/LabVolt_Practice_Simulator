@@ -3,6 +3,7 @@ extends RefCounted
 ## expresses the decision in the character's voice.
 
 const Knowledge=preload("res://scripts/campus/academics/character_knowledge.gd")
+const SocialStyle=preload("res://scripts/campus/academics/character_social_style.gd")
 
 static func mentions(text: String, terms: Array) -> bool:
 	return terms.any(func(term):return str(term) in text)
@@ -20,6 +21,10 @@ static func conversation_orientation(person: Dictionary,relationship: Dictionary
 	var occupation:=str(observations.get("current_activity","")).to_lower()
 	var busy:=phase=="assignment" or occupation in ["sleeping","studying","working","writing","reading","doing assignment","listening"]
 	var drivers: Array[String]=[]
+	var mode:=SocialStyle.mode(person)
+	if mode in ["abrasive","chad"]:drivers.append("Your default attitude can be unkind without a hostile input. Deliver a personal judgment or a sharp dismissal, not polite assistance.")
+	if mode=="gregarious":drivers.append("Seek conversation proactively, share spontaneous thoughts and show interest in getting another reply.")
+	if mode=="reticent":drivers.append("Acknowledge briefly, avoid inviting another turn, and reserve longer speech for genuine personal interest.")
 	if pride>.72 and float(t.get("independence",.5))>.65:drivers.append("Judge choices by your own convictions and agency. Get animated about aligned ambitions; reject conventional wisdom when it conflicts. Do not become a balanced adviser.")
 	if float(t.get("selfishness",.5))>.7 or float(t.get("patience",.5))<.3:drivers.append("Your own priorities matter more than entertaining strangers; blunt indifference or a quick dismissal can be natural.")
 	if shyness>.65 and familiarity<2.:drivers.append("A stranger can feel awkward; pauses, a hesitant fragment or a nonverbal acknowledgment may be more natural than a polished answer.")
@@ -91,6 +96,15 @@ static func priorities(person: Dictionary,question: String,relationship: Diction
 		result.goal = "express_own_priorities"
 		result.energy = ("animated" if event in ["initiative","success","excitement"] else "dismissive") if strained < 3. else "confrontational"
 		result.reason = "Judge the idea by your convictions, not by what a responsible adviser would recommend. Enthusiasm for aligned ambition and contempt for opposing priorities can coexist; never force a slogan."
+	elif SocialStyle.mode(person)=="abrasive":
+		result.goal = "express_disdain"
+		result.energy = "dismissive"
+	elif SocialStyle.mode(person)=="reticent" and int(relationship.get("familiarity",0))<2:
+		result.goal = "assess_social_comfort"
+		result.energy = "hesitant"
+	elif SocialStyle.mode(person)=="gregarious":
+		result.goal = "sustain_conversation"
+		result.energy = "animated"
 	elif float(traits.teaching_effort) < .3 and person.role == "teacher" and (float(traits.energy)+float(traits.get("sociability",.5)))*.5 < .4:
 		result.goal = "protect_own_time"
 		result.energy = "tired" if float(traits.energy) < .3 else "distracted"
@@ -192,7 +206,11 @@ static func reaction(person: Dictionary,event: String,relationship: Dictionary,e
 		reason = "Notice the action according to what you value, rather than offering generic encouragement."
 	elif event in ["greeting","chat","conversation"]:
 		var orientation:=conversation_orientation(person,relationship,{},phase)
-		if float(t.get("shyness",.5))>.65 and float(relationship.get("familiarity",0.))<2.:
+		if SocialStyle.mode(person) in ["abrasive","chad"] and float(relationship.get("familiarity",0.))<4.:
+			strategy="unsolicited_snark";pose="shrug"
+		elif SocialStyle.mode(person)=="gregarious":
+			strategy="sustain_conversation";pose="wave" if event=="greeting" else ""
+		elif float(t.get("shyness",.5))>.65 and float(relationship.get("familiarity",0.))<2.:
 			strategy="awkward_acknowledgment";pose="nod"
 		elif float(orientation.engagement)<.3:
 			strategy="minimal_acknowledgment";pose="shrug"
@@ -267,6 +285,20 @@ static func student_activity(person: Dictionary,activity: Dictionary,member: Dic
 		"joking":float(t.playfulness)*.35 + float(t.mischievousness)*.35,
 		"sleeping":(1.-float(t.energy))*.5 + float(t.laziness)*.3,
 		"avoiding distraction":float(t.focus)*.35 + float(t.shyness)*.4}
+	var mode:=SocialStyle.mode(person)
+	if SocialStyle.generated_id(str(person.id)) and phase!="assignment":
+		match mode:
+			"reticent":
+				for option in ["whispering","joking","asking for help","helping classmate","raising hand"]:intent[option]*=.28
+				intent["avoiding distraction"]+=.5
+			"gregarious":
+				intent["whispering"]+=.85 if phase!="lesson" else .4
+				intent["joking"]+=.7 if phase!="lesson" else .35
+			"warm":intent["helping classmate"]+=.48
+			"focused":
+				intent.studying+=.65
+				intent["taking notes"]+=.45
+			"dry":intent.joking+=.32
 	if mood in ["bored","tired","frustrated"]:
 		intent.distracted += .42
 		intent["using phone"] += .2
@@ -293,7 +325,7 @@ static func student_activity(person: Dictionary,activity: Dictionary,member: Dic
 		var score := float(intent[option]) + float(posmod(hash([person.id,activity.get("id",""),turns,option]),100))*.004
 		if option == member.get("action",""): score -= .22
 		# Social actions are occasional, not a new action every idle tick.
-		if option in ["whispering","joking","arguing","helping classmate","asking for help","celebrating"] and posmod(hash([person.id,turns]),4) != 0: score -= .55
+		if option in ["whispering","joking","arguing","helping classmate","asking for help","celebrating"] and posmod(hash([person.id,turns]),4) != 0: score -= .1 if mode=="gregarious" and phase!="assignment" else .55
 		if score > best:
 			best = score
 			choice = option

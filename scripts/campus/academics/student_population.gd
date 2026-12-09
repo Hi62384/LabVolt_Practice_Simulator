@@ -6,6 +6,7 @@ const Toon=preload("res://scripts/toon_character.gd")
 const Memory=preload("res://scripts/campus/academics/character_memory.gd")
 const Dossiers=preload("res://scripts/campus/academics/character_dossier_store.gd")
 const Programs=preload("res://scripts/campus/academics/academic_programs.gd")
+const SocialStyle=preload("res://scripts/campus/academics/character_social_style.gd")
 const VERSION:=4
 const LEGACY_COUNT:=12
 const INITIAL_COUNT:=12
@@ -228,8 +229,12 @@ func ensure_size(count: int) -> void:
 func reserve_identity() -> String:
 	if profile_blocked or persistence_blocked or people.size()>=MAX_RESIDENTS:return ""
 	# 128 random bits are independent of names, device counters and host changes.
-	for _attempt in 8:
+	# Cycle social signatures across new residents while keeping IDs random.
+	# Six classes of hash values leave more than 125 random identity bits.
+	var desired: String=SocialStyle.MODES[posmod(next_index,SocialStyle.MODES.size())]
+	for _attempt in 96:
 		var id:="campus_student_"+Crypto.new().generate_random_bytes(16).hex_encode()
+		if SocialStyle.mode_for_id(id)!=desired:continue
 		if people.has(id) or Dossiers.dossiers.has(id) or Dossiers.jobs.has(id):continue
 		next_index+=1
 		dirty=true
@@ -243,7 +248,8 @@ func generation_seed(id: String) -> Dictionary:
 		if int(requested_courses[candidate])>0:course=str(candidate);break
 	var program:=Programs.for_course(course,id.hash())
 	return {"identity":{"id":id,"role":"student","program":program,"origin_population":_host_profile.sha256_text()}, "subjects":Programs.courses_for(program),
-		"design_specification":"Create a distinct adult campus student enrolled in %s. Their enrolled courses are %s. Keep this program and stable ID. Develop their complete coherent life, independent personality, speech, knowledge, appearance and permanent vocal characteristics. No official marks are generated."%[program,", ".join(Programs.courses_for(program))]}
+		"trait_constraints":SocialStyle.constraints(id),
+		"design_specification":"Create a distinct adult campus student enrolled in %s. Their enrolled courses are %s. Keep this program and stable ID. Develop their complete coherent life, independent personality, speech, knowledge, appearance and permanent vocal characteristics. No official marks are generated. Binding social signature: %s. Express it in normal neutral interactions and in the examples; do not average it with generic friendliness. Keep all unrelated traits independent."%[program,", ".join(Programs.courses_for(program)),SocialStyle.portrayal(SocialStyle.mode_for_id(id))]}
 
 func import_generated(person: Dictionary) -> bool:
 	if profile_blocked or persistence_blocked or not _dossier_owner_matches():return false
@@ -313,6 +319,12 @@ func available(excluded: Dictionary,count: int,seed_value: int,course: String=""
 			var weight:=1.+minf(2.,float(entry.appearances)*.15)
 			weight*=.65+float(entry.academic_motivation)*.7
 			if str(entry.last_course)==course:weight*=.85
+			# Favor contrasting personalities in a small class without excluding
+			# familiar faces, ignoring enrollment, or forcing any particular student.
+			var signature:=SocialStyle.mode_for_id(str(id)) if SocialStyle.generated_id(str(id)) else ""
+			if not signature.is_empty():
+				var represented:=result.any(func(p):return SocialStyle.mode(p)==signature)
+				weight*=.35 if represented else 1.8
 			for identity in participants:
 				if str(identity).sha256_text() in entry.familiar_players:weight+=.35
 			total+=weight;weights.append(total)

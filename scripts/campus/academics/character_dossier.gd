@@ -2,6 +2,7 @@ extends RefCounted
 ## Persistent authored/generated identity. Actual gameplay remains in CharacterMemory.
 ## All construction, validation and retrieval is local and independent of transport.
 const Traits = preload("res://scripts/campus/academics/character_traits.gd")
+const SocialStyle=preload("res://scripts/campus/academics/character_social_style.gd")
 const Personas = preload("res://scripts/campus/academics/character_personas.gd")
 const Worldview = preload("res://scripts/campus/academics/character_worldview.gd")
 const VocalDesign = preload("res://scripts/campus/academics/character_voice_design.gd")
@@ -116,6 +117,10 @@ static func project(profile: Dictionary, dossier: Dictionary, include_dossier :=
 		var bounds: Variant=constraints[trait_name]
 		if bounds is Array and bounds.size()==2 and result.traits.has(trait_name):
 			result.traits[trait_name]=clampf(float(result.traits[trait_name]),float(bounds[0]),float(bounds[1]))
+	# Upgrade runtime social expression of existing generated students without
+	# rewriting their saved biography, voice, relationships or academic traits.
+	if result.get("role","")=="student" and SocialStyle.generated_id(authored_id):
+		result.traits=SocialStyle.effective_traits(authored_id,result.traits)
 	result.voice = dossier.get("voice", {}).duplicate(true)
 	# Existing faculty have an authored acoustic design independent of legacy
 	# modulo suggestions or any generated dossier prose. Actual approved IDs

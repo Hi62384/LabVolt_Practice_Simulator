@@ -5,6 +5,8 @@ const Mind=preload("res://scripts/campus/academics/character_mind.gd")
 const Brain=preload("res://scripts/campus/academics/teacher_brain.gd")
 const Profiles=preload("res://scripts/campus/academics/class_character_profile.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
+const SocialStyle=preload("res://scripts/campus/academics/character_social_style.gd")
+const Behavior=preload("res://scripts/campus/academics/character_behavior.gd")
 var failures: Array[String]=[]
 var checks:=0
 
@@ -271,6 +273,37 @@ func _run() -> void:
 	check(Speech.complete(full_long)==full_long and " ".join(parts_long)==full_long and parts_long.size()<=Speech.MAX_SEGMENTS and parts_long.all(func(part: String):return part.length()<=Speech.MAX_PART_TEXT),"All words of a long response survive bounded provider segmentation")
 	check(not Pipeline.decode_interpretation('{"event":"insult","severity":"lots"}',"hello").size(),"Malformed semantic strengths are rejected")
 	check(not pipeline.diagnostics.is_empty() and pipeline.diagnostics.back().has("memory_recorded"),"Optional trace exposes actual memory result")
+	# Same neutral input, deliberately averaged original traits. Verify the
+	# real joint request sees strongly distinct, stable social signatures.
+	var personas: Dictionary={}
+	for index in range(150):
+		var student_id:="campus_student_"+str(index).pad_zeros(32)
+		var kind:=SocialStyle.mode_for_id(student_id)
+		if personas.has(kind):continue
+		var student:=Profiles.legacy_student(1).duplicate(true)
+		student.id=student_id
+		for key in student.traits:student.traits[key]=.5
+		var averaged: Dictionary=student.traits.duplicate(true)
+		student.traits=SocialStyle.effective_traits(student_id,averaged)
+		check(float(student.traits.academic_ability)==.5 and float(averaged.talkativeness)==.5,"Social signature does not overwrite academic ability or saved traits")
+		personas[kind]=student
+	check(personas.size()==6,"Stable generated identities cover all six signatures")
+	client.interpretation={"event":"greeting","tone":"friendly","severity":0.,"meaning":"A friendly hello","domain":"conversation","question_kind":"casual","assessment_request":"social","requested_action":"","memories":[]}
+	var fixtures:={"reticent":"Hi.","gregarious":"Hey! I was just about to get a coffee. Are you heading to class too?","abrasive":"What do you want?","dry":"Well, hello.","warm":"Hey, good to see you!","focused":"Hi. Busy right now."}
+	for kind in personas:
+		var student: Dictionary=personas[kind]
+		client.replies.assign([fixtures[kind]])
+		var old_count:=client.generation_count
+		var hello:=await pipeline.prepare(client,student,"diversity-"+str(kind),{"phase":"freeplay"},"Hey!")
+		var spoken:=await pipeline.generate(client,hello)
+		check(client.generation_count==old_count+1 and spoken.line==fixtures[kind],"One joint request preserves the character's spoken line: "+str(kind))
+		check(client.generated_contexts.back().social_character.mode==kind and str(client.generated_instructions.back()).contains(SocialStyle.portrayal(kind)),"Binding social manner survives provider context and instructions: "+str(kind))
+	if personas.has("reticent") and personas.has("gregarious") and personas.has("abrasive"):
+		check(SocialStyle.initiative(personas.gregarious)>SocialStyle.initiative(personas.reticent)+.7,"Social initiative has a meaningful range")
+		check(Behavior.reaction(personas.abrasive,"greeting",{},{}).strategy=="unsolicited_snark","A friendly greeting may receive a rude response without provocation")
+		check(Behavior.reaction(personas.reticent,"greeting",{},{}).strategy=="awkward_acknowledgment","Shy student acknowledges rather than eagerly converses")
+		check(Behavior.reaction(personas.gregarious,"greeting",{},{}).strategy=="sustain_conversation","Talkative student seeks another turn")
+	check(Behavior.reaction(Profiles.teacher("chad"),"greeting",{},{}).strategy=="unsolicited_snark","Chad's default neutral-input reaction is sharp")
 	client.queue_free()
 	for failure in failures:push_error(failure)
 	print("CHARACTER_PIPELINE ","PASS" if failures.is_empty() else "FAIL"," checks=",checks," failures=",failures.size()," (deterministic fixture, not live AI)")

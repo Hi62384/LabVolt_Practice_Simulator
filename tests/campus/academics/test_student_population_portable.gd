@@ -1,4 +1,5 @@
 extends SceneTree
+const SocialStyle=preload("res://scripts/campus/academics/character_social_style.gd")
 const Population=preload("res://scripts/campus/academics/student_population.gd")
 const Dossier=preload("res://scripts/campus/academics/character_dossier.gd")
 const Generation=preload("res://scripts/campus/academics/character_dossier_generation.gd")
@@ -28,20 +29,36 @@ func _initialize() -> void:
 	alice.load_population();Legacy.seed(alice,12)
 	check(Population.valid_identity("campus_student_"+"1".repeat(32)),"all-numeric 128-bit identifier is not confused with a legacy index")
 	var ids:={}
+	var social_modes:={}
 	for _index in 50:
 		var id:=alice.reserve_identity()
 		check(Population.valid_identity(id) and id.length()==47 and not ids.has(id),"128-bit new identity is unique and schema-valid")
 		ids[id]=true
+		var mode:=SocialStyle.mode_for_id(id)
+		social_modes[mode]=int(social_modes.get(mode,0))+1
+	check(social_modes.size()==6 and social_modes.values().all(func(count):return int(count) in [8,9]),"New students cover all six social signatures evenly without recycling IDs")
 	alice.requested_courses={"ELM253":2}
 	var pending_id:=alice.reserve_identity()
 	var seed:=alice.generation_seed(pending_id)
 	check(Programs.eligible({"program":seed.identity.program},"ELM253"),"new generation seed guarantees pending course eligibility")
 	check(Store.queue_student(pending_id,seed) and Store.jobs[pending_id].seed==seed,"generation queue preserves authoritative program seed")
 	var generated:=DossierFixture.make(pending_id,"Pending Student",false)
+	# Synthetic transport fixture must satisfy the production seed constraints.
+	for key in seed.trait_constraints:
+		var bounds: Array=seed.trait_constraints[key]
+		generated.traits[key]=clampf(float(generated.traits[key]),float(bounds[0]),float(bounds[1]))
+		if generated.trait_evidence.has(key):
+			var value:=float(generated.traits[key])
+			generated.trait_evidence[key].level="low" if value<.34 else "high" if value>.66 else "moderate"
 	generated.identity.program="hospitality"
 	check(not Dossier.validate(generated,seed).ok,"generator cannot change student to an ineligible program")
 	generated.identity.program=seed.identity.program
 	check(Dossier.validate(generated,seed).ok,"correct program retains normal complete-dossier validation")
+	var original_traits: Dictionary=generated.traits.duplicate(true)
+	var original_identity: Dictionary=generated.identity.duplicate(true)
+	var projected:=Dossier.project({"id":pending_id,"role":"student"},generated)
+	check(SocialStyle.mode(projected)==SocialStyle.mode_for_id(pending_id) and projected.traits==SocialStyle.effective_traits(pending_id,original_traits),"Published projection uses the stable social signature")
+	check(generated.traits==original_traits and generated.identity==original_identity,"Runtime upgrade does not rewrite the saved person")
 	var old_id:="campus_student_00"
 	var original:=alice.profile_for(old_id)
 	var portable_id:=str(original.persistent_id)
