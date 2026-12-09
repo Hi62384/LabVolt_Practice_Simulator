@@ -1,0 +1,935 @@
+extends Control
+## One persistent camera, render target and scene per open editor. Geometry
+## previews are transient; only a confirmed valid proposal changes a blueprint.
+const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
+const M=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
+const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
+const ElectricalArt=preload("res://scripts/campus/facilities/circuit_studio/precision_component_art.gd")
+const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
+const MechanicalArt=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanical_geometry.gd")
+const JoinedArt=preload("res://scripts/campus/facilities/circuit_studio/precision_joined_geometry.gd")
+signal selection_changed(ids: Array)
+signal committed(candidate: Dictionary)
+signal feedback(message: String)
+signal wire_selected(id: String)
+signal input_requested(id: String,values: Dictionary)
+signal probe_requested(endpoint: Dictionary)
+var probe_mode:=false
+var probe_points: Array=[]
+var custom_library: Dictionary={}
+var prototype: Dictionary={}
+var workspace:="build"
+var selected_wire:=""
+var wire_start: Dictionary={}
+var wire_points: Array=[]
+var wire_hover:=Vector2.ZERO
+var wire_color:="49cdb8"
+var wire_thickness:=.002
+var wire_nodes: Dictionary={}
+var wire_drag: Dictionary={}
+var simulation_parts: Array=[]
+var simulation_measurements: Dictionary={}
+var simulation_inputs: Dictionary={}
+var simulation_wire_points: Dictionary={}
+var simulation_input_id:=""
+var simulation_release: Dictionary={}
+var hovered_terminal: Dictionary={}
+var hovered_handle: Dictionary={}
+var live_input: Node3D
+var live_input_point:=Vector3.ZERO
+var circuit_audio: Node3D
+var audio_playing:=false
+var audio_last_times: Dictionary={}
+var blueprint: Dictionary={}
+var selection: Array=[]
+var drag_offset:=Vector3.ZERO
+var thumbnail_mode:=false
+var inspection_only:=false
+var auto_fit:=true
+var tool:="select"
+var material_id:="softwood"
+var snap_enabled:=true
+var snap_step:=.01
+var angle_step:=0.0
+var local_axes:=true
+var locked:=false
+var viewport: SubViewport
+var camera: Camera3D
+var scene: Node3D
+var overlay: Control
+var grid_node: MeshInstance3D
+var nodes: Dictionary={}
+var focus:=Vector3(0,.15,0)
+var distance:=1.4
+var yaw:=.7
+var pitch:=.55
+var orthographic:=false
+var grid_signature:=[]
+var orbiting:=false
+var panning:=false
+var pressed:=false
+var dragging:=false
+var press_at:=Vector2.ZERO
+var handle: Dictionary={}
+var start: Dictionary={}
+var proposed: Dictionary={}
+var proposal_error:=""
+var ghost: Dictionary={}
+var disconnected: Array=[]
+var proposal_dirty:=false
+
+func _ready() -> void:
+	mouse_filter=MOUSE_FILTER_IGNORE if thumbnail_mode else MOUSE_FILTER_STOP
+	focus_mode=FOCUS_NONE if thumbnail_mode else FOCUS_ALL
+	var holder:=SubViewportContainer.new()
+	holder.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	holder.mouse_filter=MOUSE_FILTER_IGNORE
+	holder.stretch=true
+	add_child(holder)
+	viewport=SubViewport.new()
+	viewport.own_world_3d=true
+	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE if thumbnail_mode else SubViewport.UPDATE_WHEN_VISIBLE
+	if thumbnail_mode:holder.resized.connect(func():viewport.render_target_update_mode=SubViewport.UPDATE_ONCE)
+	holder.add_child(viewport)
+	scene=Node3D.new()
+	viewport.add_child(scene)
+	var environment:=WorldEnvironment.new()
+	environment.environment=Environment.new()
+	environment.environment.background_mode=Environment.BG_COLOR
+	environment.environment.background_color=Color("172b38")
+	environment.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	environment.environment.ambient_light_color=Color("c5deed")
+	environment.environment.ambient_light_energy=.7
+	scene.add_child(environment)
+	var light:=DirectionalLight3D.new()
+	light.rotation_degrees=Vector3(-55,-35,0)
+	light.light_energy=1.15
+	scene.add_child(light)
+	camera=Camera3D.new()
+	camera.near=.00005
+	camera.far=400.0
+	scene.add_child(camera)
+	camera.make_current()
+	grid_node=MeshInstance3D.new()
+	scene.add_child(grid_node)
+	grid_node.visible=not thumbnail_mode
+	overlay=Control.new()
+	overlay.mouse_filter=MOUSE_FILTER_IGNORE
+	overlay.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(overlay)
+	overlay.draw.connect(_draw_overlay)
+	resized.connect(func():overlay.queue_redraw())
+	mouse_exited.connect(func():
+		if not pressed:
+			ghost.clear()
+			overlay.queue_redraw())
+	disconnected=P.unanchored(blueprint) if not blueprint.get("parts",[]).is_empty() else []
+	_sync_nodes(blueprint.get("parts",[]))
+	if auto_fit:fit_view()
+	else:_camera_update()
+	if thumbnail_mode:viewport.set_deferred("render_target_update_mode",SubViewport.UPDATE_ONCE)
+
+func set_blueprint(value: Dictionary) -> void:
+	blueprint=value.duplicate(true)
+	disconnected=P.unanchored(blueprint) if not blueprint.get("parts",[]).is_empty() else []
+	selection=selection.filter(func(id):return _part(id)!=null)
+	if is_instance_valid(scene):
+		_sync_nodes(blueprint.get("parts",[]))
+		overlay.queue_redraw()
+
+func set_selection(ids: Array) -> void:
+	selection=ids.duplicate()
+	if is_instance_valid(overlay):overlay.queue_redraw()
+
+func _part(id: String,source: Dictionary={}) -> Variant:
+	var data:=blueprint if source.is_empty() else source
+	for part in data.get("parts",[]):
+		if part.id==id:return part
+	return null
+
+func _sync_nodes(parts: Array) -> void:
+	var retained: Dictionary={}
+	var rigid: Dictionary={}
+	var geometry_parts: Array=blueprint.parts if workspace=="simulate" else parts
+	for group in blueprint.get("groups",[]):
+		if group.kind!="rigid":continue
+		var members:=P.leaves(blueprint,[group.id])
+		var bodies: Array=geometry_parts.filter(func(part):return part.id in members)
+		for member in members:rigid[member]=bodies
+	for part in parts:
+		var id: String=part.id
+		retained[id]=true
+		var node: Node3D=nodes.get(id)
+		var structural: bool=part.get("type")=="structural_block"
+		var signature: Array=[part.get("type"),part.get("dimensions"),part.get("material"),part.get("parameters",{})]
+		if is_instance_valid(node) and not structural and node.get_meta("art_signature",[])!=signature:
+			scene.remove_child(node)
+			node.queue_free()
+			node=null
+		if not is_instance_valid(node):
+			if structural:
+				var solid:=MeshInstance3D.new()
+				solid.mesh=BoxMesh.new()
+				solid.material_override=StandardMaterial3D.new()
+				node=solid
+			elif part.get("type")=="electrical":node=ElectricalArt.create(part,_definitions())
+			else:node=MechanicalArt.build(part)
+			node.set_meta("art_signature",signature.duplicate(true))
+			scene.add_child(node)
+			nodes[id]=node
+			if node.has_signal("input_requested"):
+				node.connect("input_requested",func(command):input_requested.emit(id,command))
+		if structural:
+			var solid:=node as MeshInstance3D
+			var dimensions:=P.dimensions(part)
+			if rigid.has(id):
+				var bodies: Array=rigid[id]
+				var shape: Dictionary=part
+				for body in bodies:
+					if body.id==id:shape=body;break
+				var joined_signature: Array=bodies.map(func(body):return [body.id,body.position,body.rotation,body.dimensions])
+				if node.get_meta("joined_signature",[])!=joined_signature:
+					solid.mesh=JoinedArt.mesh(shape,bodies)
+					node.set_meta("joined_signature",joined_signature.duplicate(true))
+			else:
+				if not solid.mesh is BoxMesh:solid.mesh=BoxMesh.new();node.remove_meta("joined_signature")
+				var mesh:=solid.mesh as BoxMesh
+				if mesh.size!=dimensions:mesh.size=dimensions
+			var surface:=solid.material_override as StandardMaterial3D
+			var info:=M.info(part.material)
+			var color:=Color(str(info.color))
+			if surface.albedo_color!=color:surface.albedo_color=color
+			surface.metallic=.65 if info.category=="Metals" else .0
+			surface.roughness=.45 if info.category=="Metals" else .85
+		var pose:=P.pose(part)
+		if node.transform!=pose:node.transform=pose
+		if workspace!="simulate" and part.get("type")=="electrical":ElectricalArt.update_state(node,{},part.get("parameters",{}))
+		# Whole shafts, gears and coils already arrive with their moving pose.
+		# Only mechanisms with a stationary housing rotate a child spindle.
+		var rotor:=node.get_node_or_null("Rotor") as Node3D
+		if rotor!=null and str(part.get("type","")) in ["dc_motor","generator","servo","hinge","bearing","commutator"]:
+			rotor.rotation.y=float(simulation_measurements.get(id,{}).get("angle",0.0))-deg_to_rad(float(part.get("parameters",{}).get("initial_angle",0.0))) if workspace=="simulate" else 0.0
+		var plunger:=node.get_node_or_null("Plunger") as Node3D
+		if plunger!=null:
+			if not plunger.has_meta("initial_position"):plunger.set_meta("initial_position",plunger.position)
+			plunger.position=plunger.get_meta("initial_position")+Vector3.UP*(float(simulation_measurements.get(id,{}).get("displacement",0.0)) if workspace=="simulate" else 0.0)
+		if workspace=="simulate":
+			if part.get("type")=="electrical":ElectricalArt.update_state(node,simulation_measurements.get(id,{}),simulation_inputs.get(id,{}).get("state",{}))
+	for id in nodes.keys():
+		if not retained.has(id):
+			var node: Node3D=nodes[id]
+			scene.remove_child(node)
+			node.queue_free()
+			nodes.erase(id)
+	_sync_wires(parts)
+
+func fit_view(only_selection:=false) -> void:
+	var first:=true
+	var bounds:=AABB(Vector3(-.15,0,-.15),Vector3(.3,.3,.3))
+	for part in _display_parts():
+		if only_selection and part.id not in selection:continue
+		var box:=P.world_bounds(part)
+		bounds=box if first else bounds.merge(box)
+		first=false
+	if not only_selection:
+		for wire in blueprint.get("wires",[]):
+			for point in simulation_wire_points.get(wire.id,wire.get("points",[])) if workspace=="simulate" else wire.get("points",[]):bounds=bounds.expand(P.vector(point))
+	focus=bounds.get_center()
+	var direction:=Vector3(cos(pitch)*sin(yaw),sin(pitch),cos(pitch)*cos(yaw))
+	var camera_basis:=Basis.looking_at(-direction,Vector3.UP)
+	var projected:=Vector3(camera_basis.x.abs().dot(bounds.size),camera_basis.y.abs().dot(bounds.size),camera_basis.z.abs().dot(bounds.size))
+	var aspect:=maxf(size.x/maxf(size.y,1.0),.25)
+	var half_fov:=tan(deg_to_rad(camera.fov)*.5)
+	distance=clampf((maxf(projected.x/(2.0*half_fov*aspect),projected.y/(2.0*half_fov))+projected.z*.5)*1.25,.003,180.0)
+	if orthographic:distance=clampf(maxf(projected.x/aspect,projected.y)*1.25,.003,180.0)
+	_camera_update()
+
+func _camera_update() -> void:
+	if not is_instance_valid(camera):return
+	camera.position=focus+Vector3(cos(pitch)*sin(yaw),sin(pitch),cos(pitch)*cos(yaw))*distance
+	camera.look_at(focus)
+	camera.projection=Camera3D.PROJECTION_ORTHOGONAL if orthographic else Camera3D.PROJECTION_PERSPECTIVE
+	if orthographic:camera.size=distance
+	_update_grid()
+	overlay.queue_redraw()
+
+func _update_grid() -> void:
+	if thumbnail_mode:return
+	var step:=snap_step if snap_enabled else .1
+	step=maxf(step,.0001)
+	while step<distance/22.0:step*=5.0
+	var origin:=Vector3(snappedf(focus.x,step),0,snappedf(focus.z,step))
+	var signature: Array=[step,origin]
+	if grid_signature==signature:return
+	grid_signature=signature
+	var mesh:=ImmediateMesh.new()
+	for major in [false,true]:
+		var material:=StandardMaterial3D.new()
+		material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color=Color("3f5966") if major else Color("2b414d")
+		mesh.surface_begin(Mesh.PRIMITIVE_LINES,material)
+		for i in range(-25,26):
+			if (i%5==0)!=major:continue
+			var mark:=float(i)*step
+			mesh.surface_add_vertex(origin+Vector3(mark,-.00002,-25.0*step))
+			mesh.surface_add_vertex(origin+Vector3(mark,-.00002,25.0*step))
+			mesh.surface_add_vertex(origin+Vector3(-25.0*step,-.00002,mark))
+			mesh.surface_add_vertex(origin+Vector3(25.0*step,-.00002,mark))
+		mesh.surface_end()
+	grid_node.mesh=mesh
+
+func update_grid() -> void:
+	if is_instance_valid(camera):_update_grid()
+
+func _pivot(source: Dictionary={}) -> Vector3:
+	var result:=Vector3.ZERO
+	var count:=0
+	for id in selection:
+		var part: Variant=_part(id,source)
+		if part==null:continue
+		result+=P.center(part)
+		count+=1
+	return result/float(maxi(1,count))
+
+func _axes(source: Dictionary={}) -> Basis:
+	if local_axes and selection.size()==1:
+		var part: Variant=_part(selection[0],source)
+		if part!=null:return P.orientation(part)
+	return Basis.IDENTITY
+
+func _ring_radius() -> float:
+	var radius:=maxf(distance*.11,.0004)
+	for id in selection:
+		var part: Variant=_part(id)
+		if part!=null:radius=maxf(radius,P.center(part).distance_to(_pivot())+P.dimensions(part).length()*.65)
+	return radius
+
+func _ring_points(axis: int) -> PackedVector2Array:
+	var result:=PackedVector2Array()
+	var basis:=_axes()
+	var pivot:=_pivot()
+	var radius:=_ring_radius()
+	for i in range(65):
+		var angle:=TAU*float(i)/64.0
+		var world:=pivot+radius*(cos(angle)*basis[(axis+1)%3]+sin(angle)*basis[(axis+2)%3])
+		if camera.is_position_behind(world):return PackedVector2Array()
+		result.append(camera.unproject_position(world))
+	return result
+
+func _scale_handles() -> Array:
+	var result: Array=[]
+	if selection.size()!=1:return result
+	var part: Variant=_part(selection[0])
+	if part==null:return result
+	var pivot:=P.center(part)
+	var basis:=P.orientation(part)
+	for axis in 3:
+		for sign_value in [-1,1]:
+			var world:=pivot+basis[axis]*P.dimensions(part)[axis]*.5*float(sign_value)
+			if camera.is_position_behind(world):continue
+			var at:=camera.unproject_position(world)
+			# Keep opposing handles accessible even in nearly axial views.
+			var center_screen:=camera.unproject_position(pivot)
+			if at.distance_to(center_screen)<12.0:at=center_screen+Vector2(10.0+axis*7.0,12.0*sign_value)
+			result.append({"kind":"scale","axis":axis,"positive":sign_value>0,"at":at,"world":world})
+	return result
+
+func _draw_box(part: Dictionary,color: Color) -> void:
+	var points: Array[Vector2]=[]
+	var t:=P.pose(part)
+	var half:=P.dimensions(part)*.5
+	for i in 8:
+		var world:=t*Vector3(half.x if (i&1)!=0 else -half.x,half.y if (i&2)!=0 else -half.y,half.z if (i&4)!=0 else -half.z)
+		if camera.is_position_behind(world):return
+		points.append(camera.unproject_position(world))
+	for i in 8:
+		for bit in [1,2,4]:
+			if (i&bit)==0:overlay.draw_line(points[i],points[i|bit],color,2.0,true)
+
+func _draw_overlay() -> void:
+	if thumbnail_mode or inspection_only or not is_instance_valid(camera):return
+	_draw_wire_overlay()
+	if workspace=="simulate":
+		for id in selection:
+			var simulated:=_display_part(id)
+			if not simulated.is_empty():_draw_box(simulated,Color("61e0d1"))
+		return
+	if not dragging:
+		for id in disconnected:
+			if id not in selection:
+				var floating: Variant=_part(id)
+				if floating!=null:_draw_box(floating,Color("d9a65d"))
+	var source:=proposed if dragging and not proposed.is_empty() else blueprint
+	for id in selection:
+		var part: Variant=_part(id,source)
+		if part!=null:_draw_box(part,Color("fa6b65") if dragging and not proposal_error.is_empty() else Color("61e0d1"))
+	if not ghost.is_empty():_draw_box(ghost,Color("ef6b63") if not proposal_error.is_empty() else Color("63e4d2"))
+	if tool not in ["select","rotate"] or selection.is_empty() or dragging:return
+	var colors: Array[Color]=[Color("f16d72"),Color("78d884"),Color("77aaff")]
+	for axis in 3:
+		var points:=_ring_points(axis)
+		if points.size()>1:overlay.draw_polyline(points,colors[axis],2.0,true)
+	for item in _scale_handles():
+		overlay.draw_rect(Rect2(item.at-Vector2(5,5),Vector2(10,10)),Color("192b38"))
+		overlay.draw_rect(Rect2(item.at-Vector2(4,4),Vector2(8,8)),Color.WHITE if hovered_handle==item else colors[int(item.axis)])
+	# Small world-axis indicator, independent of object visibility.
+	var axis_origin:=Vector2(35,size.y-35)
+	for i in 3:
+		var projected:=Vector2(camera.basis.x.dot(P.AXES[i]),-camera.basis.y.dot(P.AXES[i]))
+		overlay.draw_line(axis_origin,axis_origin+projected*24.0,colors[i],2.0,true)
+
+func _handle_at(at: Vector2) -> Dictionary:
+	if selection.is_empty() or tool not in ["select","rotate"]:return {}
+	var closest:=9.0
+	var result: Dictionary={}
+	for item in _scale_handles():
+		var gap: float=at.distance_to(item.at)
+		if gap<closest:result=item;closest=gap
+	if not result.is_empty():return result
+	closest=6.0
+	for axis in 3:
+		var points:=_ring_points(axis)
+		for i in range(1,points.size()):
+			var segment:=Geometry2D.get_closest_point_to_segment(at,points[i-1],points[i])
+			var gap:=at.distance_to(segment)
+			if gap<closest:
+				closest=gap
+				result={"kind":"rotate","axis":axis}
+	return result
+
+func _ray(at: Vector2) -> Array:
+	return [camera.project_ray_origin(at),camera.project_ray_normal(at)]
+
+func _placement(at: Vector2,prototype: Dictionary,excluded: Array=[],align:=true) -> Dictionary:
+	var ray:=_ray(at)
+	return P.placement(ray[0],ray[1],prototype,blueprint.parts,snap_step if snap_enabled else 0.0,excluded,align)
+
+func _placement_preview(at: Vector2) -> void:
+	# The temporary ID is not written to disk; the final click gets a fresh ID.
+	var draft:=prototype.duplicate(true) if not prototype.is_empty() else P.block(material_id,Vector3.ZERO,Vector3(.3,.3,.3))
+	draft.id="part:000000000000000000000000"
+	ghost=_placement(at,draft)
+	if not ghost.is_empty() and ghost.get("type")!="structural_block":
+		var ray:=_ray(at)
+		var hit:=P.ray_hit(ray[0],ray[1],blueprint.parts)
+		if not hit.is_empty():
+			var target: Dictionary=_part(hit.id)
+			if Mechanics.CATALOG.has(str(ghost.get("type"))) and Mechanics.CATALOG.has(str(target.get("type"))):
+				var engaged:=Mechanics.snap_to(ghost,target)
+				if not engaged.is_empty():ghost=engaged
+	if ghost.is_empty():proposal_error="No construction surface";overlay.queue_redraw();return
+	var parts: Array=blueprint.parts.duplicate()
+	parts.append(ghost)
+	proposal_error=P.geometry_error(parts,[ghost.id],_definitions())
+	feedback.emit("Place "+str(ghost.get("name","component")) if proposal_error.is_empty() else proposal_error)
+	overlay.queue_redraw()
+
+func _replace(source: Dictionary,changed: Dictionary) -> void:
+	for i in source.parts.size():
+		if source.parts[i].id==changed.id:
+			source.parts[i]=changed
+			return
+
+func _drag_proposal(at: Vector2,shift: bool) -> void:
+	if selection.is_empty():return
+	var candidate:=start.duplicate(true)
+	var pivot:=_pivot(start)
+	var axis:=int(handle.get("axis",0))
+	var kind:=str(handle.get("kind","move"))
+	if kind=="scale":
+		var part: Variant=_part(selection[0],start)
+		var direction:=P.orientation(part)[axis]*(1.0 if handle.positive else -1.0)
+		var reference:=maxf(distance*.1,.0001)
+		var projected:=camera.unproject_position(pivot+direction*reference)-camera.unproject_position(pivot)
+		var travel:=0.0
+		if projected.length()>1.0:travel=(at-press_at).dot(projected.normalized())*reference/projected.length()
+		else:travel=(press_at.y-at.y)*distance/maxf(size.y,1.0)
+		if snap_enabled:travel=snappedf(travel,snap_step)
+		_replace(candidate,P.face_resize(part,axis,bool(handle.positive),travel,shift))
+	elif kind=="rotate":
+		var normal:=_axes(start)[axis]
+		var ray0:=_ray(press_at)
+		var ray1:=_ray(at)
+		var plane:=Plane(normal,normal.dot(pivot))
+		var hit0: Variant=plane.intersects_ray(ray0[0],ray0[1])
+		var hit1: Variant=plane.intersects_ray(ray1[0],ray1[1])
+		var angle: float=(at.x-press_at.x)*.012
+		if hit0!=null and hit1!=null:
+			var u: Vector3=(hit0-pivot).normalized()
+			var v: Vector3=(hit1-pivot).normalized()
+			if u.length_squared()>.5 and v.length_squared()>.5:angle=atan2(normal.dot(u.cross(v)),u.dot(v))
+		if angle_step>0:angle=snappedf(angle,deg_to_rad(angle_step))
+		var rotation:=Basis(normal,angle)
+		for id in selection:
+			var part: Dictionary=_part(id,start).duplicate(true)
+			part.position=P.encode(pivot+rotation*(P.center(part)-pivot))
+			part.rotation=P.encode((rotation*P.orientation(part)).get_euler()*180.0/PI)
+			_replace(candidate,part)
+	else:
+		var anchor: Dictionary=_part(selection[0],start)
+		var ray:=_ray(at)
+		var hit:=P.ray_hit(ray[0],ray[1],start.parts,selection)
+		var normal:=Vector3.UP
+		var point:=Vector3.ZERO
+		if hit.is_empty():
+			var on_floor: Variant=Plane(Vector3.UP,0.0).intersects_ray(ray[0],ray[1])
+			if on_floor==null:return
+			point=P.snap_point(on_floor,snap_step if snap_enabled else 0.0)
+			point.y=0.0
+		else:
+			point=hit.point
+			normal=hit.normal
+		# Support the entire group, not merely the clicked member.
+		var support:=0.0
+		for id in selection:
+			var part: Dictionary=_part(id,start)
+			support=maxf(support,P.support(P.orientation(part),P.dimensions(part)*.5,normal)-(P.center(part)-P.center(anchor)).dot(normal))
+		var tangent:=drag_offset-normal*drag_offset.dot(normal)
+		var target:=point-tangent
+		if hit.is_empty():target=P.snap_point(target,snap_step if snap_enabled else 0.0);target.y=0.0
+		var delta:=target+normal*support-P.center(anchor)
+		for id in selection:
+			var part: Dictionary=_part(id,start).duplicate(true)
+			part.position=P.encode(P.center(part)+delta)
+			_replace(candidate,part)
+	proposal_error=P.geometry_error(candidate.parts,selection,_definitions())
+	proposed=candidate
+	proposal_dirty=proposed!=start
+	var persistent:=blueprint
+	blueprint=P.move_routes(start,proposed)
+	_sync_nodes(proposed.parts)
+	blueprint=persistent
+	feedback.emit("Release to confirm · Right click to cancel" if proposal_error.is_empty() else proposal_error)
+	overlay.queue_redraw()
+
+func cancel_action() -> bool:
+	var had_wire:=not wire_start.is_empty() or not wire_drag.is_empty()
+	var had_edit:=dragging or not ghost.is_empty() or had_wire
+	wire_start.clear()
+	wire_points.clear()
+	wire_drag.clear()
+	if not pressed and not dragging and ghost.is_empty() and not had_wire:return false
+	pressed=false
+	dragging=false
+	proposal_dirty=false
+	start.clear()
+	proposed.clear()
+	handle.clear()
+	ghost.clear()
+	proposal_error=""
+	_sync_nodes(blueprint.parts)
+	overlay.queue_redraw()
+	if had_edit:feedback.emit("Canceled")
+	return true
+
+func _gui_input(event: InputEvent) -> void:
+	if thumbnail_mode or locked:return
+	if event is InputEventMouseButton:
+		match event.button_index:
+			MOUSE_BUTTON_RIGHT:
+				if event.pressed and (pressed or dragging or not wire_start.is_empty() or not wire_drag.is_empty()) and cancel_action():accept_event();return
+				if event.pressed:ghost.clear();overlay.queue_redraw()
+				orbiting=event.pressed
+			MOUSE_BUTTON_MIDDLE:panning=event.pressed
+			MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
+				if event.pressed:
+					distance=clampf(distance*(.88 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.14),.003,180.0)
+					_camera_update()
+			MOUSE_BUTTON_LEFT:
+				if inspection_only:accept_event();return
+				if workspace=="simulate":
+					_simulation_click(event)
+					accept_event();return
+				if tool=="wire":
+					_wire_click(event)
+					accept_event();return
+				if event.pressed:
+					grab_focus()
+					if tool=="place":
+						_placement_preview(event.position)
+						if not ghost.is_empty() and proposal_error.is_empty():
+							var candidate:=blueprint.duplicate(true)
+							var part:=ghost.duplicate(true)
+							part.id=P.new_id()
+							candidate.parts.append(part)
+							ghost.clear()
+							committed.emit(P.with_contacts(candidate))
+						accept_event();return
+					handle=_handle_at(event.position)
+					if handle.is_empty():
+						var ray:=_ray(event.position)
+						var hit:=P.ray_hit(ray[0],ray[1],blueprint.parts)
+						if hit.is_empty():selection.clear()
+						elif event.shift_pressed:
+							if hit.id in selection:
+								var remove:=P.expand_rigid(blueprint,[hit.id])
+								selection=selection.filter(func(id):return id not in remove)
+							else:selection.append(hit.id)
+						elif hit.id not in selection:selection=[hit.id]
+						selection=P.expand_rigid(blueprint,selection)
+						selection_changed.emit(selection.duplicate())
+						if not hit.is_empty() and not selection.is_empty():drag_offset=hit.point-P.center(_part(selection[0]))
+						else:drag_offset=Vector3.ZERO
+					overlay.queue_redraw()
+					if selection.is_empty():accept_event();return
+					pressed=true
+					press_at=event.position
+					start=blueprint.duplicate(true)
+				elif pressed:
+					var commit: Dictionary={}
+					if dragging and proposal_dirty and proposal_error.is_empty():commit=P.with_contacts(proposed)
+					cancel_action()
+					if not commit.is_empty():committed.emit(commit)
+			_:return
+		accept_event()
+	elif event is InputEventMouseMotion:
+		if orbiting:
+			yaw-=event.relative.x*.009
+			pitch=clampf(pitch+event.relative.y*.009,-1.45,1.45)
+			_camera_update()
+		elif panning:
+			focus-=camera.basis.x*event.relative.x*distance*.002
+			focus+=camera.basis.y*event.relative.y*distance*.002
+			_camera_update()
+		elif workspace=="simulate" and is_instance_valid(live_input):
+			var ray:=_ray(event.position)
+			var plane:=Plane(live_input.global_basis.y,live_input.global_basis.y.dot(live_input.global_position))
+			var point: Variant=plane.intersects_ray(ray[0],ray[1])
+			if point!=null:
+				live_input_point=live_input.to_local(point)
+				live_input.pointer_motion(live_input_point,event.relative)
+		elif tool=="wire" and workspace!="simulate":
+			wire_hover=event.position
+			hovered_terminal=_terminal_at(event.position)
+			if not wire_drag.is_empty():_move_wire_bend(event.position)
+			overlay.queue_redraw()
+		elif pressed:
+			if dragging or press_at.distance_to(event.position)>5.0:
+				dragging=true
+				_drag_proposal(event.position,event.shift_pressed)
+		elif tool=="place" and not inspection_only:_placement_preview(event.position)
+		elif workspace=="build":
+			hovered_handle=_handle_at(event.position)
+			overlay.queue_redraw()
+		elif workspace=="simulate" and probe_mode:
+			hovered_terminal=_terminal_at(event.position)
+			overlay.queue_redraw()
+		accept_event()
+
+
+func _definitions() -> Dictionary:
+	var result:=custom_library.duplicate(true)
+	result.merge(blueprint.get("definitions",{}),true)
+	return result
+
+func set_workspace(value: String) -> void:
+	if value!="simulate":reset_audio()
+	_release_simulation_input()
+	cancel_action()
+	workspace=value
+	if value!="simulate":
+		simulation_parts.clear()
+		simulation_measurements.clear()
+		simulation_wire_points.clear()
+		_sync_nodes(blueprint.parts)
+	overlay.queue_redraw()
+
+func set_simulation(snapshot: Dictionary) -> void:
+	simulation_parts=snapshot.get("parts",blueprint.parts)
+	simulation_measurements=snapshot.get("measurements",{})
+	simulation_inputs=snapshot.get("inputs",{})
+	simulation_wire_points=snapshot.get("wire_points",{}).duplicate(true)
+	for wire in snapshot.get("wires",[]):simulation_wire_points[wire.id]=wire.points
+	_sync_nodes(simulation_parts)
+	overlay.queue_redraw()
+
+func _display_parts() -> Array:
+	return simulation_parts if workspace=="simulate" and not simulation_parts.is_empty() else blueprint.parts
+
+func _display_part(id: String) -> Dictionary:
+	for part in _display_parts():
+		if part.id==id:return part
+	return {}
+
+func _wire_route(wire: Dictionary,parts: Array=[]) -> Array[Vector3]:
+	var lookup: Dictionary={}
+	for part in (parts if not parts.is_empty() else _display_parts()):lookup[part.id]=part
+	if not lookup.has(wire.a.part) or not lookup.has(wire.b.part):return []
+	var route: Array[Vector3]=[Electrical.terminal_position(lookup[wire.a.part],wire.a.pin,_definitions())]
+	for point in simulation_wire_points.get(wire.id,wire.get("points",[])) if workspace=="simulate" else wire.get("points",[]):route.append(P.vector(point))
+	route.append(Electrical.terminal_position(lookup[wire.b.part],wire.b.pin,_definitions()))
+	return route
+
+func _sync_wires(parts: Array) -> void:
+	if not is_instance_valid(scene):return
+	var retained: Dictionary={}
+	for wire in blueprint.get("wires",[]):
+		var route:=_wire_route(wire,parts)
+		if route.size()<2:continue
+		retained[wire.id]=true
+		var holder: Node3D=wire_nodes.get(wire.id)
+		if not is_instance_valid(holder):
+			holder=Node3D.new()
+			scene.add_child(holder)
+			wire_nodes[wire.id]=holder
+		while holder.get_child_count()>route.size()-1:
+			var child:=holder.get_child(holder.get_child_count()-1)
+			holder.remove_child(child);child.queue_free()
+		while holder.get_child_count()<route.size()-1:
+			var segment:=MeshInstance3D.new()
+			var cylinder:=CylinderMesh.new()
+			cylinder.top_radius=1.0;cylinder.bottom_radius=1.0;cylinder.height=1.0;cylinder.radial_segments=8
+			segment.mesh=cylinder
+			var material:=StandardMaterial3D.new()
+			material.roughness=.65
+			segment.material_override=material
+			holder.add_child(segment)
+		for i in range(route.size()-1):
+			var segment:=holder.get_child(i) as MeshInstance3D
+			var delta:=route[i+1]-route[i]
+			segment.visible=delta.length()>.000001
+			if not segment.visible:continue
+			var axis:=delta.normalized()
+			var side:=axis.cross(Vector3.FORWARD if absf(axis.dot(Vector3.FORWARD))<.95 else Vector3.RIGHT).normalized()
+			var radius:=maxf(float(wire.get("thickness",.002))*.5,.000025)
+			segment.transform=Transform3D(Basis(side*radius,axis*delta.length(),side.cross(axis)*radius),(route[i+1]+route[i])*.5)
+			var material:=segment.material_override as StandardMaterial3D
+			material.albedo_color=Color.WHITE if wire.id==selected_wire else Color(str(wire.get("color","49cdb8")))
+	for id in wire_nodes.keys():
+		if not retained.has(id):
+			var holder: Node3D=wire_nodes[id]
+			scene.remove_child(holder);holder.queue_free();wire_nodes.erase(id)
+
+func _terminal_at(at: Vector2) -> Dictionary:
+	var result: Dictionary={}
+	var closest:=13.0
+	for part in _display_parts():
+		for terminal in Electrical.terminals(part,_definitions()):
+			var world: Vector3=P.pose(part)*terminal.position
+			if camera.is_position_behind(world):continue
+			var screen:=camera.unproject_position(world)
+			var gap:=screen.distance_to(at)
+			if gap<closest:
+				var ray:=_ray(screen)
+				var hit:=P.ray_hit(ray[0],ray[1],_display_parts(),[part.id])
+				if not hit.is_empty() and camera.global_position.distance_to(hit.point)+.0001<camera.global_position.distance_to(world):continue
+				closest=gap
+				result={"part":part.id,"pin":str(terminal.id),"label":str(terminal.label),"world":world}
+	return result
+
+func _wire_at(at: Vector2) -> Dictionary:
+	var result: Dictionary={}
+	var closest:=9.0
+	for wire in blueprint.get("wires",[]):
+		var route:=_wire_route(wire)
+		for i in range(route.size()-1):
+			if camera.is_position_behind(route[i]) or camera.is_position_behind(route[i+1]):continue
+			var a:=camera.unproject_position(route[i])
+			var b:=camera.unproject_position(route[i+1])
+			var hit:=Geometry2D.get_closest_point_to_segment(at,a,b)
+			var gap:=hit.distance_to(at)
+			if gap<closest:
+				closest=gap
+				result={"id":wire.id,"segment":i,"world":route[i].lerp(route[i+1],clampf(a.distance_to(hit)/maxf(a.distance_to(b),.001),0.0,1.0))}
+	return result
+
+func _draw_wire_overlay() -> void:
+	if workspace!="wire" and tool!="wire" and not (workspace=="simulate" and probe_mode):return
+	var font:=get_theme_default_font()
+	for part in _display_parts():
+		for terminal in Electrical.terminals(part,_definitions()):
+			var world: Vector3=P.pose(part)*terminal.position
+			if camera.is_position_behind(world):continue
+			var at:=camera.unproject_position(world)
+			var hot: bool=hovered_terminal.get("part")==part.id and hovered_terminal.get("pin")==terminal.id
+			var active: bool=wire_start.get("part")==part.id and wire_start.get("pin")==terminal.id
+			for endpoint in probe_points:
+				if endpoint.part==part.id and endpoint.pin==terminal.id:active=true
+			overlay.draw_circle(at,7.0 if hot or active else 5.0,Color("ffda82") if active else Color("75e8d6"))
+			overlay.draw_circle(at,2.0,Color("172b38"))
+			if hot or active or part.id in selection:overlay.draw_string(font,at+Vector2(9,-7),str(terminal.label),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
+	for wire in blueprint.get("wires",[]):
+		if wire.id!=selected_wire:continue
+		for point in wire.get("points",[]):
+			var world:=P.vector(point)
+			if camera.is_position_behind(world):continue
+			var at:=camera.unproject_position(world)
+			overlay.draw_rect(Rect2(at-Vector2(5,5),Vector2(10,10)),Color("ffda82"))
+	if not wire_start.is_empty():
+		var part:=_display_part(wire_start.part)
+		if part.is_empty():return
+		var at:=camera.unproject_position(Electrical.terminal_position(part,wire_start.pin,_definitions()))
+		for point in wire_points:
+			var next:=camera.unproject_position(P.vector(point))
+			overlay.draw_line(at,next,Color(wire_color),2.0,true)
+			at=next
+		overlay.draw_line(at,wire_hover,Color(wire_color),2.0,true)
+
+func _wire_click(event: InputEventMouseButton) -> void:
+	if not event.pressed:
+		if not wire_drag.is_empty():
+			var candidate: Dictionary=wire_drag.get("candidate",{}).duplicate(true)
+			wire_drag.clear()
+			if not candidate.is_empty() and candidate!=blueprint:committed.emit(candidate)
+		return
+	grab_focus()
+	wire_hover=event.position
+	if event.double_click and wire_start.is_empty():
+		var bend_hit:=_wire_at(event.position)
+		if not bend_hit.is_empty():
+			selected_wire=bend_hit.id
+			wire_selected.emit(selected_wire)
+			var bend_candidate:=blueprint.duplicate(true)
+			for wire in bend_candidate.wires:
+				if wire.id==bend_hit.id:wire.points.insert(int(bend_hit.segment),P.encode(bend_hit.world))
+			committed.emit(bend_candidate)
+			_sync_wires(_display_parts());overlay.queue_redraw()
+			return
+	if wire_start.is_empty() and not selected_wire.is_empty():
+		for wire in blueprint.get("wires",[]):
+			if wire.id!=selected_wire:continue
+			for i in wire.get("points",[]).size():
+				var world:=P.vector(wire.points[i])
+				if not camera.is_position_behind(world) and camera.unproject_position(world).distance_to(event.position)<10:
+					wire_drag={"id":wire.id,"index":i,"origin":world,"candidate":blueprint.duplicate(true)}
+					return
+	var terminal:=_terminal_at(event.position)
+	if not terminal.is_empty():
+		if wire_start.is_empty():
+			wire_start={"part":terminal.part,"pin":terminal.pin}
+			wire_points.clear()
+			feedback.emit("Route cable with empty-space clicks; select a terminal to connect. Escape cancels.")
+		elif wire_start!={"part":terminal.part,"pin":terminal.pin}:
+			var candidate:=blueprint.duplicate(true)
+			if not candidate.has("wires"):candidate.wires=[]
+			candidate.wires.append({"id":"wire:"+Crypto.new().generate_random_bytes(12).hex_encode(),"a":wire_start.duplicate(),"b":{"part":terminal.part,"pin":terminal.pin},"points":wire_points.duplicate(true),"color":wire_color,"thickness":wire_thickness})
+			wire_start.clear();wire_points.clear()
+			committed.emit(candidate)
+		overlay.queue_redraw()
+		return
+	if not wire_start.is_empty():
+		var part:=_display_part(wire_start.part)
+		var depth:=Electrical.terminal_position(part,wire_start.pin,_definitions())
+		if not wire_points.is_empty():depth=P.vector(wire_points[-1])
+		var point:=_routing_point(event.position,depth)
+		wire_points.append(P.encode(point))
+		overlay.queue_redraw()
+		return
+	for wire in blueprint.get("wires",[]):
+		if wire.id!=selected_wire:continue
+		for i in wire.get("points",[]).size():
+			var world:=P.vector(wire.points[i])
+			if not camera.is_position_behind(world) and camera.unproject_position(world).distance_to(event.position)<10:
+				wire_drag={"id":wire.id,"index":i,"origin":world,"candidate":blueprint.duplicate(true)}
+				return
+	var hit:=_wire_at(event.position)
+	selected_wire=str(hit.get("id",""))
+	wire_selected.emit(selected_wire)
+	if event.double_click and not hit.is_empty():
+		var candidate:=blueprint.duplicate(true)
+		for wire in candidate.wires:
+			if wire.id==hit.id:wire.points.insert(int(hit.segment),P.encode(hit.world))
+		committed.emit(candidate)
+	_sync_wires(_display_parts())
+	overlay.queue_redraw()
+
+func _routing_point(at: Vector2,depth: Vector3) -> Vector3:
+	var ray:=_ray(at)
+	var plane:=Plane(camera.basis.z,camera.basis.z.dot(depth))
+	var hit: Variant=plane.intersects_ray(ray[0],ray[1])
+	if hit==null:return depth
+	return P.snap_point(hit,snap_step if snap_enabled else 0.0)
+
+func _move_wire_bend(at: Vector2) -> void:
+	var point:=_routing_point(at,wire_drag.origin)
+	var candidate: Dictionary=wire_drag.candidate
+	for wire in candidate.wires:
+		if wire.id==wire_drag.id:wire.points[int(wire_drag.index)]=P.encode(point)
+	# Only preview the route; do not mutate the persistent source while dragging.
+	var original:=blueprint
+	blueprint=candidate
+	_sync_wires(_display_parts())
+	blueprint=original
+
+func _simulation_click(event: InputEventMouseButton) -> void:
+	if not event.pressed:
+		_release_simulation_input()
+		return
+	if probe_mode:
+		var terminal:=_terminal_at(event.position)
+		if not terminal.is_empty():probe_requested.emit({"part":terminal.part,"pin":terminal.pin})
+		return
+	var ray:=_ray(event.position)
+	var hit:=P.ray_hit(ray[0],ray[1],_display_parts())
+	if hit.is_empty():selection=[];selection_changed.emit([]);return
+	selection=[hit.id]
+	selection_changed.emit(selection.duplicate())
+	var node: Node3D=nodes.get(hit.id)
+	var control:=ElectricalArt.hit_input(node,ray[0],ray[1]) if is_instance_valid(node) else {}
+	var surface: Node3D=control.get("surface")
+	if surface!=null:
+		surface.set_interact(true)
+		live_input=surface
+		live_input_point=surface.to_local(control.point)
+		surface.pointer_event(live_input_point,true)
+		return
+	var kind:=str(control.get("kind",""))
+	var command: Dictionary={}
+	if not str(control.get("device_path","")).is_empty():command.device_path=control.device_path
+	if kind=="button":
+		simulation_input_id=hit.id
+		command.pressed=true
+		simulation_release=command.duplicate(true);simulation_release.pressed=false
+		input_requested.emit(hit.id,command)
+	elif kind=="toggle":
+		command.toggle=true
+		input_requested.emit(hit.id,command)
+	overlay.queue_redraw()
+
+
+func _release_simulation_input() -> void:
+	if is_instance_valid(live_input):
+		live_input.pointer_event(live_input_point,false)
+		live_input.release_capture()
+		live_input=null
+	if not simulation_input_id.is_empty():input_requested.emit(simulation_input_id,simulation_release)
+	simulation_input_id=""
+	simulation_release={}
+
+func _exit_tree() -> void:
+	_release_simulation_input()
+
+
+func reset_audio() -> void:
+	update_audio({},false)
+	audio_last_times.clear()
+
+
+func update_audio(data: Dictionary,playing: bool) -> void:
+	if not is_instance_valid(scene):return
+	var active: bool=playing and not data.is_empty() and workspace=="simulate"
+	if not active:
+		if audio_playing and is_instance_valid(circuit_audio):circuit_audio.update_circuit({},{})
+		audio_playing=false
+		viewport.audio_listener_enable_3d=false
+		return
+	if not is_instance_valid(circuit_audio):
+		circuit_audio=preload("res://scripts/circuit_audio.gd").new()
+		scene.add_child(circuit_audio)
+	viewport.audio_listener_enable_3d=true
+	var result: Dictionary=data.get("result",{}).duplicate(true)
+	for id in result.get("audio",{}):
+		var samples: Array=result.audio[id]
+		if samples.is_empty():continue
+		var last: float=float(audio_last_times.get(id,-1.0))
+		# Pause destroys the audio player, but already heard circuit history
+		# remains consumed. A reset/backward clock starts a fresh waveform.
+		if float(samples[-1][0])<last:last=-1.0
+		result.audio[id]=samples.filter(func(sample):return float(sample[0])>last)
+		audio_last_times[id]=float(samples[-1][0])
+	circuit_audio.update_circuit(data.get("board",{}),result)
+	var owners: Dictionary=data.get("owners",{})
+	for id in circuit_audio.voices:
+		var part:=_display_part(str(owners.get(id,str(id).trim_prefix("board/"))))
+		if not part.is_empty():circuit_audio.voices[id].position=P.center(part)
+	audio_playing=true

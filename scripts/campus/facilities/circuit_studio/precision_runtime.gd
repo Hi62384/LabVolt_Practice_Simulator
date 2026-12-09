@@ -1,0 +1,178 @@
+extends RefCounted
+## One clock for the existing circuit solver and the mechanical constraints.
+## Construction data is immutable. Only committed electrical time can advance
+## mechanics, including when the native firmware worker is asynchronous.
+const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
+const Mechanical=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
+const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
+const ContactEnvironment=preload("res://scripts/campus/facilities/circuit_studio/precision_environment.gd")
+const Circuit=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical_runtime.gd")
+const STEP:=0.0005
+const MECHANICAL_STEP:=0.002
+const MAX_STEPS:=80
+var blueprint: Dictionary={}
+var library: Dictionary={}
+var mechanical: RefCounted
+var electrical: RefCounted
+var error:=""
+var time:=0.0
+var paused:=false
+var _clock:=0.0
+var _closed:=true
+var _has_circuit:=false
+var _bodies: Array=[]
+var _body_for: Dictionary={}
+var _last_snapshot: Dictionary={}
+var _slow:=false
+var _disconnected: Array=[]
+var _mechanical_clock:=0.0
+var _integrated_signals: Dictionary={}
+var _latest_signals: Dictionary={}
+var environment_floor:=0.0
+var _environment_clear:=Callable()
+var _environment: RefCounted
+
+func configure_environment(floor_height: float=0.0,is_clear: Callable=Callable()) -> bool:
+	if not is_finite(floor_height) or absf(floor_height)>1000.0:return false
+	environment_floor=floor_height
+	_environment_clear=is_clear
+	if is_instance_valid(_environment):_environment.configure_environment(environment_floor,_environment_clear)
+	return true
+
+func configure(design: Dictionary,custom_library: Dictionary={}) -> String:
+	close()
+	error=P.validate(design)
+	if not error.is_empty():return error
+	blueprint=design.duplicate(true)
+	library=custom_library.duplicate(true)
+	mechanical=Mechanical.new()
+	error=mechanical.configure(blueprint)
+	if not error.is_empty():
+		close()
+		return error
+	_has_circuit=blueprint.parts.any(func(part):return Electrical.is_electrical(part))
+	if _has_circuit:
+		electrical=Circuit.new()
+		if not electrical.configure(blueprint,library):
+			error=electrical.error
+			close()
+			return error
+	_compile_bodies()
+	_disconnected=P.unanchored(blueprint)
+	time=0.0;_clock=0.0;_mechanical_clock=0.0;_integrated_signals.clear();_latest_signals.clear();_slow=false;paused=false;_closed=false
+	_last_snapshot.clear()
+	return ""
+
+func close() -> void:
+	if is_instance_valid(electrical):electrical.close()
+	if is_instance_valid(_environment):_environment.release_native()
+	if is_instance_valid(mechanical):mechanical.release_native()
+	electrical=null;mechanical=null;_environment=null
+	_bodies.clear();_body_for.clear();_last_snapshot.clear()
+	_clock=0.0;_closed=true
+
+func reset() -> void:
+	var saved:=blueprint.duplicate(true)
+	var definitions:=library.duplicate(true)
+	configure(saved,definitions)
+
+func _compile_bodies() -> void:
+	_environment=ContactEnvironment.new()
+	_environment.configure(blueprint,mechanical)
+	_environment.configure_environment(environment_floor,_environment_clear)
+	_bodies=_environment.bodies
+	_body_for=_environment.body_for
+
+func advance(delta: float) -> void:
+	if _closed or paused or not is_finite(delta) or delta<=0.0:return
+	_environment.capture_before_advance()
+	_clock+=minf(delta,0.25)
+	if _clock>0.25:_clock=0.25;_slow=true
+	var advanced:=0.0
+	for _iteration in MAX_STEPS:
+		var pending: bool=_has_circuit and electrical.has_pending_step()
+		if not pending and _clock<STEP-1e-10:break
+		var submitted:=0.0 if pending else STEP
+		if submitted>0.0:_clock=maxf(0.0,_clock-submitted)
+		var elapsed:=STEP
+		var signals: Dictionary={}
+		if _has_circuit:
+			var result: Dictionary=electrical.step(submitted,mechanical.electrical_feedback())
+			if not bool(result.get("ok",false)):
+				error=str(result.get("error","Electrical simulation could not advance"))
+				break
+			elapsed=float(result.get("elapsed",0.0))
+			signals=result.get("signals",{})
+			if elapsed<=0.0:break
+		# Electrical companion models run at 2 kHz. Integrating their actual
+		# current over four samples gives a 500 Hz mechanical update without
+		# turning PWM into a decorative on/off motor rule.
+		_mechanical_clock+=elapsed
+		_latest_signals=signals
+		for id in signals:
+			if not _integrated_signals.has(id):_integrated_signals[id]={"current":0.0,"voltage":0.0}
+			for field in ["current","voltage"]:_integrated_signals[id][field]+=float(signals[id].get(field,0.0))*elapsed
+		if _mechanical_clock>=MECHANICAL_STEP-1e-10:
+			var average: Dictionary=_latest_signals.duplicate(true)
+			for id in _integrated_signals:
+				if not average.has(id):average[id]={}
+				for field in ["current","voltage"]:average[id][field]=_integrated_signals[id][field]/_mechanical_clock
+			mechanical.advance(_mechanical_clock,average)
+			_mechanical_clock=0.0;_integrated_signals.clear()
+		time+=elapsed
+		advanced+=elapsed
+	if advanced>0.0:_gravity(advanced)
+	_last_snapshot.clear()
+
+func _gravity(delta: float) -> void:
+	_environment.advance(delta)
+
+func set_input(id: String,values: Dictionary) -> bool:
+	if _closed or values.size()>8 or var_to_bytes(values).size()>2048:return false
+	var accepted:=false
+	if _has_circuit:accepted=electrical.set_input(id,values)
+	if not accepted and mechanical.has_method("apply_input"):accepted=mechanical.apply_input(id,values)
+	if accepted:_last_snapshot.clear()
+	return accepted
+
+func snapshot() -> Dictionary:
+	if _closed:return {"parts":[],"measurements":{},"inputs":{},"warnings":[error] if not error.is_empty() else [],"time":time,"ok":false}
+	if not _last_snapshot.is_empty():return _last_snapshot.duplicate(true)
+	var electrical_state: Dictionary=electrical.snapshot() if _has_circuit else {"measurements":{},"inputs":{},"pending":false}
+	var mechanical_state: Dictionary=mechanical.snapshot()
+	var measurements: Dictionary=electrical_state.get("measurements",{}).duplicate(true)
+	var poses: Dictionary=mechanical.poses()
+	var visible: Array=[]
+	for original in blueprint.parts:
+		var part: Dictionary=original.duplicate(true)
+		var transform: Transform3D=_environment.world_pose(part.id,poses[part.id])
+		var body: Dictionary=_bodies[_body_for[part.id]]
+		part.position=P.encode(transform.origin)
+		part.rotation=P.encode(transform.basis.get_euler()*180.0/PI)
+		visible.append(part)
+		if Mechanical.CATALOG.has(part.type):
+			if not measurements.has(part.id):measurements[part.id]={}
+			var reading: Dictionary=mechanical_state.parts[part.id].duplicate(true)
+			# Electrical current and supply power are measured at the actual
+			# terminals. Retain them when adding mechanical observations.
+			for key in ["current","power"]:reading.erase(key)
+			measurements[part.id].merge(reading,true)
+			measurements[part.id].angle_degrees=rad_to_deg(float(reading.get("angle",0.0)))
+			measurements[part.id].mass=Mechanical.mass(part)
+	var wire_points: Dictionary={}
+	var wires: Array=blueprint.get("wires",[]).duplicate(true)
+	for wire in wires:
+		if _body_for.get(wire.a.part,-1)==_body_for.get(wire.b.part,-2):
+			var transform: Transform3D=_environment.body_transform(_bodies[_body_for[wire.a.part]])
+			wire.points=wire.points.map(func(point):return P.encode(transform*P.vector(point)))
+		wire_points[wire.id]=wire.points.duplicate(true)
+	var warnings: Array=mechanical_state.diagnostics.duplicate()
+	warnings.append_array(_environment.warnings)
+	if not error.is_empty():warnings.append(error)
+	if _slow:warnings.append("The simulation is running below the requested speed; physical time remains bounded.")
+	if not _disconnected.is_empty():warnings.append("%d loose components are free to fall onto the floor."%_disconnected.size())
+	_last_snapshot={"parts":visible,"wires":wires,"wire_points":wire_points,"measurements":measurements,"inputs":electrical_state.get("inputs",{}),"audio":electrical_state.get("audio",{}),"warnings":warnings,"time":time,"pending":bool(electrical_state.get("pending",false)),"ok":error.is_empty(),"connections":mechanical_state.connections}
+	return _last_snapshot.duplicate(true)
+
+func probe(a: Dictionary,b: Dictionary) -> Dictionary:
+	return electrical.probe(a,b) if _has_circuit and not _closed else {"ok":false,"error":"This invention has no electrical circuit"}

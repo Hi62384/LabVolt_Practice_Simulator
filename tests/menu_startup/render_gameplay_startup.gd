@@ -57,6 +57,12 @@ func run() -> void:
 		check(is_instance_valid(game.faculty) and is_instance_valid(game.lecture_classes.classroom_students),"Actual faculty and student systems are mounted")
 		evidence.append({"mode":label,"in_game":game.front.in_game,"player_enabled":game.player.enabled,"online":game.session.online,"room_code_received":game.session.room_code().length()==10,"faculty_mounted":is_instance_valid(game.faculty)})
 		await capture("singleplayer-gameplay" if offline else "host-gameplay")
+		if not offline:
+			var notice: Label=game.front.room_notice
+			var location_card: Control=game.front.campus_hud.location.get_parent().get_parent()
+			check(notice.is_visible_in_tree() and location_card.is_visible_in_tree(),"Host room code and location badge are visible together")
+			check(not notice.get_global_rect().intersects(location_card.get_global_rect()),"Host room code does not overlap the location badge")
+			check(root.get_visible_rect().encloses(notice.get_global_rect()),"Host room code remains inside the viewport")
 		var escape:=InputEventKey.new();escape.keycode=KEY_ESCAPE;escape.physical_keycode=KEY_ESCAPE;escape.pressed=true;Input.parse_input_event(escape)
 		await process_frame
 		await click(button(game.front.body,"Leave to Main Menu"))

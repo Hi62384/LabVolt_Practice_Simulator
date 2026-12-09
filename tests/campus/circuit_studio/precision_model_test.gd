@@ -1,0 +1,93 @@
+extends SceneTree
+const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
+const M=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
+var failures: Array[String]=[]
+var checks:=0
+
+func check(condition: bool,label: String) -> void:
+	checks+=1
+	if not condition:failures.append(label);printerr("FAIL: "+label)
+
+func _initialize() -> void:
+	var design:=P.empty()
+	check(P.validate(design)=="","valid new design")
+	check(M.DATA.size()>=38,"expanded materials")
+	var base: Dictionary=design.parts[0]
+	var tiny:=P.block("copper",Vector3(.025,.3005,-.015),Vector3(.001,.001,.001))
+	design.parts.append(tiny)
+	design=P.with_contacts(design)
+	check(P.validate(design)=="","millimetre part flush on base")
+	check(design.attachments.size()==1 and P.unanchored(design).is_empty(),"stable face attachment")
+	var gap:=tiny.duplicate(true)
+	gap.position=[.025,.301,-.015]
+	check(P.relation(base,gap)==-1,"gap is not an attachment")
+	var overlap:=tiny.duplicate(true)
+	overlap.position=[0,.3,0]
+	check(P.relation(base,overlap)==1,"positive-volume overlap")
+	var stale:=design.duplicate(true)
+	stale.attachments=[]
+	check(P.validate(stale)!="","reject forged attachment graph")
+	var detached:=P.with_contacts({"parts":[base,gap]})
+	check(P.unanchored(detached)==[gap.id],"disconnected warning uses ID")
+	var corner:=P.block("softwood",Vector3(.3,.15,.3))
+	check(P.face_contact(base,corner).is_empty(),"corner contact is not a rigid face")
+	var edge:=P.block("softwood",Vector3(.3,.45,0))
+	check(P.face_contact(base,edge).is_empty(),"edge contact is not a rigid face")
+	var rotated:=P.block("aluminum",Vector3(0,.5,0),Vector3(.2,.2,.2))
+	rotated.rotation=[0.0,35.0,0.0]
+	var normal:=P.orientation(rotated).x
+	var face:=P.center(rotated)+normal*.1
+	var placed:=P.placement(face+normal*1.0,-normal,P.block("steel",Vector3.ZERO,Vector3(.02,.02,.02)),[rotated],1.0)
+	check(not placed.is_empty(),"oriented ray hits exposed face")
+	check(P.relation(rotated,placed)==0,"surface contact overrides metre snap")
+	check(not P.face_contact(rotated,placed).is_empty(),"rotated surface attachment")
+	var free:=P.placement(Vector3(.123,2,.456),Vector3.DOWN,tiny,[],0.0)
+	check(is_equal_approx(P.center(free).x,.123) and is_equal_approx(P.center(free).z,.456),"free positioning")
+	var snapped:=P.placement(Vector3(.123,2,.456),Vector3.DOWN,tiny,[],.01)
+	check(is_equal_approx(P.center(snapped).x,.12) and is_equal_approx(P.center(snapped).z,.46),"adjustable snapping")
+	for axis in 3:
+		for positive in [true,false]:
+			var sized:=P.face_resize(rotated,axis,positive,.03)
+			var sign_value:=1.0 if positive else -1.0
+			var axis_vector:=P.orientation(rotated)[axis]
+			var old_face:=P.center(rotated)-axis_vector*P.dimensions(rotated)[axis]*.5*sign_value
+			var new_face:=P.center(sized)-axis_vector*P.dimensions(sized)[axis]*.5*sign_value
+			check(old_face.is_equal_approx(new_face),"fixed opposite face %d %s"%[axis,positive])
+			var symmetric:=P.face_resize(rotated,axis,positive,.03,true)
+			check(P.center(rotated)==P.center(symmetric) and is_equal_approx(P.dimensions(symmetric)[axis],.26),"symmetric face %d %s"%[axis,positive])
+	var malformed:=design.duplicate(true)
+	malformed.parts[0].position=[NAN,0,0]
+	check(P.validate(malformed)!="","reject nonfinite")
+	malformed=design.duplicate(true)
+	malformed.parts[0].dimensions=[0,1,1]
+	check(P.validate(malformed)!="","reject zero dimension")
+	malformed=design.duplicate(true)
+	malformed.parts[1].id=malformed.parts[0].id
+	check(P.validate(malformed)!="","reject duplicate ID")
+	var parsed: Variant=JSON.parse_string(JSON.stringify(design))
+	var round_trip_error:=P.validate(parsed)
+	check(round_trip_error=="","JSON round trip: "+round_trip_error)
+	if parsed is Dictionary and not parsed.get("attachments",[]).is_empty():
+		parsed.attachments[0].a_face=float(parsed.attachments[0].a_face)+.5
+		check(P.validate(parsed)!="","reject fractional persisted face ID")
+	var legacy: Dictionary={"name":"Old frame","parts":[{"type":"wood_frame","x":0,"y":0,"z":0}]}
+	var upgraded:=P.from_legacy(legacy)
+	check(P.validate(upgraded)=="" and not legacy.has("version"),"explicit nonmutating migration")
+	legacy.parts.append({"type":"dc_motor","x":1,"y":0,"z":0})
+	check(P.from_legacy(legacy).is_empty(),"never silently convert functional legacy")
+	check(M.mass("steel",Vector3.ONE)>M.mass("softwood",Vector3.ONE),"material density")
+	var joined:=P.grouped(design,[base.id,tiny.id],"rigid","Chassis")
+	check(not joined.is_empty() and P.validate(joined)=="","persistent rigid join")
+	check(P.expand_rigid(joined,[tiny.id]).size()==2,"rigid selection expands atomically")
+	var split:=P.separated(joined,[tiny.id])
+	check(split.parts==joined.parts and split.groups.is_empty(),"separation preserves geometry and dissolves single member join")
+	var clone:=P.copied(joined,[base.id,tiny.id],Vector3(1,0,0))
+	check(clone.parts.size()==2 and clone.groups.size()==1 and clone.parts[0].id!=base.id,"copy remaps nested identities")
+	var corrupted:=joined.duplicate(true)
+	corrupted.groups[0].members.append(corrupted.groups[0].id)
+	check(P.validate(corrupted)!="","reject cyclic hierarchy")
+	var demo:=P.demonstration()
+	check(P.validate(demo)=="","precision demonstration is a valid blueprint")
+	check(P.unanchored(demo).is_empty() and demo.groups.size()==1,"demonstration is connected and grouped")
+	if failures.is_empty():print("PRECISION_MODEL PASS ",checks);quit(0)
+	else:printerr("PRECISION_MODEL FAIL ",failures.size(),"/",checks);quit(1)

@@ -2,9 +2,10 @@ name: Verify circuits and inventions
 
 on:
   push:
-    branches: [windows-launcher, dev/electronics-passives-20261203, dev/regression-repair-20261204, codex/electronics-workshop-overhaul, codex/invention-workshop-ui-overhaul]
+    branches: [windows-launcher, dev/electronics-passives-20261203, dev/regression-repair-20261204, codex/electronics-workshop-overhaul, codex/invention-workshop-ui-overhaul, dev/invention-precision-overhaul-20261207]
     paths:
       - 'scripts/electronics_solver.gd'
+      - 'scripts/dc_lab.gd'
       - 'scripts/dc_station.gd'
       - 'scripts/breadboard_model.gd'
       - 'scripts/device_models.gd'
@@ -14,6 +15,9 @@ on:
       - 'scripts/breadboard_canvas.gd'
       - 'scripts/stateful_devices.gd'
       - 'scripts/firmware_runtime.gd'
+      - 'scripts/firmware_backends/**'
+      - 'scripts/native_circuit_host.gd'
+      - 'scripts/native_electrical_scheduler.gd'
       - 'scripts/custom_circuit.gd'
       - 'scripts/physical_resistors.gd'
       - 'scripts/circuit_solver.gd'
@@ -30,9 +34,12 @@ on:
       - 'assets/campus/circuit_studio/room.json'
       - 'scripts/inventory_authority/ledger.gd'
       - 'tests/workers/**'
+      - 'tests/remaining/buses/**'
+      - 'tests/campus/native/test_timing.cjs'
       - 'tests/electronics/**'
       - 'tests/campus/circuit_studio/**'
       - 'tests/campus/academics/test_audit_class_lifecycle.gd'
+      - 'scripts/front_menu.gd'
       - 'scripts/session.gd'
       - 'scripts/school_session.gd'
       - 'scripts/school_world.gd'
@@ -43,6 +50,7 @@ on:
       - 'scripts/campus/npcs/**'
       - 'scripts/campus/elevator/**'
       - 'tests/menu_startup/test_menu_routes.gd'
+      - 'tests/menu_startup/render_gameplay_startup.gd'
       - '.github/workflows/circuit-invention-verification.yml'
   workflow_dispatch:
 
@@ -54,6 +62,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  precision-fast:
+    if: github.ref_name == 'dev/invention-precision-overhaul-20261207'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify real native sidecar protocol and CPU regressions
+        run: |
+          set -euo pipefail
+          node tests/workers/firmware/test_bridge_watchdog.cjs
+          node tests/workers/firmware/test_machine.cjs
+          node tests/campus/native/test_timing.cjs
+          node tests/remaining/buses/test_reply_sequence.cjs
+          node tests/remaining/buses/test_bus_engine.cjs
+      - name: Install Godot 4.5.1 for focused precision checks
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.5.1-stable_linux.x86_64"
+      - name: Run isolated precision model and mechanical fixtures
+        run: |
+          set -euo pipefail
+          project="$RUNNER_TEMP/precision-fixture"
+          source_path="scripts/campus/facilities/circuit_studio"
+          test_path="tests/campus/circuit_studio"
+          mkdir -p "$project/$source_path" "$project/$test_path"
+          cp -R scripts "$project/"
+          for name in precision_model_test precision_mechanics_test; do
+            cp "$test_path/$name.gd" "$project/$test_path/"
+          done
+          printf '[application]\nconfig/name="Precision fixture"\n[display]\nwindow/size/viewport_width=1280\nwindow/size/viewport_height=800\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n' > "$project/project.godot"
+          export XDG_DATA_HOME="$RUNNER_TEMP/precision-userdata"
+          godot="$RUNNER_TEMP/Godot_v4.5.1-stable_linux.x86_64"
+          failed=0
+          for pair in "precision_model_test:PRECISION_MODEL PASS" "precision_mechanics_test:PRECISION_MECHANICS_PASS"; do
+            name="${pair%%:*}"
+            marker="${pair#*:}"
+            echo "RUN $name"
+            if ! timeout 45s "$godot" --headless --path "$project" --script "res://$test_path/$name.gd" 2>&1 | tee "$RUNNER_TEMP/$name.log"; then failed=1; fi
+            if ! grep -F "$marker" "$RUNNER_TEMP/$name.log"; then failed=1; fi
+            if grep -E 'SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:' "$RUNNER_TEMP/$name.log"; then failed=1; fi
+          done
+          exit "$failed"
   test:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -75,6 +132,13 @@ jobs:
           $node = (Get-Command node.exe).Source
           if (!(Test-Path $node)) { throw 'Node executable not available' }
           "LABVOLT_TEST_NODE=$node" >> $env:GITHUB_ENV
+      - name: Verify native firmware watchdog and actual instruction execution on Windows
+        shell: pwsh
+        run: |
+          foreach ($test in @('tests/workers/firmware/test_bridge_watchdog.cjs','tests/workers/firmware/test_machine.cjs','tests/campus/native/test_timing.cjs','tests/remaining/buses/test_reply_sequence.cjs','tests/remaining/buses/test_bus_engine.cjs')) {
+            & $env:LABVOLT_TEST_NODE $test
+            if ($LASTEXITCODE) { throw "Native firmware regression failed: $test" }
+          }
       - name: Set up Godot Mono
         shell: pwsh
         run: |
@@ -109,6 +173,18 @@ jobs:
           New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
           $tests = [ordered]@{
             'tests/electronics/test_workshop_discrete_values.gd' = 'WORKSHOP_DISCRETE_VALUES PASS'
+            'tests/campus/circuit_studio/precision_model_test.gd' = 'PRECISION_MODEL PASS'
+            'tests/campus/circuit_studio/precision_mechanics_test.gd' = 'PRECISION_MECHANICS_PASS'
+            'tests/campus/circuit_studio/precision_electrical_test.gd' = 'PRECISION_ELECTRICAL_PASS'
+            'tests/campus/circuit_studio/precision_electrical_devices_test.gd' = 'PRECISION_ELECTRICAL_DEVICES_PASS'
+            'tests/campus/circuit_studio/precision_coupling_test.gd' = 'PRECISION_COUPLING_PASS'
+            'tests/campus/circuit_studio/precision_environment_test.gd' = 'PRECISION_ENVIRONMENT_PASS'
+            'tests/campus/circuit_studio/precision_environment_ccd_test.gd' = 'PRECISION_ENVIRONMENT_CCD_PASS'
+            'tests/campus/circuit_studio/precision_environment_performance_test.gd' = 'PRECISION_ENVIRONMENT_PERFORMANCE_PASS'
+            'tests/campus/circuit_studio/precision_world_test.gd' = 'PRECISION_WORLD_PASS'
+            'tests/campus/circuit_studio/precision_workspaces_test.gd' = 'PRECISION_WORKSPACES PASS'
+            'tests/campus/circuit_studio/precision_ui_smoke_test.gd' = 'PRECISION_UI_SMOKE PASS'
+            'tests/campus/circuit_studio/precision_editor_test.gd' = 'PRECISION_EDITOR PASS'
             'tests/campus/circuit_studio/invention_editor_test.gd' = 'INVENTION_EDITOR PASS'
             'tests/electronics/test_adjustable_passives.gd' = 'ADJUSTABLE_PASSIVES PASS'
             'tests/electronics/test_passive_catalog.gd' = 'PASSIVE_CATALOG PASS'
@@ -160,6 +236,7 @@ jobs:
             'tests/electronics/test_solver_blocks.gd' = ''
             'tests/electronics/test_stateful.gd' = 'STATEFUL FAILURES: 0'
             'tests/electronics/test_mna_csharp_kernel.gd' = 'MNA_CSHARP_KERNEL PASS'
+            'tests/campus/circuit_studio/native_kernel_lifecycle_test.gd' = 'NATIVE_KERNEL_LIFECYCLE PASS'
             'tests/campus/circuit_studio/source_contract_test.gd' = 'CIRCUIT_STUDIO_SOURCE_CONTRACT_OK'
             'tests/campus/circuit_studio/assembly_flow_test.gd' = 'ASSEMBLY_FLOW_PASS'
             'tests/campus/circuit_studio/pcb_panel_input_test.gd' = 'PCB_PANEL_INPUT PASS'
@@ -206,8 +283,41 @@ jobs:
           if ($failed.Count -gt 0) {
             throw ("Circuit/invention verification failures: " + ($failed -join ", "))
           }
+      - name: Render precision construction and exercise native pointer interaction
+        if: github.ref_name == 'dev/invention-precision-overhaul-20261207'
+        shell: pwsh
+        run: |
+          $env:LABVOLT_PRECISION_VISUAL_DIR = "$env:RUNNER_TEMP/precision-visual"
+          $env:APPDATA = "$env:RUNNER_TEMP/invention-circuit-test-data"
+          $log = "$env:RUNNER_TEMP/precision-native.log"
+          $proc = Start-Process -FilePath $env:GODOT -ArgumentList @('--path','.','--rendering-method','gl_compatibility','--audio-driver','Dummy','--script','res://tests/campus/circuit_studio/precision_native_visual_test.gd','--log-file',$log) -PassThru -NoNewWindow
+          if (!$proc.WaitForExit(120000)) { $proc.Kill($true); throw 'Native renderer unavailable or timed out' }
+          if (Test-Path $log) { Get-Content $log -Tail 100 }
+          if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'PRECISION_NATIVE_VISUAL PASS' -Quiet) -or (Select-String -Path $log -SimpleMatch 'SCRIPT ERROR:' -Quiet)) { throw 'Native renderer or input verification failed; inspect log and screenshots' }
+      - name: Render electromechanical workspaces and operate real inputs
+        if: github.ref_name == 'dev/invention-precision-overhaul-20261207'
+        shell: pwsh
+        run: |
+          $env:LABVOLT_PRECISION_VISUAL_DIR = "$env:RUNNER_TEMP/precision-visual"
+          $env:APPDATA = "$env:RUNNER_TEMP/invention-workspaces-native-data"
+          $log = "$env:RUNNER_TEMP/precision-workspaces-native.log"
+          $proc = Start-Process -FilePath $env:GODOT -ArgumentList @('--path','.','--rendering-method','gl_compatibility','--audio-driver','Dummy','--script','res://tests/campus/circuit_studio/precision_workspaces_visual_test.gd','--log-file',$log) -PassThru -NoNewWindow
+          if (!$proc.WaitForExit(120000)) { $proc.Kill($true); throw 'Electromechanical native interaction test timed out' }
+          if (Test-Path $log) { Get-Content $log -Tail 100 }
+          if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'PRECISION_WORKSPACES_VISUAL PASS' -Quiet) -or (Select-String -Path $log -SimpleMatch 'ERROR:' -Quiet)) { throw 'Electromechanical native interaction verification failed; inspect log and screenshots' }
+      - name: Publish precision renderer evidence
+        if: always() && github.ref_name == 'dev/invention-precision-overhaul-20261207'
+        uses: actions/upload-artifact@v4
+        with:
+          name: precision-native-visual
+          path: |
+            ${{ runner.temp }}/precision-visual/*.png
+            ${{ runner.temp }}/precision-native.log
+            ${{ runner.temp }}/precision-workspaces-native.log
+          if-no-files-found: ignore
+
       - name: Verify actual hosted and singleplayer startup with local relay
-        if: github.ref_name == 'windows-launcher' || github.ref_name == 'codex/invention-workshop-ui-overhaul'
+        if: github.ref_name == 'windows-launcher' || github.ref_name == 'codex/invention-workshop-ui-overhaul' || github.ref_name == 'dev/invention-precision-overhaul-20261207'
         shell: pwsh
         run: |
           npm install --prefix relay --no-save --no-package-lock wrangler@4.158.0

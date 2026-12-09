@@ -738,10 +738,6 @@ func _show_room_notice(code: String) -> void:
 	notice_time = 5.0
 
 func _process(delta: float) -> void:
-	if is_instance_valid(room_notice):
-		notice_time = maxf(0, notice_time - delta)
-		room_notice.visible = notice_time > 0 and in_game and not screen.visible
-		room_notice.position = Vector2((get_viewport().get_visible_rect().size.x - room_notice.size.x) * 0.5, 24)
 	campus_tick+=delta
 	if is_instance_valid(campus_hud):
 		var computer_open: bool=is_instance_valid(game.computer_room_adapter) and is_instance_valid(game.computer_room_adapter.desktop) and game.computer_room_adapter.desktop.visible
@@ -756,6 +752,13 @@ func _process(delta: float) -> void:
 			campus_hud.update_state(room,state,float(game.school.remaining) if game.school.phase=="assignment" else -1.0,campus_navigation.update(game.player.global_position))
 			if not game.client_preferences.values.room_names:
 				campus_hud.location.get_parent().get_parent().hide()
+	if is_instance_valid(room_notice):
+		notice_time = maxf(0, notice_time - delta)
+		room_notice.visible = notice_time > 0 and in_game and not screen.visible
+		var notice_top := 24.0
+		if is_instance_valid(campus_hud) and campus_hud.is_visible_in_tree():
+			notice_top = maxf(notice_top, campus_hud.get_global_rect().end.y + 8.0)
+		room_notice.position = Vector2((get_viewport().get_visible_rect().size.x - room_notice.size.x) * 0.5, notice_top)
 
 func experiment_page() -> void:
 	clear("experiment","EXPERIMENT")

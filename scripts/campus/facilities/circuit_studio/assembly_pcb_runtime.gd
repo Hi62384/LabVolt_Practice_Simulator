@@ -100,6 +100,7 @@ func close() -> void:
 	# A closed PCB must not accept input or restart simulation on its next tick.
 	native_host.close()
 	native_backlog=0.0
+	if is_instance_valid(station):station.release_native()
 	station=null
 	pin_map.clear()
 	inputs.clear()

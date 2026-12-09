@@ -64,6 +64,12 @@ var capture_remaining := 0
 
 func _init() -> void:
 	scope_capture.configure(scope)
+
+func release_native() -> void:
+	# The coupled cache can still own a former network solver after reset.
+	var coupled: Variant=coupled_cache.get("solver")
+	if is_instance_valid(coupled) and coupled!=solver:coupled.release_native()
+	if is_instance_valid(solver):solver.release_native()
 func restore_scope(saved: Dictionary) -> void:
 	scope=ScopeSettings.normalize(saved)
 	scope_capture.configure(scope)
@@ -419,11 +425,12 @@ func test_measure() -> String:
 	# Remove the meter's own loading when measuring a passive network.
 	circuit=circuit.filter(func(p):return p.id!="vmeter")
 	circuit.append({"id":"test","kind":"I","a":"COM","b":"VΩ","value":.001})
-	var testing = Solver.new()
 	var leads: Array=wires.duplicate(true)
 	if board_simulating():leads.append_array(preload("res://scripts/breadboard_model.gd").wires_only(board))
 	if circuit.any(func(p):return p.kind in ["V","supply","current_source"]):return "LIVE — disconnect board battery"
+	var testing = Solver.new()
 	var measured: Dictionary=testing.solve(circuit,leads)
+	testing.release_native()
 	if not measured.ok:return "OL / open"
 	var voltage: float=measured.v.get("VΩ",0)-measured.v.get("COM",0)
 	if absf(voltage)>2:return "OL / open" if meter_mode=="Diode" else ("%.2f Ω"%(absf(voltage)*1000) if absf(voltage)<1e4 else "OL / open")
@@ -707,8 +714,11 @@ func test_capacitance() -> String:
 	var tester=Solver.new();var volts: Array=[]
 	for index in 3:
 		var solved: Dictionary=tester.solve(circuit,leads,.0001)
-		if not solved.ok:return "OL / open"
+		if not solved.ok:
+			tester.release_native()
+			return "OL / open"
 		volts.append(float(solved.v.get("VΩ",0))-float(solved.v.get("COM",0)))
+	tester.release_native()
 	var first: float=volts[1]-volts[0];var second: float=volts[2]-volts[1]
 	if first<=1e-12 or absf(volts[2])>2:return "OL / no capacitance"
 	if absf(second/first-1)>.02:return "Isolate capacitor from parallel loads"

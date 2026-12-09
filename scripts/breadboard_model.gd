@@ -113,6 +113,11 @@ static func erase_wire_style(board: Dictionary, wire: Array) -> void:
 		if board.has(field):board[field].erase(key)
 
 static func validate(board: Dictionary,available: Dictionary={},unlimited := false) -> String:
+	# Precision terminal graphs are constructed only after invention-authority
+	# validation. A bench upload cannot opt into that internal adapter or inject
+	# unvalidated electromechanical companion sources.
+	for private_field in ["precision_network","precision_components","precision_feedback"]:
+		if board.has(private_field):return "Precision networks require the invention authority"
 	if int(board.get("rows",0)) not in [10,20,30,40,50,60]:return "Board size must be between 10 and 60 rows."
 	if not board.get("expanded",false) is bool:return "Invalid board expansion"
 	if not board.get("parts") is Array or not board.get("wires") is Array:return "Invalid board data"
@@ -246,6 +251,8 @@ static func validate(board: Dictionary,available: Dictionary={},unlimited := fal
 	if io_error!="":return io_error
 	return ""
 static func expand(board: Dictionary,prefix := "board/",voltages: Dictionary={},runtime: Dictionary={}) -> Dictionary:
+	if board.get("precision_network",false):
+		return preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd").expand_board(board,prefix,voltages,runtime)
 	runtime=runtime.duplicate();runtime["__resistors"]=preload("res://scripts/physical_resistors.gd").parameters(board);runtime["__inputs"]=board.get("controls",{}).duplicate(true);runtime["__inputs"].merge(io_inputs(board),true);runtime["__programs"]=board.get("programs",{})
 	var parts: Array=[];var wires: Array=[];var override_catalog: Dictionary={}
 	for p in board.parts:
@@ -271,6 +278,7 @@ static func _external_wires(board: Dictionary,prefix: String) -> Array:
 		for i in pins(board.parts[0]).size():wires.append(["X%d"%(i+1),prefix+node(str(pins(board.parts[0])[i]),int(board.rows))])
 	return wires
 static func wires_only(board: Dictionary,prefix := "board/") -> Array:
+	if board.get("precision_network",false):return expand(board,prefix).wires
 	# Nested packages and routed PCBs retain their original full expansion.
 	for part in board.parts:
 		if str(part.type).begins_with("ic:"):return expand(board,prefix).wires

@@ -11,7 +11,7 @@ var topology_key := []
 var topology := {}
 # Exact stamped matrices only; source voltages and transient history remain in RHS.
 var factor_cache: Array[Dictionary] = []
-var linear_kernel = _create_linear_kernel()
+var linear_kernel: RefCounted
 var last_native_matrix: Array = []
 var last_native_rhs := PackedFloat64Array()
 var last_native_solution := PackedFloat64Array()
@@ -21,7 +21,26 @@ static func _create_linear_kernel():
 	var kernel_script: Script = LinearKernel
 	return kernel_script.new() if kernel_script.can_instantiate() else null
 
+# Drop only native acceleration state, not circuit history. A later solve can
+# recreate the kernel and factor the matrix again. Idempotent even when a
+# coupled cache and the network_solver reference the same solver.
+func release_native() -> void:
+	if is_instance_valid(network_solver):network_solver.release_native()
+	if is_instance_valid(linear_kernel):linear_kernel.Release()
+	linear_kernel=null
+	last_native_matrix.clear()
+	last_native_rhs.clear()
+	last_native_solution.clear()
+
+func _notification(what: int) -> void:
+	# Backstop for short-lived, unowned solver instances. Do not call a method
+	# on this RefCounted during PREDELETE; its script may be detaching.
+	if what==NOTIFICATION_PREDELETE and is_instance_valid(linear_kernel):
+		linear_kernel.Release()
+		linear_kernel=null
+
 func reset() -> void:
+	if is_instance_valid(network_solver):network_solver.release_native()
 	memory.clear();battery_discharge.clear();time=0;last={};network_solver=null;factor_cache.clear()
 	last_native_matrix.clear()
 	last_native_rhs.clear()
@@ -359,7 +378,15 @@ static func current(rhs: PackedFloat64Array,a: int,b: int,i: float) -> void:
 	if a>=0:rhs[a]-=i
 	if b>=0:rhs[b]+=i
 func _solve_cached(matrix: Array, rhs: PackedFloat64Array) -> Dictionary:
-	if not use_csharp or linear_kernel == null:return _solve_cached_gd(matrix,rhs)
+	if not use_csharp:return _solve_cached_gd(matrix,rhs)
+	# Empty benches, AC bridges and reference-only solvers need no native
+	# object. Allocate on the first actual numerical solve.
+	if not is_instance_valid(linear_kernel):
+		linear_kernel=_create_linear_kernel()
+		last_native_matrix.clear()
+		last_native_rhs.clear()
+		last_native_solution.clear()
+	if not is_instance_valid(linear_kernel):return _solve_cached_gd(matrix,rhs)
 	var result: Dictionary
 	if not last_native_matrix.is_empty() and last_native_matrix == matrix:
 		if not last_native_solution.is_empty() and last_native_rhs == rhs:

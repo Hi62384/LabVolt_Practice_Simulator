@@ -1024,6 +1024,7 @@ func _process(_delta: float) -> void:
 					part.erase(field)
 		var signature := str(structural)
 		if signature!=preview_signature:
+			design_preview.release_native()
 			preview_signature=signature;canvas.capture.samples.clear();design_preview=preload("res://scripts/dc_station.gd").new();design_preview.apply({"op":"board","design":canvas.board.duplicate(true)})
 		else:
 			var inputs_changed: bool=design_preview.board.get("controls",{})!=canvas.board.get("controls",{}) or design_preview.board.get("io_controls",{})!=canvas.board.get("io_controls",{})
@@ -1247,3 +1248,6 @@ func open_pcb_routing(id: String) -> void:
 	var editor=preload("res://scripts/pcb_design/editor.gd").new()
 	body.add_child(editor);editor.build(profile,bp)
 	editor.saved.connect(func(message: String):status.text=message)
+
+func _exit_tree() -> void:
+	if is_instance_valid(design_preview):design_preview.release_native()

@@ -10,6 +10,10 @@ namespace CollegeSimulator;
 [GlobalClass]
 public partial class MnaLinearKernel : RefCounted
 {
+    // GDScript owns this wrapper. Release it while the engine's managed
+    // runtime is still alive, not from the CLR finalizer after shutdown.
+    public void Release() => Dispose();
+
     private sealed class Factor
     {
         public required double[][] Matrix;

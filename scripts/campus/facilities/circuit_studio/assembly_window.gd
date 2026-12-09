@@ -1,4 +1,9 @@
 extends Window
+const Precision=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
+const PrecisionView=preload("res://scripts/campus/facilities/circuit_studio/precision_viewport.gd")
+const PrecisionEditor=preload("res://scripts/campus/facilities/circuit_studio/precision_editor.gd")
+const PrecisionExamples=preload("res://scripts/campus/facilities/circuit_studio/precision_examples.gd")
+var precision_editor: PrecisionEditor
 const Model=preload("res://scripts/campus/facilities/circuit_studio/assembly_model.gd")
 const StudioTheme=preload("res://scripts/ui/design_system/theme.gd")
 const PCBRun=preload("res://scripts/campus/facilities/circuit_studio/assembly_pcb_runtime.gd")
@@ -97,8 +102,9 @@ func open_station(owner_game: Node) -> void:
 	game.session.leaving.connect(func():
 		if not is_instance_valid(self) or pending_host_save.is_empty():return
 		pending_host_save=""
-		if page=="editor" and is_instance_valid(notice):
+		if page in ["editor","precision"] and is_instance_valid(notice):
 			notice.text="Host disconnected before blueprint save confirmation; reconnect and retry."
+			if is_instance_valid(precision_editor):precision_editor.set_locked(false)
 			if validation_refresh.is_valid():validation_refresh.call())
 	_library()
 	popup_centered()
@@ -110,10 +116,16 @@ func _on_host_operation_result(operation: String,result: Dictionary) -> void:
 		if bool(result.get("ok",false)):
 			var revised:=pending_host_revision
 			_focus_saved_blueprint(pending_saved_blueprint)
+			if page=="precision" and is_instance_valid(precision_editor):
+				editing_id=pending_saved_blueprint;pending_saved_blueprint=""
+				precision_editor.set_locked(false);precision_editor.mark_saved()
+				notice.text="New revision saved. Existing copies keep their original design." if revised else "Blueprint saved."
+				return
 			pending_saved_blueprint=""
 			_library()
 			notice.text="New revision saved. Existing copies keep their original design." if revised else "Blueprint saved. Fabricate a copy to place it."
 		else:
+			if is_instance_valid(precision_editor):precision_editor.set_locked(false)
 			if validation_refresh.is_valid() and page=="editor":validation_refresh.call()
 			notice.text="Host rejected blueprint save: "+str(result.get("error","Save failed."))
 	elif page=="library":_library()
@@ -131,6 +143,7 @@ func _close_now() -> void:
 # Closing the editor or returning to the library must never silently erase a
 # draft. Include changes visible in the inspector, not only applied changes.
 func _has_unsaved_changes() -> bool:
+	if page=="precision":return editing_id.is_empty() or profile.data.get("inventions",{}).get(editing_id,{})!=draft
 	if page not in ["editor","test"]:return false
 	if editing_id.is_empty():return true
 	var stored: Dictionary=profile.data.get("inventions",{}).get(editing_id,{})
@@ -194,6 +207,10 @@ func _go_library() -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:return
+	if page=="precision":
+		if is_instance_valid(precision_editor) and precision_editor.handle_key(event):return
+		if event.keycode==KEY_ESCAPE:_close()
+		return
 	if event.keycode==KEY_ESCAPE:
 		if page=="editor" and viewport_tool!="select":
 			# Escape only leaves the active tool. Preserve the same pending
@@ -215,7 +232,7 @@ func _ui(title_text: String) -> void:
 	frame=column
 	column.add_theme_constant_override("separation",8)
 	header=HBoxContainer.new();header.name="StudioHeader";column.add_child(header)
-	if page=="editor":_button(header,"Library",_go_library)
+	if page in ["editor","precision"]:_button(header,"Library",_go_library)
 	var heading:=_label(header,title_text)
 	heading.theme_type_variation="SubtitleLabel"
 	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -243,6 +260,14 @@ func _section(parent: Node,value: String) -> void:
 	_label(parent,value).theme_type_variation="MutedLabel"
 
 func _preview_for(design: Dictionary,thumbnail: bool) -> Control:
+	if design.get("version",1)==Precision.VERSION:
+		var precision:=PrecisionView.new()
+		precision.blueprint=design.duplicate(true)
+		precision.thumbnail_mode=thumbnail
+		precision.inspection_only=true
+		precision.custom_minimum_size=Vector2(105,100) if thumbnail else Vector2(150,155)
+		precision.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		return precision
 	var view=preload("res://scripts/campus/facilities/circuit_studio/assembly_preview.gd").new()
 	view.design=design
 	view.library=profile.data.get("inventions",{}).duplicate(true)
@@ -271,11 +296,19 @@ func _library() -> void:
 	redo_stack.clear()
 	camera_state={}
 	test_pcb=null
-	var toolbar:=_row(body)
+	var toolbar:=HFlowContainer.new();body.add_child(toolbar)
 	var search:=LineEdit.new();search.name="InventionSearch";search.placeholder_text="Search inventions...";search.text=library_query;search.size_flags_horizontal=Control.SIZE_EXPAND_FILL;toolbar.add_child(search)
 	var sort:=OptionButton.new();sort.add_item("Name");sort.add_item("Part count");sort.add_item("Available copies");sort.select(library_sort);toolbar.add_child(sort)
 	_button(toolbar,"Motor example",_motor_example).tooltip_text="Open a ready-to-test five-part example without fabricating or saving it."
-	_button(toolbar,"New invention",func():editing_id="";draft=Model.empty();_editor()).theme_type_variation="PrimaryButton"
+	_button(toolbar,"New invention",func():editing_id="";draft=Model.empty();_editor())
+	_button(toolbar,"Precision build",func():editing_id="";draft=Precision.empty();_editor()).theme_type_variation="PrimaryButton"
+	_button(toolbar,"Precision demo",func():editing_id="";draft=Precision.demonstration();_editor()).tooltip_text="Open an unsaved millimetre-scale construction example."
+	var examples:=MenuButton.new();examples.text="Engineering examples";toolbar.add_child(examples)
+	var example_entries:=PrecisionExamples.entries()
+	for index in example_entries.size():
+		examples.get_popup().add_item(example_entries[index].name,index)
+		examples.get_popup().set_item_tooltip(index,example_entries[index].description)
+	examples.get_popup().id_pressed.connect(func(index):editing_id="";draft=PrecisionExamples.make(example_entries[index].id);_editor())
 	var layout:=_row(body);layout.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var left:=VBoxContainer.new();left.size_flags_horizontal=Control.SIZE_EXPAND_FILL;layout.add_child(left)
 	var library_tools:=_row(left)
@@ -395,7 +428,12 @@ func _refresh_library() -> void:
 	if not structure_error.is_empty():_label(library_details,structure_error).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_button(library_details,"Edit",func():editing_id=id;draft=design.duplicate(true);_editor()).theme_type_variation="PrimaryButton"
 	var actions:=HFlowContainer.new();library_details.add_child(actions)
-	_button(actions,"Test",func():editing_id=id;draft=design.duplicate(true);_test_draft()).disabled=cost<0
+	_button(actions,"Simulate",func():
+		editing_id=id;draft=design.duplicate(true)
+		if design.get("version",1)==Precision.VERSION:_editor();precision_editor._workspace("simulate")
+		else:_test_draft()).disabled=cost<0
+	if Precision.can_upgrade_legacy(design):
+		_button(actions,"Precision copy",func():editing_id="";draft=Precision.from_legacy(design);_editor("Original legacy blueprint preserved. Inspect existing gaps before fabrication."))
 	_button(actions,"Duplicate",func():editing_id="";draft=design.duplicate(true);draft.name=(str(draft.name).left(34)+" copy");_editor())
 	var fabricate:=_button(actions,"Fabricate",_fabricate.bind(id))
 	fabricate.disabled=cost<0 or not structure_error.is_empty() or count>=100
@@ -426,7 +464,24 @@ func _motor_example() -> void:
 	])
 	_editor("Press Test, then Hold A. This example is an unsaved draft.")
 
+func _precision_editor(message: String) -> void:
+	page="precision"
+	validation_refresh=Callable()
+	_ui("Precision construction")
+	notice.text=message
+	precision_editor=PrecisionEditor.new()
+	precision_editor.blueprint=draft.duplicate(true)
+	precision_editor.assembly_library=profile.data.get("inventions",{}).duplicate(true)
+	precision_editor.custom_library=profile.data.get("blueprints",{}).duplicate(true)
+	precision_editor.changed.connect(func(value):draft=value)
+	precision_editor.save_requested.connect(_save)
+	body.add_child(precision_editor)
+	if not editing_id.is_empty() and profile.data.get("inventions",{}).get(editing_id,{})==draft:precision_editor.mark_saved()
+
 func _editor(message: String="") -> void:
+	if draft.get("version",1)==Precision.VERSION:
+		_precision_editor(message)
+		return
 	validation_refresh=Callable()
 	# Opening another part starts from its saved settings, not a previous selection.
 	reference_cache.clear()
@@ -1225,6 +1280,7 @@ func _remove_part(index: int) -> void:
 	_editor()
 
 func _draft_error() -> String:
+	if draft.get("version",1)==Precision.VERSION:return Precision.validate(draft)
 	var designs: Dictionary=profile.data.get("inventions",{}).duplicate(true)
 	var candidate: Dictionary=draft.duplicate(true)
 	candidate.name=name_field.text.strip_edges()
@@ -1244,7 +1300,7 @@ func _draft_error() -> String:
 
 func _save() -> void:
 	if not pending_host_save.is_empty():notice.text="Waiting for host blueprint confirmation.";return
-	if not _commit_selected_changes():return
+	if page!="precision" and not _commit_selected_changes():return
 	var error:=_draft_error()
 	if error!="":notice.text=error;return
 	var revised: bool=editing_id!="" and Model.fabricated_dependencies(profile.data.get("inventions",{}),profile.data.get("invention_copies",{})).has(editing_id) and profile.data.get("inventions",{}).get(editing_id,{})!=draft
@@ -1263,9 +1319,11 @@ func _save() -> void:
 		pending_host_save=operation_id
 		pending_host_revision=revised
 		pending_saved_blueprint=id
+		if page=="precision" and is_instance_valid(precision_editor):precision_editor.set_locked(true)
 		var accepted: String=game.electronics_trade.authority.submit("metadata",[candidate],operation_id)
 		if accepted.is_empty():
 			if pending_host_save==operation_id:pending_host_save=""
+			if is_instance_valid(precision_editor):precision_editor.set_locked(false)
 			notice.text="Could not queue blueprint save; retry after reconnecting."
 			return
 		if pending_host_save==operation_id:
@@ -1276,6 +1334,10 @@ func _save() -> void:
 	if profile.save()!=OK:
 		profile.data=before;notice.text="Could not save blueprint";return
 	_focus_saved_blueprint(id)
+	if page=="precision" and is_instance_valid(precision_editor):
+		editing_id=id;precision_editor.mark_saved()
+		notice.text="New revision saved. Existing copies keep their original design." if revised else "Blueprint saved."
+		return
 	_library();notice.text="New revision saved. Existing copies keep their original design." if revised else "Blueprint saved. Fabricate a copy to place it."
 
 func _fabricate(id: String) -> void:

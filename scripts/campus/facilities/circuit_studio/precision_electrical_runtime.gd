@@ -1,0 +1,329 @@
+extends RefCounted
+## A private station and host CPU barrier for a precision invention. It uses the
+## same solver, stateful device models and compiled firmware path as a bench.
+const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
+const Station=preload("res://scripts/campus/facilities/circuit_studio/precision_station.gd")
+const Board=preload("res://scripts/breadboard_model.gd")
+const NativeHost=preload("res://scripts/native_circuit_host.gd")
+const IO=preload("res://scripts/io_devices/controls.gd")
+const IOD=preload("res://scripts/io_devices/devices.gd")
+const STEP:=.0005
+const MAX_DURATION:=.2
+var station: RefCounted
+var native_host=NativeHost.new()
+var native_transfer=preload("res://scripts/native_program_transfer.gd").new()
+var design: Dictionary={}
+var definitions: Dictionary={}
+var error: String=""
+var backlog:=0.0
+var signals: Dictionary={}
+var servo_states: Dictionary={}
+var elapsed:=0.0
+var _closed:=true
+var _has_native:=false
+var _native_revision:=-1
+var _audio_board: Dictionary={}
+var _audio_owners: Dictionary={}
+var _integrated_signals: Dictionary={}
+
+func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
+	close()
+	error=""
+	definitions=library.duplicate(true);definitions.merge(blueprint.get("definitions",{}),true)
+	for part in blueprint.get("parts",[]):
+		if not part is Dictionary:error="Invalid invention component";return false
+		var issue:=Electrical.part_error(part,definitions)
+		if not issue.is_empty():error=issue;return false
+	error=Electrical.wire_error(blueprint,definitions)
+	if not error.is_empty():return false
+	design=blueprint.duplicate(true)
+	station=Station.new()
+	station.committed=_on_committed
+	station.portable_slot=true
+	station.board=Electrical.to_board(design,definitions)
+	station.board_epoch=1
+	var expanded:=Board.expand(station.board)
+	_has_native=expanded.parts.any(func(p):return p.kind=="native_controller")
+	_audio_board={"parts":[],"definitions":{}}
+	for device in Board.devices(station.board):
+		var model: Dictionary=Electrical.Catalog.simulation_entry(str(device.part.type))
+		if model.get("kind","") not in ["speaker","buzzer","piezo"]:continue
+		var relative:=str(device.id).trim_prefix("board/")
+		_audio_board.parts.append({"id":relative,"type":str(device.part.type)})
+		_audio_owners[device.id]=relative.split("/")[0]
+		if _audio_owners.size()>=8:break
+	var count: int=expanded.parts.filter(func(p):return p.kind not in ["controller","native_controller","stateful","io_device"]).size()
+	if count>96:
+		error="Invention expands to %d electrical primitives; the shared circuit solver supports 96. Reduce the active circuit size."%count
+		close()
+		return false
+	_closed=false
+	return true
+
+func close() -> void:
+	native_host.close()
+	if is_instance_valid(station):
+		station.committed=Callable()
+		station.release_native()
+	station=null;backlog=0.0;elapsed=0.0
+	design.clear();definitions.clear();signals.clear();servo_states.clear()
+	_closed=true
+	_has_native=false;_native_revision=-1
+	_audio_board.clear();_audio_owners.clear()
+	_integrated_signals.clear()
+
+func step(dt: float,feedback: Dictionary={}) -> Dictionary:
+	elapsed=0.0
+	_integrated_signals.clear()
+	if _closed or not is_instance_valid(station):return {"ok":false,"error":error if not error.is_empty() else "Electrical simulation is closed","elapsed":0.0,"signals":{}}
+	if not is_finite(dt) or dt<0 or dt>MAX_DURATION:
+		error="Electrical step must be non-negative and at most 200 ms"
+		return {"ok":false,"error":error,"elapsed":0.0,"signals":{}}
+	station.board.precision_feedback=feedback.duplicate(true)
+	var before: float=station.solver.time
+	if _has_native and (_native_revision!=int(station.revision) or not native_host.fault.is_empty()):
+		native_host.refresh([station])
+		_native_revision=int(station.revision)
+	if not native_host.fault.is_empty():error=native_host.fault;return _step_result()
+	if native_host.active:
+		# Submitted time is owned here until the asynchronous instruction barrier
+		# commits it. Never advance mechanics while firmware is still waiting.
+		if backlog+dt>MAX_DURATION+1e-9:
+			error="Native circuit queue is full; wait for the pending step"
+			return _step_result()
+		backlog+=dt
+		if not station.result.get("ok",false):station.step(0.0)
+		if has_pending_step():native_host.advance([station],[],STEP,false)
+		# A chronological GPIO edge may commit only part of the requested CPU
+		# quantum. Debit that real electrical time now, even while its worker
+		# transaction is still pending, and continue polling that transaction.
+		backlog=maxf(0.0,backlog-maxf(0.0,float(station.solver.time)-before))
+	else:
+		if dt==0.0:return _step_result()
+		var count:=maxi(1,ceili(dt/STEP))
+		var h:=dt/float(count)
+		for i in count:
+			station.step(h)
+			if not station.result.get("ok",false):break
+	elapsed=maxf(0.0,float(station.solver.time)-before)
+	error=native_host.fault if not native_host.fault.is_empty() else str(station.result.get("error",""))
+	return _step_result()
+
+func _step_result() -> Dictionary:
+	var reported:=signals.duplicate(true)
+	if elapsed>0.0:
+		for id in _integrated_signals:
+			for field in ["current","voltage"]:reported[id][field]=float(_integrated_signals[id][field])/elapsed
+	return {"ok":error.is_empty() and bool(station.result.get("ok",true)),"error":error,"time":float(station.solver.time),"elapsed":elapsed,"pending":has_pending_step(),"signals":reported}
+
+func has_pending_step() -> bool:
+	return native_host.active and (native_host.scheduler.waiting or backlog>=STEP-1e-10)
+
+func _on_committed(dt: float) -> void:
+	_update_signals(dt)
+	for id in signals:
+		if not _integrated_signals.has(id):_integrated_signals[id]={"current":0.0,"voltage":0.0}
+		for field in ["current","voltage"]:_integrated_signals[id][field]+=float(signals[id].get(field,0.0))*dt
+
+func advance(dt: float,feedback: Dictionary={}) -> Dictionary:
+	return step(dt,feedback)
+
+func _update_signals(dt: float) -> void:
+	var voltage: Dictionary=station.result.get("v",{})
+	var current: Dictionary=station.result.get("i",{})
+	for part in design.get("parts",[]):
+		if str(part.get("type","")) not in Electrical.ACTUATORS:continue
+		var id:=str(part.id);var prefix:="board/"+id
+		var rail:=float(voltage.get(prefix+"/p0",0))-float(voltage.get(prefix+"/p1",0))
+		var state: Dictionary={"voltage":rail,"current":float(current.get(prefix,0)),"signal":0.0}
+		if part.type=="servo":
+			var decoder: Dictionary=servo_states.get(id,{"angle":float(part.parameters.get("initial_angle",90.0))})
+			state.signal=float(voltage.get(prefix+"/p2",0))-float(voltage.get(prefix+"/p1",0))
+			if rail>=float(part.parameters.get("voltage",5.0))*.8 and rail<=float(part.parameters.get("voltage",5.0))*1.25:
+				IOD.servo_tick([prefix+"/p0",prefix+"/p1",prefix+"/p2"],voltage,decoder,rail,dt,float(part.parameters.get("speed",300.0)))
+				if bool(decoder.get("signal_valid",false)):state.target_angle=float(decoder.get("target",90))
+			else:decoder.clear()
+			state.signal_valid=bool(decoder.get("signal_valid",false))
+			servo_states[id]=decoder
+		signals[id]=state
+
+func set_input(id: String,command: Dictionary) -> bool:
+	if _closed or not is_instance_valid(station):return false
+	if command.has("device_path"):
+		if not command.device_path is String or command.device_path.is_empty() or command.device_path.length()>512:return false
+		id+="/"+str(command.device_path)
+		command=command.duplicate(true);command.erase("device_path")
+	var wanted:="board/"+id.trim_prefix("board/")
+	for device in Board.devices(station.board):
+		if device.id!=wanted:continue
+		var part: Dictionary=device.part
+		var model: Dictionary=Electrical.Catalog.simulation_entry(str(part.type))
+		var kind:=str(model.get("kind",""))
+		if kind=="native_controller":
+			var control: Variant=command.get("native_control",command)
+			if not control is Dictionary:return false
+			var issue: String=native_transfer.apply(0,0,{"op":"native_control","id":wanted,"board_epoch":int(station.board_epoch),"controls":control},station)
+			if not issue.is_empty():error=issue;return false
+			return true
+		if command.has("setting"):
+			if kind not in ["pot","variable_resistor","variable_cap","variable_inductor","photoresistor","photodiode","solar_panel"]:return false
+			var raw: Variant=command.setting
+			if not (raw is float or raw is int) or not is_finite(float(raw)) or raw<0 or raw>1:return false
+			station.board.controls[wanted]={"setting":float(raw)}
+			station.revision+=1
+			return true
+		if kind in ["controller","native_controller"]:
+			if command.has("run"):
+				if not command.run is bool:return false
+				if not station.board.has("programs"):station.board.programs={}
+				var program: Dictionary=station.board.programs.get(wanted,{})
+				program.run=command.run;station.board.programs[wanted]=program
+			elif command.get("reset",false)==true:
+				if kind=="controller":
+					if station.firmware.has(wanted):station.firmware[wanted].reset()
+				else:station.native_controls[wanted]={"reset":true}
+			else:return false
+			station.revision+=1
+			return true
+		if kind=="toggle" and command.has("pressed") and not command.has("toggle"):
+			if not command.pressed is bool:return false
+			station.board.controls[wanted]={"pressed":command.pressed};station.revision+=1;return true
+		var action: Dictionary={"op":"input","id":wanted,"pressed":command.get("pressed",true),"hold":true,"reverse":command.get("reverse",false)}
+		if kind=="portable_source":action.source_adjust=command.get("source_adjust","voltage")
+		var defaults:=IO.defaults(kind)
+		if not defaults.is_empty():
+			var io_command:=command.duplicate(true)
+			if kind=="io_encoder" and io_command.has("steps") and not io_command.has("op"):io_command.op="turn"
+			io_command.revision=int(station.board.get("io_controls",{}).get(wanted,part.get("io_input",defaults)).get("revision",0))
+			action.command=io_command
+		var issue: String=station.apply(action)
+		if not issue.is_empty():error=issue;return false
+		return true
+	return false
+
+func input(id: String,command: Dictionary) -> bool:
+	return set_input(id,command)
+
+func input_states() -> Dictionary:
+	var out: Dictionary={}
+	if not is_instance_valid(station):return out
+	for device in Board.devices(station.board):
+		var part: Dictionary=device.part
+		var model: Dictionary=Electrical.Catalog.simulation_entry(str(part.type))
+		var kind:=str(model.get("kind",""))
+		var manual:=Board.manual_input_type(str(part.type))
+		var defaults:=IO.defaults(kind)
+		if manual.is_empty() and defaults.is_empty() and kind not in ["controller","native_controller"]:continue
+		var state:=defaults.duplicate(true)
+		state.merge(part.get("io_input",{}),true)
+		for field in ["pressed","setting","source_voltage","source_frequency","source_wave","run"]:
+			if part.has(field):state[field]=part[field]
+		state.merge(station.board.get("controls",{}).get(device.id,{}),true)
+		state.merge(station.board.get("io_controls",{}).get(device.id,{}),true)
+		state.merge(station.board.get("programs",{}).get(device.id,{}),true)
+		state.erase("native_firmware");state.erase("firmware");state.erase("native_sources");state.erase("code_files")
+		if kind in ["button","toggle"] and not state.has("pressed"):state.pressed=false
+		if manual in ["pot10k","photodiode","photoresistor","solar_panel"] and not state.has("setting"):state.setting=.5 if manual=="pot10k" else .65
+		if kind in ["variable_resistor","variable_cap","variable_inductor"] and not state.has("setting"):state.setting=preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(model)
+		out[str(device.id).trim_prefix("board/")]={"name":str(model.get("name",part.type)),"kind":kind,"state":state,"schema":Electrical.input_schema({"type":"electrical","parameters":{"catalog_id":str(part.type)}})}
+	return out
+
+func _measurement(part: Dictionary,expanded: Array,device_states: Dictionary) -> Dictionary:
+	var prefix:="board/"+str(part.id)
+	var terminals:=Electrical.terminals(part,definitions)
+	if terminals.size()<2:return {}
+	var a:=prefix+"/p0";var b:=prefix+"/p1"
+	var voltage: Dictionary=station.result.get("v",{})
+	var islands: Dictionary=station.result.get("islands",{})
+	var valid: bool=voltage.has(a) and voltage.has(b) and islands.get(a,"a")==islands.get(b,"b")
+	var drop:=float(voltage.get(a,0))-float(voltage.get(b,0)) if valid else 0.0
+	var current:=0.0
+	var currents: Dictionary=station.result.get("i",{})
+	var net: Dictionary=station.solver.topology.get("net",{})
+	var target:=str(net.get(a,a))
+	for primitive in expanded:
+		var pid:=str(primitive.id)
+		if pid!=prefix and not pid.begins_with(prefix+"/"):continue
+		var amps:=float(currents.get(pid,0))
+		if str(net.get(primitive.get("a",""),""))==target:current+=amps
+		if str(net.get(primitive.get("b",""),""))==target:current-=amps
+	var model:=Electrical.entry(part,definitions)
+	var result: Dictionary={"voltage":drop,"current":current,"power":drop*current,"voltage_valid":valid,"brightness":0.0,"kind":str(model.get("kind","")),"rating":str(model.get("rating",""))}
+	if model.get("kind","")=="LED":result.brightness=clampf(current/.02,0,1)
+	if model.get("kind","")=="seven_segment":
+		var levels: Array=[]
+		for index in 8:levels.append(clampf(float(currents.get(prefix+"/"+str(index),0))/.02,0,1))
+		result.device_state={"levels":levels}
+	if station.firmware_states.has(prefix):
+		result.device_state=device_states.get(prefix,{})
+		result.native_state=result.device_state if model.get("kind","")=="native_controller" else {}
+	if servo_states.has(part.id):result.device_state=servo_states[part.id].duplicate(true)
+	result.terminals={}
+	for terminal in terminals:
+		var pin:=prefix+"/"+str(terminal.id)
+		result.terminals[terminal.id]={"label":terminal.label,"voltage":float(voltage.get(pin,0)),"island":str(islands.get(pin,""))}
+	return result
+
+func snapshot() -> Dictionary:
+	if _closed or not is_instance_valid(station):return {"ok":false,"error":error,"time":0.0,"elapsed":0.0,"pending":false,"measurements":{},"signals":{},"inputs":{}}
+	var readings: Dictionary={}
+	var expanded: Array=station.netlist()
+	var device_states: Dictionary=station.public_device_states()
+	var inputs:=input_states()
+	for part in design.get("parts",[]):
+		if Electrical.is_electrical(part):readings[part.id]=_measurement(part,expanded,device_states)
+	# Visible devices on a custom package retain their full relative identity.
+	# The same public states drive nested 3D displays and direct surface input.
+	for device in Board.devices(station.board):
+		var relative:=str(device.id).trim_prefix("board/")
+		if not relative.contains("/"):continue
+		var owner:=relative.get_slice("/",0)
+		if not readings.has(owner):continue
+		var child:=relative.substr(owner.length()+1)
+		var model: Dictionary=Electrical.Catalog.simulation_entry(str(device.part.type))
+		var current:=float(station.result.get("i",{}).get(device.id,0.0))
+		var visible: Dictionary={"kind":str(model.get("kind","")),"current":current,"brightness":clampf(current/.02,0,1) if model.get("kind","")=="LED" else 0.0,"device_state":device_states.get(device.id,{}),"input_state":inputs.get(relative,{}).get("state",{})}
+		if model.get("kind","")=="seven_segment":
+			var levels: Array=[]
+			for segment in 8:levels.append(clampf(float(station.result.get("i",{}).get(str(device.id)+"/"+str(segment),0.0))/.02,0,1))
+			visible.device_state={"levels":levels}
+		if not readings[owner].has("children"):readings[owner].children={}
+		readings[owner].children[child]=visible
+	return {"ok":error.is_empty() and bool(station.result.get("ok",true)),"error":error,"time":float(station.solver.time),"elapsed":elapsed,"pending":has_pending_step(),"signals":signals.duplicate(true),"measurements":readings,"inputs":inputs,"audio":audio_snapshot()}
+
+## Feed the existing eight-voice spatial circuit audio player. Flatten only the
+## audible catalogue identities, so network snapshots never carry firmware or
+## another copy of the complete custom PCB definitions merely to play a sound.
+func audio_snapshot() -> Dictionary:
+	if _closed or not is_instance_valid(station) or _audio_owners.is_empty():return {}
+	var currents: Dictionary={};var waveforms: Dictionary={}
+	for id in _audio_owners:
+		currents[id]=float(station.result.get("i",{}).get(id,0.0))
+		if station.result.get("audio",{}).has(id):waveforms[id]=station.result.audio[id].duplicate(true)
+	return {"board":_audio_board.duplicate(true),"result":{"i":currents,"audio":waveforms},"owners":_audio_owners.duplicate()}
+
+func probe(a: Dictionary,b: Dictionary) -> Dictionary:
+	if not is_instance_valid(station) or not station.result.get("ok",false):return {"ok":false,"error":"Run the circuit before probing"}
+	var va:=Electrical.node(a);var vb:=Electrical.node(b)
+	var v: Dictionary=station.result.get("v",{});var islands: Dictionary=station.result.get("islands",{})
+	if not v.has(va) or not v.has(vb):return {"ok":false,"error":"Probe terminal is not in the circuit"}
+	if islands.get(va,"a")!=islands.get(vb,"b"):return {"ok":false,"error":"Probe terminals belong to isolated floating circuits"}
+	return {"ok":true,"voltage":float(v[va])-float(v[vb]),"time":float(station.solver.time)}
+
+## Owner snapshots retain their debugger state. Other peers need physical
+## outputs and controls, never CPU memory, private source, or circuit topology.
+static func public_snapshot(state: Dictionary) -> Dictionary:
+	return _public_value(state)
+
+static func _public_value(value: Variant) -> Variant:
+	if value is Dictionary:
+		var safe: Dictionary={}
+		for key in value:
+			if str(key) in ["registers","variables","breakpoints","memory","stack","watch","serial","program","programs","source","firmware","native_firmware","native_sources","code_files","instructions","nodes","netlist","wires","layout","island","islands"]:continue
+			safe[key]=_public_value(value[key])
+		return safe
+	if value is Array:
+		var safe: Array=[]
+		for item in value:safe.append(_public_value(item))
+		return safe
+	return value

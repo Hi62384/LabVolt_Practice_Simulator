@@ -1,0 +1,286 @@
+extends SceneTree
+const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
+const Art=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanical_geometry.gd")
+var checks:=0
+var errors: Array=[]
+var sequence:=0
+
+func _check(condition: bool,message: String) -> void:
+	checks+=1
+	if not condition:errors.append(message);push_error(message)
+
+func _part(kind: String,at: Vector3=Vector3(0,0.2,0),parameters: Dictionary={}) -> Dictionary:
+	sequence+=1
+	var part:=M.component(kind,at,"part:"+"%024x"%sequence)
+	part.parameters.merge(parameters,true)
+	return M.normalize(part)
+
+func _design(parts: Array,joints: Array=[]) -> Dictionary:
+	return {"parts":parts,"joints":joints}
+
+func _init() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	for entry in M.catalogue():
+		var part:=_part(entry.id)
+		_check(M.part_error(part).is_empty(),"Valid default "+str(entry.id))
+		var art:=Art.build(part)
+		_check(art.get_child_count()>0,"Renderable "+str(entry.id))
+		art.free()
+		var mesh:=Art.mesh(part)
+		_check(mesh.get_surface_count()>0,"Generated mesh "+str(entry.id))
+	var bad:=_part("spur_gear")
+	bad.parameters.module=NAN
+	_check(not M.part_error(bad).is_empty(),"Reject nonfinite module")
+	bad=_part("spur_gear")
+	bad.parameters.surprise=2
+	_check(not M.part_error(bad).is_empty(),"Reject unknown parameters")
+	bad=_part("spur_gear")
+	bad.dimensions[0]*=2
+	_check(not M.part_error(bad).is_empty(),"Reject contradictory gear geometry")
+	bad=_part("shaft",Vector3(0,0.2,0),{"bore":0.006})
+	_check(not M.part_error(bad).is_empty(),"Reject bore outside shaft")
+	var motor:=_part("dc_motor")
+	var resized:=M.resized(motor,Vector3(0.06,0.12,0.06))
+	_check(is_equal_approx(float(resized.parameters.kt),float(motor.parameters.kt)) and is_equal_approx(float(resized.parameters.resistance),float(motor.parameters.resistance)),"Geometry scaling preserves electrical ratings")
+	_check(M.part_error(resized).is_empty(),"Resized motor geometry remains coherent")
+	var pinion:=_part("spur_gear",Vector3(0,0.2,0),{"teeth":12})
+	var driven:=_part("spur_gear",Vector3(0.036,0.2,0),{"teeth":24})
+	var edge:=M.engagement(pinion,driven)
+	_check(not edge.is_empty() and is_equal_approx(float(edge.ratio),-0.5),"12 to 24 external ratio and direction")
+	_check(M.allowed_overlap(pinion,driven),"Valid tooth engagement is intentional overlap")
+	var shifted:=driven.duplicate(true)
+	shifted.position[0]+=0.003
+	_check(M.engagement(pinion,shifted).is_empty(),"Moving a gear disengages it")
+	shifted=driven.duplicate(true)
+	shifted.parameters.module=0.003
+	shifted=M.normalize(shifted)
+	_check(M.engagement(pinion,shifted).is_empty(),"Reject incompatible module")
+	shifted=driven.duplicate(true)
+	shifted.position[1]+=0.1
+	_check(M.engagement(pinion,shifted).is_empty(),"Reject axial separation")
+	var small_mesh: Mesh=Art.mesh(pinion)
+	var large_mesh: Mesh=Art.mesh(driven)
+	_check(small_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()<large_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size(),"Actual generated tooth count changes with parameter")
+	var helical_a:=_part("helical_gear")
+	var helical_b:=_part("helical_gear",Vector3(0.048,0.2,0))
+	_check(M.engagement(helical_a,helical_b).is_empty(),"Parallel helical gears reject equal hands")
+	helical_b.parameters.handedness=-1
+	_check(not M.engagement(helical_a,helical_b).is_empty(),"Opposite handed helical gears engage")
+	helical_b.parameters.helix_angle=30.0
+	_check(M.engagement(helical_a,helical_b).is_empty(),"Reject mismatched helix angles")
+	var ring:=_part("internal_gear",Vector3(0,0.2,0),{"teeth":48})
+	var inner:=_part("spur_gear",Vector3(0.036,0.2,0),{"teeth":12})
+	edge=M.engagement(ring,inner)
+	_check(not edge.is_empty() and is_equal_approx(float(edge.ratio),4.0),"Internal ring drives same direction at tooth ratio")
+	var bevel_a:=_part("bevel_gear")
+	var bevel_b:=_part("bevel_gear",Vector3(-0.024,0.224,0))
+	bevel_b.rotation=[0,0,-90]
+	edge=M.engagement(bevel_a,bevel_b)
+	_check(not edge.is_empty() and is_equal_approx(float(edge.ratio),-1.0),"Perpendicular bevel cones share apex")
+	bevel_b.position[1]+=0.01
+	_check(M.engagement(bevel_a,bevel_b).is_empty(),"Reject separated bevel apex")
+	var worm:=_part("worm")
+	var wheel:=_part("worm_wheel",Vector3(0,0.2,0.05))
+	wheel.rotation=[0,0,90]
+	edge=M.engagement(worm,wheel)
+	_check(not edge.is_empty() and is_equal_approx(absf(float(edge.ratio)),0.05),"Two-start worm to forty-tooth wheel reduction")
+	var rack:=_part("rack")
+	var rack_pinion:=_part("spur_gear",Vector3(0,0.216,0),{"teeth":12})
+	rack_pinion.rotation=[90,0,0]
+	edge=M.engagement(rack_pinion,rack)
+	_check(not edge.is_empty() and is_equal_approx(float(edge.ratio),-0.012),"Pinion angular speed becomes rack linear velocity")
+	for pair in [[_part("bevel_gear"),bevel_a],[_part("worm"),wheel],[_part("worm_wheel"),worm],[_part("spur_gear"),rack],[_part("rack"),pinion]]:
+		var snapped:=M.snap_to(pair[0],pair[1])
+		_check(not M.engagement(snapped,pair[1]).is_empty(),"Functional snapping "+str(pair[0].type))
+	var shaft:=_part("shaft",Vector3(0,0.2,0),{"radius":0.004})
+	var gear_on_shaft:=_part("spur_gear")
+	_check(not M.shaft_connection(shaft,gear_on_shaft).is_empty(),"Aligned shaft fits gear bore")
+	_check(M.allowed_overlap(shaft,gear_on_shaft),"Shaft inside bore is valid intentional overlap")
+	shaft.parameters.radius=0.007
+	shaft=M.normalize(shaft)
+	_check(M.shaft_connection(shaft,gear_on_shaft).is_empty(),"Oversized shaft cannot enter bore")
+	var runtime:=M.new()
+	_check(runtime.configure(_design([pinion,driven])).is_empty(),"Configure actual gear graph")
+	_check(runtime.apply_input(pinion.id,{"torque":0.001}),"Manual passive rotor input")
+	for i in 100:runtime.advance(0.001,{})
+	var snapshot:=runtime.snapshot()
+	_check(float(snapshot.parts[pinion.id].omega)>0.0,"Passive gear responds to torque")
+	_check(is_equal_approx(float(snapshot.parts[driven.id].omega),-float(snapshot.parts[pinion.id].omega)*0.5),"Constraint graph enforces speed ratio")
+	_check(absf(float(snapshot.parts[driven.id].available_torque))>absf(float(snapshot.parts[pinion.id].available_torque))*1.8,"Reduction increases supported output torque")
+	var saved_time:=runtime.time
+	runtime.paused=true
+	runtime.advance(0.02,{})
+	_check(runtime.time==saved_time,"Pause does not advance simulation")
+	runtime.paused=false
+	runtime.advance(0.001,{})
+	_check(runtime.time>saved_time,"Resume advances simulation")
+	runtime.reset()
+	_check(runtime.time==0.0 and runtime.states[pinion.id].omega==0.0,"Reset restores mechanism state")
+	_check(pinion.position==[0.0,0.2,0.0] or is_equal_approx(float(pinion.position[1]),0.2),"Simulation never mutates blueprint")
+	var third:=_part("spur_gear",Vector3(0.012,0.2,sqrt(3.0)*0.012),{"teeth":12})
+	var second:=_part("spur_gear",Vector3(0.024,0.2,0),{"teeth":12})
+	runtime.configure(_design([pinion,second,third]))
+	runtime.apply_input(pinion.id,{"torque":0.1})
+	runtime.advance(0.01,{})
+	_check(runtime.states[pinion.id].locked and runtime.states[pinion.id].omega==0.0,"Odd external gear loop is detected and locked")
+	var powered:=_part("dc_motor")
+	runtime.configure(_design([powered]))
+	for i in 100:runtime.advance(0.001,{powered.id:{"current":1.0,"voltage":6.0}})
+	var unloaded:=float(runtime.states[powered.id].omega)
+	_check(unloaded>0.0,"Motor torque comes from measured electrical current")
+	_check(is_equal_approx(float(runtime.electrical_feedback()[powered.id].back_emf),unloaded*float(powered.parameters.kt)),"Motor provides reciprocal back EMF")
+	var loaded:=powered.duplicate(true)
+	loaded.parameters.load_torque=0.015
+	runtime.configure(_design([loaded]))
+	for i in 100:runtime.advance(0.001,{loaded.id:{"current":1.0,"voltage":6.0}})
+	_check(float(runtime.states[loaded.id].omega)<unloaded*0.4,"Mechanical load lowers motor acceleration")
+	runtime.configure(_design([powered]))
+	for i in 50:runtime.advance(0.001,{powered.id:{"current":-1.0,"voltage":-6.0}})
+	_check(float(runtime.states[powered.id].omega)<0.0,"Reversing current reverses motor")
+	var drive_a:=_part("dc_motor",Vector3(0,0.2,0))
+	var drive_b:=_part("dc_motor",Vector3(0,0.3,0))
+	drive_b.rotation=[180,0,0]
+	var shared_shaft:=_part("shaft",Vector3(0,0.25,0),{"length":0.06,"radius":0.004})
+	runtime.configure(_design([drive_a,drive_b,shared_shaft]))
+	for i in 20:runtime.advance(0.001,{drive_a.id:{"current":1.0},drive_b.id:{"current":1.0}})
+	_check(absf(float(runtime.states[shared_shaft.id].omega))<0.0001,"Opposing multiple motors sum torque without overwrite")
+	runtime.configure(_design([worm,wheel]))
+	runtime.apply_input(wheel.id,{"torque":0.1})
+	runtime.advance(0.01,{})
+	_check(runtime.states[worm.id].omega==0.0,"Self-locking worm resists wheel-side drive")
+	runtime.apply_input(worm.id,{"torque":0.1})
+	for i in 10:runtime.advance(0.001,{})
+	_check(absf(float(runtime.states[worm.id].omega))>0.0,"Worm-side torque drives reduction")
+	runtime.configure(_design([rack_pinion,rack]))
+	runtime.apply_input(rack_pinion.id,{"torque":0.01})
+	for i in 10:runtime.advance(0.001,{})
+	_check(float(runtime.states[rack.id].displacement)<0.0,"Rack translates under pinion torque")
+	var servo:=_part("servo")
+	runtime.configure(_design([servo]))
+	for i in 100:runtime.advance(0.001,{servo.id:{"voltage":5.0,"target_angle":150.0,"signal_valid":true}})
+	_check(float(runtime.states[servo.id].angle)>deg_to_rad(90.0) and float(runtime.states[servo.id].angle)<deg_to_rad(150.0),"Powered servo follows electrical target with bounded speed")
+	_check(absf(float(runtime.states[servo.id].omega))<=deg_to_rad(float(servo.parameters.speed))+0.0001,"Servo controller remains stable below its speed limit")
+	for i in 100:runtime.advance(0.002,{servo.id:{"voltage":5.0,"target_angle":150.0,"signal_valid":true}})
+	_check(float(runtime.states[servo.id].angle)<=deg_to_rad(150.0)+0.0001 and float(runtime.states[servo.id].omega)>=0.0,"Stiff servo converges without oscillation at500Hz")
+	var hinge:=_part("hinge",Vector3(0,0.2,0),{"limited":true,"min_angle":-10.0,"max_angle":10.0})
+	runtime.configure(_design([hinge]))
+	runtime.apply_input(hinge.id,{"torque":1.0})
+	for i in 100:runtime.advance(0.001,{})
+	_check(float(runtime.states[hinge.id].angle)<=deg_to_rad(10.0)+0.0001 and runtime.states[hinge.id].locked,"Hinge hard limits stop its transmission")
+	var payload:={"id":"part:ffffffffffffffffffffff01","type":"structural_block","name":"Arm","material":"aluminum","position":[0.018,0.2,0.0],"rotation":[0.0,0.0,0.0],"dimensions":[0.02,0.01,0.01]}
+	var payload_tip:={"id":"part:ffffffffffffffffffffff02","type":"structural_block","name":"Arm tip","material":"aluminum","position":[0.038,0.2,0.0],"rotation":[0.0,0.0,0.0],"dimensions":[0.02,0.01,0.01]}
+	var free_hinge:=_part("hinge")
+	var rotor_joint:={"a":free_hinge.id,"b":payload.id,"kind":"rotor"}
+	var payload_design:=_design([free_hinge,payload,payload_tip],[rotor_joint])
+	payload_design.attachments=[{"a":free_hinge.id,"b":payload.id},{"a":payload.id,"b":payload_tip.id}]
+	_check(runtime.configure(payload_design).is_empty(),"Configure rotor-mounted structural assembly")
+	runtime.apply_input(free_hinge.id,{"torque":0.01})
+	for i in 20:runtime.advance(0.001,{})
+	var payload_poses:=runtime.poses()
+	_check(absf(payload_poses[payload_tip.id].origin.z)>0.00001,"All rigidly attached payload members follow the hinge")
+	_check(is_equal_approx(payload_poses[payload_tip.id].origin.distance_to(payload_poses[payload.id].origin),0.02),"Rotating payload retains constituent distances")
+	payload_design.joints.append({"a":free_hinge.id,"b":payload.id,"kind":"fixed"})
+	runtime.configure(payload_design)
+	runtime.apply_input(free_hinge.id,{"torque":0.01})
+	runtime.advance(0.01,{})
+	_check(runtime.states[free_hinge.id].locked and runtime.states[free_hinge.id].omega==0.0,"Rigid attachment across a rotating joint locks it explicitly")
+	var coil:=_part("coil",Vector3(0,0.2,0),{"initial_angle":90.0})
+	var magnet:=_part("magnet",Vector3(0.04,0.2,0))
+	var magnetic_joint:={"a":coil.id,"b":magnet.id,"kind":"magnetic"}
+	runtime.configure(_design([coil,magnet],[magnetic_joint]))
+	for i in 20:runtime.advance(0.001,{coil.id:{"voltage":10.0,"current":1.0}})
+	_check(absf(float(runtime.states[coil.id].torque))>0.0 and absf(float(runtime.states[coil.id].omega))>0.0,"Explicit coil and magnet relationship generates physical torque")
+	_check(absf(float(runtime.electrical_feedback()[coil.id].back_emf))>0.0,"Rotating winding generates motional EMF")
+	runtime.configure(_design([coil,magnet]))
+	runtime.advance(0.01,{coil.id:{"current":1.0}})
+	_check(runtime.states[coil.id].torque==0.0,"Nearby blocks do not create an implicit magic motor")
+	var core:=_part("magnetic_core",Vector3(0,0.235,0))
+	var core_joint:={"a":coil.id,"b":core.id,"kind":"magnetic"}
+	_check(runtime.configure(_design([coil,core],[core_joint])).is_empty(),"Configure a player-assembled electromagnet and guided core")
+	for i in 100:runtime.advance(0.001,{coil.id:{"current":1.0,"voltage":10.0}})
+	_check(float(runtime.states[core.id].force)>0.0 and float(runtime.states[core.id].displacement)>0.0,"Coil current attracts its explicit magnetic core")
+	_check(runtime.poses()[core.id].origin.y<float(core.position[1]),"Magnetic core motion updates rendered pose")
+	var solenoid:=_part("solenoid")
+	runtime.configure(_design([solenoid]))
+	for i in 100:runtime.advance(0.001,{solenoid.id:{"current":1.0,"voltage":10.0}})
+	_check(float(runtime.states[solenoid.id].force)>0.0 and float(runtime.states[solenoid.id].displacement)>0.0,"Solenoid current produces plunger force and travel")
+	var extended:=float(runtime.states[solenoid.id].displacement)
+	for i in 500:runtime.advance(0.001,{solenoid.id:{"current":0.0,"voltage":0.0}})
+	_check(float(runtime.states[solenoid.id].displacement)<extended,"Return spring releases unpowered solenoid")
+	var commutator:=_part("commutator")
+	var cam:={"a":coil.id,"b":commutator.id,"kind":"commutator"}
+	runtime.configure(_design([coil,commutator],[cam]))
+	runtime.states[coil.id].angle=PI*0.5
+	var forward: Dictionary=runtime.electrical_feedback()[commutator.id]
+	runtime.states[coil.id].angle=PI*1.5
+	var reverse: Dictionary=runtime.electrical_feedback()[commutator.id]
+	_check(forward.closed and reverse.closed and forward.polarity==-reverse.polarity,"Split-ring commutator swaps winding polarity")
+	var malicious:={"a":coil.id,"b":coil.id,"kind":"shaft"}
+	_check(not M.joint_error(_design([coil],[malicious])).is_empty(),"Reject self-referential joint")
+	_check(not runtime.apply_input(coil.id,{"torque":INF}),"Reject nonfinite physical input")
+	_check(not runtime.apply_input(coil.id,{"torque":11.0}),"Bound physical input torque")
+	var start:=Time.get_ticks_usec()
+	var benchmark_parts: Array=[]
+	for i in 128:benchmark_parts.append(_part("dc_motor",Vector3(float(i)*0.05,0.2,0)))
+	var benchmark:=M.new()
+	benchmark.configure(_design(benchmark_parts))
+	var configure_ms:=float(Time.get_ticks_usec()-start)/1000.0
+	var input:={}
+	for part in benchmark_parts:input[part.id]={"current":0.1,"voltage":5.0}
+	start=Time.get_ticks_usec()
+	for i in 200:benchmark.advance(0.0005,input)
+	var per_step_ms:=float(Time.get_ticks_usec()-start)/200000.0
+	print("MECHANICAL_BENCHMARK parts=128 configure_ms=",configure_ms," step_ms=",per_step_ms," kernel=",benchmark._kernel!=null)
+	_check(per_step_ms<20.0,"Bounded 128-motor caller path (loose CI guard)")
+	start=Time.get_ticks_usec()
+	for i in 200:
+		benchmark.advance(0.002,input)
+		benchmark.electrical_feedback()
+		if i%8==0:benchmark.snapshot();benchmark.poses()
+	var caller_ms:=float(Time.get_ticks_usec()-start)/200000.0
+	print("MECHANICAL_CALLER_BENCHMARK parts=128 step_feedback_snapshot_ms=",caller_ms)
+	if benchmark._kernel!=null:
+		var reference:=M.new()
+		reference.configure(_design(benchmark_parts))
+		reference._kernel=null
+		reference._kernel_ready=false
+		var optimized:=M.new()
+		optimized.configure(_design(benchmark_parts))
+		for i in 100:
+			reference.advance(0.002,input)
+			optimized.advance(0.002,input)
+		var equivalent:=true
+		for id in reference.states:
+			for key in ["angle","omega","current","emf","torque"]:
+				var expected:=float(reference.states[id][key])
+				if absf(float(optimized.states[id][key])-expected)>maxf(0.0001,absf(expected)*0.0001):
+					equivalent=false
+					print("KERNEL_MISMATCH ",id," ",reference.parts[id].type," ",key," expected=",expected," actual=",optimized.states[id][key])
+		_check(equivalent,"C# full numerical kernel agrees with GDScript reference over 128 motors")
+		var dynamic_parts: Array=[pinion.duplicate(true),driven.duplicate(true),rack.duplicate(true),rack_pinion.duplicate(true),servo.duplicate(true),worm.duplicate(true),wheel.duplicate(true)]
+		for index in [2,3]:dynamic_parts[index].position[0]+=1.0
+		dynamic_parts[4].position[0]+=2.0
+		for index in [5,6]:dynamic_parts[index].position[0]+=3.0
+		var dynamic_design:=_design(dynamic_parts)
+		reference.configure(dynamic_design);reference._kernel=null;reference._kernel_ready=false
+		optimized.configure(dynamic_design)
+		for engine in [reference,optimized]:
+			engine.apply_input(pinion.id,{"torque":0.002})
+			engine.apply_input(worm.id,{"torque":0.02})
+		var dynamic_input:={servo.id:{"voltage":5.0,"target_angle":120.0}}
+		for i in 100:
+			reference.advance(0.001,dynamic_input)
+			optimized.advance(0.001,dynamic_input)
+		equivalent=true
+		for id in reference.states:
+			for key in ["angle","omega","displacement","velocity"]:
+				var expected:=float(reference.states[id][key])
+				if absf(float(optimized.states[id][key])-expected)>maxf(0.0001,absf(expected)*0.0001):
+					equivalent=false
+					print("KERNEL_MISMATCH ",id," ",reference.parts[id].type," ",key," expected=",expected," actual=",optimized.states[id][key])
+		_check(equivalent,"C# kernel preserves gear/rack/worm/servo graph behavior")
+	if errors.is_empty():print("PRECISION_MECHANICS_PASS ",checks)
+	else:print("PRECISION_MECHANICS_FAIL ",checks," failures=",errors.size())
+	quit(0 if errors.is_empty() else 1)
