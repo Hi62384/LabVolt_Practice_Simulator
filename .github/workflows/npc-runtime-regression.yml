@@ -1,7 +1,7 @@
 name: NPC native regressions
 on:
   push:
-    branches: [dev/npc-realtime-overhaul-20261128, dev/npc-spawn-hotfix-20261128, dev/npc-gameplay-repair-20261128, windows-launcher, dev/regression-repair-20261204]
+    branches: [dev/npc-realtime-overhaul-20261128, dev/npc-spawn-hotfix-20261128, dev/npc-gameplay-repair-20261128, windows-launcher, dev/regression-repair-20261204, fix/classroom-ci-regressions]
   pull_request:
     branches: [windows-launcher]
   workflow_dispatch:

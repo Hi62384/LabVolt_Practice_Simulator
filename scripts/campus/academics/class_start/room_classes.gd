@@ -482,7 +482,10 @@ func _restore_classroom_peer(peer: int,identity: String) -> void:
 		var student: Dictionary=activity.students.get(identity,{})
 		if student.is_empty() or student.get("done",false):continue
 		var previous:=int(student.get("peer",0))
-		if previous>0 and game.session.roster.has(previous):continue
+		# A roster/event callback may already have rebound this authenticated
+		# peer. It must not consume or bypass the pending authoritative pose.
+		# Never displace a different connected peer, or relocate twice.
+		if previous>0 and game.session.roster.has(previous) and (previous!=peer or not student.has("reconnect_pose")):continue
 		student.peer=peer
 		var pose: Dictionary=student.get("reconnect_pose",{})
 		student.erase("reconnect_pose")

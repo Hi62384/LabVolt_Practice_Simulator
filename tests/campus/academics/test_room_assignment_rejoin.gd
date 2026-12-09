@@ -33,6 +33,8 @@ func run() -> void:
 	# Use the director's event reservation, including unattended-clock recovery.
 	var service: Node=classes.classroom_events.service
 	if host:
+		var departures: Dictionary={}
+		game.session.peer_departing.connect(func(peer: int,pose: Dictionary):departures[peer]=pose.duplicate(true))
 		if game.session.host_game("Host",26310)!=OK:quit(1);return
 		print("PAPER_REJOIN_HOST_READY")
 		if not await until(func():return game.session.roster.size()==2 and school.identities.size()==2,"identity"):return
@@ -51,6 +53,10 @@ func run() -> void:
 		var id: String=service.rooms[ROOM].round.event_id
 		if not await until(func():return not game.session.roster.has(old_peer),"disconnect"):return
 		print("EVENT_REJOIN_HOST_DISCONNECTED")
+		var saved: Dictionary=activity.students[identity].get("reconnect_pose",{})
+		var expected_position: Vector3=departures.get(old_peer,{}).get("position",Vector3.INF)
+		print("EVENT_REJOIN_DEPARTURE ",expected_position," saved ",saved.get("position",Vector3.INF)," desk ",desk)
+		if not check(expected_position.is_finite() and game.campus.registry.room_contains(ROOM,expected_position) and saved.get("position",Vector3.INF)==expected_position,"Snapshot preserves the last host-accepted in-room pose"):return
 		for poll in 3:
 			service.sync_roster(ROOM,classes._now())
 			if not check(service.lifecycle.states[id].phase=="interrupted","Disconnect interrupts event on every roster check"):return
@@ -59,7 +65,9 @@ func run() -> void:
 		print("EVENT_REJOIN_HOST_RECONNECTED")
 		var new_peer: int=game.session.roster.keys().filter(func(peer):return peer!=1)[0]
 		if not await until(func():return str(school.identities.get(new_peer,""))==identity,"authenticated identity restored"):return
-		if not await until(func():return classes._position(new_peer).distance_to(desk)<.6,"host-authoritative classroom pose restored"):return
+		print("EVENT_REJOIN_RESTORATION ",classes._position(new_peer)," expected ",expected_position," epoch ",game.session.pose_epochs.get(new_peer,0))
+		if not await until(func():return int(game.session.pose_epochs.get(new_peer,0))>0 and classes._position(new_peer).distance_to(expected_position)<.6,"host-authoritative classroom pose restored"):return
+		if not check(not activity.students[identity].has("reconnect_pose"),"Snapshot consumed exactly once"):return
 		print("EVENT_REJOIN_HOST_RESTORED")
 		service.sync_roster(ROOM,classes._now())
 		if not check(new_peer!=old_peer and activity.students[identity].peer==new_peer,"Reconnect retains identity with new peer"):return
@@ -83,6 +91,8 @@ func run() -> void:
 		classes._publish()
 		print("PAPER_ISSUED ",paper_id)
 		if not await until(func():return not game.session.roster.has(new_peer),"second disconnect"):return
+		var second_departure: Vector3=departures.get(new_peer,{}).get("position",Vector3.INF)
+		if not check(second_departure.is_finite() and game.campus.registry.room_contains(ROOM,second_departure) and student.get("reconnect_pose",{}).get("position",Vector3.INF)==second_departure,"Second departure preserves the host-accepted in-room pose"):return
 		var records: Array=school.archive[identity].values().filter(func(record):return record.get("assessment_id","")==activity.id)
 		if not check(not student.done and records.size()==1 and not records[0].has("score"),"Disconnect preserves ungraded official enrollment"):return
 		if not await until(func():
@@ -90,7 +100,7 @@ func run() -> void:
 			return returning!=null and int(returning)!=new_peer and school.papers[paper_id].owner==returning
 		,"paper owner rebind"):return
 		var returning_peer: int=int(school.identities.find_key(identity))
-		if not check(classes._position(returning_peer).distance_to(desk)<.6,"Second reconnect restores the classroom pose"):return
+		if not check(int(game.session.pose_epochs.get(returning_peer,0))>0 and classes._position(returning_peer).distance_to(second_departure)<.6,"Second reconnect restores the saved classroom pose"):return
 		if not check(school.papers[paper_id].answers["0"]=="saved before reconnect","Reconnect preserves saved answer"):return
 		if not check(activity.deadline==assessment_deadline,"Reconnect does not restart timer"):return
 		await create_timer(1).timeout
@@ -110,6 +120,9 @@ func run() -> void:
 		if not await until(func():return not current_event[0].is_empty(),"event view"):return
 		var event_id: String=current_event[0].event_id
 		var old_peer: int=game.multiplayer.get_unique_id()
+		if not await until(func():return game.session.poses.get(old_peer,{}).get("position",Vector3.INF).distance_to(game.player.global_position)<.6,"host acknowledged the departing position"):return
+		var departure_position: Vector3=game.session.poses[old_peer].position
+		if not check(game.campus.registry.room_contains(ROOM,departure_position),"Departing client is inside the classroom"):return
 		game.session.leave()
 		current_event[0]={}
 		await create_timer(.8).timeout
@@ -118,7 +131,8 @@ func run() -> void:
 		# player to the desk or bypass the movement limiter on reconnect.
 		if not await until(func():
 			return (game.session.roster.size()==2 and game.multiplayer.get_unique_id()!=old_peer
-				and game.player.global_position.distance_to(desk)<.6
+				and game.session.local_pose_epoch>0
+				and game.player.global_position.distance_to(departure_position)<.6
 				and current_event[0].get("event_id","")==event_id)
 		,"same event and host-restored pose on the new peer"):return
 		var papers:=func()->Array:
@@ -126,12 +140,14 @@ func run() -> void:
 		if not await until(func():return not papers.call().is_empty(),"issued paper with answer"):return
 		var paper_id: int=papers.call()[0].id
 		var known_peer: int=game.multiplayer.get_unique_id()
+		if not await until(func():return game.session.poses.get(known_peer,{}).get("position",Vector3.INF).distance_to(game.player.global_position)<.6,"host acknowledged the second departure"):return
+		var second_departure: Vector3=game.session.poses[known_peer].position
 		game.session.leave()
 		await create_timer(.8).timeout
 		if game.session.join_game("127.0.0.1","Student",26310)!=OK:quit(1);return
 		if not await until(func():
 			var paper: Dictionary=school.papers.get(paper_id,{})
-			return game.multiplayer.get_unique_id()!=known_peer and game.player.global_position.distance_to(desk)<.6 and paper.get("owner",0)==game.multiplayer.get_unique_id() and paper.get("answers",{}).get("0","")=="saved before reconnect"
+			return game.multiplayer.get_unique_id()!=known_peer and game.session.local_pose_epoch>0 and game.player.global_position.distance_to(second_departure)<.6 and paper.get("owner",0)==game.multiplayer.get_unique_id() and paper.get("answers",{}).get("0","")=="saved before reconnect"
 		,"same paper and answer after second reconnect"):return
 		print("PAPER_REJOIN_CLIENT PASS")
 		await create_timer(4).timeout
