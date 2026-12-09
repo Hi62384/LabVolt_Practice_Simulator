@@ -1110,6 +1110,8 @@ func _functional_inspector(part: Dictionary) -> void:
 	if str(part.get("type","")) in ["spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear"]:
 		var derived:=_label(inspector,"Pitch Ø %.3f mm · outer Ø %.3f mm"%[Mechanics.pitch_radius(part)*2000.0,float(part.dimensions[0])*1000.0])
 		derived.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;derived.theme_type_variation="MutedLabel"
+		if int(part.parameters.get("teeth",24))<17:
+			_label(inspector,"⚠ Low tooth count: conventional involute teeth may undercut. Educational mesh only.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var basic:=VBoxContainer.new();inspector.add_child(basic)
 	var advanced:=VBoxContainer.new()
 	var advanced_button: Button
@@ -1196,10 +1198,13 @@ func _functional_change(key: String,value: Variant) -> void:
 func _connections_inspector(part: Dictionary) -> void:
 	var wires: Array=blueprint.get("wires",[]).filter(func(wire):return wire.a.part==part.id or wire.b.part==part.id)
 	var joints: Array=blueprint.get("joints",[]).filter(func(joint):return joint.a==part.id or joint.b==part.id)
+	var automatic: Array=Mechanics.inferred_attachments(blueprint).filter(func(joint):return joint.a==part.id or joint.b==part.id)
 	var graph:=Mechanics.connections(blueprint.parts,blueprint.get("joints",[]))
 	var edges: Array=graph.get("edges",[]).filter(func(edge):return edge.get("a")==part.id or edge.get("b")==part.id)
-	if wires.is_empty() and joints.is_empty() and edges.is_empty():return
+	if wires.is_empty() and joints.is_empty() and edges.is_empty() and automatic.is_empty():return
 	_label(inspector,"Connections")
+	for joint in automatic:
+		_label(inspector,"Automatic "+str(joint.kind)+" · "+("driving payload" if joint.a==part.id else "follows moving part")).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	for wire in wires:
 		var pin:=str(wire.a.pin if wire.a.part==part.id else wire.b.pin)
 		_button(inspector,"⌁ "+pin+" · cable "+str(wire.id).right(4),_select_wire.bind(wire.id))

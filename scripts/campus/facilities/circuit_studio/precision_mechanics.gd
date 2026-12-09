@@ -153,7 +153,7 @@ static func schema(part: Dictionary) -> Array:
 	var p:=defaults(str(part.get("type","")))
 	var out: Array=[]
 	var definitions:={
-		"teeth":["Teeth",6,256,1,"",true],"module":["Tooth module",0.00005,0.05,0.0001,"m"],
+		"teeth":["Teeth",3,256,1,"",true],"module":["Tooth module",0.00005,0.05,0.0001,"m"],
 		"face_width":["Face width",0.0001,2.0,0.001,"m"],"bore":["Bore radius",0.0,2.0,0.001,"m"],
 		"radius":["Radius",0.0001,2.0,0.001,"m"],"length":["Length",0.0001,10.0,0.001,"m"],
 		"height":["Rack backing height",0.0001,2.0,0.001,"m"],"travel":["Rack half travel",0.001,10.0,0.001,"m"],
@@ -319,13 +319,22 @@ static func shaft_connection(a: Dictionary,b: Dictionary) -> Dictionary:
 	if ak not in ["shaft","hinge","dc_motor","servo","generator"]:
 		if bk not in ["shaft","hinge","dc_motor","servo","generator"]:return {}
 		var reverse:=shaft_connection(b,a)
-		return {} if reverse.is_empty() else _edge(a,b,"shaft",float(reverse.ratio))
+		return {} if reverse.is_empty() else _edge(a,b,str(reverse.kind),float(reverse.ratio),float(reverse.efficiency))
 	if bk not in ROTARY and bk not in ["bearing","commutator"]:return {}
 	var aa:=axis(a)
 	var alignment:=aa.dot(axis(b))
 	var offset:=_v(b.position)-_v(a.position)
 	var axial:=offset.dot(aa)
-	if absf(alignment)<0.999 or (offset-aa*axial).length()>0.00005:return {}
+	if absf(alignment)<0.999:return {}
+	var radial_error:=(offset-aa*axial).length()
+	var shaft_radius:=_shaft_radius(a)
+	var receiving_bore:=bk not in ["shaft","hinge","dc_motor","servo","generator"]
+	# Allow assembly-scale alignment error, bounded by actual bore clearance.
+	# For two solid shafts retain the original strict coaxial tolerance.
+	var bore:=float(b.parameters.get("bore",0.0))
+	var allowance:=clampf(shaft_radius*0.01,0.00001,0.0001)
+	var radial_limit:=minf(maxf(0.00005,shaft_radius*0.1),maxf(0.0,bore-shaft_radius)+allowance) if receiving_bore else 0.00005
+	if radial_error>radial_limit:return {}
 	var ai:=_shaft_interval(a)
 	var bi:=_shaft_interval(b) if bk in ["shaft","hinge","dc_motor","servo","generator"] else Vector2(-_width(b)*0.5,_width(b)*0.5)
 	if alignment<0.0:bi=Vector2(-bi.y,-bi.x)
@@ -336,8 +345,8 @@ static func shaft_connection(a: Dictionary,b: Dictionary) -> Dictionary:
 	if bk in ["dc_motor","servo","generator"]:
 		if alignment>=0.0 and ai.x<bi.x-0.00005:return {}
 		if alignment<0.0 and ai.y>bi.y+0.00005:return {}
-	if bk not in ["shaft","hinge","dc_motor","servo","generator"]:
-		if _shaft_radius(a)>float(b.parameters.get("bore",0.0))+0.00001:return {}
+	if receiving_bore:
+		if bore<=0.0 or shaft_radius+radial_error>bore+allowance:return {}
 	return _edge(a,b,"bearing" if bk=="bearing" else "shaft",1.0 if alignment>=0.0 else -1.0)
 
 static func allowed_overlap(a: Dictionary,b: Dictionary) -> bool:
@@ -351,11 +360,43 @@ static func allowed_overlap(a: Dictionary,b: Dictionary) -> bool:
 		return absf(axis(coil).dot(axis(core)))>0.999 and (delta-axis(coil)*delta.dot(axis(coil))).length()+float(core.parameters.radius)<=float(coil.parameters.bore) and absf(delta.dot(axis(coil)))<(_width(core)+_width(coil))*0.5
 	return false
 
+## Place a bore over the actual output interval, not the motor centre.
+## Preserve the nearest permissible axial position and keep it out of the housing.
+static func _snap_bore(part: Dictionary,target: Dictionary) -> Dictionary:
+	if str(target.type) not in ["shaft","hinge","dc_motor","servo","generator"]:return {}
+	if str(part.type) not in ROTARY and str(part.type) not in ["bearing","commutator"]:return {}
+	if str(part.type) in ["shaft","hinge","dc_motor","servo","generator"]:return {}
+	var shaft_radius:=_shaft_radius(target)
+	if shaft_radius>float(part.parameters.get("bore",0.0)):return {}
+	var result:=part.duplicate(true)
+	var interval:=_shaft_interval(target)
+	var half:=_width(part)*0.5
+	var insertion:=minf(half,minf(shaft_radius,interval.y-interval.x)*0.5)
+	var lower:=interval.x-half+insertion
+	if str(target.type) in ["dc_motor","servo","generator"]:lower=interval.x+half
+	var upper:=interval.y+half-insertion
+	if lower>upper:return {}
+	var axis_vector:=axis(target)
+	var axial:=clampf((_v(part.position)-_v(target.position)).dot(axis_vector),lower,upper)
+	result.position=_enc(_v(target.position)+axis_vector*axial)
+	result.rotation=target.rotation.duplicate()
+	return result if not shaft_connection(target,result).is_empty() else {}
+
 static func snap_to(part: Dictionary,target: Dictionary) -> Dictionary:
 	var result:=part.duplicate(true)
 	if not result.has("parameters") or not target.has("parameters"):return result
 	var kind:=str(result.type)
 	var target_kind:=str(target.type)
+	var bore_snap:=_snap_bore(part,target)
+	if not bore_snap.is_empty():return bore_snap
+	if kind in ["shaft","hinge"] and target.parameters.has("bore") and target_kind not in ["shaft","hinge"]:
+		var shaft_radius:=_shaft_radius(part)
+		if shaft_radius>float(target.parameters.bore):return result
+		result.rotation=target.rotation.duplicate()
+		var axial:=(_v(part.position)-_v(target.position)).dot(axis(target))
+		var reach:=(_width(part)+_width(target))*0.5-minf(_width(part),_width(target))*0.1
+		result.position=_enc(_v(target.position)+axis(target)*clampf(axial,-reach,reach))
+		return result
 	if kind in ["spur_gear","helical_gear","internal_gear"] and target_kind in ["spur_gear","helical_gear","internal_gear"]:
 		result.rotation=target.rotation.duplicate()
 		var distance:=absf(pitch_radius(result)-pitch_radius(target)) if "internal_gear" in [kind,target_kind] else pitch_radius(result)+pitch_radius(target)
@@ -466,7 +507,7 @@ static func connections(parts: Array,joints: Array=[]) -> Dictionary:
 		if str(part.get("type","")) not in ROTARY and str(part.get("type","")) not in ["bearing","rack","commutator"]:continue
 		var size:=_v(part.dimensions)
 		var bounds: AABB=Transform3D(orientation(part),_v(part.position))*AABB(-size*0.5,size)
-		spatial.append({"part":part,"bounds":bounds.grow(0.0001)})
+		spatial.append({"part":part,"bounds":bounds.grow(0.0005)})
 	spatial.sort_custom(func(a,b):return a.bounds.position.x<b.bounds.position.x)
 	for i in spatial.size():
 		for j in range(i+1,spatial.size()):
@@ -486,6 +527,51 @@ static func connections(parts: Array,joints: Array=[]) -> Dictionary:
 			var edge:=shaft_connection(a,b)
 			if not edge.is_empty() and not edges.any(func(e):return (e.a==edge.a and e.b==edge.b) or (e.a==edge.b and e.b==edge.a)):edges.append(edge)
 	return {"edges":edges,"diagnostics":diagnostics}
+
+## Contacts are serialized in the existing blueprint with the local face IDs.
+## Interpret the exposed shaft/rod contact separately from casing contact.
+## No new save format, IDs, or client-only attachment state are required.
+static func _cap_intersects(source: Dictionary,payload: Dictionary,radius: float) -> bool:
+	var cap:=_v(source.position)+axis(source)*_width(source)*0.5
+	var local:=orientation(payload).inverse()*(cap-_v(payload.position))
+	var half:=_v(payload.dimensions)*0.5
+	var closest:=Vector3(clampf(local.x,-half.x,half.x),clampf(local.y,-half.y,half.y),clampf(local.z,-half.z,half.z))
+	return local.distance_to(closest)<=radius+0.00001
+
+static func _moving_contact(source: Dictionary,payload: Dictionary,face: int) -> String:
+	var kind:=str(source.type)
+	# Bore engagement is already a transmission edge. Do not double-drive it.
+	if allowed_overlap(source,payload):return ""
+	if kind in ["dc_motor","generator","servo"] and face==3 and _cap_intersects(source,payload,_shaft_radius(source)):return "rotor"
+	if kind=="solenoid" and face==3 and _cap_intersects(source,payload,float(source.parameters.radius)*0.35):return "slider"
+	if kind=="hinge" and face not in [2,3]:
+		var local:=orientation(source).inverse()*(_v(payload.position)-_v(source.position))
+		var half:=_v(payload.dimensions)*0.5
+		var basis:=orientation(source).inverse()*orientation(payload)
+		var span:=absf(basis.x.y)*half.x+absf(basis.y.y)*half.y+absf(basis.z.y)*half.z
+		if absf(local.y)+span<=_width(source)*0.23:return "hinge"
+	# An exposed upper disc face can carry a rigid payload, while its lower
+	# mounting face remains available for a stationary support.
+	if kind in ["shaft","rotor","spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear"] and face==3 and str(payload.type) not in ROTARY:
+		var radius:=_v(source.dimensions).x*0.5
+		if _cap_intersects(source,payload,radius):return "rotor"
+	return ""
+
+static func inferred_attachments(design: Dictionary) -> Array:
+	var result: Array=[]
+	var by_id: Dictionary={}
+	for part in design.get("parts",[]):by_id[part.id]=part
+	var explicit: Array=design.get("joints",[])
+	for edge in design.get("attachments",[]):
+		if not edge.has("a_face") or not edge.has("b_face") or not by_id.has(edge.a) or not by_id.has(edge.b):continue
+		if explicit.any(func(j):return j.kind in ["rotor","hinge","shaft"] and ((j.a==edge.a and j.b==edge.b) or (j.b==edge.a and j.a==edge.b))):continue
+		var a: Dictionary=by_id[edge.a]
+		var b: Dictionary=by_id[edge.b]
+		var ab:=_moving_contact(a,b,int(edge.a_face))
+		var ba:=_moving_contact(b,a,int(edge.b_face))
+		if not ab.is_empty() and ba.is_empty():result.append({"a":a.id,"b":b.id,"kind":ab})
+		elif not ba.is_empty() and ab.is_empty():result.append({"a":b.id,"b":a.id,"kind":ba})
+	return result
 
 static func physical_connections(parts: Array,joints: Array=[]) -> Array:
 	var result: Array=connections(parts,joints).edges
@@ -598,6 +684,7 @@ func configure(design: Dictionary) -> String:
 					_magnetic[joint.a].append(joint.b)
 			"commutator":_cams[joint.b]=joint.a
 			"rotor","hinge":_followers.append(joint.duplicate(true))
+	_followers.append_array(inferred_attachments(design))
 	_compile_payloads()
 	_compile_groups()
 	if ClassDB.class_exists("CSharpScript"):
@@ -710,13 +797,13 @@ func _compile_payloads() -> void:
 				_locked_rotors[owner[id]]=true
 			owner[id]=joint.a
 		_payload_members[joint.b]=members
-	for id in _locked_rotors:diagnostics.append("Locked rotating attachment: "+str(parts[id].name)+" is rigidly bridged by its payload")
+	for id in _locked_rotors:diagnostics.append("Locked moving attachment: "+str(parts[id].name)+" is rigidly bridged by its payload")
 
 func _payload_inertia(rotor_id: String) -> float:
 	var total:=0.0
 	var rotor: Dictionary=parts[rotor_id]
 	for joint in _followers:
-		if joint.a!=rotor_id:continue
+		if joint.a!=rotor_id or joint.kind=="slider":continue
 		for id in _payload_members.get(joint.b,[joint.b]):
 			var body: Dictionary=parts[id]
 			var size:=_v(body.dimensions)
@@ -979,9 +1066,14 @@ func _step_solenoid(id: String,dt: float,electrical: Dictionary) -> void:
 	var field:=clampf(MU0*float(p.turns)*current/effective_gap,-float(p.saturation),float(p.saturation))
 	var force:=field*field*float(p.area)/(2.0*MU0)
 	var net:=force-float(p.spring)*float(state.displacement)-float(p.load_force)
-	var next:=integrate_scalar(float(state.displacement),float(state.velocity),float(p.mass),float(p.damping),net,0.0,dt)
-	state.displacement=clampf(next.x,0.0,float(p.stroke))
-	state.velocity=next.y if next.x>0.0 and next.x<float(p.stroke) else 0.0
+	var moving_mass:=float(p.mass)
+	for joint in _followers:
+		if joint.kind=="slider" and joint.a==id:
+			for payload in _payload_members.get(joint.b,[joint.b]):moving_mass+=mass(parts[payload])
+	var next:=integrate_scalar(float(state.displacement),float(state.velocity),moving_mass,float(p.damping),net,0.0,dt)
+	state.locked=_locked_rotors.has(id)
+	state.displacement=0.0 if state.locked else clampf(next.x,0.0,float(p.stroke))
+	state.velocity=next.y if not state.locked and next.x>0.0 and next.x<float(p.stroke) else 0.0
 	state.force=force
 	state.field_tesla=field
 	state.current=current
@@ -1048,7 +1140,9 @@ func poses() -> Dictionary:
 			var original:=Transform3D(orientation(source),_v(source.position))
 			var turn:=float(_states[joint.a].angle)-deg_to_rad(float(source.parameters.get("initial_angle",0.0)))
 			var moved: Transform3D=result[joint.a]
-			if str(source.type) not in GEARS and source.type not in ["shaft","rotor","coil"]:moved=moved*Transform3D(Basis(Vector3.UP,turn),Vector3.ZERO)
+			if joint.kind=="slider":
+				moved.origin+=moved.basis.y*float(_states[joint.a].displacement)
+			elif str(source.type) not in GEARS and source.type not in ["shaft","rotor","coil"]:moved=moved*Transform3D(Basis(Vector3.UP,turn),Vector3.ZERO)
 			var delta:=moved*original.affine_inverse()
 			for member in _payload_members.get(joint.b,[joint.b]):result[member]=delta*result[member]
 			done[joint.b]=true
@@ -1078,7 +1172,7 @@ func posed_parts() -> Array:
 
 func rotor_owner(id: String) -> String:
 	for joint in _followers:
-		if id in _payload_members.get(joint.b,[joint.b]):return str(joint.a)
+		if joint.kind!="slider" and id in _payload_members.get(joint.b,[joint.b]):return str(joint.a)
 	if parts.has(id) and str(parts[id].type) in ["shaft","rotor","spur_gear","helical_gear","bevel_gear","worm","worm_wheel","internal_gear","coil"]:return id
 	return ""
 
