@@ -5,7 +5,8 @@ extends RefCounted
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Geometry=preload("res://scripts/procedural_animation/construction_geometry.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
-const VERSION:=1
+const SpatialSemantic=preload("res://scripts/procedural_animation/semantic_spatial.gd")
+const VERSION:=2
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -358,7 +359,19 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		return _slide(source.title,script,beats,checked.scene,empty_records,{"escape_hatch":true,"object_count":checked.scene.objects.size()})
 	var raw_objects: Variant=source.get("objects")
 	if not raw_objects is Array or raw_objects.is_empty() or raw_objects.size()>MAX_OBJECTS:return _fail("objects","Use 1–24 semantic objects; repeated details are expanded locally.")
-	var resolved:=_resolve_records(raw_objects)
+	# Compile compact spatial subassemblies before ordinary planar layout.
+	# Qualified part IDs remain semantic identities; runtime focus resolves
+	# to the native panel, while actions and visibility affect exact nodes.
+	var spatial_aliases: Dictionary={}
+	var spatial_receipts: Dictionary={}
+	var expanded_objects: Array=raw_objects.duplicate(true)
+	for raw in expanded_objects:
+		if not raw is Dictionary or raw.get("shape")!="spatial" or not raw.get("geometry") is Dictionary or not raw.geometry.has("parts"):continue
+		if not _text(raw.get("id"),80) or "/" in raw.id:return _fail("objects.spatial","Spatial panel name cannot contain /.")
+		var expanded:=SpatialSemantic.compile(raw.geometry,raw.id,beats,BEAT_SECONDS)
+		if not expanded.ok:return expanded
+		raw.geometry=expanded.geometry;spatial_aliases.merge(expanded.aliases);spatial_receipts[raw.id]=expanded.receipt
+	var resolved:=_resolve_records(expanded_objects)
 	if not resolved.ok:return resolved
 	var records: Dictionary=resolved.records
 	var duration:=float(beats.size())*BEAT_SECONDS
@@ -472,6 +485,12 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 			var particle: Dictionary=by_id[record.body_id]
 			particle.erase("parent");particle.erase("points");particle.erase("x");particle.erase("y");particle.route=records[route].body_id
 			record.id=record.body_id
+	# Register subpart aliases only after planar packing and wire construction.
+	for alias in spatial_aliases:
+		var panel: String=str(alias).get_slice("/",0)
+		if records.has(alias) or not records.has(panel):return _fail("spatial.alias","Conflicting qualified part name.")
+		var panel_record: Dictionary=records[panel]
+		records[alias]={"id":panel_record.id,"body_id":panel_record.body_id,"raw":{"shape":"spatial","material":panel_record.raw.get("material","abstract")},"spatial_part":spatial_aliases[alias]}
 	# Visibility and action compilation use beat indices, never guessed audio
 	# durations. Every supported transition is deterministic on seek/replay.
 	var deferred: Dictionary={}
@@ -480,7 +499,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		for field in ["focus","show","hide"]:
 			if not _valid_ids(beat.get(field,[]),records):return _fail("beats[%d].%s"%[i,field],"Unknown semantic reference or too many targets.")
 		for id in beat.get("show",[]):
-			if not deferred.has(id):deferred[id]=i
+			if not records[id].has("spatial_part") and not deferred.has(id):deferred[id]=i
 	for name in deferred:
 		if int(deferred[name])>0:by_id[records[name].id].alpha=0.
 	var sweeps: Dictionary={}
@@ -491,11 +510,13 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		var at:=float(i)*BEAT_SECONDS
 		for id in beat.get("show",[]):
 			if id in beat.get("hide",[]):return _fail("beats[%d]"%i,"Cannot show and hide the same part together.")
-			_visibility(by_id[records[id].id],at,true)
-		for id in beat.get("hide",[]):_visibility(by_id[records[id].id],at,false)
+			if not records[id].has("spatial_part"):_visibility(by_id[records[id].id],at,true)
+		for id in beat.get("hide",[]):
+			if not records[id].has("spatial_part"):_visibility(by_id[records[id].id],at,false)
 		var actions: Variant=beat.get("actions",[])
 		if not actions is Array or actions.size()>8:return _fail("beats[%d].actions"%i,"Use at most eight coordinated actions per beat.")
 		for action in actions:
+			if action is Dictionary and action.get("target") is String and spatial_aliases.has(action.target):continue
 			if not action is Dictionary or not _known(action,["op","target","by","factor","to","direction","distance","quantity","path","from","orient"]):return _fail("beats[%d].actions"%i,"Unknown action fields.")
 			var op: String=str(action.get("op",""))
 			if op=="sweep":
@@ -603,7 +624,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	if not normalized.ok:return _fail("scene",str(normalized.get("error","Canonical normalization failed.")))
 	var checked:=Document.compile(normalized.scene)
 	if not checked.ok:return _fail("scene",str(checked.get("error","Canonical validation failed.")))
-	return _slide(source.title,script,beats,normalized.scene,records,{"object_count":normalized.scene.objects.size(),"semantic_objects":raw_objects.size(),"generated_annotations":annotation_count,"framing":framing,"normalized_repairs":normalized.get("repairs",[]),"view_policy":"Stable full-motion framing; closeup requests retain context until a dedicated isolated view can be safely compiled."})
+	return _slide(source.title,script,beats,normalized.scene,records,{"object_count":normalized.scene.objects.size(),"semantic_objects":raw_objects.size(),"generated_annotations":annotation_count,"framing":framing,"normalized_repairs":normalized.get("repairs",[]),"spatial":spatial_receipts,"view_policy":"Stable full-motion framing; closeup requests retain context until a dedicated isolated view can be safely compiled."})
 
 static func _slide(title: String,script: String,beats: Array,scene: Dictionary,records: Dictionary,receipt: Dictionary) -> Dictionary:
 	var compiled_beats: Array=[]
@@ -612,7 +633,9 @@ static func _slide(title: String,script: String,beats: Array,scene: Dictionary,r
 		var beat: Dictionary=beats[index]
 		var focus: Array=[]
 		for id in beat.get("focus",[]):
-			if records.has(id):focus.append("visual."+str(records[id].get("body_id",records[id].id)))
+			if records.has(id):
+				var reference: String="visual."+str(records[id].get("body_id",records[id].id))
+				if reference not in focus:focus.append(reference)
 		if focus.is_empty():focus=["visual"]
 		var intent: String=str(beat.get("intent","process" if not beat.get("actions",[]).is_empty() else "static_relationship"))
 		var compiled: Dictionary={"id":"beat%d"%(index+1),"narration":beat.say,"stage":0,"intent":intent,"focus_ids":focus,"reveal_ids":["visual"] if index==0 else [],"animation_windows":{"visual":[duration*float(index)/float(beats.size()),duration*float(index+1)/float(beats.size())]}}
@@ -621,7 +644,9 @@ static func _slide(title: String,script: String,beats: Array,scene: Dictionary,r
 		compiled_beats.append(compiled)
 	var slide: Dictionary={"title":title,"layout":"auto","elements":[{"id":"visual","kind":"animation","stage":0,"persistent":true,"scene":scene}],"beats":compiled_beats}
 	var id_map: Dictionary={}
-	for name in records:id_map[name]={"group":records[name].id,"body":records[name].get("body_id",records[name].id)}
+	for name in records:
+		id_map[name]={"group":records[name].id,"body":records[name].get("body_id",records[name].id)}
+		if records[name].has("spatial_part"):id_map[name].spatial_part=records[name].spatial_part
 	receipt.identities=id_map
 	receipt.narration_mapping="Each authored beat window maps to measured audible beat progress in Animation World playback."
 	return {"ok":true,"slide":slide,"narration":script,"receipt":receipt}

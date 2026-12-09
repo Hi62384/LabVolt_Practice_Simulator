@@ -103,6 +103,23 @@ func test_path_follow() -> void:
 	var invalid:=source.duplicate(true);invalid.beats[1].actions[0].from=.2
 	check(not Semantic.compile(invalid).ok,"Discontinuous route progress is rejected")
 
+func test_spatial_semantics() -> void:
+	var source: Dictionary={"title":"Cutaway of a fictional rotary instrument","objects":[{"id":"instrument","shape":"spatial","geometry":{"view":"isometric","parts":[{"id":"housing","shape":"shell","size":[3,2,3],"material":"metal","opening":100},{"id":"shaft","shape":"cylinder","size":[.5,1.5,.5],"inside":"housing","material":"copper"},{"id":"wheel","shape":"gear","size":[1.4,1.4,.24],"attach":"shaft","side":"center","material":"metal","teeth":10}]}}],"beats":[{"say":"The open shell lets us see the shaft and wheel.","focus":["instrument/shaft","instrument/wheel"],"intent":"inspect"},{"say":"The shaft turns and carries the attached wheel around.","focus":["instrument/wheel"],"intent":"process","actions":[{"op":"rotate","target":"instrument/shaft","axis":"y","by":180}]}]}
+	var built:=compile_fixture(source)
+	if built.is_empty():return
+	var player:=Player.new()
+	check(player.load_scene(built.slide.elements[0].scene),"Compact spatial assembly reaches the native renderer contract")
+	if player.scene.is_empty():return
+	var id: String=built.receipt.identities.instrument.body
+	var native: Dictionary=player.compiled.spatial_scenes[id]
+	var shaft_id: String=built.receipt.identities["instrument/shaft"].spatial_part
+	var wheel_id: String=built.receipt.identities["instrument/wheel"].spatial_part
+	check(native.indexed[wheel_id].parent==shaft_id,"Native wheel inherits the shaft transform")
+	check(native.indexed[shaft_id].tracks.ry[-1][1]==180.,"Beat compiles native rotation without camera/keyframe authoring")
+	check(native.triangles>0 and native.triangles<=12000,"Expanded native geometry remains within resource budget")
+	var bad:=source.duplicate(true);bad.objects[0].geometry.parts[1].inside="wheel"
+	check(not Semantic.compile(bad).ok,"Spatial cyclic placement is rejected")
+
 func test_limits() -> void:
 	var invalid:=atom();invalid.objects[0].inside="nucleus"
 	check(not Semantic.compile(invalid).ok,"Cyclic attachment graph fails deterministically")
@@ -146,7 +163,7 @@ func native_frames() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_limits()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_limits()
 	await native_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)
