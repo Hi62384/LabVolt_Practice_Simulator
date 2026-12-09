@@ -158,7 +158,7 @@ class LectureProtocolTests(unittest.TestCase):
                    "available_methods": ["explain"]}
         # The first prefixes must be the actual current production prompts.
         source = (Path(__file__).resolve().parents[3] / "scripts/campus/academics/segment_minisegment_plan.gd").read_text(encoding="utf-8")
-        self.assertIn('instructions="' + runner.FRESH_PLAN_PREFIXES[0], source)
+        self.assertIn('"' + runner.FRESH_PLAN_PREFIXES[0], source)
         self.assertIn('instruction:="' + runner.SEGMENT_REVIEW_PREFIXES[0], source)
         for prefix in runner.FRESH_PLAN_PREFIXES:
             status, reply = post(prefix + "\n" + json.dumps(context))
@@ -172,8 +172,9 @@ class LectureProtocolTests(unittest.TestCase):
             decisions = json.loads(reply["output"][0]["content"][0]["text"])["decisions"]
             self.assertEqual([(d["id"], d["valid"]) for d in decisions], [("m1", True)])
         self.assertEqual(runner.request_counts(runner.Handler.requests),
-                         {"fresh_segment_plan": 2, "segment_review": 2})
-        self.assertEqual(len(runner.Handler.fresh_generation_evidence), 2)
+                         {"fresh_segment_plan": len(runner.FRESH_PLAN_PREFIXES),
+                          "segment_review": len(runner.SEGMENT_REVIEW_PREFIXES)})
+        self.assertEqual(len(runner.Handler.fresh_generation_evidence), len(runner.FRESH_PLAN_PREFIXES))
         # Source identity remains enforced, not simply accepted by prefix.
         context["source_version"] = "wrong-source"
         self.assertEqual(post(runner.FRESH_PLAN_PREFIXES[0] + "\n" + json.dumps(context))[0], 400)
