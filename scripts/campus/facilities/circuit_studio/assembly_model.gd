@@ -290,7 +290,11 @@ static func structure_error(id: String,designs: Dictionary,pcbs: Dictionary) -> 
 	var error:=validate(id,designs,pcbs)
 	if not error.is_empty():return error
 	if designs[id].get("version",1)==Precision.VERSION:
-		return "Connect all disconnected components before fabrication." if not Precision.unanchored(designs[id]).is_empty() else ""
+		if not Precision.unanchored(designs[id]).is_empty():return "Connect all disconnected components before fabrication."
+		for custom_id in designs[id].get("definitions",{}):
+			var routing_error:=Custom.manufacturing_error(str(custom_id),designs[id].definitions)
+			if not routing_error.is_empty():return routing_error
+		return ""
 	var parts:=flattened(id,designs,pcbs)
 	if parts.is_empty():return "The assembly has no physical parts"
 	for part in parts:

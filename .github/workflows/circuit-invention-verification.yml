@@ -84,24 +84,22 @@ jobs:
           curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip"
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
           chmod +x "$RUNNER_TEMP/Godot_v4.5.1-stable_linux.x86_64"
-      - name: Run isolated precision model and editor fixtures
+      - name: Run isolated precision model and mechanical fixtures
         run: |
           set -euo pipefail
           project="$RUNNER_TEMP/precision-fixture"
           source_path="scripts/campus/facilities/circuit_studio"
           test_path="tests/campus/circuit_studio"
           mkdir -p "$project/$source_path" "$project/$test_path"
-          for name in precision_materials precision_model precision_viewport precision_editor; do
-            cp "$source_path/$name.gd" "$project/$source_path/"
-          done
-          for name in precision_model_test precision_ui_smoke_test; do
+          cp -R scripts "$project/"
+          for name in precision_model_test precision_mechanics_test; do
             cp "$test_path/$name.gd" "$project/$test_path/"
           done
           printf '[application]\nconfig/name="Precision fixture"\n[display]\nwindow/size/viewport_width=1280\nwindow/size/viewport_height=800\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n' > "$project/project.godot"
           export XDG_DATA_HOME="$RUNNER_TEMP/precision-userdata"
           godot="$RUNNER_TEMP/Godot_v4.5.1-stable_linux.x86_64"
           failed=0
-          for pair in "precision_model_test:PRECISION_MODEL PASS" "precision_ui_smoke_test:PRECISION_UI_SMOKE PASS"; do
+          for pair in "precision_model_test:PRECISION_MODEL PASS" "precision_mechanics_test:PRECISION_MECHANICS_PASS"; do
             name="${pair%%:*}"
             marker="${pair#*:}"
             echo "RUN $name"
@@ -173,6 +171,9 @@ jobs:
           $tests = [ordered]@{
             'tests/electronics/test_workshop_discrete_values.gd' = 'WORKSHOP_DISCRETE_VALUES PASS'
             'tests/campus/circuit_studio/precision_model_test.gd' = 'PRECISION_MODEL PASS'
+            'tests/campus/circuit_studio/precision_mechanics_test.gd' = 'PRECISION_MECHANICS_PASS'
+            'tests/campus/circuit_studio/precision_electrical_test.gd' = 'PRECISION_ELECTRICAL_PASS'
+            'tests/campus/circuit_studio/precision_electrical_devices_test.gd' = 'PRECISION_ELECTRICAL_DEVICES_PASS'
             'tests/campus/circuit_studio/precision_editor_test.gd' = 'PRECISION_EDITOR PASS'
             'tests/campus/circuit_studio/invention_editor_test.gd' = 'INVENTION_EDITOR PASS'
             'tests/electronics/test_adjustable_passives.gd' = 'ADJUSTABLE_PASSIVES PASS'

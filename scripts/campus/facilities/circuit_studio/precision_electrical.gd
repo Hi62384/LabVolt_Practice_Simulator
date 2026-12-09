@@ -1,0 +1,319 @@
+extends RefCounted
+## Alternative physical frontend for the authoritative electronics catalogue.
+## Pin identifiers are package ordinals, never renderer nodes or route vertices.
+const Catalog=preload("res://scripts/electronics_catalog.gd")
+const Custom=preload("res://scripts/custom_circuit.gd")
+const Values=preload("res://scripts/electronics/component_values/values.gd")
+const Devices=preload("res://scripts/device_models.gd")
+const FirmwareSchema=preload("res://scripts/inventory_authority/firmware_schema.gd")
+const IO=preload("res://scripts/io_devices/controls.gd")
+const ACTUATORS: Array[String]=["dc_motor","servo","generator","coil","solenoid","contact","commutator"]
+const MAX_WIRES:=512
+const MAX_BENDS:=32
+const STATE_FIELDS: Array[String]=["firmware","native_firmware","native_sources","code_files","run","pressed","setting","source_voltage","source_frequency","source_wave","io_input"]
+
+static func catalogue(definitions: Dictionary={}) -> Array:
+	var result: Array=[]
+	var entries:=Custom.catalog(definitions)
+	var ids:=entries.keys();ids.sort()
+	for id in ids:
+		var model: Dictionary=entries[id]
+		result.append({"id":id,"name":model.name,"category":"Custom" if str(id).begins_with("ic:") else "Electrical","subcategory":subcategory(model),"entry":model})
+	return result
+
+static func catalog(definitions: Dictionary={}) -> Dictionary:
+	return Custom.catalog(definitions)
+
+static func subcategory(model: Dictionary) -> String:
+	var kind:=str(model.get("kind",""))
+	if kind=="module":return "Custom PCBs" if model.get("category","")=="PCB" else "Custom ICs"
+	if kind in ["V","portable_source","solar_panel"]:return "Power sources"
+	if kind in ["R","C","L","polar_cap","variable_resistor","variable_cap","variable_inductor","signal_transformer"]:return "Passive components"
+	if kind in ["D","LED","bjt","photodiode","photoresistor"]:return "Semiconductors and sensors"
+	if kind in ["controller","native_controller"]:return "Programmable components"
+	if kind in ["button","toggle","pot"] or not IO.defaults(kind).is_empty():return "Switches and inputs"
+	if kind in ["io_motor","io_vibration","io_servo","io_relay","io_bridge","speaker","buzzer"]:return "Actuators"
+	if model.get("category","")=="Output":return "Displays and outputs"
+	if kind=="logic" or kind in ["flip74","shift595"]:return "Logic"
+	if kind=="opamp" or kind=="timer555":return "Analog ICs"
+	return "Integrated circuits"
+
+static func make_part(catalog_id: String,at: Vector3=Vector3(0,.05,0),definitions: Dictionary={}) -> Dictionary:
+	var model: Dictionary=Custom.catalog_entry(definitions.get(catalog_id)) if catalog_id.begins_with("ic:") else Catalog.simulation_entry(catalog_id)
+	if model.is_empty():return {}
+	var size:=default_dimensions(model)
+	if catalog_id.begins_with("ic:"):
+		var footprint: Dictionary=definitions.get(catalog_id,{}).get("footprint",{})
+		if not footprint.is_empty():size=Vector3(float(footprint.get("width",8))*.00254,maxf(.005,float(footprint.get("body_height_mm",25))*.001),float(footprint.get("height",8))*.00254)
+	return {"id":"part:"+Crypto.new().generate_random_bytes(12).hex_encode(),"type":"electrical","name":str(model.name).left(80),"material":"abs","position":[at.x,at.y,at.z],"rotation":[0.0,0.0,0.0],"dimensions":[size.x,size.y,size.z],"parameters":{"catalog_id":catalog_id}}
+
+static func component(catalog_id: String,at: Vector3=Vector3(0,.05,0),definitions: Dictionary={}) -> Dictionary:
+	return make_part(catalog_id,at,definitions)
+
+static func default_dimensions(model: Dictionary) -> Vector3:
+	var kind:=str(model.get("kind",""));var count:int=model.get("pins",[]).size()
+	if kind in ["R","D","L"]:return Vector3(.04,.012,.014)
+	if kind in ["C","polar_cap","LED","photodiode"]:return Vector3(.02,.03,.02)
+	if kind in ["V","portable_source"]:return Vector3(.07,.045,.045)
+	if kind=="native_controller":return Vector3(.10,.025,.07)
+	if kind=="module" and model.get("category","")=="PCB":return Vector3(.10,.025,.08)
+	if kind in ["speaker","buzzer","io_motor","io_servo","io_vibration"]:return Vector3(.05,.045,.045)
+	if model.get("category","")=="Output":return Vector3(.065,.025,.045)
+	return Vector3(maxf(.025,minf(.14,float(count)*.004)),.02,.03)
+
+static func entry(part: Dictionary,definitions: Dictionary={}) -> Dictionary:
+	var kind:=str(part.get("type",""))
+	if kind=="electrical":
+		var id:=str(part.get("parameters",{}).get("catalog_id",""))
+		return Custom.catalog_entry(definitions.get(id)) if id.begins_with("ic:") else Catalog.simulation_entry(id)
+	if kind in ACTUATORS:
+		var pins: Array=["+","−"]
+		if kind=="servo":pins=["VCC","GND","SIGNAL"]
+		if kind=="commutator":pins=["Brush +","Brush −","Winding A","Winding B"]
+		return {"name":str(part.get("name",kind.capitalize())),"kind":kind,"category":"Electrical","pins":pins,"price":20,"rating":"Coupled electromechanical educational model"}
+	return {}
+
+static func is_electrical(part: Dictionary) -> bool:
+	return str(part.get("type",""))=="electrical" or str(part.get("type","")) in ACTUATORS
+
+static func part_error(part: Dictionary,definitions: Dictionary={}) -> String:
+	if str(part.get("type",""))!="electrical":return ""
+	if not part.get("parameters") is Dictionary:return "Electrical component requires parameters"
+	var parameters: Dictionary=part.parameters
+	if parameters.size()>STATE_FIELDS.size()+1 or not parameters.get("catalog_id") is String:return "Invalid electrical parameters"
+	for key in parameters:
+		if key!="catalog_id" and key not in STATE_FIELDS:return "Unknown electrical property: "+str(key)
+	var id:=str(parameters.catalog_id)
+	var model:=entry(part,definitions)
+	if model.is_empty():return "Unknown electrical component"
+	if id.begins_with("ic:"):
+		var error:=Custom.validate(id,definitions)
+		if not error.is_empty():return error
+	if not FirmwareSchema.part(parameters):return "Invalid firmware image or source"
+	if parameters.has("native_firmware") and (model.get("kind","")!="native_controller" or parameters.native_firmware.get("board","")!=model.get("board","")):return "Compiled firmware targets a different controller"
+	if parameters.has("firmware"):
+		if not parameters.firmware is String or parameters.firmware.length()>8192:return "Invalid controller program"
+		if not preload("res://scripts/firmware_runtime.gd").compile(parameters.firmware).ok:return "Controller program does not compile"
+	for key in ["run","pressed"]:
+		if parameters.has(key) and not parameters[key] is bool:return "Invalid "+key
+	for key in ["setting","source_voltage","source_frequency","source_wave"]:
+		if not parameters.has(key):continue
+		var value: Variant=parameters[key]
+		if not (value is int or value is float) or not is_finite(float(value)):return "Invalid "+key
+		if key=="setting" and (value<0 or value>1):return "Setting must be between zero and one"
+		if key=="source_voltage" and (value<0 or value>30):return "Source voltage is outside supported range"
+		if key=="source_frequency" and (value<.1 or value>200):return "Source frequency is outside supported range"
+		if key=="source_wave" and (value!=floor(value) or value<0 or value>=preload("res://scripts/electronics/portable_sources.gd").WAVES.size()):return "Invalid waveform"
+	if parameters.has("io_input"):
+		var issue: String=preload("res://scripts/io_devices/host_adapter.gd").validate_controls({"input":parameters.io_input},{"input":str(model.get("kind",""))})
+		if not issue.is_empty():return issue
+	return ""
+
+static func property_schema(part: Dictionary,definitions: Dictionary={}) -> Dictionary:
+	return Values.editable_fields(entry(part,definitions)) if str(part.get("type",""))=="electrical" else {}
+
+static func configure_property(part: Dictionary,key: String,value: Variant,definitions: Dictionary={}) -> Dictionary:
+	if str(part.get("type",""))!="electrical":return {"ok":false,"error":"Not an electrical catalogue component"}
+	var current:=entry(part,definitions)
+	var id:=str(part.parameters.catalog_id)
+	var base_catalog:=Catalog.all()
+	var resolved:=Values.resolve(id,base_catalog)
+	var base_id:=str(resolved.get("base_id",id))
+	if current.get("fixed_catalog_variant",false) and current.get("kind","") not in ["C","polar_cap"]:
+		base_id=str({"R":"r1000","L":"l1"}.get(str(current.get("kind","")),base_id))
+	if not base_catalog.has(base_id):return {"ok":false,"error":"This package has no editable electrical ratings"}
+	var settings: Dictionary={}
+	for field in Values.fields(base_catalog[base_id]):
+		if current.has(field):settings[str(field)]=current[field]
+	if key=="color" and current.get("led_color_option",false):
+		if not value is String or not base_catalog.get(value,{}).get("led_color_option",false):return {"ok":false,"error":"Choose a supported LED colour"}
+		base_id=str(value)
+	else:settings[key]=value
+	var configured:=Values.configure(base_id,settings,base_catalog)
+	if not configured.get("ok",false):return configured
+	var copy:=part.duplicate(true)
+	copy.parameters.catalog_id=configured.id
+	return {"ok":true,"part":copy,"error":""}
+
+static func terminals(part: Dictionary,definitions: Dictionary={}) -> Array:
+	var model:=entry(part,definitions)
+	if model.is_empty():return []
+	var size:=_vector(part.get("dimensions",[.04,.02,.03]))
+	var names: Array=model.get("pins",[]);var out: Array=[]
+	var kind:=str(model.get("kind",""))
+	var package: Dictionary=definitions.get(str(part.get("parameters",{}).get("catalog_id","")),{})
+	var physical: bool=kind=="module" and preload("res://scripts/package_editor/package_geometry.gd").explicit_pins(package)
+	for i in names.size():
+		var position: Vector3
+		if physical:
+			var pin: Vector2i=preload("res://scripts/package_editor/package_geometry.gd").position(package.pins[i])
+			position=Vector3((float(pin.x+.5)/maxf(1,float(package.footprint.width))-.5)*size.x,size.y*.25,(float(pin.y+.5)/maxf(1,float(package.footprint.height))-.5)*size.z)
+		elif names.size()==2:
+			position=Vector3(size.x*(-.5 if i==0 else .5),0,0)
+		elif names.size()<=4 and kind not in ["module","commutator"]:
+			position=Vector3((float(i)/maxf(1,names.size()-1)-.5)*size.x*.8,-size.y*.2,size.z*.5)
+		else:
+			var left_count:=ceili(names.size()/2.0)
+			var side:=0 if i<left_count else 1
+			var index:=i if side==0 else names.size()-1-i
+			var count:=left_count if side==0 else names.size()-left_count
+			position=Vector3((float(index+.5)/maxf(count,1)-.5)*size.x,size.y*-.1,size.z*(-.5 if side==0 else .5))
+		out.append({"id":"p%d"%i,"label":str(names[i]),"position":position,"index":i})
+	return out
+
+static func terminal_position(part: Dictionary,pin: String,definitions: Dictionary={}) -> Vector3:
+	for terminal in terminals(part,definitions):
+		if terminal.id==pin:
+			return _vector(part.position)+Basis.from_euler(_vector(part.rotation)*PI/180.0)*terminal.position
+	return Vector3.INF
+
+static func _vector(raw: Array) -> Vector3:
+	return Vector3(float(raw[0]),float(raw[1]),float(raw[2]))
+
+static func node(endpoint: Dictionary,prefix: String="board/") -> String:
+	return prefix+str(endpoint.part)+"/"+str(endpoint.pin)
+
+static func new_wire(a: Dictionary,b: Dictionary,points: Array=[],color: String="49cdb8",thickness: float=.002) -> Dictionary:
+	return {"id":"wire:"+Crypto.new().generate_random_bytes(12).hex_encode(),"a":a.duplicate(true),"b":b.duplicate(true),"points":points.duplicate(true),"color":color,"thickness":thickness}
+
+static func wire_error(design: Dictionary,definitions: Dictionary={}) -> String:
+	var wires: Variant=design.get("wires",[])
+	if not wires is Array or wires.size()>MAX_WIRES:return "Too many electrical wires"
+	var defs:=definitions.duplicate(true);defs.merge(design.get("definitions",{}),true)
+	var pins: Dictionary={};var seen: Dictionary={};var pairs: Dictionary={}
+	for part in design.get("parts",[]):
+		if not part is Dictionary:continue
+		pins[str(part.get("id",""))]=terminals(part,defs).map(func(t):return str(t.id))
+	for wire in wires:
+		if not wire is Dictionary or wire.size()!=6:return "Invalid electrical wire"
+		if not _stable_id(wire.get("id"),"wire:") or seen.has(wire.id):return "Invalid or duplicate wire identity"
+		seen[wire.id]=true
+		for field in ["a","b"]:
+			var endpoint: Variant=wire.get(field)
+			if not endpoint is Dictionary or endpoint.size()!=2 or not endpoint.get("part") is String or not endpoint.get("pin") is String:return "Invalid wire terminal"
+			if not pins.has(endpoint.part) or endpoint.pin not in pins[endpoint.part]:return "Wire terminal no longer exists"
+		var a:=node(wire.a);var b:=node(wire.b)
+		if a==b:return "A wire needs two different terminals"
+		var key:=a+"|"+b if a<b else b+"|"+a
+		if pairs.has(key):return "Terminals are already connected"
+		pairs[key]=true
+		if not wire.get("points") is Array or wire.points.size()>MAX_BENDS:return "Too many wire routing points"
+		for point in wire.points:
+			if not point is Array or point.size()!=3:return "Invalid 3D wire route"
+			for value in point:
+				if not (value is int or value is float) or not is_finite(float(value)) or absf(float(value))>100:return "Wire route exceeds construction space"
+		var colour: Variant=wire.get("color")
+		if not colour is String or not Color.html_is_valid(colour) or colour.trim_prefix("#").length() not in [6,8]:return "Invalid wire colour"
+		var width: Variant=wire.get("thickness")
+		if not (width is int or width is float) or not is_finite(float(width)) or width<.0001 or width>.05:return "Wire diameter must be 0.1–50 mm"
+	return ""
+
+static func _stable_id(value: Variant,prefix: String) -> bool:
+	if not value is String or not value.begins_with(prefix) or value.length()!=prefix.length()+24:return false
+	for c in value.substr(prefix.length()):
+		if c not in "0123456789abcdef":return false
+	return true
+
+static func definitions_error(definitions: Variant) -> String:
+	if not definitions is Dictionary or definitions.size()>128:return "Invalid embedded circuit library"
+	for id in definitions:
+		if not id is String or not id.begins_with("ic:"):return "Invalid embedded circuit identity"
+		var error:=Custom.validate(id,definitions)
+		if not error.is_empty():return error
+	return ""
+
+static func capture_definitions(catalog_id: String,definitions: Dictionary) -> Dictionary:
+	var out: Dictionary={}
+	if not catalog_id.begins_with("ic:") or not Custom.validate(catalog_id,definitions).is_empty():return out
+	var pending: Array=[catalog_id]
+	while not pending.is_empty():
+		var id: String=pending.pop_back()
+		if out.has(id):continue
+		out[id]=definitions[id].duplicate(true)
+		for part in definitions[id].parts:
+			if str(part.type).begins_with("ic:"):pending.append(str(part.type))
+	return out
+
+static func to_board(design: Dictionary,definitions: Dictionary={}) -> Dictionary:
+	var defs:=definitions.duplicate(true);defs.merge(design.get("definitions",{}),true)
+	var used: Dictionary={}
+	for part in design.get("parts",[]):
+		var id:=str(part.get("parameters",{}).get("catalog_id",""))
+		if id.begins_with("ic:"):used.merge(capture_definitions(id,defs),true)
+	var board: Dictionary={"version":1,"rows":60,"parts":[],"wires":[],"ports":["P1","N1","A1","F1"],"precision_network":true,"precision_components":[],"definitions":used,"controls":{},"io_controls":{},"precision_feedback":{}}
+	for part in design.get("parts",[]):
+		if not is_electrical(part):continue
+		board.precision_components.append(part.duplicate(true))
+		if str(part.type)!="electrical":continue
+		var state: Dictionary=part.parameters.duplicate(true)
+		state.type=state.catalog_id;state.erase("catalog_id");state.id=part.id
+		state.pins=terminals(part,defs).map(func(t):return str(part.id)+"/"+str(t.id))
+		state.a=state.pins[0];state.b=state.pins[mini(1,state.pins.size()-1)]
+		board.parts.append(state)
+	for wire in design.get("wires",[]):board.wires.append([str(wire.a.part)+"/"+str(wire.a.pin),str(wire.b.part)+"/"+str(wire.b.pin)])
+	return board
+
+## Called only by BreadboardModel's explicit precision_network adapter. The
+## normal breadboard path and every existing DeviceModels expansion are shared.
+static func expand_board(board: Dictionary,prefix: String,voltages: Dictionary={},runtime: Dictionary={}) -> Dictionary:
+	runtime=runtime.duplicate()
+	runtime["__inputs"]=board.get("controls",{}).duplicate(true)
+	runtime["__inputs"].merge(board.get("io_controls",{}),true)
+	runtime["__programs"]=board.get("programs",{})
+	var parts: Array=[];var wires: Array=[]
+	for part in board.get("parts",[]):
+		var nodes: Array=part.pins.map(func(pin):return prefix+str(pin))
+		var id:=prefix+str(part.id)
+		if str(part.type).begins_with("ic:"):
+			var flat:=Custom.flatten(str(part.type),board.definitions,id+"/",nodes,voltages,runtime)
+			parts.append_array(flat.parts);wires.append_array(flat.wires)
+		else:
+			parts.append_array(Devices.expand(Catalog.simulation_entry(str(part.type)),id,nodes,part,voltages,runtime))
+	for part in board.get("precision_components",[]):
+		if str(part.type)=="electrical":continue
+		var id:=prefix+str(part.id)
+		var nodes: Array=terminals(part).map(func(t):return id+"/"+str(t.id))
+		parts.append_array(_actuator_parts(part,id,nodes,board.get("precision_feedback",{}).get(part.id,{})))
+	for wire in board.wires:wires.append([prefix+str(wire[0]),prefix+str(wire[1])])
+	return {"parts":parts,"wires":wires}
+
+static func _actuator_parts(part: Dictionary,id: String,nodes: Array,feedback: Dictionary) -> Array:
+	var p: Dictionary=part.get("parameters",{})
+	var kind:=str(part.type)
+	var resistance:=maxf(.001,float(feedback.get("resistance",p.get("resistance",20.0 if kind=="servo" else 4.0))))
+	var emf:=float(feedback.get("back_emf",0.0))
+	if not is_finite(emf):emf=0.0
+	if kind in ["dc_motor","generator"]:
+		var inductance:=maxf(0.0,float(feedback.get("inductance",p.get("inductance",0.0))))
+		if inductance>0.0:
+			return [{"id":id,"kind":"L","a":nodes[0],"b":id+"/winding","value":inductance,"resistance":resistance},{"id":id+"/emf","kind":"V","a":id+"/winding","b":nodes[1],"value":emf,"resistance":0.0}]
+		return [{"id":id,"kind":"V","a":nodes[0],"b":nodes[1],"value":emf,"resistance":resistance}]
+	if kind in ["coil","solenoid"]:
+		var inductance:=maxf(1e-9,float(feedback.get("inductance",p.get("inductance",.02))))
+		return [{"id":id,"kind":"L","a":nodes[0],"b":id+"/winding","value":inductance,"resistance":resistance},{"id":id+"/emf","kind":"V","a":id+"/winding","b":nodes[1],"value":emf,"resistance":0.0}]
+	if kind=="servo":
+		return [{"id":id,"kind":"R","a":nodes[0],"b":nodes[1],"value":resistance},{"id":id+"/signal","kind":"R","a":nodes[2],"b":nodes[1],"value":1e6}]
+	if kind=="contact":
+		return [{"id":id,"kind":"R","a":nodes[0],"b":nodes[1],"value":resistance if bool(feedback.get("closed",p.get("closed",false))) else float(p.get("off_resistance",1e12))}]
+	if kind=="commutator":
+		var closed:=bool(feedback.get("closed",true))
+		var forward:=float(feedback.get("polarity",1.0))>=0
+		return [{"id":id+"/brush_a","kind":"R","a":nodes[0],"b":nodes[2] if forward else nodes[3],"value":resistance if closed else float(p.get("off_resistance",1e12))},{"id":id+"/brush_b","kind":"R","a":nodes[1],"b":nodes[3] if forward else nodes[2],"value":resistance if closed else float(p.get("off_resistance",1e12))}]
+	return []
+
+static func price(part: Dictionary,definitions: Dictionary={}) -> int:
+	var id:=str(part.get("parameters",{}).get("catalog_id",""))
+	return Custom.price(id,definitions) if id.begins_with("ic:") else int(entry(part,definitions).get("price",20))
+
+static func input_schema(part: Dictionary,definitions: Dictionary={}) -> Dictionary:
+	var model:=entry(part,definitions);var kind:=str(model.get("kind",""))
+	if kind in ["controller","native_controller"]:return {"kind":kind,"run":{"label":"Run program","type":"bool"}}
+	if kind in ["button","toggle"]:return {"kind":kind,"pressed":{"label":"Pressed" if kind=="button" else "Closed","type":"bool"}}
+	if kind=="pot" or kind in ["variable_resistor","variable_cap","variable_inductor","photoresistor","photodiode","solar_panel"]:return {"kind":kind,"setting":{"label":"Position" if kind=="pot" else "Setting","type":"number","minimum":0.0,"maximum":1.0,"step":.05}}
+	if kind=="portable_source":
+		var mode:=str(model.get("source_mode",""))
+		var options: Array=["voltage"] if mode=="battery_adjustable" else ["wave"] if mode=="battery_generator" else ["voltage","frequency","wave"] if mode=="battery_generator_adjustable" else []
+		return {} if options.is_empty() else {"kind":mode,"source_adjust":{"label":"Adjust source","type":"action","options":options}}
+	var defaults:=IO.defaults(kind)
+	if not defaults.is_empty():return {"kind":kind,"state":defaults}
+	return {}

@@ -1,15 +1,18 @@
 extends RefCounted
-## Version 2 structural blueprint primitives. JSON arrays are used deliberately:
+## Version 2 precision blueprint primitives. JSON arrays are used deliberately:
 ## profile persistence and host metadata use JSON, not engine object Variants.
 ## The legacy model remains a separate contract until each consumer is migrated.
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
+const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
+const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const VERSION:=2
-const MAX_PARTS:=128
+const MAX_PARTS:=512
 const MAX_POSITION:=100.0
 const MIN_DIMENSION:=0.0001
 const MAX_DIMENSION:=20.0
 const EPS:=0.0000003
-const MAX_GROUPS:=64
+const MAX_GROUPS:=128
+const MAX_BLUEPRINT_BYTES:=1048576
 const AXES: Array[Vector3]=[Vector3.RIGHT,Vector3.UP,Vector3.BACK]
 
 static func encode(v: Vector3) -> Array:
@@ -51,9 +54,12 @@ static func valid_id(id: Variant,prefix: String="part:") -> bool:
 		if not c in "0123456789abcdef":return false
 	return true
 
-static func part_error(part: Variant) -> String:
+static func part_error(part: Variant,definitions: Dictionary={}) -> String:
 	if not part is Dictionary:return "Invalid component"
-	if part.size()!=7 or part.get("type")!="structural_block" or not valid_id(part.get("id")):return "Invalid precision structural component"
+	if not valid_id(part.get("id")):return "Invalid precision component identity"
+	for key in part:
+		if key not in ["id","type","name","material","position","rotation","dimensions","parameters"]:return "Unknown component field"
+	if part.size()<7 or not part.get("type") is String:return "Invalid precision component"
 	if not part.get("name") is String or part.name.strip_edges().is_empty() or part.name.length()>80:return "Invalid component name"
 	if not part.get("material") is String or not Materials.DATA.has(part.material):return "Unknown structural material"
 	if not valid_vector(part.get("position"),-MAX_POSITION,MAX_POSITION):return "Invalid position"
@@ -63,6 +69,12 @@ static func part_error(part: Variant) -> String:
 	if bounds.position.y < -EPS:return "Component intersects the construction floor"
 	var extent:=bounds.position.abs().max(bounds.end.abs())
 	if maxf(extent.x,maxf(extent.y,extent.z))>MAX_POSITION:return "Component exceeds construction bounds"
+	if part.type=="structural_block":
+		if part.size()!=7:return "Structural blocks cannot contain functional parameters"
+	elif part.type=="electrical":
+		return Electrical.part_error(part,definitions)
+	else:
+		return Mechanics.part_error(part)
 	return ""
 
 static func world_bounds(part: Dictionary) -> AABB:
@@ -124,14 +136,34 @@ static func face_contact(a: Dictionary,b: Dictionary) -> Dictionary:
 	return {}
 
 static func contacts(parts: Array) -> Array:
-	var ordered:=parts.duplicate()
-	ordered.sort_custom(func(a,b):return str(a.id)<str(b.id))
 	var result: Array=[]
-	for i in ordered.size():
-		for j in range(i+1,ordered.size()):
-			var edge:=face_contact(ordered[i],ordered[j])
-			if not edge.is_empty():result.append(edge)
+	for pair in nearby_pairs(parts):
+		var a: Dictionary=parts[pair[0]]
+		var b: Dictionary=parts[pair[1]]
+		if str(a.id)>str(b.id):
+			var swap:=a;a=b;b=swap
+		# A shaft inside a bore and meshing teeth are functional constraints,
+		# never an implicit rigid bond across the rotating interfaces.
+		if Mechanics.allowed_overlap(a,b):continue
+		var edge:=face_contact(a,b)
+		if not edge.is_empty():result.append(edge)
+	result.sort_custom(func(a,b):return (str(a.a)+str(a.b))<(str(b.a)+str(b.b)))
 	return result
+
+## Sweep along X before the exact oriented-box check. This keeps sparse
+## mechanisms and large catalogues from paying an all-pairs SAT cost per edit.
+static func nearby_pairs(parts: Array) -> Array:
+	var bounds: Array=[]
+	for i in parts.size():
+		var box:=world_bounds(parts[i]).grow(maxf(EPS,MAX_POSITION*.0000002))
+		bounds.append({"index":i,"box":box})
+	bounds.sort_custom(func(a,b):return a.box.position.x<b.box.position.x)
+	var pairs: Array=[]
+	for i in bounds.size():
+		for j in range(i+1,bounds.size()):
+			if bounds[j].box.position.x>bounds[i].box.end.x:break
+			if bounds[i].box.intersects(bounds[j].box):pairs.append([bounds[i].index,bounds[j].index])
+	return pairs
 
 ## JSON round trips numeric fields as floats. Require exact integer values
 ## rather than Variant type identity; never trust client-supplied face IDs.
@@ -153,29 +185,48 @@ static func with_contacts(design: Dictionary) -> Dictionary:
 	candidate.attachments=contacts(candidate.parts)
 	return candidate
 
-static func geometry_error(parts: Array,changed: Array=[]) -> String:
+static func geometry_error(parts: Array,changed: Array=[],definitions: Dictionary={}) -> String:
 	if parts.size()>MAX_PARTS:return "Too many precision components"
 	var ids: Dictionary={}
 	for part in parts:
-		var error:=part_error(part)
+		var error:=part_error(part,definitions)
 		if not error.is_empty():return error
 		if ids.has(part.id):return "Duplicate stable component identity"
 		ids[part.id]=true
-	for i in parts.size():
-		for j in range(i+1,parts.size()):
-			if not changed.is_empty() and parts[i].id not in changed and parts[j].id not in changed:continue
-			if relation(parts[i],parts[j])==1:return "Components intersect"
+	for pair in nearby_pairs(parts):
+		var i: int=pair[0]
+		var j: int=pair[1]
+		if not changed.is_empty() and parts[i].id not in changed and parts[j].id not in changed:continue
+		if Mechanics.allowed_overlap(parts[i],parts[j]):continue
+		if relation(parts[i],parts[j])==1:return "Components intersect"
 	return ""
 
 static func validate(design: Variant) -> String:
-	if not design is Dictionary or design.size() not in [6,7] or design.get("version")!=VERSION:return "Unsupported precision blueprint version"
+	if not design is Dictionary or design.get("version")!=VERSION:return "Unsupported precision blueprint version"
+	for key in design:
+		if key not in ["version","name","parts","attachments","groups","controls","drive","wires","joints","definitions","simulation"]:return "Unknown blueprint field"
+	if var_to_bytes(design).size()>MAX_BLUEPRINT_BYTES:return "Precision blueprint exceeds the storage budget"
 	if not design.get("name") is String or design.name.strip_edges().is_empty() or design.name.length()>40:return "Invalid invention name"
-	if not design.get("parts") is Array or design.parts.is_empty():return "Add at least one structural component"
-	if design.get("controls")!={"A":"hold","B":"toggle"} or design.get("drive")!={"A":"manual","B":"manual"}:return "Precision structural blueprints cannot use legacy control channels"
-	var error:=geometry_error(design.parts)
+	if not design.get("parts") is Array or design.parts.is_empty():return "Add at least one component"
+	if design.get("controls")!={"A":"hold","B":"toggle"} or design.get("drive")!={"A":"manual","B":"manual"}:return "Precision blueprints use terminals instead of legacy control channels"
+	if not design.get("definitions",{}) is Dictionary:return "Invalid custom component definitions"
+	var error:=Electrical.definitions_error(design.get("definitions",{}))
+	if not error.is_empty():return error
+	error=geometry_error(design.parts,[],design.get("definitions",{}))
 	if not error.is_empty():return error
 	if not valid_contacts(design.get("attachments"),contacts(design.parts)):return "Invalid or stale structural attachments"
-	if design.size()==7 and not design.has("groups"):return "Unknown blueprint field"
+	error=Mechanics.joint_error(design)
+	if not error.is_empty():return error
+	error=Electrical.wire_error(design)
+	if not error.is_empty():return error
+	var settings: Variant=design.get("simulation",{})
+	if not settings is Dictionary or settings.size()>2:return "Invalid simulation environment"
+	for key in settings:
+		if key=="fixed":
+			if not settings[key] is bool:return "Invalid world anchoring"
+		elif key=="gravity":
+			if not (settings[key] is float or settings[key] is int) or not is_finite(float(settings[key])) or float(settings[key])<0 or float(settings[key])>30:return "Invalid gravity"
+		else:return "Unknown simulation environment setting"
 	return group_error(design)
 
 ## Connectivity is relative to the first structural component, not the floor.
@@ -184,7 +235,12 @@ static func unanchored(design: Dictionary) -> Array:
 	if design.parts.is_empty():return []
 	var visited: Dictionary={design.parts[0].id:true}
 	var adjacent: Dictionary={}
-	for edge in design.attachments:
+	var links: Array=design.attachments.duplicate()
+	for edge in design.get("joints",[]):
+		if edge.kind in ["shaft","fixed","rotor","hinge"]:links.append(edge)
+	for edge in Mechanics.connections(design.parts,design.get("joints",[])).edges:
+		if edge.get("kind","") in ["shaft","hinge","fixed","bearing"]:links.append(edge)
+	for edge in links:
 		if not adjacent.has(edge.a):adjacent[edge.a]=[]
 		if not adjacent.has(edge.b):adjacent[edge.b]=[]
 		adjacent[edge.a].append(edge.b)
@@ -203,7 +259,10 @@ static func unanchored(design: Dictionary) -> Array:
 
 static func price(design: Dictionary) -> int:
 	var total:=0
-	for part in design.parts:total+=Materials.price(part.material,dimensions(part))
+	for part in design.parts:
+		if part.type=="electrical":total+=Electrical.price(part,design.get("definitions",{}))
+		else:total+=Materials.price(part.material,dimensions(part))+ (0 if part.type=="structural_block" else int(Mechanics.CATALOG[part.type][3]))
+	for wire in design.get("wires",[]):total+=1+int(wire.get("points",[]).size()/8)
 	return total
 
 ## Hit exact oriented boxes in local coordinates, not their broad-phase AABBs.
@@ -271,11 +330,21 @@ static func face_resize(part: Dictionary,axis: int,positive: bool,travel: float,
 	var size:=dimensions(part)
 	var old:=size[axis]
 	size[axis]=clampf(old+travel*(2.0 if symmetric else 1.0),MIN_DIMENSION,MAX_DIMENSION)
+	if part.type not in ["structural_block","electrical"]:
+		candidate=Mechanics.resized(part,size)
+		if candidate.is_empty():return part.duplicate(true)
+		size=dimensions(candidate)
 	if not symmetric:
 		var shift:=orientation(part)[axis]*(size[axis]-old)*.5*(1.0 if positive else -1.0)
 		candidate.position=encode(center(part)+shift)
 	candidate.dimensions=encode(size)
 	return candidate
+
+static func normalize_dimensions(part: Dictionary,size: Vector3) -> Dictionary:
+	if part.type not in ["structural_block","electrical"]:return Mechanics.resized(part,size)
+	var result:=part.duplicate(true)
+	result.dimensions=encode(size)
+	return result
 
 static func can_upgrade_legacy(design: Dictionary) -> bool:
 	if design.get("version",1)!=1 or design.get("parts",[]).is_empty():return false
@@ -367,7 +436,7 @@ static func group_error(design: Dictionary) -> String:
 		if not group is Dictionary or group.size()!=4 or not valid_id(group.get("id"),"group:"):return "Invalid assembly identity"
 		if known.has(group.id):return "Duplicate assembly identity"
 		if not group.get("name") is String or group.name.strip_edges().is_empty() or group.name.length()>80:return "Invalid assembly name"
-		if group.get("kind") not in ["rigid","organization"] or not group.get("members") is Array or group.members.is_empty() or group.members.size()>MAX_PARTS+MAX_GROUPS:return "Invalid assembly members"
+		if group.get("kind") not in ["rigid","organization","assembly"] or not group.get("members") is Array or group.members.is_empty() or group.members.size()>MAX_PARTS+MAX_GROUPS:return "Invalid assembly members"
 		known[group.id]=true
 	var owner: Dictionary={}
 	for group in groups:
@@ -385,6 +454,8 @@ static func group_error(design: Dictionary) -> String:
 		if group.kind=="rigid":
 			var member_ids:=leaves(design,group.members)
 			if member_ids.size()<2 or not connected_subset(design,member_ids):return "A rigid join must remain physically connected"
+			for part in design.parts:
+				if part.id in member_ids and part.type!="structural_block":return "Join structural blocks; use an assembly for moving components"
 	return ""
 
 static func _new_group_id() -> String:
@@ -419,9 +490,12 @@ static func _prune_groups(design: Dictionary) -> void:
 			changed=true
 
 static func grouped(design: Dictionary,ids: Array,kind: String,name: String) -> Dictionary:
-	if kind not in ["rigid","organization"] or name.strip_edges().is_empty():return {}
+	if kind not in ["rigid","organization","assembly"] or name.strip_edges().is_empty():return {}
 	var chosen:=expand_rigid(design,ids)
 	if chosen.size()<2 or (kind=="rigid" and not connected_subset(design,chosen)):return {}
+	if kind=="rigid":
+		for part in design.parts:
+			if part.id in chosen and part.type!="structural_block":return {}
 	var result:=design.duplicate(true)
 	if not result.has("groups"):result.groups=[]
 	var map:=group_map(result)
@@ -469,6 +543,8 @@ static func separated(design: Dictionary,ids: Array) -> Dictionary:
 static func remove_parts(design: Dictionary,ids: Array) -> Dictionary:
 	var result:=design.duplicate(true)
 	result.parts=result.parts.filter(func(part):return part.id not in ids)
+	if result.has("wires"):result.wires=result.wires.filter(func(wire):return wire.a.part not in ids and wire.b.part not in ids)
+	if result.has("joints"):result.joints=result.joints.filter(func(joint):return joint.a not in ids and joint.b not in ids)
 	result=with_contacts(result)
 	_prune_groups(result)
 	return result
@@ -477,7 +553,7 @@ static func remove_parts(design: Dictionary,ids: Array) -> Dictionary:
 ## Internal attachment edges are regenerated from the new geometry.
 static func copied(design: Dictionary,ids: Array,offset: Vector3) -> Dictionary:
 	var chosen:=leaves(design,ids)
-	var result: Dictionary={"parts":[],"groups":[]}
+	var result: Dictionary={"parts":[],"groups":[],"wires":[],"joints":[],"definitions":design.get("definitions",{}).duplicate(true)}
 	var remap: Dictionary={}
 	for part in design.parts:
 		if part.id not in chosen:continue
@@ -495,7 +571,58 @@ static func copied(design: Dictionary,ids: Array,offset: Vector3) -> Dictionary:
 		copy.id=remap[group.id]
 		copy.members=copy.members.map(func(id):return remap[id])
 		result.groups.append(copy)
+	for wire in design.get("wires",[]):
+		if not remap.has(wire.a.part) or not remap.has(wire.b.part):continue
+		var copy: Dictionary=wire.duplicate(true)
+		copy.id="wire:"+Crypto.new().generate_random_bytes(12).hex_encode()
+		copy.a.part=remap[wire.a.part]
+		copy.b.part=remap[wire.b.part]
+		copy.points=copy.get("points",[]).map(func(point):return encode(vector(point)+offset))
+		result.wires.append(copy)
+	for joint in design.get("joints",[]):
+		if not remap.has(joint.a) or not remap.has(joint.b):continue
+		var copy: Dictionary=joint.duplicate(true)
+		copy.a=remap[joint.a]
+		copy.b=remap[joint.b]
+		if copy.has("id"):copy.id="joint:"+Crypto.new().generate_random_bytes(12).hex_encode()
+		result.joints.append(copy)
 	return result
+
+## A route belongs to a moved assembly only when BOTH endpoints experience
+## the same rigid transform. Moving one endpoint leaves user bend points put.
+static func move_routes(before: Dictionary,after: Dictionary) -> Dictionary:
+	var result:=after.duplicate(true)
+	var previous: Dictionary={}
+	var current: Dictionary={}
+	for part in before.parts:previous[part.id]=part
+	for part in after.parts:current[part.id]=part
+	for wire in result.get("wires",[]):
+		var a: String=wire.a.part
+		var b: String=wire.b.part
+		if not previous.has(a) or not previous.has(b) or not current.has(a) or not current.has(b):continue
+		var delta_a:=pose(current[a])*pose(previous[a]).affine_inverse()
+		var delta_b:=pose(current[b])*pose(previous[b]).affine_inverse()
+		if delta_a.is_equal_approx(Transform3D.IDENTITY) or not delta_a.is_equal_approx(delta_b):continue
+		wire.points=wire.get("points",[]).map(func(point):return encode(delta_a*vector(point)))
+	return result
+
+## Frozen custom snapshots are merged only when their identities still refer
+## to the same revision. Never silently replace a fabricated dependency.
+static func insert_snapshot(design: Dictionary,source: Dictionary,offset: Vector3) -> Dictionary:
+	var result:=design.duplicate(true)
+	var ids: Array=source.parts.map(func(part):return part.id)
+	var copied_parts:=copied(source,ids,offset)
+	var definitions: Dictionary=result.get("definitions",{}).duplicate(true)
+	for id in copied_parts.definitions:
+		if definitions.has(id) and definitions[id]!=copied_parts.definitions[id]:return {}
+		definitions[id]=copied_parts.definitions[id]
+	result.definitions=definitions
+	result.parts.append_array(copied_parts.parts)
+	for key in ["groups","wires","joints"]:
+		if not result.has(key):result[key]=[]
+		result[key].append_array(copied_parts[key])
+	result=with_contacts(result)
+	return result if validate(result).is_empty() else {}
 
 ## Opens a structural example as a draft; no inventory or saved state changes.
 static func demonstration() -> Dictionary:
