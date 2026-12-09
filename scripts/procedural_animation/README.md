@@ -2,6 +2,12 @@
 
 Mount the renderer in a Control or in a SubViewport for a 3D display. Its 960 × 520 logical canvas fits the destination while preserving its aspect ratio.
 
+For compact AI authoring, V2 [procedural construction](../../docs/procedural-construction.md)
+adds inline custom recipes, parametric repetition, generated profiles and short
+motion actions. It compiles into the same ordinary objects described below;
+there is no dependency on a predefined library of subjects. See
+[OpenAI setup](../../docs/openai-animation-setup.md) for the production connection.
+
 ## Author a scene
 
 A version 1 scene contains a title, a duration in seconds, and objects with stable IDs. Artwork occupies logical coordinates `x=0..960, y=76..503`; the remaining space belongs to the standalone frame. Set loop for repeating motion. The optional parameters dictionary maps names to `[initial, minimum, maximum]`.

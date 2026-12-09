@@ -22,7 +22,7 @@ static func prompt_schema() -> String:
 Recipes<=16, parameters<=12 literal numbers/strings/bools. '$length' substitutes typed values; '=length/2' computes safe arithmetic; '${length}' interpolates runtime formulas. Repeats also expose i,n,row,col. Runtime quantities use derived/bindings. Unknown args reject.
 Repeats: line count/step:[dx,dy]; grid count/columns/step:[dx,dy]; radial count/radius/start_angle:0/angle_span:360/orient:true/include_end:false; path count/points:[[x,y],...]/from:0/to:1/orient:true uses equal arc length. Recipe IDs become instance_localid; repeat copy groups id_0,..., children id_0_localid. Local references resolve within recipe/repeat; '/id' selects global. IDs<=24 chars after expansion.
 Shapes generate vertices: regular_polygon sides/radius/angle:-90; star points/radius/inner_radius; gear teeth:3..16/radius/depth (schematic); spiral radius/inner_radius/turns:.125..8/angle/samples:8..64; spring length/amplitude/turns:1..12/samples:8..64 (>=4 per turn+1).
-Actions:{op,target,at:0,duration:remaining,...}. move to:[x,y]; rotate to:degrees; tween property/to:number; reveal alpha0->1; draw progress0->1; spin rate:degrees/sec; oscillate property,amplitude,period:seconds,phase:degrees. move/rotate/tween allow from/easing:'smooth'|'linear'; reveal/draw allow to. spin/oscillate clock:'t'|'sim_t'. Oscillation centers on static property; holds initial phase before at, final phase after duration. Recipe targets are local. Sequential same-channel actions must join continuously with matching easing; overlaps/raw binding-track conflicts reject. Total<=96 objects/32KB including composition; composition uses expanded IDs."""
+Actions:{op,target,at?,duration?,...}; defaults at0, duration=remaining scene. move to:[x,y]; rotate to:degrees; tween property/to:number; reveal alpha0->1; draw progress0->1; spin rate:degrees/sec; oscillate property,amplitude,period:seconds,phase:degrees. move/rotate/tween allow from/easing:'smooth'|'linear'; reveal/draw allow to. spin/oscillate clock:'t'|'sim_t'. Oscillation centers on static property; holds initial phase before at, final phase after duration. Recipe targets are local. Sequential same-channel actions must join continuously with matching easing; overlaps/raw binding-track conflicts reject. Total<=96 objects/32KB including composition; composition uses expanded IDs."""
 
 static func _fail(field: String,message: String,code: String="construction_authoring") -> Dictionary:
 	var full: String="construction: "+field+": "+message
@@ -397,10 +397,13 @@ static func expand(source: Variant) -> Dictionary:
 	var recipe_check: Dictionary=_validate_recipes(recipes)
 	if not recipe_check.ok:return recipe_check
 	var style: Variant=spec.get("style",{})
-	if not style is Dictionary or not Geometry.known(style,["color","fill","stroke","font"]):return _fail("construction.style","Style fields are color, fill, stroke and font.")
+	if not style is Dictionary:return _fail("construction.style","Style must be an object.")
+	known=_unknown(style,["color","fill","stroke","font"],"construction.style")
+	if not known.ok:return known
 	for field in ["color","fill"]:
-		if style.has(field) and (not style[field] is String or not style[field].length() in [6,7,8,9] or not Color.html_is_valid(style[field])):return _fail("construction.style",field+" must be RGB/RGBA hex.")
-	if not Geometry.number(style.get("stroke",3.),.5,20.) or not Geometry.number(style.get("font",24.),18.,80.):return _fail("construction.style","Use stroke0.5..20 and font18..80.")
+		if style.has(field) and (not style[field] is String or not style[field].length() in [6,7,8,9] or not Color.html_is_valid(style[field])):return _fail("construction.style."+field,field+" must be RGB/RGBA hex.")
+	if not Geometry.number(style.get("stroke",3.),.5,20.):return _fail("construction.style.stroke","Use stroke0.5..20.")
+	if not Geometry.number(style.get("font",24.),18.,80.):return _fail("construction.style.font","Use font18..80.")
 	var normalized: Dictionary=Authoring.normalize(source)
 	if not normalized.ok:return normalized
 	var scene: Dictionary=normalized.scene

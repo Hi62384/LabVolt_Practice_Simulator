@@ -40,6 +40,130 @@ static func _clipping(player: RefCounted,item: Dictionary,mapping: Transform2D,a
 static func _label(id: String,owner: String,rect: Rect2,transform: Transform2D,font_pixels: float,kind: String,text: String="") -> Dictionary:
 	return {"id":id,"owner":owner,"rect":transform*rect,"polygon":transform*_rect_polygon(rect),"font_pixels":font_pixels,"kind":kind,"text":text}
 
+static func _caption(player: RefCounted,text: String) -> String:
+	for index in player.compiled.names.size():
+		var id: String=player.compiled.names[index]
+		text=text.replace("{"+id+"}",player.formatted_value(float(player.inputs[index]),2))
+	return text
+
+static func _text_region(text: String,baseline: Vector2,size: int,font: Font,outline: float,transform: Transform2D) -> PackedVector2Array:
+	if text.is_empty():return PackedVector2Array()
+	var rect:=Rect2(baseline-Vector2(0.,font.get_ascent(size)),Vector2(font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1.,size).x,font.get_height(size))).grow(outline)
+	return transform*_rect_polygon(rect)
+
+## Match the separate draw_string calls, including partial text reveals.
+## A value's caption and digits do not fill the blank space between them.
+static func _text_regions(player: RefCounted,item: Dictionary,transform: Transform2D,font: Font) -> Array:
+	var regions: Array=[]
+	var outline:=float(item.get("outline_width",0.))
+	var size:=clampi(roundi(player.property(item,"font")),18 if item.type=="value" else 13,90)
+	var caption:=_caption(player,str(item.get("text","")))
+	if item.type=="value":
+		if not caption.is_empty():regions.append(_text_region(caption,Vector2(0.,-size-12.),maxi(18,roundi(size*.67)),font,outline,transform))
+		var number: String=player.formatted_value(player.property(item,"value"),int(item.get("precision",2)))
+		if not str(item.get("unit","")).is_empty():number+=" "+str(item.unit)
+		regions.append(_text_region(number,Vector2.ZERO,size,font,outline,transform))
+	else:
+		caption=caption.substr(0,ceili(caption.length()*clampf(player.property(item,"progress"),0.,1.)))
+		if not caption.is_empty():regions.append(_text_region(caption,Vector2.ZERO,size,font,outline,transform))
+	return regions
+
+static func _polarity_ink(entry: Dictionary,font: Font) -> PackedVector2Array:
+	# The renderer emits one upright +, minus or zero. Its raster metrics
+	# exclude unused line height and background padding near the terminal.
+	var server: TextServer=TextServerManager.get_primary_interface()
+	var size:=int(entry.font)
+	for rid: RID in font.get_rids():
+		var glyph:=server.font_get_glyph_index(rid,size,str(entry.text).unicode_at(0),0)
+		if glyph==0:continue
+		var offset:=server.font_get_glyph_offset(rid,Vector2i(size,0),glyph)
+		var extent:=server.font_get_glyph_size(rid,Vector2i(size,0),glyph)
+		if extent.x>0. and extent.y>0.:
+			return (entry.transform as Transform2D)*_rect_polygon(Rect2((entry.baseline as Vector2)+offset,extent).grow(1.))
+	return (entry.transform as Transform2D)*_rect_polygon(entry.rect)
+
+static func _clip_owner(player: RefCounted,item: Dictionary) -> String:
+	if item.has("route"):return _clip_owner(player,player.objects[item.route])
+	var id:=str(item.get("parent",""))
+	while not id.is_empty():
+		var group: Dictionary=player.objects[id]
+		if group.has("clip"):return id
+		id=str(group.get("parent",""))
+	return ""
+
+static func _clip_polygons(player: RefCounted,item: Dictionary,mapping: Transform2D,allowed: Rect2) -> Array:
+	var clips: Array=[_rect_polygon(allowed)]
+	var id:=str(item.get("parent",""))
+	while not id.is_empty():
+		var group: Dictionary=player.objects[id]
+		if group.has("clip"):
+			var values: Array=group.clip
+			var transform: Transform2D=mapping*player.camera_transform()*player.object_pose(group).transform
+			clips.append(transform*_rect_polygon(Rect2(float(values[0]),float(values[1]),float(values[2]),float(values[3]))))
+		id=str(group.get("parent",""))
+	return clips
+
+static func _polygon_bounds(polygon: PackedVector2Array) -> Rect2:
+	var rect:=Rect2(polygon[0],Vector2.ZERO)
+	for point in polygon:rect=rect.expand(point)
+	return rect
+
+static func _append_polygon(shapes: Array,id: String,polygon: PackedVector2Array,transform: Transform2D,crop: Rect2,clips: Array) -> void:
+	var transformed:=transform*polygon
+	if not crop.intersects(_polygon_bounds(transformed)):return
+	var visible: Array=[transformed]
+	for clip: PackedVector2Array in clips:
+		var next: Array=[]
+		for region: PackedVector2Array in visible:next.append_array(Geometry2D.intersect_polygons(region,clip))
+		visible=next
+		if visible.is_empty():return
+	for region: PackedVector2Array in visible:
+		if region.size()>=3:shapes.append({"id":id,"rect":_polygon_bounds(region),"polygon":region,"kind":"stroke"})
+
+static func _append_segment(shapes: Array,id: String,from: Vector2,to: Vector2,width: float,transform: Transform2D,crop: Rect2,clips: Array) -> void:
+	if from.is_equal_approx(to):return
+	var normal:=(to-from).normalized().orthogonal()*width*.5
+	_append_polygon(shapes,id,PackedVector2Array([from+normal,to+normal,to-normal,from-normal]),transform,crop,clips)
+
+## CanvasItem.draw_dashed_line uses 12px aligned dashes in the renderer.
+## Its endpoint dashes absorb the alignment remainder; each path segment
+## starts a fresh pattern. Restrict enumeration to the visible crop first.
+static func _append_dashes(shapes: Array,id: String,from: Vector2,to: Vector2,width: float,transform: Transform2D,crop: Rect2,clips: Array) -> void:
+	var length:=from.distance_to(to)
+	if length<12.:
+		_append_segment(shapes,id,from,to,width,transform,crop,clips)
+		return
+	var steps:=ceili(length/12.)
+	if steps%2==0:steps-=1
+	var direction:=(to-from)/length
+	var offset:=(length-float(steps)*12.)*.5
+	var local_crop: Rect2=transform.affine_inverse()*crop
+	var low:=INF;var high:=-INF
+	for point in _rect_polygon(local_crop.grow(width*.5)):
+		var distance: float=(point-from).dot(direction)
+		low=minf(low,distance);high=maxf(high,distance)
+	var first:=maxi(0,floori((low-offset)/24.)-1)
+	var last:=mini((steps-1)/2,ceili((high-offset)/24.)+1)
+	for index in range(first,last+1):
+		var start:=from if index==0 else from+direction*(offset+float(index)*24.)
+		var end:=to if index==(steps-1)/2 else from+direction*(offset+float(index)*24.+12.)
+		_append_segment(shapes,id,start,end,width,transform,crop,clips)
+
+static func _append_trace(shapes: Array,id: String,points: PackedVector2Array,width: float,dashed: bool,transform: Transform2D,crop: Rect2,clips: Array) -> void:
+	for index in range(1,points.size()):
+		if dashed:_append_dashes(shapes,id,points[index-1],points[index],width,transform,crop,clips)
+		else:_append_segment(shapes,id,points[index-1],points[index],width,transform,crop,clips)
+
+static func _ink_overlap(label: Dictionary,shape: Dictionary) -> float:
+	if not (label.rect as Rect2).intersects(shape.rect):return 0.
+	# Separate clipping surfaces are separate native draw passes. Only infer
+	# masking when their relative draw order is actually known.
+	if label.get("opaque_background",false) and label.get("clip_owner","")==shape.get("clip_owner","") and int(label.get("draw_index",-1))>int(shape.get("draw_index",-1)):return 0.
+	var area:=0.
+	for region: PackedVector2Array in label.get("ink_regions",[label.polygon]):
+		for polygon: PackedVector2Array in Geometry2D.intersect_polygons(region,shape.polygon):area+=_area(polygon)
+	return area
+
 static func _root_id(id: String,objects: Dictionary) -> String:
 	var result:=id
 	while not str(objects[result].get("parent","")).is_empty():result=str(objects[result].parent)
@@ -50,8 +174,10 @@ static func _root_id(id: String,objects: Dictionary) -> String:
 static func sample(player: RefCounted,mapping: Transform2D,allowed: Rect2) -> Dictionary:
 	var labels: Array=[];var shapes: Array=[];var graphs: Array=[]
 	var units: Dictionary={};var seen_planes: Array=[]
+	var draw_order: Dictionary={};var clip_owners: Dictionary={}
 	var font: Font=ThemeDB.fallback_font
 	for item: Dictionary in player.ordered:
+		draw_order[item.id]=draw_order.size();clip_owners[item.id]=_clip_owner(player,item)
 		if item.type in ["group","camera"] or not player.visible_at_time(item):continue
 		var pose: Dictionary=player.object_pose(item)
 		var ink:=Color(str(item.get("color","e2edf4")))
@@ -66,6 +192,9 @@ static func sample(player: RefCounted,mapping: Transform2D,allowed: Rect2) -> Di
 			var pixels: float=player.property(item,"font")*minf(transform.x.length(),transform.y.length())
 			var entry:=_label(id,id,local,transform,pixels,"authored",str(item.get("text","")))
 			entry.allowed=crop;entry.transform=transform
+			if not player.compiled.notation.has(id):
+				entry.ink_regions=_text_regions(player,item,transform,font)
+				entry.opaque_background=item.has("label_background") and Color(str(item.get("label_background","00000000"))).a*float(pose.alpha)>=.999 and float(item.get("label_padding",4.))>=float(item.get("outline_width",0.))
 			entry.shift_basis=Transform2D.IDENTITY
 			if not item.has("anchor") and not item.has("follow") and item.has("parent"):
 				var parent_transform: Transform2D=player.object_pose(player.objects[item.parent]).transform
@@ -79,7 +208,8 @@ static func sample(player: RefCounted,mapping: Transform2D,allowed: Rect2) -> Di
 			for index in entries.size():
 				var entry: Dictionary=entries[index]
 				var generated:=_label(id+"::polarity::"+str(index),id,entry.rect,entry.transform,float(entry.font)*(entry.transform as Transform2D).x.length(),"terminal_polarity",str(entry.text))
-				generated.allowed=crop;labels.append(generated)
+				generated.allowed=crop;generated.opaque_background=float(pose.alpha)>=.999
+				generated.ink_regions=[_polarity_ink(entry,font)];labels.append(generated)
 		if item.type=="graph":
 			var dims:=Vector2(player.property(item,"width"),player.property(item,"height"))
 			var size:=Graph.plot_size(dims,item.has("legend"))
@@ -146,11 +276,28 @@ static func sample(player: RefCounted,mapping: Transform2D,allowed: Rect2) -> Di
 			for polygon: PackedVector2Array in [geometry.head,geometry.shaft]:
 				if polygon.size()>=3:shapes.append({"id":id,"rect":rect,"polygon":transform*polygon,"kind":"arrow"})
 		elif item.type in ["line","path"]:
-			# Thin line/path AABBs would falsely obstruct large empty regions.
-			# Their exact polylines remain in native evidence; arrows and graphs
-			# receive the stricter ink intersection check above.
-			continue
+			var points:=PackedVector2Array()
+			if item.type=="line":points=PackedVector2Array([Vector2.ZERO,Vector2(player.property(item,"width"),player.property(item,"height"))*clampf(player.property(item,"progress"),0.,1.)])
+			else:
+				var raw: PackedVector2Array=player.morph_points(id,item.get("easing","smooth")) if player.compiled.morph_tracks.has(id) else player.path_geometry(id).points
+				var canvas: Script=load("res://scripts/procedural_animation/canvas.gd")
+				points=canvas.traced_points(raw,player.path_reveal_progress(item))
+			var stroke:=clampf(player.property(item,"stroke"),.5,80. if player.scene.get("version",1)==2 else 20.)
+			var outline:=float(item.get("outline_width",0.))
+			var clips:=_clip_polygons(player,item,mapping,allowed)
+			var width:=stroke
+			if Color(str(item.get("outline_color","0b2030"))).a*float(pose.alpha)>=.15:width+=outline*2.
+			_append_trace(shapes,id,points,width,bool(item.get("dash",false)),transform,crop,clips)
+			if item.type=="path" and item.get("arrowhead",false) and points.size()>1:
+				var geometry:=Motion.arrow_geometry(points[-2],points[-1],stroke)
+				if not geometry.is_empty():
+					_append_polygon(shapes,id,geometry.head,transform,crop,clips)
+					if width>stroke:
+						var edge: PackedVector2Array=geometry.head.duplicate();edge.append(edge[0])
+						_append_trace(shapes,id,edge,outline*2.,false,transform,crop,clips)
 		else:shapes.append({"id":id,"rect":rect,"polygon":transform*_rect_polygon(local),"kind":"body"})
+	for label: Dictionary in labels:label.draw_index=draw_order[label.owner];label.clip_owner=clip_owners[label.owner]
+	for shape: Dictionary in shapes:shape.draw_index=draw_order[shape.id];shape.clip_owner=clip_owners[shape.id]
 	return {"labels":labels,"shapes":shapes,"graphs":graphs,"semantic_units":units.keys(),"scene_time":player.clock}
 
 static func _issue(code: String,field: String,message: String,at: float,actual: Variant=null,severity: String="error") -> Dictionary:
@@ -177,10 +324,15 @@ static func sample_issues(state: Dictionary,minimum_font: float=18.) -> Array:
 		var plot: Vector2=graph.plot_pixels
 		if plot.x<Graph.READABLE_PLOT_SIZE.x or plot.y<Graph.READABLE_PLOT_SIZE.y:_record(issues,seen,_issue("graph_plot_size",str(graph.id),"The actual graph plotting area is too small after axis/legend margins and presentation scaling.",at,{"plot_pixels":[plot.x,plot.y],"minimum":[Graph.READABLE_PLOT_SIZE.x,Graph.READABLE_PLOT_SIZE.y]}))
 	for label: Dictionary in labels:
+		var obstruction: Dictionary={}
 		for shape: Dictionary in state.shapes:
 			if shape.kind=="body" or shape.id==label.owner:continue
-			var area:=overlap(label,shape)
-			if area>4.:_record(issues,seen,_issue("label_ink_obstruction",str(label.id)+" / "+str(shape.id),"An arrow or plotted curve passes through visible text.",at,{"label":label.id,"geometry":shape.id,"overlap_pixels":area}))
+			var area:=_ink_overlap(label,shape)
+			# The tolerance applies to an object's whole visible stroke. A
+			# densely sampled curve must not hide behind tiny individual pieces.
+			if area>0.:obstruction[shape.id]=float(obstruction.get(shape.id,0.))+area
+		for id in obstruction:
+			if float(obstruction[id])>4.:_record(issues,seen,_issue("label_ink_obstruction",str(label.id)+" / "+str(id),"A visible line, path, arrow or plotted curve passes through text.",at,{"label":label.id,"geometry":id,"overlap_pixels":obstruction[id]}))
 	return issues
 
 static func report(scene: Dictionary,viewport_size: Vector2=Vector2(960.,427.),options: Dictionary={}) -> Dictionary:
@@ -201,7 +353,7 @@ static func report(scene: Dictionary,viewport_size: Vector2=Vector2(960.,427.),o
 		var smallest:=INF
 		for label: Dictionary in state.labels:smallest=minf(smallest,float(label.font_pixels))
 		samples.append({"scene_time":at,"visible_labels":state.labels.size(),"semantic_units":state.semantic_units.size(),"minimum_font_pixels":smallest if is_finite(smallest) else null,"graphs":state.graphs.map(func(graph):return {"id":graph.id,"plot_pixels":[graph.plot_pixels.x,graph.plot_pixels.y]})})
-	return {"ok":not issues.any(func(issue):return issue.severity=="error"),"status":"sampled","issues":issues,"sample_count":times.size(),"viewport_pixels":[viewport_size.x,viewport_size.y],"samples":samples,"limitations":"Bounded evaluator samples, actual font metrics, transformed label polygons and graph ink. Does not prove all continuous states, 3D occlusion or semantic recognizability."}
+	return {"ok":not issues.any(func(issue):return issue.severity=="error"),"status":"sampled","issues":issues,"sample_count":times.size(),"viewport_pixels":[viewport_size.x,viewport_size.y],"samples":samples,"limitations":"Bounded evaluator samples, actual font metrics, transformed text regions and revealed line/path/graph segments. Opaque label masking is inferred only within the same native drawing surface. Does not prove all continuous states, exact glyph pixels, stroke joins, 3D occlusion or semantic recognizability."}
 
 static func _translated(entry: Dictionary,delta: Vector2) -> Dictionary:
 	var result:=entry.duplicate()
@@ -209,6 +361,12 @@ static func _translated(entry: Dictionary,delta: Vector2) -> Dictionary:
 	var polygon: PackedVector2Array=entry.polygon.duplicate()
 	for index in polygon.size():polygon[index]+=delta
 	result.polygon=polygon
+	if entry.has("ink_regions"):
+		result.ink_regions=[]
+		for region: PackedVector2Array in entry.ink_regions:
+			var shifted:=region.duplicate()
+			for index in shifted.size():shifted[index]+=delta
+			result.ink_regions.append(shifted)
 	return result
 
 static func _placement_cost(id: String,states: Array,delta: Vector2) -> float:
@@ -222,9 +380,9 @@ static func _placement_cost(id: String,states: Array,delta: Vector2) -> float:
 			for other: Dictionary in state.labels:
 				if other.id!=id:cost+=overlap(moved,other)*10.
 			for shape: Dictionary in state.shapes:
-				# Keep labels out of plotted ink and arrows. A labeled physical
+				# Keep labels out of visible strokes. A labeled physical
 				# object can intentionally contain text; never infer otherwise.
-				if shape.kind in ["arrow","graph_curve"] and shape.id!=entry.owner:cost+=overlap(moved,shape)*5.
+				if shape.kind in ["arrow","graph_curve","stroke"] and shape.id!=entry.owner:cost+=_ink_overlap(moved,shape)*5.
 	return cost
 
 static func _shift_channel(item: Dictionary,channel: String,amount: float) -> void:
@@ -292,7 +450,7 @@ static func repair_labels(scene: Dictionary) -> Dictionary:
 			for index in state.labels.size():
 				var entry: Dictionary=state.labels[index]
 				if entry.id==id:state.labels[index]=_translated(entry,(entry.shift_basis as Transform2D).basis_xform(best))
-		repairs.append({"code":"stable_annotation_offset","object_id":id,"field":"position","offset":[best.x,best.y],"sample_count":states.size(),"reason":"One stable offset clears sampled label/arrow/curve collisions and clipping; anchor, motion/easing, formula relationships and font size are preserved."})
+		repairs.append({"code":"stable_annotation_offset","object_id":id,"field":"position","offset":[best.x,best.y],"sample_count":states.size(),"reason":"One stable offset clears sampled label/stroke collisions and clipping; anchor, motion/easing, formula relationships and font size are preserved."})
 	var checked: Dictionary=document_script.compile(canonical)
 	if not checked.ok:return {"ok":false,"scene":scene,"repairs":[],"reason":"Proposed annotation offset did not compile; original scene retained."}
 	return {"ok":true,"scene":checked.scene,"repairs":repairs,"sample_count":states.size()}

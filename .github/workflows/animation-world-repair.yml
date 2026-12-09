@@ -1,7 +1,7 @@
 name: Animation World quality and diagnostic verification
 on:
   push:
-    branches: [windows-launcher, dev/imported-animation-speech-sync-20261208, dev/manual-animation-authoring-20261207, dev/animation-semantic-engine-20261207, dev/animation-model-integrity-20261207, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
+    branches: [windows-launcher, dev/procedural-animation-openai, dev/imported-animation-speech-sync-20261208, dev/manual-animation-authoring-20261207, dev/animation-semantic-engine-20261207, dev/animation-model-integrity-20261207, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
     paths:
       - 'scripts/procedural_animation/**'
       - 'scripts/campus/academics/**'
@@ -53,6 +53,9 @@ jobs:
           "$GODOT" --headless --path . --script res://tests/animation_world/test_choreography.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_models.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_engine_correctness.gd
+          "$GODOT" --headless --path . --script res://tests/procedural_animation/test_construction.gd
+          "$GODOT" --headless --path . --script res://tests/procedural_animation/test_line_label_layout.gd
+          "$GODOT" --headless --path . --script res://tests/procedural_animation/test_reference_packages.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_semantic_composition.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_presentation_evidence.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_presentation_layout.gd
@@ -61,6 +64,8 @@ jobs:
           XDG_DATA_HOME="$RUNNER_TEMP/animation-settings-profile" "$GODOT" --headless --path . --script res://tests/campus/ai/test_openai_model_picker.gd
       - name: Animation World transport, generation, playback and UI integration
         run: python tests/animation_world/run_tests.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/workbench" --verbose
+      - name: OpenAI declarative document protocol
+        run: python tests/campus/ai/run_character_http_tests.py --godot "$GODOT" --only-animation --output "$RUNNER_TEMP/animation-logs/construction-http"
       - name: Targeted animation layout and electrical motion regressions
         run: |
           python tests/campus/academics/run_voice_pipeline_tests.py --godot "$GODOT" --logs "$RUNNER_TEMP/animation-logs/layout" --cases test_educational_digital_examples test_acceptance_electron_sequences test_acceptance_measurement_sequences
@@ -77,6 +82,9 @@ jobs:
         run: |
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_visual_regressions.gd
           LABVOLT_CAPTURE_VISUALS=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/animation-logs" xvfb-run -a -s "-screen 0 1600x1000x24" "$GODOT" --path . --rendering-method gl_compatibility --script res://tests/procedural_animation/test_visual_regressions.gd
+      - name: Novel procedural assets and full compilation benchmarks
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1000x24" python tests/procedural_animation/run_native_checks.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/construction-native" --cases test_line_label_layout test_procedural_authoring_rendering
       - name: Original recorded failures and native diagnostic frame evidence
         run: |
           xvfb-run -a -s "-screen 0 1600x1000x24" python tests/procedural_animation/run_native_checks.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/evidence" --cases test_rendering_diagnostics test_recorded_rendering test_shared_state_native test_semantic_composition test_presentation_evidence test_presentation_layout test_latest_recorded_rendering

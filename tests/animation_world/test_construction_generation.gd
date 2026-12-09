@@ -181,11 +181,59 @@ func repair_scope_contract() -> void:
 	ambiguous_fixed.slide.elements[0].scene.construction.parts[0].bindings.x="200"
 	check(not Repair.scope_candidate(ambiguous_key,ambiguous_fixed,construction_issues(ambiguous_key)).get("ok",true),"An ambiguous literal source key cannot authorize changes to a different nested field")
 
+func parameter_and_style_scope_contract() -> void:
+	var parameters: Dictionary={"amplitude":20.}
+	for index in 12:parameters["p"+str(index)]=1.
+	var source:=repair_item({"recipes":{"custom":{"parameters":parameters,"parts":[{"id":"dot","type":"circle","x":200.,"y":200.,"bindings":{"x":"200+${amplitude}*sin(t)"}}]}},"parts":[{"id":"a","use":"custom"}]})
+	var issues:=construction_issues(source)
+	check(issues.size()==1 and issues[0].authoring_field=="construction.recipes.custom.parameters","The parameter-count error identifies its declarations container")
+	var fixed: Dictionary=source.duplicate(true)
+	fixed.slide.elements[0].scene.construction.recipes.custom.parameters.erase("p11")
+	check(Repair.scope_candidate(source,fixed,issues).get("ok",false) and Document.compile(fixed.slide.elements[0].scene).get("ok",false),"An unused excess parameter can be removed while retaining all valid remaining defaults")
+	var changed: Dictionary=fixed.duplicate(true)
+	changed.slide.elements[0].scene.construction.recipes.custom.parameters.amplitude=0.
+	check(Document.compile(changed.slide.elements[0].scene).get("ok",false) and not Repair.scope_candidate(source,changed,issues).get("ok",true),"A parameter-count repair cannot freeze motion by changing a valid amplitude default")
+	changed=source.duplicate(true)
+	changed.slide.elements[0].scene.construction.recipes.custom.parameters.erase("amplitude")
+	check(not Repair.scope_candidate(source,changed,issues).get("ok",true),"A used parameter cannot be deleted to satisfy the parameter budget")
+	changed=fixed.duplicate(true)
+	changed.slide.elements[0].scene.construction.recipes.custom.parameters.erase("p10")
+	changed.slide.elements[0].scene.construction.recipes.custom.parameters["replacement"]=1.
+	check(not Repair.scope_candidate(source,changed,issues).get("ok",true),"A count repair cannot rename remaining valid parameter declarations")
+	changed=fixed.duplicate(true)
+	changed.slide.elements[0].scene.construction.recipes.custom.parameters.erase("p10")
+	check(not Repair.scope_candidate(source,changed,issues).get("ok",true),"Only the necessary excess parameter removal is allowed")
+	var invalid_literal: Dictionary=fixed.duplicate(true)
+	invalid_literal.slide.elements[0].scene.construction.recipes.custom.parameters.amplitude={"invalid":"literal"}
+	var literal_issues:=construction_issues(invalid_literal)
+	check(literal_issues.size()==1 and literal_issues[0].authoring_field=="construction.recipes.custom.parameters.amplitude" and Repair.scope_candidate(invalid_literal,fixed,literal_issues).get("ok",false),"A specifically diagnosed malformed default can still be corrected to a valid literal")
+	var inherited: Dictionary=source.duplicate(true)
+	inherited.slide.elements[0].scene.construction.recipes.custom.parts=[{"id":"nested","use":"leaf"}]
+	inherited.slide.elements[0].scene.construction.recipes["leaf"]={"parts":[{"id":"dot","type":"circle","bindings":{"x":"200+${amplitude}*sin(t)"}}]}
+	changed=inherited.duplicate(true)
+	changed.slide.elements[0].scene.construction.recipes.custom.parameters.erase("amplitude")
+	check(not Repair.scope_candidate(inherited,changed,construction_issues(inherited)).get("ok",true),"A parameter used indirectly by an inherited nested recipe is not considered unused")
+	var style_source:=repair_item({"parts":[{"id":"dot","type":"circle","x":200.,"y":200.}],"style":{"color":"invalid","stroke":3.,"font":24.}})
+	var style_issues:=construction_issues(style_source)
+	check(style_issues.size()==1 and style_issues[0].authoring_field=="construction.style.color","An invalid style value has a precise field diagnostic")
+	var style_fixed: Dictionary=style_source.duplicate(true)
+	style_fixed.slide.elements[0].scene.construction.style.color="82c8dc"
+	check(Repair.scope_candidate(style_source,style_fixed,style_issues).get("ok",false) and Document.compile(style_fixed.slide.elements[0].scene).get("ok",false),"A targeted style-color correction retains the other valid style values")
+	changed=style_fixed.duplicate(true)
+	changed.slide.elements[0].scene.construction.style.stroke=9.
+	check(not Repair.scope_candidate(style_source,changed,style_issues).get("ok",true),"Fixing one style value cannot change an unrelated valid style scalar")
+	for field in ["font","stroke","typo"]:
+		var invalid_style: Dictionary=style_fixed.duplicate(true)
+		invalid_style.slide.elements[0].scene.construction.style[field]=-1.
+		var field_issues:=construction_issues(invalid_style)
+		check(field_issues.size()==1 and field_issues[0].authoring_field=="construction.style."+field,"Style limits and unknown fields retain exact source scope: "+field)
+
 func run() -> void:
 	create_timer(90.).timeout.connect(func():push_error("ANIMATION_WORLD_CONSTRUCTION_GENERATION timeout");quit(1))
 	var data: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://tests/animation_world/construction_fixture.json"))
 	local_contract(data)
 	repair_scope_contract()
+	parameter_and_style_scope_contract()
 	var client:=Client.new();root.add_child(client)
 	client._environment_key_disconnected=true
 	check(client.set_local_test_endpoint("http://127.0.0.1:"+OS.get_environment("LABVOLT_OPENAI_FIXTURE_PORT")+"/v1"),"Isolated provider endpoint configured")

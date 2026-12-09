@@ -633,11 +633,50 @@ static func _construction_change_error(before: Variant,after: Variant,path: Arra
 		return ""
 	return "Construction repair changed an undiagnosed value: "+_construction_path_label(path)
 
+static func _construction_parameter_referenced(value: Variant,name: String,depth: int=0) -> bool:
+	if depth>32:return true
+	if value is String or value is StringName:
+		var source: String=str(value)
+		return source=="$"+name or source.contains("${"+name+"}") or source.begins_with("=") and name in Construction.Formula.references(source.substr(1))
+	if value is Dictionary:
+		# Overrides are uses even when this recipe's body does not read the
+		# parameter. Scan every recipe: nested instances inherit their caller's
+		# environment, so a child may read a default only indirectly.
+		if value.has("use") and value.get("args") is Dictionary and value.args.has(name):return true
+		for key in value:
+			if str(key)!="parameters" and _construction_parameter_referenced(value[key],name,depth+1):return true
+	elif value is Array:
+		for entry in value:
+			if _construction_parameter_referenced(entry,name,depth+1):return true
+	return false
+
+static func _construction_parameter_error(before: Dictionary,after: Dictionary,path: Array,permitted: Array,authoring: Variant) -> String:
+	if not before.get("parameters") is Dictionary:
+		if not _same_field(before,after,"parameters") and not permitted.any(func(allowed):return _construction_path_prefix(path+["parameters"],allowed)):return "Construction repair changed undiagnosed parameter declarations: "+_construction_path_label(path)
+		return ""
+	var parameters: Dictionary=before.parameters
+	if not after.get("parameters") is Dictionary:return "Construction repair removed the existing parameter declarations: "+_construction_path_label(path)
+	if parameters.size()>12 and after.parameters.size()<12:return "Construction repair removed more parameters than required by the 12-parameter budget."
+	for key in after.parameters:
+		if not parameters.has(key):return "Construction repair introduced an undiagnosed parameter: "+_construction_path_label(path+["parameters",str(key)])
+	for key in parameters:
+		var name: String=str(key)
+		var valid_name: bool=(key is String or key is StringName) and Construction.param_pattern.search(name)!=null and name not in ["i","n","row","col","pi","tau"] and name not in Construction.Formula.FUNCTIONS
+		# A rejected literal/name has no valid default to preserve. Its exact
+		# correction still needs permission from the source-field comparison.
+		if not valid_name or not Construction._scalar(parameters[key]):continue
+		if after.parameters.has(key):
+			if not _same_value(parameters[key],after.parameters[key]):return "Construction repair changed a valid parameter default: "+_construction_path_label(path+["parameters",name])
+		elif parameters.size()<=12 or _construction_parameter_referenced(authoring,name):
+			return "Construction repair removed a used or in-budget parameter: "+_construction_path_label(path+["parameters",name])
+	return ""
+
 ## A broad malformed container may be replaced, but valid parts/actions inside
 ## it retain their meaning. A field is exempt only when the compiler diagnosed
 ## that field or one of its own descendants, never merely its enclosing recipe.
-static func _construction_preservation_error(before: Variant,after: Variant,path: Array,permitted: Array,depth: int=0) -> String:
+static func _construction_preservation_error(before: Variant,after: Variant,path: Array,permitted: Array,depth: int=0,authoring: Variant=null) -> String:
 	if depth>32:return "Construction repair exceeds the preservation nesting limit."
+	if depth==0:authoring=before
 	if _same_value(before,after):return ""
 	if before is Dictionary:
 		if not after is Dictionary:
@@ -647,6 +686,9 @@ static func _construction_preservation_error(before: Variant,after: Variant,path
 			var object_container: bool=_same_value(path,["construction"]) or path.back() is int or _same_value(path.back(),"recipes") or path.size()>1 and _same_value(path[path.size()-2],"recipes")
 			if not object_container and permitted.any(func(allowed):return _same_value(allowed,path)):return ""
 			return "Construction repair removed an existing authoring object: "+_construction_path_label(path)
+		if path.size()==3 and _same_value(path.slice(0,2),["construction","recipes"]):
+			var parameter_error:=_construction_parameter_error(before,after,path,permitted,authoring)
+			if not parameter_error.is_empty():return parameter_error
 		if before.get("id") is String:
 			if not _same_field(before,after,"id"):return "Construction repair changed a named part or its ordering: "+_construction_path_label(path)
 			var protected: Array=PHYSICAL_FIELDS+["parent","bindings","tracks","track_easing","sockets","connection","connect","function","x_function","quantity","model","unit","use","args","repeat","shape"]
@@ -666,11 +708,11 @@ static func _construction_preservation_error(before: Variant,after: Variant,path
 					if not permitted.any(func(allowed):return _construction_path_prefix(property_path,allowed)):return "Construction repair changed an undiagnosed action field: "+_construction_path_label(property_path)
 		for key in before:
 			if not after.has(key):continue
-			var error:=_construction_preservation_error(before[key],after[key],path+[str(key)],permitted,depth+1)
+			var error:=_construction_preservation_error(before[key],after[key],path+[str(key)],permitted,depth+1,authoring)
 			if not error.is_empty():return error
 	elif before is Array and after is Array:
 		for index in mini(before.size(),after.size()):
-			var error:=_construction_preservation_error(before[index],after[index],path+[index],permitted,depth+1)
+			var error:=_construction_preservation_error(before[index],after[index],path+[index],permitted,depth+1,authoring)
 			if not error.is_empty():return error
 	return ""
 
