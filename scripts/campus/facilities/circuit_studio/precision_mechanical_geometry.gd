@@ -15,8 +15,7 @@ static func _mat(color: Color,metallic: float=0.6) -> StandardMaterial3D:
 	return material
 
 static func _body_material(part: Dictionary) -> StandardMaterial3D:
-	var data:=Materials.info(str(part.get("material","steel")))
-	return _mat(Color(str(data.get("color","87949e"))),0.7 if data.get("category","")=="Metals" else 0.15)
+	return Materials.surface(str(part.get("material","steel")))
 
 static func _add(parent: Node3D,geometry: Mesh,material: Material,at: Vector3=Vector3.ZERO,label: String="Body") -> MeshInstance3D:
 	var node:=MeshInstance3D.new()

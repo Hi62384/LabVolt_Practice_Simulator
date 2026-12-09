@@ -390,7 +390,7 @@ func _component_cards(rows: VBoxContainer,entries: Array) -> void:
 
 func _catalogue_icon(entry: Dictionary) -> Texture2D:
 	var kind:=str(entry.get("entry",{}).get("kind",entry.id))
-	if str(entry.id).begins_with("material:"):kind="block"
+	if str(entry.id).begins_with("material:"):return M.texture(str(entry.id).trim_prefix("material:"))
 	var color:=str(entry.get("color","64cfbe")).trim_prefix("#")
 	var key:=kind+":"+color
 	if icon_cache.has(key):return icon_cache[key]
@@ -536,10 +536,11 @@ func _refresh_tree() -> void:
 	tree_sync=false
 
 func _filter_branch(item: TreeItem,needle: String) -> bool:
-	var matches:=needle.is_empty() or item.get_text(0).to_lower().contains(needle)
+	var own_match:=needle.is_empty() or item.get_text(0).to_lower().contains(needle)
+	var matches:=own_match
 	var child:=item.get_first_child()
 	while child!=null:
-		if _filter_branch(child,needle if not matches or item==tree.get_root() else ""):matches=true
+		if _filter_branch(child,needle if not own_match or item==tree.get_root() else ""):matches=true
 		child=child.get_next()
 	item.visible=matches or item==tree.get_root()
 	if not needle.is_empty() and matches:item.collapsed=false
@@ -692,9 +693,20 @@ func _show_material_details(id: String) -> void:
 	var info:=M.info(id)
 	if info.is_empty():return
 	_label(inspector,str(info.name)+" · "+str(info.category)).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var properties:=_label(inspector,"Density: %s kg/m³\nPrice: $%s/m³\nDensity affects mass; price determines fabrication cost. Strength and thermal/electrical behaviour of structural materials are not simulated."%[str(info.density),str(info.cost_per_m3)])
+	var properties:=_label(inspector,"Density: %s kg/m³\nPrice: $%s/m³\nDry floor friction: %.2f\nThese affect mass, cost and floor contact."%[str(info.density),str(info.cost_per_m3),M.friction(id)])
 	properties.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	properties.theme_type_variation="MutedLabel"
+	var details:=VBoxContainer.new()
+	var toggle:=_button(inspector,"▸ Engineering reference",func():pass)
+	toggle.toggle_mode=true
+	toggle.button_pressed=bool(open_categories.get("material.reference",false))
+	toggle.toggled.connect(func(on):details.visible=on;open_categories["material.reference"]=on)
+	details.visible=toggle.button_pressed
+	inspector.add_child(details)
+	_label(details,"Approximate generic-grade ranges, not simulated strength, heat or electrical behaviour.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var reference:=M.reference(id)
+	for property in reference:
+		_label(details,str(property)+": "+str(reference[property])).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
 func _material_metrics(part: Dictionary) -> String:
 	var d:=P.dimensions(part)
@@ -925,9 +937,8 @@ func _status() -> void:
 			if is_instance_valid(mass_label):mass_label.text="Mass: %.4f kg"%Mechanics.mass(part)
 			if is_instance_valid(material_summary):material_summary.text=_material_metrics(part)
 			if is_instance_valid(attachment_label):attachment_label.text="⚠ Unanchored" if part.id in P.unanchored(blueprint) else "Connected"
-	if not view.obstruct_enabled:
-		var warning:=P.geometry_error(blueprint.parts,[],_definitions())
-		if not warning.is_empty():status.text+=" · "+warning+" · Resolve before saving/simulating"
+	var warning:=P.geometry_error(blueprint.parts,[],_definitions())
+	if not warning.is_empty():status.text+=" · "+warning+" · Resolve before saving/simulating"
 	if not invalid_fields.is_empty():status.text+=" · Correct the invalid inspector entry"
 
 func set_locked(on: bool) -> void:

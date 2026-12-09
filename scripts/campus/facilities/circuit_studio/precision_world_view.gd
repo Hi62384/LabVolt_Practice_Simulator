@@ -44,8 +44,7 @@ func build(key: String,item: Dictionary) -> void:
 			if joined.has(part.id):mesh.mesh=JoinedArt.mesh(part,joined[part.id])
 			else:
 				var box:=BoxMesh.new();box.size=P.dimensions(part);mesh.mesh=box
-			var material:=StandardMaterial3D.new();material.albedo_color=Color(str(M.info(part.material).color));material.metallic=.65 if M.info(part.material).category=="Metals" else 0.0;material.roughness=.6
-			mesh.material_override=material;art=mesh
+			mesh.material_override=M.surface(str(part.material));art=mesh
 		elif part.type=="electrical":art=EArt.create(part,blueprint.get("definitions",{}))
 		else:art=Art.build(part)
 		add_child(art);art.transform=P.pose(part);nodes[part.id]=art

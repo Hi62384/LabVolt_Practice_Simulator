@@ -23,6 +23,10 @@ func _init() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	var materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
+	for id in materials.DATA:
+		_check(not materials.reference(id).is_empty(),"Material reference "+str(id))
+		_check(materials.surface(id)==materials.surface(id),"Reusable surface "+str(id))
 	for entry in M.catalogue():
 		var part:=_part(entry.id)
 		_check(M.part_error(part).is_empty(),"Valid default "+str(entry.id))
@@ -112,16 +116,16 @@ func _run() -> void:
 	shaft=M.normalize(shaft)
 	_check(M.shaft_connection(shaft,gear_on_shaft).is_empty(),"Oversized shaft cannot enter bore")
 	var runtime:=M.new()
-	var payload_block:=P.block("wood",Vector3(0,0.245,0),Vector3(0.01,0.01,0.01))
+	var payload_block:=P.block("softwood",Vector3(0,0.245,0),Vector3(0.01,0.01,0.01))
 	var automatic:=P.with_contacts(_design([motor,payload_block]))
 	_check(M.inferred_attachments(automatic).size()==1,"Blueprint shaft-face contact creates moving attachment")
 	_check(runtime.configure(automatic).is_empty(),"Configure automatic motor payload")
 	for i in 50:runtime.advance(0.001,{motor.id:{"current":1.0,"voltage":6.0}})
 	_check(not runtime.poses()[payload_block.id].basis.is_equal_approx(Basis.IDENTITY),"Payload rotates with powered motor without manual rotor joint")
-	var casing_block:=P.block("wood",Vector3(0.025,0.19,0),Vector3(0.01,0.01,0.01))
+	var casing_block:=P.block("softwood",Vector3(0.025,0.19,0),Vector3(0.01,0.01,0.01))
 	_check(M.inferred_attachments(P.with_contacts(_design([motor,casing_block]))).is_empty(),"Casing contact does not rotate")
 	var linear:=_part("solenoid")
-	var rod_payload:=P.block("wood",Vector3(0,0.225,0),Vector3(0.01,0.01,0.01))
+	var rod_payload:=P.block("softwood",Vector3(0,0.225,0),Vector3(0.01,0.01,0.01))
 	var linear_design:=P.with_contacts(_design([linear,rod_payload]))
 	_check(M.inferred_attachments(linear_design).size()==1,"Rod face contact creates linear attachment")
 	_check(runtime.configure(linear_design).is_empty(),"Configure linear payload")

@@ -201,12 +201,7 @@ func _sync_nodes(parts: Array) -> void:
 				if not solid.mesh is BoxMesh:solid.mesh=BoxMesh.new();node.remove_meta("joined_signature")
 				var mesh:=solid.mesh as BoxMesh
 				if mesh.size!=dimensions:mesh.size=dimensions
-			var surface:=solid.material_override as StandardMaterial3D
-			var info:=M.info(part.material)
-			var color:=Color(str(info.color))
-			if surface.albedo_color!=color:surface.albedo_color=color
-			surface.metallic=.65 if info.category=="Metals" else .0
-			surface.roughness=.45 if info.category=="Metals" else .85
+			solid.material_override=M.surface(str(part.material))
 		var pose:=P.pose(part)
 		if node.transform!=pose:node.transform=pose
 		if workspace!="simulate" and part.get("type")=="electrical":ElectricalArt.update_state(node,{},part.get("parameters",{}))
@@ -497,8 +492,7 @@ func _update_ghost_art() -> void:
 		if ghost.type=="structural_block":
 			var solid:=MeshInstance3D.new()
 			var mesh:=BoxMesh.new();mesh.size=P.dimensions(ghost);solid.mesh=mesh
-			var material:=StandardMaterial3D.new();material.albedo_color=Color(str(M.info(ghost.material).color))
-			solid.material_override=material;ghost_art=solid
+			solid.material_override=M.surface(str(ghost.material));ghost_art=solid
 		elif ghost.type=="electrical":ghost_art=ElectricalArt.create(ghost,_definitions())
 		else:ghost_art=MechanicalArt.build(ghost)
 		ghost_signature=signature.duplicate(true)
