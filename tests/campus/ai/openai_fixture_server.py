@@ -19,6 +19,7 @@ from lecture_fixture_content import authored_assessment, assessment_context_from
 # Shared by the transport fixture and request-accounting runner. Keep older
 # recorded prompt contracts readable without rejecting the current authoring API.
 FRESH_PLAN_PREFIXES = (
+    "Teach every supplied requirement in order, prerequisites first, in the teacher's voice.",
     "Author a fresh connected plan of all supplied requirements, prerequisites first.",
     "Create the complete connected teaching plan for the supplied fixed curriculum portion.",
 )

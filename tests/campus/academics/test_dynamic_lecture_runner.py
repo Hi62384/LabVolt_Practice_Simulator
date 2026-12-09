@@ -158,7 +158,9 @@ class LectureProtocolTests(unittest.TestCase):
                    "available_methods": ["explain"]}
         # The first prefixes must be the actual current production prompts.
         source = (Path(__file__).resolve().parents[3] / "scripts/campus/academics/segment_minisegment_plan.gd").read_text(encoding="utf-8")
-        self.assertIn('instructions="' + runner.FRESH_PLAN_PREFIXES[0], source)
+        # The current compact classroom prompt is the alternate branch of
+        # the standalone Animation World / classroom authoring selection.
+        self.assertIn('else "' + runner.FRESH_PLAN_PREFIXES[0], source)
         self.assertIn('instruction:="' + runner.SEGMENT_REVIEW_PREFIXES[0], source)
         for prefix in runner.FRESH_PLAN_PREFIXES:
             status, reply = post(prefix + "\n" + json.dumps(context))
@@ -172,11 +174,21 @@ class LectureProtocolTests(unittest.TestCase):
             decisions = json.loads(reply["output"][0]["content"][0]["text"])["decisions"]
             self.assertEqual([(d["id"], d["valid"]) for d in decisions], [("m1", True)])
         self.assertEqual(runner.request_counts(runner.Handler.requests),
-                         {"fresh_segment_plan": 2, "segment_review": 2})
-        self.assertEqual(len(runner.Handler.fresh_generation_evidence), 2)
-        # Source identity remains enforced, not simply accepted by prefix.
-        context["source_version"] = "wrong-source"
-        self.assertEqual(post(runner.FRESH_PLAN_PREFIXES[0] + "\n" + json.dumps(context))[0], 400)
+                         {"fresh_segment_plan": 3, "segment_review": 2})
+        self.assertEqual(len(runner.Handler.fresh_generation_evidence), 3)
+        # Matching a compact or legacy prompt never bypasses source identity,
+        # exact required facts, method eligibility or session ownership.
+        for invalid_context in (
+            {**context, "source_version": "wrong-source"},
+            {**context, "session": {}},
+            {**context, "requirements": [{**fact, "id": "unknown"}]},
+            {**context, "requirements": [{**fact, "text": "Unsupported claim."}]},
+            {**context, "available_methods": []},
+        ):
+            with self.subTest(context=invalid_context):
+                self.assertEqual(post(runner.FRESH_PLAN_PREFIXES[0] + "\n" + json.dumps(invalid_context))[0], 400)
+        self.assertEqual(len(runner.Handler.fresh_generation_evidence), 3)
+        self.assertEqual(post("Unrecognized prompt.\n" + json.dumps(context))[0], 400)
 
 
 if __name__ == "__main__":
