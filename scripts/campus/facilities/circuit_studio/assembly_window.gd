@@ -2,6 +2,7 @@ extends Window
 const Precision=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const PrecisionView=preload("res://scripts/campus/facilities/circuit_studio/precision_viewport.gd")
 const PrecisionEditor=preload("res://scripts/campus/facilities/circuit_studio/precision_editor.gd")
+const PrecisionExamples=preload("res://scripts/campus/facilities/circuit_studio/precision_examples.gd")
 var precision_editor: PrecisionEditor
 const Model=preload("res://scripts/campus/facilities/circuit_studio/assembly_model.gd")
 const StudioTheme=preload("res://scripts/ui/design_system/theme.gd")
@@ -115,6 +116,11 @@ func _on_host_operation_result(operation: String,result: Dictionary) -> void:
 		if bool(result.get("ok",false)):
 			var revised:=pending_host_revision
 			_focus_saved_blueprint(pending_saved_blueprint)
+			if page=="precision" and is_instance_valid(precision_editor):
+				editing_id=pending_saved_blueprint;pending_saved_blueprint=""
+				precision_editor.set_locked(false);precision_editor.mark_saved()
+				notice.text="New revision saved. Existing copies keep their original design." if revised else "Blueprint saved."
+				return
 			pending_saved_blueprint=""
 			_library()
 			notice.text="New revision saved. Existing copies keep their original design." if revised else "Blueprint saved. Fabricate a copy to place it."
@@ -297,6 +303,12 @@ func _library() -> void:
 	_button(toolbar,"New invention",func():editing_id="";draft=Model.empty();_editor())
 	_button(toolbar,"Precision build",func():editing_id="";draft=Precision.empty();_editor()).theme_type_variation="PrimaryButton"
 	_button(toolbar,"Precision demo",func():editing_id="";draft=Precision.demonstration();_editor()).tooltip_text="Open an unsaved millimetre-scale construction example."
+	var examples:=MenuButton.new();examples.text="Engineering examples";toolbar.add_child(examples)
+	var example_entries:=PrecisionExamples.entries()
+	for index in example_entries.size():
+		examples.get_popup().add_item(example_entries[index].name,index)
+		examples.get_popup().set_item_tooltip(index,example_entries[index].description)
+	examples.get_popup().id_pressed.connect(func(index):editing_id="";draft=PrecisionExamples.make(example_entries[index].id);_editor())
 	var layout:=_row(body);layout.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var left:=VBoxContainer.new();left.size_flags_horizontal=Control.SIZE_EXPAND_FILL;layout.add_child(left)
 	var library_tools:=_row(left)
@@ -416,7 +428,10 @@ func _refresh_library() -> void:
 	if not structure_error.is_empty():_label(library_details,structure_error).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_button(library_details,"Edit",func():editing_id=id;draft=design.duplicate(true);_editor()).theme_type_variation="PrimaryButton"
 	var actions:=HFlowContainer.new();library_details.add_child(actions)
-	_button(actions,"Test",func():editing_id=id;draft=design.duplicate(true);_test_draft()).disabled=cost<0 or design.get("version",1)==Precision.VERSION
+	_button(actions,"Simulate",func():
+		editing_id=id;draft=design.duplicate(true)
+		if design.get("version",1)==Precision.VERSION:_editor();precision_editor._workspace("simulate")
+		else:_test_draft()).disabled=cost<0
 	if Precision.can_upgrade_legacy(design):
 		_button(actions,"Precision copy",func():editing_id="";draft=Precision.from_legacy(design);_editor("Original legacy blueprint preserved. Inspect existing gaps before fabrication."))
 	_button(actions,"Duplicate",func():editing_id="";draft=design.duplicate(true);draft.name=(str(draft.name).left(34)+" copy");_editor())
@@ -457,9 +472,11 @@ func _precision_editor(message: String) -> void:
 	precision_editor=PrecisionEditor.new()
 	precision_editor.blueprint=draft.duplicate(true)
 	precision_editor.assembly_library=profile.data.get("inventions",{}).duplicate(true)
+	precision_editor.custom_library=profile.data.get("blueprints",{}).duplicate(true)
 	precision_editor.changed.connect(func(value):draft=value)
 	precision_editor.save_requested.connect(_save)
 	body.add_child(precision_editor)
+	if not editing_id.is_empty() and profile.data.get("inventions",{}).get(editing_id,{})==draft:precision_editor.mark_saved()
 
 func _editor(message: String="") -> void:
 	if draft.get("version",1)==Precision.VERSION:
@@ -1317,6 +1334,10 @@ func _save() -> void:
 	if profile.save()!=OK:
 		profile.data=before;notice.text="Could not save blueprint";return
 	_focus_saved_blueprint(id)
+	if page=="precision" and is_instance_valid(precision_editor):
+		editing_id=id;precision_editor.mark_saved()
+		notice.text="New revision saved. Existing copies keep their original design." if revised else "Blueprint saved."
+		return
 	_library();notice.text="New revision saved. Existing copies keep their original design." if revised else "Blueprint saved. Fabricate a copy to place it."
 
 func _fabricate(id: String) -> void:

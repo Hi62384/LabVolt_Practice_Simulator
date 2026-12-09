@@ -1,0 +1,189 @@
+extends StaticBody3D
+## Host and clients share the same persistent rendering objects. Simulation
+## messages update poses and observations, never rebuild the invention scene.
+const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
+const M=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
+const E=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
+const EArt=preload("res://scripts/campus/facilities/circuit_studio/precision_component_art.gd")
+const Art=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanical_geometry.gd")
+const JoinedArt=preload("res://scripts/campus/facilities/circuit_studio/precision_joined_geometry.gd")
+const Sound=preload("res://scripts/circuit_audio.gd")
+signal input_requested(id: String,values: Dictionary)
+var blueprint: Dictionary={}
+var nodes: Dictionary={}
+var shapes: Dictionary={}
+var targets: Dictionary={}
+var routes: Dictionary={}
+var parts: Dictionary={}
+var solid: StaticBody3D
+var sound: Node3D
+var wire_points: Dictionary={}
+var pointer_active:=false
+var active_surface: Node3D
+var active_surface_point:=Vector3.ZERO
+var held_commands: Dictionary={}
+
+func build(key: String,item: Dictionary) -> void:
+	blueprint=item.precision.duplicate(true)
+	collision_layer=4;collision_mask=0
+	set_meta("role","invention_precision")
+	set_meta("invention_key",key)
+	set_meta("label",str(item.name)+" · inspect / operate")
+	solid=StaticBody3D.new();solid.name="Solid";solid.collision_layer=1;solid.collision_mask=0;add_child(solid)
+	sound=Sound.new();add_child(sound)
+	var joined: Dictionary={}
+	for group in blueprint.get("groups",[]):
+		if group.kind!="rigid":continue
+		var ids:=P.leaves(blueprint,[group.id])
+		var members: Array=blueprint.parts.filter(func(part):return part.id in ids)
+		for id in ids:joined[id]=members
+	for part in blueprint.parts:
+		var art: Node3D
+		if part.type=="structural_block":
+			var mesh:=MeshInstance3D.new()
+			if joined.has(part.id):mesh.mesh=JoinedArt.mesh(part,joined[part.id])
+			else:
+				var box:=BoxMesh.new();box.size=P.dimensions(part);mesh.mesh=box
+			var material:=StandardMaterial3D.new();material.albedo_color=Color(str(M.info(part.material).color));material.metallic=.65 if M.info(part.material).category=="Metals" else 0.0;material.roughness=.6
+			mesh.material_override=material;art=mesh
+		elif part.type=="electrical":art=EArt.create(part,blueprint.get("definitions",{}))
+		else:art=Art.build(part)
+		add_child(art);art.transform=P.pose(part);nodes[part.id]=art
+		if art.has_signal("input_requested"):art.connect("input_requested",_physical_command.bind(str(part.id)))
+		var box:=BoxShape3D.new();box.size=P.dimensions(part)
+		var shape:=CollisionShape3D.new();shape.shape=box;shape.transform=art.transform;solid.add_child(shape);shapes[part.id]=shape
+		var target:=CollisionShape3D.new();target.shape=box;target.transform=art.transform;add_child(target);targets[part.id]=target
+		parts[part.id]=part.duplicate(true)
+	for wire in blueprint.get("wires",[]):
+		var route:=Node3D.new();route.name="Wire";add_child(route);routes[wire.id]=route
+		var material:=StandardMaterial3D.new();material.albedo_color=Color(str(wire.color));material.roughness=.55
+		for _segment in wire.points.size()+1:
+			var segment:=MeshInstance3D.new();var tube:=CylinderMesh.new();tube.top_radius=float(wire.thickness)*.5;tube.bottom_radius=tube.top_radius;tube.radial_segments=8;tube.height=1.0
+			segment.mesh=tube;segment.material_override=material;route.add_child(segment)
+	_update_wires()
+	update_state(item.get("precision_motion",{}))
+
+func update_state(state: Dictionary) -> void:
+	wire_points=state.get("wire_points",{})
+	for id in state.get("poses",{}):
+		if not parts.has(id):continue
+		var values: Array=state.poses[id]
+		if values.size()!=2:continue
+		parts[id].position=values[0].duplicate();parts[id].rotation=values[1].duplicate()
+		var transform:=P.pose(parts[id])
+		nodes[id].transform=transform;shapes[id].transform=transform;targets[id].transform=transform
+	for id in state.get("measurements",{}):
+		if not nodes.has(id):continue
+		var part: Dictionary=parts[id]
+		var readings: Dictionary=state.measurements[id]
+		var rotor:=nodes[id].get_node_or_null("Rotor") as Node3D
+		if rotor!=null and part.type in ["dc_motor","servo","hinge","bearing","commutator","generator"]:rotor.rotation.y=float(readings.get("angle",0.0))-deg_to_rad(float(part.get("parameters",{}).get("initial_angle",0.0)))
+		var plunger:=nodes[id].get_node_or_null("Plunger") as Node3D
+		if plunger!=null:
+			if not plunger.has_meta("rest"):plunger.set_meta("rest",plunger.position)
+			plunger.position=plunger.get_meta("rest")+Vector3.UP*float(readings.get("displacement",0.0))
+		if part.type=="electrical":EArt.update_state(nodes[id],readings,state.get("inputs",{}).get(id,{}).get("state",{}))
+	var audio: Dictionary=state.get("audio",{})
+	if not audio.is_empty():
+		sound.update_circuit(audio.get("board",{}),audio.get("result",{}))
+		for voice_id in sound.voices:
+			var owner_id: String=str(audio.get("owners",{}).get(voice_id,""))
+			if parts.has(owner_id):sound.voices[voice_id].position=P.center(parts[owner_id])
+	elif not sound.voices.is_empty():sound.update_circuit({},{})
+	_update_wires()
+
+func _update_wires() -> void:
+	for wire in blueprint.get("wires",[]):
+		if not parts.has(wire.a.part) or not parts.has(wire.b.part):continue
+		var points: Array=[E.terminal_position(parts[wire.a.part],wire.a.pin,blueprint.get("definitions",{}))]
+		for point in wire_points.get(wire.id,wire.points):points.append(P.vector(point))
+		points.append(E.terminal_position(parts[wire.b.part],wire.b.pin,blueprint.get("definitions",{})))
+		var route: Node3D=routes[wire.id]
+		for i in points.size()-1:
+			var segment:=route.get_child(i) as MeshInstance3D
+			var delta: Vector3=points[i+1]-points[i]
+			var length:=delta.length()
+			segment.visible=length>0.000001
+			if not segment.visible:continue
+			var direction:=delta/length
+			var right:=direction.cross(Vector3.FORWARD if absf(direction.z)<.9 else Vector3.RIGHT).normalized()
+			segment.transform=Transform3D(Basis(right,direction,right.cross(direction)).scaled(Vector3(1,length,1)),(points[i]+points[i+1])*.5)
+
+## The campus caller supplies the player's world ray and owns input permission.
+## The nearest physical component occludes controls behind it. Nested controls
+## keep the same full identity used by the live panel and host reducer.
+func begin_input(origin: Vector3,direction: Vector3) -> bool:
+	end_input()
+	if direction.length_squared()<1e-12:return false
+	var hit:=P.ray_hit(to_local(origin),global_basis.inverse()*direction,parts.values())
+	if hit.is_empty():return false
+	var art: Node3D=nodes.get(hit.id)
+	if not is_instance_valid(art):return false
+	var control:=EArt.hit_input(art,origin,direction)
+	var kind:=str(control.get("kind",""))
+	if kind not in ["button","toggle","io_keypad","xpt2046"]:return false
+	var id:=str(hit.id)
+	if not str(control.get("device_path","")).is_empty():id+="/"+str(control.device_path)
+	if kind=="toggle":_publish_input(id,{"toggle":true});return true
+	if kind=="button":
+		pointer_active=true
+		_publish_input(id,{"pressed":true})
+		return true
+	var surface: Node3D=control.get("surface")
+	if not is_instance_valid(surface):return false
+	active_surface=surface;pointer_active=true
+	active_surface_point=surface.to_local(control.point)
+	surface.set_interact(true)
+	surface.pointer_event(active_surface_point,true)
+	return true
+
+func pointer_motion(origin: Vector3,direction: Vector3) -> void:
+	if not pointer_active or not is_instance_valid(active_surface):return
+	var plane:=Plane(active_surface.global_basis.y,active_surface.global_basis.y.dot(active_surface.global_position))
+	var point: Variant=plane.intersects_ray(origin,direction)
+	if point==null:return
+	active_surface_point=active_surface.to_local(point)
+	active_surface.pointer_motion(active_surface_point,Vector2.ZERO)
+
+func end_input() -> void:
+	var releasing:=held_commands.values().duplicate(true)
+	pointer_active=false
+	if is_instance_valid(active_surface) and active_surface.is_inside_tree():
+		active_surface.pointer_event(active_surface_point,false)
+		active_surface.release_capture()
+		# An input window may close before a network acknowledgment arrives.
+		# Cancel locally queued drag samples and send the releases below now;
+		# an obsolete queued move must not re-press a released touchscreen.
+		active_surface.surface.pending.clear()
+		active_surface.surface.awaiting_revision=-1
+		active_surface.set_interact(false)
+	active_surface=null
+	for hold in releasing:
+		var release: Dictionary=hold["values"].duplicate(true)
+		if release.get("op","") in ["touch","press"]:release={"op":"release"}
+		else:release.pressed=false
+		input_requested.emit(hold.id,release)
+	held_commands.clear()
+
+func renew_input() -> void:
+	if not pointer_active:return
+	for hold in held_commands.values():input_requested.emit(hold.id,hold["values"].duplicate(true))
+
+func _physical_command(command: Dictionary,id: String) -> void:
+	var values:=command.duplicate(true)
+	if values.has("device_path"):
+		id+="/"+str(values.device_path);values.erase("device_path")
+	values.erase("revision")
+	_publish_input(id,values)
+
+func _publish_input(id: String,values: Dictionary) -> void:
+	var token:=id+":"+str(values.get("key",""))
+	if values.get("op","")=="release":
+		for previous in held_commands.keys():
+			if held_commands[previous].id==id:held_commands.erase(previous)
+	elif values.get("pressed",false)==true:held_commands[token]={"id":id,"values":values.duplicate(true)}
+	else:held_commands.erase(token)
+	input_requested.emit(id,values)
+
+func _exit_tree() -> void:
+	end_input()

@@ -24,6 +24,7 @@ var _has_native:=false
 var _native_revision:=-1
 var _audio_board: Dictionary={}
 var _audio_owners: Dictionary={}
+var _integrated_signals: Dictionary={}
 
 func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
 	close()
@@ -37,6 +38,7 @@ func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
 	if not error.is_empty():return false
 	design=blueprint.duplicate(true)
 	station=Station.new()
+	station.committed=_on_committed
 	station.portable_slot=true
 	station.board=Electrical.to_board(design,definitions)
 	station.board_epoch=1
@@ -60,14 +62,17 @@ func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
 
 func close() -> void:
 	native_host.close()
+	if is_instance_valid(station):station.committed=Callable()
 	station=null;backlog=0.0;elapsed=0.0
 	design.clear();definitions.clear();signals.clear();servo_states.clear()
 	_closed=true
 	_has_native=false;_native_revision=-1
 	_audio_board.clear();_audio_owners.clear()
+	_integrated_signals.clear()
 
 func step(dt: float,feedback: Dictionary={}) -> Dictionary:
 	elapsed=0.0
+	_integrated_signals.clear()
 	if _closed or not is_instance_valid(station):return {"ok":false,"error":error if not error.is_empty() else "Electrical simulation is closed","elapsed":0.0,"signals":{}}
 	if not is_finite(dt) or dt<0 or dt>MAX_DURATION:
 		error="Electrical step must be non-negative and at most 200 ms"
@@ -86,12 +91,11 @@ func step(dt: float,feedback: Dictionary={}) -> Dictionary:
 			return _step_result()
 		backlog+=dt
 		if not station.result.get("ok",false):station.step(0.0)
-		var iterations:=0
-		while backlog>=STEP-1e-10 and iterations<1:
-			iterations+=1
-			if not native_host.advance([station],[],STEP,false):break
-			backlog=maxf(0.0,backlog-STEP)
-			_update_signals(STEP)
+		if has_pending_step():native_host.advance([station],[],STEP,false)
+		# A chronological GPIO edge may commit only part of the requested CPU
+		# quantum. Debit that real electrical time now, even while its worker
+		# transaction is still pending, and continue polling that transaction.
+		backlog=maxf(0.0,backlog-maxf(0.0,float(station.solver.time)-before))
 	else:
 		if dt==0.0:return _step_result()
 		var count:=maxi(1,ceili(dt/STEP))
@@ -99,13 +103,25 @@ func step(dt: float,feedback: Dictionary={}) -> Dictionary:
 		for i in count:
 			station.step(h)
 			if not station.result.get("ok",false):break
-			_update_signals(h)
 	elapsed=maxf(0.0,float(station.solver.time)-before)
 	error=native_host.fault if not native_host.fault.is_empty() else str(station.result.get("error",""))
 	return _step_result()
 
 func _step_result() -> Dictionary:
-	return {"ok":error.is_empty() and bool(station.result.get("ok",true)),"error":error,"time":float(station.solver.time),"elapsed":elapsed,"pending":native_host.active and (backlog>0 or native_host.scheduler.waiting),"signals":signals.duplicate(true)}
+	var reported:=signals.duplicate(true)
+	if elapsed>0.0:
+		for id in _integrated_signals:
+			for field in ["current","voltage"]:reported[id][field]=float(_integrated_signals[id][field])/elapsed
+	return {"ok":error.is_empty() and bool(station.result.get("ok",true)),"error":error,"time":float(station.solver.time),"elapsed":elapsed,"pending":has_pending_step(),"signals":reported}
+
+func has_pending_step() -> bool:
+	return native_host.active and (native_host.scheduler.waiting or backlog>=STEP-1e-10)
+
+func _on_committed(dt: float) -> void:
+	_update_signals(dt)
+	for id in signals:
+		if not _integrated_signals.has(id):_integrated_signals[id]={"current":0.0,"voltage":0.0}
+		for field in ["current","voltage"]:_integrated_signals[id][field]+=float(signals[id].get(field,0.0))*dt
 
 func advance(dt: float,feedback: Dictionary={}) -> Dictionary:
 	return step(dt,feedback)
@@ -131,6 +147,10 @@ func _update_signals(dt: float) -> void:
 
 func set_input(id: String,command: Dictionary) -> bool:
 	if _closed or not is_instance_valid(station):return false
+	if command.has("device_path"):
+		if not command.device_path is String or command.device_path.is_empty() or command.device_path.length()>512:return false
+		id+="/"+str(command.device_path)
+		command=command.duplicate(true);command.erase("device_path")
 	var wanted:="board/"+id.trim_prefix("board/")
 	for device in Board.devices(station.board):
 		if device.id!=wanted:continue
@@ -247,9 +267,27 @@ func snapshot() -> Dictionary:
 	var readings: Dictionary={}
 	var expanded: Array=station.netlist()
 	var device_states: Dictionary=station.public_device_states()
+	var inputs:=input_states()
 	for part in design.get("parts",[]):
 		if Electrical.is_electrical(part):readings[part.id]=_measurement(part,expanded,device_states)
-	return {"ok":error.is_empty() and bool(station.result.get("ok",true)),"error":error,"time":float(station.solver.time),"elapsed":elapsed,"pending":native_host.active and (backlog>0 or native_host.scheduler.waiting),"signals":signals.duplicate(true),"measurements":readings,"inputs":input_states(),"audio":audio_snapshot()}
+	# Visible devices on a custom package retain their full relative identity.
+	# The same public states drive nested 3D displays and direct surface input.
+	for device in Board.devices(station.board):
+		var relative:=str(device.id).trim_prefix("board/")
+		if not relative.contains("/"):continue
+		var owner:=relative.get_slice("/",0)
+		if not readings.has(owner):continue
+		var child:=relative.substr(owner.length()+1)
+		var model: Dictionary=Electrical.Catalog.simulation_entry(str(device.part.type))
+		var current:=float(station.result.get("i",{}).get(device.id,0.0))
+		var visible: Dictionary={"kind":str(model.get("kind","")),"current":current,"brightness":clampf(current/.02,0,1) if model.get("kind","")=="LED" else 0.0,"device_state":device_states.get(device.id,{}),"input_state":inputs.get(relative,{}).get("state",{})}
+		if model.get("kind","")=="seven_segment":
+			var levels: Array=[]
+			for segment in 8:levels.append(clampf(float(station.result.get("i",{}).get(str(device.id)+"/"+str(segment),0.0))/.02,0,1))
+			visible.device_state={"levels":levels}
+		if not readings[owner].has("children"):readings[owner].children={}
+		readings[owner].children[child]=visible
+	return {"ok":error.is_empty() and bool(station.result.get("ok",true)),"error":error,"time":float(station.solver.time),"elapsed":elapsed,"pending":has_pending_step(),"signals":signals.duplicate(true),"measurements":readings,"inputs":inputs,"audio":audio_snapshot()}
 
 ## Feed the existing eight-voice spatial circuit audio player. Flatten only the
 ## audible catalogue identities, so network snapshots never carry firmware or
@@ -269,3 +307,21 @@ func probe(a: Dictionary,b: Dictionary) -> Dictionary:
 	if not v.has(va) or not v.has(vb):return {"ok":false,"error":"Probe terminal is not in the circuit"}
 	if islands.get(va,"a")!=islands.get(vb,"b"):return {"ok":false,"error":"Probe terminals belong to isolated floating circuits"}
 	return {"ok":true,"voltage":float(v[va])-float(v[vb]),"time":float(station.solver.time)}
+
+## Owner snapshots retain their debugger state. Other peers need physical
+## outputs and controls, never CPU memory, private source, or circuit topology.
+static func public_snapshot(state: Dictionary) -> Dictionary:
+	return _public_value(state)
+
+static func _public_value(value: Variant) -> Variant:
+	if value is Dictionary:
+		var safe: Dictionary={}
+		for key in value:
+			if str(key) in ["registers","variables","breakpoints","memory","stack","watch","serial","program","programs","source","firmware","native_firmware","native_sources","code_files","instructions","nodes","netlist","wires","layout","island","islands"]:continue
+			safe[key]=_public_value(value[key])
+		return safe
+	if value is Array:
+		var safe: Array=[]
+		for item in value:safe.append(_public_value(item))
+		return safe
+	return value

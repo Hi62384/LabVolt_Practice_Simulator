@@ -3,10 +3,15 @@ const Precision=preload("res://scripts/campus/facilities/circuit_studio/precisio
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Model=preload("res://scripts/campus/facilities/circuit_studio/assembly_model.gd")
 const PCBRun=preload("res://scripts/campus/facilities/circuit_studio/assembly_pcb_runtime.gd")
+const PrecisionRun=preload("res://scripts/campus/facilities/circuit_studio/precision_runtime.gd")
+const PrecisionElectricalRun=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical_runtime.gd")
+const PrecisionArt=preload("res://scripts/campus/facilities/circuit_studio/precision_component_art.gd")
+const PrecisionWorldView=preload("res://scripts/campus/facilities/circuit_studio/precision_world_view.gd")
 const PCB_STEP := 0.05
 const PCB_CATCHUP_LIMIT := 4
 const MAX_PLACEMENTS := 48
 const STRUCTURE_CHUNK_TARGET := 32768
+const MAX_PRECISION_TRANSFER_BYTES := 2097152
 const INTEREST_ENTER_DISTANCE_SQUARED := 42.0*42.0
 const INTEREST_LEAVE_DISTANCE_SQUARED := 50.0*50.0
 signal placement_finished(blueprint_id: String, message: String)
@@ -14,6 +19,13 @@ var game: Node
 var placed: Dictionary={}
 var visuals: Dictionary={}
 var simulators: Dictionary={}
+var precision_simulators: Dictionary={}
+var precision_holders: Dictionary={}
+var precision_panel: Window
+var precision_transfers: Dictionary={}
+var precision_transfer_sequence:=0
+var precision_pointer_key:=""
+var precision_pointer_clock:=0.0
 var pcb_holders: Dictionary={}
 var pcb_panel: Window
 var local_hold: Dictionary={}
@@ -35,6 +47,7 @@ func build(owner_game: Node) -> void:
 		pending_passives.clear()
 		placed.clear()
 		local_hold.clear()
+		_finish_precision_pointer()
 		_close_simulators()
 		pcb_holders.clear()
 		pending_motion.clear()
@@ -50,6 +63,8 @@ func _close_simulators() -> void:
 		if is_instance_valid(simulator.runtime) and simulator.runtime.has_method("close"):
 			simulator.runtime.close()
 	simulators.clear()
+	for simulator in precision_simulators.values():simulator.close()
+	precision_simulators.clear();precision_holders.clear();precision_transfers.clear()
 
 func _exit_tree() -> void:
 	# Explicitly stop native workers and break scheduler callback references
@@ -77,11 +92,15 @@ func _roster_changed() -> void:
 	_sync()
 
 func _remove_placed(key: String) -> void:
+	if precision_pointer_key==key:_finish_precision_pointer()
 	if pending_passives.has(key):checkpoint_passives()
 	placed.erase(key)
 	if simulators.has(key) and is_instance_valid(simulators[key].runtime) and simulators[key].runtime.has_method("close"):
 		simulators[key].runtime.close()
 	simulators.erase(key)
+	if precision_simulators.has(key):precision_simulators[key].close();precision_simulators.erase(key)
+	for hold in precision_holders.keys():
+		if precision_holders[hold].key==key:precision_holders.erase(hold)
 	pending_motion.erase(key)
 	if visuals.has(key):
 		var view: Node3D=visuals[key]
@@ -113,9 +132,20 @@ func _apply_place_local(id: String) -> String:
 	return last_placement_result
 
 func interact(target: Node,right: bool=false) -> bool:
-	if not is_instance_valid(target) or target.get_meta("role","") not in ["invention","invention_control","invention_pcb","invention_hinge"]:return false
+	if not is_instance_valid(target) or target.get_meta("role","") not in ["invention","invention_control","invention_pcb","invention_hinge","invention_precision"]:return false
 	var key:=str(target.get_meta("invention_key",""))
 	if not placed.has(key):return true
+	if target.get_meta("role")=="invention_precision":
+		if not right and int(placed[key].owner)==multiplayer.get_unique_id() and is_instance_valid(visuals.get(key)):
+			_finish_precision_pointer()
+			var camera: Camera3D=game.camera
+			if visuals[key].begin_input(camera.global_position,-camera.global_basis.z):
+				if visuals[key].pointer_active:precision_pointer_key=key
+				return true
+		if is_instance_valid(precision_panel):precision_panel._close()
+		precision_panel=preload("res://scripts/campus/facilities/circuit_studio/precision_live_panel.gd").new()
+		add_child(precision_panel);precision_panel.open_invention(game,key)
+		return true
 	if target.get_meta("role")=="invention_hinge":
 		_request({"op":"hinge","key":key,"joint":target.get_meta("joint")})
 		return true
@@ -146,6 +176,21 @@ func _request(action: Dictionary) -> void:
 func request_pcb_input(key: String,id: String,pressed: bool,reverse: bool=false,command: Dictionary={}) -> void:
 	_request({"op":"pcb_input","key":key,"id":id,"pressed":pressed,"reverse":reverse,"command":command})
 
+func _precision_pointer_input(id: String,values: Dictionary,key: String) -> void:
+	if not is_instance_valid(game) or not placed.has(key) or int(placed[key].owner)!=multiplayer.get_unique_id():return
+	request_precision_input(key,id,values)
+
+func _finish_precision_pointer() -> void:
+	var key:=precision_pointer_key
+	precision_pointer_key="";precision_pointer_clock=0.0
+	if not key.is_empty() and is_instance_valid(visuals.get(key)):visuals[key].end_input()
+
+func request_precision_input(key: String,id: String,values: Dictionary) -> void:
+	_request({"op":"precision_input","key":key,"id":id,"values":values})
+
+func retrieve_precision(key: String) -> void:
+	_request({"op":"pickup","key":key})
+
 @rpc("any_peer","call_remote","reliable")
 func command(action: Dictionary) -> void:
 	if multiplayer.is_server():_apply(multiplayer.get_remote_sender_id(),action)
@@ -162,7 +207,7 @@ func _pose(peer: int) -> Vector3:
 
 func _apply(peer: int,action: Dictionary) -> void:
 	if not game.session.roster.has(peer):return
-	var request_limit:=2048 if action.get("op","")=="pcb_input" else 512
+	var request_limit:=2048 if action.get("op","") in ["pcb_input","precision_input"] else 512
 	if var_to_bytes(action).size()>request_limit:return
 	var op:=str(action.get("op",""))
 	if op=="place":
@@ -176,6 +221,8 @@ func _apply(peer: int,action: Dictionary) -> void:
 		while placed.has(_key(peer,id,slot)) and slot<copies:slot+=1
 		if slot>=copies:_placement_result(peer,"All fabricated copies of this invention are already placed.");return
 		if placed.size()>=MAX_PLACEMENTS:_placement_result(peer,"The maximum number of active inventions has been reached.");return
+		if designs[id].get("version",1)==Precision.VERSION:
+			_place_precision(peer,id,slot,designs[id]);return
 		var parts:=Model.flattened(id,designs,profile.get("blueprints",{}))
 		var drive: Dictionary=designs[id].get("drive",{"A":"manual","B":"manual"}).duplicate(true)
 		var wants_pcb: bool=drive.A!="manual" or drive.B!="manual"
@@ -212,7 +259,38 @@ func _apply(peer: int,action: Dictionary) -> void:
 	var key:=str(action.get("key",""))
 	if key.length()>110 or not placed.has(key):return
 	var item: Dictionary=placed[key]
-	if _pose(peer).distance_to(item.position)>3.5:return
+	if _distance_to_item(_pose(peer),item)>3.5:return
+	if op=="precision_input":
+		if peer!=int(item.owner) or not precision_simulators.has(key) or not action.get("id") is String or not action.get("values") is Dictionary:return
+		var input_id: String=action.id
+		var values: Dictionary=action["values"].duplicate(true)
+		if values.has("device_path"):
+			if not values.device_path is String or values.device_path.is_empty():return
+			input_id+="/"+str(values.device_path)
+			values.erase("device_path")
+		if input_id.length()>512 or values.size()>8:return
+		var input_record: Dictionary=precision_simulators[key].snapshot().get("inputs",{}).get(input_id,{})
+		var kind:=str(input_record.get("kind",""))
+		var suffix:=str(values.get("key","")) if kind=="io_keypad" else ""
+		var hold_id:=key+"|"+input_id+":"+suffix
+		# A held input belongs to this owner. Its renewal/release may precede
+		# the next 10Hz visual revision; keep the initial reducer check, but
+		# never strand a valid hold because the displayed revision is older.
+		if precision_holders.has(hold_id) and values.has("revision"):
+			if not values.revision is int or values.revision<0 or values.revision>2147483647:return
+			values.erase("revision")
+		if not precision_simulators[key].set_input(input_id,values):return
+		var momentary: bool=kind in ["button","io_keypad","xpt2046","io_joystick"] and values.get("pressed",false)==true
+		momentary=momentary or (kind=="io_joystick" and values.get("op","")=="move")
+		if momentary or (values.has("torque") and float(values.torque)!=0.0):
+			values.erase("revision")
+			precision_holders[hold_id]={"key":key,"id":input_id,"values":values,"expiry":Time.get_ticks_msec()+650}
+		elif values.get("op","")=="release":
+			for token in precision_holders.keys():
+				if precision_holders[token].key==key and precision_holders[token].id==input_id:precision_holders.erase(token)
+		else:precision_holders.erase(hold_id)
+		pending_motion[key]=true
+		return
 	if op=="hinge":
 		var joint_index: Variant=action.get("joint")
 		var view: Node3D=visuals.get(key)
@@ -296,10 +374,126 @@ func _apply(peer: int,action: Dictionary) -> void:
 	else:return
 	pending_motion[key]=true
 
+func _place_precision(peer: int,id: String,slot: int,design: Dictionary) -> void:
+	if precision_simulators.size()+simulators.size()>=8:_placement_result(peer,"Eight live inventions are already placed. Retrieve one first.");return
+	var runtime:=PrecisionRun.new()
+	var issue:=runtime.configure(design)
+	if not issue.is_empty():runtime.close();_placement_result(peer,issue);return
+	var parts: Array=design.parts.duplicate(true)
+	var bounds:=_bounds(parts)
+	var position:=_placement(_pose(peer),peer,bounds)
+	if position==Vector3.INF:runtime.close();_placement_result(peer,"Not enough clear space to place this invention.");return
+	var key:=_key(peer,id,slot)
+	var snapshot:=runtime.snapshot()
+	placed[key]={"owner":peer,"id":id,"slot":slot,"name":str(design.name),"parts":parts,"precision":design.duplicate(true),"precision_inputs":snapshot.inputs,"precision_motion":_precision_motion(snapshot),"bounds":bounds,"features":{"battery":false,"wheel":false},"controls":{"A":"hold","B":"toggle"},"drive":{"A":"manual","B":"manual"},"state":{"A":false,"B":false},"effective":{"A":false,"B":false},"pcb_voltage":{"A":0.0,"B":0.0},"pcb_error":"","pcb_inputs":[],"pcb_controls":{},"expiry":{"A":0,"B":0},"holder":{"A":0,"B":0},"position":position,"yaw":0.0,"angle":0.0,"hinge_angles":{}}
+	precision_simulators[key]=runtime
+	visuals[key]=_create_view(key,placed[key])
+	runtime.configure_environment(float(bounds.center.y)-float(bounds.size.y)*.5-.015,_precision_space_clear.bind(key))
+	_sync()
+	_placement_result(peer,"Invention placed successfully.")
+
+static func _distance_to_item(point: Vector3,item: Dictionary) -> float:
+	var bounds: Dictionary=item.get("bounds",{"center":Vector3.ZERO,"size":Vector3.ZERO})
+	var center: Vector3=item.position+bounds.center
+	var half: Vector3=bounds.size*.5
+	return point.distance_to(point.clamp(center-half,center+half))
+
+func _precision_space_clear(bounds: AABB,key: String) -> bool:
+	if not placed.has(key) or not is_instance_valid(visuals.get(key)):return false
+	var query:=PhysicsShapeQueryParameters3D.new()
+	var shape:=BoxShape3D.new()
+	# Numerical floor contact is handled by the runtime. The tiny vertical
+	# inset avoids treating a resting face as a new wall penetration.
+	shape.size=bounds.size-Vector3(0,minf(.0002,bounds.size.y*.1),0)
+	query.shape=shape;query.transform=Transform3D(Basis.IDENTITY,placed[key].position+bounds.get_center());query.collision_mask=1
+	query.exclude=[visuals[key].get_rid(),visuals[key].solid.get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
+
+static func _precision_motion(snapshot: Dictionary) -> Dictionary:
+	var poses: Dictionary={}
+	for part in snapshot.get("parts",[]):poses[part.id]=[part.position.duplicate(),part.rotation.duplicate()]
+	return {"poses":poses,"measurements":snapshot.get("measurements",{}).duplicate(true),"inputs":snapshot.get("inputs",{}).duplicate(true),"audio":snapshot.get("audio",{}).duplicate(true),"wire_points":snapshot.get("wire_points",{}).duplicate(true),"warnings":snapshot.get("warnings",[]).duplicate(),"time":float(snapshot.get("time",0.0))}
+
+## Visible packages disclose their labels and pins, never another player's
+## custom circuit netlist, firmware source or compiled private image.
+static func _public_item(item: Dictionary,peer: int) -> Dictionary:
+	if not item.has("precision") or int(item.owner)==peer:return item
+	var result:=item.duplicate(true)
+	for collection in [result.parts,result.precision.parts]:
+		for part in collection:
+			for field in ["firmware","native_firmware","native_sources","code_files"]:part.get("parameters",{}).erase(field)
+	var public_definitions: Dictionary={}
+	for id in result.precision.get("definitions",{}):
+		var original: Dictionary=result.precision.definitions[id]
+		public_definitions[id]=PrecisionArt.public_definition(original,result.precision.definitions)
+	result.precision.definitions=public_definitions
+	if result.has("precision_motion"):result.precision_motion=PrecisionElectricalRun.public_snapshot(result.precision_motion)
+	if result.has("precision_inputs"):result.precision_inputs=PrecisionElectricalRun.public_snapshot(result.precision_inputs)
+	return result
+
+## A precision blueprint already contains its parts and the live snapshot
+## already contains its inputs. Send each once, then restore the compatibility
+## aliases on receipt. This keeps a legal near-1MiB design below the transfer cap.
+static func _wire_item(item: Dictionary,peer: int) -> Dictionary:
+	var result:=_public_item(item,peer).duplicate(false)
+	if result.has("precision"):
+		result.erase("parts")
+		result.erase("precision_inputs")
+	return result
+
+func _send_large(peer: int,kind: String,payload: Dictionary) -> bool:
+	var bytes:=var_to_bytes({"kind":kind,"payload":payload})
+	if bytes.size()>MAX_PRECISION_TRANSFER_BYTES:
+		push_error("Precision %s transfer exceeds its bounded packet budget."%kind)
+		return false
+	precision_transfer_sequence+=1
+	var count:=ceili(float(bytes.size())/float(STRUCTURE_CHUNK_TARGET))
+	for index in count:
+		receive_precision_chunk.rpc_id(peer,precision_transfer_sequence,index,count,bytes.slice(index*STRUCTURE_CHUNK_TARGET,mini(bytes.size(),(index+1)*STRUCTURE_CHUNK_TARGET)))
+	return true
+
+## Bound each invention separately; eight valid live designs must not be
+## rejected merely because their aggregate motion exceeds one transfer.
+func _send_motion(peer: int,updates: Dictionary) -> void:
+	var chunk: Dictionary={}
+	var total_bytes:=0
+	for key in updates:
+		var row: Dictionary={key:updates[key]}
+		var size:=var_to_bytes(row).size()
+		if size>STRUCTURE_CHUNK_TARGET:
+			_send_large(peer,"motion",row)
+			continue
+		if not chunk.is_empty() and total_bytes+size>STRUCTURE_CHUNK_TARGET:
+			receive_motion.rpc_id(peer,chunk)
+			chunk={};total_bytes=0
+		chunk[key]=updates[key];total_bytes+=size
+	if not chunk.is_empty():receive_motion.rpc_id(peer,chunk)
+
+@rpc("authority","call_remote","reliable")
+func receive_precision_chunk(sequence: int,index: int,count: int,bytes: PackedByteArray) -> void:
+	if count<1 or count>64 or index<0 or index>=count or bytes.size()>STRUCTURE_CHUNK_TARGET:return
+	var now:=Time.get_ticks_msec()
+	for old in precision_transfers.keys():
+		if now-int(precision_transfers[old].started)>10000:precision_transfers.erase(old)
+	if not precision_transfers.has(sequence):
+		if precision_transfers.size()>=16:return
+		precision_transfers[sequence]={"started":now,"count":count,"chunks":{}}
+	var transfer: Dictionary=precision_transfers[sequence]
+	if int(transfer.count)!=count:return
+	transfer.chunks[index]=bytes
+	if transfer.chunks.size()!=count:return
+	var complete:=PackedByteArray()
+	for i in count:complete.append_array(transfer.chunks[i])
+	precision_transfers.erase(sequence)
+	var decoded: Variant=bytes_to_var(complete)
+	if not decoded is Dictionary or not decoded.get("payload") is Dictionary:return
+	if decoded.get("kind")=="structure":receive(decoded.payload,[],true)
+	elif decoded.get("kind")=="motion":receive_motion(decoded.payload)
+
 func _key(peer: int,id: String,slot: int) -> String:return "%d:%s:%d"%[peer,id,slot]
 
 func _part_center(part: Dictionary) -> Vector3:
-	if part.get("type")=="structural_block":return Precision.center(part)
+	if part.has("position"):return Precision.center(part)
 	return Vector3(float(part.x),float(part.y),float(part.z))*.3+Vector3(0,.36,0)
 
 func _part_size(kind: String) -> Vector3:
@@ -311,7 +505,7 @@ func _bounds(parts: Array) -> Dictionary:
 	var low:=Vector3.INF
 	var high:=-Vector3.INF
 	for part in parts:
-		if part.get("type")=="structural_block":
+		if part.has("position"):
 			var box:=Precision.world_bounds(part)
 			low=low.min(box.position)
 			high=high.max(box.end)
@@ -357,7 +551,6 @@ func _sync() -> void:
 	var peers: Array=game.session.connected_peers()
 	for peer in sent_structure.keys():
 		if peer not in peers:sent_structure.erase(peer)
-	var row_sizes: Dictionary={}
 	for peer in peers:
 		var previous: Dictionary=sent_structure.get(peer,{})
 		var pose: Vector3=_pose(peer)
@@ -365,7 +558,7 @@ func _sync() -> void:
 		for key in placed:
 			var item: Dictionary=placed[key]
 			var limit:=INTEREST_LEAVE_DISTANCE_SQUARED if previous.has(key) else INTEREST_ENTER_DISTANCE_SQUARED
-			if int(item.owner)==peer or pose.distance_squared_to(item.position)<=limit:keys[key]=true
+			if int(item.owner)==peer or pow(_distance_to_item(pose,item),2)<=limit:keys[key]=true
 		if previous==keys and sent_structure.has(peer):continue
 		var removed: Array=[]
 		for key in previous:
@@ -374,14 +567,17 @@ func _sync() -> void:
 		var total_bytes:=0
 		for key in keys:
 			if previous.has(key):continue
-			if not row_sizes.has(key):row_sizes[key]=var_to_bytes({key:placed[key]}).size()
-			var row_bytes: int=row_sizes[key]
+			var row:=_wire_item(placed[key],peer)
+			var row_bytes: int=var_to_bytes({key:row}).size()
+			if row_bytes>STRUCTURE_CHUNK_TARGET:
+				_send_large(peer,"structure",{key:row})
+				continue
 			if not chunk.is_empty() and total_bytes+row_bytes>STRUCTURE_CHUNK_TARGET:
 				receive.rpc_id(peer,chunk,removed,false)
 				chunk={}
 				removed=[]
 				total_bytes=0
-			chunk[key]=placed[key]
+			chunk[key]=row
 			total_bytes+=row_bytes
 		# An empty final packet also closes a first sync with no placed items.
 		receive.rpc_id(peer,chunk,removed,true)
@@ -405,10 +601,14 @@ func notice(message: String) -> void:
 
 @rpc("authority","call_remote","reliable")
 func receive(additions: Dictionary,removals: Array,final: bool) -> void:
-	if additions.size()>MAX_PLACEMENTS or removals.size()>MAX_PLACEMENTS or var_to_bytes(additions).size()>131072:
+	if additions.size()>MAX_PLACEMENTS or removals.size()>MAX_PLACEMENTS or var_to_bytes(additions).size()>MAX_PRECISION_TRANSFER_BYTES:
 		structural_additions.clear()
 		structural_removals.clear()
 		return
+	for item in additions.values():
+		if item.has("precision"):
+			item.parts=item.precision.parts
+			item.precision_inputs=item.get("precision_motion",{}).get("inputs",{})
 	structural_additions.merge(additions,true)
 	structural_removals.append_array(removals)
 	if not final:return
@@ -427,8 +627,18 @@ func receive_motion(updates: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(game):return
+	if is_instance_valid(precision_panel) and not placed.has(precision_panel.key):precision_panel._close()
 	if is_instance_valid(pcb_panel) and not placed.has(pcb_panel.key):
 		pcb_panel._close()
+	if not precision_pointer_key.is_empty():
+		var view: Node3D=visuals.get(precision_pointer_key)
+		var pressed:=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_physical_key_pressed(game.player.keys.interact)
+		if not is_instance_valid(view) or not placed.has(precision_pointer_key) or not pressed or not game.player.enabled:_finish_precision_pointer()
+		else:
+			var camera: Camera3D=game.camera
+			view.pointer_motion(camera.global_position,-camera.global_basis.z)
+			precision_pointer_clock+=delta
+			if precision_pointer_clock>=.2:precision_pointer_clock=0.0;view.renew_input()
 	if not local_hold.is_empty():
 		var pressed:=Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT if local_hold.right else MOUSE_BUTTON_LEFT) or Input.is_physical_key_pressed(game.player.keys.interact)
 		if not pressed or not game.player.enabled:
@@ -450,6 +660,9 @@ func _process(delta: float) -> void:
 			continue
 		root.position=item.position if multiplayer.is_server() else root.position.lerp(item.position,1.0-exp(-delta*18.0))
 		root.rotation.y=float(item.yaw)
+		if item.has("precision"):
+			root.update_state(item.get("precision_motion",{}))
+			continue
 		for control in ["A","B"]:
 			# Every physical switch wired to a logical channel shows its state.
 			for node in root.find_children("Control"+control+"*","",true,false):
@@ -577,12 +790,30 @@ func _physics_process(delta: float) -> void:
 			passive_clock=0.0
 			checkpoint_passives()
 	var now:=Time.get_ticks_msec()
+	for hold_id in precision_holders.keys():
+		var hold: Dictionary=precision_holders[hold_id]
+		if now>int(hold.expiry):
+			if precision_simulators.has(hold.key):
+				var release: Dictionary=hold["values"].duplicate(true)
+				if release.has("torque"):release.torque=0.0
+				elif release.get("op","") in ["touch","press","move"]:release={"op":"release"}
+				else:release.pressed=false
+				precision_simulators[hold.key].set_input(hold.id,release)
+			precision_holders.erase(hold_id)
 	for holder_key in pcb_holders.keys():
 		var holder: Dictionary=pcb_holders[holder_key]
 		if now>int(holder.expiry):_release_pcb(holder_key)
 	for key in placed:
 		var item: Dictionary=placed[key]
 		var changed:=false
+		if precision_simulators.has(key):
+			var runtime: RefCounted=precision_simulators[key]
+			runtime.advance(delta)
+			var snapshot: Dictionary=runtime.snapshot()
+			item.precision_motion=_precision_motion(snapshot)
+			item.bounds=_bounds(snapshot.parts)
+			pending_motion[key]=true
+			continue
 		if simulators.has(key):
 			var simulator: Dictionary=simulators[key]
 			simulator.clock+=delta
@@ -649,14 +880,23 @@ func _physics_process(delta: float) -> void:
 			var item: Dictionary=placed[key]
 			updates[key]={"position":item.position,"yaw":item.yaw,"angle":item.angle,"state":item.state,"effective":item.effective,"pcb_voltage":item.pcb_voltage,"pcb_error":item.pcb_error,"hinge_angles":item.hinge_angles}
 			if item.has("pcb_controls"):updates[key].pcb_controls=item.pcb_controls
+			if item.has("precision_motion"):
+				updates[key].precision_motion=item.precision_motion
+				updates[key].bounds=item.bounds
 		for peer in sent_structure:
 			var visible: Dictionary={}
 			for key in updates:
-				if sent_structure[peer].has(key):visible[key]=updates[key]
-			if not visible.is_empty():receive_motion.rpc_id(peer,visible)
+				if sent_structure[peer].has(key):
+					visible[key]=updates[key]
+					if updates[key].has("precision_motion") and int(placed[key].owner)!=peer:
+						visible[key]=updates[key].duplicate(false)
+						visible[key].precision_motion=PrecisionElectricalRun.public_snapshot(updates[key].precision_motion)
+			if not visible.is_empty():_send_motion(peer,visible)
 	pending_motion.clear()
 
 func _create_view(key: String,item: Dictionary) -> StaticBody3D:
+	if item.has("precision"):
+		var precision:=PrecisionWorldView.new();add_child(precision);precision.position=item.position;precision.build(key,item);precision.input_requested.connect(_precision_pointer_input.bind(key));return precision
 	var root:=StaticBody3D.new();root.collision_layer=4;root.collision_mask=0
 	root.set_meta("role","invention");root.set_meta("invention_key",key);root.set_meta("label",str(item.name)+" · retrieve")
 	add_child(root)

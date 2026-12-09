@@ -4,6 +4,10 @@ extends RefCounted
 const E=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const Bands=preload("res://scripts/electronics/component_shop_ui/resistor_bands.gd")
 const Surface=preload("res://scripts/io_devices/physical_surface.gd")
+const SurfaceLayout=preload("res://scripts/pcb_design/surface_layout.gd")
+const PackageGeometry=preload("res://scripts/package_editor/package_geometry.gd")
+const Copper=preload("res://scripts/pcb_design/design.gd")
+const Substrate=preload("res://scripts/pcb_design/substrate.gd")
 const METAL:=Color("b6c3ca")
 const DARK:=Color("263342")
 const COPPER:=Color("cf8a50")
@@ -87,13 +91,18 @@ static func create(part: Dictionary,definitions: Dictionary={}) -> Node3D:
 			for col in 3:box(root,size*Vector3(.25,.04,.37),Color("244477"),Vector3((col-1)*size.x*.28,size.y*.28,(row-.5)*size.z*.42))
 	elif family in ["native_controller","controller","module","io_bridge","io_relay","relay"]:
 		var pcb: bool=model.get("category","")=="PCB" or family in ["native_controller","controller","io_bridge","io_relay","relay"]
-		box(root,size*Vector3(.82,.3 if pcb else .7,.72),Color("2e7059") if pcb else DARK)
-		if pcb:
+		if family=="module" and pcb:
+			_pcb_substrate(root,definitions.get(str(part.parameters.catalog_id),{}),size)
+		else:box(root,size*Vector3(.82,.3 if pcb else .7,.72),Color("2e7059") if pcb else DARK)
+		if pcb and family!="module":
 			box(root,size*Vector3(.3,.3,.35),DARK,Vector3(0,size.y*.27,0))
 			box(root,size*Vector3(.18,.35,.27),METAL,Vector3(-size.x*.28,size.y*.22,0))
 			for i in 3:cylinder(root,size.y*.34,minf(size.x,size.z)*.055,METAL,Vector3(size.x*.27,size.y*.22,(i-1)*size.z*.17))
-			if family=="module":_pcb_details(root,part,definitions,size)
-		mark(root,str(model.get("name","")).split(" ")[0],Vector3(0,size.y*.46,0),size.x*.045)
+		if family=="module":_pcb_details(root,part,definitions,size)
+		if family=="native_controller":
+			var lamp:=box(root,size*Vector3(.05,.03,.06),Color("745d2e"),Vector3(size.x*.27,size.y*.40,size.z*.26));lamp.name="Lamp"
+			lamp.set_meta("lamp_color",Color("f5bb4d"));root.set_meta("indicator_pin","D13" if model.get("board","") in ["uno","nano"] else "GP25")
+		mark(root,str(model.get("name","")).split(" ")[0],Vector3(0,size.y*(-.38 if family=="module" and pcb else .46),size.z*.3),size.x*.045)
 	else:
 		box(root,size*Vector3(.76,.7,.66),DARK)
 		cylinder(root,size.y*.025,minf(size.x,size.z)*.05,Color("dfc47a"),Vector3(-size.x*.28,size.y*.37,-size.z*.2))
@@ -108,14 +117,127 @@ static func create(part: Dictionary,definitions: Dictionary={}) -> Node3D:
 			mark(root,"+" if terminal.id=="p0" else "−",at+Vector3(0,size.y*.12,0),minf(size.x,size.z)*.12)
 	return root
 
+## Public physical description only. Circuit nodes, wires, source code, images
+## and private device state never enter another player's package definition.
+static func public_definition(bp: Dictionary,definitions: Dictionary={}) -> Dictionary:
+	var out: Dictionary={"name":str(bp.get("name","Custom IC")),"package":str(bp.get("package","IC")),"pins":[]}
+	for key in ["revision","marking","orientation_marker","pin_grid"]:
+		if bp.has(key):out[key]=bp[key]
+	if bp.has("footprint"):
+		out.footprint={}
+		for key in ["width","height","color","body_height_mm","thickness_mm"]:
+			if bp.footprint.has(key):out.footprint[key]=bp.footprint[key]
+	for pin in bp.get("pins",[]):
+		var safe: Dictionary={"name":str(pin.get("name","Pin"))}
+		for key in ["id","role","connector"]:
+			if pin.has(key):safe[key]=pin[key]
+		if pin.has("position"):safe.position={"x":int(pin.position.x),"y":int(pin.position.y)}
+		out.pins.append(safe)
+	out.visual_parts=_visual_parts(bp,definitions)
+	if Copper.active(bp):out.visual_outline=bp.pcb_design.outline.duplicate(true)
+	return out
+
+static func _package_size(bp: Dictionary) -> Vector3:
+	var size:=E.default_dimensions(E.Custom.catalog_entry(bp))
+	var footprint: Dictionary=bp.get("footprint",{})
+	if not footprint.is_empty():size=Vector3(float(footprint.get("width",8))*.00254,maxf(.005,float(footprint.get("body_height_mm",25))*.001),float(footprint.get("height",8))*.00254)
+	return size
+
+static func _visual_parts(bp: Dictionary,definitions: Dictionary) -> Array:
+	var result: Array=[]
+	var size:=_package_size(bp)
+	var layout: Array=bp.get("layout",{}).get("parts",[])
+	var placements: Dictionary={}
+	for record in layout:placements[record.id]=record
+	var view:=Rect2(-Vector2(size.x,size.z)*.5,Vector2(size.x,size.z))
+	var top:=-size.y*.5+minf(size.y*.2,float(bp.get("footprint",{}).get("thickness_mm",1.6))*.001) if bp.get("package","")=="PCB" else size.y*.35
+	var visible: Array=bp.get("parts",[]).filter(func(p):return SurfaceLayout.visible(bp,str(p.id)))
+	for index in visible.size():
+		var source: Dictionary=visible[index]
+		var child:=E.make_part(str(source.type),Vector3.ZERO,definitions)
+		if child.is_empty():continue
+		var shape:=Rect2(Vector2.ZERO,Vector2.ONE)
+		var turns:=0
+		if bp.get("surface_layout",{}).has(source.id):
+			var record: Dictionary=bp.surface_layout[source.id]
+			shape=SurfaceLayout.view_rect(bp,record,str(source.type),definitions,view)
+			turns=posmod(int(record.turns)+int(bp.get("orientation_turns",0)),4)
+		elif Copper.active(bp):
+			var points: Array=[]
+			for pad_id in bp.pcb_design.pads:
+				if str(pad_id).begins_with("p:"+str(source.id)+":"):points.append(_copper_point(bp,bp.pcb_design.pads[pad_id].position,size,0))
+			if not points.is_empty():
+				shape=Rect2(Vector2(points[0].x,points[0].z),Vector2.ZERO)
+				for point in points:shape=shape.expand(Vector2(point.x,point.z))
+				shape=shape.grow(minf(size.x,size.z)*.045)
+			else:shape=Rect2(Vector2(-size.x*.1,-size.z*.1),Vector2(size.x*.2,size.z*.2))
+		elif placements.has(source.id):
+			var record: Dictionary=placements[source.id]
+			var pins: Array=record.get("pins",[record.get("a","A1"),record.get("b","F1")])
+			var center:=Vector2.ZERO
+			for pin in pins:
+				var point:=PackageGeometry.grid(str(pin))
+				center+=Vector2((float(point.x+.5)/maxf(1,float(bp.get("layout",{}).get("rows",30)))-.5)*size.x*.9,(float(posmod(point.y,12)+.5)/12.0-.5)*size.z*.9)
+			center/=maxi(1,pins.size())
+			var extent:=Vector2(minf(size.x*.24,float(child.dimensions[0])),minf(size.z*.32,float(child.dimensions[2])))
+			shape=Rect2(center-extent*.5,extent)
+		else:
+			var columns:=maxi(1,ceili(sqrt(float(visible.size()))))
+			var extent:=Vector2(size.x/columns,size.z/columns)*.75
+			var center:=Vector2((float(index%columns)+.5)/columns-.5,(float(index/columns)+.5)/columns-.5)*Vector2(size.x,size.z)
+			shape=Rect2(center-extent*.5,extent)
+		var height:=minf(float(child.dimensions[1]),size.y*(.75 if bp.get("package","")=="PCB" else .15))
+		var footprint:=shape.size*.88
+		if turns%2==1:footprint=Vector2(footprint.y,footprint.x)
+		var dimensions:=Vector3(maxf(.0005,footprint.x),maxf(.0005,height),maxf(.0005,footprint.y))/size
+		var position:=Vector3(shape.get_center().x,top+height*.5,shape.get_center().y)/size
+		result.append({"id":str(source.id),"type":str(source.type),"dimensions":[dimensions.x,dimensions.y,dimensions.z],"position":[position.x,position.y,position.z],"rotation":[0,-turns*90,0]})
+	return result
+
 static func _pcb_details(root: Node3D,part: Dictionary,definitions: Dictionary,size: Vector3) -> void:
 	var bp: Dictionary=definitions.get(str(part.get("parameters",{}).get("catalog_id","")),{})
-	var layout: Array=bp.get("layout",{}).get("parts",[])
-	var rows:=maxi(1,int(bp.get("layout",{}).get("rows",30)))
-	for p in layout:
-		var hole:=str(p.get("a","A1"));var column:=float(int(hole.substr(1))-1)/rows-.5
-		var bank:=-.2 if hole.left(1) in "PNABCDE" else .2
-		box(root,Vector3(size.x*.07,size.y*.2,size.z*.10),Color("ba9a6e") if str(p.get("type","")).begins_with("r") else DARK,Vector3(column*size.x*.75,size.y*.28,bank*size.z))
+	# Full authoring definitions derive their geometry from validated layout.
+	# A peer receives only the server-generated normalized physical records.
+	var records: Array=bp.get("visual_parts",[]) if not bp.has("parts") else _visual_parts(bp,definitions)
+	for index in records.size():
+		var record: Dictionary=records[index]
+		var child:=E.make_part(str(record.type),Vector3.ZERO,definitions)
+		if child.is_empty():continue
+		var dimensions:=E._vector(record.dimensions)*size
+		child.id=str(record.id);child.dimensions=[dimensions.x,dimensions.y,dimensions.z]
+		var node:=create(child,definitions)
+		node.position=E._vector(record.position)*size
+		node.rotation=E._vector(record.rotation)*PI/180.0
+		node.set_meta("nested_id",str(record.id))
+		node.name="Component_"+str(index)
+		node.connect("input_requested",_nested_input.bind(root,str(record.id)))
+		root.add_child(node)
+
+static func _nested_input(command: Dictionary,root: Node3D,id: String) -> void:
+	var routed:=command.duplicate(true)
+	routed.device_path=id+("/"+str(command.device_path) if command.has("device_path") else "")
+	root.emit_signal("input_requested",routed)
+
+static func _copper_point(bp: Dictionary,point: Array,size: Vector3,height: float) -> Vector3:
+	return Vector3((float(point[0])+.5)/maxf(1,float(bp.footprint.width))*size.x-size.x*.5,height,(float(point[1])+.5)/maxf(1,float(bp.footprint.height))*size.z-size.z*.5)
+
+static func _pcb_substrate(root: Node3D,bp: Dictionary,size: Vector3) -> void:
+	var thickness:=minf(size.y*.2,float(bp.get("footprint",{}).get("thickness_mm",1.6))*.001)
+	var top:=-size.y*.5+thickness
+	var color:=Color(str(bp.get("footprint",{}).get("color","2e7059")))
+	if Copper.active(bp) or bp.has("visual_outline"):
+		var width:=maxf(1,float(bp.footprint.width));var height:=maxf(1,float(bp.footprint.height))
+		var rect:=Rect2(Vector2(500.0/width,220.0/height),Vector2(1000.0*(width-1.0)/width,440.0*(height-1.0)/height))
+		var shape: Dictionary=bp if Copper.active(bp) else {"footprint":bp.footprint,"pcb_design":{"outline":bp.visual_outline}}
+		var body:=mesh(root,Substrate.mesh(shape,rect,-size.y*.5,top),color)
+		body.scale=Vector3(size.x/1.88,1,size.z/.78);body.set_meta("pcb_outline",true)
+		body.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED
+		if not Copper.active(bp):return
+		var pitch:=minf(size.x/width,size.z/height)
+		for pad in bp.pcb_design.pads.values():cylinder(root,.00015,pitch*float(bp.pcb_design.pad_radius),COPPER,_copper_point(bp,pad.position,size,top+.0001))
+		for route in bp.pcb_design.routes:
+			for i in range(1,route.points.size()):line(root,_copper_point(bp,route.points[i-1],size,top+.0001),_copper_point(bp,route.points[i],size,top+.0001),maxf(.000025,pitch*float(route.width)*.5),COPPER)
+	else:box(root,Vector3(size.x,thickness,size.z),color,Vector3(0,-size.y*.5+thickness*.5,0))
 
 static func update_state(root: Node3D,measurement: Dictionary,input_state: Dictionary={}) -> void:
 	var state: Dictionary=measurement.get("device_state",{})
@@ -125,6 +247,7 @@ static func update_state(root: Node3D,measurement: Dictionary,input_state: Dicti
 		var color: Color=lamp.get_meta("lamp_color",Color("ef665b"))
 		var material:=lamp.material_override as StandardMaterial3D
 		var brightness:=clampf(float(measurement.get("brightness",0)),0,1)
+		if kind=="native_controller":brightness=1.0 if state.get("powered",false) and float(state.get("outputs",{}).get(str(root.get_meta("indicator_pin","D13")),0))>.5 else 0.0
 		if kind=="io_rgb" and state.get("levels",[]).size()==3:
 			color=Color(float(state.levels[0]),float(state.levels[1]),float(state.levels[2]));brightness=maxf(color.r,maxf(color.g,color.b))
 		material.albedo_color=color.darkened(.65*(1-brightness));material.emission_enabled=brightness>.001;material.emission=color;material.emission_energy_multiplier=brightness*1.5
@@ -144,6 +267,44 @@ static func update_state(root: Node3D,measurement: Dictionary,input_state: Dicti
 		surface.present(kind,state,values)
 		var size: Vector3=root.get_meta("size",Vector3.ONE)
 		surface.scale=Vector3(size.x*.78/surface.physical_size.x,1.0,size.z*.68/surface.physical_size.y)
+	var children: Dictionary=measurement.get("children",{})
+	for child in root.get_children():
+		if not child is Node3D or not child.has_meta("nested_id"):continue
+		var id:=str(child.get_meta("nested_id"))
+		var reading: Dictionary=children.get(id,{}).duplicate(true)
+		var descendants: Dictionary={}
+		for path in children:
+			if str(path).begins_with(id+"/"):descendants[str(path).substr(id.length()+1)]=children[path]
+		reading.children=descendants
+		update_state(child,reading,reading.get("input_state",{}))
+
+## Resolve real mounted controls and live display surfaces, including components
+## exposed by nested custom PCBs. Points are world-space; surface methods accept
+## surface.to_local(point), preserving their existing input/acknowledgement path.
+static func hit_input(root: Node3D,origin: Vector3,direction: Vector3,path: String="") -> Dictionary:
+	var best: Dictionary={};var distance:=INF
+	var kind:=str(root.get_meta("kind",""))
+	var surface:=root.get_node_or_null("LiveSurface") as Node3D
+	if surface!=null and surface.is_visible_in_tree():
+		var ray_origin:=surface.to_local(origin);var ray_direction:=surface.global_basis.inverse()*direction
+		if absf(ray_direction.y)>1e-9:
+			var t:=-ray_origin.y/ray_direction.y
+			var point:=ray_origin+ray_direction*t
+			if t>=0 and absf(point.x)<=surface.physical_size.x*.5 and absf(point.z)<=surface.physical_size.y*.5:
+				var world:=surface.to_global(point);distance=origin.distance_to(world)
+				best={"surface":surface,"point":world,"device_path":path,"kind":kind}
+	elif kind in ["button","toggle"]:
+		var size: Vector3=root.get_meta("size",Vector3.ONE)
+		var local: Variant=AABB(-size*.5,size).intersects_ray(root.to_local(origin),root.global_basis.inverse()*direction)
+		if local is Vector3:
+			var world:=root.to_global(local);distance=origin.distance_to(world)
+			best={"point":world,"device_path":path,"kind":kind}
+	for child in root.get_children():
+		if not child is Node3D or not child.has_meta("nested_id") or not child.is_visible_in_tree():continue
+		var id:=str(child.get_meta("nested_id"))
+		var nested:=hit_input(child,origin,direction,path+("/" if not path.is_empty() else "")+id)
+		if not nested.is_empty() and origin.distance_to(nested.point)<distance:distance=origin.distance_to(nested.point);best=nested
+	return best
 
 static func mesh(parent: Node3D,shape: Mesh,color: Color,at: Vector3=Vector3.ZERO) -> MeshInstance3D:
 	var node:=MeshInstance3D.new();node.mesh=shape;node.position=at

@@ -174,6 +174,11 @@ jobs:
             'tests/campus/circuit_studio/precision_mechanics_test.gd' = 'PRECISION_MECHANICS_PASS'
             'tests/campus/circuit_studio/precision_electrical_test.gd' = 'PRECISION_ELECTRICAL_PASS'
             'tests/campus/circuit_studio/precision_electrical_devices_test.gd' = 'PRECISION_ELECTRICAL_DEVICES_PASS'
+            'tests/campus/circuit_studio/precision_coupling_test.gd' = 'PRECISION_COUPLING_PASS'
+            'tests/campus/circuit_studio/precision_environment_test.gd' = 'PRECISION_ENVIRONMENT_PASS'
+            'tests/campus/circuit_studio/precision_world_test.gd' = 'PRECISION_WORLD_PASS'
+            'tests/campus/circuit_studio/precision_workspaces_test.gd' = 'PRECISION_WORKSPACES PASS'
+            'tests/campus/circuit_studio/precision_ui_smoke_test.gd' = 'PRECISION_UI_SMOKE PASS'
             'tests/campus/circuit_studio/precision_editor_test.gd' = 'PRECISION_EDITOR PASS'
             'tests/campus/circuit_studio/invention_editor_test.gd' = 'INVENTION_EDITOR PASS'
             'tests/electronics/test_adjustable_passives.gd' = 'ADJUSTABLE_PASSIVES PASS'
@@ -284,6 +289,17 @@ jobs:
           if (!$proc.WaitForExit(120000)) { $proc.Kill($true); throw 'Native renderer unavailable or timed out' }
           if (Test-Path $log) { Get-Content $log -Tail 100 }
           if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'PRECISION_NATIVE_VISUAL PASS' -Quiet) -or (Select-String -Path $log -SimpleMatch 'SCRIPT ERROR:' -Quiet)) { throw 'Native renderer or input verification failed; inspect log and screenshots' }
+      - name: Render electromechanical workspaces and operate real inputs
+        if: github.ref_name == 'dev/invention-precision-overhaul-20261207'
+        shell: pwsh
+        run: |
+          $env:LABVOLT_PRECISION_VISUAL_DIR = "$env:RUNNER_TEMP/precision-visual"
+          $env:APPDATA = "$env:RUNNER_TEMP/invention-workspaces-native-data"
+          $log = "$env:RUNNER_TEMP/precision-workspaces-native.log"
+          $proc = Start-Process -FilePath $env:GODOT -ArgumentList @('--path','.','--rendering-method','gl_compatibility','--audio-driver','Dummy','--script','res://tests/campus/circuit_studio/precision_workspaces_visual_test.gd','--log-file',$log) -PassThru -NoNewWindow
+          if (!$proc.WaitForExit(120000)) { $proc.Kill($true); throw 'Electromechanical native interaction test timed out' }
+          if (Test-Path $log) { Get-Content $log -Tail 100 }
+          if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'PRECISION_WORKSPACES_VISUAL PASS' -Quiet) -or (Select-String -Path $log -SimpleMatch 'ERROR:' -Quiet)) { throw 'Electromechanical native interaction verification failed; inspect log and screenshots' }
       - name: Publish precision renderer evidence
         if: always() && github.ref_name == 'dev/invention-precision-overhaul-20261207'
         uses: actions/upload-artifact@v4
@@ -292,6 +308,7 @@ jobs:
           path: |
             ${{ runner.temp }}/precision-visual/*.png
             ${{ runner.temp }}/precision-native.log
+            ${{ runner.temp }}/precision-workspaces-native.log
           if-no-files-found: ignore
 
       - name: Verify actual hosted and singleplayer startup with local relay

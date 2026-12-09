@@ -21,6 +21,7 @@ public partial class PrecisionMechanicalKernel : RefCounted
     private double[] _torques = System.Array.Empty<double>();
     private bool[] _locked = System.Array.Empty<bool>();
     private double[] _output = System.Array.Empty<double>();
+    private double[] _couplings = System.Array.Empty<double>();
 
     // Group rows: inertia, viscous damping, dry friction, contradictory flag.
     // Member rows: group, ratio, efficiency, device kind, initial angle, load,
@@ -40,8 +41,12 @@ public partial class PrecisionMechanicalKernel : RefCounted
         _locked = new bool[groupCount];
         _torques = new double[memberCount];
         _output = new double[memberCount * StateStride];
+        _couplings = new double[memberCount];
         for (int i = 0; i < memberCount; ++i)
+        {
             _output[i * StateStride] = _members[i * MemberStride + 4];
+            _couplings[i] = (int)_members[i * MemberStride + 3] == 1 ? _members[i * MemberStride + 8] : 0.0;
+        }
     }
 
     // Input rows: actual current, actual voltage, target angle (NaN = no PWM),
@@ -88,6 +93,7 @@ public partial class PrecisionMechanicalKernel : RefCounted
                 applied += System.Math.Clamp((desired - _output[s + 1]) * limit / System.Math.Max(speed, 0.001) / stability, -limit, limit);
             }
             _torques[i] = applied;
+            _couplings[i] = kind == 1 ? _members[m + 8] : kind == 2 ? Finite(input[u + 4]) : 0;
             _forces[group] += applied * ratio * efficiency;
             _loads[group] += _members[m + 5] * System.Math.Abs(ratio) / efficiency;
             _output[s + 3] = applied;
@@ -142,6 +148,57 @@ public partial class PrecisionMechanicalKernel : RefCounted
             _output[s + 11] = (kind == 1 ? _members[m + 8] : kind == 2 ? Finite(input[i * 5 + 4]) : 0) * omega;
         }
         return _output;
+    }
+
+    public double[] SetCoordinates(double[] coordinates)
+    {
+        if (coordinates.Length != _positions.Length * 2) return _output;
+        for (int g = 0; g < _positions.Length; ++g)
+        {
+            _positions[g] = Finite(coordinates[g * 2]);
+            _velocities[g] = Finite(coordinates[g * 2 + 1]);
+        }
+        RefreshKinematics();
+        return _output;
+    }
+
+    public double[] ApplyImpulse(int member, double impulse)
+    {
+        if (member < 0 || member >= _torques.Length || !double.IsFinite(impulse)) return _output;
+        int m = member * MemberStride, group = (int)_members[m];
+        if (!_locked[group])
+            _velocities[group] += _members[m + 1] * impulse / System.Math.Max(1e-10, _groups[group * 4]);
+        RefreshKinematics();
+        return _output;
+    }
+
+    public double[] StopAtAngle(int member, double angle)
+    {
+        if (member < 0 || member >= _torques.Length || !double.IsFinite(angle)) return _output;
+        int m = member * MemberStride, group = (int)_members[m];
+        _positions[group] = (angle - _members[m + 4]) / _members[m + 1];
+        _velocities[group] = 0;
+        _locked[group] = true;
+        RefreshKinematics();
+        return _output;
+    }
+
+    private void RefreshKinematics()
+    {
+        for (int i = 0; i < _torques.Length; ++i)
+        {
+            int m = i * MemberStride, s = i * StateStride, group = (int)_members[m];
+            double value = _members[m + 4] + _members[m + 1] * _positions[group];
+            double speed = _members[m + 1] * _velocities[group];
+            bool linear = _members[m + 15] != 0;
+            _output[s] = linear ? 0 : value;
+            _output[s + 1] = linear ? 0 : speed;
+            _output[s + 2] = linear ? 0 : speed * 60.0 / (2.0 * System.Math.PI);
+            _output[s + 8] = _locked[group] ? 1.0 : 0.0;
+            _output[s + 9] = linear ? value : 0;
+            _output[s + 10] = linear ? speed : 0;
+            _output[s + 11] = _couplings[i] * speed;
+        }
     }
 
     private static double Finite(double value) => double.IsFinite(value) ? value : 0.0;

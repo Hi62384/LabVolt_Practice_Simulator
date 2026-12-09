@@ -453,10 +453,19 @@ static func connections(parts: Array,joints: Array=[]) -> Dictionary:
 	var diagnostics: Array=[]
 	var by_id:={}
 	for part in parts:by_id[str(part.id)]=part
-	for i in parts.size():
-		for j in range(i+1,parts.size()):
-			var a: Dictionary=parts[i]
-			var b: Dictionary=parts[j]
+	var spatial: Array=[]
+	for part in parts:
+		if str(part.get("type","")) not in ROTARY and str(part.get("type","")) not in ["bearing","rack","commutator"]:continue
+		var size:=_v(part.dimensions)
+		var bounds: AABB=Transform3D(orientation(part),_v(part.position))*AABB(-size*0.5,size)
+		spatial.append({"part":part,"bounds":bounds.grow(0.0001)})
+	spatial.sort_custom(func(a,b):return a.bounds.position.x<b.bounds.position.x)
+	for i in spatial.size():
+		for j in range(i+1,spatial.size()):
+			if spatial[j].bounds.position.x>spatial[i].bounds.end.x:break
+			if not spatial[i].bounds.intersects(spatial[j].bounds):continue
+			var a: Dictionary=spatial[i].part
+			var b: Dictionary=spatial[j].part
 			var edge:=engagement(a,b)
 			if edge.is_empty():edge=shaft_connection(a,b)
 			if not edge.is_empty():edges.append(edge)
@@ -472,8 +481,11 @@ static func connections(parts: Array,joints: Array=[]) -> Dictionary:
 
 static func physical_connections(parts: Array,joints: Array=[]) -> Array:
 	var result: Array=connections(parts,joints).edges
+	var kinds:={}
+	for part in parts:kinds[part.id]=part.type
 	for joint in joints:
 		if joint.get("kind")!="magnetic":result.append(joint.duplicate(true))
+		elif kinds.get(joint.b,"")=="magnetic_core":result.append({"a":joint.a,"b":joint.b,"kind":"slider"})
 	return result
 
 static func mass(part: Dictionary) -> float:
@@ -521,6 +533,8 @@ var _kernel_ready:=false
 var _fast_indices: Dictionary={}
 var _fast_output:=PackedFloat64Array()
 var _state_dirty:=false
+var _reference_angles: Dictionary={}
+var _member_group: Dictionary={}
 
 func configure(design: Dictionary) -> String:
 	blueprint=design.duplicate(true)
@@ -528,6 +542,7 @@ func configure(design: Dictionary) -> String:
 	time=0.0
 	paused=false
 	_kernel_ready=false
+	_reference_angles.clear();_member_group.clear()
 	_fast_ids.clear();_auxiliary_ids.clear();_fast_indices.clear();_fast_output.clear();_state_dirty=false
 	if design.get("parts",[]).size()>MAX_PARTS:return "Mechanical component limit exceeded"
 	var error:=joint_error(design)
@@ -538,6 +553,7 @@ func configure(design: Dictionary) -> String:
 			error=part_error(part)
 			if not error.is_empty():return error
 		var p: Dictionary=part.get("parameters",{})
+		_reference_angles[str(part.id)]=deg_to_rad(float(p.get("initial_angle",0.0)))
 		_states[str(part.id)]={"angle":deg_to_rad(float(p.get("initial_angle",0.0))),"omega":0.0,"rpm":0.0,"torque":0.0,"load":0.0,"displacement":0.0,"velocity":0.0,"force":0.0,"emf":0.0,"current":0.0,"power":0.0,"locked":false,"ratio":1.0,"field_tesla":0.0}
 		if str(part.type) in ["coil","solenoid","magnetic_core"]:_auxiliary_ids.append(str(part.id))
 	var compiled:=connections(design.parts,design.get("joints",[]))
@@ -563,6 +579,7 @@ func configure(design: Dictionary) -> String:
 	return ""
 
 func _configure_kernel() -> void:
+	_fast_ids.clear();_fast_indices.clear();_fast_output.clear();_state_dirty=false
 	var group_data:=PackedFloat64Array()
 	var members:=PackedFloat64Array()
 	var worm_data:=PackedInt32Array()
@@ -582,7 +599,7 @@ func _configure_kernel() -> void:
 			var maximum:=INF
 			if kind=="servo" or (kind=="hinge" and p.limited):minimum=deg_to_rad(float(p.min_angle));maximum=deg_to_rad(float(p.max_angle))
 			elif kind=="rack":minimum=-float(p.travel);maximum=float(p.travel)
-			members.append_array(PackedFloat64Array([group_index,group.ratios[id],group.efficiencies[id],code,deg_to_rad(float(p.get("initial_angle",0.0))),float(p.get("load_force",0.0) if kind=="rack" else p.get("load_torque",0.0)),float(p.get("max_current",1000.0)),float(p.get("kt",0.0)),float(p.get("ke",0.0)),float(p.get("voltage",5.0)),float(p.get("stall_torque",0.0)),deg_to_rad(float(p.get("speed",1.0))),float(p.get("gain",1.0)),minimum,maximum,1.0 if kind=="rack" else 0.0,0.0]))
+			members.append_array(PackedFloat64Array([group_index,group.ratios[id],group.efficiencies[id],code,float(_reference_angles.get(id,0.0)),float(p.get("load_force",0.0) if kind=="rack" else p.get("load_torque",0.0)),float(p.get("max_current",1000.0)),float(p.get("kt",0.0)),float(p.get("ke",0.0)),float(p.get("voltage",5.0)),float(p.get("stall_torque",0.0)),deg_to_rad(float(p.get("speed",1.0))),float(p.get("gain",1.0)),minimum,maximum,1.0 if kind=="rack" else 0.0,0.0]))
 	for group_index in groups.size():
 		var group: Dictionary=groups[group_index]
 		for worm_id in group.worms:
@@ -594,6 +611,10 @@ func _configure_kernel() -> void:
 	_fast_input.resize(_fast_ids.size()*5)
 	_kernel.call("Configure",group_data,members,worm_data)
 	_kernel_ready=true
+	var coordinates:=PackedFloat64Array()
+	for group in groups:coordinates.append(float(group.position));coordinates.append(float(group.omega))
+	_fast_output=_kernel.call("SetCoordinates",coordinates)
+	_state_dirty=true
 
 func _step_fast(dt: float,signals: Dictionary) -> void:
 	for i in _fast_ids.size():
@@ -680,6 +701,7 @@ func _payload_inertia(rotor_id: String) -> float:
 	return total
 
 func _compile_groups() -> void:
+	_member_group.clear()
 	var adjacent:={}
 	for id in parts:
 		if str(parts[id].type) in ROTARY or str(parts[id].type)=="rack":adjacent[id]=[]
@@ -718,6 +740,7 @@ func _compile_groups() -> void:
 		var friction:=0.0
 		var worms: Array=[]
 		for id in ratios:
+			_member_group[id]=groups.size()
 			var part: Dictionary=parts[id]
 			var p: Dictionary=part.parameters
 			var ratio:=float(ratios[id])
@@ -866,7 +889,7 @@ func _step_once(dt: float,signals: Dictionary) -> void:
 			var p: Dictionary=parts[id].parameters
 			var ratio:=float(group.ratios[id])
 			var kind:=str(parts[id].type)
-			var initial:=deg_to_rad(float(p.get("initial_angle",0.0)))
+			var initial:=float(_reference_angles.get(id,0.0))
 			var value:=initial+ratio*next_position
 			var min_limit:=-INF
 			var max_limit:=INF
@@ -885,11 +908,11 @@ func _step_once(dt: float,signals: Dictionary) -> void:
 			var ratio:=float(group.ratios[id])
 			state.locked=limited
 			if parts[id].type=="rack":
-				state.displacement=ratio*next_position
+				state.displacement=float(_reference_angles.get(id,0.0))+ratio*next_position
 				state.velocity=ratio*next_velocity
 				state.force=forces[i]/ratio if absf(ratio)>1e-12 else 0.0
 			else:
-				state.angle=deg_to_rad(float(p.get("initial_angle",0.0)))+ratio*next_position
+				state.angle=float(_reference_angles.get(id,0.0))+ratio*next_position
 				state.omega=ratio*next_velocity
 				state.rpm=state.omega*60.0/TAU
 			state.available_torque=forces[i]*float(group.efficiencies[id])/ratio if absf(ratio)>1e-12 else 0.0
@@ -1019,6 +1042,102 @@ func posed_parts() -> Array:
 		part.rotation=_enc(transform.basis.get_euler()*180.0/PI)
 		result.append(part)
 	return result
+
+func rotor_owner(id: String) -> String:
+	for joint in _followers:
+		if id in _payload_members.get(joint.b,[joint.b]):return str(joint.a)
+	if parts.has(id) and str(parts[id].type) in ["shaft","rotor","spur_gear","helical_gear","bevel_gear","worm","worm_wheel","internal_gear","coil"]:return id
+	return ""
+
+func angular_velocity(id: String) -> float:
+	if _state_dirty and _fast_indices.has(id):return _fast_output[int(_fast_indices[id])*12+1]
+	return float(_states.get(id,{}).get("omega",0.0))
+
+func angular_position(id: String) -> float:
+	return _current_angle(id)
+
+func inverse_inertia(id: String) -> float:
+	if not _member_group.has(id):return 0.0
+	var group: Dictionary=groups[_member_group[id]]
+	if group.locked:return 0.0
+	# A self-locking worm accepts resisting load while its worm shaft is
+	# powered; a stationary wheel cannot back-drive it from ground contact.
+	for worm_id in group.worms:
+		var active:=false
+		for member in group.ids:
+			if not _same_shaft(member,worm_id):continue
+			var torque:=float(_states[member].torque)
+			if _state_dirty and _fast_indices.has(member):torque=_fast_output[int(_fast_indices[member])*12+3]
+			if absf(torque)>1e-10:active=true;break
+		if not active and not _same_shaft(id,worm_id):return 0.0
+	return pow(float(group.ratios[id]),2.0)/float(group.inertia)
+
+func apply_impulse(id: String,impulse: float) -> void:
+	if not is_finite(impulse) or absf(impulse)>1e6 or inverse_inertia(id)<=0.0:return
+	if _kernel_ready and _kernel!=null:
+		_fast_output=_kernel.call("ApplyImpulse",int(_fast_indices[id]),impulse)
+		_state_dirty=true
+	else:
+		var group: Dictionary=groups[_member_group[id]]
+		group.omega+=float(group.ratios[id])*impulse/float(group.inertia)
+		_restore_group_states(group)
+
+func stop_at_angle(id: String,angle: float) -> void:
+	if not is_finite(angle) or not _member_group.has(id):return
+	if _kernel_ready and _kernel!=null:
+		_fast_output=_kernel.call("StopAtAngle",int(_fast_indices[id]),angle)
+		_state_dirty=true
+	else:
+		var group: Dictionary=groups[_member_group[id]]
+		group.position=(angle-float(_reference_angles[id]))/float(group.ratios[id])
+		group.omega=0.0
+		_restore_group_states(group)
+		for member in group.ids:_states[member].locked=true
+
+func _restore_group_states(group: Dictionary) -> void:
+	for id in group.ids:
+		var state: Dictionary=_states[id]
+		var ratio:=float(group.ratios[id])
+		if parts[id].type=="rack":
+			state.displacement=float(_reference_angles[id])+ratio*float(group.position)
+			state.velocity=ratio*float(group.omega)
+		else:
+			state.angle=float(_reference_angles[id])+ratio*float(group.position)
+			state.omega=ratio*float(group.omega)
+			state.rpm=float(state.omega)*60.0/TAU
+			if parts[id].type in ["dc_motor","generator"]:state.emf=float(parts[id].parameters.ke)*float(state.omega)
+			elif parts[id].type=="coil":state.emf=_magnetic_constant(id)*float(state.omega)
+
+## Recompile only when actual runtime placement changes the constraint graph.
+## A separated gear retains its angular momentum; new meshing constraints use
+## the inertia-weighted velocity compatible with the new ratios (inelastic
+## engagement), never a reset-to-zero or a free energy increase.
+func update_spatial_parts(posed: Array) -> bool:
+	var next:=connections(posed,blueprint.get("joints",[]))
+	var same: bool=next.edges.size()==edges.size()
+	if same:
+		for edge in next.edges:
+			if not edges.any(func(old):return old.a==edge.a and old.b==edge.b and old.kind==edge.kind and is_equal_approx(float(old.ratio),float(edge.ratio))):same=false;break
+	if same:return false
+	_sync_fast_states()
+	var rates:={}
+	for id in _member_group:
+		_reference_angles[id]=float(_states[id].displacement) if parts[id].type=="rack" else float(_states[id].angle)
+		rates[id]=float(_states[id].velocity) if parts[id].type=="rack" else float(_states[id].omega)
+	edges=next.edges
+	diagnostics=next.diagnostics
+	groups.clear()
+	_compile_groups()
+	for group in groups:
+		var momentum:=0.0
+		for id in group.ids:
+			var part: Dictionary=parts[id]
+			var component_inertia:=mass(part) if part.type=="rack" else inertia(part)+_payload_inertia(id)
+			momentum+=component_inertia*float(group.ratios[id])*float(rates.get(id,0.0))
+		group.omega=0.0 if group.locked else momentum/float(group.inertia)
+		_restore_group_states(group)
+	if _kernel_ready and _kernel!=null:_configure_kernel()
+	return true
 
 func _step_core(id: String,dt: float,signals: Dictionary) -> void:
 	var core: Dictionary=parts[id]
