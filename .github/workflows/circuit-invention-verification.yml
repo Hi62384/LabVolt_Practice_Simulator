@@ -65,7 +65,7 @@ jobs:
   precision-fast:
     if: (github.ref_name == 'dev/invention-precision-overhaul-20261207' || github.ref_name == 'fix/invention-default-editor' || github.ref_name == 'dev/invention-editor-experience-overhaul')
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -95,18 +95,14 @@ jobs:
           test_path="tests/campus/circuit_studio"
           mkdir -p "$project/$source_path" "$project/$test_path"
           cp -R scripts "$project/"
-          for name in precision_model_test precision_mechanics_test precision_ui_smoke_test; do
+          for name in precision_model_test precision_mechanics_test; do
             cp "$test_path/$name.gd" "$project/$test_path/"
           done
           printf '[application]\nconfig/name="Precision fixture"\n[display]\nwindow/size/viewport_width=1280\nwindow/size/viewport_height=800\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n' > "$project/project.godot"
           export XDG_DATA_HOME="$RUNNER_TEMP/precision-userdata"
           godot="$RUNNER_TEMP/Godot_v4.5.1-stable_linux.x86_64"
           failed=0
-          # Check the editor itself first so parser diagnostics name the exact
-          # failing line, not only the fixture's failed preload.
-          if ! timeout 45s "$godot" --headless --path "$project" --check-only --script "res://$source_path/precision_editor.gd" 2>&1 | tee "$RUNNER_TEMP/precision-editor-parse.log"; then failed=1; fi
-          if grep -E 'SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:' "$RUNNER_TEMP/precision-editor-parse.log"; then failed=1; fi
-          for pair in "precision_model_test:PRECISION_MODEL PASS" "precision_mechanics_test:PRECISION_MECHANICS_PASS" "precision_ui_smoke_test:PRECISION_UI_SMOKE PASS"; do
+          for pair in "precision_model_test:PRECISION_MODEL PASS" "precision_mechanics_test:PRECISION_MECHANICS_PASS"; do
             name="${pair%%:*}"
             marker="${pair#*:}"
             echo "RUN $name"
@@ -115,6 +111,39 @@ jobs:
             if grep -E 'SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:' "$RUNNER_TEMP/$name.log"; then failed=1; fi
           done
           exit "$failed"
+      # The editor preloads the real managed electrical solver and filesystem
+      # classes. Test it with Mono, never with mocked or ignored dependencies.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build real managed dependencies for the isolated editor
+        run: |
+          set -euo pipefail
+          project="$RUNNER_TEMP/precision-fixture"
+          cp CollegeSimulator.csproj "$project/"
+          mkdir -p "$project/launcher" "$project/tools/kokoro"
+          cp launcher/KokoroInstaller.cs launcher/kokoro-runtime.json "$project/launcher/"
+          cp tools/kokoro/worker.py "$project/tools/kokoro/"
+          cp tests/campus/circuit_studio/precision_ui_smoke_test.gd "$project/tests/campus/circuit_studio/"
+          printf '\n[dotnet]\nproject/assembly_name="CollegeSimulator"\n' >> "$project/project.godot"
+          dotnet build "$project/CollegeSimulator.csproj" --configuration Debug
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot-mono.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_mono_linux_x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot-mono.zip" -d "$RUNNER_TEMP/godot-mono"
+          godot="$(find "$RUNNER_TEMP/godot-mono" -type f -name 'Godot_v*mono_linux.x86_64' -print -quit)"
+          test -n "$godot"
+          chmod +x "$godot"
+          echo "PRECISION_GODOT_MONO=$godot" >> "$GITHUB_ENV"
+      - name: Verify editor parser and construction UI with real managed dependencies
+        run: |
+          set -euo pipefail
+          project="$RUNNER_TEMP/precision-fixture"
+          export XDG_DATA_HOME="$RUNNER_TEMP/precision-editor-userdata"
+          export LABVOLT_TEST_NODE="$(command -v node)"
+          timeout 60s "$PRECISION_GODOT_MONO" --headless --path "$project" --check-only --script res://scripts/campus/facilities/circuit_studio/precision_editor.gd 2>&1 | tee "$RUNNER_TEMP/precision-editor-parse.log"
+          if grep -E 'SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:' "$RUNNER_TEMP/precision-editor-parse.log"; then exit 1; fi
+          timeout 60s "$PRECISION_GODOT_MONO" --headless --path "$project" --script res://tests/campus/circuit_studio/precision_ui_smoke_test.gd 2>&1 | tee "$RUNNER_TEMP/precision-ui.log"
+          grep -F 'PRECISION_UI_SMOKE PASS' "$RUNNER_TEMP/precision-ui.log"
+          if grep -E 'SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:' "$RUNNER_TEMP/precision-ui.log"; then exit 1; fi
   test:
     runs-on: windows-latest
     timeout-minutes: 30
