@@ -14,6 +14,7 @@ const Ledger=preload("res://scripts/campus/academics/animation_world_ledger.gd")
 const Evidence=preload("res://scripts/campus/academics/animation_world_evidence.gd")
 const Length=preload("res://scripts/campus/academics/animation_length_policy.gd")
 const Validation=preload("res://scripts/campus/academics/animation_validation.gd")
+const Journal=preload("res://scripts/campus/academics/animation_world_journal.gd")
 const MAX_INPUT_CHARS:=4000
 const MAX_GENERATION_MS:=240000
 const MAX_COMPLEX_GENERATION_MS:=420000
@@ -82,6 +83,18 @@ class RequestCapture extends Node:
 	# composition calls, but never change the user's saved API settings.
 	# Independent text and visual reviewers have their own recovery lanes.
 	var reasoning_overrides: Dictionary={}
+	var journal: RefCounted
+
+	func checkpoint(kind: String,data: Variant) -> void:
+		if journal!=null:journal.append(kind,data)
+
+	# Use Low only for unconfigured standard-mode Animation World
+	# composition. Explicit efforts and independent review remain intact.
+	static func initial_effort(profile: Dictionary,review: bool=false) -> String:
+		if review or profile.get("mode","standard")!="standard" or not str(profile.get("configured_effort","")).is_empty():return ""
+		var supported: Array=profile.get("supported_efforts",[])
+		if str(profile.get("effective_effort","")) in ["none","minimal","low"]:return ""
+		return "low" if "low" in supported else ""
 	const MAX_TRANSIENT_RETRIES:=2
 	const REASONING_ORDER:=["none","minimal","low","medium","high","xhigh","max"]
 
@@ -170,17 +183,20 @@ class RequestCapture extends Node:
 		if not requests.is_empty():requests[-1].review_receipts=retained
 	func animation_world_quality(items: Array) -> Dictionary:
 		if items.size()!=1:return {"ok":false,"errors":["Animation World requires one visual story."]}
+		checkpoint("audit_started",{"request_index":requests.size(),"scene_index":scene_index})
 		var audit:=Storyboard.audit(items[0].slide)
 		audit.scene_id="scene_"+str(scene_index)
 		audit.source_sha256=JSON.stringify(items[0].slide).sha256_text()
 		audit.request_index=requests.size()
 		audits.append(audit)
+		checkpoint("audit_finished",audit)
 		if progress.is_valid():progress.call("Checking visual progression and readability",{"phase":"storyboard_audit","ok":audit.ok,"errors":Evidence.snapshot(audit.errors),"samples":audit.samples,"progression":Evidence.snapshot(audit.get("progression",{}))})
 		return audit
 	func retain_candidate(item: Dictionary,kind: String) -> String:
 		var id: String="candidate_"+JSON.stringify(item).sha256_text().left(20)
 		if not candidate_drafts.any(func(candidate):return candidate.id==id):
 			candidate_drafts.append({"id":id,"scene_id":"scene_"+str(scene_index),"request_index":requests.size(),"kind":kind,"source":item.duplicate(true)})
+			checkpoint("candidate",candidate_drafts.back())
 		last_candidate_id=id
 		return id
 	func animation_world_can_repair() -> bool:
@@ -193,6 +209,7 @@ class RequestCapture extends Node:
 		if not draft.is_empty():retain_candidate(draft,"structurally_valid" if accepted and phase=="structure" else "approved" if accepted else "rejected_"+phase)
 		var issues:=Repair.structured_issues(errors,draft,"scene_"+str(scene_index),phase)
 		validation_history.append({"scene_id":"scene_"+str(scene_index),"candidate_id":last_candidate_id,"request_index":requests.size(),"phase":phase,"ok":accepted,"errors":errors.duplicate(true),"issues":issues,"at_ms":Time.get_ticks_msec()})
+		checkpoint("validation",validation_history.back())
 		# A rejected patch is evidence about that attempt, not a structural
 		# failure of the still-selected renderable candidate.
 		if not ledger_entry.is_empty() and not draft.is_empty():
@@ -257,7 +274,7 @@ class RequestCapture extends Node:
 			var profile: Dictionary=client.animation_reasoning_profile(rendered) if client.has_method("animation_reasoning_profile") else {}
 			var lane: String=("review_frames" if rendered else "review_text") if purpose=="segment_review" else "composition"
 			var reasoning_key:=lane+":"+str(profile.get("model",""))+":"+str(profile.get("mode","standard"))+":"+str(profile.get("configured_effort",""))
-			var override_effort:=str(reasoning_overrides.get(reasoning_key,""))
+			var override_effort:=str(reasoning_overrides.get(reasoning_key,initial_effort(profile,purpose=="segment_review")))
 			var effective_effort:=override_effort if not override_effort.is_empty() else str(profile.get("effective_effort",""))
 			var began:=Time.get_ticks_msec()
 			record={"index":requests.size()+1,"scene_index":scene_index,"purpose":purpose,"prompt":Evidence.redact(prompt),"prompt_chars":prompt.length(),"timeout_seconds":allowed,"output_limit":output_limit,"status":"running","retry_attempt":attempt}
@@ -270,6 +287,7 @@ class RequestCapture extends Node:
 				record.reasoning_lane=lane
 				if not recovery_note.is_empty():record.reasoning_recovery=recovery_note.duplicate(true)
 			requests.append(record)
+			checkpoint("request_started",record)
 			if progress.is_valid():progress.call(message,{"phase":purpose,"request_index":record.index,"request":Evidence.snapshot(record)})
 			record.review_input="rendered_frames" if not jpeg.is_empty() else "text"
 			if rendered:
@@ -293,6 +311,7 @@ class RequestCapture extends Node:
 				progress.call(message+" — request finished",{"phase":purpose,"request_index":record.index,"ok":response.get("ok",false),"elapsed_ms":record.elapsed_ms,"error":Evidence.snapshot(str(response.get("error",""))),"request":Evidence.snapshot(record)})
 			var measurement: Dictionary=response.get("measurement",{})
 			if measurement.has("effort"):record.observed_reasoning_effort=str(measurement.effort)
+			checkpoint("request_finished",record)
 			if not profile.is_empty() and not response.get("ok",false) and _reasoning_exhaustion(response,record.get("usage",{})) and guard.is_valid() and guard.call():
 				var lower:=_lower_reasoning(profile,effective_effort)
 				var room: bool=attempt<2 and requests.size()<request_ceiling and (deadline_ms<=0 or deadline_ms-Time.get_ticks_msec()>=6000)
@@ -329,6 +348,7 @@ class RequestCapture extends Node:
 			var proposed: Dictionary=scoped.get("item",scoped.get("candidate",{}))
 			var proposed_id: String=retain_candidate(proposed,"applied_patch" if scoped.get("ok",false) else "rejected_patch") if not proposed.is_empty() else ""
 			repair_history.append({"id":"repair_"+str(requests.size()),"scene_id":"scene_"+str(scene_index),"request_index":requests.size(),"base_candidate_id":"candidate_"+JSON.stringify(patch_base).sha256_text().left(20),"candidate_id":proposed_id,"operations":parsed.animation_world_patch,"accepted":scoped.get("ok",false),"error":scoped.get("error",""),"changed_fields":scoped.get("changed_fields",[])})
+			checkpoint("repair",repair_history.back())
 			if not scoped.get("ok",false):
 				record.patch_rejected=scoped.get("error","")
 				if scoped.get("code")=="unchanged_repair":repair_stalled=true
@@ -343,6 +363,7 @@ class RequestCapture extends Node:
 				record.patch_rejected=scoped.get("error","")
 				if scoped.get("code")=="unchanged_repair":repair_stalled=true
 				repair_history.append({"id":"repair_"+str(requests.size()),"scene_id":"scene_"+str(scene_index),"request_index":requests.size(),"kind":"full_replacement","accepted":false,"error":scoped.get("error","")})
+				checkpoint("repair",repair_history.back())
 				return response.merged({"ok":false,"code":"incomplete_response","repair_code":scoped.get("code","repair_scope"),"error":scoped.get("error","Full replacement exceeded repair scope.")},true)
 		var expanded:=expand_reused_scenes(item)
 		if not expanded.ok:return response.merged({"ok":false,"code":"incomplete_response","error":expanded.error},true)
@@ -361,6 +382,7 @@ class RequestCapture extends Node:
 		if not repairs.is_empty():
 			record.local_repairs=repairs
 			repair_history.append({"id":"local_"+str(requests.size()),"scene_id":"scene_"+str(scene_index),"request_index":requests.size(),"kind":"deterministic","changes":repairs,"accepted":true,"validation":"complete scene recompiled; full presentation validation follows"})
+			checkpoint("repair",repair_history.back())
 			retain_candidate(item,"locally_repaired")
 		if record.get("targeted_patch",false) or int(expanded.count)>0 or not repairs.is_empty():
 			var effective:=JSON.stringify(parsed)
@@ -428,6 +450,9 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 	capture.name="AnimationWorldGenerationRequests"
 	capture.client=client;capture.progress=progress
 	capture.deadline_ms=int(budget.deadline_ms)
+	capture.journal=Journal.new()
+	capture.journal.begin(run_id,report)
+	report.recovery_folder=capture.journal.folder
 	client.add_child(capture)
 	report.requests=capture.requests
 	var script:=normalized_narration(input_text)
@@ -513,6 +538,7 @@ static func _finish_composition(result: Dictionary,report: Dictionary,composed: 
 	report.scenes=report.scene_ledger
 	report.storyboard=session.storyboard.duplicate(true)
 	report.overall_review=session.overall_review.duplicate(true)
+	capture.checkpoint("composition_finished",{"ledger":report.scene_ledger,"overall_review":report.overall_review})
 	var coverage:=Ledger.coverage(session.ledger)
 	if not session.overall_review.is_empty() and not session.overall_review.get("ok",false):
 		coverage.fully_approved=false
@@ -610,6 +636,9 @@ static func retry_scene(client: Node,previous_result: Dictionary,scene_id: Strin
 	capture.audits=report.get("storyboard_audits",[]).duplicate(true)
 	capture.reused_scene_count=int(report.get("reused_scene_count",0))
 	capture.transient_retries=int(report.get("transient_retries",0))
+	capture.journal=Journal.new()
+	capture.journal.begin(session.run_id,{"mode":"retry_scene","scene_id":scene_id,"run_id":session.run_id,"input_text":session.input_text})
+	report.recovery_folder=capture.journal.folder
 	client.add_child(capture);report.requests=capture.requests
 	var stage: Dictionary=session.stage.duplicate(true)
 	stage.generation_deadline_ms=deadline

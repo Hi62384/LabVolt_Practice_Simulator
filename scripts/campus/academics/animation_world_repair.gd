@@ -8,6 +8,7 @@ const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Ledger=preload("res://scripts/campus/academics/animation_world_ledger.gd")
 const VisualLayout=preload("res://scripts/procedural_animation/visual_layout.gd")
 const Construction=preload("res://scripts/procedural_animation/construction.gd")
+const Composition=preload("res://scripts/procedural_animation/semantic_composition.gd")
 const LABEL_CHANNELS: Array[String]=["x","y","width","height","font","rotation","scale"]
 const LABEL_TYPES: Array[String]=["text","equation","value","table"]
 const PHYSICAL_FIELDS: Array[String]=["type","origin","pivot","anchor","follow","route","trajectory","motion","carrier","count","closed","symbol","presentation_group","points","curve","curve_mode","spatial","x","y","width","height","radius","rotation","scale","angle_start","angle_end","turns","secondary_turns","x_min","x_max","y_min","y_max","u_min","u_max","cursor_mode","rate","phase","amplitude","polarity","value"]
@@ -264,6 +265,16 @@ static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="
 		var message:=str(raw)
 		if message.begins_with("Missing meaningful instructional delivery") and errors.size()>1:continue
 		var lower:=message.to_lower()
+		if phase!="review" and "only text, equations and value readouts are annotation labels" in lower:
+			var found_roles:=false
+			for element in draft.get("slide",{}).get("elements",[]):
+				if not element is Dictionary or not element.get("scene") is Dictionary or not element.scene.get("composition") is Dictionary or not element.scene.get("objects") is Array:continue
+				var indexed: Dictionary={}
+				_nested_objects(element.scene.objects,indexed)
+				if Composition.normalize_annotation_roles(element.scene.composition.duplicate(true),indexed).is_empty():continue
+				issues.append({"code":"composition_annotation_roles","severity":"error","scene_id":scene_id,"element_id":element.id,"object_id":"","property":"composition","expected":"Remove only known non-label IDs from annotations/essential_labels. Preserve geometry and stages.","actual":element.scene.composition,"permitted_properties":["composition"],"permitted_operations":["update_scene"]})
+				found_roles=true
+			if found_roles:continue
 		if phase!="review" and "construction" in lower and draft.get("slide",{}).get("elements") is Array:
 			var construction_issues:=_construction_authoring_issues(message,draft,scene_id)
 			if not construction_issues.is_empty():issues.append_array(construction_issues);continue
@@ -733,7 +744,7 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 	var new_beats: Array=after.get("beats",[])
 	if not _same_value(old_beats.map(func(beat):return beat.get("narration","")),new_beats.map(func(beat):return beat.get("narration",""))):
 		return {"ok":false,"code":"repair_scope","error":"Visual repairs must preserve each narration beat; permitted topic wording corrections use a separate reviewed route."}
-	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid","numeric_property_type","cursor_binding","model_name_conflict","graph_cursor_marker","graph_synchronization","graph_layout"])
+	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid","numeric_property_type","cursor_binding","model_name_conflict","graph_cursor_marker","graph_synchronization","graph_layout","composition_annotation_roles"])
 	var strict: bool=not restrictive.is_empty() and restrictive.size()==issues.size()
 	var construction_only: bool=not issues.is_empty() and issues.all(func(issue):return issue.get("code")=="construction_authoring")
 	if construction_only:
@@ -886,6 +897,18 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 			var signature:=str(issue.get("field",""))+":"+str(issue.get("message",""))
 			if signature not in old_issues:return {"ok":false,"code":"repair_regression","error":"Repair introduced a new validation failure: "+signature}
 	if strict and not _same_value(before.get("beats",[]),after.get("beats",[])):return {"ok":false,"code":"repair_scope","error":"Property repairs cannot rewrite unrelated beat choreography."}
+	for issue in issues:
+		if issue.get("code")!="composition_annotation_roles":continue
+		var element_id:=str(issue.get("element_id",""))
+		var old_index:=_find_id(old_elements,element_id)
+		var new_index:=_find_id(new_elements,element_id)
+		if old_index<0 or new_index<0:return {"ok":false,"code":"repair_scope","error":"Annotation repair removed its element."}
+		var original: Dictionary=old_elements[old_index].scene
+		var expected: Dictionary=original.composition.duplicate(true)
+		var indexed: Dictionary={}
+		_nested_objects(original.get("objects",[]),indexed)
+		Composition.normalize_annotation_roles(expected,indexed)
+		if not _same_value(expected,new_elements[new_index].scene.get("composition",{})):return {"ok":false,"code":"repair_scope","error":"Correct annotation classifications only; preserve the composition stages."}
 	if fields_changed.size()>64:return {"ok":false,"code":"repair_scope","error":"Repair exceeds the bounded modification scope."}
 	return {"ok":true,"changed_fields":fields_changed}
 
@@ -1024,6 +1047,11 @@ static func local_formatting(item: Dictionary,construction_receipts: Dictionary=
 			repairs.append("%s: increased %s label from %s to 18 px."%[str(element.get("id","visual")),str(object.get("id","text")),str(old)])
 	for element in slide.elements:
 		if not element is Dictionary or element.get("kind")!="animation" or not element.get("scene") is Dictionary:continue
+		if element.scene.get("composition") is Dictionary and element.scene.get("objects") is Array:
+			var indexed: Dictionary={}
+			_nested_objects(element.scene.objects,indexed)
+			for change: Dictionary in Composition.normalize_annotation_roles(element.scene.composition,indexed):
+				repairs.append(str(element.get("id","scene"))+": "+JSON.stringify(change))
 		var normalized:=Document.normalize_authoring_scene(element.scene)
 		if normalized.get("ok",false):
 			if not normalized.get("construction_metrics",{}).is_empty():
